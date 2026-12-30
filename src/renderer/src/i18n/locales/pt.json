@@ -30,7 +30,9 @@
     "save": "Salvar",
     "undo": "Desfazer",
     "deleteNamed": "Excluir “{{name}}”?",
-    "back": "Voltar"
+    "back": "Voltar",
+    "edit": "Editar",
+    "remove": "Remover"
   },
   "quickOpen": {
     "moreMatchesAvailable": "Mais resultados podem estar disponíveis. Refine sua busca para reduzir os resultados.",
@@ -498,7 +500,15 @@
     },
     "richMarkdown": {
       "tooLarge": "O arquivo é maior que o limite de {{limit}} para edição avançada. Exibindo o modo de código-fonte.",
-      "openAnyway": "Abrir assim mesmo"
+      "openAnyway": "Abrir assim mesmo",
+      "tableCellCheckbox": {
+        "label": "Alternar caixa de seleção"
+      },
+      "toolbar": {
+        "insert": "Inserir",
+        "codeBlock": "Bloco de código",
+        "math": "Matemática"
+      }
     },
     "fileLoad": {
       "hostUnresolved": "O host não encontrou o espaço de trabalho deste arquivo. Ele pode ter sido removido, ou o host ainda não sabe da sua existência. Tente novamente ou feche esta aba na barra de abas.",
@@ -565,6 +575,11 @@
         "stoppedBySignal": "Interrompido por {{signal}}.",
         "timedOut": "Tempo esgotado."
       }
+    },
+    "panelHeader": {
+      "copyAsMarkdownCopied": "Markdown copiado",
+      "copyAsMarkdownFailed": "Não foi possível copiar o Markdown.",
+      "copyAsMarkdown": "Copiar como Markdown"
     }
   },
   "notifications": {
@@ -2058,29 +2073,24 @@
       "fileImported_many": "{{count}} cookies importados do arquivo.",
       "fileImported_other": "{{count}} cookies importados do arquivo.",
       "category": {
-        "passwords": "Senhas salvas",
+        "passwords": "Senhas",
         "cookies": "Cookies",
-        "history": "Histórico de navegação",
+        "history": "Histórico",
         "extensions": "Extensões"
       },
       "completeTitle": "Importação concluída",
       "retry": "Tentar novamente",
       "done": "Concluir",
-      "title": "Importar do seu navegador",
+      "title": "Importar dados de navegação",
       "subtitle": "Escolha os dados que deseja importar para o navegador integrado",
       "fromLabel": "Origem",
       "noBrowsers": "Nenhum navegador compatível foi encontrado neste dispositivo.",
       "detectingBrowsers": "Procurando navegadores instalados…",
-      "chromiumOnly": "Somente navegadores baseados no Chromium",
       "fromFile": "Arquivo de cookies…",
       "cancel": "Cancelar",
       "importing": "Importando…",
       "submit": "Importar",
       "result": {
-        "passwordsCount_zero": "{{count}} senhas adicionadas",
-        "passwordsCount_one": "{{count}} senha adicionada",
-        "passwordsCount_many": "{{count}} senhas adicionadas",
-        "passwordsCount_other": "{{count}} senhas adicionadas",
         "cookiesCount_zero": "{{count}} cookies importados",
         "cookiesCount_one": "{{count}} cookie importado",
         "cookiesCount_many": "{{count}} cookies importados",
@@ -2090,7 +2100,27 @@
         "historyCount_many": "{{count}} páginas importadas",
         "historyCount_other": "{{count}} páginas importadas",
         "extensionsCount": "Instaladas: {{count}}",
-        "extensionsAlready": "Já instaladas: {{count}}"
+        "extensionsAlready": "Já instaladas: {{count}}",
+        "sitesAdded_one": "{{count, number}} site adicionado",
+        "sitesAdded_other": "{{count, number}} sites adicionados",
+        "pagesAdded_one": "{{count, number}} página adicionada",
+        "pagesAdded_other": "{{count, number}} páginas adicionadas",
+        "cookiesFailed": "Os cookies não foram importados",
+        "passwordsFailed": "As senhas não foram importadas",
+        "historyFailed": "O histórico não foi importado",
+        "extensionsFailed": "As extensões não foram instaladas",
+        "partial": "Alguns itens não foram importados",
+        "notImported": "Não importado",
+        "retryLabel": "Tentar novamente · {{category}}",
+        "again": "Tentar novamente",
+        "added_other": "{{count, number}} adicionadas",
+        "added_one": "{{count, number}} adicionada",
+        "sitesAdded_many": "{{count, number}} sites adicionados",
+        "sitesAdded_zero": "{{count, number}} sites adicionados",
+        "pagesAdded_many": "{{count, number}} páginas adicionadas",
+        "pagesAdded_zero": "{{count, number}} páginas adicionadas",
+        "added_many": "{{count, number}} adicionadas",
+        "added_zero": "{{count, number}} adicionadas"
       },
       "cookieWarning": {
         "undecryptable": "Cookies que não foi possível descriptografar: {{count}}. Tente fechar o navegador ou importar um arquivo de cookies.",
@@ -2109,7 +2139,6 @@
       "actionShort": "Importar",
       "completeSubtitle": "Resumo de {{browser}}",
       "completeSubtitleGeneric": "Confira abaixo os resultados da importação",
-      "localProfilesOnly": "Somente perfis locais",
       "status": {
         "success": "Importado",
         "warning": "Importado com avisos",
@@ -2162,7 +2191,15 @@
         "installCanceled": "A instalação foi cancelada",
         "manifestV2Unsupported": "Extensões Manifest V2 não são mais suportadas",
         "onlyChromeWebStore": "Apenas extensões da Chrome Web Store podem ser importadas",
-        "turnedOff": "As extensões do navegador estão desativadas em Configurações."
+        "turnedOff": "As extensões do navegador estão desativadas em Configurações.",
+        "alreadyDisabled": "Já instalada. Ative-a em Extensões.",
+        "fromStore": "Da Chrome Web Store",
+        "approval": "Da Chrome Web Store, com sua aprovação",
+        "list": "Extensões a instalar",
+        "available_other": "{{count}} disponíveis",
+        "available_one": "{{count}} disponível",
+        "available_many": "{{count}} disponíveis",
+        "available_zero": "{{count}} disponíveis"
       },
       "historyNotFound": "Nenhum histórico de navegação encontrado em {{browser}}.",
       "historyPermissionDenied": "O macOS negou acesso ao histórico de {{browser}}. Conceda Acesso Total ao Disco ao Orca nos Ajustes do Sistema.",
@@ -2174,7 +2211,92 @@
       "passwordsUndecryptableCsvHint_one": "{{count}} senha salva não pôde ser descriptografada. Exporte um CSV de {{browser}} para importá-la.",
       "passwordsUndecryptableCsvHint_many": "{{count}} senhas salvas não puderam ser descriptografadas. Exporte um CSV de {{browser}} para importá-las.",
       "passwordsUndecryptableCsvHint_other": "{{count}} senhas salvas não puderam ser descriptografadas. Exporte um CSV de {{browser}} para importá-las.",
-      "passwordsUnsupportedBrowser": "Não é possível importar senhas diretamente de {{browser}}."
+      "passwordsUnsupportedBrowser": "Não é possível importar senhas diretamente de {{browser}}.",
+      "unavailable": "Não há dados disponíveis para importar deste perfil.",
+      "folder": {
+        "copyAddress": "Copiar {{address}}",
+        "reading": "Verificando o perfil…",
+        "pages_one": "{{count, number}} página recente",
+        "pages_other": "{{count, number}} páginas recentes",
+        "notFound": "Nenhum perfil encontrado. Escolha a pasta de um perfil ou a pasta que a contém.",
+        "tooMany": "Há muitos itens nesta pasta. Escolha a pasta de um único perfil.",
+        "unreadable": "O Orca não conseguiu ler o perfil. Confira as permissões ou tente outra pasta.",
+        "empty": "Não há histórico nem extensões compatíveis neste perfil.",
+        "locked": "O histórico está em uso. Feche o outro navegador e tente novamente.",
+        "expired": "Escolha a pasta do perfil de novo para continuar.",
+        "extensionsOff": "Ative as extensões nas configurações do navegador para importá-las.",
+        "historyLimit": "O histórico deste perfil excede o limite de importação de 1 GB.",
+        "extensionLimit": "Este perfil tem mais extensões do que é possível revisar de uma vez.",
+        "pages_many": "{{count, number}} páginas recentes",
+        "pages_zero": "{{count, number}} páginas recentes",
+        "address": "Abra esse endereço no navegador e copie o caminho da pasta do perfil exibido.",
+        "invalidPath": "Cole o caminho completo ou procure a pasta.",
+        "where": "Onde encontrar",
+        "firefox": "Firefox, Zen e LibreWolf",
+        "most": "Maioria dos navegadores",
+        "open": "Abra",
+        "andCopy": "e copie",
+        "profileFolder": "Pasta do perfil",
+        "profilePath": "Caminho do perfil",
+        "extensionCount_one": "{{count}} extensão",
+        "extensionCount_other": "{{count}} extensões",
+        "none": "Nenhum navegador encontrado neste computador. Mostre ao Orca onde está o seu.",
+        "guide": "Mostre ao Orca a pasta com os dados do navegador.",
+        "profileLabel": "Pasta do perfil",
+        "paste": "Cole o caminho",
+        "use": "Usar esta pasta",
+        "browse": "Procurar…",
+        "hint": "Você também pode escolher uma pasta com vários perfis.",
+        "profilesIn_other": "{{count}} perfis em {{browser}}",
+        "profilesIn_one": "{{count}} perfil em {{browser}}",
+        "extensionCount_many": "{{count}} extensões",
+        "extensionCount_zero": "{{count}} extensões",
+        "profilesIn_many": "{{count}} perfis em {{browser}}",
+        "profilesIn_zero": "{{count}} perfis em {{browser}}"
+      },
+      "files": {
+        "failed": "Não foi possível importar o arquivo. Confira o formato e tente novamente.",
+        "from": "De {{file}}",
+        "invalid": "Não há senhas nem cookies em {{file}}.",
+        "large": "Esta exportação é muito grande. Escolha um arquivo menor.",
+        "unavailable": "Não é possível importar este arquivo neste computador.",
+        "detail": "Senhas em CSV ou cookies em JSON",
+        "passwords": "Senhas em CSV",
+        "cookies": "Cookies em JSON",
+        "label": "Arquivo exportado",
+        "deleteCsv": "Exclua {{file}} agora. Qualquer pessoa que abrir o arquivo poderá ler suas senhas.",
+        "warnCsv": "Qualquer pessoa que abrir {{file}} poderá ler suas senhas. Exclua o arquivo após a importação.",
+        "deleteJson": "Exclua {{file}} agora. Qualquer pessoa que abrir o arquivo poderá ler seus dados de login.",
+        "warnJson": "Qualquer pessoa que abrir {{file}} poderá ler seus dados de login. Exclua o arquivo após a importação.",
+        "have": "Já exportou os dados?",
+        "expired": "Escolha novamente o arquivo exportado para continuar."
+      },
+      "historyShared": "Compartilhado por todos os seus perfis do navegador do Orca",
+      "cookieDescription": "Logins e preferências de sites",
+      "another": "Outro navegador",
+      "running": "Importando de {{browser}}",
+      "stopped": "Importação interrompida",
+      "kinds": {
+        "passwords": "senhas",
+        "cookies": "cookies",
+        "history": "histórico",
+        "extensions": "extensões"
+      },
+      "onComputer": "Neste computador",
+      "moreProfiles": "mais {{count}}",
+      "notListed": "Não aparece na lista?",
+      "anotherDetail": "Zen, Thorium, LibreWolf e outros, a partir da pasta do perfil",
+      "chooseProfile": "Escolha um dos {{count}} perfis.",
+      "profiles": "Perfis",
+      "profileFolderHidden": "Pasta não exibida",
+      "whichProfile": "Qual perfil “{{name}}”? Abra",
+      "profileMatch": "no perfil desejado. O campo “{{field}}” termina em {{folders}}.",
+      "back": "Voltar",
+      "failed": "Não foi possível importar esses dados. Tente novamente.",
+      "profilesCount_other": "{{count}} perfis",
+      "profilesCount_one": "{{count}} perfil",
+      "profilesCount_many": "{{count}} perfis",
+      "profilesCount_zero": "{{count}} perfis"
     },
     "passkey": {
       "notice": {
@@ -2755,6 +2877,175 @@
         "turnOn": "Ativar",
         "turnOff": "Desativar",
         "toggle": "Usar a interface de chat por padrão"
+      },
+      "customAcp": {
+        "addButton": "Adicionar agente",
+        "title": "Agentes ACP personalizados",
+        "description": "Adicione agentes do Registro ACP oficial ou defina seus próprios conectores ACP stdio para a interface de chat.",
+        "searchAcp": "acp",
+        "searchRegistry": "registro",
+        "searchCustom": "personalizado",
+        "searchConnector": "conector",
+        "searchBringYourOwn": "traga o seu",
+        "errorEnv": "Linha de variável de ambiente inválida: {{line}}. Use KEY=value.",
+        "envLabel": "Variáveis de ambiente (opcional)",
+        "envPlaceholder": "MISTRAL_API_KEY=...\nLOG_LEVEL=info",
+        "iconUrlLabel": "URL do ícone (opcional)",
+        "iconUrlPlaceholder": "https://example.com/icon.svg",
+        "fullAccessArgsLabel": "Argumentos de acesso total",
+        "fullAccessArgsPlaceholder": "--always-approve",
+        "fullAccessArgsHelp": "Flags extras opcionais acrescentadas ao iniciar no modo Acesso total.",
+        "loginCommandLabel": "Comando de login",
+        "loginCommandPlaceholder": "vibe login",
+        "permissionModesLabel": "IDs de modos de permissão ACP impostos pelo agente (opcional)",
+        "permissionModesHelp": "Deixe vazio para o Orca gerenciar as solicitações de permissão ACP (Ask / Acesso total).",
+        "modeAskPlaceholder": "Ask (ex.: default)",
+        "modeAskAria": "ID do modo Ask",
+        "modeAcceptEditsPlaceholder": "Aceitar edições (opcional)",
+        "modeAcceptEditsAria": "ID do modo Aceitar edições",
+        "modeAutoPlaceholder": "Aprovar por mim (opcional)",
+        "modeAutoAria": "ID do modo Auto",
+        "modeFullAccessPlaceholder": "Acesso total (ex.: bypass)",
+        "modeFullAccessAria": "ID do modo Acesso total",
+        "errorSaveFailed": "Falha ao salvar o agente ACP personalizado.",
+        "editTitle": "Editar agente ACP personalizado",
+        "addTitle": "Adicionar agente ACP personalizado",
+        "dialogDescription": "Conecte qualquer servidor stdio Agent Client Protocol (ACP) à interface de chat do Orca.",
+        "nameLabel": "Nome",
+        "namePlaceholder": "Mistral Vibe",
+        "idLabel": "ID",
+        "idPlaceholder": "mistral-vibe-acp",
+        "commandLabel": "Comando",
+        "commandPlaceholder": "vibe-acp",
+        "argsLabel": "Argumentos",
+        "argsPlaceholder": "acp",
+        "envHelp": "Um par KEY=value por linha, passado ao processo do agente.",
+        "advancedLabel": "Opções avançadas",
+        "sectionIdentity": "Identidade",
+        "sectionLaunch": "Inicialização",
+        "advancedOptional": "Ícone, permissões, login",
+        "saveChanges": "Salvar alterações",
+        "loadFailed": "Não foi possível carregar os agentes ACP personalizados de {{host}}.",
+        "loading": "Carregando agentes ACP personalizados…",
+        "empty": "Nenhum agente ACP personalizado configurado. Adicione um do Registro ACP oficial ou conecte qualquer CLI ACP local para usá-lo na interface de chat.",
+        "addedSubsection": "Adicionado via ACP · Interface de chat",
+        "statusReady": "Pronto",
+        "statusNotFound": "Não encontrado",
+        "editAria": "Editar {{name}}",
+        "editTooltip": "Editar",
+        "removeAria": "Remover {{name}}",
+        "removeTooltip": "Remover",
+        "probeFailed": "Não foi possível alcançar o agente ACP.",
+        "probeTitle": "Verificação de conexão",
+        "probing": "Testando…",
+        "probeButton": "Testar conexão",
+        "probeConnected": "Handshake ACP concluído",
+        "probeModels": "Modelos: {{count}}",
+        "probeCommands": "Comandos: {{count}}",
+        "probeAuthRequired": "Login necessário",
+        "probeAddEnv": "Adicionar ao ambiente",
+        "probeUseSignIn": "Usar login",
+        "probeGetKey": "Chave",
+        "probeHint": "Verifique se o comando inicia em stdio ACP e inspecione os modelos ou métodos de login relatados.",
+        "errorName": "Informe um nome de exibição para este agente.",
+        "errorIdRequired": "Informe um identificador para este agente.",
+        "errorIdReserved": "“{{id}}” está reservado para um agente integrado. Escolha outro id.",
+        "errorIdFormat": "O id deve começar com uma letra e usar apenas letras, dígitos, hífens ou sublinhados.",
+        "errorIdDuplicate": "Já existe um agente com id “{{id}}”.",
+        "errorCommand": "Informe o executável ou o caminho para iniciar.",
+        "errorModeAskRequired": "Defina o id do modo Ask ao definir os modos de permissão do agente.",
+        "errorIconUrl": "A URL do ícone deve ser uma URL https:// válida.",
+        "errorInvalid": "Configuração de agente ACP personalizado inválida."
+      },
+      "acpRegistry": {
+        "hostUnsupported": "Atualize {{host}} para navegar pelo Registro ACP oficial. Você ainda pode adicionar um agente personalizado manualmente.",
+        "loadFailed": "Não foi possível carregar o Registro ACP oficial.",
+        "unifiedTitle": "Adicionar um agente",
+        "title": "Adicionar um agente ACP",
+        "noMatch": "Nenhum agente ACP corresponde a “{{query}}”.",
+        "customTitle": "Agente personalizado",
+        "customHeading": "Adicionar agente personalizado",
+        "modeLabel": "Tipo de agente",
+        "modeAcp": "Interface de chat (ACP)",
+        "modeCli": "Terminal (CLI)",
+        "search": "Pesquisar no Registro ACP oficial",
+        "loading": "Carregando o Registro ACP oficial…",
+        "filterLabel": "Filtrar por categoria",
+        "chipAll": "Todos",
+        "chipBuiltIn": "Integrados",
+        "tagBuiltIn": "Integrado",
+        "captionBuiltIn": "Integrado ao Orca",
+        "captionRegistry": "Registro ACP oficial",
+        "distBinary": "Binário gerenciado",
+        "distNpx": "npx",
+        "distUvx": "uvx",
+        "addFailed": "Não foi possível adicionar {{name}}.",
+        "hostTarget": "Host",
+        "launchCommand": "Comando",
+        "checksumLabel": "SHA-256",
+        "checksumSidecar": "Verificado a partir do arquivo auxiliar .sha256",
+        "pinnedPackage": "Pacote",
+        "checksumSidecarNotice": "Este publicador não lista um SHA-256 embutido no registro. O Orca verificará a existência de um arquivo auxiliar .sha256 antes de adicionar e cancelará se nenhum for publicado.",
+        "managedPackageTrustNotice": "Instala um pacote {{runner}} gerenciado isolado em {{host}}, fixado na versão v{{version}}. Adicione apenas pacotes de publicadores confiáveis.",
+        "envHint": "Pares KEY=value opcionais passados ao iniciar. Deixe vazio se o agente usar o próprio login.",
+        "adding": "Adicionando…",
+        "rowManaged": "Gerenciado · v{{version}}",
+        "updateTo": "Atualizar para v{{version}}",
+        "updatedToast": "{{name}} atualizado para v{{version}}.",
+        "updateFailed": "Não foi possível atualizar {{name}}."
+      },
+      "customCli": {
+        "hookHintOsc": "Emita OSC 7501 com app={{id}} para relatar o status ativo/inativo ao vivo ao Orca.",
+        "hookHintHttpStatus": "POST JSON { \"paneKey\": \"$ORCA_PANE_KEY\", \"status\": \"working\" | \"waiting\" | \"done\" | \"stopped\" | \"error\" } para http://127.0.0.1:$ORCA_AGENT_HOOK_PORT$ORCA_CUSTOM_HOOK_PATH com o cabeçalho X-Orca-Agent-Hook-Token: $ORCA_AGENT_HOOK_TOKEN.",
+        "hookHintClaude": "O Orca injeta seu plugin de hook compatível com Claude e encaminha /hook/custom/claude/{{id}}.",
+        "hookHintPi": "O Orca instala sua extensão de status Pi em PI_CODING_AGENT_DIR e encaminha /hook/custom/pi/{{id}}.",
+        "hookPresetLabel": "Hooks de status",
+        "hookNone": "Nenhum",
+        "hookOsc": "Status do terminal OSC 7501",
+        "hookHttpStatus": "Webhook de status HTTP",
+        "hookClaude": "Hooks HTTP compatíveis com Claude",
+        "hookPi": "Extensão compatível com Pi",
+        "promptModeLabel": "Entrega do prompt",
+        "promptStdin": "Colar após iniciar",
+        "promptArgv": "Argumento posicional",
+        "promptFlag": "Flag de prompt (ex.: -p)",
+        "promptFlagInputLabel": "Flag de prompt",
+        "promptFlagPlaceholder": "-p",
+        "detectCmdLabel": "Detectar executável (opcional)",
+        "commandPlaceholder": "openhands",
+        "expectedProcessLabel": "Nome do processo (opcional)",
+        "errorSaveFailed": "Falha ao salvar o agente CLI personalizado.",
+        "editTitle": "Editar agente CLI personalizado",
+        "addTitle": "Adicionar agente CLI personalizado",
+        "dialogDescription": "Inicie qualquer agente CLI de terminal ou perfil alternativo no menu Nova aba do Orca, com hooks de status opcionais.",
+        "presetLabel": "Começar de um preset (opcional)",
+        "presetPlaceholder": "CLI em branco ou clone um perfil integrado…",
+        "namePlaceholder": "OpenHands CLI",
+        "idPlaceholder": "openhands",
+        "argsPlaceholder": "--profile work",
+        "envPlaceholder": "CLAUDE_CONFIG_DIR=~/.claude-work",
+        "advancedOptional": "Hooks, prompts, detecção, ícone",
+        "badgeOsc": "OSC 7501",
+        "badgeHttpStatus": "Webhook HTTP",
+        "badgeClaudeHooks": "Hooks do Claude",
+        "badgePiExtension": "Extensão Pi",
+        "addedSubsection": "CLI personalizado · Terminal",
+        "terminalBadge": "Terminal",
+        "presetClaude": "Perfil Claude Code",
+        "presetCodex": "Perfil Codex",
+        "presetPi": "CLI compatível com Pi (ex.: gentle-shell)",
+        "presetOpenHands": "OpenHands CLI",
+        "errorInvalid": "Configuração de agente CLI personalizado inválida.",
+        "removed": "{{name}} removido",
+        "removeFailed": "Falha ao remover {{name}}",
+        "title": "Agentes CLI personalizados",
+        "description": "Configure agentes CLI/TUI de terminal personalizados com relatório opcional de status via OSC 7501, hook do Claude ou extensão Pi.",
+        "searchCli": "cli",
+        "searchTui": "tui",
+        "searchTerminal": "terminal",
+        "searchCustom": "personalizado",
+        "searchHooks": "hooks",
+        "searchOsc": "osc 7501"
       }
     },
     "terminal": {
@@ -2964,7 +3255,9 @@
       "search": {
         "duration": "duração"
       },
-      "runtimeWhere": "Escolha onde o Orca procura agentes e os inicia."
+      "runtimeWhere": "Escolha onde o Orca procura agentes e os inicia.",
+      "readyCount": "pronto(s)",
+      "otherBuiltInClis": "Outras CLIs integradas não detectadas"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "link simbólico",
@@ -4680,17 +4973,6 @@
           "startup": "inicialização"
         }
       },
-      "slackQuestionCards": {
-        "title": "Cartões de perguntas do Slack para Bots",
-        "description": "Quando um item precisa da sua resposta, os bots enviam a pergunta em um cartão no Slack.",
-        "kw": {
-          "slack": "slack",
-          "question": "pergunta",
-          "cards": "cartões",
-          "bots": "bots",
-          "items": "itens"
-        }
-      },
       "shallowCloneRepack": {
         "title": "Organizar o armazenamento Git em clones rasos",
         "description": "Combina os arquivos pack do Git quando um clone com histórico parcial acumular muitos deles, para manter o Git rápido. O Orca já faz isso em clones completos. Requer Git 2.56 ou posterior.",
@@ -5981,7 +6263,8 @@
       "composerCreateHandoff": {
         "reopen": "Reabrir",
         "preparationTimedOut": "A preparação do worktree expirou.",
-        "needsInput": "O worktree não foi criado porque precisa de mais informações."
+        "needsInput": "O worktree não foi criado porque precisa de mais informações.",
+        "needsSetupChoice": "Nenhum espaço de trabalho foi criado para {{project}}. Selecione-o novamente e escolha se a configuração deve ser executada."
       },
       "pendingWorktreeCreation": {
         "checkingOutFiles": "Obtendo arquivos… {{percent}}%",
@@ -8218,7 +8501,7 @@
               "ba4eb53b72": "uso do navegador",
               "2fb24d17db": "Importe cookies do Chrome, Edge ou outros navegadores para que os agentes possam reutilizar seus logins.",
               "cee44fb442": "automação",
-              "a57c2172dc": "agente-navegador",
+              "a57c2172dc": "agent-browser",
               "f5b8fdddf5": "orca-cli",
               "e5a784bc54": "instalar",
               "9d97446873": "agente",
@@ -8274,6 +8557,7 @@
           "serverReplaced": "{{value0}} não é o servidor Orca pareado com este computador: o Orca se conecta ao host como outro usuário SSH ou o servidor foi reinstalado. Abra o menu ⋯ aqui e escolha Esquecer…; depois conecte o host SSH para parear com o servidor atual.",
           "6f303a89a3": "Alternar Servidor",
           "4ae8a4a381": "Remover Servidor",
+          "removeForgottenWebDefault": "Remover este servidor também o remove como padrão para novos projetos.",
           "removeDefaultServerRowMenuDescription": "Este servidor é o host padrão para novos projetos. Antes de removê-lo, altere o host padrão pelo menu ⋯ de um servidor. As sessões existentes no host permanecem como estão.",
           "connectedNewProjectsRowMenuHint": "Conectado a {{value0}}. Para criar novos projetos lá por padrão, selecione “Abrir novos projetos aqui” no menu ⋯ do servidor.",
           "removeDefaultServerRowMenuBlocked": "Este servidor é o host padrão para novos projetos. Antes de removê-lo, altere o host padrão pelo menu ⋯ de um servidor.",
@@ -8290,7 +8574,7 @@
             "search": {
               "2348045036": "Escolha qual dispositivo de emulador o Orca abre por padrão.",
               "2bb2e09225": "skill mobile",
-              "bbe4267416": "tipo de emulador",
+              "bbe4267416": "digitar no emulador",
               "64494f03c3": "anexar emulador",
               "6f728f1456": "toque no emulador",
               "f8b871d655": "cli do agente",
@@ -10069,6 +10353,7 @@
           "reconsent": "Mudou desde que você aprovou",
           "instructionalWarning": "Os comandos podem agir por você ou seus agentes",
           "mcpServersWarning": "Dá aos seus agentes os servidores MCP dele, que podem iniciar programas e agir em nome deles",
+          "chatAppWarning": "Pode ler e escrever no seu aplicativo de chat como você e dar ordens e aprovações aos seus bots em seu nome",
           "declarativeWarning": "Somente conteúdo. Nenhum código é executado.",
           "enable": "Ativar plugin",
           "capability": {
@@ -13013,7 +13298,8 @@
           "recipe": "Receita de máquina",
           "logs": "Logs",
           "copyLogs": "Copiar",
-          "mcpServer": "Servidor MCP"
+          "mcpServer": "Servidor MCP",
+          "chatApp": "Aplicativo de chat"
         },
         "PluginInstallConsent": {
           "noOtherAccess": "Nenhum outro acesso",
@@ -16442,6 +16728,9 @@
                 "unverified": "O host não conseguiu confirmar o encerramento do terminal. O espaço de trabalho foi mantido aberto; verifique a conexão e tente novamente."
               },
               "retry": "O espaço de trabalho foi mantido aberto. Tente novamente; se o problema continuar, verifique a conexão do host.",
+              "output": {
+                "unsaved": "Não foi possível salvar no disco parte da saída dos terminais, então o espaço de trabalho foi mantido aberto. Verifique o espaço livre em disco e tente novamente."
+              },
               "twin": {
                 "unattributed": "O Orca não conseguiu identificar qual host executa os terminais deste espaço de trabalho, então ele foi mantido aberto. Reconecte os hosts e tente novamente."
               },
@@ -17165,8 +17454,6 @@
           "d34a2021c8": "Título 2",
           "abb5100a3d": "Título 1",
           "b462641ed2": "Texto do corpo",
-          "91a843fb43": "Mais blocos",
-          "2cd9e0bbb3": "Títulos",
           "b05e14620d": "Título 4",
           "6bbf827ef5": "Título 5",
           "d1bbf9a835": "Seção recolhível"
@@ -20647,6 +20934,7 @@
             "ownerUnaskedDaemon": "Um serviço de terminal mais antigo ainda pode estar executando este terminal, então o Orca não iniciou uma segunda cópia. Encerre o Orca e abra-o novamente para tentar reconectá-lo.",
             "retryStillHeld": "Ainda retido. Encerre o Orca e abra-o novamente.",
             "retryRunningElsewhere": "Esta sessão de agente já está em execução em outra aba.",
+            "hostStoppedIdle": "Este host foi interrompido enquanto estava ocioso. Abra o espaço de trabalho dele ou inicie um terminal para iniciá-lo novamente.",
             "a7e2fd2699": "registre um issue",
             "5c8ce20be6": "Se isso persistir, por favor",
             "cc6d997c65": "Reinicie o daemon do terminal a partir daqui para limpar o estado obsoleto do daemon.",
@@ -21687,14 +21975,6 @@
             "3ccd29d771": "Mudado para o perfil {{value0}}",
             "569bce8eb1": "Criar",
             "bf648471c5": "Criando…",
-            "c5f0e4d3b2a1_zero": "{{value0}} cookies importados de {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_one": "{{value0}} cookie importado de {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_many": "{{value0}} cookies importados de {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_other": "{{value0}} cookies importados de {{value1}} ({{value2}}).",
-            "d6a1f5e4c3b2_zero": "{{value0}} cookies importados de {{value1}}.",
-            "d6a1f5e4c3b2_one": "{{value0}} cookie importado de {{value1}}.",
-            "d6a1f5e4c3b2_many": "{{value0}} cookies importados de {{value1}}.",
-            "d6a1f5e4c3b2_other": "{{value0}} cookies importados de {{value1}}.",
             "zoom": "Zoom",
             "zoomOut": "Diminuir zoom",
             "zoomIn": "Aumentar zoom",
@@ -23703,6 +23983,9 @@
         "sonner": {
           "closeToast": "Fechar notificação",
           "notifications": "Notificações"
+        },
+        "dialog-parts": {
+          "cancel": "Cancelar"
         }
       },
       "gitlab": {
@@ -26375,6 +26658,10 @@
           },
           "telegram": {
             "message": "Mensagem"
+          },
+          "teams": {
+            "mentioned": "Menção",
+            "message": "Mensagem"
           }
         },
         "afterThirtyDays": "Após 30 dias",
@@ -26399,7 +26686,8 @@
         "waiting": "Aguardando",
         "waitsFor": "Aguarda",
         "lark": "Feishu / Lark",
-        "telegram": "Telegram"
+        "telegram": "Telegram",
+        "teams": "Microsoft Teams"
       },
       "slackMirror": {
         "ownDm": "Também publica na sua DM com {{bot}}",
@@ -27072,9 +27360,14 @@
       },
       "mcpApp": {
         "closed": "O app {{server}} foi fechado",
+        "hide": "Ocultar app",
+        "hideServer": "Ocultar app {{server}}",
+        "hideServerEverywhere": "Ocultar apps {{server}} em todos os chats",
         "loading": "Carregando o app {{server}}",
         "retry": "Tentar novamente",
+        "serverHidden": "Os apps {{server}} agora permanecem ocultos",
         "show": "Mostrar app",
+        "showServer": "Mostrar app {{server}}",
         "stopped": "O app {{server}} parou",
         "title": "App {{server}}",
         "unavailable": "O app {{server}} está indisponível",
@@ -27589,6 +27882,13 @@
         "promptSuggestionsSearchAgents": "ACP Antigravity OpenCode Grok",
         "promptSuggestionsSearchNext": "próximo prompt",
         "promptSuggestionsSearchGhost": "texto fantasma",
+        "hiddenMcpApp": "Os apps {{server}} estão ocultos",
+        "mcpAppsCopy": "Abre os apps interativos retornados por algumas ferramentas. Quando desativado, escolha Mostrar app em uma chamada de ferramenta para abrir um.",
+        "mcpAppsSearchCard": "cartão de app",
+        "mcpAppsSearchMcp": "Apps MCP",
+        "mcpAppsTitle": "Apps de ferramentas",
+        "showMcpApp": "Mostrar",
+        "showMcpAppLabel": "Mostrar apps {{server}}",
         "ciResultLinesTitle": "Resultados de CI",
         "ciResultLinesCopy": "Mostre resultados de CI para pull requests que o agente abriu ou para os quais enviou commits.",
         "ciResultLinesSearchChecks": "verificações",
@@ -28383,6 +28683,7 @@
       "inherit": "Configuração do navegador ({{scope}})",
       "deletedOption": "Perfil excluído",
       "deleted": "O perfil escolhido para este projeto foi excluído, então as novas abas seguem a configuração do navegador.",
+      "loadFailed": "Não foi possível carregar os perfis de navegador do host deste projeto.",
       "saveFailed": "Não foi possível salvar o perfil do navegador. O Orca no host deste projeto pode precisar de uma atualização."
     },
     "managed-runtime": {
@@ -28843,6 +29144,11 @@
       "sharedWindowsHistory": "O Orca não pode reiniciar o Codex com segurança com a conta selecionada. Tente usar “Reiniciar” novamente ou abra um novo painel do Codex.",
       "title": "Conta do Codex alterada",
       "keepOld": "Manter antiga",
+      "unavailable": "Reiniciar não está disponível aqui. Para usar a nova conta, abra um novo terminal e inicie o Codex nele. Escolha “{{keepOld}}” para continuar neste.",
+      "heldProgram": "{{program}} está em execução no terminal dele em {{workspace}}. Nada foi interrompido.",
+      "heldShell": "Outro programa ou shell ainda está em execução no terminal dele em {{workspace}}. Nada foi interrompido.",
+      "heldTitleMany": "{{count}} terminais não foram reiniciados",
+      "heldMany": "Outros programas ou shells ainda estão em execução neles. Nada foi interrompido.",
       "cancel": "Cancelar",
       "restarting": "Reiniciando…",
       "restartAllCount": "Reiniciar tudo ({{count}})",
@@ -29089,6 +29395,11 @@
       "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} correspondências, expandido",
       "fileOptionExpandedWithFolder_many": "{{name}}, {{folder}}, {{count}} correspondências, expandido",
       "matchOption": "Linha {{line}}: {{preview}}"
+    },
+    "permanentDelete": {
+      "directory": "Isto exclui permanentemente o diretório e seu conteúdo. Esta ação não pode ser desfeita.",
+      "file": "Isto exclui permanentemente o arquivo. Esta ação não pode ser desfeita.",
+      "items": "Isto exclui permanentemente os itens selecionados e o conteúdo de qualquer diretório. Esta ação não pode ser desfeita."
     }
   },
   "sparsePreset": {
@@ -29109,7 +29420,6 @@
     "pathInstructions": "Escolha pastas do repositório ou digite qualquer caminho relativo a ele.",
     "retryLoad": "Tentar carregar predefinições novamente",
     "fullCheckout": "Checkout completo",
-    "checkoutPreset": "Predefinição de checkout",
     "search": "Buscar uma predefinição…",
     "noMatches": "Nenhuma predefinição correspondente.",
     "allFiles": "Todos os arquivos do repositório",
@@ -29406,6 +29716,10 @@
       "system": "Padrão do sistema",
       "remove": "Remover",
       "removeTitle": "Remover conta gerenciada?",
+      "removeFilesInUse": "Outro programa ainda está usando os arquivos desta conta. Feche-o e tente novamente.",
+      "removeOpenCode": "Os chats do OpenCode em andamento nesta conta serão interrompidos. Seus chats serão mantidos e continuarão com outro login.",
+      "removeOpenCodeTerminalHistory": "As conversas dos terminais do OpenCode desta conta serão excluídas.",
+      "systemHistory": "O OpenCode então os salvará no histórico deste computador.",
       "removeDescription": "Primeiro, pare os agentes que usam este perfil. A remoção exclui as credenciais salvas e os dados de conversas. Seu login do sistema permanece igual.",
       "cancel": "Cancelar"
     },
@@ -29495,7 +29809,8 @@
     },
     "heldForUnsentText": {
       "title": "{{agent}} não foi movido para a nova conta",
-      "description": "O prompt dele em {{workspace}} pode ter texto não enviado."
+      "description": "O prompt dele em {{workspace}} pode ter texto não enviado.",
+      "descriptionUnnamed": "O prompt dele pode ter texto não enviado."
     },
     "directory": {
       "active": "Ativa",
@@ -29604,6 +29919,11 @@
       "retry": "Tentar novamente",
       "batchRow": "<branch/>: <reason/>"
     },
+    "branchRestored": "O Git restaurou a ponta de \"{{branch}}\"",
+    "branchReflogWarning": "Entradas anteriores do reflog podem ter sido perdidas.",
+    "branchMissing": "A branch local \"{{branch}}\" está ausente",
+    "branchRecoveryUnconfirmed": "Não foi possível confirmar a recuperação de \"{{branch}}\"",
+    "keepLastCommit": "Para manter o último commit conhecido, crie uma nova branch em {{head}}.",
     "reviewKeptBranches": "Revisar branches mantidas",
     "reviewKeptBranchesWarning": "Excluir uma branch pode descartar commits não mesclados.",
     "protectedBranchLabel": "Protegida",
@@ -29636,6 +29956,8 @@
       "createdBranchSkipped": "A configuração não foi executada: a branch deste espaço de trabalho tem comandos de configuração no orca.yaml diferentes daqueles que você aprovou.",
       "runFailed": "Não foi possível iniciar a configuração.",
       "changedAgain": "A configuração não foi executada: o orca.yaml deste espaço de trabalho mudou de novo desde que você o revisou.",
+      "checkFailed": "A configuração não foi executada: o Orca não conseguiu verificar a configuração de {{repo}}.",
+      "unreadable": "A configuração do orca.yaml de {{repo}} não foi executada: o arquivo está com erro ou não pode ser lido.",
       "hostUnsupported": "Aprovado. Atualize o Orca no host do espaço de trabalho para executar a configuração em um espaço de trabalho existente.",
       "reviewAction": "Revisar configuração",
       "branchDiffersTitle": "A branch deste espaço de trabalho tem comandos de configuração diferentes",
@@ -30103,7 +30425,6 @@
       "rateLimitedInMinutesSignedOut_many": "Limite de taxa do GitHub atingido. Tente novamente em cerca de {{count}} minutos ou execute `gh auth login` para que o Orca possa usar o limite maior da sua conta."
     },
     "automatic": {
-      "downloading": "Baixando o Orca {{version}}…",
       "installing": "Instalando o Orca {{version}}…",
       "restarting": "O Orca vai reiniciar automaticamente."
     },
@@ -30159,6 +30480,7 @@
       "actions": "Copiar contexto da issue"
     },
     "savedFilters": {
+      "loading": "Carregando…",
       "retry": "Tentar novamente",
       "find": "Encontrar um filtro salvo",
       "noMatch": "Nenhum filtro correspondente.",
@@ -30825,7 +31147,7 @@
     "compat": {
       "compatible": "O cliente e o servidor do ambiente de execução são compatíveis.",
       "clientTooOld": "Este cliente Orca é antigo demais para o servidor selecionado. Atualize o Orca nesta máquina. Protocolo do cliente: {{clientProtocol}}; o servidor exige o protocolo de cliente {{requiredProtocol}}.",
-      "serverTooOld": "O servidor Orca selecionado é antigo demais para este cliente. Atualize o Orca no servidor. Protocolo do servidor: {{serverProtocol}}; o cliente exige o protocolo de servidor {{requiredProtocol}}."
+      "serverTooOld": "Este app precisa de uma versão mais recente do Orca em {{host}}. Nesse computador, abra orca.dev/download e instale o Orca por cima da versão antiga. Até lá, tudo o que está em execução nele continua em execução."
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "Código de pareamento inválido. Era esperada uma URL orca://pair?... ou dados de pareamento sem URL.",
@@ -30880,7 +31202,8 @@
       "importGhosttyConfig": "Importar configuração do Ghostty",
       "importKittyConfig": "Importar configuração do Kitty",
       "pickAppIcon": "Escolher ícone do app",
-      "appIconImage": "Imagem do ícone do app"
+      "appIconImage": "Imagem do ícone do app",
+      "browserProfileFolder": "Escolher uma pasta de perfil do navegador"
     },
     "pet": {
       "openOrca": "Abrir Orca",
@@ -31273,7 +31596,8 @@
       "tooLargeRunHistoryStep": "Mova menos projetos por vez ou exclua as automações que você não precisa mais: o histórico de execução delas vai junto.",
       "tooLargeDetailsStep": "A maior parte são detalhes do espaço de trabalho, como notas e comentários de revisão. Mova menos projetos por vez ou exclua primeiro os espaços de trabalho que você não precisa mais.",
       "tooLargeTabsStep": "Mova menos projetos por vez ou feche primeiro as abas não usadas e limpe o histórico antigo do terminal.",
-      "tooLargeStep": "Mova menos projetos por vez."
+      "tooLargeStep": "Mova menos projetos por vez.",
+      "notMainWindow": "Movimentações para um host WSL começam na janela principal do Orca. Se este projeto estiver aberto em uma janela própria, mova-o de volta para lá primeiro."
     },
     "step": {
       "preparing": "Preparando",
@@ -31306,6 +31630,7 @@
     "blockerHint": {
       "chatWorking": "Deixe-o terminar ou pare-o no chat e verifique novamente.",
       "agentWorking": "Deixe-o terminar, ou pare-o no terminal dele, e verifique novamente.",
+      "openCodeService": "O OpenCode ainda está em execução em segundo plano. Execute `opencode service stop` neste terminal para interrompê-lo. Isso também interrompe o trabalho do OpenCode em outros terminais.",
       "processRunning": "Pare o programa (por exemplo, um servidor de desenvolvimento ou editor) e verifique novamente.",
       "agentNotResumable": "Saia do agente no terminal dele e verifique novamente.",
       "unverifiable": "Aguarde um momento e verifique novamente. Nada é interrompido para que a movimentação aconteça.",
@@ -31434,7 +31759,10 @@
       "autoMovedNoticeChats_many": "Seus chats abertos continuam neste computador. Encontre-os na barra lateral, em Movidos para hosts WSL.",
       "showChats_many": "Mostrar chats",
       "autoMovedNoticeChats_other": "Seus chats abertos continuam neste computador. Encontre-os na barra lateral, em Movidos para hosts WSL.",
-      "showChats_other": "Mostrar chats"
+      "showChats_other": "Mostrar chats",
+      "unlistedWorkspaces_one": "O Git não lista mais este espaço de trabalho, então o host {{distro}} não o mostra: {{names}}. Sua pasta ainda está na distro.",
+      "unlistedWorkspaces_other": "O Git não lista mais estes espaços de trabalho, então o host {{distro}} não os mostra: {{names}}. Suas pastas ainda estão na distro.",
+      "unlistedWorkspaces_many": "O Git não lista mais estes espaços de trabalho, então o host {{distro}} não os mostra: {{names}}. Suas pastas ainda estão na distro."
     },
     "bridgePrompt": {
       "label": "Mover projetos para o host {{distro}}",
@@ -31481,6 +31809,12 @@
       "triesFailed": "As últimas tentativas de mover projetos para o host {{distro}} falharam.",
       "moveToDrive": "Mover para sua unidade do Windows…",
       "workspaceMoveInSettings": "O Orca não abre mais pastas dentro do WSL a partir do Windows. Para continuar usando este espaço de trabalho, mova-o para sua unidade do Windows nas configurações do projeto, em “Runtime do projeto”. Você também pode abrir a pasta em um terminal WSL ou removê-la do Orca (os arquivos continuam no WSL).",
+      "mainWindowWhy": "O Orca não abre mais projetos WSL pelo Windows, e as movimentações para o host {{distro}} começam na janela principal. Escolha primeiro “{{action}}”. Seus arquivos permanecem onde estão.",
+      "notInstalledWhy": "O WSL não lista mais {{distro}} como instalado, então o Orca não consegue abrir projetos nele. Se você instalá-lo novamente com o mesmo nome, escolha Verificar novamente. Caso contrário, você pode remover isto do Orca.",
+      "driveProjectRefusalPaired": "Este espaço de trabalho está dentro de {{distro}} em outro computador, onde o Orca não o abre mais pelo Windows. Nesse computador, remova-o do Orca (os arquivos continuam em {{distro}}) ou abra-o em um terminal WSL.",
+      "driveRefusalPaired": "Projetos de unidades do Windows abertos por {{distro}} em outro computador estão offline. Nesse computador, abra-os no caminho da unidade do Windows ou remova-os do Orca.",
+      "refusalPaired": "Projetos em {{distro}} abertos pelo Windows em outro computador estão offline. Nesse computador, mova-os para o host {{distro}} ou remova-os do Orca. Se {{distro}} usa WSL 1, converta-o primeiro lá: {{command}}",
+      "removeNotInstalled": "Isto remove apenas {{name}} do Orca. Os arquivos estavam em {{distro}}, que o WSL não lista mais como instalado.",
       "copyCommand": "Copiar {{command}}",
       "move": "Mover para o host {{distro}}…",
       "openOnDrive": "Abrir em {{drivePath}}…",
@@ -31586,6 +31920,7 @@
       "botFolderMissing": "A pasta do bot não está mais disponível.",
       "botPaused": "{{bot}} está pausado, então o Orca pulou esta execução.",
       "earlierRunQueued": "Uma execução agendada anterior ainda aguardava para iniciar, então o Orca pulou esta.",
+      "mailSenderNotConfirmed": "Um novo e-mail correspondeu a esta regra, mas o Orca não conseguiu confirmar o remetente pelas verificações do Gmail, então ele foi pulado.",
       "sessionBusy": "Sessão ocupada",
       "precheckDidNotExit": "A pré-verificação não terminou em {{seconds}} s.",
       "newWorkspaceDidNotStart": "O novo espaço de trabalho e seu agente não iniciaram em {{seconds}} s.",
@@ -31638,14 +31973,8 @@
       "runsIn": "Executa em",
       "runsInNew": "Uma nova conversa a cada vez",
       "resultsTo": "Enviar resultados para",
-      "resultsToChannel": "Um canal",
-      "resultsToChannelNeedsSlack": "Um canal (conecte o Slack primeiro)",
       "resultsToThread": "A thread do evento",
-      "resultsToThreadNeedsEvents": "A thread do evento (só eventos, conversa nova)",
-      "resultsToThreadUnsupported": "A thread do evento (o Orca Cloud ainda não oferece suporte a isso)",
       "resultsToNone": "Nenhum lugar",
-      "channelPlaceholder": "#canal ou link do Slack",
-      "channelLabel": "Canal",
       "prompt": "O que deve fazer?",
       "when": "Quando",
       "option": "Bot · {{name}}",
@@ -31657,9 +31986,6 @@
       "fieldPlaceholder": "Selecione bot ou projeto",
       "search": "Buscar bots e projetos...",
       "searchEmpty": "Nenhum bot ou projeto corresponde à sua busca.",
-      "resultsToLinear": "Uma issue do Linear",
-      "resultsToLinearNeedsLinear": "Uma issue do Linear (conecte o Linear primeiro)",
-      "linearIssuePlaceholder": "Chave da issue (ex.: ENG-123) ou link do Linear",
       "linearIssueLabel": "Issue do Linear",
       "linearIssueInvalid": "Informe a issue do Linear para enviar resultados, como ENG-123.",
       "never": "Nunca",
@@ -31673,6 +31999,29 @@
       "agentInChatHelp": "Uma execução em um chat continua no agente daquele chat.",
       "agentSameAsBot": "Igual a {{name}}",
       "sessionInChat": "Continua o chat"
+    },
+    "results": {
+      "ownerDm": "Suas mensagens diretas",
+      "linearIssueAsk": "Issue do Linear…",
+      "useTyped": "Usar “{{place}}”",
+      "connectChatApp": "Conecte {{name}} a um app de chat para enviar resultados a um canal.",
+      "loading": "Carregando canais…",
+      "searching": "Buscando…",
+      "typeChannel": "Digite um canal ou cole um link.",
+      "more": "Nem todos os canais aparecem. Digite um nome ou cole um link para os demais.",
+      "noMatch": "Nenhum canal corresponde à sua busca.",
+      "noChannels": "{{name}} ainda não está em nenhum canal ou grupo. Adicione-o a um no app de chat e abra esta lista de novo.",
+      "issueHelp": "Digite uma chave como ENG-123 ou cole um link.",
+      "channels": "Canais",
+      "joins": "{{name}} entra ao publicar",
+      "gone": "{{name}} não pode mais publicar neste canal. Escolha outro.",
+      "noLinear": "{{name}} não está mais conectado ao Linear.",
+      "threadNeeds": "Isso só funciona quando um evento inicia a execução, em uma nova conversa a cada vez.",
+      "threadNeedsCloud": "O Orca Cloud ainda não oferece suporte a isso.",
+      "issueSearch": "Chave da issue ou link",
+      "search": "Busque ou cole um link",
+      "failed": "Não foi possível carregar os canais de {{app}}",
+      "retry": "Tentar novamente"
     },
     "wontFire": "Não será executada: precisa do conector {{connectors}}",
     "eventsWontFire": "Só é executada no horário agendado: precisa do conector {{connectors}}",
@@ -31740,7 +32089,11 @@
         "telegramGroup_other": "{{count}} grupos do Telegram",
         "telegramBot_other": "{{count}} bots do Telegram",
         "telegramGroup_many": "{{count}} grupos do Telegram",
-        "telegramBot_many": "{{count}} bots do Telegram"
+        "telegramBot_many": "{{count}} bots do Telegram",
+        "teamsChannel_one": "um canal do Microsoft Teams",
+        "teamsChannel_other": "{{count}} canais do Microsoft Teams",
+        "teamsChannel_many": "{{count}} canais do Microsoft Teams",
+        "teamsChannel": "{{count}} canais do Microsoft Teams"
       },
       "newDraft": "Configure uma automação que seja executada quando ",
       "addDraft": "Altere a automação “{{name}}” para que ela também seja executada quando ",
@@ -34003,7 +34356,9 @@
         "gmailNewEmail": "Em um novo e-mail",
         "calendarStartingSoon": "Antes de uma reunião começar",
         "larkMessage": "Em uma mensagem do Feishu / Lark",
-        "telegramMessage": "Em uma mensagem do Telegram"
+        "telegramMessage": "Em uma mensagem do Telegram",
+        "teamsMentioned": "Quando você for mencionado no Microsoft Teams",
+        "teamsMessage": "Em uma mensagem do Microsoft Teams"
       },
       "next": "Próximo",
       "openOnPage": "Abrir na página de Automações",
@@ -35120,7 +35475,9 @@
       "composioKeyCantCreateSessions": "Esta chave do Composio não consegue criar sessões. Ela precisa de {{permission}}.",
       "composioKeyNeedsPermission": "Esta chave do Composio não tem uma permissão. Ela precisa de {{permission}}.",
       "composioKeyMissingPermission": "Esta chave do Composio não tem uma permissão de que o Orca precisa.",
-      "itemsReadOnly": "Este Orca é mais antigo que o que alterou seus itens por último. Atualize o Orca para editá-los."
+      "itemsReadOnly": "Este Orca é mais antigo que o que alterou seus itens por último. Atualize o Orca para editá-los.",
+      "agentDisabledWithAlternatives": "O agente do bot \"{{agent}}\" está desativado em Configurações → Agentes neste host. Agentes disponíveis neste host: {{agents}}.",
+      "agentDisabledNoAlternatives": "O agente do bot \"{{agent}}\" está desativado em Configurações → Agentes neste host. Nenhum agente de bot executável está disponível neste host no momento."
     },
     "lookAroundEvery": {
       "every4h": "A cada 4 horas, das 8h às 20h",
@@ -36518,7 +36875,8 @@
       },
       "published": {
         "add": "{{name}} está publicado. Adicione-o a uma equipe ou escreva para ele diretamente.",
-        "cantAdd": "Não encontra ou não consegue adicionar? Seu admin do Teams precisa disponibilizar {{name}} para as pessoas e, em algumas empresas, só o proprietário de uma equipe pode adicionar aplicativos."
+        "cantAdd": "Não encontra ou não consegue adicionar? Seu admin do Teams precisa disponibilizar {{name}} para as pessoas e, em algumas empresas, só o proprietário de uma equipe pode adicionar aplicativos.",
+        "wait": "{{name}} pode não responder de imediato. O Teams pode levar até um dia para fazer um novo aplicativo funcionar para todos."
       },
       "openInTeams": "Abrir no Teams",
       "unknown": "O Orca não consegue verificar {{name}} no Teams.",
@@ -37683,7 +38041,8 @@
     "workspacePortStopFailed": "Falha ao parar o processo.",
     "workspacePortHostMismatch": "Esta porta foi encontrada em um host diferente daquele em que o espaço de trabalho é executado. Escaneie novamente primeiro.",
     "workspacePortSshStopUnsupported": "Ainda não há suporte para parar processos em um host SSH.",
-    "workspacePortNotOnServer": "Este espaço de trabalho não é executado neste servidor."
+    "workspacePortNotOnServer": "Este espaço de trabalho não é executado neste servidor.",
+    "gitLabJobTraceHeadOmitted": "[Saída de log anterior omitida: o log deste job é grande demais para ser carregado por completo.]"
   },
   "ports": {
     "relayedForwards": {

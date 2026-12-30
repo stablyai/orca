@@ -2990,7 +2990,6 @@
       "inFiles": "在文件中",
       "loadFailed": "无法加载文件",
       "title": "文件",
-      "truncatedList": "{{worktreeLabel}} - 仅显示前 5000 项",
       "newEntry": "新建",
       "add": "添加"
     },
@@ -3700,7 +3699,8 @@
       "chooseSetupScript": "请选择是否运行初始化脚本。",
       "projectUnavailableOnHost": "此条目的项目在该主机上不可用。",
       "searchFailed": "搜索失败",
-      "selectedAgentDisabled": "所选智能体已停用。请先选择一个已启用的智能体再创建。"
+      "selectedAgentDisabled": "所选智能体已停用。请先选择一个已启用的智能体再创建。",
+      "jiraLinkFailed": "无法加载此 Jira 链接。请清空输入框，然后重新粘贴。"
     },
     "projectTargets": {
       "hostsConfigured": "已配置 {{count}} 台主机"
@@ -4322,7 +4322,7 @@
     },
     "failure": {
       "accountSwitchInProgress": "正在此主机上更改 {{agent}} 的设置。请在完成后重试",
-      "agentCommandNotRunnable": "{{agent}} 在设置 → 智能体中的命令必须是 Orca 能找到的程序路径或名称，且不能包含参数或变量。请修改或重置",
+      "agentCommandNotRunnable": "设置 → 智能体中{{agent}}的“命令”必须以 Orca 能找到的程序开头。不支持变量、管道或其他 shell 语法；请在“环境”设置中配置变量。请修改或重置命令",
       "agentCommandFailed": "设置 → 智能体中{{agent}}的“命令”未能启动 {{agent}}：{{detail}}。请修改或重置命令",
       "antigravityAccountTypeUnsupported": "Antigravity 不支持所选的账户类型。请更新 Antigravity，或在设置中更改账户类型。",
       "antigravityCloudProjectMissing": "Google Agent Platform 需要一个 Google Cloud 项目。请运行 `gcloud config set project <id>`，或在设置中输入项目。",
@@ -6063,9 +6063,6 @@
       "commentPlaceholder": "添加评论",
       "comments_one": "{{count}} 条评论",
       "comments_other": "{{count}} 条评论",
-      "reopenThread": "重新打开话题",
-      "reply": "回复",
-      "resolveThread": "解决话题",
       "resolvedCommentBy": "{{author}} 的评论（已解决）",
       "resolvedThreadBy": "{{author}} 的话题（已解决）",
       "sendComment": "发送评论",
@@ -6145,34 +6142,14 @@
       "mergePullRequest": "合并 PR",
       "addCommentFailed": "添加评论失败",
       "addLinearCommentFailed": "添加 Linear 评论失败",
-      "addReviewCommentFailed": "添加审查评论失败",
       "copyLinkFailed": "复制链接失败",
       "copyTextFailed": "复制文本失败",
-      "createLinearSubIssueFailed": "创建 Linear 子议题失败",
-      "createSubIssueFailed": "创建子议题失败",
       "githubMergeConflicts": "GitHub 报告存在合并冲突。请在 GitHub 中打开并继续。",
       "linearSubIssueNotFound": "未找到子议题",
-      "loadAssigneesFailed": "加载负责人失败",
-      "loadFileContentsFailed": "加载文件内容失败",
-      "loadFileContentsUnavailable": "无法加载此拉取请求的文件内容。",
-      "loadLabelsFailed": "加载标签失败",
       "loadLinearSubIssueFailed": "加载 Linear 子议题失败",
       "mergeFailed": "合并失败",
-      "missingPrHeadSha": "缺少 PR head SHA，无法发表评论。",
-      "refreshChecksFailed": "刷新检查失败",
-      "reopenThreadFailed": "重新打开讨论失败",
-      "replyFailed": "回复失败",
-      "requestReviewersFailed": "请求审查者失败",
-      "rerunChecksFailed": "重新运行检查失败",
-      "resolveThreadFailed": "解决讨论失败",
-      "syncViewedStateFailed": "无法与 GitHub 同步已查看状态。",
-      "syncViewedStateUnavailable": "无法同步此拉取请求的已查看状态。",
-      "updateGitHubIssueFailed": "更新 GitHub 议题失败",
-      "updateGitHubPullRequestFailed": "更新 GitHub 拉取请求失败",
       "updateGitLabItemFailed": "更新 GitLab 条目失败",
       "updateLinearIssueFailed": "更新 Linear 议题失败",
-      "updateReviewThreadFailed": "更新审查讨论失败",
-      "updateViewedStateFailed": "更新已查看状态失败",
       "openWorkspace": "打开工作区"
     },
     "itemDetailContent": {
@@ -6192,39 +6169,10 @@
       "subIssues": "子议题"
     },
     "itemFieldEditors": {
-      "addLabels": "添加标签，以英文逗号分隔",
-      "addUsernames": "添加用户名，以英文逗号分隔",
-      "assignees": "负责人",
-      "labels": "标签",
-      "loadingAssignees": "正在加载负责人…",
-      "loadingLabels": "正在加载标签…",
-      "noAssignableUsers": "未找到此仓库中可指派的用户",
-      "noLabels": "此仓库没有标签",
-      "none": "无",
-      "removeLabels": "移除标签，以英文逗号分隔",
-      "removeUsernames": "移除用户名，以英文逗号分隔",
-      "saveTitle": "保存标题",
-      "title": "标题",
-      "updateAssignees": "更新负责人",
-      "updateLabels": "更新标签"
+      "none": "无"
     },
     "itemReviewSections": {
-      "binaryFile": "二进制文件",
-      "changedFilesTitle": "已更改文件",
-      "descriptionPlaceholder": "描述",
-      "fileContentsUnavailable": "文件内容不可用",
-      "hideFile": "隐藏",
-      "loadingReviewers": "正在加载评审人…",
-      "markUnviewed": "标记未查看",
-      "markViewed": "标记已查看",
-      "noDescription": "没有描述",
-      "noReviewerSuggestions": "未找到推荐的评审人",
-      "noReviewersRequested": "未请求评审人",
-      "requestReview": "请求评审",
-      "reviewersPlaceholder": "邀请评审人",
-      "reviewersTitle": "评审人",
-      "saveDescription": "保存描述",
-      "viewFile": "查看"
+      "noDescription": "没有描述"
     },
     "legacySurface": {
       "loadIssuesFailed": "无法从 {{source}} 加载议题",
@@ -6337,7 +6285,6 @@
     "runtimeHydration": {
       "loadFailed": "无法加载任务设置"
     },
-    "rerunUnsuccessful": "重试检查",
     "searchControl": {
       "viewPlaceholder": "搜索此视图",
       "pullRequestsPlaceholder": "搜索拉取请求",
@@ -6391,40 +6338,26 @@
       "viewNumber": "视图 #{{number}}",
       "viewOrder": "视图顺序"
     },
-    "prFileDiff": {
-      "commentOnLine": "在第 {{line}} 行添加评论",
-      "commentPlaceholder": "添加评审评论",
-      "noTextChanges": "未发现文本更改",
-      "showingDiffLines": "显示前 {{limit}} 行差异，共 {{total}} 行"
-    },
+    "prFileDiff": {},
     "projectComments": {
       "comments_one": "{{count}} 条评论",
       "comments_other": "{{count}} 条评论",
       "discussion": "讨论",
-      "editComment": "编辑评论",
       "noComments": "暂无评论",
-      "reopenThread": "重新打开话题",
-      "reply": "回复",
-      "resolveThread": "解决话题",
       "resolvedCommentBy": "{{author}} 的评论（已解决）",
       "resolvedThreadBy": "{{author}} 发起的话题（已解决）",
       "show": "显示"
     },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} 尚未添加到 Orca。请在桌面应用中添加此仓库，然后刷新移动端的“任务”",
-      "clearType": "清除类型",
       "closeItem": "关闭事项",
       "copyGitHubLink": "复制 GitHub 链接",
       "copyRepository": "复制仓库名",
       "createWorkspace": "创建工作区",
       "draftIssue": "草稿议题",
       "issue": "议题",
-      "issueType": "议题类型",
-      "loadingIssueTypes": "正在加载议题类型…",
       "mergePullRequest": "合并 PR",
       "mergeRepositoryRequirement": "合并前需在 Orca 中添加此仓库",
-      "noIssueTypes": "此仓库未配置议题类型",
-      "noType": "无类型",
       "openInGitHub": "在 GitHub 中打开",
       "projectItem": "项目事项",
       "projectSubtitle": "GitHub 项目 · {{repository}}{{itemNumber}}",
@@ -6438,51 +6371,13 @@
       "cloneTo": "克隆到 {{host}}",
       "chooseItsFolder": "选择其文件夹…"
     },
-    "projectFieldEditors": {
-      "clearField": "清空字段",
-      "completedIteration": "已完成 · {{startDate}} · {{duration}} 天",
-      "datePlaceholder": "YYYY-MM-DD",
-      "invalidDate": "请按 YYYY-MM-DD 格式输入日期",
-      "invalidNumber": "请输入有效数字",
-      "noIterations": "暂无可用迭代",
-      "numberPlaceholder": "数字",
-      "projectFields": "项目字段",
-      "saveField": "保存字段",
-      "textPlaceholder": "文本",
-      "upcomingIteration": "当前及即将开始 · {{startDate}} · {{duration}} 天"
-    },
+    "projectFieldEditors": {},
     "projectMetadataEditors": {
-      "assignees": "负责人",
       "description": "描述",
-      "labels": "标签",
-      "loadingAssignees": "正在加载负责人…",
-      "loadingLabels": "正在加载标签…",
-      "noAssignableUsers": "未找到此仓库中可设为负责人的用户",
       "noDescription": "没有描述",
-      "noLabels": "此仓库中没有标签",
-      "none": "无",
-      "saveDescription": "保存描述",
-      "saveTitle": "保存标题",
       "title": "标题"
     },
-    "projectReviewPanels": {
-      "binaryFile": "二进制文件",
-      "changedFiles": "已更改文件",
-      "checks": "检查项",
-      "fileUnavailable": "文件内容不可用",
-      "hideFile": "隐藏",
-      "loadingReviewers": "正在加载评审人…",
-      "markUnviewed": "标记未查看",
-      "markViewed": "标记已查看",
-      "noChecks": "未找到检查项",
-      "noReviewers": "未请求评审人",
-      "noSuggestions": "未找到推荐的评审人",
-      "requestReview": "请求评审",
-      "requestReviewers": "邀请评审人",
-      "rerunAll": "全部重新运行",
-      "reviewers": "评审人",
-      "viewFile": "查看"
-    },
+    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "所有仓库",
       "upstreamSource": "上游 · {{slug}}",
@@ -6544,7 +6439,9 @@
       "create": "创建",
       "fileInRow": "提交到",
       "connectLinear": "连接 Linear",
-      "source": "创建于"
+      "source": "创建于",
+      "linearTeamsFailed": "无法加载 Linear 团队。",
+      "linearTeamsEmpty": "未找到 Linear 团队。请在电脑上检查 Linear 连接。"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "空白终端"
@@ -6658,28 +6555,21 @@
       "loadLinearContextFailed": "加载 Linear 上下文失败",
       "loadMoreGitHubTasksFailed": "加载更多 GitHub 任务失败",
       "loadTasksFailed": "加载任务失败",
-      "updateIssueSourceFailed": "更新议题源失败"
+      "updateIssueSourceFailed": "更新议题源失败",
+      "selectLinearTeam": "请先选择一个 Linear 团队。"
     },
     "projectBoard": {
       "addProjectFailed": "添加项目失败。",
       "addRepoBeforeCreateWorkspace": "创建工作区前，请先将该项目条目的仓库添加到 Orca。",
-      "commentNotDeletableOnMobile": "无法在移动端删除此项目评论。",
-      "commentNotEditableOnMobile": "无法在移动端编辑此项目评论。",
-      "deleteCommentFailed": "删除评论失败",
-      "editCommentFailed": "编辑评论失败",
       "expectedProjectUrlOrOwnerNumber": "需要项目 URL 或 owner/number。",
-      "issueTypeNotEditableOnMobile": "无法在移动端编辑此项目议题类型。",
       "itemNotEditableOnMobile": "无法在移动端编辑此项目条目。",
-      "loadIssueTypesFailed": "加载议题类型失败",
       "loadProjectViewFailed": "加载项目视图失败",
       "mergePullRequestFailed": "合并拉取请求失败",
       "noSupportedViews": "此项目没有受支持的视图。",
       "selectProjectFailed": "选择项目失败",
       "updateGitHubItemFailed": "更新 GitHub 条目失败",
       "updateGitHubStatusFailed": "更新 GitHub 状态失败",
-      "updateIssueTypeFailed": "更新议题类型失败",
       "updateItemFailed": "更新条目失败",
-      "updateProjectFieldFailed": "更新项目字段失败",
       "updateStatusFailed": "更新状态失败"
     },
     "workspaceCreationErrors": {
@@ -6689,7 +6579,6 @@
     },
     "hostedReview": {
       "priorityUrgent": "紧急",
-      "noReviewers": "无审查者",
       "closePullRequestTitle": "关闭拉取请求",
       "closePrConfirm": "确定关闭 PR #{{number}}？",
       "closePrLabel": "关闭 PR",
@@ -7019,7 +6908,6 @@
       "actionFailed": "无法在主机上完成此操作。请刷新后重试",
       "dispatched": "已调度",
       "skippedPrecheck": "已跳过 · 预检查",
-      "skippedMissedSchedule": "已跳过 · 错过计划",
       "skippedHostUnavailable": "已跳过 · 主机不可用",
       "skippedSignInNeeded": "已跳过 · 需要登录",
       "unknownResult": "未知结果",
@@ -7133,6 +7021,7 @@
       "botFolderMissing": "机器人的文件夹已不可用",
       "botPaused": "{{bot}} 已暂停，因此 Orca 跳过了这次运行",
       "earlierRunQueued": "之前的计划运行仍在等待启动，因此 Orca 跳过了这次运行。",
+      "mailSenderNotConfirmed": "有新邮件符合此规则，但 Orca 无法根据 Gmail 的检查结果确认发件人，因此已跳过。",
       "sessionBusy": "会话繁忙",
       "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
       "newWorkspaceDidNotStart": "新工作区及其智能体未在 {{seconds}} 秒内启动。",
@@ -7185,6 +7074,7 @@
       "resultsToLinear": "Linear 议题",
       "resultsToNone": "不发送",
       "channelPlaceholder": "#频道名或 Slack 链接",
+      "anyChannelPlaceholder": "频道或群组的名称",
       "channelLabel": "频道",
       "linearIssuePlaceholder": "议题编号（例如 ENG-123）或 Linear 链接",
       "linearIssueLabel": "Linear 议题",
@@ -9478,6 +9368,8 @@
       "toolName": "Composio 应用"
     },
     "failures": {
+      "agentDisabledWithAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上可用的智能体：{{agents}}",
+      "agentDisabledNoAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上目前没有可供机器人使用的智能体",
       "lookUnfinished": "上次巡视没有完成",
       "lookTimedOut": "上次巡视在 {{minutes}} 分钟后被停止",
       "lookInterrupted": "上次巡视期间 Orca 停止了",
@@ -9577,7 +9469,9 @@
       "composioKeyCantCreateSessions": "这个 Composio 密钥无法创建会话。它需要 {{permission}}",
       "composioKeyNeedsPermission": "这个 Composio 密钥缺少一项权限。它需要 {{permission}}",
       "composioKeyMissingPermission": "这个 Composio 密钥缺少 Orca 需要的一项权限",
-      "itemsReadOnly": "当前 Orca 的版本低于上次更改你的事项时所用的版本。请更新 Orca 后再编辑。"
+      "itemsReadOnly": "当前 Orca 的版本低于上次更改你的事项时所用的版本。请更新 Orca 后再编辑。",
+      "agentDisabledWithAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上可用的智能体：{{agents}}。",
+      "agentDisabledNoAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上目前没有可供机器人使用的智能体。"
     },
     "setup": {
       "for": "用于 {{name}}",
@@ -9755,7 +9649,8 @@
     },
     "settingsView": {
       "sharing": "分享",
-      "sharingOn": "已开启"
+      "sharingOn": "已开启",
+      "effort": "推理强度"
     },
     "settingsPage": {
       "off": "关闭",
@@ -10840,7 +10735,8 @@
       "tryAgain": "重试",
       "companyRule": "无法打开 {{name}}",
       "companyRuleDetail": "你的公司不允许从手机打开它。",
-      "online": "在线"
+      "online": "在线",
+      "updateNeeded": "部分电脑需要更新 Orca 才会显示在这里。"
     }
   },
   "github": {

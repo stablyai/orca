@@ -80,7 +80,7 @@ import {
   setMobilePairingUiOpener
 } from './window/activation/background-window-open'
 import { installFatalSignalListenerGuard } from './crash-reporting/fatal-signal-listener-guard'
-import { installStdioWriteErrorSink } from './startup/process-failure/main-process-error-guards'
+import { installStdioWriteErrorSink } from './crash-reporting/stdio-write-error-sink'
 import { installWorkerThreadDiagnostics } from './worker-threads/worker-thread-diagnostics'
 import { installNativeSha256Digest } from './startup/native-sha256'
 import { installAppImageMountExit } from './startup/quit/appimage-mount-exit'
