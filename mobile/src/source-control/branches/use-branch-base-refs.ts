@@ -1,45 +1,26 @@
 import { useMemo } from 'react'
 import type { SourceControlReviewBase } from '../../../../src/shared/source-control/decisions/source-control-base-ref-resolution'
-import { defineHostQuery, useHostQuery } from '../../query/host-query'
+import { useHostQuery } from '../../query/host-query'
 import type { HostQueryTarget } from '../../query/host-query-key'
 import { useLastShownData } from '../../query/use-last-shown-data'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { GitStatusRead } from '../changes/mobile-git-status-query'
+import {
+  defaultBaseRefQuery,
+  savedBaseRefsQuery,
+  type DefaultBaseRefRead
+} from './branch-base-queries'
 import {
   mobileDefaultBaseRefNeed,
-  readMobileDefaultBaseRef,
-  readMobileSavedBaseRefs,
   resolveMobileBaseRefs,
   type MobileBranchCompareBases,
   type MobileBranchCompareTarget,
   type MobileSavedBaseRefs
-} from '../branches/mobile-branch-base-ref'
-import { branchCompareFailureMessage } from '../branches/mobile-branch-compare-outcome'
-import type { GitStatusRead } from './mobile-git-status-query'
+} from './mobile-branch-base-ref'
 
-// The status read these bases belong to; Review finds them here without a request.
-type BaseRefsInput = { read: number }
+const NO_INPUT = {}
 
-const changesSavedBaseRefsQuery = defineHostQuery<BaseRefsInput, MobileSavedBaseRefs>({
-  family: 'git.changesSavedBaseRefs',
-  staleTime: (query) => (query.state.data?.complete === false ? 0 : Infinity),
-  gcTime: 60_000,
-  fetch: (client, target) => readMobileSavedBaseRefs(client, target.worktree ?? '')
-})
-
-type DefaultBaseRefRead = { ref: string | null; error: string | null }
-
-const changesDefaultBaseRefQuery = defineHostQuery<BaseRefsInput, DefaultBaseRefRead>({
-  family: 'git.changesDefaultBaseRef',
-  staleTime: (query) => (query.state.data?.error ? 0 : Infinity),
-  gcTime: 60_000,
-  fetch: (client, target) =>
-    readMobileDefaultBaseRef(client, target.worktree ?? '').then(
-      ({ baseRef }) => ({ ref: baseRef, error: null }),
-      (error: unknown) => ({ ref: null, error: branchCompareFailureMessage(error) })
-    )
-})
-
-type ChangesBaseRefs = {
+type BranchBaseRefs = {
   // Null until the bases it depends on are read.
   compareBases: MobileBranchCompareBases | null
   // Undefined until its reads land.
@@ -48,20 +29,19 @@ type ChangesBaseRefs = {
   error: string | null
 }
 
-const PENDING: ChangesBaseRefs = {
+const PENDING: BranchBaseRefs = {
   compareBases: null,
   effectiveBaseRef: undefined,
   reviewMovesBase: undefined,
   error: null
 }
 
-/** The bases of one status read, resolved apart from the compare so a review that moves none of them compares nothing again. */
-export function useChangesBaseRefs({
+/** The bases of the branch a status read named, resolved apart from the compare so a review that moves none of them compares nothing again. */
+export function useBranchBaseRefs({
   hostId,
   client,
   target,
   statusRead,
-  statusReadAt,
   compareAgainstUpstream,
   review,
   enabled,
@@ -71,12 +51,11 @@ export function useChangesBaseRefs({
   client: RpcClient | null
   target: HostQueryTarget
   statusRead: GitStatusRead | undefined
-  statusReadAt: number
   compareAgainstUpstream: boolean
   review: SourceControlReviewBase | null
   enabled: boolean
   subscribed?: boolean
-}): ChangesBaseRefs & {
+}): BranchBaseRefs & {
   // The review once it is known to move the base, so one that leaves it alone reloads nothing.
   baseReview: SourceControlReviewBase | null
 } {
@@ -88,23 +67,25 @@ export function useChangesBaseRefs({
     [compareAgainstUpstream, upstreamName, review]
   )
   const host = { hostId, client }
-  const input = { read: statusReadAt }
-  const savedQuery = useHostQuery(changesSavedBaseRefsQuery, host, target, input, {
-    enabled,
-    subscribed
-  })
+  const savedQuery = useHostQuery(
+    savedBaseRefsQuery,
+    host,
+    target,
+    { branch: status?.branch ?? null },
+    { enabled, subscribed }
+  )
   const saved =
     savedQuery.data?.complete === false && savedQuery.isFetching ? undefined : savedQuery.data
   const need = saved ? mobileDefaultBaseRefNeed(saved, compare) : 'none'
-  const { data: defaultRead } = useHostQuery(changesDefaultBaseRefQuery, host, target, input, {
+  const { data: defaultRead } = useHostQuery(defaultBaseRefQuery, host, target, NO_INPUT, {
     enabled: enabled && need !== 'none',
     subscribed
   })
   const refs = useMemo(
-    () => (saved ? resolveChangesBaseRefs(saved, compare, need, defaultRead) : PENDING),
+    () => (saved ? resolveBranchBaseRefs(saved, compare, need, defaultRead) : PENDING),
     [saved, compare, need, defaultRead]
   )
-  // A new status read holds the last answers for the same branch and review until its own bases land.
+  // Bases being read again hold the last answers for the same branch and review.
   const scope = [
     hostId,
     target.exec,
@@ -118,12 +99,12 @@ export function useChangesBaseRefs({
   return { ...refs, effectiveBaseRef, baseReview: reviewMovesBase ? review : null }
 }
 
-function resolveChangesBaseRefs(
+function resolveBranchBaseRefs(
   saved: MobileSavedBaseRefs,
   compare: MobileBranchCompareTarget,
   need: ReturnType<typeof mobileDefaultBaseRefNeed>,
   defaultRead: DefaultBaseRefRead | undefined
-): ChangesBaseRefs {
+): BranchBaseRefs {
   if (need === 'compare' && !defaultRead) {
     return PENDING
   }
@@ -133,7 +114,7 @@ function resolveChangesBaseRefs(
   const { effectiveBaseRef, reviewMovesBase, ...compareBases } = resolveMobileBaseRefs(
     saved,
     compare,
-    defaultRead?.ref ?? null
+    defaultRead?.baseRef ?? null
   )
   const settled = need === 'none' || defaultRead !== undefined
   return {
