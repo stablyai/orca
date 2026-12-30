@@ -7,7 +7,7 @@ import { shouldShowBrowserImportHint } from '../profile-routing/browser-import-h
 import type {
   BrowserSessionProfile,
   BrowserViewportPresetId
-} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import { useBrowserMenuSiteDisplay } from './use-browser-page-site-display'
 import {
   BrowserToolbarMenuDropdown,
@@ -20,16 +20,16 @@ import type { BrowserPageSiteDisplaySource } from './browser-page-site-display-s
 import { useBrowserPageCookieImport } from '../profile-routing/use-browser-page-cookie-import'
 import { useBrowserCookieRefresh } from '../profile-routing/use-browser-cookie-refresh'
 import { switchServerBrowserPageProfile } from '../profile-routing/server-browser-page-profile-switch'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import {
   BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY,
   BROWSER_TAB_PROFILE_SWITCH_RUNTIME_CAPABILITY
-} from '../../../../../../shared/browser/runtime/browser-runtime-capabilities'
+} from '#shared/browser/runtime/browser-runtime-capabilities'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { browserCookieImportPageSite } from '@/lib/browser/cookies/browser-cookie-import-page-site'
 import { appStoreActions } from '@/store/actions'

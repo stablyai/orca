@@ -98,6 +98,7 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
       agentHookEndpointNamespace: z.string().min(1).max(256).optional(),
       orcaRootTrace: z.enum(['absent', 'present', 'unknown']).optional(),
       // Shared by all runtime children of one desktop process.
+      sshHolds: z.unknown().optional(),
       windowRestore: BackendWindowRestoreSchema.optional(),
       desktopLaunchId: z.string().uuid().optional(),
       backendRestarted: z.boolean().optional(),

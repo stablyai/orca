@@ -1,3 +1,5 @@
+import { PLUGIN_CHAT_APPS_ENABLED } from '../plugins/contributions/plugin-chat-app-contribution'
+
 // Orca never reads inside an id. It only writes the separators differently, and `:`, which ends the
 // account in the id of a conversation.
 export const pluginIdPart = (id: string): string => id.replace(/[%/:]/g, encodeURIComponent)
@@ -47,6 +49,51 @@ export function parsePluginConversation(externalId: string): {
     ...(id === undefined ? {} : { id: decodeURIComponent(id) })
   }
 }
+
+/** How an assistant names a place: the id of a conversation there, and of a group itself. */
+export const pluginPlaceRef = (externalId: string): string => `plugin:${externalId}`
+export const pluginGroupRef = (account: string, chat: string): string =>
+  pluginPlaceRef(`${account}:${pluginIdPart(chat)}:group`)
+export const pluginWorkspaceRef = (account: string): string => `plugin:${account}:workspace`
+
+// "plugin:" also starts ordinary titles, so only what names an account counts.
+export const isPluginRef = (text: string): boolean =>
+  /^plugin:[^:/\s]+\/[^:/\s]+\/[^:/\s]*\/[^:/\s]+:/.test(text) ||
+  // An id with spaces needs the rest as well.
+  (PLUGIN_CHAT_APPS_ENABLED &&
+    /^plugin:[^:/\s]+\/[^:/\s]+\/[^:/]*\/[^:/]+:/.test(text) &&
+    (/^[^:]*:[^:]*:workspace$/.test(text) || parsePluginRef(text) !== null))
+
+export type PluginRef = {
+  account: string
+  chat: string
+  kind: 'person' | 'group' | PluginConversationKind
+  id?: string
+}
+
+/** Null for anything but one of the refs above, read with each part as it is always written. */
+export function parsePluginRef(ref: string): PluginRef | null {
+  const [, account, place, rest] = ref.split(':')
+  const [, kind, id] = /^(person|direct|group|thread|reply)(?:\/([^/]+))?$/.exec(rest ?? '') ?? []
+  const needsId = kind === 'thread' || kind === 'reply'
+  if (ref.split(':').length !== 4 || !account || !place || !isRefKind(kind)) {
+    return null
+  }
+  try {
+    return needsId === (id !== undefined)
+      ? {
+          account,
+          chat: decodeURIComponent(place),
+          kind,
+          ...(id ? { id: decodeURIComponent(id) } : {})
+        }
+      : null
+  } catch {
+    return null
+  }
+}
+
+const isRefKind = (kind: string | undefined): kind is PluginRef['kind'] => kind !== undefined
 
 export const pluginAccountOfConversation = (externalId: string): string => externalId.split(':')[0]!
 
