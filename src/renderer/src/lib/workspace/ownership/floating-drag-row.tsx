@@ -2,6 +2,7 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { WindowDropPill } from '@/app-shell/chrome/WindowDropHighlightOverlay'
 import { translate } from '@/i18n/i18n'
+import { copyPageStyles, openBlankWindow } from '@/lib/dom/blank-window'
 import {
   sidebarDragPreviewGrab,
   type SidebarDragPreview
@@ -36,44 +37,9 @@ const EDGE_LEAD_PX = 40
 const BADGE_RISE_PX = 6
 const COUNT_BADGE_SELECTOR = '[data-worktree-sidebar-drag-count]'
 
-function copyPageStyles(target: Document): Promise<unknown> {
-  // Applies to everything added after it: the copy can never run code or load a frame.
-  const policy = target.createElement('meta')
-  policy.httpEquiv = 'Content-Security-Policy'
-  policy.content = "script-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'"
-  target.head.append(policy)
-  for (const [from, to] of [
-    [document.documentElement, target.documentElement],
-    [document.body, target.body]
-  ]) {
-    for (const { name, value } of from.attributes) {
-      if (!name.startsWith('on')) {
-        to.setAttribute(name, value)
-      }
-    }
-    to.style.setProperty('background', 'transparent', 'important')
-  }
-  target.body.style.overflow = 'hidden'
-  const loading: Promise<unknown>[] = []
-  for (const style of document.querySelectorAll<HTMLElement>('link[rel="stylesheet"], style')) {
-    const copy = target.importNode(style, true)
-    if (style instanceof HTMLLinkElement) {
-      copy.setAttribute('href', style.href)
-      loading.push(
-        new Promise((resolve, reject) => {
-          copy.addEventListener('load', resolve, { once: true })
-          copy.addEventListener('error', reject, { once: true })
-        })
-      )
-    }
-    target.head.append(copy)
-  }
-  return Promise.all(loading)
-}
-
 /** Null when the copy can't be made: the drag goes on with the page's own row. */
 function openRowCopy(lifted: SidebarDragPreview, drag: number): RowCopy | null {
-  const copyWindow = window.open('about:blank', floatingDragRowFrameName(drag))
+  const copyWindow = openBlankWindow(floatingDragRowFrameName(drag))
   if (!copyWindow) {
     return null
   }
@@ -89,6 +55,10 @@ function openRowCopy(lifted: SidebarDragPreview, drag: number): RowCopy | null {
 function fillRowCopy(copyWindow: Window, lifted: SidebarDragPreview): RowCopy {
   const target = copyWindow.document
   const stylesLoaded = copyPageStyles(target)
+  for (const root of [target.documentElement, target.body]) {
+    root.style.setProperty('background', 'transparent', 'important')
+  }
+  target.body.style.overflow = 'hidden'
   target.body.inert = true
   target.body.setAttribute('aria-hidden', 'true')
 

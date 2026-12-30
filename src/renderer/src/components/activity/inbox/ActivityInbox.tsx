@@ -59,10 +59,14 @@ import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
 import { orderActivityInboxEntries } from './activity-inbox-order'
 import { appStoreActions } from '@/store/actions'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { ActivityWindowToggle } from './ActivityWindowToggle'
 
 type OpenItem = { key: string; worktreeId: string | null; windowed: boolean }
 
 const NO_BOTS: readonly Bot[] = []
+// A browser tab can't keep a window of its own above Orca.
+const desktop = !isWebClientLocation()
 // Title, two body lines and the context line; rows measure themselves once mounted.
 const ROW_HEIGHT_ESTIMATE_PX = 96
 const getActivityInboxRowKey = (entry: ActivityInboxEntry): string => entry.key
@@ -302,7 +306,10 @@ export default function ActivityInbox({
   const hasRows = entries.length > 0
   const headerActions = actionsTarget
     ? createPortal(
-        <ActivityInboxMarkAllRead disabled={!hasUnread} onMarkAllRead={actions.markAllRead} />,
+        <>
+          {desktop && <ActivityWindowToggle />}
+          <ActivityInboxMarkAllRead disabled={!hasUnread} onMarkAllRead={actions.markAllRead} />
+        </>,
         actionsTarget
       )
     : null
