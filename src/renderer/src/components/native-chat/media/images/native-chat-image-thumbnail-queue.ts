@@ -1,16 +1,22 @@
 import {
   computeThumbnailDrawPlan,
-  drawAndEncodeThumbnailPlan,
   formatThumbnailGeometryKey,
   hashThumbnailSourceFallback,
   inspectRasterBlobForThumbnailDetails,
   shouldContainCoverThumbnail,
   type ThumbnailGeometry
 } from './native-chat-image-thumbnail-codec'
+import type {
+  ThumbnailDrawJob,
+  ThumbnailDrawResult,
+  ThumbnailHashJob,
+  ThumbnailWorkerRequest,
+  ThumbnailWorkerResponse
+} from './native-chat-image-thumbnail.worker'
 
 const MAX_CONCURRENT_DECODES = 2
 const MAX_CONCURRENT_DIGESTS = 1
-const HASH_WORKER_IDLE_MS = 5_000
+const THUMBNAIL_WORKER_IDLE_MS = 5_000
 
 function createCancellableSlotQueue(maxConcurrent: number) {
   const queued = new Set<() => void>()
@@ -58,70 +64,107 @@ const digestQueue = createCancellableSlotQueue(MAX_CONCURRENT_DIGESTS)
 export const acquireThumbnailDecodeSlot = decodeQueue.acquire
 export const releaseThumbnailDecodeSlot = decodeQueue.release
 
-type HashWorkerResponse = { id: number; hex: string | null }
-let hashWorker: Worker | null = null
-let hashWorkerIdleTimer: ReturnType<typeof setTimeout> | null = null
-let nextHashRequestId = 1
-const hashWorkerPending = new Map<number, (hex: string | null) => void>()
+let thumbnailWorker: Worker | null = null
+let thumbnailWorkerIdleTimer: ReturnType<typeof setTimeout> | null = null
+let nextWorkerRequestId = 1
+const thumbnailWorkerPending = new Map<
+  number,
+  (result: ThumbnailWorkerResponse['result']) => void
+>()
 
-function disposeHashWorker(): void {
-  if (hashWorkerIdleTimer !== null) {
-    clearTimeout(hashWorkerIdleTimer)
-    hashWorkerIdleTimer = null
+function disposeThumbnailWorker(): void {
+  if (thumbnailWorkerIdleTimer !== null) {
+    clearTimeout(thumbnailWorkerIdleTimer)
+    thumbnailWorkerIdleTimer = null
   }
-  const worker = hashWorker
-  hashWorker = null
+  const worker = thumbnailWorker
+  thumbnailWorker = null
   worker?.terminate()
-  for (const resolve of hashWorkerPending.values()) {
+  for (const resolve of thumbnailWorkerPending.values()) {
     resolve(null)
   }
-  hashWorkerPending.clear()
+  thumbnailWorkerPending.clear()
 }
 
-function scheduleHashWorkerIdleCleanup(): void {
-  if (hashWorkerIdleTimer !== null) {
-    clearTimeout(hashWorkerIdleTimer)
+function scheduleThumbnailWorkerIdleCleanup(): void {
+  if (thumbnailWorkerIdleTimer !== null) {
+    clearTimeout(thumbnailWorkerIdleTimer)
   }
-  if (hashWorkerPending.size > 0 || !hashWorker) {
+  if (thumbnailWorkerPending.size > 0 || !thumbnailWorker) {
     return
   }
-  hashWorkerIdleTimer = setTimeout(() => {
-    hashWorkerIdleTimer = null
-    if (hashWorkerPending.size === 0) {
-      disposeHashWorker()
+  thumbnailWorkerIdleTimer = setTimeout(() => {
+    thumbnailWorkerIdleTimer = null
+    if (thumbnailWorkerPending.size === 0) {
+      disposeThumbnailWorker()
     }
-  }, HASH_WORKER_IDLE_MS)
-  hashWorkerIdleTimer.unref?.()
+  }, THUMBNAIL_WORKER_IDLE_MS)
+  thumbnailWorkerIdleTimer.unref?.()
 }
 
-function getOrCreateHashWorker(): Worker | null {
-  if (hashWorker) {
-    return hashWorker
+function getOrCreateThumbnailWorker(): Worker | null {
+  if (thumbnailWorker) {
+    return thumbnailWorker
   }
   if (typeof Worker !== 'function') {
     return null
   }
   try {
-    const worker = new Worker(
-      new URL('./native-chat-image-thumbnail-hash.worker.ts', import.meta.url),
-      { type: 'module' }
-    )
-    worker.onmessage = ({ data }: MessageEvent<HashWorkerResponse>) => {
-      const resolve = hashWorkerPending.get(data.id)
+    const worker = new Worker(new URL('./native-chat-image-thumbnail.worker.ts', import.meta.url), {
+      type: 'module'
+    })
+    worker.onmessage = ({ data }: MessageEvent<ThumbnailWorkerResponse>) => {
+      const resolve = thumbnailWorkerPending.get(data.id)
       if (resolve) {
-        hashWorkerPending.delete(data.id)
-        resolve(data.hex)
+        thumbnailWorkerPending.delete(data.id)
+        resolve(data.result)
       }
-      scheduleHashWorkerIdleCleanup()
+      scheduleThumbnailWorkerIdleCleanup()
     }
     worker.onerror = () => {
-      disposeHashWorker()
+      disposeThumbnailWorker()
     }
-    hashWorker = worker
+    thumbnailWorker = worker
     return worker
   } catch {
     return null
   }
+}
+
+function runInThumbnailWorker(job: ThumbnailHashJob, signal: AbortSignal): Promise<string | null>
+function runInThumbnailWorker(job: ThumbnailDrawJob): Promise<ThumbnailDrawResult | null>
+function runInThumbnailWorker(
+  job: ThumbnailWorkerRequest['job'],
+  signal?: AbortSignal
+): Promise<ThumbnailWorkerResponse['result']> {
+  const worker = getOrCreateThumbnailWorker()
+  if (!worker) {
+    return Promise.resolve(null)
+  }
+  if (thumbnailWorkerIdleTimer !== null) {
+    clearTimeout(thumbnailWorkerIdleTimer)
+    thumbnailWorkerIdleTimer = null
+  }
+  return new Promise((resolve) => {
+    const id = nextWorkerRequestId
+    nextWorkerRequestId += 1
+    // Ends an abandoned hash, unless others still need the worker: then its slot waits for the reply.
+    const onAbort = (): void => {
+      if (thumbnailWorkerPending.size === 1) {
+        disposeThumbnailWorker()
+      }
+    }
+    thumbnailWorkerPending.set(id, (result) => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve(result)
+    })
+    signal?.addEventListener('abort', onAbort, { once: true })
+    try {
+      worker.postMessage({ id, job } satisfies ThumbnailWorkerRequest)
+    } catch {
+      disposeThumbnailWorker()
+    }
+  })
 }
 
 async function digestDataSourceOffMainThread(
@@ -137,42 +180,9 @@ async function digestDataSourceOffMainThread(
     if (signal.aborted) {
       return null
     }
-    const worker = getOrCreateHashWorker()
-    if (worker) {
-      if (hashWorkerIdleTimer !== null) {
-        clearTimeout(hashWorkerIdleTimer)
-        hashWorkerIdleTimer = null
-      }
-      const hex = await new Promise<string | null>((resolve) => {
-        const id = nextHashRequestId
-        nextHashRequestId += 1
-        const onAbort = (): void => {
-          if (hashWorkerPending.delete(id)) {
-            // Last waiter canceled mid-hash: terminate the worker so abandoned work cannot pile up behind the released slot.
-            disposeHashWorker()
-            resolve(null)
-          }
-        }
-        hashWorkerPending.set(id, (result) => {
-          signal.removeEventListener('abort', onAbort)
-          resolve(result)
-        })
-        signal.addEventListener('abort', onAbort, { once: true })
-        try {
-          worker.postMessage({ id, src })
-        } catch {
-          hashWorkerPending.delete(id)
-          signal.removeEventListener('abort', onAbort)
-          disposeHashWorker()
-          resolve(null)
-        }
-      })
-      if (hex) {
-        return hex
-      }
-      if (signal.aborted) {
-        return null
-      }
+    const hex = await runInThumbnailWorker({ src }, signal)
+    if (hex || signal.aborted) {
+      return hex
     }
     return await hashThumbnailSourceFallback(src)
   } finally {
@@ -271,15 +281,6 @@ export function preloadImage(src: string, signal?: AbortSignal): Promise<HTMLIma
   })
 }
 
-function canGenerateThumbnail(): boolean {
-  return (
-    typeof createImageBitmap === 'function' &&
-    typeof URL !== 'undefined' &&
-    typeof URL.createObjectURL === 'function' &&
-    (typeof OffscreenCanvas !== 'undefined' || typeof document !== 'undefined')
-  )
-}
-
 /** A null geometry checks the original without decoding or retaining a thumbnail. */
 export async function generateThumbnailWithSlot(
   src: string,
@@ -291,7 +292,6 @@ export async function generateThumbnailWithSlot(
   }
   let validated = false
   let contain = false
-  let bitmap: ImageBitmap | null = null
   try {
     const response = await fetch(src, { signal })
     if (!response.ok || signal.aborted) {
@@ -316,7 +316,7 @@ export async function generateThumbnailWithSlot(
         geometry.targetWidth,
         geometry.targetHeight
       )
-    if (!geometry || inspection.status !== 'static' || !canGenerateThumbnail()) {
+    if (!geometry || inspection.status !== 'static') {
       return { url: null, byteSize: 0, blocked: false, contain }
     }
     let dimensions: ThumbnailJobResult['dimensions']
@@ -329,28 +329,15 @@ export async function generateThumbnailWithSlot(
       }
       dimensions = { w, h }
     }
-    bitmap = await createImageBitmap(blob)
-    contain =
-      geometry.crop !== 'contain' &&
-      shouldContainCoverThumbnail(
-        bitmap.width,
-        bitmap.height,
-        geometry.targetWidth,
-        geometry.targetHeight
-      )
-    const plan = computeThumbnailDrawPlan(bitmap.width, bitmap.height, geometry)
-    if (!plan || signal.aborted) {
-      return { url: null, byteSize: 0, blocked: false, contain }
-    }
-    const activeBitmap = bitmap
-    bitmap = null
-    const thumbBlob = await drawAndEncodeThumbnailPlan(activeBitmap, plan, geometry.inline)
-    if (!thumbBlob || thumbBlob.size === 0 || signal.aborted) {
+    const drawn = await runInThumbnailWorker({ blob, geometry })
+    contain = drawn?.contain ?? contain
+    const thumbnail = drawn?.thumbnail
+    if (!thumbnail || thumbnail.size === 0 || signal.aborted) {
       return { url: null, byteSize: 0, blocked: false, contain }
     }
     return {
-      url: URL.createObjectURL(thumbBlob),
-      byteSize: thumbBlob.size,
+      url: URL.createObjectURL(thumbnail),
+      byteSize: thumbnail.size,
       blocked: false,
       contain,
       dimensions
@@ -358,7 +345,6 @@ export async function generateThumbnailWithSlot(
   } catch {
     return { url: null, byteSize: 0, blocked: !validated, contain }
   } finally {
-    bitmap?.close()
     releaseThumbnailDecodeSlot()
   }
 }

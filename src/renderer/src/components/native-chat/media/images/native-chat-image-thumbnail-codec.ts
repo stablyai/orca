@@ -304,57 +304,31 @@ export async function drawAndEncodeThumbnailPlan(
   plan: ThumbnailDrawPlan,
   lossless = false
 ): Promise<Blob | null> {
-  // Chromium writes lossless WebP at quality 1.
-  const quality = lossless ? 1 : THUMBNAIL_WEBP_QUALITY
-  if (typeof OffscreenCanvas !== 'undefined') {
-    const canvas = new OffscreenCanvas(plan.dw, plan.dh)
-    const ctx = canvas.getContext('2d')
-    if (!ctx) {
-      bitmap.close()
-      return null
-    }
-    try {
-      ctx.imageSmoothingEnabled = true
-      ctx.imageSmoothingQuality = 'high'
-      ctx.drawImage(bitmap, plan.sx, plan.sy, plan.sw, plan.sh, 0, 0, plan.dw, plan.dh)
-    } finally {
-      bitmap.close()
-    }
-    try {
-      const webp = await canvas.convertToBlob({
-        type: 'image/webp',
-        quality
-      })
-      if (webp.size > 0) {
-        canvas.width = 0
-        return webp
-      }
-    } catch {
-      // Fall through to PNG if WebP encoding is unavailable.
-    }
-    return canvas.convertToBlob({ type: 'image/png' })
+  const canvas = new OffscreenCanvas(plan.dw, plan.dh)
+  const ctx = canvas.getContext('2d')
+  if (!ctx) {
+    bitmap.close()
+    return null
   }
-  const canvas = document.createElement('canvas')
-  canvas.width = plan.dw
-  canvas.height = plan.dh
   try {
-    const ctx = canvas.getContext('2d')
-    if (!ctx) {
-      bitmap.close()
-      return null
-    }
-    try {
-      ctx.imageSmoothingEnabled = true
-      ctx.imageSmoothingQuality = 'high'
-      ctx.drawImage(bitmap, plan.sx, plan.sy, plan.sw, plan.sh, 0, 0, plan.dw, plan.dh)
-    } finally {
-      bitmap.close()
-    }
-    return await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob((blob) => resolve(blob && blob.size > 0 ? blob : null), 'image/webp', quality)
-    })
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(bitmap, plan.sx, plan.sy, plan.sw, plan.sh, 0, 0, plan.dw, plan.dh)
   } finally {
-    canvas.width = 0
-    canvas.height = 0
+    bitmap.close()
   }
+  try {
+    const webp = await canvas.convertToBlob({
+      type: 'image/webp',
+      // Chromium writes lossless WebP at quality 1.
+      quality: lossless ? 1 : THUMBNAIL_WEBP_QUALITY
+    })
+    if (webp.size > 0) {
+      canvas.width = 0
+      return webp
+    }
+  } catch {
+    // Fall through to PNG if WebP encoding is unavailable.
+  }
+  return canvas.convertToBlob({ type: 'image/png' })
 }
