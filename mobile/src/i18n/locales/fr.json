@@ -11021,5 +11021,9 @@
       "update": "Mise à jour requise",
       "waking": "Réveil"
     }
+  },
+  "whatsNew": {
+    "title": "Nouveautés",
+    "page": "Page {{number}} sur {{count}}"
   }
 }

@@ -30,6 +30,10 @@ export const ProviderDirectory = createContext<{
 const PROVIDER_ACTIONS_OWN_LINE_CLASS =
   '@max-[340px]/providers:static @max-[340px]/providers:h-auto @max-[340px]/providers:has-[>span:not(:empty)]:min-h-8 @max-[340px]/providers:has-[>span:not(:empty)]:pb-2 @max-[340px]/providers:[&>span]:pointer-events-auto! @max-[340px]/providers:[&>span]:opacity-100!'
 
+/** "Sign in again" is a long word in many languages, so its line comes sooner. */
+const PROVIDER_SIGN_IN_OWN_LINE_CLASS =
+  '@max-[460px]/providers:static @max-[460px]/providers:h-auto @max-[460px]/providers:flex-wrap @max-[460px]/providers:pb-2 @max-[460px]/providers:[&>span]:pointer-events-auto! @max-[460px]/providers:[&>span]:opacity-100!'
+
 export function AccountProvider({
   id,
   name,
@@ -45,6 +49,7 @@ export function AccountProvider({
   action,
   refreshAction,
   headerAction,
+  signInAgain,
   signIn,
   finishingSignIn,
   children
@@ -63,6 +68,8 @@ export function AccountProvider({
   action?: ReactNode
   refreshAction?: ReactNode
   headerAction?: ReactNode
+  /** "Sign in again" for the account in use; the closed row shows it where usage would be. */
+  signInAgain?: ReactNode
   signIn?: ReactNode
   finishingSignIn?: ReactNode
   children: ReactNode
@@ -86,7 +93,7 @@ export function AccountProvider({
   const listed = !setup || directory.all || open
   const panelId = `${id}-details`
   const summary = usageOnly ? t('accounts.directory.usageOnly', 'Usage only') : current
-  const usage = !open && limits
+  const usage = !open && !signInAgain && limits
   const matchCount =
     query && matchedCount !== undefined && count !== undefined ? (
       <span className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground tabular-nums">
@@ -145,8 +152,13 @@ export function AccountProvider({
                 ref={measureProviderActions}
                 className={cn(
                   'absolute right-8 top-3 flex h-8 items-center gap-1 [&>span:empty]:hidden @min-[596px]/providers:top-1/2 @min-[596px]/providers:-translate-y-1/2',
-                  usage && '@min-[596px]/providers:right-65',
-                  PROVIDER_ACTIONS_OWN_LINE_CLASS
+                  usage
+                    ? '@min-[596px]/providers:right-65'
+                    : !open && signInAgain
+                      ? '@min-[596px]/providers:right-13'
+                      : '',
+                  PROVIDER_ACTIONS_OWN_LINE_CLASS,
+                  !open && signInAgain && PROVIDER_SIGN_IN_OWN_LINE_CLASS
                 )}
               >
                 <span className={PROVIDER_ROW_REVEAL_CLASS}>{refreshAction}</span>
@@ -161,6 +173,7 @@ export function AccountProvider({
                 >
                   {headerAction ?? directory.add(id)}
                 </span>
+                {!open && signInAgain}
               </div>
             </div>
             <Collapse id={panelId} open={open} keepMounted>

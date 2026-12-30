@@ -13,6 +13,8 @@ const OPENED_PR = [
 
 describe('pullRequestsOpenedBy', () => {
   it.each([
+    ['a repository before pr', 'gh -R stablyai/orca pr create --fill'],
+    ['a quoted repository before create', 'gh pr --repo="$(cat .repo)" create --fill'],
     [
       'a create chained on a heredoc declaration line',
       "cat <<'EOF' > body.md && gh pr create --body-file body.md\nFixes #12\nEOF"
@@ -58,6 +60,16 @@ describe('pullRequestsOpenedBy', () => {
     ]
   ])('detects %s', (_name, script) => {
     expect(pullRequestsOpenedBy(script, PR_URL)).toEqual(OPENED_PR)
+  })
+
+  it('ignores an existing URL printed beside a background create', () => {
+    const script = `gh -R stablyai/orca pr create --fill & echo '${PR_URL}'`
+    expect(pullRequestsOpenedBy(script, PR_URL)).toEqual([])
+  })
+
+  it.each(['&&', '&'])('ignores a URL that a list after %s could have printed', (separator) => {
+    const script = `gh pr create --fill ${separator} gh -R stablyai/orca pr list`
+    expect(pullRequestsOpenedBy(script, PR_URL)).toEqual([])
   })
 
   it.each([
