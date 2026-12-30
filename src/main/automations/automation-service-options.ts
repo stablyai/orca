@@ -23,6 +23,7 @@ export type AutomationServiceOptions = {
   chatDispatcher?: Launch.AutomationLauncher
   terminalObserver?: AutomationRunTerminalObserver
   isHostQuitting?: () => boolean
+  pendingQuitResume?: () => Promise<void> | undefined
   onAutomationsChanged?: PublishAutomationsChanged
   runTerminalRetention?: (service: AutomationService) => RunTerminalRetention
 }
