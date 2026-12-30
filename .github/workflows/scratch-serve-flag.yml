@@ -97,7 +97,7 @@ jobs:
             node starts.mjs node "bench-$JOB_N.jsonl"
           elif [ "$(get .kind)" = diag ]; then
             O=(off,same,on on,off,same same,on,off on,same,off off,on,same same,off,on); N=$(get .n)
-            for i in $(seq 1 "$(get .rounds)"); do DIAG_ORDER=${O[$(((i + N) % 6))]} node diag.mjs 1 "bench-$JOB_N.jsonl"; done
+            for i in $(seq 1 "$(get .rounds)"); do for P in 100 300 1000; do echo "{\"pause\":$P}" >> "bench-$JOB_N.jsonl"; DIAG_PAUSE=$P DIAG_ORDER=${O[$(((i + N) % 6))]} node diag.mjs 1 "bench-$JOB_N.jsonl"; done; done
           else
             node bench.mjs "$(get .kind)" "$(jq -r .arms <<<"$PLAN")" "$(get .rounds)" "bench-$JOB_N.jsonl"
           fi

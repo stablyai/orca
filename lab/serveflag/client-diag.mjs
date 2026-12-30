@@ -83,6 +83,11 @@ export async function connect(ready, data) {
       if (f.opcode === 1 || f.opcode === 15) {
         s.bytes += f.payload.length
         s.lastOutput = performance.now()
+        if (s.pauseAt && s.bytes > s.pauseAt) {
+          s.pauseAt = 0
+          const until = performance.now() + s.pauseMs
+          while (performance.now() < until) {}
+        }
         s.on?.(f.payload)
         s.unacked += f.payload.length
         if (s.unacked > 192 * 1024) {
