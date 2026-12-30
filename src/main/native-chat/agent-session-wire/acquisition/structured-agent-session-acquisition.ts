@@ -52,6 +52,26 @@ function sameOwnerProcess(
   return isDeepStrictEqual(storedProcess, acquiredProcess)
 }
 
+function recordAgyAccountMove(
+  record: AgentSessionRecord,
+  acquired: AgentSessionAcquisition,
+  proved: AgentSessionRecord
+) {
+  if (
+    record.provider === 'antigravity' &&
+    acquired.accountKey &&
+    acquired.launchAccount.kind === 'fresh'
+  ) {
+    const previous = record.launchedAccount?.accountId
+    const nativeId = record.providerHandleChain.at(-1)?.handle.nativeId
+    if (previous && nativeId && previous !== proved.launchedAccount?.accountId) {
+      recordAgyAccountResult(
+        proved.providerHandleChain.at(-1)?.handle.nativeId === nativeId ? 'resumed' : 'fallback'
+      )
+    }
+  }
+}
+
 /** Spawn makes a reservation real; the store grants write authority afterward. */
 export async function acquireOwner(
   input: AttachFlowInput,
@@ -206,19 +226,7 @@ export async function acquireOwner(
       launchAccount: acquired.launchAccount,
       now: input.now()
     })
-    if (
-      record.provider === 'antigravity' &&
-      acquired.accountKey &&
-      acquired.launchAccount.kind === 'fresh'
-    ) {
-      const previous = record.launchedAccount?.accountId
-      const nativeId = record.providerHandleChain.at(-1)?.handle.nativeId
-      if (previous && nativeId && previous !== proved.launchedAccount?.accountId) {
-        recordAgyAccountResult(
-          proved.providerHandleChain.at(-1)?.handle.nativeId === nativeId ? 'resumed' : 'fallback'
-        )
-      }
-    }
+    recordAgyAccountMove(record, acquired, proved)
     if (record.lease.claimStatus !== 'live') {
       recordStructuredChatAgentStart(
         {
