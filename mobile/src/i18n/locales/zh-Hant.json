@@ -9401,6 +9401,8 @@
       "needYou_one": "{{count}} 個需要你"
     },
     "failures": {
+      "agentDisabledWithAlternatives": "這台主機的代理程式設定已關閉 bot 代理程式「{{agent}}」。這台主機可用的代理程式：{{agents}}。",
+      "agentDisabledNoAlternatives": "這台主機的代理程式設定已關閉 bot 代理程式「{{agent}}」。這台主機目前沒有可執行 bot 的代理程式。",
       "itemsReadOnly": "這個 Orca 比上次變更你的項目時使用的 Orca 舊。請更新 Orca 才能編輯這些項目。",
       "lookUnfinished": "上次檢視沒有完成。",
       "lookTimedOut": "上次檢視在 {{minutes}} 分鐘後被停止。",
