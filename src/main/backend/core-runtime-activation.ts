@@ -153,10 +153,19 @@ export async function activateBackendRuntime(
   } = await timed('profile', () => createOrcadProfileStateStartup(runtimeUserDataPath, host))
   profileShutdown.store = profileStore
   setGiteaApiBaseUrlResolver(() => profileStore.getSettings().giteaApiBaseUrl)
-  await host.prepareFirstRunEducation?.(profileStore, { teamCapabilitiesKnown })
+  await host.prepareFirstRunEducation?.(
+    profileStore,
+    { teamCapabilitiesKnown },
+    profileStateAuthority
+  )
   installOrcadDaemonProviderRelayRoute(daemonStartup, profileStore)
   const { installOrcadUsageService } = await import('../orcad/host-runtime/orcad-usage-service')
-  const usageClients = installOrcadUsageService(profileStore, runtimeUserDataPath, registerCleanup)
+  const usageClients = installOrcadUsageService(
+    profileStore,
+    runtimeUserDataPath,
+    registerCleanup,
+    host.getUsageTelemetry?.()
+  )
   registerCleanup(() => worktreeRemovalLifetime.close())
   await timed('worktree-removals', () => prepareWorktreeRemovalsForStore(profileStore))
   const observedPaneIdentities = new AgentStatusObservedPaneIdentities()
@@ -273,7 +282,8 @@ export async function activateBackendRuntime(
     chatJournal.maintenanceAfter,
     chatJournal.open
   )
-  const relay = await attachOrcadRuntimeServices({
+  const { relay, orcaAccount } = await attachOrcadRuntimeServices({
+    openBrowser: host.openBrowser,
     runtime,
     store: profileStore,
     userDataPath: runtimeUserDataPath,
@@ -380,7 +390,13 @@ export async function activateBackendRuntime(
   )
   worktreeRemovalLifetime.resume(() => runtime.parts.workspaces.finishInterruptedWorktreeRemovals())
   sweepOrcadWorktreeTrash(profileStore, worktreeRemovalLifetime.signal)
-  const { automations } = startOrcadSchedulers(runtime, profileStore, usageClients, registerCleanup)
+  const { automations } = startOrcadSchedulers(
+    runtime,
+    profileStore,
+    usageClients,
+    registerCleanup,
+    host.getAutomationTelemetryTick?.()
+  )
   connector.connect()
   relay.start(rpc)
   startOrcadDesktopPushService(runtime, rpc)
@@ -414,7 +430,7 @@ export async function activateBackendRuntime(
     registerCleanup
   })
   const codexRuntimeHome = accountLaunch?.codexRuntimeHome ?? null
-  const extra = { stats, automations, getAdditionalCodexHomePaths }
+  const extra = { orcaAccount, stats, automations, getAdditionalCodexHomePaths }
   host.exposeRuntime?.(runtime, profileStore, { ...extra, codexRuntimeHome })
   return { readiness }
 }

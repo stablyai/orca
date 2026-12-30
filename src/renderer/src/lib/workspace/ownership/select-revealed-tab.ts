@@ -1,11 +1,28 @@
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
 import { findTabByIdOrChatAlias } from '#shared/agent-session/view/structured-agent-session-tab'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WindowWorkspaceRef } from '#shared/window-ownership/window-claims'
+import { getActiveWorkspaceExecutionHostId } from './active-workspace-host'
 import { showPaneWithCaret } from './moved-in-pane-caret'
+import { isExecutionHostForWorktree } from './qualified-worktree-execution-owner'
+import { getResolvedExecutionHostIdForWorktree } from './resolved-worktree-execution-host'
 
 const DEFERRED_REVEAL_TIMEOUT_MS = 5_000
 let cancelPendingReveal: (() => void) | null = null
+
+export function isWorkspaceSelectedForReveal(state: AppState, ref: WindowWorkspaceRef): boolean {
+  const { workspaceKey, hostId } = ref
+  if (state.activeWorktreeId !== workspaceKey) {
+    return false
+  }
+  const selectedHostId =
+    state.activeWorkspaceExecutionHostId ??
+    getResolvedExecutionHostIdForWorktree(state, workspaceKey)
+  return isExecutionHostForWorktree(state, workspaceKey, hostId, selectedHostId)
+}
 
 function trySelectRevealedTab(worktreeId: string, tabId: string, leafId?: string): boolean {
   const state = useAppStore.getState()
@@ -32,15 +49,26 @@ function trySelectRevealedTab(worktreeId: string, tabId: string, leafId?: string
 export function selectRevealedTabInWorktree(
   worktreeId: string,
   tabId: string,
-  leafId?: string
+  leafId?: string,
+  executionHostId?: ExecutionHostId
 ): boolean {
   cancelPendingReveal?.()
   cancelPendingReveal = null
+  const initial = useAppStore.getState()
+  const hostId = executionHostId ?? getActiveWorkspaceExecutionHostId(initial, worktreeId)
+  const workspace = hostId ? { workspaceKey: worktreeId, hostId } : null
+  const isStillHere = (state: AppState): boolean =>
+    workspace
+      ? isWorkspaceSelectedForReveal(state, workspace)
+      : state.activeWorktreeId === worktreeId
+  if (executionHostId && !isStillHere(initial)) {
+    return false
+  }
   if (trySelectRevealedTab(worktreeId, tabId, leafId)) {
     return true
   }
   const unsubscribe = useAppStore.subscribe((state) => {
-    if (state.activeWorktreeId !== worktreeId) {
+    if (!isStillHere(state)) {
       cleanup()
       return
     }

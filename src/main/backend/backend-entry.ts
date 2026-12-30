@@ -55,6 +55,7 @@ if (!parent) {
 const incarnation = randomUUID()
 const lifetime = new BackendServiceLifetime()
 const abort = new AbortController()
+let acceptWorker: ((id: number, port?: BackendNativePort, error?: string) => void) | undefined
 let control: BackendPortRpc | undefined
 let usage: ReturnType<typeof createUsageService> | undefined
 let runtimeHost: DesktopBackendRuntimeHost | undefined
@@ -229,6 +230,9 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
             incarnation,
             config,
             control: control!,
+            registerWorkerReceiver: (receive) => {
+              acceptWorker = receive
+            },
             abortSignal: abort.signal,
             progress,
             registerCleanup,
@@ -281,12 +285,18 @@ parent.on('message', (event) => {
   const message = event.data as {
     type?: unknown
     config?: unknown
+    id?: unknown
+    error?: unknown
     document?: unknown
     reason?: unknown
   }
   const [port, ...surplus] = event.ports
   for (const extra of surplus) {
     extra.close()
+  }
+  if (message?.type === 'heavy-worker' && typeof message.id === 'number' && acceptWorker) {
+    acceptWorker(message.id, port, typeof message.error === 'string' ? message.error : undefined)
+    return
   }
   if (message?.type === 'stop') {
     port?.close()

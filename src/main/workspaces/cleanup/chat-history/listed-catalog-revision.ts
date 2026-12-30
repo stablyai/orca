@@ -10,6 +10,7 @@ const LISTED_DOMAINS: ReadonlySet<string> = new Set([
   'settings',
   'bots',
   'botsNewerAgents',
+  'botsOverLimits',
   'botOfferDrafts'
 ])
 const counters = new WeakMap<RuntimeStore, { value: number }>()
