@@ -15,6 +15,8 @@ export type AcpUpdateNormalization = {
   isPlaceholderThought?(update: SessionUpdate): boolean
   /** Normalize before reading tools: rawOutput.stdout and rawOutput.exitCode. */
   normalizeToolUpdate?(update: ToolCallUpdate): ToolCallUpdate
+  /** A finished command's non-zero exit, for an agent that writes it only into the output. */
+  failedCommand?(toolName: string, output: string): { exitCode: number; output: string } | null
   /** Replaces an option's own label when it misstates what the agent remembers. */
   permissionOptionLabel?(option: PermissionOption, toolCall: ToolCallUpdate): string | undefined
   /** Text in a permission request's content says why the agent asks, so its card shows it. */

@@ -186,8 +186,21 @@ export class AcpToolTimeline {
     const held = this.whole.get(update.toolCallId)
     const input = update.rawInput === undefined ? held?.input : update.rawInput
     const suppliedOutput = outputText(update)
-    const output = suppliedOutput ?? held?.output
-    const state = toolCallState(update.status, previous)
+    const name =
+      dialect.toolName?.(update) ??
+      update.name ??
+      previous?.body.name ??
+      update.title ??
+      update.kind ??
+      'tool'
+    const reported = toolCallState(update.status, previous)
+    const wholeOutput = suppliedOutput ?? held?.output
+    const failed =
+      reported === 'completed' && wholeOutput !== undefined
+        ? dialect.failedCommand?.(name, wholeOutput)
+        : undefined
+    const output = failed ? failed.output : wholeOutput
+    const state = failed ? 'failed' : reported
     if (state === 'running' && retain) {
       this.whole.set(update.toolCallId, { input, output })
     } else {
@@ -196,16 +209,10 @@ export class AcpToolTimeline {
     const body: AgentJournalToolCallItem = {
       kind: 'tool-call',
       callId: update.toolCallId,
-      name:
-        dialect.toolName?.(update) ??
-        update.name ??
-        previous?.body.name ??
-        update.title ??
-        update.kind ??
-        'tool',
+      name,
       input: toolCallInput(input, update.rawInput !== undefined, state, previous),
       state,
-      ...toolCallExitCode(update.rawOutput),
+      ...(failed ? { exitCode: failed.exitCode } : toolCallExitCode(update.rawOutput)),
       ...toolCallOutput(output, suppliedOutput !== undefined, state, previous)
     }
     // Content replaces the call's snapshot; an update without it keeps the images it had.
