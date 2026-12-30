@@ -4,6 +4,7 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { isGroupedUsagePool } from '#shared/agent-usage/display/grouped-usage-pool'
 import {
   getProviderDisplayName,
   isSpendWithoutLimit
@@ -159,9 +160,8 @@ export function AccountUsageGauge({
         ? getTopScopedSection(limits, t)
         : getUrgentScopedSection(limits, t)
       : null
-  const secondaryPoolLabel = secondary
-    ? formatSummaryPoolGroupLabel(limits, secondary.window)
-    : null
+  const secondaryPoolLabel =
+    secondary && isGroupedUsagePool(secondary.window) ? secondary.label : null
   const windowLabel = formatHeadlineWindowLabel(limits, headline.window, t)
   const primaryAria = [poolLabel, windowLabel, usageLabel].filter(Boolean).join(' ')
   const ariaLabel = [
