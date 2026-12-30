@@ -213,19 +213,12 @@ export async function joinDrainedOnReplay(
   const replayRows = (records: readonly PendingOutputRecord[]): Promise<NormalBufferRows> =>
     replayNormalRows(records, liveSnapshot, opts.resizeModel)
   let { pendingRecords } = opts
-  if (pendingRecords.some(({ kind }) => kind === 'resize')) {
+  if (
+    pendingRecords.some(({ kind }) => kind === 'resize') &&
+    !endsAlike(await replayRows(pendingRecords), await readRows())
+  ) {
     // Output before a recorded resize has the files' size, unless a resize is missing too: live's rows tell.
-    const fromFilesSize: typeof pendingRecords = [
-      { kind: 'resize', ...emulator.size },
-      ...pendingRecords
-    ]
-    const liveRows = await readRows()
-    if (
-      endsAlike(await replayRows(fromFilesSize), liveRows) ||
-      !endsAlike(await replayRows(pendingRecords), liveRows)
-    ) {
-      pendingRecords = fromFilesSize
-    }
+    pendingRecords = [{ kind: 'resize', ...emulator.size }, ...pendingRecords]
   }
   const { startsInAlternate, clearsNormal } = await readDrainedOutputScreen(
     pendingRecords,

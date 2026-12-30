@@ -400,6 +400,18 @@ describe('foldDurableHistorySnapshot', () => {
         [1, 1400],
         [1601, 3600]
       ]
+    ],
+    [
+      'so much output after the window was made narrower meanwhile that live fits any size',
+      [
+        output(numberedLines(1601, 3100, atColumn70)),
+        { kind: 'resize', cols: 50, rows: 30 },
+        output(numberedLines(3101, 4900))
+      ],
+      [
+        [1, 1400],
+        [1601, 4900]
+      ]
     ]
   ])('keeps drained output with %s when output before it is missing', async (_, pending, kept) => {
     const narrowed: PendingOutputRecord = { kind: 'resize', cols: 50, rows: 24 }
