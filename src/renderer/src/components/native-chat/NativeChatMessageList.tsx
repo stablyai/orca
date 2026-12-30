@@ -51,6 +51,7 @@ import { useNativeChatTranscriptScroll } from './viewport/scroll/use-native-chat
 import { useNativeChatOlderHistoryAutoload } from './viewport/history/use-native-chat-older-history-autoload'
 import { NativeChatOlderHistoryRow } from './viewport/history/NativeChatOlderHistoryRow'
 import { useNativeChatSelectionLeavesEnd } from './viewport/history/use-native-chat-selection-leaves-end'
+import { useNativeChatHeldPage } from './viewport/history/use-native-chat-held-page'
 import { useNativeChatEndStanding } from './viewport/history/use-native-chat-end-standing'
 import { NativeChatLatestLoadingLine } from './viewport/history/NativeChatLatestLoadingLine'
 import { useNativeChatMessageRail } from './viewport/rail/use-native-chat-message-rail'
@@ -228,7 +229,7 @@ export function NativeChatMessageList({
   useNativeChatSettledTurnFold(turnChange, transcript.quietTurnKeys)
   useNativeChatSideChatForkPointReport(transcript.forkPoint)
   // A message waiting behind the live turn draws after that turn's live activity, not inside it.
-  const { slots, waitingSlots } = useMemo(
+  const placed = useMemo(
     () =>
       splitNativeChatSlotsWaitingBehindLiveTurn(
         transcript.slots,
@@ -239,14 +240,22 @@ export function NativeChatMessageList({
       ),
     [transcript.slots, journalItems, stopping, journalSubmissions, latestTurn, hostWork]
   )
-  const barLine =
-    tail.waitingFor !== null && nativeChatLiveBarHoldsLine(slots) ? transcript.liveLine : null
+  const held = useNativeChatHeldPage(
+    { ...placed, liveLine: transcript.liveLine, tailRow: tail.tailRow },
+    { isVisible, hasMore: showOlderHistory, awaitingInput, reading: historyRetention.reading },
+    { catchUp, readCurrent: session.readCurrent, paging },
+    scrollRef,
+    typography.spacingScale,
+    transcriptKey
+  )
+  const { slots, waitingSlots, liveLine, tailRow } = held.page
+  const barLine = tail.waitingFor !== null && nativeChatLiveBarHoldsLine(slots) ? liveLine : null
   const navigationRequest = useNativeChatNavigationRequest(slots, transcriptKey, isVisible)
   const newRows = useNativeChatNewRowsMarker(
     slots,
     waitingSlots,
     expandedTurnIds,
-    isVisible && session.readCurrent === true,
+    isVisible && held.readCurrent === true,
     transcriptKey
   )
   const transcriptWindow = useNativeChatTranscriptWindow({
@@ -266,9 +275,9 @@ export function NativeChatMessageList({
     // While streaming, the resize observer follows measured growth before paint. Pinning each estimate can block on the compositor.
     itemCount: displayWorking && typeof ResizeObserver !== 'undefined' ? undefined : slots.length,
     // Newest or older rows landing is one step, even while the agent works.
-    landing: `${session.readCurrent}:${saved[0]?.id}`,
+    landing: `${held.readCurrent}:${saved[0]?.id}`,
     isWorking: displayWorking,
-    showsTailRow: tail.tailRow !== null,
+    showsTailRow: tailRow !== null,
     isVisible,
     turnToggleRevision,
     alignToViewportTop: transcriptWindow.alignToViewportTop,
@@ -299,6 +308,7 @@ export function NativeChatMessageList({
     hasMore: showOlderHistory,
     autoLoad: historyRetention.autoLoadHistory,
     catchUp: historyRetention.autoLoadCatchUp,
+    endHold: held.endHold,
     onManualLoad: readerLeavesEnd,
     loadingEarlier: paging,
     loadEarlier
@@ -427,9 +437,9 @@ export function NativeChatMessageList({
                 <NativeChatLatestLoadingLine
                   key={transcriptKey}
                   isVisible={isVisible}
-                  catchUp={catchUp}
+                  catchUp={held.catchUp}
                   rowCount={slots.length}
-                  loadingEarlier={paging}
+                  loadingEarlier={held.paging}
                   reading={historyRetention.reading}
                 />
                 <NativeChatNewRowsAnnouncement marked={newRows.marker !== undefined} />
@@ -437,7 +447,7 @@ export function NativeChatMessageList({
             }
           >
             {showOlderHistory && (
-              <NativeChatOlderHistoryRow olderHistory={olderHistory} loadingEarlier={paging} />
+              <NativeChatOlderHistoryRow olderHistory={olderHistory} loadingEarlier={held.paging} />
             )}
             <div className={endStanding.outerClass}>
               <NativeChatTranscriptColumn
@@ -457,13 +467,13 @@ export function NativeChatMessageList({
                   isFollowingEnd={transcriptScroll.isFollowingEnd}
                   newRowsMarker={newRows.marker}
                 />
-                {barLine ? null : transcript.liveLine ? (
+                {barLine ? null : liveLine ? (
                   <NativeChatTurnActivityLine
-                    line={transcript.liveLine}
+                    line={liveLine}
                     context={rowContext}
                     above={slots.at(-1)}
                   />
-                ) : tail.tailRow === 'awaiting-input' ? (
+                ) : tailRow === 'awaiting-input' ? (
                   <NativeChatAwaitingInputRow subject={null} pending />
                 ) : subagentId === null ? (
                   <NativeChatSwitchingAccountsLine agent={session.agent} />

@@ -29,6 +29,7 @@ export function useNativeChatOlderHistoryAutoload({
   hasMore,
   autoLoad = true,
   catchUp = null,
+  endHold = null,
   onManualLoad,
   loadingEarlier,
   loadEarlier
@@ -41,6 +42,8 @@ export function useNativeChatOlderHistoryAutoload({
   autoLoad?: boolean
   /** Auto-load waits for the newest rows so older ones never draw first; once that fails, the row offers a manual load. */
   catchUp?: NativeChatCatchUp
+  /** Set while a held page hides the sentinel: the page behind it fills unseen, and this ends the hold when it can't. */
+  endHold?: (() => void) | null
   onManualLoad?: () => void
   loadingEarlier: boolean
   /** Joins the page already in flight, if any. */
@@ -106,6 +109,27 @@ export function useNativeChatOlderHistoryAutoload({
       onFillEnd('all_shown')
     }
   }, [hasMore, isVisible])
+  const loadFillPage = (): Promise<NativeChatOlderPageResult> | 'latched' => {
+    if (fillRef.current.key !== historyKey) {
+      fillRef.current = { key: historyKey, pages: 0, counted: false }
+    }
+    // Pages that draw nothing taller count too, so a long folded past stops here.
+    if (fillRef.current.pages >= NATIVE_CHAT_MAX_FILL_PAGES) {
+      countFill('cap')
+      setFillStoppedHistoryKey(historyKey)
+      return 'latched'
+    }
+    fillRef.current.pages += 1
+    return loadRecorded()
+  }
+  const fillHeldPage = useEffectEvent(loadFillPage)
+  useEffect(() => {
+    if (shouldObserve && endHold) {
+      void Promise.resolve(fillHeldPage()).then(
+        (result) => !['applied', 'superseded'].includes(result) && endHold()
+      )
+    }
+  }, [shouldObserve, endHold, historyKey])
   // Lane callbacks change identity with their state; the observer must not.
   const loadPageFromObserver = useEffectEvent(
     (root: HTMLElement): Promise<NativeChatOlderPageResult> | 'latched' | null => {
@@ -120,16 +144,7 @@ export function useNativeChatOlderHistoryAutoload({
           countFill('full')
           return null
         }
-        if (fillRef.current.key !== historyKey) {
-          fillRef.current = { key: historyKey, pages: 0, counted: false }
-        }
-        // Pages that draw nothing taller count too, so a long folded past stops here.
-        if (fillRef.current.pages >= NATIVE_CHAT_MAX_FILL_PAGES) {
-          countFill('cap')
-          setFillStoppedHistoryKey(historyKey)
-          return 'latched'
-        }
-        fillRef.current.pages += 1
+        return loadFillPage()
       }
       return loadRecorded()
     }
@@ -146,7 +161,7 @@ export function useNativeChatOlderHistoryAutoload({
   // Paging resets must recheck range even if loading never toggled.
   useEffect(() => {
     const root = scrollRef.current
-    if (!shouldObserve || !sentinel || !root) {
+    if (!shouldObserve || endHold || !sentinel || !root) {
       return
     }
     let observing = true
@@ -189,7 +204,7 @@ export function useNativeChatOlderHistoryAutoload({
       observing = false
       observer.disconnect()
     }
-  }, [scrollRef, sentinel, shouldObserve, historyKey, autoLoad])
+  }, [scrollRef, sentinel, shouldObserve, endHold, historyKey, autoLoad])
 
   return {
     sentinelRef: setSentinel,
