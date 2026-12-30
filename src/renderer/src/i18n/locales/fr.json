@@ -29075,6 +29075,7 @@
       "removeTitle": "Supprimer le compte géré ?",
       "removeFilesInUse": "Un autre programme utilise encore les fichiers de ce compte. Fermez-le, puis réessayez.",
       "removeOpenCode": "Les discussions OpenCode en cours sur ce compte s’arrêtent. Elles sont conservées et se poursuivent avec un autre compte.",
+      "removeOpenCodeTerminalHistory": "Les conversations des terminaux OpenCode de ce compte seront supprimées.",
       "systemHistory": "OpenCode les enregistre alors dans l’historique propre à cet ordinateur.",
       "removeDescription": "Arrêtez d’abord les agents utilisant ce profil. Sa suppression efface les identifiants et conversations enregistrés. Votre connexion système reste inchangée.",
       "cancel": "Annuler"

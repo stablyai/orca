@@ -29600,6 +29600,7 @@
       "removeTitle": "Remover conta gerenciada?",
       "removeFilesInUse": "Outro programa ainda está usando os arquivos desta conta. Feche-o e tente novamente.",
       "removeOpenCode": "Os chats do OpenCode em andamento nesta conta serão interrompidos. Seus chats serão mantidos e continuarão com outro login.",
+      "removeOpenCodeTerminalHistory": "As conversas dos terminais do OpenCode desta conta serão excluídas.",
       "systemHistory": "O OpenCode então os salvará no histórico deste computador.",
       "removeDescription": "Primeiro, pare os agentes que usam este perfil. A remoção exclui as credenciais salvas e os dados de conversas. Seu login do sistema permanece igual.",
       "cancel": "Cancelar"
