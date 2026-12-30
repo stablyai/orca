@@ -294,6 +294,11 @@ export function createPtyOutputProcessor({
     if (options.snapshotSeq !== undefined) {
       imageStatusRecord.noteImage(options.pendingEscapeTailAnsi, options.snapshotSeq)
     }
+    if (ignoresOpenStatusRecord && !REST_OF_STATUS_RECORD.test(data)) {
+      // It was no status record after all.
+      processAgentStatusChunk = createAgentStatusOscProcessor()
+      ignoresOpenStatusRecord = false
+    }
     const processed = processAgentStatusChunk(data)
     if (ignoresOpenStatusRecord && (processed.payloads.length > 0 || processed.cleanData)) {
       // Its middle is missing. A record that begins after some text is another one.
