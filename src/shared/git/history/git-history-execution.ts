@@ -87,7 +87,7 @@ async function resolveUpstreamRef(
 }
 
 // Large merges can take many seconds to diff, and the page waits for these optional counts.
-const MERGE_STATISTICS_TIMEOUT_MS = 2_000
+const MERGE_STATISTICS_TIMEOUT_MS = 500
 
 async function addMergeStatistics(
   git: GitHistoryExecutor,
