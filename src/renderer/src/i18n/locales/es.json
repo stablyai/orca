@@ -30156,6 +30156,11 @@
       "retry": "Reintentar",
       "batchRow": "<branch/>: <reason/>"
     },
+    "branchRestored": "Git restauró la punta de «{{branch}}»",
+    "branchReflogWarning": "Es posible que se hayan perdido entradas anteriores del reflog.",
+    "branchMissing": "La rama local «{{branch}}» no existe",
+    "branchRecoveryUnconfirmed": "No se pudo confirmar la recuperación de «{{branch}}»",
+    "keepLastCommit": "Para conservar su último commit conocido, crea una nueva rama en {{head}}.",
     "reviewKeptBranches": "Revisar las ramas conservadas",
     "reviewKeptBranchesWarning": "Eliminar una rama puede descartar commits no fusionados.",
     "protectedBranchLabel": "Protegida",
