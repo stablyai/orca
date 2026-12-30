@@ -309,7 +309,8 @@ export async function withChatTransfer<T>(
     const files = [packed.file, ...(packed.bundle ? [packed.bundle.file] : [])]
     requireMove(Boolean(project) === Boolean(packed.bundle) && Boolean(project) === Boolean(repoId))
     const space = {
-      files: files.reduce((sum, { byteLength }) => sum + byteLength, 0),
+      // The chat's file twice: on arrival its pictures are unpacked beside it.
+      files: files.reduce((sum, { byteLength }) => sum + byteLength, packed.file.byteLength),
       workspace: packed.bundle?.workspaceBytes ?? 0,
       repoId
     }
