@@ -58,6 +58,7 @@ export function useChecksPanelPolling(groups: ChecksPanelPollingGroups) {
     pr?.prRepo?.host,
     activeGitLabReview ? hostedReviewCacheKey : prCacheKey
   ])
+  const replanGitLabRef = useRef<(() => void) | null>(null)
   const latestGitLabReadRef = useRef<{ key: string } | null>(null)
   const sameFlushGitLabReadRef = useRef<{
     key: string
@@ -173,6 +174,7 @@ export function useChecksPanelPolling(groups: ChecksPanelPollingGroups) {
 
   const fetchGitLabDetails = useCallback(
     async ({
+      manual = false,
       mrNumberOverride,
       headShaOverride,
       projectRefOverride,
@@ -180,6 +182,7 @@ export function useChecksPanelPolling(groups: ChecksPanelPollingGroups) {
       isRequestCurrent,
       background = false
     }: {
+      manual?: boolean
       mrNumberOverride?: number | null
       headShaOverride?: string | null
       projectRefOverride?: GitLabProjectRef
@@ -297,6 +300,13 @@ export function useChecksPanelPolling(groups: ChecksPanelPollingGroups) {
           }
         },
         () => {
+          if (
+            manual &&
+            canPublish() &&
+            requestKey === groupsRef.current.activeRead.stateRequestKey
+          ) {
+            replanGitLabRef.current?.()
+          }
           if (ownsRead()) {
             setChecksLoading(false)
             setCommentsLoading(false)
@@ -311,6 +321,7 @@ export function useChecksPanelPolling(groups: ChecksPanelPollingGroups) {
     groups,
     groupsRef,
     policyRef,
+    replanGitLabRef,
     requestIdentity,
     fetchChecks,
     fetchGitLabDetails
