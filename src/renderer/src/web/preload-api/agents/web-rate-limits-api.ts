@@ -275,6 +275,17 @@ let pendingClaudeRefresh: {
 function refreshRateLimits(
   displayedAccounts?: readonly RuntimeTargetUsageProvider[]
 ): Promise<RateLimitState> {
+  // The paired contract validates displayedAccounts to claude/codex, so a displayed CodeBuddy
+  // retries through its own refreshProvider request instead of the shared list.
+  if (displayedAccounts?.includes('codebuddy')) {
+    const sharedList = displayedAccounts.filter((provider) => provider !== 'codebuddy')
+    const codebuddy = readRateLimits(true, 'codebuddy')
+    return sharedList.length
+      ? Promise.all([readRateLimits(true, undefined, sharedList), codebuddy]).then(
+          ([state]) => state
+        )
+      : codebuddy
+  }
   if (displayedAccounts?.length) {
     return readRateLimits(true, undefined, displayedAccounts)
   }

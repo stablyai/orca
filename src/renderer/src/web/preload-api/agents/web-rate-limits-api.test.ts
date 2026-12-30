@@ -138,6 +138,49 @@ describe('web accounts.list CodeBuddy compatibility', () => {
 
     removeListener()
   })
+
+  it('retries a displayed CodeBuddy through refreshProvider instead of the shared list', async () => {
+    const sharedState = createEmptyRateLimitState({ copilotAuthConfigured: true })
+    const codebuddyState = createEmptyRateLimitState()
+    mocks.callRuntimeResult.mockImplementation(
+      (_method: string, params: { refreshProvider?: string }) =>
+        params.refreshProvider === 'codebuddy'
+          ? { claude: claudeAccounts, codex: codexAccounts, rateLimits: codebuddyState }
+          : { claude: claudeAccounts, codex: codexAccounts, rateLimits: sharedState }
+    )
+    const api = createRateLimitsApi()
+
+    await expect(api.refresh(['claude', 'codex', 'codebuddy'])).resolves.toEqual(sharedState)
+    expect(mocks.callRuntimeResult).toHaveBeenCalledTimes(2)
+    expect(mocks.callRuntimeResult).toHaveBeenCalledWith(
+      'accounts.list',
+      { refreshUsage: true, displayedAccounts: ['claude', 'codex'] },
+      30_000
+    )
+    expect(mocks.callRuntimeResult).toHaveBeenCalledWith(
+      'accounts.list',
+      { refreshUsage: true, refreshProvider: 'codebuddy' },
+      30_000
+    )
+  })
+
+  it('refreshes a CodeBuddy-only display without a shared accounts list', async () => {
+    const codebuddyState = createEmptyRateLimitState({ copilotAuthConfigured: true })
+    mocks.callRuntimeResult.mockResolvedValueOnce({
+      claude: claudeAccounts,
+      codex: codexAccounts,
+      rateLimits: codebuddyState
+    })
+    const api = createRateLimitsApi()
+
+    await expect(api.refresh(['codebuddy'])).resolves.toEqual(codebuddyState)
+    expect(mocks.callRuntimeResult).toHaveBeenCalledTimes(1)
+    expect(mocks.callRuntimeResult).toHaveBeenCalledWith(
+      'accounts.list',
+      { refreshUsage: true, refreshProvider: 'codebuddy' },
+      30_000
+    )
+  })
 })
 
 describe('web rate limits environment isolation', () => {
