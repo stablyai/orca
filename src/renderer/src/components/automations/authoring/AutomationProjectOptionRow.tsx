@@ -119,6 +119,10 @@ export function AutomationProjectOptionRow({
             // cmdk's root turns Enter into a select of the highlighted row.
             if (event.key === 'Enter') {
               event.stopPropagation()
+              // Holding Enter must not also pick the host that gets focus.
+              if (event.repeat) {
+                event.preventDefault()
+              }
             }
           }}
         >
