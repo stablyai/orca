@@ -4421,6 +4421,8 @@
       "providerRateLimited": "{{agent}} istek hızı sınırına ulaştı ve yeniden deniyor.",
       "providerUnavailable": "Hizmet meşgul olduğu için {{agent}} yanıt veremedi. Başka bir model seçin veya biraz bekleyip yeniden gönderin.",
       "providerSafetyStopped": "{{agent}}, bir güvenlik kontrolünden sonra bu yanıtı durdurdu. İsteğinizi gözden geçirip yeniden gönderin.",
+      "providerSafetyStoppedInChat": "{{agent}}, bir güvenlik kontrolünden sonra bu yanıtı durdurdu. Mesajınızı farklı şekilde yazın. Bu durum tekrarlanırsa sıfırdan başlamak için /clear gönderin.",
+      "providerSafetyStoppedInGroup": "{{agent}}, bir güvenlik kontrolünden sonra bu yanıtı durdurdu. Mesajınızı farklı şekilde yazın. Bu durum tekrarlanırsa yeni bir ileti dizisi başlatın.",
       "providerResponseFailed": "{{agent}} bu yanıtı tamamlayamadı. Daha fazla bilgi için ayrıntıları açın.",
       "providerResponseFailedQuoted": "{{agent}} bu yanıtı tamamlayamadı: {{detail}}.",
       "selectedModel": "seçilen",
@@ -4478,6 +4480,19 @@
       "agentSwitchNoAccount": "{{targetAgent}} ajanı burada oturum açmadığı için geçiş yapılamadı. {{targetAgent}} için oturum açın, ardından bu mesajı yeniden gönderin. Bu sohbet hâlâ {{agent}} ile devam ediyor.",
       "agentSwitchDropsApprovals": "{{targetAgent}} işlem yapmadan önce onay isteyemiyor; bu nedenle onay istenirken sohbet {{agent}} ile devam ediyor.",
       "agentSwitchFailed": "Ajan değiştirilemediği için bu sohbet {{agent}} ile devam ediyor.",
+      "startProgramMissing": "Gerekli bir program bu sohbetin çalıştığı bilgisayarda bulunamadı.",
+      "startProgramMissingStep": "{{agent}} uygulamasının orada bir terminalde başladığını kontrol edin, ardından mesajınızı tekrar gönderin.",
+      "startNotAllowed": "Orca, bu sohbetin çalıştığı bilgisayarda bir programı çalıştırma veya bir klasörü kullanma iznine sahip değil.",
+      "startNotAllowedStep": "Oradaki izinleri kontrol edin, ardından mesajınızı tekrar gönderin.",
+      "startStorageFull": "Bu sohbetin çalıştığı bilgisayarda Orca için depolama alanı kalmadı.",
+      "startStorageFullStep": "Biraz yer açın, ardından mesajınızı tekrar gönderin.",
+      "startFolderNotPrivate": "Orca veri klasöründeki {{folder}} klasörü özel değil.",
+      "startFolderNotPrivateStep": "Klasörün sahibi yalnızca Orca’yı çalıştıran kullanıcı olsun ve klasörü yalnızca o açabilsin, ardından mesajınızı tekrar gönderin.",
+      "startNoAnswer": "Bu sohbetin çalıştığı bilgisayarın yanıt vermesi çok uzun sürdü.",
+      "startNoAnswerStep": "Aşırı yük altında olup olmadığını kontrol edin, ardından mesajınızı tekrar gönderin.",
+      "startNoAnswerHint": "Linux’ta kullanıcı hizmeti (systemd) yanıt vermiyor olabilir.",
+      "startServiceRestarted": "Bu sohbet başlarken Orca’nın arka plan hizmeti yeniden başlatıldı.",
+      "startServerLog": "Sunucu günlüğünde daha fazla bilgi var: o bilgisayardaki Orca veri klasöründe logs/orcad.trace.ndjson.",
       "mcpServerFailed": "{{server}} MCP sunucusuna bağlanılamadı. Yeniden bağlayın veya kaldırın.",
       "codexSystemHomeMissing": "Bu sohbet başlatılmaya çalışıldığında Codex'in System Default klasörü yoktu. Bu sohbeti çalıştıran bilgisayarda aynı HOME değerine sahip bir terminal açıp aynı desteklenen Codex kurulumuyla `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` komutunu çalıştırın. Codex ~/.codex klasörünü oluşturduktan sonra bu komutu durdurup sohbeti yeniden deneyin.",
       "conversationOpenElsewhere": "Bu konuşma başka bir Codex penceresinde, terminalde veya sohbette açık. Orada kapatıp yeniden deneyin.",
@@ -7521,6 +7536,7 @@
       "reachTeams": "Microsoft Teams’te {{name}} olarak gönder",
       "reachTelegram": "Telegram'da {{name}} olarak paylaşım yap",
       "reachLark": "Feishu / Lark üzerinde {{name}} olarak paylaşım yap",
+      "reachChatApp": "Bu sohbet uygulamasında {{name}} olarak paylaşım yap",
       "titleManyGroups": "{{count}} gruba {{name}} botuna erişim izni verilsin mi?",
       "titleManyRoles": "{{count}} role {{name}} botuna erişim izni verilsin mi?",
       "titleMixed": "{{name}} botuna erişim izni verilsin mi?",
@@ -9555,6 +9571,7 @@
       "kindGithub": "GitHub konuşma dizisi",
       "kindAutomation": "Otomasyon çalıştırması",
       "kindSide": "Yan sohbet",
+      "kindPlugin": "Sohbet uygulaması",
       "personHome": "Home ({{name}})",
       "replyingState": "Yanıtlıyor",
       "showMoreWorkers_one": "{{count}} çalışan daha göster",
@@ -10132,6 +10149,11 @@
         "search": "Telegram'da kişi ara",
         "heading": "Telegram'daki kişiler",
         "noMatch": "“{{query}}” ile eşleşen kişi yok"
+      }
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "{{app}} uygulamasında {{name}} ile yazışan kişiler buraya eklenebilir."
       }
     },
     "lark": {
@@ -10733,7 +10755,7 @@
       "companyRule": "{{name}} açılamıyor",
       "companyRuleDetail": "Şirketiniz telefondan açılmasına izin vermiyor.",
       "online": "Çevrimiçi",
-      "updateNeeded": "Bazı bilgisayarların burada görünmesi için Orca’nın güncellenmesi gerekiyor."
+      "updateNeeded": "Eksik bilgisayarda \nOrca’yı güncelleyin."
     }
   },
   "github": {

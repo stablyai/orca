@@ -26,6 +26,18 @@ export const PROVIDER_FAILURE_PIECES = {
       COPY.providerSafetyStopped,
       values
     ),
+  providerSafetyStoppedInChat: (values) =>
+    translate(
+      'components.native-chat.failureWords.providerSafetyStoppedInChat',
+      COPY.providerSafetyStoppedInChat,
+      values
+    ),
+  providerSafetyStoppedInGroup: (values) =>
+    translate(
+      'components.native-chat.failureWords.providerSafetyStoppedInGroup',
+      COPY.providerSafetyStoppedInGroup,
+      values
+    ),
   providerResponseFailed: (values) =>
     translate(
       'components.native-chat.failureWords.providerResponseFailed',

@@ -22346,6 +22346,8 @@
         "claudeEffortInvalid": "Claude の推論レベルが無効です。low、medium、high、xhigh、max のいずれかを選択して、もう一度送信してください。",
         "providerUnavailable": "サービスが混雑しているため、{{agent}} は応答できませんでした。別のモデルを選ぶか、しばらく待ってから再送してください。",
         "providerSafetyStopped": "{{agent}} は安全確認の後、この応答を停止しました。リクエストを見直して再送してください。",
+        "providerSafetyStoppedInChat": "{{agent}} は安全確認の後、この応答を停止しました。メッセージを書き換えてください。繰り返し起こる場合は、/clear を送信して最初からやり直してください。",
+        "providerSafetyStoppedInGroup": "{{agent}} は安全確認の後、この応答を停止しました。メッセージを書き換えてください。繰り返し起こる場合は、新規スレッドを開始してください。",
         "providerResponseFailed": "{{agent}} はこの応答を完了できませんでした。詳細を開いて確認してください。",
         "providerResponseFailedQuoted": "{{agent}} はこの応答を完了できませんでした: {{detail}}。",
         "modelUnavailable": "{{agent}} は {{detail}} を使用できませんでした。別のモデルを選択して、もう一度送信してください。",
@@ -22428,6 +22430,19 @@
         "modelNotSelected": "{{agent}} のモデルが選択されていません。モデルの選択と {{agent}} へのサインインを確認してから再送信してください。",
         "pluginInputRequired": "{{agent}} は「{{plugin}}」プラグインがターミナルペインで入力を待っているため停止しました。チャットセッションでプラグインを無効にするか、{{agent}} のターミナルでタスクを実行してください。",
         "claudeBackgroundSessionOwned": "この会話はすでに Claude のバックグラウンドセッションで実行中です。ここで続けるには、`claude agents` でそのセッションを見つけて停止してください。停止すると作業は中断されます。",
+        "startProgramMissing": "このチャットを実行しているコンピュータで、必要なプログラムが見つかりませんでした。",
+        "startProgramMissingStep": "そのコンピュータのターミナルで {{agent}} が起動するか確認してから、メッセージをもう一度送信してください。",
+        "startNotAllowed": "このチャットを実行しているコンピュータで、Orca にプログラムを実行する権限またはフォルダーを使用する権限がありません。",
+        "startNotAllowedStep": "そのコンピュータの権限を確認してから、メッセージをもう一度送信してください。",
+        "startStorageFull": "このチャットを実行しているコンピュータに、Orca が使える空き容量がありません。",
+        "startStorageFullStep": "空き容量を増やしてから、メッセージをもう一度送信してください。",
+        "startFolderNotPrivate": "Orca のデータフォルダーにある {{folder}} フォルダーが非公開になっていません。",
+        "startFolderNotPrivateStep": "Orca を実行しているユーザーだけが所有し、開けるようにしてから、メッセージをもう一度送信してください。",
+        "startNoAnswer": "このチャットを実行しているコンピュータの応答に時間がかかりすぎました。",
+        "startNoAnswerStep": "過負荷になっていないか確認してから、メッセージをもう一度送信してください。",
+        "startNoAnswerHint": "Linux の場合は、ユーザーサービス（systemd）が応答していない可能性があります。",
+        "startServiceRestarted": "このチャットの起動中に Orca のバックグラウンドサービスが再起動しました。",
+        "startServerLog": "詳細は、そのコンピュータの Orca データフォルダーにあるサーバーログ logs/orcad.trace.ndjson で確認できます。",
         "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
         "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex の「システムのデフォルト」フォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
         "autoPermissionUnavailable": "このコンピュータまたはアカウントでは、{{agent}} は「代わりに承認」を提供していません。別の権限を選択してから、メッセージをもう一度送信してください。",
@@ -22939,6 +22954,7 @@
       "loadEarlierFailed": "以前のメッセージを読み込めませんでした。",
       "loadEarlierRetry": "再試行",
       "loadingEarlierMessages": "以前のメッセージを読み込み中…",
+      "loadingLatestMessages": "最新のメッセージを読み込み中…",
       "prompt": {
         "collapse": "折りたたむ",
         "expand": "展開"
@@ -33861,6 +33877,7 @@
       "kindGithub": "GitHub スレッド",
       "kindAutomation": "オートメーションの実行",
       "kindSide": "サイドチャット",
+      "kindPlugin": "チャットアプリ",
       "waiting": "あなたの操作待ち",
       "closedOn": "{{date}} にクローズ",
       "sayHi": "{{name}} に挨拶する",
@@ -34403,6 +34420,7 @@
       "reachDiscord": "{{name}} として Discord に投稿",
       "reachTelegram": "{{name}} として Telegram に投稿",
       "reachLark": "{{name}} として Feishu / Lark に投稿",
+      "reachChatApp": "このチャットアプリに {{name}} として投稿",
       "reachTeams": "{{name}} として Microsoft Teams に投稿"
     },
     "accessRequest": {
@@ -35936,6 +35954,17 @@
       },
       "setupTitle": "Telegram をセットアップ"
     },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "{{app}} で {{name}} にメッセージを送った人をここに追加できます。"
+      },
+      "removeTitle": "{{app}} を削除しますか？",
+      "removeNote": "ログイン情報が削除され、そこからは誰も {{name}} に依頼できなくなります。プラグインはインストールされたままです。",
+      "removeConfirm": "削除",
+      "removeFailed": "{{app}} を削除できませんでした。",
+      "through": "プラグイン {{plugin}} 経由",
+      "removeAction": "{{app}} を削除…"
+    },
     "lark": {
       "setup": {
         "isIn": "{{name}} は {{service}} に追加済みです",
@@ -37328,6 +37357,14 @@
     "chatCopyNotOnHost": "このチャットには、このホストで利用できる保存済みの会話がありません。",
     "chatCopyAfterRewind": "このチャットを巻き戻した後にメッセージを送信してから、ターミナルで開いてください。",
     "piDialogTooLarge": "Pi が大きすぎるダイアログ、または同時に開けるダイアログの上限を超えるダイアログを要求したため、Orca がキャンセルしました。",
+    "branchNoLongerAvailable": "このブランチは使用できなくなりました。ブランチの一覧を更新して、別のブランチを選択してください。",
+    "branchRemotesUnreadable": "Orca はこのリポジトリのリモートを読み取れませんでした。ターミナルでリモートの設定を確認してから、もう一度お試しください。",
+    "branchRemoteNotConfigured": "このリモートはもう設定されていません。設定済みのリモートからフェッチしてから、もう一度お試しください。",
+    "branchAlreadyExists": "{{branch}} という名前のローカルブランチはすでにあります。そのブランチに切り替えてください。",
+    "branchCheckedOutElsewhere": "{{path}} でチェックアウトされています。そのワークスペースを開くか、ターミナルでそのブランチを切り替えてから、もう一度お試しください。",
+    "branchTrackingNotFetched": "このリモートブランチがリモートのフェッチ設定に含まれていないため、Orca は {{branch}} の追跡を設定できませんでした。リモートのフェッチ設定を更新し、ブランチをフェッチしてから、もう一度お試しください。",
+    "branchTrackingBusy": "別の Git 操作がこのリポジトリを更新しているため、Orca は追跡を設定できませんでした。完了するのを待ってから、もう一度お試しください。",
+    "branchSwitchFailed": "Orca はブランチを切り替えられませんでした。ターミナルでこのリポジトリを確認してから、もう一度お試しください。",
     "workspacePortInvalidTarget": "プロセスまたはポートが無効です。",
     "workspacePortCannotStopSelf": "Orca は自身のプロセスを停止できません。",
     "workspacePortOwnershipTimeout": "ポートの所有権の確認がタイムアウトしました。再スキャンして再試行してください。",
