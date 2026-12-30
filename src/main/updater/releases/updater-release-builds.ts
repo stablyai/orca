@@ -7,7 +7,7 @@ import {
   sortReleaseBuildsNewestFirst,
   type ReleaseBuild,
   type ReleaseChannel
-} from '../../../shared/updater/release-channel'
+} from '#shared/updater/release-channel'
 import { getMainHttpClient } from '../../network/http-client'
 import {
   getGhRateLimitBlockedUntilMs,
