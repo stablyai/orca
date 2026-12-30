@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
-import type { RepoIcon } from '../../../../../../shared/repository/appearance/repo-icon'
-import { faviconUrlFromWebsite } from '../../../../../../shared/repository/appearance/repo-icon'
+import type { RepoIcon } from '#shared/repository/appearance/repo-icon'
+import { faviconUrlFromWebsite } from '#shared/repository/appearance/repo-icon'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'

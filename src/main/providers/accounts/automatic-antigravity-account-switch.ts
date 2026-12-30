@@ -1,3 +1,4 @@
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import {
   automaticAccountSwitchAfter,
   cutCooldownResetAt,
@@ -87,7 +88,7 @@ export async function switchAntigravityAfterLimit(
     const envRev = hostShellEnvironmentRevision()
     const hostTarget = { runtime: 'host' as const, wslDistro: null }
     const stillValid = () =>
-      settings.automaticAccountSwitching === true &&
+      isAutomaticSwitchingOn(settings, 'antigravity') &&
       sameSettings() &&
       antigravityChatSignIn.get().revision === signIn &&
       hostShellEnvironmentRevision() === envRev
