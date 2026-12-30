@@ -187,12 +187,14 @@ Folder-based repositories can store numeric links through these commands, but a 
 ### Workspace cleanup
 
 ```bash
+orca workspace cleanup rules --json
 orca workspace cleanup preview --json
-orca workspace cleanup run --json
 orca workspace cleanup report --json
 ```
 
-`preview` shows what your cleanup rules would remove now and why every other workspace stays. `run` applies the rules now: each workspace is checked again right before removal and nothing is forced. `report` lists recent runs and when the next one is due. With no rule on, nothing is removed. With **Delete Orca chats when a workspace is deleted** (Settings > Agents, on by default for new installs) on, `run` also deletes Orca chats from workspaces that no longer exist; **Delete Claude Code and Codex history when a workspace is deleted** does the same for those agents' transcripts. Rules are opt-in and set in Orca settings — these commands never change them; see [Automatic workspace cleanup](/docs/model/worktrees#automatic-workspace-cleanup) before enabling them. Add `--environment <id>` to run them on a paired server.
+These commands only inspect the selected host. `rules` shows the host-wide rules. Project overrides still apply. `preview` explains what would be removed or kept. Its text view hides workspaces that no rule watches, such as main workspaces and projects with cleanup turned off. Use `--json` to see every row the host returned. `report` lists recent runs and when the next one is due.
+
+To **apply** the rules, run `orca workspace cleanup run --json` separately. This can delete workspaces. Orca checks each one again before removal and never forces it. With no rule on, nothing is removed. With **Delete Orca chats when a workspace is deleted** (Settings > Agents, on by default for new installs) on, `run` also deletes Orca chats from workspaces that no longer exist; **Delete Claude Code and Codex history when a workspace is deleted** does the same for those agents' transcripts. To change a rule, use Orca settings or `orca workspace cleanup rules set`. See [Automatic workspace cleanup](/docs/model/worktrees#automatic-workspace-cleanup) before enabling them. Add `--environment <id>` to run them on a paired server.
 
 ## Ports
 
