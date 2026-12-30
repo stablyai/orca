@@ -117,7 +117,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   /** auto enables @xterm/addon-ligatures only for known ligature fonts (Fira Code, JetBrains Mono, Cascadia).
    * Explicit on/off survives font changes. */
   terminalLigatures: 'auto' | 'on' | 'off'
-  terminalExtraLigatures?: string
   /** Enable SIXEL/iTerm2/Kitty via lazy @xterm/addon-image; image canvas/storage allocates only after a pane receives an image. */
   terminalInlineImages: boolean
   terminalDroppedImagesPreview?: boolean

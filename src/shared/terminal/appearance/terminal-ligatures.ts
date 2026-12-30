@@ -1,5 +1,9 @@
 import { splitFontFamilyList } from '../../styles/font-family-list'
 
+export type TerminalLigatureSettings = {
+  terminalExtraLigatures?: string
+}
+
 // Auto-enable known ligature fonts; substring matching recognizes variants such as JetBrainsMono NF.
 const LIGATURE_FONT_TOKENS = [
   'fira code',

@@ -83,6 +83,10 @@ export class DecorationService extends Disposable implements IDecorationService 
     this._lineCache.clear();
   }
 
+  public getDecorationsOnLine(line: number): readonly IInternalDecoration[] | undefined {
+    return this._lineCache.getDecorationsOnLine(line);
+  }
+
   public *getDecorationsAtCell(x: number, line: number, layer?: 'bottom' | 'top'): IterableIterator<IInternalDecoration> {
     const bucket = this._lineCache.getDecorationsOnLine(line);
     if (!bucket) {

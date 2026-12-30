@@ -9,7 +9,7 @@ import { CharacterJoinerService } from './CharacterJoinerService';
 import { BufferLine } from '../../common/buffer/BufferLine';
 import { IBufferLine } from '../../common/buffer/Types';
 import { CellData } from '../../common/buffer/CellData';
-import { MockBufferService, createCellData } from '../../common/TestUtils.test';
+import { MockBufferService, MockDecorationService, createCellData } from '../../common/TestUtils.test';
 
 
 describe('CharacterJoinerService', () => {
@@ -40,7 +40,7 @@ describe('CharacterJoinerService', () => {
     for (let i = 0; i < sub.length; ++i) line6.setCell(i + oldSize, sub.loadCell(i, new CellData()));
     lines.set(6, line6);
 
-    service = new CharacterJoinerService(bufferService);
+    service = new CharacterJoinerService(bufferService, new MockDecorationService());
   });
 
   it('has no joiners upon creation', () => {

@@ -85,41 +85,55 @@ function joinContextualRanges(
   healTexture: boolean
 ): LigatureRange[] {
   const ranges: LigatureRange[] = []
-  let operator = 0
-  let run: LigatureRange | undefined
-  for (let index = 0; index + 1 < text.length; index++) {
-    const nextOperator = operators[operator]
-    if (nextOperator?.[0] === index) {
-      ranges.push(nextOperator)
-      operator++
-      index = nextOperator[1] - 1
-      run = undefined
-      continue
-    }
-    const limit = nextOperator?.[0] ?? text.length
-    const match =
-      extra.length &&
-      extra.find((part) => index + part.length <= limit && text.startsWith(part, index))
-    if (match && (!run || index >= run[1])) {
-      ranges.push([index, index + match.length])
-      index += match.length - 1
-      run = undefined
-      continue
-    }
-    if (!healTexture || index + 2 > limit || !isHealingPair(text[index], text[index + 1])) {
-      continue
-    }
-    if (run && index < run[1]) {
-      // Bound atlas entries and the span disabled when the cursor intersects a join.
-      if (run[1] - run[0] < 5) {
-        run[1] = index + 2
+  let start = 0
+  for (const operator of operators) {
+    joinGap(text, start, operator[0], extra, healTexture, ranges)
+    ranges.push(operator)
+    start = operator[1]
+  }
+  joinGap(text, start, text.length, extra, healTexture, ranges)
+  return ranges
+}
+
+function joinGap(
+  text: string,
+  start: number,
+  end: number,
+  extra: string[],
+  healTexture: boolean,
+  ranges: LigatureRange[]
+): void {
+  if (extra.length) {
+    for (let i = start; i + 1 < end; i++) {
+      const match = extra.find((part) => i + part.length <= end && text.startsWith(part, i))
+      if (!match) {
+        continue
       }
-    } else {
-      run = [index, index + 2]
-      ranges.push(run)
+      if (healTexture) {
+        joinHealingPairs(text, start, i, ranges)
+      }
+      start = i + match.length
+      ranges.push([i, start])
+      i = start - 1
     }
   }
-  return ranges
+  if (healTexture) {
+    joinHealingPairs(text, start, end, ranges)
+  }
+}
+
+function joinHealingPairs(text: string, start: number, end: number, ranges: LigatureRange[]): void {
+  for (let i = start; i + 1 < end; i++) {
+    if (!isHealingPair(text[i], text[i + 1])) {
+      continue
+    }
+    // Bound atlas entries and the span disabled when the cursor intersects a join.
+    const first = i++
+    while (i + 1 < end && i - first < 4 && isHealingPair(text[i], text[i + 1])) {
+      i++
+    }
+    ranges.push([first, i + 1])
+  }
 }
 
 function createCachedCharacterJoiner(
