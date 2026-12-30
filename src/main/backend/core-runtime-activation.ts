@@ -1,4 +1,4 @@
-import { scheduleRebootRecovery } from '../startup/pty-startup/reboot-recovery'
+import { recoverRestoredTerminals } from '../startup/pty-startup/reboot-recovery'
 import type { BackendCoreHost } from './core-runtime'
 import type { OrcadHandle } from '../orcad/serve-startup/orcad-start-contract'
 import type { BackendCoreProfileShutdown } from './core-profile-shutdown'
@@ -85,6 +85,12 @@ export async function activateBackendRuntime(
   const { collectOrcadHealth } = await import('../orcad/diagnostics/orcad-health')
   const { agentHookServer } = await import('../agent-hooks/server/agent-hook-server')
   await import('../agent-hooks/installation/managed-agent-hook-controls')
+  const { ensureAgentHookBirthProof } =
+    await import('../agent-hooks/installation/agent-hook-birth-proof')
+  const { applyHookSettings, hookServerSettings, syncHookServerSettingsOnChange } =
+    await import('../agent-hooks/installation/agent-hook-host-settings')
+  const { bindFirstCliLaunch } =
+    await import('../agent-hooks/installation/first-cli-launch-hook-notice')
   const { installHookStatusSessionTabsRepublish } =
     await import('../agent-hooks/runtime/hook-status-session-tabs-republish')
   const { startOrcadAgentHookServer, startOrcadManagedAgentHooks, stopOrcadAgentListeners } =
@@ -140,15 +146,26 @@ export async function activateBackendRuntime(
   await configureOrcadSessionScanner(runtimeUserDataPath)
   // Initialize sealing before Store load unseals protected settings.
   await timed('secret-store', () => host.prepareSecrets(runtimeUserDataPath))
-  const { store: profileStore, authority: profileStateAuthority } = await timed('profile', () =>
-    createOrcadProfileStateStartup(runtimeUserDataPath, host)
-  )
+  const {
+    store: profileStore,
+    authority: profileStateAuthority,
+    teamCapabilitiesKnown
+  } = await timed('profile', () => createOrcadProfileStateStartup(runtimeUserDataPath, host))
   profileShutdown.store = profileStore
   setGiteaApiBaseUrlResolver(() => profileStore.getSettings().giteaApiBaseUrl)
-  await host.prepareFirstRunEducation?.(profileStore)
+  await host.prepareFirstRunEducation?.(
+    profileStore,
+    { teamCapabilitiesKnown },
+    profileStateAuthority
+  )
   installOrcadDaemonProviderRelayRoute(daemonStartup, profileStore)
   const { installOrcadUsageService } = await import('../orcad/host-runtime/orcad-usage-service')
-  const usageClients = installOrcadUsageService(profileStore, runtimeUserDataPath, registerCleanup)
+  const usageClients = installOrcadUsageService(
+    profileStore,
+    runtimeUserDataPath,
+    registerCleanup,
+    host.getUsageTelemetry?.()
+  )
   registerCleanup(() => worktreeRemovalLifetime.close())
   await timed('worktree-removals', () => prepareWorktreeRemovalsForStore(profileStore))
   const observedPaneIdentities = new AgentStatusObservedPaneIdentities()
@@ -156,11 +173,20 @@ export async function activateBackendRuntime(
   uninstallObservedStatusIdentity = observedStatusCapture.subscribe(agentHookServer)
   const { startOrcadStats } = await import('../orcad/host-runtime/orcad-stats')
   const stats = startOrcadStats(runtimeUserDataPath, agentHookServer, registerCleanup, profileStore)
+  let activeRuntime: Parameters<NonNullable<BackendCoreHost['exposeRuntime']>>[0] | null = null
+  const isDesktop = Boolean(host.desktopProfile)
+  // Start the new-profile check before hook server or startup installs can read or write hooks.
+  const birthProof = isDesktop ? ensureAgentHookBirthProof(profileStore) : null
+  if (birthProof) {
+    void birthProof.then(() => applyHookSettings(agentHookServer, profileStore.getSettings()))
+  }
   await startOrcadAgentHookServer(agentHookServer, {
+    ...(isDesktop
+      ? hookServerSettings(profileStore.getSettings(), () => activeRuntime)
+      : { statusHooksEnabled: isAgentStatusHooksEnabled(profileStore.getSettings()) }),
     env: host.agentHookEnv ?? 'production',
     userDataPath: runtimeUserDataPath,
     endpointNamespace: host.agentHookEndpointNamespace,
-    statusHooksEnabled: isAgentStatusHooksEnabled(profileStore.getSettings()),
     holdIngress: orcadCandidateUncommitted()
   })
 
@@ -168,8 +194,15 @@ export async function activateBackendRuntime(
   await timed('login-env-wait', () => loginEnvironment)
   const managedAgentHooks = startOrcadManagedAgentHooks(
     profileStore,
-    (enabled) => agentHookServer.setStatusHooksEnabled(enabled),
-    registerCleanup
+    isDesktop
+      ? (updates, settings) => syncHookServerSettingsOnChange(agentHookServer, updates, settings)
+      : (updates, settings) => {
+          if ('agentStatusHooksEnabled' in updates) {
+            agentHookServer.setStatusHooksEnabled(isAgentStatusHooksEnabled(settings))
+          }
+        },
+    registerCleanup,
+    { desktopProfile: isDesktop }
   )
 
   // Boots the chat writer during the daemon wait, after login env; restoration consumes this attempt.
@@ -224,6 +257,7 @@ export async function activateBackendRuntime(
     pairedEnvironments: pairedEnvironments.runtimeOptions,
     desktopHost: host.desktopTerminal,
     skillTransactionRecovery: host.startSkillTransactionRecovery?.(),
+    // No onPtyStopped: a stopped terminal reports its exit here, which already clears its state.
     ptyHost: {
       canRecoverPersistentLocalPtys: () => getDaemonProvider() !== null,
       areFreshLocalPtysPersistent: () => daemonOwnsFreshPersistentPtys(),
@@ -236,6 +270,10 @@ export async function activateBackendRuntime(
       }
     }
   })
+  activeRuntime = runtime
+  if (isDesktop) {
+    bindFirstCliLaunch({ store: profileStore, sendToPty: runtime.parts.window.sendAgentHookNotice })
+  }
   bindOrcadStopTerminalAdmission(runtime.parts.ptyHost.terminalUpdateAdmission)
   profileShutdown.paneGrids = runtime.parts.views
   profileShutdown.browserMetadata = runtime.parts.browser
@@ -313,6 +351,12 @@ export async function activateBackendRuntime(
   // Stop RPC before cleanup can tear down writers and runtime state.
   registerCleanup(() => rpc.stop())
   clearRuntimeMetadataAtStop(runtimeUserDataPath, runtime.parts.host.getRuntimeId())
+  if (host.startDesktopSsh) {
+    await host.startDesktopSsh(runtime, profileStore)
+  }
+  if (host.hasSavedTabWindows) {
+    runtime.parts.window.windowOwnership.expectInitialRestore()
+  }
   await timed('rpc', () => rpc.start())
   // Nothing below may reach a client until a candidate's supervisor has durably committed it.
   const collectHealth = await commitOrcadCandidateWithHealth(
@@ -330,10 +374,19 @@ export async function activateBackendRuntime(
   )
   rpc.openCommittedAdmission()
   await agentHookServer.openHeldIngress()
-  void scheduleRebootRecovery(runtime, profileStore, agentHookServer, getDaemonProvider())
+  // After the held spool drained, so replayed rows of terminals lost with the old host retire too.
+  void recoverRestoredTerminals(runtime, profileStore, agentHookServer, getDaemonProvider()).catch(
+    (error) => console.warn('[agent-hooks] restored-status dead-terminal sweep failed:', error)
+  )
   worktreeRemovalLifetime.resume(() => runtime.parts.workspaces.finishInterruptedWorktreeRemovals())
   sweepOrcadWorktreeTrash(profileStore, worktreeRemovalLifetime.signal)
-  const { automations } = startOrcadSchedulers(runtime, profileStore, usageClients, registerCleanup)
+  const { automations } = startOrcadSchedulers(
+    runtime,
+    profileStore,
+    usageClients,
+    registerCleanup,
+    host.getAutomationTelemetryTick?.()
+  )
   connector.connect()
   relay.start(rpc)
   startOrcadDesktopPushService(runtime, rpc)

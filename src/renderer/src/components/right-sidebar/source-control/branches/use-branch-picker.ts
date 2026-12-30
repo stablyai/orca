@@ -267,6 +267,7 @@ export function useBranchPicker(options: BranchPickerOptions) {
     openedAt,
     setOpen,
     query,
+    branchQuery,
     setQuery,
     rows,
     error,

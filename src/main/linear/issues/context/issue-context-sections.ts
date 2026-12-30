@@ -21,6 +21,7 @@ import { getRequiredEntry, withLinearRead } from './issue-context-resolution'
 import { getPublicFileUrlClient } from '../../accounts/linear-account-client'
 import { includeErrorCode } from './linear-access-errors'
 import { readConnectionPages } from './linear-connection-pages'
+import { readCommentAuthor } from '../linear-comment-author'
 import { ACTIVITY_QUERY, mapActivity, type RawActivityResponse } from '../issue-activity-raw'
 import { readIssueRelations } from './issue-context-relations'
 import { readChildren } from './issue-context-children'
@@ -151,7 +152,7 @@ async function readComments(resolved: ResolvedIssue): Promise<{
       createdAt: comment.createdAt,
       updatedAt: comment.updatedAt,
       parentId: comment.parent?.id ?? null,
-      user: comment.user ?? null
+      user: readCommentAuthor(comment)
     }
   })
   return {

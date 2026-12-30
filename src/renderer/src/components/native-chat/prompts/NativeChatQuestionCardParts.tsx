@@ -51,6 +51,8 @@ export type NativeChatQuestionCardProps = {
   onCollapse?: () => void
   /** Take focus when the card takes the input region; number keys pick while it holds. */
   shouldFocus?: boolean
+  /** With a message box still shown below: keys pressed inside the card are for the card. */
+  takesFocusedKeys?: boolean
   /** Paste target while the card replaces the composer. */
   answerInputRef?: RefObject<HTMLTextAreaElement | null>
   /** Another surface's own look for the card (an item page's open question). */
