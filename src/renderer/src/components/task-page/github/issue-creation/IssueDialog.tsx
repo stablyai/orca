@@ -83,6 +83,7 @@ export function TaskPageGitHubIssueDialog({
       }}
     >
       <DialogContent
+        scrollable
         className="sm:max-w-2xl"
         onKeyDown={(event) => {
           if (isScreenSubmitShortcut(event)) {

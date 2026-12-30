@@ -1,4 +1,4 @@
-import { stageBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { stageBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { useCallback, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { shallow } from '@/store/shallow'

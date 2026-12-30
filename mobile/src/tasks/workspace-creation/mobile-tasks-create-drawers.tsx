@@ -226,6 +226,8 @@ export function renderMobileTasksCreateTargetPicker(model: ConnectionPresentatio
   const {
     createSource,
     createTargetOptions,
+    createTeamsRead,
+    retryCreateTeams,
     selectedCreateTarget,
     setCreateRepoId,
     setCreateTeamId,
@@ -235,6 +237,7 @@ export function renderMobileTasksCreateTargetPicker(model: ConnectionPresentatio
     t,
     taskUiReady
   } = model
+  const missingTeams = createSource === 'linear' && createTargetOptions.length === 0
   return (
     <PickerModal
       visible={taskUiReady && showCreateTask && showCreateTargetPicker}
@@ -244,6 +247,18 @@ export function renderMobileTasksCreateTargetPicker(model: ConnectionPresentatio
           : t('tasks.tasksCreateDrawers.repository', 'Repository')
       }
       options={createTargetOptions}
+      loading={missingTeams && createTeamsRead === 'loading'}
+      error={
+        !missingTeams
+          ? null
+          : createTeamsRead === 'failed'
+            ? t('tasks.tasksCreateDrawers.linearTeamsFailed', "Couldn't load Linear teams.")
+            : t(
+                'tasks.tasksCreateDrawers.linearTeamsEmpty',
+                'No Linear teams found. Check the Linear connection on your computer.'
+              )
+      }
+      onRetry={retryCreateTeams}
       selected={
         createSource === 'github' || createSource === 'gitlab'
           ? ((selectedCreateTarget as RepoSummary | null)?.id ?? '')

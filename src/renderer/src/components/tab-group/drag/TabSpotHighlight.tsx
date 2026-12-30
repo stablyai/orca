@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import {
-  clearTabSpot,
-  endTabSpot,
+  cancelTabSpotEnd,
+  endTabSpotSoon,
   followTabSpot,
   readShownTabSpot,
   subscribeShownTabSpot
@@ -23,20 +23,15 @@ export function useShownTabSpot(): HoveredTabSpot | null {
   return useSyncExternalStore(subscribeShownTabSpot, readShownTabSpot)
 }
 
-/** The clear sent on release arrives before the drop's own question, so going back waits for that. */
-const DROP_QUESTION_GRACE_MS = 1_000
-
 /** Answers for a tab dragged here from another window. */
 function answerOtherWindows(): (() => void) | undefined {
   const ownership = window.api?.ownership
-  let leaving: ReturnType<typeof setTimeout> | undefined
   return ownership?.onTabSpotAsked?.((question) => {
-    clearTimeout(leaving)
     if (!question) {
-      clearTabSpot()
-      leaving = setTimeout(endTabSpot, DROP_QUESTION_GRACE_MS)
+      endTabSpotSoon()
       return
     }
+    cancelTabSpotEnd()
     const { seq, x, y, from, dropping } = question
     const spot = followTabSpot(x, y, from)?.spot ?? null
     if (dropping && spot && isWorkspaceShown(spot)) {

@@ -1,0 +1,255 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import type * as ProcessHost from '@orca/process-host'
+import type * as WslCliRegistry from '../cli/wsl/wsl-cli-registration-registry'
+import type * as DistroCatalog from '../wsl/discovery/distro-catalog'
+import { reconcileManagedWslCliRegistrations } from '../cli/wsl/wsl-cli-registration-reconciliation'
+import * as distroGate from '../wsl/discovery/wsl-background-distro-gate'
+import { onWslDistroLaunchSignal } from '../wsl/discovery/wsl-distro-launch-signal'
+import { resolveRunningWslDistros } from '../wsl/discovery/wsl-running-distro-cache'
+import * as stopHold from '../wsl/filesystem/wsl-stopped-distro-hold'
+import * as scripts from '../cli/wsl/wsl-cli-scripts'
+import type { IpcHandleListener } from './lazy-ipc-group'
+import { registerCliHandlers } from './cli'
+type Run = { code: number | null; stdout: string; stderr: string }
+type ForgetOpts = { keepOwnership?: boolean; pendingVerification?: boolean }
+const [LAUNCHER, MISS] = ['C:\\Program Files\\Orca\\orca-ide.cmd', '__ORCA_MISSING__']
+const ok = (stdout = ''): Run => ({ code: 0, stdout, stderr: '' })
+const state = vi.hoisted(() => ({
+  listed: Array<string>(),
+  lists: 0,
+  started: Array<string>(),
+  launcher: ((): string | null => 'C:\\Program Files\\Orca\\orca-ide.cmd')(),
+  answer: ((): ((s: string) => Run) => () => ({ code: 0, stdout: '', stderr: '' }))(),
+  writes: Array<string>(),
+  forgot: Array<ForgetOpts | undefined>(),
+  registry: ((): typeof WslCliRegistry | null => null)()
+}))
+vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
+vi.mock('@orca/process-host', async (orig) => ({
+  ...(await orig<typeof ProcessHost>()),
+  runProcess: async (spec: { args?: readonly string[] }) => {
+    const s = (spec.args ?? []).join(' ')
+    state.started.push(s)
+    // ast-grep-ignore: test-no-real-time-wait -- fake clock; run must advance past act start
+    await new Promise((r) => setTimeout(r, 50))
+    return { signal: null, timedOut: false, ...state.answer(s) }
+  }
+}))
+vi.mock('../wsl/discovery/distro-catalog', async (orig) => ({
+  ...(await orig<typeof DistroCatalog>()),
+  getDefaultWslDistro: () => 'Ubuntu',
+  listRunningWslDistrosAsync: (o: Parameters<typeof DistroCatalog.listRunningWslDistrosAsync>[0]) =>
+    resolveRunningWslDistros(async () => ((state.lists += 1), [...state.listed]), o)
+}))
+vi.mock('../wsl/execution/wsl-executable-path', () => ({
+  resolveWslExecutablePathAsync: async () => 'wsl.exe'
+}))
+vi.mock('../wsl/execution/wsl-interop-spawn-directory', () => ({
+  resolveWslInteropSpawnCwdAsync: async () => undefined
+}))
+vi.mock('../cli/cli-installer', () => ({
+  CliInstaller: class {
+    async getStatus() {
+      const p = state.launcher
+      const detail = p ? 'Installed' : 'The Windows Orca CLI launcher is missing.'
+      const [st, unsupportedReason] = p ? ['installed', null] : ['unsupported', 'launcher_missing']
+      return { supported: Boolean(p), launcherPath: p, state: st, unsupportedReason, detail }
+    }
+  }
+}))
+vi.mock('../cli/wsl/wsl-cli-registration-registry', async (orig) => {
+  const actual = (state.registry = await orig<typeof WslCliRegistry>())
+  const push = (w: string) => async () => void state.writes.push(w)
+  return {
+    ...actual,
+    recordWslCliRegistrationInstalled: push('install'),
+    recordWslCliRegistrationRemoved: push('remove'),
+    forgetWslCliRegistration: async (_d: string, _n: string, o?: ForgetOpts) =>
+      void state.forgot.push(o)
+  }
+})
+vi.mock('../persistence/loading-store/user-data-path', () => ({
+  getCanonicalUserDataPath: () => '/tmp/orca-cli-test'
+}))
+const isProbe = (s: string) => s.includes('__ORCA_WSL_CAPTURE_BEGIN_')
+const isWrite = (s: string) => s.includes('cat <<') || s.includes('mkdir -p')
+const BRIDGE = scripts.getBridgePathFromCommandPath('/home/qa/.local/bin/orca-ide')
+const [KEEP, INSTALLED] = [{ keepOwnership: true }, { supported: true, state: 'installed' }]
+const [platform, PENDING] = [process.platform, { ...KEEP, pendingVerification: true }]
+const STOPPED = { supported: false, state: 'unsupported', unsupportedReason: 'wsl_unreachable' }
+const CH = { st: 'cli:getWslInstallStatus', ins: 'cli:installWsl', rm: 'cli:removeWsl' } as const
+function answerBridge(s: string): Run {
+  const n = isProbe(s) ? /__ORCA_WSL_CAPTURE_BEGIN_\s+([A-Za-z0-9_]+)__/.exec(s)?.[1] : null
+  const env = `/home/qa/.local/bin:/usr/bin\0/home/qa\0/usr/bin/env`
+  return ok(
+    (n && `__ORCA_WSL_CAPTURE_BEGIN_${n}__${env}__ORCA_WSL_CAPTURE_END_${n}__`) ||
+      (s.includes('printf %s "$HOME"') && '/home/qa') ||
+      ((s.includes('wslpath') || s.includes('case ":$PATH:"')) && 'yes') ||
+      (s.includes(BRIDGE) && scripts.buildWslBridgeScript()) ||
+      (s.includes(MISS) && scripts.buildWslLauncher(LAUNCHER, BRIDGE)) ||
+      ''
+  )
+}
+const stopMidAct = (d: string, clear = true) => (
+  distroGate.noteWslDistroMayHaveStopped(d),
+  clear ? setTimeout(() => (state.listed = []), 1_000) : undefined
+)
+const installAnswer = (after?: (s: string) => Run | undefined): ((s: string) => Run) => {
+  let wrote = false
+  return (s) =>
+    isWrite(s)
+      ? ((wrote = true), ok())
+      : !wrote && s.includes(MISS)
+        ? ok(MISS)
+        : ((wrote ? after?.(s) : undefined) ?? answerBridge(s))
+}
+const handlers = new Map<string, IpcHandleListener>()
+const call = (ch: string, args?: unknown) => {
+  const p = Promise.resolve(Reflect.apply(handlers.get(ch)!, undefined, [null, args]))
+  return Promise.all([p, vi.advanceTimersByTimeAsync(30_000)]).then(([r]) => r)
+}
+const setState = (patch: Partial<typeof state>) => Object.assign(state, patch)
+const setPlatform = (value: string) => Object.defineProperty(process, 'platform', { value })
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] })
+  registerCliHandlers({ handle: (ch, fn) => void handlers.set(ch, fn) })
+})
+afterAll(() => vi.useRealTimers())
+beforeEach(() => {
+  setPlatform('win32')
+  setState({ listed: [], lists: 0, started: [], launcher: LAUNCHER, writes: [], forgot: [] })
+})
+afterEach(() => (setPlatform(platform), stopHold.resetWslStoppedDistroHoldsForTests()))
+it('aborts status, install, and remove on mid-act terminate, preserves deleted-distro cleanup, and checks launch signals', async () => {
+  const launched: string[] = []
+  const stop = onWslDistroLaunchSignal((d) => launched.push(d))
+  try {
+    for (const [ch, args, d] of [
+      [CH.st, { distro: 'StStop', wakeWslDistro: true }, 'StStop'],
+      [CH.ins, { distro: 'InStop' }, 'InStop'],
+      [CH.rm, { distro: 'RmStop' }, 'RmStop']
+    ] as const) {
+      setState({ started: [], listed: [d], answer: () => (stopMidAct(d), ok('/home/qa')) })
+      expect([await call(ch, args), state.started.length]).toMatchObject([STOPPED, 1])
+    }
+    expect([launched, state.writes]).toEqual([[], []])
+    const [d, t0] = ['NoHostLauncher', performance.now()]
+    setState({ launcher: null, started: [] })
+    stopHold.holdWslDistroStopped(d)
+    const miss = { supported: false, unsupportedReason: 'launcher_missing' }
+    expect(await call(CH.rm, { distro: d })).toMatchObject(miss)
+    await expect(call(CH.ins, { distro: d })).rejects.toThrow('launcher is missing')
+    const h = [state.started.length, launched.length, distroGate.wasWslDistroWokenSince(d, t0)]
+    expect([...h, stopHold.isWslDistroStoppedHeld(d)]).toEqual([0, 0, false, true])
+    setState({ launcher: LAUNCHER, listed: ['Healthy'], started: [], answer: installAnswer() })
+    expect(await call(CH.ins, { distro: 'Healthy' })).toMatchObject(INSTALLED)
+    expect(launched).toHaveLength(state.started.filter((s) => !isProbe(s)).length)
+  } finally {
+    stop()
+  }
+  const gone = { ...ok('There is no distribution with the supplied name.'), code: 0xffffffff }
+  setState({ started: [], listed: ['Deleted'], answer: () => gone })
+  expect(await call(CH.rm, { distro: 'Deleted' })).toMatchObject({ state: 'not_installed' })
+  expect([state.forgot.at(-1), state.started.length]).toEqual([{ keepOwnership: false }, 1])
+})
+it('completes silent-profile status without an extra final list and handles final-step stops', async () => {
+  for (const wakeWslDistro of [true, false]) {
+    const distro = wakeWslDistro ? 'SilentWake' : 'SilentPass'
+    let atFinal = -1
+    const miss = () => ((atFinal = state.lists), ok(MISS))
+    const ans = (s: string) =>
+      isProbe(s) ? { ...ok(), code: 1 } : s.includes(MISS) ? miss() : answerBridge(s)
+    setState({ listed: [distro], lists: 0, answer: ans })
+    const notInst = { supported: true, state: 'not_installed', pathConfigured: null }
+    expect(await call(CH.st, { distro, wakeWslDistro })).toMatchObject(notInst)
+    expect([atFinal > 0, state.lists]).toEqual([true, atFinal])
+  }
+  for (const clear of [true, false]) {
+    const [distro, exp] = clear ? ['FinStStop', STOPPED] : ['FinStFalse', INSTALLED]
+    const finSt = (s: string) => (s.includes(BRIDGE) && stopMidAct(distro, clear), answerBridge(s))
+    setState({ listed: [distro], answer: finSt })
+    expect(await call(CH.st, { distro, wakeWslDistro: true })).toMatchObject(exp)
+  }
+  const finIn = installAnswer((s) => (s.includes(BRIDGE) && stopMidAct('FinInStop'), undefined))
+  setState({ listed: ['FinInStop'], answer: finIn })
+  expect(await call(CH.ins, { distro: 'FinInStop' })).toMatchObject(STOPPED)
+  expect([state.writes, state.forgot.at(-1)]).toEqual([[], PENDING])
+  const finRm = (s: string) => {
+    const rm = s.includes('rm -f') ? (stopMidAct('FinRmStop'), ok()) : null
+    return rm ?? (s.includes(MISS) ? ok(MISS) : answerBridge(s))
+  }
+  setState({ forgot: [], listed: ['FinRmStop'], answer: finRm })
+  expect(await call(CH.rm, { distro: 'FinRmStop' })).toMatchObject(STOPPED)
+  expect([state.writes, state.forgot.at(-1)]).toEqual([[], KEEP])
+})
+it('invalidates freshness on interrupted writes (stopped or restarted) and keeps non-host first installs verifiable', async () => {
+  for (const [ch, distro, up, want] of [
+    [CH.ins, 'IntInStop', false, PENDING],
+    [CH.ins, 'IntInUp', true, PENDING],
+    [CH.rm, 'IntRmStop', false, KEEP],
+    [CH.rm, 'IntRmUp', true, KEEP]
+  ] as const) {
+    let wrote = false
+    const ans = (s: string) =>
+      isWrite(s) || s.includes('rm -f')
+        ? ((wrote = true), !up && stopMidAct(distro), ok())
+        : wrote && up
+          ? { code: 0xffffffff, stdout: '', stderr: 'verify boom' }
+          : ch === CH.ins && s.includes(MISS)
+            ? ok(MISS)
+            : answerBridge(s)
+    setState({ forgot: [], listed: [distro], answer: ans })
+    const p = call(ch, { distro })
+    await (up
+      ? expect(p).rejects.toThrow('verify boom')
+      : expect(p).resolves.toMatchObject(STOPPED))
+    expect(state.forgot).toEqual([want])
+  }
+  const [reg, dir] = [state.registry!, await mkdtemp(join(tmpdir(), 'orca-wsl-cli-reg-'))]
+  try {
+    const t = { now: 10_000, currentTarget: LAUNCHER, appVersion: '1.0.0' }
+    const cands = (all: string[], inspectableDistros: string[] = []) =>
+      reg.getWslCliRegistrationCandidates(dir, all, { ...t, inspectableDistros })
+    const rec = { target: LAUNCHER, appVersion: '1.0.0' }
+    const obs = [
+      { distro: 'Neg', inspected: true, managed: false },
+      { distro: 'Reg', inspected: true, managed: true, reconciled: rec }
+    ]
+    await reg.recordWslCliRegistrationObservations(dir, obs, { now: 10_000 })
+    expect(await cands(['Neg', 'Reg'], ['Neg'])).toEqual([])
+    await Promise.all(['Neg', 'Reg'].map((d) => reg.forgetWslCliRegistration(dir, d, KEEP)))
+    expect(await cands(['Neg', 'Reg'], ['Neg'])).toEqual(['Neg', 'Reg'])
+    await reg.forgetWslCliRegistration(dir, 'NonHost', PENDING)
+    const raw = JSON.parse(await readFile(join(dir, 'wsl-cli-registrations.json'), 'utf8'))
+    const nonHost = await cands(['NonHost', 'Other'])
+    expect([raw.registeredDistros.includes('NonHost'), nonHost]).toEqual([false, ['NonHost']])
+    const okRepair = { changed: false, managed: true, status: { state: 'installed' as const } }
+    let [created, deferred] = [0, 0]
+    const reconcile = (up: string[]) =>
+      reconcileManagedWslCliRegistrations({
+        platform: 'win32',
+        isPackaged: true,
+        userDataPath: dir,
+        appVersion: '1.0.0',
+        listDistros: async () => ['NonHost', 'Other'],
+        listOrcaHostDistros: () => [],
+        getHostLauncherTarget: async () => LAUNCHER,
+        listRunningDistros: async () => up,
+        isDistroRunning: async (d) => up.includes(d),
+        createInstaller: () => (
+          (created += 1),
+          { repairManagedRegistration: async () => okRepair }
+        ),
+        deferUntilRunning: () => void (deferred += 1)
+      })
+    const def = await reconcile([])
+    expect([def, created, deferred]).toEqual([[{ distro: 'NonHost', outcome: 'deferred' }], 0, 1])
+    const exp = [{ distro: 'NonHost', outcome: 'unchanged', state: 'installed', managed: true }]
+    expect([await reconcile(['NonHost']), await cands(['NonHost'])]).toEqual([exp, []])
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

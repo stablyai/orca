@@ -7,8 +7,6 @@ import type {
   RepoCloneArgs
 } from '../../../shared/git/clone/clone-target-check'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
-import type { SetupAgentStartupPolicy } from '#shared/workspace-setup/orca-yaml-hook-types'
 import type {
   NestedRepoScanResult,
   ProjectGroup,
@@ -43,6 +41,7 @@ import type {
   BaseRefSearchResult,
   Repo
 } from '../../../shared/repository/repo-types'
+import type { RepoUpdate } from '../../../shared/rpc-contract/projects/repo-update'
 import type { WslMovedProject } from '../../../shared/wsl-move/wsl-moved-project'
 import type { HostRepoCatalogSeed } from '../../../shared/execution-host/host-repo-catalog-snapshot'
 
@@ -63,47 +62,7 @@ export type RepositoryApi = {
     orderedIds: string[]
     hostId: string
   }) => Promise<{ status: 'applied' | 'rejected' }>
-  update: (args: {
-    repoId: string
-    hostId?: ExecutionHostId
-    updates: Partial<
-      Pick<
-        Repo,
-        | 'displayName'
-        | 'badgeColor'
-        | 'repoIcon'
-        | 'upstream'
-        | 'hookSettings'
-        | 'editorFormatter'
-        | 'worktreeBaseRef'
-        | 'worktreeBasePath'
-        | 'kind'
-        | 'issueSourcePreference'
-        | 'defaultJiraProject'
-        | 'externalWorktreeVisibilityPromptDismissedAt'
-        | 'externalWorktreeInboxBaselinePaths'
-        | 'importedExternalWorktreePaths'
-        | 'customWorktreeVisibilitySources'
-        | 'worktreeVisibilitySourcePreferences'
-        | 'projectGroupId'
-        | 'forkSyncMode'
-        | 'agentWorkspaceTrust'
-      >
-    > & {
-      projectGroupOrder?: number | null
-      externalWorktreeVisibility?: Repo['externalWorktreeVisibility'] | null
-      agentWorktreeVisibility?: Repo['agentWorktreeVisibility'] | null
-      sourceControlAi?: Repo['sourceControlAi'] | null
-      externalWorktreeDiscoverySuppressedAt?: Repo['externalWorktreeDiscoverySuppressedAt'] | null
-      hiddenAt?: Repo['hiddenAt'] | null
-      ghAccount?: GhAccountBinding | null
-      workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
-      browserProfileId?: string | null
-      setupAgentStartupPolicy?: SetupAgentStartupPolicy
-      importedExternalWorktreePathsBase?: string[]
-      forgottenWorktreePathsRestore?: string[]
-    }
-  }) => Promise<Repo>
+  update: (args: { repoId: string; hostId?: ExecutionHostId; updates: RepoUpdate }) => Promise<Repo>
   pickFolder: () => Promise<string | null>
   pickFolders: () => Promise<string[]>
   pickDirectory: () => Promise<string | null>

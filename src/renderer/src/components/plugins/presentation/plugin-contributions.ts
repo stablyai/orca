@@ -13,6 +13,7 @@ import { languageDisplayName } from '@/i18n/ui-intl-formatters'
 import { customEditorTakeover } from './plugin-custom-editor-takeover'
 import { fileList } from './plugin-contribution-file-list'
 import {
+  chatAppContributionRows,
   fontContributionRows,
   chromeContributionRows,
   mcpServerContributionRows,
@@ -67,6 +68,7 @@ export type PluginContributionSource = {
   /** Each server's name with its URL or the command line that starts it. */
   mcpServers: readonly { name: string; detail: string }[]
   worktreeBadges: readonly string[]
+  chatApps: readonly string[]
 }
 
 export const EMPTY_CONTRIBUTION_SOURCE: PluginContributionSource = {
@@ -82,7 +84,8 @@ export const EMPTY_CONTRIBUTION_SOURCE: PluginContributionSource = {
   newFiles: [],
   statusBarItems: [],
   mcpServers: [],
-  worktreeBadges: []
+  worktreeBadges: [],
+  chatApps: []
 }
 
 /** "recipes/ubuntu-dev.json" → "Ubuntu dev"; manifests name these files by path only. */
@@ -120,7 +123,8 @@ export function manifestContributionSource(manifest: PluginManifest): PluginCont
     newFiles: contributes.newFiles,
     statusBarItems: statusBarItemTitles(contributes.statusBarItems),
     mcpServers: contributes.mcpServers.map(pluginMcpServerListing),
-    worktreeBadges: contributes.worktreeBadges.map((badge) => badge.title)
+    worktreeBadges: contributes.worktreeBadges.map((badge) => badge.title),
+    chatApps: contributes.chatApps?.map((chatApp) => chatApp.name) ?? []
   }
 }
 
@@ -164,7 +168,8 @@ export function summaryContributionSource(
     // Why no detail: install checks a summary's names, not its details, so a catalog's address or
     // command line could differ from what runs.
     mcpServers: of('mcpServers').map((item) => ({ name: item.name, detail: '' })),
-    worktreeBadges: of('worktreeBadges').map((item) => item.name)
+    worktreeBadges: of('worktreeBadges').map((item) => item.name),
+    chatApps: of('chatApps').map((item) => item.name)
   }
 }
 
@@ -308,6 +313,7 @@ export function describePluginContributions(
   }
   rows.push(...chromeContributionRows(source, t))
   rows.push(...mcpServerContributionRows(source.mcpServers, t))
+  rows.push(...chatAppContributionRows(source.chatApps, t))
   rows.push(...vmRecipeContributionRows(source.vmRecipes, t))
   return rows
 }

@@ -120,6 +120,12 @@ export const wsl1LongNarrow = strip({
   path: `\\\\wsl.localhost\\${LONG}\\home\\me\\app`
 })
 export const hostsTurnedOff = strip({ settingOn: false })
+export const hostsTurnedOffNotInstalled = strip({ settingOn: false, installed: false })
+export const hostsTurnedOffWindowsDrive = strip({
+  settingOn: false,
+  installed: false,
+  path: `\\\\wsl.localhost\\${DISTRO}\\mnt\\c\\src\\app`
+})
 const REMOVAL_PENDING: Record<string, WslHostStatus> = {
   w: {
     environmentId: 'w',
@@ -160,6 +166,12 @@ export const driveProjectWorkspaceHostsOff = strip({
   path: 'C:\\src\\app',
   worktreePath: PATH,
   settingOn: false
+})
+export const driveProjectWorkspaceHostsOffNotInstalled = strip({
+  path: 'C:\\src\\app',
+  worktreePath: PATH,
+  settingOn: false,
+  installed: false
 })
 export const driveProjectWorkspaceRemovalUnfinished = strip({
   path: 'C:\\src\\app',
