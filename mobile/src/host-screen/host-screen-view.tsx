@@ -14,6 +14,8 @@ import { useHostScreenController, type HostScreenController } from './use-host-s
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { useMobileBotGroupEditor } from '../bots/use-mobile-bot-group-editor'
 import { useThemedStyles } from '../theme/themed-styles'
+import { useSentWorkspaces } from '../new-workspace/sent/sent-workspaces'
+import { SentWorkspaceTray } from '../new-workspace/sent/SentWorkspaceTray'
 
 // As long as the app's other transient toasts stay up.
 const NOTICE_TOAST_MS = 3_000
@@ -77,6 +79,7 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
   const t = useMobileTranslation()
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
   const botGroupEditor = useMobileBotGroupEditor(controller)
+  const sent = useSentWorkspaces()
   if (controller.state.error) {
     return (
       <View style={styles.container}>
@@ -100,9 +103,22 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
         botGroupEditor={botGroupEditor}
         bottomBarHeight={bottomBarHeight}
       />
-      <HostNoticeToast controller={controller} bottomBarHeight={bottomBarHeight} />
       <HostBottomBar controller={controller} onCoveredHeightChange={setBottomBarHeight} />
-      <HostScreenOverlays controller={controller} bottomBarHeight={bottomBarHeight} />
+      <SentWorkspaceTray
+        sent={sent}
+        bottomInset={bottomBarHeight}
+        overSearchBar
+        hidden={controller.hidden}
+        onOpen={controller.actions.navigateFromHostList}
+        onEdit={controller.actions.openLauncherOn}
+      >
+        {(toastInset) => (
+          <>
+            <HostNoticeToast controller={controller} bottomBarHeight={toastInset} />
+            <HostScreenOverlays controller={controller} bottomBarHeight={toastInset} />
+          </>
+        )}
+      </SentWorkspaceTray>
       {botGroupEditor.sheets}
     </View>
   )

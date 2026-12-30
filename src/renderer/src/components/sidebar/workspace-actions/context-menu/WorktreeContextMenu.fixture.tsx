@@ -75,7 +75,7 @@ function menuFixture(
       <ConfirmationDialogProvider>
         <div className="h-[640px] bg-background p-4 text-foreground">
           <WorktreeContextMenu worktree={fixtureWorktree}>
-            <div className="text-sm">Prepare the release</div>
+            <div className="text-sm">{fixtureWorktree.displayName}</div>
           </WorktreeContextMenu>
         </div>
       </ConfirmationDialogProvider>
@@ -89,6 +89,10 @@ function menuFixture(
           clientY: 40
         })
       )
+      const deadline = performance.now() + 5000
+      while (!frame.ownerDocument.querySelector('[role="menu"]') && performance.now() < deadline) {
+        await new Promise(requestAnimationFrame)
+      }
       if (extra.projectGroups) {
         await new Promise(requestAnimationFrame)
         const trigger = Array.from(
@@ -137,6 +141,21 @@ export const groupedProject = menuFixture({ ...repo, projectGroupId: 'releases' 
 export const ungroupedProject = menuFixture(repo, worktree, { projectGroups })
 export const folderProject = menuFixture({ ...repo, kind: 'folder' })
 export const folderWorkspace = menuFixture(repo, { ...worktree, id: 'folder:release' })
+const THREAD_ID = '6f1c2b1e-8a35-4c39-9d0b-1f7c5a0e2d44'
+export const threadWithoutProject = menuFixture(repo, {
+  ...worktree,
+  id: `folder:${THREAD_ID}`,
+  repoId: 'folder-workspace:thread-home-preview',
+  path: `/preview/threads/${THREAD_ID}`,
+  displayName: 'New thread'
+})
+export const sharedNoProjectFolder = menuFixture(repo, {
+  ...worktree,
+  id: `folder:${THREAD_ID}`,
+  repoId: 'folder-workspace:thread-home-preview',
+  path: '/preview/threads/home',
+  displayName: 'No project'
+})
 export const recipeVm = menuFixture(
   { ...repo, connectionId: 'runtime-ssh-preview' },
   { ...worktree, hostId: 'ssh:runtime-ssh-preview' }

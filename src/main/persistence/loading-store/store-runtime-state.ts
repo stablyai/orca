@@ -117,6 +117,8 @@ export type StoreRuntimeOptions = {
   protectedSecrets?: ProtectedSecretPersistence
   /** A server sends no usage data and asks nobody, so its new profile stores no sharing choice. */
   leaveUsageSharingUnset?: boolean
+  /** A server's own profile, whose paired clients read its views: it keeps their defaults, not the desktop's. */
+  serverProfile?: boolean
 }
 
 /** The loaded profile and the parts that every store operation shares; each part owns its own state. */
@@ -125,6 +127,7 @@ export class StoreRuntimeState {
   readonly storageAuthority: AutomationStorageAuthority
   readonly paneShellPath: (defaultShell: string | undefined) => string
   readonly leaveUsageSharingUnset: boolean
+  readonly serverProfile: boolean
   readonly protectedSecrets: ProtectedSecretPersistence
   readonly terminalScrollbackSnapshotStorage: TerminalScrollbackSnapshotStorage
   readonly orcadMigrationBlobRoot: string
@@ -156,6 +159,7 @@ export class StoreRuntimeState {
     this.authority = options.profileStateAuthority
     this.paneShellPath = options.paneShellPath ?? resolveNewPaneShellPath
     this.leaveUsageSharingUnset = options.leaveUsageSharingUnset === true
+    this.serverProfile = options.serverProfile === true
     this.protectedSecrets = options.protectedSecrets ?? new ProtectedSecretPersistence()
     this.githubCache = new GithubCachePersistence(
       this.dataFile,

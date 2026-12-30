@@ -1,6 +1,5 @@
 import {
   getMarkdownCodeStyleSpec,
-  supportsMarkdownCodeCssHighlights,
   type HighlightedMarkdownCodeIndex
 } from './markdown-code-highlight'
 
@@ -38,11 +37,13 @@ function ensureStyleRule(styleId: number): void {
   const name = `${HIGHLIGHT_NAME_PREFIX}${styleId}`
   const lightColor = spec.light ?? 'unset'
   const darkColor = spec.dark ?? 'unset'
-  // Scope both direct and descendant ::highlight() so Electron (Chromium) and web (Safari/Firefox) match.
+  // Scope to code-bearing containers: Electron inherits from the container (native-shell), web needs
+  // scoped descendants (web-shell), avoiding global ::highlight() style overhead (#60182, #69300).
   const css = [
-    `::highlight(${name}){color:${lightColor};}`,
-    `.dark::highlight(${name}),.dark ::highlight(${name}),.markdown-dark::highlight(${name}),.markdown-dark ::highlight(${name}){color:${darkColor};}`,
-    `.markdown-light::highlight(${name}),.markdown-light ::highlight(${name}){color:${lightColor};}`
+    `:where(html.native-shell) .rich-markdown-editor::highlight(${name}),:where(html.native-shell) .markdown-light::highlight(${name}){color:${lightColor};}`,
+    `:where(html.native-shell.dark) .rich-markdown-editor::highlight(${name}),:where(html.native-shell) .markdown-dark::highlight(${name}){color:${darkColor};}`,
+    `:where(html.web-shell) .rich-markdown-editor ::highlight(${name}),:where(html.web-shell) .markdown-light ::highlight(${name}){color:${lightColor};}`,
+    `:where(html.web-shell.dark) .rich-markdown-editor ::highlight(${name}),:where(html.web-shell) .markdown-dark ::highlight(${name}){color:${darkColor};}`
   ].join('\n')
   styleSheetEl.appendChild(document.createTextNode(`${css}\n`))
   injectedStyleIds.add(styleId)
@@ -53,7 +54,7 @@ function updateHighlightBucket(
   prevRanges: StaticRange[] | undefined,
   nextRanges: StaticRange[] | undefined
 ): void {
-  if (!supportsMarkdownCodeCssHighlights() || prevRanges === nextRanges) {
+  if (prevRanges === nextRanges) {
     return
   }
   const name = `${HIGHLIGHT_NAME_PREFIX}${styleId}`

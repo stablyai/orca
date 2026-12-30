@@ -80,14 +80,14 @@ export function agentLaunchWorkspaceFactory(
       const repo = await runtime.showRepo(worktreeCreateRepoSelector(params)).catch(refusal.rethrow)
       const automationProvenance =
         resolveAutomationWorkspaceProvenance({
-          authority: runtime,
+          authority: runtime.parts.commands.automations,
           repoSelector: params.repo,
           repo,
           request: params.automationProvenanceRequest,
           ignoreUnknownAutomation: true
         }) ??
         resolveClientAutomationWorkspaceProvenance({
-          authority: runtime,
+          authority: runtime.parts.commands.automations,
           provenance: params.clientAutomationProvenance
         })
       // Reserved before creation so a retry can recover; a failed attempt has to release it.

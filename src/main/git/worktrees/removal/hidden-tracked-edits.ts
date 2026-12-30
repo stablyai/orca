@@ -12,6 +12,7 @@ import type { GitExecOptions } from '../../command-runner/git-exec-options'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
+import { compareHiddenFiles, type HiddenFile } from './hidden-file-conversions'
 
 // Forced submodule removal has a per-checkout count limit in addition to the shared byte caps.
 const MAX_FLAGGED_FILES = 500
@@ -99,7 +100,7 @@ export async function listHiddenTrackedEdits(
     }
     let present = 0
     let bytes = 0
-    let edited: string[] = []
+    const files: HiddenFile[] = []
     const inspect = (fullPath: string) =>
       lstat(fullPath).catch((error: unknown) => {
         const missing = mode === 'cleanup' ? isFileMissing(error) : isDefinitiveAbsence(error)
@@ -187,31 +188,10 @@ export async function listHiddenTrackedEdits(
           continue
         }
         bytes += info.size
-        edited.push(path)
+        files.push({ path, mode: entry.mode, oid: entry.oid, size: info.size })
       }
     }
-    // Files stored unnormalized (CRLF) match only without filters.
-    for (const filterArgs of [['--no-filters'], []]) {
-      if (edited.length === 0) {
-        break
-      }
-      const { stdout } = await gitExecFileAsync(['hash-object', ...filterArgs, '--stdin-paths'], {
-        ...execution,
-        stdin: `${edited.join('\n')}\n`
-      })
-      const trimmed = stdout.trim()
-      const oids = trimmed ? trimmed.split(/\r?\n/) : []
-      if (oids.length !== edited.length) {
-        throw new Error('Incomplete hidden file comparison')
-      }
-      edited = edited.filter((path, index) => oids[index].trim() !== flagged.get(path)?.oid)
-      // With core.symlinks=false, Git stores link text in a regular file without clean filters.
-      const changedLink = required && edited.find((path) => flagged.get(path)?.mode === '120000')
-      if (changedLink) {
-        return [changedLink]
-      }
-    }
-    return edited
+    return compareHiddenFiles(files, execution)
   }
   try {
     return { paths: await waitForPromiseWithSignal(read(), signal), complete }

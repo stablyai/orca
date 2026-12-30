@@ -65,12 +65,13 @@ function DriveProjectWorkspaceMark({
   repo: Repo
   path: string
 }): React.JSX.Element | null {
-  const t = useTranslate()
   const distro = useWslBridgeOfflineWorkspaceDistro(repo, path)
-  const { why } = useOfflineWorkspaceWayOut(repo)
-  if (!distro) {
-    return null
-  }
+  return distro ? <OfflineWorkspaceMark repo={repo} distro={distro} /> : null
+}
+
+function OfflineWorkspaceMark({ repo, distro }: { repo: Repo; distro: string }): React.JSX.Element {
+  const t = useTranslate()
+  const { why } = useOfflineWorkspaceWayOut(repo, distro)
   const title = t('wslMove.offline.workspaceTitle', 'Offline: inside {{distro}}', { distro })
   return (
     <Tooltip>

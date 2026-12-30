@@ -1,4 +1,3 @@
-import { lstat } from 'node:fs/promises'
 import { platform } from 'node:process'
 import type { Dirent, Stats } from 'node:fs'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -27,6 +26,7 @@ import {
   toWorkspaceSpaceItem
 } from './workspace-space-worktree-row'
 import { openDirectory } from '../../../shared/open-directory'
+import { lstat } from '../../filesystem/asar-transparent-fs'
 
 const LOCAL_FS_CONCURRENCY = 48
 

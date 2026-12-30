@@ -37,6 +37,7 @@ export function desktopCoreBuildArgs(alreadyBundled, root) {
   return {
     entries: workers.map((entry) => join(root, entry)),
     externalModules: ['@napi-rs/canvas'],
+    defines,
     defineArgs: Object.entries(defines).flatMap(([name, value]) => ['--define', `${name}=${value}`])
   }
 }

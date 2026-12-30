@@ -109,17 +109,17 @@ export function countSyncSpawnUses(sources) {
   return { counts, symbols }
 }
 
-export function collectSyncSpawnSources(root = ROOT) {
-  return new Map(
-    globSync(
-      SCAN_DIRECTORIES.map((directory) => `${directory}/**/*.{ts,tsx,mts,cts,js,mjs,cjs}`),
-      { cwd: root, exclude: ['**/node_modules/**'] }
-    )
-      .map(normalized)
-      .filter(isRatchetedSourcePath)
-      .sort()
-      .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
+export function* collectSyncSpawnSources(root = ROOT) {
+  const files = globSync(
+    SCAN_DIRECTORIES.map((directory) => `${directory}/**/*.*`),
+    { cwd: root, exclude: ['**/node_modules/**'] }
   )
+    .map(normalized)
+    .filter((file) => /\.(?:[cm]?[jt]s|tsx)$/.test(file) && isRatchetedSourcePath(file))
+    .sort()
+  for (const file of files) {
+    yield [file, readFileSync(path.join(root, file), 'utf8')]
+  }
 }
 
 export function main(root = ROOT) {

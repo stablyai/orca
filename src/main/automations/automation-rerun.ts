@@ -42,6 +42,11 @@ function automationRerunSource(
   if (!isFinalAutomationRunStatus(source.status)) {
     throw new Error('That run has not finished yet.')
   }
+  if (source.errorCode === 'mailSenderNotConfirmed') {
+    throw new Error(
+      'That run was skipped because its sender was not confirmed. Read the mail instead.'
+    )
+  }
   return source
 }
 

@@ -9,6 +9,8 @@ import {
   onRuntimeEnvironmentsRetired
 } from '../../../rpc/environment-revisions/runtime-environment-revision'
 
+import { onServerRefused } from '@/runtime/rpc/compatibility/too-old-servers'
+
 const multiplexers = new Map<string, RemoteRuntimeTerminalMultiplexer>()
 
 // Older hosts close a shared stream when any one of its terminals ends, so theirs get one each:
@@ -37,6 +39,14 @@ onRuntimeEnvironmentRevisionsPublished(() => {
   for (const multiplexer of openMultiplexers()) {
     if (!multiplexer.matchesCurrentEnvironmentRevision()) {
       multiplexer.closeForEnvironmentReplacement()
+    }
+  }
+})
+
+onServerRefused((environmentId) => {
+  for (const multiplexer of openMultiplexers()) {
+    if (multiplexer.environmentId === environmentId) {
+      multiplexer.closeForRefusedServer()
     }
   }
 })

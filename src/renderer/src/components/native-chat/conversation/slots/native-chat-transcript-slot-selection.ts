@@ -76,6 +76,18 @@ export function nativeChatSlotKeyAt(
   return slot ? nativeChatSlotKey(slot) : null
 }
 
+/** Whether the live turn's bar can hold the waiting line: no message of the person's is drawn below it. */
+export function nativeChatLiveBarHoldsLine(slots: readonly NativeChatTranscriptSlot[]): boolean {
+  const drawsPrompt = (slot: NativeChatTranscriptSlot): boolean =>
+    slot.kind === 'message' && slot.drawsMessage && slot.message.role === 'user'
+  const isLiveBar = (slot: NativeChatTranscriptSlot): boolean =>
+    slot.kind === 'message' &&
+    slot.status?.workedSeconds === null &&
+    !(slot.statusAbove && drawsPrompt(slot))
+  const last = slots.findLast((slot) => isLiveBar(slot) || drawsPrompt(slot))
+  return last !== undefined && isLiveBar(last)
+}
+
 type WaitingInputs = readonly unknown[]
 
 type WaitingSplit = {

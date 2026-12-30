@@ -23,6 +23,7 @@ import {
 } from './mobile-structured-actionable-prompt'
 import { structuredApprovalResponseTarget } from './mobile-structured-agent-prompts'
 import type {
+  MobileAgentSessionWriteFields,
   StructuredAgentSessionMutate,
   StructuredAgentSessionMutationResult
 } from '../../agent-session/mobile-structured-agent-session-rpc'
@@ -75,7 +76,7 @@ export function useMobileStructuredPromptResponses(args: {
       const text = words?.trim() || undefined
       const feedback = approval?.body.declineFeedback ? text : undefined
       const handBack = composer?.append?.captureOrigin?.() ?? composer?.append
-      const result = await mutate<AgentSessionPromptResult>(
+      const result = await mutate(
         'agentSession.respondToApproval',
         'agentSession.respondTo:approval',
         feedback === undefined ? target : { ...target, feedback }
@@ -113,12 +114,16 @@ export function useMobileStructuredPromptResponses(args: {
       body: Pick<AgentJournalQuestionItem, 'questions' | 'freeTextInput'>,
       answers: AgentSessionQuestionAnswer[]
     ): Promise<StructuredAgentSessionMutationResult<AgentSessionPromptResult> | null> => {
-      const send = (fields: Record<string, unknown>) =>
-        mutate<AgentSessionPromptResult>(
-          'agentSession.respondToQuestion',
-          'agentSession.respondTo:question',
-          { ...target, ...fields }
-        )
+      const send = (
+        fields: Omit<
+          MobileAgentSessionWriteFields<'agentSession.respondToQuestion'>,
+          keyof typeof target
+        >
+      ) =>
+        mutate('agentSession.respondToQuestion', 'agentSession.respondTo:question', {
+          ...target,
+          ...fields
+        })
       // Files were offered only by a host that takes them; packing would drop them.
       if (
         questionAnswersSupported === true ||

@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { getOptionalStringFlag, getPresentNonBlankStringFlag } from '../../arguments/flags'
 import type { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError } from '../../runtime/connection/types'
@@ -64,7 +65,7 @@ async function isLiveTerminalHandle(handle: string, client: RuntimeClient): Prom
     if (isStaleTerminalIdentityError(err)) {
       return false
     }
-    if (getClientErrorCode(err) === 'method_not_found') {
+    if (isMethodMissing(err, HOSTS_BEFORE.v1_4_199)) {
       // Hosts without the identity probe also predate structured workers, so terminal.show is sufficient.
       return await showResolvesTerminalHandle(handle, client)
     }

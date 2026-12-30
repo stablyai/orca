@@ -73,6 +73,7 @@ export function installTerminalImeRetainedHangulCommit(args: {
   getKittyKeyboardFlags: () => number
   /** macOS only. Without it, only commits the forwarder sends itself (via retain) can be erased. */
   subscribeToTerminalData?: (listener: (data: string) => void) => { dispose: () => void }
+  getPendingCompositionText?: () => string
 }): TerminalImeRetainedHangulCommit {
   let retained: RetainedRange | null = null
   // Why a candidate: a backspace for text the PTY has not received yet would erase earlier text.
@@ -123,8 +124,9 @@ export function installTerminalImeRetainedHangulCommit(args: {
   }
 
   const observeTerminalData = (data: string): void => {
-    // xterm sends a pending composition and the text after it as one chunk, so the candidate must be its tail.
-    if (candidate && data.endsWith(candidate.text) && isIntact(candidate)) {
+    // A pending composition's own chunk can equal the candidate (ㅋㅋ), so until it settles both must be present.
+    const pendingText = args.getPendingCompositionText?.() ?? ''
+    if (candidate && data.endsWith(pendingText + candidate.text) && isIntact(candidate)) {
       extendRetained(candidate)
       candidate = null
     } else if (retained && TYPED_OR_PASTED_TEXT.test(data)) {

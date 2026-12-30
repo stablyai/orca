@@ -55,7 +55,11 @@ export const getPrivacyPaneSearchEntries = createLocalizedCatalog(() => [
     ),
     keywords: searchKeywords([
       ['auto.components.settings.privacy.search.c0494ff48a', 'diagnostics'],
-      ['auto.components.settings.privacy.search.1686c07fee', 'support']
+      ['auto.components.settings.privacy.search.1686c07fee', 'support'],
+      [
+        'auto.components.settings.PrivacyDiagnosticsSection.af2fc82cde',
+        'Send app diagnostics to support'
+      ]
     ])
   },
   {

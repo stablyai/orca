@@ -96,18 +96,18 @@ export async function startWorktreeBaseDirectoryPoller(
   const platform = options.platform ?? process.platform
   const visibility = options.visibility ?? alwaysVisible
   if (target.kind === 'git-common') {
-    return startGitCommonWatch(
+    return startGitCommonWatch({
       target,
       onEvents,
       pollIntervalMs,
       platform,
       visibility,
-      options.onFullScan,
-      options.getGitStatusRefPaths,
-      options.onWatchError,
-      options.onOverflow,
+      onFullScan: options.onFullScan,
+      getStatusRefPaths: options.getGitStatusRefPaths,
+      onWatchError: options.onWatchError,
+      onOverflow: options.onOverflow,
       getRepos
-    )
+    })
   }
   return startBasePoller(target, getRepos, onEvents, pollIntervalMs, visibility, options)
 }

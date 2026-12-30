@@ -1,6 +1,7 @@
 import { REPO_CLONE_CANCEL_METHODS } from './repo-clone-cancel-methods'
 import { REPO_CREATE_METHODS } from './repo-create-methods'
 import { notShared, defineMethod } from '../../core'
+import { refuseAgentProjectInStoppedDistro } from './agent-project-stopped-distro'
 import { projectRemovalRpcCaller } from '../../callers/rpc-caller-identity'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
@@ -40,12 +41,14 @@ import {
 } from '../../../../../shared/rpc-contract/projects/repo-params'
 import { RepoAddRemote } from '../../../../../shared/rpc-contract/ssh/ssh-params'
 import { teammateWorkspaceLists } from '../../../../bots/team-share/teammate-workspace-view'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
 
 export const REPO_METHODS = [
   defineMethod({
     name: 'repo.list',
     ...notShared('workspace'),
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: RepoList,
     handler: async (params, context) => {
       context.runtime.parts.projects.enrichMissingRepoGitRemoteIdentities()
@@ -113,18 +116,21 @@ export const REPO_METHODS = [
     // Add project from the phone (mobile.project-admission.v1): the host's own add and clone rules.
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: RepoPath,
-    handler: async (params, context) => ({
-      repo: projectRepoVisibilityForClient(
-        await context.runtime.addRepo(
-          params.path,
-          params.kind,
-          undefined,
-          params.displayName,
-          params.allowWindowsDrive === true ? { allowWindowsDrive: true } : undefined
-        ),
-        context
-      )
-    })
+    handler: async (params, context) => {
+      await refuseAgentProjectInStoppedDistro(context, { path: params.path, kind: params.kind })
+      return {
+        repo: projectRepoVisibilityForClient(
+          await context.runtime.addRepo(
+            params.path,
+            params.kind,
+            undefined,
+            params.displayName,
+            params.allowWindowsDrive === true ? { allowWindowsDrive: true } : undefined
+          ),
+          context
+        )
+      }
+    }
   }),
   // Use a new ssh.target-management.v1 method: old repo.add would strip the target and register the path locally.
   defineMethod({
@@ -132,7 +138,7 @@ export const REPO_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: RepoAddRemote,
-    handler: async (params, context) => ({
+    handler: async (params, context): Promise<RpcResultByMethod['repo.addRemote']> => ({
       repo: projectRepoVisibilityForClient(await context.runtime.addSshRepo(params), context)
     })
   }),

@@ -30,7 +30,7 @@ export class RelayProviderHookNormalization {
     options: Parameters<typeof normalizeHookPayload>[4] = {}
   ): AgentHookEventPayload | null {
     // Why: the owner's own provider folds would take the guest's prompt and tools.
-    if (isOwnerProviderGuestHook(canonical, source, body, env)) {
+    if (isOwnerProviderGuestHook(canonical, source, body, env, options.agentTypeOverride)) {
       return null
     }
     let state = this.states.get(source)
@@ -82,7 +82,7 @@ export class RelayProviderHookNormalization {
         !owner.providerSessionOnly &&
         sameAgentStatusTerminalOwner(owner, event) &&
         hasOtherAgentProcessOwner(owner.agentPresence, {
-          agent: source,
+          agent: options.agentTypeOverride ?? source,
           process: event.agentPresence?.process
         }) &&
         readHookProcessVerdict(canonical, owner, {

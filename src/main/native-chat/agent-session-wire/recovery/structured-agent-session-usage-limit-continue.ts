@@ -37,6 +37,7 @@ import {
   readUsageLimitCutDispositionForController,
   usageLimitCutContinuable,
   waitingForManualContinue,
+  wholeAccountStillSpent,
   type UsageLimitCutDisposition
 } from './structured-agent-session-usage-limit-disposition'
 
@@ -94,7 +95,17 @@ export class StructuredAgentSessionUsageLimitContinue {
       attempts: this.attempts,
       activeCut: this.activeCut,
       tick: this.tick,
-      available: (id) => !this.disposed && !deps.agentBusy?.(id)
+      available: (id, cut) => {
+        if (this.disposed) {
+          return false
+        }
+        // Commands alone go with switching on; subagents alone go while their account is spent.
+        const held = deps.agentBusy?.(id, this.switchingOn() ? 'non-command' : undefined)
+        return (
+          !held ||
+          (wholeAccountStillSpent(cut, deps.now()) && !deps.agentBusy?.(id, 'non-agent-or-owed'))
+        )
+      }
     })
     this.schedule = new UsageLimitSweepSchedule({
       store: deps.host.store,
@@ -312,7 +323,8 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   private eligible = (id: string, cut: HostUsageLimitCut): cut is send.UsageLimitContinueSendCut =>
     this.continuable(id, cut) &&
-    !waitingForManualContinue(this.deps, this.holds, id, cut) &&
+    (!waitingForManualContinue(this.deps, this.holds, id, cut) ||
+      this.selected.followsPick(id, cut)) &&
     this.holds.schedulable(id, cut, this.deps.now())
 
   private continuable = (id: string, cut: HostUsageLimitCut): boolean =>
