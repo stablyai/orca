@@ -7,6 +7,7 @@ import {
   toRuntimeExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { OwnerMessage } from '#shared/owner-messages/owner-message'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { MessageEntry } from './ActivityInboxMessageRow'
@@ -50,7 +51,7 @@ export function buildMessageEntries(
       hostId,
       thread,
       bot: findBotByWorkspace(bots, message.worktreeId, hostId),
-      searchText: `${message.title}\u0000${message.body}`.toLowerCase()
+      searchText: foldSearchText(`${message.title}\u0000${message.body}`)
     }
     cache.set(message, entry)
     return entry

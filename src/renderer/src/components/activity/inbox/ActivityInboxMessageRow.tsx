@@ -70,12 +70,8 @@ export function ActivityInboxMessageRow({
     if (!message.worktreeId) {
       return null
     }
-    const onHost =
-      hostId === LOCAL_EXECUTION_HOST_ID
-        ? undefined
-        : workspaceNameOnHost(state, message.worktreeId, hostId)
-    if (onHost) {
-      return onHost
+    if (hostId !== LOCAL_EXECUTION_HOST_ID) {
+      return workspaceNameOnHost(state, message.worktreeId, hostId) ?? null
     }
     const { repoLabel, worktreeLabel } = getNotificationWorkspaceLabels(state, message.worktreeId)
     return repoLabel && repoLabel !== worktreeLabel
