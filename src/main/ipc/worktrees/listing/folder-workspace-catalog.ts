@@ -101,7 +101,8 @@ export function listFolderWorkspaces(
 export function listFolderRepoWorktrees(
   store: Store,
   repo: Repo,
-  persist = true
+  persist = true,
+  hostMetadata?: Record<string, WorktreeMeta>
 ): DetectedWorktree[] | null {
   const rootId = getFolderWorkspaceRootId(repo)
   const instancePrefix = `${rootId}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
@@ -115,7 +116,7 @@ export function listFolderRepoWorktrees(
     : projectWorktreeLineageWithHostPeers(
         store,
         repo,
-        buildFolderDetectedWorktrees(store, repo, persist)
+        buildFolderDetectedWorktrees(store, repo, persist, hostMetadata)
       )
 }
 

@@ -62,13 +62,7 @@ export function createFetchAllWorktrees(
       }
     }
     // Let local and connected-host scans start while disconnected SSH metadata is loading.
-    const prefetchedKeysPromise = prefetchKnownSshWorktreesForRepos(
-      set,
-      connectingSshRequests
-    ).catch((err) => {
-      console.error('Failed to fetch persisted SSH worktrees:', err)
-      return new Set<string>()
-    })
+    const prefetchAdmissions = prefetchKnownSshWorktreesForRepos(set, connectingSshRequests)
     const results = await mapReposForWorktreeRefresh(
       repos,
       async (repo): Promise<WorktreeRefreshResult> => {
@@ -107,9 +101,8 @@ export function createFetchAllWorktrees(
               : undefined
           authority.directSshAuthority = directSshAuthority
           if (parsedHost?.kind === 'ssh' && !directSshAuthority) {
-            const prefetchedKeys = await prefetchedKeysPromise
             // Why: a repo that lost authority after the prefetch snapshot was never covered, so read its metadata individually.
-            if (!prefetchedKeys.has(`${repo.id}\0${parsedHost.id}`)) {
+            if (!(await prefetchAdmissions.get(`${repo.id}\0${parsedHost.id}`))) {
               await fetchKnownSshWorktreesForRepo(set, repo.id, parsedHost.id)
             }
             return failed

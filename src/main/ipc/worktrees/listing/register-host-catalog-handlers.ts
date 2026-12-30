@@ -15,24 +15,17 @@ import { MAX_KNOWN_WORKTREE_BATCH_REQUESTS } from '#shared/worktree/catalog/dete
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { DetectedWorktree } from '../../../../shared/worktree/types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog/worktree-lineage-host-peers'
-import {
-  FOLDER_WORKSPACE_INSTANCE_SEPARATOR,
-  getRepoIdFromWorktreeId
-} from '../../../../shared/worktree/id'
+import { WORKTREE_ID_SEPARATOR } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
+import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { pruneWorkspaceCleanupScanSnapshots } from '../../../workspaces/cleanup/workspace-cleanup-scan-snapshot'
 import { pruneWorkspaceSpaceAnalysisSnapshots } from '../../../workspaces/space-analysis/workspace-space-analysis-snapshot'
-import {
-  findExactRepoOwner,
-  hasConflictingStoredWorktreeOwner
-} from '../../../workspaces/catalog/worktree-host-ownership'
+import { findExactRepoOwner } from '../../../workspaces/catalog/worktree-host-ownership'
 import {
   buildDisconnectedDetectedWorktrees,
-  buildFolderDetectedWorktrees
+  listFolderRepoWorktrees
 } from './folder-workspace-catalog'
 import { listKnownLocalWorktrees } from './known-local-worktree-listing'
-import { getFolderWorkspaceRootId } from '../../../workspaces/catalog/folder-workspace-model'
 import {
   createSshWorktreeMetaIndexForRepo,
   listDisconnectedSshWorktrees
@@ -44,12 +37,10 @@ import {
   type HostWorktreeTarget
 } from '../../../../shared/worktree/host-qualified-identity'
 
-type KnownWorktreeSources = {
-  hostMetaFor: (hostId: SshExecutionHostId, repoId: string) => Record<string, WorktreeMeta>
-  allMeta: () => Record<string, WorktreeMeta>
-}
+type HostMetaReader = (hostId: SshExecutionHostId, repoId: string) => Record<string, WorktreeMeta>
 
-function groupWorktreeMetaByRepo(
+// Repo ids may contain `::`, so file each row under every prefix a repo-scoped read would match.
+function groupWorktreeMetaByRepoPrefix(
   hostMeta: Record<string, WorktreeMeta>
 ): Map<string, Record<string, WorktreeMeta>> {
   const grouped = new Map<string, Record<string, WorktreeMeta>>()
@@ -57,13 +48,25 @@ function groupWorktreeMetaByRepo(
     if (!Object.hasOwn(hostMeta, worktreeId)) {
       continue
     }
-    const repoId = getRepoIdFromWorktreeId(worktreeId)
-    let bucket = grouped.get(repoId)
-    if (!bucket) {
-      bucket = {}
-      grouped.set(repoId, bucket)
+    const addTo = (repoId: string): void => {
+      let bucket = grouped.get(repoId)
+      if (!bucket) {
+        bucket = {}
+        grouped.set(repoId, bucket)
+      }
+      bucket[worktreeId] = hostMeta[worktreeId]!
     }
-    bucket[worktreeId] = hostMeta[worktreeId]!
+    let separatorAt = worktreeId.indexOf(WORKTREE_ID_SEPARATOR)
+    if (separatorAt === -1) {
+      addTo(worktreeId)
+    }
+    while (separatorAt !== -1) {
+      addTo(worktreeId.slice(0, separatorAt))
+      separatorAt = worktreeId.indexOf(
+        WORKTREE_ID_SEPARATOR,
+        separatorAt + WORKTREE_ID_SEPARATOR.length
+      )
+    }
   }
   return grouped
 }
@@ -71,7 +74,7 @@ function groupWorktreeMetaByRepo(
 function listKnownWorktrees(
   store: WorktreeIpcContext['store'],
   args: ListKnownWorktreesForExecutionHostArgs,
-  sources: KnownWorktreeSources
+  hostMetaFor: HostMetaReader
 ): HostQualifiedKnownWorktreeResult {
   // Malformed requests return rejected; the inert ssh: fallback resolves no owner.
   const requestedRepoId = args?.repoId ?? ''
@@ -103,34 +106,15 @@ function listKnownWorktrees(
   })
   // Folder instance suffixes require the folder builder rather than Git path synthesis.
   if (isFolderRepo(repo)) {
-    const rootId = getFolderWorkspaceRootId(repo)
-    const instancePrefix = `${rootId}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
-    const folderWorkspaceIds: string[] = []
-    const allWorktreeMeta = sources.allMeta()
-    for (const worktreeId in allWorktreeMeta) {
-      if (
-        (worktreeId === rootId || worktreeId.startsWith(instancePrefix)) &&
-        Object.hasOwn(allWorktreeMeta, worktreeId)
-      ) {
-        folderWorkspaceIds.push(worktreeId)
-      }
-    }
-    return hasConflictingStoredWorktreeOwner(store, repo, folderWorkspaceIds)
-      ? rejected()
-      : complete(
-          projectWorktreeLineageWithHostPeers(
-            store,
-            repo,
-            buildFolderDetectedWorktrees(
-              store,
-              repo,
-              true,
-              sources.hostMetaFor(requestedExecutionHostId, repo.id)
-            )
-          )
-        )
+    const worktrees = listFolderRepoWorktrees(
+      store,
+      repo,
+      true,
+      hostMetaFor(requestedExecutionHostId, repo.id)
+    )
+    return worktrees ? complete(worktrees) : rejected()
   }
-  const hostMeta = sources.hostMetaFor(requestedExecutionHostId, repo.id)
+  const hostMeta = hostMetaFor(requestedExecutionHostId, repo.id)
   const metaIndex = createSshWorktreeMetaIndexForRepo(hostMeta, repo.id)
   return complete(
     buildDisconnectedDetectedWorktrees(
@@ -155,45 +139,48 @@ export function registerHostCatalogHandlers(
   ipc.handle(
     'worktrees:listKnownForExecutionHost',
     (_event, args: ListKnownWorktreesForExecutionHostArgs): HostQualifiedKnownWorktreeResult =>
-      listKnownWorktrees(store, args, {
-        hostMetaFor: (hostId, repoId) => readAllWorktreeMetaForHost(store, hostId, repoId),
-        allMeta: () => store.getAllWorktreeMeta()
-      })
+      listKnownWorktrees(store, args, (hostId, repoId) =>
+        readAllWorktreeMetaForHost(store, hostId, repoId)
+      )
   )
 
   ipc.handle(
     'worktrees:listKnownForExecutionHosts',
     (_event, args: ListKnownWorktreesForExecutionHostsArgs): HostQualifiedKnownWorktreeResult[] => {
       const requests = Array.isArray(args?.requests) ? args.requests : []
-      // One metadata pass per host and per refresh, not per repo; sources stay lazy so rejected requests cost nothing.
+      // One metadata pass per host and per refresh, not per repo; reads stay lazy so rejected requests cost nothing.
       const hostMetaByRepo = new Map<string, Map<string, Record<string, WorktreeMeta>>>()
-      let allMeta: Record<string, WorktreeMeta> | undefined
-      const sources: KnownWorktreeSources = {
-        hostMetaFor: (hostId, repoId) => {
-          let byRepo = hostMetaByRepo.get(hostId)
-          if (!byRepo) {
-            byRepo = groupWorktreeMetaByRepo(readAllWorktreeMetaForHost(store, hostId))
-            hostMetaByRepo.set(hostId, byRepo)
-          }
-          return byRepo.get(repoId) ?? {}
-        },
-        allMeta: () => (allMeta ??= store.getAllWorktreeMeta())
+      const hostMetaFor: HostMetaReader = (hostId, repoId) => {
+        let byRepo = hostMetaByRepo.get(hostId)
+        if (!byRepo) {
+          byRepo = groupWorktreeMetaByRepoPrefix(readAllWorktreeMetaForHost(store, hostId))
+          hostMetaByRepo.set(hostId, byRepo)
+        }
+        return byRepo.get(repoId) ?? {}
       }
-      const results: HostQualifiedKnownWorktreeResult[] = requests
-        .slice(0, MAX_KNOWN_WORKTREE_BATCH_REQUESTS)
-        .map((request) => {
-          try {
-            return listKnownWorktrees(store, request, sources)
-          } catch (err) {
-            // One request with an ambiguous owner must not reject the whole batch.
-            console.error('Failed to list known worktrees for request:', err)
-            return {
-              status: 'rejected',
-              repoId: request?.repoId ?? '',
-              executionHostId: request?.executionHostId ?? 'ssh:'
-            }
+      const list = (
+        request: ListKnownWorktreesForExecutionHostArgs
+      ): HostQualifiedKnownWorktreeResult => {
+        try {
+          return listKnownWorktrees(store, request, hostMetaFor)
+        } catch (err) {
+          // One request with an ambiguous owner must not reject the whole batch.
+          console.error('Failed to list known worktrees for request:', err)
+          return {
+            status: 'rejected',
+            repoId: request?.repoId ?? '',
+            executionHostId: request?.executionHostId ?? 'ssh:'
           }
-        })
+        }
+      }
+      // Listing can write identities the snapshot lacks, so a repeated pair must reuse its first result.
+      const resultByRequest = new Map<string, HostQualifiedKnownWorktreeResult>()
+      const results = requests.slice(0, MAX_KNOWN_WORKTREE_BATCH_REQUESTS).map((request) => {
+        const key = `${request?.repoId ?? ''}\0${request?.executionHostId ?? 'ssh:'}`
+        const result = resultByRequest.get(key) ?? list(request)
+        resultByRequest.set(key, result)
+        return result
+      })
       for (const request of requests.slice(MAX_KNOWN_WORKTREE_BATCH_REQUESTS)) {
         results.push({
           status: 'rejected',

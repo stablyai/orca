@@ -106,37 +106,44 @@ export async function runKnownSshWorktreeFetch(
   )
 }
 
-// Why: one IPC lets main build the persisted-metadata index once instead of once per connecting repo.
-export async function prefetchKnownSshWorktreesForRepos(
+/** Batched reads by `repoId\0hostId`; each resolves with its own chunk to whether its rows were admitted. */
+export function prefetchKnownSshWorktreesForRepos(
   set: AppStoreSet,
   requests: readonly { repoId: string; executionHostId: SshExecutionHostId }[]
-): Promise<Set<string>> {
-  const covered = new Set<string>()
+): Map<string, Promise<boolean>> {
+  const admissions = new Map<string, Promise<boolean>>()
   if (requests.length === 0) {
-    return covered
+    return admissions
   }
   const listKnownBatch = window.api.worktrees.listKnownForExecutionHosts
+  // Without the batch IPC, callers read each uncovered repo individually.
   if (typeof listKnownBatch !== 'function') {
-    await Promise.all(
-      requests.map(async ({ repoId, executionHostId }) => {
-        if (await fetchKnownSshWorktreesForRepo(set, repoId, executionHostId)) {
-          covered.add(`${repoId}\0${executionHostId}`)
-        }
-      })
-    )
-    return covered
+    return admissions
   }
+  let previousChunk: Promise<unknown> = Promise.resolve()
   for (let offset = 0; offset < requests.length; offset += MAX_KNOWN_WORKTREE_BATCH_REQUESTS) {
     const batch = requests.slice(offset, offset + MAX_KNOWN_WORKTREE_BATCH_REQUESTS)
-    const results = await listKnownBatch({ requests: [...batch] })
+    const chunk = previousChunk
+      .then(() => listKnownBatch({ requests: batch }))
+      .then((results) =>
+        batch.map(({ repoId, executionHostId }, index) => {
+          const result = results?.[index]
+          return !!result && !!admitKnownSshWorktreeResult(set, repoId, executionHostId, result)
+        })
+      )
+      .catch((err): boolean[] => {
+        console.error('Failed to fetch persisted SSH worktrees:', err)
+        return []
+      })
+    previousChunk = chunk
     batch.forEach(({ repoId, executionHostId }, index) => {
-      const result = results?.[index]
-      if (result && admitKnownSshWorktreeResult(set, repoId, executionHostId, result)) {
-        covered.add(`${repoId}\0${executionHostId}`)
-      }
+      admissions.set(
+        `${repoId}\0${executionHostId}`,
+        chunk.then((admitted) => admitted[index] ?? false)
+      )
     })
   }
-  return covered
+  return admissions
 }
 
 function admitKnownSshWorktreeResult(
