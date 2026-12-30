@@ -14,6 +14,7 @@ export type AutomationRowMark =
   | 'linear'
   | 'lark'
   | 'telegram'
+  | 'teams'
   | 'google'
   | 'webhook'
   | 'schedule'
@@ -28,6 +29,7 @@ const SOURCE_MARKS = {
   linear: 'linear',
   lark: 'lark',
   telegram: 'telegram',
+  teams: 'teams',
   gmail: 'google',
   calendar: 'google',
   webhook: 'webhook'

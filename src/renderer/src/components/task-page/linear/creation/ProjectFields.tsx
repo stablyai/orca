@@ -86,6 +86,7 @@ export function TaskPageLinearProjectFields({
                 key={priority}
                 selected={newLinearProjectPriority === priority}
                 onSelect={() => setNewLinearProjectPriority(priority)}
+                closeOnSelect
                 labelClassName="flex items-center gap-2"
                 checkClassName="size-3 text-foreground"
               >
@@ -111,6 +112,7 @@ export function TaskPageLinearProjectFields({
             <LinearProjectFieldOption
               selected={newLinearProjectLeadId === null}
               onSelect={() => setNewLinearProjectLeadId(null)}
+              closeOnSelect
               labelClassName="flex items-center gap-2"
               checkClassName="size-3"
             >
@@ -122,6 +124,7 @@ export function TaskPageLinearProjectFields({
                 key={member.id}
                 selected={newLinearProjectLeadId === member.id}
                 onSelect={() => setNewLinearProjectLeadId(member.id)}
+                closeOnSelect
               >
                 <LinearProjectMemberLabel member={member} />
               </LinearProjectFieldOption>
