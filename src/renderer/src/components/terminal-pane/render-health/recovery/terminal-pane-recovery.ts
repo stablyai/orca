@@ -15,8 +15,8 @@ import {
 } from '@/store/terminals/pty/terminal-tab-recovery-ledger'
 
 import { isRemoteExecutionHostPtyId } from '#shared/execution-host/remote-execution-host-pty-id'
-import type { TerminalPaneRecoveryReason } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import type { TerminalPaneRecoveryReason } from '#shared/workspace-layout/terminal-tab-types'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { armTerminalInputQuarantine } from '../../input/terminal-input-quarantine'
 import { notifyTerminalInputNotSent } from '../../input/terminal-input-not-sent-notice'
 import { setHostReconnectHandlers } from '../../pty-transport/delivery/pty-dispatcher'

@@ -1,12 +1,12 @@
-import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
-import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
-import type { DiffCommentBaseMutation } from '../../../../../shared/file-review/diff-comment-mutation'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
+import type { DiffCommentBaseMutation } from '#shared/file-review/diff-comment-mutation'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import type { DiffCommentOwner } from './diff-comment-owner'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import { callHostRoute } from '@/runtime/rpc/calls/host-route-call'
 import { hostRouteForAuthority } from '@/runtime/rpc/targets/runtime-client-target'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { readFolderFromHost } from '../../folder-workspaces/folder-workspace-host-read'
 
 // Why: a list sent without a base replaces the host's whole list, erasing other clients' notes.

@@ -1,27 +1,33 @@
 import type { ObservedAccountUsage } from '@/lib/provider-accounts/observed-account-plans'
 import type { Dispatch, SetStateAction } from 'react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type {
   ClaudeAccountSelectResult,
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
-} from '../../../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { CodexConfigSyncStatus } from '../../../../../shared/agent-accounts/codex/codex-config-sync-types'
-import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { CodexConfigSyncStatus } from '#shared/agent-accounts/codex/codex-config-sync-types'
+import type { FeatureInteractionId } from '#shared/feature-education/interactions/feature-interaction-catalog'
 import type { ProviderAccountRuntimeView } from '../../provider-accounts/provider-account-visibility'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import type { LocalAccountRuntime } from '../../../lib/provider-accounts/account-runtime-label'
-import type { AutomaticAccountSwitchProvider } from '../../../../../shared/settings/host-owned-settings'
+import type { AutomaticAccountSwitchProvider } from '#shared/settings/host-owned-settings'
 import type { AccountsPaneOrder } from './accounts-pane-order'
 
 export type AccountsPanePaused = {
   isPaused: (provider: AutomaticAccountSwitchProvider, id: string) => boolean
   toggle: (provider: AutomaticAccountSwitchProvider, id: string) => void
+}
+
+/** Which providers take part in automatic switching. */
+export type AccountsPaneSwitchingProviders = {
+  isOff: (provider: AutomaticAccountSwitchProvider) => boolean
+  save: (provider: AutomaticAccountSwitchProvider, on: boolean) => void
 }
 
 export type AccountsPaneCodexResetAction = {
@@ -115,6 +121,7 @@ export type AccountsPaneSectionModel = {
   settings: GlobalSettings
   accountOrder?: AccountsPaneOrder
   pausedAccounts?: AccountsPanePaused
+  switchingProviders?: AccountsPaneSwitchingProviders
   /** Host whose accounts the pane lists and mutates. */
   accountOwner: RuntimeClientTarget
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
@@ -172,6 +179,8 @@ export type AccountsPaneSectionModel = {
   codexRateLimitTarget: RateLimitRuntimeTarget
   /** Readings by the account slot each one names, never by roster selection. */
   claudeAccountUsage: ObservedAccountUsage
+  /** What the shown server last said about Claude usage, also when it names no login. */
+  serverClaudeReading?: ProviderRateLimits | null
   codexAccountUsage: ObservedAccountUsage
   usageActions?: AccountsPaneUsageActions
   setRemoveCodexTarget: Dispatch<SetStateAction<RemoveAccountTarget | null>>

@@ -6,8 +6,10 @@ import {
   relayDesktopHttpFetch,
   relayTelemetryHttpFetch
 } from '../host/desktop-http-relay'
+import { readCookieLimits } from '../host/desktop-cookie-limits'
 import { setDefaultProxySessionResolver } from '../network/electron-default-proxy-session'
-import { setMainHttpClient } from '../network/http-client'
+import { setMainHttpClient, type MainHttpClient } from '../network/http-client'
+import { redactMiniMaxSecret } from '../rate-limits/providers/minimax/minimax-request-context'
 
 const VALID_TELEMETRY_PARAMS = {
   url: DESKTOP_TELEMETRY_BATCH_URL,
@@ -175,5 +177,68 @@ describe('desktop HTTP relay', () => {
     abort.abort(new Error('backend stopped'))
     await expect(aborted).rejects.toThrow('backend stopped')
     expect(fetchSpy).toHaveBeenCalledTimes(3)
+  })
+  it('removes echoed MiniMax secrets without hiding words or codes that match cookie preferences', () => {
+    const cookie = '_token=example-session; NEXT_LOCALE=en; consent=1'
+    expect(redactMiniMaxSecret('token quota exhausted (1002) for example-session', cookie)).toBe(
+      'token quota exhausted (1002) for [REDACTED]'
+    )
+  })
+
+  it('never lets one usage provider cookie reach another provider request', async () => {
+    const sent: { host: string; partition: string | null; cookies: string[] }[] = []
+    const jars = new Map<string, Map<string, string>>()
+    const jarOf = (partition: string): Map<string, string> => {
+      const jar = jars.get(partition) ?? new Map<string, string>()
+      jars.set(partition, jar)
+      return jar
+    }
+    const send = (partition: string | null, url: string, init?: RequestInit): Response => {
+      const header = new Headers(init?.headers).get('cookie')
+      const jar = partition === null ? [] : [...jarOf(partition)].map(([k, v]) => `${k}=${v}`)
+      const { host, pathname } = new URL(url)
+      sent.push({ host, partition, cookies: header ? [...jar, header] : jar })
+      return Response.json(pathname.endsWith('/orgs') ? [{ id: 'org_abc' }] : {}, {
+        headers: { 'set-cookie': 'from=provider' }
+      })
+    }
+    type PartitionSession = ReturnType<NonNullable<MainHttpClient['partitionSession']>>
+    setMainHttpClient({
+      fetch: async (url, init) => send(null, url, init),
+      fetchFromPartition: async (partition, url, init) => send(partition, url, init),
+      proxySession: () => null,
+      partitionSession: (partition) =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cookie readings use only these Session members.
+        ({
+          clearStorageData: async () => jarOf(partition).clear(),
+          resolveProxy: async () => 'DIRECT',
+          cookies: {
+            set: async ({ name, value }: { name: string; value: string }) =>
+              jarOf(partition).set(name, value)
+          },
+          fetch: async (url: string, init?: RequestInit) => send(partition, url, init)
+        }) as unknown as PartitionSession
+    })
+    const read = (params: unknown) => readCookieLimits(params, new AbortController().signal)
+    await Promise.all([
+      read({ provider: 'minimax', cookie: '_token=minimax-secret', endpointMode: 'overseas' }),
+      read({ provider: 'opencode-go', cookie: 'auth=opencode-secret' }),
+      read({
+        provider: 'cursor',
+        source: 'cli',
+        token: { raw: 'cursor-secret', subject: 'user_1', expiresAtMs: null }
+      })
+    ])
+    const seen = new Set(
+      sent.map(({ host, partition, cookies }) => [host, partition, ...cookies].join(' '))
+    )
+    expect(seen).toEqual(
+      new Set([
+        'platform.minimax.io orca-minimax-rate-limit-fetch _token=minimax-secret',
+        'opencode.ai orca-opencode-go-rate-limit-fetch auth=opencode-secret',
+        'cursor.com orca-cursor-rate-limit-fetch WorkosCursorSessionToken=user_1%3A%3Acursor-secret'
+      ])
+    )
+    expect([...jars.values()].every((jar) => jar.size === 0)).toBe(true)
   })
 })
