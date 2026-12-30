@@ -26665,6 +26665,7 @@
         "statusCanContinueAtNoAuto": "Вы можете продолжить в {{time}}. Orca не будет продолжать этот чат автоматически.",
         "statusCanContinueAt": "Вы можете продолжить в {{time}}.",
         "srSummary": "{{sentence}} {{status}}",
+        "statusAgentContinues": "{{agent}} продолжит этот чат в {{time}}.",
         "accountOutOfQuota": "Квота {{account}} исчерпана до {{time}}",
         "statusAccountOutOfQuota": "Квота {{account}} исчерпана до {{time}}.",
         "unnamedAccountOutOfQuota": "Квота этой учётной записи исчерпана до {{time}}",

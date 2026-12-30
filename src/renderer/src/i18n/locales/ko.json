@@ -23818,6 +23818,7 @@
         "statusCanContinueAtNoAuto": "{{time}}에 계속할 수 있습니다. Orca는 이 채팅을 자동으로 계속하지 않습니다.",
         "statusCanContinueAt": "{{time}}에 계속할 수 있습니다.",
         "srSummary": "{{sentence}} {{status}}",
+        "statusAgentContinues": "{{agent}}이(가) {{time}}에 이 채팅을 계속합니다.",
         "accountOutOfQuota": "{{account}}의 할당량이 소진되어 {{time}}까지 사용 불가",
         "statusAccountOutOfQuota": "{{account}}의 할당량이 소진되어 {{time}}까지 사용할 수 없습니다.",
         "unnamedAccountOutOfQuota": "해당 계정의 할당량이 소진되어 {{time}}까지 사용 불가",

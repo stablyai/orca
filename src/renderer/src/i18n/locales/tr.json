@@ -25793,6 +25793,7 @@
         "statusCanContinueAtNoAuto": "{{time}} saatinde devam edebilirsiniz. Orca bu sohbeti otomatik olarak sürdürmeyecek.",
         "statusCanContinueAt": "{{time}} saatinde devam edebilirsiniz.",
         "srSummary": "{{sentence}} {{status}}",
+        "statusAgentContinues": "{{agent}} bu sohbete {{time}} itibarıyla devam edecek.",
         "accountOutOfQuota": "{{account}} hesabının kotası doldu, {{time}} saatinde yenilenecek",
         "statusAccountOutOfQuota": "{{account}} hesabının kotası doldu, {{time}} saatinde yenilenecek.",
         "unnamedAccountOutOfQuota": "Bu hesabın kotası doldu, {{time}} saatinde yenilenecek",

@@ -25205,6 +25205,7 @@
         "statusCanContinueAtNoAuto": "You can continue at {{time}}. Orca won't continue this chat automatically.",
         "statusCanContinueAt": "You can continue at {{time}}.",
         "srSummary": "{{sentence}} {{status}}",
+        "statusAgentContinues": "{{agent}} will continue this chat at {{time}}.",
         "accountOutOfQuota": "{{account}} is out of quota until {{time}}",
         "statusAccountOutOfQuota": "{{account}} is out of quota until {{time}}.",
         "unnamedAccountOutOfQuota": "That account is out of quota until {{time}}",

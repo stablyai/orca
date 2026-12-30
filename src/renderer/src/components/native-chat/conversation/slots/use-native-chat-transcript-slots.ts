@@ -216,6 +216,8 @@ export function useNativeChatTranscriptSlots(
   }, [liveTail, shownPauses, startedAt, structureRows])
   const draws =
     tailRow === 'activity' &&
+    // The card above the composer says this wait.
+    (stopping || !retry?.usageLimit) &&
     (liveStep.previousPauseStart !== undefined ||
       !nativeChatLiveLineYields({ ...line, thinking }, liveTail))
   // Their words can grow between saves; nothing else of the transcript is read here.

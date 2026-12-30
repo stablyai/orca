@@ -79,7 +79,9 @@ function sameAgentSessionTurnActivity(
     leftRetry?.retryAt === rightRetry?.retryAt &&
     leftRetry?.httpStatus === rightRetry?.httpStatus &&
     leftRetry?.reason === rightRetry?.reason &&
-    leftRetry?.rawMessage === rightRetry?.rawMessage
+    leftRetry?.rawMessage === rightRetry?.rawMessage &&
+    leftRetry?.usageLimit?.resetsAt === rightRetry?.usageLimit?.resetsAt &&
+    leftRetry?.usageLimit?.window === rightRetry?.usageLimit?.window
   )
 }
 

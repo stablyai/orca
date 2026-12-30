@@ -1,3 +1,4 @@
+import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   usageLimitFromBlockers,
   usageLimitResetsAt,
@@ -46,6 +47,23 @@ const RESET =
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 const MINUTE_MS = 60 * 1000
 const DAY_MS = 24 * 60 * MINUTE_MS
+
+/** The account limit Claude says it is waiting out before it retries by itself. */
+export function claudeRetryUsageLimit(
+  value: unknown,
+  now: number
+): AgentSessionUsageLimit | undefined {
+  if (!isPlainRecord(value)) {
+    return undefined
+  }
+  const { rate_limit_type: type, resets_at: seconds } = value
+  const scope = typeof type === 'string' ? CLAUDE_LIMIT_SCOPES.get(type) : undefined
+  const resetsAt = typeof seconds === 'number' ? usageLimitResetsAt(seconds * 1000, now) : undefined
+  return (
+    usageLimitFromBlockers([{ provider: 'claude', scope, resetsAt }]) ??
+    (resetsAt === undefined ? {} : { resetsAt })
+  )
+}
 
 /** Only for text the CLI sent as a rate-limit error or failed result, never for prose. */
 export function claudeLimitLine(text: string, now: number): AgentSessionUsageLimit | null {

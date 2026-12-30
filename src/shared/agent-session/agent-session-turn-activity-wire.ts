@@ -1,3 +1,5 @@
+import type { AgentSessionUsageLimit } from './failures/agent-session-usage-limit'
+
 export type AgentSessionTurnRetryKind =
   | 'rate_limited'
   | 'server_error'
@@ -22,6 +24,8 @@ export type AgentSessionTurnRetryActivity = {
   reason?: AgentSessionTurnRetryReason
   /** Raw provider error message (or English fallback) for the hover tooltip. */
   rawMessage?: string
+  /** The account limit the agent itself is waiting out; it goes on by itself at the reset. */
+  usageLimit?: AgentSessionUsageLimit
 }
 
 export type AgentSessionTurnActivity = {

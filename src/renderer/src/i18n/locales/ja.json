@@ -23832,6 +23832,7 @@
         "statusCanContinueAtNoAuto": "{{time}} に続行できます。Orca はこのチャットを自動では続行しません。",
         "statusCanContinueAt": "{{time}} に続行できます。",
         "srSummary": "{{sentence}} {{status}}",
+        "statusAgentContinues": "{{agent}} は {{time}} にこのチャットを続けます。",
         "accountOutOfQuota": "{{account}} は {{time}} までクォータ切れです",
         "statusAccountOutOfQuota": "{{account}} は {{time}} までクォータ切れです。",
         "unnamedAccountOutOfQuota": "そのアカウントは {{time}} までクォータ切れです",

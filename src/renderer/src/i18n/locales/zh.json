@@ -23670,6 +23670,7 @@
         "statusCanContinueAtNoAuto": "你可以在 {{time}} 继续。Orca 不会自动继续此聊天",
         "statusCanContinueAt": "你可以在 {{time}} 继续",
         "srSummary": "{{sentence}}。{{status}}",
+        "statusAgentContinues": "{{agent}} 将在 {{time}} 继续此聊天",
         "accountOutOfQuota": "{{account}} 的配额已用完，将于 {{time}} 恢复",
         "statusAccountOutOfQuota": "{{account}} 的配额已用完，将于 {{time}} 恢复",
         "unnamedAccountOutOfQuota": "该账户的配额已用完，将于 {{time}} 恢复",

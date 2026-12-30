@@ -30,6 +30,8 @@ export type UsageLimitRowWordsInput = {
   autoFullTime?: string | null
   /** Formats `scheduled.resetsAt` using the exact SR copy key's resolved locale. */
   formatAutoFullTime?: (copyKey: string) => string | null
+  /** The agent waits by itself, so `autoTime` is its own next try, not Orca's. */
+  agentContinues?: boolean
   /** The schedule is exactly when Continue applies. */
   sameTime: boolean
   /** False while mutating controls (including Cancel) are disabled on a retained pending card. */
@@ -147,6 +149,16 @@ function accessibleStatus(input: UsageLimitRowWordsInput, t: Translate): string 
         time: manualTimeFor(
           'components.native-chat.usageLimitActions.statusUnnamedAccountOutOfQuota'
         )
+      }
+    )
+  }
+  if (hasAuto && input.agentContinues) {
+    return t(
+      'components.native-chat.usageLimitActions.statusAgentContinues',
+      '{{agent}} will continue this chat at {{time}}.',
+      {
+        agent,
+        time: autoTimeFor('components.native-chat.usageLimitActions.statusAgentContinues')
       }
     )
   }

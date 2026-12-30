@@ -13,6 +13,7 @@ import {
 import { isCodexConnectionFailure, isCodexServerOverloaded } from './codex-retry-details'
 import { mapProviderRetryTurnActivity, parseRetryAttemptRatio } from './provider-retry-activity'
 import { asPlainRecord } from '#shared/validation/plain-record'
+import { claudeRetryUsageLimit } from '../../../claude/structured/journal/claude-limit-line'
 
 export const MAX_PROVIDER_ACTIVITY_LENGTH = 160
 
@@ -185,6 +186,7 @@ export function claudeProviderFrameActivity(
       delayMs: source?.retry_delay_ms,
       connectionError: source?.error_status === null,
       observedAt,
+      usageLimit: claudeRetryUsageLimit(source?.usage_limit, observedAt ?? Date.now()),
       rawMessage: stringField(source, 'error_message') ?? stringField(source, 'message')
     })
   }

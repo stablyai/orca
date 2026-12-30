@@ -1,3 +1,4 @@
+import type { AgentSessionUsageLimit } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { useRef, useState, type ReactNode } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
@@ -16,13 +17,19 @@ import {
 // Dev-only: the dock's usage-limit card on the message box, in each state. 260px is under the
 // card's 300px stacking width.
 const PANE_WIDTHS = [260, 390, 720] as const
+const CLAUDE_WAIT: AgentSessionUsageLimit = {
+  window: 'session',
+  resetsAt: Date.now() + 134 * 60_000
+}
 
 function UsageLimitPanes({
   state,
+  agentWait,
   active,
   widths
 }: {
   state: State
+  agentWait?: AgentSessionUsageLimit
   active: boolean
   widths: readonly number[]
 }): ReactNode {
@@ -37,6 +44,7 @@ function UsageLimitPanes({
                 messages={usageLimitFixtureMessages(block)}
                 agentName={state.agent}
                 model={state.window === 'weeklyModel' ? 'claude-fable-5-2' : undefined}
+                agentWait={agentWait}
                 joinTo="composer"
               >
                 <RealComposer />
@@ -66,6 +74,19 @@ const fixture = (
     render: () => <UsageLimitPanes state={state} active={active} widths={widths} />,
     interact
   })
+
+/** Claude waits the limit out in its open turn, so the card offers nothing to continue or switch. */
+export const claudeWaits = defineFixture({
+  width: 760,
+  render: () => (
+    <UsageLimitPanes
+      state={{ agent: 'Claude', auto: 'off', account: 'switch' }}
+      agentWait={CLAUDE_WAIT}
+      active={false}
+      widths={PANE_WIDTHS}
+    />
+  )
+})
 
 export const codexSession = fixture({
   agent: 'Codex',

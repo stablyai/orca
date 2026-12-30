@@ -80,6 +80,8 @@ export type UsageLimitCardProps = {
   closing?: boolean
   /** Instance id stamped onto the card's portalled More menu for multi-pane focus ownership. */
   portalOwnerId?: string
+  /** The agent waits in its open turn and goes on by itself: Orca has nothing to continue or switch. */
+  agentContinues?: boolean
 }
 
 /** The usage-limit card: one row on top of the dock's last box. */
@@ -92,16 +94,25 @@ export function NativeChatUsageLimitCard({
   actionable = true,
   closing = false,
   portalOwnerId,
+  agentContinues = false,
   onSummary
 }: UsageLimitCardProps & { onSummary: (summary: string) => void }): React.JSX.Element {
   const t = useTranslate()
   const view = useNativeChatOrcaStopView()
-  const actions = useNativeChatUsageLimitActions()
+  const offeredActions = useNativeChatUsageLimitActions()
+  const actions = agentContinues ? null : offeredActions
   const limit = failure.kind === 'usageLimitReached' ? failure.usageLimit : undefined
-  const auto = view.usageLimitAutoContinue ?? null
+  const ownWaitUntil = agentContinues ? validResetAt(limit?.resetsAt) : null
+  const auto: NativeChatUsageLimitAutoContinueState | null = agentContinues
+    ? ownWaitUntil === null
+      ? null
+      : { kind: 'scheduled', resetsAt: ownWaitUntil, cancelDisabled: true, cancel: () => {} }
+    : (view.usageLimitAutoContinue ?? null)
   const scheduled: ScheduledAutoContinue | null = auto?.kind === 'scheduled' ? auto : null
   // When Continue applies: the provider's reset, or earlier once the chat moved accounts.
-  const manualAt = validResetAt(view.usageLimitContinueAt ?? limit?.resetsAt) ?? undefined
+  const manualAt =
+    validResetAt((agentContinues ? undefined : view.usageLimitContinueAt) ?? limit?.resetsAt) ??
+    undefined
   const passed = useUsageLimitContinueClock(manualAt)
   // Continue can apply before the provider's reset (an account switch); only the reset itself
   // says the agent has usage again. Also wake on local day/zone changes for schedule-only cards.
@@ -113,14 +124,18 @@ export function NativeChatUsageLimitCard({
   const usageAgain = resetIsManual ? passed : resetAt !== undefined && resetPassedAlone
   // This machine's setting configures only its own chats: a remote host offers just a published
   // schedule to cancel, and a local host without the feature offers nothing.
-  const localSetting = !view.remoteHost && view.usageLimitAutoContinueUnavailable !== true
-  const clockAuto: NativeChatUsageLimitAutoContinueState | null = view.remoteHost
-    ? scheduled
-    : localSetting
-      ? (auto ?? AUTO_CONTINUE_OFF)
-      : null
-  const phase: UsageLimitPhase = manualAt === undefined ? 'unknown' : passed ? 'ready' : 'waiting'
-  const limitedAccount = view.usageLimitLimitedAccount
+  const localSetting =
+    !agentContinues && !view.remoteHost && view.usageLimitAutoContinueUnavailable !== true
+  const clockAuto: NativeChatUsageLimitAutoContinueState | null = agentContinues
+    ? null
+    : view.remoteHost
+      ? scheduled
+      : localSetting
+        ? (auto ?? AUTO_CONTINUE_OFF)
+        : null
+  const phase: UsageLimitPhase =
+    manualAt === undefined ? 'unknown' : passed && !agentContinues ? 'ready' : 'waiting'
+  const limitedAccount = agentContinues ? undefined : view.usageLimitLimitedAccount
   // Only a waiting card, or an unknown reset with a schedule, shows a day-relative time.
   useUsageLimitLocalDay(phase === 'waiting' || (phase === 'unknown' && scheduled !== null))
   const autoToday = scheduled ? isUsageLimitResetToday(scheduled.resetsAt) : true
@@ -174,6 +189,7 @@ export function NativeChatUsageLimitCard({
         ? (copyKey) => formatCardClock(scheduled.resetsAt, copyKey)
         : undefined,
       sameTime,
+      agentContinues,
       actionable,
       limitedAccount,
       ...(limit?.window === 'weeklyModel'
@@ -201,7 +217,11 @@ export function NativeChatUsageLimitCard({
   }, [slotKey, detailsShown])
 
   const shownClockAuto =
-    phase === 'waiting' ? clockAuto : phase === 'unknown' && scheduled ? scheduled : null
+    phase === 'waiting'
+      ? clockAuto
+      : phase === 'unknown' && scheduled && !agentContinues
+        ? scheduled
+        : null
   const canAutoSwitch = Boolean(actions?.canAutoSwitch && localSetting && shownClockAuto !== null)
   // Codex gets one plain Auto-switch toggle in place of the clock and its switch-or-reset menu.
   const autoSwitchButton = canAutoSwitch && actions?.showAutoSwitchLabel === true
@@ -256,7 +276,11 @@ export function NativeChatUsageLimitCard({
     // In waiting, the pressed clock cancels when both times agree; otherwise More names the later one.
     // When the clock opens the switch-or-reset menu, cancel lives inside that menu instead; with
     // Auto-switch in the clock's place, More always carries it.
-    ...(scheduled && phase === 'waiting' && (!sameTime || autoSwitchButton) && !showResumeMenu
+    ...(scheduled &&
+    !agentContinues &&
+    phase === 'waiting' &&
+    (!sameTime || autoSwitchButton) &&
+    !showResumeMenu
       ? [
           {
             key: 'cancel',
