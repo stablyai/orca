@@ -141,14 +141,27 @@ export class PluginKvStore {
   }
 
   delete(key: string): void {
+    this.deleteWhere((stored) => stored === key)
+  }
+
+  /** Throws when nobody can tell what is stored: the caller promises that nothing is left. */
+  deleteWithPrefix(prefix: string): void {
+    if (!this.deleteWhere((stored) => stored.startsWith(prefix))) {
+      throw new Error(UNREADABLE_STORE_ERROR)
+    }
+  }
+
+  private deleteWhere(matches: (key: string) => boolean): boolean {
     const settings = this.file.read()?.held
     if (!settings) {
       // Rewriting what we could not read would drop every other key in the store.
-      return
+      return false
     }
-    if (Object.hasOwn(settings, key)) {
-      delete settings[key]
+    const deleted = Object.keys(settings).filter(matches)
+    if (deleted.length > 0) {
+      deleted.forEach((key) => delete settings[key])
       this.file.write(JSON.stringify(settings, null, 2), false)
     }
+    return true
   }
 }

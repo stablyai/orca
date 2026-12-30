@@ -11,7 +11,7 @@ import {
   holdConfirmedDiscards,
   noticeRemovedUnsavedFiles
 } from '../slices/worktrees/teardown/removed-workspace-unsaved-files'
-import { worktreePurgeClosedFileIds } from '../slices/worktrees/teardown/worktree-purge-closed-files'
+import { worktreePurgeClosedFileIds } from '../slices/worktrees/teardown/purge/worktree-purge-closed-files'
 import { launchDraftSource } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import * as chatDrafts from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'

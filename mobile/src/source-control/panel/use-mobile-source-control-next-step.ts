@@ -208,6 +208,7 @@ export function useMobileSourceControlNextStep({
         provider,
         pr,
         prDetails: readyPr?.details ?? null,
+        checks: readyPr?.checks ?? null,
         createBlocked:
           status?.head !== '(initial)' &&
           reviewAbsent &&

@@ -201,10 +201,17 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
     cancel: cancelDictation,
     retry
   } = dictation
+  const underway = isUnderway(dictation)
+  const release = owner?.target?.field === 'chat' ? owner.target.writer?.release : undefined
+  // Keep the draft through Retry, and release it on finish, cancellation or document exit.
+  useLayoutEffect(() => {
+    if (underway) {
+      return release
+    }
+    release?.()
+  }, [release, underway])
   const away =
-    owner !== null &&
-    isUnderway(dictation) &&
-    screenFor(screensRef.current, owner, false)?.shown() !== true
+    owner !== null && underway && screenFor(screensRef.current, owner, false)?.shown() !== true
   const { noteCancel } = useMobileDictationAnnouncements(
     dictation,
     { computerName: owner?.computerName ?? null, away, toast: toast?.message ?? null },
