@@ -319,6 +319,9 @@ export async function activateBackendRuntime(
   if (host.startDesktopSsh) {
     await host.startDesktopSsh(runtime, profileStore)
   }
+  if (host.hasSavedTabWindows) {
+    runtime.parts.window.windowOwnership.expectInitialRestore()
+  }
   await timed('rpc', () => rpc.start())
   // Nothing below may reach a client until a candidate's supervisor has durably committed it.
   const collectHealth = await commitOrcadCandidateWithHealth(
