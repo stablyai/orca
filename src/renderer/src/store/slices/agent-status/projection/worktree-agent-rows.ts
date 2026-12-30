@@ -1,28 +1,28 @@
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { parseAgentStatusPaneIdentity } from '../../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { parseAgentStatusPaneIdentity } from '#shared/agent-status/identity/agent-status-worktree-attribution'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import {
   isAgentStatusFresh,
   AGENT_STATUS_STALE_AFTER_MS
-} from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
+} from '#shared/agent-status/contracts/agent-status-freshness'
 
 import type {
   AgentStatusEntry,
   AgentStatusOrchestrationContext
-} from '../../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-status/contracts/agent-status-types'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { resolveAgentRowState } from '../../../../../../shared/agent-status/presentation/agent-row-decay-state'
-import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
+} from '#shared/workspace-layout/terminal-tab-types'
+import { resolveAgentRowState } from '#shared/agent-status/presentation/agent-row-decay-state'
+import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { buildTitleDerivedAgentRows } from '@/lib/workspace/activity/worktree-title-derived-agent-rows'
 import { legacyStatusTitleRowKey } from '@/store/slices/agent-status/projection/legacy-status-title-row-key'
 import type { TitleDerivedPaneForeground } from '@/lib/workspace/activity/title-derived-pane-agent-identity'
 import { buildSubagentChildRows } from './worktree-subagent-child-rows'
 import { compareWorktreeAgentRows } from '@/store/slices/agent-status/projection/worktree-agent-row-order'
 import { tabFromWorktreeAttributedStatusEntry } from '@/store/slices/agent-status/projection/worktree-agent-row-fallback-tab'
-import { agentEntrySessionStartedAt as effectiveWorktreeAgentRowStartedAt } from '../../../../../../shared/agent-session/lifecycle/resume/agent-session-start-time'
+import { agentEntrySessionStartedAt as effectiveWorktreeAgentRowStartedAt } from '#shared/agent-session/lifecycle/resume/agent-session-start-time'
 import { resolveRowAgentType } from './worktree-agent-row-type'
 import { entryWithRuntimeOrchestration } from './worktree-agent-row-orchestration'
 

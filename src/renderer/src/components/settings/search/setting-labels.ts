@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { translate } from '@/i18n/i18n'
 
 // Getters read the active UI language on every access without changing the record shape.

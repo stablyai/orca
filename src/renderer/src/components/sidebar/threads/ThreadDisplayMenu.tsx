@@ -14,7 +14,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   DEFAULT_THREAD_ROW_DISPLAY,
   type ThreadRowDisplay
-} from '../../../../../shared/settings/thread-row-display'
+} from '#shared/settings/thread-row-display'
 
 export function useThreadDisplay() {
   const preferences = useAppStoreKey('settings', (settings) => settings?.threadRowDisplay)

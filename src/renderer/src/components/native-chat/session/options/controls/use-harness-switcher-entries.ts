@@ -9,9 +9,9 @@ import { listAgentMenuRows } from '#shared/agent-launch/picker/agent-launch-pick
 import {
   agentMenuRowSupportsChat,
   type NewTabAgentMenuRow
-} from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
-import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../../shared/workspace/identity/floating-workspace-id'
+} from '#shared/agent-launch/picker/agent-launch-picker-rows'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 
 export type HarnessChatRow = Extract<NewTabAgentMenuRow, { kind: 'chat' }>
