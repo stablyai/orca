@@ -1,4 +1,5 @@
 import type { CommandSpec } from '../discovery/command-spec'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 import {
   buildChatAppCommandSpecs,
   CHAT_TEXT_FILE_NOTE,
@@ -15,6 +16,22 @@ const TO_PERSON =
   'Pass a person ref from `orca lark find @name` (lark:<appId>:user:<openId>) to DM them directly.'
 const OWN_ONLY =
   "Feishu / Lark only allows this on messages this bot posted itself; anyone else's message is refused."
+
+const LARK_EXTRA_SPECS: CommandSpec[] = [
+  {
+    path: ['lark', 'pin'],
+    summary: 'Pin a Feishu / Lark message to its chat, or unpin it, as this bot',
+    usage: 'orca lark pin <message> [--remove] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'ref', 'remove'],
+    positionalArgs: ['ref'],
+    notes: [
+      AS_BOT,
+      PLACE,
+      'Pinning one already pinned, or unpinning one that is not, is not an error.',
+      'A group can let only its owner and admins pin, and one with people from outside the company may take no pins from a bot.'
+    ]
+  }
+]
 
 export const LARK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
   source: 'lark',
@@ -50,7 +67,8 @@ export const LARK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
         PLACE,
         TO_PERSON,
         `A message ref replies to that message (in thread where the group allows it). ${CHAT_WOKEN_NOTE}`,
-        'Mention a person or bot in that chat with <@OPEN_ID>, the ou_… id shown beside their name or by `orca lark find @name`. Anyone outside the chat, @all, and tags in code, `>` quotes or link text stay plain text.',
+        'Mention a person or bot in that chat with <@OPEN_ID>, the ou_… id shown beside their name or by `orca lark find @name`. Anyone outside the chat, and tags in code, `>` quotes or link text stay plain text.',
+        'Ping everyone in a group with <@all>, only when all of them need to see it; a plain @all pings no one. A group can turn that off, and then nothing is posted.',
         'Prints the message ref so you can reply to it, react, edit, or delete it.',
         CHAT_TEXT_FILE_NOTE
       ]
@@ -85,5 +103,7 @@ export const LARK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
       usage: 'orca lark delete <message> [--json]',
       notes: [AS_BOT, PLACE, OWN_ONLY]
     }
-  }
+  },
+  extraSpecs: LARK_EXTRA_SPECS,
+  extraSpecsBefore: 'edit'
 })

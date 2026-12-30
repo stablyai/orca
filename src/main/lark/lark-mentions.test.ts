@@ -25,13 +25,15 @@ describe('Feishu/Lark tags in what a bot writes', () => {
   const start = (
     members: { openId: string; name: string }[] = [],
     chatMembersError?: Refusal,
-    messagesById?: Record<string, Record<string, unknown>[]>
+    messagesById?: Record<string, Record<string, unknown>[]>,
+    sendErrors?: Refusal[]
   ) =>
     createTopicHarness(tracker, {
       scout: {
         tenantIds: TENANT,
         chatMembersError,
         messagesById,
+        sendErrors,
         chats: [
           {
             chatId: 'oc_topic_grp',
@@ -107,6 +109,39 @@ describe('Feishu/Lark tags in what a bot writes', () => {
       `<@${OUTSIDER}|Nora> <at id=${OUTSIDER}></at> <at id=all></at> <@all> <at email=nora@example.com></at> use <at>`
     )
     expect(card.text).toBe(`@Nora @${OUTSIDER} @all @all @nora example.com use <\u200bat>`)
+  })
+
+  it('rings a whole group only for <@all> in a new group post', async () => {
+    const h = await start(
+      [],
+      undefined,
+      {
+        om_own: [
+          {
+            message_id: 'om_own',
+            chat_id: 'oc_topic_grp',
+            msg_type: 'interactive',
+            sender: { id: APP_SCOUT, sender_type: 'app' }
+          }
+        ]
+      },
+      [{ httpStatus: 400, code: 230018, msg: 'These operations are NOT allowed.' }]
+    )
+    expect(await post(h, '<@all>')).toMatchObject({
+      ok: false,
+      message: expect.stringContaining('only its owner and admins use <@all>')
+    })
+    await post(h, '<@all> @all `<@all>` <at id=all></at>\n\n> <@all>')
+    expect(cards(h).at(-1)).toEqual({
+      text: '<at id=all></at> @all `<@all>` @all\n\n> @all',
+      summary: '@all @all <@all> @all @all'
+    })
+    const ref = `lark:${APP_SCOUT}:oc_topic_grp::om_own`
+    await larkChatActions.act({ verb: 'edit', ref, args: { text: '<@all>' } }, context(h))
+    expect(cards(h).at(-1)!.text).toBe('@all')
+    const person = `lark:${APP_SCOUT}:user:ou_owner_ada`
+    await larkChatActions.act({ verb: 'post', ref: person, args: { text: '<@all>' } }, context(h))
+    expect(cards(h).at(-1)!.text).toBe('@all')
   })
 
   const TAG = `<@${SAM}>`

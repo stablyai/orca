@@ -16,7 +16,7 @@ import {
   stripNothingSent,
   type ParsedLarkRef
 } from './lark-action-refs'
-import { larkMentionText } from './lark-mentions'
+import { LARK_EVERYONE_TAG, larkMentionText } from './lark-mentions'
 import { checkNotLarkWaking } from './lark-action-waking-guard'
 
 export { checkNotLarkWaking }
@@ -158,12 +158,16 @@ export async function handleLarkPost(
   }
   let writeAttempted = false
   let fileAlreadySent = false
+  let everyone = false
   try {
     const target = await resolveLarkDeliveryTarget(host, client, dest)
     if ('ok' in target) {
       return target
     }
-    const text = await larkMentionText(client, target, rawText)
+    const text = await larkMentionText(client, target, rawText, {
+      everyone: target.kind !== 'user'
+    })
+    everyone = text.markdown.includes(LARK_EVERYONE_TAG)
     const delivery = await prepareAnswerDelivery(text)
     const aborted = abortedLarkAction(context.signal)
     if (aborted) {
@@ -233,7 +237,7 @@ export async function handleLarkPost(
             refusal: 'request_aborted',
             message: 'Request cancelled. Nothing sent.'
           })
-        : mapLarkActionError(error, { verb: 'post', label, isWrite: writeAttempted })
+        : mapLarkActionError(error, { verb: 'post', label, isWrite: writeAttempted, everyone })
     if (!fileAlreadySent) {
       return mapped
     }
