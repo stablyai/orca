@@ -5,7 +5,8 @@ import type { Editor } from '@tiptap/react'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import { encodeLoadedMarkdownForRichEditor } from '../raw-source/raw-markdown-html'
 import { syncDocLinkMenu, type DocLinkMenuState } from '../doc-links/rich-markdown-commands'
-import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
+import { replaceChangedRichMarkdown } from '../document/rich-markdown-changed-ranges'
+import { keepLoadedCodeEmphasis } from '../document/rich-markdown-code-emphasis'
 import {
   readRichMarkdownSelection,
   setClampedRichMarkdownSelection
@@ -191,26 +192,20 @@ function applyExternalRichMarkdownContent(
   try {
     const hadFocus = editor.isFocused
     const selection = readRichMarkdownSelection(editor)
-    // Exclude other views’ edits/reloads from this view’s undo so it cannot revert or resurrect their text.
-    editor
-      .chain()
-      .setMeta('addToHistory', false)
-      .setContent(
-        encodeLoadedMarkdownForRichEditor(content, codec, { htmlSuperscriptLinks: true }),
-        {
-          contentType: 'markdown',
-          emitUpdate: false
-        }
-      )
-      .run()
-    // Normalize empty lists without splitting soft-wrapped prose, matching initial editor loading.
-    normalizeEmptyListItems(editor)
+    const followText = replaceChangedRichMarkdown(
+      editor,
+      encodeLoadedMarkdownForRichEditor(content, codec, { htmlSuperscriptLinks: true })
+    )
     lastCommittedMarkdownRef.current = content
     // Adopt external source style so later edits cannot revive the pre-reload formatting.
     originalSourceRef.current = content
+    keepLoadedCodeEmphasis(editor.state.doc)
     baseCanonicalRef.current = editor.getMarkdown()
-    // Replacing the document moves the caret to its end, also in a view without focus.
-    setClampedRichMarkdownSelection(editor, selection)
+    setClampedRichMarkdownSelection(editor, {
+      ...selection,
+      anchor: followText(selection.anchor),
+      head: followText(selection.head)
+    })
     if (hadFocus) {
       editor.commands.focus()
     }

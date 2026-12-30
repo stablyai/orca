@@ -10,6 +10,8 @@ import { TOOL_INPUT_HOST_COPY } from './tool-input-host-copy'
  */
 export const HOST_COPY = {
   transcriptUnavailable: 'Transcript unavailable',
+  gitLabJobTraceHeadOmitted:
+    '[Earlier log output omitted: this job log is too large to load in full.]',
   mcpServerRemoved: 'Orca removed this server. Your next message restarts the chat without it.',
   claudeUnrenderableContent: 'Claude sent content Orca cannot display yet',
   commandNotStarted: 'The command has not started yet.',

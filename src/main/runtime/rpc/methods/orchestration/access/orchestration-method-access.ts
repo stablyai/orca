@@ -88,7 +88,12 @@ export function checkOrchestrationAccess<P, G>(
   }
   const scoped =
     caller?.kind === 'peer'
-      ? checkPeerAccess(access, params, ctx.runtime.getOrchestrationDb(), caller)
+      ? checkPeerAccess(
+          access,
+          params,
+          ctx.runtime.parts.orchestration.getOrchestrationDb(),
+          caller
+        )
       : withRestartResumedCaller(access.caller, params, ctx)
   if (access.server && fieldValue(access.server, scoped) !== undefined) {
     refuseServerCallFromPeerRun(ctx, declaredCaller(access.caller, scoped))

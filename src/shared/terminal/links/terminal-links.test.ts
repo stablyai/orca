@@ -8,6 +8,17 @@ import {
 import { readingsAt } from './terminal-file-link-readings.test-support'
 
 describe('terminal path helpers', () => {
+  it('keeps the whole Node stack frame location across punctuation in a folder name', () => {
+    const text = '    at run (/work/R&D/start.cjs:2:9)'.padEnd(80)
+    expect(readingsAt(text, text.indexOf('&'))).toEqual([
+      { pathText: '/work/R&D/start.cjs', line: 2, column: 9 }
+    ])
+    const literal = '    at run (/work/R&D/a?b.cjs:2:9)'
+    expect(readingsAt(literal, literal.indexOf('?'))).toEqual([
+      { pathText: '/work/R&D/a?b.cjs', line: 2, column: 9 }
+    ])
+  })
+
   it('links a spaced Markdown file destination after an image label and keeps later offsets', () => {
     const text =
       '[![Preview](https://example.com/preview.png)](<file:///tmp/team notes.md>) ./other.ts'
@@ -31,6 +42,18 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('fills a missing column only in Simplified Chinese PowerShell diagnostics', () => {
+    const pathText = 'D:\\demo\\check.ps1'
+    const links = (text: string) => extractTerminalFileLinks(text, true)
+    expect(links(`所在位置 ${pathText}:3 字符: 5`)).toMatchObject([
+      { pathText, line: 3, column: 5 }
+    ])
+    expect(links(`${pathText}:3 字符: 5`)).toMatchObject([{ pathText, line: 3, column: null }])
+    expect(links(`所在位置 ${pathText}:3:7 字符: 5`)).toMatchObject([
+      { pathText, line: 3, column: 7 }
+    ])
+  })
+
   it('reads the line R prints after `#`, but not when letters follow it', () => {
     const locations = (text: string): string[] =>
       extractTerminalFileLinks(text).map((link) => `${link.pathText}:${link.line}`)
@@ -40,6 +63,79 @@ describe('terminal path helpers', () => {
     expect(locations('see R/sales.R#4é and R/sales.R#4abc')).toEqual([
       'R/sales.R:null',
       'R/sales.R:null'
+    ])
+  })
+
+  it('keeps a `:12-20` range in the link, but not other text after the line number', () => {
+    const links = (text: string) =>
+      extractTerminalFileLinks(text).map((link) => [
+        link.displayText,
+        link.pathText,
+        link.line,
+        link.column
+      ])
+    expect(links('see src/a.ts:12-20, b.ts:12:5-18:10')).toEqual([
+      ['src/a.ts:12-20', 'src/a.ts', 12, null],
+      ['b.ts:12:5-18:10', 'b.ts', 12, 5]
+    ])
+    expect(links('file:///tmp/test.md:11-13 file:///tmp/2026-12-28T10:30:00-0500')).toEqual([
+      ['file:///tmp/test.md:11-13', '/tmp/test.md', 11, null],
+      ['file:///tmp/2026-12-28T10:30:00-0500', '/tmp/2026-12-28T10:30:00-0500', null, null]
+    ])
+    expect(
+      links(
+        'file:///tmp/2026-12-28T10:30:00.123-05:00 file:///tmp/2026-12-28T10:30:00.123+05:30 file:///tmp/2026-12-28T10:30:00.123456-05:30:12'
+      )
+    ).toEqual([
+      [
+        'file:///tmp/2026-12-28T10:30:00.123-05:00',
+        '/tmp/2026-12-28T10:30:00.123-05:00',
+        null,
+        null
+      ],
+      [
+        'file:///tmp/2026-12-28T10:30:00.123+05:30',
+        '/tmp/2026-12-28T10:30:00.123+05:30',
+        null,
+        null
+      ],
+      [
+        'file:///tmp/2026-12-28T10:30:00.123456-05:30:12',
+        '/tmp/2026-12-28T10:30:00.123456-05:30',
+        12,
+        null
+      ]
+    ])
+    expect(
+      links(
+        '/tmp/2026-12-28T10:30:00.123-05:00 /tmp/2026-12-28T10:30:00.123+05:30 /tmp/2026-12-28T10:30:00.123456-05:30:12'
+      )
+    ).toEqual([
+      ['/tmp/2026-12-28T10:30:00.123-05:00', '/tmp/2026-12-28T10:30:00.123-05:00', null, null],
+      ['/tmp/2026-12-28T10:30:00.123+05:30', '/tmp/2026-12-28T10:30:00.123+05:30', null, null],
+      [
+        '/tmp/2026-12-28T10:30:00.123456-05:30:12',
+        '/tmp/2026-12-28T10:30:00.123456-05:30',
+        12,
+        null
+      ]
+    ])
+    expect(readingsAt('src/my file.ts:12-20', 8)).toContainEqual({
+      pathText: 'src/my file.ts',
+      line: 12,
+      column: null
+    })
+    expect(readingsAt('src/my file.ts:12:5-18:10', 8)).toContainEqual({
+      pathText: 'src/my file.ts',
+      line: 12,
+      column: 5
+    })
+    expect(
+      links('logs/app.log:2026-12-29 started, src/a.ts:12:5-18:10text src/a.ts:12-20.txt')
+    ).toEqual([
+      ['logs/app.log:2026', 'logs/app.log', 2026, null],
+      ['src/a.ts:12:5', 'src/a.ts', 12, 5],
+      ['src/a.ts:12', 'src/a.ts', 12, null]
     ])
   })
 

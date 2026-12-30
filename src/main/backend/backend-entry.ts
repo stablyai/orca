@@ -6,7 +6,10 @@ import {
   BACKEND_PUBLIC_USAGE_METHOD,
   UsageCallParams
 } from '../../shared/backend/backend-service-contract'
-import { BACKEND_RUNTIME_RPC_LIMITS } from '../../shared/backend/backend-runtime-contract'
+import {
+  BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
+  BACKEND_RUNTIME_RPC_LIMITS
+} from '../../shared/backend/backend-runtime-contract'
 import { setDesktopCoreOwnerForProcess } from '../../shared/backend/desktop-core-owner-switch'
 import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -31,6 +34,7 @@ import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal
 import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
 import { stripInternalCompileCacheEnv } from '../../shared/runtime/internal-compile-cache-env'
 import { classifyBackendStartupError } from '../bun-runtime/bun-aot-circuit-breaker'
+import { markHostShuttingDown } from '../host/host-shutdown-state'
 import { DESKTOP_OWNER_POLL_MS, watchDesktopOwner } from './backend-desktop-owner-watch'
 
 declare const __ORCA_DESKTOP_AOT_USAGE_ONLY__: boolean | undefined
@@ -58,6 +62,9 @@ const documents = new BackendDocumentPeers(
   incarnation,
   async (binding, method, params, signal) => {
     if (runtimeHost) {
+      if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD && process.parentPort) {
+        return runtimeHost.invokeControl(method, params, signal)
+      }
       return runtimeHost.invokeDocument(binding, method, params, signal)
     }
     await usage!.ready
@@ -88,6 +95,7 @@ function stop(): Promise<void> {
   stopping ??= (async () => {
     clearTimeout(bootstrapDeadline)
     const deadline = setTimeout(() => process.exit(1), ORCAD_SHUTDOWN_DEADLINE_MS)
+    markHostShuttingDown()
     try {
       const draining = runtimeHost
         ? documents.drainAll(DOCUMENT_STOP_DRAIN_DEADLINE_MS)
@@ -218,6 +226,7 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
         ) {
           const { startDesktopBackendRuntimeHost } = await import('./backend-runtime-host')
           runtimeHost = await startDesktopBackendRuntimeHost({
+            incarnation,
             config,
             control: control!,
             abortSignal: abort.signal,

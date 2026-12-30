@@ -1,7 +1,7 @@
-import { useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { subscribeConnectionRevival } from '../../diagnostics/connection/connection-revival-signal'
 import type { HostCatalogEntry, HostProfile } from '../../host-catalog/host-profile'
+import { useAppScreenFocus } from '../../navigation/use-app-screen-focus'
 import { phoneAccount } from '../phone-account'
 import { loadHosts, peekHosts } from '../../host-catalog/host-store'
 import { canRemove, shownHosts, withAccountComputers, type HomeComputer } from './account-computers'
@@ -20,7 +20,7 @@ export function useSignInKey(): string | null | undefined {
 }
 
 export function useCanRemove(
-  host: Pick<HostCatalogEntry, 'openedBy' | 'publicKeyB64'> | null
+  host: Pick<HostCatalogEntry, 'openedBy' | 'publicKeyB64' | 'keptByAccount'> | null
 ): boolean {
   const state = usePhoneComputersState()
   return host !== null && canRemove(host, state)
@@ -84,7 +84,7 @@ export function useShownHosts(): HostProfile[] | null {
 /** Reads the stored computers when the page comes to the front, and again as in `useShownHosts`. */
 export function useReadOnFocus(read: (signInKey: string | null | undefined) => () => void): void {
   const signInKey = useSignInKey()
-  useFocusEffect(useCallback(() => read(signInKey), [read, signInKey]))
+  useAppScreenFocus(useCallback(() => read(signInKey), [read, signInKey]))
 }
 
 /** Keeps the account's list fresh while `shown`; asks nothing while signed out. */

@@ -13,7 +13,7 @@ export async function restoreOrcadTerminalAuthority(
   windowRestoresTerminals = false
 ): Promise<void> {
   if (windowRestoresTerminals) {
-    runtime.startupWorkerAuthority.begin()
+    runtime.parts.orchestration.startupWorkerAuthority.begin()
     readiness.open('orchestration')
   } else {
     await timed('orchestration', () =>
