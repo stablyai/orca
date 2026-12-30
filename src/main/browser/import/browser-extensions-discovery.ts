@@ -1,7 +1,13 @@
-import { readFile, realpath, stat } from 'node:fs/promises'
+import { realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { isChromeExtensionId } from '#shared/browser/extensions/browser-extension-url'
-import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
+import {
+  CHROMIUM_BROWSERS,
+  browserRootPath,
+  isSafeBrowserProfileDirectory,
+  type DetectedBrowser
+} from '../cookies/sources/browser-cookie-source-profiles'
+import { readProfileJson } from './browser-profile-json'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { translateMain } from '../../i18n/main-i18n'
 import { isPlainRecord } from '#shared/validation/plain-record'
@@ -24,25 +30,17 @@ function clampExtensionName(name: string): string {
     : trimmed
 }
 
+export async function findSourceProfileDirectory(browser: DetectedBrowser): Promise<string | null> {
+  const def = CHROMIUM_BROWSERS.find((entry) => entry.family === browser.family)
+  const root = def ? (browser.rootPath ?? (await browserRootPath(def))) : null
+  return root && isSafeBrowserProfileDirectory(browser.selectedProfile)
+    ? join(root, browser.selectedProfile)
+    : null
+}
+
 export type DiscoveredChromiumExtension =
   | { kind: 'installable'; id: string; name: string }
   | { kind: 'skipped'; id: string; name: string; reason: string }
-
-async function readJsonObject(
-  filePath: string,
-  maxBytes: number
-): Promise<Record<string, unknown> | null> {
-  try {
-    const info = await stat(filePath)
-    if (!info.isFile() || info.size > maxBytes) {
-      return null
-    }
-    const parsed: unknown = parseJsonWithoutByteOrderMark(await readFile(filePath, 'utf8'))
-    return isPlainRecord(parsed) ? parsed : null
-  } catch {
-    return null
-  }
-}
 
 export function isSafeRelativeSubpath(root: string, candidate: string): string | null {
   if (!candidate || candidate.includes('\0') || isAbsolute(candidate)) {
@@ -96,7 +94,7 @@ async function resolveLocalizedExtensionName(
     if (!(await isRealpathContained(extensionsDir, messageFile))) {
       continue
     }
-    const messages = await readJsonObject(messageFile, MAX_MESSAGES_BYTES)
+    const messages = await readProfileJson(messageFile, MAX_MESSAGES_BYTES)
     if (!messages) {
       continue
     }
@@ -121,14 +119,17 @@ function isChromiumExtensionDisabled(entry: Record<string, unknown>): boolean {
   return typeof entry.disable_reasons === 'number' && entry.disable_reasons !== 0
 }
 
-function isNonChromeWebStoreUpdateUrl(updateUrl: unknown): boolean {
-  if (typeof updateUrl !== 'string' || !updateUrl.trim()) {
-    return false
+function usesChromeWebStoreUpdates(updateUrl: unknown): boolean | undefined {
+  if (updateUrl === undefined || updateUrl === '') {
+    return undefined
   }
   try {
-    return new URL(updateUrl).hostname.toLowerCase() !== CHROME_WEB_STORE_UPDATE_HOST
+    return (
+      typeof updateUrl === 'string' &&
+      new URL(updateUrl).origin === `https://${CHROME_WEB_STORE_UPDATE_HOST}`
+    )
   } catch {
-    return true
+    return false
   }
 }
 
@@ -136,10 +137,10 @@ export async function readExtensionSettingsMap(
   profileDir: string
 ): Promise<Record<string, Record<string, unknown>> | null> {
   const files = await Promise.all([
-    readJsonObject(join(profileDir, 'Preferences'), MAX_PREFERENCES_BYTES),
-    readJsonObject(join(profileDir, 'Secure Preferences'), MAX_PREFERENCES_BYTES)
+    readProfileJson(join(profileDir, 'Preferences'), MAX_PREFERENCES_BYTES),
+    readProfileJson(join(profileDir, 'Secure Preferences'), MAX_PREFERENCES_BYTES)
   ])
-  const merged: Record<string, Record<string, unknown>> = {}
+  const merged: Record<string, Record<string, unknown>> = Object.create(null)
   let foundFile = false
   for (const prefs of files) {
     if (!prefs) {
@@ -152,7 +153,7 @@ export async function readExtensionSettingsMap(
       continue
     }
     for (const [id, entry] of Object.entries(settings)) {
-      if (isPlainRecord(entry)) {
+      if (isChromeExtensionId(id) && isPlainRecord(entry)) {
         const previous = merged[id]
         merged[id] = previous ? { ...previous, ...entry } : { ...entry }
       }
@@ -220,10 +221,12 @@ export async function classifyChromiumProfileExtensions(
         )
       : rawName
 
+    const storeUpdates = usesChromeWebStoreUpdates(manifest.update_url)
     if (
       location === CHROME_LOCATION_UNPACKED ||
       entry.from_webstore === false ||
-      isNonChromeWebStoreUpdateUrl(manifest.update_url)
+      storeUpdates === false ||
+      (!profileDir && !storeUpdates && entry.from_webstore !== true)
     ) {
       results.push({
         kind: 'skipped',

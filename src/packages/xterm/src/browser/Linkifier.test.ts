@@ -4,6 +4,7 @@
  */
 
 import { assert } from 'chai';
+import { Emitter } from '../common/Event';
 import { IBufferService } from '../common/services/Services';
 import { Linkifier } from './Linkifier';
 import { MockBufferService } from '../common/TestUtils.test';
@@ -198,5 +199,85 @@ describe('Linkifier2', () => {
     const beside = linkRange(6, 1000, 10, 1000);
     const overlap = linkRange(3, 1000, 8, 1000);
     assert.deepEqual(keptLinks(1, [[longLink], [beside, overlap]]), [[longLink], [beside]]);
+  });
+
+  // Orca: wrapped links must clear when any of their rows redraws, not only when every row does.
+  function createInteractiveLinkifier(getLinks: () => ILink[] | undefined) {
+    const dom = new jsdom.JSDOM();
+    const element = dom.window.document.createElement('div');
+    element.classList.add('xterm');
+    const onRenderedViewportChange = new Emitter<{ start: number, end: number }>();
+    const mouseCoordsService = { getCoords: () => [3, 2] as [number, number] };
+    const renderService = { onRenderedViewportChange: onRenderedViewportChange.event };
+    const linkProviderService = new LinkProviderService();
+    linkProviderService.registerLinkProvider({ provideLinks: (_y, callback) => callback(getLinks()) });
+    const linkifier = new Linkifier(element, mouseCoordsService as any, renderService as any, bufferService, linkProviderService);
+    const dispatch = (type: 'mousemove' | 'mousedown' | 'mouseup'): void => {
+      element.dispatchEvent(new dom.window.MouseEvent(type));
+    };
+    return { dispatch, linkifier, onRenderedViewportChange };
+  }
+
+  it('should clear a hovered wrapped link when only one of its rows redraws', () => {
+    const left: string[] = [];
+    const activated: string[] = [];
+    const wrapped: ILink = {
+      text: 'foo',
+      range: { start: { x: 2, y: 1 }, end: { x: 4, y: 2 } },
+      leave: (_e, text) => left.push(text),
+      activate: (_e, text) => activated.push(text)
+    };
+    let provided: ILink[] | undefined = [wrapped];
+    const { dispatch, linkifier, onRenderedViewportChange } = createInteractiveLinkifier(() => provided);
+
+    dispatch('mousemove');
+    assert.equal(linkifier.currentLink?.link.text, 'foo');
+
+    provided = undefined;
+    onRenderedViewportChange.fire({ start: 1, end: 1 });
+
+    assert.deepEqual(left, ['foo']);
+    assert.equal(linkifier.currentLink, undefined);
+    dispatch('mousedown');
+    dispatch('mouseup');
+    assert.deepEqual(activated, []);
+  });
+
+  it('should re-evaluate a hovered wrapped link on partial redraw and ignore unrelated redraws', () => {
+    const left: string[] = [];
+    const activated: string[] = [];
+    const wrapped: ILink = {
+      text: 'foo',
+      range: { start: { x: 2, y: 1 }, end: { x: 4, y: 2 } },
+      leave: (_e, text) => left.push(text),
+      activate: (_e, text) => activated.push(text)
+    };
+    const replacement: ILink = {
+      text: 'bar',
+      range: { start: { x: 2, y: 2 }, end: { x: 4, y: 2 } },
+      leave: (_e, text) => left.push(text),
+      activate: (_e, text) => activated.push(text)
+    };
+    let provided: ILink[] | undefined = [wrapped];
+    const { dispatch, linkifier, onRenderedViewportChange } = createInteractiveLinkifier(() => provided);
+
+    dispatch('mousemove');
+    assert.equal(linkifier.currentLink?.link.text, 'foo');
+
+    provided = [replacement];
+    onRenderedViewportChange.fire({ start: 3, end: 3 });
+    assert.deepEqual(left, []);
+    assert.equal(linkifier.currentLink?.link.text, 'foo');
+
+    onRenderedViewportChange.fire({ start: 1, end: 1 });
+    assert.deepEqual(left, ['foo']);
+    assert.equal(linkifier.currentLink?.link.text, 'bar');
+
+    onRenderedViewportChange.fire({ start: 3, end: 3 });
+    assert.equal(linkifier.currentLink?.link.text, 'bar');
+
+    dispatch('mousedown');
+    dispatch('mouseup');
+    assert.deepEqual(activated, ['bar']);
   });
 });
