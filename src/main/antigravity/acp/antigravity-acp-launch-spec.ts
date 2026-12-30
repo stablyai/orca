@@ -45,7 +45,10 @@ import { deliverAntigravityInstructions } from '../../acp/launch/acp-instruction
 import { antigravityOrcaHostSessionMeta } from './antigravity-orca-host-prompt'
 import { scrubAgyOrcaHomeEnvironment } from '../orca-home/antigravity-agy-orca-home-environment'
 import { ANTIGRAVITY_LAUNCH_GATE } from '../chat/antigravity-chat-account'
-import { AGY_HOST_SELECTION } from '../accounts/agy-account-selection'
+import {
+  AGY_HOST_SELECTION,
+  privateAntigravityAccountsEnabled
+} from '../accounts/agy-account-selection'
 import {
   agyDirectSharedServerRevision,
   onAgySharedServersRetire
@@ -236,7 +239,10 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   // apart; an Orca home on a key or gcloud runs on no saved account.
   launchAccount: {
     atLaunch: async () => {
-      const selected = await AGY_HOST_SELECTION.atLaunch()
+      // Private chats first need the resolved environment to know whether they use the vault.
+      const selected = privateAntigravityAccountsEnabled()
+        ? AGY_HOST_SELECTION.current()
+        : await AGY_HOST_SELECTION.atLaunch()
       if (selected === '') {
         await reconcileAgyDirectLoginFromDisk()
       }

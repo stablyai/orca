@@ -131,6 +131,29 @@ const gatewayInput = (antigravityChatAuth: AntigravityChatAuthConfig): AcpHostBa
   startsProgram: true
 })
 
+it('keeps Cloud and gateway chats independent of an unreadable saved-account vault', async () => {
+  using _enabled = vi.spyOn(selection, 'privateAntigravityAccountsEnabled').mockReturnValue(true)
+  using _unread = vi.spyOn(selection.AGY_HOST_SELECTION, 'current').mockReturnValue(null)
+  using _locked = vi
+    .spyOn(selection.AGY_HOST_SELECTION, 'atLaunch')
+    .mockRejectedValue(new Error('vault locked'))
+  for (const env of [
+    { AGY_ADC_AUTH: '1', AGY_LLM_GATEWAY_URL: '' },
+    { AGY_ADC_AUTH: '0', AGY_LLM_GATEWAY_URL: 'https://gateway.invalid' }
+  ]) {
+    await ANTIGRAVITY_LAUNCH_SPEC.launchAccount.atLaunch()
+    const account = await ANTIGRAVITY_LAUNCH_SPEC.account.prepare(
+      env,
+      undefined,
+      undefined,
+      'chat',
+      [],
+      undefined
+    )
+    expect(account).toEqual({ foreign: true })
+  }
+})
+
 it('keeps a System default wrapper on its own login', async () => {
   using _enabled = vi.spyOn(selection, 'privateAntigravityAccountsEnabled').mockReturnValue(true)
   selection.AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })

@@ -18,10 +18,6 @@ export async function privateChatAccount(
   if (!privateAntigravityAccountsEnabled()) {
     return undefined
   }
-  const key = await AGY_HOST_SELECTION.atLaunch()
-  if (!key) {
-    return undefined
-  }
   const child = resolveProviderChildEnv({ env, envToDelete }, process.env)
   if (
     envSelectsAgyAdcAuth(child) ||
@@ -29,7 +25,8 @@ export async function privateChatAccount(
   ) {
     return { foreign: true }
   }
-  return { key, target: key }
+  const key = await AGY_HOST_SELECTION.atLaunch()
+  return key ? { key, target: key } : undefined
 }
 
 export async function prepareChatProfile(
