@@ -64,8 +64,6 @@ export function trackCodexAsyncQuestions(
     askedByLiveTurn(state, paneKey, hookPayload)
   ) {
     openCall(state, paneKey, hookPayload)
-  } else if (eventName === 'UserPromptSubmit') {
-    answerCalls(state, paneKey, readString(hookPayload, 'prompt'))
   }
   return pendingCodexAsyncQuestion(state, paneKey)
 }
@@ -246,32 +244,48 @@ function openCall(
   })
 }
 
-// Each answer is `[{answer, question, questionItemId: '["request_user_input_async", callId, index]'}]`.
-function answerCalls(state: HookListenerState, paneKey: string, prompt: string | undefined): void {
+/** Only a reply that settles a live question continues the task instead of naming a new one. */
+export function answerCodexAsyncQuestions(
+  state: HookListenerState,
+  paneKey: string,
+  hookPayload: Record<string, unknown>
+): boolean {
   const calls = state.codexAsyncQuestionsByPaneKey.get(paneKey)?.calls
-  const body = prompt?.trim()
-  if (!calls) {
-    return
+  if (!calls || readString(hookPayload, 'agent_id')) {
+    return false
   }
+  const body = readString(hookPayload, 'prompt')?.trim()
+  const sessionId = readString(hookPayload, 'session_id')
+  const leadSessionId = state.codexLeadStateByPaneKey.get(paneKey)?.sessionId
   // A plain message answers or abandons them all, as native chat's transcript scan reads it.
-  if (!body?.startsWith(REPLY_OPEN) || !body.endsWith(REPLY_CLOSE)) {
+  if (
+    !body?.startsWith(REPLY_OPEN) ||
+    !body.endsWith(REPLY_CLOSE) ||
+    (sessionId && leadSessionId && sessionId !== leadSessionId) ||
+    !askedByLiveTurn(state, paneKey, hookPayload)
+  ) {
     state.codexAsyncQuestionsByPaneKey.delete(paneKey)
-    return
+    return false
   }
+  let answered = false
   for (const [callId, index] of readReplyItems(
     body.slice(REPLY_OPEN.length, -REPLY_CLOSE.length)
   )) {
     const call = calls.get(callId)
-    call?.unanswered.delete(index)
-    if (call?.unanswered.size === 0) {
-      calls.delete(callId)
+    if (call?.unanswered.delete(index)) {
+      answered = true
+      if (call.unanswered.size === 0) {
+        calls.delete(callId)
+      }
     }
   }
   if (calls.size === 0) {
     state.codexAsyncQuestionsByPaneKey.delete(paneKey)
   }
+  return answered
 }
 
+// Each answer is `[{answer, question, questionItemId: '["request_user_input_async", callId, index]'}]`.
 function readReplyItems(json: string): [string, number][] {
   const items = parseJson(json)
   if (!Array.isArray(items)) {

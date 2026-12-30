@@ -33,8 +33,12 @@ describe('bitbucket credential RPCs', () => {
     const dispatcher = new RpcDispatcher({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatcher reads the runtime ID; the handlers use the credential store.
       runtime: {
-        getRuntimeId: () => 'runtime-test',
-        parts: { browser: noClientBrowserPages }
+        parts: {
+          host: {
+            getRuntimeId: () => 'runtime-test'
+          },
+          browser: noClientBrowserPages
+        }
       } as unknown as OrcaRuntimeService,
       methods: BITBUCKET_METHODS
     })

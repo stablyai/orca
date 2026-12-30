@@ -94,7 +94,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       attempts: this.attempts,
       activeCut: this.activeCut,
       tick: this.tick,
-      available: (id) => !this.disposed && !deps.agentBusy?.(id)
+      available: (id) => !this.disposed && !deps.agentBusy?.(id, this.switchingOn())
     })
     this.schedule = new UsageLimitSweepSchedule({
       store: deps.host.store,
@@ -312,7 +312,8 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   private eligible = (id: string, cut: HostUsageLimitCut): cut is send.UsageLimitContinueSendCut =>
     this.continuable(id, cut) &&
-    !waitingForManualContinue(this.deps, this.holds, id, cut) &&
+    (!waitingForManualContinue(this.deps, this.holds, id, cut) ||
+      this.selected.followsPick(id, cut)) &&
     this.holds.schedulable(id, cut, this.deps.now())
 
   private continuable = (id: string, cut: HostUsageLimitCut): boolean =>

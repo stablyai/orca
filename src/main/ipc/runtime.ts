@@ -19,7 +19,7 @@ import {
   DEFAULT_LAZY_RPC_METHOD_GROUPS,
   EAGER_RPC_METHODS
 } from '../runtime/rpc/methods/eager-rpc-method-registry'
-import { DesktopRuntimeSenderLifecycle } from './runtime-client/desktop-runtime-sender-lifecycle'
+import { DesktopRuntimeSenderLifecycle } from '../window/desktop-runtime-sender-lifecycle'
 import { windowOfSender } from '../window/app-window-registry'
 import { runWithWindowWriteAttribution } from '../observability/window-write-attribution'
 import { publishMobileProjectSections } from '../runtime/sidebar-inputs/catalog/mobile-project-sections-snapshot'
@@ -37,7 +37,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   const terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime.parts.views)
   const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()
   const trackedSenderWindowIds = new Set<number>()
-  const desktopSenders = new DesktopRuntimeSenderLifecycle(runtime)
+  const desktopSenders = new DesktopRuntimeSenderLifecycle(runtime.parts.events.subscriptions)
   const replaceHandler = (channel: string, handler: Parameters<typeof ipcMain.handle>[1]): void => {
     ipcMain.removeHandler(channel)
     ipcMain.handle(channel, handler)
@@ -134,11 +134,11 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
     warmBundledMobileWebBundle()
     // Match status.get's capped name wait; later reads pick up a lookup that is still running.
     await Promise.all([
-      runtime.machineNameReady(),
+      runtime.parts.host.machineNameReady(),
       warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS)
     ])
     await ensureBundledMobileWebBundleCheckedAsync()
-    return runtime.getStatus()
+    return runtime.parts.host.getStatus()
   })
 
   // Registry build walks every method; do it once, not per IPC call.

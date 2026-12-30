@@ -1,5 +1,9 @@
+const EMPTY_RECORD: Record<string, unknown> = Object.freeze({})
+
 export function readRecord(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
+  return typeof value === 'object' && value !== null
+    ? (value as Record<string, unknown>)
+    : EMPTY_RECORD
 }
 
 export function readString(source: Record<string, unknown>, key: string): string | null {
@@ -29,15 +33,21 @@ export function readTextContent(source: Record<string, unknown>, key: string): s
   if (!Array.isArray(value)) {
     return null
   }
-  const parts = value.flatMap((part) => {
+  const parts: string[] = []
+  for (let i = 0; i < value.length; i += 1) {
+    const part: unknown = value[i]
     if (typeof part === 'string') {
-      return part.length > 0 ? [part] : []
+      if (part.length > 0) {
+        parts.push(part)
+      }
+      continue
     }
-    if (typeof part !== 'object' || part === null) {
-      return []
+    if (typeof part === 'object' && part !== null) {
+      const text = readString(part as Record<string, unknown>, 'text')
+      if (text) {
+        parts.push(text)
+      }
     }
-    const text = readString(part as Record<string, unknown>, 'text')
-    return text ? [text] : []
-  })
+  }
   return parts.length > 0 ? parts.join('\n') : null
 }
