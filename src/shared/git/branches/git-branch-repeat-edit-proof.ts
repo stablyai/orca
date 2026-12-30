@@ -9,7 +9,7 @@ const MAX_PROOF_CHARS = 512 * 1024
 const MAX_BRANCH_COMMITS = 200
 
 type BranchCommit = { parents: string[]; files: string[] }
-export type BranchHistory = { commits: Map<string, BranchCommit>; mergeCount: number }
+type BranchHistory = { commits: Map<string, BranchCommit>; mergeCount: number }
 
 /** Every commit in `targetOid..branchOid`, children first; null when unreadable or too many. */
 async function readBranchCommits(
