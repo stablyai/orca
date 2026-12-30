@@ -9852,6 +9852,7 @@
         "AgentsPane": {
           "d83834f5e6": "설치된 에이전트 감지 중…",
           "024bd95089": "에이전트",
+          "e8da2af684": "설치 가능",
           "ed3e110e61": "감지됨",
           "02e0143be5": "설치됨",
           "f9f127d664": "실행 파일, 실행 인수 및 환경을 사용자 지정합니다.",
@@ -29481,6 +29482,11 @@
       "batchRow": "<branch/>: <reason/>",
       "moreCount_one": "+{{count}}개 더 보기"
     },
+    "branchRestored": "Git이 \"{{branch}}\" 브랜치의 마지막 커밋을 복원했습니다",
+    "branchReflogWarning": "이전 reflog 항목이 사라졌을 수 있습니다.",
+    "branchMissing": "로컬 브랜치 \"{{branch}}\"이(가) 없습니다",
+    "branchRecoveryUnconfirmed": "\"{{branch}}\"의 복구를 확인하지 못했습니다",
+    "keepLastCommit": "마지막으로 알려진 커밋을 유지하려면 {{head}}에서 새 브랜치를 만드세요.",
     "reviewKeptBranches": "보존된 브랜치 검토",
     "reviewKeptBranchesWarning": "브랜치를 삭제하면 병합되지 않은 커밋이 사라질 수 있습니다.",
     "protectedBranchLabel": "보호됨",
