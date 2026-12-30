@@ -19,9 +19,12 @@ import {
   type PageMountTarget
 } from '../src/mobile-web-shell/bridge/page-lifecycle/page-bootstrap'
 import {
-  linkOpenResultSchema,
-  storageReadResultSchema
-} from '../src/mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+  automationCatalogReadResultSchema,
+  BRIDGE_AUTOMATION_CATALOG_VERB
+} from '../src/mobile-web-shell/bridge/native-capabilities/bridge-automation-catalog-verb'
+import { restoreAutomationCatalog } from '../src/automations/automation-catalog-restore'
+import { linkOpenResultSchema } from '../src/mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+import { storageReadResultSchema } from '../src/mobile-web-shell/bridge/native-capabilities/bridge-page-storage-verb'
 import {
   BRIDGE_CHAT_DISMISS_ZONE_GRANT,
   BRIDGE_CONNECTOR_RETURN_GRANT,
@@ -320,6 +323,22 @@ bootstrapShellPage({
       session.route?.params?.[BRIDGE_OPEN_ROUTE_PARAM] ?? session.route?.trail?.at(-1)
     )
     const queryClient = createOrcaQueryClient()
+    const { host } = session
+    const automationRestore =
+      host &&
+      client.getState() !== 'connected' &&
+      session.grants.native.includes(BRIDGE_AUTOMATION_CATALOG_VERB) &&
+      route.pathname === `/h/${encodeURIComponent(host.id)}/automations`
+        ? client
+            .callNativeVerb(BRIDGE_AUTOMATION_CATALOG_VERB, {})
+            .then((reply) => {
+              const snapshot = automationCatalogReadResultSchema.parse(reply.result)
+              if (snapshot) {
+                restoreAutomationCatalog(queryClient, host.id, snapshot)
+              }
+            })
+            .catch(() => {})
+        : null
     // One store read for the first screen's stored data, alongside the catalog and route loads.
     const firstPaintRestore = startPageQueryPersistence(
       queryClient,
@@ -336,7 +355,9 @@ bootstrapShellPage({
     const bootRoutes = preloadBootRoutes(route.pathname)
     // Activation settles to English on failure and preloads settle either way, so the page always mounts.
     void Promise.all([settleLatest(() => uiLocaleActivation), bootRoutes])
-      .then(() => awaitFirstPaintRestore(firstPaintRestore))
+      .then(() =>
+        awaitFirstPaintRestore(Promise.all([firstPaintRestore, automationRestore]).then(() => {}))
+      )
       .then(() =>
         createRoot(container).render(
           // Catch outside ExpoRoot so route-resolution/import failures cannot bypass the page boundary.

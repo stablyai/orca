@@ -1,4 +1,5 @@
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
+import { getClientWorktreeCreateCandidate } from '../../../../src/shared/new-workspace/worktree-create-retry-policy'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   createWorktreeWithNameRetry,
@@ -13,11 +14,14 @@ import {
   type WorkspaceCreateParams
 } from './workspace-create-params'
 import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../src/shared/worktree/create-types'
+import type { MobileWorkspaceRepo } from './forms/new-worktree-modal-types'
 
 export async function createBlankWorkspace(args: {
   client: RpcClient
-  repoId: string
+  repo: Pick<MobileWorkspaceRepo, 'id' | 'kind'>
   baseName: string
+  // Sent for the worktree a repo creates. A folder workspace has no branch to name.
+  branchNameOverride?: string
   createdWithAgentId: TuiAgent | undefined
   /** The agent's first message. */
   prompt?: string
@@ -42,6 +46,7 @@ export async function createBlankWorkspace(args: {
         nativeChatDefault: args.nativeChatDefault
       }
     : undefined
+  const branchNameOverride = args.repo.kind === 'folder' ? undefined : args.branchNameOverride
   return createWorktreeWithNameRetry({
     client: args.client,
     baseName: args.baseName,
@@ -51,11 +56,14 @@ export async function createBlankWorkspace(args: {
     approvedSetupHash: args.approvedSetupHash,
     worktreeCreateIdempotency: args.worktreeCreateIdempotency,
     ...(agentLaunch ? { agentLaunch } : {}),
-    buildParams: (name) => {
+    buildParams: (name, attempt) => {
       const params: WorkspaceCreateParams = {
-        repo: `id:${args.repoId}`,
+        repo: `id:${args.repo.id}`,
         setupDecision: args.setupDecision,
         name,
+        ...(branchNameOverride
+          ? { branchNameOverride: getClientWorktreeCreateCandidate(branchNameOverride, attempt) }
+          : {}),
         ...(args.nameWasGenerated
           ? { displayNameKind: 'generated' as const }
           : { displayName: args.baseName, displayNameKind: 'user' as const }),

@@ -8,7 +8,7 @@ import { MobileSwitch } from '../../../components/controls/MobileSwitch'
 import { ListGroup, ListRow, SectionHeader } from '../../../components/list/ListGroup'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import {
-  buildTerminalShortcutKey,
+  buildSavedTerminalShortcutKey,
   normalizeShortcutKeyInput,
   type TerminalShortcutModifier,
   type TerminalShortcutSpecialKey
@@ -116,7 +116,7 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
   )
 
   const shortcut = useMemo(
-    () => buildTerminalShortcutKey({ key: shortcutKey, modifiers: shortcutModifiers }),
+    () => buildSavedTerminalShortcutKey({ key: shortcutKey, modifiers: shortcutModifiers }),
     [shortcutKey, shortcutModifiers]
   )
   const macroFallbackName = sliceAtCodeUnitLimit(macroText.trim(), 12)

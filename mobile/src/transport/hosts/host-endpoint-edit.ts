@@ -31,12 +31,9 @@ export function resolveHostEndpointEdit(
     return { kind: 'invalid', error: normalizedInput.error }
   }
 
-  const normalizedDisplay = normalizeHostEndpoint(displayedEndpoint, options, t)
-  if (
-    sameEndpointAuthority(normalizedInput.endpoint, storedEndpoint) ||
-    (normalizedDisplay.ok &&
-      sameEndpointAuthority(normalizedInput.endpoint, normalizedDisplay.endpoint))
-  ) {
+  // Only what the desktop is reached at counts. Its address shows a saved address without its port as a
+  // bare host, and filling in the port is a change: the socket dials what was saved, not what is shown.
+  if (sameEndpointAuthority(normalizedInput.endpoint, storedEndpoint)) {
     return { kind: 'unchanged', endpoint: storedEndpoint }
   }
 

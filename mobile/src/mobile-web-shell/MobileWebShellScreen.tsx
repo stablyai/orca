@@ -54,9 +54,9 @@ import { overlayPageRouteHostId } from '../new-workspace/overlay-page-route'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import {
   isBridgeHostFileVerb,
-  storageReadParamsSchema,
   type BridgeNativeVerb
 } from './bridge/native-capabilities/bridge-native-verbs'
+import { storageReadParamsSchema } from './bridge/native-capabilities/bridge-page-storage-verb'
 import { ShellPageCover, shellOpeningLabel } from './presentation/ShellWaitingFrame'
 import { ShellStateScreen } from './presentation/ShellStateScreen'
 import {

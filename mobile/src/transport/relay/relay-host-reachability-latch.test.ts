@@ -3,12 +3,13 @@ import { RelayOuterError } from '../../../../src/shared/remote-runtime/relay/cli
 import { translate } from '../../i18n/mobile-i18n'
 import { classifyConnection } from '../connection/connection-health'
 import { RelayHostReachabilityLatch } from './relay-host-reachability-latch'
+import { relayHostReachabilityForFailure } from './relay-host-reachability-failure'
 
 const attachTimeout = new RelayOuterError(4404, false, 'attach-timeout')
 const offline = new RelayOuterError(4404)
 
 function labelAfter(latch: RelayHostReachabilityLatch, ...failures: RelayOuterError[]): string {
-  failures.forEach((failure) => latch.record(failure))
+  failures.forEach((failure) => latch.record(relayHostReachabilityForFailure(failure)))
   return classifyConnection(
     {
       state: 'reconnecting',

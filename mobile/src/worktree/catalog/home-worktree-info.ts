@@ -14,6 +14,9 @@ export type HomeWorktreeSummary = {
   repo: string
   branch: string
   displayName: string
+  repoId?: string
+  hostId?: string
+  identity?: { key: string }
   liveTerminalCount: number
   status?: 'working' | 'active' | 'permission' | 'done' | 'inactive'
   hasHostSidebarActivity?: boolean
@@ -29,13 +32,20 @@ export type HomeWorktreeSummary = {
 /** One agent on a desktop, with the workspace it runs in. */
 export type HomeAgentEntry = Readonly<{
   worktreeId: string
+  workspaceIdentityKey?: string
+  executionHostId?: string
+  repoId?: string
   workspaceName: string
   repo: string
   branch: string
   agent: RuntimeWorktreeAgentRow
   /** Set when the agent is a bot's chat in its home: the row names and pictures the bot. */
   bot?: HomeAgentBot
-  /** Set when the agent runs on a host the desktop relays to (its WSL host or a paired server), not on the desktop. */
+  /**
+   * Set when the agent runs on a host the desktop relays to (its WSL host or a paired server), not on the
+   * desktop. The native shell's catalog names that host by its id alone: read it with
+   * `agentExecutionHostId`.
+   */
   executionHost?: Readonly<{ id: ExecutionHostId; label: string }>
 }>
 
@@ -80,7 +90,7 @@ export type HostWorktreeInfo = {
 
 type AgentWorkspace = Pick<
   HomeWorktreeSummary,
-  'worktreeId' | 'displayName' | 'repo' | 'branch' | 'agents'
+  'worktreeId' | 'displayName' | 'repo' | 'branch' | 'agents' | 'repoId' | 'hostId' | 'identity'
 >
 
 export function appendHomeAgentEntries(
@@ -99,6 +109,10 @@ export function appendHomeAgentEntries(
     const agent = agents[i]
     entries.push({
       worktreeId: worktree.worktreeId,
+      // A WSL host's rows carry these too, so its agents list as the desktop's own do.
+      workspaceIdentityKey: worktree.identity?.key,
+      executionHostId: worktree.hostId,
+      repoId: worktree.repoId,
       workspaceName: bot?.name || worktree.displayName || worktree.repo,
       repo: worktree.repo,
       branch: worktree.branch,

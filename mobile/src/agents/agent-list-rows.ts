@@ -84,6 +84,22 @@ export function agentListRowKey(hostId: string, paneKey: string, server?: string
   return `${keyPart(hostId)}:${server ? `${server}:` : ''}${keyPart(paneKey)}`
 }
 
+/**
+ * The host an agent runs on when the desktop relays to it; undefined on the desktop itself. The app's
+ * catalog names it with its label, the native shell's by its bare id.
+ */
+export function agentExecutionHostId(
+  entry: Pick<HomeAgentEntry, 'executionHost'>
+): string | undefined {
+  const host: unknown = entry.executionHost
+  if (typeof host === 'string') {
+    return host || undefined
+  }
+  return typeof host === 'object' && host !== null && 'id' in host && typeof host.id === 'string'
+    ? host.id
+    : undefined
+}
+
 export type HostAgents = {
   hostId: string
   roots: AgentListRow[]
@@ -106,9 +122,10 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
   const connected = state === 'connected'
   const liveAgents = liveHostAgents(info, state)
   const live = liveAgents !== undefined
-  // A WSL host's pane keys are its own, so they never meet the desktop's.
+  // A relayed host's pane keys are its own, so they never meet the desktop's.
   const rowKey = (server: string | undefined, paneKey: string) =>
     agentListRowKey(hostId, paneKey, server)
+  const keyOf = (entry: HomeAgentEntry) => rowKey(agentExecutionHostId(entry), entry.agent.paneKey)
   const pending = (key: string, entry: HomeAgentEntry) => {
     const write = input.pendingActivity?.[key]
     const verdict = listedAgentVerdict(entry.agent)
@@ -123,12 +140,10 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
   }
   // Only what the desktop lists, less what the phone just cleared; a cleared agent's workers stay, as roots.
   const entries = (liveAgents ?? info?.lastSeenAgents ?? info?.agents ?? []).filter((entry) => {
-    const change = pending(rowKey(entry.executionHost?.id, entry.agent.paneKey), entry)
+    const change = pending(keyOf(entry), entry)
     return entry.agent.activity?.listed !== false && !(change && 'cleared' in change)
   })
-  const entryByKey = new Map(
-    entries.map((entry) => [rowKey(entry.executionHost?.id, entry.agent.paneKey), entry])
-  )
+  const entryByKey = new Map(entries.map((entry) => [keyOf(entry), entry]))
   const toRow = (
     node: AgentRowNode,
     depth: number,
@@ -175,7 +190,7 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
   }
   const byServer = new Map<string | undefined, HomeAgentEntry[]>()
   for (const entry of entries) {
-    const server = entry.executionHost?.id
+    const server = agentExecutionHostId(entry)
     const group = byServer.get(server)
     if (group) {
       group.push(entry)

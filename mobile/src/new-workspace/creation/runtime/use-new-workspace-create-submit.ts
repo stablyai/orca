@@ -315,8 +315,9 @@ export function useNewWorkspaceCreateSubmit(args: {
           })
         : await createBlankWorkspace({
             ...common,
-            repoId: selectedRepo.id,
+            repo: selectedRepo,
             baseName,
+            branchNameOverride: args.composer.branchNameOverride,
             nameWasGenerated: !trimmedName,
             createdWithAgentId,
             comment: args.note.trim() || undefined

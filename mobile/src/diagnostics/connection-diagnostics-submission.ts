@@ -1,6 +1,9 @@
 import { clampUtf8TextPrefix } from '../../../src/shared/text/utf8-byte-limits'
 import { postMobileFeedback, type MobileFeedbackPostResult } from './mobile-feedback-post'
 
+// The native HarmonyOS shell bundles this module and posts the serialized submission there itself; the app
+// posts through `postMobileFeedback`.
+export const CONNECTION_DIAGNOSTICS_ENDPOINT = 'https://orca.dev/v1/feedback'
 const MAX_SUBMISSION_BYTES = 64 * 1024
 
 export type ConnectionDiagnosticsSubmission = {
@@ -10,6 +13,21 @@ export type ConnectionDiagnosticsSubmission = {
 }
 
 export type ConnectionDiagnosticsSubmissionResult = MobileFeedbackPostResult
+
+export function serializeConnectionDiagnosticsSubmission(
+  submission: ConnectionDiagnosticsSubmission
+): string {
+  return JSON.stringify({
+    feedback: boundConnectionDiagnosticsReport(submission.report),
+    submissionType: 'connection_diagnostics',
+    githubLogin: null,
+    githubEmail: null,
+    appVersion: submission.appVersion,
+    platform: `mobile-${submission.platform}`,
+    osRelease: 'unknown',
+    arch: 'unknown'
+  })
+}
 
 /** Sends only the already-redacted, bounded report after an explicit user tap. */
 export async function submitConnectionDiagnostics(

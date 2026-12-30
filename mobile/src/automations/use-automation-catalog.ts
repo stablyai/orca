@@ -16,7 +16,7 @@ import { hostStatusProbe } from '../transport/connection/host-status-probe-opera
 import { hostConnectionEpoch, readHostStatusReply } from '../query/host-status-query'
 import { defineHostQuery, useHostQuery } from '../query/host-query'
 import { useHostEventRouter } from '../query/host-event-router'
-import { hostQueryKey, type HostQueryTarget } from '../query/host-query-key'
+import { hostQueryKey } from '../query/host-query-key'
 import { isHostNotConnectedError } from '../query/host-query-errors'
 import { readViewBase } from '../query/host-read-client'
 import { automationListRead } from './automation-operations'
@@ -27,18 +27,14 @@ import {
 } from './automation-error'
 import { useRowsWithPausedBots } from './use-paused-automation-bots'
 import type { MobileAutomationRow } from './automation-reply-schema'
+import {
+  AUTOMATION_CATALOG_QUERY_FAMILY,
+  NO_AUTOMATION_CATALOG_INPUT,
+  PAIRED_AUTOMATION_TARGET,
+  type AutomationCatalog
+} from './automation-catalog-restore'
 
-type AutomationCatalog = {
-  rows: MobileAutomationRow[]
-  capabilities: readonly string[]
-  // The connection the rows were read on.
-  epoch: string
-}
-
-const NO_INPUT = {}
-// The paired desktop's list carries its SSH-owned automations too.
-const PAIRED_TARGET: HostQueryTarget = { exec: 'local' }
-// Server automation events are not relayed to phones yet, so a visible server list polls.
+// Server automation events are not relayed to phones yet (D16), so a visible server list polls.
 const SERVER_POLL_MS = 15_000
 
 async function readAutomationCatalog(client: RpcClient): Promise<AutomationCatalog> {
@@ -53,8 +49,11 @@ async function readAutomationCatalog(client: RpcClient): Promise<AutomationCatal
   }
 }
 
-const automationCatalogQuery = defineHostQuery<typeof NO_INPUT, AutomationCatalog>({
-  family: 'automation.list',
+const automationCatalogQuery = defineHostQuery<
+  typeof NO_AUTOMATION_CATALOG_INPUT,
+  AutomationCatalog
+>({
+  family: AUTOMATION_CATALOG_QUERY_FAMILY,
   fetch: (client) => readAutomationCatalog(client),
   // Mounts revalidate: events missed while no screen held the router never marked it stale.
   staleTime: 0,
@@ -64,7 +63,10 @@ const automationCatalogQuery = defineHostQuery<typeof NO_INPUT, AutomationCatalo
   signal: { events: ['automationsChanged'] }
 })
 
-const serverAutomationCatalogQuery = defineHostQuery<typeof NO_INPUT, AutomationCatalog>({
+const serverAutomationCatalogQuery = defineHostQuery<
+  typeof NO_AUTOMATION_CATALOG_INPUT,
+  AutomationCatalog
+>({
   ...automationCatalogQuery,
   signal: undefined
 })
@@ -85,8 +87,8 @@ export function useAutomationCatalog(
       hostQueryKey(
         hostId,
         automationCatalogQuery.family,
-        executionHost ? { exec: executionHost } : PAIRED_TARGET,
-        NO_INPUT
+        executionHost ? { exec: executionHost } : PAIRED_AUTOMATION_TARGET,
+        NO_AUTOMATION_CATALOG_INPUT
       ),
     [hostId, executionHost]
   )
@@ -95,7 +97,7 @@ export function useAutomationCatalog(
     server ? serverAutomationCatalogQuery : automationCatalogQuery,
     { hostId, client },
     queryKey[3],
-    NO_INPUT,
+    NO_AUTOMATION_CATALOG_INPUT,
     { refetchInterval: server ? SERVER_POLL_MS : false }
   )
   const rows = useRowsWithPausedBots(hostId, client, catalog.data?.rows ?? NO_ROWS, executionHost)
@@ -238,6 +240,8 @@ export function useAutomationCatalog(
     setRows,
     capabilities: catalog.data?.capabilities ?? NO_CAPABILITIES,
     loaded: catalog.data !== undefined,
+    /** The rows are a copy from an earlier visit until a read on this connection replaces them. */
+    restored: catalog.data?.epoch === null,
     error,
     /** The error for one automation's page: not the failed action of another. */
     errorFor: (automationId: string) =>
@@ -267,7 +271,10 @@ const NO_CAPABILITIES: readonly string[] = []
 
 /** Opens the automation a link asked for once a list holds it; true once a fresh read lacks it. */
 export function useStartOnAutomation(
-  catalog: Pick<ReturnType<typeof useAutomationCatalog>, 'loaded' | 'rows' | 'revision'>,
+  catalog: Pick<
+    ReturnType<typeof useAutomationCatalog>,
+    'loaded' | 'rows' | 'revision' | 'restored'
+  >,
   automationId: string | undefined,
   open: (row: MobileAutomationRow) => void
 ): boolean {
@@ -280,7 +287,9 @@ export function useStartOnAutomation(
       return
     }
     const found = catalog.rows.find((entry) => entry.automation.id === pending.id)
-    if (found || catalog.revision > pending.after) {
+    // A copy restored after the ask is an older read arriving late: it may hold the automation, but its
+    // not listing it says nothing about the desktop now.
+    if (found || (catalog.revision > pending.after && !catalog.restored)) {
       ask.current = null
       if (found) {
         open(found)
