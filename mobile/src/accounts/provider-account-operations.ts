@@ -8,7 +8,8 @@ const AntigravityAccountStateSchema = z.looseObject({
       id: z.string().min(1),
       email: z.string().nullable(),
       displayName: z.string().optional(),
-      subject: z.string().nullable().optional()
+      subject: z.string().nullable().optional(),
+      authMethod: z.string().optional()
     })
   ),
   activeAccountId: z.string().nullable(),
@@ -18,6 +19,17 @@ const AntigravityAccountStateSchema = z.looseObject({
     .nullable()
     .optional(),
   selectedAccountId: z.string().nullable(),
+  // Only on hosts where a saved account keeps its login apart from the computer's.
+  systemDefault: z
+    .looseObject({
+      email: z.string().nullable().optional(),
+      subject: z.string().nullable().optional(),
+      authMethod: z.string().optional(),
+      unread: z.literal(true).optional()
+    })
+    .nullable()
+    .optional(),
+  signedOutAccountIds: z.array(z.string()).optional(),
   restoresSelectionAtLaunch: z.literal(true).optional()
 })
 

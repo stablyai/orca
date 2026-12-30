@@ -117,7 +117,7 @@ export function ProviderAccountSections({
     void runSwitch(managedDataBusyId(provider, accountId), async (rpc) => {
       selectDataAccount.interpret(await selectDataAccount.request(rpc, { provider, accountId }))
     })
-  const selectAntigravity = (accountId: string) =>
+  const selectAntigravity = (accountId: string | null) =>
     void runSwitch(
       antigravityBusyId(accountId),
       async (rpc) => {

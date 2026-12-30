@@ -73,12 +73,15 @@ export function formatAccountsBlock(label: string, block: AccountsBlock): string
   return `Managed ${label} accounts (${block.accounts.length}):\n${system}\n${lines.join('\n')}`
 }
 
-/** Antigravity has no system default: one saved account always owns the native login. */
+/** agy's own login has a line only where the host keeps each saved login apart from it. */
 export function formatAntigravityAccounts(state: AntigravityAccountState): string {
+  const system = state.signedOutAccountIds
+    ? `\n  system  Antigravity CLI login${state.selectedAccountId === null ? ' (active)' : ''}`
+    : ''
   if (state.accounts.length === 0) {
-    return 'No managed Antigravity accounts.'
+    return `No managed Antigravity accounts.${system}`
   }
-  return `Managed Antigravity accounts (${state.accounts.length}):\n${state.accounts
+  return `Managed Antigravity accounts (${state.accounts.length}):${system}\n${state.accounts
     .map(
       (account) =>
         `  ${account.id}  ${getOptionalEmailAccountInlineLabel(account, account.subject ?? account.id)}${
