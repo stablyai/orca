@@ -6,7 +6,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { BrowserImportSourceOption } from '@/lib/browser/cookies/browser-data-import-model'
-import type { BrowserImportFolderPreview } from '#shared/browser/import/browser-data-import-types'
+import type { BrowserImportFolderCounts } from '#shared/browser/import/browser-data-import-types'
 import {
   ImportAddress,
   ImportBody,
@@ -16,8 +16,8 @@ import {
 } from './BrowserImportLayout'
 import { folderSource, type ImportFolder } from './use-browser-import-folder'
 
-function folderMessage(
-  issue: ImportFolder['error'] | BrowserImportFolderPreview['issue'],
+export function folderMessage(
+  issue: ImportFolder['error'] | BrowserImportFolderCounts['issue'],
   t: ReturnType<typeof useTranslate>
 ): string | null {
   switch (issue) {
@@ -127,7 +127,7 @@ function FolderProfiles({
 }: Pick<Props, 'folder' | 'initial' | 'select' | 'disabled'>) {
   const t = useTranslate()
   const list = useRef<HTMLUListElement>(null)
-  const [counts, setCounts] = useState<Record<string, BrowserImportFolderPreview>>({})
+  const [counts, setCounts] = useState<Record<string, BrowserImportFolderCounts>>({})
   useEffect(() => {
     if (!api || !choice || !list.current) {
       return
@@ -154,9 +154,9 @@ function FolderProfiles({
         if (!id) {
           continue
         }
-        const preview = await api.previewFolder(id).catch((): BrowserImportFolderPreview => ({
+        const preview = await api.previewFolderCounts(id).catch((): BrowserImportFolderCounts => ({
           historyCount: 0,
-          extensions: [],
+          extensionCount: 0,
           issue: 'unreadable'
         }))
         if (active) {
@@ -213,7 +213,7 @@ function FolderProfiles({
                   defaultValue_one: '{{count, number}} recent page'
                 }),
                 t('browser.import.folder.extensionCount', '{{count}} extensions', {
-                  count: preview.extensions.length,
+                  count: preview.extensionCount,
                   defaultValue_one: '{{count}} extension'
                 })
               ].join(', '))

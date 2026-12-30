@@ -136,13 +136,13 @@ Use **Resource Manager → Clean up workspaces** when you need to review workspa
 
 ## Automatic workspace cleanup
 
-**Settings → Workspace Cleanup** lets you preview matching workspaces, turn on cleanup rules, run them now, and review activity. Rules are off by default. Review the deletion preview before enabling a rule: matching workspaces can be deleted within seconds. Cleanup deletes workspaces; automatic archiving is not available. Cleanup activity reports how much disk space was reclaimed.
+**Settings → Workspace Cleanup** lets you preview matching workspaces, turn on cleanup rules, run them now, and review activity. New profiles start with **Delete finished bot workspaces** on and the other rules off. Preview a rule before enabling it. Orca can delete matching workspaces within seconds. Cleanup permanently removes workspaces. Cleanup activity reports how much disk space was reclaimed.
 
-You can also enable deletion of Orca, Claude Code, and Codex chats from deleted workspaces in **Settings → Workspace Cleanup**. This option is off by default. Enabling it asks for confirmation and includes previously deleted workspaces; deleted chats cannot be recovered. See [Agent session history](/docs/agents/session-history).
+In **Settings → Agents**, new profiles have **Delete Orca chats with workspaces** on and **Delete Claude Code and Codex chats with workspaces** off. Orca asks for confirmation when you turn either setting on. Automatic and manual cleanup can permanently delete chats from previously deleted workspaces, even with all workspace rules off. See [Agent session history](/docs/agents/session-history).
 
 In a project's settings, **Workspace cleanup → Cleanup rules** can use the host's global rules, turn cleanup off for that project, or use custom rules. Custom rules start from the global rules; changes can take effect within seconds and do not show the global page's deletion confirmation. Folder projects are excluded from automatic cleanup.
 
-From a terminal, `orca workspace cleanup preview` shows what the current rules would remove or keep and why. `orca workspace cleanup run` runs those rules, and `orca workspace cleanup report` shows activity and the next run. See the [CLI reference](/docs/cli/reference).
+From a terminal, use `orca workspace cleanup preview --json` to see every row the host returned without removing anything. The text preview omits workspaces that no rule watches. See the [CLI reference](/docs/cli/reference#workspace-cleanup) to check recent activity or run cleanup.
 
 ## Preserved branches
 
@@ -166,7 +166,7 @@ Every Orca worktree is a real git worktree. You can open a terminal in it and us
 
 Worktrees you create yourself with `git worktree add` stay external until you show them in Orca. If a repo hides them, the sidebar shows a **hidden worktrees** card. Click it to open **Non-Orca worktrees**, then choose **Show** for the worktrees you want in the sidebar.
 
-In **Settings → General → Workspaces**, set global defaults for external-worktree sources: Claude Code worktrees, GSD worktrees, other locations, and any custom absolute-path locations you add. Those defaults apply to current and future worktrees on that host; new global custom roots start hidden. In a project's **Non-Orca worktrees** dialog, you can override a source for that project or return it to the global setting, then search and recover individual hidden worktrees.
+In **Settings → General → Workspaces → Worktrees from other tools**, set global defaults for external-worktree sources: Claude Code worktrees, GSD worktrees, other locations, and any custom absolute-path locations you add. Those defaults apply to current and future worktrees on that host; new global custom roots start hidden. In a project's **Non-Orca worktrees** dialog, you can override a source for that project or return it to the global setting, then search and recover individual hidden worktrees.
 
 <Callout>
   If you `git worktree remove` from the CLI, Orca will notice and clean up its own state the next
