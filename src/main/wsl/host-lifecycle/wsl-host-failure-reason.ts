@@ -15,6 +15,7 @@ import {
   WslDistroVersion1Error
 } from '../discovery/wsl-distro-unsupported'
 import { outsideWslUserAct } from '../discovery/wsl-user-act-scope'
+import type { WslOrcadConnectIntent } from '../orcad/connection/wsl-orcad-connection-status'
 import { isWslHostFailureExitCode } from '../execution/wsl-process-failure'
 import { notedWslHostFailure } from './wsl-host-failure-note'
 
@@ -97,16 +98,23 @@ export function sleptDuringWslHostSetUp(hang: WslHostHang | undefined): boolean 
 }
 
 /** The user's own set-up, cut off by a sleep, once more; the distro may have stopped, so without booting it. */
-export async function askAgainAfterSleep<T>(connect: (noBoot: boolean) => Promise<T>): Promise<T> {
+export async function askAgainAfterSleep<T>(
+  connect: (attempt: Pick<WslOrcadConnectIntent, 'noBoot' | 'triedAgainAfter'>) => Promise<T>
+): Promise<T> {
   try {
-    return await connect(false)
+    return await connect({ triedAgainAfter: isSleptFailure })
   } catch (error) {
-    if (!sleptDuringWslHostSetUp(wslHostHangOf(error).hang)) {
+    if (!isSleptFailure(error)) {
       throw error
     }
     // A user act's scope would let its commands start the distro.
-    return outsideWslUserAct(() => connect(true))
+    return outsideWslUserAct(() => connect({ noBoot: true }))
   }
+}
+
+/** A failure that a sleep explains: it neither counts nor holds the bridge online. */
+export function isSleptFailure(error: unknown): boolean {
+  return sleptDuringWslHostSetUp(wslHostHangOf(error).hang)
 }
 
 function hangTimer(lateMs: number): WslHostHang['timer'] {

@@ -96,7 +96,7 @@ async function connectWslHost(
     // Only a plain Connect: the others may end terminals or a server, which the user confirmed once.
     const plain = !noBoot && !background && !intent && !pastLiveTerminals && !setAsideLeftovers
     const connecting = plain
-      ? askAgainAfterSleep((again) => connect(undefined, again ? { noBoot: true } : {}))
+      ? askAgainAfterSleep((attempt) => connect(undefined, attempt))
       : connect()
     await connecting.catch(async (error: unknown) => {
       // #49180: an unpinned host's paired server may run under another Linux user of the distro.

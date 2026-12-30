@@ -101,11 +101,15 @@ export async function connectForWslHostAdd(
 ): Promise<{ connection: WslOrcadConnection } | WslHostAddRefusal> {
   let connection: WslOrcadConnection
   try {
-    connection = options.noBoot
-      ? await connector.connect(distro, options)
-      : await askAgainAfterSleep((noBoot) =>
-          connector.connect(distro, { ...options, endOnStop: true, ...(noBoot ? { noBoot } : {}) })
-        )
+    const connect = (more: WslOrcadConnectIntent = {}) =>
+      connector.connect(distro, {
+        ...options,
+        ...(options.noBoot ? {} : { endOnStop: true }),
+        ...more
+      })
+    // The user agreed once to set the old server's files aside.
+    const once = options.noBoot || options.setAsideLeftovers
+    connection = await (once ? connect() : askAgainAfterSleep(connect))
   } catch (error) {
     // Before the abandon, which lets the distro stop.
     const stillWanted = (): boolean => lateRefusal() === null

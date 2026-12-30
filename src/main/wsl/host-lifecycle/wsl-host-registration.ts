@@ -95,7 +95,7 @@ export async function registerWslHost(
     (name) =>
       noBoot
         ? context.wsl().readOrcadPublicKey(name, true)
-        : askAgainAfterSleep((again) => context.wsl().readOrcadPublicKey(name, again)),
+        : askAgainAfterSleep((attempt) => context.wsl().readOrcadPublicKey(name, attempt.noBoot)),
     noBoot ? undefined : wslHostAddStoppedUnderRefusal
   )
   if (sharing) {

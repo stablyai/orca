@@ -9,6 +9,7 @@ import { initDataPath } from '../../persistence/loading-store/user-data-path'
 import { wslMoveCutoverFixture } from '../../persistence/__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../../persistence/__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import { loadWslMoveFence } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { execTimeout } from '../../ssh/remote-exec/exec-timeout.test-support'
 import { wslBridgeHoldProjectRoots } from './wsl-bridge-hold-project-roots'
 import {
   resetWslBridgeOfflineForTests,
@@ -69,7 +70,8 @@ import {
   resetWslMoveAutoMoveForTests
 } from './wsl-move-auto-move-policy'
 
-const DAY = 24 * 60 * 60_000
+const HOUR = 60 * 60_000
+const DAY = 24 * HOUR
 const NOW = 400 * DAY
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
 let userData: string
@@ -259,6 +261,7 @@ it.each<[string, string[], unknown, WslHostSetupAttempt, string[]]>([
   ['a removed host', ['Ubuntu'], NO_NODE, { ...ADD, stillWanted: () => false }, [REPO]],
   ['a closed connect', ['Ubuntu'], new WslOrcadConnectionSupersededError('x'), ADD, [REPO]],
   ['a WSL 1 distro', ['Ubuntu'], new WslDistroVersion1Error('Ubuntu'), ADD, [REPO]],
+  ['a set-up the computer slept through', ['Ubuntu'], await execTimeout(HOUR), ADD, [REPO]],
   ['a distro without bridge projects', ['Ubuntu'], NO_NODE, ADD, []]
 ])('stays offline after %s', async (_name, running, error, attempt, roots) => {
   projects = roots
@@ -268,6 +271,14 @@ it.each<[string, string[], unknown, WslHostSetupAttempt, string[]]>([
   expect(wslBridgeOfflineState()).toBe('on')
   await launch()
   expect(wslBridgeOfflineState()).toBe('on')
+})
+
+it('comes back online after a set-up command that got no answer while the computer was awake', async () => {
+  projects = [REPO]
+  wsl.running = ['Ubuntu']
+  await launch()
+  await noteWslHostSetupError('Ubuntu', await execTimeout(0), ADD)
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
 })
 
 it('drops a failure still being checked when the host comes up, and later lost connections', async () => {

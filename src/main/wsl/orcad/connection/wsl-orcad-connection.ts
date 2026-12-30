@@ -9,6 +9,7 @@ import {
   WslDistroNotRunningError,
   WslDistroStoppedInSetUpError,
   WslDistroStoppedMeanwhileError,
+  WslDistroUnverifiableConnectError,
   WslOrcadConnectionSupersededError,
   WslOrcadLaunchDeferredError,
   joinUnlessRefused,
@@ -52,6 +53,12 @@ export type WslOrcadConnectOptions = pairing.WslConnectPairingOptions & {
   requireRunning?: (distro: string) => Promise<boolean>
   /** See WslOrcadConnectIntent. */
   endOnStop?: boolean
+  triedAgainAfter?: (error: unknown) => boolean
+}
+
+/** Orca's own work: a no-boot connect, unless it is the second try of a set-up the user clicked. */
+function isBackgroundConnect(options: WslOrcadConnectOptions): boolean {
+  return Boolean(options.requireRunning) && !options.endOnStop
 }
 
 type WslOrcadConnectStatus = { pending: WslOrcadConnectionStatus; ready: WslOrcadConnectionStatus }
@@ -101,7 +108,7 @@ export class WslOrcadConnectionManager {
     // Unchanged live refresh stays quiet; liveness recovery must publish.
     // A no-boot connect may be refused quietly, so it must not leave the row on "Connecting";
     // an explicit status (liveness recovery) is still published.
-    if (options.status || (!this.active.has(key) && !options.requireRunning)) {
+    if (options.status || (!this.active.has(key) && !isBackgroundConnect(options))) {
       this.dependencies.onChange?.(name, this.get(name), status.pending)
     }
     const startedAt = this.generation(key)
@@ -112,8 +119,7 @@ export class WslOrcadConnectionManager {
       (error: unknown) => steps.finish('not-ready', error)
     )
     const operation = connecting.catch((raw: unknown) => {
-      // The second try of a set-up the user clicked (see askAgainAfterSleep): no background request.
-      const askedByUser = options.endOnStop && options.requireRunning
+      const askedByUser = Boolean(options.requireRunning) && !isBackgroundConnect(options)
       const failure =
         raw instanceof WslDistroStoppedMeanwhileError ||
         (askedByUser && raw instanceof WslDistroNotRunningError)
@@ -134,8 +140,12 @@ export class WslOrcadConnectionManager {
         const status = { state: 'distro-stopped', terminals: 'exited', recovering: false } as const
         this.dependencies.onChange?.(name, this.get(name), status)
       }
-      // Liveness owns reconnect status; superseded and no-boot-refused connects publish nothing.
-      if (!options.status && !isQuietConnectFailure(error)) {
+      // Liveness owns reconnect status; superseded and no-boot-refused connects publish nothing,
+      // but a second try showed "Connecting", which an unreadable running list must end too.
+      const silent = isQuietConnectFailure(error)
+        ? !askedByUser || !(error instanceof WslDistroUnverifiableConnectError)
+        : options.triedAgainAfter?.(error)
+      if (!options.status && !silent) {
         this.dependencies.onChange?.(name, this.get(name), wslConnectFailureStatus(error))
       }
       throw error
@@ -249,7 +259,7 @@ export class WslOrcadConnectionManager {
       await assertBackgroundStillRunning(distro)
     }
     // Only a connect that showed "Connecting" says what it waits for and which step it is on.
-    const quietProgress = Boolean(options.status || options.requireRunning)
+    const quietProgress = Boolean(options.status) || isBackgroundConnect(options)
     // A no-boot connect stays fenced until it ends: its listener's dials (pairing check) and a
     // pairing repair spawn wsl.exe after the deploy, and a stop heard then must refuse them.
     try {
