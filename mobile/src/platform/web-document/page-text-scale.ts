@@ -1,4 +1,4 @@
-import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { pageTextZoom } from './frame-text-zoom'
 
 // Bars and menus hold up to here; iOS accessibility sizes go to 3.6.
