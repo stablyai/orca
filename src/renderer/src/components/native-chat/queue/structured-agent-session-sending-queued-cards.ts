@@ -122,6 +122,8 @@ export function steeringQueuedMessageEchoes(
   const handedOff = handedOffQueuedMessageIds(
     submissions.filter((submission) => submission.dispatchState !== 'rejected')
   )
+  // Its turn to be read comes only once these are.
+  const behindUnread = submissions.some(({ dispatchState }) => dispatchState === 'pending')
   const sentAt = new Map(pending.map((entry) => [entry.clientMessageId, entry.queuedAt]))
   return steering
     .filter((message) => !handedOff.has(message.messageId))
@@ -131,7 +133,8 @@ export function steeringQueuedMessageEchoes(
       body: message.body,
       queuedAt: sentAt.get(message.messageId) ?? null,
       phase: 'recorded',
-      steers: true
+      steers: true,
+      ...(behindUnread ? { unread: true as const } : {})
     }))
 }
 

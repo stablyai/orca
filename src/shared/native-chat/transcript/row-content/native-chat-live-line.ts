@@ -12,6 +12,8 @@ export type NativeChatLiveLine = {
   activityText: string | null
   /** Structured provider retry state when the model provider is being retried. */
   retry?: AgentSessionTurnRetryActivity | null
+  /** The agent, once it has sent nothing for a long time. */
+  silentAgent?: string
   /** The agent the turn still waits on: nothing of its reply has arrived since the person's message. */
   waitingFor: string | null
   /** That agent has not taken the message yet: the line reads "Sending to" it, not "Waiting for". */
@@ -42,6 +44,7 @@ export function nativeChatLiveLine(input: {
   stopping?: boolean
   activityText?: string | null
   retry?: AgentSessionTurnRetryActivity | null
+  silentAgent?: string | null
   waitingFor?: string | null
   delivering?: boolean
   startedAt?: number | null
@@ -58,6 +61,7 @@ export function nativeChatLiveLine(input: {
     stopping,
     activityText: input.activityText ?? null,
     retry,
+    ...(input.silentAgent ? { silentAgent: input.silentAgent } : {}),
     waitingFor: input.waitingFor ?? null,
     ...(input.delivering ? { delivering: true } : {}),
     ...(input.startedAt === undefined ? {} : { startedAt: input.startedAt }),

@@ -71,6 +71,7 @@ export function useNativeChatTranscriptSlots(
       stopping?: boolean
       activityText?: string | null
       retry?: AgentSessionTurnRetryActivity | null
+      silentAgent?: string | null
       waitingFor?: string | null
       delivering?: boolean
     }
@@ -177,6 +178,7 @@ export function useNativeChatTranscriptSlots(
     timedRows
   } = input
   const { tailRow, stopping = false, activityText, retry = null, waitingFor, delivering } = line
+  const { silentAgent } = line
   const working = isWorking || lifecycleWorking
   // Which rows are in the live turn is structure: found once per save, not per streamed frame.
   const structureRows = structureMessages?.length === messages.length ? structureMessages : messages
@@ -232,6 +234,7 @@ export function useNativeChatTranscriptSlots(
             stopping,
             activityText,
             retry,
+            silentAgent,
             waitingFor,
             delivering,
             startedAt,
@@ -240,6 +243,7 @@ export function useNativeChatTranscriptSlots(
     [
       activityText,
       retry,
+      silentAgent,
       waitingFor,
       delivering,
       draws,

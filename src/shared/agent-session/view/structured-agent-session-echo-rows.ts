@@ -49,7 +49,8 @@ export function structuredAgentSessionEchoRows(
           : {}),
         ...(entry.sentWhileStopping ? { sentWhileStopping: true as const } : {}),
         // Read as the queue card it stands for: its quoted questions wait on its delivery.
-        ...(entry.steers ? { steers: true as const, queuedMessageId: entry.clientMessageId } : {})
+        ...(entry.steers ? { steers: true as const, queuedMessageId: entry.clientMessageId } : {}),
+        ...(entry.unread ? { unreadSteer: true as const } : {})
       }
     })
 }

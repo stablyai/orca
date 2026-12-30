@@ -1052,6 +1052,7 @@
       "interruptedAfter": "{{value0}} 後に中断",
       "minutesSeconds": "{{minutes}}分 {{seconds}}秒",
       "waitingFor": "{{agent}} の応答を待っています…",
+      "silent": "{{agent}} から 10 分以上何も届いていません。停止するとこのターンが終わります。",
       "queueAfterStop": "停止後に実行するメッセージをキューに追加",
       "responding": "Agent が応答中です",
       "seconds_one": "{{count}}秒",

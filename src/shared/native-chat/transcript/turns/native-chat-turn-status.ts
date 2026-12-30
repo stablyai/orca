@@ -79,6 +79,8 @@ export type NativeChatLiveTurnIndicator = {
   thinking: boolean
   activityText: string | null
   retry?: AgentSessionTurnRetryActivity | null
+  /** The agent has sent nothing for a long time. */
+  silent?: true
   /** A person's Stop is ending the turn. */
   stopping?: boolean
   /** This client's own Stop request is in flight: only then does its Stop control hold. */
@@ -96,11 +98,14 @@ export type NativeChatActiveTurnLabel =
   | { source: 'waiting'; agentName: string; delivering?: true }
   /** The agent is compacting its context: the line is drawn as the compaction row, running. */
   | { source: 'compacting' }
+  /** Nothing has come from the agent for a long time, and nothing says why. */
+  | { source: 'silent'; agentName: string }
 
-/** Label priority: Stop, provider retry, live provider activity, reasoning, the agent awaited. The turn bar owns the clock; share labels across desktop/mobile. */
+/** Label priority: Stop, provider retry, live provider activity, a silent agent, reasoning, the agent awaited. The turn bar owns the clock; share labels across desktop/mobile. */
 export function describeNativeChatActiveTurnLabel({
   activityText,
   retry = null,
+  silentAgent = null,
   thinking,
   stopping = false,
   waitingFor = null,
@@ -108,6 +113,7 @@ export function describeNativeChatActiveTurnLabel({
 }: {
   activityText?: string | null
   retry?: AgentSessionTurnRetryActivity | null
+  silentAgent?: string | null
   thinking: boolean
   stopping?: boolean
   waitingFor?: string | null
@@ -126,6 +132,9 @@ export function describeNativeChatActiveTurnLabel({
   }
   if (text) {
     return { source: 'activity', text }
+  }
+  if (silentAgent) {
+    return { source: 'silent', agentName: silentAgent }
   }
   if (thinking) {
     return { source: 'status', key: 'thinking' }

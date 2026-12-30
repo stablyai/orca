@@ -251,7 +251,12 @@ async function runAttachUnderAbort(
         eventSink.bind({
           journal,
           fence,
-          publish: (a, r) => context.subscribers.publish(sessionId, journal, a, r),
+          publish: (activity, renew) => {
+            // A worker's silence is reported to its lead, which decides about it.
+            const record = activity?.silent ? context.deps.store.getRecord(sessionId) : null
+            const told = record !== null && context.deps.hasOpenDispatch?.(record) === true
+            context.subscribers.publish(sessionId, journal, told ? null : activity, renew)
+          },
           publishPromptSuggestion: (suggestion) =>
             context.subscribers.promptSuggestions.publish(sessionId, suggestion),
           publishContextUsage: (usage) =>

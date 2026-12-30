@@ -1,3 +1,4 @@
+import { tuiAgentDisplayName } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { isBotGroupMemberSession } from '../../../../src/shared/bots/groups/bot-group'
 import { useMobileBotUpdateList } from './transcript/projection/use-mobile-bot-update-list'
 import { MobileNativeChatWaitingOnYouContext } from './transcript/turn-state/mobile-native-chat-waiting-on-you'
@@ -274,6 +275,7 @@ export function MobileNativeChatView({
     thinking: turnIndicator?.thinking === true,
     activityText: turnIndicator?.activityText ?? null,
     retry: turnIndicator?.retry ?? null,
+    silentAgent: turnIndicator?.silent && agent ? (tuiAgentDisplayName(agent) ?? agent) : null,
     stopping: turnIndicator?.stopping === true,
     lineYields: chatHasPrompt,
     receipts,

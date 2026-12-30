@@ -36,6 +36,7 @@ export function useMobileStructuredTurnIndicator(input: {
   )
   const activityText = turnActivity?.text ?? null
   const retry = turnActivity?.retry ?? null
+  const silent = turnActivity?.silent === true
   const thinking = isStructuredAgentSessionThinking(state)
   const working = input.isWorking || input.canStop
   const stopping = agentStopDisplayStatus({ working, hostStopping, stopPressed }) === 'stopping'
@@ -67,6 +68,7 @@ export function useMobileStructuredTurnIndicator(input: {
       thinking,
       activityText,
       ...(retry ? { retry } : {}),
+      ...(silent ? { silent } : {}),
       stopping,
       stopRequestInFlight,
       ...(followUpAction
@@ -78,6 +80,7 @@ export function useMobileStructuredTurnIndicator(input: {
       thinking,
       activityText,
       retry,
+      silent,
       stopping,
       stopRequestInFlight,
       followUpAction,

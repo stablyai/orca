@@ -23,6 +23,16 @@ export const waiting = defineFixture({
   render: () => <NativeChatTurnActivityLine line={awaited} />
 })
 
+export const silent = defineFixture({
+  width: 560,
+  render: () => <NativeChatTurnActivityLine line={{ ...awaited, silentAgent: 'Claude' }} />
+})
+
+export const silentNarrow = defineFixture({
+  width: 280,
+  render: () => <NativeChatTurnActivityLine line={{ ...awaited, silentAgent: 'Claude' }} />
+})
+
 function StartingWithMcpServersLine(): React.JSX.Element {
   const activity = useNativeChatStartingActivity(STARTING_SERVERS, 'OpenCode')
   return (

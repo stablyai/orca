@@ -188,6 +188,13 @@ export function formatMobileNativeChatActiveTurnLabel(
   if (label.source === 'waiting') {
     return t('chat.turnStatus.waitingFor', 'Waiting for {{agent}}…', { agent: label.agentName })
   }
+  if (label.source === 'silent') {
+    return t(
+      'chat.turnStatus.silent',
+      'Nothing from {{agent}} for over 10 minutes. Stop ends this turn.',
+      { agent: label.agentName }
+    )
+  }
   if (label.source === 'compacting') {
     return t('chat.turnStatus.compacting', 'Compacting context…')
   }

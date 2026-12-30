@@ -35,6 +35,7 @@ import {
   splitNativeChatSlotsWaitingBehindLiveTurn
 } from './conversation/slots/native-chat-transcript-slot-selection'
 import { parentQueueSendsNext } from './conversation/slots/native-chat-transcript-input'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useNativeChatTranscriptSlots } from './conversation/slots/use-native-chat-transcript-slots'
 import { useNativeChatTranscriptWindow } from './viewport/virtualization/use-native-chat-transcript-window'
 import { nativeChatCatchUp } from './viewport/history/native-chat-catch-up'
@@ -226,7 +227,14 @@ export function NativeChatMessageList({
     lifecycleWorking: subagentId === null && session.transcriptLifecycle?.state === 'working',
     subagentHeads: scope.heads,
     forkOffer: useNativeChatSideChatForkOffer(latestTurnKey),
-    line: { ...tail, stopping, activityText: turnActivity?.text, retry: turnActivity?.retry }
+    line: {
+      ...tail,
+      stopping,
+      activityText: turnActivity?.text,
+      retry: turnActivity?.retry,
+      silentAgent:
+        turnActivity?.silent && subagentId === null ? structuredAgentLabel(session.agent) : null
+    }
   })
   useNativeChatSettledTurnFold(turnChange, transcript.quietTurnKeys)
   useNativeChatSideChatForkPointReport(transcript.forkPoint)

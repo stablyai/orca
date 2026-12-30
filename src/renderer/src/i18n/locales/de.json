@@ -24270,6 +24270,7 @@
         "working": "Arbeitet…",
         "stopping": "Wird gestoppt…",
         "waitingFor": "Warten auf {{agent}}…",
+        "silent": "Seit über 10 Minuten nichts von {{agent}}. „Stoppen“ beendet diesen Durchgang.",
         "sendingTo": "Wird an {{agent}} gesendet…",
         "startingWithMcpServers": "{{agent}} wird mit MCP-Servern gestartet: {{servers}}…",
         "queueAfterStop": "Nachricht zur Bearbeitung nach dem Stopp in die Warteschlange stellen",

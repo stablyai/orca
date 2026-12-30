@@ -23,6 +23,7 @@ export type MobileNativeChatTurnDisclosureInput = {
   thinking?: boolean
   activityText?: string | null
   retry?: AgentSessionTurnRetryActivity | null
+  silentAgent?: string | null
   stopping?: boolean
   lineYields?: boolean
   receipts?: ReadonlyMap<string, NativeChatResolvedPrompt> | null

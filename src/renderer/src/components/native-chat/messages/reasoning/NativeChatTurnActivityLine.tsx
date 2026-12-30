@@ -224,6 +224,12 @@ function activityLabel(
         : t('components.native-chat.status.waitingFor', 'Waiting for {{agent}}…', {
             agent: resolved.agentName
           })
+    case 'silent':
+      return t(
+        'components.native-chat.status.silent',
+        'Nothing from {{agent}} for over 10 minutes. Stop ends this turn.',
+        { agent: resolved.agentName }
+      )
     case 'compacting':
       return t('components.native-chat.status.compacting', 'Compacting context…')
     case 'status':
@@ -312,6 +318,7 @@ export function NativeChatTurnActivityLine({
   const headline =
     resolved.source === 'activity' && isNativeChatThoughtHeadline(line.thinking, resolved.text)
   const thinking = headline || (resolved.source === 'status' && resolved.key !== 'stopping')
+  const silent = resolved.source === 'silent'
   const joinsAbove = joinsRowAbove(above)
   const waits = line.waitingFor === null && (thinking || resolved.source === 'activity')
   // Nothing stands below text still appearing, except what stops or holds up the turn. An open
@@ -328,7 +335,14 @@ export function NativeChatTurnActivityLine({
     />
   ) : null
   const shimmeringLabel = (
-    <span id={labelId} className="relative min-w-0 truncate tabular-nums text-muted-foreground">
+    <span
+      id={labelId}
+      className={cn(
+        'relative min-w-0 tabular-nums text-muted-foreground',
+        // Its end says what the person can do, so a narrow chat wraps it.
+        !silent && 'truncate'
+      )}
+    >
       {thinking && !headline ? (
         <>
           {/* Announced once: the visible words change every second. */}
@@ -338,7 +352,7 @@ export function NativeChatTurnActivityLine({
       ) : (
         <>
           {label}
-          <NativeChatLiveSweep words={label} />
+          {silent ? null : <NativeChatLiveSweep words={label} />}
         </>
       )}
     </span>

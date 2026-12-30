@@ -24284,6 +24284,7 @@
         "working": "Working…",
         "stopping": "Stopping…",
         "waitingFor": "Waiting for {{agent}}…",
+        "silent": "Nothing from {{agent}} for over 10 minutes. Stop ends this turn.",
         "sendingTo": "Sending to {{agent}}…",
         "startingWithMcpServers": "Starting {{agent}} with MCP servers: {{servers}}…",
         "queueAfterStop": "Queue a message to run after the stop",

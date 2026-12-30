@@ -1042,6 +1042,7 @@
       "interruptedAfter": "Прервано через {{value0}}",
       "minutesSeconds": "{{minutes}} мин {{seconds}} с",
       "waitingFor": "Ожидание ответа от {{agent}}…",
+      "silent": "От {{agent}} ничего нет больше 10 минут. «Остановить» завершит этот ход.",
       "queueAfterStop": "Добавить сообщение в очередь для обработки после остановки",
       "responding": "Агент отвечает",
       "seconds_few": "{{count}} с",

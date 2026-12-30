@@ -17,6 +17,7 @@ export type NativeChatTurnActivity = {
   kind: 'description'
   text: string
   retry?: AgentSessionTurnRetryActivity
+  silent?: true
 }
 
 const HOST_CLOCK_SKEW_THRESHOLD_MS = 1_000
@@ -121,6 +122,9 @@ export function selectStructuredAgentTurnActivity(
       text: activityLine(providerActivity.text) ?? formatNativeChatRetryLabel(retry),
       retry
     }
+  }
+  if (providerActivity.silent) {
+    return { kind: 'description', text: '', silent: true }
   }
   const text = activityLine(providerActivity.text)
   if (!text) {

@@ -24270,6 +24270,7 @@
         "working": "Çalışıyor…",
         "stopping": "Durduruluyor…",
         "waitingFor": "{{agent}} bekleniyor…",
+        "silent": "10 dakikadan uzun süredir {{agent}} tarafından bir şey gelmedi. Durdur bu turu bitirir.",
         "sendingTo": "Gönderiliyor: {{agent}}…",
         "startingWithMcpServers": "{{agent}} MCP sunucularıyla başlatılıyor: {{servers}}…",
         "queueAfterStop": "Durduktan sonra işlenecek bir mesajı sıraya alın",

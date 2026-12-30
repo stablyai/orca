@@ -242,5 +242,8 @@ export function nativeChatLiveLineYields(
   if (label.source === 'activity') {
     return tail.kind === 'running' || !isWaitActivity(label.text)
   }
+  if (label.source === 'silent') {
+    return tail.kind === 'running'
+  }
   return label.source === 'status' && label.key !== 'stopping'
 }

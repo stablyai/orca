@@ -7,6 +7,7 @@ import { claudeProviderFrameKind } from '../launch/claude-structured-provider-fa
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 import type { ClaudeOpenTurn } from './claude-open-turn'
 import { claudeStreamTurnSource, isRootClaudeFrame } from './claude-turn-opening'
+import { createClaudeTurnSilence } from './claude-turn-silence'
 
 type ClaudeActivityEvent = Extract<
   ClaudeStructuredSessionEvent,
@@ -15,13 +16,22 @@ type ClaudeActivityEvent = Extract<
 
 export function createClaudeTurnActivityPublisher(
   turn: ClaudeOpenTurn,
-  sink: StructuredAgentSessionEventSink
+  sink: StructuredAgentSessionEventSink,
+  toolRuns: () => boolean
 ): {
+  /** Every frame, before it is read. */
+  frame: () => void
   publish: (event: ClaudeActivityEvent) => void
   reset: () => void
+  dispose: () => void
 } {
   let readActivity = createClaudeProviderActivityReader()
   let activeTurnId: string | null = null
+  let compacting = false
+  const silence = createClaudeTurnSilence({
+    waitingTurn: () => (turn.command || compacting || toolRuns() ? null : turn.id),
+    setActivity: (activity) => sink.setActivity?.(activity)
+  })
   const readEvent = (event: ClaudeActivityEvent): ProviderFrameActivityUpdate => {
     if (event.type === 'message' && !isRootClaudeFrame(event.message)) {
       return undefined
@@ -31,10 +41,17 @@ export function createClaudeTurnActivityPublisher(
       : readActivity(event.kind, event.payload)
   }
   return {
+    frame: () => {
+      // An imported transcript has no reader for live activity.
+      if (sink.setActivity) {
+        silence.frame()
+      }
+    },
     publish: (event) => {
       if (turn.id !== activeTurnId) {
         readActivity = createClaudeProviderActivityReader()
         activeTurnId = null
+        compacting = false
       }
       const activity = readEvent(event)
       if (
@@ -57,6 +74,10 @@ export function createClaudeTurnActivityPublisher(
       }
       if (activity) {
         activeTurnId = turnId
+        compacting = activity.retry === undefined
+        if (activity.retry?.retryAt !== undefined) {
+          silence.waitUntil(activity.retry.retryAt)
+        }
         sink.setActivity?.({
           turnId,
           text: activity.text,
@@ -64,12 +85,15 @@ export function createClaudeTurnActivityPublisher(
         })
       } else if (activity === null && activeTurnId === turnId) {
         activeTurnId = null
+        compacting = false
         sink.setActivity?.(null)
       }
     },
     reset: () => {
       readActivity = createClaudeProviderActivityReader()
       activeTurnId = null
-    }
+      compacting = false
+    },
+    dispose: silence.stop
   }
 }

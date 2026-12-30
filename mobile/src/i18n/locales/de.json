@@ -1057,6 +1057,7 @@
       "interruptedAfter": "Nach {{value0}} unterbrochen",
       "minutesSeconds": "{{minutes}} min {{seconds}} s",
       "waitingFor": "Warten auf {{agent}}…",
+      "silent": "Seit über 10 Minuten nichts von {{agent}}. „Stoppen“ beendet diesen Durchgang.",
       "queueAfterStop": "Nachricht zur Bearbeitung nach dem Stopp in die Warteschlange stellen",
       "responding": "Der Agent antwortet",
       "seconds_one": "{{count}} s",

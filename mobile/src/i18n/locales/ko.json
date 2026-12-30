@@ -1409,6 +1409,7 @@
       "interruptedAfter": "{{value0}} 후 중단됨",
       "minutesSeconds": "{{minutes}}분 {{seconds}}초",
       "waitingFor": "{{agent}} 응답 대기 중…",
+      "silent": "10분 넘게 {{agent}}에서 아무 응답이 없습니다. 중지하면 이 턴이 끝납니다.",
       "queueAfterStop": "중지 후에 실행할 메시지를 대기열에 추가",
       "responding": "에이전트가 응답 중입니다.",
       "seconds_one": "{{count}}초",

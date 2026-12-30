@@ -75,7 +75,7 @@ export function createClaudeJournalTranslator(
     onContextUsagePersisted: () => context.clearLiveIfIdle()
   })
   const context = new ClaudeContextFacts(turn, deps.sink)
-  const turnActivity = createClaudeTurnActivityPublisher(turn, deps.sink)
+  const turnActivity = createClaudeTurnActivityPublisher(turn, deps.sink, () => tools.size > 0)
   const promptCache = new ClaudePromptCacheClock()
   const fallbackId = deps.fallbackIdPrefix ?? 'acquisition'
   const providerFallback = createClaudeProviderFrameFallback(deps.sink, fallbackId, turnScope)
@@ -188,6 +188,7 @@ export function createClaudeJournalTranslator(
     if (event.type === 'ended') {
       return finish(event.observedAt ?? Date.now(), event.failure?.kind === 'pluginInputRequired')
     }
+    turnActivity.frame()
     turn.observeStartedSend(event.type === 'message' ? (event.startedSend ?? null) : null)
     const at = (event.type === 'message' ? event.observedAt : undefined) ?? Date.now()
     if (event.type === 'message') {
@@ -320,6 +321,7 @@ export function createClaudeJournalTranslator(
     },
     dispose: () => {
       commandOutput.stopAll()
+      turnActivity.dispose()
       delivery.dispose()
       flush()
       context.dispose()

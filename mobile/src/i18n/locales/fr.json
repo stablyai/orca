@@ -1098,6 +1098,7 @@
       "interruptedAfter": "Interrompu après {{value0}}",
       "minutesSeconds": "{{minutes}} min {{seconds}} s",
       "waitingFor": "En attente : {{agent}}…",
+      "silent": "Rien de {{agent}} depuis plus de 10 minutes. Arrêter met fin à ce tour.",
       "queueAfterStop": "Mettez un message en file d'attente pour l'exécuter après l'arrêt",
       "responding": "L'agent répond",
       "seconds_many": "{{count}} s",

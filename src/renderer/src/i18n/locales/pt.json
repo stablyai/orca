@@ -25292,6 +25292,7 @@
         "toggleDetails": "Alternar detalhes do turno",
         "stopping": "Parando…",
         "waitingFor": "Aguardando {{agent}}…",
+        "silent": "Nada de {{agent}} há mais de 10 minutos. Parar encerra este turno.",
         "sendingTo": "Enviando para {{agent}}…",
         "startingWithMcpServers": "Iniciando {{agent}} com servidores MCP: {{servers}}…",
         "queueAfterStop": "Colocar uma mensagem na fila para executar após a parada",

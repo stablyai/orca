@@ -75,7 +75,7 @@ export function MobileNativeChatLiveLine({
     ? Clock
     : resolved.source === 'retry'
       ? RotateCw
-      : resolved.source === 'waiting'
+      : resolved.source === 'waiting' || resolved.source === 'silent'
         ? Hourglass
         : resolved.source === 'status' && resolved.key === 'stopping'
           ? CircleStop
@@ -87,7 +87,7 @@ export function MobileNativeChatLiveLine({
   const { hidden } = line
   const labelType = chatRowType(fontScale)
   const shimmer = useWorkingShimmer(
-    !hidden && !waitingOnTasks,
+    !hidden && !waitingOnTasks && resolved.source !== 'silent',
     colors.textMuted,
     colors.textPrimary
   )
@@ -123,13 +123,16 @@ export function MobileNativeChatLiveLine({
             {/* Waiting on its background work, the agent does nothing: the line holds still. The
                 glyph breathes and a band of light crosses the words, as ChatGPT's "Thinking…". */}
             <View style={styles.lead}>
-              <MobileNativeChatBreathing active={!waitingOnTasks} style={styles.glyph}>
+              <MobileNativeChatBreathing
+                active={!waitingOnTasks && resolved.source !== 'silent'}
+                style={styles.glyph}
+              >
                 <Glyph size={glyphSize} color={colors.textMuted} strokeWidth={2} />
               </MobileNativeChatBreathing>
               <Text
                 ref={shimmer.ref}
                 style={[styles.label, labelType, shimmer.style]}
-                numberOfLines={1}
+                numberOfLines={resolved.source === 'silent' ? undefined : 1}
               >
                 {label}
               </Text>

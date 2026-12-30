@@ -981,6 +981,7 @@
       "interruptedAfter": "{{value0}} 後中斷",
       "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
       "waitingFor": "正在等待 {{agent}}…",
+      "silent": "超過 10 分鐘沒有收到 {{agent}} 的任何內容。停止會結束這一輪。",
       "queueAfterStop": "將訊息加入佇列，在停止後執行",
       "responding": "代理程式正在回覆",
       "seconds_one": "{{count}} 秒",
