@@ -52,7 +52,11 @@ export function writePluginDeclaredSetting(
   }
   const settings = store(host, pluginKey)
   if (value === null) {
-    settings.delete(key)
+    try {
+      settings.delete(key)
+    } catch {
+      return { ok: false, error: 'plugin setting could not be reset' }
+    }
   } else {
     const issue = pluginSettingValueIssue(setting, value)
     if (issue) {

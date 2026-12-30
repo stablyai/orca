@@ -1,15 +1,14 @@
 import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { renameFileWithWindowsRetry } from '#shared/file-write/windows-retry-file-operations'
-import { isPlainRecord } from '#shared/validation/plain-record'
-import { writeSecureFile } from '../../../shared/secure-storage/secure-file'
-import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
+import { isQualifiedPluginKey } from '#shared/plugins/frames/plugin-tab-key'
 import {
   PLUGIN_STORAGE_KEY_LIMIT,
   PLUGIN_STORAGE_TOTAL_MAX_BYTES,
-  PLUGIN_STORAGE_VALUE_MAX_BYTES
-} from '../../../shared/plugins/workers/plugin-host-api-storage-schemas'
-import type { PluginJsonValue } from '../../../shared/plugins/workers/plugin-host-api-storage-schemas'
+  PLUGIN_STORAGE_VALUE_MAX_BYTES,
+  type PluginJsonValue
+} from '#shared/plugins/workers/plugin-host-api-storage-schemas'
+import { writeSecureFile } from '#shared/secure-storage/secure-file'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Keep plugin data/settings in separate qualified-key files (adapted from community PR #5801).
 
@@ -22,56 +21,32 @@ export function pluginDataDir(pluginsDataDir: string, qualifiedKey: string): str
   return join(pluginsDataDir, qualifiedKey)
 }
 
-/** One JSON file of a plugin's data. A corrupt one reads as empty and is kept aside by the next write. */
+/** One JSON file of a plugin's data. An existing unreadable file is never an empty store. */
 export class PluginStoreFile<T> {
   constructor(
     private readonly filePath: string,
     private readonly empty: () => T,
-    private readonly isValid: (parsed: unknown) => parsed is T,
-    private readonly isFromNewerOrca: (parsed: unknown) => boolean = () => false
+    private readonly isValid: (parsed: unknown) => parsed is T
   ) {}
 
-  /** Null means unreadable, never empty. */
-  read(): { held: T; corrupt: boolean } | null {
-    let contents: string
+  read(): T | null {
     try {
       const stat = statSync(this.filePath, { throwIfNoEntry: false })
-      if (!stat || stat.size === 0) {
-        return { held: this.empty(), corrupt: false }
+      if (!stat) {
+        return this.empty()
       }
-      if (stat.size > PLUGIN_STORAGE_TOTAL_MAX_BYTES) {
-        // Oversize is as unprovable as a read denial: the keys beyond the cap are still in the file.
+      if (!stat.isFile() || stat.size > PLUGIN_STORAGE_TOTAL_MAX_BYTES) {
         return null
       }
-      contents = readFileSync(this.filePath, 'utf8')
+      const parsed: unknown = JSON.parse(readFileSync(this.filePath, 'utf8'))
+      return this.isValid(parsed) ? parsed : null
     } catch {
       return null
     }
-    try {
-      const parsed: unknown = JSON.parse(contents)
-      if (this.isValid(parsed)) {
-        return { held: parsed, corrupt: false }
-      }
-      if (this.isFromNewerOrca(parsed)) {
-        return null
-      }
-    } catch {
-      // Malformed JSON is corrupt, like a wrong root.
-    }
-    return { held: this.empty(), corrupt: true }
   }
 
-  /** False, with nothing written, when the corrupt file could not be kept aside. */
-  write(contents: string, corrupt: boolean): boolean {
-    if (corrupt) {
-      try {
-        renameFileWithWindowsRetry(this.filePath, `${this.filePath}.corrupt-${Date.now()}`)
-      } catch {
-        return false
-      }
-    }
+  write(contents: string): void {
     writeSecureFile(this.filePath, contents)
-    return true
   }
 }
 
@@ -96,16 +71,25 @@ export class PluginKvStore {
     )
   }
 
+  private requireReadable(): Record<string, PluginJsonValue> {
+    const entries = this.file.read()
+    if (!entries) {
+      throw new Error(UNREADABLE_STORE_ERROR)
+    }
+    return entries
+  }
+
   get(key: string): PluginJsonValue | undefined {
-    return this.file.read()?.held[key]
+    return this.requireReadable()[key]
   }
 
   getAll(): Record<string, PluginJsonValue> {
-    return this.file.read()?.held ?? {}
+    // Settings and panels can display defaults without enabling writes to an unreadable file.
+    return this.file.read() ?? {}
   }
 
   keys(): string[] {
-    return Object.keys(this.getAll())
+    return Object.keys(this.requireReadable())
   }
 
   set(key: string, value: PluginJsonValue): PluginKvWriteResult {
@@ -121,11 +105,10 @@ export class PluginKvStore {
     if (Buffer.byteLength(serialized, 'utf8') > PLUGIN_STORAGE_VALUE_MAX_BYTES) {
       return { ok: false, error: `value exceeds ${PLUGIN_STORAGE_VALUE_MAX_BYTES} bytes` }
     }
-    const stored = this.file.read()
-    if (!stored) {
+    const settings = this.file.read()
+    if (!settings) {
       return { ok: false, error: UNREADABLE_STORE_ERROR }
     }
-    const settings = stored.held
     if (!Object.hasOwn(settings, key) && Object.keys(settings).length >= PLUGIN_STORAGE_KEY_LIMIT) {
       return { ok: false, error: `storage exceeds the ${PLUGIN_STORAGE_KEY_LIMIT}-key limit` }
     }
@@ -134,21 +117,15 @@ export class PluginKvStore {
     if (Buffer.byteLength(nextFile, 'utf8') > PLUGIN_STORAGE_TOTAL_MAX_BYTES) {
       return { ok: false, error: `storage exceeds ${PLUGIN_STORAGE_TOTAL_MAX_BYTES} bytes` }
     }
-    if (!this.file.write(nextFile, stored.corrupt)) {
-      return { ok: false, error: UNREADABLE_STORE_ERROR }
-    }
+    this.file.write(nextFile)
     return { ok: true }
   }
 
   delete(key: string): void {
-    const settings = this.file.read()?.held
-    if (!settings) {
-      // Rewriting what we could not read would drop every other key in the store.
-      return
-    }
+    const settings = this.requireReadable()
     if (Object.hasOwn(settings, key)) {
       delete settings[key]
-      this.file.write(JSON.stringify(settings, null, 2), false)
+      this.file.write(JSON.stringify(settings, null, 2))
     }
   }
 }

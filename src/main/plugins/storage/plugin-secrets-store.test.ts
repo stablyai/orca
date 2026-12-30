@@ -25,7 +25,7 @@ vi.mock('electron', () => ({
   }
 }))
 
-import { PLUGIN_STORAGE_TOTAL_MAX_BYTES } from '../../../shared/plugins/workers/plugin-host-api-storage-schemas'
+import { PLUGIN_STORAGE_TOTAL_MAX_BYTES } from '#shared/plugins/workers/plugin-host-api-storage-schemas'
 import { PluginSecretsStore } from './plugin-secrets-store'
 import { PluginKvStore } from './plugin-storage-store'
 
@@ -59,17 +59,23 @@ afterEach(async () => {
 })
 
 describe('PluginSecretsStore', () => {
-  it('leaves a vault written by a newer Orca in place', async () => {
+  it.each([
+    ['newer version', '{"version":2,"format":"next","entries":{"token":"sealed"}}'],
+    [
+      'invalid ciphertext map',
+      '{"version":1,"format":"electron-safe-storage-v1","ciphertexts":{"token":42}}'
+    ]
+  ])('leaves a vault with a %s in place', async (_kind, original) => {
     const root = await tempRoot()
     const vaultDir = join(root, 'acme.demo')
     const vaultPath = join(vaultDir, 'secrets.json.enc')
-    const original = '{"version":2,"format":"next","entries":{"token":"sealed"}}'
     await mkdir(vaultDir, { recursive: true })
     await writeFile(vaultPath, original)
     const store = new PluginSecretsStore(root, 'acme.demo')
 
-    expect(store.set('token', 'replacement').ok).toBe(false)
-    store.delete('token')
+    expect(store.set('token', 'replacement')).toMatchObject({ ok: false })
+    expect(store.get('token')).toMatchObject({ ok: false })
+    expect(() => store.delete('token')).toThrow('refusing to overwrite it')
     expect(await readdir(vaultDir)).toEqual(['secrets.json.enc'])
     expect(await readFile(vaultPath, 'utf8')).toBe(original)
   })
@@ -121,7 +127,7 @@ describe('PluginKvStore', () => {
       ok: false,
       error: 'storage file exists but could not be read; refusing to overwrite it'
     })
-    store.delete('token')
+    expect(() => store.delete('token')).toThrow('refusing to overwrite it')
     expect((await readFile(storePath)).equals(original)).toBe(true)
   })
 })
@@ -130,27 +136,61 @@ describe.each([
   ['storage.json', (root: string) => new PluginKvStore(root, 'acme.demo', 'storage.json')],
   ['secrets.json.enc', (root: string) => new PluginSecretsStore(root, 'acme.demo')]
 ] as const)('damaged %s', (fileName, openStore) => {
-  it.each(['{"saved":42,', '[1,2]', 'null', '"saved"'])(
-    'keeps %s aside before saving over it',
-    async (original) => {
-      const root = await tempRoot()
-      const storeDir = join(root, 'acme.demo')
-      const storePath = join(storeDir, fileName)
-      await mkdir(storeDir, { recursive: true })
-      await writeFile(storePath, original)
-      const store = openStore(root)
+  it.each([
+    ['empty file', ''],
+    ['truncated JSON', '{"saved":42,'],
+    ['array root', '[1,2]'],
+    ['null root', 'null'],
+    ['string root', '"saved"']
+  ])('refuses to modify an existing %s', async (_kind, original) => {
+    const root = await tempRoot()
+    const storeDir = join(root, 'acme.demo')
+    const storePath = join(storeDir, fileName)
+    await mkdir(storeDir, { recursive: true })
+    await writeFile(storePath, original)
+    const store = openStore(root)
 
-      store.delete('token')
-      expect(await readFile(storePath, 'utf8')).toBe(original)
-
-      expect(store.set('token', 'replacement').ok).toBe(true)
-      expect(store.set('other', 'second').ok).toBe(true)
-      const aside = (await readdir(storeDir)).filter((name) => name !== fileName)
-      expect(aside).toEqual([expect.stringMatching(/\.corrupt-\d+$/)])
-      expect(await readFile(join(storeDir, aside[0]), 'utf8')).toBe(original)
-      expect(openStore(root).get('token')).toEqual(
-        fileName === 'storage.json' ? 'replacement' : { ok: true, value: 'replacement' }
-      )
+    expect(store.set('token', 'replacement')).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('refusing to overwrite it')
+    })
+    expect(() => store.delete('token')).toThrow('refusing to overwrite it')
+    if (store instanceof PluginKvStore) {
+      expect(() => store.get('token')).toThrow('refusing to overwrite it')
+      expect(() => store.keys()).toThrow('refusing to overwrite it')
+    } else {
+      expect(store.get('token')).toMatchObject({ ok: false })
     }
-  )
+    expect(await readdir(storeDir)).toEqual([fileName])
+    const bytes = await readFile(storePath)
+    const expected = Buffer.from(original)
+    expect(bytes).toHaveLength(expected.length)
+    expect(bytes.equals(expected)).toBe(true)
+  })
+
+  it('resumes normal writes after restoring a readable store', async () => {
+    const root = await tempRoot()
+    const storePath = join(root, 'acme.demo', fileName)
+    const store = openStore(root)
+    expect(store.set('kept', 'before').ok).toBe(true)
+    expect(store.set('remove', 'also before').ok).toBe(true)
+    const snapshot = await readFile(storePath)
+
+    await writeFile(storePath, '{')
+    expect(store.set('new', 'after').ok).toBe(false)
+    await writeFile(storePath, snapshot)
+
+    expect(store.set('new', 'after').ok).toBe(true)
+    store.delete('remove')
+    const restored = openStore(root)
+    if (restored instanceof PluginKvStore) {
+      expect(restored.get('kept')).toBe('before')
+      expect(restored.get('new')).toBe('after')
+      expect(restored.get('remove')).toBeUndefined()
+    } else {
+      expect(restored.get('kept')).toEqual({ ok: true, value: 'before' })
+      expect(restored.get('new')).toEqual({ ok: true, value: 'after' })
+      expect(restored.get('remove')).toEqual({ ok: true, value: null })
+    }
+  })
 })
