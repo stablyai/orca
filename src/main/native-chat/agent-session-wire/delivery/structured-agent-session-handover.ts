@@ -35,6 +35,7 @@ import { noteChatSwitchHandover } from '../../../telemetry/native-chat-switch-ou
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   buildStructuredAgentSessionProviderHandoffText as buildHandoffText,
+  hasConversationHistorySinceClear,
   hasProviderHandoffBeenConsumed
 } from '../operations/structured-agent-session-provider-handoff'
 import { structuredAgentSessionRideAlong } from '../structured-agent-session-ride-along'
@@ -97,21 +98,28 @@ export async function beginSubmissionHandover(
     )
   const loadProviderHandoff = async (): Promise<void> => {
     const rec = ctx.record?.()
-    let needsHandoff = rec?.providerHandoff?.contextRequired === true && !isPromptCommand(body)
-    if (
-      needsHandoff &&
-      rec?.providerSwitchedAtFence !== undefined &&
-      (await hasProviderHandoffBeenConsumed(
-        ctx.journal,
-        rec.providerSwitchedAtFence,
-        clientMessageId,
-        ctx.fence
-      ))
-    ) {
-      await ctx.clearProviderHandoff?.()
-      needsHandoff = false
+    const boundary = rec?.providerContextBoundary
+    const switched = boundary?.operationId.startsWith('switch:') ? boundary.afterFence : undefined
+    const pending = rec?.providerHandoff?.contextRequired === true
+    const fence = pending ? rec?.providerSwitchedAtFence : switched
+    const retained = ctx.journal.retainedHandoffs
+    let needsHandoff = (pending || switched !== undefined) && !isPromptCommand(body)
+    if (needsHandoff && fence !== undefined) {
+      if (
+        retained.switchFence === fence ||
+        (await hasProviderHandoffBeenConsumed(ctx.journal, fence, clientMessageId, ctx.fence))
+      ) {
+        retained.switchFence = fence
+        if (pending) {
+          await ctx.clearProviderHandoff?.()
+        }
+        needsHandoff = false
+      } else if (!pending) {
+        // An empty switch never owed history. Ignore messages written by the destination itself.
+        needsHandoff = await hasConversationHistorySinceClear(ctx.journal, fence - 1)
+      }
     }
-    providerHandoffPending = needsHandoff
+    providerHandoffPending = pending && needsHandoff
     providerHandoffText = needsHandoff
       ? await buildHandoffText(
           ctx.journal,
