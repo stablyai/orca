@@ -10318,7 +10318,7 @@
                 "unverified": "Eski host çalışma zamanı terminal kapanışını doğrulayamadı. Çalışma alanı açık tutuldu; host'u güncelleyip tekrar deneyin."
               },
               "output": {
-                "unsaved": "Bazı terminal çıktıları diske kaydedilemediğinden çalışma alanı açık tutuldu. Boş disk alanını kontrol edip tekrar deneyin."
+                "unsaved": "Bazı terminal çıktıları diske kaydedilemediğinden çalışma alanı açık tutuldu. Diskte boş alan olduğunu ve Orca'nın veri klasörüne erişebildiğini kontrol edip tekrar deneyin."
               },
               "twin": {
                 "unattributed": "Orca, bu çalışma alanının terminallerinin hangi ana makinede çalıştığını belirleyemediğinden çalışma alanı açık tutuldu. Ana makinelerini yeniden bağlayıp tekrar deneyin."
@@ -30612,7 +30612,8 @@
     "compat": {
       "clientTooOld": "Bu Orca istemcisi seçilen sunucu için çok eski. Bu bilgisayardaki Orca'yı güncelleyin. İstemci protokolü: {{clientProtocol}}; sunucunun gerektirdiği istemci protokolü: {{requiredProtocol}}.",
       "compatible": "Çalışma zamanı istemcisi ve sunucusu uyumlu.",
-      "serverTooOld": "Bu uygulama için {{host}} üzerinde daha yeni bir Orca sürümü gerekiyor. O bilgisayarda orca.dev/download adresini açın ve Orca’yı eski sürümün üzerine kurun. O zamana kadar orada çalışan her şey çalışmaya devam eder."
+      "serverTooOld": "Bu uygulama için {{host}} üzerinde Orca {{version}} veya daha yenisi gerekiyor. O bilgisayarda orca.dev/download adresini açın, Orca’yı eski sürümün üzerine kurun ve yeniden başlatın. O zamana kadar orada çalışan her şey çalışmaya devam eder.",
+      "serverTooOldOpenUpdates": "Bu uygulama için {{host}} üzerinde Orca {{version}} veya daha yenisi gerekiyor. Güncellemek veya nasıl yapılacağını görmek için durum çubuğundaki “Güncellemeler” bölümünü açın. O zamana kadar orada çalışan her şey çalışmaya devam eder."
     },
     "health": {
       "available": "Bağlandı",

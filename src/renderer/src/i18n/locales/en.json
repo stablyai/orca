@@ -23955,6 +23955,10 @@
         "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
         "dshSandboxKept": "This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, requests to run outside it are approved automatically. To work without the sandbox, start a new chat.",
         "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version.",
+        "modelRequiresCliVersion": "{{model}} requires {{cli}} {{minVersion}} or later.",
+        "modelRequiresNewerCli": "{{model}} requires a newer {{cli}}.",
+        "cliUpdatedSendAgain": "{{cli}} updated. Send again.",
+        "cliUpdatedNewChat": "{{cli}} updated. Start a new chat to use the new version.",
         "harnessSwitched": "Switched from {{from}} to {{to}}",
         "changedFromCli": "Changed from the command line · {{when}}",
         "changedInChat": "Changed in this chat · {{when}}",
@@ -31167,7 +31171,8 @@
     "compat": {
       "compatible": "Runtime client and server are compatible.",
       "clientTooOld": "This Orca client is too old for the selected server. Update Orca on this machine. Client protocol {{clientProtocol}}, server requires client protocol {{requiredProtocol}}.",
-      "serverTooOld": "This app needs a newer Orca on {{host}}. On that computer, open orca.dev/download and install Orca over the old version. Until then, anything running there keeps running."
+      "serverTooOld": "This app needs Orca {{version}} or newer on {{host}}. On that computer, open orca.dev/download, install Orca over the old version and restart it. Until then, anything running there keeps running.",
+      "serverTooOldOpenUpdates": "This app needs Orca {{version}} or newer on {{host}}. Open Updates in the status bar to update it or see how. Until then, anything running there keeps running."
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "Invalid pairing code. Expected an orca://pair?... URL or bare pairing payload.",
