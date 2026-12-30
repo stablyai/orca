@@ -285,6 +285,7 @@ export default function FolderWorkspacePrChecksPanel({
                 onToggle={() => toggleRowExpanded(row.id)}
                 onLoadCheckDetails={(check, options) => loadCheckDetails(row, check, options)}
                 onReviewMerged={() => setManualRefreshGeneration((generation) => generation + 1)}
+                refreshGeneration={manualRefreshGeneration}
               />
             ))}
           </div>

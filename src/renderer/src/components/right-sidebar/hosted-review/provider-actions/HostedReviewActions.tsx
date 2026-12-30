@@ -35,6 +35,7 @@ import {
 } from './HostedReviewStateActions'
 import { useHostedReviewActions, type HostedReviewActionInfo } from './use-hosted-review-actions'
 import { GiteaHostedReviewMergeBar } from './GiteaHostedReviewMergeBar'
+import { giteaMergeBarKey } from '@/runtime/repository-gitea/gitea-pr-merge-request'
 import type { HostedReviewActionState } from './use-hosted-review-action-state'
 import {
   RIGHT_SIDEBAR_MERGE_PRIMARY_BUTTON_CLASS,
@@ -53,7 +54,8 @@ export default function HostedReviewActions({
   repo,
   worktree,
   actionState,
-  onRefreshReview
+  onRefreshReview,
+  refreshGeneration = 0
 }: {
   review: HostedReviewActionInfo
   githubPR?: PRInfo | null
@@ -61,6 +63,7 @@ export default function HostedReviewActions({
   worktree: Worktree
   actionState: HostedReviewActionState
   onRefreshReview: () => Promise<void>
+  refreshGeneration?: number
 }): React.JSX.Element | null {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
@@ -193,9 +196,11 @@ export default function HostedReviewActions({
   if (review.provider === 'gitea' && (review.state === 'open' || review.state === 'draft')) {
     return (
       <GiteaHostedReviewMergeBar
+        key={giteaMergeBarKey(repo, review.number)}
         review={review}
         repo={repo}
-        onMergeSucceeded={() => void onRefreshReview()}
+        refreshGeneration={refreshGeneration}
+        onRefreshReview={() => void onRefreshReview()}
       />
     )
   }

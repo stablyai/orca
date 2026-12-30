@@ -1,6 +1,6 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { buildGitHubPRRefreshStateClearToken } from '@/store/github/refresh/pr-refresh-state'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
@@ -83,6 +83,7 @@ export function useChecksPanelManualRefresh(
     panelContextKey,
     hostedReviewCacheKey
   )
+  const [refreshGeneration, setRefreshGeneration] = useState(0)
   const handleRefresh = useCallback(async () => {
     if (!repo || !branch) {
       return
@@ -108,6 +109,7 @@ export function useChecksPanelManualRefresh(
     const refreshStartedAt = Date.now()
     const refreshProvider = checksPanelManualRefreshProvider(groups)
     let refreshOutcome = 'started'
+    setRefreshGeneration((generation) => generation + 1)
     setIsRefreshing(true)
     recordManualRefreshBreadcrumb(groups, repo.id, refreshProvider, { event: 'start' })
     await runWithFinally(
@@ -320,7 +322,7 @@ export function useChecksPanelManualRefresh(
     setManualFailure,
     refreshInFlightRef
   ])
-  return { handleRefresh, manualRefreshError }
+  return { handleRefresh, manualRefreshError, refreshGeneration }
 }
 
 export type ChecksPanelRefreshState = ReturnType<typeof useChecksPanelManualRefresh>

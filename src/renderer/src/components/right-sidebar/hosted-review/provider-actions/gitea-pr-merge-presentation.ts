@@ -204,6 +204,20 @@ export function giteaMergedToast(t: Translate = translate): string {
   return t('sourceControl.gitea.merge.mergedToast', 'Pull request merged')
 }
 
+export function giteaMergeAcceptedUnconfirmedToast(t: Translate = translate): string {
+  return t(
+    'sourceControl.gitea.merge.acceptedUnconfirmedToast',
+    'Merge was accepted, but its result is not confirmed yet. Refresh to check the pull request.'
+  )
+}
+
+export function giteaMergeNotConfirmedToast(t: Translate = translate): string {
+  return t(
+    'sourceControl.gitea.merge.notConfirmedToast',
+    'Gitea did not confirm the merge. Refresh to check the pull request state.'
+  )
+}
+
 export function giteaOpenMergeBoxLabel(t: Translate = translate): string {
   return t('sourceControl.gitea.merge.openMergeBox', 'Open merge box on Gitea')
 }

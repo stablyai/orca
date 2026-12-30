@@ -15,7 +15,11 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { GiteaMergeMethod, GiteaPrDetails } from '#shared/source-control/gitea/gitea-pr-types'
+import type {
+  GiteaMergeMethod,
+  GiteaMergePrResult,
+  GiteaPrDetails
+} from '#shared/source-control/gitea/gitea-pr-types'
 import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import type { Repo } from '#shared/repository/repo-types'
 import {
@@ -33,10 +37,12 @@ import {
   RIGHT_SIDEBAR_SPLIT_ACTION_ROW_CLASS
 } from '../../right-sidebar-primary-action-layout'
 import {
+  giteaMergeAcceptedUnconfirmedToast,
   giteaMergeConfirmationDescription,
   giteaMergeConfirmationTitle,
   giteaMergedToast,
   giteaMergeMethodLabel,
+  giteaMergeNotConfirmedToast,
   giteaOpenMergeBoxLabel,
   presentGiteaPRMergeState
 } from './gitea-pr-merge-presentation'
@@ -52,7 +58,9 @@ export type GiteaHostedReviewMergeReview = Pick<
 
 function useGiteaMergeDetails(
   repo: Repo,
-  number: number
+  number: number,
+  shownHeadSha: string | null | undefined,
+  refreshGeneration: number
 ): {
   details: GiteaPrDetails | null
   reading: boolean
@@ -72,6 +80,7 @@ function useGiteaMergeDetails(
     // Why: another pull request may be on screen by the time this one finishes reading.
     setDetails(null)
     setReading(true)
+    setReadError(null)
     readGiteaPrMergeDetails(repo, number, { wakeWslDistro: wakeReads })
       .then((next) => {
         if (cancelled) {
@@ -93,8 +102,9 @@ function useGiteaMergeDetails(
     return () => {
       cancelled = true
     }
-    // Why: a folder workspace holds many repositories, so the read follows the selected repo record.
-  }, [repo, number, generation, wakeReads])
+    // Why: a folder workspace holds many repositories, so the read follows the selected repo record;
+    // a panel refresh, shown-head change, or explicit retry must reread the server's merge state.
+  }, [repo, number, generation, wakeReads, shownHeadSha, refreshGeneration])
 
   return {
     details,
@@ -114,14 +124,18 @@ async function mergeWithHeadFence(args: {
   number: number
   method: GiteaMergeMethod
   headSha: string
-}): Promise<string | null> {
+}): Promise<GiteaMergePrResult> {
   try {
-    const result = await mergeGiteaPr(args)
-    return result.ok ? null : result.error
+    return await mergeGiteaPr(args)
   } catch (error) {
-    return error instanceof Error
-      ? error.message
-      : translate('sourceControl.gitea.merge.mergeFailed', 'Merge failed')
+    return {
+      ok: false,
+      code: 'unknown',
+      error:
+        error instanceof Error
+          ? error.message
+          : translate('sourceControl.gitea.merge.mergeFailed', 'Merge failed')
+    }
   }
 }
 
@@ -132,18 +146,28 @@ async function mergeWithHeadFence(args: {
 export function GiteaHostedReviewMergeBar({
   review,
   repo,
-  onMergeSucceeded
+  refreshGeneration = 0,
+  onRefreshReview
 }: {
   review: GiteaHostedReviewMergeReview
   repo: Repo
+  /** Advances when the panel refreshes, so the server's merge state is reread even for the same head. */
+  refreshGeneration?: number
   /** Lets the surface around the bar reread the review, so its state catches up with the merge. */
-  onMergeSucceeded?: () => void
+  onRefreshReview?: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
-  const { details, reading, readError, reread, retry } = useGiteaMergeDetails(repo, review.number)
-  const [actionError, setActionError] = useState<string | null>(null)
+  const { details, reading, readError, reread, retry } = useGiteaMergeDetails(
+    repo,
+    review.number,
+    review.headSha,
+    refreshGeneration
+  )
+  const actionKey = `${review.number}::${normalizeGiteaHeadSha(review.headSha) ?? ''}::${refreshGeneration}`
+  const [actionError, setActionError] = useState<{ key: string; message: string } | null>(null)
   const [merging, setMerging] = useState<GiteaMergeMethod | null>(null)
+  const visibleActionError = actionError?.key === actionKey ? actionError.message : null
 
   const presentation = presentGiteaPRMergeState(details, review, t)
   const { methods, defaultMethod } = giteaMergeMethodsFrom(details)
@@ -187,23 +211,33 @@ export function GiteaHostedReviewMergeBar({
       }
       setMerging(method)
       setActionError(null)
-      const failure = await mergeWithHeadFence({
+      const result = await mergeWithHeadFence({
         repo,
         number: review.number,
         method,
         headSha
       })
       setMerging(null)
-      if (failure) {
+      if (!result.ok) {
         // Why: the host's refusal names the rule that stopped it; the panel shows it beside the button.
-        setActionError(failure)
+        setActionError({ key: actionKey, message: result.error })
+        if (result.code === 'head_moved') {
+          onRefreshReview?.()
+          reread()
+        }
         return
       }
-      toast.success(giteaMergedToast(t))
-      onMergeSucceeded?.()
+      if (result.merged === true) {
+        toast.success(giteaMergedToast(t))
+      } else if (result.merged === null) {
+        toast.info(giteaMergeAcceptedUnconfirmedToast(t))
+      } else {
+        toast.warning(giteaMergeNotConfirmedToast(t))
+      }
+      onRefreshReview?.()
       reread()
     },
-    [confirm, headSha, onMergeSucceeded, reread, repo, review.number, t]
+    [actionKey, confirm, headSha, onRefreshReview, reread, repo, review.number, t]
   )
 
   // A merged or closed review has nothing left to merge; its row keeps the checks it already shows.
@@ -295,12 +329,15 @@ export function GiteaHostedReviewMergeBar({
           </DropdownMenu>
         </div>
       </TooltipProvider>
-      {(actionError ?? readError) ? (
+      {!reading && disabledReason ? (
+        <div className="text-[10px] text-muted-foreground break-words">{disabledReason}</div>
+      ) : null}
+      {(visibleActionError ?? readError) ? (
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <div role="alert" className="min-w-0 text-[10px] text-destructive break-words">
-            {actionError ?? readError}
+            {visibleActionError ?? readError}
           </div>
-          {readError && !actionError ? (
+          {readError && !visibleActionError ? (
             <Button type="button" variant="ghost" size="xs" onClick={retry} disabled={reading}>
               {reading ? (
                 <LoaderCircle className="size-3 animate-spin" />

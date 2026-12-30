@@ -16,7 +16,8 @@ import {
   PullRequestIcon
 } from '../../checks-panel/presentation/check-presentation'
 import { ChecksList } from '../../checks-panel/presentation/checks-list'
-import { GiteaHostedReviewMergeBar } from '../../hosted-review/provider-actions/GiteaHostedReviewMergeBar'
+import { GiteaHostedReviewMergeBar } from '@/components/right-sidebar/hosted-review/provider-actions/GiteaHostedReviewMergeBar'
+import { giteaMergeBarKey } from '@/runtime/repository-gitea/gitea-pr-merge-request'
 import type { ParentPrChecksRow } from './parent-pr-checks-row-types'
 
 type FolderWorkspacePrChecksRowProps = {
@@ -27,8 +28,9 @@ type FolderWorkspacePrChecksRowProps = {
     check: PRCheckDetail,
     options?: CheckDetailsReadOptions
   ) => Promise<PRCheckRunDetails | null>
-  /** The row's own review was merged, so the panel rereads every attached repository. */
+  /** The row's own review changed or merged, so the panel rereads every attached repository. */
   onReviewMerged: () => void
+  refreshGeneration: number
 }
 
 export function FolderWorkspacePrChecksRow({
@@ -36,7 +38,8 @@ export function FolderWorkspacePrChecksRow({
   expanded,
   onToggle,
   onLoadCheckDetails,
-  onReviewMerged
+  onReviewMerged,
+  refreshGeneration
 }: FolderWorkspacePrChecksRowProps): React.JSX.Element {
   const t = useTranslate()
   const ReviewIcon = row.provider === 'gitlab' ? GitMerge : PullRequestIcon
@@ -147,15 +150,18 @@ export function FolderWorkspacePrChecksRow({
           {row.provider === 'gitea' && row.repo && row.reviewNumber !== null ? (
             <div className="px-2 py-2">
               <GiteaHostedReviewMergeBar
+                key={giteaMergeBarKey(row.repo, row.reviewNumber)}
                 review={{
                   number: row.reviewNumber,
                   state: row.reviewState ?? 'open',
                   status: row.reviewStatus ?? 'neutral',
                   mergeable: 'UNKNOWN',
+                  headSha: row.reviewHeadSha,
                   url: row.reviewUrl
                 }}
                 repo={row.repo}
-                onMergeSucceeded={onReviewMerged}
+                refreshGeneration={refreshGeneration}
+                onRefreshReview={onReviewMerged}
               />
             </div>
           ) : null}

@@ -1,4 +1,5 @@
 import type { GiteaMergeMethod, GiteaPrDetails } from '#shared/source-control/gitea/gitea-pr-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 
 /** What `gitea.mergePR` sends: the repo the user is looking at, the method the server allows, and the head on screen. */
 export type GiteaPrMergeRpcParams = {
@@ -47,6 +48,19 @@ export function giteaMergeHeadMoved(
 /** Ids are stable across hosts and folder sections, so one repository never borrows another's Gitea remote. */
 export function giteaRepoSelector(repo: { id: string; path: string }): string {
   return repo.id.trim().length > 0 ? repo.id : repo.path
+}
+
+/** One merge bar identity: the same PR on another host or repository must not inherit local state. */
+export function giteaMergeBarKey(
+  repo: {
+    id: string
+    path: string
+    connectionId?: string | null
+    executionHostId?: string | null
+  },
+  number: number
+): string {
+  return `${getRepoExecutionHostId(repo)}::${giteaRepoSelector(repo)}::${number}`
 }
 
 /**
