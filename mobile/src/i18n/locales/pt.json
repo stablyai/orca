@@ -2026,7 +2026,11 @@
     "loadError": {
       "title": "Não foi possível carregar",
       "generic": "Algo deu errado. Tente novamente.",
-      "unreachable": "Não foi possível conectar ao computador. Tente novamente."
+      "unreachable": "Não foi possível conectar ao seu computador. Tente novamente.",
+      "denied": "Seu computador não deu permissão ao Orca para isso.",
+      "exists": "Já existe algo com este nome.",
+      "missing": "Isso não está mais no seu computador.",
+      "diskFull": "O disco do seu computador está cheio."
     },
     "offline": {
       "waitingFor": "Esperando por {{host}}",
@@ -2042,7 +2046,8 @@
     "loading": "Carregando…",
     "listSeparator": ", ",
     "listAnd": "{{head}} e {{last}}",
-    "listOr": "{{head}} ou {{last}}"
+    "listOr": "{{head}} ou {{last}}",
+    "slowWait": "Está demorando mais que o normal"
   },
   "components": {
     "accountsSnapshot": {
@@ -2506,6 +2511,10 @@
       "tryAgain": "Tentar novamente",
       "home": "Início"
     },
+    "rowBoundary": {
+      "item": "Não é possível mostrar este item",
+      "message": "Não é possível mostrar esta mensagem"
+    },
     "svgPreview": {
       "drawFailed": "Não foi possível desenhar este SVG",
       "label": "Desenho {{title}}",
@@ -2871,8 +2880,8 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "Copiar relatório",
-      "noEvents": "Ainda não há eventos de conexão. Os eventos aparecem à medida que o app tenta se conectar a este host.",
-      "noHosts": "Nenhum host pareado.",
+      "noEvents": "Ainda não há eventos de conexão. Eles aparecem quando o app tenta se conectar a este computador.",
+      "noHosts": "Nenhum computador pareado ainda.",
       "status": {
         "connecting": "Conectando",
         "handshaking": "Protegendo a conexão",
@@ -2901,15 +2910,15 @@
       "elapsedMilliseconds": "{{elapsedMs}} ms",
       "fetchBundle": "Obter pacote web para celular",
       "fetching": "Obtendo pacote…",
-      "host": "Host",
-      "unknownHost": "host desconhecido"
+      "host": "Computador",
+      "unknownHost": "computador desconhecido"
     },
     "mobileWebShellUpdateFailureRow": {
       "title": "Atualizações de espaços de trabalho"
     },
     "troubleshootCommonIssues": {
       "allowNotifications": "Verifique se as configurações do sistema permitem notificações do Orca e se o modo Foco ou Não Perturbe está desativado.",
-      "checkTailnet": "Verifique se o desktop está fora do modo de suspensão e aparece como conectado na sua tailnet.",
+      "checkTailnet": "Verifique se o computador está fora do modo de suspensão e aparece como conectado na sua tailnet.",
       "disableVpn": "Desative essa VPN ou ative o tunelamento dividido / \"Permitir LAN\".",
       "notificationsIssue": "As notificações não chegam",
       "wifiIssue": "Fora da mesma rede Wi-Fi",
@@ -2919,17 +2928,17 @@
       "vpnIssue": "Outra VPN está ativada",
       "firewallIssue": "A porta {{port}} está bloqueada",
       "linuxFirewall": "Linux: sudo ufw allow {{port}}",
-      "keepTailscaleOn": "Hosts com endereços como 100.x.x.x ou *.ts.net se conectam via Tailscale — mantenha-o ATIVADO.",
+      "keepTailscaleOn": "Endereços como 100.x.x.x ou *.ts.net se conectam via Tailscale. Mantenha-o ativado.",
       "macosFirewall": "macOS: Ajustes do Sistema → Rede → Firewall — permita o Orca.",
       "notificationNetwork": "Tente usar os dados móveis ou outra rede Wi-Fi. Se os alertas chegarem após a troca, sua rede pode estar atrasando a entrega.",
-      "openDesktop": "O Orca precisa estar aberto no seu desktop para aceitar conexões.",
+      "openDesktop": "O Orca precisa estar aberto no seu computador para aceitar conexões.",
       "pairAfterUpdate": "Após uma atualização, pode ser necessário parear novamente usando um código QR.",
       "reconnectWifi": "Tente reconectar o Wi-Fi nos dois dispositivos.",
       "restartBothApps": "Reinicie os dois apps se os erros de tempo limite persistirem.",
       "restartDesktop": "Tente reiniciar o Orca — o servidor de conexão com o celular inicia junto com o app.",
       "restartTailscale": "O iOS e o Android podem travar o túnel sem aviso: desative e reative o Tailscale no app Tailscale.",
       "restrictedNetwork": "Redes corporativas ou escolares podem bloquear P2P — tente usar um ponto de acesso pessoal.",
-      "retryHost": "Volte à lista de hosts e toque no seu host para tentar novamente.",
+      "retryHost": "Volte aos seus computadores e toque em um para tentar novamente.",
       "sameNetwork": "Os dois dispositivos devem estar na mesma LAN (a menos que estejam conectados via Tailscale).",
       "sameSubnet": "Ethernet e Wi-Fi devem estar na mesma sub-rede.",
       "updateTailscale": "Atualize o app Tailscale — as versões recentes corrigem falhas de reconexão.",
@@ -2950,14 +2959,14 @@
     },
     "useTroubleshootDiagnostics": {
       "connected": "Conectado",
-      "hostDataFailed": "Não foi possível ler os dados dos hosts",
+      "hostDataFailed": "Não foi possível ler os dados dos seus computadores",
       "hostTestFailed": "Não foi possível testar",
       "hosts": "Computadores",
       "internet": "Internet",
       "noConnection": "Sem conexão",
       "noPairedHosts": "Nenhum — escaneie um código QR para parear",
       "pairedCount": "Pareados: {{count}}",
-      "pairedHosts": "Hosts pareados",
+      "pairedHosts": "Computadores pareados",
       "platform": "Plataforma",
       "reachable": "Acessível em {{endpoint}}",
       "unexpectedResponse": "Resposta inesperada"
@@ -5311,7 +5320,6 @@
     "contentState": {
       "connectingTo": "Conectando-se a {{host}}…",
       "connecting": "Conectando…",
-      "tabsStalled": "As guias estão demorando mais que o esperado",
       "tabsAsOf": "Abas de {{time}}"
     },
     "presentation": {
@@ -6314,6 +6322,13 @@
       "continueOnComputerShort": "Continue no seu computador para concluir.",
       "commits_many": "{{count}} commits"
     },
+    "staging": {
+      "branchChanged": "O branch mudou no seu computador.",
+      "stageFailed": "Não foi possível adicionar {{name}} ao stage.",
+      "stageSomeFailed": "Não foi possível adicionar alguns arquivos ao stage.",
+      "unstageFailed": "Não foi possível remover {{name}} do stage.",
+      "unstageSomeFailed": "Não foi possível remover alguns arquivos do stage."
+    },
     "fileList": {
       "stageAll": "Adicionar tudo ao stage",
       "mergedCleanly": "Mesclado de forma limpa",
@@ -6519,7 +6534,6 @@
       "viewNumber": "Visualização #{{number}}",
       "viewOrder": "Ordem da visualização"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_many": "{{count}} comentários",
       "comments_one": "{{count}} comentário",
@@ -6553,13 +6567,11 @@
       "cloneTo": "Clonar em {{host}}",
       "chooseItsFolder": "Escolher a pasta…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Descrição",
       "noDescription": "Sem descrição.",
       "title": "Título"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Todos os repositórios",
       "upstreamSource": "Upstream · {{slug}}",
@@ -8013,7 +8025,6 @@
       "replyToValue": "Responder a {{value0}}",
       "create": "Criar",
       "removingDefault": "Remover {{name}} muda Respostas para Somente quando mencionado.",
-      "loadEarlierMessages": "Carregar mensagens anteriores",
       "memberRemoved": "Membro removido",
       "composerPlaceholder": "Envie mensagem ao grupo; use @ para mencionar um bot",
       "repliesValue": "Respostas: {{value0}}",

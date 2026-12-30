@@ -112,13 +112,10 @@ export function useMobileSourceControlPrTab({
         return
       }
       // GitHub and GitLab have an in-app review tab; other providers keep today's Created notice with its Open link.
-      if ((created.provider === 'github' || created.provider === 'gitlab') && isHostedRepo) {
-        void refetchPr({ includeDetails: true })
-        selectTab('pr')
-        // "Created, but not refreshed" or "already open" still needs saying, with its link.
-        if (!created.warning) {
-          return
-        }
+      // "Created, but not refreshed" or "already open" still needs saying, with its link.
+      const inApp = (created.provider === 'github' || created.provider === 'gitlab') && isHostedRepo
+      if (inApp && !created.warning) {
+        return
       }
       setCreatedPrUrl(created.url)
       setCreatedPrWarning(created.warning)
@@ -127,8 +124,6 @@ export function useMobileSourceControlPrTab({
       isHostedRepo,
       loadStatus,
       markCompareStale,
-      refetchPr,
-      selectTab,
       setCommitMessage,
       setCreatedPrUrl,
       setCreatedPrWarning
@@ -161,6 +156,11 @@ export function useMobileSourceControlPrTab({
     commitsAhead: branchCompareResult?.summary.commitsAhead ?? null,
     readCommitMessage: () => commitMessageRef.current,
     beforeCreate: cancelGenerateCommitMessage,
+    onShowCreated: () => {
+      if (isHostedRepo) {
+        selectTab('pr')
+      }
+    },
     onCreateSettled
   })
   useLayoutEffect(() => {
