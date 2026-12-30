@@ -9,6 +9,9 @@ it('refuses typing once a close is settled, and no close settled before later ty
   expect(facts.refusesInput('pty', 'driving', 1)).toBe(false)
   expect(facts.claimClose('pty', 2, 0)).toBe(true)
   expect(facts.refusesInput('pty', 'driving', 1)).toBe(true)
+  facts.releaseClose('pty')
+  expect(facts.refusesInput('pty', 'driving', 1)).toBe(false)
+  expect(facts.claimClose('pty', 2, 0)).toBe(true)
   // A close that never came gives the terminal back.
   expect(facts.refusesInput('pty', 'driving', 60_000)).toBe(false)
 })

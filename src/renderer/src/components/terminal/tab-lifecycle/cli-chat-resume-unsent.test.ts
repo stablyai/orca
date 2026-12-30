@@ -14,7 +14,6 @@ import { cliChatResumeWords } from './cli-chat-resume-unsent'
 const PANE = 'tab-1:11111111-1111-4111-8111-111111111111'
 const source: Parameters<typeof cliChatResumeWords>[0] = {
   paneKey: PANE,
-  tabId: 'tab-1',
   workspaceId: 'workspace-1',
   executionHostId: LOCAL_EXECUTION_HOST_ID,
   agent: 'claude',
