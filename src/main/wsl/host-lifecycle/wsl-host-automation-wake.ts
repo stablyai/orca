@@ -1,5 +1,5 @@
 /**
- * E9: a WSL host's automations run inside its distro, so a stopped distro misses them. While a host
+ * A WSL host's automations run inside its distro, so a stopped distro misses them. While a host
  * is connected (and after this desktop changes its automations) the desktop learns its enabled
  * schedules and keeps them across restarts; when the soonest run comes due with the host off, this
  * boots the distro once and orcad's startup catch-up fires the run. A due run is the user's own

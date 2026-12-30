@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import {
   ActivityIndicator,
   Animated,
-  Modal,
   Platform,
   Pressable,
   Text,
@@ -21,6 +20,7 @@ import type { PanZoomSize } from '../../../../../src/shared/document-preview/pan
 import { MobilePanZoomImage } from './MobilePanZoomImage'
 import { REDUCED_MOTION_FADE_MS } from '../../../components/motion/sheet-motion-values'
 import { useReduceMotion } from '../../../platform/accessibility/use-reduced-motion'
+import { RouteModal } from '../../../navigation/route-modal'
 import { useBackClaim } from '../../../navigation/use-back-claim'
 import { useViewerPresence } from './use-mobile-image-viewer-presence'
 
@@ -110,7 +110,7 @@ export function MobileImageViewer({
     return true
   })
   return (
-    <Modal visible transparent animationType="none" onRequestClose={close}>
+    <RouteModal visible transparent animationType="none" onRequestClose={close}>
       <Animated.View style={styles.root}>
         <Animated.View pointerEvents="none" style={[styles.backdrop, backdropStyle]} />
         <Animated.View key={attempt.count} style={[styles.stage, stageStyle]}>
@@ -193,7 +193,7 @@ export function MobileImageViewer({
           ) : null}
         </Animated.View>
       </Animated.View>
-    </Modal>
+    </RouteModal>
   )
 }
 

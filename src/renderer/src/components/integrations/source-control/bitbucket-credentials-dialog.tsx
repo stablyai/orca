@@ -1,10 +1,11 @@
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import { useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import type {
   BitbucketAuthMode,
   BitbucketConnectArgs,
   BitbucketConnectResult
-} from '../../../../../shared/bitbucket/bitbucket-credentials'
+} from '#shared/bitbucket/bitbucket-credentials'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '@/components/ui/button'
 import {
@@ -19,7 +20,7 @@ import { DialogCancel, DialogDisclosure, DialogError } from '@/components/ui/dia
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { bitbucketConnect } from '@/runtime/source-control/bitbucket/runtime-bitbucket-credentials-client'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { bitbucketConnectErrorText } from '@/lib/source-control/remote/bitbucket-connect-error-copy'
@@ -104,6 +105,10 @@ export function BitbucketCredentialsDialog({
   const hasRequiredFields = isTokenMode
     ? Boolean(accessToken.trim())
     : Boolean(email.trim()) && Boolean(apiToken.trim())
+  const [attempted, setAttempted] = useSubmitAttempt(open)
+  const accessError = useFieldError(attempted && !accessToken.trim())
+  const emailError = useFieldError(attempted && !email.trim())
+  const tokenError = useFieldError(attempted && !apiToken.trim())
   const canSubmit = !locked && !connecting && hasRequiredFields
 
   const clearErrorOnEdit = (): void => {
@@ -126,6 +131,7 @@ export function BitbucketCredentialsDialog({
   const guardOutsideDismiss = preventOutsideDismissWhenDirty(isDraftDirty)
 
   const handleConnect = async (): Promise<void> => {
+    setAttempted(true)
     if (!canSubmit) {
       return
     }
@@ -193,7 +199,7 @@ export function BitbucketCredentialsDialog({
           if (!(event.target instanceof HTMLInputElement)) {
             return
           }
-          if (event.key === 'Enter' && canSubmit) {
+          if (event.key === 'Enter') {
             event.preventDefault()
             void handleConnect()
           }
@@ -271,15 +277,17 @@ export function BitbucketCredentialsDialog({
                     'auto.components.settings.bitbucket.credentials.dialog.accessTokenPlaceholder',
                     'Repository, project, or workspace access token'
                   )}
+                  aria-invalid={connectState === 'error'}
+                  aria-describedby={connectState === 'error' ? errorId : undefined}
+                  {...accessError.props}
                   value={accessToken}
                   onChange={(event) => {
                     setAccessToken(event.target.value)
                     clearErrorOnEdit()
                   }}
                   disabled={connecting}
-                  aria-invalid={connectState === 'error'}
-                  aria-describedby={connectState === 'error' ? errorId : undefined}
                 />
+                {accessError.hint}
                 <p className="text-xs text-muted-foreground">
                   {t(
                     'components.settings.bitbucket.credentials.dialog.accessTokenNeeds',
@@ -304,6 +312,7 @@ export function BitbucketCredentialsDialog({
                       'auto.components.settings.bitbucket.credentials.dialog.emailPlaceholder',
                       'you@example.com'
                     )}
+                    {...emailError.props}
                     value={email}
                     onChange={(event) => {
                       setEmail(event.target.value)
@@ -311,6 +320,7 @@ export function BitbucketCredentialsDialog({
                     }}
                     disabled={connecting}
                   />
+                  {emailError.hint}
                 </div>
                 <div className="grid gap-1.5">
                   <div className="flex items-center justify-between gap-2">
@@ -329,15 +339,17 @@ export function BitbucketCredentialsDialog({
                       'auto.components.settings.bitbucket.credentials.dialog.apiTokenPlaceholder',
                       'Atlassian API token'
                     )}
+                    aria-invalid={connectState === 'error'}
+                    aria-describedby={connectState === 'error' ? errorId : undefined}
+                    {...tokenError.props}
                     value={apiToken}
                     onChange={(event) => {
                       setApiToken(event.target.value)
                       clearErrorOnEdit()
                     }}
                     disabled={connecting}
-                    aria-invalid={connectState === 'error'}
-                    aria-describedby={connectState === 'error' ? errorId : undefined}
                   />
+                  {tokenError.hint}
                   <DialogDisclosure
                     label={t(
                       'components.settings.bitbucket.credentials.dialog.requiredScopes',
@@ -388,7 +400,7 @@ export function BitbucketCredentialsDialog({
               : t('auto.components.settings.bitbucket.credentials.dialog.cancel', 'Cancel')}
           </DialogCancel>
           {locked ? null : (
-            <Button size="sm" onClick={() => void handleConnect()} disabled={!canSubmit}>
+            <Button size="sm" onClick={() => void handleConnect()} disabled={locked || connecting}>
               {connecting
                 ? t(
                     'components.settings.bitbucket.credentials.dialog.verifyingEllipsis',

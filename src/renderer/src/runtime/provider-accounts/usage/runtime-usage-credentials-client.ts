@@ -1,3 +1,7 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { ParamsThen, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import type { MiniMaxCredentialsStatus } from '../../../../../shared/agent-accounts/usage-credentials/minimax-credentials-status'
 import type { ZcodePlanCredentialsStatus } from '../../../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import type { DeepSeekCredentialsStatus } from '../../../../../shared/agent-accounts/usage-credentials/deepseek-credentials-status'
@@ -5,7 +9,6 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { USAGE_CREDENTIALS_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 
 const HOST_CREDENTIAL_TIMEOUT_MS = 20_000
 
@@ -17,11 +20,16 @@ export class UsageCredentialsHostOutdatedError extends Error {
   }
 }
 
-async function callHost<TResult>(
+async function callHost<Method extends TypedReplyMethod>(
   environmentId: string,
-  method: string,
+  method: Method,
+  ...rest: ParamsThen<RpcSendParams<Method>>
+): Promise<RpcResultByMethod[Method]>
+async function callHost<Method extends TypedReplyMethod>(
+  environmentId: string,
+  method: Method,
   params?: unknown
-): Promise<TResult> {
+): Promise<RpcResultByMethod[Method]> {
   // Why never local on refusal: the key belongs to the host whose poller reads it.
   if (
     !(await runtimeEnvironmentSupportsCapability(
@@ -32,11 +40,16 @@ async function callHost<TResult>(
     throw new UsageCredentialsHostOutdatedError()
   }
   try {
-    return await callRuntimeRpc<TResult>({ kind: 'environment', environmentId }, method, params, {
-      timeoutMs: HOST_CREDENTIAL_TIMEOUT_MS
-    })
+    return await callRuntimeRpc<RpcResultByMethod[Method]>(
+      { kind: 'environment', environmentId },
+      method,
+      params,
+      {
+        timeoutMs: HOST_CREDENTIAL_TIMEOUT_MS
+      }
+    )
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_289)) {
       throw new UsageCredentialsHostOutdatedError()
     }
     throw error

@@ -11,10 +11,8 @@ import type {
   TransferOrcaProfileProjectResult
 } from '../../../../../shared/orca-profiles/orca-profiles'
 import type { AppState } from '../../types'
-import {
-  createOrcaProfilesAuthActions,
-  type OrcaProfilesAuthActions
-} from './orca-profiles-auth-actions'
+import { deferAsyncActions } from '../../lazy-async-slice-actions'
+import type { OrcaProfilesAuthActions } from './orca-profiles-auth-actions'
 
 export type OrcaProfilesSlice = OrcaProfilesAuthActions & {
   orcaProfiles: OrcaProfileSummary[]
@@ -45,6 +43,18 @@ function formatAuthStatusError(err: unknown): string {
       'Could not verify your organization sign-in status.'
     )
   )
+}
+
+// Auth actions never reject; a chunk that fails to load settles to their failure result with feedback.
+function authActionLoadFailure(error: unknown): null {
+  console.error('Failed to load Orca profile auth actions:', error)
+  toast.error(
+    translate('auto.store.slices.orca.profiles.33290e88ed', 'Failed to connect profile'),
+    {
+      description: readIpcErrorDetail(error) ?? String(error)
+    }
+  )
+  return null
 }
 
 // Main pushes session and team-policy changes as forced reads, so a surface mount just after a good read reuses it.
@@ -161,7 +171,27 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
     }
   },
 
-  ...createOrcaProfilesAuthActions(set, get, api),
+  // Sign-in, sign-out and org actions run on user request, so their code loads on first call.
+  ...deferAsyncActions(
+    () =>
+      import('./orca-profiles-auth-actions').then((m) =>
+        m.createOrcaProfilesAuthActions(set, get, api)
+      ),
+    [
+      'createCloudLinkedOrcaProfile',
+      'connectCurrentOrcaProfile',
+      'refreshCurrentOrcaProfileAuth',
+      'signOutCurrentOrcaProfile',
+      'selectOrcaProfileOrg'
+    ],
+    {
+      createCloudLinkedOrcaProfile: authActionLoadFailure,
+      connectCurrentOrcaProfile: authActionLoadFailure,
+      refreshCurrentOrcaProfileAuth: authActionLoadFailure,
+      signOutCurrentOrcaProfile: authActionLoadFailure,
+      selectOrcaProfileOrg: authActionLoadFailure
+    }
+  ),
 
   switchOrcaProfile: async (profileId) => {
     if (!profileId || profileId === get().activeOrcaProfileId) {

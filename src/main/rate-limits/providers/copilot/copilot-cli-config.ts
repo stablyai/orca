@@ -4,6 +4,7 @@ import { isAbsolute, join } from 'node:path'
 import { parse as parseJsonc } from 'jsonc-parser'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { withoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import {
   copilotUserResponseSchema,
   parseCopilotResetAt,
@@ -106,7 +107,9 @@ export function resolveCopilotUserCachePaths(
 
 function parseJsoncRecord(raw: string): unknown {
   const errors: { error: number; offset: number; length: number }[] = []
-  const parsed: unknown = parseJsonc(raw, errors, { allowTrailingComma: true })
+  const parsed: unknown = parseJsonc(withoutByteOrderMark(raw), errors, {
+    allowTrailingComma: true
+  })
   return errors.length === 0 ? parsed : null
 }
 

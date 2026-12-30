@@ -1,12 +1,14 @@
+import { sortActivityAt } from '../workspace-list/workspace-list-ordering'
 import { projectGroupIdFromRepoId } from '../../../../src/shared/folder-workspaces/folder-workspace-worktree'
 import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
 import type { ProjectSectionEntry } from '../../../../src/shared/sidebar-list/sections/project-section-grouping'
+import { fullyHiddenProjectGroupIds } from '../../../../src/shared/project/catalog/hidden-projects'
 import { getProjectGroupHeaderKey } from '../../../../src/shared/sidebar-list/sections/group-keys'
 import { withRepoSectionDisplayLabels } from '../../../../src/shared/sidebar-list/sections/project-section-order'
 import { getFolderBoundGroupingRoots } from '../../../../src/shared/sidebar-list/folders/folder-workspace-occurrences'
 import { walkProjectGroupTree } from '../../../../src/shared/sidebar-list/sections/project-group-tree'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
-import type { ProjectSectionCatalog } from '../workspace-list/workspace-list-sections'
+import type { ProjectSectionCatalog } from './project-section-catalog'
 import type {
   Section,
   SectionRepo,
@@ -87,8 +89,11 @@ export function bindGroupFolderRows(
 // The desktop sidebar's group tree, as sections in list order; without groups, its plain project list.
 export function planProjectGroupTree<S extends object>(args: {
   entries: readonly ProjectEntry[]
-  catalog: Pick<ProjectSectionCatalog, 'projectGroups' | 'projectOrderBy' | 'repoOrder'>
+  catalog: Pick<ProjectSectionCatalog, 'projectGroups' | 'projectOrderBy' | 'repoOrder' | 'repos'>
   folderRowsByGroupId: ReadonlyMap<string, Worktree[]>
+  /** Unlisted rows; one whose project has no section ranks its registration's group. */
+  activityOnlyItems: readonly Worktree[]
+  repoMap: ReadonlyMap<string, SectionRepo>
   /** Whether search or the project filter has narrowed the list. */
   narrowed: boolean
   projectSection: (entry: ProjectEntry) => S
@@ -111,6 +116,25 @@ export function planProjectGroupTree<S extends object>(args: {
   const atDepth = (depth: number) => (depth > 0 ? { projectGroupDepth: depth } : {})
   const placements = new Map<string, GroupTreePlacement>()
   const groupPath: string[] = []
+  const activityByGroupId = new Map<string, number>()
+  const folderRows = [...args.folderRowsByGroupId].flatMap(([groupId, rows]) =>
+    rows
+      .filter((row) => row.workspaceKind === 'folder-workspace')
+      .map((row) => [groupId, row] as const)
+  )
+  // A listed project's section already ranks the group it shows in, which can differ from the row's own.
+  const rankedBySection = new Set(args.entries.flatMap(([, entry]) => entry.activityItems ?? []))
+  const sectionlessRows = args.activityOnlyItems
+    .filter((row) => !rankedBySection.has(row))
+    .map((row) => [args.repoMap.get(row.repoId)?.projectGroupId, row] as const)
+  for (const [groupId, row] of [...folderRows, ...sectionlessRows]) {
+    if (groupId) {
+      activityByGroupId.set(
+        groupId,
+        Math.max(activityByGroupId.get(groupId) ?? 0, sortActivityAt(row))
+      )
+    }
+  }
   walkProjectGroupTree(
     {
       entries: args.entries,
@@ -122,6 +146,9 @@ export function planProjectGroupTree<S extends object>(args: {
         ])
       ),
       hideEmptyGroups: args.narrowed,
+      hiddenGroupIds: fullyHiddenProjectGroupIds(args.catalog.projectGroups, args.catalog.repos),
+      // Same Recent ranking as the desktop: a group's own sessions count as its activity.
+      folderActivityByGroupId: activityByGroupId,
       projectOrderBy: args.catalog.projectOrderBy,
       repoOrder: args.catalog.repoOrder
     },

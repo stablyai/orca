@@ -10,7 +10,9 @@ import {
 } from '../../host-files/terminal-file-path-mapping'
 import {
   getTerminalPathExistsCacheKey,
+  getTerminalRepoMarkerCacheKey,
   readTerminalPathExistence,
+  readTerminalPathExistenceIgnoringTtl,
   readTerminalPathExistenceOrExpiry,
   type TerminalPathExistsCache
 } from './terminal-path-exists-cache'
@@ -43,12 +45,14 @@ function gitMarkerTarget(
     column: null,
     fileContext,
     isRemoteRuntimePath,
-    cacheKey: getTerminalPathExistsCacheKey({
-      absolutePath,
-      connectionId: fileContext.connectionId,
-      isRemoteRuntimePath,
-      runtimeEnvironmentId
-    }),
+    cacheKey: getTerminalRepoMarkerCacheKey(
+      getTerminalPathExistsCacheKey({
+        absolutePath,
+        connectionId: fileContext.connectionId,
+        isRemoteRuntimePath,
+        runtimeEnvironmentId
+      })
+    ),
     isKnownWorktreeRoot: false
   }
 }
@@ -92,7 +96,9 @@ function cachedRepoRoot(
 ): FileLinkHost {
   const nested =
     cache &&
-    candidates.nested.find(({ gitMarker }) => readTerminalPathExistence(cache, gitMarker.cacheKey))
+    candidates.nested.find(({ gitMarker }) =>
+      readTerminalPathExistenceIgnoringTtl(cache, gitMarker.cacheKey)
+    )
   return nested ? nested.folder : candidates.workspaceRoot
 }
 
@@ -107,6 +113,20 @@ export function repoRootFileLinkHost(
 ): FileLinkHost | null {
   const candidates = repoRootCandidates(host)
   return candidates && cachedRepoRoot(candidates, cache)
+}
+
+/** Whether the host has answered for every `.git` marker that decides the root; until then it is a guess. */
+export function isRepoRootFileLinkHostKnown(
+  host: FileLinkHost,
+  cache?: TerminalPathExistsCache
+): boolean {
+  for (const { gitMarker } of repoRootCandidates(host)?.nested ?? []) {
+    const exists = cache && readTerminalPathExistenceIgnoringTtl(cache, gitMarker.cacheKey)
+    if (exists !== false) {
+      return exists === true
+    }
+  }
+  return true
 }
 
 /**

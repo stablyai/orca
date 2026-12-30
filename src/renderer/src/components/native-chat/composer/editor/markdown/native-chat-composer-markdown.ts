@@ -34,6 +34,7 @@ const stylingKey = new PluginKey<Styling>('nativeChatMarkdownStyling')
 const revealKey = new PluginKey<DecorationSet>('nativeChatMarkdownReveal')
 // Composer editors outlive the components that show them, so settings live by editor.
 const settingsByEditor = new WeakMap<Editor, ComposerMarkdownSettings>()
+const refreshByEditor = new WeakMap<Editor, () => void>()
 
 /** Points an editor's Markdown styling at the setting and the mounted composer's language picker. */
 export function configureComposerMarkdown(
@@ -48,7 +49,7 @@ export function configureComposerMarkdown(
     (stylingKey.getState(view.state)?.enabled !== settings.enabled ||
       previous?.colorScheme !== settings.colorScheme)
   ) {
-    view.dispatch(view.state.tr.setMeta(stylingKey, true))
+    refreshByEditor.get(editor)?.()
   }
 }
 
@@ -82,6 +83,7 @@ export const NativeChatComposerMarkdown = Extension.create({
     const { editor } = this
     const settings = (): ComposerMarkdownSettings | undefined => settingsByEditor.get(editor)
     let view: EditorView | null = null
+    const languageHover = createLanguageHover()
     let refreshQueued = false
     // A redraw due mid-composition waits for it to end, so the preedit keeps its layout.
     let refreshAfterComposition = false
@@ -103,7 +105,8 @@ export const NativeChatComposerMarkdown = Extension.create({
       () => settings()?.colorScheme ?? readElementColorScheme(view?.dom ?? null)
     )
     const setFocused = (target: EditorView, focused: boolean): boolean => {
-      if (stylingKey.getState(target.state)?.focused !== focused) {
+      // Mid-composition focus waits for compositionend's redraw, which reconciles it.
+      if (!target.composing && stylingKey.getState(target.state)?.focused !== focused) {
         target.dispatch(target.state.tr.setMeta(stylingKey, { focused }))
       }
       return false
@@ -119,12 +122,13 @@ export const NativeChatComposerMarkdown = Extension.create({
               previous,
               readStylingMeta(tr.getMeta(stylingKey)),
               state,
-              settings()?.enabled === true,
+              view?.composing ? previous.enabled : settings()?.enabled === true,
               highlights
             )
         },
         view: (editorView) => {
           view = editorView
+          refreshByEditor.set(editor, scheduleRefresh)
           const resolveScheme = (): SyntaxColorScheme =>
             settings()?.colorScheme ?? readElementColorScheme(editorView.dom)
           let lastScheme = resolveScheme()
@@ -137,14 +141,13 @@ export const NativeChatComposerMarkdown = Extension.create({
           }
           const unsubscribeDocumentScheme = subscribeDocumentColorScheme(onSchemeChange)
           // A composer shown again picks up any redraw its hidden time skipped.
-          queueMicrotask(() => {
-            if (!editorView.isDestroyed) {
-              editorView.dispatch(editorView.state.tr.setMeta(stylingKey, true))
-            }
-          })
+          scheduleRefresh()
           return {
             // A composer switching drafts swaps in fresh plugin state, unstyled and unfocused.
-            update: (current) => {
+            update: (current, previous) => {
+              if (current.state.doc !== previous.doc) {
+                languageHover.clear()
+              }
               const styling = stylingKey.getState(current.state)
               if (
                 styling &&
@@ -152,7 +155,7 @@ export const NativeChatComposerMarkdown = Extension.create({
                   styling.focused !== current.hasFocus())
               ) {
                 queueMicrotask(() => {
-                  if (!current.isDestroyed) {
+                  if (!current.isDestroyed && !current.composing) {
                     current.dispatch(
                       current.state.tr.setMeta(stylingKey, { focused: current.hasFocus() })
                     )
@@ -161,6 +164,8 @@ export const NativeChatComposerMarkdown = Extension.create({
               }
             },
             destroy: () => {
+              languageHover.clear()
+              refreshByEditor.delete(editor)
               unsubscribeDocumentScheme()
               view = null
               highlights.keep(new Set())
@@ -171,12 +176,23 @@ export const NativeChatComposerMarkdown = Extension.create({
           decorations: (state) => stylingKey.getState(state)?.styles,
           handleDOMEvents: {
             focus: (target) => setFocused(target, true),
-            blur: (target) => setFocused(target, false),
+            blur: (target) => {
+              languageHover.clear()
+              return setFocused(target, false)
+            },
+            pointerover: languageHover.enter,
+            pointerleave: (_, event) => {
+              if (event.pointerType !== 'touch') {
+                languageHover.clear()
+              }
+            },
+            scroll: languageHover.position,
             mousedown: (target, event) => handleStylingClick(target, event, settings()),
             // Styling held still through the composition; redraw it for the committed text.
             compositionend: (target) => {
+              // A composition started right after this one keeps its layout until it ends too.
               setTimeout(() => {
-                if (!target.isDestroyed) {
+                if (!target.isDestroyed && !target.composing) {
                   target.dispatch(
                     target.state.tr.setMeta(stylingKey, refreshAfterComposition || 'edited')
                   )
@@ -215,6 +231,114 @@ export const NativeChatComposerMarkdown = Extension.create({
     ]
   }
 })
+
+type HoveredCodeBlock = {
+  first: Element
+  last: Element
+  button: HTMLElement
+  resize: ResizeObserver
+}
+
+// Each line is a sibling paragraph. Only the opening line owns the non-editable widget.
+function createLanguageHover() {
+  let hovered: HoveredCodeBlock | null = null
+  const clear = (): void => {
+    if (!hovered) {
+      return
+    }
+    const { button, resize } = hovered
+    resize.disconnect()
+    button.removeAttribute('data-hovered')
+    button.removeAttribute('data-compact')
+    button.style.removeProperty('top')
+    hovered = null
+  }
+  const position = (view: EditorView): void => {
+    if (!hovered) {
+      return
+    }
+    const top = languageButtonTop(view.dom, hovered)
+    if (top === null) {
+      clear()
+      return
+    }
+    hovered.button.style.top = `${top}px`
+  }
+  const enter = (view: EditorView, event: PointerEvent): void => {
+    const line = event.target instanceof Element ? event.target.closest('.nc-md-code-line') : null
+    let first = line
+    while (first && !first.classList.contains('nc-md-code-first')) {
+      first = first.previousElementSibling
+    }
+    const button = first?.querySelector<HTMLElement>('[data-nc-md-language]')
+    if (!first || !button || !view.editable || (event.buttons && event.pointerType !== 'touch')) {
+      clear()
+    } else if (button !== hovered?.button) {
+      clear()
+      let last = line
+      while (last && !last.classList.contains('nc-md-code-last')) {
+        last = last.nextElementSibling
+      }
+      if (!last) {
+        return
+      }
+      const resize = new ResizeObserver(() => position(view))
+      hovered = { first, last, button, resize }
+      resize.observe(view.dom)
+      button.setAttribute('data-hovered', '')
+      position(view)
+    }
+  }
+  return { enter, clear, position }
+}
+
+function languageButtonTop(
+  editor: HTMLElement,
+  { first, last, button }: HoveredCodeBlock
+): number | null {
+  const viewport = editor.getBoundingClientRect()
+  const top = first.getBoundingClientRect().top + first.clientTop
+  const bottom = last.getBoundingClientRect().bottom
+  // A touch can scroll the entire block away without another pointer event.
+  if (bottom <= viewport.top || top >= viewport.bottom) {
+    return null
+  }
+  // A scrolled block can have code all the way to the edge. Keep just the chevron in the padding.
+  button.toggleAttribute('data-compact', top < viewport.top)
+  if (top < viewport.top) {
+    return Math.min(viewport.top + 2, bottom - button.offsetHeight) - top
+  }
+  const box = button.getBoundingClientRect()
+  const fits = (line: Element): boolean => {
+    const range = line.ownerDocument.createRange()
+    range.selectNodeContents(line)
+    if (line === first) {
+      range.setEndBefore(button)
+    }
+    const text = range.getBoundingClientRect()
+    return text.right + 4 <= box.left || text.left >= box.right + 4
+  }
+  const previous = first.previousElementSibling
+  // Rest on the top border if there's room above it, otherwise tuck inside the frame.
+  const raised = Number.parseFloat(getComputedStyle(first).paddingTop) - box.height
+  if (
+    previous &&
+    !previous.matches('.nc-md-code-last') &&
+    top + raised >= viewport.top &&
+    fits(previous)
+  ) {
+    return raised
+  }
+  if (fits(first)) {
+    return 0
+  }
+  // Prefer the empty end of the closing fence to covering a long filename.
+  if (bottom <= viewport.bottom && fits(last)) {
+    return bottom - top - box.height - 2
+  }
+  button.setAttribute('data-compact', '')
+  return 0
+}
 
 function handleStylingClick(
   view: EditorView,

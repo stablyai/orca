@@ -1,6 +1,7 @@
 import { CheckCheck, Ellipsis, SquareTerminal, Trash2 } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import { RefreshControl, View, type HostInstance } from 'react-native'
+import { View, type HostInstance } from 'react-native'
+import { RefreshControl } from '../../components/list/RefreshControl'
 import {
   agentListRowsIn,
   buildAgentList,
@@ -42,13 +43,12 @@ import { MobileHomeAgentsBottomBar } from './MobileHomeAgentsBottomBar'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { useHomeTabComputer } from './MobileHomeTabComputer'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
-
-// The field answers every keystroke; the list filters once typing pauses.
-const SEARCH_DEBOUNCE_MS = 250
+import { useHomeTabSearch } from './use-home-tab-search'
+import { useWhileActive } from './use-while-active'
 
 const NO_GROUPS: ReadonlySet<string> = new Set()
 
-/** Every agent on every paired computer, grouped the way the user picked. */
+/** The Threads tab: every agent's session on every paired computer. */
 export function MobileHomeAgentsTab(props: {
   data: MobileHomeData
   handlers: AgentListRowHandlers
@@ -73,25 +73,12 @@ export function MobileHomeAgentsTab(props: {
   const { refresh } = stored
   useEffect(() => refresh(), [refresh])
   const view = stored.value
-  const [query, setQuery] = useState('')
+  const { query, filterQuery, onQueryChange } = useHomeTabSearch()
   const [pickedHost, setPickedHost] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshes, setRefreshes] = useState(0)
-  const [settledQuery, setSettledQuery] = useState('')
-  useEffect(() => {
-    const timer = setTimeout(() => setSettledQuery(query), SEARCH_DEBOUNCE_MS)
-    return () => clearTimeout(timer)
-  }, [query])
-  // Clearing the field restores the list at once; only typing waits.
-  const filterQuery = query.trim() ? settledQuery : ''
-  const onQueryChange = (next: string) => {
-    setQuery(next)
-    if (!next.trim()) {
-      setSettledQuery('')
-    }
-  }
   const moreRef = useRef<HostInstance>(null)
   const { onBarHeightChange } = props
   const onBarHeight = useCallback(
@@ -108,11 +95,14 @@ export function MobileHomeAgentsTab(props: {
     () => buildAgentList(activeAgentList, { view, hostFilter, query: filterQuery }),
     [activeAgentList, view, hostFilter, filterQuery]
   )
-  const nameDesktops = hosts.length > 1 && hostFilter === null
   // Bulk actions reach every row the list holds, never only the shown slice.
   const listed = useMemo(() => agentListRowsIn(list.sections), [list.sections])
   const unreadRows = useMemo(() => listed.filter((row) => row.unread === true), [listed])
-  const clearableRows = useMemo(() => listed.filter((row) => row.clearable), [listed])
+  // A read coordinator can be visible solely to group its unread workers.
+  const clearableRows = useMemo(
+    () => (view.unreadOnly ? unreadRows : listed).filter((row) => row.clearable),
+    [listed, unreadRows, view.unreadOnly]
+  )
   const clearFinished = () => props.handlers.onClear(clearableRows)
   // The Done heading's Clear reaches Done and Idle; a failed agent under Failed stays.
   const doneClearable = useMemo(
@@ -190,7 +180,7 @@ export function MobileHomeAgentsTab(props: {
   const pullToRefresh = () => {
     setRefreshing(true)
     setRefreshes((count) => count + 1)
-    void data.refreshAgents().finally(() => setRefreshing(false))
+    void data.refreshAgents(hostFilter).finally(() => setRefreshing(false))
   }
   const setView = (next: typeof view) => {
     stored.setValue(next)
@@ -228,42 +218,58 @@ export function MobileHomeAgentsTab(props: {
     if (trimmed) {
       return (
         <AgentsEmpty
-          title={t('agents.list.noMatches', 'No agents match “{{query}}”', { query: trimmed })}
+          title={t('homeSessions.noMatches', 'No threads match “{{query}}”', { query: trimmed })}
         />
       )
     }
     if (hosts.length === 0) {
       return (
         <AgentsEmpty
-          title={t('agents.list.emptyTitle', 'No agents running')}
-          message={t('agents.list.pairComputer', 'Pair a computer to see its agents here.')}
+          title={t('homeSessions.emptyTitle', 'No threads yet')}
+          message={t('homeSessions.pairComputer', 'Pair a computer to see its threads here.')}
         />
       )
     }
     // "No agents running" is only true of a computer that answered.
     if (!list.anyLive) {
       return awaitingDesktop ? (
-        <MobileStateView loading title={t('agents.list.loading', 'Loading agents…')} />
+        <MobileStateView loading title={t('homeSessions.loading', 'Loading threads…')} />
       ) : (
         <AgentsEmpty
           title={t('agents.list.noComputerTitle', 'No computer connected')}
-          message={t('agents.list.noComputerBody', 'Agents show up here once a computer connects.')}
+          message={t(
+            'homeSessions.noComputerBody',
+            'Threads show up here once a computer connects.'
+          )}
         />
       )
     }
     return (
       <AgentsEmpty
-        title={t('agents.list.emptyTitle', 'No agents running')}
-        message={t(
-          'agents.list.emptyBody',
-          'Start an agent in any workspace and it shows up here.'
-        )}
+        title={t('homeSessions.emptyTitle', 'No threads yet')}
+        message={t('homeSessions.emptyBody', 'Start an agent and its thread shows up here.')}
       />
     )
   }
 
   const tabTitle = useMobileHomeTabTitle()
-  const title = t('home.tabs.agents', 'Agents')
+  const title = t('home.tabs.sessions', 'Threads')
+  const listContentStyle = [
+    { paddingBottom: barHeight + spacing.sm },
+    isWideLayout && {
+      maxWidth: contentMaxWidth,
+      width: '100%' as const,
+      alignSelf: 'center' as const
+    }
+  ]
+  const refreshControl = (
+    <RefreshControl
+      refreshing={refreshing}
+      onRefresh={pullToRefresh}
+      tintColor={colors.textSecondary}
+      colors={[colors.textSecondary]}
+    />
+  )
   const allComputers = t('agents.filterSheet.allComputers', 'All computers')
   const filteredTitle = useHostDisplay(hosts.find((host) => host.id === hostFilter) ?? null).title
   const label = hostFilter === null ? allComputers : filteredTitle
@@ -305,24 +311,14 @@ export function MobileHomeAgentsTab(props: {
         window={listWindow}
         groupBy={view.groupBy}
         hosts={hosts}
-        nameDesktop={nameDesktops}
+        nameDesktop={list.nameDesktop}
         handlers={props.handlers}
         actions={sectionActions}
         onClearDone={clearDone}
         tabTitle={tabTitle}
         empty={data.hostCatalogLoaded ? <View style={styles.content}>{emptyState()}</View> : null}
-        contentContainerStyle={[
-          { paddingBottom: barHeight + spacing.sm },
-          isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
-        ]}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={pullToRefresh}
-            tintColor={colors.textSecondary}
-            colors={[colors.textSecondary]}
-          />
-        }
+        contentContainerStyle={listContentStyle}
+        refreshControl={refreshControl}
       />
       {props.active ? (
         <MobileHomeAgentsBottomBar
@@ -348,15 +344,6 @@ export function MobileHomeAgentsTab(props: {
 
 // The picker's value for every computer at once; host ids are never empty.
 const ALL_COMPUTERS = ''
-
-/** `value` while `active`; hidden, the last shown one, so a hidden tab's list stays idle. */
-function useWhileActive<T>(value: T, active: boolean): T {
-  const [kept, setKept] = useState(value)
-  if (active && kept !== value) {
-    setKept(value)
-  }
-  return active ? value : kept
-}
 
 function AgentsEmpty(props: { title: string; message?: string }) {
   return <MobileHomeTabEmpty icon={SquareTerminal} {...props} />

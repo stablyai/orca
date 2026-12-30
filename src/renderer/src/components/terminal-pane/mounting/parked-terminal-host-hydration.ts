@@ -13,10 +13,6 @@ export function recordTerminalTabParkedOnUnresolvedHost(worktreeId: string, tabI
   parkedTabIdsByWorktreeId.set(worktreeId, parked)
 }
 
-export function clearTerminalTabsParkedOnUnresolvedHost(): void {
-  parkedTabIdsByWorktreeId.clear()
-}
-
 /** Consume parks once their owner hydrates. Spawns withheld before repo merge otherwise keep inert transport: SSH changes do not recover a tab parked before target ownership existed. */
 export function getTabIdsAwaitingHostHydrationRemount(state: ParkedPaneHostState): string[] {
   const remountable: string[] = []

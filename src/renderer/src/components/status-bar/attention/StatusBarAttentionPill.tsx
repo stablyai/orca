@@ -402,7 +402,7 @@ export function attentionHandlers(
     onRetryFailedClis: () => {
       cliGroups
         .flatMap((group) => group.rows)
-        .filter((row) => row.run?.phase === 'failed')
+        .filter((row) => row.run?.phase === 'failed' && !row.update?.message)
         .forEach(runAgentCliUpdateRow)
     }
   }

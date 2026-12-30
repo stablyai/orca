@@ -1,15 +1,16 @@
 import type { BrowserWindow } from 'electron'
 import { pickBotChatFoldsForClaims } from '../../../shared/ui-chrome/bot-fold-carryover'
+import { encodeWindowOwnershipPayload } from '../../../shared/window-ownership/window-claims'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
 import type {
   PlannedSecondaryRestoreWindow,
   SecondaryAppWindowKind
 } from '../window-list/window-list-types'
-import type { WindowOwnershipService } from '../../runtime/window-ownership/window-ownership'
+import type { DesktopRestoredWindowRecord } from './desktop-window-ownership-core'
 
 export function registerDesktopWindowOwnershipRestore(params: {
-  readonly ownership: WindowOwnershipService
+  readonly restoredWindow: (windowKey: string) => DesktopRestoredWindowRecord | undefined
   readonly openSecondaryWindow: (args: {
     readonly kind: SecondaryAppWindowKind
     readonly windowKey: string
@@ -21,13 +22,22 @@ export function registerDesktopWindowOwnershipRestore(params: {
   }) => BrowserWindow
   readonly nativeSettings?: NativeSettingsProjection | null
 }): () => void {
-  const { ownership, openSecondaryWindow, nativeSettings } = params
+  const { restoredWindow, openSecondaryWindow, nativeSettings } = params
+  const isSidebarKind = (kind: string): boolean => kind === 'bot' || kind === 'workspace'
   const unregisterRestoreFilter = appWindowList.registerRestoreFilter((record) => {
-    const restored = ownership.getRestoredWindowRecord(record.windowKey)
-    if (!restored || restored.kind !== record.kind) {
+    const restored = restoredWindow(record.windowKey)
+    if (
+      !restored ||
+      (restored.kind !== record.kind &&
+        !(isSidebarKind(restored.kind) && isSidebarKind(record.kind)))
+    ) {
       return { restorable: false }
     }
-    return { restorable: true, payload: restored.payload }
+    return {
+      restorable: true,
+      ...(restored.kind !== record.kind ? { kind: restored.kind } : {}),
+      payload: encodeWindowOwnershipPayload(restored.payload)
+    }
   })
 
   const openRestored = (planned: PlannedSecondaryRestoreWindow): BrowserWindow | null => {
@@ -39,13 +49,13 @@ export function registerDesktopWindowOwnershipRestore(params: {
     ) {
       return null
     }
-    const restoredClaims = ownership.getRestoredWindowRecord(planned.windowKey)?.payload.claims
+    const restored = restoredWindow(planned.windowKey)
+    const restoredClaims = restored?.payload.claims
     if (
-      planned.kind === 'bot' &&
       planned.ui?.botChatFolds === undefined &&
       nativeSettings &&
       restoredClaims &&
-      restoredClaims.length > 0
+      restoredClaims.some((claim) => claim.kind === 'bot')
     ) {
       // Upgrade restore records saved before botChatFolds became per-window without copying unrelated bots.
       const legacyChatFolds = pickBotChatFoldsForClaims(
@@ -54,11 +64,10 @@ export function registerDesktopWindowOwnershipRestore(params: {
       )
       appWindowList.ui.update(planned.windowKey, { botChatFolds: legacyChatFolds })
     }
-    const title = restoredClaims ? ownership.describeClaimsTitle(restoredClaims) : null
     return openSecondaryWindow({
       kind: planned.kind,
       windowKey: planned.windowKey,
-      title,
+      title: restored?.title ?? null,
       bounds: planned.bounds,
       maximized: planned.maximized,
       fullScreen: planned.fullScreen,

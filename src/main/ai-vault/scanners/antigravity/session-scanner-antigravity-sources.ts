@@ -15,7 +15,7 @@ import {
   shouldDescendAntigravitySessionSlotDirectory
 } from './session-scanner-antigravity-paths'
 import { discoverFiles } from '../../discovery/session-scanner-discovery'
-import type { AiVaultAgentSource } from '../../discovery/session-scanner-agent-sources'
+import type { AiVaultAgentSource } from '../../discovery/ai-vault-agent-source'
 import type { AiVaultScanOptions, SessionFileDiscovery } from '../../session-scanner-types'
 import { scopeWalksAgentFiles } from '../../scope/session-scope-cwd'
 import type { PreparedOrcaJournalDiscovery } from '../orca-journal/session-scanner-orca-journal-sources'

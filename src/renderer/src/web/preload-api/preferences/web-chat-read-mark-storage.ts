@@ -15,8 +15,8 @@ import {
   loadedChatReadMarkMatches,
   stopWebChatReadMarkMoves
 } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
-import { isPlainPersistedRecord } from '@/store/slices/ui/ui-slice-hydration-sanitizers'
 import { UI_STORAGE_KEY, readJson, writeJson } from '../web-storage'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 type WebChatReadMarkField = 'activityClearedAtByPaneKey' | 'manuallyUnreadTurnsByPaneKey'
 export type WebChatReadMarks = Pick<ChatReadMarks, WebChatReadMarkField>
@@ -37,9 +37,9 @@ function readStoredWebUIForMove(): Record<string, unknown> {
   const raw = window.localStorage.getItem(UI_STORAGE_KEY)
   const stored: unknown = raw === null ? {} : JSON.parse(raw)
   if (
-    !isPlainPersistedRecord(stored) ||
+    !isPlainRecord(stored) ||
     WEB_CHAT_READ_MARK_FIELDS.some(
-      (field) => Object.hasOwn(stored, field) && !isPlainPersistedRecord(stored[field])
+      (field) => Object.hasOwn(stored, field) && !isPlainRecord(stored[field])
     )
   ) {
     throw new TypeError('Invalid browser UI storage')

@@ -1,3 +1,4 @@
+import type { AgentJournalNotAnswered } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 import { AcpAgentError } from '../transport/acp-errors'
 import {
@@ -49,6 +50,16 @@ export function acceptAcpSteersInto(
   }
 }
 
+export function stoppedSteerMarker(
+  stop: AgentJournalNotAnswered | null,
+  { waiting, cancelPromoted }: AcpFlightSteers
+): AgentJournalNotAnswered | undefined {
+  if (stop === null || waiting.read) {
+    return undefined
+  }
+  return pickAcpCancel(stop, cancelPromoted ?? 'steer') === 'close' ? 'close' : 'stop'
+}
+
 /** Under a Stop or a close nothing is promoted. Once the active prompt is done (answered, or its
  *  end_turn held) and the newest steer has answered in any way but a refusal, or none waits, every
  *  waiting steer settles once, the first included: accepted, since the agent keeps them, in no
@@ -58,14 +69,14 @@ export function acceptAcpSteersInto(
  *  prompt already ended under the Stop; 'waiting' while an answer is still to come. */
 export function settleAcpStoppedSteers(
   ctx: AcpTurnFlightContext,
-  { active, cancelPromoted, waiting }: AcpFlightSteers
+  flight: AcpFlightSteers
 ): PromptResponse | 'idle' | 'waiting' {
+  const { active, waiting } = flight
   const { newest } = waiting
   if ((newest && !newest.settled) || (active && !active.settled)) {
     return 'waiting'
   }
-  const cancel = pickAcpCancel(ctx.stopCancel(), cancelPromoted ?? 'steer')
-  const notAnswered = waiting.read ? undefined : cancel === 'close' ? 'close' : 'stop'
+  const notAnswered = stoppedSteerMarker(ctx.stopCancel(), flight)
   for (const steer of waiting.take()) {
     ctx.sink.accept(steer.send.clientMessageId, undefined, notAnswered)
   }

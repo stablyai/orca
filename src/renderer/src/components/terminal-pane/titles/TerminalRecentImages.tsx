@@ -222,7 +222,7 @@ function TerminalImagePreview({
             aria-hidden
             className="absolute inset-0 flex items-center justify-center bg-muted/60 animate-pulse motion-reduce:animate-none"
           >
-            <ImageIcon className="size-5 text-muted-foreground/35" />
+            <ImageIcon className="size-5 text-muted-foreground opacity-35 forced-colors:opacity-100" />
           </div>
         )}
         {src && (

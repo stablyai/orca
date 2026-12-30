@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { rm } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { RustNativeDaemonLaunchDetail } from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { RustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
 import { trackRustNativeDaemonLaunch } from '../../telemetry/rust-native-daemon-telemetry'
 import { isUnknownRequestTypeError } from '../endpoint/identity/daemon-endpoint-errors'
@@ -50,25 +51,10 @@ export function reportHandoverSucceeded(
   )
 }
 
-export function canHandOverWindowsSource(
-  client: Pick<DaemonClient, 'getDaemonIdentity'>,
-  platform: NodeJS.Platform = process.platform
-): boolean {
-  return platform !== 'win32' || client.getDaemonIdentity()?.windowsReleasableHostJob === true
-}
-
-export function sameProtocolIncumbentDeclineReason(
-  client: Pick<DaemonClient, 'getDaemonIdentity'>,
-  expectedIncumbentPid?: number
-): string | null {
-  if (
-    expectedIncumbentPid !== undefined &&
-    client.getDaemonIdentity()?.pid !== expectedIncumbentPid
-  ) {
-    return 'endpoint is already owned by a replacement daemon'
-  }
-  return canHandOverWindowsSource(client) ? null : 'windows_host_job_unreleasable'
-}
+export {
+  canHandOverWindowsSource,
+  sameProtocolIncumbentDeclineReason
+} from './daemon-live-handover-gate'
 
 export async function checkCanImportHandover(
   client: Pick<DaemonClient, 'request'>
@@ -212,7 +198,7 @@ export function stagingEndpointsFor(runtimeDir: string, socketPath: string) {
       try {
         await ensureDaemonSocketDirAsync(stagingSocket)
       } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error)
+        const detail = errorMessage(error)
         throw new Error(`Staging daemon socket directory preparation failed: ${detail}`, {
           cause: error
         })
@@ -257,6 +243,7 @@ export async function recoverAmbiguousSameProtocolHandover(params: {
   target: { socketPath: string; tokenPath: string; pidPath: string }
   cleanupStaging: () => Promise<unknown>
   onIncumbentRetiring: () => void
+  onIncumbentRetirementAccepted?: () => void
 }): Promise<boolean> {
   // Reconnect if importHandoverState failed with DaemonConnectionLostError before probing staged.
   if (params.stagedClient.ensureConnectedWithin) {
@@ -292,7 +279,12 @@ export async function recoverAmbiguousSameProtocolHandover(params: {
   }
   // Mark incumbent retired BEFORE retiring/rebinding so a rebind throw never shuts down the staged owner.
   params.onIncumbentRetiring()
-  await params.incumbent.request('completeHandoverRetirement', undefined, 3_000).catch(() => {})
+  const retireReply = await params.incumbent
+    .request<CompleteHandoverRetirementResult>('completeHandoverRetirement', undefined, 3_000)
+    .catch(() => null)
+  if (retireReply?.retiring === true) {
+    params.onIncumbentRetirementAccepted?.()
+  }
   params.incumbent.disconnect()
   await rebindCanonicalEndpoint(params.stagedClient, params.target)
   await params.cleanupStaging()

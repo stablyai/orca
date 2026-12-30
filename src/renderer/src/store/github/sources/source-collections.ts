@@ -1,5 +1,6 @@
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { ListWorkItemsResult } from '../../../../../shared/github/work-items/work-item-types'
+import { isWorkItemPageIncomplete } from '../../../../../shared/github/work-items/work-item-page-errors'
 import type { WorkItemsCacheSources } from '../cache/cache-model'
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
@@ -9,7 +10,7 @@ import { nextProviderRequestId } from '../requests/request-coordination'
 import { withBoundedCacheEntry, evictStaleEntries } from '../cache/cache-policy'
 import { foldReportedCandidates } from './source-candidate-evidence'
 import { workItemsCacheKey } from '../cache/cache-identity'
-import { taskPageGitHubResumeCache } from '@/components/task-page/github/cache/task-page-github-resume-cache'
+import { taskPageGitHubResumeCache } from '@/store/github/sources/task-page-github-resume-cache'
 import {
   GitHubSourceOwnership,
   githubCollectionScope,
@@ -27,11 +28,13 @@ type CountAnswer = { totalCount: number; totalPages: number }
 type CountRecord = {
   answer: CountAnswer
   scopes: string[]
+  counts: number[]
   query: string
   limit: number
   fetchedAt: number
   owners: CollectionOwner[]
 }
+type CountFact = Pick<CountRecord, 'answer' | 'counts' | 'query' | 'limit'>
 
 /** Collection membership and discovery reuse task bindings; accepted records own only task facts. */
 export class GitHubSourceCollections extends GitHubSourceOwnership {
@@ -132,9 +135,11 @@ export class GitHubSourceCollections extends GitHubSourceOwnership {
   private evidenceKey(attempt: Attempt, query: string) {
     return JSON.stringify([attempt.scope, query.trim()])
   }
-  private retire(scope: string, query?: string) {
+  private retire(scope: string, query?: string, keepZero = false) {
     for (const [key, value] of this.counts) {
-      if (value.scopes.includes(scope) && (query === undefined || value.query === query)) {
+      const index = value.scopes.indexOf(scope)
+      const hit = index !== -1 && !(keepZero && value.counts[index] === 0)
+      if (hit && (query === undefined || value.query === query)) {
         this.counts.delete(key)
       }
     }
@@ -206,7 +211,7 @@ export class GitHubSourceCollections extends GitHubSourceOwnership {
       return false
     }
     if (firstPage && attempt.binding && attempt.owner) {
-      if (envelope.errors?.issues || envelope.errors?.prs) {
+      if (isWorkItemPageIncomplete(envelope.errors)) {
         delete this.evidence[this.evidenceKey(attempt, query)]
         return true
       }
@@ -218,7 +223,8 @@ export class GitHubSourceCollections extends GitHubSourceOwnership {
         fetchedAt: Date.now()
       })
       if (empty) {
-        this.retire(attempt.scope, query.trim())
+        // An empty page contradicts only a count that saw rows for this scope; zero-count repos keep the shared pages.
+        this.retire(attempt.scope, query.trim(), true)
       }
     }
     return true
@@ -255,18 +261,17 @@ export class GitHubSourceCollections extends GitHubSourceOwnership {
     }
     return value?.answer
   }
-  answer(key: string, attempts: Attempt[], answer: CountAnswer, query: string, limit: number) {
+  answer(key: string, attempts: Attempt[], fact: CountFact) {
     this.counts.set(key, {
-      answer,
+      ...fact,
+      query: fact.query.trim(),
       scopes: attempts.map((a) => a.scope),
-      query: query.trim(),
-      limit,
       fetchedAt: Date.now(),
       owners: attempts.flatMap((a) => (a.owner ? [a.owner] : []))
     })
     this.boundCounts()
     this.notify()
-    return answer
+    return fact.answer
   }
   private boundCounts() {
     this.counts = new Map(Object.entries(evictStaleEntries(Object.fromEntries(this.counts))))
@@ -284,10 +289,9 @@ export class GitHubSourceCollections extends GitHubSourceOwnership {
         this.counts.delete(key)
       }
     }
-    const oldIds = new Set<number>()
+    const oldIds = new Set(owners.map((owner) => owner.id))
     for (const owner of owners) {
       taskPageGitHubResumeCache.retireOwner(owner.id)
-      oldIds.add(owner.id)
       owner.id = nextProviderRequestId()
     }
     this.store.setState((state) => {

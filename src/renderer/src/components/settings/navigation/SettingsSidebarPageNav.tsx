@@ -1,14 +1,10 @@
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { BotAvatar } from '../../bots/BotAvatar'
 import { WorkspaceCleanupNavProgress } from '../../workspace-cleanup/removal/run/WorkspaceCleanupNavProgress'
 import type { SettingsNavSection, SettingsNavInstallStatus } from './settings-navigation-types'
 import type { SettingsPageRow } from './settings-pages'
 
-type NavSection = Pick<
-  SettingsNavSection,
-  'id' | 'title' | 'icon' | 'badge' | 'installStatus' | 'bot'
->
+type NavSection = Pick<SettingsNavSection, 'id' | 'title' | 'icon' | 'badge' | 'installStatus'>
 
 export type SettingsSidebarPage = Pick<
   SettingsPageRow,
@@ -62,20 +58,19 @@ function SettingsSidebarRowContent({
   isActive,
   trailing
 }: {
-  item: Pick<NavSection, 'icon' | 'title' | 'badge' | 'installStatus' | 'bot'>
+  item: Pick<NavSection, 'icon' | 'title' | 'badge' | 'installStatus'>
   isActive: boolean
   trailing?: React.ReactNode
 }): React.JSX.Element {
   const Icon = item.icon
   return (
     <>
-      {item.bot ? (
-        <BotAvatar bot={item.bot} className="size-4 rounded-[4px] text-3xs" />
-      ) : (
-        <Icon
-          className={cn('size-4 shrink-0', !isActive && 'text-worktree-sidebar-foreground/65')}
-        />
-      )}
+      <Icon
+        className={cn(
+          'size-4 shrink-0',
+          !isActive && 'text-worktree-sidebar-foreground opacity-65 forced-colors:opacity-100'
+        )}
+      />
       <span className="min-w-0 wrap-anywhere">{item.title}</span>
       {trailing}
       {isVisibleInstallStatus(item.installStatus) ? (
@@ -93,65 +88,41 @@ export function SettingsSidebarPageItem({
   page,
   ...nav
 }: RowNavProps & { page: SettingsSidebarPage }): React.JSX.Element {
-  const isActive = page.members.some((section) => section.id === nav.activeSectionId)
-  const preload = (): void => nav.onPreloadSection?.(page.members[0].id)
-  return (
-    <div className="flex flex-col gap-0.5">
-      <button
-        aria-current={isActive ? 'page' : undefined}
-        data-current={isActive ? 'true' : undefined}
-        onPointerEnter={preload}
-        onFocus={preload}
-        onClick={() => nav.onSelectSection(page.members[0].id)}
-        className={nav.navItemClassName(isActive)}
-      >
-        <SettingsSidebarRowContent
-          item={page}
-          isActive={isActive}
-          trailing={
-            page.members.some((section) => section.id === 'workspace-cleanup') ? (
-              <WorkspaceCleanupNavProgress />
-            ) : null
-          }
-        />
-      </button>
-      {page.children.length > 0 ? (
-        <div className="flex flex-col gap-0.5 ps-4">
-          {page.children.map((child) => (
-            <SettingsSidebarSectionButton key={child.id} section={child} {...nav} />
-          ))}
-        </div>
-      ) : null}
-    </div>
+  const isActive = [...page.members, ...page.children].some(
+    (section) => section.id === nav.activeSectionId
   )
-}
-
-function SettingsSidebarSectionButton({
-  section,
-  activeSectionId,
-  navItemClassName,
-  onSelectSection,
-  onPreloadSection
-}: RowNavProps & { section: NavSection }): React.JSX.Element {
-  const isActive = activeSectionId === section.id
+  const preload = (): void => nav.onPreloadSection?.(page.members[0].id)
   return (
     <button
       aria-current={isActive ? 'page' : undefined}
       data-current={isActive ? 'true' : undefined}
-      onPointerEnter={() => onPreloadSection?.(section.id)}
-      onFocus={() => onPreloadSection?.(section.id)}
-      onClick={() => onSelectSection(section.id)}
-      className={navItemClassName(isActive)}
+      onPointerEnter={preload}
+      onFocus={preload}
+      onClick={() => nav.onSelectSection(page.members[0].id)}
+      className={nav.navItemClassName(isActive)}
     >
-      <SettingsSidebarRowContent item={section} isActive={isActive} />
+      <SettingsSidebarRowContent
+        item={page}
+        isActive={isActive}
+        trailing={
+          page.members.some((section) => section.id === 'workspace-cleanup') ? (
+            <WorkspaceCleanupNavProgress />
+          ) : null
+        }
+      />
     </button>
   )
 }
 
 export function SettingsSidebarPageGroups({
   groups,
+  topGroupEnd,
   ...nav
-}: RowNavProps & { groups: readonly SettingsSidebarPageGroup[] }): React.JSX.Element {
+}: RowNavProps & {
+  groups: readonly SettingsSidebarPageGroup[]
+  /** A row after the untitled first group's pages, such as the onboarding checklist. */
+  topGroupEnd?: React.ReactNode
+}): React.JSX.Element {
   return (
     <>
       {groups.map((group) => (
@@ -165,6 +136,7 @@ export function SettingsSidebarPageGroups({
             {group.pages.map((page) => (
               <SettingsSidebarPageItem key={page.id} page={page} {...nav} />
             ))}
+            {group.id === 'top' ? topGroupEnd : null}
           </div>
         </div>
       ))}

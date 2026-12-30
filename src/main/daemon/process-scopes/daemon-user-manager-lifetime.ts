@@ -7,20 +7,23 @@ const LINGER_PROBE_TIMEOUT_MS = 2_000
 
 export type LingerProbe = (
   uid: number,
-  timeoutMs: number
+  timeoutMs: number,
+  signal?: AbortSignal
 ) =>
   | Promise<Pick<ProcessResult, 'code' | 'timedOut' | 'stdout'>>
   | Pick<ProcessResult, 'code' | 'timedOut' | 'stdout'>
 
 function runLoginctlLingerProbe(
   uid: number,
-  timeoutMs: number
+  timeoutMs: number,
+  signal?: AbortSignal
 ): Promise<Pick<ProcessResult, 'code' | 'timedOut' | 'stdout'>> {
   return runProcess({
     program: 'loginctl',
     args: ['show-user', String(uid), '-p', 'Linger', '--value'],
     stdio: ['ignore', 'pipe', 'ignore'],
-    timeoutMs
+    timeoutMs,
+    signal
   })
 }
 
@@ -37,6 +40,7 @@ export function cgroupIsInsideUserManager(contents: string, uid: number): boolea
 }
 
 export type UserManagerLifetimeProbeOptions = {
+  signal?: AbortSignal
   uid?: number | null
   cgroupPath?: string
   runLingerProbe?: LingerProbe
@@ -62,16 +66,19 @@ export async function userManagerOutlivesCaller(
   } catch {
     // Unreadable membership proves nothing; linger alone decides.
   }
+  options.signal?.throwIfAborted()
   let lingering = false
   try {
     const probe = await (options.runLingerProbe ?? runLoginctlLingerProbe)(
       uid,
-      LINGER_PROBE_TIMEOUT_MS
+      LINGER_PROBE_TIMEOUT_MS,
+      options.signal
     )
     lingering = probe.code === 0 && !probe.timedOut && probe.stdout.trim() === 'yes'
   } catch {
     // An unavailable linger probe cannot establish durable scope ownership.
   }
+  options.signal?.throwIfAborted()
   if (!lingering) {
     ;(options.log ?? console.warn)(
       '[daemon] daemon-scope-unavailable: linger off; the terminal daemon stays in this ' +

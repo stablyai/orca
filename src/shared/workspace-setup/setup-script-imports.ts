@@ -4,7 +4,7 @@ import { inspectConductorConfig } from './setup-script-import-conductor'
 import { inspectCopilotSetupStepsConfig } from './setup-script-import-copilot-setup-steps'
 import { inspectCursorEnvironmentConfig } from './setup-script-import-cursor-environment'
 import { inspectDevcontainerConfig } from './setup-script-import-devcontainer'
-import { asRecord, parseJsonObject } from './setup-script-import-parsers'
+import { parseJsonObject } from './setup-script-import-parsers'
 import { inspectPackageManagerSetupCandidate } from './setup-script-package-manager-suggestion'
 import type { SetupScriptImportProvider } from './setup-script-import-providers'
 import {
@@ -19,12 +19,14 @@ import {
   normalizeSetupScriptImportCommand,
   pushSetupScriptImportUnsupportedField
 } from './setup-script-import-command-limits'
+import { asPlainRecord } from '../validation/plain-record'
 
 export type SetupScriptImportCandidate = {
   provider: SetupScriptImportProvider
   label: string
   files: string[]
   setup: string
+  devcontainerCommands?: string[]
   archive?: string
   unsupportedFields?: string[]
 }
@@ -139,7 +141,7 @@ function resolveSupersetScriptValue(
     return normalizeSetupScriptImportCommand(localValue)
   }
 
-  const localRecord = asRecord(localValue)
+  const localRecord = asPlainRecord(localValue)
   if (!localRecord) {
     pushSetupScriptImportUnsupportedField(unsupportedFields, `config.local.${key}`)
     return baseCommand
@@ -171,7 +173,7 @@ function buildCmuxSetupCandidate(
     return null
   }
   for (let index = 0; index < commands.length; index++) {
-    const command = asRecord(commands[index])
+    const command = asPlainRecord(commands[index])
     if (!command || !isCmuxSetupCommand(command)) {
       continue
     }
@@ -268,7 +270,7 @@ function collectUnsupportedScriptObjectFields(
   prefix: string,
   unsupportedFields: string[]
 ): void {
-  const record = asRecord(value)
+  const record = asPlainRecord(value)
   if (!record) {
     return
   }

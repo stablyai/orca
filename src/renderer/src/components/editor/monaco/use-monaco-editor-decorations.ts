@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from 'react'
 import type { editor } from 'monaco-editor'
-import type { MarkdownDocument } from '../../../../../shared/file-listing/file-document'
+import type { MarkdownDocument } from '#shared/file-listing/file-document'
 import {
   clearMarkdownDocCompletionDocuments,
   setMarkdownDocCompletionDocuments
@@ -82,9 +82,10 @@ export function useMonacoEditorDecorations(params: {
     conflictDecorationsRef.current.set(decorations)
   }, [conflictDecorationsEnabled, content, mountedEditor])
 
+  // Monaco's mount callback can hold an older list than the one that arrived while it mounted.
   useEffect(() => {
     updateMarkdownCompletionDocuments()
-  }, [updateMarkdownCompletionDocuments])
+  }, [mountedEditor, updateMarkdownCompletionDocuments])
 
   useEffect(() => {
     const completionOwner = completionOwnerRef.current

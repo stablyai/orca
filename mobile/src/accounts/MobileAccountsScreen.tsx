@@ -42,8 +42,10 @@ import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton, NavBarButtonOnSheetContext } from '../components/nav-bar/NavBarButton'
 import { ListGroup, SectionHeader, ListRow } from '../components/list/ListGroup'
 import { useRouteHandoff } from '../navigation/route-handoff'
+import { accountPlace, accountPlaceNames, systemDefaultPlace } from './account-place'
 import { useMobileAccountsSnapshot } from './use-mobile-accounts-snapshot'
 import { ProviderAccountSections } from './provider-account-sections'
+import { requestProviderAccountSelect } from './provider-account-select'
 import {
   getManagedAccountInlineLabel,
   getManagedAccountPrimaryLabel
@@ -52,6 +54,7 @@ import {
   getCodexAccountDisplayDetail,
   getCodexAccountDisplayLabel
 } from '../../../src/shared/agent-accounts/codex-account-display-label'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 import { useThemedStyles } from '../theme/themed-styles'
 import { ManageOnDesktopHint, useAccountsScreenSignIn } from './sign-in/use-accounts-screen-sign-in'
 import { triggerError } from '../platform/haptics/haptics'
@@ -67,7 +70,7 @@ export function MobileAccountsScreen() {
   const insets = useSafeAreaInsets()
   const { hostId } = useLocalSearchParams<{ hostId: string }>()
 
-  // Why: shared client per host. See docs/mobile-shared-client-per-host.md.
+  // Why: shared client per host.
   const { client, state: connState } = useHostClient(hostId)
   const forceReconnect = useForceReconnect()
   const connectionInputs = useHostConnectionInputs(hostId)
@@ -176,28 +179,14 @@ export function MobileAccountsScreen() {
         return
       }
       setBusyAccountId(accountId ?? `${provider}:default`)
-      const method =
-        provider === 'claude'
-          ? 'accounts.selectClaude'
-          : codexTarget?.runtime === 'wsl'
-            ? 'accounts.selectCodexForTarget'
-            : 'accounts.selectCodex'
       const title = t('accounts.screen.switchFailed', 'Could not switch account')
       try {
-        // Use distinct WSL-targeted RPC: older hosts silently strip unknown fields, so version skew must fail before mutation.
-        const params =
-          codexTarget?.runtime === 'wsl' ? { accountId, target: codexTarget } : { accountId }
-        const res = await client.sendRequest(method, params)
-        if (!res.ok) {
-          triggerError()
-          setNotice({ title, message: res.error.message })
-        } else {
-          // Refresh optimistically so disconnected subscription cannot delay feedback.
-          await refresh()
-        }
+        await requestProviderAccountSelect(client, snapshot, provider, accountId)
+        // Refresh optimistically so disconnected subscription cannot delay feedback.
+        await refresh()
       } catch (e) {
         triggerError()
-        setNotice({ title, message: e instanceof Error ? e.message : String(e) })
+        setNotice({ title, message: errorMessage(e) })
       } finally {
         setBusyAccountId(null)
       }
@@ -221,6 +210,11 @@ export function MobileAccountsScreen() {
     const sel = activeAcct ? readingFor(activeAcct) : sysUsage.limits
     const resetCredit = provider === 'codex' ? getCodexResetCreditSummary(sel, now, t) : null
     const Icon = provider === 'claude' ? ClaudeIcon : OpenAIIcon
+    const placeName = accountPlaceNames(state.accounts)
+    const defaultPlace = systemDefaultPlace(snapshot, provider)
+    // Without a named place, a null account doesn't prove the host uses System default.
+    const defaultInUse =
+      activeAccountId === null && (defaultPlace?.runtime === 'host' || !!defaultPlace?.wslDistro)
     // Stored rows may name a selection or Codex target the desktop has since changed.
     const switchBlocked = busyAccountId !== null || resettingCodex || !live
     const spinner = <ActivityIndicator size="small" color={colors.textSecondary} />
@@ -236,7 +230,12 @@ export function MobileAccountsScreen() {
           <ListRow
             key="default"
             title={t('accounts.screen.default', 'System default')}
-            subtitle={t('accounts.screen.agentLogin', "Use the agent's own login")}
+            subtitle={[
+              t('accounts.screen.agentLogin', "Use the agent's own login"),
+              defaultPlace && placeName(defaultPlace)
+            ]
+              .filter(Boolean)
+              .join(' · ')}
             detail={
               hasActiveProviderUsage(sysUsage.limits) ? (
                 <ProviderUsageWindows
@@ -249,7 +248,16 @@ export function MobileAccountsScreen() {
             }
             accessory={busyAccountId === `${provider}:default` ? spinner : undefined}
             selected={activeAccountId === null}
-            onPress={switchBlocked ? undefined : () => void selectAccount(provider, null)}
+            onPress={
+              switchBlocked
+                ? undefined
+                : () => {
+                    // The picked row keeps its press so screen readers still hear it as selected.
+                    if (!defaultInUse) {
+                      void selectAccount(provider, null)
+                    }
+                  }
+            }
           />
           {accounts.orderedAccounts[provider].map((account) => {
             const isActive = activeAccountId === account.id
@@ -262,9 +270,19 @@ export function MobileAccountsScreen() {
               (!isActive && inactiveEntry?.isFetching === true)
             const title = getManagedAccountPrimaryLabel(account)
             // Codex logins can share an email across workspaces; desktop tells them apart the same way.
-            const detail =
-              provider === 'codex' ? getCodexAccountDisplayDetail(account, state.accounts) : null
-            const signedOutRow = signIn.rowFor(provider, account, activeAccountId, snapshot)
+            const place = placeName(accountPlace(account))
+            const detail = [
+              provider === 'codex' ? getCodexAccountDisplayDetail(account, state.accounts) : null,
+              place
+            ]
+              .filter(Boolean)
+              .join(' · ')
+            const row = signIn.rowFor(provider, account, activeAccountId, snapshot)
+            const signedOutRow = {
+              ...row,
+              label: (...[name, ...rest]: Parameters<typeof row.label>) =>
+                row.label(place ? `${name}, ${place}` : name, ...rest)
+            }
             const { signedOut, offerSignIn } = signedOutRow
             return (
               <ListRow

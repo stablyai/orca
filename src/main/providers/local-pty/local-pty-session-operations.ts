@@ -1,3 +1,4 @@
+import { openCodeTerminalProfile } from '../../pty/opencode-terminal-profile'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import { resizeNativePty } from '../../pty/resize-native-pty'
 import { existsSync } from 'node:fs'
@@ -8,7 +9,7 @@ import { readPtyForegroundGroup } from '../../pty/process-retirement/pty-master-
 import { signalPosixPtyForegroundGroup } from '../../pty/process-retirement/posix-pty-foreground-group'
 import { ptyShellProcessId } from '../../windows/windows-pty-job'
 import { isWslAvailableAsync } from '../../wsl/discovery/wsl-availability'
-import { resolveGitBashPath } from '../../pty/shell-startup/git-bash'
+import { resolveGitBashPathAsync } from '../../pty/shell-startup/git-bash'
 import { resolveProcessCwd } from '../working-directory/process-cwd'
 import {
   dataListeners,
@@ -143,6 +144,7 @@ export async function listLocalPtyProcesses(ptyIds?: readonly string[]): Promise
     cwd: ptyInitialCwd.get(id) ?? '',
     title: proc.process || getPtyShellName(id) || 'shell',
     ...(ptyWorktreeId.get(id) ? { worktreeId: ptyWorktreeId.get(id) } : {}),
+    ...openCodeTerminalProfile(proc),
     ...(ptyTerminalHandle.get(id) ? { terminalHandle: ptyTerminalHandle.get(id) } : {}),
     ...(ptyWslDistroById.has(id) ? { wslDistro: ptyWslDistroById.get(id) ?? null } : {}),
     ...(ptyWslGuestRootById.has(id) ? { wslGuestRoot: ptyWslGuestRootById.get(id) } : {})
@@ -164,7 +166,7 @@ export async function getLocalPtyProfiles(): Promise<{ name: string; path: strin
       { name: 'PowerShell', path: 'powershell.exe' },
       { name: 'Command Prompt', path: 'cmd.exe' }
     ]
-    const gitBashPath = resolveGitBashPath()
+    const gitBashPath = await resolveGitBashPathAsync()
     if (gitBashPath) {
       profiles.push({ name: 'Git Bash', path: gitBashPath })
     }

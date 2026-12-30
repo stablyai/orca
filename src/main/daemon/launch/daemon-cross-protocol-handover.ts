@@ -1,8 +1,9 @@
-import { dirname, relative } from 'node:path'
+import { dirname } from 'node:path'
 import type { ExportHandoverStateResult } from '../protocol/daemon-handover-protocol'
-import { RUST_PTY_HANDOVER_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { DaemonClient } from '../transport/client/daemon-client'
 import {
+  canTransferBetweenProtocols,
+  type CrossProtocolHandoverOptions,
   classifyHandoverFailureDetail,
   describeHandoverDeclineReason,
   liveHandoverDeclineReason,
@@ -24,23 +25,15 @@ const timeouts = { connectTimeoutMs: 5_000, rpcTimeoutMs: 15_000 }
  * Transfers all live Rust-backed PTY sessions from an older-protocol daemon (`>= v69`) directly
  * into the already-running current-protocol daemon and retires the legacy daemon cleanly.
  */
-export async function tryCrossProtocolDaemonHandover(params: {
-  onImported?: (launchNonce: string) => void
-  legacy: { protocolVersion: number; socketPath: string; tokenPath: string; pidPath: string }
-  current: { protocolVersion: number; socketPath: string; tokenPath: string }
-}): Promise<'retired' | 'retained' | 'unknown' | 'skipped'> {
+export async function tryCrossProtocolDaemonHandover(
+  params: CrossProtocolHandoverOptions
+): Promise<'retired' | 'retained' | 'unknown' | 'skipped'> {
   const { legacy, current } = params
   const declineReason = await liveHandoverDeclineReason('cross-protocol', {
     runtimeDir: dirname(legacy.tokenPath),
     daemonPidPath: legacy.pidPath
   })
-  if (
-    !Number.isSafeInteger(current.protocolVersion) ||
-    current.protocolVersion <= legacy.protocolVersion ||
-    !relative(current.socketPath, legacy.socketPath) ||
-    !relative(current.tokenPath, legacy.tokenPath) ||
-    legacy.protocolVersion < RUST_PTY_HANDOVER_PROTOCOL_VERSION
-  ) {
+  if (!canTransferBetweenProtocols(legacy, current)) {
     return 'skipped'
   }
   const decline = (reason: string) => (logKeepingRunningDaemon(reason), 'skipped' as const)
@@ -85,6 +78,13 @@ export async function tryCrossProtocolDaemonHandover(params: {
     exportedBundlePath = exported.bundlePath
     stage = 'import'
     const importOutcome = await requestHandoverImport(currentClient, exported, timeouts)
+    // A lost import reply can leave the new daemon serving the transferred PTYs.
+    if (
+      importOutcome.status === 'ambiguous' ||
+      (importOutcome.status === 'imported' && importOutcome.importedCount > 0)
+    ) {
+      current.onInheritedSessions?.()
+    }
     if (importOutcome.status !== 'imported') {
       keepExportedBundle = importOutcome.status === 'ambiguous'
       throw importOutcome.error

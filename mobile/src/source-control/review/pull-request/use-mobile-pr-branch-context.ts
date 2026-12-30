@@ -143,17 +143,6 @@ export function useMobilePrBranchContext(input: {
   return context
 }
 
-export async function loadMobilePrBranchContext(
-  client: RpcClient,
-  worktreeId: string
-): Promise<MobilePrBranchContext> {
-  const [branch, repo] = await Promise.all([
-    loadMobilePrBranchIdentity(client, worktreeId),
-    loadMobilePrRepoContext(client, worktreeId)
-  ])
-  return { ...branch, ...repo, repoLoaded: true, loaded: true }
-}
-
 export async function loadMobilePrRepoContext(
   client: RpcClient,
   worktreeId: string

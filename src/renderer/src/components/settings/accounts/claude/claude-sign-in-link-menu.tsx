@@ -1,3 +1,4 @@
+import { copySignInLink } from '../sign-in/copy-sign-in-link'
 import { ChevronDown, Link } from 'lucide-react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -19,24 +20,19 @@ export function canOfferClaudeSignInLink(runtime: 'host' | 'wsl' | undefined): b
 /** With `copyLink`, copies the just-started sign-in's link once Claude hands it over. */
 export function withCopiedClaudeLink(
   copyLink: boolean,
-  signIn: Promise<ClaudeRateLimitAccountsState>
+  signIn: Promise<ClaudeRateLimitAccountsState>,
+  receive: (link: string) => void = copySignInLink
 ): Promise<ClaudeRateLimitAccountsState> {
   if (!copyLink) {
     return signIn
   }
   void window.api.claudeAccounts
     .waitForSignInLink()
-    .then(async (link) => {
+    .then((link) => {
       if (!link) {
         return
       }
-      await window.api.ui.writeClipboardText(link)
-      toast.success(
-        translate(
-          'accounts.claude.signInLinkCopied',
-          'Sign-in link copied. Open it in a private window to sign in with a different account.'
-        )
-      )
+      receive(link)
     })
     .catch((error: unknown) => {
       console.warn('Could not copy the Claude sign-in link:', error)

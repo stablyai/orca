@@ -2,9 +2,32 @@ import { isSameGitRepository } from './plugin-marketplace'
 
 export type CatalogSource = { url: string; ref: string }
 
-/** Same catalog: one repository at one ref, however its URL is spelled. */
+/** `refs/heads/main` reads as `main`; a tag ref keeps its namespace, since a branch may share its name. */
+function branchName(ref: string): string {
+  return ref.replace(/^refs\/heads\//, '')
+}
+
+/** Same catalog: one repository at one ref, however its URL or branch is spelled. */
 export function isSameCatalogSource(left: CatalogSource, right: CatalogSource): boolean {
-  return left.ref === right.ref && isSameGitRepository(left.url, right.url)
+  return branchName(left.ref) === branchName(right.ref) && isSameGitRepository(left.url, right.url)
+}
+
+function exactCatalogSource<Catalog extends { source: CatalogSource }>(
+  wanted: CatalogSource,
+  sources: readonly Catalog[]
+): Catalog | undefined {
+  return sources.find(({ source }) => source.url === wanted.url && source.ref === wanted.ref)
+}
+
+/** The saved catalog that adding `added` would repeat: the exact URL and ref, else another spelling. */
+export function repeatedCatalogSource<Catalog extends { source: CatalogSource }>(
+  added: CatalogSource,
+  sources: readonly Catalog[]
+): Catalog | undefined {
+  return (
+    exactCatalogSource(added, sources) ??
+    sources.find(({ source }) => isSameCatalogSource(source, added))
+  )
 }
 
 /**
@@ -17,9 +40,7 @@ export function installedCatalogSource<Catalog extends { source: CatalogSource }
   installed: CatalogSource,
   sources: readonly Catalog[]
 ): Catalog | undefined {
-  const exact = sources.find(
-    ({ source }) => source.url === installed.url && source.ref === installed.ref
-  )
+  const exact = exactCatalogSource(installed, sources)
   if (exact) {
     return exact
   }

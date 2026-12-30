@@ -3,24 +3,27 @@ import {
   EventBus,
   PDFFindController,
   PDFLinkService,
-  PDFViewer as PdfJsViewer
+  type PDFViewer as PdfJsViewer
 } from 'pdfjs-dist/web/pdf_viewer.mjs'
 import {
   applyPdfScalePreference,
   zoomPdfViewerWithWheel,
   type PdfScalePreference
-} from './pdf-scale-preference'
+} from '@/lib/editor/view-state/pdf-scale-preference'
 import {
   type EditorTabViewStateOwner,
   pdfViewPositionCache,
   setWithLRU
-} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+} from '@/lib/editor/view-state/editor-view-state-cache'
 import {
   buildPdfScrollDestination,
   clampPdfViewPosition,
   createPdfViewPositionRecorder
 } from './pdf-view-position'
-import { attachPdfViewerViewportLifecycle } from './pdf-viewer-hidden-canvases'
+import {
+  attachPdfViewerViewportLifecycle,
+  CanvasTrackingPdfViewer
+} from './pdf-viewer-hidden-canvases'
 
 // Push buttons stay live: they are links, and a reset only changes this view's copy.
 const FORM_FIELD_SELECTOR =
@@ -89,7 +92,7 @@ export function createPdfViewerSession({
     removePageBorders: true,
     abortSignal: abortController.signal
   }
-  const viewer = new PdfJsViewer(viewerOptions)
+  const viewer = new CanvasTrackingPdfViewer(viewerOptions)
 
   linkService.setViewer(viewer)
 
@@ -289,9 +292,9 @@ export function createPdfViewerSession({
     }
   }
   try {
+    // PDFViewer sets up the find controller. An extra setDocument would reset queued searches.
     viewer.setDocument(doc)
     linkService.setDocument(doc)
-    findController.setDocument(doc)
     applyPdfScalePreference(viewer, getScalePreference(), scaleBounds)
   } catch (error) {
     dispose()

@@ -1,8 +1,8 @@
 // Droid 1.17.2 reports a Task subagent only on its own call, keyed by the call id.
 
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpSubagentUpdate } from './acp-dialect'
 

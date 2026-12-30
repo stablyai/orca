@@ -26,6 +26,8 @@ export type WorkspaceSpaceWorktree = {
   path: string
   branch: string
   isMainWorktree: boolean
+  /** The project is a plain folder, not a git worktree; absent from older hosts. */
+  isFolder?: boolean
   isRemote: boolean
   isSparse: boolean
   canDelete: boolean

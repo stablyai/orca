@@ -11,7 +11,7 @@ import {
   isConnectorSource,
   type AutomationEventSource
 } from '../automation-event-triggers'
-import { sameBotAgentSetup } from '../bots/bot-agent-setup'
+import { sameBotAgentSetup } from '../bots/settings/bot-agent-setup'
 import { botResultsPlace } from '../automation-bot-target'
 
 type PostedResultsTo = Extract<AutomationBotResultsTo, object>
@@ -24,7 +24,7 @@ export function withBotResultsPlace(resultsTo: PostedResultsTo, place: string): 
   return 'channel' in resultsTo ? { channel: place } : { linearIssue: place }
 }
 
-export type BotResultsToChoice = 'chat' | 'thread' | 'channel' | 'linear' | 'none'
+export type BotResultsToChoice = 'chat' | 'thread' | 'owner' | 'channel' | 'linear' | 'none'
 
 export function botResultsToChoice(resultsTo: AutomationBotResultsTo): BotResultsToChoice {
   if (typeof resultsTo !== 'object') {
@@ -41,6 +41,7 @@ export function botResultsToOf(choice: BotResultsToChoice): AutomationBotResults
       return { linearIssue: '' }
     case 'chat':
     case 'thread':
+    case 'owner':
     case 'none':
       return choice
   }

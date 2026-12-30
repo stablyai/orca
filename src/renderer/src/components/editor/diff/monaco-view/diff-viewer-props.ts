@@ -11,6 +11,7 @@ export type DiffViewerProps = {
   modifiedModelKey?: string
   originalContent: string
   modifiedContent: string
+  savedContent?: string
   language: string
   filePath: string
   relativePath: string

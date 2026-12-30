@@ -9,6 +9,11 @@ import {
   MANAGED_RUNTIME_INSTALL_RUNTIME_CAPABILITY,
   managedRuntimeRetired
 } from '../../agent-launch/installation/managed-runtime-install'
+import {
+  AGENT_CHAT_PERMISSION_MODES,
+  type AgentChatPermissionMode
+} from '../../agent-launch/permissions/agent-chat-permission-mode'
+import { isValidCustomAcpIconUrl } from '../../acp/custom-acp-agent-icon'
 
 export const AGENT_SESSION_AGENTS_METHOD = 'agentSession.agents'
 
@@ -17,6 +22,16 @@ export type AgentSessionRegisteredAgent = {
   capabilities: AgentSessionCapabilities
   /** Host-provided program needs no installed CLI; older hosts omit this and require CLI detection. */
   managedRuntime?: true
+  /** Display name advertised by the host for dynamic/custom agents. */
+  displayName?: string
+  /** Optional HTTPS URL or compact SVG data URL advertised for dynamic/custom agents. */
+  iconUrl?: string
+  /** True when `iconUrl` is a monochrome mark that should invert in dark mode. */
+  iconMonochrome?: true
+  /** Permission modes advertised by the host for dynamic/custom agents. */
+  permissionModes?: readonly AgentChatPermissionMode[]
+  /** True when defined dynamically by the user (or a plugin) rather than built in. */
+  custom?: true
 }
 
 export type AgentSessionAgentsResult = {
@@ -54,7 +69,16 @@ const registeredAgentSchema = lazyZodSchema(() =>
         .default('orca')
     }),
     // A false from a host reads as absent, so the row keeps the detection-based offer.
-    managedRuntime: z.literal(true).optional().catch(undefined)
+    managedRuntime: z.literal(true).optional().catch(undefined),
+    displayName: z.string().trim().min(1).max(80).optional().catch(undefined),
+    iconUrl: z.string().refine(isValidCustomAcpIconUrl).optional().catch(undefined),
+    iconMonochrome: z.literal(true).optional().catch(undefined),
+    permissionModes: z
+      .array(z.enum(AGENT_CHAT_PERMISSION_MODES))
+      .max(AGENT_CHAT_PERMISSION_MODES.length)
+      .optional()
+      .catch(undefined),
+    custom: z.literal(true).optional().catch(undefined)
   })
 )
 
@@ -75,8 +99,24 @@ export function decodeAgentSessionAgentsResult(
     const parsed = registeredAgentSchema.safeParse(row)
     if (parsed.success && !seen.has(parsed.data.agent)) {
       seen.add(parsed.data.agent)
-      const { managedRuntime, ...row } = parsed.data
-      decoded.push(managedRuntime && !managedRuntimeRetired(row.agent) ? parsed.data : row)
+      const {
+        managedRuntime,
+        displayName,
+        iconUrl,
+        iconMonochrome,
+        permissionModes,
+        custom,
+        ...rest
+      } = parsed.data
+      decoded.push({
+        ...rest,
+        ...(managedRuntime && !managedRuntimeRetired(rest.agent) ? { managedRuntime } : {}),
+        ...(displayName !== undefined ? { displayName } : {}),
+        ...(iconUrl !== undefined ? { iconUrl } : {}),
+        ...(iconUrl !== undefined && iconMonochrome ? { iconMonochrome } : {}),
+        ...(permissionModes !== undefined && permissionModes.length > 0 ? { permissionModes } : {}),
+        ...(custom ? { custom } : {})
+      })
     }
   }
   return decoded

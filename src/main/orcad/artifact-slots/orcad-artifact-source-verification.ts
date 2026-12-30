@@ -1,10 +1,12 @@
 import { createHash, type Hash } from 'node:crypto'
 import { constants } from 'node:fs'
-import { open, readFile } from 'node:fs/promises'
+import { open, readFile, type FileHandle } from 'node:fs/promises'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import {
   ORCAD_VERSION,
-  ORCAD_VERSION_FILENAME
+  ORCAD_VERSION_FILENAME,
+  orcadIdentityFilenames
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
   fileSignature,
@@ -61,6 +63,10 @@ export async function verifiedArtifactIdentity(
   }
   const buffer = Buffer.allocUnsafe(HASH_BUFFER_BYTES)
   const combined = createHash('sha256')
+  const sourceOptions: { combined?: Hash; retryBusyOpen: boolean } = {
+    retryBusyOpen: process.platform === 'win32'
+  }
+  const identityFilenames = new Set(orcadIdentityFilenames(sources.map((s) => s.filename)))
   const sourceHashes = new Map<string, string>()
   const signed: SignedSource[] = []
   for (const [index, source] of sources.entries()) {
@@ -68,7 +74,8 @@ export async function verifiedArtifactIdentity(
     if (!want) {
       throw new Error(`Packaged orcad template manifest omits ${source.filename}`)
     }
-    const hashed = await hashArtifactFile(source.path, buffer, nowMs, { combined })
+    sourceOptions.combined = identityFilenames.has(source.filename) ? combined : undefined
+    const hashed = await hashArtifactFile(source.path, buffer, nowMs, sourceOptions)
     if (!hashed || hashed.sha256 !== want.sha256) {
       throw new Error(
         `${want.label} checksum mismatch: expected ${want.sha256}, got ${hashed?.sha256 ?? 'missing'}`
@@ -103,12 +110,26 @@ async function hashArtifactFile(
   path: string,
   buffer: Buffer,
   nowMs: number,
-  options?: { combined?: Hash; noFollow?: boolean }
+  options?: { combined?: Hash; noFollow?: boolean; retryBusyOpen?: boolean }
 ): Promise<HashedFile | null> {
   const own = createHash('sha256')
   const flags = options?.noFollow ? OPEN_READ_NOFOLLOW : constants.O_RDONLY
   try {
-    const file = await open(path, flags)
+    let file: FileHandle
+    try {
+      file = await open(path, flags)
+    } catch (error) {
+      if (
+        !options?.retryBusyOpen ||
+        !(error instanceof Error && 'code' in error && error.code === 'EBUSY')
+      ) {
+        return null
+      }
+      // Share one retry across the template and never replay bytes already hashed.
+      options.retryBusyOpen = false
+      await delay(150)
+      file = await open(path, flags)
+    }
     try {
       const before = fileSignatureFromStat(await file.stat({ bigint: true }), nowMs)
       if (!before) {

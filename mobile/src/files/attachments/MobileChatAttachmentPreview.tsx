@@ -58,10 +58,7 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
     setBusy(true)
     try {
       const text = await source.copyText()
-      if (
-        new TextEncoder().encode(JSON.stringify({ value: text })).length + 4096 >
-        MOBILE_BRIDGE_MAX_FRAME_BYTES
-      ) {
+      if (exceedsAttachmentClipboardFrame(text)) {
         throw new Error('Full Copy for this attachment needs the upcoming phone update.')
       }
       source.assertCurrent()
@@ -151,8 +148,19 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
   )
 }
 
+export function exceedsAttachmentClipboardFrame(text: string): boolean {
+  const budget = MOBILE_BRIDGE_MAX_FRAME_BYTES - 4096
+  // JSON escapes a UTF-16 unit to at most six bytes.
+  if (text.length * 6 + '{"value":""}'.length <= budget) {
+    return false
+  }
+  return new TextEncoder().encode(JSON.stringify({ value: text })).length > budget
+}
+
 export function formatAttachmentPreviewError(message: string, t: Translate): string {
   switch (message) {
+    case 'Attachment changed while it was loading.':
+      return t('chat.attachmentPreview.changed', 'Attachment changed while it was loading.')
     case 'Unreadable attachment reply. Try again.':
       return t(
         'chat.textAttachmentPreview.unreadableReply',

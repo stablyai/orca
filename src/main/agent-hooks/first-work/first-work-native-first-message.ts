@@ -1,4 +1,4 @@
-import type { JournalFirstSubmittedPrompt } from '../../native-chat/agent-session-journal/journal-domain-first-submitted-prompt'
+import type { JournalFirstSubmittedPrompt } from '../../native-chat/agent-session-journal/chat-reads/journal-domain-first-submitted-prompt'
 
 export type NativeFirstMessageLookup =
   | { kind: 'found'; prompt: string; submittedAt: number }
@@ -23,10 +23,6 @@ type PhysicalRead = {
 // Leases outlive a logical timeout until the physical read settles, so expiries cannot pile up reads.
 const physicalReads = new Map<string, PhysicalRead>()
 export const MAX_NATIVE_FIRST_MESSAGE_READS = 2
-
-export function resetNativeFirstMessageReads(): void {
-  physicalReads.clear()
-}
 
 /** Joins a draining read for the same incarnation before applying feature-wide capacity. */
 export function leaseNativeFirstMessageRead(
@@ -59,7 +55,7 @@ export function leaseNativeFirstMessageRead(
 
 type Candidate = { prompt: string; submittedAt: number; sequence: number; sessionId: string }
 
-/** D4 order: submission time, then item sequence; session id only makes an exact tie deterministic. */
+/** Order: submission time, then item sequence; session id only makes an exact tie deterministic. */
 function precedes(left: Candidate, right: Candidate): boolean {
   if (left.submittedAt !== right.submittedAt) {
     return left.submittedAt < right.submittedAt

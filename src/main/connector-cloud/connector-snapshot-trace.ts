@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import {
   CONNECTOR_CLIENT_LIMITS,
   type ConnectorEvent
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import type { ConversationSnapshot } from '../external-conversations/external-conversation-events'
 import { startSpan } from '../observability/tracer'
 import type { ConnectorStamp } from './connector-outbox'

@@ -17,7 +17,7 @@ export function mobileNativeChatListedRows(
   stopping: boolean,
   turnJournal: NativeChatTurnJournal | null
 ): MobileNativeChatListedRows {
-  const ids = enabled
+  const waiting = enabled
     ? nativeChatMessagesWaitingBehindLiveTurn(
         rows,
         turnJournal?.items,
@@ -26,13 +26,16 @@ export function mobileNativeChatListedRows(
         turnJournal ?? {}
       )
     : null
-  if (!ids?.size && !quiet?.ids.size) {
+  const ids = waiting?.size ? waiting : null
+  if (!ids && !quiet?.ids.size) {
     return { listMessages: rows, waitingRows: [], indexById: null }
   }
   return {
     // Rows merged into a later one are among the quiet ids, and draw inside it.
     listMessages: (quiet?.shown ?? rows).filter((m) => !ids?.has(m.id) && !quiet?.ids.has(m.id)),
-    waitingRows: rows.flatMap((item, index) => (ids?.has(item.id) ? [{ item, index }] : [])),
+    waitingRows: ids
+      ? rows.flatMap((item, index) => (ids.has(item.id) ? [{ item, index }] : []))
+      : [],
     indexById: new Map(rows.map((message, index) => [message.id, index]))
   }
 }

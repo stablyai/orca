@@ -1,9 +1,9 @@
-import { closeFinishedThenWakeBotChats } from '../../../bots/bot-chat-restart-wake'
-import { syncDefaultBotHomePermissions } from '../../../bots/bot-home-permission-sync'
+import { closeFinishedThenWakeBotChats } from '../../../bots/chats/bot-chat-restart-wake'
+import { syncDefaultBotHomePermissions } from '../../../bots/workspaces/bot-home-permission-sync'
 import {
   createDailyQuietBotChatSweep,
   QUIET_BOT_CHAT_SWEEP_INTERVAL_MS
-} from '../../../bots/bot-finished-chat-sweeps'
+} from '../../../bots/chats/bot-finished-chat-sweeps'
 import type { RuntimeStructuredAgentSessionHostBootstrapContext } from '../../agent-session/installation/runtime-structured-agent-session-bootstrap'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 

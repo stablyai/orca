@@ -27,26 +27,51 @@ export function pythonPackageImportsName(
   initRelativePath: string
 ): boolean {
   const importText = stripPythonTripleQuotedStrings(initContent)
-  const relativeImport = findLocalSymbolImport(importText, name, 'python')
-  const absoluteImport = findPythonAbsoluteSymbolImport(importText, name)
   return (
     PYTHON_STAR_IMPORT.test(importText) ||
-    (relativeImport !== null &&
-      !(relativeImport.specifier === '.' && relativeImport.importedName === name)) ||
-    (absoluteImport !== null && !absoluteImport.candidates.includes(initRelativePath))
+    findPythonNamedBinding(importText, name, initRelativePath) === 'reexport'
   )
 }
 
-export async function findLanguageImportMatch(
-  family: LanguageFamilyId,
-  worktreePath: string,
-  relativePath: string,
-  sourceText: string,
+/** What an explicit import in a package's `__init__.py` binds `name` to; star imports never count. */
+export function findPythonNamedBinding(
   importText: string,
-  symbolName: string,
-  readFile: DefinitionSearchHost['readFile'],
+  name: string,
+  initRelativePath: string
+): 'reexport' | 'submodule' | null {
+  const relativeImport = findLocalSymbolImport(importText, name, 'python')
+  const absoluteImport = findPythonAbsoluteSymbolImport(importText, name)
+  if (!relativeImport && !absoluteImport) {
+    return null
+  }
+  return (relativeImport !== null &&
+    !(relativeImport.specifier === '.' && relativeImport.importedName === name)) ||
+    (absoluteImport !== null && !absoluteImport.candidates.includes(initRelativePath))
+    ? 'reexport'
+    : 'submodule'
+}
+
+type LanguageImportLookup = {
+  family: LanguageFamilyId
+  worktreePath: string
+  relativePath: string
+  sourceText: string
+  importText: string
+  symbolName: string
+  readFile: DefinitionSearchHost['readFile']
   cacheScopeKey: string
-): Promise<LanguageImportMatch | null> {
+}
+
+export async function findLanguageImportMatch({
+  family,
+  worktreePath,
+  relativePath,
+  sourceText,
+  importText,
+  symbolName,
+  readFile,
+  cacheScopeKey
+}: LanguageImportLookup): Promise<LanguageImportMatch | null> {
   if (family === 'rust') {
     return findRustLocalSymbolImport(importText, relativePath, symbolName)
   }

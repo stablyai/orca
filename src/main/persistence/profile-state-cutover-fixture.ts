@@ -277,22 +277,3 @@ export function buildProfileStateCutoverFixture(
     futureTopLevelExtension: { keep: 'forward-compatible', nullable: null }
   })
 }
-
-function sortForStableJson(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(sortForStableJson)
-  }
-  if (!value || typeof value !== 'object') {
-    return value
-  }
-  return Object.fromEntries(
-    Object.entries(value)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, child]) => [key, sortForStableJson(child)])
-  )
-}
-
-/** Ignore object-key order while preserving array order. */
-export function canonicalProfileStateJson(state: unknown): string {
-  return JSON.stringify(sortForStableJson(state))
-}

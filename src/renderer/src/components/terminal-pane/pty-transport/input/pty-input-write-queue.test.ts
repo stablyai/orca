@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createPtyInputWriteQueue } from './pty-input-write-queue'
-import '../../../../../../shared/terminal/input/terminal-input'
-import '../../../../../../shared/clipboard/clipboard-text'
 import {
   createDeferred,
   flushAsyncTicks

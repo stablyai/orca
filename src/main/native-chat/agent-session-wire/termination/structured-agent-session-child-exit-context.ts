@@ -31,6 +31,7 @@ export type StructuredAgentSessionChildExitContext<
   publishStatus?: (sessionId: string) => void
   /** Re-derive current work and wake queue without requiring a row; restate rebaselines moved fences. */
   generationEnded: StructuredAgentSessionGenerationEnded
+  providerDisconnected?: (sessionId: string) => void
   wakeDelivery?: (sessionId: string) => void
   startupAttempts?: Pick<StructuredAgentSessionStartupAttempts, 'childEnded' | 'ownsOpen'>
   /** Retain exits between background-start spawn and publication. */
@@ -45,6 +46,10 @@ export type StructuredAgentSessionChildExitContext<
     fence: number,
     cause: 'chatClosed' | 'hostRestarted'
   ) => Promise<void>
+  /** Takes back what the host told the agent in sends it never acknowledged. */
+  unrunContext?: (
+    sessionId: string
+  ) => ((clientMessageIds: readonly string[]) => Promise<void>) | undefined
   /** Release sink/route now; absent defers cleanup to next attach. */
   route?: {
     runtimeState: Pick<StructuredAgentSessionHostRuntimeState, 'eventSinkFor' | 'discardEventSink'>

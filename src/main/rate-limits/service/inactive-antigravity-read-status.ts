@@ -1,11 +1,11 @@
-import type { InactiveAntigravityUsageRecordInput } from '../../antigravity/native-account-inactive-usage'
+import type { InactiveAntigravityUsageRecordInput } from '../../antigravity/accounts/native-account-inactive-usage'
 import { supportsInactiveAntigravityUsageOnPlatform } from '../providers/antigravity/antigravity-usage-command'
 import type {
   AntigravityAccountUsage,
   InactiveAntigravityRead,
   InactiveAntigravityReadStatus,
   RateLimitRuntimeTarget
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 
 type Status = InactiveAntigravityReadStatus
 

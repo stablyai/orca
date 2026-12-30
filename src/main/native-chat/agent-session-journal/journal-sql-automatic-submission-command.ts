@@ -1,17 +1,18 @@
-import { checkpointJournalRequestEvents } from './journal-writer-request-events'
+import { checkpointJournalRequestEvents } from './request-failures/journal-writer-request-events'
 import type Database from '../../sqlite/sync-database'
-import { structuredMessageSteeringOptionsDiffer } from '../../../shared/agent-session/options/codex-message-compiler'
-import { queuedCardTurnOptions } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { JournalAutomaticSubmissionResult } from './journal-automatic-submission'
-import { selectJournalAutomaticSubmission } from './journal-domain-automatic-selection'
+import {
+  queuedCardSteerSettings,
+  selectJournalAutomaticSubmission
+} from './submissions/journal-domain-automatic-selection'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
-import { applyJournalDomainQueueCommand } from './journal-domain-queue-command'
-import { journalDomainEditLeaseDeadline } from './journal-domain-edit-leases'
-import { JournalSqlScope } from './journal-sql-scope'
+import { applyJournalDomainQueueCommand } from './queued-messages/journal-domain-queue-command'
+import { journalDomainEditLeaseDeadline } from './queued-messages/journal-domain-edit-leases'
+import { JournalSqlScope } from './chat-reads/journal-sql-scope'
 import { journalSqlFailure } from './journal-sql-failure'
 import { finishJournalSqlCommand, journalSqlInputCoordinates } from './journal-sql-command-result'
-import type { JournalWriterCommand } from './journal-writer-command'
+import type { JournalWriterCommand } from './writing/journal-writer-command'
 
 /** SQL owns the selected card, its sparse intent and its conversion failure policy. */
 export function applyJournalSqlAutomaticSubmissionCommand(
@@ -53,7 +54,8 @@ export function applyJournalSqlAutomaticSubmissionCommand(
   }
   const selected = selectJournalAutomaticSubmission(scope, selection, selectionNow, {
     reopenFloor: facts.reopenFloor ?? null,
-    mail: facts.mail
+    mail: facts.mail,
+    releasedMailTurn: facts.releasedMailTurn
   })
   if (selected.kind === 'needs-custody') {
     return empty({ kind: 'needs-custody', source: selected.source })
@@ -68,12 +70,6 @@ export function applyJournalSqlAutomaticSubmissionCommand(
     )
   }
   const { card, steer } = selected
-  const effectiveCardOptions = card
-    ? queuedCardTurnOptions(card, selection.cardPicksApply === true, {
-        provider: selection.provider ?? selection.picks?.owner,
-        providerSwitchedAtFence: selection.providerSwitchedAtFence
-      })
-    : undefined
   if (
     !card ||
     (steer &&
@@ -82,11 +78,20 @@ export function applyJournalSqlAutomaticSubmissionCommand(
         selection.child.stopping ||
         selected.command ||
         selection.child.fence !== operation.fence ||
-        selection.authority.child?.fence !== selection.child.fence ||
-        structuredMessageSteeringOptionsDiffer(selection.steering, effectiveCardOptions)))
+        selection.authority.child?.fence !== selection.child.fence))
   ) {
     return empty({ kind: 'waiting' })
   }
+  // Read with the card in this one transaction, never captured before it: a pick lands wholly
+  // before the claim, which runs on it, or after, for the next message.
+  const settings = queuedCardSteerSettings(selection, card, selected.chat)
+  // Kept a steer, it would be drawn as sent and hold later steers; its queue change wakes the drain.
+  if (steer && !settings.joinsTurn) {
+    return card.deliveryMode === 'steer'
+      ? queueChange({ kind: 'queue-unsteer', messageId: card.messageId }, { kind: 'waiting' })
+      : empty({ kind: 'waiting' })
+  }
+  const joinedOptions = steer ? settings.joinedOptions : null
   // A guarded host passed exactly this card; any other, or an edited one, goes back to its guard.
   const { admitted } = automatic
   if (
@@ -101,6 +106,9 @@ export function applyJournalSqlAutomaticSubmissionCommand(
       ...(card.targetSelection ? { targetSelection: card.targetSelection } : {})
     })
   }
+  const submissionOptions = joinedOptions ?? settings.options
+  // A staged same-agent pick would bring back the settings this steer sets aside.
+  const targetSelection = joinedOptions ? undefined : card.targetSelection
   const restoreRequestEvents = checkpointJournalRequestEvents(db)
   db.exec('SAVEPOINT journal_automatic_submission')
   try {
@@ -121,10 +129,8 @@ export function applyJournalSqlAutomaticSubmissionCommand(
           ...(card.body.from?.kind === 'agent' ? { source: { kind: 'agent' as const } } : {}),
           body: card.body,
           payloadFingerprint: card.fingerprint,
-          ...(effectiveCardOptions !== undefined ? { options: effectiveCardOptions } : {}),
-          ...(selection.cardPicksApply && card.targetSelection
-            ? { targetSelection: card.targetSelection }
-            : {})
+          ...(submissionOptions !== undefined ? { options: submissionOptions } : {}),
+          ...(selection.cardPicksApply && targetSelection ? { targetSelection } : {})
         }
       },
       facts,
@@ -144,7 +150,7 @@ export function applyJournalSqlAutomaticSubmissionCommand(
         clientMessageId: operation.clientMessageId,
         body: card.body,
         steer: steer === true,
-        ...(card.targetSelection ? { targetSelection: card.targetSelection } : {})
+        ...(targetSelection ? { targetSelection } : {})
       } satisfies JournalAutomaticSubmissionResult,
       journalSqlInputCoordinates(target.epoch, result.coordinates),
       result.items.map((item) => item.itemId)
@@ -172,7 +178,7 @@ export function applyJournalSqlAutomaticSubmissionCommand(
   function queueChange(
     change: Extract<
       Parameters<typeof applyJournalDomainQueueCommand>[3],
-      { kind: 'queue-hold' | 'queue-withdraw' }
+      { kind: 'queue-hold' | 'queue-withdraw' | 'queue-unsteer' }
     >,
     value: JournalAutomaticSubmissionResult
   ) {

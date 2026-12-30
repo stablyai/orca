@@ -1,5 +1,10 @@
+import { spawnProcess } from '@orca/process-host'
 import { forkProcess } from '@orca/process-host/fork-process'
 import type { ChildProcess } from 'node:child_process'
+import { dirname } from 'node:path'
+import { isBunAotExecutable } from '#shared/runtime/bun-compiled-executable'
+import { installSiblingRequire, nodeModeEnv } from '#shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 import type { WindowsPaneProcessInventory, WindowsProcessCandidate } from './process-rows'
 
 const CONPTY_PROCESS_LIST_TIMEOUT_MS = 3_000
@@ -13,7 +18,16 @@ type ForkConsoleListAgent = (
 ) => ChildProcess
 
 const forkConsoleListAgent: ForkConsoleListAgent = (modulePath, args) =>
-  forkProcess({ modulePath, args, stdio: ['pipe', 'pipe', 'pipe', 'ipc'] })
+  isBunAotExecutable()
+    ? spawnProcess({
+        program: process.execPath,
+        // The AOT runtime has no Bun CLI, so a plain fork exits 70 before the script loads (#82871).
+        args: buildOrcaInternalChildArgs('run-script', [modulePath, ...args]),
+        cwd: dirname(process.execPath),
+        stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
+        env: nodeModeEnv(process.env)
+      })
+    : forkProcess({ modulePath, args, stdio: ['pipe', 'pipe', 'pipe', 'ipc'] })
 
 type WindowsConsoleAttachedProcessDeps = {
   forkProcess?: ForkConsoleListAgent
@@ -21,8 +35,14 @@ type WindowsConsoleAttachedProcessDeps = {
   timeoutMs?: number
 }
 
+let requireFromForeground: NodeRequire | undefined
+
 function resolveNodePtyConsoleListAgent(): string {
-  return require.resolve('node-pty/lib/conpty_console_list_agent.js')
+  if (process.platform !== 'win32') {
+    throw new Error('Windows console list agent is only available on win32')
+  }
+  requireFromForeground ??= installSiblingRequire(__filename)
+  return requireFromForeground.resolve('node-pty/lib/conpty_console_list_agent.js')
 }
 
 /** GetConsoleProcessList needs an attached helper because one process can own only one console.
@@ -31,6 +51,9 @@ export function readWindowsConsoleAttachedProcessIds(
   memberPid: number,
   deps: WindowsConsoleAttachedProcessDeps = {}
 ): Promise<ReadonlySet<number> | null> {
+  if (process.platform !== 'win32' && !deps.forkProcess && !deps.resolveAgentPath) {
+    return Promise.resolve(null)
+  }
   if (!Number.isSafeInteger(memberPid) || memberPid <= 0) {
     return Promise.resolve(null)
   }

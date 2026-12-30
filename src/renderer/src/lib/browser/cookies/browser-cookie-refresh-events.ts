@@ -1,27 +1,23 @@
-const sourceListeners = new Set<() => void>()
-const activeKeys = new Set<string>()
-const activeListeners = new Set<() => void>()
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
-export const subscribeCookieRefreshSources = (fn: () => void): (() => void) => {
-  sourceListeners.add(fn)
-  return () => void sourceListeners.delete(fn)
-}
-export const notifyCookieRefreshSourcesChanged = (): void => sourceListeners.forEach((fn) => fn())
+const sourceListeners = createListenerSet()
+const activeKeys = new Set<string>()
+const activeListeners = createListenerSet()
+
+export const subscribeCookieRefreshSources = sourceListeners.subscribe
+export const notifyCookieRefreshSourcesChanged = (): void => sourceListeners.notify()
 export const isCookieRefreshActive = (routeKey: string): boolean => activeKeys.has(routeKey)
-export const subscribeCookieRefreshActive = (fn: () => void): (() => void) => {
-  activeListeners.add(fn)
-  return () => void activeListeners.delete(fn)
-}
+export const subscribeCookieRefreshActive = activeListeners.subscribe
 export function tryStartCookieRefresh(routeKey: string): boolean {
   if (activeKeys.has(routeKey)) {
     return false
   }
   activeKeys.add(routeKey)
-  activeListeners.forEach((fn) => fn())
+  activeListeners.notify()
   return true
 }
 export const finishCookieRefreshActive = (routeKey: string): void => {
   if (activeKeys.delete(routeKey)) {
-    activeListeners.forEach((fn) => fn())
+    activeListeners.notify()
   }
 }

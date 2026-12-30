@@ -1,6 +1,6 @@
 import { captureTerminalPaneNoticeRetirement } from '../../mounting/terminal-pane-notice-retirement'
 import { CLOSE_TERMINAL_PANE_EVENT, type CloseTerminalPaneDetail } from '@/constants/terminal'
-import { collapseParkedTerminalLeaf } from '../../parking/output-watchers/terminal-parked-pty-watcher'
+import { collapseParkedTerminalLeaf } from '../../parking/output-watchers/parked-terminal-leaf-collapse'
 import {
   capturedPanesByTabId,
   isTerminalTabParked
@@ -11,7 +11,8 @@ import type { TerminalTabCloseIntent } from '../../../terminal/tab-lifecycle/ter
 export function applyClosedTerminalLeafNotice(
   tabId: string,
   leafId: string,
-  lastPaneCloseReason: TerminalTabCloseIntent
+  lastPaneCloseReason: TerminalTabCloseIntent,
+  equalize?: boolean
 ): void {
   const captured = capturedPanesByTabId.get(tabId)
   const pane = captured?.panes.find((candidate) => candidate.leafId === leafId)
@@ -26,9 +27,9 @@ export function applyClosedTerminalLeafNotice(
     retireNotice()
   }
   if (isTerminalTabParked(tabId)) {
-    collapseParkedTerminalLeaf(tabId, leafId)
+    collapseParkedTerminalLeaf(tabId, leafId, undefined, equalize)
     return
   }
-  const detail: CloseTerminalPaneDetail = { tabId, leafId, lastPaneCloseReason }
+  const detail: CloseTerminalPaneDetail = { tabId, leafId, lastPaneCloseReason, equalize }
   window.dispatchEvent(new CustomEvent(CLOSE_TERMINAL_PANE_EVENT, { detail }))
 }

@@ -2,9 +2,9 @@ import type { MouseEvent } from 'react'
 import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { isTerminalLinkActionActivation } from '@/components/terminal-pane/links/gestures/terminal-link-activation'
 import { useAppStore } from '@/store/index'
-import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
-import { isChatAttachmentStorePath } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-import { isHtmlFilePath } from '../../../terminal-pane/links/files/local-html-file-destinations'
+import { createNativeChatFileHref } from '#shared/native-chat/file-access/native-chat-href-routing'
+import { isChatAttachmentStorePath } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+import { isHtmlFilePath } from '@/lib/files/open/local-html-file-destinations'
 import { nativeChatPlainLinkClickBehavior } from '../../links/actions/native-chat-link-click-behavior'
 
 export type ChatAttachmentClickTarget = {

@@ -1,9 +1,7 @@
 import type { AppState } from '../../types'
-import {
-  shouldHideWorkspaceCleanupCandidate,
-  type WorkspaceCleanupBlocker,
-  type WorkspaceCleanupCandidate,
-  type WorkspaceCleanupDismissal
+import type {
+  WorkspaceCleanupBlocker,
+  WorkspaceCleanupCandidate
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 import {
   getWorkspaceCleanupCandidateHostId,
@@ -23,6 +21,10 @@ import {
   type WorkspaceCleanupLocalContextIndex
 } from './workspace-cleanup-host-local-context'
 import { getWorkspaceCleanupAgentEvidence } from './workspace-cleanup-agent-evidence'
+import {
+  applyWorkspaceCleanupDismissal,
+  getWorkspaceCleanupDismissal
+} from './workspace-cleanup-dismissal'
 
 export type WorkspaceCleanupEnrichOptions = {
   applyDismissals?: boolean
@@ -132,6 +134,7 @@ function getWorkspaceCleanupCandidateInputSignature(candidate: WorkspaceCleanupC
     reasons: candidate.reasons,
     git: candidate.git,
     lastActivityAt: candidate.lastActivityAt,
+    activityUnreadable: candidate.activityUnreadable,
     createdAt: candidate.createdAt,
     path: candidate.path,
     branch: candidate.branch
@@ -205,9 +208,8 @@ async function enrichWorkspaceCleanupCandidate(
   )
   const cleanEditorTabCount = openFiles.length - dirtyEditorBuffers.length
   const browserTabCount = localContext.browserTabs.length
-  const finishedAgentCount =
-    projection.agentEvidence.get(getWorkspaceCleanupCandidateIdentity(candidate))
-      ?.finishedAgentCount ?? null
+  const evidence = projection.agentEvidence.get(getWorkspaceCleanupCandidateIdentity(candidate))
+  const finishedAgentCount = evidence?.finishedAgentCount ?? null
   const blockers: WorkspaceCleanupBlocker[] = candidate.blockers.filter(
     (blocker) => !LOCAL_ENRICHMENT_BLOCKERS.has(blocker)
   )
@@ -219,16 +221,15 @@ async function enrichWorkspaceCleanupCandidate(
   if (dirtyEditorBuffers.length > 0) {
     blockers.push('dirty-editor-buffer')
   }
-  if (
-    projection.agentEvidence.get(getWorkspaceCleanupCandidateIdentity(candidate))?.status === 'live'
-  ) {
+  if (evidence?.status === 'live') {
     blockers.push('live-agent')
   }
 
   const terminalProbe = await probeTerminalLiveness(state, tabs, localContext.hostId)
   if (terminalProbe === 'running') {
     blockers.push('running-terminal')
-  } else if (terminalProbe === 'unknown') {
+  }
+  if (terminalProbe === 'unknown' || evidence?.unresolvedDispatch) {
     blockers.push('terminal-liveness-unknown')
   }
 
@@ -263,33 +264,4 @@ async function enrichWorkspaceCleanupCandidate(
   return options.applyDismissals === false
     ? enriched
     : applyWorkspaceCleanupDismissal(enriched, state.workspaceCleanupDismissals)
-}
-
-/** Adds or drops the `dismissed` blocker so it matches `dismissals`. */
-export function applyWorkspaceCleanupDismissal(
-  candidate: WorkspaceCleanupCandidate,
-  dismissals: Record<string, WorkspaceCleanupDismissal>
-): WorkspaceCleanupCandidate {
-  const dismissed = shouldHideWorkspaceCleanupCandidate(
-    candidate,
-    getWorkspaceCleanupDismissal(candidate, dismissals)
-  )
-  if (dismissed === candidate.blockers.includes('dismissed')) {
-    return candidate
-  }
-  return {
-    ...candidate,
-    blockers: dismissed
-      ? [...candidate.blockers, 'dismissed']
-      : candidate.blockers.filter((blocker) => blocker !== 'dismissed')
-  }
-}
-
-function getWorkspaceCleanupDismissal(
-  candidate: WorkspaceCleanupCandidate,
-  dismissals: Record<string, WorkspaceCleanupDismissal>
-): WorkspaceCleanupDismissal | undefined {
-  return (
-    dismissals[getWorkspaceCleanupCandidateIdentity(candidate)] ?? dismissals[candidate.worktreeId]
-  )
 }

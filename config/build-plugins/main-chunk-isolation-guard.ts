@@ -12,7 +12,6 @@ import {
   MAIN_LAZY_DOMAIN_RULES,
   normalizeModulePath,
   PACKED_BACKEND_LAZY_CHUNK_PREFIX,
-  PACKED_BACKEND_LAZY_DOMAIN_CHUNKS,
   PACKED_LAZY_CHUNK_PREFIX
 } from './main-chunk-entry-groups'
 
@@ -84,16 +83,16 @@ const STARTUP_FORBIDDEN_CHUNKS = new Set([
   `${PACKED_LAZY_CHUNK_PREFIX}wsl-startup`,
   `${PACKED_LAZY_CHUNK_PREFIX}plugin-catalog`,
   ...MAIN_LAZY_DOMAIN_RULES.map((rule) => rule.chunk),
-  `${PACKED_LAZY_CHUNK_PREFIX}misc`,
-  ...PACKED_BACKEND_LAZY_DOMAIN_CHUNKS,
-  `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}misc`
+  `${PACKED_LAZY_CHUNK_PREFIX}misc`
 ])
+
+const isStartupForbiddenChunk = (name: string): boolean =>
+  STARTUP_FORBIDDEN_CHUNKS.has(name) || name.startsWith(PACKED_BACKEND_LAZY_CHUNK_PREFIX)
 
 const PRE_READY_FORBIDDEN_CHUNKS = new Set([
   ...DESKTOP_STARTUP_CHUNK_NAMES,
   `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`,
-  'packed-backend-ready',
-  ...STARTUP_FORBIDDEN_CHUNKS
+  'packed-backend-ready'
 ])
 
 function findForbiddenModuleInClosure(
@@ -180,7 +179,9 @@ export function assertDeferredPluginAndBackendReadyIsolation(
   }
 
   const assertPreReadyIsolated = (chunk: OutputChunk, staticClosure: readonly OutputChunk[]) => {
-    const leakedPreReady = staticClosure.find((dep) => PRE_READY_FORBIDDEN_CHUNKS.has(dep.name))
+    const leakedPreReady = staticClosure.find(
+      (dep) => PRE_READY_FORBIDDEN_CHUNKS.has(dep.name) || isStartupForbiddenChunk(dep.name)
+    )
     if (leakedPreReady) {
       const path = findStaticChunkPath(chunk, leakedPreReady.fileName, byFileName)
       throw new Error(
@@ -234,7 +235,7 @@ export function assertDeferredPluginAndBackendReadyIsolation(
   }
 
   const assertStartupIsolated = (chunk: OutputChunk, staticClosure: readonly OutputChunk[]) => {
-    const leakedDomain = staticClosure.find((dep) => STARTUP_FORBIDDEN_CHUNKS.has(dep.name))
+    const leakedDomain = staticClosure.find((dep) => isStartupForbiddenChunk(dep.name))
     if (leakedDomain) {
       const path = findStaticChunkPath(chunk, leakedDomain.fileName, byFileName)
       const phase = DESKTOP_STARTUP_CHUNK_NAMES.has(chunk.name) ? 'desktop' : 'plugin'

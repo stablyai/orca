@@ -1,4 +1,10 @@
+import { useMemo } from 'react'
 import { FolderKanban, KeyRound } from 'lucide-react'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { getProjectHostIds } from '#shared/project/catalog/project-compatibility-host-merge'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -11,8 +17,8 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
-import { BotProjectMark } from '../BotProjectPicker'
-import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
+import { BotProjectMark } from '../workspaces/BotProjectPicker'
+import { SettingsInsetRow } from './BotSettingsRows'
 
 type BotProjectBindingGroupProps = {
   bot: Bot
@@ -27,6 +33,24 @@ export function BotProjectBindingGroup({
 }: BotProjectBindingGroupProps): React.JSX.Element {
   const t = useTranslate()
   const projects = useAppStoreKey('projects')
+  const projectHostSetups = useAppStoreKey('projectHostSetups')
+  const repos = useAppStoreKey('repos')
+  const linkableProjects = useMemo(
+    () =>
+      projects.filter((project) => {
+        if (project.id === bot.projectId) {
+          return true
+        }
+        const hostIds = getProjectHostIds(project, projectHostSetups, repos)
+        // This computer's Orca also stores the projects on its SSH hosts.
+        return (
+          hostIds.has(bot.hostId) ||
+          (bot.hostId === LOCAL_EXECUTION_HOST_ID &&
+            [...hostIds].some((hostId) => parseExecutionHostId(hostId)?.kind === 'ssh'))
+        )
+      }),
+    [bot.hostId, bot.projectId, projectHostSetups, projects, repos]
+  )
   const boundProject = projects.find((entry) => entry.id === bot.projectId) ?? null
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
@@ -48,29 +72,28 @@ export function BotProjectBindingGroup({
   }
 
   return (
-    <SettingsInsetGroup title={t('bots.settingsView.project', 'Project')}>
+    <>
       <SettingsInsetRow
-        icon={boundProject ? <BotProjectMark project={boundProject} /> : <FolderKanban />}
-        title={t('bots.settingsView.boundProject', 'Bound project')}
-        detail={t(
-          'bots.settingsView.boundProjectDetail',
-          'Optional. Leave unset to keep this bot as a standalone folder bot.'
-        )}
-        wrapDetail
+        icon={<FolderKanban />}
+        title={t('bots.settingsView.project', 'Project')}
         wrapEnd="select"
         end={
           <Select
             value={boundProject ? boundProject.id : STANDALONE_VALUE}
             onValueChange={handleProjectChange}
           >
-            <SelectTrigger size="xs" className="max-w-40">
+            <SelectTrigger
+              aria-label={t('bots.settingsView.project', 'Project')}
+              size="xs"
+              className="max-w-40"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={STANDALONE_VALUE}>
                 {t('bots.settingsView.standaloneBot', 'None (standalone)')}
               </SelectItem>
-              {projects.map((project) => (
+              {linkableProjects.map((project) => (
                 <SelectItem key={project.id} value={project.id} textValue={project.displayName}>
                   <span className="inline-flex items-center gap-2">
                     <BotProjectMark project={project} />
@@ -106,6 +129,6 @@ export function BotProjectBindingGroup({
             />
           ))
         : null}
-    </SettingsInsetGroup>
+    </>
   )
 }

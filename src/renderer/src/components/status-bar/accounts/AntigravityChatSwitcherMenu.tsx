@@ -32,7 +32,7 @@ import type {
   AntigravityAccountTarget
 } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
-import { useStatusBarMenuFocusHandoff } from '../usage/ProviderDetailsMenu'
+import { useStatusBarMenuFocusHandoff } from '../usage/status-bar-menu-handoff'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { providerChatAccountControl, type ChatAccountAction } from './ProviderAccountChatButton'
 
@@ -195,12 +195,10 @@ export function AntigravityChatSwitcherMenu({
                 detail={detail}
                 active={active}
                 paused={HOST.runtime === 'host' && account.id !== null && paused?.has(account.id)}
-                disabled={switching || active}
+                disabled={switching}
                 onSelect={(event) => {
                   event.preventDefault()
-                  if (!active) {
-                    void select(account.id)
-                  }
+                  void select(account.id)
                 }}
               />
             )

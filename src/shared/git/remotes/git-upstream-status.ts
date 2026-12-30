@@ -37,6 +37,7 @@ export function preserveVerifiedDivergenceFields(
     ...next,
     behindCommitsArePatchEquivalent: prev.behindCommitsArePatchEquivalent,
     ...(prev.hasPatchIdCollision ? { hasPatchIdCollision: true } : {}),
+    ...(prev.pullFastForwardOnly ? { pullFastForwardOnly: true } : {}),
     ...(prev.pushesToUpstream ? { pushesToUpstream: true } : {})
   }
 }
@@ -60,6 +61,14 @@ export function hasUpstreamPatchIdCollision(status: GitUpstreamStatus | undefine
     status.hasPatchIdCollision === true &&
     status.behindCommitsArePatchEquivalent !== true
   )
+}
+
+/** Read live, and only once twins are found, so polls of other branches spawn nothing extra. */
+export async function readPullFastForwardOnly(
+  runGit: (args: string[]) => Promise<{ stdout: string }>
+): Promise<boolean> {
+  const pullFf = await runGit(['config', '--get', 'pull.ff']).catch(() => null)
+  return pullFf?.stdout.trim() === 'only'
 }
 
 // Create PR auto-prepare can fast-forward only behind-only branches with no local unique commits; share eligibility with intent resolution.

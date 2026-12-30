@@ -10,7 +10,12 @@ const checks = [
   {
     name: 'macOS Swift renderer/provider tests',
     command: 'swift',
-    args: ['test', '--package-path', 'native/computer-use-macos'],
+    args: [
+      'test',
+      '--package-path',
+      'native/computer-use-macos',
+      ...(process.env.GITHUB_ACTIONS === 'true' ? ['--disable-index-store'] : [])
+    ],
     enabled: process.platform === 'darwin'
   },
   {
@@ -23,6 +28,12 @@ const checks = [
     name: 'Linux keyboard synthesis tests',
     command: 'python3',
     args: ['native/computer-use-linux/runtime_keyboard_test.py'],
+    enabled: true
+  },
+  {
+    name: 'Linux app lookup tests',
+    command: 'python3',
+    args: ['native/computer-use-linux/runtime_app_match_test.py'],
     enabled: true
   },
   {

@@ -16,7 +16,7 @@ function assertString(value: unknown, name: string): asserts value is string {
   }
 }
 
-export function isSafeGitRemoteName(remoteName: string): boolean {
+function isSafeGitRemoteName(remoteName: string): boolean {
   if (remoteName.length === 0 || remoteName.length > 100) {
     return false
   }
@@ -53,5 +53,8 @@ export function assertValidGitPushTarget(target: unknown): asserts target is Git
     if (!isSafePushTargetRemoteUrl(candidate.remoteUrl)) {
       throw new Error('Invalid PR push target remote URL.')
     }
+  }
+  if (candidate.localBranchName !== undefined) {
+    assertString(candidate.localBranchName, 'local branch name')
   }
 }

@@ -3,14 +3,15 @@
 import type { Automation } from './automation-definition'
 import type { AutomationRun } from './history/automation-run'
 import { onceRunEnding } from '../automation-once'
+import { isRecord } from '../validation/record'
 
 /** One trigger as the label and Activity word it: where it listens, never its filters. */
-export type ItemWaitTrigger = { source: string; event: string; subject?: string }
+type ItemWaitTrigger = { source: string; event: string; subject?: string }
 
 /** An automation as linked: kept on the `linked` event, next to its `automation:<id>` word. */
 export type ItemWaitFacts = { id: string; name: string; on?: ItemWaitTrigger[] }
 
-export type ItemWaitEnding =
+type ItemWaitEnding =
   | { kind: 'event'; at: number; event?: { source: string; event: string } }
   | { kind: 'deadline'; at: number }
   | { kind: 'expired'; at: number }
@@ -94,9 +95,6 @@ export function itemWaitEndedByRun(
     runId: run.id
   }
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
 
 const optionalString = (value: unknown): string | undefined =>
   typeof value === 'string' && value ? value : undefined

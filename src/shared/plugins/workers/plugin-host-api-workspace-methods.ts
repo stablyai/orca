@@ -30,10 +30,12 @@ const terminalId = pluginTerminalIdSchema
 
 /**
  * The id `workspace.list` gives a workspace: its host-qualified identity when it has one (no path,
- * and it survives the folder moving), else the raw id. Folder workspaces keep their `folder:` key.
+ * and it survives the folder moving), else the raw id. Folder workspaces keep their `folder:` key,
+ * except on a WSL host: only the identity names that host.
  */
 export function pluginWorkspaceId(row: { id: string; identityKey?: string | null }): string {
-  return row.identityKey && parseWorkspaceKey(row.id)?.type !== 'folder'
+  return row.identityKey &&
+    (parseWorkspaceKey(row.id)?.type !== 'folder' || row.identityKey.startsWith('wt2:runtime%3A'))
     ? `identity:${row.identityKey}`
     : row.id
 }
@@ -84,7 +86,11 @@ const workspaceListResult = lazyZodSchema(() =>
           branch: z.string().max(512).nullable(),
           /** The host the workspace records: `local`, `ssh:<connection>` or `runtime:<environment>`;
            *  null when it records none (older rows on this machine). A project-group folder gives
-           *  its folder's recorded host, null for this machine. */
+           *  its folder's recorded host, null for this machine. From host API 1.11 the list ends
+           *  with the workspaces of this computer's running WSL hosts, whose host is
+           *  `runtime:<environment>`, whose `path` is a Linux path, whose `projectId` is null and
+           *  which never carry a `status`. Only `workspace.open` and `editor.open` take their id.
+           *  Workspaces on other paired computers are not listed. */
           hostId: pluginHostIdSchema,
           /** Present only with `includeStatus`, for workspaces Orca has a status for. */
           status: workspaceStatus.optional()
@@ -96,7 +102,19 @@ const workspaceListResult = lazyZodSchema(() =>
     truncated: z.boolean(),
     /** With `includeStatus`: Orca's status listing stopped short, so some rows lack a status they
      *  may have. Absent without `includeStatus` and before host API 1.7. */
-    statusTruncated: z.boolean().optional()
+    statusTruncated: z.boolean().optional(),
+    /** This computer's WSL hosts whose workspaces are missing: `offline` when the host is not
+     *  running (it is not asked, so never started), `timeout` when it did not answer in time,
+     *  `error` when it refused or answered something unreadable. Absent when none was skipped,
+     *  and before host API 1.11. */
+    skippedHosts: z
+      .array(
+        z.object({
+          hostId: z.string().max(ID_MAX),
+          reason: z.enum(['offline', 'timeout', 'error'])
+        })
+      )
+      .optional()
   })
 )
 
@@ -259,8 +277,9 @@ const commandsRunResult = lazyZodSchema(() => z.object({ ran: z.literal(true) })
 export const PLUGIN_WORKSPACE_ACTIONS_API = {
   'workspace.list': spec({
     summary:
-      "Lists every workspace, Git worktrees and folders, on every host Orca reaches; `includeStatus` (host API 1.7) adds each one's agent status. `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine.",
+      "Lists every workspace, Git worktrees and folders, on this machine and its SSH hosts, then (host API 1.11) those of this computer's running WSL hosts; `skippedHosts` names the WSL hosts that are not running or did not answer. Listing never starts a WSL host. Workspaces on other paired computers are not listed. `includeStatus` (host API 1.7) adds each one's agent status, except on WSL hosts. `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine.",
     since: 3,
+    extendedSince: { skippedHosts: 11 },
     scope: 'any-workspace',
     capability: 'workspace:read',
     mutation: false,
@@ -270,7 +289,7 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'project.list': spec({
     summary:
-      'Lists your projects (repositories and folders) on every host; `id` is what `workspace.list` rows name as `projectId`. `hostId` is always named: `local`, `ssh:…` or `runtime:…`.',
+      'Lists your projects (repositories and folders) on this machine and its SSH hosts, not yet those on WSL hosts or other paired computers; `id` is what `workspace.list` rows name as `projectId`. `hostId` is always named: `local`, `ssh:…` or `runtime:…`.',
     since: 7,
     scope: 'any-workspace',
     capability: 'workspace:read',
@@ -281,8 +300,9 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'workspace.open': spec({
     summary:
-      'Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace needs the desktop app.',
+      'Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace, or (host API 1.11) one on a WSL host, needs the desktop app. One on a WSL host opens only while that host is running. An id that workspaces on two hosts share (a `folder:` id names no host) is refused.',
     since: 3,
+    extendedSince: { workspaceId: 11 },
     scope: 'any-workspace',
     capability: 'workspace:write',
     mutation: true,
@@ -334,7 +354,7 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'editor.open': spec({
     summary:
-      "Opens a file of a workspace in an editor tab of Orca's window; desktop app only. `workspace.open` shows the workspace.",
+      "Opens a file of a workspace in an editor tab of Orca's window; desktop app only. `workspace.open` shows the workspace. A file on a WSL host opens only while that host is running.",
     since: 3,
     scope: 'any-workspace',
     capability: 'workspace:write',

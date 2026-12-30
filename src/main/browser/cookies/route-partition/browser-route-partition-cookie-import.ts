@@ -9,7 +9,8 @@ import type { DetectedBrowser } from '../sources/browser-cookie-source-profiles'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   isBrowserRoutePartitionRetiring,
-  waitForBrowserRoutePartitionRetirement
+  waitForBrowserRoutePartitionRetirement,
+  whenBrowserRoutePartitionsReady
 } from '../../routing/partitions/browser-route-partition-retirement-gate'
 
 export type RouteCookieImportSource = {
@@ -48,6 +49,7 @@ export async function importIntoRoutePartition(
   if ('reason' in source) {
     return source
   }
+  await whenBrowserRoutePartitionsReady()
   let partition: string | null = null
   for (;;) {
     try {

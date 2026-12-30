@@ -33,10 +33,12 @@ export function waitForReplay(
       sentUuid,
       dispatchSequence: session.dispatchSequence,
       requestedAt,
+      openTurnIdAtSend: session.translator?.currentTurnId ?? null,
       replayContentKey,
       resolve
     }
     session.dispatchWaiters.push(waiter)
+    session.noteHeldSendsMoved?.()
   })
   return { waiter, promise }
 }
@@ -45,6 +47,7 @@ export function forgetWaiter(session: ClaudeSession, waiter: ClaudeDispatchWaite
   const index = session.dispatchWaiters.indexOf(waiter)
   if (index !== -1) {
     session.dispatchWaiters.splice(index, 1)
+    session.noteHeldSendsMoved?.()
   }
 }
 

@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
 import type { AntigravityChatAuthConfig } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import {
   ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS,
@@ -33,6 +34,7 @@ import {
 import { callRuntimeRpc, callRuntimeRpcResponse } from '../../rpc/calls/runtime-rpc-call'
 import { renameUnsupportedOnOldHost } from '../observations/runtime-provider-accounts-client'
 import {
+  dropUnattributedWslUsage,
   invalidateWslAntigravityOwnerUsage,
   updateWslAntigravityAccountDisplayName
 } from '../observations/wsl-antigravity-owner-usage-store'
@@ -73,7 +75,7 @@ export async function callAntigravityAccounts(
     options?.timeoutMs !== undefined
       ? Math.min(ANTIGRAVITY_LIST_TIMEOUT_MS, Math.max(1, options.timeoutMs))
       : ANTIGRAVITY_LIST_TIMEOUT_MS
-  const result = await callRuntimeRpc<AntigravityAccountState>(
+  const result = await callRuntimeRpc<RpcResultByMethod[`accounts.antigravity${typeof action}`]>(
     owner,
     `accounts.antigravity${action}`,
     action === 'Select' || action === 'Remove'
@@ -84,12 +86,13 @@ export async function callAntigravityAccounts(
     // Every action but List may wait on the keychain dialog that reading agy's login can raise.
     { timeoutMs: action === 'List' ? listTimeoutMs : ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS }
   )
-  if (
-    owner.kind === 'local' &&
-    target.runtime === 'wsl' &&
-    (action === 'Select' || action === 'AddCurrent' || action === 'Remove')
-  ) {
-    invalidateWslAntigravityOwnerUsage(target.wslDistro ?? result.resolvedWslDistro ?? null)
+  if (owner.kind === 'local' && target.runtime === 'wsl') {
+    const distro = target.wslDistro ?? result.resolvedWslDistro ?? null
+    if (action === 'List' && result.accounts.length && distro) {
+      dropUnattributedWslUsage(distro)
+    } else if (action === 'Select' || action === 'AddCurrent' || action === 'Remove') {
+      invalidateWslAntigravityOwnerUsage(distro)
+    }
   }
   return result
 }
@@ -102,7 +105,7 @@ export async function renameAntigravityAccount(
   hostLabel: string | null
 ): Promise<AntigravityAccountRenameResult> {
   try {
-    const result = await callRuntimeRpc<AntigravityAccountRenameResult>(
+    const result = await callRuntimeRpc(
       owner,
       'accounts.antigravityRename',
       { target, accountId, displayName },
@@ -126,18 +129,23 @@ export function reorderAntigravityAccounts(
   target: AntigravityAccountTarget,
   accountIds: readonly string[]
 ): Promise<AntigravityAccountState> {
-  return callRuntimeRpc(owner, 'accounts.antigravityReorder', undefined, {
-    timeoutMs: 20_000,
-    paramsForStatus: (status) => {
-      if (
-        owner.kind === 'environment' &&
-        !status?.capabilities?.includes(ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY)
-      ) {
-        throw new Error('Update Orca on this host to reorder its saved Antigravity accounts.')
+  return callRuntimeRpc<RpcResultByMethod['accounts.antigravityReorder']>(
+    owner,
+    'accounts.antigravityReorder',
+    undefined,
+    {
+      timeoutMs: 20_000,
+      paramsForStatus: (status) => {
+        if (
+          owner.kind === 'environment' &&
+          !status?.capabilities?.includes(ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY)
+        ) {
+          throw new Error('Update Orca on this host to reorder its saved Antigravity accounts.')
+        }
+        return { target, accountIds }
       }
-      return { target, accountIds }
     }
-  })
+  )
 }
 
 /** Selects a saved account. This desktop window restarts its own agy terminals, so its host only
@@ -161,7 +169,7 @@ export async function selectAntigravityAccount(
       : { runningSessions }
   let resolvedDistro: string | null = target.wslDistro ?? null
   try {
-    const result = await callRuntimeRpc<AntigravityAccountSelectResult>(
+    const result = await callRuntimeRpc(
       owner,
       'accounts.antigravitySelect',
       { target, accountId, ...terminals },
@@ -195,25 +203,30 @@ async function assertChatSignInHost(owner: RuntimeClientTarget): Promise<void> {
   }
 }
 
-export async function callAntigravityChatSignIn<TResult>(
+export async function callAntigravityChatSignIn<Action extends 'Start' | 'Cancel' | 'Complete'>(
   owner: RuntimeClientTarget,
-  action: 'Start' | 'Cancel' | 'Complete',
+  action: Action,
   params?: { flowId: string; callbackUrl?: string } | { intent: AntigravityChatSignInIntent }
-): Promise<RuntimeRpcSuccess<TResult>> {
+): Promise<RuntimeRpcSuccess<RpcResultByMethod[`accounts.antigravityChatSignIn${Action}`]>> {
   await assertChatSignInHost(owner)
-  return callRuntimeRpcResponse(owner, `accounts.antigravityChatSignIn${action}`, params, {
-    // Adding an account first saves agy's current login, which may wait on a keychain dialog.
-    timeoutMs: action === 'Start' ? ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS : 20_000,
-    ...(action === 'Start'
-      ? {
-          paramsForStatus: (status) =>
-            owner.kind === 'local' ||
-            status?.capabilities?.includes(ANTIGRAVITY_CHAT_SIGN_IN_INTENT_RUNTIME_CAPABILITY)
-              ? params
-              : undefined
-        }
-      : {})
-  })
+  return callRuntimeRpcResponse<RpcResultByMethod[`accounts.antigravityChatSignIn${Action}`]>(
+    owner,
+    `accounts.antigravityChatSignIn${action}`,
+    params,
+    {
+      // Adding an account first saves agy's current login, which may wait on a keychain dialog.
+      timeoutMs: action === 'Start' ? ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS : 20_000,
+      ...(action === 'Start'
+        ? {
+            paramsForStatus: (status) =>
+              owner.kind === 'local' ||
+              status?.capabilities?.includes(ANTIGRAVITY_CHAT_SIGN_IN_INTENT_RUNTIME_CAPABILITY)
+                ? params
+                : undefined
+          }
+        : {})
+    }
+  )
 }
 
 /** The host's sign-in status: a snapshot, then one frame per newer revision. */
@@ -258,7 +271,9 @@ export async function callAntigravityChatAuthConfig(
       'Update Orca on this host to configure Gemini Enterprise for Antigravity chats.'
     )
   }
-  return callRuntimeRpc(
+  return callRuntimeRpc<
+    RpcResultByMethod['accounts.antigravityChatAuthApply' | 'accounts.antigravityChatAuthGet']
+  >(
     owner,
     config ? 'accounts.antigravityChatAuthApply' : 'accounts.antigravityChatAuthGet',
     config,

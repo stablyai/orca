@@ -24,6 +24,16 @@ export function checkOutcome(check: PRCheckDetail): CheckPresentationOutcome | '
   return getProviderChecksOutcome(summarizeProviderChecks([check]))
 }
 
+export function checkNeedsAction(check: PRCheckDetail): boolean {
+  return check.conclusion === 'action_required'
+}
+
+export function checksNeedActionLabel(count: number, t: Translate): string {
+  return count === 1
+    ? t('pullRequest.checkStatus.checksNeedAction_one', '{{count}} check needs action', { count })
+    : t('pullRequest.checkStatus.checksNeedAction_other', '{{count}} checks need action', { count })
+}
+
 export type PRChecksSummary = {
   total: number
   passed: number
@@ -102,30 +112,6 @@ export function summarizePRChecks(checks: readonly PRCheckDetail[], t: Translate
     cancelled,
     outcome,
     label: parts.join(' · ')
-  }
-}
-
-/** An unreadable checks reply is not an absent one, so the header must not read "No checks". */
-export function prChecksSummaryLabel(
-  summary: PRChecksSummary,
-  checksError: string | null,
-  t: Translate
-): string {
-  return checksError === null
-    ? summary.label
-    : t('pullRequest.prChecksPresentation.unavailable', 'Checks unavailable')
-}
-
-export function checkOutcomeToken(outcome: CheckPresentationOutcome | 'none'): MobileStatusToken {
-  switch (outcome) {
-    case 'success':
-      return 'statusGreen'
-    case 'pending':
-      return 'statusAmber'
-    case 'failure':
-      return 'statusRed'
-    default:
-      return 'textSecondary'
   }
 }
 

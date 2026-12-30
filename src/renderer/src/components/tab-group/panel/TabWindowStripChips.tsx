@@ -30,19 +30,19 @@ import type {
   WorkspaceSplitWindow
 } from '../../../../../shared/window-ownership/window-claims'
 import { getWorktreeIdFromHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import { getEffectiveLayoutForWorktree } from '../../terminal/workspace-mounting/split-group-mount'
+import { getEffectiveLayoutForWorktree } from '@/store/terminals/mounting/split-group-mount'
 
 type ChipStatus = 'permission' | 'working' | null
 
 function useSplitTabsStatus(tabIds: readonly string[]): ChipStatus {
   return useAppStoreFields(['agentStatusByPaneKey', 'agentStatusEpoch'], (state) => {
-    const flagsByTabId = getTerminalTabActivityFlags(
-      state.agentStatusByPaneKey,
-      state.agentStatusEpoch
-    )
     let status: ChipStatus = null
     for (const tabId of tabIds) {
-      const flags = flagsByTabId.get(tabId)
+      const flags = getTerminalTabActivityFlags(
+        state.agentStatusByPaneKey,
+        state.agentStatusEpoch,
+        tabId
+      )
       if (flags?.hasPermission) {
         return 'permission'
       }

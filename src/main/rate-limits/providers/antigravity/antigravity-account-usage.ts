@@ -1,37 +1,40 @@
+import { localAccountRuntimeTargetKey } from '../../../../shared/agent-accounts/local-account-runtime'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { probeAntigravityUsageVault } from '../../../antigravity/native-account-vault-probe'
+import { probeAntigravityUsageVault } from '../../../antigravity/accounts/native-account-vault-probe'
 import { credentialFileExists } from '../../../credentials/credential-file-io'
 import {
   getAntigravityAccountService,
   getAntigravityAccountVaultPath
-} from '../../../antigravity/native-account-host'
+} from '../../../antigravity/accounts/native-account-host'
 import {
+  AntigravityAccountsUnreadableError,
   readAntigravityUsageSnapshot,
   recordAntigravityUsageReading,
+  resolvePromptFreeLogin,
   seedAntigravityCachedUsage,
   type AntigravityUsageLoginToken,
   type AntigravityUsageRecordResult,
   type AntigravityUsageSnapshot
-} from '../../../antigravity/native-account-usage-reading'
+} from '../../../antigravity/accounts/native-account-usage-reading'
 import {
   readInactiveAntigravityAccounts,
   recordInactiveAntigravityUsageReadings,
   type InactiveAntigravityCandidatesSnapshot,
   type InactiveAntigravityUsageRecordInput
-} from '../../../antigravity/native-account-inactive-usage'
+} from '../../../antigravity/accounts/native-account-inactive-usage'
 import { sweepStaleInactiveAntigravityHomes } from './antigravity-inactive-account-usage'
-import type { AntigravityAccountService } from '../../../antigravity/native-account-service'
+import type { AntigravityAccountService } from '../../../antigravity/accounts/native-account-service'
 import {
   resolveWslDefaultDistro,
   UNRESOLVED_WSL_DEFAULT
 } from '../../../wsl/discovery/wsl-default-distro'
 
 export type AntigravityRecorderSnapshot = AntigravityUsageSnapshot & {
-  readDirect?: () => Promise<{
+  readDirect?: (usageTarget?: RateLimitRuntimeTarget) => Promise<{
     login: AntigravityUsageLoginToken | null
     recorder: AntigravityAccountUsageRecorder
   } | null>
@@ -57,6 +60,11 @@ export type AntigravityAccountUsageRecorder = {
     target: RateLimitRuntimeTarget,
     signal?: AbortSignal
   ): Promise<InactiveAntigravityCandidatesSnapshot>
+  readSavedLogin?<T>(
+    target: RateLimitRuntimeTarget,
+    id: string,
+    read: () => Promise<T>
+  ): Promise<T | null>
   recordInactiveReadings?(
     target: RateLimitRuntimeTarget,
     inputs: readonly InactiveAntigravityUsageRecordInput[]
@@ -119,10 +127,11 @@ export function createAntigravityAccountUsageRecorderForService(
         'parallel',
         signal
       )) ?? { activeAccountId: null, selectedAccountId: null, hasActiveLogin: false, accounts: [] },
+    readSavedLogin: async (_target, id, read) => service.readSavedLogin(id, read),
     recordInactiveReadings: async (target, inputs) =>
       (await service.runPromptFreeUsageOp(
         (deps) => recordInactiveAntigravityUsageReadings(deps, target, inputs),
-        'skip'
+        inputs.some((input) => input.refreshedCredentials) ? 'parallel' : 'skip'
       )) ?? null
   }
 }
@@ -146,31 +155,53 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         return { accounts: [], login: null }
       }
       if (vault.status === 'error') {
-        throw vault.error
+        const service = await getAntigravityAccountService(resolved.serviceTarget)
+        throw new AntigravityAccountsUnreadableError(vault.error, service.savedAccounts)
       }
       const { serviceTarget } = resolved
-      // Without saved accounts, a direct login is read only once usage has found agy on the host.
-      const deferred: AntigravityRecorderSnapshot =
-        serviceTarget.runtime === 'wsl'
-          ? { accounts: [], login: null }
-          : {
-              accounts: [],
-              login: null,
-              async readDirect() {
-                if (signal?.aborted) {
-                  return null
-                }
-                const service = await getAntigravityAccountService(serviceTarget)
-                if (signal?.aborted) {
-                  return null
-                }
-                const recorder = createAntigravityAccountUsageRecorderForService(service)
-                const { login } = await recorder.readSnapshot(serviceTarget, signal)
-                return signal?.aborted ? null : { login, recorder }
-              }
-            }
+      // Without a verified login, sample it only after the CLI and credentials pass preflight.
+      const deferred = (
+        existingService?: AntigravityAccountService,
+        accounts: AntigravityAccountUsage[] = [],
+        skipVaultRead = false
+      ): AntigravityRecorderSnapshot => ({
+        accounts,
+        login: null,
+        async readDirect(usageTarget) {
+          if (
+            signal?.aborted ||
+            (usageTarget &&
+              localAccountRuntimeTargetKey(usageTarget) !==
+                localAccountRuntimeTargetKey(serviceTarget))
+          ) {
+            return null
+          }
+          const service = existingService ?? (await getAntigravityAccountService(serviceTarget))
+          if (signal?.aborted) {
+            return null
+          }
+          const recorder = createAntigravityAccountUsageRecorderForService(service)
+          const direct = skipVaultRead
+            ? await service.runPromptFreeUsageOp(
+                (deps, persistVerified) =>
+                  resolvePromptFreeLogin(
+                    deps,
+                    { accounts: [], selectedAccountId: null },
+                    persistVerified,
+                    signal
+                  ),
+                'parallel',
+                signal
+              )
+            : await recorder.readSnapshot(serviceTarget, signal)
+          const finish = recorder.finish
+          recorder.finish = (_target, before, limits, finishSignal) =>
+            finish(serviceTarget, before, limits, finishSignal)
+          return signal?.aborted ? null : { login: direct?.login ?? null, recorder }
+        }
+      })
       if (vault.status === 'missing') {
-        return deferred
+        return deferred()
       }
       const service = await getAntigravityAccountService(serviceTarget)
       if (signal?.aborted) {
@@ -182,7 +213,13 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         'parallel',
         signal
       )
-      return saved === null ? deferred : (saved ?? { accounts: [], login: null })
+      if (saved === null) {
+        return serviceTarget.runtime === 'wsl' ? deferred(service, [], true) : deferred()
+      }
+      if (saved && serviceTarget.runtime === 'wsl' && saved.login === null) {
+        return deferred(service, saved.accounts)
+      }
+      return saved ?? { accounts: [], login: null }
     },
     async finish(target, before, limits, signal) {
       if (signal?.aborted) {
@@ -242,6 +279,11 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         resolved.serviceTarget,
         signal
       )
+    },
+    async readSavedLogin(target, id, read) {
+      const resolved = await resolveVaultTarget(target)
+      const service = resolved && (await getAntigravityAccountService(resolved.serviceTarget))
+      return service?.readSavedLogin(id, read) ?? null
     },
     async recordInactiveReadings(target, inputs) {
       const resolved = await resolveVaultTarget(target)

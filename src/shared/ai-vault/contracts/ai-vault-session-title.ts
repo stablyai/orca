@@ -1,7 +1,16 @@
-import type { AiVaultAgent, AiVaultSessionTitleKind } from './ai-vault-types'
+import {
+  aiVaultAgentLabel,
+  type AiVaultAgent,
+  type AiVaultSessionTitleKind
+} from './ai-vault-types'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 
 export const AI_VAULT_SESSION_TITLE_REQUEST_MAX_COUNT = 64
+
+/** Shared fallback lets enrichment and resume seeding ignore scanner placeholder titles. */
+export function generatedSessionTitle(agent: AiVaultAgent, sessionId: string): string {
+  return `${aiVaultAgentLabel(agent)} ${sessionId.slice(0, 8)}`
+}
 
 export const AI_VAULT_TITLE_AGENTS = [
   'claude',

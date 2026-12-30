@@ -1,6 +1,15 @@
+import type { ExecutionHostId } from '../../execution-host/execution-host'
+import { folderWorkspaceKey, parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
 import type { Row } from '../row-types'
+import { isLineageRange } from '../worktree-lineage-range'
+import type { SidebarOccurrencePlan } from './sidebar-row-host'
 
-export function summarizeHostRows(rows: readonly Row[], collectHeaderKeys: boolean) {
+export function summarizeHostRows(
+  rows: readonly Row[],
+  collectHeaderKeys: boolean,
+  hostId: ExecutionHostId,
+  hostIdOf: SidebarOccurrencePlan['hostIdOf']
+) {
   // Jump To needs the actual host copies, including headers placed by folder workspaces.
   const collapsedHeaderKeys: string[] | undefined = collectHeaderKeys ? [] : undefined
   // Collapsed groups have no item rows; count headers so populated projects do not show a zero host badge.
@@ -38,16 +47,26 @@ export function summarizeHostRows(rows: readonly Row[], collectHeaderKeys: boole
       pendingHeader = row
       continue
     }
-    if (row.type === 'item') {
-      if (!seenWorktreeIds.has(row.worktree.id)) {
+    if (row.type === 'item' || row.type === 'folder-workspace') {
+      const id = row.type === 'item' ? row.worktree.id : folderWorkspaceKey(row.folderWorkspace.id)
+      if (!seenWorktreeIds.has(id)) {
         count += 1
-        seenWorktreeIds.add(row.worktree.id)
+        seenWorktreeIds.add(id)
       }
-      pendingHeaderHadWorkspaces = pendingHeader !== null
-      continue
-    }
-    if (row.type === 'folder-workspace') {
-      count += 1
+      // A collapsed parent hides its nested workspaces' rows, but the host still has them.
+      const nested = row.lineageCollapsed ? row.lineageDescendantIdentities : undefined
+      if (nested && isLineageRange(nested)) {
+        const { tree, index } = nested
+        for (const worktree of tree.worktrees.slice(index + 1, tree.ends[index])) {
+          // A nested folder workspace is drawn under its own host, not its lineage root's.
+          const drawnElsewhere =
+            parseWorkspaceKey(worktree.id)?.type === 'folder' && hostIdOf(worktree) !== hostId
+          if (!drawnElsewhere && !seenWorktreeIds.has(worktree.id)) {
+            count += 1
+            seenWorktreeIds.add(worktree.id)
+          }
+        }
+      }
       pendingHeaderHadWorkspaces = pendingHeader !== null
     }
   }

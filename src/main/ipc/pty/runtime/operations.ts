@@ -7,7 +7,11 @@ import { isHiddenRendererPty } from '../delivery/pty-hidden-delivery-gate'
 import { hideRuntimeOwnedRendererDelivery } from './spawn-hidden-delivery'
 import { seedAttachedRuntimeTerminal } from './seed-attached-runtime-terminal'
 import { rendererSerializerReadiness } from '../pane/serializer-state'
-import { getProviderForPty, localProvider, resolvePtyExecutionHost } from '../provider/registry'
+import {
+  getProviderForPty,
+  localProvider,
+  resolvePtyExecutionHost
+} from '../../../providers/pty/registry'
 import { inspectPtyProviderProcess } from '../../../providers/pty/process-inspection'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
@@ -63,11 +67,11 @@ export async function attachPtyFromRuntimeController(
     hideRuntimeOwnedRendererDelivery(deps, ptyId)
   }
   try {
-    const sequenceBeforeProviderAttach = deps.runtime?.getPtyOutputSequence?.(ptyId) ?? 0
+    const sequenceBeforeProviderAttach = deps.runtime?.parts.output.getPtyOutputSequence(ptyId) ?? 0
     const sizeBeforeAttach = ptySizes.get(ptyId)
     const attachResult = await provider.attach(ptyId)
     if (attachResult?.providerSequence) {
-      deps.runtime?.synchronizePtyOutputSequenceFromProvider?.(
+      deps.runtime?.parts.screens.synchronizePtyOutputSequenceFromProvider(
         ptyId,
         attachResult.providerSequence,
         sequenceBeforeProviderAttach
@@ -77,6 +81,9 @@ export async function attachPtyFromRuntimeController(
       seedAttachedRuntimeTerminal(deps.runtime, attachResult, sizeBeforeAttach)
     }
     deps.syncPtyBackgroundedDelivery?.(ptyId, 'main-attach')
+    if (attachResult) {
+      deps.options?.onRuntimePtyAttached?.(ptyId, attachResult.incarnationId, provider)
+    }
     return true
   } catch {
     return false
@@ -190,7 +197,7 @@ function readReadyPtyProvider(
     }
     const startupPromise = deps.getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(ptyId))
     if (startupPromise && !settledLocalPtyProviderStartups.has(startupPromise)) {
-      // Sync probes cannot await daemon handoff; report unknown until it settles (docs/reference/ssh-execution-boundary.md).
+      // Sync probes cannot await daemon handoff; report unknown until it settles (docs/agents-md-refs/ssh-execution-boundary.md).
       if (!watchedLocalPtyProviderStartups.has(startupPromise)) {
         watchedLocalPtyProviderStartups.add(startupPromise)
         const markSettled = (): void => {

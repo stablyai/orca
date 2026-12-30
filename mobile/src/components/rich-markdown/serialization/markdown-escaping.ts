@@ -30,8 +30,8 @@ function decodeEntityToken(entity: string): string | null {
   return null
 }
 
-// The character references the reader decodes.
-const ENTITY = String.raw`#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos`
+/** The character references the reader decodes. */
+export const ENTITY = String.raw`#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos`
 const ENTITY_REFERENCE = new RegExp(`&(${ENTITY});`, 'gi')
 
 // Resolve existing entities before re-escaping so &amp; cannot double-encode; range-check numeric code points to avoid throws, leaving unknown entities literal.
@@ -50,16 +50,25 @@ export function encodeLiteralEntities(value: string): string {
   return value.replace(ENTITY_REFERENCE, '&amp;$1;')
 }
 
-function encodeOutsideCode(value: string, encode: (plain: string) => string): string {
+export function encodeOutsideCode(
+  value: string,
+  encode: (plain: string) => string,
+  skipUrls = false
+): string {
   const codeSpans = createRawMarkdownCodeSpanScanner(value)
+  const pattern = skipUrls && /https?:\/\//.test(value) ? /https?:\/\/[^\s<>]*|`+/g : /`+/g
   let encoded = ''
   let plainStart = 0
-  for (const run of value.matchAll(/`+/g)) {
-    const spanEnd = run.index < plainStart ? null : codeSpans.findSpanEnd(run.index)
+  for (let m = pattern.exec(value); m; m = pattern.exec(value)) {
+    if (m[0].charCodeAt(0) === 104 /* h: https?:// */) {
+      continue
+    }
+    const spanEnd = m.index < plainStart ? null : codeSpans.findSpanEnd(m.index)
     if (spanEnd !== null) {
-      encoded += encode(value.slice(plainStart, run.index))
-      encoded += value.slice(run.index, spanEnd)
+      encoded += encode(value.slice(plainStart, m.index))
+      encoded += value.slice(m.index, spanEnd)
       plainStart = spanEnd
+      pattern.lastIndex = spanEnd
     }
   }
   return encoded + encode(value.slice(plainStart))
@@ -76,20 +85,48 @@ export function encodeLiteralEntitiesOutsideCode(value: string): string {
 }
 
 const numericReference = (char: string) => `&#${char.charCodeAt(0)};`
+const encodeReferenceRun = (run: string) => Array.from(run, numericReference).join('')
 
-/**
- * Spells out the brackets that would end or nest a link label on the next read. A code span in the text stays as
- * written; any other backtick is spelled out too, so it cannot pair with one further on and show the references.
- */
-export function encodeLinkLabelText(value: string): string {
-  const encode = (plain: string) =>
-    encodeLiteralEntities(plain).replace(/[[\]`]/g, numericReference)
-  return value.includes('`') ? encodeOutsideCode(value, encode) : encode(value)
+function hasOddBackslashesBefore(text: string, index: number): boolean {
+  let bs = 0
+  while (text.charCodeAt(index - 1 - bs) === 92 /* \ */) {
+    bs++
+  }
+  return bs % 2 === 1
 }
 
-/** An image alt ends at its first `]`, so that is kept as a reference; inside a link label a `[` can end it too. */
+/**
+ * Spells out punctuation in inline text: mode 0 keeps literal entities outside code spans;
+ * bit 1 encodes literal emphasis punctuation, bit 2 encodes link-label brackets and backticks,
+ * bit 8 marks link labels so backticks inside URLs cannot mask later punctuation from escaping.
+ */
+export function encodeInlineText(value: string, flags: number): string {
+  const mode = flags & 3
+  const skipUrls = (flags & 8) !== 0
+  if (mode === 0) {
+    if (!value.includes('&')) {
+      return value
+    }
+    return value.includes('`')
+      ? encodeOutsideCode(value, encodeLiteralEntities, skipUrls)
+      : encodeLiteralEntities(value)
+  }
+  const brackets = (mode & 2) !== 0
+  const emphasis = (mode & 1) !== 0
+  const pattern = brackets && emphasis ? /[[\]`*_]|~~+/g : brackets ? /[[\]`]/g : /[*_]|~~+/g
+  const encode = (plain: string) =>
+    encodeLiteralEntities(plain).replace(pattern, encodeReferenceRun)
+  return value.includes('`') ? encodeOutsideCode(value, encode, skipUrls) : encode(value)
+}
+
+/** An image alt ends at its first unescaped `]`; inside a link label an unescaped `[` breaks it too, and a trailing odd `\` escapes the closing `]`. */
 export function encodeImageAltText(value: string, openingToo: boolean): string {
-  return encodeLiteralEntities(value).replace(openingToo ? /[[\]]/g : /\]/g, numericReference)
+  const encoded = encodeLiteralEntities(value).replace(
+    openingToo ? /[[\]]/g : /\]/g,
+    (char, offset: number, source: string) =>
+      hasOddBackslashesBefore(source, offset) ? char : numericReference(char)
+  )
+  return hasOddBackslashesBefore(encoded, encoded.length) ? `${encoded.slice(0, -1)}&#92;` : encoded
 }
 
 export function escapeLiteralHtml(value: string): string {

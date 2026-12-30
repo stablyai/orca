@@ -102,7 +102,7 @@ export function MobilePrTabBody({
     return null
   }
   if (branch === 'blocked' || actions.blocked) {
-    // Permanent R9 block: render directly so the user sees why without a misleading Retry button.
+    // Permanent block: render directly so the user sees why without a misleading Retry button.
     const message = actions.blocked ?? (state.kind === 'blocked' ? state.message : blockedFallback)
     return (
       <View style={styles.stateArea}>

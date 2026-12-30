@@ -11,6 +11,11 @@ import {
   type KeyboardLayoutChangeEvent
 } from '../../shared/keybindings/keyboard-layout-events'
 import {
+  DESKTOP_CORE_OWNER_GET_STATUS_CHANNEL,
+  DESKTOP_CORE_OWNER_SET_ENABLED_CHANNEL,
+  type DesktopCoreOwnerStatus
+} from '../../shared/backend/desktop-core-owner-contract'
+import {
   BUN_AOT_RUNTIME_ACTIVE_ARGUMENT,
   BUN_AOT_RUNTIME_PROGRESS_CHANNEL,
   type BunAotRuntimeStatus
@@ -19,6 +24,7 @@ import { prepareAndInvokeAppRestart } from '../renderer/restart/renderer-restart
 import {
   awaitBeforeUnloadCheckpoint,
   invokeRendererRequestedReload,
+  onAutomaticUnload,
   startupDiagnosticsEnabled
 } from '../renderer/renderer-runtime'
 import type { PreloadApi } from '../api-types'
@@ -44,8 +50,6 @@ export const appApi = {
       () => ipcRenderer.invoke('app:restartAsAdministrator'),
       awaitBeforeUnloadCheckpoint
     ),
-  getFeatureWallAssetBaseUrl: (): Promise<string> =>
-    ipcRenderer.invoke('app:getFeatureWallAssetBaseUrl'),
   getLocalHostname: (): Promise<string> => ipcRenderer.invoke('app:getLocalHostname'),
   setWindowMaterialSuppressed: (suppressed: boolean): Promise<void> =>
     ipcRenderer.invoke('app:setWindowMaterialSuppressed', suppressed),
@@ -61,6 +65,12 @@ export const appApi = {
       () => ipcRenderer.invoke('app:restart'),
       awaitBeforeUnloadCheckpoint
     ),
+  desktopCoreOwner: {
+    getStatus: (): Promise<DesktopCoreOwnerStatus> =>
+      ipcRenderer.invoke(DESKTOP_CORE_OWNER_GET_STATUS_CHANNEL),
+    setEnabled: (enabled: boolean): Promise<DesktopCoreOwnerStatus> =>
+      ipcRenderer.invoke(DESKTOP_CORE_OWNER_SET_ENABLED_CHANNEL, enabled)
+  },
   bunAotRuntime: {
     activeInSession: process.argv.includes(BUN_AOT_RUNTIME_ACTIVE_ARGUMENT),
     getStatus: (): Promise<BunAotRuntimeStatus> =>
@@ -93,6 +103,7 @@ export const appApi = {
     }
   },
   awaitBeforeUnloadCheckpoint: () => awaitBeforeUnloadCheckpoint(),
+  onAutomaticUnload,
   awaitFirstWindowStartupServices: (): Promise<void> =>
     ipcRenderer.invoke('app:awaitFirstWindowStartupServices'),
   awaitGitEnvironmentStartupBarrier: (): Promise<void> =>

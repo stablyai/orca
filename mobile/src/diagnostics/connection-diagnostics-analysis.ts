@@ -282,7 +282,8 @@ function diagnosticEvidence(entry: ConnectionLogEntry): string {
 }
 
 function isDiagnosticFailure(entry: ConnectionLogEntry): boolean {
-  if (entry.code === 'native-render-failed') {
+  // A closed socket's detail can quote a proxy's "401 Unauthorized", which is not the desktop's answer.
+  if (entry.code === 'native-render-failed' || entry.code === 'socket-closed') {
     return false
   }
   return /suspended-dial|relay director resolve failed \((?:401|503)\)|liveness-timeout|liveness timeout|connection health check failed|relay-dial-failed|relay dial failed|relay-session-failed|active relay session failed|authentication-rejected|unauthorized|pairing may be revoked|connect-timeout|websocket connect timeout|handshake-timeout|handshake timeout/i.test(

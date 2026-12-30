@@ -10,7 +10,12 @@ export type MailTaker =
   /** A chat, by its /clear lineage root. */
   | { kind: 'session'; sessionId: string }
   /** A terminal agent, by its handle: one terminal can show in two panes. */
-  | { kind: 'terminal'; handle: string }
+  | {
+      kind: 'terminal'
+      handle: string
+      processIncarnation?: string
+      remintedDispatchId?: string
+    }
   /** A caller that is neither a chat nor a terminal agent. */
   | { kind: 'shell' }
   /** Read by answering it. */
@@ -72,30 +77,37 @@ const QUESTION_TAKE_TABLES = [
 ] as const
 
 /** Stamps the taker on these messages' question rows that have none, while the mail is still unread;
- *  callers run it in the same write as the read, or as the delivery that hands the question over. */
+ *  callers run it in the same write as the read, or as the delivery that hands the question over.
+ *  `inTurn`: the taker took them in its own turn (a consuming read, or a pointer it submitted). */
 export function stampQuestionTakes(
   db: OrchestrationDb,
   ids: readonly string[],
-  taker: MailTaker
+  taker: MailTaker,
+  { inTurn = false }: { inTurn?: boolean } = {}
 ): void {
   if (ids.length === 0) {
     return
   }
   const key = mailTakerKey(taker)
   const { idSet, params } = messageIdBindings(ids)
-  let taken = false
+  const taken: string[] = []
   for (const [table, scope, awaiting] of QUESTION_TAKE_TABLES) {
-    const changes = db.db
+    const rows = db.db
       .prepare(
         `UPDATE ${table} SET taken_by = ?, awaiting = ${awaiting}
          WHERE ${scope}taken_by IS NULL AND message_id IN (
-           SELECT id FROM messages WHERE id IN (${idSet}) AND read = 0)`
+           SELECT id FROM messages WHERE id IN (${idSet}) AND read = 0)
+         RETURNING message_id`
       )
-      .run(key, ...params).changes
-    taken ||= changes > 0
+      .all(key, ...params)
+    for (const { message_id } of rows) {
+      if (typeof message_id === 'string') {
+        taken.push(message_id)
+      }
+    }
   }
-  if (taken) {
-    noteQuestionEdge({ kind: 'take', taker: key })
+  if (taken.length > 0) {
+    noteQuestionEdge({ kind: 'take', taker: key, ids: taken, inTurn })
   }
 }
 

@@ -1,5 +1,5 @@
-import type { JournalInputReader } from '../journal-input-reads'
-import type { AgentJournalDispatchState } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { JournalInputReader } from '../input-order/journal-input-reads'
+import type { AgentJournalDispatchState } from '#shared/agent-session/journal/agent-session-journal-types'
 
 export type AgentJournalDispatchObservation = {
   state: AgentJournalDispatchState

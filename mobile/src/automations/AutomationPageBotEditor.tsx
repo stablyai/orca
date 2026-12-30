@@ -5,8 +5,8 @@ import { View } from 'react-native'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { useHostBotsEntry } from '../bots/host-bot-store'
-import { hostBotsKey, readHostBots, type HostBotsRead } from '../bots/host-bots-read'
+import { useHostBotsEntry } from '../bots/core/host-bot-store'
+import { hostBotsKey, readHostBots, type HostBotsRead } from '../bots/core/host-bots-read'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
@@ -52,7 +52,7 @@ export function AutomationPageBotEditor(props: {
   return (
     <BottomDrawer
       visible={props.visible}
-      // Its edits live only in this sheet, so it stays up while they or a save are pending.
+      // It stays up while edits or a save are pending, so only Cancel leaves them.
       dismissible={!changed}
       onClose={props.onClose}
       onAfterClose={props.onAfterClose}
@@ -98,6 +98,7 @@ export function AutomationPageBotEditor(props: {
         <BotAutomationEditor
           key={row.automation.id}
           client={props.client}
+          hostKey={key}
           automationId={row.automation.id}
           expectedOwner={expectedOwner}
           bots={hostBots?.bots ?? []}

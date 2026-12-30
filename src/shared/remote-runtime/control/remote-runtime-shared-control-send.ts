@@ -42,12 +42,13 @@ export function sendSharedControlSubscription(args: {
       ...(args.subscription.executionHost
         ? { executionHost: args.subscription.executionHost }
         : {}),
+      ...(args.subscription.idlePassive ? { idlePassive: true } : {}),
+      ...(args.subscription.personAsked ? { personAsked: true } : {}),
       ...(args.subscription.binaryChannel === undefined
         ? {}
         : {
             binaryChannel: args.subscription.binaryChannel,
-            binaryChannelCapabilities: args.subscription.channelCapabilities,
-            ...(args.subscription.idlePassive ? { idlePassive: true } : {})
+            binaryChannelCapabilities: args.subscription.channelCapabilities
           })
     })
   ) {

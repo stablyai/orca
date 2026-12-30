@@ -16,6 +16,7 @@ import { PluginCommandRegistry } from '../commands/plugin-command-registry'
 import { settleAllOrThrowFirst } from '../../../shared/concurrency/map-with-concurrency'
 import { verifyDeclarativePluginContent } from '../artifacts/plugin-declarative-content-integrity'
 import type { KeybindingOverrides } from '../../../shared/keybindings/types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { PluginAppearanceService } from '../appearance/plugin-appearance-service'
 import type { PluginServiceOptions } from '../plugin-service-options'
 
@@ -103,10 +104,7 @@ export class PluginContentPackRegistry {
           await verifyDeclarativePluginContent(plugin)
         } catch (error) {
           excluded.add(plugin.pluginKey)
-          this.activationErrors.set(
-            plugin.pluginKey,
-            error instanceof Error ? error.message : String(error)
-          )
+          this.activationErrors.set(plugin.pluginKey, errorMessage(error))
         }
       })
     )

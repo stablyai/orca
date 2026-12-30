@@ -1,14 +1,29 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { useCallback, useEffect, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
 import { useBackClaim } from '../../../navigation/use-back-claim'
 import { useWorkspaceExecutionHost } from '../../../navigation/workspace-execution-host'
-import { sessionCommandDockShown } from '../../../session/mobile-session-command-dock-shown'
-import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
+import {
+  sessionCommandDockShown,
+  type SessionCommandDockVisibilityState
+} from '../../../session/mobile-session-command-dock-shown'
 import { PHONE_DOCK_MIN_WIDTH, phoneDockHeight } from './phone-dock-geometry'
 
 // Let the shell report the keyboard's dismissal, then expire the tap if it never does.
 const KEYBOARD_DISMISS_TIMEOUT_MS = 750
 type MoreRequest = { scope: string; mode: 'inline' | 'await-keyboard' | 'sheet' }
+
+export type PhoneDockExpansionController = Pick<
+  MobileSessionGroups,
+  | 'route'
+  | 'tabState'
+  | 'terminalState'
+  | 'keyPreferences'
+  | 'selection'
+  | 'terminalSend'
+  | 'attachments'
+> &
+  SessionCommandDockVisibilityState
 
 export function usePhoneDockExpansion({
   controller,
@@ -17,7 +32,7 @@ export function usePhoneDockExpansion({
   width,
   keyboardLift
 }: {
-  controller: MobileSessionController
+  controller: PhoneDockExpansionController
   enabled: boolean
   terminalHeight: number
   width: number
@@ -40,7 +55,10 @@ export function usePhoneDockExpansion({
     }, [collapse])
   )
 
-  const { activeHandle, activeSessionTab, hostId, worktreeId } = controller
+  const { activeHandle } = controller.tabState
+  const { activeSessionTab } = controller.selection
+  const { hostId, worktreeId } = controller.route
+  const { terminalKeyboardMetrics, selectModeActive } = controller.terminalState
   const scope = JSON.stringify([
     hostId,
     executionHost,
@@ -54,16 +72,16 @@ export function usePhoneDockExpansion({
     activeHandle !== null &&
     activeSessionTab?.type === 'terminal' &&
     sessionCommandDockShown(controller) &&
-    !controller.selectModeActive &&
-    !controller.showCustomKeyModal &&
-    controller.deleteKeyTarget === null
+    !selectModeActive &&
+    !controller.keyPreferences.showCustomKeyModal &&
+    controller.keyPreferences.deleteKeyTarget === null
   const heightAbove = (lift: number) =>
     width < PHONE_DOCK_MIN_WIDTH
       ? null
       : phoneDockHeight({
           terminalHeight,
           keyboardLift: lift,
-          metrics: activeHandle ? controller.terminalKeyboardMetrics.get(activeHandle) : undefined
+          metrics: activeHandle ? terminalKeyboardMetrics.get(activeHandle) : undefined
         })
   const fitted = heightAbove(keyboardLift)
   const current = eligible && request?.scope === scope ? request : null
@@ -99,12 +117,12 @@ export function usePhoneDockExpansion({
       collapse()
       return
     }
-    controller.cancelPendingInlineAttachment()
+    controller.attachments.cancelPendingInlineAttachment()
     if (fitted !== null) {
       setRequest({ scope, mode: 'inline' })
     } else if (keyboardLift > 0 && heightAbove(0) !== null) {
       setRequest({ scope, mode: 'await-keyboard' })
-      controller.dismissSoftwareKeyboard()
+      controller.terminalSend.dismissSoftwareKeyboard()
     } else {
       setRequest({ scope, mode: 'sheet' })
     }

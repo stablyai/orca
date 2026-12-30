@@ -13,6 +13,7 @@ import { isWorkspaceLinkedItemSourceContextMatch } from '../../../shared/workspa
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { retireAtRestCommandContext } from '../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { removeWorkspaceSessionOwnerEverywhere } from './session-owner-removal'
+import { keepsWslMovedFolderSessions } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { findRepoRowForHostScopedWrite } from '../tracking-repos/repo-update-operations'
 import type { WorkspaceAttachmentMutation } from '../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { normalizeWorkspaceAttachmentUpdate } from '../../../shared/workspace-attachments/workspace-attachments'
@@ -53,6 +54,8 @@ export class FolderWorkspacePersistenceOperations {
   }
 
   createFolderWorkspace(input: {
+    /** Not `id`, so a copied workspace still gets its own. */
+    workspaceId?: string
     projectGroupId: string
     name?: string
     folderPath?: string | null
@@ -87,7 +90,7 @@ export class FolderWorkspacePersistenceOperations {
             linkedTaskSourceContext: sourceContext
           })
     const workspace: FolderWorkspace = {
-      id: randomUUID(),
+      id: input.workspaceId ?? randomUUID(),
       projectGroupId: group.id,
       name: normalizeFolderWorkspaceName(input.name, `${group.name} workspace`),
       folderPath,
@@ -106,7 +109,9 @@ export class FolderWorkspacePersistenceOperations {
       isPinned: false,
       sortOrder: now,
       ...(input.createdWithAgent ? { createdWithAgent: input.createdWithAgent } : {}),
-      ...(input.pendingFirstAgentMessageRename === true && input.createdWithAgent
+      // A host-allocated thread chooses its agent after workspace creation.
+      ...(input.pendingFirstAgentMessageRename === true &&
+      (input.createdWithAgent || input.workspaceId)
         ? { pendingFirstAgentMessageRename: true }
         : {}),
       // Workspace creation establishes its first Recent stamp.
@@ -270,12 +275,18 @@ export class FolderWorkspacePersistenceOperations {
     if ((this.state.folderWorkspaces?.length ?? 0) === before) {
       return false
     }
-    removeWorkspaceSessionOwnerEverywhere(this.state, folderWorkspaceKey(id))
-    this.operations.removeWorkspaceLineageForRemovedFolder(id)
-    this.operations.pruneMobileClientTabSelections(
-      (worktreeId) => worktreeId === folderWorkspaceKey(id)
+    // A moved folder loses its local row only; its chats and the host's live copy stay.
+    const keepSessions = keepsWslMovedFolderSessions(existing)
+    if (!keepSessions) {
+      removeWorkspaceSessionOwnerEverywhere(this.state, folderWorkspaceKey(id))
+      this.operations.removeWorkspaceLineageForRemovedFolder(id)
+      this.operations.pruneMobileClientTabSelections(
+        (worktreeId) => worktreeId === folderWorkspaceKey(id)
+      )
+    }
+    this.operations.scheduleSave(
+      keepSessions ? ['folderWorkspaces'] : FOLDER_WORKSPACE_REMOVAL_DOMAINS
     )
-    this.operations.scheduleSave(FOLDER_WORKSPACE_REMOVAL_DOMAINS)
     notifyFolderWorkspaceOwnershipGone(existing, id)
     return true
   }

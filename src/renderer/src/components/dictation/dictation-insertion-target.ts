@@ -17,10 +17,12 @@ import {
 import { focusedBrowserPageId } from '@/app-shell/chrome/resolve-zoom-target'
 import { BROWSER_KEYBOARD_PROXY_SELECTOR } from '@/lib/text-input/focus/editable-target'
 import {
+  followDictationDraft,
   getDictationComposerTarget,
+  insertIntoDictationComposer,
   registerDictationComposerTarget,
-  type ComposerInsert
-} from './dictation-composer-registry'
+  type DictationComposerTarget
+} from '@/store/slices/dictation/dictation-composer-registry'
 
 export { registerDictationComposerTarget }
 
@@ -31,7 +33,7 @@ type TerminalInput = {
 }
 
 export type DictationInsertionTarget =
-  | { kind: 'composer'; insert: ComposerInsert; root: HTMLElement; scopeKey?: string }
+  | DictationComposerTarget
   | { kind: 'terminal'; tabId: string; paneId: number; pane: HTMLElement }
   | { kind: 'browser'; browserPageId: string }
   | { kind: 'text'; element: HTMLInputElement | HTMLTextAreaElement }
@@ -95,12 +97,27 @@ export async function pressDictationTerminalEnter(
 }
 
 export function captureInsertionTarget(): DictationInsertionTarget | null {
-  const focused = readFocusedInsertionTarget()
-  if (focused) {
-    return focused
+  let target = readFocusedInsertionTarget()
+  if (!target) {
+    focusOwnedInput()
+    target = readFocusedInsertionTarget()
   }
-  focusOwnedInput()
-  return readFocusedInsertionTarget()
+  if (target?.kind === 'composer') {
+    followDictationDraft(target)
+  }
+  return target
+}
+
+export function focusedDictationComposer() {
+  for (let root = document.activeElement; root; root = root.parentElement) {
+    if (root instanceof HTMLElement) {
+      const target = getDictationComposerTarget(root)
+      if (target) {
+        return { kind: 'composer' as const, ...target, root }
+      }
+    }
+  }
+  return null
 }
 
 function readFocusedInsertionTarget(): DictationInsertionTarget | null {
@@ -110,11 +127,9 @@ function readFocusedInsertionTarget(): DictationInsertionTarget | null {
     return null
   }
 
-  for (let root: Element | null = activeElement; root; root = root.parentElement) {
-    const target = root instanceof HTMLElement ? getDictationComposerTarget(root) : undefined
-    if (target && root instanceof HTMLElement) {
-      return { kind: 'composer', insert: target.insert, root, scopeKey: target.scopeKey }
-    }
+  const composer = focusedDictationComposer()
+  if (composer) {
+    return composer
   }
 
   if (activeElement.classList.contains('xterm-helper-textarea')) {
@@ -195,7 +210,7 @@ export async function insertText(
   previousText = ''
 ): Promise<boolean> {
   if (target.kind === 'composer') {
-    return target.insert(text)
+    return insertIntoDictationComposer(target, text)
   }
   if (target.kind === 'terminal') {
     const input = terminalTargets.get(target.tabId)

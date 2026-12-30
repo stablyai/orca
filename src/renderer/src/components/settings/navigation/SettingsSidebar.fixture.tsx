@@ -1,6 +1,5 @@
 import {
   Bell,
-  Bot,
   Cpu,
   FolderTree,
   GitBranch,
@@ -21,6 +20,7 @@ import {
   Terminal,
   Wrench
 } from 'lucide-react'
+import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { SettingsSetupGuideProgress } from '../setup-guide/settings-setup-guide-progress'
@@ -38,6 +38,7 @@ const MOCK_GROUPS = [
     title: null,
     sections: [
       { id: 'general', title: 'General', icon: Settings },
+      { id: 'appearance', title: 'Appearance', icon: Palette },
       { id: 'plugins', title: 'Plugins', icon: Puzzle, badge: 'Alpha' }
     ]
   },
@@ -47,7 +48,7 @@ const MOCK_GROUPS = [
     sections: [
       { id: 'agents', title: 'Agents', icon: Sparkles },
       { id: 'accounts', title: 'AI Provider Accounts', icon: KeyRound },
-      { id: 'bots', title: 'Bots', icon: Bot },
+      { id: 'bots', title: 'Bots', icon: BotFaceIcon },
       { id: 'chat', title: 'Chat & voice', icon: MessageSquare },
       { id: 'orchestration', title: 'Orchestration', icon: Network },
       { id: 'automations', title: 'Automations', icon: Cpu },
@@ -78,7 +79,6 @@ const MOCK_GROUPS = [
     id: 'app',
     title: 'App',
     sections: [
-      { id: 'appearance', title: 'Appearance', icon: Palette },
       { id: 'notifications', title: 'Notifications', icon: Bell },
       { id: 'shortcuts', title: 'Keyboard shortcuts', icon: Keyboard },
       { id: 'privacy', title: 'Privacy & security', icon: Shield }
@@ -89,6 +89,15 @@ const MOCK_GROUPS = [
 const MOCK_REPOS = Array.from({ length: 12 }, (_, index) => ({
   id: `repo-${index + 1}`,
   title: `sample-workspace-${String(index + 1).padStart(2, '0')}`
+}))
+
+const MOCK_BOT_SECTIONS = Array.from({ length: 25 }, (_, index) => ({
+  id: `bot-mock-${index + 1}`,
+  title: `Sample bot ${String(index + 1).padStart(2, '0')}`,
+  description: '',
+  icon: BotFaceIcon,
+  searchEntries: [],
+  group: 'setup' as const
 }))
 
 const MOCK_SEARCH_CANDIDATES: SettingsSearchResult[] = [
@@ -146,19 +155,24 @@ function SidebarShell({
   emptyProjects = false,
   narrow = false,
   activeSectionId = 'agents',
-  setupGuideProgress
+  setupGuideProgress,
+  withBots = false
 }: {
   height?: number
   emptyProjects?: boolean
   narrow?: boolean
   activeSectionId?: string
   setupGuideProgress?: SettingsSetupGuideProgress
+  withBots?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const sections = buildSettingsNavigationMetadata(
-    { repos: [], isMac: true, isWindows: false, isWebClient: false, mcpServersAvailable: true },
-    t
-  )
+  const sections = [
+    ...buildSettingsNavigationMetadata(
+      { repos: [], isMac: true, isWindows: false, isWebClient: false, mcpServersAvailable: true },
+      t
+    ),
+    ...(withBots ? MOCK_BOT_SECTIONS : [])
+  ]
   const pageRows = buildSettingsPageRows(sections, t)
   return (
     <div
@@ -245,6 +259,26 @@ export const rest = defineFixture({
   }
 })
 
+export const signedInAccount = defineFixture({
+  width: 520,
+  store: {
+    orcaProfileAuthStatus: {
+      activeProfileId: 'local-default',
+      configured: true,
+      state: 'connected',
+      persistence: 'encrypted',
+      cloud: {
+        cloudProfileId: 'cloud-1',
+        userId: 'user-1',
+        email: 'mara@northwind.dev',
+        displayName: 'Mara Lin',
+        linkedAt: 1
+      }
+    }
+  },
+  render: () => <SidebarShell height={760} />
+})
+
 export const scrolled = defineFixture({
   width: 520,
   render: () => <SidebarShell />,
@@ -279,7 +313,7 @@ export const onboardingRest = defineFixture({
     }
     const asideLeft = frame.querySelector('aside')!.getBoundingClientRect().left
     const ring = onboardingBtn.querySelector('svg') ?? onboardingBtn.firstElementChild
-    const label = onboardingBtn.querySelector('span.truncate')
+    const label = onboardingBtn.querySelector('span.wrap-anywhere')
     if (ring && Math.abs(ring.getBoundingClientRect().left - asideLeft - 24) > 1) {
       throw new Error(
         `Onboarding icon rail mismatch: ${ring.getBoundingClientRect().left - asideLeft}`
@@ -342,7 +376,32 @@ export const searchNoMatch = defineFixture({
 
 export const expandedPage = defineFixture({
   width: 520,
-  render: () => <SidebarShell activeSectionId="experimental" />
+  render: () => <SidebarShell activeSectionId="advanced" />
+})
+
+function assertNoBotRows(frame: HTMLElement): void {
+  const buttons = Array.from(frame.querySelectorAll('aside button'))
+  if (buttons.some((button) => button.textContent?.includes('Sample bot'))) {
+    throw new Error('Per-bot rows should not list in the sidebar')
+  }
+}
+
+export const manyBots = defineFixture({
+  width: 520,
+  render: () => <SidebarShell withBots height={720} />,
+  interact: async (frame) => assertNoBotRows(frame)
+})
+
+export const manyBotsBotOpen = defineFixture({
+  width: 520,
+  render: () => <SidebarShell withBots height={720} activeSectionId="bot-mock-3" />,
+  interact: async (frame) => {
+    assertNoBotRows(frame)
+    const current = frame.querySelector('aside button[data-current="true"]')
+    if (current?.textContent !== 'Bots') {
+      throw new Error(`Bots row should be current, got ${current?.textContent ?? 'none'}`)
+    }
+  }
 })
 
 export const emptyProjects = defineFixture({

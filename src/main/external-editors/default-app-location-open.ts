@@ -35,9 +35,9 @@ function isFileLocation(
   )
 }
 
-async function openInMacDefaultAppAtLocation(
+async function openInMacDefaultEditor(
   filePath: string,
-  location: RuntimeFileOpenPosition
+  location: RuntimeFileOpenPosition | undefined
 ): Promise<boolean> {
   try {
     const { path: appPath } = await app.getApplicationInfoForProtocol(pathToFileURL(filePath).href)
@@ -55,8 +55,16 @@ async function openInMacDefaultAppAtLocation(
         '-a',
         appPath,
         '--args',
-        '--goto',
-        formatFileLinkLocation({ pathText: filePath, line: location.line, column: location.column })
+        ...(location
+          ? [
+              '--goto',
+              formatFileLinkLocation({
+                pathText: filePath,
+                line: location.line,
+                column: location.column
+              })
+            ]
+          : [filePath])
       ],
       env: {},
       timeoutMs: null
@@ -67,16 +75,23 @@ async function openInMacDefaultAppAtLocation(
   }
 }
 
+/** Opens the file in its macOS default app only when that app is a VS Code-family editor. */
+export async function openInDefaultCodeEditor(
+  filePath: string,
+  location: RuntimeFileOpenPosition | undefined
+): Promise<boolean> {
+  return (
+    process.platform === 'darwin' &&
+    (await openInMacDefaultEditor(filePath, isFileLocation(location) ? location : undefined))
+  )
+}
+
 /** `shell.openPath` that keeps the line when the file's macOS default app is a VS Code-family editor. */
 export async function openPathInDefaultApp(
   filePath: string,
   location: RuntimeFileOpenPosition | undefined
 ): Promise<string> {
-  if (
-    process.platform === 'darwin' &&
-    isFileLocation(location) &&
-    (await openInMacDefaultAppAtLocation(filePath, location))
-  ) {
+  if (isFileLocation(location) && (await openInDefaultCodeEditor(filePath, location))) {
     return ''
   }
   return openPathWithSystemDefault(filePath)

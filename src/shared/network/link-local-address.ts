@@ -1,3 +1,5 @@
+import { dottedIPv4FromMappedTail } from './ipv4-mapped-address'
+
 // Why: link-local addresses (IPv4 169.254.0.0/16 from APIPA or idle virtual adapters, IPv6
 // fe80::/10) only reach the same link and need a scope id a URL cannot carry, so a phone can
 // never dial one as a direct endpoint. Shared by the desktop advertiser and the phone dialer.
@@ -9,7 +11,7 @@ export function isLinkLocalAddress(address: string): boolean {
     .replace(/%.*$/, '')
   const mapped = host.match(/^::ffff:(.+)$/)
   if (mapped) {
-    return isLinkLocalAddress(mappedIPv4(mapped[1]!))
+    return isLinkLocalAddress(dottedIPv4FromMappedTail(mapped[1]!))
   }
   if (host.includes(':')) {
     const firstHextet = Number.parseInt(host.split(':')[0] ?? '', 16)
@@ -31,15 +33,4 @@ export function isLinkLocalEndpoint(endpoint: string): boolean {
   } catch {
     return false
   }
-}
-
-// WHATWG URLs serialize ::ffff:169.254.1.2 as ::ffff:a9fe:102.
-function mappedIPv4(tail: string): string {
-  const hex = tail.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/)
-  if (!hex) {
-    return tail
-  }
-  const high = Number.parseInt(hex[1]!, 16)
-  const low = Number.parseInt(hex[2]!, 16)
-  return `${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`
 }

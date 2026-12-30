@@ -1,10 +1,11 @@
 import { extractFrontMatter } from '../../../../src/shared/markdown/markdown-front-matter'
+import { withoutByteOrderMark } from '../../../../src/shared/text/byte-order-mark'
 
 /** Front matter as a code block: read as Markdown, its closing `---` turns the fields into a heading. */
 export function withFrontMatterAsCode(content: string): string {
   const frontMatter = extractFrontMatter(content)
   if (!frontMatter) {
-    return content
+    return withoutByteOrderMark(content)
   }
   const { raw, body } = frontMatter
   // Fields sit between the opening delimiter line and the closing one.

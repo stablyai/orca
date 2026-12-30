@@ -1,8 +1,8 @@
 import type React from 'react'
 import { Check, Copy, Loader2 } from 'lucide-react'
 import { Trans } from 'react-i18next'
-import type { OrcaUninstallPlan } from '../../../../../../shared/uninstall/orca-uninstall-types'
-import { joinSentences } from '../../../../../../shared/text/sentence-joining'
+import type { OrcaUninstallPlan } from '#shared/uninstall/orca-uninstall-types'
+import { joinSentences } from '#shared/text/sentence-joining'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { getShowInFileManagerLabel } from '@/lib/files/os-open/local-file-manager-label'
 import { cn } from '@/lib/class-names'
@@ -167,7 +167,7 @@ export function OrcaUninstallFooter({
   }
   const running = phase === 'running'
   let hint = t('settings.uninstall.keeps', 'Projects, worktrees and Orca settings stay.')
-  if (plan?.terminalDaemon) {
+  if (plan?.terminalDaemon?.state === 'present') {
     hint = joinSentences([
       hint,
       t('settings.uninstall.closesTerminals', 'Open terminals will close.')

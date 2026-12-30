@@ -144,6 +144,7 @@ export function decideWebSessionTabsSnapshot(
   latestSessionTabsSnapshotByWorktree.set(key, {
     publicationEpoch: snapshot.publicationEpoch,
     snapshotVersion: snapshot.snapshotVersion,
+    ...(snapshot.emptiedByUser ? { emptiedByUser: true as const } : {}),
     ...(follows || (sameVersion && current.followApplied) ? { followApplied: true as const } : {})
   })
   trackWebSessionTabsWorktree(environmentId, snapshot.worktree)
@@ -170,6 +171,7 @@ export function shouldBootstrapInitialWebRuntimeTerminal(args: {
     // Synthesized unpublished means ask later; seeding can duplicate panes a restarting host will republish.
     hostSnapshotAffirmsWorktreeContents(args.event) &&
     !args.event.initialSurfaceLaunch &&
+    !args.event.emptiedByUser &&
     args.event.tabs.length === 0 &&
     // Use local seeder semantics remotely too: missing means never initialized, explicit empty means user-closed-last-terminal (STA-6173).
     shouldAutoCreateInitialTerminal(args.localTerminalCount, args.hasPersistedTerminalState) &&

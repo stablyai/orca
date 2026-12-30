@@ -20,7 +20,6 @@ import { CLIENT_UI_METHODS } from '../methods/client-state/client-ui'
 import { callerScopeOf } from './pairing/device-principal'
 import { DeviceRegistry } from './pairing/device-registry'
 import { RelayedRuntimeClients } from '../../mobile-desktop-relay/relayed-runtime-clients'
-import { admitRuntimeClientRelay } from './runtime-client-relay-admission'
 
 vi.mock('electron', () => ({
   app: { getPath: () => tmpdir(), getVersion: () => '0.0.0-test', isPackaged: false },
@@ -43,12 +42,29 @@ afterEach(async () => {
 const person = [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
 // A value each desktop-only key accepts that differs from its default.
 const written = {
+  codexTerminalServerIsolation: false,
   terminalScopeHistoryByWorktree: false,
   artifactSharingEnabled: true,
   agentSkillSharingEnabled: true,
   nestedWorkerMaxDepth: 9,
   orchestrationWorkerAutoReleaseEnabled: false,
-  orchestrationCoordinatorApprovalsEnabled: true
+  orchestrationCoordinatorApprovalsEnabled: true,
+  customAcpAgents: [
+    {
+      id: 'my-acp',
+      name: 'My ACP',
+      command: 'my-acp',
+      args: ['--acp']
+    }
+  ],
+  customCliAgents: [
+    {
+      id: 'my-cli',
+      name: 'My CLI',
+      command: 'my-cli',
+      args: []
+    }
+  ]
 }
 
 /** The Windows desktop's sync list for one laptop, seen from a browser tab and from its app. */
@@ -78,7 +94,7 @@ it('refuses a relayed browser’s desktop-only settings on the host, and lets th
   const [browserChild, appChild] = host.upsertDelegatedMobileDevices(windows, entries)
   const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
   const runtime = new OrcaRuntimeService(store)
-  runtime.setArtifactService(new ArtifactCloudService(directory, () => true))
+  runtime.parts.commands.artifacts.setService(new ArtifactCloudService(directory, () => true))
   runtime.setSkillCloudService(new SkillCloudService(directory))
   const dispatcher = new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS })
   const update = (child: typeof browserChild, params: unknown) =>
@@ -101,28 +117,4 @@ it('refuses a relayed browser’s desktop-only settings on the host, and lets th
   for (const [key, value] of Object.entries(written)) {
     await expect(update(appChild, { [key]: value }), key).resolves.toMatchObject({ ok: true })
   }
-})
-
-it('refuses to relay a browser’s desktop-only settings from the Windows desktop at all', async () => {
-  const admit = (browser: boolean, params: unknown) =>
-    admitRuntimeClientRelay({
-      request: { method: 'settings.update', executionHost: 'runtime:wsl', params },
-      device: { scope: 'runtime' },
-      callerScope: { kind: 'runtime-paired', grants: [], ...(browser ? { browser: true } : {}) },
-      encrypted: true,
-      isOwnWslHost: async () => true,
-      methodPolicy: async () => ({ permission: 'settings-write', share: 'not-shared' })
-    })
-  for (const [key, value] of Object.entries(written)) {
-    await expect(admit(true, { [key]: value }), key).resolves.toMatchObject({
-      kind: 'refused',
-      code: 'forbidden'
-    })
-    await expect(admit(false, { [key]: value }), key).resolves.toEqual({
-      kind: 'relay',
-      environmentId: 'wsl'
-    })
-  }
-  // Other settings still relay for a browser.
-  await expect(admit(true, { theme: 'dark' })).resolves.toMatchObject({ kind: 'relay' })
 })

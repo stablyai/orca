@@ -1,7 +1,5 @@
-import { Copy } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
@@ -30,14 +28,6 @@ export function ResourcePtyDetails({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const copySessionId = async (): Promise<void> => {
-    try {
-      await window.api.ui.writeClipboardText(row.session.id)
-      toast.success(t('resourceManager.pty.idCopied', 'Orca session ID copied'))
-    } catch {
-      toast.error(t('resourceManager.pty.copyFailed', 'Could not copy Orca session ID'))
-    }
-  }
   const unavailable = t('resourceManager.pty.unavailable', 'Unavailable')
   const ownership =
     row.session.agentOwnership === 'present'
@@ -90,22 +80,14 @@ export function ResourcePtyDetails({
         </dt>
         <dd className="flex min-w-0 items-center gap-1">
           <span className="min-w-0 font-mono break-all select-text">{row.session.id}</span>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className="size-4 shrink-0"
-                aria-label={copyLabel}
-                onClick={() => void copySessionId()}
-              >
-                <Copy className="size-3" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {copyLabel}
-            </TooltipContent>
-          </Tooltip>
+          <CopyTextButton
+            text={row.session.id}
+            label={copyLabel}
+            className="size-4 shrink-0 [&_svg]:size-3"
+            onCopyError={() =>
+              toast.error(t('resourceManager.pty.copyFailed', 'Could not copy Orca session ID'))
+            }
+          />
         </dd>
         {trailingFields.map(renderField)}
       </dl>

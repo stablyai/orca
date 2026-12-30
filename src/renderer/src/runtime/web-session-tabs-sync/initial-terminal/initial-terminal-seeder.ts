@@ -1,7 +1,9 @@
 import { useAppStore } from '../../../store/index'
 import { isFrameDrawnServerWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
+import { seedOnlyIfAgentLaunchFails } from './agent-launch-owns-first-terminal'
 import { isWebRuntimeInitialTerminalBootstrapInFlight } from './web-runtime-initial-terminal-bootstrap'
 import { dispatchWebRuntimeInitialTerminalBootstrap } from './web-runtime-initial-terminal-bootstrap-dispatch'
+import { isActiveSessionSubscriptionSelected } from '../subscriptions/active-session-subscription-selection'
 import { shouldApplyRecoveredWebSessionTabsSnapshot } from '../tracking/tracking'
 import { shouldBootstrapInitialWebRuntimeTerminal } from '../tracking/tracking-decisions'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -44,7 +46,7 @@ export function createInitialTerminalSeeder(
 
   const decide = (event: SessionTabsStreamEvent, firstHostAnswer: boolean): boolean => {
     // A frame-drawn workspace's tabs are not the mirror's to create.
-    // Interim (ledger L240): seeding stays only for servers without `layout.remoteClient.v1`, until Phase 2.
+    // Interim: seeding stays only for servers without `layout.remoteClient.v1`.
     if (isFrameDrawnServerWorkspace(environmentId, worktreeId)) {
       return false
     }
@@ -84,9 +86,21 @@ export function createInitialTerminalSeeder(
     if (state.reconcileWorktreeTabModel(worktreeId).renderableTabCount !== 0) {
       return
     }
+    if (seedOnlyIfAgentLaunchFails(environmentId, worktreeId, seedAfterFailedLaunch)) {
+      return
+    }
     if (await dispatchWebRuntimeInitialTerminalBootstrap(environmentId, worktreeId)) {
       requestedInitialTerminal = true
     }
+  }
+
+  const seedAfterFailedLaunch = (): void => {
+    if (disposed || !isActiveSessionSubscriptionSelected(environmentId, worktreeId)) {
+      return
+    }
+    void seed().catch((error) => {
+      console.warn('[web-session-tabs-sync] terminal after failed agent launch failed:', error)
+    })
   }
 
   return {

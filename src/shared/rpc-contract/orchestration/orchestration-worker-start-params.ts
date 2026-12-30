@@ -21,6 +21,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       task: OptionalString,
       spec: OptionalString,
       taskTitle: OptionalString,
+      /** Only from the paired Orca coordinating this Run: its Task's display name. */
+      taskDisplayName: OptionalString,
       deps: OptionalString,
       parent: OptionalString,
       on: OptionalString,

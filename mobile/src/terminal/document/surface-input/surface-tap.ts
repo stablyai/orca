@@ -30,6 +30,31 @@ export function blurActiveElementInDocument(scope: TerminalDocumentScope) {
   }
 }
 
+// What the surface tap would have done if no file candidate resolved on the host.
+export type TerminalFileTapFallback =
+  | { readonly type: 'tap'; readonly guessOnly?: boolean }
+  | { readonly type: 'click'; readonly bytes: string; readonly guessOnly?: boolean }
+
+function computeSurfaceTapFallback(
+  scope: TerminalDocumentScope,
+  originX: number,
+  originY: number,
+  focusKeyboard: boolean
+): TerminalFileTapFallback | undefined {
+  const clickInput = buildMouseClickInput(scope, originX, originY)
+  if (clickInput) {
+    return { type: 'click', bytes: clickInput }
+  }
+  if (
+    focusKeyboard ||
+    !isClickMouseTrackingMode(getMouseTrackingMode(scope)) ||
+    !scope.mouseEncodingKnown
+  ) {
+    return { type: 'tap' }
+  }
+  return undefined
+}
+
 export function notifyTerminalSurfaceTap(
   scope: TerminalDocumentScope,
   originX: number,
@@ -50,7 +75,11 @@ export function notifyTerminalSurfaceTap(
   if (cell && term) {
     // Desktop's link detectors take 1-based cells and rebuild rows that wrap.
     const position = { x: cell.col + 1, y: cell.row + 1 }
-    const buffer = term.buffer.active
+    // xterm's circular buffer can return the first row when a detector reads past the last.
+    const active = term.buffer.active
+    const buffer = {
+      getLine: (row: number) => (row >= 0 && row < active.length ? active.getLine(row) : undefined)
+    }
     const url = findTerminalHttpLinkAtBufferPosition(buffer, position, term.cols)
     if (url) {
       notify(scope, { type: 'open-url', url })
@@ -63,22 +92,29 @@ export function notifyTerminalSurfaceTap(
       guesses.some((link) => link.pathText.includes('$') && !/\s/.test(link.pathText))
     ) {
       const candidates = uniqueFileTapCandidates([...links, ...guesses])
-      notify(scope, { type: 'terminal-file-tap', candidates })
+      const baseFallback = computeSurfaceTapFallback(scope, originX, originY, focusKeyboard)
+      const fallback =
+        baseFallback && links.length === 0 ? { ...baseFallback, guessOnly: true } : baseFallback
+      if (fallback?.type === 'tap') {
+        blurActiveElementInDocument(scope)
+      }
+      notify(
+        scope,
+        fallback
+          ? { type: 'terminal-file-tap', candidates, fallback }
+          : { type: 'terminal-file-tap', candidates }
+      )
       return
     }
   }
-  const clickInput = buildMouseClickInput(scope, originX, originY)
-  if (clickInput) {
+  const fallback = computeSurfaceTapFallback(scope, originX, originY, focusKeyboard)
+  if (fallback?.type === 'click') {
     // Flush pending live text before a click can move the TUI cursor; keep IME closed when the TUI consumes the tap.
-    notify(scope, { type: 'terminal-input', bytes: clickInput, click: true })
+    notify(scope, { type: 'terminal-input', bytes: fallback.bytes, click: true })
     return
   }
   // Fall back to native input focus when mouse tracking is inactive or unproven.
-  if (
-    focusKeyboard ||
-    !isClickMouseTrackingMode(getMouseTrackingMode(scope)) ||
-    !scope.mouseEncodingKnown
-  ) {
+  if (fallback?.type === 'tap') {
     blurActiveElementInDocument(scope)
     notify(scope, { type: 'terminal-tap' })
   }

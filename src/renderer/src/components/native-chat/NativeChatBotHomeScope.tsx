@@ -1,21 +1,21 @@
 import { useContext, useState } from 'react'
 import { cn } from '@/lib/class-names'
-import { BotFirstScreen } from '../bots/BotFirstScreen'
+import { BotFirstScreen } from '../bots/create/BotFirstScreen'
 import { NativeChatWaitingAgentMailRows } from './queue/NativeChatWaitingAgentMailRows'
 import { NativeChatWaitingAgentMailRowsContext } from './queue/NativeChatWaitingAgentMailActions'
 import {
   NativeChatDisclosureContext,
   useNativeChatDisclosures
 } from './messages/disclosure/native-chat-disclosure-store'
-import { nativeChatFirstScreenSignIn } from '../../../../shared/bots/bot-first-screen'
+import { nativeChatFirstScreenSignIn } from '#shared/bots/create/bot-first-screen'
 import {
   NativeChatBotKickoffContext,
   useNativeChatBotKickoffView,
   type NativeChatBotKickoffView
 } from './native-chat-bot-kickoff-view'
 import { nativeChatStructuredStopControls } from './session/structured/writes/native-chat-structured-stop-controls'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
-import type { BotChatHome } from '../bots/bot-workspace'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { BotChatHome } from '@/lib/bots/workspaces/bot-workspace'
 import type { NativeChatStructuredComposerTransport } from './composer/submit/native-chat-structured-composer-transport'
 
 type BotHomeController = Parameters<typeof useNativeChatBotKickoffView>[1] &

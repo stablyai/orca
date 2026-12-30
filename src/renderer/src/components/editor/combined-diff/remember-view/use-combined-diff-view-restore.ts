@@ -1,14 +1,17 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import type React from 'react'
+import { useAppStore } from '@/store'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { getUncommittedAreaPathKey } from '../resolve-changes/combined-diff-entries'
 import { buildCombinedGitStatusSignature } from '../resolve-changes/combined-diff-git-status-signature'
 import { combinedDiffSectionsMatchEntryMetadata } from '../resolve-changes/combined-diff-section-cache-match'
 import { isCombinedDiffSectionViewed } from '../browse-files/combined-diff-file-tree-filter'
 import type { CombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-entry-set'
 import type { CombinedDiffSectionLoadRegistry } from '../load-sections/combined-diff-section-load-registry'
+import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
 import { clearPendingSectionReloadTimers } from '../load-sections/combined-diff-section-load-registry'
 import { buildCombinedDiffSections } from './build-combined-diff-sections'
 import { combinedDiffViewPreferences } from './combined-diff-view-memory'
@@ -29,6 +32,19 @@ export type CombinedDiffViewRestore = {
   memoryLeaseRef: React.RefObject<CombinedDiffViewLease | null>
   scrollAnchorRef: React.RefObject<VirtualizedScrollAnchor>
   scrollOffsetRef: React.RefObject<number>
+}
+
+// A file without a status row was committed or reverted. Only an all-changes tab can reopen on newer commits.
+function readSectionChangeCheck(
+  worktreeId: string,
+  isAllMode: boolean
+): (section: DiffSection) => boolean {
+  const liveStatus = useAppStore.getState().gitStatusByWorktree[worktreeId]
+  const changedKeys = liveStatus && new Set(liveStatus.map(getUncommittedAreaPathKey))
+  return ({ area, path }) =>
+    area === undefined
+      ? isAllMode
+      : !changedKeys || changedKeys.has(getUncommittedAreaPathKey({ area, path }))
 }
 
 export function useCombinedDiffViewRestore({
@@ -54,7 +70,7 @@ export function useCombinedDiffViewRestore({
   /** Set for tab-scoped keys so a reopened tab restores the view its closed predecessor left. */
   succession?: CombinedDiffViewSuccession
   viewSeed: CombinedDiffViewSeed
-  /** Called by the first build; from then on this viewer's sections hold its drafts. */
+  /** Resolve rows again after mounting with a previewed or claimed draft. */
   onViewSeedConsumed: () => void
   viewStateKey: string
 }): CombinedDiffViewRestore {
@@ -74,6 +90,7 @@ export function useCombinedDiffViewRestore({
     entries,
     entrySignature,
     hasUncommittedEntriesSnapshot,
+    isAllMode,
     shouldAutoReloadFromGitStatus,
     treeMode
   } = entrySet
@@ -110,11 +127,19 @@ export function useCombinedDiffViewRestore({
             scopeId: successionScopeId,
             isScopeOpen: isSuccessionScopeOpen
           }
-        : undefined
+        : undefined,
+      readSectionChangeCheck(worktreeId, isAllMode)
     )
     memoryLeaseRef.current = lease
     return () => releaseCombinedDiffView(lease)
-  }, [isSuccessionScopeOpen, successionContentKey, successionScopeId, viewStateKey, worktreeId])
+  }, [
+    isAllMode,
+    isSuccessionScopeOpen,
+    successionContentKey,
+    successionScopeId,
+    viewStateKey,
+    worktreeId
+  ])
 
   // Cache sections and scroll by pane so remount restores them before repaint.
   const initializedEntryStateRef = useRef<{
@@ -142,9 +167,6 @@ export function useCombinedDiffViewRestore({
       ownerKey,
       sourceKey,
       entrySet
-    }
-    if (!initializedEntryState) {
-      onViewSeedConsumed()
     }
     let requiresFreshSections =
       initializedEntryState?.viewStateKey === viewStateKey &&
@@ -177,6 +199,12 @@ export function useCombinedDiffViewRestore({
     }
     deferredLoadRequestsRef.current.clear()
     const memory = readCombinedDiffViewMemory(viewStateKey)
+    if (
+      !initializedEntryState &&
+      (viewSeed.unsavedEntries.length > 0 || memory?.view?.sections.some(hasUnsavedEdit))
+    ) {
+      onViewSeedConsumed()
+    }
     const cached = requiresFreshSections || memory?.view?.requiresReload ? undefined : memory?.view
     const canRestoreSnapshotSectionsByKey =
       hasUncommittedEntriesSnapshot &&
@@ -230,7 +258,12 @@ export function useCombinedDiffViewRestore({
       draftSourceSections = sectionsRef.current
     }
     setSections(
-      buildCombinedDiffSections({ entries, previousSections: draftSourceSections, treeMode })
+      buildCombinedDiffSections({
+        entries,
+        previousSections: draftSourceSections,
+        restoringView: !initializedEntryState,
+        treeMode
+      })
     )
     setSectionHeights({})
     loadedIndicesRef.current.clear()
@@ -265,6 +298,7 @@ export function useCombinedDiffViewRestore({
     shouldAutoReloadFromGitStatus,
     treeMode,
     onViewSeedConsumed,
+    viewSeed,
     ownerKey,
     sourceKey,
     viewStateKey

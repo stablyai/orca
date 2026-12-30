@@ -1,5 +1,6 @@
 import { modelMenuOptions } from '../../../../../shared/agent-session/options/view/model-menu-options'
 import { orderEffortLevels } from '../../../../../shared/agent-session/options/view/effort-level-order'
+import { savedModelLabel } from '../../../../../shared/agent-session/options/model-catalog/model-id-label'
 import type {
   AgentChoicePatch,
   AgentDedicatedChoices
@@ -188,7 +189,9 @@ export function AgentChoiceFields({
               label,
               ...(legacy ? { legacy } : {})
             })),
-            ...(unlistedModel ? [{ value: unlistedModel, label: unlistedModel }] : [])
+            ...(unlistedModel
+              ? [{ value: unlistedModel, label: savedModelLabel(agent, unlistedModel) }]
+              : [])
           ]}
           onChange={(model) => onSelect({ model: model === AGENT_DEFAULT_VALUE ? null : model })}
         />
