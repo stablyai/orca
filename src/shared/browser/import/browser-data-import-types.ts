@@ -39,18 +39,21 @@ export type BrowserImportFolderChoice =
     }
   | { status: 'canceled' | 'unrecognized' | 'unreadable' | 'too-many' | 'invalid-path' | 'address' }
 
-export type BrowserImportExtension = { id: string; name: string }
+type BrowserImportExtension = { id: string; name: string }
 
 export type BrowserImportPreview = {
   passwordCount?: number
   siteCount?: number
   historyCount?: number
   extensions?: BrowserImportExtension[]
+  needsExtensionNames?: boolean
 }
 
 export type BrowserImportFolderPreview = {
   historyCount: number
   extensions: BrowserImportExtension[]
+  /** The checklist can be shown while the worker finishes another profile. */
+  pendingHistory?: boolean
   issue?:
     | 'empty'
     | 'locked'
@@ -59,6 +62,13 @@ export type BrowserImportFolderPreview = {
     | 'extensions-off'
     | 'too-many-extensions'
     | 'history-too-large'
+}
+
+export type BrowserImportFolderCounts = Pick<
+  BrowserImportFolderPreview,
+  'historyCount' | 'issue'
+> & {
+  extensionCount: number
 }
 
 export type BrowserImportFileKind = 'passwords' | 'cookies'
@@ -75,8 +85,13 @@ export type BrowserImportFileChoice =
 
 export type BrowserImportSourcesApi = {
   chooseFolder: (profileId: string, path?: string) => Promise<BrowserImportFolderChoice>
-  previewFolder: (id: string) => Promise<BrowserImportFolderPreview>
-  previewBrowser: (family: string, directory: string) => Promise<BrowserImportPreview>
+  previewFolderCounts: (id: string) => Promise<BrowserImportFolderCounts>
+  previewFolder: (id: string, mode?: 'allow-pending') => Promise<BrowserImportFolderPreview>
+  previewBrowser: (
+    family: string,
+    directory: string,
+    mode?: 'extensionNames'
+  ) => Promise<BrowserImportPreview>
   chooseFile: (
     profileId: string,
     kinds: BrowserImportFileKind[]
@@ -120,7 +135,7 @@ export type BrowserHistoryImportCategoryResult = {
   error?: string
 }
 
-export type BrowserExtensionImportSkippedItem = {
+type BrowserExtensionImportSkippedItem = {
   id: string
   name: string
   reason: string

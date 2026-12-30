@@ -1,3 +1,4 @@
+import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
 import type { BackendDocumentDirect } from './backend-document-peers'
 import type { IPtyProvider } from '../providers/pty/provider-contract'
 import type { PtyIpcSession } from '../ipc/pty/session'
@@ -102,6 +103,7 @@ export function createBackendTerminalIpcHost(
       documents?.resolveFullTrustWindowOfSender(sender) ?? null
   })
   setRuntimeDesktopSurface({
+    sendToRenderers: broadcastToAllWindows,
     ...notices,
     hasWindow: (id) => windowSurface?.hasWindow?.(id) ?? false,
     hasLiveRenderer: (id) => windowSurface?.hasLiveRenderer?.(id) ?? false,
@@ -288,7 +290,21 @@ export function createBackendTerminalIpcHost(
         signal.addEventListener('abort', revokeAdmission, { once: true })
       }
 
-      const sender = documents?.sender(params.senderId) ?? syntheticSenders.get(params.senderId)
+      // The control call can beat its window's terminal port to a replacement backend.
+      let admittedSender = documents?.sender(params.senderId)
+      if (
+        !admittedSender &&
+        documents &&
+        (params.channel === 'pty:spawn' || params.channel === 'pty:attachPane')
+      ) {
+        await documents.whenAdmitted(params.senderId, signal)
+        signal.throwIfAborted()
+        if (disposed) {
+          throw new Error('Backend terminal IPC host is disposed.')
+        }
+        admittedSender = documents.sender(params.senderId)
+      }
+      const sender = admittedSender ?? syntheticSenders.get(params.senderId)
       const inspectArg = params.args[0]
       const runningWorkCheckId =
         params.channel === 'pty:inspectProcess' &&

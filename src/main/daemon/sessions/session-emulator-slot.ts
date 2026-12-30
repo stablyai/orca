@@ -211,6 +211,16 @@ export class SessionEmulatorSlot {
         ? this.state.emulator.partialEscapeTailAnsi
         : ''
 
+  /** Undefined when that is not known. */
+  isAlternateScreen(): boolean | undefined {
+    if (this.state.kind === 'suspended') {
+      return tryDecompressSuspendedVisibleProjection(this.state.checkpoint)?.modes.alternateScreen
+    }
+    return this.state.kind === 'resident' && !this.state.emulator.hasWriteGap
+      ? this.state.emulator.isAlternateScreen
+      : undefined
+  }
+
   getAppliedSize = (): { cols: number; rows: number } | null =>
     this.state.kind === 'suspended'
       ? { cols: this.state.checkpoint.cols, rows: this.state.checkpoint.rows }

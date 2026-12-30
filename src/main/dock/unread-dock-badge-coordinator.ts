@@ -1,4 +1,4 @@
-import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { fullAppWindows, onAppWindowsChanged } from '../window/app-window-registry'
 import { setUnreadDockBadgeCount } from './unread-badge'
 

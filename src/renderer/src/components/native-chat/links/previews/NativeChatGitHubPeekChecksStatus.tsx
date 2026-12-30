@@ -1,6 +1,6 @@
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import { getProviderChecksOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import { getProviderChecksOutcome } from '#shared/source-control/checks/provider-check-summary'
 
 type PeekChecksOutcome = 'success' | 'failure' | 'pending' | 'cancelled'
 

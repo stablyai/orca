@@ -1,3 +1,6 @@
+import { captureMoveQueue } from './chat-move-queue'
+import type { MoveReferences } from './chat-move-paths'
+import { chatMoveProof } from './journal-chat-move'
 import { ChatMoveWriter } from './chat-move-rows'
 import { JournalForkCapture } from './journal-fork-capture'
 import {
@@ -25,14 +28,15 @@ export type JournalForkPreparationResult =
   | {
       kind: 'progress'
       sourceReleased: boolean
-      position?: { epoch: string; sequence: number; cleared: boolean }
+      position?: { epoch: string; sequence: number; proof: string; cleared: boolean }
     }
   | { kind: 'page'; ordinal: number; items: JournalReplacementItem[]; bytes: number }
   | {
       kind: 'complete'
       count: number
       lastItemId: string | null
-      file?: { byteLength: number; sha256: string }
+      file?: { byteLength: number }
+      refs?: MoveReferences
     }
 
 const MAX_ROWS = 64
@@ -52,6 +56,7 @@ export class JournalForkPreparation {
   private epoch = ''
   private floor = 0
   private sequence = 0
+  private proof = ''
   private nextItemId: string | null = null
   private position = [0, 0, 0]
   private after = -1
@@ -79,17 +84,10 @@ export class JournalForkPreparation {
         }
         this.epoch = String(head.epoch)
         this.sequence = Number(head.last_sequence)
-        if (
-          db
-            .prepare(
-              "SELECT 1 FROM journal_queue_cards WHERE session_id=? AND epoch=? AND state IN ('waiting','returned') LIMIT 1"
-            )
-            .get(input.source.sessionId, this.epoch)
-        ) {
-          throw new Error('chat_move_busy')
-        }
+        this.proof = chatMoveProof(db, input.source.sessionId)
+        const queue = captureMoveQueue(db, { sessionId: input.source.sessionId, epoch: this.epoch })
         db.exec('CREATE TEMP TABLE move_failed(item_id TEXT PRIMARY KEY, payload TEXT NOT NULL)')
-        this.moveFile = new ChatMoveWriter(input.source)
+        this.moveFile = new ChatMoveWriter(input.source, queue, db)
       } else {
         const validated = validateJournalForkSource(db, input.source)
         this.epoch = validated.epoch
@@ -310,6 +308,7 @@ export class JournalForkPreparation {
               const position = {
                 epoch: this.epoch,
                 sequence: this.sequence,
+                proof: this.proof,
                 cleared: this.floor > 0
               }
               return { kind: 'progress', sourceReleased: true, position }

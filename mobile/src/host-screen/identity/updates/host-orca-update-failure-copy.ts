@@ -44,8 +44,18 @@ export function hostUpdaterFailureText(failure: CodedUpdaterFailure, t: Translat
           )
         : failure.message
     }
+    case 'updateServerUnreachable':
+      return serverUnreachable(t)
+    case 'releaseNotReady':
+      return t('host.updates.failure.releaseNotReady', UPDATER_FAILURE_COPY.releaseNotReady)
     case undefined:
     default:
-      return failure.message
+      // Servers up to 1.4.328 send the network library's own text for a download that was cut off.
+      return failure.message === 'terminated' || failure.message === 'fetch failed'
+        ? serverUnreachable(t)
+        : failure.message
   }
 }
+
+const serverUnreachable = (t: Translate): string =>
+  t('host.updates.failure.updateServerUnreachable', UPDATER_FAILURE_COPY.updateServerUnreachable)

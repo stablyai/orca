@@ -2,12 +2,12 @@ import type {
   AgentChildWorkKind,
   AgentChildWorkOperation,
   AgentChildWorkOutcome
-} from '../../../shared/agent-status/child-work/agent-status-child-work'
+} from '#shared/agent-status/child-work/agent-status-child-work'
 import type {
   AgentChildWorkEvidence,
   AgentChildWorkLiveObservation
-} from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import type { AgentChildWorkWorkflow } from '../../../shared/agent-status/child-work/agent-status-child-work-workflow'
+} from '#shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkWorkflow } from '#shared/agent-status/child-work/agent-status-child-work-workflow'
 import {
   taskAliasId,
   taskText,
@@ -16,7 +16,7 @@ import {
 import { claudeWorkflowProgress } from './claude-workflow-progress'
 import type { ClaudeSession } from '../structured/claude-structured-session-state'
 import type { ClaudeStructuredSessionEvent } from '../structured/lifecycle/claude-structured-session-event'
-import { deriveToolInputPreview } from '../../../shared/agent-hook-listener/tool-input-preview'
+import { deriveToolInputPreview } from '#shared/agent-hook-listener/tool-input-preview'
 import {
   claudeRecord,
   claudeToolResultId,

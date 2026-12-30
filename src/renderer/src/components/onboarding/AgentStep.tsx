@@ -3,9 +3,9 @@ import { SquareTerminal } from 'lucide-react'
 import { getAgentCatalog, type AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
 import { Collapse, CollapsePresence } from '@/components/ui/collapse'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { nativeChatPreferenceFor } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
 import { useTranslate } from '@/i18n/use-translate'
 import { useScrollEdgeFades } from '@/lib/list-interaction/use-scroll-edge-fades'
 import { cn } from '@/lib/class-names'
@@ -22,7 +22,7 @@ import {
 } from './AgentStepSurfaceSections'
 import { AgentOverflowSections, AgentTileSection, AgentTilesSkeleton } from './AgentTileSections'
 import { agentStepFeaturedPicks, agentStepSections } from './agent-step-lineup'
-import { shownRowCount } from '../../../../shared/list-overflow'
+import { shownRowCount } from '#shared/list-overflow'
 
 const NO_CHAT_AGENTS: readonly TuiAgent[] = []
 

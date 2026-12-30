@@ -1,5 +1,5 @@
-import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '../../../../../shared/remote-runtime/paired-request-budget'
-import type { ReportedWorkspaceView } from '../../../../../shared/workspace-layout/workspace-layout-reported-view'
+import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '#shared/remote-runtime/paired-request-budget'
+import type { ReportedWorkspaceView } from '#shared/workspace-layout/workspace-layout-reported-view'
 
 type LayoutReport = {
   activeGroupByWorkspace: Record<string, string | null>

@@ -12,7 +12,7 @@ export type GitAdminReadOptions = GitMetadataPathOptions & {
 }
 
 type GitLayoutStat = { isDirectory(): boolean; isFile(): boolean }
-export type GitCommonDirectoryReader = {
+type GitCommonDirectoryReader = {
   statPath(path: string): Promise<GitLayoutStat>
   readPath(path: string): Promise<string | null>
   join(...paths: string[]): string

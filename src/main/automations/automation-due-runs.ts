@@ -203,6 +203,9 @@ export async function runOnceDue(
     const scheduledFor = retry.kind === 'retry' ? retry.scheduledFor : dueAt
     const trigger = retry.kind === 'retry' ? retry.trigger : 'scheduled'
     const refusal = await ctx.describeRefusal(target, automation, trigger)
+    if (isAutomationMovingToWsl(automation)) {
+      return null
+    }
     const event = retry.kind === 'retry' ? retry.event : undefined
     // A refused once run claims nothing, so the next tick tries again; an unchanged refusal
     // short-circuits here without rescanning history or re-publishing.

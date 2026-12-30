@@ -31,7 +31,7 @@ export function acceptSealedReady(
 }
 
 /** Why a frame could not be read; text-only sockets also refuse a binary payload. */
-export type SealedFrameFailure = 'undecryptable' | 'corrupt_compressed' | 'unexpected_binary'
+type SealedFrameFailure = 'undecryptable' | 'corrupt_compressed' | 'unexpected_binary'
 
 export const SEALED_FRAME_FAILURE_MESSAGES: Record<SealedFrameFailure, string> = {
   undecryptable: 'Remote Orca runtime returned an undecryptable frame.',

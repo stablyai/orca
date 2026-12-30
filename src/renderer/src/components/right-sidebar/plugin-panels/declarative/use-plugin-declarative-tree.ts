@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { PluginDeclarativeNode } from '../../../../../../shared/plugins/declarative/plugin-declarative-catalog'
-import { PLUGIN_DECLARATIVE_MESSAGES } from '../../../../../../shared/plugins/declarative/plugin-declarative-message-names'
+import type { PluginDeclarativeNode } from '#shared/plugins/declarative/plugin-declarative-catalog'
+import { PLUGIN_DECLARATIVE_MESSAGES } from '#shared/plugins/declarative/plugin-declarative-message-names'
 import {
   parsePluginDeclarativeRender,
   pluginDeclarativeErrorPayloadSchema,
   pluginDeclarativeRenderIdentity,
   type PluginDeclarativeAckPayload
-} from '../../../../../../shared/plugins/declarative/plugin-declarative-messages'
-import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/plugins/declarative/plugin-declarative-messages'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { translate } from '@/i18n/i18n'
 import type { PluginFrameDeclarativeChannel } from '../../../plugins/frames/plugin-frame-host'
 import {
