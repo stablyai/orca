@@ -3,8 +3,8 @@ import {
   type AgentSessionModPaneOperation,
   type AgentSessionModPaneResult,
   type AgentSessionModPaneRoster
-} from '../../../shared/agent-session/mod-panes/agent-session-mod-panes'
-import { agentSessionMcpFailureMessage } from '../../../shared/agent-session/options/protocol/agent-session-mcp'
+} from '#shared/agent-session/mod-panes/agent-session-mod-panes'
+import { agentSessionMcpFailureMessage } from '#shared/agent-session/options/protocol/agent-session-mcp'
 import {
   isClaudeQueryClosed,
   type ClaudeControlSurface
@@ -13,8 +13,8 @@ import type {
   ClaudeRawControlRequest,
   ClaudeUiRequest
 } from '../sdk-transport/claude-ui-control-request'
-import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
-import { isProviderRecord } from '../../provider-process/provider-json-record'
+import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   CLAUDE_UI_SURFACE_CAPABILITY,
   isClaudeModPaneRosterFrame,
@@ -237,7 +237,7 @@ export class ClaudeModPaneSurface {
       if (operation.action !== 'render') {
         return { status: 'ok' }
       }
-      return { status: 'ok', tree: isProviderRecord(answer) ? answer.tree : undefined }
+      return { status: 'ok', tree: isPlainRecord(answer) ? answer.tree : undefined }
     } catch (error) {
       if (connection.closed || isClaudeQueryClosed(error)) {
         return { status: 'not-running' }

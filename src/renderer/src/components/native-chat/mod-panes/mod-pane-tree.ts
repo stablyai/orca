@@ -1,11 +1,11 @@
 // A mod pane's tree is plugin-authored: this is the one place its wire form becomes what the panel
 // draws. Only known elements and props survive, colors become theme tones, links keep http(s), and
 // an SVG becomes an image data URL; nothing reaches the DOM as markup or as a raw style.
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type { ModPaneInline, ModPaneNode, ModPanePress } from './mod-pane-tree-model'
 import {
   PLAIN_STYLE,
   finite,
-  isRecord,
   oneOf,
   readBoxLayout,
   readTextStyle,
@@ -25,19 +25,23 @@ type WireNode = {
 }
 
 function readWireNode(value: unknown): WireNode | null {
-  if (!isRecord(value) || typeof value.type !== 'string') {
+  if (!isPlainRecord(value) || typeof value.type !== 'string') {
     return null
   }
   return {
     type: value.type,
-    props: isRecord(value.props) ? value.props : {},
+    props: isPlainRecord(value.props) ? value.props : {},
     children: Array.isArray(value.children) ? value.children : [],
     press: value.press
   }
 }
 
 function readPress(value: unknown): ModPanePress | null {
-  if (!isRecord(value) || typeof value.plugin !== 'string' || !Number.isInteger(value.handle)) {
+  if (
+    !isPlainRecord(value) ||
+    typeof value.plugin !== 'string' ||
+    !Number.isInteger(value.handle)
+  ) {
     return null
   }
   const handle = Number(value.handle)
@@ -240,8 +244,8 @@ function readNode(value: unknown, depth: number, budget: Budget, id: string): Mo
     case 'Select': {
       const options = Array.isArray(props.options)
         ? props.options.flatMap((option) => {
-            const optionValue = isRecord(option) ? text(option.value) : null
-            return optionValue === null || !isRecord(option)
+            const optionValue = isPlainRecord(option) ? text(option.value) : null
+            return optionValue === null || !isPlainRecord(option)
               ? []
               : [{ value: optionValue, label: text(option.label) ?? optionValue }]
           })

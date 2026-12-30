@@ -2,8 +2,8 @@ import {
   AGENT_SESSION_MOD_PANE_ID_PATTERN,
   type AgentSessionModPane,
   type AgentSessionModPaneRoster
-} from '../../../shared/agent-session/mod-panes/agent-session-mod-panes'
-import { isProviderRecord } from '../../provider-process/provider-json-record'
+} from '#shared/agent-session/mod-panes/agent-session-mod-panes'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** The CLI draws mod panes for a surface that attaches; it lists this in `initialize`. */
 export const CLAUDE_UI_SURFACE_CAPABILITY = 'ui_surface_v1'
@@ -13,7 +13,7 @@ function paneId(value: unknown): string | null {
 }
 
 function readPane(value: unknown): AgentSessionModPane | null {
-  if (!isProviderRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const id = paneId(value.id)
@@ -27,7 +27,7 @@ function readPane(value: unknown): AgentSessionModPane | null {
 
 /** The pane roster from a `ui_panes` push or the `ui_panes` request's answer. */
 export function readClaudeModPaneRoster(value: unknown): AgentSessionModPaneRoster | null {
-  if (!isProviderRecord(value) || !Array.isArray(value.panes)) {
+  if (!isPlainRecord(value) || !Array.isArray(value.panes)) {
     return null
   }
   const panes = value.panes.flatMap((entry) => readPane(entry) ?? [])
@@ -63,6 +63,6 @@ export function readClaudeModPaneInvalidation(
     return null
   }
   return message.instances.flatMap((entry) =>
-    isProviderRecord(entry) && entry.component === 'Pane' ? (paneId(entry.instance_id) ?? []) : []
+    isPlainRecord(entry) && entry.component === 'Pane' ? (paneId(entry.instance_id) ?? []) : []
   )
 }

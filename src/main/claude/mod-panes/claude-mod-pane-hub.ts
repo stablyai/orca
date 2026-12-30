@@ -4,7 +4,7 @@ import {
   type AgentSessionModPaneOperation,
   type AgentSessionModPaneResult,
   type AgentSessionModPaneRoster
-} from '../../../shared/agent-session/mod-panes/agent-session-mod-panes'
+} from '#shared/agent-session/mod-panes/agent-session-mod-panes'
 import {
   ClaudeModPaneSurface,
   type ClaudeModPaneConnection,

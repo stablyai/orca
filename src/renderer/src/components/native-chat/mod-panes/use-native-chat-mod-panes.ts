@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AGENT_SESSION_MOD_PANES_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { AGENT_SESSION_MOD_PANES_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   EMPTY_AGENT_SESSION_MOD_PANE_ROSTER,
   type AgentSessionModPaneEvent,
   type AgentSessionModPaneOperation,
   type AgentSessionModPaneResult,
   type AgentSessionModPaneRoster
-} from '../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-session/mod-panes/agent-session-mod-panes'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { openNativeChatModPaneStream } from './native-chat-mod-pane-stream'
@@ -106,7 +106,7 @@ export function useNativeChatModPanes({
     (operation: AgentSessionModPaneOperation): Promise<AgentSessionModPaneResult> =>
       sessionId === null
         ? Promise.resolve({ status: 'not-running' })
-        : callStructuredAgentSession<AgentSessionModPaneResult>(host, 'agentSession.modPane', {
+        : callStructuredAgentSession(host, 'agentSession.modPane', {
             sessionId,
             operation
           }).catch((error: unknown): AgentSessionModPaneResult => ({

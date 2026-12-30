@@ -6,7 +6,7 @@ import {
   CommentMarkdownMermaidSourceContext,
   type MermaidDrawnSourceRenderer
 } from './comment-markdown-mermaid-policy'
-import type { Components, Options as MarkdownOptions } from 'react-markdown'
+import type { Components, Options as MarkdownOptions, UrlTransform } from 'react-markdown'
 import {
   commentMarkdownSanitizeSchema,
   commentMarkdownAllowedTagNames
@@ -57,7 +57,6 @@ import {
 
 type MarkdownPlugins = NonNullable<MarkdownOptions['rehypePlugins']>
 type RemarkPlugins = NonNullable<MarkdownOptions['remarkPlugins']>
-type UrlTransform = NonNullable<MarkdownOptions['urlTransform']>
 
 const commentMarkdownFileUriUrlTransform: UrlTransform = (value, key, node) => {
   if (key === 'href' && node?.tagName === 'a' && value.trim().toLowerCase().startsWith('file:')) {

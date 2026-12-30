@@ -13,7 +13,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type {
   AgentSessionModPaneOperation,
   AgentSessionModPaneResult
-} from '../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
+} from '#shared/agent-session/mod-panes/agent-session-mod-panes'
 import type { ModPaneNode, ModPanePress } from './mod-pane-tree-model'
 
 export type ModPaneAct = (
