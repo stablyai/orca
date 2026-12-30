@@ -11,6 +11,7 @@ import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows
 import { isConfirmedSignedOut } from '../../status-bar/usage/usage-roster-row-state'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { AccountSignInTransition } from './sign-in/AccountSignInTransition'
+import { returnFocusToProvider } from './account-card-focus'
 import { AccountUsageSummary } from './account-card-usage'
 import type { KnownLimitsProvider } from './account-usage-empty'
 import { ProviderName, useAccountFilter } from './account-filter'
@@ -47,6 +48,28 @@ export function readingShowsLogin(limits: ProviderRateLimits | null | undefined)
     // Turned off or skipped usage is unavailable without a reason.
     (limits.status === 'unavailable' && Boolean(limits.error) && !isConfirmedSignedOut(limits))
   )
+}
+
+/** What a closed row shows of its account: usage or its empty meters, and a name for wide rows only. */
+function closedRowDisplay({
+  open,
+  signInAgain,
+  limits,
+  unreadProvider,
+  namesNoAccount
+}: {
+  open: boolean
+  signInAgain: boolean
+  limits: ProviderRateLimits | null | undefined
+  unreadProvider: KnownLimitsProvider | undefined
+  namesNoAccount: boolean
+}): { usage: boolean; wideOnly: boolean } {
+  // A usage read found nobody signed in, as in WSL, where only that read can tell.
+  const signedOut = !signInAgain && Boolean(limits && isConfirmedSignedOut(limits))
+  return {
+    usage: !open && !signInAgain && Boolean(limits || unreadProvider),
+    wideOnly: namesNoAccount || signedOut
+  }
 }
 
 /** The narrowest rows give the buttons a line under the name; they stay in view there, so it is never blank. */
@@ -127,9 +150,13 @@ export function AccountProvider({
   const listed = !setup || directory.all || open
   const panelId = `${id}-details`
   const summary = usageOnly ? t('accounts.directory.usageOnly', 'Usage only') : current
-  const usage = !open && !signInAgain && (limits || unreadProvider)
-  // A usage read found nobody signed in, as in WSL, where only that read can tell.
-  const signedOut = !signInAgain && Boolean(limits && isConfirmedSignedOut(limits))
+  const { usage, wideOnly } = closedRowDisplay({
+    open,
+    signInAgain: Boolean(signInAgain),
+    limits,
+    unreadProvider,
+    namesNoAccount: usageOnly || shortSignIn
+  })
   const provider = AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.find((entry) => id === `accounts-${entry}`)
   const matchCount =
     query && matchedCount !== undefined && count !== undefined ? (
@@ -147,7 +174,7 @@ export function AccountProvider({
         title={title}
         matches={matchCount}
         summary={open ? null : summary}
-        wideOnly={usageOnly || shortSignIn || signedOut}
+        wideOnly={wideOnly}
         summaryRef={summaryRef}
         hint={currentHint}
         hintShown={hintShown}
@@ -233,7 +260,15 @@ export function AccountProvider({
                   {headerAction ?? directory.add(id)}
                 </span>
                 <AccountActionPlace value={accountActionPlace(provider, 'provider_row')}>
-                  {!open && signInAgain}
+                  {!open && signInAgain ? (
+                    <div
+                      className="contents"
+                      // A sign-in button stops the click, so this sees it on the way in.
+                      onClickCapture={(event) => returnFocusToProvider(event.currentTarget)}
+                    >
+                      {signInAgain}
+                    </div>
+                  ) : null}
                 </AccountActionPlace>
               </div>
             </div>
