@@ -152,6 +152,8 @@ export async function runMobileGitSteps(
     } catch (error) {
       if (
         method === 'git.push' &&
+        // A fetch would refresh the lease and let the next force push overwrite their commits.
+        !params?.forceWithLease &&
         error instanceof Error &&
         REJECTED_PUSH_PATTERN.test(error.message)
       ) {
