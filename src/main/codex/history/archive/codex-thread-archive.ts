@@ -122,18 +122,25 @@ export async function isCodexThreadArchived(
 }
 
 /**
- * Makes an archived thread resumable from `codexHome`. Each home indexes the shared rollouts itself:
- * a home that never saw the archive cannot undo it, so the user's own home, which made it, does.
+ * Makes an archived thread resumable from `codexHome` and the user's own home, which archived it. Each
+ * home keeps its own index of the rollouts they share, and only an unarchive there clears its mark.
  */
 export async function restoreCodexThread(threadId: string, codexHome: string): Promise<boolean> {
   await cancelCodexThreadArchive(threadId)
-  for (const home of uniqueHomes([codexHome, getSystemCodexHomePath()])) {
-    if (await runCodexThreadCommand('unarchive', threadId, home)) {
-      await forgetArchivedWorkerThread(threadId)
-      return true
-    }
+  const systemHome = getSystemCodexHomePath()
+  let restored = await runCodexThreadCommand('unarchive', threadId, systemHome)
+  if (uniqueHomes([systemHome, codexHome]).length > 1) {
+    // Codex unarchives only an archived rollout, so a live one goes back first.
+    const archivedAgain = restored && (await runCodexThreadCommand('archive', threadId, codexHome))
+    const restoredHere = await runCodexThreadCommand('unarchive', threadId, codexHome)
+    restored =
+      restoredHere ||
+      (archivedAgain ? await runCodexThreadCommand('unarchive', threadId, systemHome) : restored)
   }
-  return false
+  if (restored) {
+    await forgetArchivedWorkerThread(threadId)
+  }
+  return restored
 }
 
 /**

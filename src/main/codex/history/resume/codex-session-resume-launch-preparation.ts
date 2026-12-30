@@ -251,7 +251,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       }
       requireAccountFileCapacity(id)
       let system = await lstatIfPresent(path).catch(() => null)
-      if (!system && (await restoreThreadIfArchived(args.providerSession.id, systemHomePath))) {
+      if (!system && (await restoreThreadIfArchived(args.providerSession.id, home))) {
         system = await lstatIfPresent(path).catch(() => null)
       }
       if (!system?.isFile()) {
