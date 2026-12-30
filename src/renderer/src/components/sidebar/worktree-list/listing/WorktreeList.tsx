@@ -214,7 +214,7 @@ const WorktreeList = React.memo(function WorktreeList({
   // Full-page Tasks/Activity views have no selected worktree card; the shortcut starts from the same one.
   const activeCardWorktreeId = useAppStore(selectSidebarCycleOrigin)
   const selection = useSidebarWorktreeSelection({
-    sectionRows,
+    sectionRows: renderedSectionRows,
     pinnedDisplayPolicy,
     active: { worktreeId: activeCardWorktreeId, hostId: activeWorkspaceExecutionHostId }
   })
@@ -223,7 +223,7 @@ const WorktreeList = React.memo(function WorktreeList({
 
   useSidebarRevealRequests({
     groupBy,
-    sectionRows,
+    sectionRows: renderedSectionRows,
     visibleWorktrees,
     visibleFolderWorkspaces: listedFolders,
     currentSidebarWorktreeId,

@@ -25,6 +25,7 @@ export function attachProjectBotsToHeaders(args: {
   projectBots: readonly Bot[]
   botHomes: readonly FolderWorkspace[]
   chatTreesByBotKey?: ReadonlyMap<string, BotChatTreeRead>
+  failedBotKeys?: ReadonlySet<string>
   activeHomeKey?: string | null
   activeFrontChatId?: string | null
   now?: number
@@ -38,6 +39,7 @@ export function attachProjectBotsToHeaders(args: {
     projectBots,
     botHomes,
     chatTreesByBotKey,
+    failedBotKeys,
     activeHomeKey,
     activeFrontChatId,
     now = Date.now()
@@ -82,7 +84,9 @@ export function attachProjectBotsToHeaders(args: {
     if (!isCollapsed) {
       expandedBots.push(bot)
     }
-    const tree = !isCollapsed ? chatTreesByBotKey?.get(botHostKey(bot.hostId, bot.id)) : undefined
+    const botKey = botHostKey(bot.hostId, bot.id)
+    const tree = !isCollapsed ? chatTreesByBotKey?.get(botKey) : undefined
+    const readFailed = !isCollapsed && (failedBotKeys?.has(botKey) ?? false)
     const ownChats = tree ? botOwnChatTree(tree).chats : []
     const homeKey = folderWorkspaceKey(home.id)
     const isBotHomeFront = Boolean(activeHomeKey && activeHomeKey === homeKey)
@@ -113,6 +117,15 @@ export function attachProjectBotsToHeaders(args: {
         chat,
         groupDepth,
         isActive
+      })
+    }
+    if (readFailed) {
+      result.push({
+        type: 'project-bot-read-error',
+        key: `project-bot-read-error:${bot.hostId}:${bot.id}`,
+        projectId,
+        bot,
+        groupDepth
       })
     }
   }

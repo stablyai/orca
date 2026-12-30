@@ -24,6 +24,14 @@ export type ProjectBotChatRow = {
   isActive: boolean
 }
 
+export type ProjectBotReadErrorRow = {
+  type: 'project-bot-read-error'
+  key: string
+  projectId: string
+  bot: Bot
+  groupDepth: number
+}
+
 export type ProjectBotHeaderRow = Extract<HostSectionRow, { type: 'header' }> & {
   projectBot?: ProjectBotHeaderBinding
 }
@@ -32,6 +40,7 @@ export type RenderRow =
   | Exclude<HostSectionRow, { type: 'header' }>
   | ProjectBotHeaderRow
   | ProjectBotChatRow
+  | ProjectBotReadErrorRow
 
 export function getHeaderProjectBot(
   row: GroupHeaderRow | ProjectBotHeaderRow
@@ -61,7 +70,7 @@ export function getRenderRowKey(row: RenderRow): string {
   if (row.type === 'project-window-marker') {
     return row.key
   }
-  if (row.type === 'project-bot-chat') {
+  if (row.type === 'project-bot-chat' || row.type === 'project-bot-read-error') {
     return row.key
   }
   return `wt:${row.rowKey}`

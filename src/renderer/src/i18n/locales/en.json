@@ -453,11 +453,16 @@
     "workspaceChangeNotSaved": "Couldn't save the change. Try again.",
     "projectBot": {
       "open": "Open Project Bot",
+      "newChat": "New Bot Chat",
+      "menu": "Project Bot",
       "enable": "Enable Project Bot",
-      "settings": "Project Bot Settings"
+      "settings": "Project Bot Settings",
+      "convertToStandalone": "Convert to standalone bot"
     },
     "worktreeCard": {
-      "activeWorker": "Active worker"
+      "activeWorker": "Active worker",
+      "activeWorkersCount": "{{count}} active workers",
+      "activeWorkersMore": "+{{count}} more active"
     },
     "unified": {
       "show": "Show",

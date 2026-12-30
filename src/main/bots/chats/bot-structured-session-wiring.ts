@@ -343,11 +343,11 @@ export function botStructuredSessionWiring(
     prepareSessionLaunch: ownSkills.prepareSessionLaunch,
     ...createBotProviderSwitchWiring({
       ...deps,
-      botOfRecord: homeBotOfRecord,
+      botOfRecord: sessionBotOfRecord,
       onSessionObserved: ownSkills.noteSession,
       getSettings: () => deps.store().getSettings?.() ?? {}
     }),
-    onContextCleared: createBotContextClearedHook({ ...deps, botOfRecord: homeBotOfRecord }),
+    onContextCleared: createBotContextClearedHook({ ...deps, botOfRecord: sessionBotOfRecord }),
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
     resolveSessionToolServers: async (record, launchDirectory, relays, spawnToken) => {
       const bot = sessionBotOfRecord(record)

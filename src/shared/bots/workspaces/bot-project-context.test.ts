@@ -652,4 +652,164 @@ describe('Bot optional Project binding', () => {
       'chat-idle-4'
     ])
   })
+
+  it('drops closed-tab sub-chats and collapses duplicate settled automation runs while keeping live or active runs', () => {
+    const now = 1_800_000_000_000
+    const hour = 60 * 60 * 1000
+    const makeChat = (
+      overrides: Partial<BotChatTreeChat> & { chatId: string }
+    ): BotChatTreeChat => ({
+      title: overrides.chatId,
+      origin: 'side',
+      live: 'idle',
+      lastActiveAt: now - hour,
+      unread: false,
+      closed: false,
+      running: [],
+      runningTotal: 0,
+      finished: [],
+      finishedTotal: 0,
+      failedTotal: 0,
+      ...overrides
+    })
+
+    const chats: BotChatTreeChat[] = [
+      // Closed tab (settled) drops immediately even if unread/unseen.
+      makeChat({
+        chatId: 'closed-tab-idle',
+        tab: false,
+        unread: true,
+        unseen: true,
+        lastActiveAt: now
+      }),
+      // Closed-tab background automation run drops once settled.
+      makeChat({
+        chatId: 'bg-auto-settled',
+        origin: 'automation',
+        foldableRunOf: 'auto-bg',
+        tab: false,
+        unread: true,
+        lastActiveAt: now
+      }),
+      // Closed-tab side chat with an unfinished worker stays listed.
+      makeChat({
+        chatId: 'closed-tab-with-worker',
+        origin: 'side',
+        tab: false,
+        running: [
+          {
+            key: 'w1',
+            title: 'Worker',
+            state: 'running',
+            startedAt: now,
+            dispatchId: 'disp-1'
+          }
+        ],
+        runningTotal: 1
+      }),
+      // Multiple open/legacy settled runs of the same automation collapse to only the newest run.
+      makeChat({
+        chatId: 'auto-run-1',
+        origin: 'automation',
+        foldableRunOf: 'auto-nightly',
+        tab: true,
+        lastActiveAt: now - 3 * hour
+      }),
+      makeChat({
+        chatId: 'auto-run-2',
+        origin: 'automation',
+        foldableRunOf: 'auto-nightly',
+        tab: true,
+        lastActiveAt: now - hour
+      }),
+      // A currently replying run stays visible alongside the newest settled run.
+      makeChat({
+        chatId: 'auto-run-live',
+        origin: 'automation',
+        foldableRunOf: 'auto-nightly',
+        tab: false,
+        live: 'replying',
+        lastActiveAt: now - 5 * 60_000
+      })
+    ]
+
+    const surfaced = selectProjectBotSidebarSubChats(chats, { now })
+    expect(surfaced.map((chat) => chat.chatId)).toEqual([
+      'auto-run-live',
+      'closed-tab-with-worker',
+      'auto-run-2'
+    ])
+  })
+
+  it('matches Project Bot for worktrees and folder workspaces strictly on the same bot host and never on SSH hosts', () => {
+    const localBot = {
+      id: 'bot_local',
+      hostId: 'local' as const,
+      projectId: 'proj_acme',
+      projectOwned: true
+    }
+    const pairedBot = {
+      id: 'bot_paired',
+      hostId: 'runtime:env-1' as const,
+      projectId: 'proj_acme',
+      projectOwned: true
+    }
+    const projects = [{ id: 'proj_acme', sourceRepoIds: ['repo-local', 'repo-ssh', 'repo-paired'] }]
+
+    // Local worktree matches local bot.
+    expect(
+      findProjectBotForWorktree({
+        worktree: { id: 'wt-1', repoId: 'repo-local', hostId: 'local' },
+        repo: { id: 'repo-local', connectionId: null, executionHostId: 'local' },
+        bots: [localBot, pairedBot],
+        projects,
+        projectHostSetups: []
+      })?.id
+    ).toBe('bot_local')
+
+    // SSH worktree must not falsely resolve to the local Project Bot.
+    expect(
+      findProjectBotForWorktree({
+        worktree: { id: 'wt-ssh', repoId: 'repo-ssh' },
+        repo: { id: 'repo-ssh', connectionId: 'ssh-conn-1', executionHostId: null },
+        bots: [localBot],
+        projects,
+        projectHostSetups: []
+      })
+    ).toBeNull()
+
+    // Paired runtime worktree must not fall back to local Project Bot when that runtime has no bot.
+    expect(
+      findProjectBotForWorktree({
+        worktree: { id: 'wt-paired', repoId: 'repo-paired', hostId: 'runtime:env-2' },
+        repo: { id: 'repo-paired', connectionId: null, executionHostId: 'runtime:env-2' },
+        bots: [localBot],
+        projects,
+        projectHostSetups: []
+      })
+    ).toBeNull()
+
+    // Paired runtime worktree matches its own runtime's Project Bot.
+    expect(
+      findProjectBotForWorktree({
+        worktree: { id: 'wt-paired', repoId: 'repo-paired', hostId: 'runtime:env-1' },
+        repo: { id: 'repo-paired', connectionId: null, executionHostId: 'runtime:env-1' },
+        bots: [localBot, pairedBot],
+        projects,
+        projectHostSetups: []
+      })?.id
+    ).toBe('bot_paired')
+
+    // SSH folder workspace never matches a local Project Bot.
+    expect(
+      findProjectBotForFolderWorkspace({
+        folderWorkspace: {
+          projectId: 'proj_acme',
+          connectionId: 'ssh-conn-1',
+          executionHostId: 'ssh:ssh-conn-1'
+        },
+        bots: [localBot]
+      })
+    ).toBeNull()
+  })
 })

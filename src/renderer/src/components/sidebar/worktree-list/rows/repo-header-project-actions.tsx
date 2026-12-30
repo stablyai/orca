@@ -12,6 +12,8 @@ import {
 } from '@/components/ui/dropdown-menu-point-anchor'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useTranslate } from '@/i18n/use-translate'
+import type { Bot } from '#shared/bot-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type {
   Repo,
@@ -38,6 +40,14 @@ const LazyRepoHeaderProjectActionsMenuContent = lazyWithLocalRetry(
   { reloadKey: 'repo-header-project-actions-menu-content' }
 )
 
+const LazyBotTeamShareDialogHost = lazyWithLocalRetry(
+  () =>
+    import('@/components/bots/team-share/BotTeamShareDialogHost').then((module) => ({
+      default: module.BotTeamShareDialogHost
+    })),
+  { reloadKey: 'repo-header-bot-team-share-dialog' }
+)
+
 export type RepoHeaderProjectActions = {
   getWorktreeVisibilityDefaults: (repo: Repo) => WorktreeVisibilityDefaults | undefined
   onOpenRepoSettings: (repo: Repo, sectionId?: string) => void
@@ -54,6 +64,7 @@ type RepoHeaderMenuContextValue = {
   readonly buttonMenuOpen: boolean
   readonly onButtonOpenChange: (open: boolean) => void
   readonly resolvedWindowEntries: readonly ResolvedProjectWindowEntry[] | null
+  readonly onShareBot: (bot: Bot) => void
 }
 
 const RepoHeaderMenuContext = createContext<RepoHeaderMenuContextValue | null>(null)
@@ -62,6 +73,7 @@ export function RepoHeaderMenuScope({
   repo,
   iconRepo,
   hostRepos,
+  headerHostId,
   label,
   projectGroups,
   actions,
@@ -70,6 +82,7 @@ export function RepoHeaderMenuScope({
   repo: Repo | null
   iconRepo?: Repo
   hostRepos?: ReadonlyMap<string, Repo>
+  headerHostId?: ExecutionHostId
   label: string
   projectGroups: readonly ProjectGroup[]
   actions: RepoHeaderProjectActions
@@ -80,6 +93,7 @@ export function RepoHeaderMenuScope({
   const [resolvedWindowEntries, setResolvedWindowEntries] = useState<
     readonly ResolvedProjectWindowEntry[] | null
   >(null)
+  const [sharingBot, setSharingBot] = useState<Bot | null>(null)
   const hasOpenedContextMenu = useLatchedOpen(open && anchorPoint !== null)
 
   const requestOpen = useCallback(
@@ -112,7 +126,8 @@ export function RepoHeaderMenuScope({
     () => ({
       buttonMenuOpen,
       onButtonOpenChange: handleOpenChange,
-      resolvedWindowEntries
+      resolvedWindowEntries,
+      onShareBot: setSharingBot
     }),
     [buttonMenuOpen, handleOpenChange, resolvedWindowEntries]
   )
@@ -153,15 +168,24 @@ export function RepoHeaderMenuScope({
                 repo={repo}
                 iconRepo={iconRepo}
                 hostRepos={hostRepos}
+                headerHostId={headerHostId}
                 label={label}
                 projectGroups={projectGroups}
                 actions={actions}
                 resolvedWindowEntries={resolvedWindowEntries}
+                onShareBot={setSharingBot}
                 align="start"
                 sideOffset={0}
               />
             ) : null}
           </DropdownMenu>
+        ) : null}
+        {sharingBot ? (
+          <LazyBotTeamShareDialogHost
+            fallback={null}
+            bot={sharingBot}
+            onClose={() => setSharingBot(null)}
+          />
         ) : null}
       </div>
     </RepoHeaderMenuContext.Provider>
@@ -173,6 +197,7 @@ export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjec
   repo,
   iconRepo,
   hostRepos,
+  headerHostId,
   label,
   projectGroups,
   actions
@@ -182,6 +207,7 @@ export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjec
   iconRepo?: Repo
   /** A header spanning hosts: every copy it shows, which Hide hides together. */
   hostRepos?: ReadonlyMap<string, Repo>
+  headerHostId?: ExecutionHostId
   label: string
   projectGroups: readonly ProjectGroup[]
   actions: RepoHeaderProjectActions
@@ -243,10 +269,12 @@ export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjec
           repo={repo}
           iconRepo={iconRepo}
           hostRepos={hostRepos}
+          headerHostId={headerHostId}
           label={label}
           projectGroups={projectGroups}
           actions={actions}
           resolvedWindowEntries={resolvedWindowEntries}
+          onShareBot={scope?.onShareBot}
         />
       ) : null}
     </DropdownMenu>
@@ -257,6 +285,7 @@ export function RepoHeaderRepoButtons({
   repo,
   iconRepo,
   hostRepos,
+  headerHostId,
   label,
   pinHost,
   hostLocalized,
@@ -266,6 +295,7 @@ export function RepoHeaderRepoButtons({
   repo: Repo
   iconRepo?: Repo
   hostRepos?: ReadonlyMap<string, Repo>
+  headerHostId?: ExecutionHostId
   label: string
   pinHost: boolean
   hostLocalized: boolean
@@ -278,6 +308,7 @@ export function RepoHeaderRepoButtons({
         repo={repo}
         iconRepo={iconRepo}
         hostRepos={hostRepos}
+        headerHostId={headerHostId}
         label={label}
         projectGroups={projectGroups}
         actions={actions}

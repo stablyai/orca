@@ -64,7 +64,8 @@ export function getWorktreeDragGroups(
       row.type === 'pending-creation' ||
       row.type === 'folder-workspace' ||
       row.type === 'project-window-marker' ||
-      row.type === 'project-bot-chat'
+      row.type === 'project-bot-chat' ||
+      row.type === 'project-bot-read-error'
     ) {
       continue
     }

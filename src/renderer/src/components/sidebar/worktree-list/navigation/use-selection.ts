@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { RenderRow } from '../listing/render-row'
 import type { PinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
 import {
   isActiveSidebarWorkspace,
@@ -29,7 +29,7 @@ const getSidebarContainer = (): Element | null =>
   document.querySelector('[data-worktree-sidebar-container]')
 
 export function useSidebarWorktreeSelection(args: {
-  sectionRows: HostSectionRow[]
+  sectionRows: RenderRow[]
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   /** The workspace the cards draw as active; null worktreeId when none is (e.g. Tasks/Activity). */
   active: ActiveSidebarWorkspace

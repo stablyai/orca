@@ -11,9 +11,11 @@ import {
 import type { PinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
 import { workspaceRowKey } from '../listing/renderable-rows'
 import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
   forEachRenderedWorkspaceRow,
   getRenderedWorkspaceRowsInSidebarOrder as getCyclableWorktreeRows,
+  projectBotChatToRenderedWorkspaceRow,
   projectBotHeaderToRenderedWorkspaceRow,
   type RenderedWorkspaceRow
 } from './worktree-sidebar-row-preference'
@@ -38,6 +40,17 @@ export function resolveActiveCycleIdentity(args: {
   const { rows, activeWorktreeId, activeWorkspaceExecutionHostId } = args
   if (!activeWorktreeId) {
     return null
+  }
+  // When a surfaced Project Bot sub-chat is active in its Bot Home, anchor cycling on that sub-chat row.
+  const activeSubChat = rows.find(
+    (candidate) =>
+      candidate.projectBotChat?.isActive === true &&
+      folderWorkspaceKey(candidate.projectBotChat.bot.folderWorkspaceId) === activeWorktreeId &&
+      (!activeWorkspaceExecutionHostId ||
+        candidate.projectBotChat.bot.hostId === activeWorkspaceExecutionHostId)
+  )
+  if (activeSubChat) {
+    return getCyclableRowIdentity(activeSubChat)
   }
   if (activeWorkspaceExecutionHostId) {
     return composeWorktreeHostIdentity(activeWorkspaceExecutionHostId, activeWorktreeId)
@@ -188,6 +201,12 @@ export function getCyclableSidebarTargets(
       targets.push({
         kind: 'workspace',
         row: projectBotHeaderToRenderedWorkspaceRow(row)
+      })
+    },
+    (row) => {
+      targets.push({
+        kind: 'workspace',
+        row: projectBotChatToRenderedWorkspaceRow(row)
       })
     }
   )

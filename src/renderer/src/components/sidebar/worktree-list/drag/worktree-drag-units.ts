@@ -28,6 +28,7 @@ type WorktreeDragUnitRow =
   | { type: 'folder-workspace' }
   | { type: 'project-window-marker' }
   | { type: 'project-bot-chat' }
+  | { type: 'project-bot-read-error' }
 
 /** The dragged card's workspace parent rows, whose children it can reorder among. */
 function getSplitParentIndexes(
@@ -112,7 +113,8 @@ export function getWorktreeDragUnitGroups(
       row.type === 'pending-creation' ||
       row.type === 'folder-workspace' ||
       row.type === 'project-window-marker' ||
-      row.type === 'project-bot-chat'
+      row.type === 'project-bot-chat' ||
+      row.type === 'project-bot-read-error'
     ) {
       if (row.type === 'folder-workspace') {
         folderChildUnit = { units: [], depth: Number.POSITIVE_INFINITY }

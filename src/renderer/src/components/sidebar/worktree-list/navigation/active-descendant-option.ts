@@ -14,7 +14,16 @@ export function getRenderRowOptionId(
   _worktreeId?: string | null,
   _executionHostId?: ExecutionHostId
 ): string | undefined {
-  return row && isWorkspaceItemRow(row) ? getWorktreeOptionId(workspaceRowKey(row)) : undefined
+  if (!row) {
+    return undefined
+  }
+  if (isWorkspaceItemRow(row)) {
+    return getWorktreeOptionId(workspaceRowKey(row))
+  }
+  if ((row.type === 'header' && row.projectBot) || row.type === 'project-bot-chat') {
+    return getWorktreeOptionId(row.key)
+  }
+  return undefined
 }
 
 export function getActiveDescendantOptionId(args: {

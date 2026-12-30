@@ -7,7 +7,13 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { Worktree } from '#shared/worktree/types'
+import { getRenderRowOptionId } from '../navigation/active-descendant-option'
+import {
+  getCyclableSidebarTargets,
+  resolveCycledSidebarTarget
+} from '../navigation/worktree-keyboard-cycle'
 import { attachProjectBotsToHeaders } from './project-bot-rows'
+import { buildShortcutTargetsFromRenderedRows } from './visible-worktrees'
 
 const NOW = 1_800_000_000_000
 const HOUR = 60 * 60 * 1000
@@ -238,5 +244,89 @@ describe('attachProjectBotsToHeaders', () => {
     expect(collapsed.rows.map((row) => row.type)).toEqual(['header'])
     expect(collapsed.representedBotKeys.size).toBe(1)
     expect(collapsed.expandedBots).toHaveLength(0)
+  })
+
+  it('emits project-bot-read-error on chatTree read failure, wires Project Bot header and sub-chats into keyboard cycling/shortcuts, and resolves reveal option IDs', () => {
+    const botKey = botHostKey(projectBot.hostId, projectBot.id)
+    const chatTree: BotChatTreeRead = {
+      chats: [
+        {
+          chatId: 'chat-sub-1',
+          title: 'Release triage',
+          origin: 'side',
+          live: 'replying',
+          lastActiveAt: NOW,
+          unread: false,
+          closed: false,
+          running: [],
+          runningTotal: 0,
+          finished: [],
+          finishedTotal: 0,
+          failedTotal: 0
+        }
+      ],
+      workspaceChats: {}
+    }
+    const projects = [{ id: 'proj-acme', sourceRepoIds: ['repo-acme'] }]
+    const expanded = attachProjectBotsToHeaders({
+      rows: baseRows,
+      groupBy: 'repo',
+      collapsedGroups: new Set(),
+      projects,
+      projectHostSetups: [],
+      projectBots: [projectBot],
+      botHomes: [botHome],
+      chatTreesByBotKey: new Map([[botKey, chatTree]]),
+      failedBotKeys: new Set([botKey]),
+      activeHomeKey: folderWorkspaceKey(botHome.id),
+      activeFrontChatId: 'chat-sub-1',
+      now: NOW
+    })
+
+    expect(expanded.rows.map((row) => row.type)).toEqual([
+      'header',
+      'project-bot-chat',
+      'project-bot-read-error',
+      'item'
+    ])
+
+    // Reveal option IDs resolve for both Project Bot header and surfaced sub-chat.
+    expect(getRenderRowOptionId(expanded.rows[0])).toBe('worktree-list-option-repo%3Arepo-acme')
+    expect(getRenderRowOptionId(expanded.rows[1])).toBe(
+      `worktree-list-option-${encodeURIComponent('project-bot-chat:local:bot-acme:chat-sub-1')}`
+    )
+
+    // Keyboard cycling & Cmd+1..9 include header -> sub-chat -> worktree in visual order.
+    const targets = getCyclableSidebarTargets(expanded.rows, 'duplicate-in-groups')
+    expect(
+      targets.map((target) => (target.kind === 'workspace' ? target.row.rowKey : target.key))
+    ).toEqual([
+      'repo:repo-acme',
+      'project-bot-chat:local:bot-acme:chat-sub-1',
+      'repo-acme::/work/acme-feat'
+    ])
+
+    // Stepping down from the active sub-chat advances to the worktree item below it (not back to header).
+    const nextDown = resolveCycledSidebarTarget({
+      rows: expanded.rows,
+      pinnedDisplayPolicy: 'duplicate-in-groups',
+      activeWorktreeId: folderWorkspaceKey(botHome.id),
+      activeWorkspaceExecutionHostId: 'local',
+      lastActiveWorkspace: null,
+      navHistory: [],
+      navHistoryIndex: -1,
+      direction: 'down'
+    })
+    expect(nextDown?.kind === 'workspace' && nextDown.row.rowKey).toBe('repo-acme::/work/acme-feat')
+
+    const shortcutTargets = buildShortcutTargetsFromRenderedRows(
+      expanded.rows,
+      'duplicate-in-groups'
+    )
+    expect(shortcutTargets.map((target) => target.id)).toEqual([
+      folderWorkspaceKey(botHome.id),
+      'project-bot-chat:local:bot-acme:chat-sub-1',
+      'repo-acme::/work/acme-feat'
+    ])
   })
 })

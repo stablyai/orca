@@ -1,9 +1,9 @@
 import { workspaceRowKey } from './renderable-rows'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { RenderRow } from './render-row'
 
 export function hasRenderedSidebarRowKey(
-  sectionRows: readonly HostSectionRow[],
+  sectionRows: readonly RenderRow[],
   rowKey: string
 ): boolean {
   for (let i = 0; i < sectionRows.length; i += 1) {
@@ -30,7 +30,9 @@ export function hasRenderedSidebarRowKey(
     } else if (
       (row.type === 'imported-worktrees-card' ||
         row.type === 'new-external-worktrees-inbox' ||
-        row.type === 'project-window-marker') &&
+        row.type === 'project-window-marker' ||
+        row.type === 'project-bot-chat' ||
+        row.type === 'project-bot-read-error') &&
       row.key === rowKey
     ) {
       return true

@@ -30,7 +30,6 @@ export function getVisibleRightSidebarActivityItems(
     isFolderWorkspace,
     hasRemoteHost,
     isBot,
-    isProjectBotPage = false,
     isProjectBotHome = false,
     projectBotTargetIsGit = false,
     hasProjectBot = false,
@@ -43,12 +42,9 @@ export function getVisibleRightSidebarActivityItems(
     return items.filter((item) => item.botOnly || item.pluginKey)
   }
   if (isBot) {
-    const isProjectBot = isProjectBotPage || isProjectBotHome
-    // A bot's own tabs lead; Files comes after, and Project Bots replace Chats with native Project panels.
+    // A bot's own tabs lead (including Chats for history/runs); Files comes after, and Project Bots add native Project panels.
     return [
-      ...items.filter(
-        (item) => (item.botOnly || item.botPageOnly) && !(isProjectBot && item.id === 'bot-chats')
-      ),
+      ...items.filter((item) => item.botOnly || item.botPageOnly),
       ...items.filter(
         (item) =>
           item.onBotPage ||

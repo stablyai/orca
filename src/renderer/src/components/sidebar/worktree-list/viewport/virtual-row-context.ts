@@ -92,6 +92,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       collapsedGroups: props.collapsedGroups,
       foldBesideTitle:
         !isSecondaryAppWindow() && args.settings?.experimentalUnifiedSidebar === true,
+      v2ActivePaint: args.newCardStyleV2,
       workspaceStatuses: props.workspaceStatuses,
       projectGroups: args.projectGroups,
       highlightedRevealRowKey: reveal.highlightedRevealRowKey,

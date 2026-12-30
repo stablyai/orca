@@ -73,7 +73,7 @@ export function estimateRenderRowSize(
   if (row?.type === 'project-window-marker') {
     return PROJECT_WINDOW_MARKER_ROW_HEIGHT
   }
-  if (row?.type === 'project-bot-chat') {
+  if (row?.type === 'project-bot-chat' || row?.type === 'project-bot-read-error') {
     return PROJECT_BOT_CHAT_ROW_HEIGHT
   }
   return 116

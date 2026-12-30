@@ -25,8 +25,8 @@ import type { WorktreeCardSecondaryDetailsInputs } from './worktree-card-seconda
 import { useWorktreeBot } from '@/components/bots/workspaces/use-worktree-bot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { selectBotsListed } from '@/components/sidebar/sidebar-section-visibility'
-import { selectWorktreeAgentOrchestrationIndex } from '@/runtime/agent-orchestration/worktree-agent-orchestration-index'
-import { hasUnsettledOrchestrationDispatch } from '#shared/agent-status/contracts/agent-status-types'
+import { useShallow } from '@/store/shallow'
+import { findActiveDispatchedWorkerForWorktree } from './active-worktree-worker'
 
 export function useWorktreeCardSecondaryDetails({
   worktree,
@@ -85,17 +85,14 @@ export function useWorktreeCardSecondaryDetails({
     worktree,
     showBot && showBotOwner && settings?.botsEnabled !== false
   )
-  const hasActiveWorker = useAppStoreFields(
+  const activeWorker = useAppStoreFields(
     [
       'agentStatusByPaneKey',
       'runtimeAgentOrchestrationByPaneKey',
       'tabsByWorktree',
       'unifiedTabsByWorktree'
     ],
-    (state) => {
-      const record = selectWorktreeAgentOrchestrationIndex(state).get(worktree.id)
-      return record ? Object.values(record).some(hasUnsettledOrchestrationDispatch) : false
-    }
+    useShallow((state) => findActiveDispatchedWorkerForWorktree(state, worktree, repo))
   )
   const metaComment = showComment ? hoverComment : null
   const showInlineAgentList = cardDetails.inlineAgents
@@ -260,7 +257,7 @@ export function useWorktreeCardSecondaryDetails({
       automationProvenance: metaAutomationProvenance,
       cliProvenance: metaCliProvenance,
       bot: metaBot,
-      activeWorker: hasActiveWorker
+      activeWorker
     })
   const hasPorts = showPorts && workspacePorts.length > 0
   const cacheStartedAt = usePromptCacheCountdownStartedAt(worktree.id, showAggregateCacheTimer)
@@ -282,7 +279,7 @@ export function useWorktreeCardSecondaryDetails({
     metaAutomationProvenance,
     metaCliProvenance,
     metaBot,
-    hasActiveWorker,
+    activeWorker,
     metaComment,
     showInlineAgentList,
     inlineAgentRows,

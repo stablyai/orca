@@ -20,7 +20,7 @@ import type { ChatHostRuntime } from '../../../../session-tabs/chat/structured-c
 /** What reading a bot's chats needs; the chat host is started first. */
 export type BotChatReadRuntime = {
   parts: {
-    bots: Pick<RuntimeBotsPart, 'lookAround'>
+    bots: Pick<RuntimeBotsPart, 'lookAround'> & Partial<Pick<RuntimeBotsPart, 'botGroupHomeIds'>>
     orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
     host?: { store?: Parameters<typeof isWorkspaceOwnedByProjectBot>[2] }
   }
@@ -28,7 +28,7 @@ export type BotChatReadRuntime = {
 
 type ReachRuntime = {
   parts: {
-    bots: Pick<RuntimeBotsPart, 'lookAround'>
+    bots: Pick<RuntimeBotsPart, 'lookAround'> & Partial<Pick<RuntimeBotsPart, 'botGroupHomeIds'>>
     orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
     host?: { store?: Parameters<typeof isWorkspaceOwnedByProjectBot>[2] }
   }
@@ -64,7 +64,8 @@ function botOwnsChatLocation(
       hostId: bot.hostId
     },
     record.location,
-    runtime.parts.host?.store
+    runtime.parts.host?.store,
+    runtime.parts.bots.botGroupHomeIds?.()
   )
 }
 

@@ -98,7 +98,7 @@ export function createBotSessionInstructionsResolver(
     botHomeDirectory?: (bot: Pick<Bot, 'folder'>) => string
     /** Read-only shared project MEMORY.md for non-bot Project worktree/folder sessions. */
     resolveWorktreeSharedMemory?: (
-      record: Omit<BotSessionLaunch, 'instructionsEachStart' | 'imessageBotId'>
+      record: Omit<BotSessionLaunch, 'instructionsEachStart' | 'imessageBotId' | 'cloudHasTeams'>
     ) => Promise<string | null>
   }
 ) {

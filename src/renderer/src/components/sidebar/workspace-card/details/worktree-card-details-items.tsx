@@ -84,7 +84,7 @@ export function renderWorktreeCardIndicators(
           automationProvenance={card.metaAutomationProvenance}
           cliProvenance={card.metaCliProvenance}
           bot={card.metaBot}
-          activeWorker={card.hasActiveWorker}
+          activeWorker={card.activeWorker}
           className="ml-0 pr-0"
           wrapLinear={
             newCardStyleV2
@@ -285,6 +285,7 @@ export function WorktreeCardMetaDetailsHover({
       automationProvenance={card.metaAutomationProvenance}
       cliProvenance={card.metaCliProvenance}
       bot={card.metaBot}
+      activeWorker={card.activeWorker}
       autoNameFailure={card.autoNameFailure}
       detailsAfter={
         card.hasPorts ? (
@@ -339,6 +340,7 @@ export function identityHoverContent(
     automationProvenance: card.metaAutomationProvenance,
     cliProvenance: card.metaCliProvenance,
     bot: card.metaBot,
+    activeWorker: card.activeWorker,
     autoNameFailure: card.autoNameFailure,
     branchName,
     workspaceTitle,

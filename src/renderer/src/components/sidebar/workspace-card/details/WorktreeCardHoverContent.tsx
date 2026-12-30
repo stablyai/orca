@@ -65,6 +65,7 @@ export function WorktreeCardHoverContent({
   automationProvenance,
   cliProvenance,
   bot,
+  activeWorker,
   branchName,
   workspaceTitle,
   titleTab,
@@ -250,7 +251,11 @@ export function WorktreeCardHoverContent({
             />
           )}
 
-          <WorktreeCardOriginDetailSections bot={bot} cliProvenance={cliProvenance} />
+          <WorktreeCardOriginDetailSections
+            bot={bot}
+            cliProvenance={cliProvenance}
+            activeWorker={activeWorker}
+          />
 
           {hasComment(comment) && (
             <WorktreeCardDetailSection>

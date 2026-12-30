@@ -2,7 +2,9 @@ import { useLayoutEffect } from 'react'
 import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
 import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 
-type ViewportRow = HostSectionRow | { readonly type: 'project-bot' | 'project-bot-chat' }
+type ViewportRow =
+  | HostSectionRow
+  | { readonly type: 'project-bot' | 'project-bot-chat' | 'project-bot-read-error' }
 
 type Viewport = {
   rows: readonly ViewportRow[]
