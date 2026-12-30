@@ -2,6 +2,7 @@
 import { botTelegramBots, type Bot } from '#shared/bot-types'
 import { normalizeTelegramUsername } from '#shared/connector-bot-telegram-contract'
 import {
+  LocalPlaceRefusedError,
   NoSuchLocalPlaceError,
   type LocalChatActionRuntime
 } from '../local-connectors/chat-actions'
@@ -306,12 +307,13 @@ export async function telegramTriggerRef(
     return { value: written }
   }
   const chat = await chatOf(link.client, ref.chatId)
-  if (!chat) {
-    throw new Error(
-      chat === null
-        ? `Telegram can't find the group of "${written}", or the bot isn't in it.`
-        : NO_ANSWER
+  if (chat === null) {
+    throw new LocalPlaceRefusedError(
+      `Telegram can't find the group of "${written}", or the bot isn't in it.`
     )
+  }
+  if (!chat) {
+    throw new Error(NO_ANSWER)
   }
   if (chat.type !== 'group' && chat.type !== 'supergroup') {
     throw new Error(noGroup)
