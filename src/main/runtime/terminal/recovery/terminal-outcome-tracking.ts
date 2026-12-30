@@ -6,6 +6,7 @@ import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
+import type { NoSubscriptionStop } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   isTerminalPaneAccountsWarm,
@@ -74,6 +75,7 @@ export type ActiveTerminalOnward = PendingTerminalOnward & {
   signedOutAt: number
   cause?: AutomaticSwitchOnwardCause
   resetsAt?: number
+  noSubscription?: NoSubscriptionStop
 }
 
 export const isManagedQuota = (pending: ActiveTerminalOnward) =>
