@@ -74,7 +74,6 @@
   "accounts": {
     "screen": {
       "agentLogin": "Agent 自体のログイン情報を使用",
-      "connecting": "ホストに接続中…",
       "connectingTo": "「{{name}}」に接続中…",
       "default": "システムのデフォルト",
       "fableWindow": "Fable",
@@ -165,7 +164,6 @@
       "skipped_other": "{{count}} 件のトランスクリプトをスキップしました",
       "title": "Agent 履歴",
       "unknownHostPlatform": "ホストのプラットフォームを判別できません。",
-      "waitingForHost": "ホストの接続待ち…",
       "workspace": "ワークスペース"
     },
     "resumeTarget": {
@@ -187,8 +185,7 @@
     },
     "useAgentHistoryState": {
       "hostUnreachable": "ホストに接続できません",
-      "loadFailed": "Agent スレッドを読み込めません",
-      "waitingForHost": "ホストの接続待ち…"
+      "loadFailed": "Agent スレッドを読み込めません"
     },
     "worktreeNavigationActions": {
       "agentSessionHistory": "Agent 履歴",
@@ -255,9 +252,7 @@
       "pairThisComputer": "このコンピュータとペアリングしますか？",
       "onlyYourOwn": "信頼できるコンピュータとのみペアリングしてください。",
       "pairNamedServer": "{{server}} とペアリングしますか？",
-      "connecting": "接続中…",
       "pairButton": "ペアリング",
-      "pairingFailed": "ペアリングに失敗しました：{{error}}",
       "addressLabel": "アドレス",
       "keyFingerprintLabel": "キーフィンガープリント"
     },
@@ -279,7 +274,8 @@
       "allowCamera": "カメラを許可",
       "pointAtCode": "コンピュータの Orca に表示されたコードにカメラを向けてください",
       "scanCode": "コードをスキャン",
-      "downloadCodeScanned": "これはダウンロード用のコードです。コンピュータの「設定」→「モバイル」にあるペアリングコードをスキャンしてください。"
+      "downloadCodeScanned": "これはダウンロード用のコードです。コンピュータの「設定」→「モバイル」にあるペアリングコードをスキャンしてください。",
+      "nothingToPaste": "貼り付ける内容がありません。先にコードをコピーしてください。"
     },
     "terminalSettings": {
       "leaveAppHeading": "アプリを離れたとき",
@@ -335,7 +331,10 @@
     },
     "pairing": {
       "connectTimedOut": "{{seconds}} 秒以内にコンピュータから応答がありませんでした。",
-      "codeExpired": "このコードは期限切れか、すでに使用されています。コンピュータで新たにコードを表示してください。"
+      "codeExpired": "このコードは期限切れか、すでに使用されています。コンピュータで新たにコードを表示してください。",
+      "noAnswer": "コンピュータから応答がありませんでした。スリープしておらず、Orca が開いていることを確認して、もう一度お試しください。",
+      "looking": "コンピュータを探しています…",
+      "stillTrying": "まだ接続を試みています。コンピュータで Orca を開いたままにしてください。"
     }
   },
   "appMove": {
@@ -1954,7 +1953,8 @@
     "offline": {
       "waitingFor": "{{host}} の接続待ち",
       "waiting": "コンピュータの接続待ち",
-      "reconnect": "再接続"
+      "reconnect": "再接続",
+      "nothingChanged": "コンピュータに接続できません。何も変更されていません。"
     },
     "noMatch": {
       "title": "一致なし",
@@ -1979,8 +1979,8 @@
     "save": "保存",
     "settings": "設定",
     "unknown": "不明",
-    "waitingForHost": "ホストの接続待ち…",
-    "connectingToHost": "ホストに接続中…",
+    "waitingForHost": "コンピュータの接続待ち…",
+    "connectingToHost": "コンピュータに接続中…",
     "loading": "読み込み中…",
     "listSeparator": "、",
     "listAnd": "{{head}}と{{last}}",
@@ -4990,9 +4990,6 @@
     "usePrCommentActions": {
       "actionFailed": "コメントの操作に失敗しました。"
     },
-    "usePrTitleAction": {
-      "disconnected": "デスクトップに接続されていません。"
-    },
     "useQuickCommands": {
       "loadFailed": "クイックコマンドの読み込みに失敗しました。",
       "saveFailed": "クイックコマンドの保存に失敗しました"
@@ -5702,7 +5699,6 @@
       "commitMessageDisabled": "コミットメッセージは入力できません。ステージ済みのファイルがありません。",
       "commitMessagePlaceholder": "コミットメッセージ",
       "generateMessage": "AIでコミットメッセージを生成",
-      "reconnectingToComputer": "再接続中…",
       "noChanges": "変更はありません",
       "regenerateHint": "再生成するには、メッセージをクリアしてください。",
       "stageAllNeedsNewerOrca": "すべての変更をステージするには新しいバージョンが必要です。何もステージされていません。"
@@ -6156,7 +6152,12 @@
       "commits_other": "{{count}} 件のコミット",
       "conflictsMayRemain": "一部のファイルが表示されていないため、競合が残っている可能性があります。コンピュータで確認してください。",
       "pausedToResolve": "{{operation}} · 要解決 {{count}} 件",
-      "continueOnComputerShort": "完了するには、コンピュータで続行してください。"
+      "continueOnComputerShort": "完了するには、コンピュータで続行してください。",
+      "fetching": "フェッチ中…",
+      "pulling": "プル中…",
+      "pushing": "プッシュ中…",
+      "syncing": "同期中…",
+      "switchingTo": "{{branch}} に切り替え中"
     },
     "staging": {
       "branchChanged": "コンピュータでブランチが変わりました。",
@@ -7069,7 +7070,6 @@
       "notSet": "未設定",
       "catchUpHours": "{{count}} 時間以内",
       "catchUpMinutes": "{{count}} 分以内",
-      "offlineSaved": "オフラインです。保存済みの自動化を表示しています。",
       "noAutomations": "自動化はまだありません",
       "noAutomationsHint": "このコンピュータで行う Agent の作業をスケジュールしてください。",
       "runNoLongerRetained": "この実行はもうホストの履歴にありません。",
@@ -7088,7 +7088,8 @@
       "once": "1 回のみ",
       "catchUpHours_one": "{{count}} 時間以内",
       "catchUpMinutes_one": "{{count}} 分以内",
-      "automationGone": "このオートメーションはもう存在しません"
+      "automationGone": "このオートメーションはもう存在しません",
+      "runsWhenBack": "{{host}} に再接続すると実行履歴が表示されます"
     },
     "orphanIssues": {
       "hostReselection": "実行する前に、このオートメーションを編集してホストを選択し直してください。",

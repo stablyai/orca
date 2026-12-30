@@ -74,7 +74,6 @@
   "accounts": {
     "screen": {
       "agentLogin": "Usar el inicio de sesión del propio agente",
-      "connecting": "Conectando al host…",
       "connectingTo": "Conectando a {{name}}…",
       "default": "Predeterminado del sistema",
       "fableWindow": "Fable",
@@ -160,7 +159,6 @@
       "skipped_other": "{{count}} transcripciones omitidas",
       "title": "Historial de agentes",
       "unknownHostPlatform": "No se pudo determinar la plataforma del host.",
-      "waitingForHost": "Esperando al host…",
       "workspace": "Espacio de trabajo",
       "hideDetails": "Ocultar detalles",
       "showDetails": "Mostrar detalles",
@@ -189,8 +187,7 @@
     },
     "useAgentHistoryState": {
       "hostUnreachable": "No se pudo contactar con el host",
-      "loadFailed": "No se pudieron cargar los hilos de agentes",
-      "waitingForHost": "Esperando al host…"
+      "loadFailed": "No se pudieron cargar los hilos de agentes"
     },
     "worktreeNavigationActions": {
       "agentSessionHistory": "Historial de agentes",
@@ -259,9 +256,7 @@
       "pairThisComputer": "¿Emparejar con este equipo?",
       "onlyYourOwn": "Empareja solo con equipos de confianza.",
       "pairNamedServer": "¿Emparejar con {{server}}?",
-      "connecting": "Conectando…",
       "pairButton": "Emparejar",
-      "pairingFailed": "Error de emparejamiento: {{error}}",
       "addressLabel": "Dirección",
       "keyFingerprintLabel": "Huella digital de la clave"
     },
@@ -283,7 +278,8 @@
       "allowCamera": "Permitir cámara",
       "pointAtCode": "Apunta al código en Orca en tu equipo",
       "scanCode": "Escanear código",
-      "downloadCodeScanned": "Ese es el código de descarga. Escanea el código de emparejamiento en Ajustes → Móvil en tu equipo."
+      "downloadCodeScanned": "Ese es el código de descarga. Escanea el código de emparejamiento en Ajustes → Móvil en tu equipo.",
+      "nothingToPaste": "No hay nada que pegar. Copia primero el código."
     },
     "terminalSettings": {
       "leaveAppHeading": "Al salir de la aplicación",
@@ -342,7 +338,10 @@
     },
     "pairing": {
       "connectTimedOut": "Tu equipo no respondió en {{seconds}} segundos.",
-      "codeExpired": "Este código caducó o ya se usó. Muestra uno nuevo en tu equipo."
+      "codeExpired": "Este código caducó o ya se usó. Muestra uno nuevo en tu equipo.",
+      "noAnswer": "Tu equipo no respondió. Comprueba que esté activo y con Orca abierto, y vuelve a intentarlo.",
+      "looking": "Buscando tu equipo…",
+      "stillTrying": "Seguimos intentándolo. Mantén Orca abierto en tu equipo."
     }
   },
   "appMove": {
@@ -2016,7 +2015,8 @@
     "offline": {
       "waitingFor": "Esperando a {{host}}",
       "waiting": "Esperando a tu equipo",
-      "reconnect": "Reconectar"
+      "reconnect": "Reconectar",
+      "nothingChanged": "No se puede conectar con tu equipo. No se cambió nada."
     },
     "noMatch": {
       "title": "Sin coincidencias",
@@ -2041,8 +2041,8 @@
     "save": "Guardar",
     "settings": "Ajustes",
     "unknown": "Desconocido",
-    "waitingForHost": "Esperando al host…",
-    "connectingToHost": "Conectando con el host…",
+    "waitingForHost": "Esperando a tu equipo…",
+    "connectingToHost": "Conectando con tu equipo…",
     "loading": "Cargando…",
     "listSeparator": ", ",
     "listAnd": "{{head}} y {{last}}",
@@ -5123,9 +5123,6 @@
     "usePrCommentActions": {
       "actionFailed": "No se pudo realizar la acción sobre el comentario"
     },
-    "usePrTitleAction": {
-      "disconnected": "Sin conexión con el escritorio."
-    },
     "useQuickCommands": {
       "loadFailed": "No se pudieron cargar los comandos rápidos",
       "saveFailed": "Error al guardar el comando rápido"
@@ -5846,7 +5843,6 @@
       "commitMessageDisabled": "Mensaje de commit deshabilitado. No hay archivos preparados.",
       "commitMessagePlaceholder": "Mensaje de commit",
       "generateMessage": "Generar mensaje de commit con IA",
-      "reconnectingToComputer": "Reconectando…",
       "noChanges": "No hay cambios",
       "regenerateHint": "Borra el mensaje para regenerar.",
       "stageAllNeedsNewerOrca": "Para preparar todos los cambios se necesita una versión más reciente. No se preparó nada."
@@ -6320,7 +6316,12 @@
       "commits_other": "{{count}} commits",
       "conflictsMayRemain": "No se muestran todos los archivos, así que puede que queden conflictos. Compruébalo en tu equipo.",
       "pausedToResolve": "{{operation}} · {{count}} por resolver",
-      "continueOnComputerShort": "Continúa en tu equipo para terminar."
+      "continueOnComputerShort": "Continúa en tu equipo para terminar.",
+      "fetching": "Haciendo fetch…",
+      "pulling": "Haciendo pull…",
+      "pushing": "Haciendo push…",
+      "syncing": "Sincronizando…",
+      "switchingTo": "Cambiando a {{branch}}"
     },
     "staging": {
       "branchChanged": "La rama cambió en tu equipo.",
@@ -7250,7 +7251,6 @@
       "notSet": "Sin configurar",
       "catchUpHours": "Hasta {{count}} horas después",
       "catchUpMinutes": "Hasta {{count}} minutos después",
-      "offlineSaved": "Sin conexión. Se muestran las automatizaciones guardadas.",
       "noAutomations": "Aún no hay automatizaciones",
       "noAutomationsHint": "Programa un agente para que trabaje en este equipo.",
       "runNoLongerRetained": "Esta ejecución ya no está en el historial del host.",
@@ -7267,7 +7267,8 @@
       "needsNewerOrca": "Necesario para ejecutar automatizaciones aquí",
       "agentVerificationNeedsNewerOrca": "Comprobar los agentes de este proyecto requiere una versión más reciente.",
       "once": "Una vez",
-      "automationGone": "Esta automatización ya no existe"
+      "automationGone": "Esta automatización ya no existe",
+      "runsWhenBack": "Las ejecuciones aparecerán cuando {{host}} vuelva"
     },
     "orphanIssues": {
       "hostReselection": "Edita esta automatización y vuelve a seleccionar su host antes de ejecutarla.",

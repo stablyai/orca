@@ -362,7 +362,8 @@ export function HostWorkspaceList({
         onShowPausedBots={sectionsResult.showPausedBots}
         bottomInset={showsList ? 0 : Math.max(bottomBarHeight, insets.bottom)}
         onClearSearch={() => state.setSearch('')}
-        onReconnect={controller.reconnect}
+        onReconnect={controller.redial}
+        redialing={controller.redialing}
         canCreate={canCreate}
         onClearFilters={settings.clearFilters}
         onRetryLoad={() => void catalog.onRefresh()}

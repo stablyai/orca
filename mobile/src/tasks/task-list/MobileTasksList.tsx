@@ -241,12 +241,11 @@ function TaskRows({
     (item: TaskItem) => {
       if (item.provider === 'gitlabTodo') {
         void openExternalLink(item.source.targetUrl)
-      } else if (taskUiReady) {
-        // The last list, kept before Tasks is ready, is read-only.
+      } else {
         setActionItem(item)
       }
     },
-    [setActionItem, taskUiReady]
+    [setActionItem]
   )
   const extraData = useMemo(
     () => [colorScheme, workspaceFor, openItem],
