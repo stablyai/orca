@@ -64,7 +64,8 @@ export function SessionPageStage({
     }
     const page: unknown = pageRef.current
     const look = page instanceof HTMLElement ? takeSessionLook(page) : null
-    const swiped = to.tabId !== null && motion.arriving.current?.tabId === to.tabId
+    const arriving = motion.arriving.current?.row
+    const swiped = arriving?.tab.id === to.tabId
     if (from.tabId === to.tabId || (from.opening && !swiped)) {
       const fading: unknown = coverRef.current
       // Turned back half way: it starts from the mix on screen.
@@ -74,15 +75,14 @@ export function SessionPageStage({
     if (look && from.tabId) {
       looks.keep(from.tabId, look, ground)
     }
-    if (!to.tabId || !swiped) {
+    if (!arriving || !to.tabId || !swiped) {
       return 'none'
     }
     if (readReduceMotion()) {
       return look ? { look, row: null, from: 1, delay: 0 } : 'none'
     }
     const kept = lookOf(to.tabId)
-    const row = motion.getPeek()?.row ?? null
-    return { look: kept, row, from: 1, delay: kept ? SWIPED_LOOK_HOLD_MS : 0 }
+    return { look: kept, row: arriving, from: 1, delay: kept ? SWIPED_LOOK_HOLD_MS : 0 }
   }
 
   return (

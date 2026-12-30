@@ -1,5 +1,5 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
-import { useRef, useSyncExternalStore } from 'react'
+import { useContext, useRef, useSyncExternalStore } from 'react'
 import { StyleSheet, View, type HostInstance } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { GestureDetector } from 'react-native-gesture-handler'
@@ -41,6 +41,7 @@ import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
+import { RouteBesideHostListContext } from '../navigation/route-shown'
 import { useTopChromeSpace } from '../layout/use-top-chrome-space'
 import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
 
@@ -152,7 +153,7 @@ export function MobileSessionHeader({
   const { forceReconnectHost, connState } = controller.connection
   const { worktreeName } = controller.workspace
   const { setHeaderMoreActionsTarget } = controller.sheets
-  const { canReturnToChat, handleBack } = controller.fileActions
+  const { canReturnToChat, handleBack, itemReturn } = controller.fileActions
   const { showConnectionRetry, terminalSummary, statusDot, pendingTab } = controller.presentation
   const { routeBot, botStatus, itemsOnPhone, openBotPanel } = controller.bot
   const { activePanel } = controller.screenLayout
@@ -183,6 +184,8 @@ export function MobileSessionHeader({
     })
   }
   const revealSidebar = useHostSidebarReveal()
+  const besideHostList = useContext(RouteBesideHostListContext)
+  const showsBack = !besideHostList || canReturnToChat || itemReturn.canReturnToItem
   const topChrome = useTopChromeSpace()
   // Why: the first tap must reach the bar with the keyboard open instead of only dismissing it (#5106).
   const keepsKeyboard = useKeyboardPersistingTaps('handled')
@@ -228,15 +231,17 @@ export function MobileSessionHeader({
           onPress={press(revealSidebar)}
         />
       ) : null}
-      <NavBarButton
-        accessibilityLabel={
-          canReturnToChat
-            ? t('session.header.backToChat', 'Back to chat')
-            : t('common.back', 'Back')
-        }
-        icon={ChevronLeft}
-        onPress={press(handleBack)}
-      />
+      {showsBack ? (
+        <NavBarButton
+          accessibilityLabel={
+            canReturnToChat
+              ? t('session.header.backToChat', 'Back to chat')
+              : t('common.back', 'Back')
+          }
+          icon={ChevronLeft}
+          onPress={press(handleBack)}
+        />
+      ) : null}
       {!routeBot && !pendingTab ? <AgentViewButton controller={controller} press={press} /> : null}
     </>
   )

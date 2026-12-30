@@ -17,6 +17,17 @@ function isTransparent(element: Element, root: Element): boolean {
   return false
 }
 
+function videoStill(video: HTMLVideoElement, copy: HTMLVideoElement): HTMLCanvasElement {
+  const still = document.createElement('canvas')
+  still.width = video.videoWidth
+  still.height = video.videoHeight
+  still.className = copy.className
+  still.style.cssText = copy.style.cssText
+  still.getContext('2d')?.drawImage(video, 0, 0)
+  return still
+}
+
+/** Null when there is nothing to show, or a terminal's screen can't be copied right now. */
 export function takeSessionLook(source: HTMLElement): SessionLook | null {
   // Under another screen it has no size, and nobody to show a motion to.
   const copy = source.clientWidth > 0 ? source.cloneNode(true) : null
@@ -25,7 +36,7 @@ export function takeSessionLook(source: HTMLElement): SessionLook | null {
   }
   const copies = copy.querySelectorAll('*')
   const scrolled: { node: Element; top: number; left: number }[] = []
-  source.querySelectorAll('*').forEach((original, index) => {
+  for (const [index, original] of source.querySelectorAll('*').entries()) {
     const node = copies[index]
     const redraw = terminalRedraw(original)
     // A chat or a terminal kept behind the page stays out of its copy.
@@ -34,8 +45,8 @@ export function takeSessionLook(source: HTMLElement): SessionLook | null {
       (redraw && isTransparent(original, source))
     ) {
       node.replaceChildren()
-    } else if (redraw && original.querySelector('canvas')) {
-      redraw()
+    } else if (redraw && original.querySelector('canvas') && !redraw()) {
+      return null
     }
     if (original.scrollTop !== 0 || original.scrollLeft !== 0) {
       scrolled.push({ node, top: original.scrollTop, left: original.scrollLeft })
@@ -48,8 +59,14 @@ export function takeSessionLook(source: HTMLElement): SessionLook | null {
       // It would load its page again.
       node.removeAttribute('src')
       node.removeAttribute('srcdoc')
+    } else if (original instanceof HTMLVideoElement && node instanceof HTMLVideoElement) {
+      // A copy starts over, and with sound.
+      node.removeAttribute('autoplay')
+      if (original.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+        node.replaceWith(videoStill(original, node))
+      }
     }
-  })
+  }
   copy.style.removeProperty('transform')
   copy.style.removeProperty('will-change')
   Object.assign(copy.style, { position: 'absolute', inset: '0', pointerEvents: 'none' })

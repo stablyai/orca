@@ -77,7 +77,7 @@ export function useMobileSessionTabSwipe(
   }
   // A swiped-to tab opens where its peek was, then settles at the finger's speed.
   useLayoutEffect(() => {
-    const arriving = arrivingRef.current?.tabId === activeTabId ? arrivingRef.current : null
+    const arriving = arrivingRef.current?.row.tab.id === activeTabId ? arrivingRef.current : null
     arrivingRef.current = null
     cancelAnimation(offset)
     offset.value = arriving ? offset.value + arriving.shift : 0
@@ -127,7 +127,7 @@ export function useMobileSessionTabSwipe(
           // An interrupted drag (touch cancelled, another gesture took over) never switches tabs.
           if (success && target && (flicked || Math.abs(heading) > pageWidth.value / 2)) {
             const shift = -direction * pageWidth.value
-            arrivingRef.current = { tabId: target.tab.id, shift, velocity: event.velocityX }
+            arrivingRef.current = { row: target, shift, velocity: event.velocityX }
             triggerSelection()
             switchTab(target.tab, { wakeWslDistro: true })
             return

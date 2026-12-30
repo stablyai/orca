@@ -37091,8 +37091,8 @@
       "itsMe": {
         "title": "Conecta tu cuenta de Microsoft",
         "why": "para que tus bots te reconozcan en Teams",
-        "which": "Inicia sesión con la cuenta que usas en Teams en la empresa donde pulsaste «It’s me». Se vinculará a tu cuenta de Orca.",
-        "again": "Cada «It’s me» sirve una vez y durante diez minutos. Vuelve a pulsarlo en Teams.",
+        "which": "Inicia sesión con la cuenta que usas en Teams en la empresa donde pulsaste «Link Orca account». Se vinculará a tu cuenta de Orca.",
+        "again": "Cada botón «Link Orca account» sirve una vez y durante diez minutos. Vuelve a pulsarlo en Teams.",
         "goBack": "Vuelve a Teams y pregunta de nuevo.",
         "done": "Tu cuenta de Microsoft está conectada"
       },
