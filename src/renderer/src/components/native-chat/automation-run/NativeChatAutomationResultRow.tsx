@@ -6,11 +6,8 @@ import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-tar
 import {
   AUTOMATION_RESULT_NOTE_COPY as COPY,
   type AutomationResultNote
-} from '../../../../../shared/bots/automations/bot-automation-result-note'
-import {
-  automationRowMark,
-  type AutomationRowMark
-} from '../../../../../shared/automations/automation-chat-row'
+} from '#shared/bots/automations/bot-automation-result-note'
+import { automationRowMark, type AutomationRowMark } from '#shared/automations/automation-chat-row'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'

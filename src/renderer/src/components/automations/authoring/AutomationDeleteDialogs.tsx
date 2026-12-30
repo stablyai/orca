@@ -11,11 +11,11 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import type { Automation } from '../../../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import type {
   ExternalAutomationJob,
   ExternalAutomationManager
-} from '../../../../../shared/automations/external/external-automation'
+} from '#shared/automations/external/external-automation'
 import { getExternalAutomationScheduleDisplay } from '../external/external-automation-schedule-display'
 import { getExternalProviderLabel } from '../external/external-automation-display'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'

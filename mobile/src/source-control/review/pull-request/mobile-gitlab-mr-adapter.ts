@@ -66,7 +66,7 @@ function mapHostedDecisionToPrDecision(
   }
 }
 
-export function gitlabReviewToPrInfo(review: HostedReviewInfo): PRInfo {
+function gitlabReviewToPrInfo(review: HostedReviewInfo): PRInfo {
   return {
     number: review.number,
     title: review.title,
@@ -124,7 +124,7 @@ export function gitlabMrCommentsToPrComments(comments: readonly MRComment[]): PR
   )
 }
 
-export function gitlabDetailsToChecks(
+function gitlabDetailsToChecks(
   details: Pick<GitLabWorkItemDetails, 'pipeline' | 'pipelineJobs' | 'headSha'>,
   fallbackHeadSha?: string | null
 ): PRCheckDetail[] {
