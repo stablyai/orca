@@ -14,7 +14,10 @@ import type { DaemonPtyDaemonRecovery } from './daemon-pty-daemon-recovery'
 import type { DaemonPtyFocusTracker } from './daemon-pty-focus-tracker'
 import type { DaemonPtyHistoryLocks } from './daemon-pty-history-locks'
 import type { DaemonPtyLiveSessionAdoption } from './daemon-pty-live-session-adoption'
-import { FinalCheckpointWaitExpiredError } from './daemon-pty-lifecycle-errors'
+import {
+  FinalCheckpointNotWrittenError,
+  FinalCheckpointWaitExpiredError
+} from './daemon-pty-lifecycle-errors'
 import type { DaemonPtySessions } from './daemon-pty-sessions'
 import { remainingDaemonRequestTimeoutMs } from '../../launch/daemon-request-deadline'
 import { readDaemonLiveSleepCwd } from './daemon-live-sleep-cwd'
@@ -153,6 +156,9 @@ export class DaemonPtySessionShutdown {
       // Caller timeout leaves the checkpoint running; preserve the live PTY until recovery data is verified.
       if (!committed) {
         throw new FinalCheckpointWaitExpiredError(id)
+      }
+      if (this.parts.historyManager?.hasUnsavedOutput(id)) {
+        throw new FinalCheckpointNotWrittenError(id)
       }
       const wslDistro = this.parts.sessions.wslDistros.get(id)
       const detection = await this.parts.historyReader?.detectColdRestoreState(id, { wslDistro })
