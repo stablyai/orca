@@ -104,6 +104,7 @@ type EntryRowProps = {
   isFirst?: boolean
   selected: boolean
   popoverOpen?: boolean
+  popoverReadThrough?: number
   /** Set for an item Unreads keeps past its reply, which reads nothing: whether it is known to have left Needs you. */
   keptLeft?: boolean
   onPopoverOpenChange?: (key: string, open: boolean, restoreFocus?: boolean) => void
@@ -149,6 +150,7 @@ function sameEntryRowProps(prev: EntryRowProps, next: EntryRowProps): boolean {
     prev.isFirst === next.isFirst &&
     prev.selected === next.selected &&
     prev.popoverOpen === next.popoverOpen &&
+    prev.popoverReadThrough === next.popoverReadThrough &&
     prev.keptLeft === next.keptLeft &&
     prev.onPopoverOpenChange === next.onPopoverOpenChange &&
     prev.onClosePopover === next.onClosePopover &&
@@ -163,6 +165,7 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
   isFirst = false,
   selected,
   popoverOpen = false,
+  popoverReadThrough,
   keptLeft,
   onPopoverOpenChange,
   onClosePopover,
@@ -187,6 +190,7 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
           isFirst={isFirst}
           selected={selected}
           popoverOpen={popoverOpen}
+          popoverReadThrough={popoverReadThrough}
           keptLeft={keptLeft}
           onPopoverOpenChange={onPopoverOpenChange}
           onClosePopover={onClosePopover}
@@ -311,13 +315,13 @@ function ItemEntryRow({
   isFirst,
   selected,
   popoverOpen = false,
+  popoverReadThrough,
   keptLeft,
   onPopoverOpenChange,
   onClosePopover,
   onOpened
 }: RowProps<'item'> & Omit<EntryRowProps, 'entry' | 'onOpenThread'>): React.JSX.Element {
   const { bot, item } = entry
-  const [readThrough, setReadThrough] = React.useState<number>()
   const gone = entry.gone === true
   const t = useTranslate()
   const ask = item.question?.gist ?? item.waitingAsk
@@ -354,7 +358,7 @@ function ItemEntryRow({
   }
   return (
     <ActivityInboxBotItemPopover
-      readThrough={readThrough}
+      readThrough={popoverReadThrough}
       bot={bot}
       item={item}
       open={popoverOpen}
@@ -380,9 +384,6 @@ function ItemEntryRow({
           popupExpanded={popoverOpen}
           popupControlsId={controlsId}
           onOpen={(event) => {
-            if (!popoverOpen) {
-              setReadThrough(entry.readThrough)
-            }
             onOpened(entry)
             // Kept after leaving Needs you: open while the bot is live, unless a landed full Items list already dropped it.
             if (!canOpenInBot) {

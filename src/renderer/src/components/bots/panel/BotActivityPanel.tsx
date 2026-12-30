@@ -1,12 +1,6 @@
 import React, { useMemo, useState } from 'react'
 import { Collapse, CollapsePresence } from '@/components/ui/collapse'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { useAppStore } from '@/store'
-import { readBotItemsSeen } from '@/lib/bot-items-seen'
-import {
-  botItemReadThrough,
-  readBotItemMark
-} from '@/components/activity/inbox/activity-inbox-bot-item-marks'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { botRefKey } from '@/lib/bot-hosts'
 import { useHostBots } from '@/lib/bot-catalog'
@@ -14,7 +8,7 @@ import { useBotHostDown } from '@/lib/bot-host-views'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
-import { parseBotItemEventId, type BotItem } from '#shared/bots/items/bot-items'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import { ChatWorkersActivity } from '../work/ChatWorkersActivity'
 import { BotUpNextSection } from '../automations/BotUpNextSection'
 import { NO_ACTIVITY, useBotActivityAuthorityRead } from '../work/use-bot-activity'
@@ -82,7 +76,11 @@ import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-
 import { useBotItems } from '../items/list/use-bot-items'
 import { useBotItemsFilter, useBotPersonFilter } from '../items/list/use-bot-items-filter'
 import { useBotItemsHeldView } from '../items/list/use-bot-items-held-view'
-import { useBotItemsSeenMark, useMarkBotItemsOpened } from '../items/list/use-bot-items-seen-mark'
+import {
+  useBotItemReading,
+  useBotItemsSeenMark,
+  useMarkBotItemsOpened
+} from '../items/list/use-bot-items-seen-mark'
 import {
   loadedBotItemWalkList,
   useBotItemWalk,
@@ -286,18 +284,9 @@ function BotActivityTab({
     setReturnTo(null)
     walk.open(uid)
   })
-  // Home marks the list seen before a click. Only the first visit to each row uses the old cursor.
-  const visited = React.useRef(new Set<string>())
-  const [reading, setReading] = useState<{ uid: string; through?: number } | null>(null)
+  const { reading, beginReading } = useBotItemReading(bot, seenAtOpen)
   const openListed = (item: BotItem): void => {
-    const initial = seenAtOpen === null ? null : parseBotItemEventId(seenAtOpen)
-    const seen =
-      initial !== null && visited.current.has(item.uid)
-        ? Math.max(initial, readBotItemsSeen(bot))
-        : initial
-    const mark = readBotItemMark(useAppStore.getState().botItemActivityMarks, bot, item)
-    visited.current.add(item.uid)
-    setReading({ uid: item.uid, through: botItemReadThrough(item, seen, mark) })
+    beginReading(item)
     const needs = list.groups.needs_you.some((each) => each.uid === item.uid)
     openItem(item.uid, needs ? beginItemChatFollow(bot, item.uid) : undefined)
   }
@@ -308,7 +297,7 @@ function BotActivityTab({
   useBotItemOpenRequest(
     bot,
     (uid, _owner, follow) => {
-      setReading(null)
+      beginReading(null)
       openItem(uid, follow)
     },
     showList
@@ -358,13 +347,15 @@ function BotActivityTab({
   const teammate = botPickedOther(shownPick, entries)?.label ?? null
   const hasFilterChips = Boolean(list.read && (filter.needsYou || teammate))
   if (openUid && !coldOffline) {
+    const visit = reading?.uid === openUid && itemBot === bot ? reading : null
     return (
       <BotItemOwnerCheck value={checkItemOwner}>
         <BotItemPane
           bot={itemBot}
           uid={openUid}
           listed={listedOpenItem}
-          readThrough={reading?.uid === openUid && itemBot === bot ? reading.through : undefined}
+          readThrough={visit?.readThrough}
+          onActivityShown={visit?.onActivityShown}
           walk={walk}
           offline={offline}
           onBack={back}

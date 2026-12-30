@@ -68,6 +68,7 @@ import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
 
 type BotItemViewChrome = {
   readThrough?: number
+  onActivityShown?: (eventId: string) => void
   /** Whether the item should take focus as it shows (nothing else in the pane holds it). */
   takeFocus?: () => boolean
   /** Where the comment box's handle goes, for the pane's type-to-focus. */
@@ -116,6 +117,7 @@ export function BotItemView(
       bot={bot}
       view={view}
       readThrough={p.readThrough}
+      onActivityShown={p.onActivityShown}
       item={item}
       notice={deleted ? <BotItemDeletedNotice /> : null}
       deleted={deleted}
@@ -190,6 +192,13 @@ export function BotItemBody(
   // Queue one interruptible mount so store updates cannot keep Activity waiting in a new lane.
   useEffect(() => void startTransition(() => setActivityMounted(true)), [])
   const activityShown = view.eventsRead && activityMounted
+  const { onActivityShown } = p
+  const shownThrough = activityShown && !deleted ? view.events.at(-1)?.id : undefined
+  useEffect(() => {
+    if (shownThrough) {
+      onActivityShown?.(shownThrough)
+    }
+  }, [shownThrough, onActivityShown])
   const activityFailed = view.failed && !view.eventsRead
   const activityReading = !activityShown && !activityFailed && !deleted
   // Until then its open question shows alone, from the item itself: its list row holds it whole.

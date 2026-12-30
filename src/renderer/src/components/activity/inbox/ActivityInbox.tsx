@@ -324,6 +324,8 @@ export default function ActivityInbox({
   // Under Unreads only the reply an item left under reads the bot's list for it; after that the inbox's own list tells.
   const keptPastReply =
     unreadsOnly && opened?.kind === 'item' && (popoverItemKey !== openedKey || opened.gone === true)
+  // The clicked entry predates the read mark and survives the list switching to virtual rows.
+  const popoverReadThrough = opened?.kind === 'item' ? opened.readThrough : undefined
   const renderRow = useCallback(
     (entry: ActivityInboxEntry) => (
       <ActivityInboxEntryRow
@@ -332,6 +334,7 @@ export default function ActivityInbox({
         isFirst={entry.key === firstRowKey}
         selected={entry.key === selectedKey}
         popoverOpen={entry.key === popoverItemKey}
+        popoverReadThrough={entry.key === popoverItemKey ? popoverReadThrough : undefined}
         keptLeft={keptPastReply ? keptItemLeft(entry) : undefined}
         onPopoverOpenChange={handlePopoverOpenChange}
         onClosePopover={closePopover}
@@ -343,6 +346,7 @@ export default function ActivityInbox({
       firstRowKey,
       selectedKey,
       popoverItemKey,
+      popoverReadThrough,
       keptPastReply,
       handlePopoverOpenChange,
       closePopover,
