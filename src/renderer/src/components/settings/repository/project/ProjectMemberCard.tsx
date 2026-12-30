@@ -43,6 +43,18 @@ function formatDisplayPath(fullPath: string): string {
   return fullPath
 }
 
+// A dotless host can be just an SSH alias. Use only a known web origin, even
+// when the alias looks like a provider or the repository has no owner segment.
+function explicitRemoteUrl(identity: GitRemoteIdentity, slug: string): string | null {
+  const address = (identity.webOrigin ?? identity.remoteUrl).trim()
+  const url = /^https?:\/\//i.test(address) ? URL.parse(address) : null
+  if (!url) {
+    return null
+  }
+  url.pathname = `/${slug}`
+  return url.origin + url.pathname
+}
+
 function recognizeGitRemote(
   remoteIdentity: GitRemoteIdentity | undefined
 ): RecognizedRemote | null {
@@ -57,15 +69,10 @@ function recognizeGitRemote(
   }
   const host = trimmed.slice(0, slashIdx).toLowerCase()
   const slug = trimmed.slice(slashIdx + 1)
-  // A dotless SSH alias may not be a web host, but an explicit HTTP remote has a known address.
-  const knownWebHost =
-    host.includes('.') ||
-    /^https?:\/\//i.test(remoteIdentity?.remoteUrl ?? '') ||
-    /^https?:\/\//i.test(remoteIdentity?.webOrigin ?? '')
-  const url = knownWebHost
+  const url = host.includes('.')
     ? (getProjectRemoteDisplay({ gitRemoteIdentity: remoteIdentity })?.webUrl ??
-      (host.includes('.') ? `https://${trimmed}` : null))
-    : null
+      `https://${trimmed}`)
+    : explicitRemoteUrl(remoteIdentity, slug)
 
   if (host === 'github.com' || host.endsWith('.github.com')) {
     return { providerLabel: 'GitHub', repoSlug: slug, url }
