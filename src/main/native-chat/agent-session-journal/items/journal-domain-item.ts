@@ -1,7 +1,7 @@
 import type { JournalDomainItemWrite, JournalDomainItemCommit } from './journal-domain-item-write'
 import { capturePRPendingAction } from '../../../github/pr-watch/pr-pending-actions'
 import { withUncappedToolOutput } from '../output/journal-tool-output-cap'
-import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
+import { PULL_REQUEST_EVENT_PRESENTATION } from '#shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import {
   journalDomainNewestTurn,
@@ -12,12 +12,12 @@ import type Database from '../../../sqlite/sync-database'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalLinkageFields } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalLinkageFields } from '#shared/agent-session/journal/agent-session-journal-producer'
 import type { JournalStopSettleFact } from '../writing/journal-writer-host-facts'
 import { journalItemRevisionValue } from '../projection/journal-item-fold'
 import { isProviderUserMessageEcho } from '../projection/journal-item-echo'

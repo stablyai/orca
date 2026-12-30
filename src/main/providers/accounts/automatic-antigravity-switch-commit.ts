@@ -2,7 +2,7 @@ import {
   cutCooldownResetAt,
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot
-} from '../../../shared/settings/host-owned-settings'
+} from '#shared/settings/host-owned-settings'
 import {
   isAgyCredentialSignedIn,
   type AgyQuotaGroup

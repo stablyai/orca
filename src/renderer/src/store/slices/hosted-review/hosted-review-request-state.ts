@@ -111,7 +111,7 @@ function startHostedReviewRevalidationLane(
   }
 }
 
-export function supersedeHostedReviewRevalidation(
+function supersedeHostedReviewRevalidation(
   requestKey: string,
   request: { promise: Promise<HostedReviewInfo | null>; startedAt: number }
 ): void {

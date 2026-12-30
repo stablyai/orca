@@ -78,6 +78,7 @@ export const BACKEND_SSH_IPC_INVOKE_CHANNELS = [
 
 export const BACKEND_SSH_HOST_SEND_CHANNELS = [
   'sharedBotHosts:changed',
+  'session:pure-client-frozen-changed',
   'ssh:state-changed',
   'ssh:target-removed',
   'ssh:port-forwards-changed',

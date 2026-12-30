@@ -28,7 +28,7 @@ import {
 const DEBOUNCE_MS = 200
 const RESULT_LIMIT = 36
 
-export type SmartCrossRepoPrompt = {
+type SmartCrossRepoPrompt = {
   link: {
     slug: { owner: string; repo: string; host?: string }
     number: number
@@ -37,7 +37,7 @@ export type SmartCrossRepoPrompt = {
   matchingRepo: PasteRepoCandidate
 }
 
-export type UseSmartWorkspaceSourceArgs = {
+type UseSmartWorkspaceSourceArgs = {
   client: RpcClient | null
   enabled: boolean
   mode: SmartNameMode
@@ -207,6 +207,8 @@ export function useSmartWorkspaceSource(args: UseSmartWorkspaceSourceArgs) {
 
   return {
     rows,
+    /** The rows still answer the search before this one. */
+    rowsPending: queryResult === null,
     loading,
     error: paste.jiraFailed
       ? t(

@@ -3,7 +3,7 @@ import { refreshSharedHosts } from '../bots/shared-with-me/runtime-environment-s
 import type { OpenAccountBrowser } from '../orca-profiles/cloud-console/cloud-console-link'
 import { ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL } from '#shared/orca-profiles/orca-profile-channels'
 import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { botAccountSwitchBlocker } from '../bots/chats/bot-account-switch-blocker'
 import { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profile-cloud-session-owner'

@@ -28,10 +28,11 @@ import {
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export type BackendDesktopCoreClient = {
+  trustFloatingDirectory(path: string): Promise<void>
   authorizeLocalPath(path: string): Promise<AuthorizeLocalPathResult>
   storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
   saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
-  prepareRestart(): Promise<void>
+  prepareRestart(reason?: 'windows-administrator'): Promise<void>
   restoreTerminals(step: TerminalRestoreStep, signal: AbortSignal): Promise<void>
   settleCloudSessions(): Promise<void>
   permitShellNetworkPaths(paths: readonly string[]): Promise<PermitShellNetworkPathsResult>
@@ -62,6 +63,11 @@ export function createBackendDesktopCoreCalls(
   }
 
   return {
+    async trustFloatingDirectory(path) {
+      if ((await invoke({ call: 'trustFloatingDirectory', args: { path } })) !== true) {
+        throw new Error('Backend did not confirm the floating workspace directory.')
+      }
+    },
     async authorizeLocalPath(path) {
       const raw = await invoke({ call: 'authorizeLocalPath', args: { path } })
       const parsed = AuthorizeLocalPathResultSchema.safeParse(raw)
@@ -106,8 +112,8 @@ export function createBackendDesktopCoreCalls(
       }
     },
 
-    async prepareRestart() {
-      if ((await invoke({ call: 'prepareRestart' })) !== true) {
+    async prepareRestart(reason) {
+      if ((await invoke({ call: 'prepareRestart', reason })) !== true) {
         throw new Error('Backend did not confirm restart state preservation.')
       }
     },

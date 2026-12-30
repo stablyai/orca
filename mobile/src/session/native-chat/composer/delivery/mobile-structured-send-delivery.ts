@@ -6,7 +6,7 @@ import type { StructuredAgentSessionMutationCallResult } from '../../agent-sessi
 import { STRUCTURED_AGENT_SESSION_SUBMISSION_MISSING } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-evidence'
 import { translate } from '../../../../i18n/mobile-i18n'
 
-export type MobileStructuredSendDelivery = {
+type MobileStructuredSendDelivery = {
   outcome: MobileNativeChatSendOutcome
   error: string | null
 }
