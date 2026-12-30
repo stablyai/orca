@@ -70,8 +70,13 @@ export async function assertWorkspaceAliasOutsideInstall(
     return
   }
   const paths = workspaceAndInstallPaths(workspaceDir)
+  if (!paths) {
+    return
+  }
+  // Match the store guard before a durable write, even if a junction points out of the install.
+  checkLocation(paths.install, paths.workspace)
   // Never probe UNC or WSL shares to validate a local installation.
-  if (!paths || paths.workspace.startsWith('\\\\') || paths.install.startsWith('\\\\')) {
+  if (paths.workspace.startsWith('\\\\') || paths.install.startsWith('\\\\')) {
     return
   }
   // Resolve 8.3 names and junctions in the existing parents, even before the leaf is created.
