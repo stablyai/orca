@@ -29,6 +29,7 @@ afterEach(() => {
 
 function seedSinglePane(): void {
   useAppStore.setState({
+    suppressedPtyExitIds: {},
     tabsByWorktree: {
       'workspace-1': [
         {
@@ -73,19 +74,95 @@ function addSiblingPane(): void {
   })
 }
 
+/** Closes a one-pane terminal that stood at `typed`, on a host that agrees to stop it or not. */
+async function close(host: { claims: boolean; stops: boolean }) {
+  seedSinglePane()
+  const steps: string[] = []
+  const step = (name: string) => () => void steps.push(name)
+  const answer = (method: string, params: unknown): unknown => {
+    if (method === 'terminal.close') {
+      steps.push(`stop at ${JSON.stringify(params).match(/"typed":(\d)/)?.[1]}`)
+      return { close: { ptyKilled: host.stops, refused: !host.stops } }
+    }
+    const closing = { typed: 3, claimed: host.claims }
+    return { terminal: { handle: 'term', ptyId: 'pty', incarnationId: 'run', closing } }
+  }
+  vi.spyOn(runtimeRpc, 'callRuntimeRpc').mockImplementation(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers only the fields the close reads of the methods it calls.
+    async (_, method, params) => answer(method, params) as never
+  )
+  vi.spyOn(tabActions, 'closeTerminalTab').mockImplementation((_, options) => {
+    if (!options.beforeClose) {
+      steps.push('tab closed')
+    } else if (!options.beforeClose()) {
+      options.onCancel?.()
+    }
+  })
+  const closed = await closeCliChatResumeTerminal(
+    {
+      paneKey: `tab-1:${LEAF}`,
+      tabId: 'tab-1',
+      workspaceId: 'workspace-1',
+      executionHostId: LOCAL_EXECUTION_HOST_ID,
+      agent: 'codex',
+      providerSessionId: 'conversation'
+    },
+    () => true,
+    {
+      prepared: () => {},
+      closing: step('closing'),
+      reopened: step('reopened'),
+      refused: step('refused')
+    },
+    new AbortController().signal
+  )
+  return { closed, steps, isExitSuppressed: 'pty' in useAppStore.getState().suppressedPtyExitIds }
+}
+
+// The tab used to go first, so text the host took during a pause before its stop was lost with it.
+it('keeps the tab unless the host stopped the terminal at the count the close began with', async () => {
+  expect(await close({ claims: true, stops: true })).toEqual({
+    closed: true,
+    steps: ['closing', 'stop at 3', 'tab closed'],
+    isExitSuppressed: true
+  })
+  expect(await close({ claims: false, stops: true })).toMatchObject({
+    closed: false,
+    steps: ['refused']
+  })
+  expect(await close({ claims: true, stops: false })).toEqual({
+    closed: false,
+    steps: ['closing', 'stop at 3', 'reopened', 'refused'],
+    isExitSuppressed: false
+  })
+})
+
 // Splitting the tab while confirmation is open used to delete the whole tab, including the new sibling.
 it('closes only the source leaf when a sibling split is added during confirmation', async () => {
   seedSinglePane()
   const steps: string[] = []
-  vi.spyOn(runtimeRpc, 'callRuntimeRpc').mockImplementation(
+  vi.spyOn(runtimeRpc, 'callRuntimeRpc').mockImplementation(async (_, method) => {
+    if (method === 'terminal.close') {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers only the fields the close reads.
+      return { close: { ptyKilled: true } } as never
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers only the fields the close reads.
-    async () => ({ terminal: { handle: 'term', ptyId: 'pty', incarnationId: 'run' } }) as never
-  )
+    return {
+      terminal: {
+        handle: 'term',
+        ptyId: 'pty',
+        incarnationId: 'run',
+        closing: { typed: 3, claimed: true }
+      }
+    } as never
+  })
   vi.spyOn(tabActions, 'closeTerminalTab').mockImplementation((_, options) => {
-    addSiblingPane()
-    if (!options.beforeClose || options.beforeClose()) {
+    if (!options.beforeClose) {
       steps.push('whole tab closed')
-    } else {
+      return
+    }
+    addSiblingPane()
+    if (!options.beforeClose()) {
       options.onCancel?.()
     }
   })
@@ -106,6 +183,7 @@ it('closes only the source leaf when a sibling split is added during confirmatio
     {
       prepared: () => {},
       closing: () => void steps.push('closing'),
+      reopened: () => void steps.push('reopened'),
       refused: () => void steps.push('refused')
     },
     new AbortController().signal
@@ -115,43 +193,277 @@ it('closes only the source leaf when a sibling split is added during confirmatio
   expect(steps).toEqual(['closing', `split closed:${LEAF}`])
 })
 
-it('switches to split-pane close when a sibling appears before confirmation starts', async () => {
-  seedSinglePane()
-  const steps: string[] = []
-  vi.spyOn(runtimeRpc, 'callRuntimeRpc').mockImplementation(async (_, method) => {
-    if (method === 'terminal.resolvePane') {
-      addSiblingPane()
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers only the fields the close reads.
-    return { terminal: { handle: 'term', ptyId: 'pty', incarnationId: 'run' } } as never
-  })
-  vi.spyOn(tabActions, 'closeTerminalTab').mockImplementation(() => {
-    steps.push('whole tab closed')
-  })
-  vi.spyOn(splitClose, 'closeTerminalSplitPane').mockImplementation((pane) => {
-    steps.push(`split closed:${pane.leafId}`)
-  })
+it('rolls back only when the exact incarnation is confirmed live and keeps the replacement otherwise', async () => {
+  type StopFault = 'live' | 'unverifiable' | 'missing' | 'throw'
+  type ProbeState =
+    | 'live'
+    | 'gone'
+    | 'replaced'
+    | 'unreachable'
+    | 'disconnected'
+    | 'disconnected-absent'
+    | 'missing-incarnation'
+    | 'no-connected-pty'
+  const cases: readonly [StopFault, ProbeState, boolean, boolean, boolean][] = [
+    ['live', 'live', true, false, false],
+    ['unverifiable', 'live', true, false, false],
+    ['throw', 'live', true, false, false],
+    ['unverifiable', 'gone', false, true, true],
+    ['missing', 'gone', false, true, true],
+    ['throw', 'gone', false, true, true],
+    ['unverifiable', 'replaced', false, true, false],
+    ['unverifiable', 'unreachable', false, false, false],
+    ['throw', 'unreachable', false, false, false],
+    ['unverifiable', 'disconnected', false, false, false],
+    ['unverifiable', 'disconnected-absent', false, false, false],
+    ['unverifiable', 'missing-incarnation', false, false, false],
+    ['throw', 'no-connected-pty', false, false, false]
+  ]
 
-  const closed = await closeCliChatResumeTerminal(
-    {
+  for (const [fault, probe, expectRollback, expectClosed, expectSurfaceClose] of cases) {
+    seedSinglePane()
+    const steps: string[] = []
+    const step = (name: string) => () => void steps.push(name)
+    let stopCalled = false
+    vi.spyOn(runtimeRpc, 'callRuntimeRpc').mockImplementation(async (_, method) => {
+      if (method === 'terminal.close') {
+        stopCalled = true
+        if (fault === 'throw') {
+          throw new Error('failed kill')
+        }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers only the fields the close reads.
+        return {
+          close:
+            fault === 'missing' ? { ptyKilled: false } : { ptyKilled: false, ptyStopVerdict: fault }
+        } as never
+      }
+      if (method === 'terminal.resolvePane' && stopCalled) {
+        if (probe === 'gone') {
+          throw new Error('terminal_not_found')
+        }
+        if (probe === 'unreachable') {
+          throw new Error('connection lost')
+        }
+        if (probe === 'replaced') {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers only the fields reconciliation reads.
+          return {
+            terminal: { handle: 'term', ptyId: 'pty', incarnationId: 'run-2', connected: true }
+          } as never
+        }
+        if (probe === 'disconnected') {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulates lost contact for the matching incarnation.
+          return {
+            terminal: { handle: 'term', ptyId: 'pty', incarnationId: 'run', connected: false }
+          } as never
+        }
+        if (probe === 'disconnected-absent') {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulates disconnected absent PTY.
+          return {
+            terminal: { handle: 'term', ptyId: null, connected: false }
+          } as never
+        }
+        if (probe === 'missing-incarnation') {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulates missing incarnation identity.
+          return {
+            terminal: { handle: 'term', ptyId: 'pty', incarnationId: null, connected: true }
+          } as never
+        }
+      }
+      if (method === 'terminal.inspectProcess') {
+        if (probe === 'gone') {
+          throw new Error('terminal_gone')
+        }
+        if (probe === 'unreachable') {
+          throw new Error('connection lost')
+        }
+        if (probe === 'no-connected-pty') {
+          throw new Error('no_connected_pty')
+        }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers only the fields reconciliation reads.
+        return {
+          process: {
+            foregroundProcess: 'codex',
+            hasChildProcesses: true,
+            childProcessEvidence: 'children'
+          }
+        } as never
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers only the fields the close reads.
+      return {
+        terminal: {
+          handle: 'term',
+          ptyId: 'pty',
+          incarnationId: 'run',
+          connected: true,
+          closing: { typed: 3, claimed: true }
+        }
+      } as never
+    })
+    vi.spyOn(tabActions, 'closeTerminalTab').mockImplementation((_, options) => {
+      if (!options.beforeClose) {
+        steps.push('tab closed')
+      } else if (!options.beforeClose()) {
+        options.onCancel?.()
+      }
+    })
+    const run = () =>
+      closeCliChatResumeTerminal(
+        {
+          paneKey: `tab-1:${LEAF}`,
+          tabId: 'tab-1',
+          workspaceId: 'workspace-1',
+          executionHostId: LOCAL_EXECUTION_HOST_ID,
+          agent: 'codex',
+          providerSessionId: 'conversation'
+        },
+        () => true,
+        {
+          prepared: () => {},
+          closing: step('closing'),
+          reopened: step('reopened'),
+          refused: step('refused')
+        },
+        new AbortController().signal
+      )
+    if (expectClosed) {
+      expect(await run(), `${fault}/${probe}`).toBe(true)
+      expect(steps, `${fault}/${probe}`).toEqual(
+        expectSurfaceClose ? ['closing', 'tab closed'] : ['closing']
+      )
+    } else if (expectRollback) {
+      if (fault === 'throw') {
+        await expect(run(), `${fault}/${probe}`).rejects.toThrow('failed kill')
+        expect(steps, `${fault}/${probe}`).toEqual(['closing', 'reopened'])
+      } else {
+        expect(await run(), `${fault}/${probe}`).toBe(false)
+        expect(steps, `${fault}/${probe}`).toEqual(['closing', 'reopened', 'refused'])
+      }
+    } else {
+      await expect(run(), `${fault}/${probe}`).rejects.toThrow()
+      expect(steps, `${fault}/${probe}`).toEqual(['closing'])
+    }
+    expect('pty' in useAppStore.getState().suppressedPtyExitIds, `${fault}/${probe}`).toBe(false)
+    vi.restoreAllMocks()
+  }
+})
+
+it('keeps the replacement chat in runCliChatResume after uncertain stop unless source is confirmed live', async () => {
+  const cases = [
+    ['unverifiable', 'gone', true, true],
+    ['unverifiable', 'unreachable', true, false],
+    ['unverifiable', 'disconnected', true, false],
+    ['throw', 'gone', true, true],
+    ['throw', 'unreachable', true, false],
+    ['live', 'live', false, false]
+  ] as const
+
+  for (const [fault, probe, keepChat, closeSource] of cases) {
+    seedSinglePane()
+    const dropped: string[] = []
+    useAppStore.setState({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal unified tab entry for chatTabId lookup.
+      unifiedTabsByWorktree: {
+        'workspace-1': [
+          {
+            id: 'chat-tab-1',
+            entityId: 'chat-session-1',
+            contentType: 'agent-session',
+            worktreeId: 'workspace-1',
+            title: 'Codex',
+            customTitle: null,
+            color: null,
+            sortOrder: 1,
+            createdAt: 2
+          }
+        ]
+      } as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: records whether runCliChatResume drops the replacement tab.
+      closeUnifiedTab: ((tabId: string) => {
+        dropped.push(tabId)
+      }) as never
+    })
+    const source: resumeSource.CliChatResumeSource = {
       paneKey: `tab-1:${LEAF}`,
       tabId: 'tab-1',
       workspaceId: 'workspace-1',
       executionHostId: LOCAL_EXECUTION_HOST_ID,
       agent: 'codex',
       providerSessionId: 'conversation'
-    },
-    () => true,
-    {
-      prepared: () => {},
-      closing: () => void steps.push('closing'),
-      refused: () => void steps.push('refused')
-    },
-    new AbortController().signal
-  )
+    }
+    vi.spyOn(resumeSource, 'settleCliChatResumeSource').mockResolvedValue(source)
+    vi.spyOn(resumeSource, 'isCliChatResumeSourceCurrent').mockReturnValue(true)
+    vi.spyOn(cliSourceSupport, 'supportsStructuredAgentSessionCliSource').mockResolvedValue(true)
+    vi.spyOn(adoptingAgent, 'adoptingAgentOnHost').mockResolvedValue('codex')
+    vi.spyOn(resumeAdmission, 'admitCliChatResumeClose').mockResolvedValue('close')
+    vi.spyOn(resumeIdentity, 'nameChatAfterCliConversation').mockResolvedValue()
+    vi.spyOn(resumeFeedback, 'reportCliChatResumeTerminalChanged').mockImplementation(() => {})
+    vi.spyOn(resumeFeedback, 'reportCliChatResumeFailure').mockResolvedValue()
+    let gatePromise: Promise<unknown> | undefined
+    vi.spyOn(provisionalTab, 'beginStructuredAgentSessionProvisionalLaunch').mockImplementation(
+      (args) => {
+        gatePromise = args.hooks.createAfter
+        queueMicrotask(() => args.onTabOpenSettled?.('chat-tab-1'))
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal provisional launch handle for createAfter verification.
+        return {
+          sessionId: 'chat-session-1',
+          executionHostId: LOCAL_EXECUTION_HOST_ID,
+          settlement: Promise.resolve({ kind: 'structured', sessionId: 'chat-session-1' }),
+          cancel: () => {},
+          tab: null
+        } as never
+      }
+    )
+    let stopCalled = false
+    vi.spyOn(runtimeRpc, 'callRuntimeRpc').mockImplementation(async (_, method) => {
+      if (method === 'terminal.close') {
+        stopCalled = true
+        if (fault === 'throw') {
+          throw new Error('failed kill')
+        }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers only the fields the close reads.
+        return { close: { ptyKilled: false, ptyStopVerdict: fault } } as never
+      }
+      if (method === 'terminal.resolvePane' && stopCalled) {
+        if (probe === 'gone') {
+          throw new Error('terminal_not_found')
+        }
+        if (probe === 'unreachable') {
+          throw new Error('connection lost')
+        }
+        if (probe === 'disconnected') {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulates lost contact for the matching incarnation.
+          return {
+            terminal: { handle: 'term', ptyId: 'pty', incarnationId: 'run', connected: false }
+          } as never
+        }
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers only the fields the close reads.
+      return {
+        terminal: {
+          handle: 'term',
+          ptyId: 'pty',
+          incarnationId: 'run',
+          connected: true,
+          closing: { typed: 3, claimed: true }
+        }
+      } as never
+    })
+    let closedSourceSurface = false
+    vi.spyOn(tabActions, 'closeTerminalTab').mockImplementation((_, options) => {
+      if (!options.beforeClose) {
+        closedSourceSurface = true
+      } else if (!options.beforeClose()) {
+        options.onCancel?.()
+      }
+    })
 
-  expect(closed).toBe(true)
-  expect(steps).toEqual(['closing', `split closed:${LEAF}`])
+    await runCliChatResume(source)
+
+    expect(await gatePromise, `${fault}/${probe}`).toBe(keepChat)
+    expect(dropped, `${fault}/${probe}`).toEqual(keepChat ? [] : ['chat-tab-1'])
+    expect(closedSourceSurface, `${fault}/${probe}`).toBe(closeSource)
+    vi.restoreAllMocks()
+  }
 })
 
 it('materializes and keeps an unmounted store sibling instead of orphaning it or force-closing the tab', () => {
@@ -259,19 +571,34 @@ it('routes through guarded closeTerminalTab when the sibling closes while split 
   addSiblingPane()
   const steps: string[] = []
   let closeTabOptions: Parameters<typeof tabActions.closeTerminalTab>[1] | undefined
-  vi.spyOn(runtimeRpc, 'callRuntimeRpc').mockImplementation(
+  vi.spyOn(runtimeRpc, 'callRuntimeRpc').mockImplementation(async (_, method) => {
+    if (method === 'terminal.close') {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers only the fields the close reads.
+      return { close: { ptyKilled: true } } as never
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers only the fields the close reads.
-    async () => ({ terminal: { handle: 'term', ptyId: 'pty', incarnationId: 'run' } }) as never
-  )
+    return {
+      terminal: {
+        handle: 'term',
+        ptyId: 'pty',
+        incarnationId: 'run',
+        closing: { typed: 3, claimed: true }
+      }
+    } as never
+  })
   vi.spyOn(closeGuard, 'guardRunningTerminalClose').mockImplementation(({ onClose }) => {
     seedSinglePane()
     onClose()
   })
   vi.spyOn(tabActions, 'closeTerminalTab').mockImplementation((_, options) => {
+    if (!options.beforeClose) {
+      steps.push('tab closed')
+      return
+    }
     closeTabOptions = options
     steps.push('guarded tab close')
-    if (options.beforeClose?.()) {
-      steps.push('tab closed')
+    if (!options.beforeClose()) {
+      options.onCancel?.()
     }
   })
   vi.spyOn(splitClose, 'closeTerminalSplitPane').mockImplementation(() => {
@@ -291,6 +618,7 @@ it('routes through guarded closeTerminalTab when the sibling closes while split 
     {
       prepared: () => {},
       closing: () => void steps.push('closing'),
+      reopened: () => void steps.push('reopened'),
       refused: () => void steps.push('refused')
     },
     new AbortController().signal,
@@ -373,17 +701,28 @@ it('transfers tab color based on final close scope for both split-to-tab and tab
         } as never
       }
     )
-    vi.spyOn(runtimeRpc, 'callRuntimeRpc').mockImplementation(
+    vi.spyOn(runtimeRpc, 'callRuntimeRpc').mockImplementation(async (_, method) => {
+      if (method === 'terminal.close') {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers only the fields the close reads.
+        return { close: { ptyKilled: true } } as never
+      }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers only the fields the close reads.
-      async () => ({ terminal: { handle: 'term', ptyId: 'pty', incarnationId: 'run' } }) as never
-    )
+      return {
+        terminal: {
+          handle: 'term',
+          ptyId: 'pty',
+          incarnationId: 'run',
+          closing: { typed: 3, claimed: true }
+        }
+      } as never
+    })
     vi.spyOn(closeGuard, 'guardRunningTerminalClose').mockImplementation(({ onClose }) => {
       seedSinglePane()
       onClose()
     })
     vi.spyOn(splitClose, 'closeTerminalSplitPane').mockImplementation(() => {})
     vi.spyOn(tabActions, 'closeTerminalTab').mockImplementation((_, options) => {
-      if (mode === 'tab-to-split') {
+      if (mode === 'tab-to-split' && options.beforeClose) {
         addSiblingPane()
       }
       options.beforeClose?.()

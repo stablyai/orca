@@ -35,6 +35,7 @@ describe('pty-held-input-drain', () => {
       parts: {
         records: {
           terminalRunFacts: {
+            refusesInput: () => false,
             recordInput: (id: string, inputKind: string, data: string) => {
               recordedInputs.push({ id, inputKind, data })
             }

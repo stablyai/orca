@@ -242,6 +242,9 @@ export function createPtyWriteInput(deps: {
       }
       return accepted
     }
+    if (runtime?.parts.records.terminalRunFacts.refusesInput(args.id, args.inputKind)) {
+      return false
+    }
     const result = writePtyProviderInput(provider, args, verify)
     return typeof result === 'boolean' ? observe(result) : result.then(observe)
   }

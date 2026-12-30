@@ -236,7 +236,13 @@ export type RuntimeTerminalRead = {
   source?: 'stream' | 'screen' | 'screen-unavailable'
   /** Text the user typed in the composer, excluded from `tail`. A dim prompt suggestion is omitted. */
   draft?: string
+  /** Answers a close attempt: how often anyone typed in the terminal so far, and whether the attempt
+   *  now holds it. Older hosts omit it. */
+  closing?: { typed: number; claimed: boolean }
 }
+
+/** One attempt to close a terminal at a count of what was typed there. */
+export type TerminalCloseClaim = { id: string; typed: number }
 
 export type RuntimeTerminalRename = {
   handle: string
@@ -327,6 +333,8 @@ export type RuntimeTerminalClose = {
   tabId: string
   closeMode?: 'tab'
   ptyKilled: boolean
+  /** The close attempt no longer held the terminal, so nothing was stopped. */
+  refused?: true
   ptyStopVerdict?: 'live' | 'unverifiable'
   ptyStopReason?: string
   /** Durable host kill order replays on SSH reconnect; promise kill replay only when the host reports this field. */

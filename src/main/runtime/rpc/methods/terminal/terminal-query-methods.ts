@@ -26,7 +26,28 @@ import {
   TerminalSetPaneTitle
 } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
 import { isClientOnlyUnverifiableInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type { RuntimeTerminalRead } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+
+function answerCloseAttempt(
+  runtime: OrcaRuntimeService,
+  terminal: string,
+  { id, typed }: { id: string; typed?: number | null }
+): RuntimeTerminalRead['closing'] {
+  const facts = runtime.parts.records.terminalRunFacts
+  const ptyId = runtime.parts.input.handlePtyId(terminal)
+  if (!ptyId) {
+    return undefined
+  }
+  if (typed === null) {
+    facts.releaseClose(ptyId, id)
+  }
+  return {
+    typed: facts.readTypedInputRevision(ptyId),
+    claimed: typeof typed === 'number' && facts.claimClose(ptyId, { id, typed })
+  }
+}
 
 export const TERMINAL_QUERY_METHODS = [
   defineMethod({
@@ -167,13 +188,15 @@ export const TERMINAL_QUERY_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalRead,
-    handler: async (params, { runtime }) => ({
-      terminal: await runtime.parts.queries.readTerminal(params.terminal, {
+    handler: async (params, { runtime }) => {
+      const terminal = await runtime.parts.queries.readTerminal(params.terminal, {
         cursor: params.cursor,
         limit: params.limit,
         screen: params.screen
       })
-    })
+      const closing = params.closing && answerCloseAttempt(runtime, params.terminal, params.closing)
+      return { terminal: { ...terminal, ...(closing ? { closing } : {}) } }
+    }
   }),
   defineMethod({
     name: 'terminal.inspectProcess',

@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { RpcDispatcher } from '../../dispatcher'
 import { CLIENT_WRITE_METHODS } from '../client-writes/client-write-methods'
+import { TERMINAL_LIFECYCLE_METHODS } from './terminal-lifecycle-methods'
+import { TERMINAL_QUERY_METHODS } from './terminal-query-methods'
 import { TERMINAL_SEND_METHODS } from './terminal-send-method'
 import { TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS } from './terminal-viewport-methods'
 
@@ -65,6 +67,110 @@ describe('mobile terminal driver identity boundary', () => {
     } finally {
       unsubscribe()
       await runtime.parts.exits.onPtyExit('pty-1', 0)
+    }
+  })
+
+  it('does not stop a terminal that took typing after its close attempt lapsed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const runtime = new OrcaRuntimeService()
+    const { records } = runtime.parts
+    const facts = records.terminalRunFacts
+    const kill = vi.fn(() => true)
+    runtime.parts.ptyHost.setPtyController({
+      write: (ptyId, data) => {
+        const taken = !facts.refusesInput(ptyId, 'driving')
+        if (taken) {
+          facts.recordInput(ptyId, 'driving', data)
+        }
+        return taken
+      },
+      kill,
+      getForegroundProcess: async () => 'bash'
+    })
+    runtime.parts.registry.registerPty('pty-1', 'wt-1')
+    const terminal = records.issuePtyHandle(records.ptysById.get('pty-1')!)
+    const methods = [
+      ...TERMINAL_QUERY_METHODS,
+      ...TERMINAL_LIFECYCLE_METHODS,
+      ...TERMINAL_SEND_METHODS
+    ]
+    const dispatcher = new RpcDispatcher({ runtime, methods })
+    const call = (method: string, params: object) =>
+      dispatcher.dispatch({ id: 'r', authToken: '', method, params: { terminal, ...params } })
+    const claim = (typed: number) => call('terminal.read', { closing: { id: 'desk', typed } })
+    const stop = (typed: number) => call('terminal.close', { closing: { id: 'desk', typed } })
+    const type = (text: string) => call('terminal.send', { text })
+    const sent = { result: { send: { accepted: true } } }
+    try {
+      expect(await type('alive after pin')).toMatchObject(sent)
+      expect(await claim(1)).toMatchObject({
+        result: { terminal: { closing: { typed: 1, claimed: true } } }
+      })
+      expect(await type('refused')).toMatchObject({ error: { code: 'terminal_not_writable' } })
+      vi.setSystemTime(Date.now() + 3_454)
+      expect(await type(' late-after-expiry')).toMatchObject(sent)
+      expect(await stop(1)).toMatchObject({ result: { close: { refused: true } } })
+      expect(kill).not.toHaveBeenCalled()
+      await claim(2)
+      expect(await stop(2)).toMatchObject({ result: { close: { ptyKilled: true } } })
+      expect(kill).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+      await runtime.parts.exits.onPtyExit('pty-1', 0)
+    }
+  })
+
+  it('releases the close claim when a claimed stop fails, cannot be verified, or throws', async () => {
+    for (const mode of ['live', 'timeout', 'throw'] as const) {
+      const runtime = new OrcaRuntimeService()
+      const { records } = runtime.parts
+      const facts = records.terminalRunFacts
+      runtime.parts.ptyHost.setPtyController({
+        write: (ptyId, data) => {
+          const taken = !facts.refusesInput(ptyId, 'driving')
+          if (taken) {
+            facts.recordInput(ptyId, 'driving', data)
+          }
+          return taken
+        },
+        ...(mode === 'live' ? {} : { stopAndWait: async () => false }),
+        kill: () => {
+          if (mode === 'throw') {
+            throw new Error('failed kill')
+          }
+          return false
+        },
+        getForegroundProcess: async () => 'bash'
+      })
+      runtime.parts.registry.registerPty('pty-1', 'wt-1')
+      const terminal = records.issuePtyHandle(records.ptysById.get('pty-1')!)
+      const dispatcher = new RpcDispatcher({
+        runtime,
+        methods: [
+          ...TERMINAL_QUERY_METHODS,
+          ...TERMINAL_LIFECYCLE_METHODS,
+          ...TERMINAL_SEND_METHODS
+        ]
+      })
+      const call = (method: string, params: object) =>
+        dispatcher.dispatch({ id: 'r', authToken: '', method, params: { terminal, ...params } })
+      try {
+        expect(await call('terminal.read', { closing: { id: 'desk', typed: 0 } })).toMatchObject({
+          result: { terminal: { closing: { typed: 0, claimed: true } } }
+        })
+        const stopped = await call('terminal.close', { closing: { id: 'desk', typed: 0 } })
+        if (mode === 'throw') {
+          expect(stopped).toMatchObject({ ok: false })
+        } else {
+          expect(stopped).toMatchObject({ result: { close: { ptyKilled: false } } })
+        }
+        expect(facts.refusesInput('pty-1', 'driving', Date.now() + 60_000)).toBe(false)
+        expect(await call('terminal.send', { text: 'still writable' })).toMatchObject({
+          result: { send: { accepted: true } }
+        })
+      } finally {
+        await runtime.parts.exits.onPtyExit('pty-1', 0)
+      }
     }
   })
 

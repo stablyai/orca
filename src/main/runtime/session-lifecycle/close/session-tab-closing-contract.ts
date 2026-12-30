@@ -1,4 +1,7 @@
-import type { RuntimeTerminalClose } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type {
+  RuntimeTerminalClose,
+  TerminalCloseClaim
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeBrowser } from '../../browser/runtime-browser-contract'
 import type { RuntimeHost } from '../../construction/runtime-host-contract'
 import type { RuntimeOrchestration } from '../../orchestration/runtime-orchestration-contract'
@@ -28,6 +31,11 @@ export type SessionTabClosing = {
   readonly explicitTabClose: ExplicitTabClose
 
   closeTerminal(handle: string): Promise<RuntimeTerminalClose>
+  stopClaimedTerminal(
+    handle: string,
+    claim: TerminalCloseClaim,
+    incarnationId?: string
+  ): Promise<RuntimeTerminalClose>
   closeMobileSessionTab(
     worktreeSelector: string,
     tabId: string,
