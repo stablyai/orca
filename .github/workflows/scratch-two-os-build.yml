@@ -73,7 +73,7 @@ jobs:
           v=config/scripts/orcad-distribution/template/verify-packaged-orcad-template.cjs; perl -pi -e "s/const expectedTargets = .*/const expectedTargets = ['linux-x64-glibc']/" $v; grep -n "const expectedTargets = \['linux" $v
           pnpm exec electron-builder --config config/electron-builder.config.cjs --mac dir --x64 --publish never -c.extraMetadata.version='${{ needs.plan.outputs.version }}'
           A=dist/mac/Orca.app; ls $A/Contents/Resources/orcad-template/targets
-          n=$(grep -rl takePushedImageEndInside $A/Contents/Resources/app.asar.unpacked/out/renderer | wc -l); echo "files with the app change: $n"; if [ '${{ needs.plan.outputs.side }}' = main ]; then [ "$n" -eq 0 ]; else [ "$n" -gt 0 ]; fi
+          n=$({ grep -rl takePushedImageEndInside $A/Contents/Resources/app.asar.unpacked/out/renderer || true; } | wc -l); echo "files with the app change: $n"; if [ '${{ needs.plan.outputs.side }}' = main ]; then [ "$n" -eq 0 ]; else [ "$n" -gt 0 ]; fi
           tar -C dist/mac -czf mac.tgz Orca.app
       - uses: actions/upload-artifact@v7
         with: { name: 'app-mac-${{ needs.plan.outputs.side }}', path: mac.tgz, compression-level: 0, if-no-files-found: error, retention-days: 14 }
