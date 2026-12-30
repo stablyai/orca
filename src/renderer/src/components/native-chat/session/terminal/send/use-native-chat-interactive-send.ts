@@ -35,8 +35,8 @@ export type NativeChatInteractiveSend = {
   ) => { settleAfterMs: number }
   /** Send a raw control string (e.g. an approval option number or ESC) as-is. */
   sendRaw: (raw: string) => void
-  /** `sendRaw` that resolves to whether the write was acknowledged; unknown delivery is false. A startup-dialog choice names its card so the host can refuse a stale one. */
-  sendRawVerified: (raw: string, requireStartupDialog?: string) => Promise<boolean>
+  /** Send an approval choice: false means it was not sent, a rejection that nobody can tell. A startup-dialog choice names its card so the host can refuse a stale one. */
+  sendChoice: (raw: string, requireStartupDialog?: string) => Promise<boolean>
   /** Stop delayed writes without interrupting the agent. */
   cancelPending: () => void
   /** Reject the question without interrupting the session; resolve true only for acknowledged Escape. */
@@ -69,15 +69,20 @@ export function useNativeChatInteractiveSend(
     [targetPtyId]
   )
 
-  const sendRawVerified = useCallback(
+  const sendChoice = useCallback(
     (raw: string, requireStartupDialog?: string): Promise<boolean> =>
       targetPtyId
         ? sendRuntimePtyInputVerified(targetPtyId, raw, 'driving', {
             requireWriteSettlement: true,
             ...(requireStartupDialog !== undefined ? { requireStartupDialog } : {})
-          }).catch(() => false)
+          })
         : Promise.resolve(false),
     [targetPtyId]
+  )
+
+  const sendRawVerified = useCallback(
+    (raw: string): Promise<boolean> => sendChoice(raw).catch(() => false),
+    [sendChoice]
   )
 
   const sendAnswer = useCallback(
@@ -172,5 +177,5 @@ export function useNativeChatInteractiveSend(
     })
   }, [agent, cancelInFlight, paneKey, sendRawVerified, targetPtyId])
 
-  return { sendAnswer, sendRaw, sendRawVerified, cancelPending: cancelInFlight, cancelAsk, cancel }
+  return { sendAnswer, sendRaw, sendChoice, cancelPending: cancelInFlight, cancelAsk, cancel }
 }
