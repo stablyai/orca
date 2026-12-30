@@ -7,14 +7,18 @@ const SIGN_OUT_LOCAL = new Set([
   'login reached its time limit · please run /login'
 ])
 
+const SIGN_OUT_403_REASONS = [
+  'oauth token has been revoked',
+  'oauth access token has been revoked',
+  'account is no longer a member of the organization',
+  'account is no longer a member of the organization associated with this token',
+  'this organization has been disabled'
+]
+
 const SIGN_OUT_API = new Set([
   'api error: 401 invalid authentication credentials',
   'api error: 401 oauth token has expired',
-  'api error: 403 oauth token has been revoked',
-  'api error: 403 oauth access token has been revoked',
-  'api error: 403 account is no longer a member of the organization',
-  'api error: 403 account is no longer a member of the organization associated with this token',
-  'api error: 403 this organization has been disabled'
+  ...SIGN_OUT_403_REASONS.map((reason) => `api error: 403 ${reason}`)
 ])
 
 export function normalizeClaudeTerminalError(message: string): string {
@@ -36,7 +40,12 @@ export function claudeRefusalAsFailedTurn(report: ProgramStatusReport): ProgramS
     return report
   }
   const error = normalizeClaudeTerminalError(report.msg ?? '')
-  if (!/\bapi error: 403\b/.test(error) || isClaudeTerminalSignOut(error)) {
+  // Looser than the exact sign-out list: extra words around a sign-out must not release the hold.
+  if (
+    !/\bapi error: 403\b/.test(error) ||
+    error.startsWith('please run /login') ||
+    SIGN_OUT_403_REASONS.some((reason) => error.includes(reason))
+  ) {
     return report
   }
   const { kind: _signIn, ...failed } = report

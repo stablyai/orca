@@ -30,11 +30,13 @@ afterEach(() => {
 const RULE = '─'.repeat(80)
 const COMPOSER = `\x1b[H\x1b[2J\x1b]0;Claude Code\x07\x1b[21;1H${RULE}\r\n❯ \r\n${RULE}\r\n  ? for shortcuts\x1b[22;3H`
 
-// Reports as Claude 2.1.358 prints them; the terminal shows its empty composer after each.
+// The terminal shows Claude's empty composer after each report.
 it.each([
   ['API Error: 403 Insufficient user quota', 1],
   ['Not logged in · Please run /login', 0],
-  ['Please run /login · API Error: 403 OAuth token has been revoked.', 0]
+  ['Please run /login · API Error: 403 OAuth token has been revoked.', 0],
+  ['API Error: 403 OAuth token has been revoked. Please obtain a new token.', 0],
+  ['Failed to authenticate. API Error: 403 OAuth token has been revoked.', 0]
 ])('after a turn that failed with "%s", types %i mail notices', async (message, notices) => {
   vi.useFakeTimers()
   const db = createDatabase('orca-claude-refused-mail-')
