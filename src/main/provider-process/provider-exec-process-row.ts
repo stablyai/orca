@@ -42,7 +42,11 @@ export async function readProviderExecProcessRow(
     if (!frame) {
       return 'unverifiable'
     }
-    const [observedPid, ppid, pgid, seconds, usec] = frame.slice(1).map(Number)
+    const observedPid = Number(frame[1])
+    const ppid = Number(frame[2])
+    const pgid = Number(frame[3])
+    const seconds = Number(frame[4])
+    const usec = Number(frame[5])
     if (
       observedPid !== pid ||
       ![observedPid, ppid, pgid, seconds, usec].every(Number.isSafeInteger) ||

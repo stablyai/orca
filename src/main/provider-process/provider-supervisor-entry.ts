@@ -3,6 +3,7 @@ import { Socket } from 'node:net'
 import type { Readable } from 'node:stream'
 import { spawnProcess } from '@orca/process-host'
 import { isRecord } from '#shared/validation/record'
+import { disconnectProcessIpc, sendProcessIpcMessage } from '#shared/runtime/process-ipc'
 import {
   PROVIDER_GROUP_REAP_TIMEOUT_MS,
   PROVIDER_OUTPUT_DRAIN_TIMEOUT_MS,
@@ -216,12 +217,12 @@ function pipeProviderStreams(spawnedChild: SpawnedProvider): void {
 function reportProviderPgid(spawnedChild: SpawnedProvider): void {
   const disconnect = (): void => {
     try {
-      process.disconnect()
+      disconnectProcessIpc()
     } catch {}
   }
   try {
     if (spawnedChild.pid) {
-      process.send?.({ pgid: spawnedChild.pid }, undefined, undefined, disconnect)
+      sendProcessIpcMessage({ pgid: spawnedChild.pid }, disconnect)
     } else {
       disconnect()
     }

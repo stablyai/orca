@@ -50,7 +50,9 @@ abstract class TaskQueue implements ITaskQueue {
 
   public flush(): void {
     while (this._i < this._tasks.length) {
-      if (!this._tasks[this._i]()) {
+      // Orca: prove integer index and detach call so Array.prototype does not escape into Bun AOT --trim.
+      const task = this._tasks[Math.trunc(this._i)];
+      if (!task || !task()) {
         this._i++;
       }
     }
@@ -80,7 +82,9 @@ abstract class TaskQueue implements ITaskQueue {
     let deadlineRemaining: number;
     while (this._i < this._tasks.length) {
       taskDuration = performance.now();
-      if (!this._tasks[this._i]()) {
+      // Orca: prove integer index and detach call so Array.prototype does not escape into Bun AOT --trim.
+      const task = this._tasks[Math.trunc(this._i)];
+      if (!task || !task()) {
         this._i++;
       }
       // other than performance.now, performance.now might not be stable (changes on wall clock

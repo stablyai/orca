@@ -101,13 +101,18 @@ function cloneCharset(map: CharsetMap | undefined): CharsetMap | null {
 }
 
 function readTabs(buf: BufferInternals | undefined): number[] | undefined {
-  if (!buf?.tabs) {
+  const tabs = buf?.tabs
+  if (!tabs) {
     return undefined
   }
-  return Object.keys(buf.tabs)
-    .filter((k) => buf.tabs?.[Number(k)])
-    .map(Number)
-    .filter(Number.isInteger)
+  const result: number[] = []
+  for (const key of Object.keys(tabs)) {
+    const col = Number(key)
+    if (Number.isInteger(col) && tabs[Math.trunc(col)]) {
+      result.push(col)
+    }
+  }
+  return result
 }
 
 function applyTabs(buf: BufferInternals | undefined, tabs: number[] | undefined): void {

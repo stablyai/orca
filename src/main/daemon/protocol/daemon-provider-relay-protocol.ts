@@ -61,7 +61,8 @@ export function providerRelayCapabilities(
   protocolVersion: number
 ): readonly ProviderRelayCapability[] {
   let newest = 0
-  for (const version of Object.keys(PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL).map(Number)) {
+  for (const key of Object.keys(PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL)) {
+    const version = Number(key)
     if (version <= protocolVersion && version > newest) {
       newest = version
     }

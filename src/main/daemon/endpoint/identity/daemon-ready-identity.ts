@@ -6,6 +6,7 @@ import {
 } from '../../../agent-hooks/installation/locking/managed-hook-owner-identity'
 import type { DaemonFileLog } from '../../observability/daemon-file-log'
 import { isRecord } from '#shared/validation/record'
+import { sendProcessIpcMessage } from '#shared/runtime/process-ipc'
 
 /** Self-reported identity avoids relying on launcher PIDs that may belong to wrappers. */
 export type DaemonReadyIdentity = {
@@ -34,7 +35,7 @@ export async function readCurrentDaemonReadyIdentity(
 /** The detached daemon survives if the launching process exits before readiness (#56989). */
 export function reportDaemonReady(identity: DaemonReadyIdentity, daemonLog: DaemonFileLog): void {
   // With a callback, Node reports a closed channel there instead of as a fatal process 'error'.
-  process.send?.({ type: 'ready', ...identity }, (error) => {
+  sendProcessIpcMessage({ type: 'ready', ...identity }, (error) => {
     if (error) {
       daemonLog.log('ready-undelivered', { message: error.message })
     }

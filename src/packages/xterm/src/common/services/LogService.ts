@@ -57,44 +57,64 @@ export class LogService extends Disposable implements ILogService {
     }
   }
 
-  private _log(type: LogType, message: string, optionalParams: any[]): void {
+  private _logWith(level: 'trace' | 'debug' | 'info' | 'warn' | 'error', message: string, optionalParams: any[]): void {
     this._evalLazyOptionalParams(optionalParams);
-    // Orca: read rawOptions.logger directly so logging does not materialize the lazy options facade.
-    type.call(console, (this._optionsService.rawOptions.logger ? '' : LOG_PREFIX) + message, ...optionalParams);
+    // Orca: read rawOptions.logger directly so logging does not materialize the lazy options facade,
+    // and call console methods directly so `console` does not escape into Bun AOT --trim.
+    const logger = this._optionsService.rawOptions.logger;
+    if (logger) {
+      if (level === 'trace') {
+        logger.trace(message, ...optionalParams);
+      } else if (level === 'debug') {
+        logger.debug(message, ...optionalParams);
+      } else if (level === 'info') {
+        logger.info(message, ...optionalParams);
+      } else if (level === 'warn') {
+        logger.warn(message, ...optionalParams);
+      } else {
+        logger.error(message, ...optionalParams);
+      }
+      return;
+    }
+    const prefixed = LOG_PREFIX + message;
+    if (level === 'info') {
+      console.info(prefixed, ...optionalParams);
+    } else if (level === 'warn') {
+      console.warn(prefixed, ...optionalParams);
+    } else if (level === 'error') {
+      console.error(prefixed, ...optionalParams);
+    } else {
+      console.log(prefixed, ...optionalParams);
+    }
   }
 
   public trace(message: string, ...optionalParams: any[]): void {
     if (this._logLevel <= LogLevelEnum.TRACE) {
-      const logger = this._optionsService.rawOptions.logger;
-      this._log(logger ? logger.trace.bind(logger) : console.log, message, optionalParams);
+      this._logWith('trace', message, optionalParams);
     }
   }
 
   public debug(message: string, ...optionalParams: any[]): void {
     if (this._logLevel <= LogLevelEnum.DEBUG) {
-      const logger = this._optionsService.rawOptions.logger;
-      this._log(logger ? logger.debug.bind(logger) : console.log, message, optionalParams);
+      this._logWith('debug', message, optionalParams);
     }
   }
 
   public info(message: string, ...optionalParams: any[]): void {
     if (this._logLevel <= LogLevelEnum.INFO) {
-      const logger = this._optionsService.rawOptions.logger;
-      this._log(logger ? logger.info.bind(logger) : console.info, message, optionalParams);
+      this._logWith('info', message, optionalParams);
     }
   }
 
   public warn(message: string, ...optionalParams: any[]): void {
     if (this._logLevel <= LogLevelEnum.WARN) {
-      const logger = this._optionsService.rawOptions.logger;
-      this._log(logger ? logger.warn.bind(logger) : console.warn, message, optionalParams);
+      this._logWith('warn', message, optionalParams);
     }
   }
 
   public error(message: string, ...optionalParams: any[]): void {
     if (this._logLevel <= LogLevelEnum.ERROR) {
-      const logger = this._optionsService.rawOptions.logger;
-      this._log(logger ? logger.error.bind(logger) : console.error, message, optionalParams);
+      this._logWith('error', message, optionalParams);
     }
   }
 }

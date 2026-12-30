@@ -111,7 +111,9 @@ export function parsePsQuery(args: readonly string[]): PsQuery | null {
     } else if (arg === '-ww') {
       continue
     } else if (arg === '-p') {
-      const list = value()?.split(',').map(Number)
+      const list = value()
+        ?.split(',')
+        .map((token) => Number(token))
       if (!list || list.some((pid) => !Number.isSafeInteger(pid) || pid <= 0 || pid > 0x7fffffff)) {
         return null
       }

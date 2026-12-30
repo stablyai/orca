@@ -82,6 +82,7 @@ try {
         __ORCA_DAEMON_VERSION__: JSON.stringify(appVersion)
       },
       stubUnshippedExternals: BUN_AOT_UNSHIPPED_EXTERNALS,
+      stubWorkerThreads: true,
       compile: {
         outfile: outFile,
         aot: true,

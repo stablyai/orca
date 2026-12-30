@@ -5,6 +5,8 @@ import { isWslUncPath, uncRouteKey } from '#shared/file-access/wsl-paths'
 import { wslUncDirectoryExistsAsync } from '../../wsl/filesystem/unc-path-access'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
 const pendingWorkingDirectoryValidations = new Map<string, Promise<void>>()
 // Per-route limits keep dead UNC shares from consuming the default four-thread libuv fs pool.
 const MAX_CONCURRENT_UNC_VALIDATIONS = 2
@@ -50,8 +52,10 @@ export class WorkingDirectoryValidationAbortedError extends Error {
 
 export function formatLocalPtyEnvironmentDiag(extra: Record<string, string> = {}): string {
   const systemVersion =
-    (process as NodeJS.Process & { getSystemVersion?: () => string }).getSystemVersion?.() ||
-    release()
+    typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__
+      ? release()
+      : (process as NodeJS.Process & { getSystemVersion?: () => string }).getSystemVersion?.() ||
+        release()
   const parts = {
     ...extra,
     arch: process.arch,

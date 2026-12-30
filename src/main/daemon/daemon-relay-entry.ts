@@ -23,6 +23,7 @@ import { PROTOCOL_VERSION } from './protocol/daemon-protocol-version'
 import { uncaughtExceptionLogDetails } from './pty-subprocess/daemon-native-pty-exception'
 import { DaemonRelayServer } from './server/daemon-relay-server'
 import { errorMessage } from '#shared/errors/error-message'
+import { sendProcessIpcMessage } from '#shared/runtime/process-ipc'
 
 function canHostProviderSpawn(): boolean {
   if (
@@ -177,7 +178,7 @@ const isDirectExecution =
 if (isDirectExecution) {
   runRelayDaemonEntry().catch((error: unknown) => {
     if (error instanceof DaemonEndpointUnavailableError) {
-      process.send?.({ type: 'endpoint-unavailable', reason: error.reason })
+      sendProcessIpcMessage({ type: 'endpoint-unavailable', reason: error.reason })
       process.exit(daemonEndpointUnavailableExitCode(error.reason))
     }
     console.error('[daemon-relay] Fatal startup error:', error)

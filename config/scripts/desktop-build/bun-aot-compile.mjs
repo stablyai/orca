@@ -28,7 +28,7 @@ function matchesStubModule(specifier, stubModules) {
   return stubModules.some((mod) => specifier === mod || specifier.startsWith(`${mod}/`))
 }
 
-const STANDALONE_CLI_WORKER_THREADS_SHIM = `
+const STANDALONE_WORKER_THREADS_SHIM = `
 import type {
   MessagePort,
   SHARE_ENV as NodeShareEnv,
@@ -55,8 +55,8 @@ export function setEnvironmentData(key: unknown, value: unknown): void {
   }
 }
 export const Worker = function Worker(): never {
-  const err = new Error('Worker threads are not bundled in the standalone orca CLI')
-  Object.assign(err, { code: 'ERR_WORKER_UNSUPPORTED_IN_STANDALONE_CLI' })
+  const err = new Error('Worker threads are not bundled in this standalone Orca binary')
+  Object.assign(err, { code: 'ERR_WORKER_UNSUPPORTED_IN_STANDALONE_BINARY' })
   throw err
 } as unknown as typeof NodeWorker
 export type Worker = NodeWorker
@@ -88,10 +88,10 @@ function createBunAotTrimUnblockPlugin(stubModules, { stubWorkerThreads = false 
         }))
       }
       if (stubWorkerThreads) {
-        // Standalone CLI builds bundle no worker entries and do not enable disk code loading;
+        // Standalone single-entry builds (CLI, daemon) bundle no worker entries and do not enable disk code loading;
         // replacing node:worker_threads avoids the worker_threads trim blocker while preserving single-thread APIs.
         build.onLoad({ filter: /[\\/]worker-threads[\\/]worker-threads-api\.ts$/ }, ({ path }) => ({
-          contents: STANDALONE_CLI_WORKER_THREADS_SHIM,
+          contents: STANDALONE_WORKER_THREADS_SHIM,
           resolveDir: dirname(path),
           loader: 'ts'
         }))

@@ -169,8 +169,9 @@ const DEFAULT_ENCODINGS: { [key: string]: CoreMouseEncoding } = {
 export class MouseStateService extends Disposable implements IMouseStateService {
   public serviceBrand: any;
 
-  private _protocols: { [name: string]: ICoreMouseProtocol } = {};
-  private _encodings: { [name: string]: CoreMouseEncoding } = {};
+  // Orca: null-prototype maps avoid dynamic Object.prototype lookups escaping into Bun AOT --trim.
+  private _protocols: { [name: string]: ICoreMouseProtocol } = Object.create(null);
+  private _encodings: { [name: string]: CoreMouseEncoding } = Object.create(null);
   private _activeProtocol: string = '';
   private _activeEncoding: string = '';
   private _customWheelEventHandler: ((event: WheelEvent) => boolean) | undefined;
@@ -241,7 +242,11 @@ export class MouseStateService extends Disposable implements IMouseStateService 
   }
 
   public encodeMouseEvent(e: ICoreMouseEvent): string {
-    return this._encodings[this._activeEncoding](e);
+    // Orca: guard own property and detach call so dynamic object dispatch does not escape into Bun AOT --trim.
+    const encoder = Object.prototype.hasOwnProperty.call(this._encodings, this._activeEncoding)
+      ? this._encodings[this._activeEncoding]
+      : undefined;
+    return encoder ? encoder(e) : '';
   }
 
   public get isDefaultEncoding(): boolean {

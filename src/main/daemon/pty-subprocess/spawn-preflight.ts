@@ -19,13 +19,17 @@ import { resolveRustPtyHostBinary } from '../../pty/rust-pty-host/rust-pty-binar
 import { isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
 import { errorMessage } from '#shared/errors/error-message'
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
 export const PTY_SPAWN_HEALTH_TIMEOUT_MS = 4_000
 
 function daemonEnvironmentDiagSuffix(): string {
   const orca = process.env.ORCA_APP_VERSION?.trim() || '0.0.0-dev'
   const systemVersion =
-    (process as NodeJS.Process & { getSystemVersion?: () => string }).getSystemVersion?.() ||
-    release()
+    typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__
+      ? release()
+      : (process as NodeJS.Process & { getSystemVersion?: () => string }).getSystemVersion?.() ||
+        release()
   return ` (orca: ${orca}, arch: ${process.arch}, platform: ${process.platform} ${systemVersion})`
 }
 

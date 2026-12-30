@@ -53,6 +53,7 @@ import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appima
 import { createDaemonShutdownDeadline } from './launch/daemon-shutdown-deadline'
 import { setDaemonProcessName } from './daemon-process-name'
 import { startIdleMallocTrim } from '../memory/idle-malloc-trim'
+import { sendProcessIpcMessage } from '#shared/runtime/process-ipc'
 
 async function main(): Promise<void> {
   bootstrapHostProcess('daemon-entry')
@@ -336,9 +337,7 @@ if (isDirectExecution) {
     console.error('[daemon] Fatal:', err)
     if (err instanceof DaemonEndpointUnavailableError) {
       // The launcher settles on exit, which can precede IPC delivery; carry endpoint-race status in the exit code.
-      if (typeof process.send === 'function') {
-        process.send({ type: 'endpoint-unavailable', reason: err.reason })
-      }
+      sendProcessIpcMessage({ type: 'endpoint-unavailable', reason: err.reason })
       process.exit(daemonEndpointUnavailableExitCode(err.reason))
     }
     process.exit(1)

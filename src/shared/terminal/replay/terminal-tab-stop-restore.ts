@@ -16,11 +16,19 @@ export function buildTabStopRestoreSequence(terminal: TerminalWithTabStopsCore):
   if (!tabs || typeof tabs !== 'object') {
     return ''
   }
-  const stops = Object.keys(tabs)
-    .filter((key) => tabs[Number(key)] === true)
-    .map(Number)
-    .filter((x) => Number.isInteger(x) && x >= 0 && x < terminal.cols)
-    .sort((a, b) => a - b)
+  const stops: number[] = []
+  for (const key of Object.keys(tabs)) {
+    const col = Number(key)
+    if (
+      Number.isInteger(col) &&
+      col >= 0 &&
+      col < terminal.cols &&
+      tabs[Math.trunc(col)] === true
+    ) {
+      stops.push(col)
+    }
+  }
+  stops.sort((a, b) => a - b)
   return buildTabStopSequence(stops)
 }
 

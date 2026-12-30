@@ -176,7 +176,7 @@ export function readLegacyDaemonScopeProcesses(
     }
     const pids = readFileSync(join(cgroupRoot, path.replace(/^\/+/, ''), 'cgroup.procs'), 'utf8')
       .split(/\s+/)
-      .map(Number)
+      .map((token) => Number(token))
       .filter((value) => Number.isSafeInteger(value) && value > 0)
     return pids.length > 0 ? { unit, pids } : null
   } catch {

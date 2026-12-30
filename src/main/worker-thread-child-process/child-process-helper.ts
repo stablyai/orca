@@ -23,7 +23,9 @@ export function launchCopiesPageTables(
   if (platform !== 'linux' || versions.bun || !versions.uv) {
     return false
   }
-  const [major, minor] = versions.uv.split('.').map(Number)
+  const parts = versions.uv.split('.')
+  const major = Number(parts[0])
+  const minor = Number(parts[1])
   return major === 1 && minor < 53
 }
 
