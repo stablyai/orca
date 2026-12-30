@@ -433,7 +433,7 @@ export async function beginStructuredAgentSessionInputHandover(
       holdClosedInput: (id, fence, cause) =>
         deps.holdClosedInput?.(sessionId, id, fence, cause) ?? Promise.resolve(),
       settled: (id, refusedModel) => {
-        noteRefusedModels(binding, refusedModel ? [refusedModel] : [])
+        noteRefusedModels(binding, refusedModel ? [refusedModel] : undefined)
         settleRestartSelection(session, id)
       },
       settleEndedInput: async (owner) => {
