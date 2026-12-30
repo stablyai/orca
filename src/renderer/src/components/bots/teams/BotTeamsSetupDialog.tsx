@@ -49,10 +49,7 @@ function TeamsHowItLooks({ bot }: { bot: Bot }): React.JSX.Element {
         <div className="min-w-0">
           <p className="truncate text-sm font-medium">{bot.name}</p>
           <p className="text-xs text-muted-foreground">
-            {t(
-              'bots.teams.prepare.seen',
-              'In Teams, people see this name and its initials on a colored square, not this picture.'
-            )}
+            {t('bots.teams.prepare.seen', 'In Teams, people see this name, not this picture.')}
           </p>
         </div>
       </div>

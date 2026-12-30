@@ -36190,7 +36190,7 @@
         "failedNext": "Es ist nichts verloren. Versuche es erneut, um dort weiterzumachen. Wenn es weiter fehlschlägt, trenne die Verbindung und richte {{name}} neu ein."
       },
       "prepare": {
-        "seen": "In Teams sehen andere diesen Namen und seine Initialen auf einem farbigen Quadrat, nicht dieses Bild.",
+        "seen": "In Teams sehen andere diesen Namen, nicht dieses Bild.",
         "check": "Prüfe zuerst den Namen. Eine spätere Änderung braucht wieder deinen Teams-Admin."
       },
       "done": {

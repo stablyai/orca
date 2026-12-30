@@ -36988,7 +36988,7 @@
         "failedNext": "Rien n’est perdu. Réessayez pour reprendre à cet endroit. Si l’échec persiste, déconnectez et configurez de nouveau {{name}}."
       },
       "prepare": {
-        "seen": "Dans Teams, les autres voient ce nom et ses initiales sur un carré de couleur, pas cette image.",
+        "seen": "Dans Teams, les autres voient ce nom, pas cette image.",
         "check": "Vérifiez d’abord le nom. Le modifier plus tard nécessite à nouveau votre administrateur Teams."
       },
       "done": {

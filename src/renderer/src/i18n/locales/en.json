@@ -36294,7 +36294,7 @@
         "failedNext": "Nothing is lost. Try again to go on from there. If it keeps failing, disconnect and set {{name}} up again."
       },
       "prepare": {
-        "seen": "In Teams, people see this name and its initials on a colored square, not this picture.",
+        "seen": "In Teams, people see this name, not this picture.",
         "check": "Check the name first. Changing it later needs your Teams admin again."
       },
       "done": {
