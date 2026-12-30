@@ -4,7 +4,7 @@ import { isTooOldToAnswer } from '../local-connectors/message-age'
 import { WORKING_TEXT } from '../local-connectors/plan-steps'
 import { localSenderRole } from '../local-connectors/sender-role'
 import { botTelegramBots, type Bot } from '#shared/bot-types'
-import { clipAtWord } from '#shared/text/surrogate-safe-text-slice'
+import { clipAtWord, sliceAtGraphemeCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
 import {
   addressesOther,
@@ -350,7 +350,11 @@ export class TelegramRouter {
     }
     const entities = msg.entities ?? msg.caption_entities
     const own = stripMention(msg.text ?? msg.caption ?? '', botRef.botUsername, entities)
-    const name = clipAtWord(own, MAX_TOPIC_NAME)
+    const line = own.replace(/\s+/g, ' ')
+    const clipped = clipAtWord(line, MAX_TOPIC_NAME)
+    // Cut again at the same place, never inside a combined emoji.
+    const name =
+      clipped === line ? line : `${sliceAtGraphemeCodeUnitLimit(line, clipped.length - 1)}…`
     // Only a file, an emoji or a bare command says nothing: the next message names the topic.
     const plain = name.replace(/\p{Emoji}(?:\uFE0F\u20E3?|\u20E3)/gu, '')
     const hasWords = /[\p{L}\p{N}]/u.test(plain) && !/^(?:[/!]\S*$|\/start\s)/.test(name)

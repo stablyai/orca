@@ -449,7 +449,7 @@ describe('Telegram connector offline E2E', () => {
     say(11, { text: '@scout_a8f29c10fe_bot plan the\ngarden  party' })
     say(12, { text: '!stop' })
     say(12, { text: '🎉 1️⃣ ℹ️ 1⃣' })
-    say(12, { text: `Book ${'a table '.repeat(12)}` })
+    say(12, { text: `Book ${'a'.repeat(72)}👩‍💻 now` })
     say(11, { text: 'and the cake' })
     // The person's own names: from the start, before any words, and still waiting at Telegram.
     say(13, { forum_topic_created: { name: 'Taxes' } })
@@ -473,7 +473,7 @@ describe('Telegram connector offline E2E', () => {
     const renames = fake.recordedCalls.filter((c) => c.method === 'editForumTopic')
     expect(renames.map(({ body }) => [body.chat_id, body.message_thread_id, body.name])).toEqual([
       [5001, 11, 'plan the garden party'],
-      [5001, 12, 'Book a table a table a table a table a table a table a table a table a table a…']
+      [5001, 12, `Book ${'a'.repeat(72)}…`]
     ])
   })
 
