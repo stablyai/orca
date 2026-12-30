@@ -622,5 +622,62 @@ describe('checkout identity & partyOpen concurrency (#88729)', () => {
         resolveExpectedCheckoutWorkspace: async () => original.scope
       })
     ).rejects.toThrow('checkout_identity_changed')
+
+    const makeInheritedStore = (groups: unknown[], folders: unknown[]) => ({
+      getSettings: () => ({}),
+      getRepos: () => [],
+      getRepo: () => undefined,
+      getProjectGroups: () => groups,
+      getFolderWorkspaces: () => folders,
+      peekWorktreeMetaForHost: () => undefined
+    })
+    const inheritedFolder = {
+      id: 'fld-ssh-1',
+      projectGroupId: 'grp-ssh',
+      name: 'Inherited SSH Folder',
+      folderPath: '/remote/synthetic-folder',
+      connectionId: null,
+      linkedTask: null,
+      comment: '',
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: Date.parse('2026-12-28T11:59:00.000Z'),
+      createdAt: Date.parse('2026-12-28T11:59:00.000Z'),
+      updatedAt: Date.parse('2026-12-28T11:59:00.000Z')
+    }
+    const sshStore = makeInheritedStore(
+      [{ id: 'grp-ssh', name: 'SSH Group', connectionId: 'ssh-group-1' }],
+      [inheritedFolder]
+    )
+    const sshAdmission = new ProjectTerminalSpawnAdmission(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store covers inherited SSH group lookup.
+      () => sshStore as never,
+      new WorktreeTerminalLeases(() => {})
+    )
+    const releaseSsh = await sshAdmission.acquire(
+      spawnWorktreeTarget('folder:fld-ssh-1', 'ssh-group-1'),
+      { expectedCheckout }
+    )
+    releaseSsh()
+    await expect(
+      sshAdmission.acquire(spawnWorktreeTarget('folder:fld-ssh-1', null), { expectedCheckout })
+    ).rejects.toThrow('checkout_identity_changed')
+
+    const ambiguousStore = makeInheritedStore(
+      [{ id: 'grp-ssh', name: 'SSH Group', connectionId: 'ssh-group-1' }],
+      [inheritedFolder, { ...inheritedFolder, name: 'Duplicate SSH Folder' }]
+    )
+    const ambiguousAdmission = new ProjectTerminalSpawnAdmission(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store covers duplicate folder ambiguity.
+      () => ambiguousStore as never,
+      new WorktreeTerminalLeases(() => {})
+    )
+    await expect(
+      ambiguousAdmission.acquire(spawnWorktreeTarget('folder:fld-ssh-1', 'ssh-group-1'), {
+        expectedCheckout
+      })
+    ).rejects.toThrow('checkout_identity_changed')
   })
 })

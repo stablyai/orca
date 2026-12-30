@@ -416,6 +416,59 @@ describe('expected checkout enforcement (#89648)', () => {
       )
     ).rejects.toThrow('checkout_identity_changed')
     expect(h.providerSpawn).not.toHaveBeenCalled()
+
+    const events: unknown[] = []
+    const race = makeDispatchHarness({
+      worktreeId: 'repo-1::/synthetic/wt-legacy-race',
+      hostId: 'ssh:ssh-synthetic-conn',
+      connectionId: 'ssh-synthetic-conn',
+      initialInstanceId: 'inst-original',
+      createdAtMs: Date.parse('2026-12-28T11:59:00.000Z'),
+      onEvent: (event) => events.push(event)
+    })
+    race.leases.sleepStates.set(
+      hostSleepKey('ssh:ssh-synthetic-conn', 'repo-1::/synthetic/wt-legacy-race'),
+      {
+        worktreeId: 'repo-1::/synthetic/wt-legacy-race',
+        generation: 1,
+        phase: 'sleeping',
+        ptyIds: [],
+        terminalHandles: [],
+        terminalHandlesByPtyId: {}
+      }
+    )
+    const legacy = { recordedInstanceId: null, recordedCreatedAt: '2026-12-28 12:00:00' }
+    await expect(
+      race.admission.acquire(
+        spawnWorktreeTarget('repo-1::/synthetic/wt-legacy-race', 'ssh-synthetic-conn'),
+        {
+          expectedCheckout: legacy,
+          resolveExpectedCheckoutWorkspace: async () => {
+            race.setInstanceId('inst-replaced')
+            return {
+              instanceId: 'inst-original',
+              createdAt: Date.parse('2026-12-28T11:59:00.000Z')
+            }
+          }
+        }
+      )
+    ).rejects.toThrow('checkout_identity_changed')
+    expect(
+      race.leases.isSleepHeld('repo-1::/synthetic/wt-legacy-race', 'ssh:ssh-synthetic-conn')
+    ).toBe(true)
+    expect(events).toEqual([])
+    race.setInstanceId('inst-original')
+    const release = await race.admission.acquire(
+      spawnWorktreeTarget('repo-1::/synthetic/wt-legacy-race', 'ssh-synthetic-conn'),
+      {
+        expectedCheckout: legacy,
+        resolveExpectedCheckoutWorkspace: async () => ({
+          instanceId: 'inst-original',
+          createdAt: Date.parse('2026-12-28T11:59:00.000Z')
+        })
+      }
+    )
+    release()
   })
 })
 
