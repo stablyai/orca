@@ -143,15 +143,10 @@ function turnIsFor(
     reading.kind === 'asker'
       ? [reading.asker]
       : reading.kind === 'request'
-        ? records
-            .flatMap(
-              (record) =>
-                [record?.isFor, record?.askedBy, record?.askers].find((list) => list?.length) ?? []
-            )
-            // Another assistant wrote it, in whomever's chat it lands.
-            .map((asker) =>
-              asker.kind === 'person' ? { ...asker, relayed: true as const } : asker
-            )
+        ? records.flatMap(
+            (record) =>
+              [record?.isFor, record?.askedBy, record?.askers].find((list) => list?.length) ?? []
+          )
         : run
           ? runActsFor(run, lookups.personName ?? noName)
           : body.kind === 'message' && body.memorySource
@@ -169,9 +164,20 @@ function turnIsFor(
   // A person the connector named asks for themself, and an automation's run is for whom it was made,
   // in whichever chat either lands.
   const chatIsFor = run || reading.kind === 'asker' || actsForOwner(chat) ? [] : chat
+  // Another assistant wrote the request for them, in whomever's chat it lands.
+  const people = [...chatIsFor, ...asked].map((asker) =>
+    reading.kind === 'request' &&
+    asker.kind === 'person' &&
+    asked.some(
+      (named) =>
+        named.kind === 'person' && named.source === asker.source && named.userId === asker.userId
+    )
+      ? { ...asker, relayed: true as const }
+      : asker
+  )
   return {
     isFor: {
-      people: distinctAskers([...asked, ...chatIsFor, ...carried]),
+      people: distinctAskers([...people, ...carried]),
       ...(notOwner ? { notOwner: true as const } : {})
     }
   }

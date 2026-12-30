@@ -746,6 +746,17 @@ describe('the person a read names', () => {
     }
   })
 
+  it('counts a teammate with full access as the owner where a passed-on request names them too', async () => {
+    const mail = { message: 'mail-notice', messages: [{ messageId: 'req-1' }] }
+    const asks = { ...message, from: { sessionId: 'other-bot', orchestration: mail } }
+    // The request comes without the Orca account their login is linked to; the chat has it.
+    journal.request = { askers: [DANA], askedBy: [DANA] }
+    onTestFinished(() => void (journal.request = null))
+    runningTurn(asks, false, [], typed)
+    journal.actsFor = [{ ...DANA, viaAccount: ROWAN.userId }]
+    expect(await says('read')).toEqual([undefined, undefined])
+  })
+
   it('is the Orca account of a Member whose automation runs', async () => {
     const run = { runId: 'run-1', automation: { id: 'auto-1', name: 'Digest' }, home: SOL.userId }
     runningTurn({ ...message, memorySource: 'Digest', automationRun: run }, false, [], typed)
