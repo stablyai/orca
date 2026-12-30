@@ -952,11 +952,8 @@
       "retry": "Erneut versuchen",
       "done": "Fertig",
       "title": "Browserdaten importieren",
-      "subtitle": "Daten für den Import in den integrierten Browser auswählen",
-      "fromLabel": "Quelle",
       "noBrowsers": "Auf diesem Gerät wurden keine unterstützten Browser gefunden.",
       "detectingBrowsers": "Installierte Browser werden gesucht…",
-      "fromFile": "Cookie-Datei…",
       "cancel": "Abbrechen",
       "importing": "Wird importiert…",
       "submit": "Importieren",
@@ -994,8 +991,6 @@
         "writeRejected_other": "{{count}} Cookies konnten nicht in die Sitzung geschrieben werden."
       },
       "actionShort": "Importieren",
-      "completeSubtitle": "Zusammenfassung für {{browser}}",
-      "completeSubtitleGeneric": "Die Importergebnisse stehen unten",
       "status": {
         "success": "Importiert",
         "warning": "Mit Warnungen importiert",
