@@ -33,7 +33,7 @@ import { MobileNativeChatFloatingControls } from '../../session/native-chat/lowe
 import type { BotItemQuestionStepsSend } from '../../../../src/shared/bots/items/use-bot-item-question-steps'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import type { PhoneBot } from '../core/host-bots-operations'
-import { MobileBotItemActivity } from './MobileBotItemActivity'
+import { MobileBotItemActivity, useBotItemFollowOnOpen } from './MobileBotItemActivity'
 import { ItemWaitChatOpener } from './MobileItemWaitLines'
 import { MobileBotItemCommentBox } from './MobileBotItemCommentBox'
 import {
@@ -140,7 +140,8 @@ export function MobileBotItemPage({
   // From the comment box or the answer card: shown at once, then sent to the host.
   const jump = useBotItemActivityFollow({
     scopeKey: itemKey,
-    hasItems: view.events.length + pending.shown.length > 0
+    hasItems: view.events.length + pending.shown.length > 0,
+    followOnOpen: useBotItemFollowOnOpen()
   })
   const answered = useBotItemAnsweredThisVisit(itemKey)
   const sendComment: BotItemQuestionStepsSend = (text, paths = [], questionId, ...rest) => {
@@ -224,9 +225,7 @@ export function MobileBotItemPage({
           onRetry={view.retry}
         />
         {/* Measured as the dock is, so a toast sits above the row. */}
-        <View onLayout={(event) => onCommentBoxHeight(event.nativeEvent.layout.height)}>
-          {stepRow}
-        </View>
+        <View onLayout={(e) => onCommentBoxHeight(e.nativeEvent.layout.height)}>{stepRow}</View>
       </View>
     )
   }
@@ -259,7 +258,7 @@ export function MobileBotItemPage({
               onLayout={jump.onLayout}
               onScroll={titleScroll.onScroll}
               onScrollToTop={jump.tail.releaseFollow}
-              onScrollBeginDrag={jump.tail.beginUserScroll}
+              onScrollBeginDrag={jump.beginUserScroll}
               onScrollEndDrag={jump.tail.endUserDrag}
               onMomentumScrollBegin={jump.tail.beginMomentum}
               onMomentumScrollEnd={jump.tail.endMomentum}
@@ -353,6 +352,9 @@ export function MobileBotItemPage({
                   earlierFailed={view.earlierFailed}
                   onLoadEarlier={view.loadEarlier}
                   onExpandEarlier={jump.tail.releaseFollow}
+                  scopeKey={itemKey}
+                  onInitialScroll={jump.applyInitialScroll}
+                  readerMoved={jump.userScrolled}
                 />
               </ItemWaitChatOpener>
             </ScrollView>

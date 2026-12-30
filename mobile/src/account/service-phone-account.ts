@@ -48,7 +48,7 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
 
   function show(lastProblem: SignInResult | null = null): void {
     const { session } = store.current
-    const account = session && { email: session.email }
+    const account = session && { userId: session.userId, email: session.email }
     if (account || open) {
       state = {
         methods: METHODS,

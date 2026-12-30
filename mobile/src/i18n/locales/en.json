@@ -210,6 +210,10 @@
       "footer": "Automatic uses this phone when it can."
     },
     "bots": {
+      "itemInitialScrollHeading": "Bot items",
+      "itemInitialScrollDescription": "Choose whether opening a bot item starts at the latest activity or right after your last reply.",
+      "itemInitialScrollBottom": "Bottom",
+      "itemInitialScrollLastReply": "After last reply",
       "slackStatus": {
         "notInstalled": "Not installed",
         "unknown": "Can’t check",
