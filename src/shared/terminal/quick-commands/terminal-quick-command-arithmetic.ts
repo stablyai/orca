@@ -1,6 +1,5 @@
-const EXPANSION_OR_QUOTE_RE = /\$\{[^{}]*\}|`[^`]*`|'[^']*'|"[^"]*"/g
-// Two values without an operator between them, or a line that starts with a path such as `/bin/rm`.
-const NOT_ARITHMETIC_RE = /[\w$.)}\]]\s+[\w$.({[]|\n(?:\/[\w.-]+|~)\//
+// Two values without an operator between them, or a line that starts with a path such as `/bin/rm`; `/5/` divides.
+const NOT_ARITHMETIC_RE = /[\w$.)}\]]\s+[\w$.({[]|\n(?:\/(?!\d+\/)[\w.-]+|~)\//
 
 /** Adds each `((` that a touching `))` closes and that can be arithmetic to `starts`. Offsets are in the whole script. */
 export function trackArithmetic(lines: string[], starts: Set<number>) {
@@ -33,29 +32,35 @@ function holdsSubshells(script: string, start: number, end: number): boolean {
   if (script[start - 1] === '$') {
     return false
   }
-  let text = script.slice(start + 2, end - 1)
-  for (let before = ''; before !== text;) {
-    before = text
-    text = text.replace(EXPANSION_OR_QUOTE_RE, '$$')
-  }
-  return NOT_ARITHMETIC_RE.test(maskSubstitutions(text))
+  return NOT_ARITHMETIC_RE.test(maskQuotesAndExpansions(script.slice(start + 2, end - 1)))
 }
 
-/** `$` for each `$(...)`, whose own words say nothing about the text around it. */
-function maskSubstitutions(text: string): string {
+/** `$` for each quoted text, `$(...)`, `${...}` and backquoted command, whose own words say nothing about the text around it. */
+function maskQuotesAndExpansions(text: string): string {
+  const closers: string[] = []
   let masked = ''
-  let depth = 0
   for (let index = 0; index < text.length; index += 1) {
     const char = text[index]
-    if (depth > 0) {
-      depth += char === '(' ? 1 : char === ')' ? -1 : 0
+    const closer = closers.at(-1)
+    const expansion = char === '$' ? { '(': ')', '{': '}' }[text[index + 1]] : undefined
+    const quoteEnd = char === "'" && closer !== '"' ? text.indexOf("'", index + 1) : -1
+    if (char === closer) {
+      closers.pop()
+      masked += closers.length === 0 ? '$' : ''
+    } else if (expansion) {
+      closers.push(expansion)
+      index += 1
+    } else if (char === '"' || char === '`') {
+      closers.push(char)
+    } else if (char === '(' && closer === ')') {
+      closers.push(')')
+    } else if (quoteEnd > 0) {
+      masked += closers.length === 0 ? '$' : ''
+      index = quoteEnd
     } else {
-      masked += char
-      if (char === '$' && text[index + 1] === '(') {
-        depth = 1
-        index += 1
-      }
+      masked += closers.length === 0 ? char : ''
+      index += char === '\\' && closers.length > 0 ? 1 : 0
     }
   }
-  return masked
+  return closers.length === 0 ? masked : text
 }

@@ -249,9 +249,11 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
       '/bin/rm "$c"))',
       '(( x = y[1]',
       '- $( (a b) ) * (z)',
-      '/2 ))'
+      '/5/2 ))',
+      '(( x = "$(printf %s "4 ")"',
+      '+ 1 ))'
     ],
-    '((rm a; rm b)); ((cp $a $b; /bin/rm "$c")); (( x = y[1] - $( (a b) ) * (z) /2 ))'
+    '((rm a; rm b)); ((cp $a $b; /bin/rm "$c")); (( x = y[1] - $( (a b) ) * (z) /5/2 )); (( x = "$(printf %s "4 ")" + 1 ))'
   ],
   [
     'PowerShell method call before an expression',
