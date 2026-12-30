@@ -69,15 +69,18 @@ export async function resolveLocalizedExtensionName(
   profileDir: string,
   extensionPath: unknown,
   defaultLocale: unknown
-): Promise<string> {
+): Promise<string | undefined> {
   const match = /^__MSG_(.+)__$/.exec(rawName.trim())
   if (!match || typeof extensionPath !== 'string') {
     return rawName
   }
   const extensionsDir = join(profileDir, 'Extensions')
   const extensionRoot = isSafeRelativeSubpath(extensionsDir, extensionPath)
-  if (!extensionRoot || !(await isRealpathContained(extensionsDir, extensionRoot))) {
+  if (!extensionRoot) {
     return rawName
+  }
+  if (!(await isRealpathContained(extensionsDir, extensionRoot))) {
+    return undefined
   }
 
   const rawKey = match[1]
@@ -224,12 +227,12 @@ export async function classifyChromiumProfileExtensions(
         : id
     const name =
       profileDir && mode !== 'preview'
-        ? await resolveLocalizedExtensionName(
+        ? ((await resolveLocalizedExtensionName(
             rawName,
             profileDir,
             entry.path,
             manifest.default_locale
-          )
+          )) ?? rawName)
         : rawName
 
     if (outsideStore) {

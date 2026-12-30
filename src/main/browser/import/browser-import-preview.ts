@@ -64,6 +64,34 @@ function collectNameSources(
   return sources.length ? sources : undefined
 }
 
+async function loadExtensionLabels(profilePath: string, sources: NameSource[]) {
+  const extensions: { id: string; name: string }[] = []
+  if (!isBrowserExtensionSupportEnabled() || isTeamBrowserExtensionsBlocked()) {
+    return extensions
+  }
+  let current: Awaited<ReturnType<typeof readExtensionSettingsMap>> | undefined
+  for (const { id, name, extensionPath, locale } of sources) {
+    let label = await resolveLocalizedExtensionName(name, profilePath, extensionPath, locale)
+    if (label === undefined) {
+      // An update can remove the original version directory while the checklist is open.
+      if (current === undefined) {
+        current = await readExtensionSettingsMap(profilePath)
+      }
+      const entry = current?.[id]
+      if (entry && entry.path !== extensionPath) {
+        const [updated] = await classifyChromiumProfileExtensions(
+          { [id]: entry },
+          profilePath,
+          'extensionNames'
+        )
+        label = updated?.name
+      }
+    }
+    extensions.push({ id, name: label ?? name })
+  }
+  return extensions
+}
+
 async function extensionChoices(
   path: string | null,
   mode: 'preview' | 'extensionNames',
@@ -104,19 +132,7 @@ export async function previewImportBrowser(
     previous.family === family &&
     previous.directory === directory
   ) {
-    const extensions: { id: string; name: string }[] = []
-    if (isBrowserExtensionSupportEnabled() && !isTeamBrowserExtensionsBlocked()) {
-      for (const source of previous.sources) {
-        const name = await resolveLocalizedExtensionName(
-          source.name,
-          previous.profilePath,
-          source.extensionPath,
-          source.locale
-        )
-        extensions.push({ id: source.id, name })
-      }
-    }
-    return { extensions }
+    return { extensions: await loadExtensionLabels(previous.profilePath, previous.sources) }
   }
   const browser = await detectInstalledBrowserByFamily(family, {
     requireCookies: false,
