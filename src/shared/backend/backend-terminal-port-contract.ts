@@ -3,7 +3,7 @@ import type { BackendPort } from './backend-port-rpc-core'
 import type { BackendDocumentBinding } from './backend-service-constants'
 
 export type BackendStreamFrame = {
-  t: 'pty' | 'tp' | 'push' | 'runtime' | 'receipt'
+  t: 'pty' | 'tp' | 'push' | 'runtime' | 'receipt' | 'server'
   c: string
   p?: unknown
   bytes?: number
@@ -36,6 +36,7 @@ const channels = {
   ]),
   toRenderer: new Set([
     'pty:data',
+    'pty:inputSettled',
     'pty:replay',
     'pty:modelRestoreNeeded',
     'pty:hiddenOutputActivity',
@@ -53,6 +54,8 @@ const channels = {
   ])
 }
 const directMethods = new Set([
+  'runtimeEnvironments:subscribe',
+  'runtimeEnvironments:sendSubscriptionBinary',
   'pty:writeAccepted',
   'pty:evaluateDraftHook',
   'pty:reportRendererDeliveryState',
@@ -98,6 +101,14 @@ function validFrame(value: object, direction: Direction): value is BackendStream
     }
   }
   switch (value.t) {
+    case 'server':
+      return (
+        'p' in value &&
+        (direction === 'toRenderer'
+          ? value.c === 'runtimeEnvironments:subscriptionEvent'
+          : value.c === 'runtimeEnvironments:subscriptionBinary' ||
+            value.c === 'runtimeEnvironments:unsubscribe')
+      )
     case 'receipt':
       return (
         direction === 'toBackend' &&

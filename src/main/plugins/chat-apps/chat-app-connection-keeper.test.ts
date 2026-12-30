@@ -1,4 +1,4 @@
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
@@ -12,6 +12,7 @@ import {
   noPresses,
   SCOUT
 } from './chat-app-accounts.test-fixture'
+import type { ChatAppAccount, ChatAppHalt } from './chat-app-account-store'
 
 describe('ChatAppConnectionKeeper', () => {
   const world = chatAppTestWorld()
@@ -302,6 +303,35 @@ describe('ChatAppConnectionKeeper', () => {
     expect(Object.values(store.rows)[0]).not.toHaveProperty('halted.state')
   })
 
+  // The app said again that Orca must stay out; the slower retry did not know that yet.
+  it('stays out when it is blocked again while a second retry is being saved', async () => {
+    const { store, keeper, account } = await world.connected()
+    world.plugin.last.input.listener.status({ state: 'blocked' })
+    await world.passed(0)
+    const change = store.change.bind(store)
+    const held = Promise.withResolvers<void>()
+    vi.spyOn(store, 'change')
+      .mockImplementationOnce(change)
+      .mockImplementationOnce(async (edit) => {
+        await change(edit)
+        await held.promise
+      })
+    world.plugin.onConnect = ({ listener }) => listener.status({ state: 'blocked', text: 'again' })
+    const first = keeper.retry(account)
+    const second = keeper.retry(account)
+    await first
+    await vi.waitFor(() =>
+      expect(keeper.list()).toMatchObject([{ state: 'blocked', text: 'again' }])
+    )
+    // The newer halt must be on file before the first retry goes on.
+    await store.change((rows) => rows)
+    held.resolve()
+    await second
+    await world.passed(1_000)
+    expect(world.plugin.tries).toHaveLength(2)
+    expect(keeper.list()).toMatchObject([{ state: 'blocked', text: 'again' }])
+  })
+
   it('opens nothing when Orca quits while it starts', async () => {
     await world.connected()
     const { ChatAppConnectionKeeper } = await import('./chat-app-connection-keeper')
@@ -351,15 +381,26 @@ describe('ChatAppConnectionKeeper', () => {
     const input = (token: string) => ({ ...APP, botId: 'bot-1', login: { token } })
     let faults = true
     world.plugin = new FakePlugin()
-    rmSync(join(world.folder, 'accounts.enc'), { force: true })
     const { keeper, store, wakeUp } = await world.startOrca()
-    const change = store.change.bind(store)
-    const disk = vi.spyOn(store, 'change').mockImplementation(async (edit) => {
+    // In memory and in fake time: how fast a real disk is would decide what a seed plays.
+    let file: Record<string, ChatAppAccount> = {}
+    /** Halts that a full disk kept out of the file; Orca still stays out until it quits. */
+    const unsavedHalts = new Map<string, ChatAppHalt['state']>()
+    vi.spyOn(store['file'], 'read').mockImplementation(async () => file)
+    vi.spyOn(store['file'], 'write').mockImplementation(async (next) => {
       await later()
-      if (faults && random(5) === 0) {
+      const isFull = faults && random(5) === 0
+      for (const row of Object.values(next).filter((each) => each !== file[each.account])) {
+        if (!isFull) {
+          unsavedHalts.delete(row.account)
+        } else if (row.halted && !row.leaving) {
+          unsavedHalts.set(row.account, row.halted.state)
+        }
+      }
+      if (isFull) {
         throw new Error('disk is full')
       }
-      await change(edit)
+      file = next
     })
     world.plugin.onConnect = async ({ login, signal }) => {
       await later()
@@ -408,16 +449,17 @@ describe('ChatAppConnectionKeeper', () => {
       clearing: () => (world.clearFails = !world.clearFails)
     }
     const steps: string[] = []
-    const read = world.quitOrca
-    world.quitOrca = () => {
-      disk.mockRestore()
-      return read()
+    const quit = world.quitOrca
+    world.quitOrca = async () => {
+      const written = quit()
+      await world.passed(60_000)
+      await written
     }
     const act = async (): Promise<void> => {
       const name = Object.keys(actions)[random(Object.keys(actions).length)]!
       steps.push(name)
       void Promise.resolve(actions[name]!()).catch(() => undefined)
-      await settle(random(3) * 150)
+      await world.passed(random(3) * 150)
       check(steps.join(' '))
     }
     for (let count = 0; count < 25; count += 1) {
@@ -428,9 +470,7 @@ describe('ChatAppConnectionKeeper', () => {
       world.clearFails = false
       world.plugin.startAgain()
       for (let count = 0; count < 40; count += 1) {
-        await settle(60_000)
-        // Behind every write that has begun.
-        await change((rows) => rows)
+        await world.passed(60_000)
       }
       check('after everything')
       const rows = Object.values(store.rows)
@@ -457,15 +497,12 @@ describe('ChatAppConnectionKeeper', () => {
       )
       for (const { state: shown, account: id } of list) {
         const halted = rows.find((row) => row.account === id)?.halted?.state
-        expect(shown, when).toBe(halted ?? 'connected')
+        expect(shown, when).toBe(halted ?? unsavedHalts.get(id) ?? 'connected')
       }
     }
     keeper.stop()
     const tries = world.plugin.tries.length
-    for (let count = 0; count < 10; count += 1) {
-      await settle(1_000)
-      await change((rows) => rows)
-    }
+    await world.passed(10_000)
     expect(
       world.plugin.tries.filter(({ closed }) => !closed),
       `seed ${seed} after the end`
@@ -473,11 +510,30 @@ describe('ChatAppConnectionKeeper', () => {
     expect(world.plugin.tries.length - tries, `seed ${seed} opened after the end`).toBe(0)
   }
 
-  /** Lets time pass and the disk finish. */
-  async function settle(ms: number): Promise<void> {
-    await world.passed(ms)
-    await new Promise((resolve) => setImmediate(resolve))
-  }
+  // Else one that is turned off keeps the bot from posting by name in every other app.
+  it('knows which accounts come back without their owner', async () => {
+    const { keeper } = await world.connected()
+    const { id } = keeper.accounts()[0]!
+    const { plugin } = world
+    expect(keeper.staysOn(id)).toBe(true)
+    plugin.crash()
+    await expect.poll(() => keeper.accounts()[0]?.state).toBe('plugin-stopped')
+    expect(keeper.staysOn(id)).toBe(true)
+    plugin.isErrored = true
+    expect(keeper.staysOn(id)).toBe(false)
+    plugin.isErrored = false
+    plugin.isOff = true
+    expect(keeper.staysOn(id)).toBe(false)
+    plugin.isOff = false
+    plugin.hasApp = false
+    expect(keeper.staysOn(id)).toBe(false)
+    plugin.hasApp = true
+    plugin.startAgain()
+    await expect.poll(() => keeper.accounts()[0]?.state).toBe('connected')
+    plugin.last.input.listener.status({ state: 'signed-out' })
+    await expect.poll(() => keeper.accounts()[0]?.state).toBe('signed-out')
+    expect(keeper.staysOn(id)).toBe(false)
+  })
 
   it('does nothing while the switch is off', async () => {
     await world.connected()

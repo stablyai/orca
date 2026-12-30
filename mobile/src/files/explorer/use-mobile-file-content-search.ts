@@ -16,7 +16,7 @@ const SEARCH_MAX_RESULTS = 200
 // The host gives a search 15 s; this leaves room for the reply.
 const SEARCH_TIMEOUT_MS = 20_000
 
-export type FileContentSearchResult = {
+type FileContentSearchResult = {
   query: string
   files: NonNullable<FileContentSearchAnswer['files']>
   incomplete: boolean

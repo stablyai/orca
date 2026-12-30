@@ -65,10 +65,12 @@ describe('chat apps switched off', () => {
     expect(() => assertNotDarkBuild([], asked)).toThrow('unset it to package a release')
   })
 
-  it('refuses the entry as the unknown key it was before, even when empty', async () => {
+  it('refuses the entry as an unknown key and says why, even when empty', async () => {
     const { error, pluginContributionSummarySchema, pluginSchemaGeneratedFiles } = await load(false)
-    expect(error({ chatApps: [chatApp] })).toBe('contributes: unknown key "chatApps"')
-    expect(error({ chatApps: [] })).toBe('contributes: unknown key "chatApps"')
+    const said =
+      'contributes: unknown key "chatApps" (chat apps are a trial, and this Orca was built without it)'
+    expect(error({ chatApps: [chatApp] })).toBe(said)
+    expect(error({ chatApps: [] })).toBe(said)
     expect(
       pluginContributionSummarySchema.parse([
         { kind: 'chatApps', name: 'My App' },
@@ -115,9 +117,9 @@ describe('chat apps switched on', () => {
   it('refuses what it does not know instead of loading half of it', async () => {
     const { chatAppError, error } = await load(true)
     expect(chatAppError({ chatApi: 1 })).toContain(
-      'targets chat app version 1, but this Orca supports only "trial-1"; update Orca'
+      'targets chat app version 1, but this Orca supports only "trial-2"; update Orca'
     )
-    expect(chatAppError({ chatApi: 1.5 })).toMatch(/must be "trial-1"$/)
+    expect(chatAppError({ chatApi: 1.5 })).toMatch(/must be "trial-2"$/)
     // As a later Orca will answer a plugin of today.
     expect(chatAppError({ chatApi: 'trial-0' })).toContain(
       'was written for the trial "trial-0" of chat apps, which this Orca does not run'

@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import type { LarkRegion } from '../../../../../shared/connector-bot-lark-contract'
+import type { LarkRegion } from '#shared/connector-bot-lark-contract'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import {
   CopyFieldRow,

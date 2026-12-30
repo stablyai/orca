@@ -67,6 +67,7 @@ export function renderMobileTasksProjectComments(model: ProjectRowSheetModel) {
             return (
               <Pressable
                 key={groupId}
+                accessibilityRole="button"
                 style={({ pressed }) => [styles.resolvedCommentSummary, pressed && pressedStyle]}
                 onPress={() =>
                   setExpandedResolvedCommentGroups((current) => {

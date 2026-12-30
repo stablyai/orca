@@ -1,6 +1,6 @@
-import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import type { Repo } from '../../../shared/repository/repo-types'
+import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import {
   hasLocalWorktreeBaseRef,

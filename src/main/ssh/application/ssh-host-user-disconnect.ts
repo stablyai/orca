@@ -130,6 +130,10 @@ export async function liftUserHoldsForServerAction(
 
 let launchReconnectOptOutsHeld: Promise<void> | undefined
 
+export function adoptLaunchReconnectHolds(): void {
+  launchReconnectOptOutsHeld = Promise.resolve()
+}
+
 /** Opted-out hosts start each launch as if the user had disconnected them: nothing dials them, servers included, until Connect. Once per process, before server status probes start. */
 export async function holdLaunchReconnectOptOuts(
   targets: readonly Pick<SshTarget, 'id' | 'label' | 'reconnectOnLaunch'>[],

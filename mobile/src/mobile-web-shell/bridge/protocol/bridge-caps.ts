@@ -6,16 +6,16 @@ import {
 // Bound raw bytes before JSON.parse. Walk page-to-shell frames for depth/node limits, but not desktop replies: ordinary listings may contain thousands of rows.
 // Shell-to-page traffic retains frame/reply byte ceilings; share these predicates so sender and receiver bounds cannot drift.
 
-export const BRIDGE_DIRECTIONS = ['page-to-shell', 'shell-to-page'] as const
+const BRIDGE_DIRECTIONS = ['page-to-shell', 'shell-to-page'] as const
 
 export type BridgeDirection = (typeof BRIDGE_DIRECTIONS)[number]
 
 // Check raw UTF-8 bytes before parsing; never raise alone because hosts target released shells’ caps.
 export const BRIDGE_MAX_MESSAGE_BYTES = MOBILE_BRIDGE_MAX_FRAME_BYTES
 
-export const BRIDGE_MAX_DEPTH = 16
+const BRIDGE_MAX_DEPTH = 16
 
-export const BRIDGE_MAX_NODES = 20_000
+const BRIDGE_MAX_NODES = 20_000
 
 export const BRIDGE_MAX_METHOD_CHARS = 64
 
@@ -26,7 +26,7 @@ export const BRIDGE_MAX_ROUTE_PARAMS = 32
 export const BRIDGE_MAX_ROUTE_PARAM_CHARS = 1024
 
 // Share this segment source between pathnames and navigation hrefs. End dot-segment checks at ? too: Expo Router 55.0.18 normalizes /h/..?x to / before route matching.
-export const BRIDGE_ROUTE_SEGMENT_SOURCE = String.raw`(?!(?:\.|%2[eE]){1,2}(?:[/?]|$))[^/\\?#\s]+`
+const BRIDGE_ROUTE_SEGMENT_SOURCE = String.raw`(?!(?:\.|%2[eE]){1,2}(?:[/?]|$))[^/\\?#\s]+`
 
 const ROUTE_PATH_SOURCE = `/(?:${BRIDGE_ROUTE_SEGMENT_SOURCE}(?:/${BRIDGE_ROUTE_SEGMENT_SOURCE})*/?)?`
 
@@ -41,7 +41,7 @@ export const BRIDGE_MAX_ROUTE_HREF_CHARS = 2048
 export const BRIDGE_MAX_ROUTE_TRAIL_ENTRIES = 12
 
 // Allow only http/https provider links and mailto review links; arbitrary hosts remain valid, but other schemes exceed the external-link grant.
-export const BRIDGE_EXTERNAL_LINK_SCHEMES: readonly string[] = ['https:', 'http:', 'mailto:']
+const BRIDGE_EXTERNAL_LINK_SCHEMES: readonly string[] = ['https:', 'http:', 'mailto:']
 
 // A sign-in's OAuth URL can run to several KiB (PostHog's lists every scope it has); the frame cap is 640 KiB.
 export const BRIDGE_MAX_EXTERNAL_LINK_CHARS = 16_384
@@ -78,7 +78,7 @@ export const BRIDGE_MAX_HOST_FIELD_CHARS = 1024
 // The native host enforces in-flight caps; page-side copies fail early to avoid a wasted round trip.
 export const BRIDGE_MAX_PENDING_REQUESTS = 64
 // Desktop calls can outlive a reconnect; keep the last slots for device verbs such as Attach Photos and its cleanup.
-export const BRIDGE_MAX_PENDING_DESKTOP_REQUESTS = BRIDGE_MAX_PENDING_REQUESTS - 4
+const BRIDGE_MAX_PENDING_DESKTOP_REQUESTS = BRIDGE_MAX_PENDING_REQUESTS - 4
 
 export function bridgePendingRequestCap(isNative: boolean): number {
   return isNative ? BRIDGE_MAX_PENDING_REQUESTS : BRIDGE_MAX_PENDING_DESKTOP_REQUESTS
