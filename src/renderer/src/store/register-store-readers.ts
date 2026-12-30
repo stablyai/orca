@@ -10,6 +10,9 @@ import { registerAppHttpLinkStateAccessor } from '@/lib/browser/navigation/app-h
 import { registerServerPortForwardStateAccessor } from '@/lib/workspace-ports/server-port-forward-support'
 import { attachEditorBufferIdentityEvents } from './slices/editor/buffers/editor-buffer-identity-events'
 import { registerWindowsPathAccessEnvironments } from '@/lib/files/os-open/windows-path-access'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { registerRuntimeServerLabel } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { StoreObserverHost } from './store-observer-installers'
 
 /** Hands the store to modules that cannot import it without an initialization cycle. */
@@ -26,5 +29,8 @@ export function registerStoreReaders(store: StoreObserverHost): void {
   registerServerPortForwardStateAccessor(() => store.getState())
   attachEditorBufferIdentityEvents(() => store.getState())
   registerWindowsPathAccessEnvironments(() => store.getState().runtimeEnvironments)
+  registerRuntimeServerLabel((environmentId) =>
+    selectExecutionHostDisplayLabel(store.getState(), toRuntimeExecutionHostId(environmentId))
+  )
   registerWorkspaceHttpLinkBrowserOpener(openWorkspaceHttpLink)
 }

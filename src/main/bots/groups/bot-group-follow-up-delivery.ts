@@ -95,7 +95,7 @@ async function personTurnToJoin(
 
 function queuesFollowUps(groups: Pick<BotGroupRuntime, 'runtime'>): boolean {
   try {
-    return botQueueFollowUps(groups.runtime.requireStore().getSettings())
+    return botQueueFollowUps(groups.runtime.parts.host.requireStore().getSettings())
   } catch {
     // A runtime without its store (tests, early startup) keeps queueing, as before.
     return true

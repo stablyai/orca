@@ -18,6 +18,10 @@ import {
   readAgentSessionRequestTimeout,
   type AgentSessionRequestTimeout
 } from './agent-session-request-timeout'
+import {
+  readAgentSessionStartProblem,
+  type AgentSessionStartProblem
+} from './agent-session-start-problem'
 import { wslOfflineField, type AgentSessionWslOfflineField } from './agent-session-wsl-offline'
 import { readFailedMcpServer } from './agent-session-mcp-server-failure'
 import { STATUS_ROW_ONLY_FAILURE_KINDS } from './agent-session-status-row-failure-kinds'
@@ -206,6 +210,8 @@ export type AgentSessionFailureFact = AgentSessionWslOfflineField & {
   requestTimeout?: AgentSessionRequestTimeout
   /** On `startFailed`: the configured MCP server the agent's own start rejection blamed. */
   failedMcpServer?: string
+  /** On `startFailed`: why Orca's background service started no agent; `detail` holds only an error code. */
+  startProblem?: AgentSessionStartProblem
   /** Provider/model reported by the failed reply itself, independent of later model changes. */
   failedModel?: string
   /** On `modelUnavailable`: the first agent release that can use what was refused, when the
@@ -217,6 +223,8 @@ export type AgentSessionFailureFact = AgentSessionWslOfflineField & {
   agentSwitch?: AgentSessionAgentSwitchFailure
   /** On `providerRejected`: classified before truncation as Google's exact 403 prediction denial. */
   predictionPermissionDenied?: true
+  /** On `providerResponseFailed`: the login works, but its account has no plan the agent may use. */
+  noSubscription?: true
 }
 
 type AgentSessionBackgroundStop = 'task' | 'all'
@@ -276,6 +284,7 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     ...(kind === 'startFailed' && extra.failedMcpServer
       ? { failedMcpServer: extra.failedMcpServer }
       : {}),
+    ...(kind === 'startFailed' && extra.startProblem ? { startProblem: extra.startProblem } : {}),
     ...((kind === 'providerResponseFailed' || kind === 'notSignedIn') &&
     isFailedModel(extra.failedModel)
       ? { failedModel: extra.failedModel }
@@ -284,9 +293,16 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     ...(extra.agentSwitch ? { agentSwitch: extra.agentSwitch } : {}),
     ...(kind === 'providerRejected' && extra.predictionPermissionDenied === true
       ? { predictionPermissionDenied: true as const }
+      : {}),
+    ...(kind === 'providerResponseFailed' && extra.noSubscription === true
+      ? { noSubscription: true as const }
       : {})
   }
 }
+
+/** The account can't run a turn until something changes on it: a sign-in, or its plan. */
+export const failureRefusesLogin = (fact: AgentSessionFailureFact | undefined): boolean =>
+  fact?.kind === 'notSignedIn' || fact?.noSubscription === true
 
 function isProviderDiagnostic(value: unknown): value is ProviderDiagnostic {
   return (
@@ -354,12 +370,14 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
       : {}),
     ...(requestTimeout ? { requestTimeout } : {}),
     failedMcpServer: readFailedMcpServer(value.failedMcpServer),
+    startProblem: readAgentSessionStartProblem(value.startProblem),
     failedModel: typeof value.failedModel === 'string' ? value.failedModel : undefined,
     ...readModelFailureFields(value),
     ...(agentSwitch ? { agentSwitch } : {}),
     ...(value.kind === 'providerRejected' && value.predictionPermissionDenied === true
       ? { predictionPermissionDenied: true as const }
-      : {})
+      : {}),
+    ...(value.noSubscription === true ? { noSubscription: true as const } : {})
   })
 }
 
@@ -403,5 +421,3 @@ export function withProviderDiagnostic<TError extends Error>(
 ): TError {
   return diagnostic ? Object.assign(error, { providerDiagnostic: diagnostic }) : error
 }
-
-export { agentSessionFailureDetailText } from './agent-session-failure-quoted-detail'

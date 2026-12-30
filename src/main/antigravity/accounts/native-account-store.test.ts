@@ -100,18 +100,22 @@ describe('protected Antigravity account snapshots', () => {
       expect(new TextDecoder().decode(fake.readGenericCredential('gemini:antigravity')!)).toBe(
         credential('prior')
       )
-      const before = readFileSync(path)
-      vi.spyOn(getSecretStore(), 'encryptString').mockImplementationOnce(() => {
-        throw new Error('synthetic final publication failure')
-      })
+      const encrypt = getSecretStore().encryptString
+      vi.spyOn(getSecretStore(), 'encryptString')
+        .mockImplementationOnce(encrypt)
+        .mockImplementation(() => {
+          throw new Error('synthetic final publication failure')
+        })
       await expect(service.selectAccount(typed)).rejects.toThrow('could not be saved')
       expect(new TextDecoder().decode(fake.readGenericCredential('gemini:antigravity')!)).toBe(raw)
-      expect(readFileSync(path)).toEqual(before)
       service = reopen()
       expect(await service.listAccounts()).toMatchObject({
         activeAccountId: typed,
         selectedAccountId: prior
       })
+      expect((await store().read()).pendingManualSelection).toBe(typed)
+      vi.mocked(getSecretStore().encryptString).mockRestore()
+      expect(await service.prepareForLaunch()).toBe(typed)
       expect((await service.selectAccount(typed)).selectedAccountId).toBe(typed)
       const refreshed = authMethod
         ? '{"AUTH_METHOD":"consumer","TOKEN":{"ACCESS_TOKEN":"rotated","REFRESH_TOKEN":"typed-grant"}}'

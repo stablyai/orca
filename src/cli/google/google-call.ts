@@ -10,7 +10,9 @@ import type { HandlerContext } from '../dispatch/dispatch'
 import { getPresentNonBlankStringFlag, getPresentStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
-import type { GoogleDownloadPart, GoogleDownloadReply } from '#shared/google/google-download-types'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 
 // Two hide some of a paired server's round trips; more would keep its main thread busy back to back.
 const DOWNLOAD_PARTS_AT_ONCE = 2
@@ -34,10 +36,13 @@ export function calendarTarget(flags: HandlerContext['flags']): { calendar?: str
   return calendar === undefined ? {} : { calendar }
 }
 
-export async function callGoogle<T>(
+type GoogleMethod = Extract<TypedReplyMethod, `google.${string}`>
+
+/** Pass `Record<string, unknown>` as `Params` where only the host checks what was typed. */
+export async function callGoogle<Method extends GoogleMethod, Params = RpcSendParams<Method>>(
   client: HandlerContext['client'],
-  method: string,
-  params: Record<string, unknown>
+  method: Method,
+  params: NoInfer<Params>
 ) {
   const size = Buffer.byteLength(JSON.stringify(params))
   if (size > PAIRED_REQUEST_PARAMS_MAX_BYTES) {
@@ -46,17 +51,19 @@ export async function callGoogle<T>(
       `That is ${Math.ceil(size / 1024)} KB to send; Orca sends up to ${Math.floor(PAIRED_REQUEST_PARAMS_MAX_BYTES / 1024)} KB at once. Split it into smaller parts.`
     )
   }
-  return client.call<T>(method, params)
+  return client.call<RpcResultByMethod[Method]>(method, params)
 }
 
 /** A file the host downloaded: its details as `reply`'s result, and its bytes as base64. A host that
  *  predates parts ignores the request for them and answers with the bytes. */
-export async function downloadFromGoogle<T>(
+export async function downloadFromGoogle<
+  Method extends 'google.gmail.attachment' | 'google.drive.download'
+>(
   client: HandlerContext['client'],
-  method: 'google.gmail.attachment' | 'google.drive.download',
-  params: Record<string, unknown>
+  method: Method,
+  params: Omit<RpcSendParams<Method>, 'inParts'>
 ) {
-  const reply = await callGoogle<T & GoogleDownloadReply>(client, method, {
+  const reply = await callGoogle<Method, Record<string, unknown>>(client, method, {
     ...params,
     inParts: true
   })
@@ -69,9 +76,7 @@ export async function downloadFromGoogle<T>(
   const parts = await mapWithConcurrencyUntilFailure(
     Array.from({ length: partCount }, (_, part) => part),
     DOWNLOAD_PARTS_AT_ONCE,
-    async (part) =>
-      (await client.call<GoogleDownloadPart>('google.readDownload', { downloadId, part })).result
-        .data
+    async (part) => (await client.call('google.readDownload', { downloadId, part })).result.data
   )
   return { reply: { ...reply, result: file }, data: parts.join('') }
 }

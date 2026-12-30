@@ -73,7 +73,15 @@ export function botPermissionNotes(
   return notes
 }
 
-export type BotAccessConnector = 'linear' | 'slack' | 'github' | 'discord' | 'telegram' | 'lark'
+export type BotAccessConnector =
+  | 'linear'
+  | 'slack'
+  | 'github'
+  | 'discord'
+  | 'teams'
+  | 'telegram'
+  | 'lark'
+  | 'plugin'
 
 export type BotReachLine =
   | { kind: 'computer' }
@@ -147,8 +155,10 @@ export const CONNECTOR_REACH_COPY: Record<BotAccessConnector, BotAccessCopyId> =
   slack: 'reachSlack',
   github: 'reachGitHub',
   discord: 'reachDiscord',
+  teams: 'reachTeams',
   telegram: 'reachTelegram',
-  lark: 'reachLark'
+  lark: 'reachLark',
+  plugin: 'reachChatApp'
 }
 
 /** The access confirm's line for the connector itself. */

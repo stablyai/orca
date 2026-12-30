@@ -50,9 +50,11 @@ function needPage(entry: PhoneConnectorEntry): ConnectorPage | null {
     case 'app':
       return { kind: 'tool', name: entry.tool.name, signIn: false }
     case 'discord':
+    case 'teams':
     case 'telegram':
     case 'imessage':
     case 'lark':
+    case 'plugin':
     case 'webhooks':
       return null
   }
