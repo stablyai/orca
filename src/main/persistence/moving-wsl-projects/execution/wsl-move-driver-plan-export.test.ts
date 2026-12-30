@@ -688,6 +688,15 @@ describe('a planned move whose saved state can not all be exported', () => {
     expect(await run({ repoIds: ['a', 'c', 'f'] }, { repoIds: ['a', 'c', 'f'] })).toMatchObject(
       refused
     )
+    // One that can't move at all takes no room from the ones behind it.
+    state.automations = ['a', 'd', 'f'].map((id) => ({
+      ...automation(`auto-${id}`, id),
+      prompt: 'x'.repeat(400 * 1024)
+    }))
+    state.automations.push(automation('blocked', 'a', false))
+    expect(await run({ repoIds: ['a', 'd', 'f'], folderWorkspaceIds: [] })).toMatchObject({
+      plan: { repoIds: ['d'], later: [{ id: 'a' }, { id: 'f' }] }
+    })
   })
 
   it('signs the runs it leaves out of the manifest, and keeps them inline for an older host', async () => {

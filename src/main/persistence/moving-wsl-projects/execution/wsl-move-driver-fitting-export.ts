@@ -64,15 +64,21 @@ async function exportFittingPart(deps: ExportDeps, args: ExportArgs): Promise<Ex
       // Each export holds the main thread, so windows get a turn between them.
       await nextTurn()
       const result = await exportPart(deps, args, groups.slice(0, count).flat())
-      if (result === 'over') {
+      if (result === 'over' || (!result && part)) {
         over = count
         continue
       }
-      fitting = count
-      if (result && 'outcome' in result) {
+      if (!result) {
+        // They take no room, so the ones behind them are tried without them.
+        groups = groups.slice(count)
+        over = groups.length + 1
+        continue
+      }
+      if ('outcome' in result) {
         return result
       }
-      part = result ?? part
+      fitting = count
+      part = result
     }
     if (part) {
       const taken = new Set(groups.slice(0, fitting).flat())
