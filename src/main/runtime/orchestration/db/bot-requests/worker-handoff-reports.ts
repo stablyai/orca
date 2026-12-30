@@ -50,6 +50,7 @@ export function readWorkerHandoffs(
   }
 
   // Look for sibling workers, including inherited Runs, and any replies still on the way.
+  // Leave deliverable status requests visible: a new request stops follow-up mail deferring this one.
   const pending = db.db
     .prepare(
       `WITH boxes AS (
@@ -59,7 +60,10 @@ export function readWorkerHandoffs(
          CROSS JOIN runs r ON r.legacy = 0 AND unlikely(r.coordinator_orca_session_id = +a.value)
          WHERE r.coordinator_orca_session_id_generation = r.consumer_generation
        )
-       SELECT m.id, m.type, p.dispatch_id, d.handoff_message_id, child.sequence AS child,
+       SELECT CASE WHEN m.type <> 'status' OR (m.reply_to IS NULL AND m.thread_id IS NULL AND (
+                     NOT EXISTS (SELECT 1 FROM bot_requests b WHERE b.message_id = m.id)
+                     OR EXISTS (SELECT 1 FROM structured_mail_sends s WHERE s.message_id = m.id)))
+                   THEN m.id END AS id, m.type, p.dispatch_id, d.handoff_message_id, child.sequence AS child,
               CASE WHEN json_valid(c.record) THEN json_extract(c.record, '$.answersRequest') END AS parent_id
        FROM boxes box
        CROSS JOIN messages m INDEXED BY idx_messages_unread_current_inbox_type ON m.to_handle = box.value
@@ -115,9 +119,11 @@ export function readWorkerHandoffs(
         return null
       }
       waiting.add(row.handoff_message_id)
-      if (typeof row.id === 'string') {
-        otherReports.push(row.id)
-      }
+    } else if (row.type !== 'status' || (row.dispatch_id && !row.handoff_message_id)) {
+      continue
+    }
+    if (typeof row.id === 'string') {
+      otherReports.push(row.id)
     }
   }
   // Any child sent since this handoff could have inherited an unrelated acting request.

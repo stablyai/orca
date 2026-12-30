@@ -91,14 +91,14 @@ export async function finishBotHandoffs(
   const ignore = JSON.stringify(own)
   const handles = chatHandles(sessionId)
   // A reserved card may wake this chat again. Reject a worker snapshot across local or external writes.
-  const version = () =>
+  const version = (exclude: string | null = ignore) =>
     db.db
       .prepare(
         `SELECT total_changes() || ':' || data_version AS stamp FROM pragma_data_version
-         WHERE NOT EXISTS (SELECT 1 FROM structured_mail_sends WHERE session_id = ?
-           AND message_id NOT IN (SELECT value FROM json_each(?)))`
+         WHERE ?2 IS NULL OR NOT EXISTS (SELECT 1 FROM structured_mail_sends WHERE session_id = ?1
+           AND message_id NOT IN (SELECT value FROM json_each(?2)))`
       )
-      .get(sessionId, ignore)?.stamp
+      .get(sessionId, exclude)?.stamp
   if (
     closing.length > 0 &&
     (await atLatestTurnEnd(reads, turnId)) &&
@@ -126,10 +126,8 @@ export async function finishBotHandoffs(
   try {
     // A cold reader often spans unrelated writes. Allow up to three quick rechecks on the warm thread.
     for (let attempt = 0; attempt < 4; attempt++) {
-      const before = version()
-      if (before === undefined) {
-        return
-      }
+      // Only the reader knows which reserved messages belong to unrelated work.
+      const before = version(null)
       const result = await orchestrationReader().read(db, 'workerHandoffs', {
         botId,
         handles,
@@ -142,9 +140,15 @@ export async function finishBotHandoffs(
       if (ids.length === 0) {
         return
       }
-      const current = () => version() === before
+      const exclude = JSON.stringify([...own, ...result.otherReports])
+      const after = version(exclude)
+      // A reservation landing during the read may itself be unrelated mail.
+      if (after === undefined && version(null) === before) {
+        return
+      }
+      const current = () => version(exclude) === before
       if (
-        current() &&
+        after === before &&
         (await settle(ids, { otherReports: result.otherReports, current })) !== 'stale'
       ) {
         return
