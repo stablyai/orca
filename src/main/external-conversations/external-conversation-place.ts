@@ -71,7 +71,8 @@ export function conversationPlaceLabel(
     case 'teams':
       // Slack, Teams & Lark resolve async via cached lookups (Lark DMs from local metadata); iMessage shows an icon only.
       return null
-    case 'telegram': {
+    case 'telegram':
+    case 'plugin': {
       if (place.kind === 'direct_message') {
         const name = cleanPlaceLabel(asker?.name)
         return name && name !== 'Someone' ? name : null

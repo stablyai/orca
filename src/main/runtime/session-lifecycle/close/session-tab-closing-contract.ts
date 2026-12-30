@@ -17,6 +17,10 @@ import type { RuntimeWindow } from '../../window-ownership/runtime-window-contra
 import type { WorkspaceLayouts } from '../../workspace-layout/workspace-layouts-contract'
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
 import type { SavedSessions } from '../../workspaces/session-hosts/saved-sessions-contract'
+import type {
+  MobileSessionTabCloseOptions,
+  MobileSessionTabCloseOutcome
+} from './mobile-session-tab-close-outcome'
 
 /** Closes tabs and panes, and retires the surfaces they leave. */
 export type SessionTabClosing = {
@@ -28,6 +32,11 @@ export type SessionTabClosing = {
     handle: string,
     options?: { stillWanted?: () => boolean }
   ): Promise<RuntimeTerminalClose>
+  closeMobileSessionTab(
+    worktreeSelector: string,
+    tabId: string,
+    options: MobileSessionTabCloseOptions
+  ): Promise<MobileSessionTabCloseOutcome>
 }
 
 export type SessionTabClosingDeps = {

@@ -67,7 +67,7 @@ function sweepStaleHistorySnapshots(): void {
   }
 }
 
-const SELECTED_FILE_FLAGS =
+export const SELECTED_FILE_FLAGS =
   fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0) | (fsConstants.O_NONBLOCK ?? 0)
 
 function checkedFileSize(fd: number, expected: string | null): number {

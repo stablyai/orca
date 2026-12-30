@@ -1,5 +1,6 @@
 import { receiptRow } from '../writing/journal-sql-receipt-row'
 import type { JournalForkStageBegin, JournalForkInstall } from '../forks/journal-fork-stages'
+import { chatMovePath, stageMovedChat, type MovedChat } from '../forks/chat-move-file'
 import type { JournalSqlForkCopy } from '../forks/journal-sql-fork-copy'
 import type { AgentSessionJournalOptions } from '../journal-store-contracts'
 import * as automatic from '../submissions/journal-sql-automatic-submission'
@@ -258,18 +259,47 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     copy: JournalSqlForkCopy,
     input: Omit<JournalForkStageBegin, 'target' | 'identity' | 'source'>
   ): Promise<JournalForkInstall> {
+    const { source } = copy.input
+    if (source.capability === 'move') {
+      throw new Error('chat_move_requires_file')
+    }
     return this.admit((writer) =>
       copy.stage(writer, {
         ...input,
         target: this.target,
         identity: this.identity,
-        source: copy.input.source
+        source
       })
     )
   }
 
+  async stageMove(
+    move: MovedChat,
+    input: Omit<JournalForkStageBegin, 'target' | 'identity' | 'source'>
+  ): Promise<JournalForkInstall> {
+    const { target, identity, stateDirectory } = this
+    const source = { ...move, path: chatMovePath(stateDirectory, move.file, 'in') }
+    try {
+      return await this.admit((writer) =>
+        stageMovedChat(writer, { ...input, target, identity, source })
+      )
+    } catch (error) {
+      this.discardUnfinishedMove()
+      throw error
+    }
+  }
+
+  /** The unfinished chat goes to the forgotten chats' cleanup; a retry under its id founds a new one. */
+  private discardUnfinishedMove(): void {
+    this.database.conversions.forgetReady(this.target.sessionId)
+    this.database.requestSweep()
+  }
+
   async abortFork(installation: JournalForkInstall): Promise<void> {
     await this.admit((writer) => writer.maintain({ kind: 'fork-abort', token: installation.token }))
+    if (installation.move) {
+      this.discardUnfinishedMove()
+    }
     this.database.requestSweep()
   }
 
