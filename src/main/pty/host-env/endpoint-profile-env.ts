@@ -5,6 +5,7 @@ import {
   endpointProfileLaunchEnv,
   type EndpointProfileLaunchSettings
 } from '../../endpoint-profiles/endpoint-profile-launch-env'
+import { recordEndpointProfileTerminalLaunch } from '../../endpoint-profiles/endpoint-profile-session-binding'
 
 /** Points a terminal launch of Qwen Code or Claude Code at the selected endpoint profile. */
 export async function applyEndpointProfileEnvironment(
@@ -14,6 +15,8 @@ export async function applyEndpointProfileEnvironment(
     launchCommand?: string
     isWsl?: boolean
     settings: EndpointProfileLaunchSettings | undefined
+    /** Records which profile's key this terminal holds, so automations stop prompting it once closed. */
+    ptyId?: string
   }
 ): Promise<void> {
   const agent = options.launchAgent ?? getAgentLaunchExecutableName(options.launchCommand)
@@ -23,15 +26,19 @@ export async function applyEndpointProfileEnvironment(
   if (options.isWsl || !profileAgent) {
     return
   }
-  const { env: profileEnv, notice } = await endpointProfileLaunchEnv(
-    profileAgent,
-    options.settings,
-    { env }
-  )
+  const {
+    env: profileEnv,
+    notice,
+    profile
+  } = await endpointProfileLaunchEnv(profileAgent, options.settings, { env })
   if (notice) {
     console.warn(`[endpoint-profiles] ${notice}`)
   }
-  if (Object.keys(profileEnv).length === 0) {
+  const keyed = Object.keys(profileEnv).length > 0
+  if (options.ptyId) {
+    await recordEndpointProfileTerminalLaunch(options.ptyId, keyed ? (profile?.id ?? null) : null)
+  }
+  if (!keyed) {
     return
   }
   const next = overlayEnvironmentVariables(env, profileEnv, process.platform)

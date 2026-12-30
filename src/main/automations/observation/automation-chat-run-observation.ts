@@ -7,6 +7,7 @@ import {
   readAgentJournalTurnOutcome
 } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { createAutomationOutputSnapshotBuffer } from '../launch/automation-launch'
+import { takeAutomationPromptWithdrawnForClosedProfile } from '../launch/automation-queued-prompt-access'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
 import {
   automationRunFailure,
@@ -32,8 +33,22 @@ export function resolveChatAutomationRun(
   return {
     submission,
     turnItem,
-    observation: observationForResolvedRun(snapshot, submission, turnItem, agent, queued)
+    observation:
+      withdrawnForClosedProfile(messageId, queued) ??
+      observationForResolvedRun(snapshot, submission, turnItem, agent, queued)
   }
+}
+
+function withdrawnForClosedProfile(
+  messageId: string,
+  queued: AgentSessionSendResult | null
+): AutomationRunCompletionObservation | null {
+  return queued &&
+    'queued' in queued &&
+    queued.queued.state === 'withdrawn' &&
+    takeAutomationPromptWithdrawnForClosedProfile(messageId)
+    ? { status: 'dispatch_failed', ...automationRunFailure('endpointProfileClosedToAutomations') }
+    : null
 }
 
 function observationForResolvedRun(

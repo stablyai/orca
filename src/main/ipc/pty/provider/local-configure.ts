@@ -127,7 +127,8 @@ export function configureLocalPtyProvider(args: {
       launchAgent: ctx?.launchAgent,
       launchCommand: ctx?.command,
       isWsl: ctx?.isWsl,
-      settings: ptySettings
+      settings: ptySettings,
+      ptyId: id
     })
     await readPersistedWindowsPathSegmentsAsync()
     const env = buildPtyHostEnv(id, baseEnv, {

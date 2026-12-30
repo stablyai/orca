@@ -10,7 +10,8 @@ import type {
 import {
   bindEndpointProfileSession,
   noteEndpointProfileSessionLaunch,
-  readEndpointProfileSessionBinding
+  readEndpointProfileSessionBinding,
+  terminalEndpointProfileBindingKey
 } from './endpoint-profile-session-binding'
 import { endpointProfilePicker, type EndpointProfilePicker } from './endpoint-profile-model-picker'
 import {
@@ -203,9 +204,18 @@ export async function chatEndpointProfileEnv(
 
 /** Whether the chat's running process holds the key of a profile its owner has since closed to
  *  automations (or removed), so an automation must not send it a prompt. */
-export async function chatHoldsProfileClosedToAutomations(sessionId: string): Promise<boolean> {
+export function chatHoldsProfileClosedToAutomations(sessionId: string): Promise<boolean> {
+  return bindingHoldsProfileClosedToAutomations(sessionId)
+}
+
+/** The same for a terminal, by the profile its spawn env got. */
+export function terminalHoldsProfileClosedToAutomations(ptyId: string): Promise<boolean> {
+  return bindingHoldsProfileClosedToAutomations(terminalEndpointProfileBindingKey(ptyId))
+}
+
+async function bindingHoldsProfileClosedToAutomations(key: string): Promise<boolean> {
   try {
-    const binding = await readEndpointProfileSessionBinding(sessionId)
+    const binding = await readEndpointProfileSessionBinding(key)
     const id = binding?.keyed ? binding.profileId : null
     if (!id) {
       return false

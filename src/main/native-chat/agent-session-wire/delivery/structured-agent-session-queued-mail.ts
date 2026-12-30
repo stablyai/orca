@@ -3,7 +3,10 @@ import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import type { SqlJournalQueuedMessages } from '../../agent-session-journal/store/journal-sql-queued-messages'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isOrchestrationMessage } from '../../../../shared/agent-session/journal/agent-session-message-source'
-import type { QueuedMessageOwed } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
+import {
+  QueuedMessageWithdrawnError,
+  type QueuedMessageOwed
+} from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 
 type OwedDeps = Pick<StructuredAgentSessionHostDeps, 'queuedAgentMessageOwed'>
@@ -38,12 +41,16 @@ export function admitQueuedMessage(
   return owed
 }
 
-/** A card whose turn ended for good returns as stopped; any other refusal is held as a failed send. */
+/** A card whose turn ended for good returns as stopped, one that may never go is withdrawn, and any
+ *  other refusal is held as a failed send. */
 export function settleRefusedQueuedCard(
-  queuedMessages: Pick<SqlJournalQueuedMessages, 'hold' | 'returnStopped'>,
+  queuedMessages: Pick<SqlJournalQueuedMessages, 'hold' | 'returnStopped' | 'withdraw'>,
   messageId: string,
   error: unknown
 ): Promise<unknown> {
+  if (error instanceof QueuedMessageWithdrawnError) {
+    return queuedMessages.withdraw([messageId])
+  }
   return error instanceof BotFailureError && error.data.botFailure.code === 'groupTurnInactive'
     ? queuedMessages.returnStopped([messageId])
     : queuedMessages.hold({ messageIds: [messageId], reason: QUEUED_MESSAGE_PAUSED_SEND_FAILED })

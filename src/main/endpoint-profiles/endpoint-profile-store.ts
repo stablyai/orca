@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { withFileTransactionLock } from '../filesystem/file-transaction-lock'
+import { bumpEndpointProfilesRevision } from './endpoint-profiles-revision'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { createEncryptedApiKeyFileStore } from '../credentials/encrypted-api-key-file-store'
 import {
@@ -57,6 +58,7 @@ export function changeEndpointProfiles(
     return withFileTransactionLock(store.envelopeFile().path, async () => {
       const next = change(await readEndpointProfiles())
       await (next.length === 0 ? store.clear() : store.save(JSON.stringify({ profiles: next })))
+      bumpEndpointProfilesRevision()
       return next
     })
   })

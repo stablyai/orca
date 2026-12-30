@@ -24,6 +24,13 @@ import {
 import { chatEndpointProfileEnv } from '../endpoint-profiles/endpoint-profile-launch-env'
 import { resetEndpointProfileSessionBindingsForTests } from '../endpoint-profiles/endpoint-profile-session-binding'
 import { runUnattendedLaunch } from '../endpoint-profiles/unattended-launch-scope'
+import { assertQueuedAutomationPromptAllowed } from './launch/automation-queued-prompt-access'
+import { automationRunOperationId } from './launch/automation-run-operation'
+import { resolveChatAutomationRun } from './observation/automation-chat-run-observation'
+import {
+  QueuedMessageAdmissionUnavailableError,
+  QueuedMessageWithdrawnError
+} from '../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 
 const homeState = vi.hoisted(() => ({ dir: '' }))
 vi.mock('node:os', async (importOriginal) => {
@@ -143,6 +150,59 @@ async function reusedChatService() {
   return { store, automation, service, runtime, previous }
 }
 
+/** Chat `chat-1` started by an automation on a profile open to automations, holding its key. */
+async function chatOnOpenProfile() {
+  homeState.dir = testState.dir
+  setAppEnvironment({
+    getPath: () => testState.dir,
+    getAppPath: () => testState.dir,
+    getVersion: () => '0.0.0',
+    isPackaged: () => true,
+    onWillQuit: () => {},
+    exit: () => {},
+    getAppMetrics: () => []
+  })
+  setSecretStore({
+    isEncryptionAvailable: () => true,
+    encryptString: (plaintext) => Buffer.from(`sealed:${plaintext}`, 'utf8'),
+    decryptString: (ciphertext) => ciphertext.toString('utf8').slice('sealed:'.length),
+    describeProtectionGap: () => null
+  })
+  resetEndpointProfileSessionBindingsForTests()
+  const key = 'sk-ant-0123456789abcdef0123456789abcdef'
+  const { profiles } = await addEndpointProfile({
+    label: 'Plan',
+    protocol: 'anthropic',
+    baseUrl: 'http://127.0.0.1:4000/anthropic',
+    apiKey: key,
+    agents: ['claude']
+  })
+  const id = profiles.at(-1)!.id
+  await updateEndpointProfile({ id, allowAutomations: true })
+  const settings = { activeEndpointProfileIds: { claude: id } }
+  const started = await runUnattendedLaunch(() =>
+    chatEndpointProfileEnv('claude', settings, { bot: false, sessionId: 'chat-1' })
+  )
+  expect(started.ANTHROPIC_AUTH_TOKEN).toBe(key)
+  return id
+}
+
+/** The drain's claim of a queued card, retried while its guard reads profile access. */
+async function claimQueuedCard(sessionId: string, messageId: string): Promise<'claimed'> {
+  for (let attempt = 0; attempt < 500; attempt += 1) {
+    try {
+      assertQueuedAutomationPromptAllowed(sessionId, messageId)
+      return 'claimed'
+    } catch (error) {
+      if (!(error instanceof QueuedMessageAdmissionUnavailableError)) {
+        throw error
+      }
+    }
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  throw new Error('profile access was never read')
+}
+
 describe('a launch counts as taken once its agent has the prompt', () => {
   beforeEach(() => {
     testState.dir = mkdtempSync(join(tmpdir(), 'orca-automations-acceptance-test-'))
@@ -181,38 +241,7 @@ describe('a launch counts as taken once its agent has the prompt', () => {
     service.stop()
   })
   it('never prompts a reused chat whose process holds a profile key since closed to automations', async () => {
-    homeState.dir = testState.dir
-    setAppEnvironment({
-      getPath: () => testState.dir,
-      getAppPath: () => testState.dir,
-      getVersion: () => '0.0.0',
-      isPackaged: () => true,
-      onWillQuit: () => {},
-      exit: () => {},
-      getAppMetrics: () => []
-    })
-    setSecretStore({
-      isEncryptionAvailable: () => true,
-      encryptString: (plaintext) => Buffer.from(`sealed:${plaintext}`, 'utf8'),
-      decryptString: (ciphertext) => ciphertext.toString('utf8').slice('sealed:'.length),
-      describeProtectionGap: () => null
-    })
-    resetEndpointProfileSessionBindingsForTests()
-    const key = 'sk-ant-0123456789abcdef0123456789abcdef'
-    const { profiles } = await addEndpointProfile({
-      label: 'Plan',
-      protocol: 'anthropic',
-      baseUrl: 'http://127.0.0.1:4000/anthropic',
-      apiKey: key,
-      agents: ['claude']
-    })
-    const id = profiles.at(-1)!.id
-    await updateEndpointProfile({ id, allowAutomations: true })
-    const settings = { activeEndpointProfileIds: { claude: id } }
-    const started = await runUnattendedLaunch(() =>
-      chatEndpointProfileEnv('claude', settings, { bot: false, sessionId: 'chat-1' })
-    )
-    expect(started.ANTHROPIC_AUTH_TOKEN).toBe(key)
+    const id = await chatOnOpenProfile()
     await updateEndpointProfile({ id, allowAutomations: false })
     const sent: string[] = []
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chat reuse calls only send and revealSession on the host
@@ -240,5 +269,49 @@ describe('a launch counts as taken once its agent has the prompt', () => {
 
     expect(reused).toBeNull()
     expect(sent).toEqual([])
+  })
+
+  it('withdraws a queued automation prompt once its profile is closed before the claim', async () => {
+    const id = await chatOnOpenProfile()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chat reuse calls only send and revealSession on the host
+    const host = {
+      send: async (_caller: unknown, params: { clientOperationId: string }) => ({
+        ok: true,
+        value: {
+          clientMessageId: params.clientOperationId,
+          queued: { messageId: params.clientOperationId, position: 1, state: 'waiting' }
+        }
+      }),
+      reads: { revealSession: async () => {} }
+    } as unknown as Parameters<typeof setStructuredAgentSessionHost>[0]
+    setStructuredAgentSessionHost(host)
+    const { store, automation, runtime, previous } = await reusedChatService()
+    const run = store.parts.automations.createAutomationRun(automation, Date.now(), 'scheduled')
+    const reused = await runUnattendedLaunch(() =>
+      reuseAutomationChat(runtime, {
+        automation,
+        run,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chat reuse never reads the target
+        target: {} as Parameters<typeof reuseAutomationChat>[1]['target'],
+        runs: [previous],
+        gate: createAutomationLaunchGate(() => true)
+      })
+    )
+    expect(reused).toMatchObject({ chatSessionId: 'chat-1' })
+    const messageId = automationRunOperationId(run, 'reuse-send')
+
+    await updateEndpointProfile({ id, allowAutomations: false })
+
+    await expect(claimQueuedCard('chat-1', messageId)).rejects.toBeInstanceOf(
+      QueuedMessageWithdrawnError
+    )
+    await expect(claimQueuedCard('chat-1', 'persons-own-prompt')).resolves.toBe('claimed')
+    expect(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a withdrawn prompt reads only the snapshot's submissions
+      resolveChatAutomationRun({ items: [], submissions: [] } as never, messageId, 'Claude', {
+        clientMessageId: messageId,
+        queued: { messageId, position: 1, state: 'withdrawn' }
+      }).observation
+    ).toMatchObject({ status: 'dispatch_failed', errorCode: 'endpointProfileClosedToAutomations' })
   })
 })

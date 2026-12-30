@@ -27,3 +27,14 @@ export class QueuedMessageAdmissionUnavailableError extends Error {
     super('Queued message verification is temporarily unavailable.', { cause })
   }
 }
+
+/** The card may never be handed over, so its claim withdraws it instead of holding it as a failed send. */
+export class QueuedMessageWithdrawnError extends Error {
+  constructor(
+    readonly messageId: string,
+    message: string
+  ) {
+    super(message)
+    this.name = 'QueuedMessageWithdrawnError'
+  }
+}

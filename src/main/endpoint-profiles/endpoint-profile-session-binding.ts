@@ -93,6 +93,31 @@ export async function noteEndpointProfileSessionLaunch(
   await writes
 }
 
+/** A terminal's binding key; daemon terminals keep their spawn env across app restarts. */
+export function terminalEndpointProfileBindingKey(ptyId: string): string {
+  return `terminal:${ptyId}`
+}
+
+/** Records the profile whose key a terminal's spawn env got, or that it got none. */
+export async function recordEndpointProfileTerminalLaunch(
+  ptyId: string,
+  profileId: string | null
+): Promise<void> {
+  loaded ??= load()
+  const bindings = await loaded
+  const key = terminalEndpointProfileBindingKey(ptyId)
+  if (profileId === null && !bindings[key]) {
+    return
+  }
+  if (profileId === null) {
+    delete bindings[key]
+  } else {
+    bindings[key] = { profileId, unattended: false, keyed: true }
+  }
+  writes = writes.then(() => persist(bindings)).catch(() => undefined)
+  await writes
+}
+
 /** Test seam: forget the loaded bindings so the next call reads the file again. */
 export function resetEndpointProfileSessionBindingsForTests(): void {
   loaded = undefined

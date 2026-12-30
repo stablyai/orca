@@ -33,7 +33,11 @@ import {
   updateEndpointProfile,
   type EndpointProfileSelectionStore
 } from './endpoint-profile-commands'
-import { chatEndpointProfileEnv, endpointProfileLaunchEnv } from './endpoint-profile-launch-env'
+import {
+  chatEndpointProfileEnv,
+  endpointProfileLaunchEnv,
+  terminalHoldsProfileClosedToAutomations
+} from './endpoint-profile-launch-env'
 import { resetEndpointProfileSessionBindingsForTests } from './endpoint-profile-session-binding'
 import { runUnattendedLaunch } from './unattended-launch-scope'
 import { buildPiRpcLaunch } from '../pi/rpc/launch/rpc-launch'
@@ -384,6 +388,19 @@ describe('endpoint profile launch env', () => {
         }
       )
       expect(bot).toEqual({})
+    })
+
+    it('marks a terminal holding the key once its profile closes to automations', async () => {
+      const id = await addClaude()
+      await selectEndpointProfile({ agent: 'claude', id }, selection)
+      await applyEndpointProfileEnvironment({}, { launchAgent: 'claude', settings, ptyId: 'pty-1' })
+      await applyEndpointProfileEnvironment({}, { launchAgent: 'codex', settings, ptyId: 'pty-2' })
+      await updateEndpointProfile({ id, allowAutomations: true }, selection)
+      expect(await terminalHoldsProfileClosedToAutomations('pty-1')).toBe(false)
+
+      await updateEndpointProfile({ id, allowAutomations: false }, selection)
+      expect(await terminalHoldsProfileClosedToAutomations('pty-1')).toBe(true)
+      expect(await terminalHoldsProfileClosedToAutomations('pty-2')).toBe(false)
     })
   })
 

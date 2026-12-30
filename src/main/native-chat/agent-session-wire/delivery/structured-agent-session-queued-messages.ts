@@ -4,7 +4,10 @@ import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-s
 import { structuredAgentSessionSendSwitchesAgent } from '../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
 import { updateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import { TerminalUpdateAdmissionClosedError } from '../../../runtime/terminal/stop/terminal-update-admission'
-import { QueuedMessageAdmissionUnavailableError } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
+import {
+  QueuedMessageAdmissionUnavailableError,
+  QueuedMessageWithdrawnError
+} from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type {
   StructuredAgentSessionHostDeps,
@@ -205,6 +208,11 @@ export class StructuredAgentSessionQueuedMessageDrain {
       await (refused?.command
         ? journal.queuedMessages.withdraw([result.messageId])
         : settleRefusedQueuedCard(journal.queuedMessages, result.messageId, refused?.error))
+      // A withdrawn card leaves the cards behind it free to go.
+      if (refused?.error instanceof QueuedMessageWithdrawnError) {
+        this.schedule(sessionId)
+        return
+      }
       throw refused?.error ?? new Error('queued message was not admitted')
     }
     if (result.kind === 'claimed') {
