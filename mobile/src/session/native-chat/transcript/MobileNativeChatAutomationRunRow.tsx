@@ -115,7 +115,7 @@ export function MobileAutomationRunMessage({
 
 /** An automation's run on one line: its name, "Ran · <trigger>" or that it couldn't start, and the time.
  *  Opens to its error, instructions, the event and Send again. */
-export function MobileNativeChatAutomationRunRow({
+function MobileNativeChatAutomationRunRow({
   messageId,
   run,
   state,
