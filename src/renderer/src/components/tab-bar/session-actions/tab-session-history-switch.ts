@@ -3,7 +3,12 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import type { Bot } from '#shared/bot-types'
-import { ALL_EXECUTION_HOSTS_SCOPE } from '#shared/execution-host/execution-host'
+import {
+  ALL_EXECUTION_HOSTS_SCOPE,
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostScope
+} from '#shared/execution-host/execution-host'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { readBots, readBotsEnabled } from '@/lib/bot-catalog'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
@@ -19,11 +24,6 @@ import {
   resolvePaneLastAgentConversation
 } from '../../../lib/agent-session/identity/pane-agent-conversations'
 import type { AiVaultSession } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
-  type ExecutionHostScope
-} from '../../../../../shared/execution-host/execution-host'
 import {
   adoptsCliConversations,
   CLI_CONVERSATION_ADOPTING_AGENTS,

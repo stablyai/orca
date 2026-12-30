@@ -182,14 +182,14 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
         }
       })
       // A bot or worker assignment can change while the chat itself reports nothing new.
+      // Ignore `botsChanged` with `kinds: ['workers']`: progress ticks emit it without changing ownership,
+      // while real Dispatch writes emit `agentOrchestrationChanged`.
       const stopRoster = ctx.runtime.parts.events.clientEvents.on(
         (event) => {
           const relevant =
             event.type === 'agentOrchestrationChanged' ||
             (event.type === 'botsChanged' &&
-              (event.kinds === undefined ||
-                event.kinds.includes('bot') ||
-                event.kinds.includes('workers')))
+              (event.kinds === undefined || event.kinds.includes('bot')))
           if (!relevant) {
             return
           }

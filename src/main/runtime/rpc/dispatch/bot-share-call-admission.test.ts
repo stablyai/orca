@@ -634,13 +634,17 @@ describe('the share guard', () => {
     expect(streamed).toEqual([`status:${chat} no-copy`, `status:${chat}`])
   })
 
-  it('republishes copy eligibility on worker assignment changes and stops after unsubscribe', async () => {
+  it('skips progress-only worker bot notices while republishing on orchestration and bot changes until unsubscribe', async () => {
     const chat = SESSIONS.find((session) => session.bot === SHARED)!.id
     let workerChat = false
+    let workerChecks = 0
     const host = getStructuredAgentSessionHost()!
     Object.assign(host.deps, {
       isBotHome: () => false,
-      isWorkerChat: () => workerChat
+      isWorkerChat: () => {
+        workerChecks += 1
+        return workerChat
+      }
     })
     Object.assign(host, {
       subscribeStatus: ({ emit }: { emit: (event: unknown) => void }) => {
@@ -652,18 +656,28 @@ describe('the share guard', () => {
     const streamed = await streamStatus(true, abort.signal)
     expect(streamed).toEqual([`status:${chat}`])
 
+    // Progress-only worker ticks fire botsChanged { kinds: ['workers'] } and must do zero reads.
+    workerChecks = 0
     workerChat = true
     runtime.parts.events.emitClientEvent({ type: 'botsChanged', kinds: ['workers'] })
+    expect(workerChecks).toBe(0)
+    expect(streamed).toEqual([`status:${chat}`])
+
+    // Real Dispatch writes emit agentOrchestrationChanged and republish immediately.
+    runtime.parts.events.emitClientEvent({ type: 'agentOrchestrationChanged' })
     expect(streamed).toEqual([`status:${chat}`, `status:${chat} no-copy`])
 
+    // Unqualified botsChanged also republishes immediately.
     workerChat = false
-    runtime.parts.events.emitClientEvent({ type: 'agentOrchestrationChanged' })
+    runtime.parts.events.emitClientEvent({ type: 'botsChanged' })
     expect(streamed).toEqual([`status:${chat}`, `status:${chat} no-copy`, `status:${chat}`])
 
     abort.abort()
+    workerChecks = 0
     workerChat = true
     runtime.parts.events.emitClientEvent({ type: 'agentOrchestrationChanged' })
-    runtime.parts.events.emitClientEvent({ type: 'botsChanged', kinds: ['workers'] })
+    runtime.parts.events.emitClientEvent({ type: 'botsChanged', kinds: ['bot'] })
+    expect(workerChecks).toBe(0)
     expect(streamed).toHaveLength(3)
   })
 
