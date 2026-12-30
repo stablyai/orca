@@ -1,7 +1,15 @@
 // Direct: small reads, status, streams. Changes and large content: main.
 import { backendRoleMessages } from './backend-service-constants'
-import type { BACKEND_GIT_IPC_INVOKE_CHANNELS } from './backend-filesystem-ipc-channels'
+import type {
+  BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
+  BACKEND_FILESYSTEM_HOST_SEND_CHANNELS
+} from './backend-filesystem-ipc-channels'
+import type {
+  BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS,
+  BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS
+} from './backend-native-chat-ipc-channels'
 
+export const BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD = 'runtime-control.notify'
 export const BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD = 'runtime-ipc.invoke'
 export const BACKEND_RUNTIME_UNAVAILABLE_CODE = 'backend_unavailable'
 
@@ -21,11 +29,45 @@ const invokes = new Set<string>([
   'git:commitCompare',
   'git:upstreamStatus',
   'git:remoteFileUrl',
-  'git:remoteCommitUrl'
-] satisfies (typeof BACKEND_GIT_IPC_INVOKE_CHANNELS)[number][])
+  'git:remoteCommitUrl',
+  'git:setStatusUpstreamRefWatch',
+  'fs:readDir',
+  'fs:listMarkdownDocuments',
+  'fs:stat',
+  'fs:canWatchLinkedFolder',
+  'fs:findSymlinkBelowRoot',
+  'fs:resolveSymlinkedFiles',
+  'fs:pathsExist',
+  'fs:pathExists',
+  'fs:listFiles',
+  'fs:cancelListFiles',
+  'fs:readLocalLogTail',
+  'fs:startLocalLogTail',
+  'fs:stopLocalLogTail',
+  'nativeChat:readSession',
+  'nativeChat:resolveGrokTranscriptPath',
+  'nativeChat:conversationNameFailureOutput'
+] satisfies (
+  | (typeof BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS)[number]
+  | (typeof BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS)[number]
+)[])
+
+// Keep file and folder watches with their replies on main so a port change cannot reorder deletions.
+const pushes = new Set<string>(['fs:localLogTailChanged', 'nativeChat:appended'] satisfies (
+  | (typeof BACKEND_FILESYSTEM_HOST_SEND_CHANNELS)[number]
+  | (typeof BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS)[number]
+)[])
 
 export function isDocumentInvokeChannel(channel: unknown): boolean {
   return typeof channel === 'string' && invokes.has(channel)
+}
+
+export function isDocumentNotifyChannel(channel: unknown): boolean {
+  return channel === 'nativeChat:subscribe' || channel === 'nativeChat:unsubscribe'
+}
+
+export function isDocumentPushChannel(channel: string): boolean {
+  return pushes.has(channel)
 }
 
 const unavailableMessages = new Set([
