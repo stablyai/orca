@@ -360,4 +360,29 @@ describe('ZCode enc:v2 credentials and Team Coding Plan quota', () => {
     writeFileSync(credsPath, JSON.stringify({ [idKey]: 'enc:v3:future:payload' }))
     expect(readZcodeV2PlanCredential(host)).toEqual({ status: 'error' })
   })
+
+  it.runIf(process.platform === 'win32')(
+    'reads lowercase Windows zcode_personal_provider_config_file override',
+    () => {
+      install('bigmodel')
+      const customConfigPath = join(dir, 'custom-provider-config.json')
+      writeFileSync(
+        customConfigPath,
+        readFileSync(join(dir, '.zcode', 'v2', 'provider_config.json'), 'utf8')
+      )
+      rmSync(join(dir, '.zcode', 'v2', 'provider_config.json'))
+
+      const result = readZcodeV2PlanCredential({
+        ...host,
+        env: {
+          ...host.env,
+          zcode_personal_provider_config_file: customConfigPath
+        }
+      })
+      expect(result).toMatchObject({
+        status: 'ok',
+        configPath: customConfigPath
+      })
+    }
+  )
 })

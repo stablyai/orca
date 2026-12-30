@@ -384,6 +384,53 @@ describe('prepareZcodeAccount catalog resolution and paired env injection', () =
     expect(prepared).toEqual({ env: {} })
   })
 
+  it('returns empty env without credentials when wrapper CLI fallback throws or finds a corrupt catalog', async () => {
+    const wrapper = await touchFile(join(root, 'wrappers', 'zcode-wrapper.cmd'))
+    const runtime: ResolvedZcodeRuntime = {
+      kind: 'standalone-cli',
+      command: wrapper,
+      prefixArgs: []
+    }
+    mocks.resolveZcodeCli.mockRejectedValueOnce(new Error('cliMissing'))
+    expect(
+      await prepareZcodeAccount({ HOME: home }, runtime, {
+        agentCmdOverrides: { zcode: wrapper }
+      })
+    ).toEqual({ env: {} })
+
+    const cliEntry = await touchFile(join(root, 'bad-cli', 'zcode.cjs'))
+    const badCatalog = join(root, 'bad-cli', 'provider', 'zcode-builtin.json')
+    await mkdir(join(badCatalog, '..'), { recursive: true })
+    await writeFile(badCatalog, '{not valid json', 'utf8')
+    mocks.resolveZcodeCli.mockResolvedValueOnce({
+      kind: 'standalone-cli',
+      command: process.execPath,
+      prefixArgs: [cliEntry]
+    })
+    expect(
+      await prepareZcodeAccount({ HOME: home }, runtime, {
+        agentCmdOverrides: { zcode: wrapper }
+      })
+    ).toEqual({ env: {} })
+  })
+
+  it('rethrows wrapper CLI fallback error when credentials exist', async () => {
+    const wrapper = await touchFile(join(root, 'wrappers', 'zcode-wrapper.cmd'))
+    mocks.readZcodePlanApiKey.mockResolvedValue('test-api-key')
+    mocks.resolveZcodeCli.mockRejectedValueOnce(new Error('cliMissing'))
+    const runtime: ResolvedZcodeRuntime = {
+      kind: 'standalone-cli',
+      command: wrapper,
+      prefixArgs: []
+    }
+
+    await expect(
+      prepareZcodeAccount({ HOME: home }, runtime, {
+        agentCmdOverrides: { zcode: wrapper }
+      })
+    ).rejects.toThrow('cliMissing')
+  })
+
   it('throws when credentials exist and no catalog can be located', async () => {
     const entry = await touchFile(join(root, 'isolated', 'zcode.cjs'))
     mocks.readZcodePlanApiKey.mockResolvedValue('test-api-key')

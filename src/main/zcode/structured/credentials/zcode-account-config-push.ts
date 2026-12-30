@@ -118,7 +118,8 @@ async function builtinCatalog(runtime: ResolvedZcodeRuntime) {
 async function resolveCatalog(
   env: Record<string, string>,
   runtime: ResolvedZcodeRuntime,
-  settings: StructuredAgentCommandSettings
+  settings: StructuredAgentCommandSettings,
+  hasCredentials: boolean
 ) {
   // Only the user's ZCode settings may override the catalog, never an inherited desktop setting.
   const explicit = readEnvironmentVariable(
@@ -136,8 +137,15 @@ async function resolveCatalog(
     return catalog
   }
   // A wrapper can delegate to the CLI on PATH. Keep launching the wrapper.
-  const cli = await resolveZcodeCli(env)
-  return cli.command === runtime.command ? null : builtinCatalog(cli)
+  try {
+    const cli = await resolveZcodeCli(env)
+    return cli.command === runtime.command ? null : await builtinCatalog(cli)
+  } catch (error) {
+    if (!hasCredentials) {
+      return null
+    }
+    throw error
+  }
 }
 
 export type ZcodeAccount = {
@@ -154,7 +162,7 @@ export async function prepareZcodeAccount(
   settings: StructuredAgentCommandSettings
 ): Promise<{ account?: ZcodeAccount; env: Record<string, string> }> {
   const credentials = await readZcodeChatCredentials(env, runtime, settings.zcodePlanSite)
-  const catalog = await resolveCatalog(env, runtime, settings)
+  const catalog = await resolveCatalog(env, runtime, settings, credentials !== null)
   if (!catalog) {
     if (credentials) {
       throw new Error(
