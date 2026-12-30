@@ -29,6 +29,7 @@ export const httpAuthPrompt: BrowserPagePromptHandler<'http-auth'> = {
       )
     }
     const confirmed = await confirm({
+      aboveMenus: true,
       signal,
       title: translate('auto.components.browserPane.httpAuth.title', 'Sign in'),
       description: lines.join('\n'),

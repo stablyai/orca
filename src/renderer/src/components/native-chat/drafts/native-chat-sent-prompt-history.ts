@@ -12,6 +12,8 @@ import {
 
 export type NativeChatRecallSource = {
   messages: readonly NativeChatMessage[]
+  /** Group posts are already in room order and cannot contain harness-injected turns. */
+  groupPosts?: boolean
   /** Commands sent from this pane that the transcript holds no user turn for. */
   commands?: readonly NativeChatCommandMarker[]
   /** A structured chat's sends carry `[Image #k]` markers for images recall can't bring back. */
@@ -45,7 +47,8 @@ export function isNativeChatRecallActive(
 export function nativeChatSentPrompts(source: NativeChatRecallSource): NativeChatSentPrompt[] {
   const prompts: NativeChatSentPrompt[] = []
   const push = (id: string, text: string): void => {
-    const prompt = text.trim()
+    // A removed image marker can leave blank lines above the text.
+    const prompt = text.trimEnd().replace(/^(?:[ \t]*\r?\n)+/, '')
     if (prompt === '') {
       return
     }
@@ -57,12 +60,10 @@ export function nativeChatSentPrompts(source: NativeChatRecallSource): NativeCha
   }
   const commands = source.commands ?? []
   let nextCommand = 0
-  // Use projected rows so harness turns and subagent prompts never enter user recall.
-  for (const message of projectNativeChatTranscriptMessages(
-    source.messages,
-    compareMessages,
-    orderMessages
-  )) {
+  const messages = source.groupPosts
+    ? source.messages
+    : projectNativeChatTranscriptMessages(source.messages, compareMessages, orderMessages)
+  for (const message of messages) {
     // `from`, `asker`, `automationRun` and `orcaNotice` mark a prompt another agent, a connector, an
     // automation or Orca sent; never typed here. A take-over's goal is the owner's own words.
     if (message.role !== 'user' || message.from || message.asker || message.automationRun) {
