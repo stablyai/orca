@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type {
   CodexManagedAccount,
@@ -8,6 +11,9 @@ import {
   buildActiveCodexResetCreditExpectedScope,
   type CodexResetCreditExpectedScope
 } from '#shared/agent-accounts/codex/codex-reset-credit-scope'
+import { isStaleCodexPaneRecord } from '../codex/configuration/homes/codex-stale-pane-accounts'
+import { buildPtyHostEnv } from '../pty/host-env/assembly'
+import { codexAccountOfSpawn } from '../pty/host-env/codex-home'
 import { createPtyShellLaunchPlan } from '../daemon/pty-subprocess/shell-launch-plan'
 import { createLocalPtyLaunchPlan } from '../providers/local-pty/local-pty-launch-plan'
 import { finalizeWindowsLocalPtySpawnEnvironment } from '../providers/local-pty/local-pty-windows-spawn-environment'
@@ -83,6 +89,52 @@ it('preserves other saved spellings during pruning and registration', () => {
   expect(
     setSelectedCodexAccountIdForTarget(listed, 'c', original, 'person', 'registration').wsl
   ).toEqual({ Ubuntu: 'c', ubuntu: 'b' })
+})
+
+it('keeps a WSL terminal attributable after switching accounts across distro spellings', () => {
+  const platform = process.platform
+  const userDataPath = mkdtempSync(join(tmpdir(), 'orca-wsl-account-'))
+  const home = '\\\\wsl.localhost\\Ubuntu\\home\\Dev'
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  try {
+    const env = buildPtyHostEnv(
+      'test',
+      {},
+      {
+        isPackaged: false,
+        userDataPath,
+        isWsl: true,
+        wslDistro: 'ubuntu',
+        launchCommand: 'codex',
+        agentStatusHooksEnabled: false,
+        selectedCodexHomePath: home
+      }
+    )
+    // Older daemons compare the distro exactly before translating either variable.
+    expect(env.CODEX_HOME).toBe('\\\\wsl.localhost\\ubuntu\\home\\Dev')
+    expect(env.ORCA_CODEX_HOME).toBe(env.CODEX_HOME)
+    const guest = { ...env }
+    createPtyShellLaunchPlan(
+      { cols: 80, rows: 24, cwd: '\\\\wsl$\\ubuntu\\home', sessionId: 'test' },
+      guest
+    )
+    expect(guest.CODEX_HOME).toBe('/home/Dev')
+    const record = codexAccountOfSpawn({
+      spawn: { env },
+      preparedCodexHomePath: home,
+      preparedAccount: { selectionKey: 'wsl:ubuntu', accountId: 'a', homeRoute: 'account-home' },
+      target
+    })
+    expect(
+      record &&
+        isStaleCodexPaneRecord(record, {
+          activeCodexManagedAccountIdsByRuntime: { host: null, wsl: { Ubuntu: 'b' } }
+        })
+    ).toBe(true)
+  } finally {
+    Object.defineProperty(process, 'platform', { value: platform })
+    rmSync(userDataPath, { recursive: true, force: true })
+  }
 })
 
 it.each(['daemon', 'local'])(

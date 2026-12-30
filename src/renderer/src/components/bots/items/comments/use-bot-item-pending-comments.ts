@@ -1,7 +1,7 @@
 // The desktop's pending comments on an item: sent through the bot's host, a failure as a toast.
 import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
-import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import type { BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { botSharePersonName } from '../../../../../../shared/bots/chats/bot-home-of'
 import {
@@ -21,6 +21,7 @@ import { botItemRefusedReplyText } from '../../../../../../shared/bots/items/bot
 import { nativeChatTextAttachmentParts } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
 import { useTranslate } from '@/i18n/use-translate'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { botErrorMessage } from '../../core/bot-presentation'
 import { botHostTakes } from '../../hosts/bot-host-capability'
 import { commentOnBotItem } from '../list/use-bot-items'
@@ -109,7 +110,10 @@ export function useBotItemPendingComments(
         name: botSharePersonName({ shareViewer }, shareViewer.accountId)
       }
     : undefined
-  return usePendingComments(`${botRefKey(bot)}\0${uid}`, events, {
+  // An answer refused after a handover goes back to the box of the bot that has the item now.
+  const currentBot = useLatestHandler(() => bot)
+  // Not by bot: a comment sent as the item goes to another bot stays with the item.
+  return usePendingComments(`${bot.hostId}\0${uid}`, events, {
     prepareAttachments: (entry) => {
       if (
         !attachSession?.runtimeEnvironmentId ||
@@ -163,11 +167,15 @@ export function useBotItemPendingComments(
         ? readNativeChatDraftCache(botItemHeldAnswersScope(bot, uid, intent.askId))
         : ''
       const refused = botItemRefusedReplyText(intent, text, held)
-      returnBotItemCommentDraft(bot, uid, applyRewrittenTextPaths(refused, rewrittenTextPaths))
+      returnBotItemCommentDraft(
+        currentBot(),
+        uid,
+        applyRewrittenTextPaths(refused, rewrittenTextPaths)
+      )
     },
     // The host has a question the item's view hasn't read: the view open now (maybe not the one this
     // was sent from, after Back and the item again) reads it, so its box stops naming the old one.
-    refresh: () => rereadBotItemView(bot, uid),
+    refresh: () => rereadBotItemView(currentBot(), uid),
     // Its answers leave the ask's held picks, skipped lines and drafts: the host has them.
     delivered: ({ intent, skipped }) => {
       if (!intent) {

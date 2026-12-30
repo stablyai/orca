@@ -28,6 +28,7 @@ function parsePromptResult(raw: unknown): MacFolderAccessPromptResult {
 export function registerBackendTerminalServiceIpcHandlers(options: {
   registrar: Pick<AgentHookIpcRegistrar, 'handle' | 'removeHandler'>
   store: Store
+  desktopPid?: number
   hostSend: (
     senderId: number | null,
     channel: BackendCoreIpcHostSendChannel,
@@ -35,7 +36,7 @@ export function registerBackendTerminalServiceIpcHandlers(options: {
   ) => Promise<void>
   callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
 }): () => void {
-  const { registrar, store, hostSend, callHost } = options
+  const { registrar, store, desktopPid, hostSend, callHost } = options
   let disposed = false
 
   const disposeDaemonManagement = registerLazyDaemonManagementHandlers(registrar, {
@@ -55,6 +56,7 @@ export function registerBackendTerminalServiceIpcHandlers(options: {
     }
   })
   const disposeWorkspacePorts = registerLazyWorkspacePortHandlers(store, registrar, {
+    protectedPids: desktopPid !== undefined ? [desktopPid] : undefined,
     broadcast: (event) => {
       if (disposed) {
         return
