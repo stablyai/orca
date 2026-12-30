@@ -175,7 +175,8 @@ function filterWorkers(row: AgentListRow, shown: (worker: AgentListRow) => boole
 /** With workers off, as desktop: a live worker, or one without a verdict that needs the user. */
 function listsAlone(row: AgentListRow): boolean {
   const verdict = listedAgentVerdict(row.entry.agent)
-  if (verdict && row.depth > 0) {
+  // One under a cleared coordinator, whose computer lists it on its own.
+  if (verdict && row.depth > 0 && !verdict.childOf) {
     return ['needs-you', 'working'].includes(agentStatusGroup(verdict.status))
   }
   return verdict ? !verdict.foldedChild : row.depth === 0 || rowNeedsYou(row)

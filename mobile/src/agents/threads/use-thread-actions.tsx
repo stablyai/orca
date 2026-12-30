@@ -85,7 +85,7 @@ export function useThreadActions(
     [showToast, t]
   )
 
-  // Since the message with Undo came up.
+  // Since the message with their Undo came up.
   const openedAgain = useRef(new Set<string>())
   /** As on desktop, opening a done thread takes it out of Done. A refusal isn't worth interrupting that. */
   const takeOutOfDone = useCallback(
@@ -121,7 +121,7 @@ export function useThreadActions(
   )
   const showPutAside = useCallback(
     (thread: PutAsideThread) => {
-      openedAgain.current.clear()
+      openedAgain.current.delete(thread.id)
       showToast(thread.message, {
         label: t('agents.threads.undo', 'Undo'),
         onPress: () => void undo(thread)
