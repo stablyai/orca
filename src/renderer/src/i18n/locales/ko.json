@@ -15812,7 +15812,7 @@
           "newInVersion": "이 버전의 새로운 점:",
           "titleMany": "업데이트 {{value0}}개 검토",
           "history": "{{value0}}에서 변경 사항 보기",
-          "chatApp": "새로 요청하는 권한이 없습니다. 채팅 앱을 연결하는 플러그인은 업데이트할 때마다 Orca가 먼저 확인합니다."
+          "chatApp": "새로 요청하는 권한이 없습니다. 채팅 앱을 연결하는 플러그인은 업데이트할 때마다 Orca가 승인을 요청합니다."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "게시자",
@@ -19655,6 +19655,7 @@
           "stagedDiff": "{{name}} (스테이징된 차이점)",
           "branchDiff": "{{name}} (브랜치 차이점)",
           "commitDiff": "{{name}} (커밋 차이점)",
+          "pullRequestDiff": "{{name}} (PR #{{number}})",
           "diff": "{{name}} (차이점)",
           "preview": "{{name}} (미리보기)",
           "allChanges": "모든 변경 사항",
@@ -27451,7 +27452,9 @@
         "setAsideContainer": "Orca가 {{distro}}을(를) 확인하지 못했습니다. Orca가 컨테이너에서도 실행 중입니다. 변경된 내용은 없습니다. 컨테이너에서 Orca를 닫은 후 다시 시도하세요.",
         "setAsideUnanswered": "Orca가 {{distro}}을(를) 확인하지 못했습니다. 이전 서버가 명확한 응답을 주지 않았습니다. 변경된 내용은 없습니다. {{distro}}에 연결된 다른 Orca를 모두 닫은 후 다시 시도하세요. 문제가 계속되면 Windows에서 `wsl --shutdown`을 실행한 후 다시 연결하세요. 다른 모든 배포판과 Docker Desktop도 중지됩니다.",
         "setAsideMoveFailed": "Orca가 {{distro}}을(를) 확인하지 못했습니다. 이전 파일을 옮길 수 없습니다. 변경된 내용은 없습니다. 디스크가 가득 찼거나 읽기 전용이 아닌지 확인한 후 다시 시도하세요.",
-        "setAsideUnfinished": "Orca가 {{distro}}을(를) 확인하지 못했습니다. 확인하는 동안 무언가 바뀌었습니다. 변경된 내용은 없습니다. 다시 시도하세요."
+        "setAsideUnfinished": "Orca가 {{distro}}을(를) 확인하지 못했습니다. 확인하는 동안 무언가 바뀌었습니다. 변경된 내용은 없습니다. 다시 시도하세요.",
+        "unrecordedServer": "{{distro}}에서 다른 Orca 서버가 실행 중이며, 이 서버를 사용해도 안전한지 Orca가 확인할 수 없습니다. 다른 곳에서 Orca가 {{distro}}에 연결되어 있다면 그곳에서 Orca를 닫고 다시 시도하세요. 그래도 해결되지 않으면 {{distro}}에서 하던 작업을 저장하고 PowerShell에서 `{{command}}` 명령을 실행한 후 다시 시도하세요. 이렇게 하면 {{distro}}에서 실행 중인 모든 것이 종료됩니다.",
+        "unrecordedServerBusy": "Orca가 연결을 시도하는 동안 {{distro}}의 Orca 서버 상태가 바뀌고 있었습니다. 잠시 기다린 후 다시 시도하세요."
       },
       "setAside": {
         "button": "이전 서버 파일 따로 보관…",
