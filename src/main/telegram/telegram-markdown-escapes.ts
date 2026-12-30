@@ -1,3 +1,4 @@
+import { replaceQuotedGlobs } from '#shared/markdown/markdown-glob-stars'
 import {
   MAX_WINDOWS_PATH_LENGTH,
   MAX_WINDOWS_PATH_ROOT_LENGTH,
@@ -16,7 +17,8 @@ const PATH_SEPARATOR = /\\[a-z0-9]/i
 const placeholder = (char: string): string => `\uE000ESC${char.charCodeAt(0)}\uE001`
 
 export function holdMarkdownEscapes(text: string): string {
-  return text.includes('\\') ? holdBackslashEscapes(text) : text
+  const held = text.includes('\\') ? holdBackslashEscapes(text) : text
+  return replaceQuotedGlobs(held, (glob) => glob.replace(/[*_]/g, placeholder))
 }
 
 /** Reads `&lt;` and `&nbsp;` as their characters; punctuation and spaces never affect emphasis. */

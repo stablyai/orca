@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { decodeTextWithByteOrderMark } from '#shared/text/byte-order-mark'
 import { readRuntimeFileRange } from '@/runtime/files/reads/runtime-file-range-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { detectCsvDelimiter } from '@/lib/editor/csv/csv-delimiter-detection'
@@ -44,7 +45,7 @@ export default function CsvPagedViewer({
       .then((bytes) => {
         if (!canceled) {
           setSniff({
-            delimiter: detectCsvDelimiter(filePath, new TextDecoder().decode(bytes), {
+            delimiter: detectCsvDelimiter(filePath, decodeTextWithByteOrderMark(bytes) ?? '', {
               truncated: file.snapshot.size > CSV_SNIFF_PREFIX_BYTES
             }),
             error: null

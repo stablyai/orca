@@ -63,13 +63,12 @@ export function useGitLabReviewActions(
     } catch {
       // Options stay unset so the next click asks again.
     } finally {
-      if (mountedRef.current) {
+      if (ownsResult()) {
         setReviewerOptionsLoading(false)
       }
     }
   }, [
     claimDetailsOwner,
-    mountedRef,
     repoSelector,
     reviewerOptions,
     reviewerOptionsLoading,

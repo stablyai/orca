@@ -1,4 +1,4 @@
-import { hash } from 'node:crypto'
+import { createHash, hash } from 'node:crypto'
 import { deserialize, serialize } from 'node:v8'
 import zlib from 'node:zlib'
 import ts from 'typescript-api'
@@ -14,16 +14,40 @@ const factsBySources = new WeakMap()
 const cacheBySources = new WeakMap()
 const MAX_FACT_BYTES = 4 * 1024 * 1024
 
-/** Share file-local parse results only. Import edges and blocking helper calls still use the current graph. */
-export function cacheEventLoopSourceFacts(root, sources) {
+/** Rebuild the graph before calling. Compare with today's baselines even on a hit. */
+export async function countEventLoopSources(root, inputs, entry, collect) {
   if (
     process.env.CI ||
     process.env.ORCA_EVENT_LOOP_FACTS_CACHE === '0' ||
     !zlib.zstdCompressSync ||
     !zlib.zstdDecompressSync
   ) {
-    return
+    return collect(inputs.read())
   }
+  const cache = openCloneResultCache(root, {
+    name: 'event-loop-counts',
+    disableVariable: 'ORCA_EVENT_LOOP_FACTS_CACHE',
+    signature: () => analysisSignature(entry, ['typescript-api']),
+    maxEntries: 4
+  })
+  const digest = createHash('sha256')
+  for (const fingerprint of inputs.fingerprints()) {
+    digest.update(JSON.stringify(fingerprint))
+  }
+  const key = digest.digest('base64url')
+  let counts = cachedFacts(cache.get(key))
+  if (!counts) {
+    const current = inputs.read()
+    const facts = cacheEventLoopSourceFacts(root, current)
+    counts = await collect(current)
+    facts.save()
+    storeFacts(cache, key, counts)
+  }
+  cache.save()
+  return counts
+}
+
+function cacheEventLoopSourceFacts(root, sources) {
   const cache = openCloneResultCache(root, {
     name: 'event-loop-facts',
     disableVariable: 'ORCA_EVENT_LOOP_FACTS_CACHE',

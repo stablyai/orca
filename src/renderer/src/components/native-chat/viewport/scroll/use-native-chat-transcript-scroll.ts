@@ -286,7 +286,11 @@ export function useNativeChatTranscriptScroll({
   ])
 
   // Toggling a turn can leave the reader at the end without a scroll event to resume following.
-  const notifyToggleResumesFollowing = useEffectEvent(() => onToggleResumesFollowing?.())
+  const resumeFollowing = (): void => {
+    followingRef.current = true
+    onToggleResumesFollowing?.()
+  }
+  const onToggleReachesEnd = useEffectEvent(resumeFollowing)
   useLayoutEffect(() => {
     const element = scrollRef.current
     if (
@@ -294,8 +298,7 @@ export function useNativeChatTranscriptScroll({
       hasMeasurableViewport(element) &&
       isNearBottom(geometryOf(element), NATIVE_CHAT_FOLLOW_REARM_PX)
     ) {
-      followingRef.current = true
-      notifyToggleResumesFollowing()
+      onToggleReachesEnd()
     }
   }, [turnToggleRevision, scrollRef])
 
@@ -307,7 +310,12 @@ export function useNativeChatTranscriptScroll({
     animateGrowth: isWorking && itemCount === undefined,
     followingRef,
     followTo,
-    syncScrollState
+    syncScrollState,
+    onShrinkToEnd: () => {
+      if (!isAlignPending()) {
+        resumeFollowing()
+      }
+    }
   })
 
   return {
