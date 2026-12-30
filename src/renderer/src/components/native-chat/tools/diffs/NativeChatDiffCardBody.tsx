@@ -37,6 +37,8 @@ const DIFF_STYLE: React.CSSProperties & Record<`--${string}`, string> = {
   '--diffs-tab-size': '4',
   // The card box pads and paints the code surface; a second translucent layer inside would darken it.
   '--diffs-gap-block': '0px',
+  // Lines wrap, so the library's always-on sideways scrollbar would only stand empty.
+  '--diffs-overflow-override': 'clip',
   '--diffs-light-bg': 'transparent',
   '--diffs-dark-bg': 'transparent',
   '--diffs-bg-context-override': 'transparent',
