@@ -1,7 +1,11 @@
-import { QUICK_OPEN_RESULT_LIMIT } from '#shared/quick-open/quick-open-path-search'
+import {
+  lowerQuickOpenText,
+  QUICK_OPEN_RESULT_LIMIT
+} from '#shared/quick-open/quick-open-path-search'
 import {
   findQuickOpenDiffTarget,
   preferListedQuickOpenTarget,
+  quickOpenPathText,
   type QuickOpenQueryTarget
 } from '#shared/quick-open/quick-open-query-target'
 import { rankQuickOpenFilesWithHistory } from './quick-open-history-ranking'
@@ -30,9 +34,18 @@ export function findQuickOpenMatches(
   if (!diffTarget) {
     return matches
   }
-  const diffPath = diffTarget.pathQuery
-  return [
-    { path: diffPath, target: diffTarget },
-    ...matches.filter(({ path }) => path !== diffPath)
-  ].slice(0, QUICK_OPEN_RESULT_LIMIT)
+  const diffRow = { path: diffTarget.pathQuery, target: diffTarget }
+  const others = matches.filter(({ path }) => path !== diffRow.path)
+  const best = matches[0]
+  const ordered =
+    best && best.path !== diffRow.path && outranksDiffPath(best.path, query, history)
+      ? [best, diffRow, ...others.slice(1)]
+      : [diffRow, ...others]
+  return ordered.slice(0, QUICK_OPEN_RESULT_LIMIT)
+}
+
+/** A recent file, or one in a real folder named like the typed `a/` or `b/`. */
+function outranksDiffPath(path: string, query: string, history: readonly string[]): boolean {
+  const folder = quickOpenPathText(query).slice(0, 2)
+  return history.includes(path) || `/${lowerQuickOpenText(path)}`.includes(`/${folder}`)
 }

@@ -77,7 +77,7 @@ export function findQuickOpenDiffTarget(
   if (!isListed(target.pathQuery)) {
     return null
   }
-  // A real folder named `a` or `b`, also a nested one, comes first.
+  // A file ending in exactly the typed path is the one meant.
   return listings.some((paths) => hasFileEndingInPath(typed.pathQuery, paths)) ? null : target
 }
 
