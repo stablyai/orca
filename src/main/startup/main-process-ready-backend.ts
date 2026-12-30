@@ -24,6 +24,7 @@ import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refr
 import { installBackendBrowserRows } from '../backend-desktop/backend-browser-rows'
 import { sweepOrphanedAgentBrowserSessionsIfPresent } from '../browser/agent-browser/helper-process/sweep-orphaned-sessions'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
+import { installBackendAwayStatus } from '../backend-desktop/backend-away-status'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import { setBrowserNetworkProxySettingsResolver } from '../browser/sessions/proxy/browser-session-proxy'
 import { createDetachedNativeSettingsProjection } from '../core-desktop/native-settings-projection'
@@ -168,6 +169,7 @@ export async function initializeBackendOwnedMainProcessReady(
         : Promise.reject(new Error('Runtime control handler is not registered.'))
   })
   state.backend = backend
+  const disposeAwayStatus = installBackendAwayStatus(backend)
   powerMonitor.on('shutdown', () => flushBackendOnSessionEnd(backend))
   const backendBrowser = startBackendBrowserStartup({
     orcaProfileId: profile.profile.id,
@@ -405,6 +407,7 @@ export async function initializeBackendOwnedMainProcessReady(
     unsubscribeInstall()
     unsubscribeMacQuit()
     unsubscribeBackendState()
+    disposeAwayStatus()
     windowGraphLifecycle.dispose()
     visibility.dispose()
     windowHostBridge.dispose()

@@ -17,6 +17,7 @@ import {
 import { useNativeChatReplyTarget } from '@/store/native-chat/replies/native-chat-reply-target'
 import type { NativeChatComposerRoom } from '../../native-chat/composer/native-chat-composer-types'
 import type { NativeChatComposerNotice } from '../../native-chat/composer/controls/native-chat-composer-notice'
+import { useOrcaAway } from '@/runtime/orca-away/orca-away-status'
 import { useNativeChatHostOutage } from '../../native-chat/host-access/use-native-chat-host-outage'
 import { useNativeChatHostOutageNotice } from '../../native-chat/host-access/use-native-chat-host-outage-notice'
 import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
@@ -135,14 +136,16 @@ export function useBotGroupRoomNotices(group: BotGroup | undefined) {
         : subscribeRuntimeHostContactRegained(environmentId, () => setError(null)),
     [environmentId]
   )
+  const orcaAway = useOrcaAway()
+  useEffect(() => (orcaAway ? () => setError(null) : undefined), [orcaAway])
   const notices = useMemo(
     (): readonly NativeChatComposerNotice[] =>
       outageNotice
         ? [outageNotice]
-        : error
+        : error && !orcaAway
           ? [{ key: 'bot-group-error', kind: 'error', text: error }]
           : NO_NOTICES,
-    [error, outageNotice]
+    [error, orcaAway, outageNotice]
   )
   return { notices, setError }
 }

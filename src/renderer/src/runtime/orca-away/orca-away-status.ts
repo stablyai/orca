@@ -1,0 +1,65 @@
+import { useStore } from 'zustand'
+import { createStore } from 'zustand/vanilla'
+import {
+  CALM_STATUS_HEALTHY_HOLD_MS,
+  CALM_STATUS_IDLE,
+  CALM_STATUS_MIN_VISIBLE_MS,
+  stepCalmStatusReveal
+} from '../../../../shared/remote-runtime/connection-status/calm-status-reveal'
+import type { OrcaAwayApi } from '../../../../preload/api/window-ui/orca-away-api'
+
+const SCHEDULE = {
+  revealDelayMs: 2_000,
+  minVisibleMs: CALM_STATUS_MIN_VISIBLE_MS,
+  healthyHoldMs: CALM_STATUS_HEALTHY_HOLD_MS
+}
+
+type OrcaAwayStatus = {
+  /** True from the loss itself, before anything shows: what a chat sends now would be lost. */
+  away: boolean
+  /** The start of the gap the window is reporting; null while it reports none. */
+  shownGap: number | null
+}
+const HERE: OrcaAwayStatus = { away: false, shownGap: null }
+
+/** One clock per window, so every chat and terminal shows and hides the notice together. */
+export function createOrcaAwayStatus(api: Pick<OrcaAwayApi, 'readSince' | 'onSinceChanged'>) {
+  const store = createStore(() => HERE)
+  let since: number | null | undefined
+  let reveal = CALM_STATUS_IDLE
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const step = (): void => {
+    clearTimeout(timer)
+    const down = typeof since === 'number'
+    const { next, visible, recheckInMs } = stepCalmStatusReveal(
+      reveal,
+      { down, immediate: false, now: Date.now(), since },
+      SCHEDULE
+    )
+    reveal = next
+    if (recheckInMs !== null) {
+      timer = setTimeout(step, recheckInMs)
+    }
+    store.setState({ away: down || visible, shownGap: visible ? next.downSince : null })
+  }
+  const update = (next: number | null): void => {
+    since = next
+    step()
+  }
+  api.onSinceChanged(update)
+  void api
+    .readSince()
+    .then((read) => since === undefined && update(read))
+    .catch(() => undefined)
+  return store
+}
+
+const api = globalThis.window?.api?.orcaAway
+const status = api ? createOrcaAwayStatus(api) : createStore(() => HERE)
+
+export const useOrcaAwayGap = (): number | null => useStore(status, (state) => state.shownGap)
+export const useOrcaAway = (): boolean => useStore(status, (state) => state.away)
+
+export function retryOrcaNow(): void {
+  void api?.retry().catch(() => undefined)
+}

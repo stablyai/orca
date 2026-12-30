@@ -1,6 +1,7 @@
 import { useNativeChatComposerEditSession } from '../queue/editing/use-native-chat-composer-edit-session'
 import { useNativeChatComposerNotice } from './controls/use-native-chat-composer-notice'
 import { useNativeChatMobileHoldNotice } from '../host-access/use-native-chat-mobile-hold-notice'
+import { useTerminalChatOrcaAway } from '../host-access/use-native-chat-host-outage-notice'
 import { forwardRef, useCallback, useContext, useLayoutEffect, useRef } from 'react'
 import { NativeChatMarkdownImageOwnerContext } from '../media/images/native-chat-markdown-image-owner'
 import { useNativeChatComposerCaret } from './editor/use-native-chat-composer-caret'
@@ -88,9 +89,12 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setDraft,
       setCaret
     })
+    const chatPtyId = structuredTransport ? null : targetPtyId
+    const orcaAway = useTerminalChatOrcaAway(chatPtyId)
+    const mobileHold = useNativeChatMobileHoldNotice(chatPtyId, canSend)
     const { notices, setNotice } = useNativeChatComposerNotice(
       chatNotices,
-      useNativeChatMobileHoldNotice(structuredTransport ? null : targetPtyId, canSend),
+      orcaAway?.notice ?? mobileHold,
       draftScopeKey,
       draft
     )
@@ -282,7 +286,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       caret,
       imageAttachments,
       disabled,
-      ...mentions.submitHold,
+      ...(orcaAway?.submitHold ?? mentions.submitHold),
       preparingDrop: fileDrops.preparingDrop,
       sendPty,
       sendStructured,
@@ -306,7 +310,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       canStop: hasPty && onStop !== undefined,
       orcaCommand: submission.orcaCommand,
       goalMode: goalMode.active,
-      ...mentions.sendHold,
+      ...(orcaAway?.sendHold ?? mentions.sendHold),
       sideChatOpening: !pending && !launchPrompt && sideChatOpening(draft),
       sideChatSent: !pending && !launchPrompt && sideChatSent(draft)
     })
