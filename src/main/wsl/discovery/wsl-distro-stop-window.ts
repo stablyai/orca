@@ -34,17 +34,20 @@ export function recordWslDistroMayHaveStopped(
   {
     seen = false,
     shellExit = false,
-    disappeared = false
-  }: { seen?: boolean; shellExit?: boolean; disappeared?: boolean } = {}
+    disappeared = false,
+    observedAt
+  }: { seen?: boolean; shellExit?: boolean; disappeared?: boolean; observedAt?: number } = {}
 ): void {
   const key = wslStopWindowKey(distro)
   const now = performance.now()
-  mayHaveStoppedAt.set(key, now)
+  const at =
+    observedAt !== undefined && Number.isFinite(observedAt) ? Math.min(now, observedAt) : now
+  mayHaveStoppedAt.set(key, Math.max(mayHaveStoppedAt.get(key) ?? -Infinity, at))
   if ((!shellExit && !seen) || disappeared) {
-    suspectedStopAt.set(key, now)
+    suspectedStopAt.set(key, Math.max(suspectedStopAt.get(key) ?? -Infinity, at))
   }
   if (seen) {
-    stopSeenAt.set(key, now)
+    stopSeenAt.set(key, Math.max(stopSeenAt.get(key) ?? -Infinity, at))
   }
 }
 
@@ -121,7 +124,7 @@ export function wslStopConfirmFloor(distro: string): number {
   if (
     stoppedAt === undefined ||
     wslDistroWakeActStartedAt(distro) >= stoppedAt ||
-    (stopSeenAt.get(key) ?? -1) >= stoppedAt
+    (stopSeenAt.get(key) ?? -Infinity) >= stoppedAt
   ) {
     return -Infinity
   }

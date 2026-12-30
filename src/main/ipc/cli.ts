@@ -20,6 +20,7 @@ import { runSerializedWslCliRegistrationOperation } from '../cli/wsl/wsl-cli-reg
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { hydrateShellPath, mergePathSegments } from '../shell-environment/hydrate-shell-path'
 import { getDefaultWslDistro } from '../wsl/discovery/distro-catalog'
+import { hasWslRunningProofSince } from '../wsl/discovery/wsl-background-distro-gate'
 import {
   blockedWslDistroForExec,
   mayStartWslExec,
@@ -103,9 +104,13 @@ async function verifyNotStoppedAfterMidActStop(
   distro: string | null,
   startedAt: number
 ): Promise<CliInstallStatus | null> {
+  if (!distro) {
+    return null
+  }
+  const suspectedAt = wslDistroSuspectedStopAt(distro)
   if (
-    !distro ||
-    (!isWslUserActRevokedFor(distro) && wslDistroSuspectedStopAt(distro) < startedAt)
+    (!isWslUserActRevokedFor(distro) && suspectedAt < startedAt) ||
+    (suspectedAt >= startedAt && hasWslRunningProofSince(distro, suspectedAt))
   ) {
     return null
   }
@@ -119,6 +124,17 @@ async function runWslCliMutation(
   run: (installer: WslCliInstaller) => Promise<CliInstallStatus>,
   onSuccess?: (status: CliInstallStatus) => Promise<void>
 ): Promise<CliInstallStatus> {
+  const invalidateRegistration = (keepOwnership: boolean): Promise<void> =>
+    distro
+      ? persistWslCliRegistration(
+          () =>
+            forgetWslCliRegistration(getCanonicalUserDataPath(), distro, {
+              keepOwnership,
+              ...(keepOwnership && action === 'install' ? { pendingVerification: true } : {})
+            }),
+          action
+        )
+      : Promise.resolve()
   return runWslCliRegistrationOperation(distro, () =>
     runAsWslExecUserAct(
       distro,
@@ -154,28 +170,26 @@ async function runWslCliMutation(
             // Nothing is left inside a deleted distro; only Orca's bookkeeping still names it.
             clearRegistration = 'forget'
             outcome = deletedDistroWslCliStatus(distro)
-          } else if (
-            guestAttempted ||
-            isWslDistroRefusal(error) ||
-            (distro && isWslUserActRevokedFor(distro))
-          ) {
-            const stopped = await stoppedWslCliStatus(distro, error)
+          } else {
+            const stopped =
+              guestAttempted ||
+              isWslDistroRefusal(error) ||
+              (distro && isWslUserActRevokedFor(distro))
+                ? await stoppedWslCliStatus(distro, error)
+                : null
             if (stopped) {
               clearRegistration = mutated ? 'invalidate' : null
               outcome = stopped
             } else {
+              if (mutated) {
+                await invalidateRegistration(true)
+              }
               throw error
             }
-          } else {
-            throw error
           }
         }
-        if (distro && clearRegistration) {
-          const keepOwnership = clearRegistration === 'invalidate'
-          await persistWslCliRegistration(
-            () => forgetWslCliRegistration(getCanonicalUserDataPath(), distro, { keepOwnership }),
-            action
-          )
+        if (clearRegistration) {
+          await invalidateRegistration(clearRegistration === 'invalidate')
         }
         return outcome
       },

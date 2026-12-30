@@ -15,7 +15,7 @@ let inFlightProbe: Promise<RunningDistroObservation> | null = null
 // Monotonic start of the in-flight probe, and one probe chained after it for callers it predates.
 let inFlightStartedAt = 0
 let chainedProbe: Promise<RunningDistroObservation> | null = null
-type RunningDistroStopListener = (stopped: string[], running: string[]) => void
+type RunningDistroStopListener = (stopped: string[], running: string[], observedAt?: number) => void
 const stopListeners = new Set<RunningDistroStopListener>()
 
 /** Notified when a confirmed probe no longer lists a distro the previous one did. */
@@ -24,7 +24,7 @@ export function onRunningWslDistrosStopped(listener: RunningDistroStopListener):
   return () => stopListeners.delete(listener)
 }
 
-function notifyStopped(previous: string[] | null, running: string[]): void {
+function notifyStopped(previous: string[] | null, running: string[], observedAt: number): void {
   if (!previous || stopListeners.size === 0) {
     return
   }
@@ -35,7 +35,7 @@ function notifyStopped(previous: string[] | null, running: string[]): void {
   }
   for (const listener of stopListeners) {
     try {
-      listener(stopped, running)
+      listener(stopped, running, observedAt)
     } catch (error) {
       console.warn('[wsl] running-distro stop listener failed', error)
     }
@@ -142,7 +142,7 @@ function observeRunningWslDistros(
       retryAfterMs = 0
       failureStreak = 0
       backoffBypassed = false
-      notifyStopped(previous, distros)
+      notifyStopped(previous, distros, startedAt)
       notifyConfirmedObservation(distros, startedAt)
       return { distros, confirmed: true }
     })

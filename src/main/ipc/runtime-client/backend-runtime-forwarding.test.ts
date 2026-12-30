@@ -328,99 +328,72 @@ describe('desktop Store guard when backend owns core', () => {
 })
 
 describe('backend-to-main WSL stop-note forwarding', () => {
-  it('forwards backend stop notes to main without looping and unsubscribes on dispose', async () => {
-    const [{ installBackendWslReask }, { handleDesktopHostAction }, gate, scope, stopWindow] =
-      await Promise.all([
-        import('../../backend/backend-wsl-reask'),
-        import('./backend-desktop-host-actions'),
-        import('../../wsl/discovery/wsl-background-distro-gate'),
-        import('../../wsl/discovery/wsl-user-act-scope'),
-        import('../../wsl/discovery/wsl-distro-stop-window')
-      ])
-    const { BackendRuntimeCoreIpcHostParamsSchema } =
-      await import('#shared/backend/backend-runtime-contract')
-
-    const forwarded: unknown[] = []
-    type Listener = Parameters<Parameters<typeof installBackendWslReask>[0]['registrar']['on']>[1]
-    const listeners = new Map<string, Listener[]>()
-    const registrar: Parameters<typeof installBackendWslReask>[0]['registrar'] = {
-      on: (ch, fn) => {
-        listeners.set(ch, [...(listeners.get(ch) ?? []), fn])
-      },
-      removeListener: (ch, fn) => {
-        listeners.set(
-          ch,
-          (listeners.get(ch) ?? []).filter((candidate) => candidate !== fn)
-        )
-      }
-    }
-    const dispose = installBackendWslReask({
+  it('forwards backend stop notes with observation age without looping and unsubscribes on dispose', async () => {
+    const [reask, actions, gate, scope, win, contract] = await Promise.all([
+      import('../../backend/backend-wsl-reask'),
+      import('./backend-desktop-host-actions'),
+      import('../../wsl/discovery/wsl-background-distro-gate'),
+      import('../../wsl/discovery/wsl-user-act-scope'),
+      import('../../wsl/discovery/wsl-distro-stop-window'),
+      import('#shared/backend/backend-runtime-contract')
+    ])
+    const sent: unknown[] = []
+    const registrar = { on: () => {}, removeListener: () => {} }
+    const dispose = reask.installBackendWslReask({
       registrar,
       callHost: async () => false,
-      notifyHost: async (params) => {
-        forwarded.push(params)
-      }
+      notifyHost: async (p) => void sent.push(p)
     })
     try {
-      // Woken notes must not forward back to main (zero feedback loop).
-      gate.noteWslDistroWoken('NoLoopDistro')
-      expect(forwarded).toEqual([])
-
-      gate.noteWslDistroMayHaveStopped('BackendStopDistro')
-      gate.noteWslDistroMayHaveStopped('BackendShellDistro', { shellExit: true })
-      gate.noteWslDistroMayHaveStopped('BackendSeenDistro', { seen: true })
-      gate.noteWslDistroMayHaveStopped('BackendDisappearedDistro', {
+      gate.noteWslDistroWoken('NoLoop')
+      expect(sent).toEqual([])
+      const op = 'wslDistroMayHaveStopped' as const
+      gate.noteWslDistroMayHaveStopped('StopA')
+      gate.noteWslDistroMayHaveStopped('ShellA', { shellExit: true })
+      gate.noteWslDistroMayHaveStopped('SeenA', { seen: true })
+      gate.noteWslDistroMayHaveStopped('GoneA', {
         seen: true,
-        disappeared: true
+        disappeared: true,
+        observedAt: performance.now() - 250
       })
-      expect(forwarded).toEqual([
-        { op: 'wslDistroMayHaveStopped', distro: 'BackendStopDistro' },
-        { op: 'wslDistroMayHaveStopped', distro: 'BackendShellDistro', shellExit: true },
-        { op: 'wslDistroMayHaveStopped', distro: 'BackendSeenDistro', seen: true },
-        {
-          op: 'wslDistroMayHaveStopped',
-          distro: 'BackendDisappearedDistro',
-          seen: true,
-          disappeared: true
-        }
+      expect(sent).toEqual([
+        { op, distro: 'StopA' },
+        { op, distro: 'ShellA', shellExit: true },
+        { op, distro: 'SeenA', seen: true },
+        { op, distro: 'GoneA', seen: true, disappeared: true, observedAgoMs: expect.any(Number) }
       ])
-
-      // Main-side desktop host action parses via contract schema and revokes an active user act.
-      const parsed = BackendRuntimeCoreIpcHostParamsSchema.parse({
-        op: 'wslDistroMayHaveStopped',
-        distro: 'MainRevokedByBackend',
-        seen: true,
-        disappeared: true
-      })
-      expect(parsed.op).toBe('wslDistroMayHaveStopped')
-      if (parsed.op !== 'send') {
-        await scope.runAsWslUserAct('MainRevokedByBackend', async () => {
-          expect(scope.isWslUserActFor('MainRevokedByBackend')).toBe(true)
-          await handleDesktopHostAction(parsed)
-          expect(scope.isWslUserActFor('MainRevokedByBackend')).toBe(false)
-          expect(stopWindow.wslDistroSuspectedStopAt('MainRevokedByBackend')).toBeGreaterThan(0)
+      const parse = (observedAgoMs: number) =>
+        contract.BackendRuntimeCoreIpcHostParamsSchema.parse({
+          op,
+          distro: 'MainOrdered',
+          seen: true,
+          disappeared: true,
+          observedAgoMs
+        })
+      const [pre, post] = [parse(500), parse(0)]
+      if (pre.op !== 'send' && post.op !== 'send') {
+        await scope.runAsWslUserAct('MainOrdered', async () => {
+          await actions.handleDesktopHostAction(pre)
+          expect(scope.isWslUserActFor('MainOrdered')).toBe(true)
+          await actions.handleDesktopHostAction(post)
+          expect(scope.isWslUserActFor('MainOrdered')).toBe(false)
+          expect(win.wslDistroSuspectedStopAt('MainOrdered')).toBeGreaterThan(0)
         })
       }
     } finally {
       dispose()
     }
-    // After dispose, stop notes no longer invoke notifyHost.
-    const countAfterDispose = forwarded.length
-    gate.noteWslDistroMayHaveStopped('AfterDisposeDistro')
-    expect(forwarded).toHaveLength(countAfterDispose)
-
-    // Synchronous throw from notifyHost must be absorbed cleanly without breaking stop listeners.
-    const disposeThrowing = installBackendWslReask({
+    const count = sent.length
+    gate.noteWslDistroMayHaveStopped('AfterDispose')
+    expect(sent).toHaveLength(count)
+    const stopThrow = reask.installBackendWslReask({
       registrar,
       callHost: async () => false,
       notifyHost: () => {
         throw new Error('sync notify boom')
       }
     })
-    try {
-      expect(() => gate.noteWslDistroMayHaveStopped('SyncThrowDistro')).not.toThrow()
-    } finally {
-      disposeThrowing()
-    }
+    expect(() => gate.noteWslDistroMayHaveStopped('SyncThrow')).not.toThrow()
+    stopThrow()
   })
 })

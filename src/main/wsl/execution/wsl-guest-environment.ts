@@ -46,9 +46,14 @@ const REJECTED_RETRY_MS = 10 * 60_000
 type ProbeOutcome =
   | { kind: 'resolved'; environment: WslGuestEnvironment }
   | { kind: 'rejected' }
-  | { kind: 'transient' }
+  | { kind: 'transient'; hostStopped?: boolean }
 
-const inFlight = new Map<string, Promise<WslGuestEnvironment | null>>()
+type SharedProbeResult = {
+  environment: WslGuestEnvironment | null
+  hostStopped: boolean
+}
+
+const inFlight = new Map<string, Promise<SharedProbeResult>>()
 const resolved = new Map<string, WslGuestEnvironment>()
 const retryAfter = new Map<string, number>()
 // A later caller with materially more budget deserves a retry after a starved probe.
@@ -111,6 +116,15 @@ function parseProbePayload(
 
 const diedSilentlyAt = new Map<string, number>()
 
+function applyProbeHostStopped(distro: string | undefined): void {
+  const effective = distro?.trim() || activeWslDefaultUserActDistro()
+  if (effective === UNRESOLVED_WSL_DEFAULT_ACT_DISTRO) {
+    revokeActiveWslUserAct(effective)
+  } else if (effective) {
+    recordWslDistroMayHaveStopped(effective)
+  }
+}
+
 async function probeGuestEnvironment(
   distro: string | undefined,
   budgetMs: number,
@@ -138,27 +152,22 @@ async function probeGuestEnvironment(
   if (result.timedOut) {
     return { kind: 'transient' }
   }
-  const effectiveDistro = distro?.trim() || activeWslDefaultUserActDistro()
+  const namedDistro = distro?.trim()
+  const effectiveDistro = namedDistro || activeWslDefaultUserActDistro()
   if (result.code !== 0) {
-    const definitiveStop = isWslHostFailureExitCode(result.code) || result.code === null
-    if (definitiveStop) {
-      if (effectiveDistro === UNRESOLVED_WSL_DEFAULT_ACT_DISTRO) {
-        revokeActiveWslUserAct(effectiveDistro)
-      } else if (effectiveDistro) {
-        recordWslDistroMayHaveStopped(effectiveDistro)
-      }
-    } else if (effectiveDistro && result.code !== 127 && !result.stderr.trim()) {
-      if (effectiveDistro === UNRESOLVED_WSL_DEFAULT_ACT_DISTRO) {
-        revokeActiveWslUserAct(effectiveDistro)
-      } else if (
-        wslDistroStopSeenAt(effectiveDistro) >=
-        (diedSilentlyAt.get(cacheKey(effectiveDistro)) ?? -Infinity)
-      ) {
-        // A killed probe says nothing; the caller's next running check must see past a stopping distro.
-        // Once until a probe works or a list saw the distro stop: a profile that always fails silently is no stop.
-        diedSilentlyAt.set(cacheKey(effectiveDistro), performance.now())
-        recordWslDistroMayHaveStopped(effectiveDistro)
-      }
+    if (isWslHostFailureExitCode(result.code) || result.code === null) {
+      return { kind: 'transient', hostStopped: true }
+    }
+    if (
+      namedDistro &&
+      result.code !== 127 &&
+      !result.stderr.trim() &&
+      wslDistroStopSeenAt(namedDistro) >= (diedSilentlyAt.get(cacheKey(namedDistro)) ?? -Infinity)
+    ) {
+      // A killed probe says nothing; the caller's next running check must see past a stopping distro.
+      // Once until a probe works or a list saw the distro stop: a profile that always fails silently is no stop.
+      diedSilentlyAt.set(cacheKey(namedDistro), performance.now())
+      recordWslDistroMayHaveStopped(namedDistro)
     }
     // Only explicit no-usable-env exit 127 gets the longer rejected cooldown; other failures are transient.
     return result.code === 127 ? { kind: 'rejected' } : { kind: 'transient' }
@@ -220,38 +229,51 @@ export function getWslGuestEnvironment(
     return Promise.resolve(resolved.get(key) ?? null)
   }
 
+  const finalize = (result: SharedProbeResult): WslGuestEnvironment | null => {
+    if (result.hostStopped) {
+      applyProbeHostStopped(distro)
+    }
+    return result.environment
+  }
+
   const existing = inFlight.get(key)
   if (existing) {
     // Join only within this caller's budget, not the starter's deadline.
     let timer: ReturnType<typeof setTimeout>
     return Promise.race([
       existing,
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), budgetMs)
+      new Promise<SharedProbeResult>((resolve) => {
+        timer = setTimeout(() => resolve({ environment: null, hostStopped: false }), budgetMs)
         timer.unref?.()
       })
-    ]).finally(() => clearTimeout(timer))
+    ])
+      .then(finalize)
+      .finally(() => clearTimeout(timer))
   }
   // Publish before awaiting to collapse bursts; convert spawn rejection to transient or the cached rejection wedges WSL until restart.
-  const probe = probeGuestEnvironment(distro, budgetMs, launch)
+  const probe: Promise<SharedProbeResult> = probeGuestEnvironment(distro, budgetMs, launch)
     .catch((): ProbeOutcome => ({ kind: 'transient' }))
     .then((outcome) => {
+      const hostStopped = outcome.kind === 'transient' && outcome.hostStopped === true
       if (inFlight.get(key) !== probe) {
-        return outcome.kind === 'resolved' ? outcome.environment : null
+        return {
+          environment: outcome.kind === 'resolved' ? outcome.environment : null,
+          hostStopped
+        }
       }
       if (outcome.kind === 'resolved') {
         resolved.set(key, outcome.environment)
         diedSilentlyAt.delete(key)
         retryAfter.delete(key)
         probedWithBudget.delete(key)
-        return outcome.environment
+        return { environment: outcome.environment, hostStopped: false }
       }
       retryAfter.set(
         key,
         Date.now() + (outcome.kind === 'transient' ? TRANSIENT_RETRY_MS : REJECTED_RETRY_MS)
       )
       probedWithBudget.set(key, budgetMs)
-      return null
+      return { environment: null, hostStopped }
     })
     .finally(() => {
       if (inFlight.get(key) === probe) {
@@ -259,7 +281,7 @@ export function getWslGuestEnvironment(
       }
     })
   inFlight.set(key, probe)
-  return probe
+  return probe.then(finalize)
 }
 
 /** Needed so a tool installed inside a running distro appears without a restart. */
