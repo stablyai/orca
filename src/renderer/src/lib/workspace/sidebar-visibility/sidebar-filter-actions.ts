@@ -11,7 +11,7 @@ import {
 import type { AppState } from '@/store/types'
 import type { ExecutionHostId, ExecutionHostScope } from '#shared/execution-host/execution-host'
 
-export type SidebarFilterState = {
+type SidebarFilterState = {
   showSleepingWorkspaces: boolean
   filterRepoIds: readonly string[]
   hideDefaultBranchWorkspace: boolean
@@ -124,7 +124,7 @@ export function sidebarHasActiveFilters(
   )
 }
 
-export type SidebarFilterSetters = Pick<
+type SidebarFilterSetters = Pick<
   AppState,
   | 'setShowSleepingWorkspaces'
   | 'setAlwaysShowDefaultBranchWorkspace'
