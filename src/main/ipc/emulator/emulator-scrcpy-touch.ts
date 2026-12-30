@@ -1,4 +1,3 @@
-import { BrowserWindow } from 'electron'
 import { scrcpyVideoRegistry } from '../../emulator/scrcpy-video-registry'
 import { sendScrcpyTouch, type ScrcpyTouchPhase } from '../../emulator/android/scrcpy-control-input'
 import { sendScrcpyInOrder } from '../../emulator/android/scrcpy-input-queue'
@@ -26,8 +25,8 @@ function isScrcpyTouchMessage(value: unknown): value is ScrcpyTouchMessage {
   )
 }
 
-export function handleEmulatorScrcpyTouch(event: Electron.IpcMainEvent, touch: unknown): void {
-  if (!BrowserWindow.fromWebContents(event.sender) || !isScrcpyTouchMessage(touch)) {
+export function handleEmulatorScrcpyTouch(touch: unknown): void {
+  if (!isScrcpyTouchMessage(touch)) {
     return
   }
   // No adb fallback per phase: a v2.4 server stops its video when the control socket ends,
