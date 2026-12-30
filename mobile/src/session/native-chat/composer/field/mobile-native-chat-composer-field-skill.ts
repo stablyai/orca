@@ -32,6 +32,8 @@ export type MobileNativeChatComposerFieldProps = Omit<
   imageCount?: number
   roomMentions?: readonly ComposerRoomMention[]
   draftScopeKey?: string | null
+  /** A long press here dictates, so the page's own scroll and callout must not take the touch. */
+  longPressTarget?: boolean
 }
 
 // Use the field’s exact font so the web overlay and transparent textarea occupy identical space.

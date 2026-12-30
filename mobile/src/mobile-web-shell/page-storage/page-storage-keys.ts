@@ -36,6 +36,7 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   /** Used or remaining on usage bars, so an open Accounts page follows Settings. */
   'orca:usagePercentageDisplay',
   'orca:fileExplorerCompactFolders',
+  'orca:composerLongPressDictation',
   /** Dictation and chat sends from other pages, so an open terminal's History shows them. */
   'orca:terminal-input-history',
   /** Predictive local echo mode and style, so an open terminal follows Settings. */
@@ -71,6 +72,7 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   /** Whether usage bars show the percentage used or remaining. */
   'orca:usagePercentageDisplay',
   'orca:fileExplorerCompactFolders',
+  'orca:composerLongPressDictation',
   /** Dictation and sent chat messages, for the terminal toolbar's History. */
   'orca:terminal-input-history',
   /** Where the terminal toolbar's D-pad floats, and whether it's locked there. */
@@ -135,6 +137,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:newAgentSurface',
   'orca:usagePercentageDisplay',
   'orca:fileExplorerCompactFolders',
+  'orca:composerLongPressDictation',
   'orca:terminal-input-history',
   'orca:terminal-direction-pad',
   'orca:terminalPredictiveEchoMode',

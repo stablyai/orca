@@ -332,6 +332,22 @@ export function MobileNativeChatComposer({
                 {...{ collapsed, fieldPlaceholder, mentionBots, draftScopeKey, onWebPaste }}
                 promptSuggestion={composerPromptSuggestion}
                 onAcceptSuggestion={menu.acceptSuggestion}
+                longPress={{
+                  value,
+                  focused,
+                  editable,
+                  disabled,
+                  offline,
+                  micLive,
+                  dictationFailed,
+                  dictationMode,
+                  onMicPress,
+                  onMicPressIn,
+                  onMicPressOut,
+                  draftScopeKey,
+                  sendSurfaceId,
+                  cancelRef
+                }}
                 roomMentions={roomMentions}
                 value={menu.display.text}
                 skillToken={menu.skillToken}

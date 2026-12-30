@@ -1,12 +1,17 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { hitTarget } from '../../../../ui/theme/tokens'
 import { MobileNativeChatComposerField } from './MobileNativeChatComposerField'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
 import { MobileNativeChatComposerPillPlaceholder as PillPlaceholder } from './MobileNativeChatComposerPillPlaceholder'
 import { MobileNativeChatPromptSuggestionGhost } from './MobileNativeChatPromptSuggestionGhost'
+import {
+  useMobileNativeChatLongPressDictation,
+  type MobileNativeChatLongPressDictationInput
+} from './use-mobile-native-chat-long-press-dictation'
 import { useMobileNativeChatPromptSuggestionSwipe } from './use-mobile-native-chat-prompt-suggestion-swipe'
 
 type Props = Omit<
@@ -18,11 +23,13 @@ type Props = Omit<
   | 'textAlignVertical'
   | 'minHeight'
   | 'onAcceptSuggestion'
+  | 'longPressTarget'
 > & {
   collapsed: boolean
   fieldPlaceholder: string
   promptSuggestion: string | null | undefined
   onAcceptSuggestion: (suggestion: string) => void
+  longPress: MobileNativeChatLongPressDictationInput
 }
 
 // Keeps one stable tree so suggestions arriving or clearing never remount the TextInput.
@@ -32,6 +39,7 @@ export function MobileNativeChatComposerPromptSuggestionSurface({
   promptSuggestion: rawPromptSuggestion,
   onAcceptSuggestion,
   dictationPreview,
+  longPress,
   ...fieldProps
 }: Props) {
   const colors = useMobileColors()
@@ -67,20 +75,23 @@ export function MobileNativeChatComposerPromptSuggestionSurface({
     onAccept: onAcceptSuggestion
   })
 
+  const press = useMobileNativeChatLongPressDictation(longPress, showsGhost ? hitTarget : 0)
+  // Swipe goes last: each RNGH handler rewrites the surface's touch-action, and the swipe's must win.
+  const gesture = useMemo(
+    () => Gesture.Race(press.gesture, swipe.gesture),
+    [press.gesture, swipe.gesture]
+  )
+
   const showsPillPlaceholder = collapsed && !dictationPreview && !showsGhost
 
   return (
     <GestureHandlerRootView style={styles.root}>
-      <GestureDetector
-        gesture={swipe.gesture}
-        touchAction="pan-y"
-        userSelect="auto"
-        enableContextMenu
-      >
-        <View style={styles.surface}>
+      <GestureDetector gesture={gesture} touchAction="pan-y" userSelect="none" enableContextMenu>
+        <View ref={press.surfaceRef} style={styles.surface}>
           <MobileNativeChatComposerField
             {...fieldProps}
             dictationPreview={dictationPreview}
+            longPressTarget={press.enabled}
             // The pill or ghost overlay draws its own prompt; an empty field sizes to its placeholder.
             placeholder={collapsed || showsGhost ? undefined : fieldPlaceholder}
             minHeight={ghostHeight}
