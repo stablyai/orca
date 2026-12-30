@@ -193,6 +193,15 @@ export function patchCachedPRChecks(
   const checksSummary = ownerSummary ?? summarizeProviderChecks(checks)
   const refreshedItem = {
     ...item,
+    // Why: a failed owner read has no summary and repeats the merge state the page was opened with.
+    ...(refreshedOwner && ownerSummary
+      ? {
+          mergeable: refreshedOwner.mergeable,
+          mergeStateStatus: refreshedOwner.mergeStateStatus,
+          reviewDecision: refreshedOwner.reviewDecision,
+          autoMergeEnabled: refreshedOwner.autoMergeEnabled
+        }
+      : {}),
     checksSummary,
     checksStatus: checksSummary.state === 'none' ? ('neutral' as const) : checksSummary.state
   }
