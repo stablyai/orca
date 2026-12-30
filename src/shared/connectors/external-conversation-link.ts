@@ -1,4 +1,4 @@
-import type { NativeChatAgent } from '../agent-launch/permissions/agent-chat-permission-support'
+import type { BotAgent } from '../bot-types'
 
 /** Where a connector conversation comes from. */
 export const CONNECTOR_SOURCES = [
@@ -33,6 +33,7 @@ export function conversationPlaceText(link: { source: ConnectorSource; place?: s
   }
   return link.source === 'slack' ||
     link.source === 'discord' ||
+    link.source === 'teams' ||
     link.source === 'telegram' ||
     link.source === 'lark'
     ? `the ${source} thread in ${link.place}`
@@ -84,11 +85,11 @@ export type ExternalConversationLink = {
   /** Teams only, whose external id doesn't say: a channel's thread, which a bot can leave. */
   teamsChannel?: true
   sessionId: string
-  agent: NativeChatAgent
+  agent: BotAgent
   /** The chat's `providerSwitchedAtFence` from the last bot-driven switch; distinguishes manual round-trips. */
   agentSwitchFence?: number
   /** In-flight bot-driven switch waiting for handover commit; distinguishes it from a user-staged pick. Main-process data. */
-  pendingAgentSwitch?: { agent: NativeChatAgent; baseFence?: number }
+  pendingAgentSwitch?: { agent: BotAgent; baseFence?: number }
   /** The chat's status row pane key, derived from `sessionId`. */
   paneKey: string
   /** Set for a bot's conversation, so every delivery checks the bot and a DM reaches its current Chat. */

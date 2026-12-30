@@ -125,7 +125,11 @@ export class StructuredAgentSessionUsageLimitContinue {
     })
     deps.accountSwitch?.bind({
       running: () => !this.disposed,
-      cancelling: (id, cut) => this.cancelling.has(JSON.stringify([id, identity(cut)])),
+      cancelling: (id, cut) =>
+        this.cancelling.has(JSON.stringify([id, identity(cut)])) ||
+        this.cancelling.has(
+          JSON.stringify([id, identity({ turnItemId: cut.turnItemId, resetsAt: 0 })])
+        ),
       readCut: async (id) => {
         // A sweep already in flight may have read the journal before this turn failed.
         const c = deps.sessions.has(id)
@@ -308,7 +312,8 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   private eligible = (id: string, cut: HostUsageLimitCut): cut is send.UsageLimitContinueSendCut =>
     this.continuable(id, cut) &&
-    !waitingForManualContinue(this.deps, this.holds, id, cut) &&
+    (!waitingForManualContinue(this.deps, this.holds, id, cut) ||
+      this.selected.followsPick(id, cut)) &&
     this.holds.schedulable(id, cut, this.deps.now())
 
   private continuable = (id: string, cut: HostUsageLimitCut): boolean =>

@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
@@ -11,6 +11,9 @@ import {
   createManagedAuth,
   encodeJwtPart
 } from '../../codex-accounts/runtime-home/runtime-home-service-test-harness'
+import { HOST_TEST_SESSION as SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import { createRenewalRig, HOUR, NOW } from './automatic-switch-renewal.test-fixture'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { fetchInactiveClaudeAccountUsage } from '../../rate-limits/providers/claude/claude-managed-account-usage'
 import { fetchCodexRateLimits } from '../../rate-limits/providers/codex/codex-fetcher'
@@ -36,8 +39,7 @@ vi.mock('../../minimax/minimax-cookie-store', () => ({
 vi.mock('../../minimax/minimax-api-key-store', () => ({ hasMiniMaxApiKey: async () => false }))
 vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: async () => false }))
 
-const NOW = 1_800_000_000_000
-const HOUR = 60 * 60_000
+const UNTIL = NOW + 24 * HOUR
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -45,6 +47,67 @@ afterEach(() => {
   vi.mocked(fetchCodexRateLimits).mockReset()
   vi.mocked(fetchInactiveClaudeAccountUsage).mockReset()
   installClaudeProfileRouter(undefined)
+})
+
+async function startLateChat(...args: Parameters<typeof createRenewalRig>) {
+  const rig = await createRenewalRig(...args)
+  onTestFinished(() => rig.dispose())
+  return rig
+}
+
+it.each(['claude', 'codex'] as const)(
+  'continues a late %s stop once past a spent selection',
+  async (provider) => {
+    const t = await startLateChat(provider, ['a', 'b', 'c'], 'b', {})
+    const thread = t.thread()
+    t.readLive(100, UNTIL)
+    t.readInactive('c', 5, UNTIL)
+    await t.stop(SESSION, NOW + HOUR, NOW + 10)
+    t.enable()
+    await t.sweep()
+    await eventually(() => expect(t.sends()).toBe(1))
+    await t.sweep()
+    expect(t.moves).toEqual(['c'])
+    expect(t.thread()).toBe(thread)
+    expect(t.sends()).toBe(1)
+    expect(t.marks()).toEqual({ 'v1:m:a:all': NOW + HOUR })
+  }
+)
+
+it('rechecks a late limit when the old process retires during selection', async () => {
+  const t = await startLateChat('claude', ['a', 'b', 'c'], 'b', { 'v1:m:b:all': UNTIL })
+  await t.select('b', () => {})
+  const before = t.record().lease.runtimeFence
+  await t.stop(SESSION, NOW + HOUR, NOW)
+  t.lookup.mockImplementationOnce(() =>
+    t.host.releaseOffAccount(SESSION, () => true).then(t.launchHome)
+  )
+  t.enable()
+  await t.sweep()
+  expect(t.record().lease.runtimeFence).not.toBe(before)
+  await t.sweep()
+  expect(t.moves).toEqual(['b', 'c'])
+  await eventually(() => expect(t.sends()).toBe(1))
+})
+
+it('moves the selected chat even when its backup cannot serve a late follower’s model', async () => {
+  const t = await startLateChat('claude', ['a', 'b', 'c'], 'b', { 'v1:m:c:c.fableWeekly': UNTIL })
+  await t.attachOn('session-b', 'b')
+  const { store } = t.host.deps
+  const read = store.getRecord.bind(store)
+  vi.spyOn(store, 'getRecord').mockImplementation((id) => {
+    const record = read(id)
+    const model = id === SESSION ? 'claude-fable-5' : 'claude-sonnet-5'
+    return record && { ...record, options: { ...record.options, model } }
+  })
+  t.readLive(100, UNTIL)
+  t.readInactive('c', 5, UNTIL)
+  await t.stop(SESSION, NOW + HOUR, NOW + 10)
+  await t.stop('session-b', UNTIL, NOW + 20, true)
+  t.enable()
+  await t.sweep()
+  expect(t.moves).toEqual(['c'])
+  await eventually(() => expect(t.sends('session-b')).toBe(1))
 })
 
 function codexSubscription(email: string, accountId: string): string {
