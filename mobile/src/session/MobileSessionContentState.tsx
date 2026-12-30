@@ -13,7 +13,7 @@ import { useOptionalHostProtocolGates } from '../components/host-connection/host
 // Tab hydration retries on its own; past this a person needs to know it stalled and how to nudge it.
 const TABS_STALL_MS = 12_000
 
-/** The session body before it has a tab to show: connecting, refused, offline, loading, stalled or empty. */
+/** The session body before it has a tab to show: connecting, offline, loading, stalled or empty. */
 export function MobileSessionContentState({
   connState,
   hostName,

@@ -234,6 +234,12 @@ export function TerminalPaneView({
             onScrolledUpChange={setScrolledUp}
           />
         </View>
+        <TerminalFirstOutput
+          handle={handle}
+          terminalResume={terminalResume}
+          shown={visible && connected}
+          onRetry={onRetry}
+        />
         {/* A split pane already ends above the keyboard; a full pane sits under the lifted dock. */}
         <View
           ref={keepsKeyboard}
@@ -245,12 +251,6 @@ export function TerminalPaneView({
             onJumpToTail={() => webViewRef.current?.scrollToBottom()}
           />
         </View>
-        <TerminalFirstOutput
-          handle={handle}
-          terminalResume={terminalResume}
-          shown={visible && connected}
-          onRetry={onRetry}
-        />
       </View>
     </View>
   )
