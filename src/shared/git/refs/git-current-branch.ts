@@ -1,7 +1,9 @@
+import { trimGitSpace } from './git-ref-text'
+
 type GitStdoutRunner = (args: string[]) => Promise<{ stdout: string }>
 
 function branchNameFromHeadRef(stdout: string): string | null {
-  const ref = stdout.trim()
+  const ref = trimGitSpace(stdout)
   const prefix = 'refs/heads/'
   return ref.startsWith(prefix) ? ref.slice(prefix.length) || null : null
 }
