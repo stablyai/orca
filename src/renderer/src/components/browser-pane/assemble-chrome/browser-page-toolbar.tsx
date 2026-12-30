@@ -128,7 +128,7 @@ export function BrowserPageToolbar({
 }): React.JSX.Element {
   const siteDisplaySource = useLocalBrowserPageSiteDisplaySource(browserPageId)
   const applyViewportPreset = (nextId: BrowserViewportPresetId | null): void =>
-    applyBrowserViewportPreset(browserPageId, nextId, webviewRef)
+    applyBrowserViewportPreset(browserPageId, nextId)
   const localHtmlFilePath = getShareableBrowserArtifactFile(currentBrowserUrl)?.filePath ?? null
   // Why the URL check first: every other page skips the workspace-owner lookup on each store write.
   const canOpenSourceFile = useAppStore(

@@ -26841,7 +26841,6 @@
       "clearNotes": "清除注释",
       "resetZoom": "重置缩放",
       "resetViewport": "重置视口尺寸",
-      "viewportFailed": "无法更改页面尺寸。请重新加载页面后重试。",
       "stopFitWidth": "停止适应宽度",
       "findOnPage": "在页面中查找",
       "profile": "配置文件",

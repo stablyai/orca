@@ -78,7 +78,7 @@ export function ClientHostedBrowserPageToolbar({
   const browserPageId = browserTab.id
   const siteDisplaySource = useLocalBrowserPageSiteDisplaySource(browserPageId)
   const applyViewportPreset = (nextId: BrowserViewportPresetId | null): void =>
-    applyBrowserViewportPreset(browserPageId, nextId, webviewRef)
+    applyBrowserViewportPreset(browserPageId, nextId)
   const viewportPresetId = browserTab.viewportPresetId ?? null
   const resolveOpenExternal = useServerPageOpenExternalResolver(runtimeEnvironmentId, worktreeId)
   const onOpenExternal = resolveOpenExternal(browserTab.url)

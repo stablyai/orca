@@ -814,7 +814,6 @@
       "clearNotes": "清除註解",
       "resetZoom": "重設縮放比例",
       "resetViewport": "重設檢視區大小",
-      "viewportFailed": "無法變更頁面大小。請重新載入頁面後再試一次。",
       "stopFitWidth": "停止符合寬度",
       "findOnPage": "在頁面中尋找",
       "profile": "設定檔",

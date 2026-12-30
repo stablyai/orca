@@ -815,7 +815,6 @@
       "clearNotes": "Notizen löschen",
       "resetZoom": "Zoom zurücksetzen",
       "resetViewport": "Größe des Anzeigebereichs zurücksetzen",
-      "viewportFailed": "Die Seitengröße konnte nicht geändert werden. Lade die Seite neu, um es erneut zu versuchen.",
       "stopFitWidth": "Nicht mehr an Breite anpassen",
       "findOnPage": "Auf Seite suchen",
       "profile": "Profil",

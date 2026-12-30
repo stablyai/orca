@@ -26837,7 +26837,6 @@
       "clearNotes": "メモをクリア",
       "resetZoom": "ズームをリセット",
       "resetViewport": "ビューポートのサイズをリセット",
-      "viewportFailed": "ページのサイズを変更できませんでした。ページを再読み込みしてもう一度お試しください。",
       "stopFitWidth": "幅に合わせるのをやめる",
       "findOnPage": "ページ内を検索",
       "profile": "プロファイル",

@@ -829,7 +829,6 @@
       "clearNotes": "Clear notes",
       "resetZoom": "Reset zoom",
       "resetViewport": "Reset viewport size",
-      "viewportFailed": "Couldn't change the page size. Reload the page to try again.",
       "stopFitWidth": "Stop fitting to width",
       "findOnPage": "Find on page",
       "profile": "Profile",
