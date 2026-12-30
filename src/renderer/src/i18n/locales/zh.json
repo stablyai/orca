@@ -26978,7 +26978,7 @@
       "completeTitle": "导入完成",
       "retry": "重试",
       "done": "完成",
-      "title": "从浏览器导入",
+      "title": "导入浏览数据",
       "subtitle": "选择要导入内置浏览器的数据",
       "fromLabel": "来源",
       "noBrowsers": "此设备上未找到受支持的浏览器",
@@ -27072,12 +27072,35 @@
       "passwordsUndecryptableCsvHint_one": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
       "passwordsUndecryptableCsvHint_other": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
       "passwordsUnsupportedBrowser": "无法直接从 {{browser}} 导入密码。",
+      "unavailable": "此配置文件中没有可导入的数据。",
       "folder": {
-        "expired": "请重新选择配置文件夹以继续。"
+        "copyAddress": "复制 {{address}}",
+        "expired": "请重新选择配置文件夹以继续。",
+        "profileFolder": "配置文件夹",
+        "profilePath": "个人资料路径"
       },
       "files": {
         "expired": "请重新选择导出的文件以继续。"
-      }
+      },
+      "another": "其他浏览器",
+      "kinds": {
+        "passwords": "密码",
+        "cookies": "Cookie",
+        "history": "历史记录",
+        "extensions": "扩展程序"
+      },
+      "onComputer": "此计算机上",
+      "moreProfiles": "另外 {{count}} 个",
+      "notListed": "不在列表中？",
+      "anotherDetail": "从配置文件夹导入 Zen、Thorium、LibreWolf 等浏览器的数据",
+      "chooseProfile": "请从 {{count}} 个配置文件中选择一个。",
+      "profiles": "配置文件",
+      "profileFolderHidden": "未显示文件夹",
+      "whichProfile": "要选哪个“{{name}}”？在目标配置文件中打开",
+      "profileMatch": "查看“{{field}}”，其末尾为 {{folders}}。",
+      "back": "返回",
+      "profilesCount_other": "{{count}} 个配置文件",
+      "profilesCount_one": "{{count}} 个配置文件"
     },
     "passkey": {
       "notice": {
