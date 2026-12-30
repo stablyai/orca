@@ -106,7 +106,7 @@ const SETTINGS_SCREENS = [
   { pathname: '/host-settings', shown: 'Remove computer', params: { id: 'mock-host' } },
   { pathname: '/terminal-font-settings', shown: 'Font and size' },
   { pathname: '/terminal-keys', shown: 'Shortcuts' },
-  { pathname: '/notifications', shown: 'Enable notifications' },
+  { pathname: '/notifications', shown: 'Only when an agent needs me' },
   { pathname: '/voice-settings', shown: 'Transcribe on' },
   { pathname: '/about', shown: 'Check for updates' }
 ]
@@ -118,8 +118,13 @@ export const APP_PAGE_SCENARIOS = [
     routes: [pathname],
     initialRoute: { pathname, ...(params ? { params } : {}) },
     allowedUnknownMethods,
-    async run({ page }) {
+    async run({ page, settle }) {
       await page.getByText(shown, { exact: true }).locator('visible=true').first().waitFor()
+      await settle()
+      const failed = page.getByText(/^Could(n’t| not) load/).locator('visible=true')
+      if (await failed.count()) {
+        throw new Error(await failed.first().innerText())
+      }
     }
   }))
 ]

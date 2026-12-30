@@ -1,3 +1,22 @@
+// What the app reads for its own pages, by action.
+const APP_VALUES = {
+  'notification-permission': {
+    granted: true,
+    status: 'granted',
+    canAskAgain: true,
+    authorizationReflectsUserChoice: true
+  },
+  'notification-preference': { enabled: true },
+  'notification-delivery': {
+    onlyWhenDesktopAway: false,
+    onlyWhenAgentNeedsInput: false,
+    sound: true,
+    suppressWhileViewing: true
+  },
+  'phone-speech': { status: 'ready', downloaded: null },
+  'speech-preference': 'automatic'
+}
+
 /** Answers the native verbs a page calls, as one phone would; undefined leaves the call to the mock host. */
 export function createNativeVerbAnswers() {
   const deviceStore = new Map()
@@ -31,7 +50,7 @@ export function createNativeVerbAnswers() {
     'native.speech.act': () => ({ status: 'unsupported' }),
     'native.a11y.announce': () => ({ ok: true }),
     'native.link.open': () => ({ opened: true }),
-    'native.app.act': () => ({ done: true })
+    'native.app.act': ({ action }) => ({ done: true, value: APP_VALUES[action] })
   }
   return ({ method, params }) => answers[method]?.(params)
 }
