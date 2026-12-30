@@ -139,6 +139,12 @@ export function noteClaudeModelPick(
   emit: (session: ClaudeSession, event: ClaudeStructuredSessionEvent) => void
 ): void {
   const session = sessions.get(sessionId)
+  if (session?.fence === fence && (session.modelCommand || session.commandedModel)) {
+    // The pick is written even if unchanged: the command moved Claude off the last written model.
+    delete session.modelCommand
+    delete session.commandedModel
+    session.appliedInputOptions.delete('model')
+  }
   if (session?.fence !== fence || !session.modelFallback || session.modelFallback.picked) {
     return
   }
@@ -231,6 +237,8 @@ export async function setClaudeStructuredOption(
     if (input.key === 'model') {
       session.translator?.modelWritten(input.value)
       delete session.modelFallback
+      delete session.modelCommand
+      delete session.commandedModel
     }
   } catch (error) {
     if (error instanceof ClaudeControlRequestError) {

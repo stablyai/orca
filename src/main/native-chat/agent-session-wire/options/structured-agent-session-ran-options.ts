@@ -132,7 +132,7 @@ export type StructuredAgentSessionRanRecorder = (
   fence: number,
   submission?: { clientMessageId?: string; queuedMessageId?: string }
 ) => ((handed: StructuredAgentSessionHandedOptions) => Promise<void>) & {
-  prepareInput?: () => void
+  prepareInput?: (input?: { selectsModel?: boolean }) => void
   checkpoint?: () => void
   /** The host instructions and context keys the taken turn vouched for; resolves whether key was written. */
   instructions?: (
@@ -178,13 +178,13 @@ export function createStructuredAgentSessionRanRecorder(
       )
     },
     {
-      prepareInput: () => {
+      prepareInput: (input?: { selectsModel?: boolean }) => {
         const child = currentChild(context, sessionId, fence)
         if (child) {
           delete childRuns.get(child)?.owed
           if (
             submission?.clientMessageId &&
-            context.sessions.get(sessionId)?.params.provider === 'omp'
+            (input?.selectsModel || context.sessions.get(sessionId)?.params.provider === 'omp')
           ) {
             commandInputs.set(child, { clientMessageId: submission.clientMessageId })
           }

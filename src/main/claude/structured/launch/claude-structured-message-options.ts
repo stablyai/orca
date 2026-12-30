@@ -18,6 +18,7 @@ import {
 import { grantClaudeAttachmentFolders } from '../permissions/claude-attachment-folder-grant'
 import { claudeStartedUnechoedSend } from '../turns/claude-command-lifecycle'
 import { backgroundClaudeWorkForSteer } from '../turns/claude-steer-background-work'
+import { claudeModelCommand, claudeModelCommandValue } from '../turns/claude-model-command'
 import { claudeExecutionObservations } from '../turns/claude-structured-execution-observations'
 import { dispatchClaudeTurn } from '../dispatch/claude-structured-dispatch'
 import {
@@ -64,10 +65,16 @@ export async function applyClaudeMessageOptions(
   const model = options.model
   // Claude owns the model after a refusal fallback until a pick, which is sent even if unchanged.
   const fallback = session.modelFallback
+  const commanded = session.commandedModel
+  if (model && commanded?.model === model) {
+    delete session.commandedModel
+  }
   if (
     model &&
     (fallback?.picked ||
-      (session.appliedInputOptions.get('model') !== model && model !== fallback?.replaced))
+      (session.appliedInputOptions.get('model') !== model &&
+        model !== fallback?.replaced &&
+        model !== commanded?.replaced))
   ) {
     await waitForPromiseWithSignal(
       setClaudeStructuredOption(session, { key: 'model', value: model }, timeoutMs),
@@ -259,10 +266,11 @@ export async function dispatchClaudeMessage(
   const timeoutMs = typeof timeoutOrDeps === 'number' ? timeoutOrDeps : deps?.requestTimeoutMs
   const logger = loggerArg ?? deps?.logger ?? defaultLogger
   let ranOptions: Record<string, string> = {}
+  const commandModel = claudeModelCommandValue(input.body)
   const outcome = await dispatchClaudeTurn(session, input, async () => {
     try {
       input.signal?.throwIfAborted()
-      input.onInputPreparation?.()
+      input.onInputPreparation?.({ selectsModel: commandModel !== null })
       let steers =
         session.translator?.openTurnHasInputWork === true &&
         input.body.from?.orchestration?.message !== 'mail-notice'
@@ -305,6 +313,13 @@ export async function dispatchClaudeMessage(
         }),
         input.signal
       )
+      const modelCommand =
+        commandModel === null
+          ? undefined
+          : await waitForPromiseWithSignal(
+              claudeModelCommand(session, input, commandModel, timeoutMs),
+              input.signal
+            )
       input.signal?.throwIfAborted()
       await input.beforeDispatch?.()
       input.onExecutionSnapshot?.()
@@ -312,7 +327,7 @@ export async function dispatchClaudeMessage(
       if (messageOptions?.model && ranOptions.model !== messageOptions.model) {
         delete ranOptions.model
       }
-      return { steers }
+      return { steers, ...(modelCommand ? { modelCommand } : {}) }
     } catch (error) {
       neverThrowingStructuredAgentSessionLogger(logger).warn(
         'applying Claude message choices failed',

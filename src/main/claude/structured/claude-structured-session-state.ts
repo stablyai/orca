@@ -33,6 +33,7 @@ import type { ClaudeAccountOverrideNotice } from './startup/claude-account-overr
 import type { ClaudeInitializeFacts } from './startup/claude-structured-session-startup'
 
 import type { ClaudeStructuredSessionEvent } from './lifecycle/claude-structured-session-event'
+import type { ClaudeModelCommand } from './turns/claude-model-command'
 import type { ClaudePromptSuggestionPause } from './claude-prompt-suggestion-pause'
 import type { ClaudeMcpSkills } from './mcp-skills/claude-mcp-skills'
 
@@ -127,6 +128,10 @@ export type ClaudeSession = ClaudeHeldSendState & {
   reportedModelMutation: number
   /** A session-scope refusal fallback this process runs until an accepted model write; a pick awaits its turn. */
   modelFallback?: { model: string; replaced: string; picked?: true }
+  /** The person's latest `/model` message, until Claude's settings answer after it ends. */
+  modelCommand?: ClaudeModelCommand
+  /** A `/model` that worked; messages queued with the choice it replaced do not undo it. */
+  commandedModel?: { model: string; replaced: string | undefined }
   /** Options whose recorded value the provider reported, not merely accepted. */
   confirmedOptions: Set<string>
   /** Inputs carried by launch or accepted controls, independent of provider reports. */

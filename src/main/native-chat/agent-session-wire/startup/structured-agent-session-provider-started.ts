@@ -290,7 +290,9 @@ function saveCommandSelection(
           input?.clientMessageId !== change.clientMessageId ||
           !saved?.model ||
           saved.model !== previous.model ||
-          (saved.effort !== undefined && saved.effort !== previous.effort)
+          ('effort' in change.previous &&
+            saved.effort !== undefined &&
+            saved.effort !== previous.effort)
         ) {
           return
         }

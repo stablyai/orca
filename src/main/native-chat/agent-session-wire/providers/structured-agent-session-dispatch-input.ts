@@ -29,8 +29,8 @@ export type StructuredAgentSessionDispatchInput = {
   /** Whether the host still owns this exact child after asynchronous preparation. */
   isCurrent?: () => boolean
   admitFreshInput?: StructuredAgentSessionAdmitFreshInput
-  /** Mark preparation before choices mutate the provider. */
-  onInputPreparation?: () => void
+  /** Mark preparation before choices mutate the provider; `selectsModel` marks a model command. */
+  onInputPreparation?: (input?: { selectsModel?: boolean }) => void
   /** Checkpoint between choice application and execution-evidence capture. */
   onExecutionSnapshot?: () => void
 }

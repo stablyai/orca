@@ -124,9 +124,6 @@ export async function acquireClaudeSession(
     if (liveSession) {
       liveSession.leafUuid = observedLeafUuid
       observations.observeClaudeSessionFrameFacts(liveSession, message)
-      if (message.type === 'result' && sessions.get(sessionId) === liveSession) {
-        reportClaudeOptions(liveSession, sessions, input, deps.requestTimeoutMs, attempt, callbacks)
-      }
       if (idle && sessions.get(sessionId) === liveSession) {
         settleClaudeTurnEndWaiters(liveSession)
       }
@@ -142,6 +139,10 @@ export async function acquireClaudeSession(
           settlements.push(settlement)
         )
       : null
+    // After the replay above, so a command this result settles counts as ended.
+    if (liveSession && message.type === 'result' && sessions.get(sessionId) === liveSession) {
+      reportClaudeOptions(liveSession, sessions, input, deps.requestTimeoutMs, attempt, callbacks)
+    }
     const startsTurn = turnOrigin !== null
     // Use host time for turn endpoints; provider timestamps may use a different clock.
     const observedAt =
