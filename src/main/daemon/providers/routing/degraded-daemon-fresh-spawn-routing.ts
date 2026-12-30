@@ -58,6 +58,10 @@ export class DegradedDaemonFreshSpawnRouter {
     )
   }
 
+  routeToCurrentDaemon(): void {
+    this.target = this.current
+  }
+
   async recover(): Promise<boolean> {
     if (this.target === this.current) {
       return true
@@ -84,7 +88,7 @@ export class DegradedDaemonFreshSpawnRouter {
       .catch(() => false)
       .then((healthy) => {
         if (healthy) {
-          this.target = this.current
+          this.routeToCurrentDaemon()
           console.info('[daemon] PTY spawn health recovered; fresh terminals are daemon-backed')
         } else {
           this.retryAfterMs = Date.now() + DEGRADED_DAEMON_RECOVERY_RETRY_MS

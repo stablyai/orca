@@ -95,11 +95,25 @@ export class DegradedDaemonPtyProvider extends RoutedPtyProvider implements IPty
 
   recoverFreshSpawnRouting = async (): Promise<boolean> => {
     const recovered = await this.freshSpawns.recover()
-    if (recovered && this.isCurrentUnavailable) {
+    if (recovered) {
+      this.admitCurrentDaemon()
+    }
+    return recovered
+  }
+
+  async reconnectCurrentDaemon(canSpawn: boolean): Promise<void> {
+    this.admitCurrentDaemon()
+    if (canSpawn) {
+      this.freshSpawns.routeToCurrentDaemon()
+    }
+    await this.discoverDaemonSessions()
+  }
+
+  private admitCurrentDaemon(): void {
+    if (this.isCurrentUnavailable) {
       this.mayUnavailableCurrentRun = null
       this.ownerRecovery.admit(this.current)
     }
-    return recovered
   }
 
   supportsGitCredentialGuardHost = (id?: string): boolean =>

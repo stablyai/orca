@@ -7,6 +7,7 @@ import { DaemonServer } from '../../server/daemon-server'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { DaemonFileLog } from '../../observability/daemon-file-log'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
+import * as localRuntime from '../../../providers/local-pty/local-pty-runtime-spawn'
 
 type AdapterOptions = { socketPath: string; tokenPath: string; historyPath: string }
 type MockSubprocess = SubprocessHandle & { emitData: (data: string) => void }
@@ -43,6 +44,35 @@ export function createRecordingMockSubprocess(opts?: {
     dispose() {},
     emitData
   }
+}
+
+export function mockLocalShellSpawn(
+  shell: RecordingMockSubprocess,
+  size: { cols: number; rows: number }
+) {
+  return vi.spyOn(localRuntime, 'loadLocalPtyRuntimeSpawn').mockResolvedValue(({ shellPath }) => ({
+    shellPath,
+    process: {
+      ...size,
+      pid: shell.pid,
+      process: shellPath,
+      handleFlowControl: false,
+      onData(listener) {
+        shell.onData(listener)
+        return { dispose() {} }
+      },
+      onExit(listener) {
+        shell.onExit((exitCode) => listener({ exitCode }))
+        return { dispose() {} }
+      },
+      write: (data) => shell.write(data.toString()),
+      resize() {},
+      clear() {},
+      pause() {},
+      resume() {},
+      kill: () => shell.kill()
+    }
+  }))
 }
 
 function createMockSubprocess(): MockSubprocess {

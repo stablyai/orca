@@ -155,7 +155,17 @@ export async function prepareDaemonReplacement(
     }
     options.onIncumbentReplaced?.(adoptionIdentity, { unprovenLiveOwner: true })
   }
-  if (options.adoptOnly || (!mayReplace() && adoptionIdentity)) {
+  if (options.adoptOnly) {
+    if (
+      !adoptionIdentity &&
+      (await preflightGuard.canLaunchAfterPreservedExit(socketPath, pidPath, incumbent?.pid)) &&
+      mayReplace()
+    ) {
+      return null
+    }
+    return reprobeOwner()
+  }
+  if (!mayReplace() && adoptionIdentity) {
     return reprobeOwner()
   }
   let health = await probeHealth()

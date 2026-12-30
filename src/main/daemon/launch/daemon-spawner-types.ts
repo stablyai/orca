@@ -58,6 +58,8 @@ export type OnIncumbentReplacedCallback = (
 ) => void
 
 export type DaemonEnsureRunningOptions = {
+  /** Background reconnection must adopt unless both the endpoint and its owner are gone. */
+  adoptOnly?: boolean
   /** Intentional replacement cause forwarded directly to the launcher without global state. */
   replaceReason?: DaemonReplaceReason
   /** Clear any cached handle only after respawn throttle admission succeeds. */
@@ -94,8 +96,6 @@ export type DaemonSpawnerOptions = {
 }
 
 export type DaemonLaunchPolicy = {
-  /** Background reconnection can only acquire an existing endpoint. */
-  adoptOnly?: () => boolean
   isRestartInFlight?: () => boolean
   macosLoginSessionWatch?: boolean
   startupTimeoutMs?: number

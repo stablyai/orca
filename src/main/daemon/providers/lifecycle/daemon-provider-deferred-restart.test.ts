@@ -8,7 +8,6 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
-import * as localRuntime from '../../../providers/local-pty/local-pty-runtime-spawn'
 import * as inProcessSessions from '../../../providers/pty/kill-all'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
@@ -38,7 +37,10 @@ import { DaemonRelayServer } from '../../server/daemon-relay-server'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { deferredDaemonPreviewToken, resolveDaemonPreviewNonce } from './daemon-deferred-preview'
 import { DaemonServer } from '../../server/daemon-server'
-import { createRecordingMockSubprocess } from '../testing/daemon-pty-adapter-harness.test-fixture'
+import {
+  createRecordingMockSubprocess,
+  mockLocalShellSpawn
+} from '../testing/daemon-pty-adapter-harness.test-fixture'
 import { createDaemonRestartHandler } from '../../../ipc/pty/ipc/daemon-restart-confirmation'
 import { registerDaemonManagementHandlers } from '../../../ipc/pty/ipc/pty-management'
 import { withManualRetry } from '../../../startup/pty-startup/desktop-daemon-retry'
@@ -547,7 +549,12 @@ async function serveDaemon(
   await server.start()
 }
 
-it('reconnects a kept daemon without losing the terminal opened while it was silent', async () => {
+it.each(['unavailable', 'degraded'] as const)(
+  'reconnects a kept daemon after %s startup without losing local terminals',
+  checkPreservedReconnect
+)
+
+async function checkPreservedReconnect(state: 'unavailable' | 'degraded') {
   const { startOrcadDaemon, stopOrcadDaemon } =
     await import('../../../orcad/daemon/orcad-daemon-supervision')
   const dir = getDaemonRuntimeDir()
@@ -558,53 +565,54 @@ it('reconnects a kept daemon without losing the terminal opened while it was sil
     tokenPath: getDaemonTokenPath(dir)
   })
   const size = { cols: 80, rows: 24 }
+  const older = new DaemonClient({
+    protocolVersion: PROTOCOL_VERSION - 1,
+    socketPath: getDaemonSocketPath(dir, PROTOCOL_VERSION - 1),
+    tokenPath: getDaemonTokenPath(dir, PROTOCOL_VERSION - 1)
+  })
   // Exercise the local provider without depending on the test runner's native PTY or login shell.
   const shell = createRecordingMockSubprocess()
-  using _spawn = vi
-    .spyOn(localRuntime, 'loadLocalPtyRuntimeSpawn')
-    .mockResolvedValue(({ shellPath }) => ({
-      shellPath,
-      process: {
-        ...size,
-        pid: shell.pid,
-        process: shellPath,
-        handleFlowControl: false,
-        onData(listener) {
-          shell.onData(listener)
-          return { dispose() {} }
-        },
-        onExit(listener) {
-          shell.onExit((exitCode) => listener({ exitCode }))
-          return { dispose() {} }
-        },
-        write: (data) => shell.write(data.toString()),
-        resize() {},
-        clear() {},
-        pause() {},
-        resume() {},
-        kill: () => shell.kill()
+  using _spawn = mockLocalShellSpawn(shell, size)
+  let silent = true
+  const createLauncher = launcher.createOutOfProcessLauncher
+  using _launch = vi.spyOn(launcher, 'createOutOfProcessLauncher').mockImplementation((...args) => {
+    const launch = createLauncher(...args)
+    return (options) => {
+      if (silent) {
+        throw new DaemonEndpointOwnershipError('The running daemon did not answer')
       }
-    }))
-  using silent = vi.spyOn(launcher, 'createOutOfProcessLauncher').mockReturnValue(async () => {
-    throw new DaemonEndpointOwnershipError('The running daemon did not answer')
+      return launch(options)
+    }
   })
   vi.stubEnv('ORCA_SERVE_PRESERVE_DAEMON_WORK', '1')
   try {
     await serveDaemon(servers, PROTOCOL_VERSION, 'kept')
     await client.ensureConnected()
     await client.request('createOrAttach', { ...size, sessionId: 'kept-terminal' })
+    if (state === 'degraded') {
+      await serveDaemon(servers, PROTOCOL_VERSION - 1, 'older')
+      await older.ensureConnected()
+      await older.request('createOrAttach', { ...size, sessionId: 'older-terminal' })
+    }
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    await expect(startOrcadDaemon()).resolves.toMatchObject({ state: 'unavailable' })
+    await expect(startOrcadDaemon()).resolves.toMatchObject({ state })
+    const installed = getDaemonProvider()
     const local = await getLocalPtyProvider().spawn({ ...size, cwd: dir })
     expect(getLocalPtyProvider().getPtyAvailability?.('kept-terminal')).toBe(false)
     expect(getLocalPtyProvider().getPtyAvailability?.(local.id)).toBe(true)
-    silent.mockRestore()
+    silent = false
     await vi.advanceTimersByTimeAsync(5_000)
     vi.useRealTimers()
     await vi.waitFor(() =>
       expect(getLocalPtyProvider().getPtyAvailability?.('kept-terminal')).toBe(true)
     )
     const provider = getLocalPtyProvider()
+    if (state === 'degraded') {
+      expect(provider).toBe(installed)
+      await expect(
+        provider.spawn({ ...size, sessionId: 'older-terminal', attachOnly: true })
+      ).resolves.toMatchObject({ isReattach: true })
+    }
     await expect(
       provider.spawn({ ...size, sessionId: 'kept-terminal', attachOnly: true })
     ).resolves.toMatchObject({ isReattach: true })
@@ -632,11 +640,12 @@ it('reconnects a kept daemon without losing the terminal opened while it was sil
     vi.unstubAllEnvs()
     shell.kill()
     await stopOrcadDaemon()
+    older.disconnect()
     client.disconnect()
     setLocalPtyProvider(fallback)
     await Promise.all(servers.map((server) => server.shutdown()))
   }
-})
+}
 
 it('keeps an older daemon terminal attached when the current daemon fails to start', async () => {
   const fallback = getLocalPtyProvider()

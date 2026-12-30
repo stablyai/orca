@@ -101,6 +101,7 @@ export class DaemonSpawner {
           signal,
           restartOwner,
           isRestartCanceled,
+          adoptOnly: options?.adoptOnly,
           replaceReason: options?.replaceReason,
           onIncumbentReplaced: options?.onIncumbentReplaced,
           knownOwner: options?.knownOwner,

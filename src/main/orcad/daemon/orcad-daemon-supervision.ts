@@ -3,13 +3,18 @@ import {
   disconnectDaemon,
   daemonOwnsFreshPersistentPtys,
   getDaemonProvider,
+  getDaemonSpawner,
   readDaemonPidRecord
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import {
   initDaemonPtyProvider,
   type InitDaemonPtyProviderOptions
 } from '../../daemon/providers/lifecycle/daemon-provider-init'
-import { DaemonEndpointOwnershipError } from '../../daemon/launch/daemon-endpoint-adoption'
+import {
+  DaemonEndpointOwnershipError,
+  releaseDaemonAdoptionLease
+} from '../../daemon/launch/daemon-endpoint-adoption'
+import { DegradedDaemonPtyProvider } from '../../daemon/providers/routing/degraded-daemon-pty-provider'
 import { WINDOWS_DAEMON_STARTUP_TIMEOUT_MS } from '../../daemon/launch/daemon-startup-timeout'
 import { shouldPreserveDaemonWork } from '../../daemon/launch/daemon-hosted-work'
 import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/terminal-spawn-admission-mode'
@@ -59,6 +64,32 @@ function retryPreservedDaemon(connect: (signal: AbortSignal) => Promise<void>): 
   schedule()
 }
 
+async function reconnectInstalledDaemon(
+  provider: DegradedDaemonPtyProvider,
+  signal: AbortSignal
+): Promise<void> {
+  const spawner = getDaemonSpawner()
+  if (!spawner || getDaemonProvider() !== provider) {
+    return
+  }
+  await spawner.ensureRunning(signal, undefined, undefined, {
+    adoptOnly: true,
+    clearHandleOnAdmit: true
+  })
+  const handle = spawner.getHandle()
+  try {
+    if (signal.aborted || getDaemonProvider() !== provider) {
+      return
+    }
+    await provider.getCurrentAdapter().establishLifecycleLease()
+    if (!signal.aborted && getDaemonProvider() === provider) {
+      await provider.reconnectCurrentDaemon(!handle?.mode)
+    }
+  } finally {
+    releaseDaemonAdoptionLease(handle)
+  }
+}
+
 /** Serve without a daemon only when unsupervised; never claim terminal persistence without one. */
 export async function startOrcadDaemon(
   platform: NodeJS.Platform = process.platform
@@ -75,6 +106,23 @@ export async function startOrcadDaemon(
   }
   const initialize = (options?: InitDaemonPtyProviderOptions, signal?: AbortSignal) =>
     initDaemonPtyProvider(signal, { ...policy, ...options })
+  const retryIfPreserved = (error: unknown) => {
+    if (
+      policy.preserveUnresponsiveWork &&
+      error instanceof DaemonEndpointOwnershipError &&
+      !error.canceled
+    ) {
+      const installed = getDaemonProvider()
+      retryPreservedDaemon((signal) =>
+        installed instanceof DegradedDaemonPtyProvider
+          ? reconnectInstalledDaemon(installed, signal)
+          : initialize(
+              { reconnectPreserved: true, shouldInstall: () => !getDaemonProvider() },
+              signal
+            )
+      )
+    }
+  }
   try {
     await initialize().catch((error: unknown) => {
       // Retry a cold-start miss once: managed activation refuses daemonless candidates.
@@ -82,8 +130,10 @@ export async function startOrcadDaemon(
       return initialize({
         onOnlyOlderDaemonsAdopted: supervised
           ? undefined
-          : (cause) =>
+          : (cause) => {
               console.error(`[orcad] The terminal daemon did not start: ${errorMessage(cause)}`)
+              retryIfPreserved(cause)
+            }
       })
     })
   } catch (error) {
@@ -95,15 +145,7 @@ export async function startOrcadDaemon(
       `[orcad] The terminal daemon did not start: ${reason}\n` +
         '[orcad] Terminals will run in-process and WILL NOT survive an orcad restart.'
     )
-    if (
-      policy.preserveUnresponsiveWork &&
-      error instanceof DaemonEndpointOwnershipError &&
-      !error.canceled
-    ) {
-      retryPreservedDaemon((signal) =>
-        initialize({ reconnectPreserved: true, shouldInstall: () => !getDaemonProvider() }, signal)
-      )
-    }
+    retryIfPreserved(error)
     return { state: 'unavailable', reason }
   }
   if (!daemonOwnsFreshPersistentPtys()) {

@@ -119,7 +119,6 @@ export async function initDaemonPtyProvider(
     runtimeDir,
     launcher: createOutOfProcessLauncher(runtimeDir, {
       ...options,
-      adoptOnly: () => options.reconnectPreserved === true && !committed,
       isRestartInFlight: isDaemonRestartInFlight
     }),
     staleDaemonRecycleVersion: resolveStaleDaemonRecycleVersion()
@@ -139,7 +138,9 @@ export async function initDaemonPtyProvider(
       noteDaemonStartStage('find_running')
       await newSpawner.ensureRunning(
         signal,
-        options.manualRestart ? (options.restartOwner ?? null) : undefined
+        options.manualRestart ? (options.restartOwner ?? null) : undefined,
+        undefined,
+        { adoptOnly: options.reconnectPreserved }
       )
       // Reclaim superseded hosts after every adoption or spawn, retaining current and live-pinned versions.
       void pruneOldDaemonHosts(collectPinnedDaemonVersions(runtimeDir), () =>

@@ -286,9 +286,11 @@ By default, if the terminal daemon stops answering during startup, `orca serve` 
 
 To keep that work when the server is under load, set `ORCA_SERVE_PRESERVE_DAEMON_WORK=1` in the environment that starts `orca serve` or in its service unit. Like the desktop app, the server then keeps a silent daemon if it finds running work or can't rule it out. It can still replace an idle daemon or one whose endpoint is gone.
 
-The whole server is unavailable during its two startup attempts. Without `--supervise`, if it still can't connect to the daemon it kept, the server starts accepting connections and retries the daemon in the background. When the daemon answers again, its terminals become reachable without another server restart. Terminals opened in the meantime keep running in the server process and remain usable after reconnection. They end when that server process exits.
+With **orcad**, the server is unavailable during its two startup attempts. Without `--supervise`, if orcad still can't connect to the daemon it kept, it starts serving and retries the connection in the background, even if it could only connect to an older daemon. When the current daemon answers again, you can reattach to its terminals. Temporary terminals opened during recovery stay usable until the orcad process exits.
 
-With `--supervise`, if both connection attempts fail, the server exits and the supervisor retries startup. Use this mode to avoid opening temporary terminals while the daemon is silent. If the daemon never answers, its work stays unreachable. To allow automatic replacement again, unset the variable and restart the server.
+With **orcad** and `--supervise`, if both attempts fail, orcad exits and the supervisor retries startup. This avoids opening temporary terminals while the daemon is silent. To allow automatic replacement again, unset `ORCA_SERVE_PRESERVE_DAEMON_WORK` and restart the server. After six failed startups within 15 minutes, the supervisor records the failure and keeps the same build stopped across restarts. To reset it outside a service, run `orca-ide serve --supervise --force` once. For an unmodified generated service, run `orca-ide serve service install` with the original installation options to reset the supervisor and restart the service.
+
+With **Electron serve**, a failed daemon launch leaves the server running, even with `--supervise`. New terminals open in the server process. Electron registers only a manual retry, so the kept daemon's terminals stay unreachable until you start a manual daemon restart. Once the daemon starts successfully, the restart ends the temporary local terminals.
 
 ### Use the GPU on a Linux server
 
