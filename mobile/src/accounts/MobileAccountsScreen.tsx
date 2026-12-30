@@ -407,6 +407,7 @@ export function MobileAccountsScreen() {
             connState={connState}
             hostName={hostName}
             error={error}
+            isReading={accounts.isReading}
             onRetry={() => void refresh()}
           />
         ) : (

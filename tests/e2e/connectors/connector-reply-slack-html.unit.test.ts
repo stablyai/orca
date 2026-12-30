@@ -4,12 +4,12 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { dispatch, type HandlerContext } from '../../../src/cli/dispatch/dispatch'
 import { RuntimeClientError } from '../../../src/cli/runtime/connection/types'
-import type { ConnectorActionArgs } from '../../../src/shared/connector-action-contract'
+import type { ConnectorActionArgs } from '#shared/connector-action-contract'
 import {
   CONNECTOR_REPLY_HTML_PAGE_AS_FILE,
   ConnectorAct,
   ConnectorReply
-} from '../../../src/shared/rpc-contract/connectors/connector-params'
+} from '#shared/rpc-contract/connectors/connector-params'
 import type { ConnectorReplyBody } from '../../../src/main/connector-cloud/connector-replies'
 import { slackReplyBody } from '../../../src/main/connector-cloud/connector-slack-text'
 import type { StructuredAgentSessionHost } from '../../../src/main/native-chat/agent-session-wire/host/structured-agent-session-host'
