@@ -935,9 +935,9 @@
       "fileImported_one": "Dosyadan {{count}} çerez içe aktarıldı.",
       "fileImported_other": "Dosyadan {{count}} çerez içe aktarıldı.",
       "category": {
-        "passwords": "Kayıtlı parolalar",
+        "passwords": "Parolalar",
         "cookies": "Çerezler",
-        "history": "Tarama geçmişi",
+        "history": "Geçmiş",
         "extensions": "Uzantılar"
       },
       "completeTitle": "İçe aktarma tamamlandı",
@@ -948,7 +948,6 @@
       "fromLabel": "Kaynak",
       "noBrowsers": "Bu cihazda desteklenen tarayıcı bulunamadı.",
       "detectingBrowsers": "Yüklü tarayıcılar aranıyor…",
-      "chromiumOnly": "Yalnızca Chromium tabanlı tarayıcılar",
       "fromFile": "Çerez dosyası…",
       "cancel": "İptal",
       "importing": "İçe aktarılıyor…",
@@ -977,7 +976,6 @@
       "actionShort": "İçe aktar",
       "completeSubtitle": "{{browser}} için özet",
       "completeSubtitleGeneric": "İçe aktarma sonuçlarını aşağıda inceleyin",
-      "localProfilesOnly": "Yalnızca yerel profiller",
       "status": {
         "success": "İçe aktarıldı",
         "warning": "Uyarılarla içe aktarıldı",
@@ -1025,7 +1023,12 @@
         "manifestV2Unsupported": "Manifest V2 uzantıları artık desteklenmiyor",
         "onlyChromeWebStore": "Yalnızca Chrome Web Store uzantıları içe aktarılabilir",
         "turnedOff": "Tarayıcı uzantıları Ayarlar bölümünde kapalı.",
-        "alreadyDisabled": "Zaten yüklü. Uzantılar bölümünden etkinleştirin."
+        "alreadyDisabled": "Zaten yüklü. Uzantılar bölümünden etkinleştirin.",
+        "fromStore": "Chrome Web Mağazası’ndan",
+        "approval": "Onayınızla Chrome Web Mağazası’ndan",
+        "list": "Yüklenecek uzantılar",
+        "available_other": "{{count}} kullanılabilir",
+        "available_one": "{{count}} kullanılabilir"
       },
       "historyNotFound": "{{browser}} içinde tarama geçmişi bulunamadı.",
       "historyPermissionDenied": "macOS, {{browser}} geçmişine erişimi reddetti. Sistem Ayarları bölümünden Orca’ya Tam Disk Erişimi verin.",
@@ -1075,6 +1078,7 @@
       },
       "files": {
         "failed": "Dosya içe aktarılamadı. Biçimi kontrol edip tekrar deneyin.",
+        "from": "{{file}} dosyasından",
         "invalid": "{{file}} dosyasında parola veya çerez yok.",
         "large": "Bu dışa aktarma dosyası çok büyük. Daha küçük bir dosya seçin.",
         "unavailable": "Bu dosya bu bilgisayarda içe aktarılamıyor.",
@@ -1089,6 +1093,8 @@
         "have": "Dışa aktardığınız bir dosya var mı?",
         "expired": "Devam etmek için dışa aktarılan dosyayı yeniden seçin."
       },
+      "historyShared": "Orca’daki tüm tarayıcı profilleriniz tarafından paylaşılır",
+      "cookieDescription": "Site oturumları ve tercihleri",
       "another": "Başka bir tarayıcı",
       "kinds": {
         "passwords": "parolalar",
