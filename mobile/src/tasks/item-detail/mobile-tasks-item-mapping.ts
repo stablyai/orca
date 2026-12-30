@@ -336,6 +336,13 @@ export function jiraDetail(issue: JiraIssue): Extract<DetailPayload, { provider:
   }
 }
 
+export function isReviewItem(item: ActionableTaskItem): boolean {
+  return (
+    (item.provider === 'github' && item.source.type === 'pr') ||
+    (item.provider === 'gitlab' && item.source.type === 'mr')
+  )
+}
+
 /** What an item's own row already says of its details, for its page before they are read. */
 export function rowDetail(item: ActionableTaskItem): DetailPayload {
   switch (item.provider) {

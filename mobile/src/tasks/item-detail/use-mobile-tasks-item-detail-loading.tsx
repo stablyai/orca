@@ -1,7 +1,7 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { withGitHubTargetOperation } from '../../source-control/review/github-operations/github-work-item-operation'
 import { githubTaskKey, requireGitHubTaskTarget, sameGitHubTask } from './github-task-identity'
-import { withOwnComments } from './own-task-comments'
+import { withKeptDetail } from './kept-task-detail'
 import type { DetailPayload } from '../mobile-tasks-provider-detail-types'
 import {
   matchesGitHubWorkItemTarget,
@@ -106,7 +106,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     lastLoadedItem.current = actionItem
     const startedAt = Date.now()
     const showDetail = (read: DetailPayload) =>
-      setItemDetail(actionItem, (kept) => withOwnComments(read, kept, startedAt))
+      setItemDetail(actionItem, (kept) => withKeptDetail(actionItem, read, kept, startedAt))
     setDetailError('')
     setDetailLoading(true)
 

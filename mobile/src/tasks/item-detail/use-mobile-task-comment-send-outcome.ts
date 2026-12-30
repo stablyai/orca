@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import { taskItemIdentity } from './github-task-identity'
-import { settleOwnComment } from './own-task-comments'
+import { settleOwnComment } from './kept-task-detail'
 import type { GitlabGithubStatusActionsModel } from './use-mobile-tasks-gitlab-github-status-actions'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import type { DetailComment } from '../mobile-tasks-provider-detail-types'
@@ -53,6 +53,13 @@ function isCommentSendUnconfirmed(error: unknown): boolean {
   return isRpcDeliveryUnknown(error) || isLogicalClientCutoverError(error)
 }
 
+// While a comment is on its way its draft is still saved, with what is typed meanwhile under it.
+const draftWhilePosting = (body: string, typed: string) => (typed ? `${body}\n\n${typed}` : body)
+
+function typedAfter(body: string, draft: string): string {
+  return draft.startsWith(`${body}\n\n`) ? draft.slice(body.length + 2) : ''
+}
+
 type CommentSendModel = Pick<
   GitlabGithubStatusActionsModel,
   | 'actionItem'
@@ -81,7 +88,6 @@ export function useMobileTaskCommentSend(model: CommentSendModel) {
     setItemDetail,
     tryBeginMutation
   } = model
-  // Its draft stays saved until the computer has the comment, but the box shows empty.
   const [posting, setPosting] = useState<{ item: string; body: string } | null>(null)
   const [outcome, setOutcome] = useState<CommentSendOutcome | null>(null)
   const openItem = itemIdentity(actionItem)
@@ -159,17 +165,13 @@ export function useMobileTaskCommentSend(model: CommentSendModel) {
       const isCurrent = claimPublication(item)
       const clearDraft = () =>
         setItemCommentDraft((current) =>
-          current.trim() === body
-            ? ''
-            : current.startsWith(`${body}\n\n`)
-              ? current.slice(body.length + 2)
-              : current
+          current.trim() === body ? '' : typedAfter(body, current) || current
         )
       const own: DetailComment = {
         id: `local-${send.startedAt}`,
         body,
         createdAt: new Date(send.startedAt).toISOString(),
-        author: 'You'
+        author: translate('bots.items.activity.you', 'You')
       }
       setPosting({ item: send.item, body })
       setItemDetail(
@@ -182,10 +184,6 @@ export function useMobileTaskCommentSend(model: CommentSendModel) {
         setItemDetail(item, (kept) => settleOwnComment(kept, String(own.id), saved))
       } catch (err) {
         setItemDetail(item, (kept) => settleOwnComment(kept, String(own.id)))
-        // Beside anything typed since.
-        setItemCommentDraft((current) =>
-          current.trim() && current.trim() !== body ? `${body}\n\n${current}` : body
-        )
         if (isCommentSendUnconfirmed(err)) {
           holdUnconfirmed(send, body, clearDraft)
         } else if (!isCurrent()) {
@@ -222,11 +220,13 @@ export function useMobileTaskCommentSend(model: CommentSendModel) {
     ]
   )
 
-  const isPosting =
-    posting !== null && posting.item === openItem && posting.body === itemCommentDraft.trim()
+  const postingBody = posting?.item === openItem ? posting?.body : undefined
   return {
     commentSendNotice: outcome && outcome.item === openItem ? outcome.notice : null,
-    itemCommentText: isPosting ? '' : itemCommentDraft,
+    itemCommentText:
+      postingBody === undefined ? itemCommentDraft : typedAfter(postingBody, itemCommentDraft),
+    setItemCommentText: (text: string) =>
+      setItemCommentDraft(postingBody === undefined ? text : draftWhilePosting(postingBody, text)),
     sendComment
   }
 }
