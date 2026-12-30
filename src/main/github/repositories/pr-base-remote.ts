@@ -14,15 +14,20 @@ export function readPRBaseRemote(
   connectionId: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<string | null> {
-  const wanted = githubRepoIdentityKey(prRepo)
   const read = async (): Promise<string | null> => {
-    for (const remoteName of ['origin', 'upstream']) {
-      const found = await getOwnerRepoForRemote(repoPath, remoteName, connectionId, localGitOptions)
-      if (found && githubRepoIdentityKey(found) === wanted) {
-        return remoteName
-      }
-    }
-    return null
+    const wanted = githubRepoIdentityKey(prRepo)
+    const remoteNames = ['origin', 'upstream']
+    const found = await Promise.all(
+      remoteNames.map((name) =>
+        getOwnerRepoForRemote(repoPath, name, connectionId, localGitOptions)
+      )
+    )
+    return (
+      remoteNames.find((_name, i) => {
+        const repo = found[i]
+        return repo && githubRepoIdentityKey(repo) === wanted
+      }) ?? null
+    )
   }
   // A stopped distro stays stopped.
   const guarded = guardWslUncPathAccess(repoPath, read, { wslDistro: localGitOptions.wslDistro })

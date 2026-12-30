@@ -16,6 +16,14 @@ it.each([
     'upstream',
     'upstream/release'
   ],
+  [
+    'the saved base is a full ref',
+    null,
+    'refs/remotes/origin/main',
+    null,
+    'origin',
+    'refs/remotes/origin/release'
+  ],
   ['a remote only starts alike', null, 'origin2/main', 'origin/main', 'origin', 'origin2/main'],
   ['the default is a local branch', null, null, 'main', 'origin', 'main'],
   ['a pinned commit, on a fork', PINNED, null, 'origin/main', 'upstream', PINNED],
