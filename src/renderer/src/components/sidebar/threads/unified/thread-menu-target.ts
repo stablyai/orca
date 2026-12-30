@@ -3,9 +3,10 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { shallow } from '@/store/shallow'
 import { hasNewMessage } from '../snooze/snooze-history'
+import { hasNewWorkerRequests, needsUserSince, snoozeBaseline } from '../snooze/thread-snooze'
 import type { SavedThread } from '../thread-record'
 import { threadSurface } from '../thread-surface'
-import { useUnifiedThreads } from './unified-threads-store'
+import { openThreadIndex, useUnifiedThreads } from './unified-threads-store'
 
 /** A provider can first identify its session while the picker is open. */
 function learnedProvider(before: SavedThread, row: SavedThread): boolean {
@@ -33,6 +34,29 @@ export function captureThreadMenuTarget(paneKey: string) {
     return statuses.get(paneKey) ?? statuses.projection.row(paneKey)?.entry
   }
   const entry = readEntry()
+  const readThread = () => {
+    const { threads, present } = useUnifiedThreads.getState()
+    const thread = openThreadIndex(threads).get(paneKey)
+    return thread && present(thread)
+  }
+  const opened = readThread()
+  /** Work may finish or go on while a time is picked; a question or fault not seen yet may not hide. */
+  function asksSinceOpened(row: SavedThread | undefined) {
+    const thread = opened && row && readThread()
+    return (
+      !!thread &&
+      (needsUserSince(thread, { ...row, ...snoozeBaseline(opened) }) ||
+        hasNewWorkerRequests(opened.waitingWorkerRequests, thread.waitingWorkerRequests))
+    )
+  }
+  function sameTurn(row: SavedThread | undefined, live: ReturnType<typeof readEntry>) {
+    return (
+      entry?.turnStartedAt === live?.turnStartedAt &&
+      (!!entry?.turnStartedAt || entry?.stateStartedAt === live?.stateStartedAt) &&
+      row?.turn === before?.turn &&
+      (!!before?.turn || row?.at === before?.at)
+    )
+  }
   function sameTarget(
     row: SavedThread | undefined,
     live: ReturnType<typeof readEntry>,
@@ -73,10 +97,7 @@ export function captureThreadMenuTarget(paneKey: string) {
       useAppStore.getState().activeOrcaProfileId !== profile ||
       state.actions !== actions ||
       !shallow(surface, row && threadSurface(paneKey, row)) ||
-      entry?.turnStartedAt !== live?.turnStartedAt ||
-      (!entry?.turnStartedAt && entry?.stateStartedAt !== live?.stateStartedAt) ||
-      row?.turn !== before?.turn ||
-      (!before?.turn && row?.at !== before?.at) ||
+      (snooze ? asksSinceOpened(row) : !sameTurn(row, live)) ||
       row?.boundPane !== before?.boundPane ||
       row?.completionAt !== before?.completionAt
     ) {
