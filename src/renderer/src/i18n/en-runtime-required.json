@@ -310,16 +310,6 @@
           "errorUnavailable": "Screenshot markup is not available on this page."
         }
       },
-      "browser": {
-        "pane": {
-          "BrowserToolbarMenu": {
-            "c5f0e4d3b2a1_one": "Imported {{value0}} cookie from {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_other": "Imported {{value0}} cookies from {{value1}} ({{value2}}).",
-            "d6a1f5e4c3b2_one": "Imported {{value0}} cookie from {{value1}}.",
-            "d6a1f5e4c3b2_other": "Imported {{value0}} cookies from {{value1}}."
-          }
-        }
-      },
       "dashboard": {
         "DashboardAgentChildDisclosure": {
           "hideChildAgents_one": "Hide {{count}} child agent",
@@ -3527,6 +3517,7 @@
     "commandNotStarted": "The command has not started yet.",
     "desktopClientSteps": "In Google Cloud Console, open Credentials ({{page}}), choose Create credentials › OAuth client ID › Desktop app, then click Download JSON in the \"OAuth client created\" dialog.",
     "gitAmInProgress": "Finish or abort the git am in progress before committing.",
+    "gitLabJobTraceHeadOmitted": "[Earlier log output omitted: this job log is too large to load in full.]",
     "googleClientFileDamaged": "This Desktop app client file is damaged. {{steps}}",
     "googleClientFileNoSecret": "This Desktop app client file has no client secret. Google includes it only in the file you download right after creating a client. {{steps}}",
     "googleClientFileNotClient": "This isn't a Google client file. {{steps}}",

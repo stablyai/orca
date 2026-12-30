@@ -13,7 +13,7 @@ export const RELAY_FOREGROUND_HEDGE_MS = 200
 export const RELAY_NETWORK_HEDGE_QUIET_MS = 10_000
 
 export type RelayHedge = {
-  inboundBefore: number
+  cancelIfAnswered: () => boolean
   resumeGeneration: number
   // A dial begun as the network moved may never open, so it ends with the old session and recovery dials anew.
   endsWithSession: boolean
@@ -198,11 +198,17 @@ export class MobileRelayBackgroundGrace {
       ) {
         return
       }
-      const lastInboundAt = this.logical.getLastInboundAt?.()
-      if (lastInboundAt != null && lastInboundAt !== inboundBefore) {
-        return
+      const cancelIfAnswered = (): boolean => {
+        const lastInboundAt = this.logical.getLastInboundAt?.()
+        if (lastInboundAt == null || lastInboundAt === inboundBefore) {
+          return false
+        }
+        this.relayReconnect.resetHedgeFailures()
+        return true
       }
-      this.onForegroundHedge({ inboundBefore, resumeGeneration, endsWithSession })
+      if (!cancelIfAnswered()) {
+        this.onForegroundHedge({ cancelIfAnswered, resumeGeneration, endsWithSession })
+      }
     }, delayMs)
   }
 
