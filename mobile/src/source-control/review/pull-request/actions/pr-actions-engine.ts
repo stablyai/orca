@@ -160,11 +160,11 @@ export class PrActionsEngine {
   }
 
   /** `expectedHeadSha`: the PR head the user saw; the host refuses if it moved, except a GitLab rebase.
-   *  `onDone` runs as the host says yes; the promise also waits for the reread. */
+   *  `onDone` runs as the host says yes, to the merge or to a queued one; the promise also waits for the reread. */
   async merge(
     method?: GitHubPRMergeMethod,
     expectedHeadSha?: string | null,
-    onDone?: () => void
+    onDone?: (queued: boolean) => void
   ): Promise<boolean> {
     const { cfg, identity } = this
     const { prNumber, prRepo } = cfg
@@ -175,7 +175,7 @@ export class PrActionsEngine {
       this.settle(identity, outcome, {
         onSuccess: () => {
           haptics.triggerSuccess()
-          onDone?.()
+          onDone?.(outcome.ok && outcome.queued === true)
         },
         onRevert: () => {}
       })

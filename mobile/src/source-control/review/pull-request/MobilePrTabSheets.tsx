@@ -153,7 +153,11 @@ function PrMergeSheet({ tab, request }: { tab: MobilePrTab; request: PrTabSheetR
     setSubmitted(true)
     setMerging(pr)
     const { summaryKey } = prQueryKeys(tab.queries)
-    const showMerged = () => {
+    const onDone = (queued: boolean) => {
+      // A merge queue and GitLab can say yes before the merge lands, so there the reread says when.
+      if (queued || provider !== 'github' || pr.mergeQueueRequired === true) {
+        return
+      }
       if (summaryKey) {
         patchPrSummary(queryClient, summaryKey, (current) =>
           current.number === pr.number
@@ -163,9 +167,7 @@ function PrMergeSheet({ tab, request }: { tab: MobilePrTab; request: PrTabSheetR
       }
       tab.closeSheetIf(request)
     }
-    // A merge queue and GitLab can say yes before the merge lands, so there the reread says when.
-    const mergesAtOnce = provider === 'github' && pr.mergeQueueRequired !== true
-    if (await tab.actions.merge(method, reviewedHeadSha, mergesAtOnce ? showMerged : undefined)) {
+    if (await tab.actions.merge(method, reviewedHeadSha, onDone)) {
       tab.closeSheetIf(request)
     } else {
       setMerging(null)

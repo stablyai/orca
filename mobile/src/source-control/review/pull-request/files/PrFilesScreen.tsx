@@ -2,6 +2,7 @@ import { FlatList, View } from 'react-native'
 import { Check } from 'lucide-react-native'
 import type { GitFileStatus } from '../../../../../../src/shared/git/status/git-status-types'
 import type { GitHubPRFile } from '../../../../../../src/shared/github/pull-requests/pull-request-types'
+import { MobileStateView } from '../../../../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { layout, spacing } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -18,18 +19,22 @@ export function PrFilesScreen({ tab, onBack, bottomInset = 0, onOpenFile }: Scre
   const colors = useMobileColors()
   const data = readyPrData(tab)
   const summary = data && prChangesSummary(data, t)
-  const files = livePrDetails(data?.details ?? null)?.files
-  const someViewed = files?.some((file) => file.viewerViewedState === 'VIEWED')
+  const details = livePrDetails(data?.details ?? null)
+  const files = details?.files ?? []
+  const someViewed = files.some((file) => file.viewerViewedState === 'VIEWED')
   return (
     <ScreenFrame
       title={summary?.title ?? t('sourceControl.hubTab.changes', 'Changes')}
       subtitle={summary?.meta}
       onBack={onBack}
     >
-      {summary ? (
+      {details ? (
         <FlatList
           data={files}
           keyExtractor={(file) => file.path}
+          ListEmptyComponent={
+            <MobileStateView title={t('sourceControl.content.noChanges', 'No changes')} />
+          }
           contentContainerStyle={{
             paddingHorizontal: layout.screenInset,
             paddingBottom: bottomInset + spacing.lg
@@ -43,11 +48,15 @@ export function PrFilesScreen({ tab, onBack, bottomInset = 0, onOpenFile }: Scre
               removed={file.deletions}
               disabled={!onOpenFile}
               onPress={() => onOpenFile?.(file.path)}
-              accessibilityLabel={t(
-                'sourceControl.fileRows.openChangedFile',
-                'Open changed file {{path}}',
-                { path: file.path }
-              )}
+              accessibilityLabel={
+                file.viewerViewedState === 'VIEWED'
+                  ? t('components.diffReviewFilesSheet.viewedFile', '{{path}} viewed', {
+                      path: file.path
+                    })
+                  : t('sourceControl.fileRows.openChangedFile', 'Open changed file {{path}}', {
+                      path: file.path
+                    })
+              }
               trailing={
                 someViewed ? (
                   <View style={{ width: VIEWED_TICK }}>

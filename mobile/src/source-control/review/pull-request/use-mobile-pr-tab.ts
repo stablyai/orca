@@ -94,7 +94,8 @@ export function useMobilePrTab(input: Input) {
     gitBranch,
     onOpenScreen
   } = input
-  const { state, showCreated } = useCreatedPr(input)
+  const branchScope = useSelectedScope({ client, worktreeId, branch: gitBranch, resource: null })
+  const { state, showCreated } = useCreatedPr(input, branchScope)
   const launchWorkspaceLabel = input.workspaceLabel || gitBranch
   const provider: PrSidebarProvider =
     state.kind === 'ready'
@@ -115,7 +116,6 @@ export function useMobilePrTab(input: Input) {
       state.kind === 'ready' ? prSidebarResourceKey(state.data.pr, provider, gitlabProject) : null
   })
   const { keptPlace, keepPlace } = usePrTabPlace(prScope)
-  const branchScope = useSelectedScope({ client, worktreeId, branch: gitBranch, resource: null })
   const requests = usePrTabRequests(prScope, branchScope)
   const { setSheet } = requests
   // Every attempted action re-reads what it changed; the write's own outcome stays the only feedback.

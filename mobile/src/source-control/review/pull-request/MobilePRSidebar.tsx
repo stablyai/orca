@@ -213,8 +213,11 @@ function PrTabSections({
   const colors = useMobileColors()
   const pr = data.pr
   const changes = prChangesSummary(data, t)
-  // Rows drawn before the details keep the height of two lines, so what arrives moves nothing.
   const [arrives] = useState(data.details === null)
+  // Rows drawn before the details keep the height of two lines, so what arrives moves nothing.
+  const [roomyRows] = useState(() => arrives || tab.keptPlace().roomyRows)
+  const { keepPlace } = tab
+  useLayoutEffect(() => keepPlace({ roomyRows }), [keepPlace, roomyRows])
   const gates = useMemo(
     () =>
       buildPrGateRows(
@@ -256,7 +259,7 @@ function PrTabSections({
               title={row.title}
               subtitle={
                 row.subtitle ??
-                (arrives && (row.key === 'threads' || row.key === 'approvals') ? '' : undefined)
+                (roomyRows && (row.key === 'threads' || row.key === 'approvals') ? '' : undefined)
               }
               leading={<PrGateIcon row={row} />}
               navigates={row.target === 'checks' || row.target === 'comments'}

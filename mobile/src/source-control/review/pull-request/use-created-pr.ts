@@ -12,6 +12,7 @@ import {
   type PrQueryScope
 } from './mobile-pr-queries'
 import type { PrBranchReview, PrSidebarState } from './mobile-pr-sidebar-state'
+import type { PrTabScope } from './pr-tab-requests'
 import type { PrSidebarLoadOptions } from './use-mobile-pr-sidebar-controller'
 
 type CreatedPr = {
@@ -33,14 +34,15 @@ type Input = {
   onShowCreated?: () => void
 }
 
-/** Shows a PR as soon as it exists, from what was typed; the read that follows fills in the rest. */
-export function useCreatedPr(input: Input) {
+/** Shows a PR as soon as it exists, from what was typed; the read that follows fills in the rest.
+ *  `branchScope`: the branch on screen. One created for a branch since left is only read. */
+export function useCreatedPr(input: Input, branchScope: PrTabScope) {
   const queryClient = useQueryClient()
   // While its first read is out, "No pull request yet" would be wrong.
   const [reading, setReading] = useState(false)
-  const latestRef = useRef(input)
+  const latestRef = useRef({ ...input, branchScope })
   useLayoutEffect(() => {
-    latestRef.current = input
+    latestRef.current = { ...input, branchScope }
   })
   const showCreated = useCallback(
     (created: CreatedPr) => {
@@ -48,12 +50,14 @@ export function useCreatedPr(input: Input) {
         return
       }
       const latest = latestRef.current
-      putCreatedPr(queryClient, latest, created)
-      latest.onShowCreated?.()
+      if (latest.branchScope === branchScope) {
+        putCreatedPr(queryClient, latest, created)
+        latest.onShowCreated?.()
+      }
       setReading(true)
       void latest.refetch({ includeDetails: true }).finally(() => setReading(false))
     },
-    [queryClient]
+    [branchScope, queryClient]
   )
   const state: PrSidebarState =
     reading && input.state.kind === 'none' ? { kind: 'loading' } : input.state
