@@ -50,7 +50,7 @@ import {
 import { useNativeChatTranscriptScroll } from './viewport/scroll/use-native-chat-transcript-scroll'
 import { useNativeChatOlderHistoryAutoload } from './viewport/history/use-native-chat-older-history-autoload'
 import { NativeChatOlderHistoryRow } from './viewport/history/NativeChatOlderHistoryRow'
-import { useNativeChatSelectionLeavesEnd } from './viewport/history/use-native-chat-selection-leaves-end'
+import { useNativeChatSelectionHoldsPlace } from './viewport/history/use-native-chat-selection-holds-place'
 import { useNativeChatHeldPage } from './viewport/history/use-native-chat-held-page'
 import { useNativeChatEndStanding } from './viewport/history/use-native-chat-end-standing'
 import { NativeChatLatestLoadingLine } from './viewport/history/NativeChatLatestLoadingLine'
@@ -307,13 +307,14 @@ export function NativeChatMessageList({
     isVisible,
     hasMore: showOlderHistory,
     autoLoad: historyRetention.autoLoadHistory,
+    pausesFill: historyRetention.selecting,
     catchUp: historyRetention.autoLoadCatchUp,
     endHold: held.endHold,
     onManualLoad: readerLeavesEnd,
     loadingEarlier: paging,
     loadEarlier
   })
-  useNativeChatSelectionLeavesEnd(historyRetention.selecting, catchUp, readerLeavesEnd)
+  useNativeChatSelectionHoldsPlace(historyRetention.selecting, catchUp, transcriptScroll.holdPlace)
   const rail = useNativeChatMessageRail({
     scrollRef,
     // The rail outlines the conversation's prompts; a subagent's view has none.

@@ -25567,6 +25567,7 @@
         "workerTaskOpen": "Este terminal ainda tem uma tarefa de worker aberta. Tente novamente quando ela terminar."
       },
       "loadingEarlierMessages": "Carregando mensagens anteriores…",
+      "loadingLatestMessages": "Carregando mensagens mais recentes…",
       "prompt": {
         "collapse": "Recolher",
         "expand": "Expandir"

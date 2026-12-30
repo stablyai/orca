@@ -23036,6 +23036,7 @@
       "loadEarlierFailed": "No se pudieron cargar los mensajes anteriores.",
       "loadEarlierRetry": "Reintentar",
       "loadingEarlierMessages": "Cargando mensajes anteriores…",
+      "loadingLatestMessages": "Cargando los mensajes más recientes…",
       "prompt": {
         "collapse": "Contraer",
         "expand": "Expandir"

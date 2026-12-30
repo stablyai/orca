@@ -28,6 +28,7 @@ export function useNativeChatOlderHistoryAutoload({
   isVisible,
   hasMore,
   autoLoad = true,
+  pausesFill = false,
   catchUp = null,
   endHold = null,
   onManualLoad,
@@ -40,6 +41,8 @@ export function useNativeChatOlderHistoryAutoload({
   isVisible: boolean
   hasMore: boolean
   autoLoad?: boolean
+  /** Nothing fills in above text the reader has selected on a short page. */
+  pausesFill?: boolean
   /** Auto-load waits for the newest rows so older ones never draw first; once that fails, the row offers a manual load. */
   catchUp?: NativeChatCatchUp
   /** Set while a held page hides the sentinel: the page behind it fills unseen, and this ends the hold when it can't. */
@@ -74,7 +77,12 @@ export function useNativeChatOlderHistoryAutoload({
   const isAutoLoadEnabled =
     canObserve && manualHistoryKey !== historyKey && !isFillStopped && catchUp !== 'failed'
   const shouldObserve =
-    isAutoLoadEnabled && catchUp === null && isVisible && hasMore && !loadingEarlier
+    (autoLoad || !pausesFill) &&
+    isAutoLoadEnabled &&
+    catchUp === null &&
+    isVisible &&
+    hasMore &&
+    !loadingEarlier
 
   // Let the lane own in-flight state so abandoned reads cannot strand a latch; stop on no progress to prevent endless observer reloads.
   const loadRecorded = (): Promise<NativeChatOlderPageResult> => {
