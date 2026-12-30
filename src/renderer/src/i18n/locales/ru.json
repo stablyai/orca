@@ -24847,6 +24847,7 @@
         "searchModels": "Найти модель…",
         "noModelsMatch": "Подходящих моделей нет.",
         "toggleOption": "Переключить {{value0}}",
+        "answeringModel": "Отвечающая модель: {{model}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "Отправлено агенту — получение не подтверждено",
         "setWhenSessionStarts": "Задаётся при запуске сессии.",
