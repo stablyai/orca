@@ -33,9 +33,10 @@ type OutgrownChildReading = Pick<
 /** The saved refusals join the agent's own marks, which outlast the turn that was refused. */
 export function noteRefusedModels(
   child: NonNullable<OutgrownChildReading['child']>,
-  refused: readonly string[] = []
+  refused: readonly string[] | undefined
 ): void {
-  child.refusedModels = [...new Set([...(child.refusedModels ?? []), ...refused])]
+  const all = refused && [...(child.refusedModels ?? []), ...refused]
+  child.refusedModels = all ? [...new Set(all)] : child.refusedModels
 }
 
 /** Wait for the lead’s wake-up after child completion; unlike idle sweep, immediate restart has no window. */
@@ -228,6 +229,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
   const facts = await session.journal.reads.outgrownChild({
     fence: child.fence,
     launchFence: deps.runLaunchFence,
+    readSavedRefusals: !child.refusedModels,
     ...(deps.next ? { nextClientMessageId: deps.next.clientMessageId } : {})
   })
   const running = child.phase !== 'starting' && !child.close
