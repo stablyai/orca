@@ -8385,7 +8385,7 @@
               "ba4eb53b72": "uso do navegador",
               "2fb24d17db": "Importe cookies do Chrome, Edge ou outros navegadores para que os agentes possam reutilizar seus logins.",
               "cee44fb442": "automação",
-              "a57c2172dc": "agente-navegador",
+              "a57c2172dc": "agent-browser",
               "f5b8fdddf5": "orca-cli",
               "e5a784bc54": "instalar",
               "9d97446873": "agente",
@@ -8457,7 +8457,7 @@
             "search": {
               "2348045036": "Escolha qual dispositivo de emulador o Orca abre por padrão.",
               "2bb2e09225": "skill mobile",
-              "bbe4267416": "tipo de emulador",
+              "bbe4267416": "digitar no emulador",
               "64494f03c3": "anexar emulador",
               "6f728f1456": "toque no emulador",
               "f8b871d655": "cli do agente",
