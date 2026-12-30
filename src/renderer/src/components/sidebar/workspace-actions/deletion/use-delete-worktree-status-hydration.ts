@@ -57,13 +57,13 @@ async function readTaskChanges(
   const release = await taskStatusSlots.acquire(0, signal)
   try {
     signal.throwIfAborted()
-    const { repositories } = await getTaskFolderStatus(
+    const { repositories, deletedMemberIds = [] } = await getTaskFolderStatus(
       { target, worktreeId, hostId: hostId ?? null },
       { workspaceRoot, members }
     )
     signal.throwIfAborted()
     // A missing checkout or partial response must never appear clean.
-    const checked = new Set(repositories.map((repo) => repo.memberId))
+    const checked = new Set([...repositories.map((repo) => repo.memberId), ...deletedMemberIds])
     if (
       repositories.some((repo) => repo.error !== undefined) ||
       members.some((member) => member.kind === 'git' && !checked.has(member.memberId))

@@ -6,12 +6,9 @@ import {
   revokeAgentSessionStatusLive,
   type AgentSessionStatusSnapshot
 } from '../../../../../src/shared/agent-session/view/agent-session-status-snapshot-fold'
-import type {
-  AgentSessionConversationName,
-  AgentSessionStatusEvent
-} from '../../../../../src/shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusEvent } from '../../../../../src/shared/agent-session/agent-session-wire'
 import {
-  applyAgentSessionConversationNames,
+  foldAgentSessionConversationNames,
   type AgentSessionConversationNames
 } from '../../../../../src/shared/agent-session/conversation-naming/agent-session-conversation-names'
 import { isMobileMethodUnavailableError } from '../../../transport/rpc/mobile-method-unavailable'
@@ -20,9 +17,7 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 export type MobileStructuredSessionStatusFeed = {
   subscribe: (listener: () => void) => () => void
   getSnapshot: () => AgentSessionStatusSnapshot
-  /** Updated in place: read entries, compare `getNamingRevision` for changes. */
   getNamingSnapshot: () => AgentSessionConversationNames
-  getNamingRevision: () => number
   getAssociationRevision: () => number
 }
 
@@ -59,8 +54,7 @@ function streamRefusal(value: unknown): { code?: string; message?: string } | nu
 
 function createFeed(client: RpcClient): MobileStructuredSessionStatusFeed {
   let snapshot: AgentSessionStatusSnapshot = new Map()
-  const names = new Map<string, AgentSessionConversationName>()
-  let namingRevision = 0
+  let names: AgentSessionConversationNames = new Map()
   const associations = new AgentSessionAssociationObservation()
   // `unavailable`: the host refused the method to phones; asked again only on a new connection.
   let stream: 'closed' | 'open' | 'unavailable' = 'closed'
@@ -72,11 +66,16 @@ function createFeed(client: RpcClient): MobileStructuredSessionStatusFeed {
     pending()
   }
   const listeners = new Set<() => void>()
-  const setSnapshot = (next: AgentSessionStatusSnapshot, otherChange = false): void => {
-    if (!otherChange && next === snapshot) {
+  const setSnapshot = (
+    next: AgentSessionStatusSnapshot,
+    nextNames = names,
+    associationChanged = false
+  ): void => {
+    if (!associationChanged && next === snapshot && nextNames === names) {
       return
     }
     snapshot = next
+    names = nextNames
     for (const listener of listeners) {
       listener()
     }
@@ -91,11 +90,11 @@ function createFeed(client: RpcClient): MobileStructuredSessionStatusFeed {
         return
       }
       const associationChanged = associations.observe(raw)
-      const named = applyAgentSessionConversationNames(names, raw)
-      if (named) {
-        namingRevision += 1
-      }
-      setSnapshot(foldAgentSessionStatusEvent(snapshot, raw), associationChanged || named)
+      setSnapshot(
+        foldAgentSessionStatusEvent(snapshot, raw),
+        foldAgentSessionConversationNames(names, raw),
+        associationChanged
+      )
       return
     }
     const refusal = streamRefusal(raw)
@@ -144,7 +143,6 @@ function createFeed(client: RpcClient): MobileStructuredSessionStatusFeed {
     },
     getSnapshot: () => snapshot,
     getNamingSnapshot: () => names,
-    getNamingRevision: () => namingRevision,
     getAssociationRevision: () => associations.revision
   }
 }

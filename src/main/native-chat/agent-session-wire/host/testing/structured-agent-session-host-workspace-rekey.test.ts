@@ -8,6 +8,7 @@ import type { AgentStatusStructuredSessionSubject } from '#shared/agent-status/c
 import type { StructuredAgentSessionStatusSink } from '../../observations/structured-agent-session-status-ownership'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { STRUCTURED_AGENT_SESSION_STATUS_METHODS } from '../../../../runtime/rpc/methods/structured-sessions/subscriptions/structured-agent-session-status-stream'
+import { RuntimeSubscriptionRegistry } from '../../../../runtime/client/runtime-subscription-registry'
 import type { RpcContext } from '../../../../runtime/rpc/core'
 import { setStructuredAgentSessionHost } from '../structured-agent-session-registry'
 import { syncStructuredSessionLocationFromStore } from '../structured-agent-session-host-tabs'
@@ -68,9 +69,11 @@ async function openStatusStream(connectionId: string, clientKind: 'mobile' | 'ru
   const events: AgentSessionStatusEvent[] = []
   const ctx = {
     runtime: {
-      registerSubscriptionCleanup: () => undefined,
-      cleanupSubscription: () => undefined,
-      parts: { chats: { restoreStructuredAgentSessionTabs: () => undefined } }
+      parts: {
+        chats: { restoreStructuredAgentSessionTabs: () => undefined },
+        events: { subscriptions: new RuntimeSubscriptionRegistry() },
+        bots: { records: { list: () => [] } }
+      }
     },
     connectionId,
     clientKind,

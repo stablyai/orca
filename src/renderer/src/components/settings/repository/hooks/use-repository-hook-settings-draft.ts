@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { RepoHookSettings } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type {
+  HookSettingsChange,
+  RepoHookSettings
+} from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import {
@@ -9,16 +12,36 @@ import {
   type LocalHookName
 } from './repository-hook-settings-draft'
 
+export type UpdateHookSettings = (
+  settings: RepoHookSettings,
+  /** Only what was edited since the last save. */
+  change: HookSettingsChange
+) => void | Promise<unknown>
+
+export type ScriptSaveStatus = 'saving' | 'saved'
+type ScriptSaveStatuses = Partial<Record<LocalHookName, ScriptSaveStatus>>
+
+function withoutSaved({ setup, archive }: ScriptSaveStatuses): ScriptSaveStatuses {
+  return {
+    ...(setup === 'saving' && { setup }),
+    ...(archive === 'saving' && { archive })
+  }
+}
+
 export function useRepositoryHookSettingsDraft({
   repo,
   repoHostIdentity,
-  onUpdateHookSettings
+  onUpdateHookSettings,
+  onSaveFailed
 }: {
   repo: Pick<Repo, 'hookSettings'>
   repoHostIdentity: string
-  onUpdateHookSettings: (settings: RepoHookSettings) => void | Promise<unknown>
+  /** Resolves false when the save failed. */
+  onUpdateHookSettings: UpdateHookSettings
+  onSaveFailed?: () => void
 }): {
   hookSettingsDraft: RepoHookSettings
+  scriptSaveStatus: ScriptSaveStatuses
   updateScriptDraft: (hookName: LocalHookName, nextScript: string) => void
   commitScriptDraft: () => void
   flushScriptDraftOnUnmount: (node: HTMLElement | null) => void
@@ -28,16 +51,59 @@ export function useRepositoryHookSettingsDraft({
     getHookSettingsDraft(repo.hookSettings)
   )
   const hookSettingsDraftRef = useRef(hookSettingsDraft)
+  const unsavedChangeRef = useRef<HookSettingsChange>({})
   const localCommandsRepoIdentityRef = useRef(repoHostIdentity)
   const localCommandsDraftDirtyRef = useRef(false)
   const localCommandsAutosaveTimerRef = useRef<number | null>(null)
   const persistRef = useRef(onUpdateHookSettings)
   const lastPersistRef = useRef<void | Promise<unknown>>(undefined)
   const localCommandsPersistForRepoRef = useRef(onUpdateHookSettings)
+  const onSaveFailedRef = useRef(onSaveFailed)
+  const [scriptSaveStatus, setScriptSaveStatus] = useState<ScriptSaveStatuses>({})
 
   useEffect(() => {
     persistRef.current = onUpdateHookSettings
-  }, [onUpdateHookSettings])
+    onSaveFailedRef.current = onSaveFailed
+  }, [onUpdateHookSettings, onSaveFailed])
+
+  useEffect(() => {
+    if (scriptSaveStatus.setup !== 'saved' && scriptSaveStatus.archive !== 'saved') {
+      return
+    }
+    const timer = window.setTimeout(() => setScriptSaveStatus(withoutSaved), 1500)
+    return () => window.clearTimeout(timer)
+  }, [scriptSaveStatus])
+
+  const reportSave = useCallback((saving: void | Promise<unknown>) => {
+    lastPersistRef.current = saving
+    void Promise.resolve(saving)
+      .catch(() => false)
+      .then((saved) => {
+        // Every save carries the whole page, so a newer one also stands for this one.
+        if (lastPersistRef.current !== saving || localCommandsDraftDirtyRef.current) {
+          return
+        }
+        if (saved === false) {
+          setScriptSaveStatus({})
+          onSaveFailedRef.current?.()
+          return
+        }
+        setScriptSaveStatus((shown) => ({
+          ...(shown.setup && { setup: 'saved' }),
+          ...(shown.archive && { archive: 'saved' })
+        }))
+      })
+  }, [])
+
+  const persistDraft = useCallback(
+    (persist: UpdateHookSettings) => {
+      const change = unsavedChangeRef.current
+      unsavedChangeRef.current = {}
+      localCommandsDraftDirtyRef.current = false
+      reportSave(persist(hookSettingsDraftRef.current, change))
+    },
+    [reportSave]
+  )
 
   const syncHookSettingsDraft = useCallback((next: RepoHookSettings) => {
     if (!areHookSettingsDraftsEqual(hookSettingsDraftRef.current, next)) {
@@ -54,17 +120,14 @@ export function useRepositoryHookSettingsDraft({
   }, [])
 
   const flushScriptDraft = useCallback(
-    (persistHookSettings?: (settings: RepoHookSettings) => void | Promise<unknown>) => {
+    (persistHookSettings?: UpdateHookSettings) => {
       clearLocalCommandsAutosaveTimer()
       if (!localCommandsDraftDirtyRef.current) {
         return
       }
-      localCommandsDraftDirtyRef.current = false
-      lastPersistRef.current = (persistHookSettings ?? persistRef.current)(
-        hookSettingsDraftRef.current
-      )
+      persistDraft(persistHookSettings ?? persistRef.current)
     },
-    [clearLocalCommandsAutosaveTimer]
+    [clearLocalCommandsAutosaveTimer, persistDraft]
   )
 
   const queueScriptDraftPersist = useCallback(() => {
@@ -85,7 +148,10 @@ export function useRepositoryHookSettingsDraft({
         delete next.scripts.devcontainerCommands
       }
       hookSettingsDraftRef.current = next
+      const field = hookName === 'setup' ? 'setupScript' : 'archiveScript'
+      unsavedChangeRef.current = { ...unsavedChangeRef.current, [field]: nextScript }
       setHookSettingsDraft(next)
+      setScriptSaveStatus((shown) => ({ ...withoutSaved(shown), [hookName]: 'saving' }))
       queueScriptDraftPersist()
     },
     [queueScriptDraftPersist]
@@ -104,13 +170,16 @@ export function useRepositoryHookSettingsDraft({
     },
     [flushScriptDraft]
   )
-  const updateHookSettingsPolicyDraft = useCallback((updates: HookSettingsPolicyDraft) => {
-    const next = { ...hookSettingsDraftRef.current, ...updates }
-    hookSettingsDraftRef.current = next
-    setHookSettingsDraft(next)
-    localCommandsDraftDirtyRef.current = false
-    lastPersistRef.current = persistRef.current(next)
-  }, [])
+  const updateHookSettingsPolicyDraft = useCallback(
+    (updates: HookSettingsPolicyDraft) => {
+      const next = { ...hookSettingsDraftRef.current, ...updates }
+      hookSettingsDraftRef.current = next
+      unsavedChangeRef.current = { ...unsavedChangeRef.current, ...updates }
+      setHookSettingsDraft(next)
+      persistDraft(persistRef.current)
+    },
+    [persistDraft]
+  )
 
   useEffect(() => {
     const next = getHookSettingsDraft(repo.hookSettings)
@@ -136,6 +205,7 @@ export function useRepositoryHookSettingsDraft({
 
   return {
     hookSettingsDraft,
+    scriptSaveStatus,
     updateScriptDraft,
     commitScriptDraft,
     flushScriptDraftOnUnmount,

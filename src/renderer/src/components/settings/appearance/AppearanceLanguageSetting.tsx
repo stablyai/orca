@@ -154,6 +154,7 @@ export function AppearanceLanguageSetting({
     builtIns: builtInOptions,
     installed: languages.packs,
     catalog: catalogSupported && catalog.loaded && !catalog.error ? catalog.packs : [],
+    searching: selectQuery.trim() !== '',
     t
   })
   const allOptions = dropdownGroups.flatMap((group) => group.options)
