@@ -1,6 +1,5 @@
 import * as hooks from '../../agent-hooks/installation/managed-agent-hook-status-report'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
-import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   existsSync,
@@ -109,21 +108,21 @@ export class OpenCodeHookService {
 
   remember(id: string, source: string | undefined, home: string) {
     const path = source ? this.getSourceOverlayDir(source) : home
-    hooks.rememberPlugin(id, this === openCode2HookService ? 'opencode2' : 'opencode', path, () => {
+    const agent = this === openCode2HookService ? 'opencode2' : 'opencode'
+    hooks.rememberPlugin(id, agent, path, this.homeWriter(path, source))
+  }
+
+  homeWriter(path: string, source?: string) {
+    return () => {
       if (!existsSync(source || path)) {
-        return 'missing'
+        return 'missing' as const
       }
       if (!source) {
         return this.writePlugin(path, 'canonical', true)
       }
       this.installIntoSourceOverlay(path, source, this, true)
       return undefined
-    })
-  }
-
-  async managedHome(path: string) {
-    const missing = await access(path).catch(() => true)
-    return missing ? undefined : { path, write: () => this.writePlugin(path, 'canonical', true) }
+    }
   }
 
   buildPtyEnv(

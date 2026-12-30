@@ -1,10 +1,11 @@
-import * as login from '../../shell-environment/login-shell-environment'
+import { pluginHomes } from './plugin-agent-home-install'
 import {
   chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync
@@ -178,46 +179,63 @@ describe('managed hook selection', () => {
     )
     expect(statuses).toMatchObject([{ agent: 'claude', managedHooksPresent: true }])
   })
-  it('restores Pi hooks for a quoted executable without arguments', async () => {
+  function usePluginBins(agents: readonly string[]) {
+    const bin = join(testHome, 'bin')
+    vi.stubEnv('PATH', bin)
+    vi.stubEnv('HOME', testHome)
+    vi.stubEnv('USERPROFILE', testHome)
+    vi.stubEnv('XDG_CONFIG_HOME', undefined)
+    vi.stubEnv('SHELL', '/bin/bash')
+    for (const agent of agents) {
+      createFakeBin(bin, agent)
+    }
+  }
+
+  it('restores only standard homes and defers custom commands and folder variables', async () => {
+    usePluginBins(['pi'])
     const dir = join(testHome, '.pi', 'agent')
-    mkdirSync(dir, { recursive: true })
-    const pi = `"${createFakeBin(join(testHome, 'bin'), 'pi')}"`
-    await installManagedAgentHooks(
-      { ...allSelected, agentCmdOverrides: { pi } },
-      { agents: ['pi'] }
-    )
-    expect(existsSync(join(dir, 'extensions', 'orca-agent-status.ts'))).toBe(true)
-  })
-  it('skips missing roots, wrapper commands and custom overlays on enable', async () => {
-    const config = join(testHome, '.config', 'opencode')
     const custom = join(testHome, 'custom')
+    mkdirSync(dir, { recursive: true })
     mkdirSync(custom)
-    const agentCmdOverrides = { opencode: createFakeBin(join(testHome, 'bin'), 'opencode') }
-    const enable = () =>
-      installManagedAgentHooks({ ...allSelected, agentCmdOverrides }, { agents: ['opencode'] })
-    await enable()
-    expect(existsSync(config)).toBe(false)
-    mkdirSync(config, { recursive: true })
-    vi.stubEnv('OPENCODE_CONFIG_DIR', custom)
-    await enable()
-    expect(existsSync(join(testHome, 'orca-user-data', 'opencode-config-overlays'))).toBe(false)
-    vi.stubEnv('OPENCODE_CONFIG_DIR', undefined)
-    agentCmdOverrides.opencode = 'env FOO=1 opencode'
-    await enable()
-    expect(existsSync(join(config, 'plugins'))).toBe(false)
+    const enable = async (settings = {}) => {
+      await installManagedAgentHooks({ ...allSelected, ...settings }, { agents: ['pi'] })
+      return [dir, custom].filter((path) => existsSync(join(path, 'extensions')))
+    }
+    expect(await enable({ agentCmdOverrides: { pi: '"pi"' } })).toEqual([])
+    expect(await enable({ agentDefaultEnv: { pi: { PI_CODING_AGENT_DIR: custom } } })).toEqual([])
+    expect(
+      await enable({ agentDefaultEnv: { pi: { HOME: custom, USERPROFILE: custom } } })
+    ).toEqual([])
+    vi.stubEnv('PI_CODING_AGENT_DIR', '')
+    expect(await enable()).toEqual([])
+    vi.stubEnv('PI_CODING_AGENT_DIR', undefined)
+    if (process.platform !== 'win32') {
+      const profile = join(testHome, '.bash_profile')
+      writeFileSync(profile, 'export PI_CODING_AGENT_DIR="$(pick_dir)"')
+      expect(await enable()).toEqual([])
+      writeFileSync(profile, '')
+    }
+    expect(await enable()).toEqual([dir])
   })
+
+  it('does not recreate an OpenCode home moved between discovery and writing', async () => {
+    usePluginBins(['opencode'])
+    const config = join(testHome, '.config', 'opencode')
+    mkdirSync(config, { recursive: true })
+    const files = await pluginHomes(['opencode'], allSelected)
+    renameSync(config, join(testHome, 'moved'))
+    expect(
+      files.opencode?.write((error) => {
+        throw error
+      })
+    ).toBe('missing')
+    expect(existsSync(config)).toBe(false)
+  })
+
   it('removes only marked plugin files and restores them without opening a terminal', async () => {
     const agents = ['pi', 'omp', 'prime-agent', 'opencode', 'opencode2'] as const
-    const settings = { ...allSelected, agentCmdOverrides: overrides }
-    for (const agent of agents) {
-      overrides[agent] = createFakeBin(join(testHome, 'bin'), agent)
-    }
-    const omp = process.platform === 'win32' ? '.omp' : '.alt'
-    vi.spyOn(login, 'captureLoginShellEnvironment').mockResolvedValue({
-      status: 'captured',
-      env: { PI_CONFIG_DIR: omp }
-    })
-    const paths = ['.pi', omp, '.prime'].map((name) => {
+    usePluginBins(agents)
+    const paths = ['.pi', '.omp', '.prime'].map((name) => {
       const dir = join(testHome, name, 'agent')
       mkdirSync(dir, { recursive: true })
       return join(dir, 'extensions', 'orca-agent-status.ts')
@@ -229,15 +247,14 @@ describe('managed hook selection', () => {
     for (const name of ['opencode', 'opencode2']) {
       paths.push(join(config, 'plugins', `orca-${name}-status.js`))
     }
-    await applyAgentStatusHooksEnabled(true, settings, { agents })
+    await applyAgentStatusHooksEnabled(true, allSelected, { agents })
     expect(paths.filter(existsSync)).toEqual(paths)
     const mine = join(testHome, '.pi', 'agent', 'extensions', 'orca-titlebar-spinner.ts')
     writeFileSync(mine, 'my own extension')
-    vi.stubEnv('PI_CONFIG_DIR', omp)
-    await applyAgentStatusHooksEnabled(false, settings, { agents })
+    await applyAgentStatusHooksEnabled(false, allSelected, { agents })
     expect(paths.filter(existsSync)).toEqual([])
     expect(JSON.parse(readFileSync(tui, 'utf8')).plugin).toEqual(['mine'])
-    await applyAgentStatusHooksEnabled(true, settings, { agents })
+    await applyAgentStatusHooksEnabled(true, allSelected, { agents })
     expect(paths.filter(existsSync)).toEqual(paths)
     expect(readFileSync(mine, 'utf8')).toBe('my own extension')
   })

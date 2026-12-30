@@ -22,12 +22,6 @@ export function resolvePiAgentSourceDir(
   baseEnv: Record<string, string>,
   kind: PiAgentKind
 ): string | undefined {
-  return piSourceDir(baseEnv, kind, readSessionShellStartupEnvVar)
-}
-
-type Startup = typeof readSessionShellStartupEnvVar
-
-export function piSourceDir(baseEnv: Record<string, string>, kind: PiAgentKind, startup: Startup) {
   const sourceKey = SOURCE_AGENT_DIR_ENV_BY_KIND[kind]
   const primaryKey = PRIMARY_AGENT_DIR_ENV_BY_KIND[kind]
 
@@ -37,7 +31,10 @@ export function piSourceDir(baseEnv: Record<string, string>, kind: PiAgentKind, 
   }
 
   if (kind === 'prime-agent') {
-    return readEnvWithProcessFallback(baseEnv, primaryKey) ?? startup(primaryKey, baseEnv)
+    return (
+      readEnvWithProcessFallback(baseEnv, primaryKey) ??
+      readSessionShellStartupEnvVar(primaryKey, baseEnv)
+    )
   }
 
   const overlayKey = kind === 'omp' ? 'ORCA_OMP_CODING_AGENT_DIR' : 'ORCA_PI_CODING_AGENT_DIR'
@@ -51,7 +48,7 @@ export function piSourceDir(baseEnv: Record<string, string>, kind: PiAgentKind, 
     return publicDir
   }
 
-  return startup(primaryKey, baseEnv)
+  return readSessionShellStartupEnvVar(primaryKey, baseEnv)
 }
 
 export function resolveScopedPiAgentSourceDir(
@@ -184,14 +181,6 @@ export function resolveOpenCodeSourceConfigDir(
   baseEnv: Record<string, string>,
   inheritedEnv: NodeJS.ProcessEnv = process.env
 ): string | undefined {
-  return openCodeSourceDir(baseEnv, inheritedEnv, readSessionShellStartupEnvVar)
-}
-
-export function openCodeSourceDir(
-  baseEnv: Record<string, string>,
-  inheritedEnv: NodeJS.ProcessEnv,
-  startup: Startup
-) {
   const configDir = baseEnv.OPENCODE_CONFIG_DIR ?? inheritedEnv.OPENCODE_CONFIG_DIR
   const orcaConfigDir = baseEnv.ORCA_OPENCODE_CONFIG_DIR ?? inheritedEnv.ORCA_OPENCODE_CONFIG_DIR
   if (configDir && orcaConfigDir && configDir !== orcaConfigDir) {
@@ -208,5 +197,5 @@ export function openCodeSourceDir(
     return undefined
   }
 
-  return configDir ?? startup('OPENCODE_CONFIG_DIR', baseEnv)
+  return configDir ?? readSessionShellStartupEnvVar('OPENCODE_CONFIG_DIR', baseEnv)
 }

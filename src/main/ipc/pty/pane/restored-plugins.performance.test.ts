@@ -159,7 +159,7 @@ it.each([30, 300])(
         const choose = async () => {
           settings = {
             ...selected,
-            // Only the delayed shell probe sees these CLIs, so the home pass cannot install first.
+            // Custom commands leave installation to the delayed pane probe.
             agentCmdOverrides: { opencode: join(dir, 'missing'), omp: join(dir, 'missing') },
             agentHookAdmission: {
               version: 3,
@@ -188,8 +188,7 @@ it.each([30, 300])(
         expect.soft(existsSync(extension), order).toBe(true)
         expect.soft(existsSync(plugin(dir)), order).toBe(true)
       }
-      // Each order has one shared pane probe and one explicit enable.
-      expect(search).toHaveBeenCalledTimes(4)
+      expect(search).toHaveBeenCalledTimes(2)
     } finally {
       release.resolve()
       managedAgentHookEvents.off('changed', changed)

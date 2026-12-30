@@ -156,7 +156,9 @@ async function installHooks(
             isAgentStatusHooksEnabledForAgent(settings, agent)
         )
       : []
-  const homes = options.waitingPanesOnly ? [] : plugins
+  const homes = options.waitingPanesOnly
+    ? []
+    : plugins.filter((agent) => !settings?.agentCmdOverrides?.[agent])
   const targets = [
     ...installers.map(([agent]) => agent).filter((agent) => !disabled.has(agent)),
     ...homes
