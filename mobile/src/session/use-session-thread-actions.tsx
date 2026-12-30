@@ -6,6 +6,7 @@ import { rowThread } from '../agents/threads/row-thread'
 import { threadMenuActions } from '../agents/threads/thread-row-actions'
 import { useThreadActions } from '../agents/threads/use-thread-actions'
 import { useThreadWrites } from '../agents/threads/use-thread-writes'
+import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
@@ -70,10 +71,15 @@ export function useSessionThreadActions(
     // Its snooze is only undone here, never counted down.
     thread: rowThread(thread, undefined, 0, changing === 'deleted' ? undefined : changing),
     waiting: agent.state === 'waiting' || agent.state === 'blocked',
-    title: getMobileSessionTabTitle(
-      tab,
-      t,
-      tab.type === 'terminal' ? resolveMobileTerminalTabAgentId(tab) : null
+    // As the list names it; a thread with no name of its own goes by its tab.
+    title: markdownPreviewLine(
+      agent.conversationName?.trim() ||
+        thread.title?.trim() ||
+        getMobileSessionTabTitle(
+          tab,
+          t,
+          tab.type === 'terminal' ? resolveMobileTerminalTabAgentId(tab) : null
+        )
     )
   }
   return { rows: threadMenuActions(subject, handlers, t), sheets }

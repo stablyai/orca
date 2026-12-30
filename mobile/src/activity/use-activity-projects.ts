@@ -65,8 +65,8 @@ function catalogProjects(
       // Agent rows name no SSH connection, so they look projects up without it.
       const project = { name: repo.displayName, color: mark.color, icon: mark.icon }
       projects.set(repoMarkKey(place), project)
-      // An SSH project's rows don't say which host it is on; its id alone finds it.
-      if (!projects.has(repo.id)) {
+      // An SSH project's rows don't say which host it is on; its id finds it when no other shares it.
+      if (catalog.every((other) => other === repo || other.id !== repo.id)) {
         projects.set(repo.id, project)
       }
     }

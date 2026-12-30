@@ -101,7 +101,7 @@ export function MobileAgentSimpleRowContent(props: {
       ]}
       numberOfLines={1}
     >
-      {row.forked && lines.chatTitle ? <MobileForkMarkedName name={row.title} /> : lines.title}
+      {row.forked && lines.chatTitle ? <MobileForkMarkedName name={lines.title} /> : lines.title}
     </Text>
   )
   const title = pullRequest ? (
