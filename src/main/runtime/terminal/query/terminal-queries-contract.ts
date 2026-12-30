@@ -48,6 +48,7 @@ export type TerminalQueries = {
       cursor?: number
       limit?: number
       screen?: boolean
+      attributes?: boolean
     },
     providerSnapshot?: RuntimeProviderSnapshotReadOptions
   ): Promise<RuntimeTerminalRead>

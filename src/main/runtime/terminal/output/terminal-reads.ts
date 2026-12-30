@@ -45,7 +45,7 @@ export class TerminalReads {
 
   async read(
     handle: string,
-    opts: { cursor?: number; limit?: number; screen?: boolean } = {},
+    opts: { cursor?: number; limit?: number; screen?: boolean; attributes?: boolean } = {},
     providerSnapshot: RuntimeProviderSnapshotReadOptions = {}
   ): Promise<RuntimeTerminalRead> {
     // Structured workers have no PTY/leaf; read their journal before PTY lookup can falsely call the handle stale.
@@ -111,13 +111,16 @@ export class TerminalReads {
   private async readRenderedScreen(
     ptyId: string,
     read: RuntimeTerminalRead,
-    opts: { limit?: number } = {}
+    opts: { limit?: number; attributes?: boolean }
   ): Promise<RuntimeTerminalRead> {
-    const visibleState = await this.screens.readVisible(ptyId)
+    const visibleState = await this.screens.readVisible(ptyId, opts.attributes)
     const projection =
       visibleState ??
-      (await this.painted.readProviderTail(ptyId, opts.limit, { visibleScreenOnly: true }))
-    if (projection.lines.length === 0) {
+      (await this.painted.readProviderTail(ptyId, opts.limit, {
+        visibleScreenOnly: true,
+        attributes: opts.attributes
+      }))
+    if (projection.lines.length === 0 && !(opts.attributes && projection.cursor)) {
       return { ...read, source: 'screen-unavailable' }
     }
     return buildVisibleSnapshotReadFallback(
@@ -125,7 +128,8 @@ export class TerminalReads {
       projection.lines,
       opts.limit,
       projection.draft,
-      projection.tailRows
+      projection.tailRows,
+      projection.cursor
     )
   }
 }

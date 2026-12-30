@@ -159,7 +159,8 @@ export function buildVisibleSnapshotReadFallback(
   visibleLines: string[],
   limit: number | undefined,
   draft?: string,
-  tailRows?: RuntimeTerminalRowMetadata[]
+  tailRows?: RuntimeTerminalRowMetadata[],
+  cursor?: RuntimeTerminalRead['cursor']
 ): RuntimeTerminalRead {
   const lineLimit = terminalReadLimit(limit, DEFAULT_TERMINAL_READ_LIMIT)
   const lineBoundedTail = visibleLines.slice(-lineLimit)
@@ -174,11 +175,16 @@ export function buildVisibleSnapshotReadFallback(
           .slice(charBoundedTail.omittedLineCount)
           .map((row, index) => ({ ...row, wrapped: index > 0 && row.wrapped }))
       : undefined
+  // A character-budget cut can split a grapheme, so its original cell ranges no longer apply.
+  if (charBoundedTail.slicedFirstLine && boundedRows?.[0]?.styles) {
+    delete boundedRows[0].styles
+  }
   const { tailRows: _priorRows, ...streamRead } = read
   return {
     ...streamRead,
     tail: charBoundedTail.tail,
     ...(boundedRows ? { tailRows: boundedRows } : {}),
+    ...(cursor ? { cursor } : {}),
     limited:
       read.limited || lineBoundedTail.length < visibleLines.length || charBoundedTail.limited,
     returnedLineCount: charBoundedTail.tail.length,

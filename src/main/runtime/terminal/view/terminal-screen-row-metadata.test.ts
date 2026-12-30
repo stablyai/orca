@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
 import { redactWorkerTerminalView } from '../../orchestration/terminal-authority/views/worker-terminal-redaction'
+import { setupTerminals } from '../layout/orca-runtime-layout-owner-start-fixture'
+import { projectAnsiSnapshot } from '../output/terminal-snapshot-projection'
 
 describe('screen row provenance boundaries', () => {
   it.each([5, 30, 100])(
@@ -31,6 +33,49 @@ describe('screen row provenance boundaries', () => {
       }
     }
   )
+
+  it('keeps the selected range in screen columns across a blank row and a wide glyph', async () => {
+    const emulator = new HeadlessEmulator({ cols: 20, rows: 5 })
+    try {
+      await emulator.write('one\x1b[7m  \x1b[0m\r\n\r\n\x1b[?25l \x1b[7m界e\u0301\x1b[0m')
+      const plain = projectTerminalVisibleLines(emulator)
+      const frame = projectTerminalVisibleLines(emulator, { attributes: true })
+      expect(frame.lines).toEqual(plain.lines)
+      expect(frame.tailRows[0].styles).toMatchObject([{ start: 3, end: 5, inverse: true }])
+      expect(plain.tailRows[1]).toEqual({ wrapped: false, trailingSpaces: 0 })
+      expect(frame.tailRows[1]).toMatchObject({
+        screenRow: 2,
+        styles: [{ start: 1, end: 4, inverse: true }]
+      })
+      expect(frame.cursor).toEqual({ row: 2, col: 4, visible: false })
+    } finally {
+      emulator.dispose()
+    }
+  })
+
+  it('keeps the home cursor of an empty provider frame without changing plain reads', async () => {
+    const frame = { cols: 80, rows: 24, data: '' }
+    expect(await projectAnsiSnapshot(frame)).toEqual({ lines: [] })
+    expect(await projectAnsiSnapshot(frame, undefined, true)).toMatchObject({
+      lines: [],
+      cursor: { row: 0, col: 0, visible: true }
+    })
+  })
+
+  it('keeps the cursor when a cleared screen has no text to return', async () => {
+    const { runtime, terminals } = await setupTerminals(1)
+    const handle = terminals[0]!.handle
+    runtime.parts.ingestion.onPtyData('pty-1', 'stale\r\n\x1b[2J\x1b[3;5H', 1)
+    const read = await runtime.parts.queries.readTerminal(handle, {
+      screen: true,
+      attributes: true
+    })
+    expect(read).toMatchObject({
+      source: 'screen',
+      tail: [],
+      cursor: { row: 2, col: 4, visible: true }
+    })
+  })
 
   it('does not join across a filtered blank soft row', async () => {
     const emulator = new HeadlessEmulator({ cols: 10, rows: 10 })

@@ -182,23 +182,43 @@ export class PaintedTerminalReads {
     const lineLimit = terminalReadLimit(limit, DEFAULT_TERMINAL_READ_LIMIT)
     const snapshot = await this.providerBuffers.serialize(
       ptyId,
-      snapshotOptions.visibleScreenOnly
-        ? { scrollbackRows: 0, visibleProjection: true }
-        : { scrollbackRows: lineLimit },
+      {
+        scrollbackRows: snapshotOptions.visibleScreenOnly ? 0 : lineLimit,
+        ...(snapshotOptions.visibleScreenOnly && !snapshotOptions.attributes
+          ? { visibleProjection: true as const }
+          : {})
+      },
       snapshotOptions
     )
-    if (!snapshot) {
-      return { lines: [] }
+    if (snapshot) {
+      const { visibleScreenOnly, attributes } = snapshotOptions
+      const projection =
+        visibleScreenOnly && !attributes && snapshot.visibleProjection
+          ? snapshot.visibleProjection
+          : await projectAnsiSnapshot(
+              snapshot,
+              visibleScreenOnly ? undefined : lineLimit,
+              attributes
+            )
+      // Live bytes ordered after the provider frame make that frame stale.
+      if (
+        projection &&
+        (!attributes || projection.cursor) &&
+        this.host.isCurrentGeneration(ptyId, generation) &&
+        this.host.getOutputSequence(ptyId) <= snapshot.seq
+      ) {
+        return projection
+      }
     }
-    const projection = snapshotOptions.visibleScreenOnly
-      ? (snapshot.visibleProjection ?? (await projectAnsiSnapshot(snapshot)))
-      : await projectAnsiSnapshot(snapshot, lineLimit)
-    // Live bytes ordered after the provider frame make that frame stale.
-    return projection &&
+    if (
+      snapshotOptions.attributes &&
       this.host.isCurrentGeneration(ptyId, generation) &&
-      this.host.getOutputSequence(ptyId) <= snapshot.seq
-      ? projection
-      : { lines: [] }
+      !this.screens.isModeUnknown(ptyId) &&
+      !this.screens.isAlternate(ptyId)
+    ) {
+      return (await this.screens.readModelVisible(ptyId, true)) ?? { lines: [] }
+    }
+    return { lines: [] }
   }
 
   private async readRendererVisible(ptyId: string): Promise<RuntimeTerminalProjection> {
