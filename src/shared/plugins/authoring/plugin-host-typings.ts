@@ -147,18 +147,20 @@ ${renderPluginHostMethodMembers('    ')}  }
     [M in HostMethodName]: S extends HostMethods[M]['surfaces'] ? M : never
   }[HostMethodName]
   type SurfaceMethod<M extends HostMethodName, S extends HostSurface> =
-    S extends 'worker' ? HostMethods[M] :
+    [S] extends ['worker'] ? HostMethods[M] :
     M extends 'workspace.readContext'
       ? { params: Record<string, never> | undefined; result: PluginEvents['workspace.changed']['context'] }
       : HostMethods[M]
-  export type HostParams<M extends HostMethodName, S extends HostSurface = 'worker'> = SurfaceMethod<M, S>['params']
-  export type HostResult<M extends HostMethodName, S extends HostSurface = 'worker'> = SurfaceMethod<M, S>['result']
-  export type HostCallArgs<M extends HostMethodName, S extends HostSurface = 'worker'> = undefined extends HostParams<M, S>
+  export type HostParams<M extends HostMethodName, S extends HostSurface = HostSurface> = SurfaceMethod<M, S>['params']
+  export type HostResult<M extends HostMethodName, S extends HostSurface = HostSurface> = SurfaceMethod<M, S>['result']
+  export type HostCallArgs<M extends HostMethodName, S extends HostSurface = HostSurface> = undefined extends HostParams<M, S>
     ? [params?: HostParams<M, S>, options?: HostCallOptions]
     : [params: HostParams<M, S>, options?: HostCallOptions]
   export type HostApi<S extends HostSurface> = {
     /** Rejects with a {@link HostCallError}. */
     call<M extends HostMethodFor<S>>(method: M, ...args: HostCallArgs<M, S>): Promise<HostResult<M, S>>
+    /** Generic wrappers written before the worker option use the shared call signature. */
+    call<M extends HostMethodFor<S>>(method: M, ...args: HostCallArgs<M>): Promise<HostResult<M>>
     /** Synchronous: whether this Orca offers \`method\` on this surface. */
     has(method: string): boolean
   }

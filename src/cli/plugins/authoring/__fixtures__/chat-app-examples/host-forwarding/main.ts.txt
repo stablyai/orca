@@ -1,0 +1,33 @@
+import type { HostApi, HostCallArgs, HostMethodFor, HostResult, HostSurface } from 'orca/host'
+
+declare const frame: HostApi<'panel' | 'editor'>
+declare const worker: HostApi<'worker'>
+declare const shared: HostApi<HostSurface>
+
+// Existing plugins forward calls without passing a surface to the argument and result aliases.
+export function forward<M extends HostMethodFor<'panel' | 'editor'>>(
+  method: M,
+  ...args: HostCallArgs<M>
+): Promise<HostResult<M>> {
+  return frame.call(method, ...args)
+}
+
+export function forwardWorker<M extends HostMethodFor<'worker'>>(
+  method: M,
+  ...args: HostCallArgs<M>
+): Promise<HostResult<M>> {
+  return worker.call(method, ...args)
+}
+
+export async function workspacePath() {
+  const method = 'workspace.readContext'
+  const frameContext = await forward(method)
+  // @ts-expect-error A frame result has no path.
+  frameContext?.path
+  // @ts-expect-error A frame wrapper must not gain the worker's opt-in.
+  await forward(method, { includePath: true })
+  // @ts-expect-error The caller must know it has a worker, not a possible frame.
+  await shared.call(method, { includePath: true })
+  const context = await worker.call(method, { includePath: true })
+  return context?.path
+}

@@ -53,3 +53,7 @@ it('gives plugins no chat types while chat apps are switched off', async () => {
   vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'off')
   expect((await typeErrors('simple')).join('\n')).toContain("Property 'chat' does not exist")
 })
+
+it('keeps generic frame calls compatible without letting frames request workspace paths', async () => {
+  expect(await typeErrors('host-forwarding')).toEqual([])
+})
