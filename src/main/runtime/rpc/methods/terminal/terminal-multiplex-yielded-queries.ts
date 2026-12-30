@@ -51,25 +51,26 @@ export function recordYieldedTerminalQueries(
   }
   // Why: frames split large events with per-slice seqs, so settle by each query's own end seq; transformed text can't map offsets to seq.
   const mapsToSeq = (meta.rawLength ?? data.length) === data.length
+  const answers = runtime.parts.views.terminalViewSubscribers.sharedQueryAnswers
+  // While a repeated answer may still come, also what one view alone gets, or its answer would pass for that.
+  const isCounted = !isSole || answers.isCounting(stream.ptyId)
   const isBehindImage =
     meta.seq - (meta.rawLength ?? data.length) < (stream.recoveryImage?.seq ?? 0)
   const { queries, state } = scanTerminalReplyQuerySequences(
     data,
     meta.seq - data.length,
     mapsToSeq ? stream.yieldedQueryScan : EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
-    isBehindImage || !isSole ? { ascii: false, anyReport: true } : undefined
+    isBehindImage || isCounted ? { ascii: false, anyReport: true } : undefined
   )
   stream.yieldedQueryScan = mapsToSeq ? state : EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
-  const answers = runtime.parts.views.terminalViewSubscribers.sharedQueryAnswers
-  if (isSole && queries.length > 0) {
-    answers.forget(stream.ptyId)
-  }
-  const shared: ReplayedTerminalQuery[] = []
+  const counted: ReplayedTerminalQuery[] = []
   const at = Date.now()
   for (const query of queries) {
     const seq = mapsToSeq ? query.endSeq : meta.seq
+    if (isCounted) {
+      counted.push({ seq, data: query.data })
+    }
     if (!isSole) {
-      shared.push({ seq, data: query.data })
       // One that reads the screen would be answered from the image, before a view that got it in place.
       if (stream.unreadOutput && isStatelessRendererReplyCsiQuery(query.data)) {
         stream.yieldedQueries.push({ seq, data: query.data, at, shared: true })
@@ -80,9 +81,9 @@ export function recordYieldedTerminalQueries(
       stream.yieldedQueries.push({ seq, data: query.data, at, stateful: true })
     }
   }
-  if (shared.length > 0) {
+  if (counted.length > 0) {
     const numbering = runtime.parts.output.outputSequences.numberingOf(stream.ptyId)
-    answers.note(stream.ptyId, numbering, shared)
+    answers.note(stream.ptyId, numbering, counted)
   }
   const maxEntries = isBehindImage ? QUERIES_BEHIND_IMAGE_MAX_ENTRIES : YIELDED_QUERY_MAX_ENTRIES
   let excess = stream.yieldedQueries.length - maxEntries

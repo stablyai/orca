@@ -119,13 +119,6 @@ it('takes the late answer when the faster view left without one', async () => {
 
 it.each<[string, (views: Awaited<ReturnType<typeof twoViews>>) => unknown]>([
   ['the other view left', ({ state, first }) => state.detachStream(first.streamId, null)],
-  [
-    'a query came for this view alone',
-    ({ first, print }) => {
-      first.outputPaused = true
-      print(ASK_CURSOR)
-    }
-  ],
   ['the query is too old', () => vi.advanceTimersByTimeAsync(10_001)],
   [
     'output positions changed',
@@ -191,3 +184,18 @@ it('leaves a cursor query to the view that got it when an image shows it to the 
   const asked = events.filter((event) => Array.isArray(event) && event[1].includes(ASK_CURSOR))
   expect(asked).toEqual([[1, expect.any(String)]])
 })
+
+it.each(['\x1b[c', '\x1b[0;1c'])(
+  'passes the answer to a query for one view alone: %j',
+  async (query) => {
+    const { first, second, print, reply, written } = await twoViews()
+    print('\x1b[c')
+    await reply(first, '\x1b[?1;2c')
+    first.outputPaused = true
+    print(query)
+    await reply(second, '\x1b[?1;2c')
+    await reply(second, '\x1b[?1;2c')
+
+    expect(written).toEqual(['\x1b[?1;2c', '\x1b[?1;2c'])
+  }
+)
