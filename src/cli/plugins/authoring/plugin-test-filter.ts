@@ -34,9 +34,6 @@ const tests = run({
   files: files.map(file => resolve(file)),
   testNamePatterns: pattern ? [new RegExp(pattern)] : undefined
 })
-tests.on('test:fail', data => {
-  if (!data.todo) process.exitCode = 1
-})
 // The aggregate can include a synthetic pass for a file with no matches. Use per-file
 // summaries where available and fall back to individual test events on older Node.
 let summary
@@ -48,11 +45,16 @@ tests.on('test:summary', data => {
   summary.numPassedTests += data.counts.passed
   summary.numTotalTests += data.counts.tests
 })
-tests.on('test:pass', data => {
+function countLegacyTest(data) {
   if (!data.file || data.file === process.argv[1] || data.details.type === 'suite') return
   if (!data.nesting && resolve(data.name) === resolve(data.file)) return
   legacy.numTotalTests++
   if (!data.skip && !data.todo) legacy.numPassedTests++
+}
+tests.on('test:pass', countLegacyTest)
+tests.on('test:fail', data => {
+  if (data.todo) countLegacyTest(data)
+  else process.exitCode = 1
 })
 tests.pipe(new spec()).pipe(process.stdout)
 await once(tests, 'end')
