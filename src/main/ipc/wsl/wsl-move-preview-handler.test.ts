@@ -170,7 +170,12 @@ it('counts failed tries from zero only after a check of everything left', async 
   expect(await triesAfter(['r1'])).toBe(1)
   rememberWslMappedDriveRead('Z', '\\\\wsl.localhost\\Ubuntu', 0)
   expect(await triesAfter(['r1'])).toBe(1)
-  expect(await triesAfter(['r1', 'r2'])).toBe(0)
+  // Only a project the check itself says can't move doesn't count, as it gets its own hold.
+  added = [repo('r3')]
+  const refused = [{ kind: 'repo', id: 'r2', reason: 'mixed-locations' }]
+  expect(await triesAfter(['r1'], { refused })).toBe(1)
+  expect(await triesAfter(['r1'], { heldByHost: [{ kind: 'repo', id: 'r2' }] })).toBe(1)
+  expect(await triesAfter(['r1'], { refused, heldByHost: [{ kind: 'repo', id: 'r3' }] })).toBe(0)
   orchestrator.dispose()
 })
 
