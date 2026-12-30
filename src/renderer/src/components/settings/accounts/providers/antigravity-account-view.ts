@@ -27,6 +27,7 @@ export function agyAccountView(
   launchesUse: string | null
   launchAccount: AntigravityAccountSummary | undefined
   readings: Map<string, ProviderRateLimits>
+  inUseId: string | null | undefined
   unreadStatus: ReturnType<typeof antigravityUnreadStatusResolver>
 } {
   // agy normally renews expired tokens on the next run. A login of its own row says so there.
@@ -44,8 +45,9 @@ export function agyAccountView(
     state.accounts.some((account) => account.id === state.selectedAccountId)
       ? state.selectedAccountId
       : null
-  const launchId =
-    launchesUse ?? (state?.signedOutAccountIds ? state.selectedAccountId : state?.activeAccountId)
+  // Where each saved login is kept apart, new chats go to the chosen one, also while it is signed out.
+  const inUseId = state?.signedOutAccountIds ? state.selectedAccountId : state?.activeAccountId
+  const launchId = launchesUse ?? inUseId
   const launchAccount = state?.accounts.find((account) => account.id === launchId)
   const readings = new Map<string, ProviderRateLimits>()
   if (!limits?.usageMetadata?.unverifiableOwner) {
@@ -64,10 +66,16 @@ export function agyAccountView(
       readings.set(liveId, limits)
     }
   }
-  const unreadStatus = antigravityUnreadStatusResolver(
+  const readStatus = antigravityUnreadStatusResolver(
     limits?.usageMetadata?.unverifiableOwner ? undefined : inactiveReads
   )
-  return { currentExpiredAt, launchesUse, launchAccount, readings, unreadStatus }
+  const unreadStatus: typeof readStatus = (id) => {
+    if (state?.signedOutAccountIds?.includes(id)) {
+      return 'sign-in-hold'
+    }
+    return id === inUseId ? undefined : readStatus(id)
+  }
+  return { currentExpiredAt, launchesUse, launchAccount, readings, inUseId, unreadStatus }
 }
 
 export function agyCurrentLabel(

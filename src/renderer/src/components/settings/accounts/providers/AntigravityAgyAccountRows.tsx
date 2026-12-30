@@ -70,7 +70,7 @@ export function AntigravityAgyAccountRows({
   const signingIn = signIn?.ownFlow || signIn?.pending
   // Until Orca reads agy's login it can't tell which account holds it, so nothing changed yet.
   const unread = state?.currentAccount?.unread === true
-  const { currentExpiredAt, launchesUse, readings } = view
+  const { currentExpiredAt, launchesUse, readings, inUseId } = view
   const signedOutIds = state?.signedOutAccountIds
   // agy started with AGY_ADC_AUTH signs in with gcloud; the Google logins below wait unused.
   const adc = state?.agyAdcAuth === true
@@ -295,13 +295,12 @@ export function AntigravityAgyAccountRows({
             move: reorder,
             saving: busy || signIn?.signingIn,
             label: (account) => getOptionalEmailAccountPrimaryLabel(account, savedAccountFallback),
-            paused: ({ id }) =>
-              !savedRowState(state, id).active && pause?.isPaused('antigravity', id) === true
+            paused: ({ id }) => id !== inUseId && pause?.isPaused('antigravity', id) === true
           }
         }
         getSearchText={(account) => agyAccountSearchText(account, savedAccountFallback)}
         renderAccount={(account, orderHandle) => {
-          const { selected, signedOut, active } = savedRowState(state, account.id)
+          const active = inUseId === account.id
           const note =
             account.id === launchesUse
               ? t('accounts.antigravity.launchesUse', 'New agy launches use this account')
@@ -319,8 +318,7 @@ export function AntigravityAgyAccountRows({
               drifted={Boolean(launchesUse)}
               selecting={selectingId === account.id}
               limits={readings.get(account.id)}
-              signedOut={signedOut}
-              unreadStatus={signedOut ? 'sign-in-hold' : view.unreadStatus(account.id)}
+              unreadStatus={view.unreadStatus(account.id)}
               paused={pause?.isPaused('antigravity', account.id) === true}
               onTogglePause={pause && (() => pause.toggle('antigravity', account.id))}
               adc={adc}
@@ -344,7 +342,7 @@ export function AntigravityAgyAccountRows({
               }
               savedAccountFallback={savedAccountFallback}
               t={t}
-              updateAgy={selected ? updateAgy : undefined}
+              updateAgy={active ? updateAgy : undefined}
               onSelect={updateAgy ? undefined : () => run('Select', account.id)}
               onRemove={() => run('Remove', account.id)}
             />
@@ -388,17 +386,6 @@ export function AntigravityAgyAccountRows({
     )
   }
   return <AgyFailedListFocus failed={Boolean(error && !state)}>{cards}</AgyFailedListFocus>
-}
-
-/** `selected`: the choice, on a host that keeps each saved login apart. New chats go there also while it
- *  is signed out, and are refused until it is signed in again. */
-function savedRowState(state: AntigravityAccountState | null, id: string) {
-  const signedOutIds = state?.signedOutAccountIds
-  if (!signedOutIds) {
-    return { selected: false, signedOut: false, active: state?.activeAccountId === id }
-  }
-  const selected = state.selectedAccountId === id
-  return { selected, signedOut: signedOutIds.includes(id), active: selected }
 }
 
 /** Detail lines that each start on their own line once they don't fit side by side. */
