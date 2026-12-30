@@ -207,7 +207,9 @@ export function MobileCommitDetailPage({
           files.error !== null ? null : connected ? (
             <WaitSpinner style={styles.loading} />
           ) : (
-            <Text style={styles.note}>{t('common.waitingForHost', 'Waiting for host…')}</Text>
+            <Text style={styles.note}>
+              {t('common.waitingForHost', 'Waiting for your computer…')}
+            </Text>
           )
         ) : loadedFiles.length === 0 ? (
           <Text style={styles.note}>

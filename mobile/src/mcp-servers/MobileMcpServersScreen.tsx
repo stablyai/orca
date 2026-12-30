@@ -136,16 +136,15 @@ export function MobileMcpServersScreen() {
       onConfirm: discard
     })
   }
-  useBackClaim(() => {
-    if (workspacesPager.page) {
-      workspacesPager.close()
-    } else if (pager.page) {
-      pager.close()
-    } else {
-      return false
-    }
-    return true
-  })
+  useBackClaim(
+    pager.page
+      ? () => {
+          const { close } = workspacesPager.page ? workspacesPager : pager
+          close()
+          return true
+        }
+      : null
+  )
 
   // Only claim MCP servers are unavailable once connected status is readable and settled.
   const provenUnavailable = !capable && online && !statusPending && statusReadable

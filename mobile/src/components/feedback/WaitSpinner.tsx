@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
-import { ActivityIndicator, type StyleProp, type ViewStyle } from 'react-native'
+import { ActivityIndicator, View, type StyleProp, type ViewStyle } from 'react-native'
+import { Hourglass } from 'lucide-react-native'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MotionView } from '../motion/css-transition'
 import { useSpinnerWait } from './use-spinner-wait'
@@ -18,10 +20,18 @@ export function WaitSpinner({
   children?: ReactNode
 }): React.JSX.Element {
   const colors = useMobileColors()
+  const tint = color ?? colors.textSecondary
+  const reducedMotion = useReduceMotion()
   const appear = useSpinnerWait(true)
   return (
     <MotionView ref={appear.ref} style={[style, appear.style]}>
-      <ActivityIndicator size="small" color={color ?? colors.textSecondary} />
+      {reducedMotion ? (
+        <View accessibilityRole="progressbar" style={{ alignItems: 'center' }}>
+          <Hourglass size={18} color={tint} strokeWidth={2} />
+        </View>
+      ) : (
+        <ActivityIndicator size="small" color={tint} />
+      )}
       {children}
     </MotionView>
   )

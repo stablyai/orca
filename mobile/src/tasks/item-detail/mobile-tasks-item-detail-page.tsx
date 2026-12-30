@@ -35,6 +35,7 @@ import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { TransientToast } from '../../components/feedback/TransientToast'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 import { Presence } from '../../components/motion/AutoHeight'
 import { TaskErrorBanner } from '../screen/task-error-banner'
 import { useRefreshHint } from '../../query/refresh-hint'
@@ -132,7 +133,7 @@ export function MobileTasksItemDetailPage({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const detail = useTaskDetail(model.hostId, item)
+  const { detail, readAt } = useTaskDetail(model.hostId, item)
   const pager = useOptionPager<MobileTasksDetailSubpage>()
   // A page that comes back with a sub-issue still open, as after a reconnect.
   const [returning] = useState(hasSubIssueOpen)
@@ -154,9 +155,12 @@ export function MobileTasksItemDetailPage({
     }
     return true
   })
+  // The list's own line is under this page.
+  const offlineLine = <RouteOfflineBanner hasData={detail !== null} asOf={readAt} />
   const main = (
     <SafeAreaView edges={['top']} style={styles.fill}>
       <DetailNavBar model={model} item={item} detail={detail} copyKey={copyKey} onBack={onBack} />
+      {offlineLine}
       <PageError model={model} item={item} detail={detail} />
       <View style={styles.clip}>
         <View ref={column.ref} style={[styles.fill, column.ride]}>
@@ -210,6 +214,7 @@ export function MobileTasksItemDetailPage({
           }
           subtitle={navTitle(item)}
         />
+        {offlineLine}
         <PageError model={model} item={item} detail={detail} />
         <ScrollView style={styles.fill} contentContainerStyle={styles.scroll}>
           {pager.page === 'checks' ? (
@@ -299,7 +304,7 @@ function DetailNavBar({
             {
               label: t('common.refresh', 'Refresh'),
               icon: RefreshCw,
-              disabled: model.detailLoading,
+              disabled: model.detailLoading || !model.taskUiReady,
               onPress: model.requestDetailRefresh
             }
           ],
@@ -395,7 +400,9 @@ function StartWorkspaceBar({
         }
         icon={GitBranch}
         busy={creatingKey === item.key}
-        disabled={!workspace && !(model.workspacesRead && taskStatusLabel(item, t))}
+        disabled={
+          !workspace && !(model.workspacesRead && model.taskUiReady && taskStatusLabel(item, t))
+        }
         testID="mobile-tasks-start-workspace"
         attachedEnd={sendToBot.offered}
         onPress={() => (workspace ? model.openTaskWorkspace(workspace) : startWorkspaceFor(item))}

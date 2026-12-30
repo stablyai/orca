@@ -38,6 +38,7 @@ import {
   formatBranchLabel,
   type MobileBranchEntryView
 } from './changes/mobile-source-control-screen-state'
+import { useActionError } from '../query/offline-refusal'
 
 type MobileSourceControlStateParams = {
   hostId: string
@@ -68,7 +69,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   const [createdPrWarning, setCreatedPrWarning] = useState<string | null>(null)
   const [discardTarget, setDiscardTarget] = useState<MobileGitStatusEntry | null>(null)
   const [showActionSheet, setShowActionSheet] = useState(false)
-  const [workflowError, setWorkflowError] = useState<string | null>(null)
+  const [workflowError, setWorkflowError] = useActionError(connState === 'connected')
   const staging = useStagingQueue(hostId, client, worktreeId)
   const { clearFailure: clearStagingFailure } = staging
   const setActionError = useCallback(
@@ -76,8 +77,9 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
       setWorkflowError(next)
       clearStagingFailure()
     },
-    [clearStagingFailure]
+    [clearStagingFailure, setWorkflowError]
   )
+  const dismissActionError = useCallback(() => setActionError(null), [setActionError])
   const keyboardLift = useMobileSourceControlKeyboardLift()
   const busyActionRef = useRef<string | null>(null)
   const worktreeLabel = getWorktreeLabel(name, worktreeId, t)
@@ -261,6 +263,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     worktreeLabel:
       status && !(status.readError && !status.branch && !status.head) ? branchLabel : worktreeLabel,
     screenState,
+    rowsReadAt: loaders.rowsReadAt,
     branchCompareState,
     busyAction,
     commitMessage,
@@ -280,6 +283,8 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     showActionSheet,
     setShowActionSheet,
     actionError: workflowError ?? staging.failureText,
+    actionErrorLead: workflowError === null ? staging.failureLead : null,
+    dismissActionError,
     stagingFailure: staging.failure,
     commitFailureRecovery,
     commitFailureRecoveryAction,

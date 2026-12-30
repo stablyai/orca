@@ -5,6 +5,7 @@ import { useHostConnectionInputs } from '../transport/connection/client-context-
 import { View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { MobileLoadErrorState, MobileStateView } from '../components/feedback/MobileStateView'
+import { RouteOfflineBanner } from '../components/host-connection/RouteOfflineBanner'
 import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
@@ -340,6 +341,11 @@ export function MobileSourceControlPanel({
           {header}
         </SafeAreaView>
       )}
+      <RouteOfflineBanner
+        hasData={ready}
+        // The pull request has reads of its own.
+        asOf={activeTab === 'pr' ? null : state.rowsReadAt}
+      />
 
       {showChanges ? (
         <LoadedContent
@@ -358,7 +364,7 @@ export function MobileSourceControlPanel({
       ) : null}
 
       {showPrBody ? (
-        <LoadedContent style={hubStyles.tabBody}>
+        <View style={hubStyles.tabBody}>
           <MobilePrTabBody
             tab={prTab}
             onRetry={prController.retryPRSidebar}
@@ -367,7 +373,7 @@ export function MobileSourceControlPanel({
             branchCompare={branchCompare}
             grouped
           />
-        </LoadedContent>
+        </View>
       ) : activeTab === 'pr' ? (
         statusGate
       ) : null}

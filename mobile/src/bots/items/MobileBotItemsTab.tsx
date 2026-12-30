@@ -105,7 +105,8 @@ export function MobileBotItemsTab({
   askOpeners: PhoneAskOpeners
   client: RpcClient | null
   showToast: (toast: string | ToastContent) => void
-  /** False while another route covers the panel: what is held goes, as its toast can't be seen. */
+  /** False while another route covers the panel or another tab shows: what is held goes, as its toast
+   *  can't be seen, and nothing opens late. */
   panelShown: boolean
   /** False while covered by a detail page or hidden route: releases row thumbnails. */
   listVisible?: boolean
