@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import * as fbCd from '../../../shared/settings/account-fallback-cooldowns'
+import * as fbCd from '#shared/settings/account-fallback-cooldowns'
 import type * as telemetryClient from '../../telemetry/client'
 import { HOST_TEST_SESSION as SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'

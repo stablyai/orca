@@ -9,12 +9,12 @@ import { validate } from '../../../telemetry/validator'
 import { createClaudeHookGate } from './terminal-usage-limit-gate.test-fixture'
 
 type CapturedTelemetry = { event: string; properties: Record<string, unknown> }
-const captured = vi.hoisted(() => {
+const captured = vi.hoisted((): CapturedTelemetry[] => {
   Object.assign(globalThis, {
     ORCA_BUILD_IDENTITY: 'stable',
     ORCA_POSTHOG_WRITE_KEY: 'phc_test_key'
   })
-  return [] as CapturedTelemetry[]
+  return []
 })
 
 vi.mock('#shared/app-lifecycle/app-environment', () => ({
