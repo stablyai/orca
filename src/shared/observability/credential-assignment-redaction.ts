@@ -1,7 +1,8 @@
 const CREDENTIAL_ASSIGNMENT = /(?<![\w-])(?:\\?["'])?([\w-]+)(?:\\?["'])?\s*[:=]\s*/g
 // An assignment that opens its line. `=` cannot start its value, so base64 padding is not one.
+// Quotes must close around the name: `"secret=a b"` is the outer label's value.
 const LINE_ASSIGNMENT =
-  /(?<=[\r\n\u2028\u2029][^\S\r\n\u2028\u2029]*)(?:\\?["'])?([\w-]+)(?:\\?["'])?[^\S\r\n\u2028\u2029]*[:=][^\S\r\n\u2028\u2029]*(?=[^\s=])/y
+  /(?<=[\r\n\u2028\u2029][^\S\r\n\u2028\u2029]*)(\\?["']|)([\w-]+)\1[^\S\r\n\u2028\u2029]*[:=][^\S\r\n\u2028\u2029]*(?=[^\s=])/y
 const CREDENTIAL_NAME =
   /(?:apikey|token|secret|password|bearer|authorization|privkey|privatekey|secretkey)$/i
 const BARE_CREDENTIAL_NAME = /^(?:api[-_]?key|token|secret|password|bearer|authorization)$/i
@@ -56,7 +57,7 @@ function startsRedactedAssignment(input: string, start: number): boolean {
   const next = LINE_ASSIGNMENT.exec(input)
   return (
     next !== null &&
-    (isCredentialName(next[1]!) || isShortPasswordName(next[1]!) || ENV_LABEL.test(next[0]))
+    (isCredentialName(next[2]!) || isShortPasswordName(next[2]!) || ENV_LABEL.test(next[0]))
   )
 }
 

@@ -91,7 +91,8 @@ describe('redactor — labeled key-value', () => {
     ['password:\n  hunter2abc', '[redacted:labeled-kv]'],
     ['token:\r\n  "my secret words"', '[redacted:labeled-kv]'],
     ['token:\n  QUJDREVG==', '[redacted:labeled-kv]'],
-    ['password:\n  user:hunter2', '[redacted:labeled-kv]']
+    ['password:\n  user:hunter2', '[redacted:labeled-kv]'],
+    ['password:\n  "secret=hunter two three"', '[redacted:labeled-kv]']
   ])('redacts the line after an empty credential label %#', (input, expected) => {
     expect(redactString(input)).toBe(expected)
     expect(redactString(expected)).toBe(expected)
