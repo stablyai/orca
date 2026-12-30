@@ -1,4 +1,4 @@
-import { parse as parseToml } from 'smol-toml'
+import { parseToml } from '#shared/toml/toml-parser'
 import { describe, expect, it } from 'vitest'
 import { upsertPromotedSettingsInContent } from './codex-config-settings-upsert'
 

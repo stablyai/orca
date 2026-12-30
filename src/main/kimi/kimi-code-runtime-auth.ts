@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { parse as parseToml } from 'smol-toml'
+import { parseToml } from '#shared/toml/toml-parser'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 

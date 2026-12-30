@@ -1,5 +1,5 @@
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
-import { parse as parseToml } from 'smol-toml'
+import { parseToml } from '../toml/toml-parser'
 import { parseDocument } from 'yaml'
 import { withoutByteOrderMark } from '../text/byte-order-mark'
 import { MAX_ORCA_YAML_ALIAS_COUNT } from './orca-yaml-file-limit'

@@ -1,4 +1,4 @@
-import { parse as parseToml } from 'smol-toml'
+import { parseToml } from '../../toml/toml-parser'
 
 /** CLI config values are TOML scalars, with invalid TOML falling back to a literal string. */
 export function agentChoiceConfigString(value: string): string | undefined {

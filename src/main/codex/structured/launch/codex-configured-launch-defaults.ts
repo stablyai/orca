@@ -1,6 +1,6 @@
 import { parseEnv } from 'node:util'
 import { join } from 'node:path'
-import { parse as parseToml } from 'smol-toml'
+import { parseToml } from '#shared/toml/toml-parser'
 import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'

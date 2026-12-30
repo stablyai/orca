@@ -2,7 +2,7 @@
 // that merges them across agents by name and URL or command.
 import { createHash } from 'node:crypto'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
-import { parse as parseToml } from 'smol-toml'
+import { parseToml } from '#shared/toml/toml-parser'
 import { rawOrcaBridgeEntry } from '../../../shared/mcp/agent-mcp-bridge-entry'
 import {
   agentMcpConfigEntry,

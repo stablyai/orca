@@ -1,6 +1,6 @@
-import { parse as parseToml } from 'smol-toml'
+import { parseToml } from '#shared/toml/toml-parser'
 
-// smol-toml accepts a leading BOM, so callers need not strip one first.
+// parseToml accepts a leading BOM, so callers need not strip one first.
 export function isLoadableToml(content: string): boolean {
   try {
     parseToml(content)

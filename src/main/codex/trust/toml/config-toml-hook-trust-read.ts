@@ -1,4 +1,4 @@
-import { parse as parseToml } from 'smol-toml'
+import { parseToml } from '#shared/toml/toml-parser'
 import type { CodexHookTrustState } from './config-toml-trust'
 import {
   normalizeCodexHookTrustLookupKey,

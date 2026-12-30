@@ -3,7 +3,6 @@ export const BUNDLED_MAIN_DEPENDENCIES = new Set([
   '@xterm/headless',
   '@xterm/addon-serialize',
   'tldts',
-  'smol-toml',
   'yaml',
   'fflate',
   'mime-types',

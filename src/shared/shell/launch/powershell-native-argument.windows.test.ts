@@ -1,4 +1,4 @@
-import 'smol-toml'
+import '../../toml/toml-parser'
 import '../../orca-profiles/constants'
 import '../../source-control/ai/settings/source-control-ai-recipe-save'
 import '../../source-control/ai/source-control-ai-operation-policy'

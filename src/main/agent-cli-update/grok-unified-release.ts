@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
-import { parse as parseToml } from 'smol-toml'
+import { parseToml } from '#shared/toml/toml-parser'
 import { z } from 'zod'
 import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'

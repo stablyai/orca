@@ -5,7 +5,6 @@
     "paths": {
       "@/*": ["./src/*"],
       "@noble/hashes/*": ["./node_modules/@noble/hashes/*"],
-      "smol-toml": ["./node_modules/smol-toml"],
       "@tiptap/core": ["./node_modules/@tiptap/core"],
       "@tiptap/pm/*": ["./node_modules/@tiptap/pm/*"],
       "tweetnacl": ["./node_modules/tweetnacl"],

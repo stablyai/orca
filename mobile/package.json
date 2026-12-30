@@ -81,7 +81,6 @@
     "react-native-webview": "14.0.1",
     "react-native-worklets": "0.13.0",
     "remend": "1.5.2",
-    "smol-toml": "1.9.1",
     "tweetnacl": "^1.0.3",
     "zod": "~4.6.7"
   },

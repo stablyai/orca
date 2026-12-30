@@ -1,5 +1,5 @@
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
-import { parse as parseToml } from 'smol-toml'
+import { parseToml } from '#shared/toml/toml-parser'
 import { parse as parseYaml } from 'yaml'
 
 // Permissions/hooks/MCP config does not invalidate defaults unless it can change models or efforts.

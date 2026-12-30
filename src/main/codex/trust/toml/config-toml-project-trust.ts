@@ -1,5 +1,5 @@
 import { realpathSync } from 'node:fs'
-import { parse as parseToml } from 'smol-toml'
+import { parseToml } from '#shared/toml/toml-parser'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import type { CodexProjectTrustLevel } from './config-toml-trust'
 import {

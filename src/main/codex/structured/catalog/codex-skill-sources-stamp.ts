@@ -9,7 +9,7 @@ import {
   resolveOrcaManagedCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
 import { readCopiedResourceSource } from '../../configuration/homes/codex-managed-home-resource-copy-marker'
-import { parse as parseToml } from 'smol-toml'
+import { parseToml } from '#shared/toml/toml-parser'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 

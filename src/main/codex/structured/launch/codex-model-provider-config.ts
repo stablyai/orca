@@ -1,4 +1,4 @@
-import { parse as parseToml } from 'smol-toml'
+import { parseToml } from '#shared/toml/toml-parser'
 import { readCodexTopLevelString } from '../../configuration/toml/config-toml-top-level-string'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 

@@ -179,7 +179,6 @@ export const BUN_AOT_CLI_TRIM_REMOVE = [
   'interpreter',
   'ffi',
   'webassembly',
-  // Safe while CLI only calls smol-toml's parse() with default legacy Date (never useLegacyDate: false or stringify()).
   'temporal',
   'inspector',
   'plugin'

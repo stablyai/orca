@@ -1,5 +1,5 @@
 import { join, win32 } from 'node:path'
-import { parse as parseToml } from 'smol-toml'
+import { parseToml } from '#shared/toml/toml-parser'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
