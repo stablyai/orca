@@ -196,6 +196,7 @@ import {
   BotSlackIconUpload,
   BotSlackIconWanted
 } from './bot-avatar-params'
+import { BotEmojiRead, BotEmojiRemove, BotEmojiSet } from './bot-emoji-params'
 import {
   BotOfferKey,
   BotRemoteOfferReceipt,
@@ -1628,6 +1629,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.discord.setDefaultBot': BotDiscordDefaultBot,
   'bots.discord.state': null,
   'bots.discord.unlink': BotDiscordUnlink,
+  'bots.emoji.read': BotEmojiRead,
+  'bots.emoji.remove': BotEmojiRemove,
+  'bots.emoji.set': BotEmojiSet,
   'bots.github.setDefaultBot': BotGitHubDefaultBot,
   'bots.github.state': null,
   'bots.github.unlink': BotGitHubUnlink,

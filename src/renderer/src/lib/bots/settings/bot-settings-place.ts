@@ -19,6 +19,7 @@ export type BotSettingsPage =
   | 'who-can-ask'
   | 'tools'
   | 'skills'
+  | 'emoji'
   | 'sharing'
 
 export type BotSettingsHost = 'panel' | 'page'
@@ -122,6 +123,8 @@ export function botSettingsPageTitle(page: BotSettingsPage): string {
       return translate('settings.bots.tools.title', 'Tools')
     case 'skills':
       return translate('settings.bots.skills.title', 'Skills')
+    case 'emoji':
+      return translate('bots.settingsView.emoji.title', 'Item emoji')
     case 'sharing':
       return translate('bots.settingsView.sharing', 'Sharing')
   }

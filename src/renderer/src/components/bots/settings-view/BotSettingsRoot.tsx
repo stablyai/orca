@@ -13,6 +13,7 @@ import {
   Share2,
   Shield,
   Smile,
+  Sticker,
   Trash2,
   Users,
   Wrench
@@ -22,9 +23,11 @@ import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAccessRequests } from '@/lib/bot-access-requests'
+import { useBotHostHas } from '@/lib/bot-host-status'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useBotPermissionRowValue } from '../../settings/bots/BotGeneralSettings'
 import { unlistedModelLabel } from '../../../../../shared/agent-session/options/model-catalog/model-id-label'
+import { BOTS_CUSTOM_EMOJI_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { botMembersFrom, botPluginAccounts, tidyUpSupported, type Bot } from '#shared/bot-types'
 import {
   botLookAround,
@@ -295,6 +298,7 @@ export function BotSettingsRoot({
   const agent = botAgentLabel(bot.agent)
   const model = bot.launch?.model && unlistedModelLabel(bot.agent, bot.launch.model)
   const permissionValue = useBotPermissionRowValue(bot, computer)
+  const takesEmoji = useBotHostHas(bot.hostId, BOTS_CUSTOM_EMOJI_RUNTIME_CAPABILITY)
   const deleteBot = useDeleteBot(bot)
   const controlsOff = useContext(SettingsControlsOffContext)
   const shareLabel = t('bots.settingsView.shareAction', 'Share')
@@ -383,6 +387,15 @@ export function BotSettingsRoot({
       <SettingsInsetGroup>
         <BotWorkChoiceRows bot={bot} update={update} />
         <BotItemsSettingsGroup bot={bot} update={update} />
+        {takesEmoji ? (
+          <SettingsInsetRow
+            icon={<Sticker />}
+            title={t('bots.settingsView.emoji.title', 'Item emoji')}
+            value={countValue(bot.customEmoji?.length ?? 0)}
+            page="emoji"
+            onOpen={() => open('emoji')}
+          />
+        ) : null}
       </SettingsInsetGroup>
       <SettingsInsetGroup>
         <BotProjectBindingGroup bot={bot} update={update} />

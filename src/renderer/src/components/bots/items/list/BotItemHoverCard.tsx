@@ -10,6 +10,7 @@ import {
   type BotItemDecision,
   type BotItemQuickReply
 } from '../../../../../../shared/bots/items/bot-item-ask'
+import { BotEmojiText } from '../../emoji/BotEmojiText'
 import { orderedReplies } from '../questions/BotItemQuickReplyRows'
 import { useBotItemHoverQuestion } from '../questions/use-bot-item-hover-question'
 import type { BotItemWaitingCard } from './bot-item-waiting-card'
@@ -28,6 +29,14 @@ const RECOMMENDED_ROW_CLASS =
   'bg-[color-mix(in_srgb,var(--muted)_82%,transparent)] enabled:hover:bg-foreground/10 enabled:focus-visible:bg-foreground/10 dark:enabled:hover:bg-[color-mix(in_srgb,var(--muted)_68%,var(--accent))] dark:enabled:focus-visible:bg-[color-mix(in_srgb,var(--muted)_68%,var(--accent))]'
 const PLAIN_ROW_CLASS =
   'bg-transparent enabled:hover:bg-foreground/8 enabled:focus-visible:bg-foreground/8'
+
+function ItemTitle({ bot, item }: { bot: Bot; item: BotItem }): React.JSX.Element {
+  return (
+    <p className={TITLE_CLASS}>
+      <BotEmojiText bot={bot} text={item.title} />
+    </p>
+  )
+}
 
 export function BotItemHoverCard({
   bot,
@@ -54,7 +63,7 @@ export function BotItemHoverCard({
   if (waitingCard) {
     return (
       <>
-        <p className={TITLE_CLASS}>{item.title}</p>
+        <ItemTitle bot={bot} item={item} />
         <p className="mt-1.5 text-[11.5px] leading-[15.5px] font-medium text-foreground">
           {waitingCard.heading}
         </p>
@@ -65,14 +74,14 @@ export function BotItemHoverCard({
   if (wait) {
     return (
       <>
-        <p className={TITLE_CLASS}>{item.title}</p>
+        <ItemTitle bot={bot} item={item} />
         <p className={DESC_CLASS}>{wait.text}</p>
       </>
     )
   }
   return (
     <>
-      <p className={TITLE_CLASS}>{item.title}</p>
+      <ItemTitle bot={bot} item={item} />
       {item.descriptionSnippet ? <p className={DESC_CLASS}>{item.descriptionSnippet}</p> : null}
     </>
   )
@@ -101,7 +110,7 @@ function QuestionCard({
     const prompt = question.gist || botItemQuestionLine(decisions[0]?.question ?? question.text)
     return (
       <>
-        <p className={TITLE_CLASS}>{item.title}</p>
+        <ItemTitle bot={bot} item={item} />
         {prompt ? (
           <button
             type="button"
@@ -121,7 +130,7 @@ function QuestionCard({
   // Stack every step in one CSS grid cell so card height stays invariant across steps.
   return (
     <>
-      <p className={TITLE_CLASS}>{item.title}</p>
+      <ItemTitle bot={bot} item={item} />
       <div ref={stepsRef} className="grid" data-bot-item-hover-steps="">
         {decisions.map((decision, index) => {
           const active = index === openStep

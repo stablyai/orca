@@ -72,7 +72,7 @@ function subscribeToUploadHost(listener: () => void): () => void {
 }
 
 /** Only pending pictures follow the host. A reconnect retries a failed or empty read. */
-function useUploadGeneration(hostId: ExecutionHostId, pending: boolean): number | null {
+export function useUploadGeneration(hostId: ExecutionHostId, pending: boolean): number | null {
   const read = () => (pending && !isBotHostAway(hostId) ? botHostGeneration(hostId) : null)
   return useSyncExternalStore(pending ? subscribeToUploadHost : subscribeToNothing, read, read)
 }
