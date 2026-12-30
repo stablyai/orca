@@ -78,7 +78,7 @@ export function classifySkillInstallFailureCode(code: string): SkillInstallFailu
   ) {
     return { category: 'transport', code, retryable: retryableCode(code) }
   }
-  if (code.includes('update-required') || code.includes('unsupported')) {
+  if (code.includes('unsupported')) {
     return { category: 'compatibility', code, retryable: false }
   }
   if (
