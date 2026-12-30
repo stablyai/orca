@@ -1,3 +1,4 @@
+import { installBackendNotifications } from './backend-notifications'
 import type { BackendWindowRestore } from '#shared/backend/backend-window-host-contract'
 import type {
   BackendCoreIpcHostSendChannel,
@@ -16,6 +17,7 @@ import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc
 import { registerBackendNativeChatIpcHandlers } from './backend-native-chat-ipc-registration'
 import { registerBackendLocalToolsIpcHandlers } from './backend-local-tools-ipc-registration'
 import { registerBackendNotebookIpcHandlers } from './backend-notebook-ipc-registration'
+import { registerBackendOrcaProfilesIpcHandlers } from './backend-orca-profiles-ipc-registration'
 import { installBackendPowerSignals } from './backend-power-signals'
 import { registerBackendSkillsIpcHandlers } from './backend-skills-ipc-registration'
 import { registerBackendTelemetryIpcHandlers } from './backend-telemetry-ipc-registration'
@@ -119,6 +121,7 @@ export async function registerBackendIpcRows(
       throw new AggregateError(failures, 'backend_watcher_cleanup_failed')
     }
   })
+  registerCleanup(registerBackendOrcaProfilesIpcHandlers(ipcOptions))
   registerBackendSkillsIpcHandlers(ipcOptions)
   registerCleanup(registerBackendNativeChatIpcHandlers(ipcOptions))
   registerCleanup(registerBackendTerminalServiceIpcHandlers({ ...ipcOptions, desktopPid }))
@@ -138,6 +141,7 @@ export async function registerBackendIpcRows(
     })
   )
   registerCleanup(installBackendDesktopSync(ipcOptions, notifyHost))
+  registerCleanup(installBackendNotifications(ipcOptions, notifyHost))
   const windowHost = installBackendWindowHost({
     windowRestore: options.windowRestore,
     ...ipcOptions,
