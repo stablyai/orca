@@ -21,7 +21,7 @@ const SETUP_WORDS: ReadonlySet<string> = new Set(['cd', 'export', 'set', 'source
 // A compact condition can include separators before its body, as in if(true && test -f file).
 const SHELL_CONTROL_WORD =
   /^(?:for|foreach|try|while|until|select|do|done|if|then|elif|else|fi|case|esac|function)(?:\(|$)/
-const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
+const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/
 
 // Only top-level separators count. Inside "$(...)" an inner command has its own quotes.
 function commandHeader(source: string): string {
@@ -87,7 +87,8 @@ function commandHeader(source: string): string {
     if (!close) {
       header += command.slice(start, at)
       if (char !== '#' && !(char === '\\' && command[i] === '\n')) {
-        header += char === '(' ? '(())' : '""'
+        // "\." is the "." builtin with aliases bypassed, as in nvm's setup snippet.
+        header += char === '(' ? '(())' : boundary && command.startsWith('\\.', at) ? '.' : '""'
       }
     }
     if (!closers.length) {
@@ -127,7 +128,8 @@ export function commandProgram(command: string): string | null {
       return program
     }
     // A variable, call operator or quoted path hid the program; a later part would name the wrong one.
-    if (/^[&$]|""/.test(head)) {
+    // PowerShell's "$env:NAME=" only sets the stage.
+    if (/^(?!\$env:)(?:[&$]|.*"")/i.test(head)) {
       return null
     }
   }
