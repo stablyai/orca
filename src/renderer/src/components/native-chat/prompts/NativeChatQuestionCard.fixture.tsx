@@ -82,6 +82,35 @@ export const multiline = defineFixture({
   )
 })
 
+export const explained = defineFixture({
+  width: 620,
+  render: () => (
+    <div
+      className="native-chat-appearance bg-chat-canvas p-4"
+      style={nativeChatAppearanceStyle({})}
+    >
+      <NativeChatQuestionCard
+        prompt={{
+          questions: [
+            {
+              question:
+                'Resume the growth work now?\nYou asked me to check back in 5 days. Nothing has changed since.\n• Import prompts are open and need a fresh sync. https://example.com/pull/101\n• The banner follow-up is not published yet. https://example.com/pull/102\n• Chat tips are merged, so I left them out.\n\nI recommend resuming the first two only.',
+              multiSelect: false,
+              options: [
+                { label: 'Resume the import and banner work (Recommended)' },
+                { label: 'Keep paused and ask again in 5 days' },
+                { label: 'Resume selected items (tell me which)' }
+              ]
+            }
+          ]
+        }}
+        onAnswer={() => {}}
+        onCancel={() => {}}
+      />
+    </div>
+  )
+})
+
 export const multiStep = defineFixture({
   width: 560,
   render: () => (
