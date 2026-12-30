@@ -54,10 +54,15 @@ function watchPairingOffer(
     )
   }
   arm()
-  // The replacement listener starts on loopback. Refresh once the code is visible again.
+  // The replacement listener starts on loopback. Refresh at once, before a click can leave this step,
+  // or when the window is visible again.
   const unsubscribe = restoreOnReady
     ? window.api.agentStatus?.onBackendReady?.(() => {
         dueAt = 0
+        if (document.visibilityState !== 'hidden') {
+          dueAt = refreshAt
+          fire()
+        }
         arm()
       })
     : undefined
