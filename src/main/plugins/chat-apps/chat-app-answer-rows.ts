@@ -37,11 +37,11 @@ export type ChatAppOwnerNotice = {
   botId: string
   /** Of several notices about the same within seconds, only the first is shown. */
   about: string
-  code: Extract<BotOwnerNoticeCode, `answer${string}`>
+  code: Extract<BotOwnerNoticeCode, `answer${string}` | 'chatClosed'>
   appName: string
   /** What the plugin said, or the post that may be missing. */
   detail?: string
-  sessionId: string
+  sessionId?: string
 }
 
 export type ChatAppSayOptions = {
@@ -50,4 +50,8 @@ export type ChatAppSayOptions = {
   /** The chat with the question; the owner hears if it may not have arrived. */
   asksIn?: string
   buttons?: ChatButton[]
+  /** Right before each post goes; false keeps it. */
+  before?: () => Promise<boolean>
+  /** Waits when the app has no time; true sends the same post once more. */
+  again?: (afterMs?: number) => Promise<boolean>
 }

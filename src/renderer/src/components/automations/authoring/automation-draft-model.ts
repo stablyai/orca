@@ -1,13 +1,13 @@
-import { buildAutomationRrule } from '../../../../../shared/automations/scheduling/automation-schedule-occurrences'
-import { automationLaunchInputs } from '../../../../../shared/automations/launch/automation-launch-choices'
+import { buildAutomationRrule } from '#shared/automations/scheduling/automation-schedule-occurrences'
+import { automationLaunchInputs } from '#shared/automations/launch/automation-launch-choices'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import type { Automation, AutomationPrecheck } from '#shared/automations/automation-definition'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   hasExtraAgentArgs,
   parseExtraAgentArgs
-} from '../../../../../shared/agent-launch/startup/automation-extra-agent-args'
+} from '#shared/agent-launch/startup/automation-extra-agent-args'
 import type { AutomationDraft } from './AutomationEditorDialog'
 import { extraAgentArgsErrorText } from './automation-extra-agent-args-error-copy'
 

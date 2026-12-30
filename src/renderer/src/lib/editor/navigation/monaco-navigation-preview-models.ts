@@ -1,5 +1,5 @@
 import type * as Monaco from 'monaco-editor'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { mapWithBoundedConcurrency } from './definition-candidate-ranking'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 

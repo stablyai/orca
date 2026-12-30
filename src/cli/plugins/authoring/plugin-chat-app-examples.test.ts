@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ts from 'typescript-api'
@@ -22,9 +22,13 @@ async function typeErrors(example: string): Promise<string[]> {
   const folder = join(root, example)
   await mkdir(folder)
   await writePluginTypeFiles(folder)
-  for (const file of ['main.ts', 'chat-library.ts']) {
-    const text = await readFile(join(EXAMPLES, example, `${file}.txt`), 'utf8')
-    await writeFile(join(folder, file), text)
+  if (example === 'guide') {
+    const guide = await readFile(join(folder, '.orca/types/orca-chat/README.md'), 'utf8')
+    await writeFile(join(folder, 'main.ts'), /```ts\n([^]*?)```/.exec(guide)![1]!)
+  }
+  for (const file of example === 'guide' ? [] : await readdir(join(EXAMPLES, example))) {
+    const text = await readFile(join(EXAMPLES, example, file), 'utf8')
+    await writeFile(join(folder, file.replace(/\.txt$/, '')), text)
   }
   const config = ts.parseJsonConfigFileContent(
     { extends: './.orca/types/tsconfig.json', include: ['*.ts'] },
@@ -37,10 +41,12 @@ async function typeErrors(example: string): Promise<string[]> {
     .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))
 }
 
-it('compiles the simple and the full chat app plugin against the shipped types', async () => {
+it('compiles the simple, the full and the Slack chat app plugin and the one of the guide against the shipped types', async () => {
   vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
   expect(await typeErrors('simple')).toEqual([])
   expect(await typeErrors('full')).toEqual([])
+  expect(await typeErrors('slack')).toEqual([])
+  expect(await typeErrors('guide')).toEqual([])
 })
 
 it('gives plugins no chat types while chat apps are switched off', async () => {

@@ -5,13 +5,13 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getRepoHostIdentity,
   getRepoHostIdentityForParts,
   type RepoHostTarget
-} from '../../../../../shared/repository/repo-host-identity'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+} from '#shared/repository/repo-host-identity'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 
 function findRecipeSourceRepoId(
   repo: RepoHostTarget,

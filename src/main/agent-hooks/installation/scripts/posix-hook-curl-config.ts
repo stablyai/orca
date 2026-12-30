@@ -1,4 +1,4 @@
-import { AGENT_HOOK_CURL_CONFIG_FILE_NAME } from '../../../../shared/agent-hook-listener/transport/endpoint-publication'
+import { AGENT_HOOK_CURL_CONFIG_FILE_NAME } from '#shared/agent-hook-listener/transport/endpoint-publication'
 
 // Older curl needs C numeric parsing; keep the parent script's UTF-8 locale unchanged.
 export function posixCurlCommand(curlCommand = 'curl'): string {

@@ -1,5 +1,6 @@
 import { isMainThread } from 'node:worker_threads'
 import {
+  type BrowserDetectionOptions,
   detectChromiumBrowser,
   detectFirefox,
   detectSafari,
@@ -26,7 +27,7 @@ export async function detectAvailableFirefox(options?: {
 
 export async function detectInstalledBrowserByFamily(
   family: string,
-  options?: { requireCookies?: boolean; profileDirectory?: string }
+  options?: BrowserDetectionOptions
 ): Promise<DetectedBrowser | null> {
   if (family === 'firefox') {
     return detectAvailableFirefox(options)
