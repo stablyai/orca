@@ -11,11 +11,18 @@ import { formatLarkChatRef, mapLarkActionError, parseLarkRef } from './lark-acti
 import { larkChatHasMember } from './lark-chat-members'
 
 const MAX_GROUP_PAGES = 100
+const LIST_TIME_LIMIT_MS = 10_000
 // A chat id says no app, so the bot's own apps are searched for it.
 const SHORT_CHAT_REF = /^(?:lark|feishu):(oc_\w+)$/i
 
 /** The groups one of the bot's apps is in, a page at a time; throws, in words, when it can't list them all. */
-async function* groupPages(host: LarkActionHost, bot: Bot, appId: string) {
+async function* groupPages(
+  host: LarkActionHost,
+  bot: Bot,
+  appId: string,
+  /** For a list somebody waits for: no page later than this, and none asked for again. */
+  deadline?: number
+) {
   const resolved = await resolveBotLarkClient(host, bot, appId)
   if ('error' in resolved) {
     throw new Error(resolved.error.replace(' Nothing sent.', ''))
@@ -23,7 +30,12 @@ async function* groupPages(host: LarkActionHost, bot: Bot, appId: string) {
   const { app, client } = resolved
   let pageToken: string | undefined
   for (let count = 0; count < MAX_GROUP_PAGES; count += 1) {
-    const page = await client.listChats({ pageSize: 100, pageToken })
+    const timeoutMs = deadline && deadline - Date.now()
+    if (timeoutMs !== undefined && timeoutMs <= 0) {
+      break
+    }
+    const limits = timeoutMs && { timeoutMs, maxRateLimitRetries: 0 }
+    const page = await client.listChats({ pageSize: 100, pageToken, wholeOnly: true, ...limits })
     yield { app, client, groups: page.items }
     if (!page.hasMore || !page.pageToken) {
       return
@@ -38,6 +50,7 @@ export async function larkResultPlaces(
   runtime: LocalChatActionRuntime,
   bot: Bot
 ): Promise<LocalResultPlaces> {
+  const deadline = Date.now() + LIST_TIME_LIMIT_MS
   const places: LocalResultPlaces['places'] = []
   const host = await resolveLarkHost(runtime)
   if (!host) {
@@ -47,10 +60,14 @@ export async function larkResultPlaces(
   await Promise.all(
     botLarkApps(bot).map(async ({ appId }) => {
       try {
-        for await (const { app, groups } of groupPages(host, bot, appId)) {
+        for await (const { app, groups } of groupPages(host, bot, appId, deadline)) {
           for (const { chatId, name } of groups) {
             const workspace = app.tenantName || app.botName
-            places.push({ ref: formatLarkChatRef(appId, chatId), name: name.trim(), workspace })
+            places.push({
+              ref: formatLarkChatRef(appId, chatId),
+              name: name.trim() || chatId,
+              workspace
+            })
           }
         }
       } catch {

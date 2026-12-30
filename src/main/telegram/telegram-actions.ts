@@ -8,7 +8,6 @@ import { inlineUntrusted } from '../../shared/quoted-text-fence'
 import { localGroupAllowed, localSenderRole } from '../local-connectors/sender-role'
 import {
   abortedLocalAction,
-  LocalPlaceRefusedError,
   type LocalChatActionRuntime,
   type LocalChatActions,
   type LocalResultPlace,
@@ -363,10 +362,7 @@ async function telegramResultPlace(
   const signal = AbortSignal.timeout(LOOKUP_TIMEOUT_MS)
   const group = 'ok' in known ? known : await checkGroup(bot, known.entry, signal)
   if ('ok' in group) {
-    const words = group.message.replace(' Nothing sent.', '')
-    throw ['refused', 'no_permission'].includes(group.refusal)
-      ? new LocalPlaceRefusedError(words)
-      : new Error(words)
+    throw new Error(group.message.replace(' Nothing sent.', ''))
   }
   const { chatId, client, label } = group
   // Telegram's user ids are the same in every connection.
@@ -392,7 +388,12 @@ async function telegramResultPlaces(
       name,
       workspace: links.find((link) => link.botId === botId)?.tag || undefined
     })),
-    state: errors.length > 0 ? 'failed' : known.length > MAX_GROUPS ? 'more' : 'complete'
+    state:
+      errors.length > 0 || links.length < botTelegramBots(bot).length
+        ? 'failed'
+        : known.length > MAX_GROUPS
+          ? 'more'
+          : 'complete'
   }
 }
 
