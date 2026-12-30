@@ -97,7 +97,10 @@ export function PendingCredentialCleanupCard() {
     <SettingsSection separatorInset={LIST_LEADING_INSET}>
       <ListRow
         key="cleanup"
-        title={t('settings.pendingCredentialCleanupCard.title', 'Pairing credential cleanup')}
+        title={t(
+          'settings.pendingCredentialCleanupCard.title',
+          'Old pairing keys are still on this phone'
+        )}
         subtitle={status}
         subtitleLines={3}
         leading={<KeyRound size={18} color={colors.statusAmber} />}

@@ -19,23 +19,20 @@ function predictiveEchoModeOptions(t: Translate): PickerOption<PredictiveEchoMod
       label: t('app.terminalSettings.predictiveEchoOff', 'Off'),
       subtitle: t(
         'app.terminalSettings.predictiveEchoOffDetail',
-        'Wait for the host to echo every keystroke.'
+        'Letters show once your computer answers.'
       )
     },
     {
       value: 'auto',
-      label: t('app.terminalSettings.predictiveEchoAuto', 'Auto'),
-      subtitle: t(
-        'app.terminalSettings.predictiveEchoAutoDetail',
-        'Predict typing automatically on high-latency links.'
-      )
+      label: t('app.terminalSettings.predictiveEchoAuto', 'Automatic'),
+      subtitle: t('app.terminalSettings.predictiveEchoAutoDetail', 'Only on slow connections.')
     },
     {
       value: 'always',
       label: t('app.terminalSettings.predictiveEchoAlways', 'Always'),
       subtitle: t(
         'app.terminalSettings.predictiveEchoAlwaysDetail',
-        'Predict typing once the prompt confirms echo.'
+        'On every connection, once the prompt shows what you type.'
       )
     }
   ]
@@ -69,12 +66,12 @@ export function useTerminalPredictiveEchoSettingsUi(
       title={t('app.terminalSettings.typingHeading', 'Typing')}
       footer={t(
         'app.terminalSettings.predictiveEchoFooter',
-        'Shows typing before the host replies.'
+        'Letters show before your computer answers.'
       )}
     >
       <ListRow
         key="predictive-echo-mode"
-        title={t('app.terminalSettings.predictiveEcho', 'Predictive local echo')}
+        title={t('app.terminalSettings.predictiveEcho', 'Show typing at once')}
         value={modeLabel}
         picker
         onPress={() => setOpenPicker('mode')}
@@ -93,7 +90,7 @@ export function useTerminalPredictiveEchoSettingsUi(
     <>
       <PickerModal<PredictiveEchoMode>
         visible={openPicker === 'mode'}
-        title={t('app.terminalSettings.predictiveEcho', 'Predictive local echo')}
+        title={t('app.terminalSettings.predictiveEcho', 'Show typing at once')}
         options={modeOptions}
         selected={settings.mode}
         onSelect={settings.setMode}
