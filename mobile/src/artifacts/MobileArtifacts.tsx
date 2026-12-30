@@ -1,6 +1,7 @@
 import { PanelsTopLeft, Files, FileText, RefreshCw, SearchX, X } from 'lucide-react-native'
 import { createContext, useContext, useMemo, useState } from 'react'
 import { SectionList, Keyboard, Modal, StyleSheet, View } from 'react-native'
+import { RefreshControl } from '../components/list/RefreshControl'
 import { MobileSearchField } from '../components/controls/MobileSearchField'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import {
@@ -249,8 +250,7 @@ function ArtifactLibrary({
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
-          onRefresh={refresh}
-          refreshing={query.isRefetching}
+          refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={refresh} />}
           ListEmptyComponent={
             needle ? (
               <MobileStateView

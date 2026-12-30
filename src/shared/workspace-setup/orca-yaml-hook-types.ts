@@ -85,6 +85,11 @@ export type RepoHookSettings = {
   }
 }
 
+/** The hook settings to change; the host keeps every other one as saved. */
+export type HookSettingsChange = Partial<
+  Pick<RepoHookSettings, 'setupRunPolicy' | 'setupAgentStartupPolicy' | 'commandSourcePolicy'>
+> & { setupScript?: string; archiveScript?: string }
+
 export type PersistedTrustedOrcaHookEntry = {
   contentHash: string
   approvedAt: number

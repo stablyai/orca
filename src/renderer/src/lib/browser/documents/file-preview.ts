@@ -43,9 +43,10 @@ type FilePreviewState = Pick<AppState, (typeof filePreviewKeys)[number]>
 
 export type PreviewableLanguage = 'html'
 
-function localFilePreviewUrl(filePath: string, hash?: string): string {
+export function localFilePreviewUrl(filePath: string, hash?: string): string {
   const url = absolutePathToFileUri(filePath)
-  return hash ? `${url}${hash}` : url
+  // Why: tab reuse and refresh compare this with the loaded URL, whose fragment is percent-encoded.
+  return hash ? new URL(`${url}${hash}`).href : url
 }
 
 function getLocalFilePreviewPlan(

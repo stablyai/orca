@@ -46,6 +46,8 @@ const DISCORD_USER_ID = /^\d{17,19}$/
 const CHANNEL_KINDS: ReadonlySet<string> = new Set(['channel', 'public_channel', 'private_channel'])
 // A channel's id, which `orca teams post` takes; a chat's (…@thread.v2) names no place to post in.
 const TEAMS_CHANNEL_ID = /^19:[\w-]+@thread\.(?:tacv2|skype)$/
+// Its place is the group's title, or the assistant's own handle where a group has none.
+const OWN_HANDLE = /^@\w+$/
 const LABEL = /^\[Orca: [^\n]*\]$/
 const OPENER = /^<{3,}$/
 
@@ -59,6 +61,11 @@ function placeText(source: ConnectorSource, asker: ConnectorAsker): string {
   const discordPlace = source === 'discord' ? discordPlaceOf(asker) : null
   if (discordPlace) {
     return `${discordPlace} (${PLACE_KINDS[kind]})`
+  }
+  // People write this name: cleaned, then quoted, so it reads as neither Orca's words nor a header.
+  if (source === 'telegram' && kind !== 'direct_message') {
+    const title = OWN_HANDLE.test(id) ? null : shownName(id)
+    return title === null ? PLACE_KINDS[kind] : `"${title}" (${PLACE_KINDS[kind]})`
   }
   const isId =
     source === 'teams' ? CHANNEL_KINDS.has(kind) && TEAMS_CHANNEL_ID.test(id) : SOURCE_ID.test(id)
@@ -150,10 +157,10 @@ function contextPart(
     case 'bot':
       return `[Orca: posted in the thread by ${shownName(item.name) ? `the bot ${shownName(item.name)}` : 'a bot'} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'more': {
-      if (source === 'telegram' || source === 'teams') {
+      const read = threadReadCommand(source, asker)
+      if (source === 'telegram' || (source === 'teams' && !read)) {
         return '[Orca: more was posted in this thread than fits here; older messages are not available]'
       }
-      const read = threadReadCommand(source, asker)
       return `[Orca: more was posted in this thread than fits here; read the rest${read ? ` with \`${read}\`` : ''}]`
     }
   }

@@ -14,6 +14,7 @@ import {
 import {
   billingUsageResult,
   grokCliUnsupportedResult,
+  grokLoginIdentity,
   grokSessionAttemptedAccount,
   grokUsageResult as result,
   resolveGrokBillingConfig as resolveBillingConfig,
@@ -123,6 +124,7 @@ export async function fetchGrokRateLimits(
   }
   let session = readResult.session
   let cliFallbackResult: ProviderRateLimits | null = null
+  let loginSession = session
   const cursorSession = readResult.cursorIssued ? readResult.session : readResult.freshCursorSession
   if (cursorSession) {
     const cliUsage = await fetchGrokCliUsage(cursorSession, options)
@@ -158,12 +160,14 @@ export async function fetchGrokRateLimits(
         return result('error', 'Grok usage refresh was cancelled.', { source: 'cli' })
       }
       const refreshed = await readGrokAuthSessionAsync()
-      if (
-        refreshed.status === 'ok' &&
-        !refreshed.cursorIssued &&
-        isGrokAccessTokenFresh(refreshed.session)
-      ) {
-        session = refreshed.session
+      if (refreshed.status === 'missing') {
+        return result('unavailable', 'Not signed in to Grok — run grok login')
+      }
+      if (refreshed.status === 'ok') {
+        loginSession = refreshed.session
+        if (!refreshed.cursorIssued) {
+          session = refreshed.session
+        }
       }
     }
   }
@@ -175,7 +179,11 @@ export async function fetchGrokRateLimits(
     return result(
       'error',
       'Grok sign-in expired — run grok on the computer running Orca; sign in if prompted. No chat message is needed.',
-      { failureKind: 'delegated-refresh-required', source: 'oauth' }
+      {
+        failureKind: 'delegated-refresh-required',
+        source: 'oauth',
+        loginIdentity: grokLoginIdentity(loginSession)
+      }
     )
   }
 

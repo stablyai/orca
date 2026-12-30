@@ -15,10 +15,6 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { ComposerBaseRefPicker } from '../new-workspace/branch-selection/ComposerBaseRefPicker'
 import { ComposerBranchToggle } from '../new-workspace/branch-selection/ComposerBranchToggle'
 import { shouldShowComposerBaseRefPicker } from '../new-workspace/branch-selection/base-ref-picker-visibility'
-import {
-  PROPERTY_KEY_CLASS,
-  PROPERTY_ROW_CLASS
-} from '../new-workspace/composer/composer-property-row-classes'
 import { ComposerAgentPicker } from '../new-workspace/composer/ComposerAgentPicker'
 import { NativeChatComposerPrimaryButton } from '../native-chat/composer/controls/NativeChatComposerPrimaryButton'
 import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
@@ -38,6 +34,7 @@ import { linkedReviewNote } from '@/lib/workspace/creation/linked-review-note'
 import { focusOpenStartPage } from '@/lib/workspace/creation/start-page-field-focus'
 import { useStartPageContactPicker } from './start-page-contact-choices'
 import { StartPageNotices } from './StartPageNotices'
+import { StartPageOptionsFields } from './StartPageOptionsPanel'
 import { StartPageQuickOpen } from './StartPageQuickOpen'
 import { MovableElementSlot, useMovableElement } from './MovableElementSlot'
 import { hostUpdateTakesSend, StartPageHostUpdateButton } from './StartPageHostUpdateButton'
@@ -394,6 +391,8 @@ export function StartPageComposer({
             agent: taskAgent,
             contactName: contact?.name,
             worktreeId: task.worktreeId,
+            skillHostId: task.skillHostId,
+            skillRepoId: task.skillRepoId,
             hostId: task.hostId,
             holdsFiles: task.holdsFiles,
             handle: task.box,
@@ -475,17 +474,13 @@ export function StartPageComposer({
                   changed: options.changed || disabledReason !== undefined,
                   onSubmit: createDisabled || busy ? null : submit,
                   content: (
-                    <>
-                      {basePicker ? (
-                        <div className={PROPERTY_ROW_CLASS}>
-                          <span className={PROPERTY_KEY_CLASS}>
-                            {t('startPage.startFrom', 'Start from')}
-                          </span>
-                          {basePicker}
-                        </div>
-                      ) : null}
+                    <StartPageOptionsFields
+                      name={props.name}
+                      onNameValueChange={props.onNameValueChange}
+                      basePicker={basePicker}
+                    >
                       {advancedSection}
-                    </>
+                    </StartPageOptionsFields>
                   )
                 })}
           </div>
