@@ -8,7 +8,6 @@ import { DaemonSessionOwnerResolver } from './daemon-session-owner-resolution'
 export class DegradedDaemonOwnerRecovery {
   private readonly attachResolver: DaemonSessionOwnerResolver<IPtyProvider>
   private readonly livenessResolver: DaemonSessionOwnerResolver<DaemonPtyAdapter>
-  private subscribeAddedLegacy: ((adapter: DaemonPtyAdapter) => void) | null = null
 
   constructor(
     providers: readonly IPtyProvider[],
@@ -47,9 +46,7 @@ export class DegradedDaemonOwnerRecovery {
   probe = async (sessionId: string): Promise<boolean | null> =>
     await this.livenessResolver.probe(sessionId)
 
-  discoverRoutes = async (): Promise<void> => {
-    await this.attachResolver.discoverRoutes()
-  }
+  discoverRoutes = async (): Promise<boolean> => await this.attachResolver.discoverRoutes()
 
   async listProcesses(
     opts?: Parameters<IPtyProvider['listProcesses']>[0]
@@ -130,11 +127,6 @@ export class DegradedDaemonOwnerRecovery {
     this.livenessResolver.addProvider(adapter)
   }
 
-  admitLegacy(adapter: DaemonPtyAdapter): void {
-    this.admit(adapter)
-    this.subscribeAddedLegacy?.(adapter)
-  }
-
   subscribe(
     providers: IPtyProvider[],
     legacy: DaemonPtyAdapter[],
@@ -143,7 +135,7 @@ export class DegradedDaemonOwnerRecovery {
     exit: Parameters<IPtyProvider['onExit']>[0]
   ): () => void {
     const subscriptions = new Map(providers.map((p) => [p, [p.onData(data), p.onExit(exit)]]))
-    const wire = (adapter: DaemonPtyAdapter): void => {
+    for (const adapter of this.daemonAdapters.slice()) {
       const listeners = subscriptions.get(adapter)!
       if (adapter.onDaemonIdentityChanged) {
         listeners.push(
@@ -154,7 +146,7 @@ export class DegradedDaemonOwnerRecovery {
         )
       }
       if (!legacy.includes(adapter)) {
-        return
+        continue
       }
       const release = (retained: boolean) => {
         combineUnsubscribes(listeners)()
@@ -175,14 +167,6 @@ export class DegradedDaemonOwnerRecovery {
         listeners.push(adapter.onLegacyReleased(release))
       }
     }
-    this.daemonAdapters.slice().forEach(wire)
-    this.subscribeAddedLegacy = (adapter) => {
-      subscriptions.set(adapter, [adapter.onData(data), adapter.onExit(exit)])
-      wire(adapter)
-    }
-    return () => {
-      this.subscribeAddedLegacy = null
-      subscriptions.forEach((listeners) => combineUnsubscribes(listeners)())
-    }
+    return () => subscriptions.forEach((listeners) => combineUnsubscribes(listeners)())
   }
 }

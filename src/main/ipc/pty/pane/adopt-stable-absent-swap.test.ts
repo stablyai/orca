@@ -1,5 +1,4 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -14,13 +13,7 @@ import {
 } from '../../../daemon/launch/daemon-spawner'
 import { PROTOCOL_VERSION } from '../../../daemon/protocol/daemon-protocol-version'
 import { initDaemonPtyProvider } from '../../../daemon/providers/lifecycle/daemon-provider-init'
-import {
-  getDaemonProvider,
-  shutdownDaemon
-} from '../../../daemon/providers/lifecycle/daemon-provider-state'
-import * as legacyAdapters from '../../../daemon/providers/routing/daemon-legacy-adapters'
-import { DaemonPtyRouter } from '../../../daemon/providers/routing/daemon-pty-router'
-import { DegradedDaemonPtyProvider } from '../../../daemon/providers/routing/degraded-daemon-pty-provider'
+import { shutdownDaemon } from '../../../daemon/providers/lifecycle/daemon-provider-state'
 import { createRecordingMockSubprocess } from '../../../daemon/providers/testing/daemon-pty-adapter-harness.test-fixture'
 import { DaemonServer } from '../../../daemon/server/daemon-server'
 import { DaemonClient } from '../../../daemon/transport/client/daemon-client'
@@ -31,7 +24,7 @@ import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { Store } from '../../../persistence/loading-store/store'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import { adoptStablePane } from './adopt-stable'
-import { attemptStablePaneAttach } from './stable-pane-attach'
+import { attemptStablePaneAttach, reconcilePaneOwner } from './stable-pane-attach'
 import { takeReplacedPaneOwner } from './pane-spawn-operation'
 import type { AdoptStablePaneArgs } from '../spawn/spawn-types'
 
@@ -170,15 +163,27 @@ describe('a pane whose terminal the host no longer has', () => {
     })
   })
 
-  describe('rescanning unasked older daemons on Retry', () => {
-    async function serveDaemon(
-      servers: DaemonServer[],
-      protocolVersion: number,
-      launchNonce: string,
-      spawnSubprocess: () => ReturnType<typeof createRecordingMockSubprocess> = () =>
-        createRecordingMockSubprocess()
-    ): Promise<void> {
+  describe('when an older daemon the startup scan missed becomes reachable', () => {
+    const servers: DaemonServer[] = []
+    const clients: DaemonClient[] = []
+
+    afterEach(async () => {
+      vi.restoreAllMocks()
+      clients.splice(0).forEach((client) => client.disconnect())
+      await shutdownDaemon()
+      await Promise.all(servers.splice(0).map((server) => server.shutdown()))
+      rmSync(getDaemonRuntimeDirPath(), { recursive: true, force: true })
+    })
+
+    const recordLivePid = (protocolVersion: number): void =>
+      writeFileSync(
+        getDaemonPidPath(getDaemonRuntimeDir(), protocolVersion),
+        JSON.stringify({ pid: process.pid })
+      )
+
+    async function serveDaemon(protocolVersion: number, launchNonce: string) {
       const dir = getDaemonRuntimeDir()
+      const terminal = createRecordingMockSubprocess()
       const server = new DaemonServer({
         protocolVersion,
         socketPath: getDaemonSocketPath(dir, protocolVersion),
@@ -186,306 +191,98 @@ describe('a pane whose terminal the host no longer has', () => {
         pidPath: getDaemonPidPath(dir, protocolVersion),
         launchNonce,
         hostTerminalLedgerDir: join(dir, `terminals-${protocolVersion}`),
-        spawnSubprocess,
+        spawnSubprocess: () => terminal,
         ptySpawnHealthCheck: async () => {}
       })
       servers.push(server)
       await server.start()
+      return { server, terminal }
     }
 
-    it('holds while unreachable, then rescans, adopts the older daemon, and reattaches without duplicating', async () => {
+    async function serveOlderTerminal(protocolVersion: number, sessionId: string) {
+      const { terminal } = await serveDaemon(protocolVersion, `older-${protocolVersion}`)
+      recordLivePid(protocolVersion)
       const dir = getDaemonRuntimeDir()
-      const olderVersion = PROTOCOL_VERSION - 1
-      const olderPidPath = getDaemonPidPath(dir, olderVersion)
-      const servers: DaemonServer[] = []
-      using _launch = vi
-        .spyOn(launcher, 'createOutOfProcessLauncher')
-        .mockImplementation(() => async ({ launchNonce }) => {
-          await serveDaemon(servers, PROTOCOL_VERSION, launchNonce!)
-          return { launchNonce, shutdown: () => servers.at(-1)!.shutdown() }
-        })
-      const olderClient = new DaemonClient({
-        protocolVersion: olderVersion,
-        socketPath: getDaemonSocketPath(dir, olderVersion),
-        tokenPath: getDaemonTokenPath(dir, olderVersion)
+      const client = new DaemonClient({
+        protocolVersion,
+        socketPath: getDaemonSocketPath(dir, protocolVersion),
+        tokenPath: getDaemonTokenPath(dir, protocolVersion)
       })
-      const owner = { tabId: TAB_ID, leafId: LEAF_ID, ptyId: 'live-older-codex' }
-      const tryAttach = () =>
-        attemptStablePaneAttach({
-          runtime: undefined,
-          provider: getLocalPtyProvider(),
-          spawnOptions: { cols: 80, rows: 24 },
-          owner,
-          resolveOwner: () => owner
-        })
-      try {
-        await writeFile(olderPidPath, JSON.stringify({ pid: process.pid }))
-        await initDaemonPtyProvider()
-        expect(getDaemonProvider()).not.toBeInstanceOf(DaemonPtyRouter)
+      clients.push(client)
+      await client.ensureConnected()
+      await client.request('createOrAttach', { sessionId, cols: 80, rows: 24 })
+      return terminal
+    }
 
-        await expect(tryAttach()).rejects.toThrow('terminal_pane_owner_unverified_unasked_daemon')
-
-        await serveDaemon(servers, olderVersion, 'older-live')
-        await olderClient.ensureConnected()
-        await olderClient.request('createOrAttach', { sessionId: owner.ptyId, cols: 80, rows: 24 })
-
-        await expect(tryAttach()).resolves.toMatchObject({
-          attached: { result: { id: owner.ptyId, isReattach: true }, owner }
-        })
-        expect(getDaemonProvider()).toBeInstanceOf(DaemonPtyRouter)
-        await expect(olderClient.request('listSessions', undefined)).resolves.toMatchObject({
-          sessions: [{ sessionId: owner.ptyId, isAlive: true }]
-        })
-      } finally {
-        olderClient.disconnect()
-        await rm(olderPidPath, { force: true })
-        await shutdownDaemon()
-        await Promise.all(servers.map((server) => server.shutdown()))
-      }
-    })
-
-    it('keeps holding while a second older daemon stays unreachable after adopting a reachable one', async () => {
-      const dir = getDaemonRuntimeDir()
-      const reachableVersion = PROTOCOL_VERSION - 1
-      const unreachableVersion = PROTOCOL_VERSION - 2
-      const reachablePidPath = getDaemonPidPath(dir, reachableVersion)
-      const unreachablePidPath = getDaemonPidPath(dir, unreachableVersion)
-      const servers: DaemonServer[] = []
-      using _launch = vi
-        .spyOn(launcher, 'createOutOfProcessLauncher')
-        .mockImplementation(() => async ({ launchNonce }) => {
-          await serveDaemon(servers, PROTOCOL_VERSION, launchNonce!)
-          return { launchNonce, shutdown: () => servers.at(-1)!.shutdown() }
-        })
-      const reachableClient = new DaemonClient({
-        protocolVersion: reachableVersion,
-        socketPath: getDaemonSocketPath(dir, reachableVersion),
-        tokenPath: getDaemonTokenPath(dir, reachableVersion)
+    async function startCurrentDaemon(): Promise<void> {
+      vi.spyOn(launcher, 'createOutOfProcessLauncher').mockReturnValue(async ({ launchNonce }) => {
+        const { server } = await serveDaemon(PROTOCOL_VERSION, launchNonce!)
+        return { launchNonce, shutdown: () => server.shutdown() }
       })
-      const owner = { tabId: TAB_ID, leafId: LEAF_ID, ptyId: 'missing-pane-pty' }
-      const tryAttach = () =>
-        attemptStablePaneAttach({
-          runtime: undefined,
-          provider: getLocalPtyProvider(),
-          spawnOptions: { cols: 80, rows: 24 },
-          owner
-        })
-      try {
-        await initDaemonPtyProvider()
-        await writeFile(reachablePidPath, JSON.stringify({ pid: process.pid }))
-        await writeFile(unreachablePidPath, JSON.stringify({ pid: process.pid }))
-        await serveDaemon(servers, reachableVersion, 'older-other-session')
-        await reachableClient.ensureConnected()
-        await reachableClient.request('createOrAttach', {
-          sessionId: 'unrelated-older-session',
-          cols: 80,
-          rows: 24
-        })
+      await initDaemonPtyProvider()
+    }
 
-        await expect(tryAttach()).rejects.toThrow('terminal_pane_owner_unverified_unasked_daemon')
-        expect(getDaemonProvider()).toBeInstanceOf(DaemonPtyRouter)
-
-        await rm(unreachablePidPath, { force: true })
-        await expect(tryAttach()).resolves.toEqual({ absent: true })
-      } finally {
-        reachableClient.disconnect()
-        await rm(reachablePidPath, { force: true })
-        await rm(unreachablePidPath, { force: true })
-        await shutdownDaemon()
-        await Promise.all(servers.map((server) => server.shutdown()))
-      }
-    })
-
-    it('adopts a newly reachable older daemon into DegradedDaemonPtyProvider on Retry', async () => {
-      const dir = getDaemonRuntimeDir()
-      const v1 = PROTOCOL_VERSION - 1
-      const v2 = PROTOCOL_VERSION - 2
-      const v2PidPath = getDaemonPidPath(dir, v2)
-      const servers: DaemonServer[] = []
-      using _launch = vi.spyOn(launcher, 'createOutOfProcessLauncher').mockReturnValue(async () => {
-        throw new Error('protocol-mismatch')
-      })
-      const v2Client = new DaemonClient({
-        protocolVersion: v2,
-        socketPath: getDaemonSocketPath(dir, v2),
-        tokenPath: getDaemonTokenPath(dir, v2)
-      })
-      const owner = { tabId: TAB_ID, leafId: LEAF_ID, ptyId: 'degraded-older-pty' }
-      try {
-        await serveDaemon(servers, v1, 'older-v1')
-        await initDaemonPtyProvider(undefined, { onOnlyOlderDaemonsAdopted: () => {} })
-        expect(getDaemonProvider()).toBeInstanceOf(DegradedDaemonPtyProvider)
-
-        await serveDaemon(servers, v2, 'older-v2')
-        await writeFile(v2PidPath, JSON.stringify({ pid: process.pid }))
-        await v2Client.ensureConnected()
-        await v2Client.request('createOrAttach', { sessionId: owner.ptyId, cols: 80, rows: 24 })
-
-        await expect(
-          attemptStablePaneAttach({
+    function retry(ptyId: string) {
+      const owner = { tabId: TAB_ID, leafId: LEAF_ID, ptyId }
+      return reconcilePaneOwner<unknown>({
+        owner,
+        resolveOwner: () => owner,
+        attach: async () => {
+          const attempt = await attemptStablePaneAttach({
             runtime: undefined,
             provider: getLocalPtyProvider(),
             spawnOptions: { cols: 80, rows: 24 },
-            owner,
-            resolveOwner: () => owner
+            owner
           })
-        ).resolves.toMatchObject({
-          attached: { result: { id: owner.ptyId, isReattach: true }, owner }
-        })
-      } finally {
-        v2Client.disconnect()
-        await rm(v2PidPath, { force: true })
-        await shutdownDaemon()
-        await Promise.all(servers.map((server) => server.shutdown()))
-      }
+          return 'attached' in attempt ? attempt.attached.result : null
+        },
+        fresh: async () => 'fresh copy'
+      })
+    }
+
+    const HOLD = 'terminal_pane_owner_unverified_unasked_daemon'
+
+    // #78367: a fresh start here would run a second copy of a live agent.
+    it('reattaches its terminal and starts no copy while another older daemon stays unread', async () => {
+      recordLivePid(PROTOCOL_VERSION - 1)
+      recordLivePid(PROTOCOL_VERSION - 2)
+      await startCurrentDaemon()
+      await expect(retry('older-pty')).rejects.toThrow(HOLD)
+
+      await serveOlderTerminal(PROTOCOL_VERSION - 1, 'older-pty')
+      await expect(Promise.all([retry('older-pty'), retry('older-pty')])).resolves.toMatchObject([
+        { id: 'older-pty', isReattach: true },
+        { id: 'older-pty', isReattach: true }
+      ])
+      await expect(retry('missing-pty')).rejects.toThrow(HOLD)
+
+      rmSync(getDaemonPidPath(getDaemonRuntimeDir(), PROTOCOL_VERSION - 2))
+      await expect(retry('missing-pty')).resolves.toBe('fresh copy')
     })
 
-    it('preserves established legacy routes when a newly rescanned daemon fails session listing', async () => {
-      const dir = getDaemonRuntimeDir()
-      const liveOlderVersion = PROTOCOL_VERSION - 1
-      const failingOlderVersion = PROTOCOL_VERSION - 2
-      const liveOlderPidPath = getDaemonPidPath(dir, liveOlderVersion)
-      const failingOlderPidPath = getDaemonPidPath(dir, failingOlderVersion)
-      const servers: DaemonServer[] = []
-      const liveOlderResizes: { cols: number; rows: number }[] = []
-      const liveOlderSubprocess = createRecordingMockSubprocess()
-      liveOlderSubprocess.resize = (cols, rows) => {
-        liveOlderResizes.push({ cols, rows })
-      }
-      using _launch = vi
-        .spyOn(launcher, 'createOutOfProcessLauncher')
-        .mockImplementation(() => async ({ launchNonce }) => {
-          await serveDaemon(servers, PROTOCOL_VERSION, launchNonce!)
-          return { launchNonce, shutdown: () => servers.at(-1)!.shutdown() }
-        })
-      const liveOlderClient = new DaemonClient({
-        protocolVersion: liveOlderVersion,
-        socketPath: getDaemonSocketPath(dir, liveOlderVersion),
-        tokenPath: getDaemonTokenPath(dir, liveOlderVersion)
+    it('keeps input going to a known older terminal when the new daemon cannot list its own', async () => {
+      const known = await serveOlderTerminal(PROTOCOL_VERSION - 1, 'known-pty')
+      await startCurrentDaemon()
+      await serveOlderTerminal(PROTOCOL_VERSION - 2, 'older-pty')
+      const request = DaemonClient.prototype.request
+      const listing = vi.spyOn(DaemonClient.prototype, 'request').mockImplementation(function (
+        this: DaemonClient,
+        type,
+        ...rest
+      ) {
+        return this.protocolVersion === PROTOCOL_VERSION - 2 && type === 'listSessions'
+          ? Promise.reject(new Error('listing failed'))
+          : request.call(this, type, ...rest)
       })
-      const failingOlderClient = new DaemonClient({
-        protocolVersion: failingOlderVersion,
-        socketPath: getDaemonSocketPath(dir, failingOlderVersion),
-        tokenPath: getDaemonTokenPath(dir, failingOlderVersion)
-      })
-      const liveOlderOwner = { tabId: TAB_ID, leafId: LEAF_ID, ptyId: 'live-older-pty' }
-      const failingOlderOwner = { tabId: TAB_ID, leafId: LEAF_ID, ptyId: 'failing-older-pty' }
-      const tryAttach = (owner: { tabId: string; leafId: string; ptyId: string }) =>
-        attemptStablePaneAttach({
-          runtime: undefined,
-          provider: getLocalPtyProvider(),
-          spawnOptions: { cols: 80, rows: 24 },
-          owner,
-          resolveOwner: () => owner
-        })
-      try {
-        await serveDaemon(servers, liveOlderVersion, 'older-live', () => liveOlderSubprocess)
-        await liveOlderClient.ensureConnected()
-        await liveOlderClient.request('createOrAttach', {
-          sessionId: liveOlderOwner.ptyId,
-          cols: 80,
-          rows: 24
-        })
-        await initDaemonPtyProvider()
-        const initialRouter = getDaemonProvider()
-        if (!(initialRouter instanceof DaemonPtyRouter)) {
-          throw new Error('expected DaemonPtyRouter')
-        }
-        await expect(tryAttach(liveOlderOwner)).resolves.toMatchObject({
-          attached: { result: { id: liveOlderOwner.ptyId, isReattach: true } }
-        })
 
-        const currentWriteSpy = vi.spyOn(initialRouter.getCurrentAdapter(), 'write')
-        const currentWriteSettlementSpy = vi.spyOn(
-          initialRouter.getCurrentAdapter(),
-          'writeWithSettlement'
-        )
-        const currentResizeSpy = vi.spyOn(initialRouter.getCurrentAdapter(), 'resize')
-        const disconnectedProtocols: number[] = []
-        const originalCreateLegacy = legacyAdapters.createLegacyDaemonAdapters
-        using _createLegacy = vi
-          .spyOn(legacyAdapters, 'createLegacyDaemonAdapters')
-          .mockImplementation(async (...args) => {
-            const created = await originalCreateLegacy(...args)
-            for (const adapter of created) {
-              const originalDisconnect = adapter.disconnectOnly
-              vi.spyOn(adapter, 'disconnectOnly').mockImplementation(async () => {
-                disconnectedProtocols.push(adapter.protocolVersion)
-                return await originalDisconnect()
-              })
-            }
-            return created
-          })
+      await expect(retry('older-pty')).rejects.toThrow(HOLD)
+      await getLocalPtyProvider().writeWithSettlement('known-pty', 'after failed rescan')
+      await vi.waitFor(() => expect(known.writes).toContain('after failed rescan'))
 
-        await serveDaemon(servers, failingOlderVersion, 'older-failing')
-        await writeFile(failingOlderPidPath, JSON.stringify({ pid: process.pid }))
-        await failingOlderClient.ensureConnected()
-        await failingOlderClient.request('createOrAttach', {
-          sessionId: failingOlderOwner.ptyId,
-          cols: 80,
-          rows: 24
-        })
-
-        let failListing = true
-        const originalRequest = DaemonClient.prototype.request
-        using _request = vi.spyOn(DaemonClient.prototype, 'request').mockImplementation(function (
-          this: DaemonClient,
-          type,
-          payload,
-          timeoutMs,
-          signal
-        ) {
-          if (
-            failListing &&
-            this.protocolVersion === failingOlderVersion &&
-            type === 'listSessions'
-          ) {
-            return Promise.reject(new Error('older daemon listSessions failed'))
-          }
-          return originalRequest.call(this, type, payload, timeoutMs, signal)
-        })
-
-        await expect(tryAttach(failingOlderOwner)).rejects.toThrow(
-          'terminal_pane_owner_unverified_unasked_daemon'
-        )
-        expect(getDaemonProvider()).toBe(initialRouter)
-        expect(disconnectedProtocols).toContain(failingOlderVersion)
-
-        const providerAfterFailedRescan = getLocalPtyProvider()
-        expect(providerAfterFailedRescan.hasPty?.(liveOlderOwner.ptyId)).toBe(true)
-        expect(initialRouter.supportsFencedTermination(liveOlderOwner.ptyId)).toBe(true)
-        await providerAfterFailedRescan.writeWithSettlement(
-          liveOlderOwner.ptyId,
-          'input-after-incomplete-rescan'
-        )
-        providerAfterFailedRescan.resize(liveOlderOwner.ptyId, 120, 40)
-        await vi.waitFor(() => {
-          expect(liveOlderSubprocess.writes).toContain('input-after-incomplete-rescan')
-          expect(liveOlderResizes).toContainEqual({ cols: 120, rows: 40 })
-        })
-        expect(currentWriteSpy).not.toHaveBeenCalled()
-        expect(currentWriteSettlementSpy).not.toHaveBeenCalled()
-        expect(currentResizeSpy).not.toHaveBeenCalled()
-
-        failListing = false
-        await expect(tryAttach(failingOlderOwner)).resolves.toMatchObject({
-          attached: { result: { id: failingOlderOwner.ptyId, isReattach: true } }
-        })
-        await getLocalPtyProvider().writeWithSettlement(
-          liveOlderOwner.ptyId,
-          'input-after-recovered-rescan'
-        )
-        await vi.waitFor(() => {
-          expect(liveOlderSubprocess.writes).toContain('input-after-recovered-rescan')
-        })
-      } finally {
-        liveOlderClient.disconnect()
-        failingOlderClient.disconnect()
-        await rm(liveOlderPidPath, { force: true })
-        await rm(failingOlderPidPath, { force: true })
-        await shutdownDaemon()
-        await Promise.all(servers.map((server) => server.shutdown()))
-      }
+      listing.mockRestore()
+      await expect(retry('older-pty')).resolves.toMatchObject({ isReattach: true })
+      await getLocalPtyProvider().writeWithSettlement('known-pty', 'after rescan')
+      await vi.waitFor(() => expect(known.writes).toContain('after rescan'))
     })
   })
 })

@@ -86,25 +86,6 @@ export class DegradedDaemonPtyProvider extends RoutedPtyProvider implements IPty
     await this.ownerRecovery.discoverRoutes()
   }
 
-  async adoptLegacyAdapters(adapters: readonly DaemonPtyAdapter[]): Promise<DaemonPtyAdapter[]> {
-    const existing = new Set(this.allDaemonAdapters().map((adapter) => adapter.protocolVersion))
-    const adopted = adapters.filter((adapter) => {
-      if (adapter.hasRetiredForIdle?.() === true || existing.has(adapter.protocolVersion)) {
-        void adapter.disconnectOnly().catch(() => undefined)
-        return false
-      }
-      existing.add(adapter.protocolVersion)
-      this.legacy.push(adapter)
-      adapter.shareSessionListingWith?.(() => [...this.getAllAdapters()])
-      this.ownerRecovery.admitLegacy(adapter)
-      return true
-    })
-    if (adopted.length > 0) {
-      await this.discoverDaemonSessions()
-    }
-    return adopted
-  }
-
   get routesFreshSpawnsToLocalProvider(): true | undefined {
     return this.freshSpawns.routesToFallback
   }

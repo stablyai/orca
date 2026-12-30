@@ -38,33 +38,6 @@ export type UnaskedDaemonScanPolicy = {
   everyProtocol?: true
 }
 
-async function scanUnaskedDaemonProtocols(
-  runtimeDir: string,
-  asked: ReadonlySet<number>,
-  everyProtocol: boolean
-): Promise<number[] | 'unreadable' | 'missing'> {
-  let present: string[]
-  try {
-    // One directory read instead of a failed open per older protocol; only a present pid file can name a live daemon.
-    // Async: this runs on Electron main for every exit proof, so it must not block the thread.
-    present = await readdir(runtimeDir)
-  } catch (error) {
-    return isFileMissing(error) ? 'missing' : 'unreadable'
-  }
-  const older = new Set<number>(PREVIOUS_DAEMON_PROTOCOL_VERSIONS)
-  const unasked = present
-    .map((name) => Number(LEGACY_PID_FILE.exec(name)?.[1]))
-    .filter(
-      (version) =>
-        (everyProtocol ? Number.isSafeInteger(version) && version > 0 : older.has(version)) &&
-        !asked.has(version)
-    )
-  const alive = await Promise.all(
-    unasked.map((version) => legacyDaemonMayStillRun(runtimeDir, version))
-  )
-  return unasked.filter((_, index) => alive[index])
-}
-
 /**
  * Whether a daemon outside `asked` may still run sessions: one held for a newer protocol, or an older one
  * whose process may be alive. Their sessions are in no inventory Orca can read, so absence proves nothing.
@@ -78,17 +51,27 @@ export async function mayUnaskedDaemonRunSessions(
   if (runtimeDir === null || isHoldingForNewerProtocolDaemon()) {
     return true
   }
-  const live = await scanUnaskedDaemonProtocols(runtimeDir, asked, policy.everyProtocol === true)
-  return live === 'missing' ? !policy.missingDirIsEmpty : live === 'unreadable' || live.length > 0
-}
-
-/** Adoptable older daemon protocols outside `asked` whose pid record indicates the process may still run. */
-export async function findUnaskedOlderDaemonProtocols(
-  runtimeDir: string | null,
-  asked: ReadonlySet<number>
-): Promise<number[]> {
-  const live = runtimeDir ? await scanUnaskedDaemonProtocols(runtimeDir, asked, false) : null
-  return Array.isArray(live) ? live : []
+  let present: string[]
+  try {
+    // One directory read instead of a failed open per older protocol; only a present pid file can name a live daemon.
+    // Async: this runs on Electron main for every exit proof, so it must not block the thread.
+    present = await readdir(runtimeDir)
+  } catch (error) {
+    return !(policy.missingDirIsEmpty && isFileMissing(error))
+  }
+  const older = new Set<number>(PREVIOUS_DAEMON_PROTOCOL_VERSIONS)
+  const unasked = present
+    .map((name) => Number(LEGACY_PID_FILE.exec(name)?.[1]))
+    .filter(
+      (version) =>
+        (policy.everyProtocol
+          ? Number.isSafeInteger(version) && version > 0
+          : older.has(version)) && !asked.has(version)
+    )
+  const alive = await Promise.all(
+    unasked.map((version) => legacyDaemonMayStillRun(runtimeDir, version))
+  )
+  return alive.some(Boolean)
 }
 
 const LEGACY_PID_FILE = /^daemon-v(\d+)\.pid$/
