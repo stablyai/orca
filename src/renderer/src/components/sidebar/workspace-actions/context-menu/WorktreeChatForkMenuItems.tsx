@@ -48,7 +48,7 @@ export function WorktreeChatForkMenuItems({
   disabled: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { id: worktreeId, hostId: executionHostId } = worktree
+  const { id: worktreeId } = worktree
   const tabs = useAppStoreKey(
     'unifiedTabsByWorktree',
     (byWorktree) => byWorktree[worktreeId] ?? NO_TABS
@@ -71,7 +71,7 @@ export function WorktreeChatForkMenuItems({
       <DropdownMenuItem
         disabled={disabled}
         onSelect={() =>
-          openNativeChatWorktreeFork({ id: chats[0].id, worktreeId, executionHostId })
+          openNativeChatWorktreeFork({ id: chats[0].id, worktreeId, executionHostId: rowHostId })
         }
       >
         <GitBranchPlus className="size-3.5" />
@@ -90,7 +90,7 @@ export function WorktreeChatForkMenuItems({
           <DropdownMenuItem
             key={chat.id}
             onSelect={() =>
-              openNativeChatWorktreeFork({ id: chat.id, worktreeId, executionHostId })
+              openNativeChatWorktreeFork({ id: chat.id, worktreeId, executionHostId: rowHostId })
             }
           >
             <span className="truncate">{chat.customLabel || chat.label}</span>
