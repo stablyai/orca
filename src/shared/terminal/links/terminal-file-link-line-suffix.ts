@@ -381,8 +381,15 @@ function withTrailingColumnSuffix(
   return column === null ? link : { ...link, column }
 }
 
-// Why: a folder has no lines, but `\` before a quote is an escaped quote (`\"src/a.py\", line 12`), not a folder.
+// Why: `\` before a quote is an escaped quote (`\"src/a.py\", line 12`), not a folder's separator.
 const FOLDER_PATH_END_PATTERN = /^(?:\/|\\(?!["']))/
+
+export function isWrittenAsFolder(
+  { pathText, endIndex }: ParsedTerminalFileLink,
+  lineText: string
+): boolean {
+  return FOLDER_PATH_END_PATTERN.test(pathText.slice(-1) + lineText.charAt(endIndex))
+}
 
 /** Reads the line and column a tool prints before or after a link path in `lineText`, when the path itself carried none. */
 export function createTerminalLineSuffixReader(
@@ -390,7 +397,7 @@ export function createTerminalLineSuffixReader(
 ): (link: ParsedTerminalFileLink) => ParsedTerminalFileLink {
   const lineEnd = readLineEndLocation(lineText)
   return (link) => {
-    if (FOLDER_PATH_END_PATTERN.test(link.pathText.slice(-1) + lineText.charAt(link.endIndex))) {
+    if (isWrittenAsFolder(link, lineText)) {
       return link
     }
     let resolved = withoutRspecExampleId(link, lineText)

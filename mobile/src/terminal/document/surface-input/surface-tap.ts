@@ -9,6 +9,7 @@ import {
 import { oscLinkAtViewportPoint } from './osc-link-tap'
 import { viewportToCell } from '../viewport/viewport-cell'
 import type { ParsedFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
+import { isWrittenAsFolder } from '../../../../../src/shared/terminal/links/terminal-file-link-line-suffix'
 import {
   findTerminalFileLinksAtBufferPosition,
   findTerminalHttpLinkAtBufferPosition
@@ -85,7 +86,12 @@ export function notifyTerminalSurfaceTap(
       notify(scope, { type: 'open-url', url })
       return
     }
-    const { links, guesses } = findTerminalFileLinksAtBufferPosition(buffer, position, term.cols)
+    const readings = findTerminalFileLinksAtBufferPosition(buffer, position, term.cols)
+    // Why: a terminal tap opens no folder, so asking the host would only delay or lose the tap.
+    const isNotFolder = (link: (typeof readings.links)[number]): boolean =>
+      !isWrittenAsFolder(link, link.logicalLine.text)
+    const links = readings.links.filter(isNotFolder)
+    const guesses = readings.guesses.filter(isNotFolder)
     // Why: a tap decides now, so only a written path or an unspaced `$` path makes it a file tap; prose beside a path stays keyboard focus.
     if (
       links.length > 0 ||
