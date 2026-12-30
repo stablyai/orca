@@ -27,7 +27,7 @@ import {
 } from './claude-relay-kept-mode'
 import { createClaudeKeptLinePump } from './claude-kept-line-pump'
 import { relayWriteNeverReachedAgent } from './claude-relay-write-failure'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Present on a connection to an agent that kept running while Orca was closed. */
 export type ClaudeKeptAgentRelay = {

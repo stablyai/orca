@@ -8,7 +8,7 @@ const BROWSER_LINK_STATUS_VISIBLE_ATTRIBUTE = 'data-browser-link-status-visible'
 const PALETTE_TOP_PX = PALETTE_EDGE_INSET_PX
 
 /** The palette's vertical limits as measured: below the find bar, above link bubbles. */
-export type PaletteEdgeClearance = { minTop: number; bottomInset: number }
+type PaletteEdgeClearance = { minTop: number; bottomInset: number }
 /** Measures now; `left` (px from the bounds' edge) stands in for the palette's shown place. */
 export type MeasurePaletteEdgeClearance = (left?: number) => PaletteEdgeClearance | null
 

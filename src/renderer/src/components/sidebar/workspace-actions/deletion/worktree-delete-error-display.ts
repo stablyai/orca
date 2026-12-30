@@ -45,7 +45,7 @@ function storedReasonForShownError(
 }
 
 /** Prefer the host-listed raw delete error so stale renderer state cannot hide it in any view. */
-export function getRawWorktreeDeleteError(
+function getRawWorktreeDeleteError(
   row: Pick<Worktree, 'removalError'> | null | undefined,
   state: { isDeleting: boolean; error: string | null } | undefined
 ): string | null {

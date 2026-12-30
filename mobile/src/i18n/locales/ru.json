@@ -307,9 +307,6 @@
     }
   },
   "browser": {
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "Ввести текст на странице",
       "more": "Ещё",
@@ -5286,6 +5283,7 @@
       "waitForWorkerTask": "Повторите попытку после завершения этой задачи."
     },
     "workerAutoClose": {
+      "changeFailed": "Не удалось изменить автоматическое закрытие. Повторите попытку.",
       "badge": "Воркер",
       "badgeTooltip": "Воркер оркестрации",
       "keepOpen": "Не закрывать",

@@ -1,11 +1,11 @@
-import { aiVaultAgentLabel } from '../../shared/ai-vault/contracts/ai-vault-types'
+import { aiVaultAgentLabel } from '#shared/ai-vault/contracts/ai-vault-types'
 import type {
   AiVaultSearchHit,
   AiVaultSearchRequest,
   AiVaultSearchResponse,
   AiVaultSearchStatus
-} from '../../shared/ai-vault/search/ai-vault-search-types'
-import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
+} from '#shared/ai-vault/search/ai-vault-search-types'
+import { terminalSafeLine } from '#shared/terminal/output/terminal-safe-text'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
