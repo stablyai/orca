@@ -372,6 +372,7 @@ function SessionOptionPopover(props: SessionOptionPopoverProps): React.JSX.Eleme
                 busy={pendingIds.has(model.id)}
                 onSelect={(value) => set(model, value)}
                 cliUpdate={props.cliUpdate}
+                agent={props.agent}
               />
             ) : (
               <NativeChatSessionOptionWriteGroup

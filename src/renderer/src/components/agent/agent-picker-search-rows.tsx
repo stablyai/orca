@@ -7,6 +7,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { translateClaudeBuiltinModelDescription } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
 import { translateGrokBuiltinModelDescription } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-grok'
 import { piModelProviderDetail } from './agent-launch-model-label'
+import { AgentPickerModelVisibilityButton } from './AgentPickerModelRow'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
 import { HighlightedText } from '@/components/ui/highlighted-text'
@@ -124,6 +125,8 @@ export function AgentPickerSearchResults({
   disabled,
   query,
   showLegacyTag = true,
+  isHidden,
+  onToggleHidden,
   onPick,
   onPickAgent
 }: {
@@ -134,6 +137,8 @@ export function AgentPickerSearchResults({
   disabled?: boolean
   query: string
   showLegacyTag?: boolean
+  isHidden?: (agent: string, modelId: string) => boolean
+  onToggleHidden?: (agent: string, modelId: string) => void
   onPick: (setup: AgentPickerSetup) => void
   onPickAgent: (entry: AgentPickerEntry) => void
 }) {
@@ -177,6 +182,7 @@ export function AgentPickerSearchResults({
         const label = [setup.model.label, effort?.label].filter(Boolean).join(' · ')
         const provider = piModelProviderDetail(setup.entry, setup.model)
         const detail = details.get(setup)
+        const hidden = isHidden?.(setup.entry.agent, setup.model.id) ?? false
         return (
           <CommandItem
             key={setupRowKey(setup)}
@@ -184,6 +190,7 @@ export function AgentPickerSearchResults({
             selection="palette"
             disabled={disabled}
             data-current={checked}
+            className="group/model-row"
             // Why: a click keeps focus in the search field when the pick leaves the picker open.
             onMouseDown={(event) => event.preventDefault()}
             onSelect={() => onPick(setup)}
@@ -217,6 +224,12 @@ export function AgentPickerSearchResults({
               >
                 {t('agentPicker.legacyTag', 'Legacy')}
               </span>
+            ) : null}
+            {onToggleHidden ? (
+              <AgentPickerModelVisibilityButton
+                hidden={hidden}
+                onToggleHidden={() => onToggleHidden(setup.entry.agent, setup.model.id)}
+              />
             ) : null}
             <span className="flex size-3.5 shrink-0 items-center justify-center">
               {checked ? <Check className="size-3.5 text-muted-foreground" /> : null}

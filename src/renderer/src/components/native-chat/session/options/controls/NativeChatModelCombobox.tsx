@@ -25,6 +25,8 @@ import { AgentPickerModelRow } from '../../../../agent/AgentPickerModelRow'
 import { AgentPickerLegacyModelsToggle } from '../../../../agent/AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from '../../../../agent/use-legacy-models-expanded'
 import { useSetupModelHighlight } from '../../../../agent/use-setup-model-highlight'
+import { useHiddenAgentModels } from '../../../../agent/use-hidden-agent-models'
+import { piModelProviderDetail } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import {
   NativeChatModelCliUpdatePrompt,
   resolveModelCliUpdatePrompt
@@ -44,6 +46,8 @@ type NativeChatModelComboboxProps = {
   cliUpdate?: SessionOptionsCliUpdate
   /** Override search placeholder, e.g. "Search Claude models…" inside the many-harness switcher. */
   placeholder?: string
+  /** The chat's agent; keys hidden models and supplies the pi provider detail. */
+  agent?: string
 }
 
 export function NativeChatModelCombobox({
@@ -54,7 +58,8 @@ export function NativeChatModelCombobox({
   busy,
   onSelect,
   cliUpdate,
-  placeholder
+  placeholder,
+  agent
 }: NativeChatModelComboboxProps): React.JSX.Element {
   const t = useTranslate()
   const searchLabel =
@@ -65,12 +70,24 @@ export function NativeChatModelCombobox({
   const [legacyExpanded, toggleLegacy] = useLegacyModelsExpanded(
     choices.some((choice) => choice.value === currentValue && choice.legacy)
   )
+  const { hiddenIds, toggleHidden } = useHiddenAgentModels(agent)
+  const displayChoices = useMemo(
+    () =>
+      hiddenIds.size === 0
+        ? choices
+        : choices.map((choice) =>
+            hiddenIds.has(choice.value) ? { ...choice, hidden: true as const } : choice
+          ),
+    [choices, hiddenIds]
+  )
   const matcher = useMemo(() => nativeChatModelSearchMatcher(query), [query])
   // A query of only "/" or "-" filters nothing, so it browses rather than revealing search-only rows.
   const searching = matcher !== null
   // Built on a list's first search and reused after; cmdk asks for every row on every keystroke.
   const searchTexts = searching
-    ? nativeChatModelSearchIndex(choices, (choice) => nativeChatSessionChoiceLabel(choice, say))
+    ? nativeChatModelSearchIndex(displayChoices, (choice) =>
+        nativeChatSessionChoiceLabel(choice, say)
+      )
     : null
   // Why not cmdk's scorer: it matches scattered letters and reorders the host's list.
   const modelChoiceFilter = (value: string, search: string, keywords?: string[]): number => {
@@ -82,12 +99,15 @@ export function NativeChatModelCombobox({
     return matches(text) ? 1 : 0
   }
   const sections = modelPickerSections({
-    models: choices,
+    models: displayChoices,
     current: currentValue,
     query: searching ? query : '',
     expanded: legacyExpanded
   })
-  const listedModelIds = useMemo(() => new Set(choices.map((choice) => choice.value)), [choices])
+  const listedModelIds = useMemo(
+    () => new Set(displayChoices.map((choice) => choice.value)),
+    [displayChoices]
+  )
   // A model the CLI already lists is pickable, whatever the list says it needs.
   const promptMatch = useMemo(
     () => resolveModelCliUpdatePrompt(cliUpdate, listedModelIds, query),
@@ -105,10 +125,15 @@ export function NativeChatModelCombobox({
         key={choice.value}
         value={choice.value}
         label={label}
-        detail={duplicateDetails.get(choice.value)}
+        detail={
+          duplicateDetails.get(choice.value) ??
+          (agent === 'pi' ? piModelProviderDetail(choice.value) : choice.description?.trim())
+        }
         legacy={Boolean(searching && choice.legacy)}
         current={current}
         disabled={readOnly}
+        hidden={hiddenIds.has(choice.value)}
+        onToggleHidden={() => toggleHidden(choice.value)}
         onSelect={() => onSelect(choice.value)}
       />
     )

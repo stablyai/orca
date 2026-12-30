@@ -8,6 +8,19 @@ export function isPiModelOptionId(value: string): boolean {
   return slash > 0 && slash < value.length - 1
 }
 
+/** The channel a pi model serves from, e.g. `magpie · opendesign` for an aggregator's nested model id. */
+export function piModelProviderDetail(id: string): string | undefined {
+  if (!isPiModelOptionId(id)) {
+    return undefined
+  }
+  const slash = id.indexOf('/')
+  const provider = id.slice(0, slash)
+  const rest = id.slice(slash + 1)
+  const nestedSlash = rest.indexOf('/')
+  const channel = nestedSlash > 0 ? rest.slice(0, nestedSlash) : ''
+  return channel && channel !== provider ? `${provider} · ${channel}` : provider
+}
+
 export function piModelOptionIdRefusal(value: string): string | undefined {
   return isPiModelOptionId(value)
     ? undefined
