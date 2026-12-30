@@ -113,9 +113,11 @@ export function createAccountSwitchVerdicts(
     const key = cutKeyOf(id, cut)
     const existing = entries.get(key)
     if (existing && existing.verdict !== 'moved') {
-      continued.emit(key, 'turn_started', context.childWorkOpen(id, 'commands'))
+      const report = continued.takeStartReport(key, context.childWorkOpen(id, 'commands'))
       record(key, existing.sessionId, existing.turnItemId, 'moved')
+      return report
     }
+    return undefined
   }
 
   const abandonSwitched = async (

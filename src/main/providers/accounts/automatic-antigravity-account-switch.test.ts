@@ -7,7 +7,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
-import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { automaticAccountSwitchAfter } from '#shared/settings/host-owned-settings'
@@ -334,6 +337,16 @@ async function runModelRefusalFallback(
       await tick()
       await eventually(() => expect(delivered).toHaveLength(1))
       await rig.settleAccepted(delivered[0].id, delivered[0].id)
+      const events = () => tracked.filter((e) => e.event === 'automatic_account_switch_continued')
+      expect(events().map((e) => e.props.reason)).toEqual(['continue_failed'])
+      const userItemId = agentJournalSubmissionKey(delivered[0].id)
+      const current = store.getRecord(SESSION)!.lease.runtimeFence
+      await journal.appendItem(
+        { ...turn, recordId: 'turn-2' },
+        { kind: 'turn', turnId: 'turn-2', state: 'running', userItemId },
+        { fence: current, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      await eventually(() => expect(events()).toHaveLength(2))
       // An extra sweep must not send a second continuation or move away from C.
       await tick()
       expect(delivered.map(({ account, model }) => ({ account, model }))).toEqual([
