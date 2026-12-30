@@ -149,6 +149,10 @@ export function screenHref(screen: PlaceRoute): string {
       params[key] = value
     }
   }
+  // Its first read must not start a server that was stopped meanwhile.
+  if (screen.name === '[hostId]/automations' && params.server) {
+    params.reopened = '1'
+  }
   const pathname: `/h/${string}` = `/h/${screen.name.replace(/\/index$/, '')}`
   return stringifyRouteHref({ pathname, params })
 }

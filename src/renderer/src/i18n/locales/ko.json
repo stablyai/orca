@@ -23724,8 +23724,7 @@
         "orcaOrchestration": "작업을 별도의 Orca 워커 에이전트에게 맡기고 결과를 받습니다(감독, 작업 DAG, 질문과 답변, 결정 게이트, 에이전트·워크트리·브랜치에 걸친 병렬 변경). 결과를 기다리지 않는 인계에는 `orca-cli`를 사용합니다."
       },
       "transcript": {
-        "imageFallback": "이미지",
-        "viewedFile": "{{name}} 확인함"
+        "imageFallback": "이미지"
       },
       "commandMarker": {
         "ran": "{{command}} 실행함"
@@ -24635,7 +24634,6 @@
         "pause": "일시 중지",
         "noLength": "메모를 남기려면 길이를 알 수 있는 동영상이 필요합니다.",
         "videoControls": "동영상 컨트롤",
-        "videoNotLocal": "동영상 프레임 메모는 이 컴퓨터의 워크스페이스에 있는 동영상에서 사용할 수 있으며, SSH 호스트나 페어링된 서버에서는 사용할 수 없습니다.",
         "zoomWhileAnnotating": "메모는 프레임 전체에 남깁니다",
         "seekValue": "{{time}} / {{duration}}",
         "movedToFrame": "{{time}}의 프레임을 표시하는 중입니다.",
@@ -24648,8 +24646,6 @@
         "captureCovered": "무언가가 프레임을 가리고 있습니다. 치운 다음 다시 표시하세요.",
         "capturing": "이 프레임을 캡처하는 중…",
         "notSeekable": "메모를 남기려면 탐색할 수 있는 동영상이 필요합니다.",
-        "videoNeedsDesktop": "동영상 프레임 메모는 데스크톱 앱에서 사용할 수 있습니다.",
-        "videoAttached": "첨부한 동영상의 프레임에는 메모를 남길 수 없습니다.",
         "openInEditorAddsNotes": "편집기에서 열고 메모를 메시지에 추가",
         "copyNotes": "메모 복사",
         "notesCopied": "메모를 복사했습니다. 버리기를 누르면 메시지에 추가하지 않고 닫힙니다.",
@@ -24713,6 +24709,7 @@
         "remoteImageCopied": "URL 복사됨",
         "copyRemoteImageUrl": "이미지 URL 복사",
         "loadRemoteImage": "이미지 불러오기",
+        "loadingImage": "이미지 불러오는 중: {{name}}",
         "openRemoteImageInBrowser": "브라우저에서 열기"
       },
       "steer": {
@@ -26972,14 +26969,26 @@
       "importing": "가져오는 중…",
       "submit": "가져오기",
       "result": {
-        "passwordsCount_one": "비밀번호 {{count}}개 추가됨",
-        "passwordsCount_other": "비밀번호 {{count}}개 추가됨",
         "cookiesCount_one": "쿠키 {{count}}개 가져옴",
         "cookiesCount_other": "쿠키 {{count}}개 가져옴",
         "historyCount_one": "페이지 {{count}}개 가져옴",
         "historyCount_other": "페이지 {{count}}개 가져옴",
         "extensionsCount": "{{count}}개 설치됨",
-        "extensionsAlready": "{{count}}개는 이미 설치됨"
+        "extensionsAlready": "{{count}}개는 이미 설치됨",
+        "sitesAdded_one": "사이트 {{count, number}}개 추가됨",
+        "sitesAdded_other": "사이트 {{count, number}}개 추가됨",
+        "pagesAdded_one": "페이지 {{count, number}}개 추가됨",
+        "pagesAdded_other": "페이지 {{count, number}}개 추가됨",
+        "cookiesFailed": "쿠키를 가져오지 못했습니다",
+        "passwordsFailed": "비밀번호를 가져오지 못했습니다",
+        "historyFailed": "방문 기록을 가져오지 못했습니다",
+        "extensionsFailed": "확장 프로그램을 설치하지 못했습니다",
+        "partial": "일부 항목을 가져오지 못했습니다",
+        "notImported": "가져오지 않음",
+        "retryLabel": "다시 시도 · {{category}}",
+        "again": "다시 시도",
+        "added_other": "{{count, number}}개 추가됨",
+        "added_one": "{{count, number}}개 추가됨"
       },
       "cookieWarning": {
         "undecryptable": "쿠키 {{count}}개를 복호화할 수 없었습니다. 브라우저를 닫거나 쿠키 파일을 가져와 보세요.",
@@ -27116,6 +27125,8 @@
       "historyShared": "Orca의 모든 브라우저 프로필에서 공유됩니다",
       "cookieDescription": "사이트 로그인 정보 및 환경설정",
       "another": "다른 브라우저",
+      "running": "{{browser}}에서 가져오는 중",
+      "stopped": "가져오기 중지됨",
       "kinds": {
         "passwords": "비밀번호",
         "cookies": "쿠키",
@@ -29938,7 +29949,6 @@
       "serveUpdateIncomplete": "서버 업데이트가 완료되지 않았습니다: {{reason}}"
     },
     "automatic": {
-      "downloading": "Orca {{version}} 다운로드 중…",
       "installing": "Orca {{version}} 설치 중…",
       "restarting": "Orca가 자동으로 다시 시작됩니다."
     },
@@ -35290,7 +35300,9 @@
       "composioKeyCantCreateSessions": "이 Composio 키로는 세션을 만들 수 없습니다. {{permission}} 권한이 필요합니다.",
       "composioKeyNeedsPermission": "이 Composio 키에 권한이 하나 빠져 있습니다. {{permission}} 권한이 필요합니다.",
       "composioKeyMissingPermission": "이 Composio 키에 Orca에 필요한 권한이 빠져 있습니다.",
-      "itemsReadOnly": "이 Orca는 항목을 마지막으로 변경한 Orca보다 오래된 버전입니다. 항목을 편집하려면 Orca를 업데이트하세요."
+      "itemsReadOnly": "이 Orca는 항목을 마지막으로 변경한 Orca보다 오래된 버전입니다. 항목을 편집하려면 Orca를 업데이트하세요.",
+      "agentDisabledWithAlternatives": "봇 에이전트 \"{{agent}}\"이(가) 이 호스트의 설정 → 에이전트에서 꺼져 있습니다. 이 호스트에서 사용할 수 있는 에이전트: {{agents}}.",
+      "agentDisabledNoAlternatives": "봇 에이전트 \"{{agent}}\"이(가) 이 호스트의 설정 → 에이전트에서 꺼져 있습니다. 현재 이 호스트에서 실행할 수 있는 봇 에이전트가 없습니다."
     },
     "lookAroundEvery": {
       "every4h": "오전 8시~오후 8시, 4시간마다",
@@ -37329,7 +37341,8 @@
     "workspacePortStopFailed": "프로세스를 중지하지 못했습니다.",
     "workspacePortHostMismatch": "이 포트는 워크스페이스가 실행 중인 호스트와 다른 호스트에서 발견되었습니다. 먼저 다시 스캔하세요.",
     "workspacePortSshStopUnsupported": "SSH 호스트에서 프로세스 중지는 아직 지원되지 않습니다.",
-    "workspacePortNotOnServer": "이 워크스페이스는 이 서버에서 실행되지 않습니다."
+    "workspacePortNotOnServer": "이 워크스페이스는 이 서버에서 실행되지 않습니다.",
+    "gitLabJobTraceHeadOmitted": "[이전 로그 출력 생략: 이 작업 로그가 너무 커서 전체를 불러올 수 없습니다.]"
   },
   "ports": {
     "relayedForwards": {

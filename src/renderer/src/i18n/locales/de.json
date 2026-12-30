@@ -953,14 +953,26 @@
       "importing": "Wird importiert…",
       "submit": "Importieren",
       "result": {
-        "passwordsCount_one": "{{count}} Passwort hinzugefügt",
-        "passwordsCount_other": "{{count}} Passwörter hinzugefügt",
         "cookiesCount_one": "{{count}} Cookie importiert",
         "cookiesCount_other": "{{count}} Cookies importiert",
         "historyCount_one": "{{count}} Seite importiert",
         "historyCount_other": "{{count}} Seiten importiert",
         "extensionsCount": "{{count}} installiert",
-        "extensionsAlready": "{{count}} bereits installiert"
+        "extensionsAlready": "{{count}} bereits installiert",
+        "sitesAdded_one": "{{count, number}} Website hinzugefügt",
+        "sitesAdded_other": "{{count, number}} Websites hinzugefügt",
+        "pagesAdded_one": "{{count, number}} Seite hinzugefügt",
+        "pagesAdded_other": "{{count, number}} Seiten hinzugefügt",
+        "cookiesFailed": "Cookies wurden nicht importiert",
+        "passwordsFailed": "Passwörter wurden nicht importiert",
+        "historyFailed": "Verlauf wurde nicht importiert",
+        "extensionsFailed": "Erweiterungen wurden nicht installiert",
+        "partial": "Einige Elemente wurden nicht importiert",
+        "notImported": "Nicht importiert",
+        "retryLabel": "Erneut versuchen · {{category}}",
+        "again": "Erneut versuchen",
+        "added_other": "{{count, number}} hinzugefügt",
+        "added_one": "{{count, number}} hinzugefügt"
       },
       "cookieWarning": {
         "undecryptable": "Cookies, die nicht entschlüsselt werden konnten: {{count}}. Den Browser schließen oder eine Cookie-Datei importieren.",
@@ -1096,6 +1108,8 @@
       "historyShared": "Wird von allen deinen Browserprofilen in Orca genutzt",
       "cookieDescription": "Anmeldungen und Website-Einstellungen",
       "another": "Anderer Browser",
+      "running": "Import aus {{browser}} läuft",
+      "stopped": "Import gestoppt",
       "kinds": {
         "passwords": "Passwörter",
         "cookies": "Cookies",
@@ -25020,8 +25034,7 @@
         "orcaOrchestration": "Arbeit an separate Orca-Worker-Agenten verteilen und die Ergebnisse zurückholen: Überwachung, Aufgaben-DAGs, Rückfragen, Entscheidungspunkte und parallele Änderungen über Agenten, Worktrees oder Branches. Für einseitige Übergaben `orca-cli` verwenden."
       },
       "transcript": {
-        "imageFallback": "Bild",
-        "viewedFile": "{{name}} angesehen"
+        "imageFallback": "Bild"
       },
       "commandMarker": {
         "ran": "{{command}} ausgeführt"
@@ -25933,7 +25946,6 @@
         "pause": "Pause",
         "noLength": "Notizen brauchen ein Video mit bekannter Länge.",
         "videoControls": "Videosteuerung",
-        "videoNotLocal": "Notizen zu Videobildern gibt es für Videos in Arbeitsbereichen auf diesem Computer, nicht auf SSH-Hosts oder gekoppelten Servern.",
         "zoomWhileAnnotating": "Notizen gelten für das ganze Bild",
         "seekValue": "{{time}} von {{duration}}",
         "movedToFrame": "Zeigt das Bild bei {{time}}.",
@@ -25946,8 +25958,6 @@
         "captureCovered": "Etwas verdeckt das Bild. Schiebe es weg und setze die Markierung erneut.",
         "capturing": "Dieses Bild wird erfasst…",
         "notSeekable": "Notizen brauchen ein Video, in dem man springen kann.",
-        "videoNeedsDesktop": "Notizen zu Videobildern gibt es in der Desktop-App.",
-        "videoAttached": "Notizen zu Bildern sind für angehängte Videos nicht verfügbar.",
         "openInEditorAddsNotes": "Im Editor öffnen und Notizen zur Nachricht hinzufügen",
         "copyNotes": "Notizen kopieren",
         "notesCopied": "Notizen kopiert. „Verwerfen“ schließt, ohne sie zur Nachricht hinzuzufügen.",
@@ -26009,6 +26019,7 @@
         "remoteImageCopied": "URL kopiert",
         "copyRemoteImageUrl": "Bild-URL kopieren",
         "loadRemoteImage": "Bild laden",
+        "loadingImage": "Bild wird geladen: {{name}}",
         "openRemoteImageInBrowser": "Im Browser öffnen"
       },
       "steer": {
@@ -29843,7 +29854,6 @@
       "serveUpdateIncomplete": "Das Server-Update wurde nicht abgeschlossen: {{reason}}"
     },
     "automatic": {
-      "downloading": "Orca {{version}} wird heruntergeladen…",
       "installing": "Orca {{version}} wird installiert…",
       "restarting": "Orca wird automatisch neu gestartet."
     },
@@ -35149,7 +35159,9 @@
       "composioKeyCantCreateSessions": "Dieser Composio-Schlüssel kann keine Sitzungen erstellen. Er benötigt {{permission}}.",
       "composioKeyNeedsPermission": "Diesem Composio-Schlüssel fehlt eine Berechtigung. Er benötigt {{permission}}.",
       "composioKeyMissingPermission": "Diesem Composio-Schlüssel fehlt eine Berechtigung, die Orca benötigt.",
-      "itemsReadOnly": "Diese Orca-Version ist älter als die, mit der deine Elemente zuletzt geändert wurden. Aktualisiere Orca, um sie zu bearbeiten."
+      "itemsReadOnly": "Diese Orca-Version ist älter als die, mit der deine Elemente zuletzt geändert wurden. Aktualisiere Orca, um sie zu bearbeiten.",
+      "agentDisabledWithAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Verfügbare Agenten auf diesem Host: {{agents}}.",
+      "agentDisabledNoAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Auf diesem Host sind derzeit keine ausführbaren Bot-Agenten verfügbar."
     },
     "lookAroundEvery": {
       "every4h": "Alle 4 Stunden, 8 bis 20 Uhr",
@@ -37339,7 +37351,8 @@
     "workspacePortStopFailed": "Der Prozess konnte nicht gestoppt werden.",
     "workspacePortHostMismatch": "Dieser Port wurde auf einem anderen Host gefunden als dem, auf dem der Arbeitsbereich läuft. Scanne zuerst erneut.",
     "workspacePortSshStopUnsupported": "Das Stoppen von Prozessen auf einem SSH-Host wird noch nicht unterstützt.",
-    "workspacePortNotOnServer": "Dieser Arbeitsbereich läuft nicht auf diesem Server."
+    "workspacePortNotOnServer": "Dieser Arbeitsbereich läuft nicht auf diesem Server.",
+    "gitLabJobTraceHeadOmitted": "[Frühere Protokollausgabe ausgelassen: dieses Job-Protokoll ist zu groß, um vollständig geladen zu werden.]"
   },
   "ports": {
     "relayedForwards": {

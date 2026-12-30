@@ -23738,8 +23738,7 @@
         "orcaOrchestration": "作業を個別の Orca ワーカー Agent に任せて結果を受け取ります（監視、タスク DAG、質問と回答、判断ゲート、Agent・ワークツリー・ブランチをまたぐ並列変更）。結果を待たない引き継ぎには `orca-cli` を使います。"
       },
       "transcript": {
-        "imageFallback": "画像",
-        "viewedFile": "{{name}} を表示しました"
+        "imageFallback": "画像"
       },
       "commandMarker": {
         "ran": "{{command}} を実行しました"
@@ -24649,7 +24648,6 @@
         "pause": "一時停止",
         "noLength": "メモを付けるには長さが分かる動画が必要です。",
         "videoControls": "動画コントロール",
-        "videoNotLocal": "動画フレームへのメモは、このコンピュータ上のワークスペースにある動画で使えます。SSH ホストやペアリングしたサーバー上の動画では使えません。",
         "zoomWhileAnnotating": "メモはフレーム全体に付けます",
         "seekValue": "{{time}} / {{duration}}",
         "movedToFrame": "{{time}} のフレームを表示しています。",
@@ -24662,8 +24660,6 @@
         "captureCovered": "フレームの上に何かが重なっています。どかしてから、もう一度ピン留めしてください。",
         "capturing": "このフレームをキャプチャしています…",
         "notSeekable": "メモを付けるにはシークできる動画が必要です。",
-        "videoNeedsDesktop": "動画フレームへのメモはデスクトップアプリで使えます。",
-        "videoAttached": "添付した動画のフレームにはメモを付けられません。",
         "openInEditorAddsNotes": "エディターで開き、メモをメッセージに追加",
         "copyNotes": "メモをコピー",
         "notesCopied": "メモをコピーしました。破棄すると、メッセージに追加せずに閉じます。",
@@ -24727,6 +24723,7 @@
         "remoteImageCopied": "URL をコピーしました",
         "copyRemoteImageUrl": "画像の URL をコピー",
         "loadRemoteImage": "画像を読み込む",
+        "loadingImage": "画像を読み込み中: {{name}}",
         "openRemoteImageInBrowser": "ブラウザで開く"
       },
       "steer": {
@@ -26957,7 +26954,7 @@
         "history": "履歴",
         "extensions": "拡張機能"
       },
-      "completeTitle": "インポート完了",
+      "completeTitle": "インポートが完了しました",
       "retry": "再試行",
       "done": "完了",
       "title": "閲覧データをインポート",
@@ -26970,14 +26967,26 @@
       "importing": "インポート中…",
       "submit": "インポート",
       "result": {
-        "passwordsCount_one": "パスワードを {{count}} 件追加",
-        "passwordsCount_other": "パスワードを {{count}} 件追加",
         "cookiesCount_one": "Cookie を {{count}} 件インポート",
         "cookiesCount_other": "Cookie を {{count}} 件インポート",
         "historyCount_one": "ページを {{count}} 件インポート",
         "historyCount_other": "ページを {{count}} 件インポート",
         "extensionsCount": "{{count}} 件をインストール",
-        "extensionsAlready": "{{count}} 件はすでにインストール済み"
+        "extensionsAlready": "{{count}} 件はすでにインストール済み",
+        "sitesAdded_one": "{{count, number}} サイト追加",
+        "sitesAdded_other": "{{count, number}} サイト追加",
+        "pagesAdded_one": "{{count, number}} ページ追加",
+        "pagesAdded_other": "{{count, number}} ページ追加",
+        "cookiesFailed": "Cookie をインポートできませんでした",
+        "passwordsFailed": "パスワードをインポートできませんでした",
+        "historyFailed": "履歴をインポートできませんでした",
+        "extensionsFailed": "拡張機能をインストールできませんでした",
+        "partial": "一部の項目をインポートできませんでした",
+        "notImported": "未インポート",
+        "retryLabel": "再試行 · {{category}}",
+        "again": "再試行",
+        "added_other": "{{count, number}} 件追加",
+        "added_one": "{{count, number}} 件追加"
       },
       "cookieWarning": {
         "undecryptable": "{{count}} 件の Cookie を復号できませんでした。ブラウザーを閉じるか、Cookie ファイルをインポートしてください。",
@@ -27105,6 +27114,8 @@
       "historyShared": "Orca のすべてのブラウザプロファイルで共有されます",
       "cookieDescription": "サイトへのログイン情報と設定",
       "another": "別のブラウザ",
+      "running": "{{browser}} からインポート中",
+      "stopped": "インポートを停止しました",
       "kinds": {
         "passwords": "パスワード",
         "cookies": "Cookie",
@@ -29924,7 +29935,6 @@
       "serveUpdateIncomplete": "サーバーのアップデートが完了しませんでした: {{reason}}"
     },
     "automatic": {
-      "downloading": "Orca {{version}} をダウンロード中…",
       "installing": "Orca {{version}} をインストール中…",
       "restarting": "Orca は自動的に再起動します。"
     },
@@ -35331,7 +35341,9 @@
       "composioKeyCantCreateSessions": "この Composio のキーではセッションを作成できません。{{permission}} が必要です。",
       "composioKeyNeedsPermission": "この Composio のキーには権限が不足しています。{{permission}} が必要です。",
       "composioKeyMissingPermission": "この Composio のキーには、Orca が必要とする権限がありません。",
-      "itemsReadOnly": "この Orca は、項目を最後に変更した Orca より古いバージョンです。編集するには Orca を更新してください。"
+      "itemsReadOnly": "この Orca は、項目を最後に変更した Orca より古いバージョンです。編集するには Orca を更新してください。",
+      "agentDisabledWithAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで利用できる Agent: {{agents}}。",
+      "agentDisabledNoAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで実行できるボットの Agent は現在ありません。"
     },
     "lookAroundEvery": {
       "every4h": "8:00〜20:00 の 4 時間ごと",

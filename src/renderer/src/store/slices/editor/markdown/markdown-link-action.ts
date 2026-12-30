@@ -1,7 +1,9 @@
 import { openMarkdownExternalUrl } from '@/lib/editor/markdown/markdown-external-url-open'
 import { resolveMarkdownLinkTarget } from '@/lib/editor/markdown/markdown-internal-links'
-import { preferRepositoryRootHref } from '@/lib/editor/markdown/link-routing/markdown-repository-root-link'
-import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
+import {
+  createMarkdownFileOpenRequest,
+  preferRepositoryRootHref
+} from '@/lib/editor/markdown/link-routing/markdown-repository-root-link'
 import type { EditorSlice } from '../types/editor-slice'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 import {
@@ -30,15 +32,12 @@ export function createMarkdownLinkAction(
         return
       }
       const { owner } = source
-      // A file click supersedes a pending item link before the repository lookup returns.
-      let request: (() => boolean) | undefined
+      const beginFileOpen = createMarkdownFileOpenRequest(clickOrder)
       const href = await preferRepositoryRootHref(
         rawHref,
         { ...ctx, sourceOwner: owner },
         get,
-        () => {
-          request = beginLinkOpenRequest(clickOrder)
-        }
+        beginFileOpen
       )
       const target = resolveMarkdownLinkTarget(href, ctx.sourceFilePath, ctx.worktreeRoot)
       if (!target || target.kind === 'anchor') {
@@ -53,7 +52,7 @@ export function createMarkdownLinkAction(
         return
       }
 
-      const isCurrent = request ?? beginLinkOpenRequest(clickOrder)
+      const isCurrent = beginFileOpen()
       if (!isCurrent()) {
         return
       }

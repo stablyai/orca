@@ -510,9 +510,6 @@
       "importing": "Importation en cours…",
       "submit": "Importer",
       "result": {
-        "passwordsCount_one": "{{count}} mot de passe ajouté",
-        "passwordsCount_many": "{{count}} mots de passe ajoutés",
-        "passwordsCount_other": "{{count}} mots de passe ajoutés",
         "cookiesCount_one": "{{count}} cookie importé",
         "cookiesCount_many": "{{count}} cookies importés",
         "cookiesCount_other": "{{count}} cookies importés",
@@ -520,7 +517,24 @@
         "historyCount_many": "{{count}} pages importées",
         "historyCount_other": "{{count}} pages importées",
         "extensionsCount": "Installées : {{count}}",
-        "extensionsAlready": "Déjà installées : {{count}}"
+        "extensionsAlready": "Déjà installées : {{count}}",
+        "sitesAdded_one": "{{count, number}} site ajouté",
+        "sitesAdded_other": "{{count, number}} sites ajoutés",
+        "pagesAdded_one": "{{count, number}} page ajoutée",
+        "pagesAdded_other": "{{count, number}} pages ajoutées",
+        "cookiesFailed": "Les cookies n’ont pas été importés",
+        "passwordsFailed": "Les mots de passe n’ont pas été importés",
+        "historyFailed": "L’historique n’a pas été importé",
+        "extensionsFailed": "Les extensions n’ont pas été installées",
+        "partial": "Certains éléments n’ont pas été importés",
+        "notImported": "Non importé",
+        "retryLabel": "Réessayer · {{category}}",
+        "again": "Réessayer",
+        "added_other": "{{count, number}} ajoutés",
+        "added_one": "{{count, number}} ajouté",
+        "sitesAdded_many": "{{count, number}} sites ajoutés",
+        "pagesAdded_many": "{{count, number}} pages ajoutées",
+        "added_many": "{{count, number}} ajoutés"
       },
       "cookieWarning": {
         "undecryptable": "Cookies impossibles à déchiffrer : {{count}}. Essayez de fermer le navigateur ou d’importer un fichier de cookies.",
@@ -670,6 +684,8 @@
       "historyShared": "Partagé entre tous vos profils du navigateur Orca",
       "cookieDescription": "Connexions et préférences des sites",
       "another": "Autre navigateur",
+      "running": "Importation depuis {{browser}}",
+      "stopped": "Importation arrêtée",
       "kinds": {
         "passwords": "mots de passe",
         "cookies": "cookies",
@@ -24743,8 +24759,7 @@
         "orcaOrchestration": "Confier du travail à des agents workers Orca distincts et récupérer leurs résultats : supervision, DAG de tâches, questions-réponses, points de décision et modifications parallèles entre agents, worktrees ou branches. Pour un simple transfert, utiliser `orca-cli`."
       },
       "transcript": {
-        "imageFallback": "Image",
-        "viewedFile": "Consulté {{name}}"
+        "imageFallback": "Image"
       },
       "commandMarker": {
         "ran": "Commande exécutée : {{command}}"
@@ -25679,7 +25694,6 @@
         "pause": "Pause",
         "noLength": "Les notes nécessitent une vidéo de durée connue.",
         "videoControls": "Commandes vidéo",
-        "videoNotLocal": "Les notes sur les images d’une vidéo fonctionnent pour les vidéos des espaces de travail de cet ordinateur, pas sur les hôtes SSH ni les serveurs appairés.",
         "zoomWhileAnnotating": "Les notes portent sur l’image entière",
         "seekValue": "{{time}} sur {{duration}}",
         "movedToFrame": "Image affichée à {{time}}.",
@@ -25692,8 +25706,6 @@
         "captureCovered": "Quelque chose recouvre l’image. Déplacez-le, puis marquez de nouveau.",
         "capturing": "Capture de cette image…",
         "notSeekable": "Les notes nécessitent une vidéo dans laquelle on peut se déplacer.",
-        "videoNeedsDesktop": "Les notes sur les images d’une vidéo fonctionnent dans l’application de bureau.",
-        "videoAttached": "Les notes sur les images ne sont pas disponibles pour les vidéos jointes.",
         "openInEditorAddsNotes": "Ouvrir dans l’éditeur et ajouter les notes au message",
         "copyNotes": "Copier les notes",
         "notesCopied": "Notes copiées. Supprimer ferme sans les ajouter au message.",
@@ -25756,6 +25768,7 @@
         "remoteImageCopied": "URL copiée",
         "copyRemoteImageUrl": "Copier l’URL de l’image",
         "loadRemoteImage": "Charger l’image",
+        "loadingImage": "Chargement de l’image : {{name}}",
         "openRemoteImageInBrowser": "Ouvrir dans le navigateur"
       },
       "steer": {
@@ -30613,7 +30626,6 @@
       "rateLimitedInMinutesSignedOut_many": "Limite de débit GitHub atteinte. Réessayez dans environ {{count}} minutes ou exécutez `gh auth login` pour qu'Orca puisse utiliser la limite plus élevée de votre compte."
     },
     "automatic": {
-      "downloading": "Téléchargement d'Orca {{version}}…",
       "installing": "Installation d'Orca {{version}}…",
       "restarting": "Orca va redémarrer automatiquement."
     },
@@ -35319,7 +35331,9 @@
       "composioKeyCantCreateSessions": "Cette clé Composio ne peut pas créer de sessions. Elle a besoin de {{permission}}.",
       "composioKeyNeedsPermission": "Il manque une autorisation à cette clé Composio. Elle a besoin de {{permission}}.",
       "composioKeyMissingPermission": "Il manque à cette clé Composio une autorisation dont Orca a besoin.",
-      "itemsReadOnly": "Cette version d’Orca est plus ancienne que celle qui a modifié vos éléments en dernier. Mettez Orca à jour pour les modifier."
+      "itemsReadOnly": "Cette version d’Orca est plus ancienne que celle qui a modifié vos éléments en dernier. Mettez Orca à jour pour les modifier.",
+      "agentDisabledWithAlternatives": "L’agent du bot « {{agent}} » est désactivé dans Paramètres → Agents sur cet hôte. Agents disponibles sur cet hôte : {{agents}}.",
+      "agentDisabledNoAlternatives": "L’agent du bot « {{agent}} » est désactivé dans Paramètres → Agents sur cet hôte. Aucun agent de bot exécutable n’est disponible sur cet hôte pour le moment."
     },
     "google": {
       "turnOn": {
@@ -38009,7 +38023,8 @@
     "workspacePortStopFailed": "Impossible d’arrêter le processus.",
     "workspacePortHostMismatch": "Ce port a été trouvé sur un autre hôte que celui où l’espace de travail s’exécute. Relancez d’abord l’analyse.",
     "workspacePortSshStopUnsupported": "L’arrêt des processus sur un hôte SSH n’est pas encore pris en charge.",
-    "workspacePortNotOnServer": "Cet espace de travail ne s’exécute pas sur ce serveur."
+    "workspacePortNotOnServer": "Cet espace de travail ne s’exécute pas sur ce serveur.",
+    "gitLabJobTraceHeadOmitted": "[Sortie de journal précédente omise : le journal de ce job est trop volumineux pour être chargé en entier.]"
   },
   "ports": {
     "relayedForwards": {
