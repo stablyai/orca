@@ -449,7 +449,6 @@
     "pairScan": {
       "invalidQrCode": "Not a valid Orca QR code",
       "invalidPairingCode": "Not a valid pairing code — copy it from your computer and paste again",
-      "pairingFailed": "Pairing failed: {{error}}",
       "openSettings": "Open Settings",
       "pasteCodeTitle": "Paste pairing code",
       "pasteCodeMessage": "Copy the code shown under the QR on your computer.",
@@ -524,7 +523,6 @@
       "predictiveEchoStyle": "Predicted text style"
     },
     "pairing": {
-      "connectTimedOut": "Your computer didn’t answer in {{seconds}} seconds.",
       "codeExpired": "This code expired or was already used. Show a new one on your computer.",
       "noAnswer": "Your computer didn’t answer. Make sure it’s awake with Orca open, then try again.",
       "looking": "Looking for your computer…",
@@ -726,8 +724,10 @@
       "stateWithAttempt": "{{state}} · attempt {{attempts}}",
       "copyReport": "Copy report",
       "sending": "Sending…",
-      "sent": "Diagnostics sent",
-      "retrySending": "Retry sending",
+      "sent": "Report sent to Orca",
+      "sendFailed": "Couldn’t send the report",
+      "copied": "Report copied",
+      "copyFailed": "Couldn’t copy the report",
       "noEvents": "No connection events yet. They appear as the app tries to connect to this computer.",
       "noHosts": "No computers paired yet.",
       "status": {
@@ -763,13 +763,14 @@
     "troubleshootCommonIssues": {
       "allowNotifications": "Check that system settings allow Orca notifications and that Focus or Do Not Disturb is off.",
       "notificationNetwork": "Try cellular or another Wi-Fi network. If alerts arrive after switching, your network may be delaying delivery.",
-      "sameNetwork": "Both devices must be on the same LAN (unless connected through Tailscale).",
-      "sameSubnet": "Ethernet and WiFi must share the same subnet.",
+      "relayAnywhere": "With Orca Relay you don’t need the same Wi-Fi. It connects from anywhere.",
+      "sameNetwork": "Without Relay, your phone and computer must be on the same network, or both on Tailscale.",
       "reconnectWifi": "Try reconnecting WiFi on both devices.",
+      "getRelay": "To use Relay, sign in to Orca on your computer and pair again.",
       "linuxFirewall": "Linux: sudo ufw allow {{port}}",
       "macosFirewall": "macOS: System Settings → Network → Firewall — allow Orca.",
       "windowsFirewall": "Windows: Defender Firewall → Allow app — enable Orca for Private networks.",
-      "restrictedNetwork": "Corporate/school networks may block P2P — try a personal hotspot.",
+      "restrictedNetwork": "Work and school networks may block direct connections. Try a personal hotspot.",
       "openDesktop": "Orca must be open on your computer to accept connections.",
       "restartDesktop": "Try restarting Orca — the companion server starts on launch.",
       "pairAfterUpdate": "After an update, you may need to re-pair via QR code.",
@@ -809,7 +810,6 @@
       "connected": "Connected",
       "unexpectedResponse": "Unexpected response",
       "noConnection": "No connection",
-      "reachable": "Reachable at {{endpoint}}",
       "hosts": "Computers",
       "hostTestFailed": "Could not test",
       "platform": "Platform"
@@ -999,7 +999,8 @@
     },
     "emptyState": {
       "connectComputer": "Connect your computer",
-      "openSettingsMobile": "Open Orca on your computer, then Settings → Mobile."
+      "openSettingsMobile": "Open Orca on your computer, then Settings → Mobile.",
+      "getOrca": "No Orca on your computer yet? Get it at orca.dev"
     },
     "listFooter": {
       "openTasksOn": "Open Tasks on"
@@ -6201,7 +6202,9 @@
       "projectUnavailableOnHost": "This item's project isn't available on this host.",
       "searchFailed": "Search failed",
       "selectedAgentDisabled": "Selected agent is disabled. Choose an enabled agent before creating.",
-      "jiraLinkFailed": "Couldn't load this Jira link. Clear the field and paste it again."
+      "jiraLinkFailed": "Couldn't load this Jira link. Clear the field and paste it again.",
+      "noBase": "Couldn’t find the branch to start from. Pick another one and try again.",
+      "noGitAccess": "Your computer couldn’t sign in to this project’s Git server."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hosts configured"
@@ -6211,7 +6214,7 @@
       "taskUnconfirmed": "Orca couldn’t confirm the task was sent. Check the workspace before sending it again.",
       "draftSaveFailed": "Couldn’t save draft changes. Check the workspace before sending again.",
       "draftKept": "Reopen New workspace to find your draft.",
-      "promptNeedsUpdate": "Update Orca on that computer to send a task at launch.",
+      "promptNeedsNewerOrca": "Starting with a task needs a newer version.",
       "taskNotSent": "The task wasn’t sent. Reopen New workspace to find your draft.",
       "newWorkspace": "New workspace",
       "messageBot": "Message {{name}}",
@@ -6258,8 +6261,7 @@
       "noProject": "No project",
       "noProjectNeedsNewerOrca": "Starting without a project needs a newer version.",
       "noProjectNeedsUpdate": "Update Orca",
-      "startWithoutProject": "Start without a project",
-      "updateForNoProject": "Update Orca on that computer to start without a project."
+      "startWithoutProject": "Start without a project"
     }
   },
   "tasks": {
@@ -10691,7 +10693,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "Couldn’t check artifact sharing. Try again to check this computer.",
     "openError": "Couldn’t open the link",
     "back": "Back to artifacts",
     "phone": "Use phone layout",

@@ -2,7 +2,7 @@ import { MobileFileMediaPreview } from '../media/MobileFileMediaPreview'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { FlatList, View, Text, Pressable, Platform, type ListRenderItem } from 'react-native'
-import { Check, Copy, MessageSquare, Send } from 'lucide-react-native'
+import { MessageSquare, Send } from 'lucide-react-native'
 import {
   buildPlainMobileDiffSyntaxLines,
   highlightMobileDiffLines,
@@ -32,9 +32,11 @@ import type {
 import type { FileDocState } from './session-document-state'
 import { DiffLineRow } from '../../source-control/review/review-notes/MobileSessionDiffLineRow'
 import { sendableMobileDiffComments } from '../../source-control/review/review-notes/mobile-diff-comments'
+import { CopyIcon } from '../../components/code-presentation/CopyIcon'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { useDurableDraftField } from '../../drafts/durable-draft-fields'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { LoadedContent } from '../../components/motion/LoadedContent'
 
 type FileReaderProps = {
   doc: FileDocState | undefined
@@ -225,7 +227,7 @@ function FileReaderDocument({
     const copied = copiedKey === relativePath
     const canSendNotes = unsentCommentCount > 0 && !commentsBusy
     return (
-      <View style={styles.markdownEditor}>
+      <LoadedContent style={styles.markdownEditor}>
         {diffCommentActions ? (
           <View style={styles.diffNotesToolbar}>
             {copyAnnouncement}
@@ -253,11 +255,12 @@ function FileReaderDocument({
                 accessibilityRole="button"
                 accessibilityLabel={t('session.fileReader.copyReviewNotes', 'Copy review notes')}
               >
-                {copied ? (
-                  <Check size={13} color={colors.textSecondary} strokeWidth={2.2} />
-                ) : (
-                  <Copy size={13} color={colors.textSecondary} strokeWidth={2.2} />
-                )}
+                <CopyIcon
+                  copied={copied}
+                  size={13}
+                  color={colors.textSecondary}
+                  strokeWidth={2.2}
+                />
                 <Text style={styles.diffNotesActionText}>
                   {copied ? copiedLabel : t('common.copy', 'Copy')}
                 </Text>
@@ -298,7 +301,7 @@ function FileReaderDocument({
           removeClippedSubviews={Platform.OS !== 'web'}
           keyboardShouldPersistTaps="handled"
         />
-      </View>
+      </LoadedContent>
     )
   }
 
@@ -307,12 +310,12 @@ function FileReaderDocument({
   }
   if (doc.kind === 'image') {
     return (
-      <View style={styles.imagePreviewContainer}>
+      <LoadedContent style={styles.imagePreviewContainer}>
         <MobilePanZoomImage
           uri={doc.dataUri}
           label={t('session.fileReader.imageLabel', '{{title}} image', { title })}
         />
-      </View>
+      </LoadedContent>
     )
   }
 
@@ -334,7 +337,7 @@ function FileReaderDocument({
 
   if (doc.kind === 'html') {
     return (
-      <View style={styles.markdownEditor}>
+      <LoadedContent style={styles.markdownEditor}>
         <MobilePreviewSourceTabs
           mode={previewMode}
           onModeChange={setPreviewMode}
@@ -346,13 +349,13 @@ function FileReaderDocument({
           mode={previewMode}
           renderSource={() => renderSourceText(doc.content)}
         />
-      </View>
+      </LoadedContent>
     )
   }
 
   if (doc.kind === 'svg' && !doc.truncated) {
     return (
-      <View style={styles.markdownEditor}>
+      <LoadedContent style={styles.markdownEditor}>
         <MobilePreviewSourceTabs
           mode={previewMode}
           onModeChange={setPreviewMode}
@@ -365,7 +368,7 @@ function FileReaderDocument({
           mode={previewMode}
           renderSource={() => renderSourceText(doc.content)}
         />
-      </View>
+      </LoadedContent>
     )
   }
 

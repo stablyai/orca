@@ -27,6 +27,7 @@ vi.mock('@react-native-async-storage/async-storage', async () => {
 vi.mock('../../host-update-notice/HostUpdateNotice', () => ({
   useHostUpdateToast: () => ({ message: '', action: null })
 }))
+vi.mock('../../platform/haptics/haptics', () => ({ triggerError: () => {} }))
 vi.mock('../../navigation/workspace-route-handoff', () => ({
   useWorkspaceRouteHandoff: () => ({ push: () => {}, replace: () => {} })
 }))
@@ -159,7 +160,7 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
         connection: { client, connState: 'connected' },
         tabState,
         selection,
-        feedback: { showToast: () => {} },
+        feedback: { showToast: () => true },
         tabSwitching
       })
     )
@@ -175,7 +176,7 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
           setPendingTab: () => {}
         },
         hostFeatures: { browserScreencastSupportedRef: { current: true } },
-        feedback: { showToast: () => {}, scheduleDelayedAction: () => {} },
+        feedback: { showToast: () => true, scheduleDelayedAction: () => {} },
         tabReconciliation: {
           fetchSessionTabs: () => Promise.resolve(),
           fetchPendingBrowserSessionTabs: () => Promise.resolve()
