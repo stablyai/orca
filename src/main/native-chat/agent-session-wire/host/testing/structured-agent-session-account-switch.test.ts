@@ -430,6 +430,8 @@ it('waits once for an account that never arrives, then keeps the saved one', asy
   const host = restartedWslHost()
   const settled = vi.fn()
   const first = host.chatStart().finally(settled)
+  await host.chatAtAccount
+  expect(vi.getTimerCount()).toBe(1)
   await vi.advanceTimersByTimeAsync(4_999)
   expect(settled).not.toHaveBeenCalled()
   await vi.advanceTimersByTimeAsync(1)
