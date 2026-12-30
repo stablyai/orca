@@ -154,6 +154,7 @@ export function UsageAccountsCard(props: {
 
   const claudeConnection = getFeatureWallUsageProviderConnection(
     {
+      agent: 'claude',
       managedAccountCount: claudeAccounts?.accounts.length,
       provider: rateLimits.claude
     },
@@ -161,6 +162,7 @@ export function UsageAccountsCard(props: {
   )
   const codexConnection = getFeatureWallUsageProviderConnection(
     {
+      agent: 'codex',
       managedAccountCount: codexAccounts?.accounts.length,
       provider: rateLimits.codex
     },

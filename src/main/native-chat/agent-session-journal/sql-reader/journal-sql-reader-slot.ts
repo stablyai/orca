@@ -256,8 +256,8 @@ export class ReaderSlot {
         }
       })
       this.recordRunning()
-      // A read withdrawn while its reader is still opening leaves at once.
-      void waitForPromiseWithSignal(this.ready.promise, admits ? signal : undefined)
+      // Once ready, an extra wait for cancellable reads would let a later fork go first.
+      void waitForPromiseWithSignal(this.ready.promise, admits && this.opening ? signal : undefined)
         .then(() =>
           admits && this.pending.has(id) ? this.admission.admit(admissionSignal) : undefined
         )

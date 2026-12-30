@@ -4,11 +4,14 @@ import {
   rankQuickOpenFiles,
   type QuickOpenIndexedFile
 } from '#shared/quick-open/quick-open-path-search'
+import type { QuickOpenQueryTarget } from '#shared/quick-open/quick-open-query-target'
 
 export type ExistingFileMatch = {
   kind: 'existing-file'
   matchKind: 'exact-path' | 'exact-basename' | 'literal-basename' | 'fuzzy'
   relativePath: string
+  /** Set when the query also names a line. */
+  location?: QuickOpenQueryTarget
 }
 
 function normalizeFileMatchQuery(query: string): string {
@@ -38,6 +41,12 @@ export function isLikelyNewFileIntent(query: string): boolean {
     return false
   }
   return hasFilenameExtension(trimmed) || /^\.[^.].*$/.test(trimmed)
+}
+
+/** Tools print paths from their own folder, so `src/app.ts` also names `packages/web/src/app.ts`. */
+export function isFileNamedBy(query: string, { relativePath }: ExistingFileMatch): boolean {
+  const path = lowerQuickOpenText(normalizeFileMatchQuery(query)).replace(/^\.\//, '')
+  return `/${lowerQuickOpenText(relativePath)}`.endsWith(`/${path}`)
 }
 
 function findLiteralFilenameMatches(
