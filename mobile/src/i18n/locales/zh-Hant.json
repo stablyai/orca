@@ -6840,6 +6840,7 @@
       "agent": "代理程式",
       "project": "專案",
       "unavailable": "不可用",
+      "updateNeeded": "需要更新",
       "workspace": "工作區",
       "edit": "編輯",
       "deleteAutomation": "刪除自動化",
