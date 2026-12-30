@@ -4,6 +4,7 @@ import type {
   SleepingAgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { WorkspaceSleepNotice } from '../../../../shared/workspace/lifecycle/workspace-sleep'
+import { DataAccountError } from '#shared/agent-launch/environment/managed-data-account-resume'
 import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import { Store } from '../../../persistence/loading-store/store'
 import { initTelemetry, shutdownTelemetry } from '../../../telemetry/client'
@@ -176,6 +177,38 @@ describe('opening a pane while its server is putting it to sleep', () => {
     await server.activate()
     expect(server.spawn).toHaveBeenCalledTimes(1)
     expect(await server.paneState()).toEqual({ status: 'ready', ptyId: 'pty-1' })
+  })
+})
+
+it('keeps a conversation from history that its account refused, so opening its pane starts it again', async () => {
+  const { runtime, spawn, nextSpawns } = await headlessServerWithOnePane()
+  const agentEnv = { ORCA_DATA_ACCOUNT_ID: 'aaaaaaaa-0000-4000-8000-000000000001' }
+  const resumeProviderSession = { key: 'session_id' as const, id: 'ses_history' }
+  const pane = { tabId: 'tab-history', leafId: '33333333-3333-4333-8333-333333333333' }
+  nextSpawns.push({ error: new DataAccountError('opencode', 'unreadable') })
+  await expect(
+    runtime.parts.launches.createTerminal(`id:${WORKTREE_ID}`, {
+      ...pane,
+      keepPaneOnStartFailure: true,
+      command: 'opencode --session ses_history',
+      env: agentEnv,
+      launchAgent: 'opencode',
+      launchConfig: { agentArgs: '', agentEnv },
+      resumeProviderSession
+    })
+  ).rejects.toThrow("Couldn't read the OpenCode account")
+
+  await runtime.parts.layout.applyLayoutCommand({
+    type: 'startPane',
+    workspace: WORKTREE_ID,
+    tabId: pane.tabId,
+    paneKey: `${pane.tabId}:${pane.leafId}`
+  })
+  await vi.waitFor(() => expect(spawn).toHaveBeenCalledTimes(3))
+  expect(spawn.mock.lastCall?.[0]).toMatchObject({
+    ...pane,
+    resumeProviderSession,
+    env: agentEnv
   })
 })
 
