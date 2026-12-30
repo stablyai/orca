@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AgentSubjectReadIntent } from '@/attention/agent-subject-read-actions'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { revealDashboardAgent } from './navigation/reveal-dashboard-agent'
@@ -111,7 +111,10 @@ export function AgentDashboardDrawer({
   const open = useAppStoreKey('agentDashboardDrawerOpen')
   const setOpen = appStoreActions.setAgentDashboardDrawerOpen
   const sidebarOpen = useAppStore(selectWorkspaceListOpen)
-  const sidebarWidth = useAppStore(selectWorkspaceListWidth)
+  const sidebarWidth = useAppStoreFields(
+    ['sidebarWidth', 'sidebarDrawnWidth'],
+    selectWorkspaceListWidth
+  )
   const [menuOpen, setMenuOpen] = useState(false)
   const boardRef = useRef<HTMLDivElement | null>(null)
   const focusReturnRef = useRef<{ opener: HTMLElement | null; handoff: boolean }>({

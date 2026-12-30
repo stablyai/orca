@@ -18,7 +18,7 @@ import { normalizeSidebarBotsHeight } from '../../../shared/sidebar-bots-height'
 import {
   normalizeSidebarBotsColumnShare,
   normalizeSidebarColumnsWidth
-} from '../../../shared/sidebar-bots-column'
+} from '#shared/sidebar-bots-column'
 import { normalizeSidebarThreadsPosition } from '../../../shared/sidebar-section-order'
 import { clampCombinedDiffFileTreeWidth } from '../../../shared/source-control/diff/combined-diff-file-tree-width'
 import {

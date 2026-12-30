@@ -8,7 +8,7 @@ import {
   SIDEBAR_BOTS_COLUMN_MIN_WIDTH,
   SIDEBAR_PROJECTS_COLUMN_MIN_WIDTH,
   clampSidebarBotsColumnShare
-} from '../../../../shared/sidebar-bots-column'
+} from '#shared/sidebar-bots-column'
 import { SidebarContentViewport } from './SidebarContentViewport'
 import './sidebar-columns.css'
 

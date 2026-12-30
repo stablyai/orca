@@ -54,7 +54,7 @@ import { useRailPageListFocusRelease } from '@/components/app-rail/rail-page-lis
 import { setWorkspaceListRegionPresent } from '@/components/app-rail/workspace-list-region-presence'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { appStoreActions } from '@/store/actions'
-import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
+import { BOTS_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
 
 type SidebarProps = {
   worktreeScrollOffsetRef: React.MutableRefObject<number>

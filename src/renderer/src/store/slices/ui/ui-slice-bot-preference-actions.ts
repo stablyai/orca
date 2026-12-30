@@ -3,7 +3,7 @@ import { normalizeSidebarBotsHeight } from '../../../../../shared/sidebar-bots-h
 import {
   normalizeSidebarBotsColumnShare,
   normalizeSidebarColumnsWidth
-} from '../../../../../shared/sidebar-bots-column'
+} from '#shared/sidebar-bots-column'
 import {
   normalizeSidebarThreadsPosition,
   swapSidebarSections

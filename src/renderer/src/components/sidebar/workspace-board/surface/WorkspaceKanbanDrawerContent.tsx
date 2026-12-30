@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   selectWorkspaceListOpen,
   selectWorkspaceListWidth
@@ -65,7 +65,10 @@ export default function WorkspaceKanbanDrawerContent({
   const setWorkspaceBoardColumnWidth = appStoreActions.setWorkspaceBoardColumnWidth
   const sortBy = useAppStoreKey('sortBy')
   const sidebarOpen = useAppStore(selectWorkspaceListOpen)
-  const sidebarWidth = useAppStore(selectWorkspaceListWidth)
+  const sidebarWidth = useAppStoreFields(
+    ['sidebarWidth', 'sidebarDrawnWidth'],
+    selectWorkspaceListWidth
+  )
   const boardRef = useRef<HTMLDivElement>(null)
   const laneScrollerRef = useRef<HTMLDivElement>(null)
   const areaSelectionOverlayRef = useRef<HTMLDivElement>(null)

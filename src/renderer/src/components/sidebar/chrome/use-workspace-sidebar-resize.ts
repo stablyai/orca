@@ -1,8 +1,7 @@
 import { useLayoutEffect, useState } from 'react'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
-import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectAppRailWidth } from '@/components/app-rail/app-rail-layout'
 import {
   RIGHT_SIDEBAR_MIN_WIDTH,
@@ -13,7 +12,7 @@ import {
   SIDEBAR_COLUMNS_MIN_WIDTH,
   SIDEBAR_COLUMNS_MIN_WORKBENCH_WIDTH,
   resolveSidebarColumnsDraw
-} from '../../../../../shared/sidebar-bots-column'
+} from '#shared/sidebar-bots-column'
 import { observeSidebarLiveWidth } from './sidebar-live-width'
 
 const MIN_WIDTH = 220
@@ -22,10 +21,15 @@ const MAX_WIDTH = 500
 /** Width the sidebar can take while the workbench keeps its minimum; unlimited with the Bots column off. */
 function useSidebarRoom(enabled: boolean): number | null {
   const windowWidth = useWindowWidth()
-  const railWidth = useAppStore(selectAppRailWidth)
+  const railWidth = useAppStoreFields(
+    ['settings', 'appRailIntroStage', 'appRailPreview'],
+    selectAppRailWidth
+  )
   const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
   const rightSidebarWidth = useAppStoreKey('rightSidebarWidth')
-  const activityBarWidth = useAppStore(selectRightSidebarActivityBarWidth)
+  const activityBarWidth = useAppStoreKey('activityBarPosition', (activityBarPosition) =>
+    selectRightSidebarActivityBarWidth({ activityBarPosition })
+  )
   if (!enabled || windowWidth === null) {
     return null
   }
