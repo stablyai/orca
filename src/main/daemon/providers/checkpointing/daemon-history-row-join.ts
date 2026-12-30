@@ -70,7 +70,10 @@ function findWholeOldAtLiveStart(
   while (end <= lastText && end < live.length && old[end] === live[end]) {
     end++
   }
-  return end > 0 && (end > lastText || (screenStart > 0 && end >= screenStart)) ? [0, end] : null
+  return end > 0 &&
+    (end > lastText || (screenStart > 0 && end >= Math.max(screenStart, MIN_DIFFERENT_ROWS)))
+    ? [0, end]
+    : null
 }
 
 function indexUniqueRows(rows: readonly string[]): Map<string, number> {
