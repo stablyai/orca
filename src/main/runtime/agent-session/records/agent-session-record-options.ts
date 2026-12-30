@@ -127,18 +127,32 @@ export function recordAgentSessionRanOptions(
   { model, options, models: _models, ...at }: AgentSessionRanOptions
 ): AgentSessionRecord {
   const saved = record.options ?? {}
-  // These run options cannot follow a concurrent model change.
-  if (saved.model !== undefined && saved.model !== model) {
+  // Dispatch proof for a pending switch outranks saved intent; stale run options cannot.
+  const pending = record.pendingModelChange
+  const servedAfterSwitch =
+    pending && saved.model !== undefined && saved.model !== model ? model : undefined
+  if (saved.model !== undefined && saved.model !== model && !servedAfterSwitch) {
     return record
   }
   const added = Object.entries({ ...options, model }).filter(
-    ([key]) => key !== 'interactionMode' && saved[key] === undefined
+    ([key]) =>
+      key !== 'interactionMode' &&
+      (saved[key] === undefined || (key === 'model' && servedAfterSwitch !== undefined))
   )
   return added.length === 0
     ? record
     : replaceAgentSessionRecordOptions(record, {
         ...at,
-        options: { ...Object.fromEntries(added), ...saved }
+        options: { ...saved, ...Object.fromEntries(added) },
+        ...(servedAfterSwitch !== undefined && pending && pending.toModel !== servedAfterSwitch
+          ? {
+              pendingModelChange: {
+                ...pending,
+                toModel: servedAfterSwitch,
+                toModelLabel: undefined
+              }
+            }
+          : {})
       })
 }
 
