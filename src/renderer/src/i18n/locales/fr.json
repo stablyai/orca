@@ -38126,6 +38126,7 @@
     "deleteCount": "Supprimer {{count}} fils",
     "deleteCountTitle": "Supprimer {{count}} fils ?",
     "deleteWorkspace": "Ferme les onglets et arrête les tâches en cours. Les sessions enregistrées sont conservées.",
+    "deleteWorkspaceUnknownDrafts": "Ferme les onglets, arrête les tâches en cours et supprime les messages non envoyés. Les sessions enregistrées sont conservées.",
     "filesKept": "Les fichiers sont conservés.",
     "showFiles": "Afficher les fichiers",
     "filesStayOnHost": "Les fichiers sur {{hosts}} sont conservés.",

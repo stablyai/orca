@@ -37454,6 +37454,7 @@
     "deleteCount": "{{count}} Threads löschen",
     "deleteCountTitle": "{{count}} Threads löschen?",
     "deleteWorkspace": "Schließt Tabs und stoppt laufende Aufgaben. Gespeicherte Sitzungen bleiben erhalten.",
+    "deleteWorkspaceUnknownDrafts": "Schließt Tabs, stoppt laufende Aufgaben und verwirft nicht gesendete Nachrichten. Gespeicherte Sitzungen bleiben erhalten.",
     "filesKept": "Dateien bleiben erhalten.",
     "showFiles": "Dateien anzeigen",
     "filesStayOnHost": "Dateien auf {{hosts}} bleiben erhalten.",

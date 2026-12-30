@@ -20,7 +20,10 @@ import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { deleteThreadWorkspaces, type ThreadDeleteModalData } from './thread-workspace-delete'
-import { useRemovalLostTextLines } from './use-removal-lost-texts'
+import {
+  useNativeChatComposerDraftsLoaded,
+  useRemovalLostTextLines
+} from './use-removal-lost-texts'
 
 async function showFiles(path: string): Promise<void> {
   const result = await window.api.shell
@@ -53,6 +56,7 @@ export default function DeleteThreadDialog(): React.JSX.Element {
       })),
     [targets]
   )
+  const draftsLoaded = useNativeChatComposerDraftsLoaded()
   const lostTextLines = useRemovalLostTextLines(purgeTargets, undefined, undefined, {
     includeSavedTerminals: false
   })
@@ -60,7 +64,12 @@ export default function DeleteThreadDialog(): React.JSX.Element {
     .map((hostId) => selectExecutionHostDisplayLabel(useAppStore.getState(), hostId))
     .join(', ')
   const description = [
-    t('threads.deleteWorkspace', 'Closes tabs and stops running tasks. Saved sessions stay.'),
+    draftsLoaded
+      ? t('threads.deleteWorkspace', 'Closes tabs and stops running tasks. Saved sessions stay.')
+      : t(
+          'threads.deleteWorkspaceUnknownDrafts',
+          'Closes tabs, stops running tasks, and discards unsent messages. Saved sessions stay.'
+        ),
     keptFolders.length > 0 && t('threads.filesKept', 'Files are kept.'),
     hosts && t('threads.filesStayOnHost', 'Files on {{hosts}} are kept.', { hosts })
   ]

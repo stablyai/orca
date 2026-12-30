@@ -37472,6 +37472,7 @@
     "deleteCount": "Delete {{count}} threads",
     "deleteCountTitle": "Delete {{count}} threads?",
     "deleteWorkspace": "Closes tabs and stops running tasks. Saved sessions stay.",
+    "deleteWorkspaceUnknownDrafts": "Closes tabs, stops running tasks, and discards unsent messages. Saved sessions stay.",
     "filesKept": "Files are kept.",
     "showFiles": "Show files",
     "filesStayOnHost": "Files on {{hosts}} are kept.",

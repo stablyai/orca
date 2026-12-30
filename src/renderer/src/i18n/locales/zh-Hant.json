@@ -37457,6 +37457,7 @@
     "deleteCount": "刪除 {{count}} 個討論串",
     "deleteCountTitle": "要刪除 {{count}} 個討論串嗎？",
     "deleteWorkspace": "關閉分頁並停止執行中的工作。已儲存的工作階段會保留。",
+    "deleteWorkspaceUnknownDrafts": "關閉分頁、停止執行中的工作並捨棄未傳送的訊息。已儲存的工作階段會保留。",
     "filesKept": "檔案會保留。",
     "showFiles": "顯示檔案",
     "filesStayOnHost": "{{hosts}} 上的檔案會保留。",

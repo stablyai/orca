@@ -37424,6 +37424,7 @@
     "deleteCount": "{{count}} 件のスレッドを削除",
     "deleteCountTitle": "{{count}} 件のスレッドを削除しますか？",
     "deleteWorkspace": "タブを閉じて実行中のタスクを停止します。保存済みのセッションは残ります。",
+    "deleteWorkspaceUnknownDrafts": "タブを閉じ、実行中のタスクを停止し、未送信のメッセージを破棄します。保存済みのセッションは残ります。",
     "filesKept": "ファイルは残ります。",
     "showFiles": "ファイルを表示",
     "filesStayOnHost": "{{hosts}} 上のファイルは残ります。",

@@ -2992,6 +2992,7 @@
     "threads.deleteError",
     "threads.deleteTitle",
     "threads.deleteWorkspace",
+    "threads.deleteWorkspaceUnknownDrafts",
     "threads.filesKept",
     "threads.filesStayOnHost",
     "threads.showFiles",

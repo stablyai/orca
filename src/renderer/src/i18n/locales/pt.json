@@ -38142,6 +38142,7 @@
     "deleteCount": "Excluir {{count}} threads",
     "deleteCountTitle": "Excluir {{count}} threads?",
     "deleteWorkspace": "Fecha as abas e interrompe tarefas em execução. As sessões salvas são mantidas.",
+    "deleteWorkspaceUnknownDrafts": "Fecha as abas, interrompe tarefas em execução e descarta mensagens não enviadas. As sessões salvas são mantidas.",
     "filesKept": "Os arquivos são mantidos.",
     "showFiles": "Mostrar arquivos",
     "filesStayOnHost": "Os arquivos em {{hosts}} são mantidos.",

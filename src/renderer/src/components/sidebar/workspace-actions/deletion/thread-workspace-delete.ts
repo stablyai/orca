@@ -29,7 +29,7 @@ import {
 import { collectRemovalLostTexts } from './removal-lost-texts'
 import { deleteFolderWorkspaceUnlessUnsaved } from './folder-workspace-delete'
 import { waitForNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
-import { load as nativeChatDraftLoad } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import { areNativeChatComposerDraftsLoaded } from '@/store/native-chat/drafts/native-chat-composer-draft-listing'
 
 /** One thread without a project: its tabs and the folder Orca made for it. */
 export type ThreadDeleteTarget = {
@@ -162,8 +162,19 @@ async function mayHaveFiles(target: ThreadDeleteTarget): Promise<boolean> {
   return !list || list.some(({ name }) => !SYSTEM_FILES.has(name))
 }
 
+function canSkipThreadDeleteConfirm(state: AppState, target: ThreadDeleteTarget): boolean {
+  if (!areNativeChatComposerDraftsLoaded()) {
+    return false
+  }
+  const lost = collectRemovalLostTexts(state, [purgeTarget(target)])
+  return lost.chatDrafts === 0 && lost.keptFiles.length === 0
+}
+
 async function ask(targets: readonly ThreadDeleteTarget[]) {
-  const hasFiles = await Promise.all(targets.map(mayHaveFiles))
+  const [hasFiles] = await Promise.all([
+    Promise.all(targets.map(mayHaveFiles)),
+    waitForNativeChatComposerDrafts(FOLDER_READ_TIMEOUT_MS)
+  ])
   const withFiles = targets.filter((_, index) => hasFiles[index])
   const state = useAppStore.getState()
   if (state.activeModal !== 'none') {
@@ -191,6 +202,18 @@ async function ask(targets: readonly ThreadDeleteTarget[]) {
   state.openModal('delete-thread', data)
 }
 
+async function askWithGuard(targets: readonly ThreadDeleteTarget[]): Promise<void> {
+  if (inspecting || !targets.length || useAppStore.getState().activeModal !== 'none') {
+    return
+  }
+  inspecting = true
+  try {
+    await ask(targets)
+  } finally {
+    inspecting = false
+  }
+}
+
 export async function requestThreadDelete(targets: readonly ThreadDeleteTarget[]): Promise<void> {
   if (inspecting || !targets.length || useAppStore.getState().activeModal !== 'none') {
     return
@@ -206,10 +229,9 @@ export async function requestThreadDelete(targets: readonly ThreadDeleteTarget[]
       if (state.activeModal !== 'none') {
         return
       }
-      const lost = collectRemovalLostTexts(state, targets.map(purgeTarget))
-      if (nativeChatDraftLoad.hydrated && lost.chatDrafts === 0 && lost.keptFiles.length === 0) {
+      if (canSkipThreadDeleteConfirm(state, targets[0])) {
         // Queue synchronously before releasing `inspecting` so a double-click cannot start a second delete.
-        void runDeleteThreadWorkspaces(targets)
+        void runDeleteThreadWorkspaces(targets, { skipConfirm: true })
         return
       }
     }
@@ -228,7 +250,11 @@ export async function deleteThreadWorkspaces(
   await runDeleteThreadWorkspaces(targets)
 }
 
-async function runDeleteThreadWorkspaces(targets: readonly ThreadDeleteTarget[]): Promise<void> {
+async function runDeleteThreadWorkspaces(
+  targets: readonly ThreadDeleteTarget[],
+  options?: { skipConfirm?: boolean }
+): Promise<void> {
+  const skipConfirm = options?.skipConfirm === true
   const state = useAppStore.getState()
   const rows = targets.map((target) => {
     const { id, hostId } = purgeTarget(target)
@@ -243,7 +269,9 @@ async function runDeleteThreadWorkspaces(targets: readonly ThreadDeleteTarget[])
   }
   state.markWorktreesQueuedForDeletion(targets.map(purgeTarget))
   const failed: string[] = []
+  const reask: ThreadDeleteTarget[] = []
   for (const { target, key, name } of rows) {
+    let needsConfirm = false
     try {
       const deleted = await deleteFolderWorkspaceUnlessUnsaved(
         useAppStore.getState,
@@ -252,13 +280,27 @@ async function runDeleteThreadWorkspaces(targets: readonly ThreadDeleteTarget[])
         {
           threadDelete: {
             blocked: () => blocked([target]),
-            stillValid: () =>
-              currentTarget(useAppStore.getState(), target) !== null &&
-              !blockRemovalForUnsavedFiles(useAppStore.getState, [purgeTarget(target)], name)
+            stillValid: () => {
+              const current = useAppStore.getState()
+              if (
+                currentTarget(current, target) === null ||
+                blockRemovalForUnsavedFiles(useAppStore.getState, [purgeTarget(target)], name)
+              ) {
+                return false
+              }
+              if (skipConfirm && !canSkipThreadDeleteConfirm(current, target)) {
+                needsConfirm = true
+                return false
+              }
+              return true
+            },
+            ...(skipConfirm ? { preserveUnsentChatDrafts: true } : {})
           }
         }
       )
-      if (deleted === false) {
+      if (needsConfirm) {
+        reask.push(target)
+      } else if (deleted === false) {
         failed.push(name)
       }
     } catch (error) {
@@ -273,5 +315,8 @@ async function runDeleteThreadWorkspaces(targets: readonly ThreadDeleteTarget[])
     toast.error(translate('threads.deleteError', 'Could not delete the thread.'), {
       description: name
     })
+  }
+  if (reask.length > 0) {
+    await askWithGuard(reask)
   }
 }

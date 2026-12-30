@@ -37454,6 +37454,7 @@
     "deleteCount": "{{count}} ileti dizisini sil",
     "deleteCountTitle": "{{count}} ileti dizisi silinsin mi?",
     "deleteWorkspace": "Sekmeleri kapatır ve çalışan görevleri durdurur. Kayıtlı oturumlar korunur.",
+    "deleteWorkspaceUnknownDrafts": "Sekmeleri kapatır, çalışan görevleri durdurur ve gönderilmemiş mesajları siler. Kayıtlı oturumlar korunur.",
     "filesKept": "Dosyalar korunur.",
     "showFiles": "Dosyaları göster",
     "filesStayOnHost": "{{hosts}} üzerindeki dosyalar korunur.",
