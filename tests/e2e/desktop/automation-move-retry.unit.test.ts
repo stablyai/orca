@@ -446,6 +446,55 @@ it('undoes a later form’s lost edit back to the confirmed copy', async () => {
   expectMovedWithEdits(harness)
 })
 
+it('keeps an edit made on the copy after a later form’s create failed', async () => {
+  const harness = await sessionHarness()
+  harness.updateCopy({ ...fullAccess, prompt: 'EDITED ON COPY', enabled: false })
+  harness.faults.rejectDelete = false
+  const respond = rpc.getMockImplementation()
+  let rejected = false
+  rpc.mockImplementation(async (...request) => {
+    if (request[1] === 'automation.create' && !rejected) {
+      rejected = true
+      throw new Error('Destination unreachable')
+    }
+    return respond?.(...request)
+  })
+  await harness.saveSession(unedited)
+  expect(rejected).toBe(true)
+  expect(harness.sourceRows()).toHaveLength(1)
+  await harness.saveSession(unedited)
+  expect(harness.sourceRows()).toEqual([])
+  expect(harness.destinationRows()).toMatchObject([
+    {
+      prompt: 'EDITED ON COPY',
+      enabled: false,
+      launchSetup: { launchPreferences: { permissionMode: 'full-access' } }
+    }
+  ])
+})
+
+it('reapplies a repeated edit over what the copy was changed to', async () => {
+  const harness = await sessionHarness()
+  harness.updateCopy({ ...fullAccess, prompt: 'EDITED ON COPY' })
+  harness.faults.rejectDelete = false
+  await harness.saveSession(editPromptAndPermissions)
+  expectMovedWithEdits(harness)
+})
+
+it('returns to an edit made on the copy after a later form’s update reply was lost', async () => {
+  const harness = await sessionHarness()
+  harness.updateCopy({ prompt: 'EDITED ON COPY' })
+  harness.faults.rejectDelete = false
+  harness.faults.loseUpdateReply = true
+  await harness.saveSession((draft) => ({ ...draft, prompt: 'Delete stale branches.' }))
+  expect(harness.destinationRows()).toMatchObject([{ prompt: 'Delete stale branches.' }])
+  expect(harness.sourceRows()).toHaveLength(1)
+  harness.faults.loseUpdateReply = false
+  await harness.saveSession(unedited)
+  expect(harness.sourceRows()).toEqual([])
+  expect(harness.destinationRows()).toMatchObject([{ prompt: 'EDITED ON COPY' }])
+})
+
 it('takes what changed on either host between two forms', async () => {
   const harness = await sessionHarness()
   harness.updateSource({

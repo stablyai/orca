@@ -99,7 +99,8 @@ export async function resumeAutomationMove(
       // The replayed create restores a copy that is gone, so it needs the last one seen.
       const latest = automations.find((entry) => entry.id === confirmed.copy.id) ?? confirmed.copy
       const unconfirmed = new Set<string>(attempt.unconfirmed)
-      attempt.resumedFrom = {
+      // Later tries compare with the copy this form saw, so reading a value never counts as writing it.
+      attempt.confirmed = attempt.resumedFrom = {
         source: confirmed.source,
         copy: withFieldsFrom(latest, confirmed.copy, (group) =>
           group.some((key) => unconfirmed.has(key))

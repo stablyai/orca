@@ -14,12 +14,12 @@ import { structuralValuesEqualIgnoringUndefined } from '#shared/collections/stru
 
 export type AutomationMoveInput = Omit<AutomationCreateInput, 'creationKey'>
 
-/** The source and its copy when the destination last confirmed a try. */
+/** The source at the last confirmed try, and its copy as last seen. */
 export type AutomationMoveSnapshot = { source: Automation; copy: Automation }
 
 export type AutomationMoveAttempt = {
   creationKey: string
-  /** What the destination was last confirmed to hold. */
+  /** The first try's definition, compared against until a copy is confirmed. */
   input: AutomationMoveInput
   /** Fields that may differ there, including writes whose reply was lost. */
   unconfirmed: Set<keyof AutomationMoveInput>
@@ -53,20 +53,46 @@ const TARGET_FIELDS = [
 const LAUNCH_FIELDS = ['agentId', 'launchSetupPatch', 'extraAgentArgs'] as const
 const TIMEZONE_FIELDS = ['timezone', 'timezoneExplicit'] as const
 
+const FIELD_GROUPS: readonly (readonly (keyof AutomationMoveInput)[])[] = [
+  TARGET_FIELDS,
+  LAUNCH_FIELDS,
+  TIMEZONE_FIELDS
+]
+
+function fieldGroups(
+  keys: readonly (keyof AutomationMoveInput)[]
+): readonly (readonly (keyof AutomationMoveInput)[])[] {
+  const grouped = FIELD_GROUPS.flat()
+  return [...FIELD_GROUPS, ...keys.filter((key) => !grouped.includes(key)).map((key) => [key])]
+}
+
+function copyHolds(
+  copy: Automation,
+  definition: AutomationMoveInput,
+  group: readonly (keyof AutomationMoveInput)[]
+): boolean {
+  return group.every((key) =>
+    key === 'launchSetupPatch' || key === 'extraAgentArgs'
+      ? structuralValuesEqualIgnoringUndefined(
+          automationCanonicalLaunchSetup(applyAutomationLaunchSetupPatch(definition)),
+          automationCanonicalLaunchSetup(copy)
+        )
+      : structuralValuesEqualIgnoringUndefined(definition[key] ?? null, copy[key] ?? null)
+  )
+}
+
 export function trackAutomationMoveRevision(
-  attempt: AutomationMoveAttempt,
+  { input, unconfirmed, confirmed }: AutomationMoveAttempt,
   definition: AutomationMoveInput
 ): void {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: All keys come from the two definitions.
-  const keys = Object.keys({ ...attempt.input, ...definition }) as (keyof AutomationMoveInput)[]
-  for (const key of keys) {
-    if (!structuralValuesEqualIgnoringUndefined(attempt.input[key], definition[key])) {
-      attempt.unconfirmed.add(key)
-    }
-  }
-  for (const group of [TARGET_FIELDS, LAUNCH_FIELDS, TIMEZONE_FIELDS]) {
-    if (group.some((key) => attempt.unconfirmed.has(key))) {
-      group.forEach((key) => attempt.unconfirmed.add(key))
+  const keys = Object.keys({ ...input, ...definition }) as (keyof AutomationMoveInput)[]
+  for (const group of fieldGroups(keys)) {
+    const held = confirmed
+      ? copyHolds(confirmed.copy, definition, group)
+      : group.every((key) => structuralValuesEqualIgnoringUndefined(input[key], definition[key]))
+    if (!held) {
+      group.forEach((key) => unconfirmed.add(key))
     }
   }
 }
@@ -77,23 +103,8 @@ export function settleAutomationMoveRevision(
   definition: AutomationMoveInput,
   copy: Automation
 ): void {
-  const launchHeld = structuralValuesEqualIgnoringUndefined(
-    automationCanonicalLaunchSetup(applyAutomationLaunchSetupPatch(definition)),
-    automationCanonicalLaunchSetup(copy)
-  )
-  const groups: readonly (keyof AutomationMoveInput)[][] = [
-    [...TARGET_FIELDS],
-    [...LAUNCH_FIELDS],
-    [...TIMEZONE_FIELDS]
-  ]
-  const single = [...unconfirmed].filter((key) => !groups.flat().includes(key))
-  for (const group of [...groups, ...single.map((key) => [key])]) {
-    const held = group.every((key) =>
-      key === 'launchSetupPatch' || key === 'extraAgentArgs'
-        ? launchHeld
-        : structuralValuesEqualIgnoringUndefined(definition[key] ?? null, copy[key] ?? null)
-    )
-    if (held) {
+  for (const group of fieldGroups([...unconfirmed])) {
+    if (copyHolds(copy, definition, group)) {
       group.forEach((key) => unconfirmed.delete(key))
     }
   }

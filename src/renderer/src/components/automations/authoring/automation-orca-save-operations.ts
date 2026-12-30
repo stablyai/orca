@@ -239,7 +239,6 @@ export async function moveAutomationToDestination(
     attempt.unconfirmed.clear()
     context.invalidateWrittenHost(target.entry.stableRef, 'definition')
   }
-  attempt.input = definition
   attempt.confirmed = { source, copy: saved.value }
 
   const removed = await dispatchAutomationDelete(
