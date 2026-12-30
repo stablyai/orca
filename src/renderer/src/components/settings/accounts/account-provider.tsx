@@ -220,7 +220,7 @@ export function AccountProvider({
                     PROVIDER_ROW_REVEAL_CLASS,
                     'has-[[data-cancel-sign-in]]:pointer-events-auto! has-[[data-cancel-sign-in]]:opacity-100!',
                     open &&
-                      '@min-[670px]/providers:not-has-[[data-add-blocked]]:pointer-events-auto! @min-[670px]/providers:not-has-[[data-add-blocked]]:opacity-100!'
+                      '@min-[596px]/providers:not-has-[[data-add-blocked]]:pointer-events-auto! @min-[596px]/providers:not-has-[[data-add-blocked]]:opacity-100!'
                   )}
                 >
                   {headerAction ?? directory.add(id)}
