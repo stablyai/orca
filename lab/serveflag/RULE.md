@@ -72,3 +72,5 @@ The other 11 jobs are void too: their files don't say whether text was dropped, 
 A dry run of main alone (52691129285, not counted) saw every forced drop and wrote the record of a wait that ran out. `off` dropped half the time at pauses of about 175 ms (Linux), 200 ms (Windows) and 240 ms (Windows over SSH); 10 points there are about 5 to 7 ms of pause. The two copies of main differed by up to 25 points in single rounds, so 48 rounds give about ±5 to 6. The limit of 10 points comes from that.
 
 The section on dropped text, the order and the rule for broken jobs were added before the repeat. Nothing else changed.
+
+macOS, before any macOS result: run 52699239764 stopped before the first start, because main now needs `bin/orca-process-query` and its checksum, which v1.4.327 doesn't ship. The Mac jobs build that helper from main's own source and put it beside the released files, the same one for all builds. The JavaScript is the very build of run 52698010255.

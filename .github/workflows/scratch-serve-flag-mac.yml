@@ -30,7 +30,11 @@ jobs:
       PLAN: '{"arms":"off,same,on","dry":false}'
     steps:
       - uses: actions/checkout@v6
-        with: { persist-credentials: false, sparse-checkout: lab/serveflag }
+        with:
+          {
+            persist-credentials: false,
+            sparse-checkout: "lab/serveflag\nconfig/scripts\nnative/process-query-macos"
+          }
       - uses: actions/setup-node@v6
         with: { node-version: 24.22.3 }
       - uses: actions/download-artifact@v8
@@ -60,6 +64,10 @@ jobs:
           if [ "$RUNNER_OS" != Linux ]; then
             d=$(dirname "$(find slot/orcad-artifacts -name orcad.js | head -1)"); echo "slot $d"; cp -R "$d" ~/lab/released/orcad; cp -R "$(dirname "$d")/runtimes" ~/lab/released/runtimes; rm -rf ~/lab/released/orcad/.orcad-compile-cache
           fi
+          # main needs this Mac helper since v1.4.327; built and placed as in build-orcad.mjs.
+          node "$GITHUB_WORKSPACE/config/scripts/native-build/macos/build-process-query-macos.mjs" --target darwin-arm64
+          q=~/lab/released/orcad/bin/orca-process-query; cp "$GITHUB_WORKSPACE/native/process-query-macos/.build/darwin-arm64/orca-process-query" "$q"; chmod 755 "$q"
+          shasum -a 256 "$q" | cut -d' ' -f1 > "$q.sha256"; ls -l "$(dirname "$q")"
           # Without an installed app the server has no browser helper, which would only add noise.
           rm -rf /Applications/Orca.app; [ "$RUNNER_OS" != Windows ] || rm -rf "$(dirname "$app")"; ls -A ~/lab/released/orcad | head -60; ls ~/lab/released/runtimes
       - name: Measure
