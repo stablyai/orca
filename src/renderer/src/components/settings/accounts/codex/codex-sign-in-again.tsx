@@ -106,19 +106,30 @@ export function codexSystemDefaultProblem(
     return null
   }
   const value0 = model.accountRuntimeSentenceLabel
+  if (model.systemCodexMissingSignIn) {
+    return {
+      lines: [
+        t(
+          'auto.components.settings.AccountsPane.codexSystemDefaultNeedsSignIn',
+          'No Codex sign-in was found for {{value0}}.',
+          { value0 }
+        )
+      ]
+    }
+  }
   return {
     lines: [
-      model.systemCodexMissingSignIn
-        ? t(
-            'auto.components.settings.AccountsPane.codexSystemDefaultNeedsSignIn',
-            'No Codex sign-in was found for {{value0}}.',
-            { value0 }
-          )
-        : t(
-            'auto.components.settings.AccountsPane.e4a28e8894',
-            'Sign in to Codex again on {{value0}} before starting new sessions.',
-            { value0 }
-          )
-    ]
+      t(
+        'auto.components.settings.AccountsPane.e4a28e8894',
+        'Sign in to Codex again on {{value0}} before starting new sessions.',
+        { value0 }
+      ),
+      t(
+        'accounts.claude.systemDefaultSignInSteps',
+        'Run this in a new terminal on {{value0}}, then refresh usage.',
+        { value0 }
+      )
+    ],
+    command: 'codex login'
   }
 }
