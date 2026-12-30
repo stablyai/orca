@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Platform, View } from 'react-native'
-import { MobileArtifacts } from '../../artifacts/MobileArtifacts'
+import { useArtifactLibraryFrame } from '../../artifacts/artifact-library-frame'
 import { useArtifactHosts, type ArtifactOffer } from '../../artifacts/use-artifact-hosts'
 import { PickerModal } from '../../components/sheets/PickerModal'
 import type { HostProfile } from '../../host-catalog/host-profile'
@@ -50,10 +50,7 @@ export function MobileHomeNavigation(props: {
     currentOffer.current = artifacts.offer
   }, [artifacts.offer])
   const artifactPicker = useConnectedHostPicker(connectedHosts)
-  const [library, setLibrary] = useState<{
-    id: string
-    isCurrent: ArtifactOffer['isCurrent']
-  } | null>(null)
+  const library = useArtifactLibraryFrame()
   const badges = useMemo<HomeTabBadges>(
     () => ({ agents: agentsBadge, bots: botsBadge, activity: activityBadge }),
     [agentsBadge, botsBadge, activityBadge]
@@ -71,8 +68,9 @@ export function MobileHomeNavigation(props: {
       unavailable()
     } else {
       artifactPicker.pickHost((id) => {
-        if (offer.isCurrent(id)) {
-          setLibrary({ id, isCurrent: offer.isCurrent })
+        const host = offer.hosts.find((offered) => offered.id === id)
+        if (host && offer.isCurrent(id)) {
+          library.open(host)
         } else {
           unavailable()
         }
@@ -190,13 +188,7 @@ export function MobileHomeNavigation(props: {
         }}
       />
       <WhatsNewSheet visible={whatsNewOpen} onClose={closeWhatsNew} onOpenTab={onSelect} />
-      {library ? (
-        <MobileArtifacts
-          host={connectedHosts.find((host) => host.id === library.id)}
-          isCurrent={library.isCurrent}
-          onClose={() => setLibrary(null)}
-        />
-      ) : null}
+      {library.frame}
       <PickerModal
         title={t('home.more.artifactsOn', 'Open Artifacts on')}
         {...artifactPicker.pickerProps}
