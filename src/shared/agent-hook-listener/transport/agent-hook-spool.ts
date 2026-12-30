@@ -13,7 +13,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 
-export const AGENT_HOOK_SPOOL_MAX_FILES = 1024
+const AGENT_HOOK_SPOOL_MAX_FILES = 1024
 export const AGENT_HOOK_SPOOL_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 /** Beside the endpoint file; POSIX hooks keep one packed metadata header per pane in it. */
 export const AGENT_HOOK_METADATA_CACHE_DIR = 'hook-metadata'
@@ -105,7 +105,7 @@ export function readSpoolFile(
   return { records, consumed, prefixHash }
 }
 
-export type SpoolDrainOptions = {
+type SpoolDrainOptions = {
   endpointDir: string
   getPersistedLaunchTokenHash: (paneKey: string) => string | undefined
   ingest: (record: SpoolRecord) => Promise<void> | void

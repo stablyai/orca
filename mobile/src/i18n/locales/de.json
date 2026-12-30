@@ -700,6 +700,10 @@
       "contextCleared": "Kontext geleert",
       "plan": "Plan",
       "botCreated": "Bot erstellt",
+      "modelRequiresCliVersion": "{{model}} erfordert {{cli}} {{minVersion}} oder neuer.",
+      "modelRequiresNewerCli": "{{model}} erfordert eine neuere Version von {{cli}}.",
+      "cliUpdatedSendAgain": "{{cli}} wurde aktualisiert. Sende die Nachricht erneut.",
+      "cliUpdatedNewChat": "{{cli}} wurde aktualisiert. Starte einen neuen Chat, um die neue Version zu verwenden.",
       "stoppedManually": "Manuell gestoppt",
       "permissionDenied": "{{agent}} hat die Berechtigung verweigert. Details anzeigen.",
       "safetyReviewApproved": "{{agent}} hat diese Aktion genehmigt. Details anzeigen.",
@@ -3549,7 +3553,9 @@
         "runningInstancesCheckFailed": "Es konnte nicht geprüft werden, ob weitere Orca-Instanzen laufen. Orca bleibt geöffnet. Versuche es erneut. Wenn die Prüfung weiterhin fehlschlägt, schließe alle anderen Orca-Instanzen und im Hintergrund laufende orca serve-Server und beende Orca anschließend, damit das Update beim Beenden installiert wird. Öffne Orca danach wieder.",
         "serveRestartPrepareFailed": "Der überwachte Server-Neustart konnte nicht vorbereitet werden. Orca läuft weiter.",
         "serveNotSupervised": "Dieser orca serve-Prozess wurde nicht von einem updatefähigen Supervisor gestartet. Lass ihn weiterlaufen und aktualisiere Orca über dessen Dienstverwaltung.",
-        "serveUpdateIncomplete": "Das Server-Update wurde nicht abgeschlossen: {{reason}}"
+        "serveUpdateIncomplete": "Das Server-Update wurde nicht abgeschlossen: {{reason}}",
+        "updateServerUnreachable": "Der Update-Server konnte nicht erreicht werden. In einigen Minuten erneut versuchen.",
+        "releaseNotReady": "Für dieses Gerät ist noch keine neuere Version verfügbar. Später erneut prüfen."
       }
     },
     "updateNotice": {
@@ -7131,6 +7137,7 @@
       "botPaused": "{{bot}} ist pausiert, daher hat Orca diese Ausführung übersprungen.",
       "earlierRunQueued": "Eine frühere geplante Ausführung wartete noch auf ihren Start. Deshalb hat Orca die aktuelle Ausführung übersprungen.",
       "mailSenderNotConfirmed": "Eine neue E-Mail passte zu dieser Regel, aber Orca konnte den Absender anhand der Prüfungen von Gmail nicht bestätigen. Sie wurde deshalb übersprungen.",
+      "chatMoveInProgress": "Dieser Chat wird gerade verschoben. Es wurde keine Nachricht gesendet.",
       "sessionBusy": "Sitzung beschäftigt",
       "precheckDidNotExit": "Die Vorprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
       "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
@@ -10801,5 +10808,9 @@
       "update": "Update erforderlich",
       "waking": "Wird aufgeweckt"
     }
+  },
+  "whatsNew": {
+    "title": "Neuigkeiten",
+    "page": "Seite {{number}} von {{count}}"
   }
 }

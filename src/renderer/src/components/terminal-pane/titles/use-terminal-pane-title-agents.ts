@@ -6,8 +6,8 @@ import {
   useAppStateViewActive,
   useAppViewExternalStore
 } from '@/store/retained-views/app-state-view'
-import { resolveExplicitTerminalTitleAgentType as titleAgent } from '../../../../../shared/agent-status/title/terminal-title-agent-type'
-import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
+import { resolveExplicitTerminalTitleAgentType as titleAgent } from '#shared/agent-status/title/terminal-title-agent-type'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 
 function useTitleProjection<T, S>(
   store: KeyedEntityStore<T> | undefined,

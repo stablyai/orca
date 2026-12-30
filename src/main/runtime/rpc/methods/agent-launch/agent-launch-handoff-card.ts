@@ -1,8 +1,8 @@
-import type { AgentLaunchResult } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
-import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
+import type { AgentLaunchResult } from '#shared/agent-launch/contracts/agent-launch-intent'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
-import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
+import type { AgentLaunchParams } from '#shared/rpc-contract/agent-launch/agent-launch-params'
 import {
   prepareAgentCreationCard,
   startedAgentSender

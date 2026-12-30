@@ -1,7 +1,7 @@
 import {
   getStandardEmojiShortcodeEntries,
   type StandardEmojiShortcodeEntry
-} from '../../../../../shared/text/emoji-shortcode-catalog'
+} from '#shared/text/emoji-shortcode-catalog'
 import { isWorkspaceEmojiShortcodeDatasetLoaded } from './workspace-emoji-shortcode-dataset'
 
 export type ActiveWorkspaceEmojiShortcode = {

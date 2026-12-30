@@ -17,7 +17,7 @@ function canPromoteChar(char: string): boolean {
 }
 
 /** Require at least one unmasked character inserted by `ops[0..matchedCount)` to survive all edits. */
-export function hasPromotableSurvivingEdit(
+function hasPromotableSurvivingEdit(
   baseline: RowBaseline,
   ops: readonly PredictionOp[],
   matchedCount: number
@@ -59,7 +59,7 @@ export function hasPromotableSurvivingEdit(
   return promotableCols.size > 0
 }
 
-export type EpochConfirmationResult =
+type EpochConfirmationResult =
   | { readonly kind: 'invalidate' }
   | { readonly kind: 'unchanged' }
   | { readonly kind: 'promoted'; readonly epoch: number; readonly contextRows: readonly string[] }
