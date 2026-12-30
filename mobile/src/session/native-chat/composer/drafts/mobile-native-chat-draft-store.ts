@@ -1,4 +1,3 @@
-import { agentStillStarting } from './mobile-native-chat-draft-tab-ownership'
 import { useSyncExternalStore, type SetStateAction } from 'react'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
@@ -43,7 +42,6 @@ import {
 } from '../delivery/mobile-native-chat-offline-sends'
 import {
   closeSavedMobileNativeChatDraft,
-  mobileNativeChatTabsSeen,
   moveReopenedMobileNativeChatDrafts,
   retainSavedMobileNativeChatDrafts,
   saveMobileNativeChatDraft
@@ -278,8 +276,7 @@ export function pruneMobileNativeChatTabDrafts(
   const retained = [
     ...listedTabs.map((tab) => tab.id),
     ...keptTabIds,
-    ...moveReopenedMobileNativeChatDrafts(hostId, worktreeId, listedTabs),
-    ...(agentStillStarting(listedTabs) ? mobileNativeChatTabsSeen(hostId, worktreeId) : [])
+    ...moveReopenedMobileNativeChatDrafts(hostId, worktreeId, listedTabs)
   ]
   let changed = false
   for (const scope of pruneMobileNativeChatTabInputs(hostId, worktreeId, retained)) {

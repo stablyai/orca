@@ -58,21 +58,3 @@ export function listedChatsOf(tabs: readonly MobileSessionTab[]): MobileNativeCh
     return sessionId && !shared.has(tab.id) ? [{ id: tab.id, sessionId }] : []
   })
 }
-
-const STARTS_WITHIN_MS = 60_000
-const firstSeenAt = new Map<string, number>()
-
-/** A terminal agent just started names its session a moment later: until then a closed tab's text may be its. */
-export function agentStillStarting(tabs: readonly MobileSessionTab[]): boolean {
-  const now = Date.now()
-  // Every one of them, so each one's minute starts as it is first seen.
-  const waiting = tabs.filter((tab) => {
-    if (tab.type !== 'terminal' || !tab.launchAgent || resumedBy(tab)) {
-      return false
-    }
-    const seenAt = firstSeenAt.get(tab.id) ?? now
-    firstSeenAt.set(tab.id, seenAt)
-    return now - seenAt < STARTS_WITHIN_MS
-  })
-  return waiting.length > 0
-}

@@ -5,7 +5,6 @@ import { useTellScreenBeneath } from '../agents/threads/put-aside-reach'
 import type { useThreadWrites } from '../agents/threads/use-thread-writes'
 import type { ThreadPutAsideNotice } from '../mobile-web-shell/bridge/page-lifecycle/bridge-thread-put-aside'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
-import { keepMobileNativeChatDraftAfterClosing } from './native-chat/composer/drafts/mobile-native-chat-draft-persistence'
 import type { MobileSessionGroups } from './mobile-session-groups'
 import {
   catchUpIfStillHere,
@@ -55,20 +54,14 @@ export function useLeaveWithThread(
       asked.current.set(address.id, here.current)
       if (tabId && next.action === 'done') {
         holdLeavingTab(held, tabId)
-        keepMobileNativeChatDraftAfterClosing(hostId, worktreeId, tabId)
       }
       const outcome = await change(address, next)
-      // Without a refusal the answer was lost, and the tab may have closed.
-      const stillOpen = outcome.ok ? !outcome.result.closed : outcome.refusal !== null
-      if (tabId && next.action === 'done' && stillOpen) {
-        keepMobileNativeChatDraftAfterClosing(hostId, worktreeId, tabId, false)
-      }
       if (!outcome.ok) {
         releaseLeavingTab(held, tabId)
       }
       return outcome
     },
-    [change, held, hostId, tabId, worktreeId]
+    [change, held, tabId]
   )
   const leave = useCallback(
     (thread: Omit<ThreadPutAsideNotice, 'at'>) => {
