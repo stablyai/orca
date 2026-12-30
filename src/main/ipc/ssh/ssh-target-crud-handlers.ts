@@ -38,6 +38,7 @@ import {
 } from '../../ssh/targets/ssh-target-lifecycle-queue'
 import { fingerprintRuntimeSshTarget } from '../../ssh/runtime-access/runtime-ssh-target-fingerprint'
 import { removeRegisteredSshTarget } from '../../ssh/application/ssh-session-teardown'
+import { forgetSshHostPlatform } from '../../ssh/remote-host/ssh-host-platform-memo'
 import { prepareSshProjectRemoval, type ConfirmedSshProjects } from './ssh-target-project-removal'
 import {
   requestDesktopBrowserBridgeReconcile,
@@ -177,12 +178,15 @@ function updateSshTarget(id: string, updates: SshTargetUpdateInput): SshTarget |
   if (isRemoteCliControlAllowed(updated)) {
     setDesktopBrowserBridgeHostStopped(id, false)
   }
-  const environmentId = getManagedOrcadFenceEnvironmentId(updated ?? undefined)
-  if (
-    environmentId &&
-    updated &&
+  const endpointChanged =
+    !!updated &&
     (!before || fingerprintRuntimeSshTarget(before) !== fingerprintRuntimeSshTarget(updated))
-  ) {
+  if (endpointChanged) {
+    // The edit may point at another machine; a failed re-probe must not keep the old OS.
+    forgetSshHostPlatform(id)
+  }
+  const environmentId = getManagedOrcadFenceEnvironmentId(updated ?? undefined)
+  if (environmentId && updated && endpointChanged) {
     const redial = !allowsDirectSshRelay(updated)
     void runTargetLifecycle(id, async () => {
       await loadedManagedOrcadTunnels()?.close(environmentId)
