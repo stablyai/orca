@@ -477,6 +477,10 @@ function splitOutsideQuotes(script: string): string[] {
 /** PowerShell continues at a backtick after an unescaped blank, but in quotes the backtick is text.
  * The next indent goes too: a typed Tab completes. */
 function joinWindowsContinuations(lines: string[]): string {
+  // A here-string's body is text, quotes included.
+  if (lines.some((line) => /@['"]$/.test(line))) {
+    return lines.join('\n')
+  }
   const openSyntax = findWindowsOpenSyntax(lines)
   // After --% a backtick is text too.
   const continues = lines.map(
@@ -484,7 +488,7 @@ function joinWindowsContinuations(lines: string[]): string {
       index < lines.length - 1 &&
       ENDS_WITH_WINDOWS_CONTINUATION_RE.test(line) &&
       !QUOTES.has(openSyntax[index]) &&
-      !/\s--%\s/.test(line)
+      !/(?:^|\s)--%\s/.test(line)
   )
   return lines
     .map((line, index) => {
