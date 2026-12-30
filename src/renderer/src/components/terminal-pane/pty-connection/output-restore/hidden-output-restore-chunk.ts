@@ -319,10 +319,16 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     rest: string
   ): PendingHiddenOutputRestoreChunk | null {
     const { seq } = chunk
-    return seq !== undefined &&
-      rest.length < chunk.data.length &&
-      isRemoteRuntimePtyId(session.transport.getPtyId()) &&
-      session.shownImageEscape.endsAt(seq - rest.length, escapeTailBeforeCut(rest, chunk))
+    if (
+      seq === undefined ||
+      rest.length >= chunk.data.length ||
+      !isRemoteRuntimePtyId(session.transport.getPtyId())
+    ) {
+      return null
+    }
+    const escape = escapeTailBeforeCut(rest, chunk)
+    const imageTail = escape.endsWith('\x1b') ? '\x1b' : escape
+    return session.shownImageEscape.endsAt(seq - rest.length, imageTail)
       ? { data: rest, seq, rawLength: rest.length }
       : null
   }
