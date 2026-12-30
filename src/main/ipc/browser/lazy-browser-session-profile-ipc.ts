@@ -29,6 +29,7 @@ const BROWSER_SESSION_PROFILE_IPC_CHANNELS = [
   'browser:session:chooseImportFolder',
   'browser:session:previewImportFolder',
   'browser:session:previewImportBrowser',
+  'browser:session:chooseImportFile',
   'browser:session:releaseImportSource',
   'browser:session:stopImport',
   'browser:session:importDataFromBrowser'

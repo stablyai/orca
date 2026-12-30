@@ -126,6 +126,9 @@ export function useGitLabProviderSelection(
           setBaseBranch(undefined)
           setCompareBaseRef(undefined)
           setPushTarget(undefined)
+          if (startPointSelection.failureReportedBySubmit) {
+            return
+          }
           toast.error(
             readIpcErrorDetail(error) ??
               translate('auto.hooks.useComposerState.5f3d2c8a1b', 'Failed to resolve MR base.')
