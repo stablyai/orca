@@ -3,7 +3,10 @@ import { agentJournalItemKey } from '../../../../shared/agent-session/journal/ag
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { isClaudeAccountOnHoldDetail } from '#shared/program-status/claude-refused-report'
+import {
+  isClaudeAccountOnHoldDetail,
+  isClaudeAccountOnHoldText
+} from '#shared/program-status/claude-refused-report'
 import { ClaudeAssistantFailures } from './claude-assistant-failures'
 import { createClaudeJournalTranslator } from './claude-structured-journal-translation'
 
@@ -162,7 +165,9 @@ it("records Claude's refusal of an account without a plan once, in Claude's word
 
 const HOLD_SENTENCE =
   "Your account is on hold and can't use Claude Code. View details or appeal: https://claude.ai/restricted"
-const HOLD_WITH_REF = `${HOLD_SENTENCE} (Reference: TS-12345678-1234-4123-8123-123456789abc)`
+const HOLD_REF = 'TS-12345678-1234-4123-8123-123456789abc'
+const HOLD_WITH_REF = `${HOLD_SENTENCE} (Reference: ${HOLD_REF})`
+const HOLD_WITH_LINK_REF = `${HOLD_SENTENCE}?ref=${HOLD_REF} (Reference: ${HOLD_REF})`
 
 const statusFailures = (items: AgentJournalRenderItem[]) =>
   items.flatMap(({ body }) =>
@@ -380,6 +385,29 @@ it('finding 2: stores the canonical hold sentence when a typed hold lacks the kn
     detail: { text: HOLD_SENTENCE }
   })
   expect(isClaudeAccountOnHoldDetail(rows[0]?.fact?.detail?.text)).toBe(true)
+})
+
+it('matches untyped hold wording with and without the link reference while rejecting quoted prose', () => {
+  expect(isClaudeAccountOnHoldText(HOLD_WITH_LINK_REF)).toBe(true)
+  expect(isClaudeAccountOnHoldText(HOLD_WITH_REF)).toBe(true)
+  expect(isClaudeAccountOnHoldText(`Quoted: ${HOLD_WITH_LINK_REF}`)).toBe(false)
+  expect(isClaudeAccountOnHoldText(`${HOLD_WITH_LINK_REF} extra`)).toBe(false)
+})
+
+it('upgrades a retry-then-result hold carrying the link reference', () => {
+  const { items, send } = claudeChat()
+  send(retry(403, 1))
+  send(errResult(null, HOLD_WITH_LINK_REF, { terminal_reason: 'api_error' }))
+  expect(turnOutcome(items)).toBe('failure')
+  expect(statusFailures(items)).toEqual([
+    expect.objectContaining({
+      fact: expect.objectContaining({
+        kind: 'providerResponseFailed',
+        noSubscription: true,
+        detail: { text: HOLD_WITH_LINK_REF, audience: 'person' }
+      })
+    })
+  ])
 })
 
 it('finding 5: skips text extraction on ordinary first-party and child replies', () => {
