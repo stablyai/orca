@@ -11,7 +11,7 @@ import { loginSaveResults } from '../../telemetry/claude-login-save'
 import { checkClaudeLogin } from './claude-login-renewal-due'
 import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import type { ProviderChild } from '../../provider-process/provider-child'
-import { createProviderSpawnSpec } from '../../provider-process/provider-process-supervisor'
+import * as supervisor from '../../provider-process/provider-process-supervisor'
 import { bindClaudeRefreshWait } from './claude-refresh-lock'
 
 let cwd: string
@@ -44,7 +44,7 @@ function chat(dir = cwd, answered = true) {
   })
   bindClaudeRefreshWait(
     child,
-    createProviderSpawnSpec(
+    supervisor.createProviderSpawnSpec(
       { command: 'claude', args: [], cwd },
       { CLAUDE_CODE_ENTRYPOINT: 'orca', CLAUDE_CONFIG_DIR: dir },
       'win32'
@@ -242,6 +242,12 @@ it('keeps a lookup slot for a renewal after two closes in the same stalled folde
 it('lets a direct chat save its renewal on interrupt before closing its input', async () => {
   const { openClaudeStreamJsonConnection } =
     await import('../../claude/claude-stream-json-connection')
+  // The contracts job has no native provider supervisor.
+  const createSpec = supervisor.createProviderSpawnSpec
+  vi.spyOn(supervisor, 'createProviderSpawnSpec').mockImplementationOnce(
+    (launch, env, platform, options) =>
+      createSpec(launch, env, platform, { ...options, scriptOwner: true })
+  )
   const cli = join(cwd, 'renew.js')
   await writeFile(
     cli,
@@ -263,7 +269,8 @@ it('lets a direct chat save its renewal on interrupt before closing its input', 
   const connection = await openClaudeStreamJsonConnection({
     cwd,
     relayChatKey: 'login-save',
-    pathToClaudeCodeExecutable: cli,
+    pathToClaudeCodeExecutable: process.execPath,
+    prefixArgs: [cli],
     env: { CLAUDE_CONFIG_DIR: cwd, HOME: cwd },
     options: {}
   })
