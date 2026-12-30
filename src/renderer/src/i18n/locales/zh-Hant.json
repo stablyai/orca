@@ -1143,6 +1143,9 @@
     "richMarkdown": {
       "tooLarge": "檔案大小超過 {{limit}} 的 Markdown 視覺化編輯上限，將改以原始碼模式顯示。",
       "openAnyway": "仍要開啟",
+      "tableCellCheckbox": {
+        "label": "切換核取方塊"
+      },
       "toolbar": {
         "insert": "插入",
         "codeBlock": "程式碼區塊",
