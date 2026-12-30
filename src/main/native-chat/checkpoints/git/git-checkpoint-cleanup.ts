@@ -189,8 +189,8 @@ async function askCleanupGit(
   args: readonly string[]
 ): Promise<CheckpointGitResult> {
   const result = await runCheckpointGit(target, args, { allowNonZeroExit: true })
-  // `wsl --terminate` ends a command with a silent 1, which Git never answers here.
-  const cutOff = result.exitCode === 1 && !result.stderr.trim()
+  // `wsl --terminate` ends a command with 1, which Git never answers here; a deleted folder's `cd` does.
+  const cutOff = result.exitCode === 1 && !/\bcd:/.test(result.stderr)
   if (cutOff || isWslHostFailureExitCode(result.exitCode)) {
     throw new Error('wsl.exe could not run Git for the checkpoint clean-up')
   }
