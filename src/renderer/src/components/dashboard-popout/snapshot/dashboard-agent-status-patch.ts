@@ -56,6 +56,8 @@ export function patchDashboardSnapshotFromAgentStatus(
 
   const stateChanged = event.stateStartedAt > card.stateChangedAt
   const restatesTurn = event.state === 'done' && event.sessionBoundary === true
+  // An OMP boundary omits the reply because the conversation it belonged to is gone.
+  const dropsReply = restatesTurn && event.agentType === 'omp'
   // Why ack 0: the event is a live turn and the pop-out holds no acks; the next snapshot has them.
   const unseen =
     stateChanged && !restatesTurn ? isAgentTurnUnacknowledged(0, event.stateStartedAt) : card.unseen
@@ -69,7 +71,7 @@ export function patchDashboardSnapshotFromAgentStatus(
     ...card,
     ...(event.agentType ? { agentType: event.agentType } : {}),
     ...(event.prompt ? { task: event.prompt, lastUserMessage: event.prompt } : {}),
-    ...(event.lastAssistantMessage !== undefined
+    ...(event.lastAssistantMessage !== undefined || dropsReply
       ? { lastAgentMessage: agentShownMessage(event.lastAssistantMessage) || undefined }
       : {}),
     ...(event.orchestration?.parentPaneKey

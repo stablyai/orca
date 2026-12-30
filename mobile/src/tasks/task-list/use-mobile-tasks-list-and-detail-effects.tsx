@@ -1,4 +1,5 @@
-import { githubTaskKey, taskItemIdentity } from '../item-detail/github-task-identity'
+import { taskItemIdentity } from '../item-detail/github-task-identity'
+import type { OpenTaskItem } from '../item-detail/use-open-task-item'
 import { translate } from '../../i18n/mobile-i18n'
 import type { TaskPaginationActionsModel } from './use-mobile-tasks-task-pagination-actions'
 import { clearMobileTaskCopyFeedbackTimer } from '../screen/mobile-task-copy-feedback-timer'
@@ -8,15 +9,18 @@ import {
   linearTeamStateListRead
 } from '../item-detail/mobile-task-item-detail-operations'
 
-export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsModel) {
+export function useMobileTasksListAndDetailEffects(
+  model: TaskPaginationActionsModel,
+  openItem: OpenTaskItem
+) {
+  const { actionItem } = openItem
   const {
-    actionItem,
     client,
     copiedLinkResetTimerRef,
     createSource,
     createTeamId,
     hostedRepos,
-    linearMetadataItem,
+    linearStatusPickerItem,
     linearTeams,
     selectedLinearWorkspaceId,
     setCreateRepoId,
@@ -29,6 +33,7 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     taskStateHydrated,
     tasksSupported
   } = model
+  const linearMetadataItem = actionItem?.provider === 'linear' ? actionItem : linearStatusPickerItem
   const setTaskCopyFeedbackRootRef = useCallback((node: unknown): void => {
     if (node !== null) {
       return
@@ -166,16 +171,10 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     model.setExpandedResolvedCommentGroups(new Set())
   }, [actionIdentity])
 
-  const detailPayload =
-    model.detailPayload?.provider === 'github' &&
-    (actionItem?.provider !== 'github' ||
-      model.detailPayload.targetKey !== githubTaskKey(actionItem.source))
-      ? null
-      : model.detailPayload
   return {
     ...model,
+    ...openItem,
     createTeamsRead,
-    detailPayload,
     retryCreateTeams,
     setItems: model.patchTaskItems,
     setTaskCopyFeedbackRootRef
