@@ -377,6 +377,19 @@ it('repaints when an older host does not tell what its image ends in', async () 
   expect(getMainBufferSnapshot).toHaveBeenCalledTimes(1)
 })
 
+it('does not run the escape of an image with a query that an older host sends behind it', async () => {
+  const { session } = createRemotePane(async () => null)
+  let written = ''
+  session.writePtyOutputToXterm = (data) => {
+    written += data
+  }
+  session.replayDataCallback('one', { snapshotSeq: 10, pendingEscapeTailAnsi: '\x1b[3' })
+  await vi.advanceTimersByTimeAsync(100)
+  session.dataCallback('\x1b[c', {})
+  await vi.advanceTimersByTimeAsync(100)
+  expect(written).toBe('\x18\x1b[c')
+})
+
 it.each([
   ['before anything follows the image', [], 'new output from 0'],
   ['after more output', [['more', 14]], 'new output from 0']

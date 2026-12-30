@@ -352,6 +352,8 @@ export function createPtyOutputProcessor({
       bellDetector.reset()
       partialEscapeTail = ''
       titleScanTail = ''
+      outputSeq = undefined
+      outputBeforeImage = null
     },
     pausePendingSideEffects: () => {
       sideEffects.pause()

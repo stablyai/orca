@@ -143,6 +143,16 @@ describe('createPtyOutputProcessor split OSC titles', () => {
     }
   )
 
+  it('reads a title split before an image that an older host pushed ahead of the rest', () => {
+    const { processor, onTitleChange } = createWorkingProcessor()
+    processor.processData('\x1b]0;✳ Cla', {}, {}, { seq: 9 })
+    processor.processData('screen', {}, { replayingBufferedData: true, snapshotSeq: 12 })
+    processor.processData('ude Code\x07', {}, {}, { seq: 18 })
+    processor.flushPendingSideEffects()
+
+    expect(onTitleChange).toHaveBeenCalledWith('✳ Claude Code', expect.anything())
+  })
+
   it('drops the carried title prefix across an output gap', () => {
     const { processor, feed, onTitleChange } = createWorkingProcessor()
     feed('\x1b]0;✳ Claude')
