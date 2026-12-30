@@ -355,7 +355,7 @@ export function AutomationRunDetailsPage({
         <section className="min-w-0 rounded-lg border border-border/60">
           <h3
             className={cn(
-              'border-b border-border/60 px-4 py-2.5 text-muted-foreground',
+              'border-b border-border/60 px-4 py-2.5',
               AUTOMATION_EDITOR_SECTION_LABEL_CLASS
             )}
           >
