@@ -96,8 +96,9 @@ export class RateLimitService {
     return this.parts.publisher.revision
   }
 
-  getAccountRefreshGenerations(): readonly [claude: number, codex: number, muse: number] {
-    return [this.parts.claude.generation, this.parts.codex.generation, this.parts.muse.generation]
+  getAccountRefreshGenerations(): readonly [number, number, number, number] {
+    const { claude, codex, muse, devin } = this.parts
+    return [claude.generation, codex.generation, muse.generation, devin.generation]
   }
 
   async refresh(

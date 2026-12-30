@@ -9,6 +9,7 @@ import { CodexResetCreditUse } from './codex-reset-credit-use'
 import { CodexUsageAccount } from './codex-usage-account'
 import { CodexUsageCycle } from './codex-usage-cycle'
 import { CredentialChangeWatcher } from './credential-change-fingerprint'
+import { DevinUsage } from './devin-usage'
 import { FailureBackoff } from './failure-backoff'
 import { FetchCycles } from './fetch-cycles'
 import { InactiveClaudeUsage } from './inactive-claude-usage'
@@ -63,6 +64,7 @@ export function createRateLimitServiceParts(host: {
           ? codex.target.runtime
           : undefined
   )
+  const devin = new DevinUsage(gate, readings, backoff)
   const publisher: UsageStatePublisher = new UsageStatePublisher({
     window,
     isStopped,
@@ -72,7 +74,8 @@ export function createRateLimitServiceParts(host: {
       claude: claude.generation,
       codex: codex.generation,
       antigravity: antigravity.accounts.generation,
-      muse: muse.generation
+      muse: muse.generation,
+      devin: devin.generation
     }),
     readState
   })
@@ -91,6 +94,7 @@ export function createRateLimitServiceParts(host: {
     claude,
     codex,
     muse,
+    devin,
     isStopped,
     push,
     getState,

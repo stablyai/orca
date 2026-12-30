@@ -57,11 +57,18 @@ export type WebRuntimeEnvelopeCaller = {
   ): Promise<RuntimeRpcResponse<TResult>>
 }
 
+type ObserveRuntimeResponse = (environment: ReturnType<typeof requireActiveEnvironment>) => boolean
+
 export async function callRuntimeEnvelope<Method extends TypedReplyMethod>(
   method: Method,
   ...rest: ParamsThen<
     RpcSendParams<Method>,
-    [timeoutMs?: number, responseTimeoutMs?: number, beforeSend?: () => void]
+    [
+      timeoutMs?: number,
+      responseTimeoutMs?: number,
+      beforeSend?: () => void,
+      shouldObserve?: ObserveRuntimeResponse
+    ]
   >
 ): Promise<RuntimeRpcResponse<RpcResultByMethod[Method]>>
 export async function callRuntimeEnvelope<TResult = unknown, Method extends string = string>(
@@ -69,14 +76,16 @@ export async function callRuntimeEnvelope<TResult = unknown, Method extends stri
   params?: unknown,
   timeoutMs?: number,
   responseTimeoutMs?: number,
-  beforeSend?: () => void
+  beforeSend?: () => void,
+  shouldObserve?: ObserveRuntimeResponse
 ): Promise<RuntimeRpcResponse<TResult>>
 export async function callRuntimeEnvelope<TResult = unknown>(
   method: string,
   params?: unknown,
   timeoutMs?: number,
   responseTimeoutMs = gitWriteRpcResponseTimeoutMs(method),
-  beforeSend?: () => void
+  beforeSend?: () => void,
+  shouldObserve?: ObserveRuntimeResponse
 ): Promise<RuntimeRpcResponse<TResult>> {
   const environment = requireActiveEnvironment()
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
@@ -103,7 +112,9 @@ export async function callRuntimeEnvelope<TResult = unknown>(
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
     return manuallyDisconnectedResponse(environment)
   }
-  updateEnvironmentFromResponse(environment, response)
+  if (!shouldObserve || shouldObserve(environment)) {
+    updateEnvironmentFromResponse(environment, response)
+  }
   return response as RuntimeRpcResponse<TResult>
 }
 

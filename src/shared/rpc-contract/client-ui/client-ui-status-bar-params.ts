@@ -15,6 +15,7 @@ const STATUS_BAR_ITEM_VALUES = [
   'copilot',
   'zcode',
   'muse',
+  'devin',
   'deepseek',
   'mistral-vibe',
   'ssh',
@@ -46,6 +47,7 @@ const StatusBarUsageFormat = lazyZodSchema(() =>
         copilot: z.string().optional(),
         zcode: z.string().optional(),
         muse: z.string().optional(),
+        devin: z.string().optional(),
         deepseek: z.string().optional(),
         'mistral-vibe': z.string().optional()
       })
@@ -80,6 +82,7 @@ export const ClientUiStatusBarFields = {
   _copilotStatusBarDefaultAdded: OptionalBoolean,
   _zcodeStatusBarDefaultAdded: OptionalBoolean,
   _museStatusBarDefaultAdded: OptionalBoolean,
+  _devinStatusBarDefaultAdded: OptionalBoolean,
   _deepseekStatusBarDefaultAdded: OptionalBoolean,
   _mistralVibeStatusBarDefaultAdded: OptionalBoolean,
   _gitBlameStatusBarDefaultAdded: OptionalBoolean,

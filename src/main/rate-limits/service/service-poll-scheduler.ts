@@ -35,6 +35,7 @@ export function collectActiveProviderStates(
     copilot: state.copilot,
     zcode: state.zcode,
     muse: state.muse,
+    devin: state.devin,
     deepseek: state.deepseek,
     'mistral-vibe': state.mistralVibe
   }

@@ -37,8 +37,12 @@ export type OwnerUsageState =
 export type OwnerUsageFailureReason = OwnerAccountsFailure | 'unsupported-owner'
 
 type UsageProviderKey = {
-  [K in keyof RateLimitState]-?: RateLimitState[K] extends ProviderRateLimits | null ? K : never
+  [K in keyof RateLimitState]-?: Required<RateLimitState>[K] extends ProviderRateLimits | null
+    ? K
+    : never
 }[keyof RateLimitState]
+
+type ProviderSlots = Record<UsageProviderKey, ProviderRateLimits | null>
 
 // Why a Record: a new provider is a compile error here, not a silent leak of local numbers.
 const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider']> = {
@@ -54,6 +58,7 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
   copilot: 'copilot',
   zcode: 'zcode',
   muse: 'muse',
+  devin: 'devin',
   deepseek: 'deepseek',
   mistralVibe: 'mistral-vibe'
 }
@@ -81,12 +86,9 @@ export function pendingFirstReadings(
 
 export function mapProviders(
   build: (key: UsageProviderKey) => ProviderRateLimits | null
-): Pick<RateLimitState, UsageProviderKey> {
+): ProviderSlots {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one entry per UsageProviderKey.
-  return Object.fromEntries(USAGE_PROVIDER_KEYS.map((key) => [key, build(key)])) as Pick<
-    RateLimitState,
-    UsageProviderKey
-  >
+  return Object.fromEntries(USAGE_PROVIDER_KEYS.map((key) => [key, build(key)])) as ProviderSlots
 }
 
 export function describeUnverifiableOwner(
@@ -132,7 +134,7 @@ function createOmittedRemoteProviderSnapshot(key: UsageProviderKey): ProviderRat
   }
 }
 
-function adoptRemoteRateLimits(remote: RateLimitState): RateLimitState {
+function adoptRemoteRateLimits(remote: RateLimitState): RateLimitState & ProviderSlots {
   // Settle provider fields omitted by older hosts as unavailable so newer providers do not stay pending.
   const partial: Partial<RateLimitState> = remote
   return {
@@ -210,6 +212,7 @@ const NOT_SET_UP_NEEDS_REASON: ReadonlySet<UsageProviderKey> = new Set([
   'cursor',
   'copilot',
   'muse',
+  'devin',
   'deepseek',
   'mistralVibe'
 ])
@@ -274,7 +277,7 @@ export function ownerPlaceholderSnapshot(
 function addNotSetUpPlaceholders(
   local: RateLimitState,
   rawRemote: Partial<RateLimitState>,
-  remote: RateLimitState,
+  remote: RateLimitState & ProviderSlots,
   ownerLabel: string
 ): RateLimitState {
   return {

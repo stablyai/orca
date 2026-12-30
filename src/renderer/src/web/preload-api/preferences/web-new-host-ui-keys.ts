@@ -11,6 +11,14 @@ export function sendNewHostUiKeysApart(
   if (sidebarThreadsSizedWithoutProjects === undefined || Object.keys(known).length === 0) {
     return send(updates)
   }
-  // Both start now, so later writes cannot overtake the second one.
-  return Promise.all([send(known), send({ sidebarThreadsSizedWithoutProjects })])
+  // A rejected new key must not release a later write while the compatible part is still pending.
+  return Promise.allSettled([send(known), send({ sidebarThreadsSizedWithoutProjects })]).then(
+    (results) =>
+      results.map((result) => {
+        if (result.status === 'rejected') {
+          throw result.reason
+        }
+        return result.value
+      })
+  )
 }

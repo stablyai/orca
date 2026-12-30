@@ -26,6 +26,8 @@ export function getUsageProviderAccountsSectionId(
     case 'kimi':
       // Kimi keeps its own credentials; Orca has no account settings for it.
       return null
+    case 'devin':
+      return null
     case 'muse':
       return 'accounts-muse'
     case 'zcode':

@@ -5,6 +5,7 @@ import { getManagedDataAccountService } from '../../managed-data-accounts/servic
 import type { ActiveReadings } from './active-readings'
 import type { AntigravityUsage } from './antigravity-usage'
 import type { ClaudeUsageAccount } from './claude-usage-account'
+import type { DevinUsage } from './devin-usage'
 import type { FetchCycles } from './fetch-cycles'
 import type { InactiveClaudeUsage } from './inactive-claude-usage'
 import type { InactiveCodexUsage } from './inactive-codex-usage'
@@ -22,7 +23,7 @@ import type { UsageWindow } from './usage-window'
 export class UsageLifecycle {
   stopped = false
   private lastOwnerReturnAt = Number.NEGATIVE_INFINITY
-  private unsubscribeMuseAccounts: (() => void) | null = null
+  private unsubscribeDataAccounts: (() => void) | null = null
 
   constructor(
     private readonly deps: {
@@ -32,6 +33,7 @@ export class UsageLifecycle {
       publisher: UsageStatePublisher
       window: UsageWindow
       claude: ClaudeUsageAccount
+      devin: DevinUsage
       muse: MuseUsageAccount
       syncMuseAccountSelection: (
         activeAccountId: string | null,
@@ -51,8 +53,9 @@ export class UsageLifecycle {
     const { gate, readings, claude, muse, syncMuseAccountSelection, polling, queue, window } =
       this.deps
     this.stopped = false
-    this.unsubscribeMuseAccounts?.()
-    this.unsubscribeMuseAccounts = null
+    this.deps.devin.syncSelection()
+    this.unsubscribeDataAccounts?.()
+    this.unsubscribeDataAccounts = null
     if (hasAppEnvironment()) {
       const managedAccounts = getManagedDataAccountService()
       let currentActiveId: string | null | undefined
@@ -68,7 +71,10 @@ export class UsageLifecycle {
           skipFetch: options.fetchImmediately === false
         })
       }
-      this.unsubscribeMuseAccounts = managedAccounts.onChanged((provider, state) => {
+      this.unsubscribeDataAccounts = managedAccounts.onChanged((provider, state) => {
+        if (provider === 'devin' && this.deps.devin.syncSelection() && polling.isWatched()) {
+          void polling.fetchAll({ scheduled: true }).catch(() => {})
+        }
         if (provider === 'muse') {
           syncMuseAccountSelection(state.activeAccountId)
         }
@@ -94,8 +100,9 @@ export class UsageLifecycle {
   stop(): void {
     const { publisher, cycles, antigravity, queue, inactiveClaude, inactiveCodex } = this.deps
     this.stopped = true
-    this.unsubscribeMuseAccounts?.()
-    this.unsubscribeMuseAccounts = null
+    this.deps.devin.clear()
+    this.unsubscribeDataAccounts?.()
+    this.unsubscribeDataAccounts = null
     this.deps.cursorSignIn.forget()
     publisher.deltas.clear()
     cycles.abortAll()
