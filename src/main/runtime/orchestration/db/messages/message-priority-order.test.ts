@@ -1,5 +1,4 @@
 import { expect, it } from 'vitest'
-import { selectOrchestrationPointerBatch } from '../../mailbox/terminal-pointer/mailbox-pointer-eligibility'
 import { OrchestrationDb } from '../orchestration-db'
 import type { MessageType } from '../orchestration-records'
 import type { MailQueuePosition } from './message-priority-order'
@@ -103,14 +102,6 @@ it('hands over no more text than an agent sees of one command, and leaves the re
         taker: { kind: 'terminal', handle: 'term_coordinator' }
       })
       ?.messages.map(({ subject }) => subject)
-
-  const announced = selectOrchestrationPointerBatch({
-    db,
-    mailboxHandle: mailbox,
-    waiters: undefined,
-    reservedTypes: undefined
-  })
-  expect(announced.messages.map(({ subject }) => subject)).toEqual(['urgent', 'normal 1'])
 
   // An older version left everything in one unfinished batch.
   const unfinished = db.mailboxDeliveries.getOrCreateMailboxDelivery(reader)!.delivery

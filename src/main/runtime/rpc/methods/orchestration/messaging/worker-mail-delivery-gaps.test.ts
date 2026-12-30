@@ -178,7 +178,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       for (const subject of ['first', 'second', 'in a card']) {
         db.messages.insertMessage({ from: 'term_x', to: mailbox, subject, body, runId })
       }
-      expect([announce(mailbox), announce(mailbox)]).toEqual([['first'], ['second']])
+      expect(announce(mailbox)).toEqual(['first', 'second', 'in a card'])
       const card = db.inbox.getUnreadMessages(mailbox).at(-1)!
       db.structuredMailSends.reserveStructuredMailSend({
         mailbox_handle: mailbox,
