@@ -46,6 +46,7 @@ export function EphemeralVmsPane(): React.JSX.Element {
   const [catalog, setCatalog] = useState<RecipeCatalogEntry[]>([])
   const [credentialEnvNames, setCredentialEnvNames] = useState<string[] | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [promptCopied, setPromptCopied] = useState(false)
   const mountedRef = useMountedRef()
   const refreshGenerationRef = useRef(0)
@@ -73,21 +74,24 @@ export function EphemeralVmsPane(): React.JSX.Element {
     const generation = ++refreshGenerationRef.current
     if (mountedRef.current) {
       setIsLoading(true)
+      setLoadError(null)
     }
     try {
       const nextCatalog = await window.api.ephemeralVm.listRecipeCatalog()
       if (mountedRef.current && generation === refreshGenerationRef.current) {
         setCatalog(nextCatalog)
+        setLoadError(null)
       }
     } catch (error) {
       if (mountedRef.current && generation === refreshGenerationRef.current) {
-        toast.error(
+        const message =
           readIpcErrorDetail(error) ??
-            translate(
-              'auto.components.settings.EphemeralVmsPane.loadError',
-              'Could not load recipes.'
-            )
-        )
+          translate(
+            'auto.components.settings.EphemeralVmsPane.loadError',
+            'Could not load recipes.'
+          )
+        setLoadError(message)
+        toast.error(message)
       }
     } finally {
       if (mountedRef.current && generation === refreshGenerationRef.current) {
@@ -311,30 +315,48 @@ export function EphemeralVmsPane(): React.JSX.Element {
 
         <div className="rounded-lg border border-border/50 bg-card/30">
           {recipes.length === 0 ? (
-            <div className="px-3 py-4 text-sm text-muted-foreground">
-              {isLoading
-                ? t('auto.components.settings.EphemeralVmsPane.checking', 'Checking recipes...')
-                : t('auto.components.settings.EphemeralVmsPane.none', 'No recipes found yet.')}
-            </div>
+            isLoading ? (
+              <div className="px-3 py-4 text-sm text-muted-foreground">
+                {t('auto.components.settings.EphemeralVmsPane.checking', 'Checking recipes...')}
+              </div>
+            ) : loadError ? (
+              <div role="alert" className="px-3 py-4 text-sm text-destructive break-words">
+                {loadError}
+              </div>
+            ) : (
+              <div className="px-3 py-4 text-sm text-muted-foreground">
+                {t('auto.components.settings.EphemeralVmsPane.none', 'No recipes found yet.')}
+              </div>
+            )
           ) : (
-            <div
-              className={cn(
-                'divide-y divide-border/50',
-                // Past five recipes the list scrolls in its card; the cap shows about five and a half rows.
-                recipes.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
-                  'max-h-[21rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
-              )}
-            >
-              {recipes.map(({ entry, recipe }) => (
-                <EphemeralVmRecipeRow
-                  key={`${entry.repoId}:${recipe.id}`}
-                  entry={entry}
-                  recipe={recipe}
-                  credentialEnvNames={credentialEnvNames}
-                  onUse={() => openWorkspaceComposerForRecipe(entry.repoId, recipe.id)}
-                />
-              ))}
-            </div>
+            <>
+              {loadError ? (
+                <div
+                  role="alert"
+                  className="border-b border-border/50 px-4 py-2 text-xs text-destructive break-words"
+                >
+                  {loadError}
+                </div>
+              ) : null}
+              <div
+                className={cn(
+                  'divide-y divide-border/50',
+                  // Past five recipes the list scrolls in its card; the cap shows about five and a half rows.
+                  recipes.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+                    'max-h-[21rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
+                )}
+              >
+                {recipes.map(({ entry, recipe }) => (
+                  <EphemeralVmRecipeRow
+                    key={`${entry.repoId}:${recipe.id}`}
+                    entry={entry}
+                    recipe={recipe}
+                    credentialEnvNames={credentialEnvNames}
+                    onUse={() => openWorkspaceComposerForRecipe(entry.repoId, recipe.id)}
+                  />
+                ))}
+              </div>
+            </>
           )}
         </div>
       </div>
