@@ -1,11 +1,8 @@
 /** Whether a move would refuse a project as it is now, from what this window holds; main rechecks. */
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { wslMoveSourcePathToLinux } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
-import {
-  wslMoveOutsideFolders,
-  wslMoveRepoPaths
-} from '../../../../shared/wsl-move/wsl-move-repo-folders'
+import type { Repo } from '#shared/repository/repo-types'
+import { wslMoveSourcePathToLinux } from '#shared/wsl-move/wsl-mapped-drive-paths'
+import { wslMoveOutsideFolders, wslMoveRepoPaths } from '#shared/wsl-move/wsl-move-repo-folders'
 import { useWslMoveGitDistros } from './use-wsl-move-git-distros'
 import { useWslMappedDriveShares, wslMappedDriveLetterOf } from './wsl-mapped-drive-share-store'
 import { wslMoveLeftOutStep } from './wsl-move-left-out-project'

@@ -10,17 +10,17 @@ import {
   type FileWriteDiskComparison,
   type FileWriteDiskPrecondition,
   type FileWriteResult
-} from '../../../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 import {
   getDiskBaselineSignature,
   getWrittenContentDiskSignature
-} from '../../../../../shared/file-write/disk-baseline-signature'
+} from '#shared/file-write/disk-baseline-signature'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
-} from '../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+} from '#shared/remote-runtime/remote-runtime-client-error-classification'
 import { callRuntimeFileMutationWithCapabilities } from './runtime-file-mutation-rpc'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { readWorktreeFileContent } from '../reads/runtime-file-read-client'
 import {
   captureRuntimeEnvironmentRequestRevision,

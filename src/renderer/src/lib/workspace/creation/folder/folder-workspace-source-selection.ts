@@ -5,8 +5,8 @@ import {
   getWorkspaceSourceName,
   getWorkspaceSourceProvider,
   shouldApplyWorkspaceSourceAutoName
-} from '../../../../../../shared/new-workspace/workspace-source'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
+} from '#shared/new-workspace/workspace-source'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 
 import type { SmartWorkspaceNameSelection } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import { translate } from '@/i18n/i18n'
