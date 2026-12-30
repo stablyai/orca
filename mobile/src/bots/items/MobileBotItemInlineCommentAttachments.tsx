@@ -275,7 +275,7 @@ export function MobileBotItemInlineCommentAttachments({
         <MobileCommentImageViewer
           images={galleryImages}
           index={activeViewing}
-          fresh={uris[galleryImages[activeViewing]!.path]}
+          uri={uris[galleryImages[activeViewing]!.path]}
           onIndex={setViewing}
         />
       ) : null}
