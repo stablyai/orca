@@ -77,6 +77,7 @@ export function useMobileSessionFileActions(
   const handleBack = () => {
     if (chat && onFile) {
       setChatFile(null)
+      itemReturn.stepRef.current = { kind: 'pop', tabId: chat.id, at: Date.now() }
       scope.tabSwitching.switchSessionTab(chat, {
         fallbackTabId: chatFile.fileId,
         onActivationFailed: () => {
@@ -128,6 +129,7 @@ export function useMobileSessionFileActions(
     switchSessionTab: (tab, fromChatId) => {
       switchSessionTabRef.current?.(tab)
       if (fromChatId) {
+        itemReturn.stepRef.current = { kind: 'push', tabId: tab.id, at: Date.now() }
         setChatFile({ fileId: tab.id, chatId: fromChatId })
       }
     },

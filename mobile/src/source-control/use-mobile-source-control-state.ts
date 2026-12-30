@@ -156,7 +156,8 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     client,
     connState,
     worktreeId,
-    onSyncStopped: keepStoppedSync
+    onSyncStopped: keepStoppedSync,
+    onRemoteRefsMoved: loaders.markCompareStale
   })
 
   const runners = useMobileSourceControlRunners({
@@ -267,6 +268,8 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     folderProject: loaders.folderProject,
     sections,
     branchCompareResult,
+    commitCount: loaders.commitCount,
+    markCompareStale: loaders.markCompareStale,
     branchEntries,
     shouldShowBranchCompareSection,
     hasVisibleChanges,

@@ -3,13 +3,15 @@ import ts from 'typescript-api'
 
 const SHARED = 'src/shared/'
 // The root manifest defines `#shared/*`, mobile/tsconfig.json for mobile; the cloud packages and src/packages see neither.
-const ALIASED_ROOTS = /^(?:mobile|src\/(?:main|preload|renderer|cli|wsl-guest))\//
-// electron-vite's config loader externalizes `#` specifiers, and the config imports these.
+const ALIASED_ROOTS = /^(?:mobile|tests|src\/(?:main|preload|renderer|cli|wsl-guest))\//
+// electron-vite's config loader externalizes `#` specifiers, and its configs import these, directly or not.
 const LOADED_BY_ELECTRON_VITE_CONFIG = new Set([
   'src/main/memory/host-malloc-tunables.ts',
   'src/main/pty/host-env/inherited-orca-identity-env.ts',
   'src/main/pty/host-env/spawn-env-keys.ts',
-  'src/main/startup/process-failure/bootstrap-fatal-exit-guard.ts'
+  'src/main/startup/process-failure/bootstrap-fatal-exit-guard.ts',
+  'tests/e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile.ts',
+  'tests/tools/native-chat-lab/launch/lab-profile.ts'
 ])
 // A cloud test, the desktop web typecheck and the e2e typecheck read these without mobile's mapping.
 const READ_OUTSIDE_MOBILE = new Set([

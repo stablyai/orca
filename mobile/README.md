@@ -380,7 +380,7 @@ An older desktop may not have the method or field, so decide what the screen sho
 | Our own native modules                                   | `modules/`                                                                                                                                                         |
 | The page's entry point                                   | `web-entry/`                                                                                                                                                       |
 
-Import `src/shared/` as `#shared/<path>` instead of a long `../../` path. The mapping is in `tsconfig.json`, which Metro and the page build read, and again in `vitest.config.ts`. Restart Metro after changing it.
+Import `src/shared/` as `#shared/<path>` instead of a long `../../` path. The mapping is in `tsconfig.json`, which Metro and the page build read, and again in `vitest.config.ts`. Restart Metro after changing it. The few files that code outside `mobile/` reads keep relative imports; [`relative-shared-imports.mjs`](../config/scripts/workspace/source-imports/relative-shared-imports.mjs) lists them.
 
 What the phone saves:
 
