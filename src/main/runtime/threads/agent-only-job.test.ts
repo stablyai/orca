@@ -78,12 +78,19 @@ describe('whether closing a terminal ends only its agent', () => {
         SHELL,
         'claude'
       )
-    const launchers = ['npm exec claude', 'node /usr/bin/npx claude', 'node /usr/bin/claude']
+    const launchers = [
+      'npm exec claude',
+      'node /usr/bin/npx claude',
+      'node /usr/bin/claude',
+      'bash -c eval "$ORCA_SEQUENCED_STARTUP_SCRIPT"'
+    ]
     expect(launchers.filter((command) => !from(command))).toEqual([])
     // More steps can follow the agent in each of these.
     const scripts = [
       'bash deploy.sh',
       '/bin/bash ./release.sh -c prod',
+      '/bin/bash /u/bin/claude',
+      'npm run release',
       'bash -c claude make deploy',
       'python3 release.py',
       'node scripts/release.mjs',
@@ -91,6 +98,16 @@ describe('whether closing a terminal ends only its agent', () => {
       '-zsh'
     ]
     expect(scripts.filter(from)).toEqual([])
+    // Not every sh replaces itself with the last command.
+    const npx = [
+      row(SHELL, 1, '-bash'),
+      row(20, SHELL, 'npm exec claude'),
+      row(22, 21, 'claude', 20)
+    ]
+    expect(runsOnlyAgent([...npx, row(21, 20, 'sh -c claude', 20)], SHELL, 'claude')).toBe(true)
+    expect(runsOnlyAgent([...npx, row(21, 20, 'sh -c claude; ls', 20)], SHELL, 'claude')).toBe(
+      false
+    )
   })
 
   it('knows the helpers that zsh prompts keep running', () => {
