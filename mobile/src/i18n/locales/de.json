@@ -6174,6 +6174,12 @@
       "unstageFailed": "Vormerkung für {{name}} konnte nicht aufgehoben werden.",
       "unstageSomeFailed": "Bei einigen Dateien konnte die Vormerkung nicht aufgehoben werden."
     },
+    "gitErrors": {
+      "busy": "Git ist auf deinem Computer gerade beschäftigt. Versuche es gleich noch einmal.",
+      "changesInTheWay": "Einige deiner Änderungen sind im Weg. Committe oder verwirf sie zuerst.",
+      "pullFirst": "Das Remote hat neuere Commits. Führe zuerst einen Pull aus.",
+      "remoteUnreachable": "Dein Computer konnte das Git-Remote nicht erreichen. Versuche es noch einmal."
+    },
     "fileList": {
       "stageAll": "Alle vormerken",
       "mergedCleanly": "Ohne Konflikte gemergt",

@@ -6102,6 +6102,12 @@
       "unstageFailed": "{{name}} stage'den çıkarılamadı.",
       "unstageSomeFailed": "Bazı dosyalar stage'den çıkarılamadı."
     },
+    "gitErrors": {
+      "busy": "Git bilgisayarınızda meşgul. Birazdan yeniden deneyin.",
+      "changesInTheWay": "Bazı değişiklikleriniz buna engel oluyor. Önce bunları commit'leyin veya atın.",
+      "pullFirst": "Remote'ta daha yeni commit'ler var. Önce pull yapın.",
+      "remoteUnreachable": "Bilgisayarınız Git remote'una ulaşamadı. Yeniden deneyin."
+    },
     "fileList": {
       "stageAll": "Tümünü stage et",
       "mergedCleanly": "Çakışma olmadan merge edildi",

@@ -6135,6 +6135,12 @@
       "unstageFailed": "Couldn’t unstage {{name}}.",
       "unstageSomeFailed": "Couldn’t unstage some files."
     },
+    "gitErrors": {
+      "busy": "Git is busy on your computer. Try again in a moment.",
+      "changesInTheWay": "Some of your changes are in the way. Commit or discard them first.",
+      "pullFirst": "The remote has newer commits. Pull first.",
+      "remoteUnreachable": "Your computer couldn’t reach the Git remote. Try again."
+    },
     "fileList": {
       "stageAll": "Stage all",
       "mergedCleanly": "Merged cleanly",

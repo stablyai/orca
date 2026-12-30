@@ -6098,6 +6098,12 @@
       "unstageFailed": "無法取消暫存 {{name}}。",
       "unstageSomeFailed": "部分檔案無法取消暫存。"
     },
+    "gitErrors": {
+      "busy": "電腦上的 Git 正忙，請稍後再試。",
+      "changesInTheWay": "部分變更阻礙了此操作。請先提交或捨棄這些變更。",
+      "pullFirst": "遠端有較新的提交。請先拉取。",
+      "remoteUnreachable": "電腦無法連線到 Git 遠端。請再試一次。"
+    },
     "fileList": {
       "stageAll": "暫存全部",
       "mergedCleanly": "無衝突合併",
