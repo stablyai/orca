@@ -464,6 +464,22 @@ it('writes the clipboard once when the write goes on behind the next image', asy
   expect(written).toBe(`\x18\x1b^\x1b\\${CLIPBOARD}`)
 })
 
+it('makes no clipboard write from output on both sides of a gap', async () => {
+  const { session } = createRemotePane(async () => null)
+  let written = ''
+  session.writePtyOutputToXterm = (data) => {
+    written += data
+  }
+  const [before, after] = ['one\x1b]52;c;aG', 'text\x07']
+  const end = before.length + 10 + after.length
+  session.replayDataCallback('', { snapshotSeq: 0 })
+  session.dataCallback(before, { seq: before.length, rawLength: before.length })
+  session.dataCallback(after, { seq: end, rawLength: after.length })
+  session.replayDataCallback('one', { snapshotSeq: end })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(written).toBe('')
+})
+
 it('does not write into the escape of an image when the output that ends it was dropped', async () => {
   const { session, writes } = createRemotePane(async () => null)
   const ptyId = session.transport.getPtyId()

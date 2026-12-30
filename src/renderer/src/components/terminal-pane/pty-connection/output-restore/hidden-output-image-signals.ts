@@ -37,17 +37,26 @@ export function createPushedImageSignalWriter(
         pushedImage.ptyId === ptyId &&
         pushedImage.endSeq < endSeq &&
         pushedImage.readThrough === startSeq
-      pushedImage = { ptyId, endSeq, readThrough: 0, owesEscapeTail: false }
-      pushedImageSignals = goesOn ? pushedImageSignals : new CoveredOutputSignals()
+      pushedImage = {
+        ptyId,
+        endSeq,
+        readThrough: goesOn ? startSeq : 0,
+        owesEscapeTail: false
+      }
     }
     const readFrom = Math.max(startSeq, pushedImage.readThrough)
     const readTo = Math.min(chunk.seq, endSeq)
     if (readTo <= readFrom) {
       return
     }
-    pushedImage.readThrough = readTo
     const rawLength = chunk.seq - startSeq
     const text = chunk.unstrippedData?.slice(-rawLength) ?? chunk.data
+    if (startSeq > pushedImage.readThrough) {
+      // Output without text is never kept, so what was read before it does not go on here.
+      pushedImageSignals = new CoveredOutputSignals()
+      pushedImageSignals.read(chunk.unstrippedData?.slice(0, -rawLength) ?? '')
+    }
+    pushedImage.readThrough = readTo
     const mapsToSeq = rawLength === text.length
     const covered = mapsToSeq
       ? text.slice(readFrom - startSeq, readTo - startSeq)
