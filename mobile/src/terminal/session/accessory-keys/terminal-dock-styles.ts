@@ -1,4 +1,5 @@
 import { StyleSheet } from 'react-native'
+import { DIM_FADE } from '../../../components/motion/dim-fade'
 import { feedback, radii, spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 import {
@@ -188,7 +189,8 @@ export const terminalDockStylesSheet = themedStyleSheet((colors, scheme) => ({
     color: colors.textSecondary
   },
   disabled: {
-    opacity: feedback.disabledOpacity
+    opacity: feedback.disabledOpacity,
+    ...DIM_FADE
   },
   phoneDockKeyFocused: {
     outlineColor: colors.accentBlue,

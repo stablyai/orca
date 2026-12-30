@@ -34,7 +34,7 @@ export function useMobileSessionTerminalRuntime(
   >
 ) {
   const { hostId, worktreeId } = scope.route
-  const { connState, client, clientId } = scope.connection
+  const { connState, presentedConnState, client, clientId } = scope.connection
   const { sessionTabs, activeHandle, activeSessionTabId } = scope.tabState
   const { terminals } = scope.terminalState
   const { setLiveInputCapture } = scope.liveInputDraft
@@ -163,7 +163,7 @@ export function useMobileSessionTerminalRuntime(
     setLiveInputCapture
   })
   const inputGate = resolveMobileTerminalInputGate({
-    connState,
+    connState: presentedConnState,
     activeHandle,
     activeSessionTabType: activeSessionTab?.type
   })
@@ -178,7 +178,7 @@ export function useMobileSessionTerminalRuntime(
     canSend,
     inputRef: liveInputRef,
     lifecycleIdentity: client,
-    lifecycleKey: JSON.stringify([hostId, worktreeId, connState]),
+    lifecycleKey: JSON.stringify([hostId, worktreeId, presentedConnState]),
     reopenFocusedInputWhenKeyboardHidden: reopensFocusedInputWhenKeyboardHidden(),
     timerRef: liveInputFocusTimerRef
   })

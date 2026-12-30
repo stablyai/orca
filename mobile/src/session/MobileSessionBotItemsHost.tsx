@@ -56,7 +56,7 @@ export function MobileSessionBotItemsHost({
   const { routeBot, itemsOnPhone, openBotPanel } = controller.bot
   const { itemReturn, botDraftBack, closeActivityItem } = controller.fileActions
   const { canDockItems } = controller.screenLayout
-  const { client, connState } = controller.connection
+  const { client, connState, presentedConnState } = controller.connection
   const { showToast } = controller.feedback
   const { hostName: controllerHostName } = controller.hostDetails
   const { nativeChatController } = controller.nativeChat
@@ -394,6 +394,9 @@ export function MobileSessionBotItemsHost({
       tab={signInTab}
       source={signInTrip?.source ?? 'linear'}
       client={client}
+      connState={connState}
+      presentedConnState={presentedConnState}
+      hostName={controllerHostName}
       worktreeId={worktreeId}
       screencastSupported={controller.hostFeatures.browserScreencastSupported}
       hostSupport={controller.hostFeatures.browserHostSupport}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CircleAlert, SquareTerminal } from 'lucide-react-native'
+import { CircleAlert, KeyRound, SquareTerminal } from 'lucide-react-native'
 import { MobileOfflineState, MobileStateView } from '../components/feedback/MobileStateView'
 import { describeLoadError } from '../components/feedback/load-error-description'
 import { formatOfflineAsOfTime } from '../components/host-connection/offline-as-of-time'
@@ -13,7 +13,7 @@ import { useOptionalHostProtocolGates } from '../components/host-connection/host
 // Tab hydration retries on its own; past this a person needs to know it stalled and how to nudge it.
 const TABS_STALL_MS = 12_000
 
-/** The session body before it has a tab to show: connecting, offline, loading, stalled or empty. */
+/** The session body before it has a tab to show: connecting, refused, offline, loading, stalled or empty. */
 export function MobileSessionContentState({
   connState,
   hostName,
@@ -58,6 +58,22 @@ export function MobileSessionContentState({
       <OfflineUnderLastTabs hostName={hostName} lastTabs={lastTabs} onReconnect={onReconnect} />
     ) : (
       <MobileOfflineState hostName={hostName} onReconnect={onReconnect} />
+    )
+  }
+  if (connState === 'auth-failed') {
+    return (
+      <MobileStateView
+        icon={KeyRound}
+        title={t('worktree.hostWorkspaceListStates.pairingRefused', 'Pairing was refused')}
+        message={t(
+          'worktree.hostWorkspaceListStates.pairAgain',
+          'Pair again from Orca on your computer.'
+        )}
+        action={{
+          label: t('components.authFailedBannerActions.repair', 'Re-pair'),
+          onPress: () => router.push('/pair-scan')
+        }}
+      />
     )
   }
   if (connState !== 'connected') {

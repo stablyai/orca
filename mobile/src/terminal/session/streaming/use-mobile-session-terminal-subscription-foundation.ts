@@ -100,7 +100,7 @@ export function useMobileSessionTerminalSubscriptionFoundation(
         unsubscribeTerminalRef.current(handle, { preserveExplicitOpen })
       }
       webReadyHandlesRef.current.delete(handle)
-      terminalResume.forget(handle)
+      terminalResume.documentEmptied(handle)
     },
     [terminalResume]
   )
@@ -114,7 +114,7 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     leaseOnlyHandlesRef.current.clear()
     initializedHandlesRef.current.clear()
     terminalModesRef.current.clear()
-    terminalResume.forget()
+    terminalResume.documentEmptied()
     terminalDiagnosticsRef.current.clearTerminalCache()
     viewportResubscribeBudgetRef.current.clear()
     webReadyHandlesRef.current.clear()

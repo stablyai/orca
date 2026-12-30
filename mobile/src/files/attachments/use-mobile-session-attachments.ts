@@ -49,7 +49,7 @@ export function useMobileSessionAttachments(
   const { deviceTokenRef, clientRef, connStateRef } = scope.connectionRefs
   const { activeHandleRef, activeSessionTabTypeRef, activeSessionTab } = scope.selection
   const { flushPendingLiveInputBeforeExternalSend, canSend } = scope.liveInput
-  const { showToast } = scope.feedback
+  const { showToast, refusesInputWhileReconnecting } = scope.feedback
   const {
     nativeChatScopeKey,
     nativeChatSendError,
@@ -70,7 +70,7 @@ export function useMobileSessionAttachments(
     },
     [terminalRefs]
   )
-  const handlePaste = useMobileTerminalPaste({
+  const paste = useMobileTerminalPaste({
     sendTerminalUserInput: scope.terminalWebview.sendTerminalUserInput,
     sendTerminalUserInputChunks: scope.terminalWebview.sendTerminalUserInputChunks,
     client,
@@ -91,6 +91,14 @@ export function useMobileSessionAttachments(
     refreshCanPaste,
     showToast
   })
+  const handlePaste = useCallback(
+    async (text?: string) => {
+      if (!refusesInputWhileReconnecting()) {
+        await paste(text)
+      }
+    },
+    [paste, refusesInputWhileReconnecting]
+  )
 
   const flushPendingLiveInputBeforeAttachmentSend = useMobileAttachmentInputLeaseGate({
     flushPendingLiveInputBeforeExternalSend,

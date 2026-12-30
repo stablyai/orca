@@ -121,6 +121,9 @@ export function useMobileSessionTerminalSubscription(
       })
       const canResume = outputAck.capabilities.outputAck === 1
       const resume = createTerminalStreamResumeCursor(terminalResume, handle, canResume)
+      if (!covered) {
+        terminalResume.awaitFirstOutput(handle, 'streaming')
+      }
 
       // A path switch replays this listener on a new stream whose snapshot covers output the old one never delivered.
       let snapshotStreamId: unknown
@@ -315,5 +318,12 @@ export function useMobileSessionTerminalSubscription(
       signalTerminalInventoryRecovery
     ]
   )
-  return { subscribeToTerminal }
+  const retryTerminal = useCallback(
+    (handle: string) => {
+      unsubscribeTerminal(handle)
+      subscribeToTerminal(handle, { intent: 'user' })
+    },
+    [subscribeToTerminal, unsubscribeTerminal]
+  )
+  return { subscribeToTerminal, retryTerminal }
 }

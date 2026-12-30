@@ -18,13 +18,15 @@ export type BrowserPageCommandSend<Value = unknown> = (
 type BrowserRequestArgs = {
   busyRef: { current: boolean }
   client: RpcClient | null
+  connected: boolean
+  onToast: (message: string) => void
   pageId: string | null
   setBusy: Dispatch<SetStateAction<boolean>>
   setError: Dispatch<SetStateAction<string | null>>
   worktreeId: string
 }
 export function useMobileBrowserRequest(args: BrowserRequestArgs) {
-  const { busyRef, client, pageId, setBusy, setError, worktreeId } = args
+  const { busyRef, client, connected, onToast, pageId, setBusy, setError, worktreeId } = args
   const pageParams = useCallback((): BrowserPageParams | null => {
     if (!pageId) {
       return null
@@ -43,6 +45,10 @@ export function useMobileBrowserRequest(args: BrowserRequestArgs) {
     ): Promise<Value | null> {
       const base = pageParams()
       if (!client || !base) {
+        return null
+      }
+      if (!connected) {
+        onToast(translate('session.terminalInput.notSentReconnecting', 'Not sent, reconnecting'))
         return null
       }
       if (opts.showBusy) {
@@ -72,7 +78,7 @@ export function useMobileBrowserRequest(args: BrowserRequestArgs) {
         }
       }
     },
-    [client, pageParams]
+    [client, connected, onToast, pageParams]
   )
   return { pageParams, sendBrowserRequest }
 }
