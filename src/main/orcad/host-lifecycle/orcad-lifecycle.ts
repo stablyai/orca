@@ -2,7 +2,7 @@ import { agentSessionRecordStoreHostServing } from '../../runtime/agent-session/
 import { closeEnvironmentStore } from '../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import { worktreeRemovalLifetime } from '../../workspaces/removal/worktree-removal-lifetime'
 import { setRuntimeBrowserCommandsFactory } from '../../runtime/browser/installation/runtime-browser-commands-factory'
-import { markHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { markHostShuttingDown } from '../../host/host-shutdown-state'
 import {
   isManagedDesktopBrowserBridgeHostEnv,
   setDesktopBrowserBridgeHostEnabled
@@ -12,12 +12,13 @@ import { BackendServiceLifetime } from '../../backend/service-composition'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import type { OrcadManagedStopInstance } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { acquireOrcadInstanceLock } from '../instance-lock/orcad-instance-lock'
+import { endedContainerLockNonce } from '../instance-lock/orcad-lock-holder-socket'
 import {
   markOrcadRunFailed,
   orcadRunFailed,
   recordOrcadPreviousUnexpectedExit
 } from './orcad-unexpected-exit'
-import { ORCAD_BUNDLED_LAUNCHER_ENV } from '../runtime-launch/orcad-bundled-runtime'
+import { ORCAD_BUNDLED_LAUNCHER_ENV } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { orcadCandidateUncommitted, orcadSupervisorOwnsLifetime } from './orcad-supervisor-channel'
 import { admitOrcadToProfile } from './orcad-candidate-profile-admission'
 import { resolveOrcadExitCode } from '../serve-startup/orcad-exit-code'
@@ -184,7 +185,7 @@ export async function startOrcadAgentSessionRecordStoreOpen(
   const { collectLocalSavedStructuredAgentSessionIds: collectIds } =
     await import('../../runtime/agent-session/lifecycle/saved-structured-agent-session-restoration')
   const serving = Promise.withResolvers<void>()
-  const bots = () => profileStore?.getBots?.() ?? []
+  const bots = () => profileStore?.getBots() ?? []
   const location = localAgentSessionRecordStoreLocation(collectIds(profileStore), bots)
   return {
     open: startLocalAgentSessionRecordStoreOpen(location, serving.promise),
@@ -259,7 +260,9 @@ export async function startOrcadWithHost<T extends object>(
   runQuitHandlers: () => void | Promise<void>,
   checkpoint: () => Promise<void> = async () => {}
 ): Promise<T & { stop(): Promise<void>; instance: OrcadManagedStopInstance }> {
+  const endedNonce = await endedContainerLockNonce(userDataPath)
   const instanceLock = acquireOrcadInstanceLock(userDataPath, {
+    reclaimConfirmed: (record, role) => role === 'holder' && record.nonce === endedNonce,
     // Yield the data root to the process that took its lock; supervisors stand by on this code.
     onExclusivityLost: () => {
       console.error('[orcad] Stopping so only one runtime writes this data root.')

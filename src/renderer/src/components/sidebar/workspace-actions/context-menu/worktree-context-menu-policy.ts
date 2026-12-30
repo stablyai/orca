@@ -1,4 +1,5 @@
 import { createContext } from 'react'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   requestVirtualizedScrollAnchorRecord,
   supersedeVirtualizedScrollAnchorRestore
@@ -21,7 +22,7 @@ import {
 } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { Translate } from '@/i18n/use-translate'
 import { lineageStoreKeyOfRow } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
-import { isTopLevelBotWorkspace } from '../../../../../../shared/bots/bot-homes'
+import { isTopLevelBotWorkspace } from '../../../../../../shared/bots/workspaces/bot-homes'
 
 export const WORKTREE_CONTEXT_MENU_SCOPE_ATTR = 'data-worktree-context-menu-scope'
 export const WORKTREE_NATIVE_CONTEXT_MENU_ATTR = 'data-worktree-native-context-menu'
@@ -272,7 +273,7 @@ export function getSharedWorkspaceStatus(
 }
 
 export type WorkspaceStatusAssignmentPlan =
-  | { readonly kind: 'board-sync'; readonly worktreeIds: readonly string[] }
+  | { readonly kind: 'board-sync'; readonly worktreeKeys: readonly string[] }
   | { readonly kind: 'local-only'; readonly localWriteIds: readonly string[] }
 
 // Board callbacks own local-first/provider sync; otherwise write only changed statuses locally.
@@ -283,7 +284,8 @@ export function planWorkspaceStatusAssignment(
   boardSyncEnabled: boolean
 ): WorkspaceStatusAssignmentPlan {
   if (boardSyncEnabled) {
-    return { kind: 'board-sync', worktreeIds: worktrees.map((item) => item.id) }
+    // Why host identities: two hosts can list one worktree id, and a bare id names neither.
+    return { kind: 'board-sync', worktreeKeys: worktrees.map(getWorktreeHostIdentity) }
   }
   const localWriteIds = worktrees
     .filter((item) => getWorkspaceStatus(item, statusesFor(item)) !== status)

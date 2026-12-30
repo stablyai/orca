@@ -15,9 +15,13 @@ import { mobileTuiAgentLabel } from '../agents/mobile-tui-agents'
 import { BoldMatches } from '../bots/MobileBotPreviewMatches'
 import { buildAutomationSearchIndex, searchAutomations } from './automation-list-search'
 import { automationScheduleText } from './automation-schedule-label'
+import { automationBotPausedLabel } from './automation-next-run-label'
 import type { MobileAutomationRow } from './automation-reply-schema'
 
 export function AutomationList(props: {
+  /** Opened on one automation: no rows, just whether it's gone. Offline, the notes above say why
+   *  it can't load, so no spinner waits on it. */
+  focused?: { missing: boolean; offline: boolean }
   rows: MobileAutomationRow[]
   loaded: boolean
   search: AutomationListSearch
@@ -44,12 +48,20 @@ export function AutomationList(props: {
   )
   const matches = useMemo(() => searchAutomations(index, query), [index, query])
   if (!props.loaded) {
-    return (
+    return props.focused?.offline ? null : (
       <MobileStateView
         loading
         title={t('automations.mobile.loadingAutomations', 'Loading automations…')}
       />
     )
+  }
+  if (props.focused) {
+    return props.focused.missing ? (
+      <MobileStateView
+        icon={CalendarClock}
+        title={t('automations.mobile.automationGone', 'This automation no longer exists')}
+      />
+    ) : null
   }
   if (props.rows.length === 0) {
     return (
@@ -156,6 +168,7 @@ export function AutomationListBar({
       onChangeText={search.setQuery}
       placeholder={t('automations.mobile.searchAutomations', 'Search automations')}
       bottomInset={insets.bottom}
+      aboveNavigationBar
       onCoveredHeightChange={search.setCoveredHeight}
       hidden={covered}
     />
@@ -169,11 +182,15 @@ export function automationRowSubtitle(
   t: Translate,
   intlLocale: string
 ): { subtitle: string; orphan: boolean } {
-  const { automation, item } = row
+  const { automation, item, pausedBot } = row
   return item.selector.kind === 'orphan'
     ? { subtitle: automationOrphanIssueText(item.selector.issue, t), orphan: true }
     : {
-        subtitle: [automationScheduleText(automation, t, intlLocale), project]
+        subtitle: [
+          automationScheduleText(automation, t, intlLocale),
+          pausedBot && automationBotPausedLabel(pausedBot, t),
+          project
+        ]
           .filter(Boolean)
           .join(' · '),
         orphan: false

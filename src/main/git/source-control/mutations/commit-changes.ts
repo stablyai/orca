@@ -1,10 +1,13 @@
+import { join } from 'node:path'
 import {
   type GitRuntimeOptions,
   gitOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { detectConflictOperation, readOperationInProgress } from './git-conflict-operation'
+import { keepCommentLines } from './prepared-commit-message'
 import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
+import { resolveGitDir } from '../resolve-git-dir'
 import { HOST_COPY, type GitCommitOutcome } from '../../../../shared/host-copy/host-copy'
 
 export async function commitChanges(
@@ -19,7 +22,7 @@ export async function commitChanges(
   return runCommit(worktreePath, ['commit', '-m', message], options)
 }
 
-/** Concludes a paused merge with Git's MERGE_MSG; strip drops its "# Conflicts:" comments like an editor commit would. */
+/** Concludes a paused merge with Git's MERGE_MSG, without its "# Conflicts:" comments. */
 export async function completeMerge(
   worktreePath: string,
   options: GitRuntimeOptions = {}
@@ -28,7 +31,18 @@ export async function completeMerge(
   if ((await detectConflictOperation(worktreePath, options)) !== 'merge') {
     return { success: false, error: HOST_COPY.noMergeInProgress, errorCode: 'noMergeInProgress' }
   }
-  return runCommit(worktreePath, ['commit', '--no-edit', '--cleanup=strip'], options)
+  const messageFile = join(await resolveGitDir(worktreePath, options), 'MERGE_MSG')
+  const restore = await keepCommentLines(messageFile, { isMerge: true })
+  const cleanup = restore ? 'verbatim' : 'strip'
+  const outcome = await runCommit(
+    worktreePath,
+    ['commit', '--no-edit', `--cleanup=${cleanup}`],
+    options
+  )
+  if (!outcome.success) {
+    await restore?.()
+  }
+  return outcome
 }
 
 async function runCommit(

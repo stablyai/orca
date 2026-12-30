@@ -33,7 +33,9 @@ function spawnGitArgs(args: string[], options: GitExecOptions): string[] {
     options.timeout !== undefined || options.signal !== undefined
       ? withFetchSkipAutoMaintenanceArgs(args)
       : args
-  return withBackgroundNoFsmonitorArgs(withMaintenance, options.admissionTier)
+  return options.useConfiguredFsmonitor
+    ? withMaintenance
+    : withBackgroundNoFsmonitorArgs(withMaintenance, options.admissionTier)
 }
 
 // Linux Git needs Windows-checkout settings; classify original args and inject only at spawn.
@@ -52,7 +54,7 @@ export function resolveGitCommand(
   captureLoginShellOutput = false,
   skipWindowsPathResolution = false
 ): ResolvedCommand {
-  // Windows Git in a bridge worktree reads it over 9P without reaching resolveCommand (slice 10).
+  // Windows Git in a bridge worktree reads it over 9P without reaching resolveCommand.
   assertWslBridgePathOnline(options.cwd)
   if (usesHostGitForWslLinkedWorktree(options.cwd, options.wslDistro)) {
     // Why: WSL Git resolves a Windows-authored linked-worktree pointer relative to cwd.
@@ -158,6 +160,7 @@ function buildGitCommandWithoutProbe(
 ): ResolvedCommand {
   return resolveCommand('git', wslGitArgs(args, options), options.cwd, options.wslDistro, {
     useWslLoginShell: Boolean(options.wslDistro),
+    wslCheckpointIdentity: options.wslCheckpointIdentity,
     captureLoginShellOutput,
     env: options.env,
     terminationBarrier: Boolean(options.terminationBarrier),
@@ -205,6 +208,15 @@ export function directWslGitExitCode(error: unknown, resolved: ResolvedCommand):
   }
   const code = (error as { code?: unknown }).code
   return typeof code === 'number' ? code : null
+}
+
+// A WSL login shell can itself exit 2. Only Git's missing-ref diagnostic confirms absence.
+export function isMissingShowRef(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false
+  }
+  const { code, stderr } = error as { code?: unknown; stderr?: unknown }
+  return code === 2 && /(?:^|\n)error: reference does not exist$/u.test(String(stderr).trimEnd())
 }
 
 /** Quiet exit 1 is Git control flow; WSL launch errors include diagnostics and may need shell fallback. */

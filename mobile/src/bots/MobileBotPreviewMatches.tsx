@@ -4,7 +4,7 @@ import {
   splitBotSearchText,
   startsUnspacedBotSearchWord,
   type BotSearchRange
-} from '../../../src/shared/bots/bot-sidebar-search'
+} from '../../../src/shared/bots/sidebar/bot-sidebar-search'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 
 const WORD_CHAR = /[\p{L}\p{N}]/u

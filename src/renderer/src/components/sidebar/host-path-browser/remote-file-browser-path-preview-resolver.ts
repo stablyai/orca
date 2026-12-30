@@ -1,15 +1,12 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
-import {
-  joinHostBrowsePath,
-  parentHostBrowsePath
-} from '../../../../../shared/file-access/host-browse-paths'
+import { joinHostBrowsePath, parentHostBrowsePath } from '#shared/file-access/host-browse-paths'
 import {
   parsePathInput,
   resolveSegmentStep,
   type DirEntry
 } from './remote-file-browser-entry-actions'
 import type { FetchListing } from './use-remote-file-browser-listing'
-import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type PreviewState = {
@@ -49,7 +46,7 @@ export async function resolvePathInput({
 
   if (parsed.invalid) {
     setPreview({
-      resolvedPath: resolvedPath,
+      resolvedPath,
       entries: [],
       filter: '',
       error: parsed.invalid,
@@ -67,7 +64,7 @@ export async function resolvePathInput({
   } else if (parsed.base === 'home') {
     if (!homePathRef.current) {
       setPreview({
-        resolvedPath: resolvedPath,
+        resolvedPath,
         entries: [],
         filter: '',
         error: null,

@@ -70,9 +70,9 @@ export class DeliveryReceipts {
     if (!this.admits(key, deliveryId, method)) {
       return Promise.resolve(refused('delivery_backlog_full'))
     }
-    let begun: ReturnType<DeliveryReceiptDb['beginMutationReceipt']>
+    let begun: ReturnType<DeliveryReceiptDb['mutationReceipts']['beginMutationReceipt']>
     try {
-      begun = db.beginMutationReceipt(identity)
+      begun = db.mutationReceipts.beginMutationReceipt(identity)
     } catch (error) {
       if (error instanceof OrchestrationError && error.code === 'request_mismatch') {
         return Promise.resolve(refused('delivery_id_reused'))
@@ -89,14 +89,23 @@ export class DeliveryReceipts {
     const delivery = execute().then(
       (result) => {
         if (result.outcome === 'refused') {
-          db.discardPendingMutationReceipt(identity.callerFingerprint, identity.requestId)
+          db.mutationReceipts.discardPendingMutationReceipt(
+            identity.callerFingerprint,
+            identity.requestId
+          )
         } else {
-          db.completeMutationReceipt({ ...identity, receipt: JSON.stringify(result) })
+          db.mutationReceipts.completeMutationReceipt({
+            ...identity,
+            receipt: JSON.stringify(result)
+          })
         }
         return result
       },
       (error: unknown) => {
-        db.discardPendingMutationReceipt(identity.callerFingerprint, identity.requestId)
+        db.mutationReceipts.discardPendingMutationReceipt(
+          identity.callerFingerprint,
+          identity.requestId
+        )
         throw error
       }
     )
@@ -118,12 +127,12 @@ export class DeliveryReceipts {
     const db = this.settledDb()
     return (
       Boolean(
-        db.getMutationReceipt(
+        db.mutationReceipts.getMutationReceipt(
           callerFingerprint(key.source),
           JSON.stringify([key.externalId, deliveryId])
         )
       ) ||
-      db.countPendingMutationReceipts(CONNECTOR_FINGERPRINTS) <
+      db.mutationReceipts.countPendingMutationReceipts(CONNECTOR_FINGERPRINTS) <
         CONNECTOR_PENDING_RECEIPT_LIMIT +
           (method === 'connector.cancel' ? CONNECTOR_CANCEL_RECEIPT_RESERVE : 0)
     )
@@ -153,7 +162,7 @@ export class DeliveryReceipts {
     const fingerprint = callerFingerprint(key.source)
     return (
       this.inFlight.has(JSON.stringify([fingerprint, requestId])) ||
-      Boolean(this.recordedDb()?.getMutationReceipt(fingerprint, requestId))
+      Boolean(this.recordedDb()?.mutationReceipts.getMutationReceipt(fingerprint, requestId))
     )
   }
 
@@ -165,7 +174,7 @@ export class DeliveryReceipts {
     if (running) {
       return running
     }
-    const row = this.recordedDb()?.getMutationReceipt(fingerprint, requestId)
+    const row = this.recordedDb()?.mutationReceipts.getMutationReceipt(fingerprint, requestId)
     if (row?.state !== 'completed') {
       return Promise.resolve(null)
     }
@@ -177,7 +186,10 @@ export class DeliveryReceipts {
    *  null for any other delivery. Another payload under its id is refused, as `run` refuses it. */
   heldByMute(key: ConversationKey, deliveryId: string, payload: unknown): Promise<Delivery> | null {
     const requestId = JSON.stringify([key.externalId, deliveryId])
-    const row = this.recordedDb()?.getMutationReceipt(callerFingerprint(key.source), requestId)
+    const row = this.recordedDb()?.mutationReceipts.getMutationReceipt(
+      callerFingerprint(key.source),
+      requestId
+    )
     if (row?.method !== 'connector.mute') {
       return null
     }
@@ -194,7 +206,10 @@ export class DeliveryReceipts {
     const db = this.db()
     if (!this.leftoversSettled) {
       // Settle old pending rows as unknown; deleting them could repeat effects they already wrote.
-      db.settlePendingMutationReceipts(CONNECTOR_FINGERPRINTS, JSON.stringify(LOST))
+      db.mutationReceipts.settlePendingMutationReceipts(
+        CONNECTOR_FINGERPRINTS,
+        JSON.stringify(LOST)
+      )
       this.leftoversSettled = true
     }
     return db

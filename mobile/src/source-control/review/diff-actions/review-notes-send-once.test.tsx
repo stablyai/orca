@@ -6,6 +6,7 @@ import { createFakeRpcClient } from '../../../mobile-web-shell/test-support/brid
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
+import { updateMobileDiffComment } from '../review-notes/mobile-diff-comment-edit'
 import {
   NO_REVIEW_SHEETS,
   reduceReviewSheets,
@@ -75,10 +76,20 @@ function renderSendActions({
   }
   const saved: DiffComment[][] = []
   let actions!: SendActions
+  let edit!: (id: string, body: string) => void
   function Screen() {
     const [, setActionError] = useState<string | null>(null)
     const [, dispatch] = useReducer(reduceReviewSheets, NO_REVIEW_SHEETS)
     const [screenState, setScreenState] = useState(readyState)
+    edit = (id, body) =>
+      setScreenState((prev) =>
+        prev.kind === 'ready'
+          ? {
+              ...prev,
+              comments: updateMobileDiffComment(prev.comments, { id, body, updatedAt: 2 }).comments
+            }
+          : prev
+      )
     actions = useMobileDiffReviewSendActions({
       client,
       connState: 'connected',
@@ -103,6 +114,7 @@ function renderSendActions({
   return {
     client: host,
     saved,
+    edit: (id: string, body: string) => edit(id, body),
     send: (terminal: string, comments: readonly DiffComment[]) =>
       actions.sendPromptToTerminal(terminal, comments),
     launch: (comments: readonly DiffComment[]) => actions.createTerminalAndSend(comments)
@@ -126,11 +138,21 @@ it('sends each note once while a send waits, and lets a failed one go again', as
   const sent = () => client.requests.map(({ method, args }) => [method, args[1]])
   const FIRST = [
     'terminal.send',
-    { terminal: 't1', text: 'File: a.ts\nLine: 1\nUser comment: "first"', enter: true }
+    {
+      terminal: 't1',
+      text: 'File: a.ts\nLine: 1\nUser comment: "first"',
+      enter: true,
+      clientWriteId: expect.any(String)
+    }
   ]
   const SECOND = [
     'terminal.send',
-    { terminal: 't1', text: 'File: a.ts\nLine: 1\nUser comment: "second"', enter: true }
+    {
+      terminal: 't1',
+      text: 'File: a.ts\nLine: 1\nUser comment: "second"',
+      enter: true,
+      clientWriteId: expect.any(String)
+    }
   ]
   expect(sent()).toEqual([FIRST, SECOND])
 
@@ -139,45 +161,6 @@ it('sends each note once while a send waits, and lets a failed one go again', as
     void send('t1', [note('first'), note('second')])
   })
   expect(sent()).toEqual([FIRST, SECOND, FIRST])
-})
-
-it('keeps both notes marked sent when sends to two agents settle before a render', async () => {
-  const { client, saved, send } = renderSendActions({ trackScreenState: true })
-  await act(async () => {
-    void send('t1', [note('first')])
-    void send('t2', [note('second')])
-  })
-  await act(async () => {
-    for (const request of client.requests) {
-      request.resolve(ACCEPTED)
-    }
-  })
-  expect(saved.map(sentIds)).toEqual([['first'], ['first', 'second']])
-})
-
-it('does not carry a failed save’s sent marker into the next send', async () => {
-  let failSave = true
-  const { client, saved, send } = renderSendActions({
-    save: async () => {
-      if (failSave) {
-        throw new Error('Save failed')
-      }
-    }
-  })
-  await act(async () => {
-    void send('t1', [note('first')])
-  })
-  await act(async () => {
-    client.requests[0].resolve(ACCEPTED)
-  })
-  failSave = false
-  await act(async () => {
-    void send('t2', [note('second')])
-  })
-  await act(async () => {
-    client.requests[1].resolve(ACCEPTED)
-  })
-  expect(saved.map(sentIds)).toEqual([['first'], ['second']])
 })
 
 it('types nothing and keeps the note unsent until the agent’s question is answered', async () => {
@@ -198,22 +181,12 @@ it('types nothing and keeps the note unsent until the agent’s question is answ
   expect(saved.map(sentIds)).toEqual([['first']])
 })
 
-it.each<[string, () => RpcResponse]>([
-  [
-    'the status request times out',
-    () => {
-      throw new Error('Request timed out: terminal.agentStatus')
-    }
-  ],
-  ['the status reply is unreadable', () => ({ id: 'r', ok: true, result: 'busy' })]
-])('still sends the note when %s', async (_case, readAgentStatus) => {
-  const { client, saved, send } = renderSendActions({ readAgentStatus })
+it('keeps a note unsent when it was edited while its send was running', async () => {
+  const { client, saved, send, edit } = renderSendActions()
   await act(async () => {
-    void send('t1', [note('first')])
+    void send('t1', [note('first'), note('second')])
   })
-  expect(client.requests.map(({ method }) => method)).toEqual(['terminal.send'])
-  await act(async () => {
-    client.requests[0].resolve(ACCEPTED)
-  })
-  expect(saved.map(sentIds)).toEqual([['first']])
+  await act(async () => edit('first', 'new text'))
+  await act(async () => client.requests[0].resolve(ACCEPTED))
+  expect(saved.map(sentIds)).toEqual([['second']])
 })

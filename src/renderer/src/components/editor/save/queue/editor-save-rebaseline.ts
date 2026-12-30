@@ -7,13 +7,13 @@ import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getWrittenContentDiskSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import type { FileWriteDiskConflict } from '../../../../../../shared/file-write/file-write-disk-precondition'
-import { notifyEditorFileCacheStale } from '../../autosave/editor-autosave'
-import { hasPendingEditorBufferChange } from '../flush/editor-pending-flush'
+import { notifyEditorFileCacheStale } from '@/lib/editor/autosave/editor-autosave'
+import { hasPendingEditorBufferChange } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { trackExternalChangeConflictAction } from '../../external-changes/editor-external-change-telemetry'
 import {
   pauseAutosaveForNonUtf8File,
   resumeAutosaveForNonUtf8File
-} from '../../autosave/editor-non-utf8-autosave-pause'
+} from '@/lib/editor/autosave/editor-non-utf8-autosave-pause'
 import {
   editorModelSiblingTabs,
   noteEditorBaselineWrite,

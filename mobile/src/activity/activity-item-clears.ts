@@ -7,8 +7,8 @@ import * as z from 'zod'
 import {
   botItemActivityMarkKey,
   botItemActivityMarkPrefix
-} from '../../../src/shared/bots/bot-item-activity-marks'
-import { parseBotItemEventId, type BotItem } from '../../../src/shared/bots/bot-items'
+} from '../../../src/shared/bots/items/bot-item-activity-marks'
+import { parseBotItemEventId, type BotItem } from '../../../src/shared/bots/items/bot-items'
 import { clearBotItemOnHost } from '../bots/items/bot-item-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ActivityBotRow } from './activity-entries'

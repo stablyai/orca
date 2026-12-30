@@ -21,6 +21,8 @@ export type ClaudeTaskInvocation = {
   subagent?: boolean
   monitor: boolean
   ended?: { status: string; toolUseId?: string }
+  /** Someone stopped it from Orca. */
+  stopRequested?: true
   /** A confirmed wake can reopen a run after its launcher was notified. */
   notified?: string | true
   /** Only accepted current evidence proves an alias is historical after replacement. */
@@ -140,20 +142,21 @@ export class ClaudeTaskInvocations {
           invocation.ended = undefined
         }
       }
-      if (message.subtype === 'task_notification') {
-        if (selection.current || !invocation.notified || notification) {
-          if (
-            !selection.current &&
-            invocation.observed &&
-            !invocation.ended &&
-            !invocation.excluded
-          ) {
-            selection.earlierEnding = true
-          }
-          invocation.notified = notification ?? true
-          invocation.started = false
-          invocation.ended = { status: String(frame.status), toolUseId: invocation.toolUseId }
+      if (
+        message.subtype === 'task_notification' &&
+        (selection.current || !invocation.notified || notification)
+      ) {
+        if (
+          !selection.current &&
+          invocation.observed &&
+          !invocation.ended &&
+          !invocation.excluded
+        ) {
+          selection.earlierEnding = true
         }
+        invocation.notified = notification ?? true
+        invocation.started = false
+        invocation.ended = { status: String(frame.status), toolUseId: invocation.toolUseId }
       }
       if (invocation.toolUseId) {
         this.tasks.get(id)!.aliases.set(invocation.toolUseId, invocation)

@@ -7,13 +7,11 @@ import {
   type BackendPortRpcValidator
 } from './backend-port-rpc-core'
 
-export {
-  defaultBackendRpcChannel,
-  type BackendChannelLimits,
-  type BackendPort,
-  type BackendPortRpcCallOptions,
-  type BackendPortRpcOptions,
-  type BackendPortRpcValidator
+export type {
+  BackendChannelLimits,
+  BackendPort,
+  BackendPortRpcCallOptions,
+  BackendPortRpcOptions
 } from './backend-port-rpc-core'
 
 const zodBackendPortRpcValidator: BackendPortRpcValidator = {
@@ -32,7 +30,7 @@ export class BackendPortRpc extends BackendPortRpcCore {
   constructor(
     port: BackendPort,
     incarnation: string,
-    invoke: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>,
+    invoke: ConstructorParameters<typeof BackendPortRpcCore>[2],
     onDisconnect?: () => void,
     peerIncarnation?: string,
     options?: BackendPortRpcCoreOptions

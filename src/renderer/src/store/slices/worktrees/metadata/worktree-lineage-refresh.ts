@@ -1,5 +1,5 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../../types'
+import type { WorktreeWithLineage } from '../../../../../../shared/rpc-contract/workspaces/worktree-rpc-results'
+import type { AppState, AppStoreSet } from '../../../types'
 import type {
   WorkspaceLineage,
   WorktreeLineage
@@ -35,8 +35,7 @@ import {
 } from './local-worktree-lineage-refresh'
 import type {
   BackgroundRuntimeRefreshOptions,
-  WorktreeLineageUpdateResult,
-  WorktreeWithLineage
+  WorktreeLineageUpdateResult
 } from '../listing/worktree-slice-types'
 
 /** Per-row baseline the reply is merged against, so any local write since then outranks it. */
@@ -85,7 +84,7 @@ export async function setWorktreeLineageForRuntime(
       ...(await window.api.worktrees.updateLineage({ worktreeId, ...args }))
     }
   }
-  const result = await callRuntimeRpc<{ worktree: WorktreeWithLineage }>(
+  const result = await callRuntimeRpc(
     target,
     'worktree.set',
     {
@@ -112,9 +111,8 @@ export async function setWorktreeLineageForRuntime(
 /** Projects a local write onto this host's rows only; a same-id twin on a server keeps its own. */
 export function projectLocalWorktreeLineageUpdate(
   state: Pick<AppState, 'repos' | 'worktreesByRepo'>,
-  hostId: ExecutionHostId,
   worktreeId: string,
-  lineage: WorktreeLineage | null
+  { hostId, lineage, workspaceLineage }: WorktreeLineageUpdateResult
 ): Record<string, Worktree[]> {
   const { worktreesByRepo } = state
   let nextByRepo = worktreesByRepo
@@ -142,7 +140,8 @@ export function projectLocalWorktreeLineageUpdate(
         return {
           ...worktree,
           parentWorktreeId: lineage?.parentWorktreeId ?? null,
-          lineage
+          lineage,
+          workspaceLineage
         }
       }
       if (hadChild || isParent) {
@@ -162,7 +161,7 @@ export function projectLocalWorktreeLineageUpdate(
 }
 
 export function applyWorktreeLineageUpdate(
-  set: Parameters<StateCreator<AppState>>[0],
+  set: AppStoreSet,
   worktreeId: string,
   result: WorktreeLineageUpdateResult
 ): void {
@@ -176,7 +175,7 @@ export function applyWorktreeLineageUpdate(
     // Why the result's host: focus can name the twin of a row another host just answered for.
     const worktreesByRepo =
       result.target.kind === 'local'
-        ? projectLocalWorktreeLineageUpdate(s, result.hostId, worktreeId, result.lineage)
+        ? projectLocalWorktreeLineageUpdate(s, worktreeId, result)
         : result.updatedRemoteWorktree
           ? mergeRemoteWorktreeLineage(s, result.updatedRemoteWorktree, result.hostId)
           : s.worktreesByRepo
@@ -200,7 +199,7 @@ export function applyWorktreeLineageUpdate(
 }
 
 export function applyHostLineageRefresh(
-  set: Parameters<StateCreator<AppState>>[0],
+  set: AppStoreSet,
   hostId: ExecutionHostId,
   lineage: HostLineageList,
   lineageAtRequestStart?: LineageAtRequestStart,
@@ -233,7 +232,7 @@ export function applyHostLineageRefresh(
 
 export async function refreshWorktreeLineageForTarget(
   target: RuntimeClientTarget,
-  set: Parameters<StateCreator<AppState>>[0],
+  set: AppStoreSet,
   getState: () => LineageRefreshState,
   options: BackgroundRuntimeRefreshOptions = {}
 ): Promise<void> {

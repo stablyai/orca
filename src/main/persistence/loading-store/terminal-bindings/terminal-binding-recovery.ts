@@ -1,11 +1,8 @@
-import type { TerminalPaneLayoutNode } from '../../../../shared/workspace-layout/terminal-tab-types'
-import type { SshRemotePtyLease } from '../../../../shared/remote-runtime/ssh/ssh-types'
-import {
-  toComparableRelaySshPtyId,
-  toRelaySshPtyId
-} from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
-import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
+import type { SshRemotePtyLease } from '#shared/remote-runtime/ssh/ssh-types'
+import { toComparableRelaySshPtyId, toRelaySshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import { isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
 

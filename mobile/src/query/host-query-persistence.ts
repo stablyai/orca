@@ -24,7 +24,7 @@ export type HostQueryPersist<TData> = {
   version: number
   // Checks restored data; a record that fails it is removed, never shown.
   dataSchema: z.ZodType<TData, unknown>
-  // Drops what must never paint from disk, such as live agent attention (K1), before the write.
+  // Drops what must never paint from disk, such as live agent attention, before the write.
   strip?: (data: TData) => TData
 }
 

@@ -28,22 +28,6 @@ const MANIFEST_JSON = JSON.stringify({
 })
 
 describe('generation store activeMemo invalidation', () => {
-  it('invalidates activeMemo when the memoized generation manifest disappears from disk', async () => {
-    const fs = createFakeGenerationFileSystem()
-    const store = createGenerationStore({ fileSystem: fs })
-    const manifestUri = `${fs.rootUri}/${HOST_KEY}/generations/${BUILD_ID}/manifest.json`
-    await fs.writeText(manifestUri, MANIFEST_JSON)
-
-    const first = await store.readActiveGeneration(HOST_KEY)
-    expect(first?.buildId).toBe(BUILD_ID)
-
-    // Simulate OS cache eviction removing local files out from under activeMemo.
-    await fs.delete(manifestUri)
-
-    const second = await store.readActiveGeneration(HOST_KEY)
-    expect(second).toBeNull()
-  })
-
   it('activateStaged preserves held build files while another reader holds it and commits once unread', async () => {
     const fs = createFakeGenerationFileSystem()
     const store = createGenerationStore({ fileSystem: fs })

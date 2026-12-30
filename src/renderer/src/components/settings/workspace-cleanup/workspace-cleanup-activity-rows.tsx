@@ -16,6 +16,7 @@ import {
   GitPullRequest,
   Loader,
   Pin,
+  PowerOff,
   SquareTerminal,
   type LucideIcon
 } from 'lucide-react'
@@ -51,6 +52,7 @@ const KEEP_CAUSE_ICONS: Partial<Record<WorkspaceCleanupKeepCause, LucideIcon>> =
   'unpushed-commits': ArrowUpFromLine,
   'ignored-files': FileLock,
   'git-unknown': CircleHelp,
+  'wsl-stopped': PowerOff,
   'archive-unavailable': Archive,
   'archive-script': Archive,
   removing: Loader

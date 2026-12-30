@@ -47,7 +47,7 @@ export function usesPosixExecHookDrain(scriptBaseName: string): boolean {
 
 export function wrapRuntimeHomeHookCommand(
   scriptBaseName: string,
-  options: { neutralJsonWhenMissing?: boolean; posixExecDrain?: boolean } = {}
+  options: { neutralJsonWhenMissing?: boolean; posixExecDrain?: boolean; posixOnly?: boolean } = {}
 ): string {
   assertManagedScriptBaseName(scriptBaseName)
   // Grok rejects unresolved bare variables even in untaken platform branches.
@@ -63,6 +63,13 @@ export function wrapRuntimeHomeHookCommand(
       : neutralJson
         ? `${drain}; ${neutralJson}`
         : drain
+  // Claude copies the whole command into its transcript on every run, so skip the Windows branch where it can't run.
+  if (options.posixOnly) {
+    return buildPosixBranch(scriptBaseName, posixMissingScriptFallback, {
+      requireHome: true,
+      requirePane: true
+    })
+  }
   const windowsMissingScriptFallback = [
     ...(neutralJson ? [neutralJson] : []),
     WINDOWS_GIT_BASH_HOOK_ENVIRONMENT_GUARD,

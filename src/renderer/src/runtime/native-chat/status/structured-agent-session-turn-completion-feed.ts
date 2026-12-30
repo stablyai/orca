@@ -1,5 +1,6 @@
 // Share host completion/prompt edges per target without snapshots, buffers or reconnect catch-up. Status feed retains state; this feed intentionally loses outage edges. Retention would create unread obligations with nothing to retire them and relight already-read work.
 
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { AgentSessionTurnCompletionEvent } from '../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { AgentSessionAttentionEdge } from '../../../../../shared/agent-session/view/agent-session-attention'
 import { AGENT_SESSION_TURN_COMPLETION_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/view/agent-session-attention-capabilities'
@@ -8,9 +9,9 @@ import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeStructuredAgentSessionTurnCompletions } from '../requests/structured-agent-session-subscriptions'
 
-export type StructuredAgentSessionTurnCompletionListener = (edge: AgentSessionAttentionEdge) => void
+type StructuredAgentSessionTurnCompletionListener = (edge: AgentSessionAttentionEdge) => void
 
-export type StructuredAgentSessionTurnCompletionFeedOwner = {
+type StructuredAgentSessionTurnCompletionFeedOwner = {
   activate: () => () => void
   subscribe: (listener: StructuredAgentSessionTurnCompletionListener) => () => void
 }
@@ -18,14 +19,14 @@ export type StructuredAgentSessionTurnCompletionFeedOwner = {
 const RECONNECT_MAX_DELAY_MS = 5_000
 
 const isPermanentRefusal = (error: unknown): boolean =>
-  hasRuntimeRpcErrorCode(error, 'forbidden') || hasRuntimeRpcErrorCode(error, 'method_not_found')
+  hasRuntimeRpcErrorCode(error, 'forbidden') || isMethodMissing(error, HOSTS_BEFORE.v1_4_210)
 
 /** `stop` is the map's own teardown, not part of the owner contract callers hold. */
 type OwnedTurnCompletionFeed = StructuredAgentSessionTurnCompletionFeedOwner & { stop: () => void }
 
 const owners = new Map<string, OwnedTurnCompletionFeed>()
 
-export function structuredAgentSessionTurnCompletionFeedKey(target: RuntimeClientTarget): string {
+function structuredAgentSessionTurnCompletionFeedKey(target: RuntimeClientTarget): string {
   return target.kind === 'local' ? 'local' : `environment:${target.environmentId}`
 }
 
@@ -247,12 +248,4 @@ export function getStructuredAgentSessionTurnCompletionFeed(
     activate: () => acquire().activate(),
     subscribe: (listener) => acquire().subscribe(listener)
   }
-}
-
-export function resetStructuredAgentSessionTurnCompletionFeedsForTests(): void {
-  // Stop subscription/reconnect before dropping map or unheld streams leak into the next test.
-  for (const owner of owners.values()) {
-    owner.stop()
-  }
-  owners.clear()
 }

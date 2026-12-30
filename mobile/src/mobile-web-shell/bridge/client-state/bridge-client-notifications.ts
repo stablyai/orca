@@ -62,7 +62,7 @@ export type BridgeClientNotifications = {
   notifyPageFault: (error: unknown, componentStack?: string | null) => boolean
   notifyPagePainted: () => void
   notifyBackClaim: (claimed: boolean) => void
-  notifyPageLocation: (href: string) => void
+  notifyPageLocation: (href: string, trail?: string[]) => void
   notifySwapSafe: (safe: boolean, round: number) => void
   notifyTerminalKeyRailClaim: (
     claimed: boolean,
@@ -161,8 +161,14 @@ export function createBridgeClientNotifications(
     notifyBackClaim: (claimed) => {
       post({ v: BRIDGE_PROTOCOL_VERSION, type: 'notify', name: BRIDGE_BACK_CLAIM_NOTIFY, claimed })
     },
-    notifyPageLocation: (href) => {
-      post({ v: BRIDGE_PROTOCOL_VERSION, type: 'notify', name: BRIDGE_PAGE_LOCATION, href })
+    notifyPageLocation: (href, trail) => {
+      post({
+        v: BRIDGE_PROTOCOL_VERSION,
+        type: 'notify',
+        name: BRIDGE_PAGE_LOCATION,
+        href,
+        ...(trail ? { trail } : {})
+      })
     },
     notifySwapSafe: (safe, round) => {
       post({

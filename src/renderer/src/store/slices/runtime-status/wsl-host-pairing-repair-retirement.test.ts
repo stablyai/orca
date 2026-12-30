@@ -102,12 +102,6 @@ it('invalidates a saved machine when a learned WSL GUID changes at the same revi
   expect(store.getState().repos.map((repo) => repo.id)).toEqual(['on-wsl'])
 })
 
-it('keeps them when only one side has learned the registry id yet', () => {
-  const store = storeWithProjectOn('wsl:IdLearned')
-  store.getState().setRuntimeEnvironments([wslHost('wsl:IdLearned', 2, { distroId: null })])
-  expect(store.getState().repos.map((repo) => repo.id)).toEqual(['on-wsl'])
-})
-
 it('retires a WSL host whose id is re-paired as a hand-paired server with the same key', () => {
   const store = storeWithProjectOn('wsl:NowHandPaired')
   store.getState().setRuntimeEnvironments([

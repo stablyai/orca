@@ -15,7 +15,7 @@ import {
   stripNativeChatVisualImageQuery
 } from '../../../shared/native-chat/visuals/native-chat-visual-images'
 import { detectBrowserImageMimeType } from '../../../shared/file-content/image-file-signature'
-import { resolveLocalFileRequestPath } from '../../ipc/filesystem/access/local-file-access-resolution'
+import { resolveLocalFileRequestPath } from '../../filesystem/access/local-file-access-resolution'
 import {
   isDescendantOrEqualExact,
   isENOENT

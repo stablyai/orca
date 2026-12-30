@@ -77,7 +77,7 @@ const COLUMN_ALIASES: Readonly<Record<string, Column>> = {
 
 type Column = 'pid' | 'ppid' | 'pgid' | 'tpgid' | 'stat' | 'tdev' | 'tty' | 'lstart' | 'command'
 
-export type PsQuery = {
+type PsQuery = {
   columns: Column[]
   pids: number[] | null
   tty: string | null

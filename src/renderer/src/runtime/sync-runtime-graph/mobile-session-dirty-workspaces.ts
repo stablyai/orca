@@ -3,10 +3,8 @@ import { readRecordChanges } from '@/store/record-transitions/keyed-record-chang
 import { getTerminalTabOwnerWorktreeIds } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { hostSessionTabMappingRevision } from '../web-session-tabs-sync/state'
 import { mountedTerminalTabEntries } from '../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
-import { ACTIVE_OWNER_FIELDS, OWNER_FIELDS, sameCatalogOwnership } from './catalog-owner-equality'
+import { ACTIVE_OWNER_FIELDS, sameCatalogOwnership } from './catalog-owner-equality'
 import type { MobileSessionPublicationInputs } from './types'
-
-export { ACTIVE_OWNER_FIELDS, OWNER_FIELDS }
 
 /** What one mobile publication read, so the next can tell which workspaces' inputs moved. */
 export type MobileSessionPublicationSources = {

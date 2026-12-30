@@ -9,7 +9,6 @@ import {
   searchSimulatorTabs
 } from '@/lib/simulator/search/simulator-palette-search'
 import type { SearchableSimulatorTab } from '@/lib/simulator/search/simulator-palette-search-types'
-import '@/lib/workspace/search/tabs/workspace-tab-search-types'
 import type { SearchableWorkspaceTab } from '@/lib/workspace/search/tabs/workspace-tab-search-types'
 import { createWorkspaceTabPaletteIndex } from '@/lib/workspace/search/tabs/workspace-tab-palette-index'
 

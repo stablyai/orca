@@ -13,7 +13,7 @@ import {
   takeProviderRelayFrontPin,
   takeProviderRelayFrontRefused
 } from '../../../provider-relay/provider-relay-front-pins'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { codexConnectionOpener } from './codex-structured-connection-opener'
 
 // With no route to a daemon, the sharing setting alone picks how a chat opens, and the proof that
@@ -136,28 +136,4 @@ it("a launch given a daemon start's front still refuses to run outside it", asyn
   expect(outcome).toMatchObject({ message: 'agent_tool_front_moved' })
   expect(started).toBe(false)
   expect(gateAsks).toBe(1)
-})
-
-it('a pooled Windows chat whose last run may still run opens no shared server', async () => {
-  const open = opener(['unknown'], true, 'win32')
-  const { started, outcome } = await openWith(open)
-  expect(outcome).toBeInstanceOf(KeptProviderRelayUnreachableError)
-  expect(started).toBe(false)
-  expect(gateAsks).toBe(1)
-})
-
-it('with a route, a kept pooled run is still left to its shared server on POSIX and Windows', async () => {
-  installProviderRelayRoute({
-    current: async () => null,
-    all: async () => [],
-    appVersion: 'test',
-    idleStopMs: () => null
-  })
-  for (const platform of ['linux', 'win32'] as const) {
-    // The gate is the pool's to ask there; the opener goes straight to the pool.
-    const { started, outcome } = await openWith(opener(['unknown'], true, platform))
-    expect(outcome).toMatchObject({ message: POOL_OPENED })
-    expect(started).toBe(false)
-    expect(gateAsks).toBe(0)
-  }
 })

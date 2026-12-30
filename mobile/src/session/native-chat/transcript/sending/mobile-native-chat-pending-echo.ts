@@ -7,7 +7,7 @@ import {
 import {
   NATIVE_CHAT_PENDING_SEND_LIMIT,
   prunePendingSends,
-  visibleNativeChatPendingSends,
+  matchNativeChatPendingSends,
   type NativeChatPendingSend
 } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 
@@ -23,6 +23,7 @@ export type MobileNativeChatSendOrigin = {
   /** The draft it was typed in, when that answers a question: the chat's own message otherwise. */
   draftQuestion?: string | null
   pendingKey: string | null
+  earlierPendingIds?: readonly string[]
   normalizedText: string
   boundary: Pick<
     NativeChatPendingSend,
@@ -51,12 +52,17 @@ export function appendMobileNativeChatPending(
   id: string,
   origin: MobileNativeChatSendOrigin,
   text: string,
-  images?: string[]
+  images?: string[],
+  settled?: ReadonlyMap<string, string>
 ): PendingByKey {
   const current = previous[key] ?? []
-  const carriedGluedClaims = [
-    ...new Set(current.flatMap((candidate) => candidate.claimedGluedRowIds ?? []))
-  ]
+  const claimed = new Set(current.flatMap((candidate) => candidate.claimedGluedRowIds ?? []))
+  for (const earlier of origin.earlierPendingIds ?? []) {
+    const row = settled?.get(earlier)
+    if (row && !current.some((candidate) => candidate.id === earlier)) {
+      claimed.add(row)
+    }
+  }
   const entry = assignNativeChatPendingOccurrence<MobileNativeChatPendingMessage>(current, {
     id,
     text,
@@ -64,7 +70,7 @@ export function appendMobileNativeChatPending(
     queuedDuringWorkingEpoch: origin.queuedDuringWorkingEpoch,
     ...origin.boundary,
     ...(images?.length ? { images } : {}),
-    ...(carriedGluedClaims.length > 0 ? { claimedGluedRowIds: carriedGluedClaims } : {})
+    ...(claimed.size > 0 ? { claimedGluedRowIds: [...claimed] } : {})
   })
   return { ...previous, [key]: [...current, entry].slice(-NATIVE_CHAT_PENDING_SEND_LIMIT) }
 }
@@ -99,9 +105,11 @@ export function removeWaitingSessionPending(
 
 export function retireLandedMobileNativeChatPending(
   messages: readonly NativeChatMessage[],
-  current: MobileNativeChatPendingMessage[],
+  previous: PendingByKey,
+  key: string,
   landedImagePendingIds: ReadonlySet<string>
-): MobileNativeChatPendingMessage[] {
+): PendingByKey {
+  const current = previous[key] ?? []
   const keptById = new Map(prunePendingSends(current, messages).map((item) => [item.id, item]))
   let changed = false
   const next = current.flatMap((item) => {
@@ -127,16 +135,38 @@ export function retireLandedMobileNativeChatPending(
     changed = true
     return []
   })
-  return changed ? next : current
+  if (!changed) {
+    return previous
+  }
+  if (next.length) {
+    return { ...previous, [key]: next }
+  }
+  const remaining = { ...previous }
+  delete remaining[key]
+  return remaining
 }
 
-export function visibleMobileNativeChatPending(
+export function matchMobileNativeChatPending(
   messages: readonly NativeChatMessage[],
   current: MobileNativeChatPendingMessage[]
-): MobileNativeChatPendingMessage[] {
-  const visibleIds = new Set(
-    visibleNativeChatPendingSends(current, messages).map((item) => item.id)
-  )
-  const next = current.filter((item) => visibleIds.has(item.id) || Boolean(item.images?.length))
-  return next.length === current.length ? current : next
+) {
+  const matches = current.length ? matchNativeChatPendingSends(current, messages) : []
+  const next = current.filter((item, index) => !matches[index]?.retired || item.images?.length)
+  return { visiblePending: next.length === current.length ? current : next, matches }
+}
+
+// A second send can start before an invocation arrives but be acknowledged after its owner retires.
+export function rememberMobileSkillEchoes(
+  settled: Map<string, string>,
+  current: MobileNativeChatPendingMessage[],
+  matches: ReturnType<typeof matchNativeChatPendingSends>
+): void {
+  for (const { index, foldedMatchId } of matches) {
+    if (foldedMatchId) {
+      settled.set(current[index]!.id, foldedMatchId)
+      if (settled.size > NATIVE_CHAT_PENDING_SEND_LIMIT) {
+        settled.delete(settled.keys().next().value!)
+      }
+    }
+  }
 }

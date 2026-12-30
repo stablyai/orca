@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { Image, Platform, StyleSheet, Text, View, type HostInstance } from 'react-native'
 import { Image as ImageIcon } from 'lucide-react-native'
-import type { BotItemCommentImage } from '../../../../src/shared/bots/bot-items'
+import type { BotItemCommentImage } from '../../../../src/shared/bots/items/bot-items'
 import type { MobileNativeChatImageSource } from '../../session/native-chat/visual/mobile-native-chat-image-preview'
 import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'

@@ -13,7 +13,6 @@ type WorktreeRefreshActions = Pick<
   | 'fetchAllWorktrees'
   | 'awaitOwnerWorktreeVisibilityDefaultsHydration'
   | 'fetchReposForAllHosts'
-  | 'fetchProjectGroupsForAllHosts'
   | 'fetchFolderWorkspacesForAllHosts'
   | 'pruneLastVisitedTimestamps'
   | 'fetchWorktreeLineage'
@@ -62,15 +61,20 @@ export async function refreshStartupWorktrees(
       timeRendererStartupStep('remote-catalog-refresh', () =>
         actions.fetchReposForAllHosts({
           // Each catalog installs its host's visibility policy before this callback.
-          onHostLoaded: (hostId) => (hostId === 'local' ? localRefresh : refreshHost(hostId))
+          onHostLoaded: (hostId) => {
+            if (hostId !== 'local') {
+              return refreshHost(hostId)
+            }
+            if (!isCancelled()) {
+              useAppStore.setState({ startupLocalProjectsRead: true })
+            }
+            return localRefresh
+          }
         })
       ),
-      timeRendererStartupStep('workspace-catalog-refresh', async () => {
-        await actions.fetchProjectGroupsForAllHosts()
-        if (!isCancelled()) {
-          await actions.fetchFolderWorkspacesForAllHosts()
-        }
-      }),
+      timeRendererStartupStep('workspace-catalog-refresh', () =>
+        actions.fetchFolderWorkspacesForAllHosts({ withGroups: true })
+      ),
       localRefresh
     ])
     for (const outcome of outcomes) {
@@ -93,9 +97,7 @@ export async function refreshStartupWorktrees(
     // A paired machine that vouches for its WSL hosts only after this load lists them then.
     watchRelayVouchingMachines(() => {
       void actions.fetchReposForAllHosts()
-      void actions
-        .fetchProjectGroupsForAllHosts()
-        .then(() => actions.fetchFolderWorkspacesForAllHosts())
+      void actions.fetchFolderWorkspacesForAllHosts({ withGroups: true })
     })
     // Lineage decorates rows; it must not keep discovery feedback pending.
     // One lineage list per store: the focused store's full list, every other store's cross-machine links.

@@ -7,7 +7,9 @@ import type { ObjectStore } from './object-store'
 
 export function inspectHost(store: ObjectStore, cellId: string, body: InspectBody): InspectResult {
   const assignment = store.assignment()
-  if (!assignment || assignment.relayHostId !== body.relayHostId) { return { outcome: 'none' } }
+  if (!assignment || assignment.relayHostId !== body.relayHostId) {
+    return { outcome: 'none' }
+  }
   return {
     outcome: 'assigned',
     sameUser: assignment.userId === body.userId,

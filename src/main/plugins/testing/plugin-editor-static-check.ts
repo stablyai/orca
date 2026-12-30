@@ -30,6 +30,7 @@ import {
 } from './plugin-editor-html-scripts'
 import { isPluginSourceModulePath } from '../../../shared/plugins/frames/plugin-frame-source-modules'
 import { normalizePluginManifestEntryPath } from '../../../shared/plugins/installation/plugin-path-safety'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export type PluginEditorCheckIssueCode =
   | 'editor_syntax'
@@ -153,7 +154,7 @@ export async function checkPluginEditorEntry(
     try {
       return await readContainedPluginArtifactText(root, path, cap)
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
         issue('editor_missing_file', `${path} does not exist in the plugin`, at)
       } else if (message.includes('artifact limit')) {
@@ -280,7 +281,7 @@ export async function checkPluginEditorEntry(
       try {
         JSON.parse(text)
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
+        const message = errorMessage(error)
         issue('editor_syntax', message, `${path}:1:1`)
       }
     } else {

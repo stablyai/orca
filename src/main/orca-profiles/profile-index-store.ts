@@ -46,7 +46,7 @@ export type ActiveOrcaProfileState = {
   profileDirectory: string
 }
 
-function readProfileIndexFile(indexPath: string): OrcaProfileIndex | null {
+export function readProfileIndexFile(indexPath: string): OrcaProfileIndex | null {
   try {
     const index = normalizeProfileIndex(JSON.parse(readFileSync(indexPath, 'utf-8')))
     return index
@@ -245,10 +245,6 @@ export function ensureActiveOrcaProfile(
   }
 
   return buildActiveOrcaProfileState(index, activeProfile, userDataPath)
-}
-
-export function isDefaultLocalOrcaProfileId(profileId: string): boolean {
-  return profileId === DEFAULT_LOCAL_ORCA_PROFILE_ID
 }
 
 export function getOrcaProfileListState(

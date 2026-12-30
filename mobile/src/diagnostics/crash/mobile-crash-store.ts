@@ -7,6 +7,7 @@ import {
   type MobileCrashReport,
   type MobileCrashReportInput
 } from './mobile-crash-report'
+import { isRecord } from '../../../../src/shared/validation/record'
 
 /** How many reports are kept; an importer with a backlog leaves the unsent ones their place. */
 export const MAX_MOBILE_CRASH_REPORTS = 5
@@ -65,10 +66,6 @@ const HELD_OFFER_WINDOW_MS = 2 * 60 * 1000
 
 function seenKeyOf(report: MobileCrashReport): string | null {
   return report.signature === null ? null : `${mobileCrashBuild(report)} ${report.signature}`
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function isStoredReport(value: unknown): value is MobileCrashReport {

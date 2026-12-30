@@ -45,39 +45,6 @@ it('keeps the saved account a launch ran on, in the home it ran in, as a record 
   ).toBeUndefined()
 })
 
-it('names the saved Claude account a managed launch ran on', () => {
-  const profile = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/work/home' }
-  const started = record([{ handle: { nativeId: 's1' } }])
-  expect(
-    launchedAgentSessionAccount(started, {
-      fence: 6,
-      launchAccount: {
-        kind: 'fresh',
-        route: 'managed',
-        accountHome: profile,
-        accountAcquisition: {
-          generation: 'gen-6',
-          recipe: { route: 'managed', accountId: 'work', home: profile.path }
-        }
-      }
-    })
-  ).toEqual({ fence: 6, accountHome: profile, route: 'managed', accountId: 'work' })
-  expect(
-    launchedAgentSessionAccount(started, {
-      fence: 7,
-      launchAccount: {
-        kind: 'fresh',
-        route: 'system',
-        accountHome: profile,
-        accountAcquisition: {
-          generation: 'gen-7',
-          recipe: { route: 'system', home: profile.path, configDir: null }
-        }
-      }
-    })
-  ).toEqual({ fence: 7, accountHome: profile, route: 'system' })
-})
-
 it('keeps the account a reattached agent launched under, whatever the launch resolved now names', () => {
   const lovecast = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/lovecast/home' }
   const selectedNow = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/other/home' }

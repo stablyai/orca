@@ -1,9 +1,10 @@
+import { settlePublishedRestartSelection } from '../delivery/structured-agent-session-input-readiness'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
   isDisplayOnlySentRequest,
   type JournalWriterCommit
-} from '../../agent-session-journal/journal-writer-changes'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+} from '../../agent-session-journal/writing/journal-writer-changes'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionHostDeps
@@ -104,11 +105,12 @@ export class StructuredAgentSessionConversations extends Map<
       if (!current()) {
         return
       }
-      if (commit.planWrite) {
-        const live = this.get(sessionId)
-        if (live) {
-          live.lastPlanWrite = commit.planWrite
-        }
+      const owner = this.get(sessionId)
+      if (owner && commit.planWrite) {
+        owner.lastPlanWrite = commit.planWrite
+      }
+      if (owner?.restartSelection && commit.publication) {
+        settlePublishedRestartSelection(owner, commit.publication)
       }
       if (!isDisplayOnlySentRequest(commit)) {
         operational = true
@@ -185,8 +187,10 @@ export class StructuredAgentSessionConversations extends Map<
     const adopted = super.set(sessionId, session)
     session.workChanged()
     this.publish(sessionId, 'reset')
-    this.delivery.observe?.(sessionId, journal)
-    this.delivery.onOpened?.(sessionId)
+    if (!journal.locked) {
+      this.delivery.observe?.(sessionId, journal)
+      this.delivery.onOpened?.(sessionId)
+    }
     return adopted
   }
 

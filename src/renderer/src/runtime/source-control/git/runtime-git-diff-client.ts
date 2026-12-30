@@ -68,7 +68,13 @@ async function orTooLargeForConnection(read: Promise<GitDiffResult>): Promise<Gi
 
 export async function getRuntimeGitDiff(
   context: RuntimeGitContext,
-  args: { filePath: string; staged: boolean; compareAgainstHead?: boolean; oldPath?: string },
+  args: {
+    filePath: string
+    staged: boolean
+    stagedInSubmodule?: boolean
+    compareAgainstHead?: boolean
+    oldPath?: string
+  },
   options?: GitDiffReadOptions & { taskFolderWorktreeId?: string }
 ): Promise<GitDiffResult> {
   const target = context.target
@@ -78,6 +84,7 @@ export async function getRuntimeGitDiff(
         worktreePath: resolveLocalWorktreePath(context),
         filePath: args.filePath,
         staged: args.staged,
+        ...(args.stagedInSubmodule ? { stagedInSubmodule: true } : {}),
         compareAgainstHead: args.compareAgainstHead,
         ...(args.oldPath ? { oldPath: args.oldPath } : {}),
         connectionId: context.connectionId,
@@ -90,7 +97,7 @@ export async function getRuntimeGitDiff(
     )
   }
   return orTooLargeForConnection(
-    callRuntimeRpc<GitDiffResult>(
+    callRuntimeRpc(
       target,
       'git.diff',
       {
@@ -118,7 +125,7 @@ export async function getRuntimeGitBranchCompare(
       admissionTier
     })
   }
-  return callRuntimeRpc<GitBranchCompareResult>(
+  return callRuntimeRpc(
     target,
     'git.branchCompare',
     {
@@ -142,7 +149,7 @@ export async function getRuntimeGitCommitCompare(
       connectionId: context.connectionId
     })
   }
-  return callRuntimeRpc<GitCommitCompareResult>(
+  return callRuntimeRpc(
     target,
     'git.commitCompare',
     // Only opening a commit asks, a user act; the local twin is ungated.
@@ -175,7 +182,7 @@ export async function getRuntimeGitBranchDiff(
     )
   }
   return orTooLargeForConnection(
-    callRuntimeRpc<GitDiffResult>(
+    callRuntimeRpc(
       target,
       'git.branchDiff',
       {
@@ -215,7 +222,7 @@ export async function getRuntimeGitCommitDiff(
     )
   }
   return orTooLargeForConnection(
-    callRuntimeRpc<GitDiffResult>(
+    callRuntimeRpc(
       target,
       'git.commitDiff',
       {

@@ -38,7 +38,7 @@ export async function settleProvenExitedWorkerTerminal(args: {
     !processIncarnation ||
     // A chat the store forgot has no record left to observe; its absence is the exit proof.
     (!chatForgotten &&
-      (await runtime.inspectTerminalProcessIncarnationLiveness(
+      (await runtime.parts.ptyHost.inspectTerminalProcessIncarnationLiveness(
         processIncarnation,
         resource.host_scope
       )) !== 'exited')
@@ -46,7 +46,7 @@ export async function settleProvenExitedWorkerTerminal(args: {
     return null
   }
   const structuredWorker = resolveStructuredWorkerForDispatch(db, resource.owner_dispatch_id)
-  const settled = db.settleDeadWorkerTerminalRelease({
+  const settled = db.terminalReleases.settleDeadWorkerTerminalRelease({
     requestingDispatchId: dispatchId,
     resourceId: resource.id,
     processIncarnation,
@@ -68,7 +68,7 @@ export async function settleProvenExitedWorkerTerminal(args: {
   if (settled.disposition !== 'released') {
     return null
   }
-  runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
+  runtime.parts.mail.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
   return settled.resource
 }
 
@@ -86,7 +86,7 @@ export function readRetainedWorkerReleaseState(
       resource: WorkerTerminalResourceRow | null
       reason: WorkerTerminalRetainedReason
     } {
-  const current = db.getWorkerTerminalResource(seen.id)
+  const current = db.workerTerminals.getWorkerTerminalResource(seen.id)
   if (!current) {
     return { disposition: 'retained', resource: null, reason: 'no_owned_resource' }
   }
@@ -133,7 +133,7 @@ export function readRequestedWorkerReleaseState(
   dispatchId: string,
   resourceId: string
 ): WorkerReleaseReceipt | null {
-  const current = db.getWorkerTerminalResource(resourceId)
+  const current = db.workerTerminals.getWorkerTerminalResource(resourceId)
   const stillThisRelease =
     current?.owner_dispatch_id === dispatchId &&
     current.release_state !== 'released' &&

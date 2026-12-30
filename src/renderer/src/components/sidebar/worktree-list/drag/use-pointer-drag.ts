@@ -7,7 +7,7 @@ import {
   createSidebarDragPreview,
   isSidebarPointerDragBlocked,
   setSidebarPointerDragDocumentStyles
-} from './worktree-sidebar-pointer-drag-dom'
+} from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import { getWorktreeSidebarDragGrab } from './worktree-sidebar-drag-geometry'
 import { NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK } from './drop-commit-context'
 import type {

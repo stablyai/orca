@@ -1,6 +1,6 @@
 import type { KeybindingInput } from './types'
 import { getKeybindingPlatform } from './definitions-support'
-import { hasModifier, normalizeKeyToken } from './parser'
+import { accentedLetterKeyToken, hasModifier, normalizeKeyToken } from './parser'
 
 const MODIFIER_KEYS = new Set([
   'Alt',
@@ -211,6 +211,40 @@ export function shouldUseMacOptionComposedCaptureFallback(
   )
 }
 
+// Kept apart from logicalKeyTokenFromInput: Option and AltGr compose these letters as text (Option+A -> å).
+export function accentedLetterFromInput(
+  input: KeybindingInput,
+  platform: NodeJS.Platform
+): string | null {
+  const composesText =
+    hasModifier(input, 'alt') &&
+    (getKeybindingPlatform(platform) === 'darwin' || hasModifier(input, 'control'))
+  return composesText ? null : accentedLetterKeyToken(input.key ?? '')
+}
+
+function macAccentedLetterForCapture(
+  input: KeybindingInput,
+  platform: NodeJS.Platform
+): string | null {
+  // Windows/Linux already record these chords by physical key (Ctrl+Ö -> Semicolon); keep saved shortcuts stable.
+  const isMacChord =
+    getKeybindingPlatform(platform) === 'darwin' &&
+    (hasModifier(input, 'meta') || hasModifier(input, 'control'))
+  return isMacChord ? accentedLetterFromInput(input, platform) : null
+}
+
+// Windows types characters from keypad digits held under Alt (Alt+0233 -> é); keypad arrows (NumLock off) stay shortcuts.
+export function isWindowsAltCodeDigit(input: KeybindingInput, platform: NodeJS.Platform): boolean {
+  return (
+    platform === 'win32' &&
+    /^[0-9]$/.test(input.key ?? '') &&
+    input.code?.startsWith('Numpad') === true &&
+    hasModifier(input, 'alt') &&
+    !hasModifier(input, 'control') &&
+    !hasModifier(input, 'meta')
+  )
+}
+
 export function keyTokenFromInput(
   input: KeybindingInput,
   platform: NodeJS.Platform
@@ -227,7 +261,7 @@ export function keyTokenFromInput(
     !canFallBackToPhysicalCode(input, platform) &&
     !shouldUseMacOptionComposedCaptureFallback(input, platform)
   ) {
-    return null
+    return macAccentedLetterForCapture(input, platform)
   }
   return physicalCodeKeyTokenFromInput(input)
 }

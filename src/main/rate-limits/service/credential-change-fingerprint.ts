@@ -7,7 +7,7 @@ import {
 } from './credential-watch-paths'
 import { observeClaudeCredentialChange } from '../../claude-accounts/runtime-auth/claude-login-renewal-due'
 
-export { CREDENTIAL_WATCHED_PROVIDERS, hostCredentialWatchPaths, type CredentialWatchedProvider }
+export type { CredentialWatchedProvider }
 
 type CredentialFingerprintEntry = {
   paths: readonly string[]

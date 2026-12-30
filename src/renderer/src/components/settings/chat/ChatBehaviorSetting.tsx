@@ -12,17 +12,19 @@ import { ChatPermissionSetting } from './ChatPermissionSetting'
 import { NativeChatShellEnvironmentSetting } from './NativeChatShellEnvironmentSetting'
 import { NativeChatIdleStopSetting } from './NativeChatIdleStopSetting'
 import { NativeChatSendShortcutSetting } from './NativeChatSendShortcutSetting'
+import { NativeChatEscapeStopSetting } from './NativeChatEscapeStopSetting'
 import { getNativeChatSendShortcutLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
 import { nativeChatSendShortcut } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { nativeChatQueueFollowUps } from '../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import {
+  nativeChatLinksBareGitHubReferences,
   nativeChatMarksNewMessages,
   nativeChatScrollsToLatestOnSend
 } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { ChatPromptSuggestionsSetting } from './ChatPromptSuggestionsSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { NativeChatHostSwitchSetting } from './NativeChatHostSwitchSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { getChatBehaviorEntriesByKey, getChatBehaviorTitle } from './chat-behavior-search'
@@ -71,10 +73,12 @@ export function ChatBehaviorSetting({
     entries.backgroundCompaction,
     entries.claudeArtifactTool,
     entries.sendShortcut,
+    entries.escapeToStop,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
     entries.linkPreviews,
+    entries.bareGitHubReferences,
     entries.composerSpellcheck,
     entries.composerMarkdown,
     entries.composerDetails,
@@ -85,12 +89,12 @@ export function ChatBehaviorSetting({
   if (!forceVisible && !matchesSettingsSearch(query, rows)) {
     return null
   }
-  const resumeOnRestartEnabled = settings.nativeChatResumeWorkOnRestart === true
   const sendShortcut = nativeChatSendShortcut(settings)
   const queueFollowUps = nativeChatQueueFollowUps(settings)
   const scrollToLatestOnSend = nativeChatScrollsToLatestOnSend(settings)
   const markNewMessages = nativeChatMarksNewMessages(settings)
   const linkPreviewsEnabled = settings.nativeChatLinkPreviews !== false
+  const linksBareGitHubReferences = nativeChatLinksBareGitHubReferences(settings)
   const composerSpellcheckEnabled = settings.nativeChatComposerSpellcheck !== false
   const composerMarkdownEnabled = settings.nativeChatComposerMarkdown !== false
   const composerDetailsShown = settings.nativeChatComposerDetails === true
@@ -108,17 +112,16 @@ export function ChatBehaviorSetting({
         forceVisible={forceVisible}
         className="max-w-none"
       >
-        <SettingsSwitchRow
+        <NativeChatHostSwitchSetting
+          settings={settings}
+          hostScope={hostScope}
+          settingKey="nativeChatResumeWorkOnRestart"
           label={entries.resumeOnRestart.title}
           description={entries.resumeOnRestart.description}
-          checked={resumeOnRestartEnabled}
           ariaLabel={t(
             'auto.components.settings.ExperimentalPane.nativeChat.resumeToggleLabel',
             'Toggle automatic resume after a restart'
           )}
-          onChange={() =>
-            updateSettings({ nativeChatResumeWorkOnRestart: !resumeOnRestartEnabled })
-          }
         />
       </SearchableSetting>
       <SearchableSetting
@@ -233,6 +236,12 @@ export function ChatBehaviorSetting({
           description={entries.sendShortcut.description}
         />
       </SearchableSetting>
+      <NativeChatEscapeStopSetting
+        settings={settings}
+        updateSettings={updateSettings}
+        entry={entries.escapeToStop}
+        forceVisible={forceVisible}
+      />
       {hostQueuesMessages ? (
         <SearchableSetting
           {...entries.queueFollowUps}
@@ -300,6 +309,22 @@ export function ChatBehaviorSetting({
             'Toggle link previews'
           )}
           onChange={() => updateSettings({ nativeChatLinkPreviews: !linkPreviewsEnabled })}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.bareGitHubReferences}
+        id={entries.bareGitHubReferences.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={entries.bareGitHubReferences.title}
+          description={entries.bareGitHubReferences.description}
+          checked={linksBareGitHubReferences}
+          ariaLabel={entries.bareGitHubReferences.title}
+          onChange={() =>
+            updateSettings({ nativeChatLinkBareGitHubReferences: !linksBareGitHubReferences })
+          }
         />
       </SearchableSetting>
       <SearchableSetting

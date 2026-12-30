@@ -2,8 +2,8 @@ import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platfo
 import { isWindowsRemoteHost } from '../../ssh/remote-host/ssh-remote-platform'
 
 import { powerShellCommand } from '../../ssh/remote-exec/ssh-remote-powershell'
-import { quotePowerShellLiteral as powerShellLiteral } from '../../../shared/shell/launch/powershell-native-argument'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePowerShellLiteral as powerShellLiteral } from '#shared/shell/launch/powershell-native-argument'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 
 export const REMOTE_STAGE_PREFIX = '.stage-'
 

@@ -1,11 +1,8 @@
-import type {
-  RuntimeRepoList,
-  RuntimeRepoSearchRefs
-} from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { formatRepoList, formatRepoRefs, formatRepoShow } from './repo-format'
+import { withoutEmbeddedIconData } from './project-list-icon'
 import { printResult } from '../output/command-result-output'
-import type { BrowserProfileListResult } from '../../shared/browser/runtime/runtime-browser-contracts'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalRepoKind,
@@ -14,6 +11,7 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { resolveRepoPathArgument } from './repo-path-arguments'
+import { withWslProjectHostNextStep } from './wsl-project-host-next-step'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { attachCliErrorData } from '../workspaces/worktree-setup-decision-recovery'
 import { resolveHostFlagTarget } from '../hosts/execution-host-flag'
@@ -28,7 +26,7 @@ async function resolveBrowserProfileFlag(
   if (value === 'inherit') {
     return null
   }
-  const { profiles } = (await client.call<BrowserProfileListResult>('browser.profileList')).result
+  const { profiles } = (await client.call('browser.profileList')).result
   if (!profiles.some((profile) => profile.id === value)) {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -43,7 +41,7 @@ async function setRepoHidden(
   hidden: boolean
 ): Promise<void> {
   const host = await resolveHostFlagTarget(flags, client)
-  const result = await client.call<{ repo: Record<string, unknown> }>('repo.setHidden', {
+  const result = await client.call('repo.setHidden', {
     repo: getRequiredStringFlag(flags, 'repo'),
     hidden,
     ...(host ? { repoHostId: host.id } : {})
@@ -53,18 +51,22 @@ async function setRepoHidden(
 
 export const REPO_HANDLERS: Record<string, CommandHandler> = {
   'repo list': async ({ client, json }) => {
-    const result = await client.call<RuntimeRepoList>('repo.list')
-    printResult(result, json, formatRepoList)
+    const response =
+      await client.call<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>('repo.list')
+    const result = json
+      ? { ...response.result, repos: response.result.repos.map(withoutEmbeddedIconData) }
+      : response.result
+    printResult({ ...response, result }, json, formatRepoList)
   },
   'repo add': async ({ flags, client, cwd, json }) => {
     const repoPath = getRequiredStringFlag(flags, 'path')
     const kind = getOptionalRepoKind(flags)
     const result = await client
-      .call<{ repo: Record<string, unknown> }>('repo.add', {
+      .call('repo.add', {
         path: resolveRepoPathArgument(repoPath, cwd, client.isRemote, 'Remote repo add'),
         ...(kind === undefined ? {} : { kind })
       })
-      .catch((error: unknown) => {
+      .catch(async (error: unknown) => {
         if (
           error instanceof RuntimeClientError &&
           kind !== 'folder' &&
@@ -77,12 +79,12 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
             ]
           })
         }
-        throw error
+        throw await withWslProjectHostNextStep(error, client)
       })
     printResult(result, json, formatRepoShow)
   },
   'repo show': async ({ flags, client, json }) => {
-    const result = await client.call<{ repo: Record<string, unknown> }>('repo.show', {
+    const result = await client.call('repo.show', {
       repo: getRequiredStringFlag(flags, 'repo')
     })
     printResult(result, json, formatRepoShow)
@@ -116,7 +118,7 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
       browserProfile === undefined
         ? undefined
         : await resolveBrowserProfileFlag(client, browserProfile, followUpServerFlag(flags))
-    const result = await client.call<{ repo: Record<string, unknown> }>('repo.update', {
+    const result = await client.call('repo.update', {
       repo,
       updates: {
         ...(upstream === undefined ? {} : { upstream: null }),
@@ -143,14 +145,14 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
   'repo hide': (context) => setRepoHidden(context, true),
   'repo unhide': (context) => setRepoHidden(context, false),
   'repo set-base-ref': async ({ flags, client, json }) => {
-    const result = await client.call<{ repo: Record<string, unknown> }>('repo.setBaseRef', {
+    const result = await client.call('repo.setBaseRef', {
       repo: getRequiredStringFlag(flags, 'repo'),
       ref: getRequiredStringFlag(flags, 'ref')
     })
     printResult(result, json, formatRepoShow)
   },
   'repo search-refs': async ({ flags, client, json }) => {
-    const result = await client.call<RuntimeRepoSearchRefs>('repo.searchRefs', {
+    const result = await client.call('repo.searchRefs', {
       repo: getRequiredStringFlag(flags, 'repo'),
       query: getRequiredStringFlag(flags, 'query'),
       limit: getOptionalPositiveIntegerFlag(flags, 'limit')

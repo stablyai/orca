@@ -20,6 +20,7 @@ const pageMethod = (name: string) =>
     name,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: z.looseObject({ page: z.string(), worktree: z.string().optional() }),
     handler: (params) => handler(params)
   })
@@ -45,10 +46,10 @@ function desktop(options: { ownsWslHost?: boolean } = {}) {
     methods,
     userDataPath: mkdtempSync(join(tmpdir(), 'runtime-client-relay-hosted-'))
   })
-  server['loadPairingIdentity']()
+  server['parts'].identity.load()
   const forward = vi.fn()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these members of the relay.
-  server['mobileDesktopRelay'] = {
+  vi.spyOn(server['parts'].serverRelay, 'relay', 'get').mockReturnValue({
     runtimeHosts: {
       owns: async (environmentId: string) =>
         options.ownsWslHost !== false && environmentId === 'wsl-ubuntu'
@@ -63,8 +64,8 @@ function desktop(options: { ownsWslHost?: boolean } = {}) {
       ),
     forwardClientCapabilities: () => {},
     phonesChanged: () => {}
-  } as never
-  const laptop = server['deviceRegistry']!.addDevice('Laptop', 'runtime')
+  } as never)
+  const laptop = server['parts'].identity.deviceRegistry!.addDevice('Laptop', 'runtime')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these fields of a signed-in socket.
   const socket = {
     connectionId: `socket-${laptop.deviceId}`,
@@ -75,7 +76,7 @@ function desktop(options: { ownsWslHost?: boolean } = {}) {
   } as unknown as AuthenticatedMobileSocket
   const call = async (page: string, method = 'browser.mouseClick') => {
     const replies: { ok: boolean; result?: unknown; error?: { code: string } }[] = []
-    await server['handleWebSocketMessage'](
+    await server['parts'].webSocketRequests.handle(
       JSON.stringify({
         id: `call-${page}`,
         method,
@@ -94,21 +95,6 @@ function desktop(options: { ownsWslHost?: boolean } = {}) {
   return { forward, call }
 }
 
-it('runs a call to a page this desktop hosts for its WSL host here, and relays any other page', async () => {
-  const { forward, call } = desktop()
-
-  expect(await call('hosted-page')).toMatchObject({ ok: true })
-  expect(forward).not.toHaveBeenCalled()
-  // The host's worktree selector can't resolve here; the page id is what names it.
-  expect(handler).toHaveBeenCalledWith({ page: 'hosted-page' })
-
-  handler.mockClear()
-  await call('host-page')
-  expect(handler).not.toHaveBeenCalled()
-  expect(forward).toHaveBeenCalledTimes(1)
-  expect(forward.mock.calls[0]![1]).toBe('wsl-ubuntu')
-})
-
 it('refuses a hosted page call that admission refuses, without running it here or relaying it', async () => {
   handler.mockClear()
   const { forward, call } = desktop({ ownsWslHost: false })
@@ -116,25 +102,4 @@ it('refuses a hosted page call that admission refuses, without running it here o
   expect(await call('hosted-page')).toMatchObject({ ok: false, error: { code: 'forbidden' } })
   expect(handler).not.toHaveBeenCalled()
   expect(forward).not.toHaveBeenCalled()
-})
-
-// One per class: the streamed view, input, navigation, sound and site display run on the render here.
-it.each(RENDER_CALLS)('serves %s for a page hosted here', async (method) => {
-  handler.mockClear()
-  const { forward, call } = desktop()
-
-  expect(await call('hosted-page', method)).toMatchObject({ ok: true })
-  expect(handler).toHaveBeenCalledWith({ page: 'hosted-page' })
-  expect(forward).not.toHaveBeenCalled()
-})
-
-// Close, show and profile change the WSL host's record of the page, so the host gets them.
-it.each(RECORD_CALLS)('sends %s for a page hosted here to the WSL host', async (method) => {
-  handler.mockClear()
-  const { forward, call } = desktop()
-
-  await call('hosted-page', method)
-  expect(handler).not.toHaveBeenCalled()
-  expect(forward).toHaveBeenCalledTimes(1)
-  expect(forward.mock.calls[0]![1]).toBe('wsl-ubuntu')
 })

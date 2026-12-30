@@ -22,14 +22,15 @@ export async function runtimeEnvironmentSupportsCapability(
   environmentId: string,
   capability: RuntimeCapability,
   timeoutMs?: number,
-  admissionSignal?: AbortSignal
+  admissionSignal?: AbortSignal,
+  background?: boolean
 ): Promise<boolean> {
   const { supported } = await resolveRuntimeEnvironmentCapabilities(
     environmentId,
     [capability],
     timeoutMs,
     undefined,
-    { admissionSignal }
+    { admissionSignal, background }
   )
   return supported[0]
 }
@@ -58,7 +59,7 @@ export async function runtimeEnvironmentCapabilityProof(
   environmentId: string,
   capability: RuntimeCapability,
   timeoutMs?: number,
-  options?: { wake?: boolean }
+  options?: { wake?: boolean; background?: boolean }
 ): Promise<RuntimeCapabilityProof> {
   const trimmed = environmentId.trim()
   const pairingId = pairingEnvironmentId(trimmed)
@@ -85,7 +86,11 @@ async function resolveRuntimeEnvironmentCapabilities(
   capabilities: readonly RuntimeCapability[],
   timeoutMs?: number,
   optional: readonly RuntimeCapability[] = [],
-  { admissionSignal, wake }: { admissionSignal?: AbortSignal; wake?: boolean } = {}
+  {
+    admissionSignal,
+    wake,
+    background
+  }: { admissionSignal?: AbortSignal; wake?: boolean; background?: boolean } = {}
 ): Promise<{ supported: boolean[]; status: RuntimeStatus }> {
   const readSupported = (status: RuntimeStatus) =>
     capabilities.map(
@@ -114,11 +119,16 @@ async function resolveRuntimeEnvironmentCapabilities(
   if (cached && cached.failedAt === null && canJoinCompatibilityCheck(cached)) {
     let cachedError: unknown = null
     let failed = false
+    let failedEntry = cached
     try {
       await waitForPromiseWithSignal(cached.check, admissionSignal)
     } catch (error) {
-      cachedError = error
-      failed = true
+      // A background refusal says nothing about a foreground caller's ability to wake the host.
+      if (background || !cached.background) {
+        cachedError = error
+        failed = true
+        failedEntry = cached
+      }
     }
     let current = runtimeCompatibilityChecks.get(trimmed)
     // Join any sibling refresh already started while we awaited instead of duplicating status.get.
@@ -128,15 +138,19 @@ async function resolveRuntimeEnvironmentCapabilities(
       current.failedAt === null &&
       canJoinCompatibilityCheck(current)
     ) {
+      const sibling = current
       try {
-        await waitForPromiseWithSignal(current.check, admissionSignal)
+        await waitForPromiseWithSignal(sibling.check, admissionSignal)
         current = runtimeCompatibilityChecks.get(trimmed)
       } catch (error) {
-        if (failed) {
-          throw cachedError
+        if (background || !sibling.background) {
+          if (failed) {
+            throw cachedError
+          }
+          cachedError = error
+          failed = true
+          failedEntry = sibling
         }
-        cachedError = error
-        failed = true
       }
     }
     const fresh = !failed || current !== cached ? readFreshCached(current) : null
@@ -145,8 +159,8 @@ async function resolveRuntimeEnvironmentCapabilities(
     }
     if (
       failed &&
-      cached.statusCheckedAt === null &&
-      !(wake && (cached.background || isIdleStopRefusal(cachedError)))
+      failedEntry.statusCheckedAt === null &&
+      !(wake && (failedEntry.background || isIdleStopRefusal(cachedError)))
     ) {
       throw cachedError
     }
@@ -154,7 +168,7 @@ async function resolveRuntimeEnvironmentCapabilities(
   }
   throwIfSignalAborted(admissionSignal)
   const status = await waitForPromiseWithSignal(
-    getRuntimeEnvironmentStatus(trimmed, timeoutMs, wake),
+    getRuntimeEnvironmentStatus(trimmed, timeoutMs, wake, background),
     admissionSignal
   )
   const supported = readSupported(status)

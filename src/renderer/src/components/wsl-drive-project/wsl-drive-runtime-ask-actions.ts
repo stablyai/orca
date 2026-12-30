@@ -9,9 +9,6 @@ import {
 } from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
 import type { AskWriteDeps } from './wsl-drive-runtime-ask-writes'
 
-export const WSL_DRIVE_ASK_CARD_CLASS =
-  'mx-2 mb-2 shrink-0 rounded-md border border-border bg-worktree-sidebar-accent/40 p-2.5 text-worktree-sidebar-foreground'
-
 /** The store's current state and writes, read at click time. */
 export function storeAskWriteDeps(): AskWriteDeps {
   const state = useAppStore.getState()

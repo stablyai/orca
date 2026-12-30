@@ -1,16 +1,17 @@
-import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import {
   BROWSER_CLIENT_AUTOMATION_RESULT_CHUNK_MAX_BYTES,
   BROWSER_CLIENT_AUTOMATION_RESULT_MAX_BYTES,
   BROWSER_CLIENT_AUTOMATION_STAGED_RESULT_MAX_BYTES,
   truncateBrowserClientAutomationErrorMessage,
   type BrowserClientAutomationResult as BrowserClientHostCommandResult
-} from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
+} from '#shared/browser/client-hosting/browser-client-automation-protocol'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import {
   REMOTE_RUNTIME_MAX_INBOUND_REQUEST_JSON_BYTES,
   REMOTE_RUNTIME_REQUEST_ENVELOPE_RESERVE_BYTES
-} from '../../../../shared/remote-runtime/remote-runtime-memory-limits'
+} from '#shared/remote-runtime/remote-runtime-memory-limits'
+import { errorMessage } from '#shared/errors/error-message'
 import { browserHostCommandResultIdentity } from './browser-host-command-result-submission'
 
 const BROWSER_HOST_COMMAND_RESULT_TOO_LARGE_CODE = 'browser_host_command_result_too_large'
@@ -59,7 +60,7 @@ export async function stageBrowserHostCommandResult(
       error instanceof RemoteRuntimeClientError
         ? error.code
         : 'browser_host_command_result_staging_failed',
-      error instanceof Error ? error.message : String(error)
+      errorMessage(error)
     )
   }
   return { status: 'completed', stagedValueBytes: bytes.byteLength }

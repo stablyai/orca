@@ -14,6 +14,8 @@ import {
   type SkippedWorkspaceCleanupAncestor
 } from './workspace-cleanup-ancestor-skips'
 import {
+  appendRemovedRows,
+  type RemovedRows,
   createWorkspaceCleanupErrorFailure,
   getWorkspaceCleanupTimeoutFailure,
   trackWorkspaceCleanupLateSettlement,
@@ -173,8 +175,7 @@ async function reconcilePostBatchLateSettlement(
     }
   }
 
-  const removedIds: string[] = []
-  const removedIdentities: string[] = []
+  const removed: RemovedRows = { removedIds: [], removedIdentities: [] }
   const lateFailures: WorkspaceCleanupFailure[] = []
   const keptReplacementFolders: WorkspaceCleanupKeptReplacementFolder[] = []
   const pendingSettlementFailures = new Set<WorkspaceCleanupFailure>()
@@ -255,8 +256,7 @@ async function reconcilePostBatchLateSettlement(
             removedIdentities: [],
             failures: [createWorkspaceCleanupErrorFailure(ancestor, outcome.error)]
           }
-    removedIds.push(...result.removedIds)
-    removedIdentities.push(...(result.removedIdentities ?? []))
+    appendRemovedRows(removed, result)
     keptReplacementFolders.push(...(result.keptReplacementFolders ?? []))
     if (result.failures.length > 0 || (result.keptReplacementFolders?.length ?? 0) > 0) {
       state.blockerIndex.add(ancestor)
@@ -267,8 +267,7 @@ async function reconcilePostBatchLateSettlement(
   releaseSettledPostBatchState(state)
   return {
     result: {
-      removedIds,
-      removedIdentities,
+      ...removed,
       failures: lateFailures,
       ...(keptReplacementFolders.length > 0 ? { keptReplacementFolders } : {})
     },

@@ -6,21 +6,21 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import { WORKTREE_ID_SEPARATOR } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+} from '#shared/execution-host/execution-host'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { WORKTREE_ID_SEPARATOR } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
   executionHostOfPartition,
   normalizeWorkspaceSessionPartitionId
-} from '../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
-import { getRepoMainWorktreeId, worktreeIdentityKey } from '../../../shared/worktree/id'
+} from '#shared/worktree/host-qualified-identity'
+import { getRepoMainWorktreeId, worktreeIdentityKey } from '#shared/worktree/id'
 import {
   collectSessionFieldOwners,
   WORKSPACE_SESSION_WORKTREE_REFERENCE_KIND

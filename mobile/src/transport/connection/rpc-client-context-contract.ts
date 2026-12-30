@@ -25,7 +25,10 @@ export type RpcClientContextValue = {
   forgetHostClient: (hostId: string) => void
   disconnectHostClient: (hostId: string) => void
   getState: (hostId: string) => ConnectionState
+  hasPendingAcquisition: (hostId: string) => boolean
   getKnownState: (hostId: string) => ConnectionState | null
+  /** The user's own Disconnect, which a plain 'disconnected' state does not prove. */
+  isUserDisconnected: (hostId: string) => boolean
   /** Look up a client without acquiring it or starting a connection. */
   getExistingClient: (hostId: string) => RpcClient | null
   getClientId: (hostId: string) => string | null

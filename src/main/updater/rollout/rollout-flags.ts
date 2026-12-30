@@ -96,7 +96,12 @@ function parseRolloutPatch(payload: unknown): RolloutPatch | null {
     const raw = campaign.data.rollout.flags[name]
     if (raw !== undefined) {
       const parsed = rolloutFlagEntrySchema.safeParse(raw)
-      patch[name] = parsed.success ? parsed.data : 'keep'
+      if (parsed.success) {
+        patch[name] = parsed.data
+      } else if (!BAKED_OFF.has(name)) {
+        // Irreversible work drops to its baked off instead: the entry may be a revocation.
+        patch[name] = 'keep'
+      }
     }
   }
   return patch
@@ -218,6 +223,11 @@ export function cachedRolloutConfig(): RolloutConfig | null {
 }
 
 let receivedConfig: RolloutConfig | null = null
+
+/** The newest block this process received, for work a stale saved admission must not start. */
+export function receivedRolloutConfig(): RolloutConfig | null {
+  return receivedConfig
+}
 
 /** The newest block this process holds, received or saved, for flags that apply mid-run. */
 export function latestRolloutConfig(): RolloutConfig | null {

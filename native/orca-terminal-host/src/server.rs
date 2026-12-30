@@ -284,6 +284,7 @@ enum HubInner {
     Stdio(Mutex<BufWriter<Stdout>>),
     Server {
         state: Box<Mutex<ServerHubState>>,
+        data_writers: Mutex<()>,
         shutdown_flag: Arc<AtomicBool>,
         shutdown_cvar: Arc<(Mutex<bool>, Condvar)>,
         shutdown_wake: Arc<dyn Fn() + Send + Sync>,
@@ -429,6 +430,7 @@ impl OutboundHub {
         shutdown_wake: Arc<dyn Fn() + Send + Sync>,
     ) -> Arc<Self> {
         Arc::new(Self(HubInner::Server {
+            data_writers: Mutex::new(()),
             state: Box::new(Mutex::new(ServerHubState {
                 controller_epoch: 0,
                 handover: HandoverWindow::Closed,
@@ -467,7 +469,13 @@ impl OutboundHub {
                 let mut guard = out.lock().unwrap_or_else(|e| e.into_inner());
                 let _ = wire::write_data_frame(&mut *guard, pty_id, fg_pgid, bytes);
             }
-            HubInner::Server { state, .. } => {
+            HubInner::Server {
+                state,
+                data_writers,
+                ..
+            } => {
+                // Only one PTY writer competes with controller commands for state at a time.
+                let _writer = data_writers.lock().unwrap_or_else(|e| e.into_inner());
                 let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
                 if !bytes.is_empty() {
                     guard.replay_buffers.entry(pty_id).or_default().push(bytes);
@@ -920,6 +928,7 @@ impl OutboundHub {
             shutdown_flag,
             shutdown_cvar,
             shutdown_wake,
+            ..
         } = &self.0
         else {
             return false;
@@ -977,6 +986,7 @@ impl OutboundHub {
             shutdown_flag,
             shutdown_cvar,
             shutdown_wake,
+            ..
         } = &self.0
         else {
             return false;
@@ -1035,6 +1045,7 @@ impl OutboundHub {
             shutdown_flag,
             shutdown_cvar,
             shutdown_wake,
+            ..
         } = &self.0
         {
             let evicted = {
@@ -1121,6 +1132,23 @@ pub struct AcceptedConnection {
     pub writer: Box<dyn Write + Send>,
     pub cancel: Arc<dyn Fn() + Send + Sync>,
     pub set_read_timeout: Box<dyn Fn(Option<Duration>) + Send>,
+}
+
+/// Output already in the socket still prints after Ctrl+C, and Linux holds about 208 KB by default.
+#[cfg(target_os = "linux")]
+fn limit_unread_output(fd: std::os::fd::RawFd) {
+    // Linux doubles this.
+    let bytes: libc::c_int = 32 * 1024;
+    // SAFETY: `fd` is a live socket and `bytes` outlives the call. On failure the default stays.
+    unsafe {
+        libc::setsockopt(
+            fd,
+            libc::SOL_SOCKET,
+            libc::SO_SNDBUF,
+            (&raw const bytes).cast(),
+            std::mem::size_of_val(&bytes) as libc::socklen_t,
+        );
+    }
 }
 
 #[cfg(unix)]
@@ -1258,6 +1286,8 @@ impl PlatformListener {
                         let _ = stream.shutdown(Shutdown::Both);
                         continue;
                     }
+                    #[cfg(target_os = "linux")]
+                    limit_unread_output(stream.as_raw_fd());
                     let shared = Arc::new(stream);
                     let cancel_stream = Arc::clone(&shared);
                     let timeout_stream = Arc::clone(&shared);

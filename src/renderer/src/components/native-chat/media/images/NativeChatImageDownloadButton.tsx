@@ -1,8 +1,9 @@
 import { Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip'
+import { ImagePreviewTooltipContent } from '@/components/ui/ImagePreviewTooltipContent'
 import { useTranslate } from '@/i18n/use-translate'
-import { jiraImageReference } from '../../../../../../shared/jira/jira-attachment-image'
+import { jiraImageReference } from '#shared/jira/jira-attachment-image'
 import type { NativeChatNotesSource } from '../notes/native-chat-media-notes'
 import {
   downloadRemoteNativeChatImageOnClick,
@@ -40,9 +41,9 @@ export function NativeChatImageDownloadButton({
           </a>
         </Button>
       </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={4}>
+      <ImagePreviewTooltipContent side="bottom" sideOffset={4}>
         {label}
-      </TooltipContent>
+      </ImagePreviewTooltipContent>
     </Tooltip>
   )
 }

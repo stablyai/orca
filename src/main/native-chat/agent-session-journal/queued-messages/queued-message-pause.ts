@@ -1,4 +1,7 @@
-import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
+import {
+  isOrchestrationMessage,
+  orchestrationMailNotice
+} from '../../../../shared/agent-session/journal/agent-session-message-source'
 import type * as journalTypes from '../../../../shared/agent-session/journal/agent-session-journal-types'
 // Derive pauses from journal state: failed turns, personal Stop, clear and reopen.
 // Later accepted turns/Resume lift pauses; per-card holds still require their own action.
@@ -21,12 +24,14 @@ export type DerivedQueuePause = {
   /** Clear holds exact IDs; other pauses use the cursor boundary. */
   since: AgentJournalCursor | null
   messageIds?: readonly string[]
-  /** Other agents' mail runs as the next turn: no usage-limited request waits on automatic continue. */
-  mailRuns?: true
+  /** Other agents' mail and Task briefs run as the next turn: no usage-limited request waits on automatic continue. */
+  orchestrationRuns?: true
   /** A restart lost the conversation: only what a person typed in Orca waits for them. */
   lostConversation?: true
   /** The failed turn itself stopped at a usage limit. */
   usageLimit?: true
+  /** That limit's quota came back with nobody continuing, so the host let mail and Tasks past it. */
+  released?: true
   /** In a group nobody resumes a bot: everything waits only while Orca is about to carry a cut
    *  answer on, new posts included, and goes on past any other pause. */
   room?: 'waits' | 'goes-on'
@@ -82,6 +87,11 @@ export function failedQueueTurnSequence(failedAt: number, resumedSequence: numbe
   return failedAt > 0 && failedAt >= resumedSequence ? failedAt : 0
 }
 
+/** Whether a usage-limit cut may stand behind these pauses. A limited command with no cut also lets
+ *  mail past, but was never released, so there is nothing to read. */
+export const pausesAtUsageLimit = (pauses: readonly DerivedQueuePause[]): boolean =>
+  pauses.some((pause) => pause.usageLimit && (!pause.orchestrationRuns || pause.released))
+
 export type QueuePauseFacts = {
   epoch: string
   marks: JournalQueuePauseMarks
@@ -92,6 +102,7 @@ export type QueuePauseFacts = {
   failedAt?: number
   /** Whether the failed turn itself stopped at a usage limit, command turns included. */
   failedAtUsageLimit?: boolean
+  released?: true
   /** Whether the failed turn's usage limit holds other agents' mail for automatic continue: a request
    *  turn's own limit, or a command turn that hit a usage limit only while the chat's cut stands. */
   limitAwaitsContinue?: boolean
@@ -126,9 +137,10 @@ export function createQueuePauseContext(
     pauses.push({
       reason: 'failed',
       since: { epoch, sequence: failed },
-      ...(input.limitAwaitsContinue === false ? { mailRuns: true as const } : {}),
+      ...(input.limitAwaitsContinue === false ? { orchestrationRuns: true as const } : {}),
       ...roomPause(input, !!input.limitAwaitsContinue && !!input.limitCarriesOn && !stop),
-      ...(input.failedAtUsageLimit ? { usageLimit: true as const } : {})
+      ...(input.failedAtUsageLimit ? { usageLimit: true as const } : {}),
+      ...(input.released ? { released: true as const } : {})
     })
   }
   const cleared = marks.cleared
@@ -143,7 +155,7 @@ export function createQueuePauseContext(
     pauses.push({
       reason: 'restarted',
       since: { epoch, sequence },
-      ...(sequence === input.mailHeldSequence ? { mailRuns: true as const } : {}),
+      ...(sequence === input.mailHeldSequence ? { orchestrationRuns: true as const } : {}),
       ...roomPause(input, sequence > closed)
     })
   }
@@ -220,7 +232,12 @@ function heldSince(pause: DerivedQueuePause, card: QueueCard, input: QueuePauseF
 const pauseMembership = new WeakMap<DerivedQueuePause, ReadonlySet<string>>()
 
 export function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean {
-  if ((pause.reason === 'stopped' || pause.mailRuns) && orchestrationMailNotice(card.body?.from)) {
+  const from = card.body?.from
+  if (
+    pause.reason === 'stopped'
+      ? orchestrationMailNotice(from)
+      : pause.orchestrationRuns && isOrchestrationMessage(from)
+  ) {
     return false
   }
   if (pause.lostConversation && !queuedByPersonInOrca(card)) {
@@ -231,7 +248,7 @@ export function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean
   if (lifts && card.unattended && card.body?.command) {
     return false
   }
-  if (pause.room && !orchestrationMailNotice(card.body?.from)) {
+  if (pause.room && !orchestrationMailNotice(from)) {
     return pause.room === 'waits'
   }
   if (pause.messageIds) {
@@ -261,7 +278,7 @@ export function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean
 
 /** A failed-turn pause keeping other agents' mail until automatic continue resumes the request. */
 export function failureHoldsMail(pause: DerivedQueuePause): boolean {
-  return pause.reason === 'failed' && !pause.mailRuns
+  return pause.reason === 'failed' && !pause.orchestrationRuns
 }
 
 /** Share pause selection across drain, consume and publication; an empty Stop cannot hide a restart. */

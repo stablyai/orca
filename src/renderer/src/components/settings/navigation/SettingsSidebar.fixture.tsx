@@ -38,6 +38,7 @@ const MOCK_GROUPS = [
     title: null,
     sections: [
       { id: 'general', title: 'General', icon: Settings },
+      { id: 'appearance', title: 'Appearance', icon: Palette },
       { id: 'plugins', title: 'Plugins', icon: Puzzle, badge: 'Alpha' }
     ]
   },
@@ -78,7 +79,6 @@ const MOCK_GROUPS = [
     id: 'app',
     title: 'App',
     sections: [
-      { id: 'appearance', title: 'Appearance', icon: Palette },
       { id: 'notifications', title: 'Notifications', icon: Bell },
       { id: 'shortcuts', title: 'Keyboard shortcuts', icon: Keyboard },
       { id: 'privacy', title: 'Privacy & security', icon: Shield }
@@ -259,6 +259,26 @@ export const rest = defineFixture({
   }
 })
 
+export const signedInAccount = defineFixture({
+  width: 520,
+  store: {
+    orcaProfileAuthStatus: {
+      activeProfileId: 'local-default',
+      configured: true,
+      state: 'connected',
+      persistence: 'encrypted',
+      cloud: {
+        cloudProfileId: 'cloud-1',
+        userId: 'user-1',
+        email: 'mara@northwind.dev',
+        displayName: 'Mara Lin',
+        linkedAt: 1
+      }
+    }
+  },
+  render: () => <SidebarShell height={760} />
+})
+
 export const scrolled = defineFixture({
   width: 520,
   render: () => <SidebarShell />,
@@ -293,7 +313,7 @@ export const onboardingRest = defineFixture({
     }
     const asideLeft = frame.querySelector('aside')!.getBoundingClientRect().left
     const ring = onboardingBtn.querySelector('svg') ?? onboardingBtn.firstElementChild
-    const label = onboardingBtn.querySelector('span.truncate')
+    const label = onboardingBtn.querySelector('span.wrap-anywhere')
     if (ring && Math.abs(ring.getBoundingClientRect().left - asideLeft - 24) > 1) {
       throw new Error(
         `Onboarding icon rail mismatch: ${ring.getBoundingClientRect().left - asideLeft}`

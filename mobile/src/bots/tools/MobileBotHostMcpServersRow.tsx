@@ -7,6 +7,7 @@ import {
   MCP_SERVERS_RUNTIME_CAPABILITY,
   normalizeMcpAgentId
 } from '../../../../src/shared/mcp-servers/mcp-servers'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
 import { ListRow } from '../../components/list/ListGroup'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
@@ -92,9 +93,7 @@ export function MobileBotHostMcpServersRow(props: {
       .request(client, { botId: props.botId, enabled }, { failWhenDisconnected: true })
       .then((reply) => botToolSetHostMcpServers.interpret(reply))
       .then(() => props.onChanged())
-      .catch((caught: unknown) =>
-        props.showToast(caught instanceof Error ? caught.message : String(caught))
-      )
+      .catch((caught: unknown) => props.showToast(errorMessage(caught)))
       .finally(() => setPending(null))
   }
   return (

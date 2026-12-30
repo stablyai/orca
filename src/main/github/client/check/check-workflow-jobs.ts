@@ -1,4 +1,4 @@
-import type { PRCheckRunDetails } from '../../../../shared/github/checks/check-types'
+import type { PRCheckRunDetails } from '#shared/github/checks/check-types'
 import { mapWorkflowJobs, nullableNumber } from './check-detail-field-mapping'
 
 export async function readWorkflowJobs(

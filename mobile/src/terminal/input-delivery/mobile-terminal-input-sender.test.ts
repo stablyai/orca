@@ -55,6 +55,51 @@ it('sends a slow host only the latest queued scroll and keeps a keystroke typed 
   expect(writes).toEqual([wheel(0), 'x', latest])
 })
 
+it('retires only obsolete scroll while two terminals open, preserving typed arrows and mouse releases in sequence', async () => {
+  const writes: string[] = []
+  const host = {
+    getState: () => 'connected',
+    getLastConnectedAt: () => 1,
+    sendRequest: async (
+      method: string,
+      params: { terminal: string; text: string; inputSequence: { seq: number } }
+    ) => {
+      if (method === 'terminal.openInputSession') {
+        return { id: 'open', ok: true, result: { inputSessionId: params.terminal } }
+      }
+      writes.push(`${params.terminal}/${params.inputSequence.seq}/${params.text}`)
+      return { id: 'r', ok: true, result: { send: { handle: params.terminal, accepted: true } } }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the boundary supplies connection state and the ordered terminal request port.
+  const client = host as unknown as RpcClient
+  const sender = new MobileTerminalInputSender()
+  const send = (terminal: string, text: string, gesture = true) =>
+    sender.request(
+      client,
+      { terminal, text, client: { id: 'phone', type: 'mobile' } },
+      undefined,
+      true,
+      gesture ? { gestureDeadline: Infinity } : {}
+    )
+  sender.prepare(client, 'a', 'phone')
+  const stopped = send('a', '\x1bOA')
+  const key = send('a', '\x1bOA', false)
+  const wheel = send('a', '\x1b[<65;2;2M')
+  const release = send('a', '\x1b[<0;2;2m')
+  const reversed = send('b', '\x1b[<64;3;3M')
+  const down = send('b', '\x1b[M\x61!!')
+  sender.cancelPendingScroll('a')
+
+  for (const delivery of [stopped, wheel, reversed]) {
+    await expect(delivery).resolves.toMatchObject({ result: { send: { accepted: false } } })
+  }
+  for (const delivery of [key, release, down]) {
+    await expect(delivery).resolves.toMatchObject({ result: { send: { accepted: true } } })
+  }
+  expect(writes).toEqual(['a/1/\x1bOA', 'a/2/\x1b[<0;2;2m', 'b/1/\x1b[M\x61!!'])
+})
+
 it('keeps issued receipts after a later refusal while cancellation still retires issued work', async () => {
   const replies = new Map<number, (reply: { id: string; ok: true; result: unknown }) => void>()
   const host = {

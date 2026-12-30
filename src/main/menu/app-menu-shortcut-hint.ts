@@ -1,5 +1,5 @@
 import { formatKeybindingList } from '../../shared/keybindings/formatting'
-import { parseKeybinding } from '../../shared/keybindings/parser'
+import { accentedLetterKeyToken, parseKeybinding } from '../../shared/keybindings/parser'
 
 type ShortcutHintMenuItemFields = Pick<
   Electron.MenuItemConstructorOptions,
@@ -31,6 +31,10 @@ const ELECTRON_KEY_TOKENS: Record<string, string> = {
 function toNonMacMenuAccelerator(binding: string): string | null {
   const parsed = parseKeybinding(binding)
   if (!parsed || parsed.doubleTapModifier || !parsed.key) {
+    return null
+  }
+  // Electron rejects accelerators with non-ASCII keys.
+  if (accentedLetterKeyToken(parsed.key)) {
     return null
   }
   const parts: string[] = []

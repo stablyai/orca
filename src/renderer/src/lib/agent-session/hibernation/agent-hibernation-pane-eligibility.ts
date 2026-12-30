@@ -111,6 +111,10 @@ export function getEligiblePane(args: {
   if (!entry.agentType || !isResumableTuiAgent(entry.agentType) || !entry.providerSession) {
     return null
   }
+  // A wake resumes only what the pane itself ran.
+  if (entry.executionHost === 'shared') {
+    return null
+  }
   if (!getAgentResumeArgv(entry.agentType, entry.providerSession)) {
     return null
   }

@@ -1,13 +1,13 @@
 import React from 'react'
 import { CheckCircle2, CircleDot, Link2, MoveRight, UserMinus, UserPlus } from 'lucide-react'
-import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 import type {
   GitHubIssueTimelineItem,
   GitHubIssueTimelineTarget
-} from '../../../../../shared/github/comments/comment-types'
+} from '#shared/github/comments/comment-types'
 import { Trans } from 'react-i18next'
 import { i18n, translate } from '@/i18n/i18n'
-import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getTimelineTargetLabel } from './issue-conversation-entries'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
@@ -167,8 +167,7 @@ export function renderTimelineActivityMessage(
 
 export function renderTimelineActivity(
   activity: GitHubIssueTimelineItem,
-  t?: Translate,
-  intlLocale?: string
+  t?: Translate
 ): React.JSX.Element {
   const Icon =
     activity.event === 'assigned'
@@ -197,7 +196,7 @@ export function renderTimelineActivity(
         <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
           <span className="contents">{renderTimelineActivityMessage(activity, t)}</span>
           <span className="text-[12px] text-muted-foreground">
-            {formatRelativeTime(activity.createdAt, intlLocale)}
+            <RelativeTimeLabel at={activity.createdAt} />
           </span>
         </div>
       </div>
@@ -211,6 +210,5 @@ export function ConversationTabTimelineActivity({
   activity: GitHubIssueTimelineItem
 }): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
-  return renderTimelineActivity(activity, t, intlLocale)
+  return renderTimelineActivity(activity, t)
 }

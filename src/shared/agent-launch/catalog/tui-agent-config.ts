@@ -171,13 +171,15 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     // The documented `qoder` dispatcher still launches the legacy CLI binary.
     detectCmdAliases: ['qoder'],
     promptInjectionMode: 'flag-prompt-interactive',
-    preflightTrust: 'qoder'
+    preflightTrust: 'qoder',
+    draftPasteReadySignal: 'qoder-composer-prompt'
   },
   'qoder-cn': {
     detectCmd: 'qoderclicn',
     detectCmdAliases: ['qodercn'],
     promptInjectionMode: 'flag-prompt-interactive',
-    preflightTrust: 'qoder-cn'
+    preflightTrust: 'qoder-cn',
+    draftPasteReadySignal: 'qoder-composer-prompt'
   },
   gemini: { detectCmd: 'gemini', promptInjectionMode: 'flag-prompt-interactive' },
   antigravity: {
@@ -260,13 +262,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     windowsShiftEnterEncoding: 'csi-u',
     ctrlEnterEncoding: 'csi-u'
   },
-  kimi: {
-    preflightTrust: 'kimi',
-    // The kimi launcher runs as kimi-code; recognize the alias for reuse and dispatch --inject.
-    detectCmd: 'kimi',
-    detectCmdAliases: ['kimi-code'],
-    promptInjectionMode: 'stdin-after-start'
-  },
+  // The kimi launcher runs as kimi-code; recognize the alias for reuse and dispatch --inject.
+  // prettier-ignore
+  kimi: { detectCmd: 'kimi', detectCmdAliases: ['kimi-code'], promptInjectionMode: 'stdin-after-start', preflightTrust: 'kimi', draftPasteReadySignal: 'kimi-composer-prompt' },
   'mistral-vibe': {
     // Installers expose vibe; keep mistral-vibe for wrapped installs.
     detectCmd: 'vibe',

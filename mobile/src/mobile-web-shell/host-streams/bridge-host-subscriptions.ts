@@ -59,6 +59,7 @@ export class BridgeHostSubscriptions {
 
   constructor(
     private readonly options: {
+      hostId: string
       client: RpcClient
       post: (json: string) => void
       onBinaryFrameDropped: (dropped: BridgeDroppedBinaryFrame) => void
@@ -112,6 +113,7 @@ export class BridgeHostSubscriptions {
     try {
       unsubscribe = openBridgeHostSubscription({
         id,
+        hostId: this.options.hostId,
         method,
         params,
         client: this.options.client,
@@ -320,7 +322,7 @@ export class BridgeHostSubscriptions {
     precomputedBytes?: number
   ): void {
     const bytes = precomputedBytes ?? utf8ByteLength(json)
-    // Every event must fit one frame. Held terminals bypass only the byte window for a single oversized chunk, never the frame cap (C0.3).
+    // Every event must fit one frame. Held terminals bypass only the byte window for a single oversized chunk, never the frame cap.
     const heldStream = record.backlog !== null
     if (heldStream ? bytes > BRIDGE_MAX_MESSAGE_BYTES : !this.canCarry(record, bytes)) {
       if (binary) {

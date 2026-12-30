@@ -1,6 +1,6 @@
 import type { AppStoreApi } from '../queue/editor-save-queue-contract'
 import { editorBufferViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
-import { flushEditorViewsForSave } from '../flush/editor-pending-flush'
+import { flushEditorViewsForSave } from '@/store/slices/editor/buffers/editor-pending-flush'
 
 export async function adoptEditorSaveText(
   store: AppStoreApi,

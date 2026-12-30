@@ -1,6 +1,6 @@
 import { waitForAgentPaneSleep } from '@/store/terminals/agent-pane-sleep-in-flight'
 import { dispatchHibernatedAgentWake } from './hibernated-agent-wake-owners'
-import { requestBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
+import { requestBackgroundTerminalWorktreeMount } from '@/store/terminals/mounting/background-terminal-worktree-mount'
 import { useAppStore } from '@/store/index'
 import {
   activationTreatsNoteAsFinished,

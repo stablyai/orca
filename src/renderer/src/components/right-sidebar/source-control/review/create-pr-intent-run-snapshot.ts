@@ -18,15 +18,16 @@ import {
 import type { SourceControlOperationTarget } from '../listing/operation-target'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import type { SourceControlCreatePrIntentProbes } from './use-create-pr-intent-probes'
+import type { SourceControlBulkOperation } from '../commit/use-bulk-actions'
 
-type MemberMutation = 'fast-forward'
+type SnapshotMutation = 'fast-forward' | 'save' | 'stage' | 'commit-failed'
 
 export type CreatePrIntentRunSnapshot = {
   abortIfStale: () => boolean
   readonly entries: GitStatusEntry[]
   memberProof?: MemberProof
-  refreshIntentSnapshot: (mutation?: MemberMutation) => Promise<boolean>
-  stageLatestIntentPaths: () => Promise<boolean>
+  refreshIntentSnapshot: (mutation?: SnapshotMutation) => Promise<boolean>
+  stageLatestIntentPaths: (recovery?: 'commit-failed') => Promise<boolean>
   readonly upstreamStatus: SourceControlWorktreeContext['remoteStatus']
   wasAbortedByStaleTarget: () => boolean
 }
@@ -40,7 +41,7 @@ export function createCreatePrIntentRunSnapshot({
   operationTarget,
   refreshGitStatusForCreatePrIntent,
   runIsCurrent,
-  setIsExecutingBulk,
+  bulkOperation,
   token
 }: {
   initialEntries: GitStatusEntry[]
@@ -50,7 +51,7 @@ export function createCreatePrIntentRunSnapshot({
   operationTarget: SourceControlOperationTarget
   refreshGitStatusForCreatePrIntent: SourceControlCreatePrIntentProbes['refreshGitStatusForCreatePrIntent']
   runIsCurrent: () => boolean
-  setIsExecutingBulk: (value: boolean) => void
+  bulkOperation: SourceControlBulkOperation
   token: CreatePrIntentRunToken
 }): CreatePrIntentRunSnapshot {
   let latestStatusEntries = initialEntries
@@ -66,7 +67,7 @@ export function createCreatePrIntentRunSnapshot({
     return true
   }
 
-  const refreshIntentSnapshot = async (mutation?: MemberMutation): Promise<boolean> => {
+  const refreshIntentSnapshot = async (mutation?: SnapshotMutation): Promise<boolean> => {
     const fastForward = mutation === 'fast-forward'
     const firstReview = firstRead ? memberProof : undefined
     const needsProofAfterUpdate =
@@ -91,7 +92,12 @@ export function createCreatePrIntentRunSnapshot({
     if (abortIfStale()) {
       return false
     }
-    if (memberProof) {
+    // A failed hook owns the error notice. Skip recovery rather than restaging a partial list.
+    if (mutation === 'commit-failed' && refreshed.status.didHitLimit) {
+      return false
+    }
+    // Later unmarked reads update remote state after commit or push, with no staging left.
+    if (memberProof || firstRead || mutation !== undefined) {
       requireCompleteMemberIndex(refreshed.status)
     }
     if (
@@ -114,12 +120,19 @@ export function createCreatePrIntentRunSnapshot({
     ) {
       throw memberReviewChangedError()
     }
+    if (mutation === 'save') {
+      const listed = new Set(latestStatusEntries.flatMap(({ path, oldPath }) => [path, oldPath]))
+      // A saved `.gitignore` can expose files the user never saw in the list.
+      if (refreshed.status.entries.some(({ path }) => !listed.has(path))) {
+        throw memberReviewChangedError()
+      }
+    }
     latestStatusEntries = refreshed.status.entries
     latestUpstreamStatus = refreshed.upstreamStatus
     return true
   }
 
-  const stageLatestIntentPaths = async (): Promise<boolean> => {
+  const stageLatestIntentPaths = async (recovery?: 'commit-failed'): Promise<boolean> => {
     const stagePaths = getCreatePrIntentStagePaths({
       unstaged: latestStatusEntries.filter((entry) => entry.area === 'unstaged'),
       untracked: latestStatusEntries.filter((entry) => entry.area === 'untracked')
@@ -127,16 +140,16 @@ export function createCreatePrIntentRunSnapshot({
     if (stagePaths.length === 0) {
       return true
     }
-    setIsExecutingBulk(true)
+    const operation = bulkOperation.begin(operationTarget.worktreeId, 'stage')
     try {
       await bulkStageRuntimeGitPaths(operationGitContext(operationTarget), stagePaths)
     } finally {
-      setIsExecutingBulk(false)
+      bulkOperation.finish(operation)
     }
     if (abortIfStale()) {
       return false
     }
-    return refreshIntentSnapshot()
+    return refreshIntentSnapshot(recovery ?? 'stage')
   }
 
   return {

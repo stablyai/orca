@@ -15,6 +15,7 @@ import type {
   RecoverySurface,
   UnresolvedRecoverySurface
 } from '../surfaces/web-session-terminal-orphan-recovery-surface'
+import { isRecord } from '#shared/validation/record'
 
 type RuntimeCall = (args: {
   selector: string
@@ -38,10 +39,6 @@ type ResolvedPaneResponse =
   | { kind: 'invalid' }
 
 const MAX_PANE_RESOLVES = 64
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 function readResolvedPane(value: unknown): ResolvedPaneResponse {
   if (!isRecord(value) || !isRecord(value.terminal)) {
@@ -151,9 +148,6 @@ async function resolveOne(args: {
       })
     )
     if (!response?.ok) {
-      if (response?.error.code === 'method_not_found') {
-        cacheFailure()
-      }
       // The host also answers this for a live leaf between PTYs, so it is an absence only when the
       // frame omits the pane too; a pending row means the host still owns it.
       if (response?.error.code === 'terminal_not_found' && surface.incoming === undefined) {

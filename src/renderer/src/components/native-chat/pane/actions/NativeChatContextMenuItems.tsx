@@ -68,7 +68,7 @@ export function NativeChatContextMenuTargetItems({
       {quoteText ? (
         <DropdownMenuItem onSelect={() => onQuote(quoteText)}>
           <Quote />
-          {t('components.native-chat.addSelectionToChat', 'Add to chat')}
+          {t('components.native-chat.addSelectionToChat', 'Add to Chat')}
         </DropdownMenuItem>
       ) : null}
       {linkRows.map((action) =>

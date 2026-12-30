@@ -1,7 +1,7 @@
 import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 import type { StructuredSessionOpenFailure } from '../../../src/shared/agent-session/view/open-structured-agent-session'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { isBotGroupMemberSession } from '../../../src/shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../src/shared/bots/groups/bot-group'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import {
   openMobileStructuredSession,

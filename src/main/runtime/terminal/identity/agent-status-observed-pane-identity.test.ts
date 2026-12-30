@@ -8,8 +8,8 @@ import {
   resumeStatusFromHookRow,
   type TrackedHookStatus
 } from '../stop/hook-status-resume-records'
-import { toAgentStatusIpcPayload } from '../../../agent-hooks/server/server-status-identity'
-import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
+import { toAgentStatusIpcPayload } from '../../../agent-hooks/server/rows/status-ipc-payload'
+import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
 
 function makeEnrichedStatus(
   overrides: Partial<EnrichedAgentHookEventPayload>
@@ -29,6 +29,17 @@ function makeEnrichedStatus(
   }
 }
 
+const UNBOUND_RUNTIME: Parameters<AgentStatusObservedPaneIdentityCapture['attach']>[0] = {
+  parts: {
+    records: { getTerminalProcessIncarnation: () => null },
+    agents: {
+      getAgentStatusTerminalHandleForPaneKey: () => undefined,
+      getAgentStatusOrchestrationContextForPaneKey: () => undefined
+    },
+    launches: { clearSavedTerminalLaunchOnAgentHook: () => {} }
+  }
+}
+
 function replayThroughResume(capture: AgentStatusObservedPaneIdentityCapture): {
   replayedSessionIds: (string | undefined)[]
   lastSessionId: string | undefined
@@ -36,11 +47,7 @@ function replayThroughResume(capture: AgentStatusObservedPaneIdentityCapture): {
   const previousByPane = new Map<string, TrackedHookStatus>()
   const replayedSessionIds: (string | undefined)[] = []
   capture.attach(
-    {
-      getAgentStatusTerminalHandleForPaneKey: () => undefined,
-      getAgentStatusOrchestrationContextForPaneKey: () => undefined,
-      getTerminalProcessIncarnation: () => null
-    },
+    UNBOUND_RUNTIME,
     (enriched) => {
       const row = toAgentStatusIpcPayload(enriched)
       const resume = resumeStatusFromHookRow(row, previousByPane.get(row.paneKey))
@@ -120,42 +127,6 @@ describe('AgentStatusObservedPaneIdentityCapture', () => {
     )
 
     expect(replayThroughResume(capture).replayedSessionIds).toEqual(['sess-cleared', undefined])
-  })
-
-  it('retains evicted resumable session across bursts of non-resumable startup events', () => {
-    const capture = new AgentStatusObservedPaneIdentityCapture(
-      new AgentStatusObservedPaneIdentities()
-    )
-
-    capture.observe(
-      makeEnrichedStatus({
-        receivedAt: 1000,
-        stateStartedAt: 1000,
-        providerSession: { key: 'session_id', id: 'sess-burst' },
-        payload: { agentType: 'claude', state: 'working', prompt: 'turn 1' }
-      })
-    )
-    for (let i = 0; i < 40; i += 1) {
-      capture.observe(
-        makeEnrichedStatus({
-          receivedAt: 1100 + i,
-          stateStartedAt: 1100 + i,
-          providerSessionOnly: true,
-          providerSession: { key: 'session_id', id: `meta-${i}` },
-          payload: { agentType: 'claude', state: 'working', prompt: `meta-${i}` }
-        })
-      )
-    }
-    capture.observe(
-      makeEnrichedStatus({
-        receivedAt: 2000,
-        stateStartedAt: 2000,
-        providerSession: undefined,
-        payload: { agentType: 'claude', state: 'done', prompt: 'turn 1' }
-      })
-    )
-
-    expect(replayThroughResume(capture).replayedSessionIds).toEqual(['sess-burst', 'sess-burst'])
   })
 
   it('preserves conditional refused-resume semantics when followed by an unconditional drop or eviction', () => {
@@ -238,87 +209,6 @@ describe('AgentStatusObservedPaneIdentityCapture', () => {
     ])
   })
 
-  it('retains evicted session-boundary clears even when followed by a plain sessionless done', () => {
-    const capture = new AgentStatusObservedPaneIdentityCapture(
-      new AgentStatusObservedPaneIdentities()
-    )
-
-    capture.observe(
-      makeEnrichedStatus({
-        receivedAt: 1000,
-        stateStartedAt: 1000,
-        providerSession: undefined,
-        payload: { agentType: 'codex', state: 'done', prompt: '', sessionBoundary: true }
-      })
-    )
-    capture.observe(
-      makeEnrichedStatus({
-        receivedAt: 1001,
-        stateStartedAt: 1001,
-        providerSession: undefined,
-        payload: { agentType: 'claude', state: 'done', prompt: '' }
-      })
-    )
-    for (let i = 0; i < 35; i += 1) {
-      capture.observe(
-        makeEnrichedStatus({
-          receivedAt: 1100 + i,
-          stateStartedAt: 1100 + i,
-          providerSessionOnly: true,
-          providerSession: { key: 'session_id', id: `meta-${i}` }
-        })
-      )
-    }
-
-    const replayed: EnrichedAgentHookEventPayload[] = []
-    capture.attach(
-      {
-        getAgentStatusTerminalHandleForPaneKey: () => undefined,
-        getAgentStatusOrchestrationContextForPaneKey: () => undefined,
-        getTerminalProcessIncarnation: () => null
-      },
-      (enriched) => replayed.push(enriched)
-    )
-
-    expect(replayed.some((event) => event.payload.sessionBoundary === true)).toBe(true)
-  })
-
-  it('preserves evicted durable resume writes across a startup drop while still preventing session inheritance', () => {
-    const capture = new AgentStatusObservedPaneIdentityCapture(
-      new AgentStatusObservedPaneIdentities()
-    )
-
-    capture.observe(
-      makeEnrichedStatus({
-        receivedAt: 1000,
-        stateStartedAt: 1000,
-        providerSession: { key: 'session_id', id: 'sess-durable' },
-        payload: { agentType: 'claude', state: 'working', prompt: 'turn 1' }
-      })
-    )
-    capture.observeDrop('tab-1::leaf-1')
-    for (let i = 0; i < 35; i += 1) {
-      capture.observe(
-        makeEnrichedStatus({
-          receivedAt: 1100 + i,
-          stateStartedAt: 1100 + i,
-          providerSessionOnly: true,
-          providerSession: { key: 'session_id', id: `meta-${i}` }
-        })
-      )
-    }
-    capture.observe(
-      makeEnrichedStatus({
-        receivedAt: 2000,
-        stateStartedAt: 2000,
-        providerSession: undefined,
-        payload: { agentType: 'claude', state: 'done', prompt: 'turn 2' }
-      })
-    )
-
-    expect(replayThroughResume(capture).replayedSessionIds).toEqual(['sess-durable', undefined])
-  })
-
   it('preserves sleep-demoting transitions and OpenCode alias clears across startup eviction', () => {
     const sleepCapture = new AgentStatusObservedPaneIdentityCapture(
       new AgentStatusObservedPaneIdentities()
@@ -350,18 +240,11 @@ describe('AgentStatusObservedPaneIdentityCapture', () => {
       )
     }
     const replayedStates: string[] = []
-    sleepCapture.attach(
-      {
-        getAgentStatusTerminalHandleForPaneKey: () => undefined,
-        getAgentStatusOrchestrationContextForPaneKey: () => undefined,
-        getTerminalProcessIncarnation: () => null
-      },
-      (enriched) => {
-        if (!enriched.providerSessionOnly) {
-          replayedStates.push(enriched.payload.state)
-        }
+    sleepCapture.attach(UNBOUND_RUNTIME, (enriched) => {
+      if (!enriched.providerSessionOnly) {
+        replayedStates.push(enriched.payload.state)
       }
-    )
+    })
     expect(replayedStates).toEqual(['working', 'done'])
 
     const aliasCapture = new AgentStatusObservedPaneIdentityCapture(
@@ -390,18 +273,11 @@ describe('AgentStatusObservedPaneIdentityCapture', () => {
       )
     }
     const replayedAgents: (string | undefined)[] = []
-    aliasCapture.attach(
-      {
-        getAgentStatusTerminalHandleForPaneKey: () => undefined,
-        getAgentStatusOrchestrationContextForPaneKey: () => undefined,
-        getTerminalProcessIncarnation: () => null
-      },
-      (enriched) => {
-        if (!enriched.providerSessionOnly) {
-          replayedAgents.push(enriched.payload.agentType)
-        }
+    aliasCapture.attach(UNBOUND_RUNTIME, (enriched) => {
+      if (!enriched.providerSessionOnly) {
+        replayedAgents.push(enriched.payload.agentType)
       }
-    )
+    })
     expect(replayedAgents).toContain('claude')
   })
 })

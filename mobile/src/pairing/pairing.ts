@@ -3,9 +3,10 @@ import {
   type PairingOffer
 } from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { normalizePairingBase64 } from '../../../src/shared/remote-runtime/pairing/mobile-pairing-base64'
+import { cleanPastedPairingCode } from '../../../src/shared/remote-runtime/pairing/pasted-pairing-code'
 import { PAIRING_INPUT_MAX_CHARACTERS } from '../../../src/shared/remote-runtime/pairing/mobile-pairing-protocol-limits'
 
-// Keep parsing aligned with src/shared/pairing.ts; use mobile base64 APIs instead of Node Buffer.
+// Keep parsing aligned with src/shared/remote-runtime/pairing/pairing.ts; use mobile base64 APIs instead of Node Buffer.
 
 export function decodePairingUrl(url: string): PairingOffer | null {
   try {
@@ -68,6 +69,10 @@ export function parsePairingCode(input: string): PairingOffer | null {
   } catch {
     return null
   }
+}
+
+export function parsePastedPairingCode(input: string): PairingOffer | null {
+  return parsePairingCode(cleanPastedPairingCode(input))
 }
 
 function decodePairingBase64(base64url: string): PairingOffer {

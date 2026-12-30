@@ -1,9 +1,7 @@
 import type { AgentSessionOwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import {
-  AGENT_SESSION_LEASE_TTL_MS,
-  type AgentSessionRecordStore
-} from '../../../runtime/agent-session/records/agent-session-record-store'
+import { AGENT_SESSION_LEASE_TTL_MS } from '../../../runtime/agent-session/records/agent-session-record-leases'
+import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 
 /** A crash ends a running turn at its last renewal, so only settled chats renew more slowly. */
@@ -31,6 +29,7 @@ export class StructuredAgentSessionLeaseRenewer {
         records: readonly AgentSessionRecord[]
       ) => Promise<Map<string, AgentSessionOwnerProbe>>
       holdsLiveChild: (sessionId: string, fence: number) => boolean
+      hasExitedChild: (sessionId: string, fence: number) => boolean
       now: () => number
       logger: StructuredAgentSessionLogger
       intervalMs?: number
@@ -88,7 +87,11 @@ export class StructuredAgentSessionLeaseRenewer {
     const holds = (record: AgentSessionRecord): boolean =>
       this.input.holdsLiveChild(record.sessionId, record.lease.runtimeFence)
     const held = new Set(records.filter(holds))
-    const unheld = records.filter((record) => !held.has(record))
+    // A known-dead owner awaiting exit settlement would break the batch and force one write per chat.
+    const unheld = records.filter(
+      (record) =>
+        !held.has(record) && !this.input.hasExitedChild(record.sessionId, record.lease.runtimeFence)
+    )
     const probes =
       unheld.length > 0 ? await this.probe(unheld) : new Map<string, AgentSessionOwnerProbe>()
     for (const record of held) {

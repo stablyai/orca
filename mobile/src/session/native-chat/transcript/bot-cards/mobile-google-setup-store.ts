@@ -11,9 +11,10 @@ import {
   type GoogleSetupCard,
   type GoogleSetupRun
 } from '../../../../../../src/shared/google/google-setup-run'
-import { startHostBotRefresh } from '../../../../bots/host-bot-refresh'
+import { startHostBotRefresh } from '../../../../bots/core/host-bot-refresh'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { googleSetupAnswer, googleSetupRead } from './mobile-bot-card-operations'
+import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
 
 export type MobileGoogleSetup = { run: GoogleSetupRun | null; blocker: GoogleSetupBlocker | null }
 
@@ -95,7 +96,7 @@ function knownBlocker(blocker: unknown): GoogleSetupBlocker | null {
 
 // By `hostKey` and bot id.
 const entries = new Map<string, Entry>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 const keyOf = (hostKey: string, botId: string): string => `${hostKey}\u0000${botId}`
 
@@ -119,9 +120,7 @@ function apply(key: string, entry: Entry, ticket: number, reading: Reading): voi
     return
   }
   entry.setup = setup
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 function read(key: string): void {
@@ -196,11 +195,6 @@ function attach(key: string, client: RpcClient, botId: string): () => void {
   }
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 /** The bot's setup run and where it's stuck; null until read. A card from a run this phone hasn't
  *  seen (a setup started since) reads again. */
 export function useMobileGoogleSetup(
@@ -212,7 +206,7 @@ export function useMobileGoogleSetup(
   const key = hostKey ? keyOf(hostKey, botId) : null
   useEffect(() => (client && key ? attach(key, client, botId) : undefined), [client, key, botId])
   const setup = useSyncExternalStore(
-    subscribe,
+    listeners.subscribe,
     () => (key ? entries.get(key)?.setup : null) ?? null
   )
   const loaded = setup !== null

@@ -4,7 +4,7 @@ import {
   botItemActivityAt,
   isBotItemSnoozed,
   type BotItem
-} from '../../../src/shared/bots/bot-items'
+} from '../../../src/shared/bots/items/bot-items'
 import type { ActivityBotRow } from '../activity/activity-entries'
 import {
   botsWithClears,

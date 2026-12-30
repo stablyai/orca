@@ -5,7 +5,7 @@ import { translate } from '@/i18n/i18n'
 import {
   sidebarDragPreviewGrab,
   type SidebarDragPreview
-} from '@/components/sidebar/worktree-list/drag/worktree-sidebar-pointer-drag-dom'
+} from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import {
   floatingDragRowFrameName,
   type FloatingRowOutcome

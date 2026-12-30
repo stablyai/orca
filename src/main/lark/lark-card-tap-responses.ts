@@ -1,5 +1,6 @@
 // What a tap on a Feishu/Lark card answers: a toast, and a grey card in place of one no longer open.
 import { unwrapLocalLinks } from '../../shared/markdown/unwrap-local-links'
+import { larkCardText, type LarkCardText } from './lark-card-words'
 import { buildResolvedPromptCard, larkPlainWords } from './lark-cards'
 import { parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkCardActionResponse } from './lark-ws-events'
@@ -10,12 +11,12 @@ export const larkToast = (
 ): LarkCardActionResponse => ({ toast: { type, content } })
 
 export const staleLarkCard = (
-  title: string,
-  resolutionText: string,
-  toastText = resolutionText
+  title: string | LarkCardText,
+  note = larkCardText((words) => words.noLongerPending),
+  text?: string
 ): LarkCardActionResponse => ({
-  toast: { type: 'info', content: toastText },
-  card: { type: 'raw', data: buildResolvedPromptCard({ title, resolutionText }) }
+  toast: { type: 'info', content: note.content },
+  card: { type: 'raw', data: buildResolvedPromptCard({ title, text, note }) }
 })
 
 /** A question still open though its card is from before a restart. */
@@ -25,10 +26,9 @@ export function openLarkQuestionCard(
 ): LarkCardActionResponse {
   // A reply outside the topic reaches another chat of the assistant.
   const inTopic = parseLarkConversationExternalId(externalId)?.containerId.startsWith('omt_')
-  const howTo = `Reply in this ${inTopic ? 'topic' : 'chat'} to answer.`
   return staleLarkCard(
-    question.header ?? 'Question',
-    `${larkPlainWords(unwrapLocalLinks(question.text))}\n\n${howTo}`,
-    howTo
+    question.header ?? larkCardText((words) => words.question),
+    larkCardText((words) => (inTopic ? words.replyInTopic : words.replyInChat)),
+    larkPlainWords(unwrapLocalLinks(question.text))
   )
 }

@@ -77,6 +77,7 @@ ORCA worktree rm --worktree id:<repoId>::<path> --json
 - Name a workspace with `id:<repoId>::<path>`, `name:<name>`, `path:<path>`, `branch:<branch>`, `issue:<number>`, `identity:<key>`, `folder:<folderId>`, or `active` for the one you are in. Quote it.
 - Removing a workspace can also stop the agents working in it. `worktree rm` needs an exact selector, not `active`. If it refuses, for example over uncommitted work, stop and tell the user; `--force` throws that work away, so add it only when the user agrees to lose it.
 - Removing the workspace you run in ends your session, so report first. `removing: true` with `stopsCaller: true` means it started, not that it finished.
+- Every worktree of a repository shares one `git stash`: set work aside with a WIP commit instead. Never run a bare `git stash pop`, `drop` or `clear`; restore your own entry with `git stash apply <sha>`.
 - `--setup run|skip` overrides the project's setup policy. Pass `--activate` or `--run-hooks` only when the user asked to switch the view. Do not close extra tabs unless you have checked they are unused shells.
 - After a restart or `terminal_handle_stale`, list again and use only the new handle; never send to both.
 - Run `ORCA workspace cleanup` or change its rules only when the user explicitly asks.
@@ -107,6 +108,7 @@ ORCA terminal close --terminal <handle> --json
 - Without `--terminal`, commands use the active terminal in your worktree. Keep the handle you were given; never look for a terminal by its `title`, because programs change it.
 - Read before you send. Plain `read` is the raw log, so anything that redraws comes out in pieces; use `--screen` to see what the terminal shows.
 - A plain `read` starts near the end of long output. If `limited` is true, the start is missing: read again with `--cursor <oldestCursor> --limit 1000`, then go on with `nextCursor` while `limited` is true and `nextCursor` is not `latestCursor`. `--cursor` and `--screen` do not go together.
+- Run commands in a terminal you created; type into any other shell only if the user asked.
 - Send only to shells, dev servers, REPLs and your own pane. Never type to another agent, and never answer its permission or trust menu: tell the user it is waiting. Accepted input is not a started turn, so never send again because nothing happened.
 - To wait for an agent use `--for tui-idle`, always with `--timeout-ms`.
 - `close --worktree <selector> --all` also removes saved tabs and resume records; when sessions should resume later, the user can put the workspace to Sleep instead. If Orca cannot confirm the stop, do not report it as stopped or try another host.

@@ -17,8 +17,12 @@ export function controlLossDisposition(input: {
   matchingResumeSecret: boolean
   competingGeneration: boolean
 }): 'rebind' | 'fence-old' | 'orphan-grace' {
-  if (input.matchingResumeSecret) return 'rebind'
-  if (input.competingGeneration) return 'fence-old'
+  if (input.matchingResumeSecret) {
+    return 'rebind'
+  }
+  if (input.competingGeneration) {
+    return 'fence-old'
+  }
   return 'orphan-grace'
 }
 
@@ -26,14 +30,17 @@ export function mayStartNewRelayWork(state: string, authExpired: boolean): boole
   return state === CONTROL_GENERATION_STATE.ACTIVE && !authExpired
 }
 
-export interface RelayAuthIdentity {
+export type RelayAuthIdentity = {
   sub: string
   prof: string
   org?: string
   relayHostId: string
 }
 
-export function preservesRelayAuthIdentity(previous: RelayAuthIdentity, refreshed: RelayAuthIdentity): boolean {
+export function preservesRelayAuthIdentity(
+  previous: RelayAuthIdentity,
+  refreshed: RelayAuthIdentity
+): boolean {
   return (
     previous.sub === refreshed.sub &&
     previous.prof === refreshed.prof &&

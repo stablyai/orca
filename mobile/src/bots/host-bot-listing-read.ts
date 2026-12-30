@@ -8,10 +8,10 @@ import {
   botOwnChatsRead,
   botUpNextUnseenRead,
   workspaceLineageRead
-} from './host-bots-operations'
-import { readHostBots } from './host-bots-read'
+} from './core/host-bots-operations'
+import { readHostBots } from './core/host-bots-read'
 import { groupList } from './bot-group-operations'
-import { readHostAccessRequests } from './bot-access-request-operations'
+import { readHostAccessRequests } from './access/bot-access-request-operations'
 
 export type ListingTarget = {
   hostId: ExecutionHostId
@@ -59,19 +59,19 @@ export async function readHostBotListing(
     return failed
   }
   const links = lineage.value
-  const [unseenReply, linksReply, ownChatsReply, accessRequests] = await Promise.all([
+  const [unseenReply, linksReply, ownChatsReply, accessRequests, groups] = await Promise.all([
     botUpNextUnseenRead.request(target.client).catch(() => null),
     threads ? botHomeLinksRead.request(target.client).catch(() => null) : null,
     ownWork ? botOwnChatsRead.request(target.client).catch(() => null) : null,
     // Off, the host lists no bots and its list would ask the cloud for nothing it shows.
-    bots.enabled && bots.bots.length > 0 ? readHostAccessRequests(target.client) : null
+    bots.enabled && bots.bots.length > 0 ? readHostAccessRequests(target.client) : null,
+    groupList
+      .request(target.client, undefined)
+      .then((reply) => groupList.interpret(reply).groups)
+      .catch(() => null)
   ])
   const ownChats = ownChatsReply && readHostMethodReply(ownChatsReply, botOwnChatsRead.interpret)
   const threadLinks = linksReply && readHostMethodReply(linksReply, botHomeLinksRead.interpret)
-  const groups = await groupList
-    .request(target.client, undefined)
-    .then((reply) => groupList.interpret(reply).groups)
-    .catch(() => null)
   const unseen = unseenReply && readHostMethodReply(unseenReply, botUpNextUnseenRead.interpret)
   const createRefusal = newBotRefusal(bots, true)
   return {

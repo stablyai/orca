@@ -12,8 +12,8 @@ import {
 import { selectAntigravitySummaryBuckets } from '../../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
-import { formatCompactResetDuration } from './rate-limit-window-localized-label'
-import { formatPlanLabel } from './usage-roster-formatting'
+import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-window-localized-label'
+import { formatPlanLabel } from '@/lib/provider-accounts/usage-roster-formatting'
 
 export type UsageFormatValues = Record<string, string>
 
@@ -48,7 +48,7 @@ export type UsageFormatValueOptions = {
   t: Translate
   /** Test hook; production uses the viewer's zone. */
   timeZone?: string
-  locale?: string
+  locale: string
 }
 
 function pickAntigravityWindow(
@@ -128,6 +128,14 @@ function resetClock(resetsAt: number, options: UsageFormatValueOptions): string 
   }).format(resetsAt)
 }
 
+/** Time left, or the period's name once the reset passed, so `({5h.reset})` never reads "now" or "()". */
+function resetLabel(resetsAt: number, windowMinutes: number, now: number, t: Translate): string {
+  if (resetsAt > now) {
+    return formatCompactResetDuration(resetsAt - now, t)
+  }
+  return windowMinutes > 0 ? formatWindowLabel(windowMinutes) : ''
+}
+
 /** Every placeholder the footer template can reference, empty string when the provider lacks it. */
 export function buildUsageFormatValues(
   p: ProviderRateLimits,
@@ -144,12 +152,14 @@ export function buildUsageFormatValues(
     // Why: Intl date formatting throws on an unrepresentable time; treat it as a missing reset.
     const resetsAt = window ? validResetAt(window.resetsAt) : null
     values[`${key}.reset`] =
-      resetsAt != null ? formatCompactResetDuration(resetsAt - now, options.t) : ''
+      window && resetsAt != null ? resetLabel(resetsAt, window.windowMinutes, now, options.t) : ''
     values[`${key}.resetAt`] = resetsAt != null ? resetClock(resetsAt, options) : ''
   }
   values.buckets = (p.buckets ?? [])
     .map((bucket) => `${bucket.name} ${percent(bucket, options.display)}`)
     .join(' · ')
-  values.balance = p.prepaidBalance ? formatPrepaidBalanceSummary(p.prepaidBalance) : ''
+  values.balance = p.prepaidBalance
+    ? formatPrepaidBalanceSummary(p.prepaidBalance, options.locale)
+    : ''
   return values
 }

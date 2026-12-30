@@ -207,6 +207,17 @@ export class LarkConversationTurns {
     )
   }
 
+  /** The chat took this slot's message into a running turn: merge only while the slot is still live. */
+  async releaseInTurn(slot: LarkTurnSlot): Promise<void> {
+    const { turnUi } = this.deps
+    await this.run(slot.externalId, async () => {
+      if (!turnUi.turns.get(slot.externalId)?.includes(slot)) {
+        return
+      }
+      await releaseLarkTurn(turnUi, slot.externalId, slot, true)
+    })
+  }
+
   /** A turn's start, or its start told again under another date: the card of its requests follows. */
   started(run: LarkRun, turnId: number, ids: readonly string[]): void {
     this.running.set(run.externalId, turnId)
@@ -214,10 +225,11 @@ export class LarkConversationTurns {
     void (slot && (slot.turnId = turnId))
   }
 
-  unlinked({ externalId }: LarkRun): void {
+  unlinked({ externalId }: LarkRun, keep?: LarkTurnSlot): void {
     this.running.delete(externalId)
     const { turnUi } = this.deps
-    ;[...(turnUi.turns.get(externalId) ?? [])].forEach((slot) => turnUi.shiftTurn(externalId, slot))
+    const retired = turnUi.turns.get(externalId)?.filter((slot) => slot !== keep)
+    retired?.forEach((slot) => turnUi.shiftTurn(externalId, slot))
   }
 
   /** Takes the ended turn's requests off its card: the card itself when it stood for no other. */

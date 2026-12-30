@@ -1,26 +1,22 @@
-import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useCallback, useEffect, useState } from 'react'
 import { isTaskProvider, type TaskProvider } from '../../../../src/shared/work-items/task-providers'
+import { createStoredSetting } from '../../storage/create-stored-setting'
 
-const HIDDEN_TASK_SOURCES_KEY = 'orca:hiddenTaskSources'
-
-async function loadHiddenTaskSources(): Promise<TaskProvider[]> {
-  try {
-    const stored: unknown = JSON.parse(
-      (await AsyncStorage.getItem(HIDDEN_TASK_SOURCES_KEY)) ?? '[]'
-    )
+const hiddenTaskSources = createStoredSetting<readonly TaskProvider[]>({
+  key: 'orca:hiddenTaskSources',
+  decode: (raw) => {
+    const stored: unknown = JSON.parse(raw ?? '[]')
     return Array.isArray(stored) ? stored.filter(isTaskProvider) : []
-  } catch {
-    return []
-  }
-}
+  },
+  encode: JSON.stringify
+})
 
 /** The sources turned off in the filter sheet, kept on this phone. Null until they are read. */
 export function useHiddenTaskSources() {
   const [hiddenSources, setHidden] = useState<readonly TaskProvider[] | null>(null)
   useEffect(() => {
     let stale = false
-    void loadHiddenTaskSources().then((stored) => {
+    void hiddenTaskSources.load().then((stored) => {
       if (!stale) {
         setHidden((current) => current ?? stored)
       }
@@ -31,7 +27,7 @@ export function useHiddenTaskSources() {
   }, [])
   const setHiddenSources = useCallback((next: readonly TaskProvider[]) => {
     setHidden(next)
-    void AsyncStorage.setItem(HIDDEN_TASK_SOURCES_KEY, JSON.stringify(next)).catch(() => {})
+    void hiddenTaskSources.save(next).catch(() => {})
   }, [])
   return { hiddenSources, setHiddenSources }
 }

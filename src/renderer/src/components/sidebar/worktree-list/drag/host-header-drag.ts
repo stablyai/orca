@@ -10,7 +10,7 @@ import {
   createSidebarDragPreview,
   setSidebarPointerDragDocumentStyles,
   updateSidebarDragPreviewPosition
-} from './worktree-sidebar-pointer-drag-dom'
+} from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import {
   isHostHeaderActionTarget,
   readHostHeaderRects,

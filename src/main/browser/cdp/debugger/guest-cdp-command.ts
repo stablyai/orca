@@ -2,11 +2,11 @@ import * as metrics from './guest-cdp-metrics'
 import {
   guestOwner,
   prepareGuestCdpInput,
-  scaleGuestCdpInput,
   submitGuestCdpInputScale,
   type Owner,
   type Confirmation
 } from './guest-cdp-input-scale'
+import { rawGuestSender, type GuestCdpCommandOptions } from './guest-cdp-raw-sender'
 import { isEmbedderSizedScreencastGuest } from '../screencast/browser-screencast-guest-view-limit'
 import { runDebuggerCommandWithTimeout } from '../screencast/browser-screencast-debugger-command'
 import type { WebContents } from 'electron'
@@ -19,11 +19,15 @@ import {
 } from '../../backends/offscreen-page-viewport-capture-gate'
 import { withAgentInputInjection } from '../input/agent-input-injection'
 import { invalidateWheelRouteCache } from '../input/cross-site-frame-wheel-flush'
-import { sendOffscreenPagePointerInput } from '../input/offscreen-frame-pointer-route'
+import {
+  prepareOffscreenPagePointerInput,
+  sendOffscreenPagePointerInput
+} from '../input/offscreen-frame-pointer-route'
+import { isFrameSessionGone } from '../input/cross-site-frame-session-end'
+import type { GuestSessionCdpSender } from '../input/guest-frame-input-sessions'
 import {
   assertRemoteCliPageAccess,
-  readRemoteCliAdmittedPage,
-  trackRemoteCliInput
+  readRemoteCliAdmittedPage
 } from '../../routing/input-ownership/remote-cli-page-admission'
 
 // Resizing a crashed guest dereferences its missing Chromium view and can segfault main.
@@ -61,14 +65,49 @@ export function sendGuestViewportOverride(
   return sendGuestCdpCommand(guest, method, params, undefined, { onMetricsApplied })
 }
 
+/**
+ * Routes a mouse event, then hands `commit` its send. `commit` takes the focus guard and marks the
+ * event, so nothing that waits on the page comes between those and a press (#60396). It runs again,
+ * and must have released its guard, if the frame under the pointer was replaced meanwhile.
+ */
+export async function commitGuestMouseEvent<T>(
+  guest: WebContents,
+  params: Record<string, unknown>,
+  commit: (deliver: () => Promise<unknown>) => Promise<T>
+): Promise<T> {
+  const method = 'Input.dispatchMouseEvent'
+  const inject = <R>(run: () => Promise<R>): Promise<R> =>
+    withAgentInputInjection(guest, run, { keyboard: false })
+  const send: GuestSessionCdpSender = rawGuestSender(guest, method, params)
+  let prepared = await inject(async () =>
+    prepareOffscreenPagePointerInput(
+      guest,
+      send,
+      prepareGuestCdpInput(guest, method, params) ?? params,
+      { readDeviceMetricsEpoch: () => readGuestDeviceMetricsEpoch(guest) }
+    )
+  )
+  const deliver = (): Promise<unknown> => inject(() => prepared.deliver())
+  try {
+    return await commit(deliver)
+  } catch (error) {
+    if (!isFrameSessionGone(error)) {
+      throw error
+    }
+    prepared = await inject(() => prepared.prepareAgain())
+    return await commit(deliver)
+  }
+}
+
 /** Gate viewport and passthrough CDP commands against crashed guests. */
 export function sendGuestCdpCommand(
   guest: WebContents,
   method: string,
   params?: Record<string, unknown>,
   sessionId?: string,
-  options?: { onMetricsApplied?: (epoch: number) => void; fromDebugger?: boolean }
+  options?: GuestCdpCommandOptions
 ): Promise<unknown> {
+  const sendRaw = rawGuestSender(guest, method, params, sessionId, options)
   const send = (): Promise<unknown> => {
     // Check and send in one task: isCrashed flips in the task that removes the view.
     if (VIEW_RESIZING_CDP_METHODS.has(method) && (guest.isDestroyed() || guest.isCrashed())) {
@@ -79,50 +118,11 @@ export function sendGuestCdpCommand(
         )
       )
     }
-    const sendRaw = async (
-      rawMethod: string,
-      rawParams?: Record<string, unknown>,
-      rawSessionId?: string
-    ): Promise<unknown> => {
-      const intent = rawMethod === method && rawParams?.type === params?.type ? params : rawParams
-      const ready = prepareGuestCdpInput(
-        guest,
-        rawMethod,
-        rawParams?.type === 'mouseReleased' ? intent : rawParams,
-        sessionId
-      )
-      const scaled = scaleGuestCdpInput(guest, rawMethod, rawParams, rawSessionId)
-      const result = trackRemoteCliInput(guest.id, rawMethod, intent, () =>
-        guest.debugger.sendCommand(rawMethod, scaled, rawSessionId)
-      )
-      if (
-        rawMethod === 'Input.dispatchMouseEvent' &&
-        intent === params &&
-        params?.button !== 'none' &&
-        scaled?.type === 'mouseReleased' &&
-        ready?.button === 'none' &&
-        !scaled.buttons
-      ) {
-        void sendRaw(
-          rawMethod,
-          { type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 },
-          rawSessionId
-        ).catch(() => {})
-      }
-      // Revocation can reject the caller after Chromium has confirmed the debugger write.
-      return options?.fromDebugger && rawSessionId === undefined
-        ? metrics.trackDebuggerSetting(guest, rawMethod, result)
-        : result
-    }
     const inputParams = prepareGuestCdpInput(guest, method, params, sessionId)
     if (method === 'Input.dispatchMouseEvent' && sessionId === undefined && inputParams) {
-      // Page-level CDP wheels miss cross-site frames when the top document cannot scroll or is clipped.
-      if (guest.isOffscreen() || inputParams.type === 'mouseWheel') {
-        return sendOffscreenPagePointerInput(guest, sendRaw, inputParams, {
-          readDeviceMetricsEpoch: () => readGuestDeviceMetricsEpoch(guest)
-        })
-      }
-      invalidateWheelRouteCache(guest)
+      return sendOffscreenPagePointerInput(guest, sendRaw, inputParams, {
+        readDeviceMetricsEpoch: () => readGuestDeviceMetricsEpoch(guest)
+      })
     }
     return sendRaw(method, inputParams, sessionId)
   }

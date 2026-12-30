@@ -50,13 +50,14 @@ export function chatWorkerDispatches(sessionId: string, db: OrchestrationDb): Ch
   if (isOrcaSessionId(sessionId)) {
     // A `/clear` successor keeps its root's address, so the Dispatch names the root.
     const address = formatOrcaSessionAddress(canonicalOrcaSessionId(sessionId))
-    const dispatch = db.getActiveDispatchForTerminal(address)
+    const dispatch = db.dispatchLookup.getActiveDispatchForTerminal(address)
     if (dispatch) {
       found.push({ dispatch, from: address })
     }
   }
   const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
-  const dispatch = worker && db.getActiveDispatchForTerminal(worker.handle, worker.paneKey)
+  const dispatch =
+    worker && db.dispatchLookup.getActiveDispatchForTerminal(worker.handle, worker.paneKey)
   if (worker && dispatch && !found.some((entry) => entry.dispatch.id === dispatch.id)) {
     found.push({ dispatch, from: worker.handle })
   }
@@ -96,6 +97,8 @@ export async function escalateChatWorkerError(
 ): Promise<void> {
   // Before any await: a refusal while the lease was unreconciled or conflicted proves nothing.
   const failedRun = restart?.settledRun(request.sessionId) ?? null
+  // Already aborted here is no proof of a newer turn: a turn first saved as failed never counts as started.
+  const nextTurn = request.turn?.superseded.aborted ? undefined : request.turn?.superseded
   try {
     const db = deps.getDb()
     const targets = db ? chatWorkerDispatches(request.sessionId, db) : []
@@ -150,9 +153,9 @@ export async function escalateChatWorkerError(
         ? { sessionId: request.sessionId, ids: retries }
         : undefined
     const turnFailure =
-      request.kind === 'turn' &&
       request.outcome === 'failure' &&
-      (quotaTurn || endsWorkerAttempt(baseRequestError))
+      ((request.kind === 'turn' && (quotaTurn || endsWorkerAttempt(baseRequestError))) ||
+        (kind === 'hostStopped' && request.undeliveredTaskDispatchId))
         ? { turnKey: `${request.sessionId}:${request.id}`, requestError: baseRequestError }
         : null
     if (remote) {
@@ -175,7 +178,7 @@ export async function escalateChatWorkerError(
     // again. Unknown liveness is no proof, and a worker of this Orca, or a chat assigned a Task directly
     // (it has no worker row to say who started it), reports a rest as before.
     const startedEarlier = (dispatchId: string): boolean => {
-      const worker = db.getWorkerDispatch(dispatchId)
+      const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
       return worker !== undefined && worker.runtime_epoch !== restart?.runtimeId
     }
     const ended =
@@ -188,7 +191,7 @@ export async function escalateChatWorkerError(
     const settlements: Promise<void>[] = []
     for (const { dispatch, from } of targets) {
       const dispatchOpen = () => {
-        const current = db.getDispatchContextById(dispatch.id)
+        const current = db.dispatches.getDispatchContextById(dispatch.id)
         return (
           (current?.status === 'pending' || current?.status === 'dispatched') &&
           current.assignee_handle === dispatch.assignee_handle
@@ -199,6 +202,7 @@ export async function escalateChatWorkerError(
       // The journal read awaited: the Dispatch may have settled, or the worker moved on.
       if (
         !dispatchOpen() ||
+        nextTurn?.aborted ||
         (quotaTurn && request.turn?.superseded.aborted) ||
         ((!turnFailure || quotaTurn) && movedOnSince(db, dispatch.id, seen.get(dispatch.id)))
       ) {
@@ -233,13 +237,15 @@ export async function escalateChatWorkerError(
         continue
       }
       let requestError = baseRequestError
-      if (notFoundCandidate && !db.isWorkerStopRequested(dispatch.id)) {
+      if (notFoundCandidate && !db.workerStops.isWorkerStopRequested(dispatch.id)) {
         const outcome = await runAntigravityNotFoundContinue({
           db,
           dispatch,
           request,
-          isDispatchCurrent: () => dispatchCurrent() && !db.isWorkerStopRequested(dispatch.id),
-          isDispatchOpen: () => dispatchOpen() && !db.isWorkerStopRequested(dispatch.id),
+          isDispatchCurrent: () =>
+            dispatchCurrent() && !db.workerStops.isWorkerStopRequested(dispatch.id),
+          isDispatchOpen: () =>
+            dispatchOpen() && !db.workerStops.isWorkerStopRequested(dispatch.id),
           recordContinued: () =>
             sendWorkerReport(
               db,

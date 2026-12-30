@@ -152,6 +152,17 @@ function appendToOpenFence(
   return { ...previous, source, blocks }
 }
 
+// remend can expose a link label. Keep the row marker and skip labels that might open a block.
+function repairsLastLink(source: string, text: string): boolean {
+  const open = source.lastIndexOf('[')
+  return (
+    open > 0 &&
+    !/[\r\n]/.test(source.slice(open - 1)) &&
+    text.startsWith(source.slice(0, open)) &&
+    /^\p{L}/u.test(text.slice(open))
+  )
+}
+
 // remend can close inline formatting or trim the end while a block streams.
 export function repairStreamingBlock(
   block: MarkdownBlock,
@@ -169,7 +180,9 @@ export function repairStreamingBlock(
     block.literalMath ||
     // A list interrupting a paragraph can have a different first item when parsed alone.
     (block.start !== 0 && !source.endsWith('\n\n', block.start)) ||
-    (type !== 'paragraph' && !text.startsWith(block.text.trimEnd()))
+    (type !== 'paragraph' &&
+      !text.startsWith(block.text.trimEnd()) &&
+      !repairsLastLink(block.text, text))
   ) {
     return
   }

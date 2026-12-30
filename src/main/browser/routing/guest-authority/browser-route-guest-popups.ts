@@ -1,5 +1,4 @@
 import type { Session, WebContents } from 'electron'
-import '../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
 import {
   isBlankBrowserPopupUrl,
@@ -37,6 +36,7 @@ export type BrowserRouteGuestPopupDependencies = {
   getPartitionForSession: (session: Session) => string | null
   /** Route guests replace the manager's popup handler, so a denial is otherwise entirely silent. */
   reportBlockedPopup?: (input: { openerWebContentsId: number; url: string }) => void
+  recordOpenedPopup?: (input: { openerWebContentsId: number; url: string }) => void
   popupReleased?: (opener: WebContents) => void
   /** The manager's new-tab policy; true when it answered the request. */
   openNewTabPopup?: (
@@ -200,7 +200,16 @@ export function createBrowserRouteGuestPopupController(input: {
     if (!options.webContents && !options.nativeWindow && !options.loadInitialUrl) {
       reportBlockedPopup(targetUrl)
     }
-    const popup = openPopupWindow(options, targetUrl, preparePopupContents)
+    const popup = openPopupWindow(options, targetUrl, (contents) => {
+      const prepared = preparePopupContents(contents)
+      if (prepared) {
+        input.dependencies.recordOpenedPopup?.({
+          openerWebContentsId: input.opener.id,
+          url: targetUrl
+        })
+      }
+      return prepared
+    })
     popups.add(popup)
     popup.onClosed(() => popups.delete(popup))
     if (disposed) {

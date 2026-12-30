@@ -1,8 +1,4 @@
-import {
-  claimHostMallocTunables,
-  dropInheritedOrcaIdentityEnv,
-  withHostProcessBootstrap
-} from '../ipc/pty/host-env/host-process-bootstrap'
+import { bootstrapHostProcess } from '../pty/host-env/host-process-bootstrap'
 import { parseArgs } from './launch/daemon-command-arguments'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -39,6 +35,7 @@ import {
 } from './endpoint/identity/daemon-ready-identity'
 import { publishDaemonPidFile } from './launch/daemon-spawner'
 import { readSystemBootId } from '../system/system-boot'
+import { startBunDaemonRun, type BunDaemonRunRecord } from './launch/bun-daemon-run-record'
 import {
   initializeTerminalScopes,
   setTerminalScopeHost,
@@ -50,6 +47,7 @@ import {
   uncaughtExceptionLogDetails
 } from './pty-subprocess/daemon-native-pty-exception'
 import { startDaemonScopeDeathWatch } from './process-scopes/daemon-scope-death-watch'
+import { holdWindowsParentProcess } from '../windows/windows-host-job'
 import { isWindowsProcessTableAvailable } from '../windows/windows-process-table'
 import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
 import { createDaemonShutdownDeadline } from './launch/daemon-shutdown-deadline'
@@ -57,12 +55,10 @@ import { setDaemonProcessName } from './daemon-process-name'
 import { startIdleMallocTrim } from '../memory/idle-malloc-trim'
 
 async function main(): Promise<void> {
-  withHostProcessBootstrap('daemon-entry', (host) => {
-    claimHostMallocTunables(host)
-    dropInheritedOrcaIdentityEnv(host)
-  })
+  bootstrapHostProcess('daemon-entry')
   // The parent closes startup stderr after readiness; later EPIPE errors must not kill the daemon.
   process.stderr.on('error', () => {})
+  holdWindowsParentProcess()
   setDaemonProcessName()
 
   const {
@@ -142,9 +138,11 @@ async function main(): Promise<void> {
   let daemon: DaemonHandle | null = null
   let deathWatch: MacosLoginSessionDeathWatch | null = null
   let shuttingDown = false
+  let bunRun: BunDaemonRunRecord | null = null
   const shutdownDeadline = createDaemonShutdownDeadline(daemonLog, () => daemon)
   const beginShutdown = (): void => {
     shuttingDown = true
+    bunRun?.end()
     shutdownDeadline.start()
     // Mark the stop before teardown: losing the AppImage mount to scope shutdown can interrupt it with SIGBUS.
     daemon?.recordStopRequested()
@@ -153,10 +151,7 @@ async function main(): Promise<void> {
 
   const finishHostShutdown = (): void => {
     // Keep the original deadline while the PTY host detaches, even after the server has closed.
-    void shutdownSharedRustPtyHostClient().finally(() => {
-      shutdownDeadline.cancel()
-      process.exit(0)
-    })
+    void shutdownSharedRustPtyHostClient().finally(() => shutdownDeadline.finish())
   }
 
   const shutdown = async (reason: string): Promise<void> => {
@@ -174,8 +169,7 @@ async function main(): Promise<void> {
     } catch (err) {
       daemonLog.log('shutdown-error', { message: (err as Error)?.message })
     } finally {
-      shutdownDeadline.cancel()
-      process.exit(0)
+      shutdownDeadline.finish()
     }
   }
 
@@ -229,6 +223,7 @@ async function main(): Promise<void> {
             shuttingDown = true
             daemonLog.log('login-session-dead-retire', details)
             daemon?.recordOrderlyExit()
+            bunRun?.end()
             // Skip PTY teardown so replacement daemons cold-restore scrollback from unclean session metadata.
             process.exit(1)
           }
@@ -300,8 +295,25 @@ async function main(): Promise<void> {
     onShutdownRequested: beginShutdown,
     onParkWithoutExit: () => shutdownDeadline.cancel()
   })
+  shutdownDeadline.exitIfStarted()
   deathWatch?.start()
 
+  if ('bun' in process.versions && launchNonce) {
+    bunRun = startBunDaemonRun(runtimeDir, {
+      ...readyIdentity,
+      bootId,
+      launchNonce,
+      socketPath,
+      tokenPath,
+      ...(appVersion ? { appVersion } : {})
+    })
+    process.once('exit', (code) => {
+      if (code === 0) {
+        bunRun?.end()
+      }
+    })
+    await bunRun?.saved
+  }
   reportDaemonReady(readyIdentity, daemonLog)
 
   if (process.platform === 'linux' && daemonScope) {
@@ -309,6 +321,7 @@ async function main(): Promise<void> {
     void warmDetachedRustPtyHost()
   }
   warmWindowsConptyOnce()
+  bunRun?.addSignIn()
   startIdleMallocTrim()
   // Log native-addon availability without stderr and pay dlopen cost before the first teardown.
   if (process.platform === 'win32') {

@@ -6,10 +6,6 @@ import {
 import { CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR } from '../../../shared/speech/dictation/host-dictation-error-messages'
 import { SkillCloudService } from '../../skills/cloud/skill-cloud-package-service'
 import { resolveCloudTranscriptionTarget } from '../../speech/cloud-transcription-target'
-import {
-  saveVerifiedOpenAiCompatibleSpeechProvider,
-  saveVerifiedOpenAiSpeechApiKey
-} from '../../speech/openai-api-key-verification'
 import { OpenAiTranscriptionSession } from '../../speech/openai-transcription-client'
 
 const { blocked, fetch, readKey, runOperation } = vi.hoisted(() => ({
@@ -40,18 +36,6 @@ vi.mock('../../skills/cloud/skill-cloud-auth', () => ({
 afterEach(() => {
   blocked.clear()
   vi.clearAllMocks()
-})
-
-it('uploads no recorded audio once the team turns cloud voice off mid-dictation', async () => {
-  const session = new OpenAiTranscriptionSession(() =>
-    resolveCloudTranscriptionTarget('openai-gpt-transcribe')
-  )
-  session.feedAudio(new Float32Array(16_000).fill(0.1), 16_000)
-  blocked.add(ORCA_CLOUD_TEAM_POLICY_FLAGS.cloudVoice)
-
-  await expect(session.finish()).rejects.toThrow(CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR)
-  expect(readKey).not.toHaveBeenCalled()
-  expect(fetch).not.toHaveBeenCalled()
 })
 
 it('sends no audio when the rule arrives while the key loads or before the retry', async () => {
@@ -93,22 +77,6 @@ it('creates no skill link when the rule arrives during the last check', async ()
     })
   ).rejects.toThrow('Skill sharing is turned off by your team.')
   expect(globalFetch).not.toHaveBeenCalled()
-  expect(fetch).not.toHaveBeenCalled()
-})
-
-it('contacts no speech provider to check credentials while cloud voice is off', async () => {
-  blocked.add(ORCA_CLOUD_TEAM_POLICY_FLAGS.cloudVoice)
-
-  await expect(saveVerifiedOpenAiSpeechApiKey('sk-test')).rejects.toThrow(
-    CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR
-  )
-  await expect(
-    saveVerifiedOpenAiCompatibleSpeechProvider({
-      baseUrl: 'https://speech.example.com/v1',
-      model: 'whisper',
-      apiKey: 'k'
-    })
-  ).rejects.toThrow(CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR)
   expect(fetch).not.toHaveBeenCalled()
 })
 

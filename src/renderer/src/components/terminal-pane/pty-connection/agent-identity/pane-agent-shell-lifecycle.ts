@@ -1,11 +1,27 @@
 import { useAppStore } from '@/store/index'
 import { CONFIRMED_SHELL_MODE_RESET } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
+
+export type PaneAgentShellLifecycleSession = PaneSessionBase &
+  Pick<
+    ConnectPanePtySession,
+    | 'getSleepingRecordForPane'
+    | 'hibernatedWakeTarget'
+    | 'clearSleepingRecordProviderDuplicates'
+    | 'clearStaleAgentTabTitleOnConfirmedShell'
+    | 'writeInputModeGround'
+    | 'visibleForegroundSamplePending'
+    | 'visibleForegroundSampleSettled'
+    | 'reconcileEndedProcessIfPaneQuiet'
+    | 'settleDeferredCommandFinishedStatusDrop'
+    | 'shellReturnedSinceAgentWorked'
+  >
 
 /** Shell foreground and agent process lifetime are separate observations. */
 export function settlePaneShellForeground(
-  session: ConnectPanePtySession,
+  session: PaneAgentShellLifecycleSession,
   reason: 'visible-pty' | 'command-finished' | 'process-exit'
 ): void {
   const state = useAppStore.getState()
@@ -24,6 +40,8 @@ export function settlePaneShellForeground(
   session.writeInputModeGround(CONFIRMED_SHELL_MODE_RESET)
   if (!isHibernationWakeRecord) {
     session.deps.onAgentExitedRef.current(session.pane.leafId)
+    session.shellReturnedSinceAgentWorked = true
+    session.deps.setCacheTimerStartedAt(session.cacheKey, null)
   }
   if (reason === 'process-exit') {
     session.visibleForegroundSamplePending = false

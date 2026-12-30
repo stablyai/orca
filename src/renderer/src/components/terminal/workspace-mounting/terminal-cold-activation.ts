@@ -6,7 +6,7 @@ import {
   planColdActivationTabDeferral,
   pruneClosedBackgroundMountTabs,
   revealActivationDeferredTabs
-} from './background-terminal-worktree-mount'
+} from '@/store/terminals/mounting/background-terminal-worktree-mount'
 import {
   holdTerminalTabsForStartup,
   releaseStartupTerminalTabHold
@@ -15,9 +15,8 @@ import { hasRegisteredRuntimeTerminalTab } from '../../../runtime/hosted-termina
 import {
   MountedTerminalWorktrees,
   anyMountedWorktreeHasLayout as computeAnyMountedWorktreeHasLayout
-} from './split-group-mount'
-import { isParkRestorableTerminalPty } from '../../terminal-pane/parking/retention/terminal-hidden-view-parking'
-import '../../terminal-pane/parking/output-watchers/terminal-parked-tab-watchers'
+} from '@/store/terminals/mounting/split-group-mount'
+import { isParkRestorableTerminalPty } from '@/store/terminals/parking/terminal-hidden-view-parking'
 import { canWatcherCoverParkedTerminalTab } from '../../terminal-pane/parking/output-watchers/parked-terminal-tab-coverage'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { terminalProviderAllowsParking } from '../provider-snapshots/terminal-provider-snapshot-capability'
@@ -92,6 +91,7 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
     activeTabIdByWorktree,
     activeWorktreeDeferralHostId,
     activityTerminalPortals,
+    awaitedFolderId,
     backgroundMountTabIdsByWorktreeRef,
     groupsByWorktree,
     hydrationSucceeded,
@@ -114,11 +114,12 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
   // Mount hydrated non-terminal surfaces immediately; hold only terminals until startup publishes PTY ownership.
   const startupHeldWorktreeId =
     renderedActiveWorktreeId &&
-    !canAdmitTerminalTabsForStartup({
-      workspaceSessionReady,
-      hydrationSucceeded,
-      startupWorktreeRefreshCompleted
-    })
+    (renderedActiveWorktreeId === awaitedFolderId ||
+      !canAdmitTerminalTabsForStartup({
+        workspaceSessionReady,
+        hydrationSucceeded,
+        startupWorktreeRefreshCompleted
+      }))
       ? renderedActiveWorktreeId
       : null
   releaseStartupTerminalTabHold(

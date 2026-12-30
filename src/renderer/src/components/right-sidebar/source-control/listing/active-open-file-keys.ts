@@ -11,15 +11,25 @@ const EMPTY_OPEN_ROW_KEYS: ReadonlySet<string> = new Set()
 
 const SIGNATURE_SEPARATOR = '::'
 
-const ROW_AREAS = [...SOURCE_CONTROL_AREAS, 'branch'] as const
+const ROW_AREAS = [...SOURCE_CONTROL_AREAS, 'branch', 'submodule-index'] as const
 
 /** Use a primitive diffSource::relativePath signature so selectors stay stable across unrelated store updates. */
 export function buildActiveOpenFileSignature(
-  diffSource: DiffSource | undefined,
+  diffSource: DiffSource | 'submodule-index' | undefined,
   relativePath: string,
   branchCompare?: BranchCompareSnapshot,
-  branchSummary?: GitBranchCompareSummary | null
+  branchSummary?: GitBranchCompareSummary | null,
+  commitOid?: string,
+  scopeCommitOid?: string | null
 ): string | null {
+  // A commit scope lists only that commit's files, so only its own commit diffs match.
+  const inCommitScope = Boolean(scopeCommitOid)
+  if (
+    inCommitScope !== (diffSource === 'commit') ||
+    (inCommitScope && commitOid !== scopeCommitOid)
+  ) {
+    return null
+  }
   if (
     diffSource === 'branch' &&
     (!branchCompare ||
@@ -60,8 +70,13 @@ export function buildActiveOpenRowKeys(
     foldsUnicodeSpellings
   )
 
-  if (diffSource === 'staged' || diffSource === 'branch') {
+  if (diffSource === 'staged' || diffSource === 'submodule-index' || diffSource === 'branch') {
     return filterAvailableRowKeys([`${diffSource}::${path}`], availableRowKeys)
+  }
+
+  // Commit scope rows reuse the branch section and its row keys.
+  if (diffSource === 'commit') {
+    return filterAvailableRowKeys([`branch::${path}`], availableRowKeys)
   }
 
   const workingTreeKeys = [`unstaged::${path}`, `untracked::${path}`]
@@ -74,7 +89,7 @@ export function buildActiveOpenRowKeys(
     if (availableWorkingTreeKeys.size > 0 || !availableRowKeys) {
       return availableWorkingTreeKeys
     }
-    return filterAvailableRowKeys([`staged::${path}`], availableRowKeys)
+    return filterAvailableRowKeys([`staged::${path}`, `submodule-index::${path}`], availableRowKeys)
   }
 
   return EMPTY_OPEN_ROW_KEYS

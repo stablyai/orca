@@ -35,6 +35,7 @@ import {
 import { isHookStartupQuitting } from './agent-hook-birth-proof'
 import { errorStatus } from './managed-agent-hook-status-report'
 import { recordManagedHookInstallFailure } from './install-telemetry'
+import { trackAgentHookRowSettingChange } from '../../telemetry/agent-hook-controls-telemetry'
 
 export type AgentHookEditResult = Promise<AgentHookInstallStatus[]>
 type RowCommand = Omit<AgentHookEdit, 'agents'> & { agents: AgentHookWriteTarget[] }
@@ -42,6 +43,22 @@ type HookChange = {
   patch: Partial<GlobalSettings>
   targets: AgentHookWriteTarget[]
   remove?: boolean
+}
+
+function selectedAgentHookTargets(
+  settings: Pick<GlobalSettings, 'agentHookAdmission' | 'agentStatusHooksEnabled'>
+): readonly AgentHookWriteTarget[] {
+  const admission = readAgentHookAdmission(settings)
+  if (!admission) {
+    return []
+  }
+  if (settings.agentStatusHooksEnabled !== false && admission.phase !== 'waiting') {
+    return admission.selectedHookIds ?? AGENT_HOOK_WRITE_TARGETS
+  }
+  const { agentHookAdmission, agentStatusHooksEnabled } = settings
+  return AGENT_HOOK_WRITE_TARGETS.filter((agent) =>
+    isAgentStatusHooksEnabledForAgent({ agentHookAdmission, agentStatusHooksEnabled }, agent)
+  )
 }
 
 export function agentHookTransition(
@@ -54,8 +71,6 @@ export function agentHookTransition(
   if (!admission) {
     return unchanged
   }
-  const eligible = (settings: AgentStatusHooksSettings) =>
-    AGENT_HOOK_WRITE_TARGETS.filter((agent) => isAgentStatusHooksEnabledForAgent(settings, agent))
   const { agentHookAdmission, agentStatusHooksEnabled } = before
   if (typeof edit.agentStatusHooksEnabled === 'boolean') {
     const patch = agentHookMasterPatch(admission, edit.agentStatusHooksEnabled)
@@ -72,9 +87,7 @@ export function agentHookTransition(
   }
 
   // Temporary agent disablement affects installation, not the saved selection.
-  const selected = enabled
-    ? (admission.selectedHookIds ?? AGENT_HOOK_WRITE_TARGETS)
-    : eligible({ agentHookAdmission, agentStatusHooksEnabled })
+  const selected = selectedAgentHookTargets(before)
   const { agentDefaultSurface, nativeChatProviders } = before
   const after = { agentDefaultSurface, nativeChatProviders, ...edit }
   const targets = row
@@ -205,6 +218,16 @@ export function prepareAgentHookEdit(
     deriveUpdates,
     finish(result: GlobalSettings, source: 'runtime' | 'desktop' = 'desktop') {
       const previous = before ?? result
+      if (row && (row.origin ?? 'row') === 'row' && Object.keys(change.patch).length > 0) {
+        const beforeSelected = selectedAgentHookTargets(previous)
+        const afterSelected = selectedAgentHookTargets(result)
+        for (const agent of new Set(change.targets)) {
+          const isSelected = afterSelected.includes(agent)
+          if (beforeSelected.includes(agent) !== isSelected) {
+            trackAgentHookRowSettingChange(agent, isSelected)
+          }
+        }
+      }
       // Queue in commit order, before Agent View or any other side effect can yield.
       const agents = change.remove ? change.targets.filter(isAgentHookTarget) : [...change.targets]
       const full =

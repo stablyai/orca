@@ -1,13 +1,6 @@
 import { getUtf8ChunkEndIndex, measureUtf8ByteLength } from '../../text/utf8-byte-limits'
 
-export const BROWSER_TEXT_INSERT_CHUNK_BYTES = 64 * 1024
-
-export function splitBrowserTextInsertionChunks(
-  text: string,
-  maxChunkBytes = BROWSER_TEXT_INSERT_CHUNK_BYTES
-): string[] {
-  return [...iterateBrowserTextInsertionChunks(text, maxChunkBytes)]
-}
+const BROWSER_TEXT_INSERT_CHUNK_BYTES = 64 * 1024
 
 export function* iterateBrowserTextInsertionChunks(
   text: string,

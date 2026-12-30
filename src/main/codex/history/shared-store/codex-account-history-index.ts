@@ -156,12 +156,3 @@ export function requestHostCodexIndexHeal(
     })
   hostHealsByPendingDir.set(key, task)
 }
-
-export const _internals = {
-  reset: (): void => {
-    stopping = false
-    hostHealsByPendingDir.clear()
-    rerunRequested.clear()
-    incompleteHeals.clear()
-  }
-}

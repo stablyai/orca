@@ -52,7 +52,7 @@ function storeIdentityKey(view: CrossStoreLineageView): string {
 
 /** A store's identity as the viewer verified it: its own lineage list, or a paired server's descriptor. */
 export function selectLineageStoreInstallationId(
-  state: CrossStoreLineageInputs,
+  state: Pick<CrossStoreLineageInputs, 'removedRuntimeEnvironmentIds' | 'ownLineageInstallationId'>,
   statuses: RuntimeStatuses,
   storeKey: string
 ): string | undefined {

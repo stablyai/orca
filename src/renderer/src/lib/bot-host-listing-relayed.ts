@@ -4,7 +4,10 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import { lastVerifiedRuntimeStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
+import {
+  isRuntimeHostPairingRefused,
+  lastVerifiedRuntimeStatus
+} from '#shared/remote-runtime/host-status/runtime-host-status'
 import { parseRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { isFollowableRelayedWslHost } from '../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { relayedWslDirectCopies } from '../../../shared/remote-runtime/relay/relayed-wsl-direct-copies'
@@ -55,7 +58,7 @@ export function listRelayedWslBotHosts(
     const machine = runtimeHostConnectionStateForEntry(
       input.runtimeStatusByEnvironmentId?.get(host.pairedEnvironmentId)
     )
-    // A stopped or idle-stopped host is never read: a read would start it with no one asking (E9).
+    // A stopped or idle-stopped host is never read: a read would start it with no one asking.
     const reachable =
       isFollowableRelayedWslHost(host) &&
       (machine === 'connected' || machine === 'workspace-window-closed')
@@ -83,6 +86,9 @@ export function listRelayedWslBotHosts(
       target &&
       (!input.runtimeEnvironmentCatalogHydrated ||
         pairedMachineIds.has(target.pairedEnvironmentId)) &&
+      !isRuntimeHostPairingRefused(
+        input.runtimeStatusByEnvironmentId?.get(target.pairedEnvironmentId)
+      ) &&
       !input.answeredRelayedMachines?.has(target.pairedEnvironmentId) &&
       previous.state(hostId) !== null
     ) {

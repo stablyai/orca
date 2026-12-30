@@ -3,13 +3,12 @@ import { chatReadingSize } from '../../../../theme/chat-reading-size'
 import { feedback, radii, spacing, type, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 
-export const CHAT_PROSE_SCALE = 1.25
-
 /** Pinch-zoomed type keeps its leading, so zoomed lines never overlap. */
 export function scaledType(size: number, fontScale: number, leading = 6) {
   return { fontSize: size * fontScale, lineHeight: (size + leading) * fontScale }
 }
-export const MONO_SIZE = 13
+/** Code, at the captions' size. */
+export const MONO_SIZE = type.chatMeta.fontSize
 
 function scaledRole({ fontSize, lineHeight }: { fontSize: number; lineHeight: number }) {
   return (fontScale: number) => scaledType(fontSize, fontScale, lineHeight - fontSize)
@@ -144,8 +143,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   unsentNotice: {
     maxWidth: '88%',
     marginTop: spacing.xs,
-    color: colors.statusRed,
-    fontSize: typography.metaSize
+    color: colors.statusRed
   },
   showFull: {
     alignSelf: 'flex-start',
@@ -153,7 +151,6 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   },
   showFullText: {
     color: colors.textMuted,
-    fontSize: typography.metaSize,
     fontWeight: '600'
   },
   imageRef: {
@@ -162,7 +159,8 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   },
   imageThumb: {
     width: 200,
-    height: 150,
+    maxWidth: '100%',
+    aspectRatio: 4 / 3,
     borderRadius: radii.surface,
     backgroundColor: colors.bgRaised,
     borderWidth: StyleSheet.hairlineWidth,

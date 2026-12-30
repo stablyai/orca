@@ -8,15 +8,15 @@ import {
 import { chatPaneKey } from '../../../../../../src/shared/agent-session/view/structured-agent-session-projection'
 import { botGroupRouteHref } from '../../../../bots/bot-group-room-host'
 import { useRouteHandoff } from '../../../../navigation/route-handoff'
-import { botHomeWorktreeId, hostBotsKey } from '../../../../bots/host-bots-read'
-import { useOpenBotHome } from '../../../../bots/use-open-bot-home'
+import { botHomeWorktreeId, hostBotsKey } from '../../../../bots/core/host-bots-read'
+import { useOpenBotHome } from '../../../../bots/chats/use-open-bot-home'
 import { openMobileStructuredSession } from '../../agent-session/open-mobile-structured-session'
 import { useOpenMobileSession } from '../../../use-open-mobile-session'
 import { useOpenMobileAutomations } from '../../../../automations/use-open-mobile-automations'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { WorkspaceServerContext } from '../../../../worktree/execution-hosts/workspace-server-context'
-import { publishHostBot, useHostBotsEntry } from '../../../../bots/host-bot-store'
-import { MobileNewBotSheet } from '../../../../bots/MobileNewBotSheet'
+import { publishHostBot, useHostBotsEntry } from '../../../../bots/core/host-bot-store'
+import { MobileNewBotSheet } from '../../../../bots/create/MobileNewBotSheet'
 import {
   MobileBotCardHostContext,
   type MobileBotCardHost,

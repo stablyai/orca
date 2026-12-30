@@ -1,11 +1,13 @@
 import { useRef } from 'react'
-import { Info, Loader2, Server } from 'lucide-react'
+import { Info, Loader2, ShieldQuestion } from 'lucide-react'
+import { Trans } from 'react-i18next'
+import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SecuritySurface } from '@/components/ui/security-surface'
 import { useApprovalCardFrameClasses } from '../prompts/native-chat-approval-card-frame'
-import { useNativeChatPromptCardFocus } from '../prompts/use-native-chat-prompt-card-focus'
+import { useNativeChatPromptCardFocus } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import type { PairedServerAskDecision } from './use-paired-server-ask-decisions'
 
 /** One prompt for a whole paired server, raised off the pane, with nothing the server wrote. */
@@ -24,18 +26,16 @@ export function NativeChatPairedServerAccessCard({
   useNativeChatPromptCardFocus(cardRef, false)
   const frame = useApprovalCardFrameClasses({ stacked: true, joined: false, quiet: true })
   const server = serverName || t('bots.needs.pairedAskThisServer', 'this server')
-  const title = t(
-    'components.native-chat.pairedServerAsk.accessTitle',
-    'Let {{server}} message your bots?',
-    { server }
-  )
+  const titleFor = (name: string): string =>
+    t('components.native-chat.pairedServerAsk.accessTitle', 'Let {{server}} message your bots?', {
+      server: name
+    })
   const aboutLabel = t('components.native-chat.pairedServerAsk.about', 'About this request')
   const choices = [
     {
       decision: 'once',
       label: t('components.native-chat.pairedServerAsk.once', 'Allow once'),
-      effect: t('components.native-chat.pairedServerAsk.onceEffect', 'Deliver this message'),
-      variant: 'default'
+      effect: t('components.native-chat.pairedServerAsk.onceEffect', 'Deliver this message')
     },
     {
       decision: 'allow',
@@ -44,62 +44,68 @@ export function NativeChatPairedServerAccessCard({
         'components.native-chat.pairedServerAsk.alwaysAllowEffect',
         'Deliver all from {{server}}',
         { server }
-      ),
-      variant: 'secondary-pill'
+      )
     },
     {
       decision: 'not_now',
       label: t('components.native-chat.pairedServerAsk.deny', 'Deny'),
-      effect: t('components.native-chat.pairedServerAsk.denyEffect', 'Drop this message'),
-      variant: 'ghost-muted'
+      effect: t('components.native-chat.pairedServerAsk.denyEffect', 'Drop this message')
     }
   ] as const
   return (
     <SecuritySurface>
       <div className={frame.outer}>
         <div className={frame.gutter}>
-          <div className={`@container ${frame.column}`}>
+          <div className={frame.column}>
             <Popover>
               <PopoverAnchor asChild>
                 <div
                   ref={cardRef}
                   role="group"
-                  aria-label={title}
+                  aria-label={titleFor(server)}
                   data-native-chat-approval-card="true"
-                  className="grid w-full grid-cols-[auto_minmax(0,1fr)] gap-2 rounded-[12px] border border-[color-mix(in_srgb,var(--status-warning)_45%,var(--border))] bg-card p-3 shadow-sm @sm:gap-x-2.5 dark:bg-[color-mix(in_srgb,var(--foreground)_7.5%,var(--card))]"
+                  className="grid w-full grid-cols-[auto_minmax(0,1fr)] gap-x-2 rounded-[12px] border border-border bg-card py-2.5 pr-2.5 pl-3 shadow-sm dark:border-foreground/10 dark:bg-[color-mix(in_srgb,var(--foreground)_7.5%,var(--card))]"
                 >
                   {/* Mixed here, not --status-warning-text: that one resolves against a theme's foreground. */}
-                  <span className="flex h-5 w-4 items-center justify-center text-[color-mix(in_srgb,var(--status-warning)_70%,var(--foreground))] @sm:size-7 @sm:rounded-lg @sm:bg-status-warning/16 dark:text-status-warning">
-                    <Server className="size-4" aria-hidden />
-                  </span>
-                  <p className="self-center text-sm leading-5 font-semibold wrap-anywhere text-foreground">
-                    {title}
-                    <PopoverTrigger asChild>
-                      <Button
-                        variant="ghost-muted-disclosure"
-                        size="icon-xs"
-                        aria-label={aboutLabel}
-                        className="-my-1 ml-0.5 align-middle"
-                      >
-                        <Info className="size-3.5" />
-                      </Button>
-                    </PopoverTrigger>
-                  </p>
-                  <div className="col-start-2 flex flex-wrap gap-1.5">
-                    {choices.map(({ decision, label, variant }) => (
-                      <Button
-                        key={decision}
-                        variant={variant}
-                        size="toolbar"
-                        disabled={submitting !== undefined}
-                        onClick={() => onDecide(decision)}
-                      >
-                        {submitting === decision ? (
-                          <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                        ) : null}
-                        {label}
-                      </Button>
-                    ))}
+                  <ShieldQuestion
+                    className="my-[5px] size-4.5 text-[color-mix(in_srgb,var(--status-warning)_90%,var(--foreground))] dark:text-status-warning [&>path:not(:first-child)]:stroke-card [&>path:not(:first-child)]:stroke-[2.6] [&>path:first-child]:fill-current"
+                    aria-hidden
+                  />
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+                    {/* The info button is out of flow in the end padding, so it never wraps alone. */}
+                    <p className="relative min-w-0 flex-auto py-1 pe-6.5 text-sm leading-5 wrap-anywhere text-foreground">
+                      <Trans
+                        i18n={i18n}
+                        defaults={titleFor('<server/>')}
+                        components={{ server: <strong className="font-semibold">{server}</strong> }}
+                      />
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="ghost-muted-disclosure"
+                          size="icon-xs"
+                          aria-label={aboutLabel}
+                          className="absolute ms-0.5 -translate-y-0.5"
+                        >
+                          <Info className="size-3.5" />
+                        </Button>
+                      </PopoverTrigger>
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {choices.map(({ decision, label }) => (
+                        <Button
+                          key={decision}
+                          variant={decision === 'once' ? 'default' : 'quiet-fill'}
+                          size="toolbar"
+                          disabled={submitting !== undefined}
+                          onClick={() => onDecide(decision)}
+                        >
+                          {submitting === decision ? (
+                            <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                          ) : null}
+                          {label}
+                        </Button>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </PopoverAnchor>

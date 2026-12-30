@@ -119,9 +119,3 @@ export function recordMobileNativeChatRecentMention(botKey: string): void {
 export function useMobileNativeChatRecentMentions(): readonly string[] {
   return useSyncExternalStore(subscribe, readSnapshot, () => EMPTY)
 }
-
-export function resetMobileNativeChatRecentMentionsForTests(): void {
-  recent = EMPTY
-  loading = null
-  listeners.clear()
-}

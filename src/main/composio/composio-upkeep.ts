@@ -17,7 +17,7 @@ export function composioCallRouter(deps: {
 }): NonNullable<WebhookCallRunsDeps['route']> {
   const store = deps.store ?? new ComposioIngressStore()
   return async (hookId, call) => {
-    const ingress = store.byHook(hookId)
+    const ingress = await store.byHook(hookId)
     if (!ingress) {
       return null
     }

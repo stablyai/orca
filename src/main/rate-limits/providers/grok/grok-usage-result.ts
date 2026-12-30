@@ -83,6 +83,13 @@ export function parseGrokResetDescription(isoString: string | null | undefined):
     : formatUsageLimitResetClock(resetsAt, Date.now(), undefined, { short: true })
 }
 
+/** Undefined when the login is unnamed, so two unnamed logins never count as the same one. */
+export function grokLoginIdentity(
+  session: Pick<GrokAuthSession, 'email' | 'userId'>
+): string | undefined {
+  return session.userId?.trim() || session.email?.trim() || undefined
+}
+
 export function billingUsageResult(
   windows: { weekly?: RateLimitWindow | null; monthly?: RateLimitWindow | null },
   subscriptionTier: string | undefined,
@@ -101,7 +108,8 @@ export function billingUsageResult(
     status: 'ok',
     usageMetadata: {
       source: 'oauth',
-      authProvenance: provenance
+      authProvenance: provenance,
+      loginIdentity: grokLoginIdentity(session)
     }
   }
 }
@@ -140,9 +148,16 @@ export function grokHelpListsSubcommand(
   return false
 }
 
+/** Whether the CLI's argument parser refused `usage --json`, so this binary cannot report usage. */
+export function grokRejectedUsageCommand(output: string): boolean {
+  return /unknown (?:command|subcommand|flag)|unrecognized (?:command|subcommand|option|flag|argument)|unexpected argument/i.test(
+    output
+  )
+}
+
 export function parseGrokCliUsageStdout(
   stdout: string,
-  session: GrokAuthSession
+  session: Pick<GrokAuthSession, 'email' | 'userId'>
 ): ProviderRateLimits | null {
   const trimmed = stdout.trim()
   const start = trimmed.indexOf('{')
@@ -181,6 +196,6 @@ export function parseGrokCliUsageStdout(
     updatedAt: Date.now(),
     error: null,
     status: 'ok',
-    usageMetadata: { source: 'cli', authProvenance }
+    usageMetadata: { source: 'cli', authProvenance, loginIdentity: grokLoginIdentity(session) }
   }
 }

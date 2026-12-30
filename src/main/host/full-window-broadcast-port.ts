@@ -19,9 +19,15 @@ export type FullWindowLiveChecker = (
 
 export type FullWindowVisibilityChecker = () => boolean
 
+export type AllWindowBroadcaster = (channel: string, ...args: unknown[]) => void
+
+export type ShownVisibleWindowChecker = () => boolean | Promise<boolean>
+
 let broadcaster: FullWindowBroadcaster | null = null
 let liveChecker: FullWindowLiveChecker | null = null
 let visibilityChecker: FullWindowVisibilityChecker | null = null
+let allWindowBroadcaster: AllWindowBroadcaster | null = null
+let shownVisibleWindowChecker: ShownVisibleWindowChecker | null = null
 
 export function setFullWindowBroadcaster(next: FullWindowBroadcaster | null): void {
   broadcaster = next
@@ -35,9 +41,27 @@ export function setFullWindowVisibilityChecker(next: FullWindowVisibilityChecker
   visibilityChecker = next
 }
 
+export function setAllWindowBroadcaster(next: AllWindowBroadcaster | null): void {
+  allWindowBroadcaster = next
+}
+
+export function setShownVisibleWindowChecker(next: ShownVisibleWindowChecker | null): void {
+  shownVisibleWindowChecker = next
+}
+
 /** True while any desktop window is visible (or the host has no window to wait on). */
 export function anyWindowVisible(): boolean {
   return visibilityChecker ? visibilityChecker() : true
+}
+
+/** Broadcasts to every live desktop window when the host wires a broadcaster. */
+export function broadcastToAllWindows(channel: string, ...args: unknown[]): void {
+  allWindowBroadcaster?.(channel, ...args)
+}
+
+/** True only when a user-visible app window (shown, not hidden helper or minimized) is open. */
+export function hasShownVisibleWindow(): boolean | Promise<boolean> {
+  return shownVisibleWindowChecker ? shownVisibleWindowChecker() : false
 }
 
 /** True while any registered full desktop window is live, or the passed fallback window is live. */

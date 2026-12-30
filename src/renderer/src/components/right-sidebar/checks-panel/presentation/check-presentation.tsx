@@ -38,7 +38,7 @@ export const CHECK_COLOR: Record<string, string> = {
   success: 'text-status-success',
   failure: 'text-destructive',
   pending: 'text-status-warning-text',
-  cancelled: 'text-muted-foreground/60',
+  cancelled: 'text-muted-foreground opacity-60 forced-colors:opacity-100',
   skipped: 'text-muted-foreground/60',
   neutral: 'text-muted-foreground',
   timed_out: 'text-destructive',

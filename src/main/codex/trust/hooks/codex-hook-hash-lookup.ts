@@ -1,6 +1,6 @@
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
-import { dedupeInFlightRun } from '../../../runtime/concurrency/in-flight-run-dedupe'
+import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 import {
   resolveCodexCommand,
   resolveCodexCommandAsync,
@@ -26,6 +26,7 @@ import {
   readMemoizedVersionAnswer
 } from './codex-hook-trust-memo'
 import { normalizeRuntimePathForComparison as codexBinaryKey } from '../../../../shared/file-access/cross-platform-path'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 // Cold hash derivation must not delay launches beyond this bound.
 export const CODEX_HOOK_LAUNCH_WAIT_MS = 3_000
@@ -99,7 +100,7 @@ async function askCodexForHookHashes(
         (await deriveCodexHookHashes(codexPath, command, codexVersion)))
       : { kind: 'pending', failure: `${codexPath} did not report its version` }
   } catch (error) {
-    answer = { kind: 'pending', failure: error instanceof Error ? error.message : String(error) }
+    answer = { kind: 'pending', failure: errorMessage(error) }
   }
   if (answer.kind === 'pending') {
     // Throttle repeated failures while allowing boot-time PATH issues to recover.

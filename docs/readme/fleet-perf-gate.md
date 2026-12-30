@@ -8,7 +8,7 @@ pnpm perf:fleet-gate --old <base-ref> [--new HEAD] [--runs 2] [--scenarios idle,
 
 It runs from any checkout with dependencies installed (`pnpm install`), on Linux or macOS. Refs can be commits, branches or tags; one that isn't local yet is fetched from origin.
 
-It is a no-op unless the change touches a hot path (main process, preload/IPC, shared contracts, renderer stores, runtime/session sync, renderer hooks). Otherwise it prints `skipped: no hot-path changes` and exits 0. `--force` runs it anyway; `--paths-only` only reports the filter result. The filter lives in `config/scripts/performance/fleet-gate/fleet-gate-hot-paths.mjs`.
+It is a no-op unless the change touches a hot path (main process, preload/IPC, shared contracts, renderer stores, runtime/session sync, renderer hooks, app-shell event listeners and shortcuts). Otherwise it prints `skipped: no hot-path changes` and exits 0. `--force` runs it anyway; `--paths-only` only reports the filter result. The filter lives in `config/scripts/performance/fleet-gate/fleet-gate-hot-paths.mjs`.
 
 ## What it does
 
@@ -28,7 +28,7 @@ On Linux each copy gets a private Xvfb display (install `Xvfb`; without it the c
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | M→R msg/s, R→M msg/s                                   | every `webContents.send`, `ipc-message` and `invoke` in main                                                                                    |
 | no-op M→R msg/s                                        | a message identical to the previous one on the same channel, subscription and workspace once version, sequence and timestamp fields are removed |
-| store pubs/s, no-op store pubs/s, subscriber wakeups/s | a conditional breakpoint on the store notify loop: one publication, how many listeners it woke, and whether any top-level field changed         |
+| store pubs/s, no-op store pubs/s, subscriber wakeups/s | writes to the app store as a subscriber sees them, those that change no top-level field, and listeners woken (without key-scoped ones)          |
 | long tasks ms/s                                        | renderer `longtask` entries                                                                                                                     |
 | main stalls >100ms, main stall max ms                  | a 50 ms timer's lateness in main                                                                                                                |
 | main heap MB, renderer heap MB                         | at the end of each window                                                                                                                       |
@@ -41,12 +41,13 @@ A metric fails when every NEW run is worse than every OLD run by more than the m
 
 A run that didn't do what it measures can't pass. If any run of either build had a workload that didn't happen, or a required probe or metric that's missing, the result is `INCOMPLETE` and each gap is printed as an `incomplete:` line. Examples:
 
+- the store probe could not attach;
+- backend mode (`--new-mode backend`) ran without a backend process the gate can see;
+- the build does not have the message ownership refusals are counted by;
 - fewer than 80% of the planned workspace switches landed;
 - more than 20% of the hook posts failed;
 - no typed key reached main;
 - the fleet loaded fewer than 1,900 workspaces.
-
-If the store probe cannot attach, the report prints `store pubs/wakeups: not measured (probe could not attach)` for the affected build. The gate skips those store comparisons and judges the remaining metrics.
 
 | Exit | Result                                                        |
 | ---- | ------------------------------------------------------------- |

@@ -7,7 +7,7 @@ import {
   isChromeShapedSiteHost,
   isHeaderRewriteSiteHost,
   isTeamsHost
-} from '../../../shared/browser/identity/browser-site-hosts'
+} from '#shared/browser/identity/browser-site-hosts'
 
 // Restrict the Electron identity to sign-in hosts; post-auth apps retain the profile identity.
 const GOOGLE_AUTH_HOSTS = new Set(['accounts.google.com', 'accounts.youtube.com'])

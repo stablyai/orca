@@ -1,6 +1,7 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { getRepoKind } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Worktree } from '../../../../shared/worktree/types'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId,
@@ -12,6 +13,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
+import { getIndexedReposById } from './repository-catalog-index'
 
 type RepoIdentityParts = Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>
 
@@ -61,6 +63,23 @@ export function repoOwnsWorktreeHost(
     (!hostId.startsWith('runtime:') ||
       getRepoSshConnectionId(repo) === getSshTargetIdForExecutionHost(worktree.hostId))
   )
+}
+
+/** The worktree's project on its own computer; another computer may register the same id. */
+export function findRepoOfWorktree(
+  repos: readonly Repo[],
+  worktree: Pick<Worktree, 'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId'>
+): Repo | undefined {
+  return repos.find((repo) => repo.id === worktree.repoId && repoOwnsWorktreeHost(repo, worktree))
+}
+
+/** A lone row needs no host stamp; same-id rows must match the worktree's host, never a guess. */
+export function findRepoOfTwinSafeWorktree(
+  repos: readonly Repo[],
+  worktree: Pick<Worktree, 'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId'>
+): Repo | undefined {
+  const rows = getIndexedReposById(repos, worktree.repoId)
+  return rows.length > 1 ? findRepoOfWorktree(rows, worktree) : rows[0]
 }
 
 export function findRepoForHost<T extends RepoIdentityParts>(

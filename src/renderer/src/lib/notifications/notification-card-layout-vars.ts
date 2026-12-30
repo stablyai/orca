@@ -1,17 +1,11 @@
 import { useEffect, useSyncExternalStore, type RefObject } from 'react'
 import { NOTIFICATION_CARD_STACK_HEIGHT_VAR } from './notification-card-stack-height'
+import { createListenerSet } from '../../../../shared/collections/listener-set'
 
 // Why not :root: an inherited var change there restyles the whole document; only the cards and toaster read these.
 const readers = new Set<HTMLElement>()
 const values = new Map<string, string>()
-const listeners = new Set<() => void>()
-
-const subscribe = (listener: () => void): (() => void) => {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
+const listeners = createListenerSet()
 
 /** Whether notification cards are showing, for code that checks outside render. */
 export function isNotificationCardStackOccupied(): boolean {
@@ -19,7 +13,7 @@ export function isNotificationCardStackOccupied(): boolean {
 }
 
 export function useNotificationCardStackOccupied(): boolean {
-  return useSyncExternalStore(subscribe, isNotificationCardStackOccupied, () => false)
+  return useSyncExternalStore(listeners.subscribe, isNotificationCardStackOccupied, () => false)
 }
 
 function writeVar(reader: HTMLElement, name: string, value: string | null): void {
@@ -43,9 +37,7 @@ export function setNotificationCardLayoutVar(name: string, value: string | null)
   for (const reader of readers) {
     writeVar(reader, name, value)
   }
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 export function registerNotificationCardLayoutVarReader(reader: HTMLElement): () => void {

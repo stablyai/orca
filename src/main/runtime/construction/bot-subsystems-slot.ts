@@ -1,4 +1,4 @@
-import type * as BotSubsystems from '../../bots/bot-subsystems'
+import type * as BotSubsystems from '../../bots/core/bot-subsystems'
 
 export type BotSubsystemsModule = typeof BotSubsystems
 
@@ -32,7 +32,7 @@ export function loadBotSubsystems(): Promise<BotSubsystemsModule> {
   if (loaded) {
     return Promise.resolve(loaded)
   }
-  const pending = (loading ??= import('../../bots/bot-subsystems').then(
+  const pending = (loading ??= import('../../bots/core/bot-subsystems').then(
     (subsystems) => {
       loaded = subsystems
       for (const run of waiting.splice(0)) {

@@ -2,13 +2,13 @@
 // was opened from, fixed at open. Stepping onto a Closed item not read yet reads the next page first; the
 // current item stays up meanwhile. An item opened from elsewhere (a link, Needs you) has no walk.
 import { useEffect, useRef, useState } from 'react'
-import type { BotItem } from '../../../../src/shared/bots/bot-items'
+import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
 import {
   botItemWalkExtend,
   botItemWalkIndex,
   botItemWalkStep,
   type BotItemWalk
-} from '../../../../src/shared/bots/bot-item-walk'
+} from '../../../../src/shared/bots/items/bot-item-walk'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { afterNeedsYouAnswers } from './needs-you-held-answers'
 import type { PhoneBotItems } from './use-phone-bot-items'

@@ -155,54 +155,6 @@ export function getWorktreeSidebarBoundaryDrop(args: {
   return { kind: 'inside' }
 }
 
-export function getWorktreeSidebarDragRectsForGroup(
-  container: HTMLElement,
-  groupKey: string
-): WorktreeSidebarDragRect[] {
-  const containerRect = container.getBoundingClientRect()
-  const rects: WorktreeSidebarDragRect[] = []
-  container.querySelectorAll<HTMLElement>('[data-worktree-drag-id]').forEach((element) => {
-    if (element.getAttribute('data-worktree-drag-group-key') !== groupKey) {
-      return
-    }
-    // Why host identity: same-id copies on two machines are separate drop slots.
-    const worktreeId = element.getAttribute('data-worktree-host-identity')
-    const rawGroupIndex = element.getAttribute('data-worktree-drag-group-index')
-    const groupIndex = rawGroupIndex === null ? Number.NaN : Number(rawGroupIndex)
-    if (!worktreeId || !Number.isFinite(groupIndex)) {
-      return
-    }
-    const rect = element.getBoundingClientRect()
-    const virtualRow = element.closest<HTMLElement>('[data-worktree-virtual-row]')
-    const virtualRowStart = getWorktreeVirtualRowStart(virtualRow)
-    const top =
-      virtualRow && virtualRowStart !== null
-        ? virtualRowStart + rect.top - virtualRow.getBoundingClientRect().top
-        : rect.top - containerRect.top + container.scrollTop
-    rects.push({
-      worktreeId,
-      groupIndex,
-      // Hit-test the static virtual slot so preview transforms cannot shift the target.
-      top,
-      bottom: top + rect.height
-    })
-  })
-  rects.sort((a, b) => a.top - b.top)
-  return rects
-}
-
-function getWorktreeVirtualRowStart(virtualRow: HTMLElement | null): number | null {
-  if (!virtualRow) {
-    return null
-  }
-  const rawStart = virtualRow.getAttribute('data-worktree-virtual-row-start')
-  if (rawStart === null) {
-    return null
-  }
-  const start = Number(rawStart)
-  return Number.isFinite(start) ? start : null
-}
-
 export function refreshWorktreeSidebarDragSession(args: {
   session: WorktreeSidebarDragSession
   groups: readonly WorktreeDragGroup[]

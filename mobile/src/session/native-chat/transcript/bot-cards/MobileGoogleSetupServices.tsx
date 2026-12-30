@@ -3,7 +3,7 @@ import {
   GOOGLE_SERVICE_CHOICES,
   type GoogleServiceChoice
 } from '../../../../../../src/shared/google/google-scopes'
-import { MobileGoogleProductIcon } from '../../../../bots/MobileGoogleProductIcon'
+import { MobileGoogleProductIcon } from '../../../../bots/connectors/MobileGoogleProductIcon'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatCardNote } from '../kit/MobileNativeChatCard'
 import { MobileNativeChatCardRow, MobileNativeChatCardRows } from '../kit/MobileNativeChatCardRow'
@@ -28,13 +28,10 @@ export function MobileGoogleSetupServices({
           <MobileNativeChatCardRow
             key={choice}
             icon={<MobileGoogleProductIcon product={choice} size={20} />}
-            title={
-              choice === 'files'
-                ? t('chat.botCards.google.choice.drive', 'Drive')
-                : googleChoiceLabel(t, choice)
-            }
+            title={googleChoiceLabel(t, choice)}
             checked={picked.includes(choice)}
             disabled={disabled}
+            wraps
             onPress={() =>
               onChange((now) =>
                 GOOGLE_SERVICE_CHOICES.filter((entry) => now.includes(entry) !== (entry === choice))

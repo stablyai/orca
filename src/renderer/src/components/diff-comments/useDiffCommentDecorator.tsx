@@ -21,6 +21,7 @@ import { getRenderSignature, renderDiffCommentZoneCard } from './diff-comment-zo
 import type { DecoratedDiffComment } from './decorated-diff-comment'
 import { NotesViewTabContext } from '../editor/review-note-delivery/notes-placement-workspace'
 import {
+  NOTE_ZONE_ORDINAL,
   resizeDiffCommentZone,
   ZONE_CHROME_PX,
   ZONE_LINE_PX,
@@ -28,11 +29,10 @@ import {
   type ZoneEntry
 } from './diff-comment-view-zone-entry'
 import type { DiffCommentLineRange, DiffCommentLineTarget } from './diff-comment-line-range'
-import { useDiffCommentDraftZone, type DiffCommentDraft } from './diff-comment-draft-zone'
-
-export type { DiffCommentDraft }
+import { useDiffCommentDraftZone } from './diff-comment-draft-zone'
 
 type DecoratorArgs = {
+  draftKey?: string
   captureCreateComment?: boolean
   commentOwner?: DiffCommentOwner | null
   editor: monacoEditor.ICodeEditor | null
@@ -66,6 +66,7 @@ type DecoratorArgs = {
 }
 
 export function useDiffCommentDecorator({
+  draftKey,
   captureCreateComment = false,
   commentOwner = null,
   editor,
@@ -122,6 +123,7 @@ export function useDiffCommentDecorator({
   onPendingScrollConsumedRef.current = onPendingScrollConsumed
 
   const { onAddCommentClickRef, isDraftOpen } = useDiffCommentDraftZone({
+    draftKey,
     imageUploadAddress,
     captureCreateComment,
     editor,
@@ -363,6 +365,7 @@ export function useDiffCommentDecorator({
         const commentId = c.id
         const delegate: monacoEditor.IViewZone = {
           afterLineNumber: c.lineNumber,
+          ordinal: NOTE_ZONE_ORDINAL,
           heightInPx,
           domNode: dom,
           suppressMouseDown: false,

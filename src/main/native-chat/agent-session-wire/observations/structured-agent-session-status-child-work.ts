@@ -1,7 +1,6 @@
 // Broadcast only child facts and minute-scale freshness; per-tick usage/clocks stay on the chat’s background channel.
 
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionBackgroundTask } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { agentChildWorkViewsEqual } from '../../../../shared/agent-status/child-work/agent-status-child-work-view-wire'
@@ -25,7 +24,10 @@ export function structuredStatusChildWork(
   if (running.length === 0) {
     return {}
   }
-  const children = running.map(({ totalTokens: _totalTokens, ...view }) => view)
+  // A workflow's tree is read only from the chat channel.
+  const children = running.map(
+    ({ totalTokens: _totalTokens, workflow: _workflow, ...view }) => view
+  )
   // Old clients treat failed blocked tasks as live, so legacy lists must contain running records only.
   const { tasks } = structuredChildWorkLegacyTasks(children, provider)
   return { children, ...(tasks ? { backgroundTasks: tasks } : {}) }
@@ -50,13 +52,4 @@ export function structuredStatusChildrenEqual(
   b: readonly AgentChildWorkView[] | undefined
 ): boolean {
   return agentChildWorkViewsEqual(a, b, SUMMARY_CHILD_CLOCK_TOLERANCE_MS)
-}
-
-/** Accepted-send/epoch identity marks user turns; provider wake-ups and subagent turns carry no user send. */
-export function newestAcceptedSendKey(
-  epoch: string,
-  submissions: readonly AgentJournalSubmission[]
-): string {
-  const accepted = submissions.findLast((submission) => submission.dispatchState === 'accepted')
-  return `${epoch}:${accepted?.clientMessageId ?? ''}`
 }

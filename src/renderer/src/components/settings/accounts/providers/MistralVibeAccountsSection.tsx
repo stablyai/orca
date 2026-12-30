@@ -10,6 +10,7 @@ import { appStoreActions } from '@/store/actions'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
+import { useUsageAfterReset } from '../../../status-bar/usage/useResetCountdownClock'
 import { AccountProvider } from '../account-provider'
 import { MISTRAL_VIBE_ACCOUNTS_SECTION_ID } from './mistral-vibe-accounts-search'
 
@@ -50,6 +51,7 @@ export function MistralVibeAccountsSection({
     (limits) => limits.mistralVibe,
     remote?.rateLimits?.mistralVibe ?? null
   )
+  const { limits: drawnUsage } = useUsageAfterReset(usage)
   const [refreshing, setRefreshing] = useState(false)
   const mounted = useRef(false)
   useEffect(() => {
@@ -74,7 +76,7 @@ export function MistralVibeAccountsSection({
     }
   }
 
-  const monthly = usage?.monthly
+  const monthly = drawnUsage?.monthly
   const source = credentialSourceLabel(usage?.usageMetadata?.credentialSource, t)
   const missing = usage?.usageMetadata?.failureKind === 'missing-credentials'
   const loading = usage == null || (usage.status === 'fetching' && !monthly)

@@ -7,9 +7,9 @@ import type {
   BundledSkillOp,
   BundledSkillOpOutcome,
   BundledSkillPlanEntry
-} from '../../../shared/skills/bundled/bundled-skill-plan'
+} from '#shared/skills/bundled/bundled-skill-plan'
 import type { BundledSkillSource } from './bundled-skill-sources'
-import { bundledSkillOpKindPublishes } from '../../../shared/skills/bundled/bundled-skill-backup-refusal'
+import { bundledSkillOpKindPublishes } from '#shared/skills/bundled/bundled-skill-backup-refusal'
 import { classifyBundledSkillPath } from './bundled-skill-classification'
 import { filesystemErrorCode } from './bundled-skill-filesystem-error'
 import type { BundledSkillPlanInput } from './bundled-skill-plan'

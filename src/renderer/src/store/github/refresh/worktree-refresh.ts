@@ -18,7 +18,6 @@ import {
   hasUniqueIndexedRepositoryHost
 } from '@/lib/workspace/ownership/repository-owner-index'
 import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
-import '../cache/cache-identity'
 import { getGitHubRepoCacheKey } from '../../../../../shared/github/cache/github-cache-key'
 import { settingsForGitHubRepoOwner } from '../work-items/work-item-routing'
 import { githubHostedReviewFallbackPRNumber } from '../pull-requests/pr-result-routing'
@@ -29,8 +28,11 @@ import type { GitHubPRRefreshCandidate } from '../../../../../shared/github/pull
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 
+type WorktreeLookupState = Pick<AppState, 'repos' | 'worktreesByRepo'>
+
 export function findWorktreeById(
-  state: AppState,
+  state: WorktreeLookupState &
+    Pick<AppState, 'activeWorktreeId' | 'activeWorkspaceExecutionHostId'>,
   worktreeId: string,
   executionHostId?: string,
   lookupIndex = getWorktreeLookupIndex(state)
@@ -111,7 +113,7 @@ export function findWorktreeReviewOwner(
 }
 
 function matchesLegacyReviewRepository(
-  state: AppState,
+  state: Pick<AppState, 'repos'>,
   worktree: Worktree,
   hostId: ExecutionHostId
 ): boolean {
@@ -138,7 +140,7 @@ export type WorktreeLookupIndex = {
 const EMPTY_WORKTREES_BY_REPO: AppState['worktreesByRepo'] = {}
 const EMPTY_WORKTREE_REPOS: AppState['repos'] = []
 
-export function buildWorktreeLookupIndex(state: AppState): WorktreeLookupIndex {
+export function buildWorktreeLookupIndex(state: WorktreeLookupState): WorktreeLookupIndex {
   const byId = new Map<string, WorktreeLookupEntry>()
   for (const worktrees of Object.values(selectWorktreesByRepo(state) ?? EMPTY_WORKTREES_BY_REPO)) {
     for (const worktree of worktrees) {
@@ -171,7 +173,7 @@ const worktreeLookupIndexes = new WeakMap<
   { repos: AppState['repos']; index: WorktreeLookupIndex }
 >()
 
-export function getWorktreeLookupIndex(state: AppState): WorktreeLookupIndex {
+export function getWorktreeLookupIndex(state: WorktreeLookupState): WorktreeLookupIndex {
   const worktreesByRepo = selectWorktreesByRepo(state) ?? EMPTY_WORKTREES_BY_REPO
   const repos = state.repos ?? EMPTY_WORKTREE_REPOS
   const cached = worktreeLookupIndexes.get(worktreesByRepo)
@@ -181,30 +183,6 @@ export function getWorktreeLookupIndex(state: AppState): WorktreeLookupIndex {
   const index = buildWorktreeLookupIndex(state)
   worktreeLookupIndexes.set(worktreesByRepo, { repos, index })
   return index
-}
-
-export function findUniqueWorktreeById(
-  state: AppState,
-  worktreeId: string,
-  executionHostId?: string,
-  lookupIndex = getWorktreeLookupIndex(state)
-): Worktree | null {
-  const match = lookupIndex.byId.get(worktreeId)?.unique ?? null
-  // Why: metadata persistence is keyed only by worktree id; an id owned by two hosts is non-unique so destructive clears fail closed.
-  if (!match || executionHostId === undefined) {
-    return match
-  }
-  const expectedHostId = normalizeExecutionHostId(executionHostId) ?? LOCAL_EXECUTION_HOST_ID
-  const explicitWorktreeHostId = normalizeExecutionHostId(match.hostId)
-  if (explicitWorktreeHostId) {
-    return explicitWorktreeHostId === expectedHostId ? match : null
-  }
-  const repoHostIds = lookupIndex.repoHostIdsByRepoId.get(match.repoId)
-  // Pre-host persisted rows are safe only when their repo has one unambiguous owner.
-  if (!repoHostIds || repoHostIds.size !== 1 || !repoHostIds.has(expectedHostId)) {
-    return null
-  }
-  return match
 }
 
 export function isStaleExactLinkedPRLookup(

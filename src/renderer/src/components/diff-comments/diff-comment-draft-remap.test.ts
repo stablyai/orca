@@ -1,51 +1,49 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import { remapDiffCommentDraft } from './diff-comment-draft-remap'
 
-describe('remapDiffCommentDraft', () => {
-  const lines = ['one', 'two', 'three', 'four', 'five']
-
-  it('keeps drafts above the edit and shifts drafts below it by the line-count delta', () => {
-    const edited = ['one', 'two', 'inserted', 'also inserted', 'three', 'four', 'five']
-    expect(remapDiffCommentDraft({ lineNumber: 2 }, lines, edited)).toEqual({ lineNumber: 2 })
-    expect(remapDiffCommentDraft({ lineNumber: 4 }, lines, edited)).toEqual({ lineNumber: 6 })
-    expect(
-      remapDiffCommentDraft({ startLine: 4, lineNumber: 5 }, lines, ['one', 'four', 'five'])
-    ).toEqual({ startLine: 2, lineNumber: 3 })
-    expect(remapDiffCommentDraft({ lineNumber: 3 }, lines, lines)).toEqual({ lineNumber: 3 })
+it('keeps a draft on its code when a push also changes lines above and below it', () => {
+  const before = ['a', 'total = price', 'return total', 'b']
+  const after = ['x', 'y', 'total = price', 'return total', 'z']
+  expect(remapDiffCommentDraft({ lineNumber: 2 }, before, after)).toEqual({ lineNumber: 3 })
+  expect(remapDiffCommentDraft({ startLine: 2, lineNumber: 3 }, before, after)).toEqual({
+    startLine: 3,
+    lineNumber: 4
   })
+})
 
-  it('keeps a draft inside the edited lines at its carried position', () => {
-    const edited = ['one', 'two', 'three edited', 'four', 'five']
-    expect(remapDiffCommentDraft({ lineNumber: 3 }, lines, edited)).toEqual({ lineNumber: 3 })
-    expect(remapDiffCommentDraft({ startLine: 2, lineNumber: 3 }, lines, edited)).toEqual({
-      startLine: 2,
-      lineNumber: 3
-    })
-    expect(remapDiffCommentDraft({ startLine: 2, lineNumber: 4 }, lines, edited)).toEqual({
-      startLine: 2,
-      lineNumber: 4
-    })
-  })
+it('never guesses between repeated lines in the changed code', () => {
+  const kept = { lineNumber: 2 }
+  expect(remapDiffCommentDraft(kept, ['a', '}', 'b'], ['x', 'y', '}', '}', 'z'])).toEqual(kept)
+  expect(remapDiffCommentDraft(kept, ['a', '}', 'b', '}', 'c'], ['x', 'y', 'z', '}', 'w'])).toEqual(
+    kept
+  )
+})
 
-  it('clamps a carried position inside the edit to the refreshed file', () => {
-    expect(
-      remapDiffCommentDraft({ startLine: 4, lineNumber: 5 }, lines, ['one', 'two edited'])
-    ).toEqual({ startLine: 2, lineNumber: 2 })
-  })
+it('keeps a range comment off a new list entry with the same opening line', () => {
+  const before = ['items = [', '  {', '    sku: "tea"', '  },', ']']
+  const after = [
+    'items = [',
+    '  {',
+    '    sku: "coffee"',
+    '  },',
+    '  {',
+    '    sku: "tea"',
+    '  },',
+    ']'
+  ]
+  const original = { startLine: 2, lineNumber: 4 }
+  const moved = { startLine: 5, lineNumber: 7 }
+  expect(remapDiffCommentDraft(original, before, after)).toEqual(moved)
+  expect(remapDiffCommentDraft(moved, after, before)).toEqual(original)
+})
 
-  it('does not jump an edited line to an unchanged duplicate elsewhere in the file', () => {
-    const before = Array.from({ length: 50 }, (_, index) => `line ${index + 1}`)
-    before[9] = 'return null;'
-    before[39] = 'return null;'
-    const after = [...before]
-    after[9] = 'return undefined;'
-    expect(remapDiffCommentDraft({ lineNumber: 10 }, before, after)).toEqual({ lineNumber: 10 })
-  })
-
-  it('follows the real shift when lines are inserted above a repeated line', () => {
-    const before = ['a', 'return null;', 'b', 'return null;', 'c']
-    const after = ['new', ...before]
-    expect(remapDiffCommentDraft({ lineNumber: 4 }, before, after)).toEqual({ lineNumber: 5 })
-    expect(remapDiffCommentDraft({ lineNumber: 2 }, before, after)).toEqual({ lineNumber: 3 })
-  })
+it('keeps a range comment on its entry when new entries arrive on both sides', () => {
+  // Why: the shared opening and closing lines used to stretch the range over both new entries.
+  const entry = (name: string) => ['  {', `    sku: "${name}"`, '  },']
+  const before = ['items = [', ...entry('tea'), ']']
+  const after = ['items = [', ...entry('coffee'), ...entry('tea'), ...entry('milk'), ']']
+  const original = { startLine: 2, lineNumber: 4 }
+  const moved = { startLine: 5, lineNumber: 7 }
+  expect(remapDiffCommentDraft(original, before, after)).toEqual(moved)
+  expect(remapDiffCommentDraft(moved, after, before)).toEqual(original)
 })

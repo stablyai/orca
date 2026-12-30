@@ -3,6 +3,7 @@ import {
   type CatalogEnvironment
 } from '../../../store/slices/runtime-status/runtime-environment-peer-replacement'
 import { sharedBotHostFor } from '../../hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 export type RuntimeEnvironmentRegistration = Readonly<{ revision: number }>
 
@@ -22,7 +23,7 @@ type EnvironmentLifetime = {
 const lifetimes = new Map<string, EnvironmentLifetime & { retire: () => void }>()
 const retirementListeners = new Set<(environmentIds: readonly string[]) => void>()
 const revisionChangeListeners = new Set<(environmentIds: readonly string[]) => void>()
-const publicationListeners = new Set<() => void>()
+const publicationListeners = createListenerSet()
 
 export type RuntimeEnvironmentContinuity = {
   /** Ids now naming a different machine. */
@@ -129,14 +130,11 @@ export function replaceRuntimeEnvironmentRevisions(
       listener(changed)
     }
   }
-  publicationListeners.forEach((listener) => listener())
+  publicationListeners.notify()
 }
 
 /** Fires after the registry is populated, including removed or newly registered environments. */
-export function onRuntimeEnvironmentRevisionsPublished(listener: () => void): () => void {
-  publicationListeners.add(listener)
-  return () => publicationListeners.delete(listener)
-}
+export const onRuntimeEnvironmentRevisionsPublished = publicationListeners.subscribe
 
 /** Spans initial hydration and proved rotations, even for operations without an active listener. */
 export function runtimeEnvironmentLifetime(id: string): Readonly<EnvironmentLifetime> {

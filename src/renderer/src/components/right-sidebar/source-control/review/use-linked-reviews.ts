@@ -3,7 +3,8 @@ import type { HostedReviewInfo } from '../../../../../../shared/source-control/h
 import {
   hasPositiveHostedReviewNumberLink,
   hasResolvableHostedReviewPushTargetLink,
-  resolveHostedReviewPushTargetForActions
+  resolveHostedReviewPushTargetForActions,
+  resolveRenamedBranchPushTarget
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-push-target'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 
@@ -46,6 +47,13 @@ export function useSourceControlLinkedReviews({
     fallbackGitHubPR: fallbackGitHubPRNumber,
     linkedGitLabMR
   })
+  const storedPushTarget = activeWorktree?.pushTarget
+  const unlinkedPR = linkedGitHubPR === null ? activePrFromQueue : null
+  // Derived rather than stored, so it ends when the PR closes or the old name returns.
+  const reviewPushTarget = useMemo(
+    () => storedPushTarget ?? resolveRenamedBranchPushTarget(unlinkedPR, remoteStatus),
+    [remoteStatus, storedPushTarget, unlinkedPR]
+  )
   const {
     canUseHostedReviewPushTarget,
     hostedReviewStateForActions,
@@ -57,18 +65,18 @@ export function useSourceControlLinkedReviews({
         hasResolvableHostedReviewPushTargetLink: hasResolvableReviewPushTargetLink,
         hostedReviewState: hostedReview?.state ?? null,
         isHostedReviewStateLoading,
-        pushTarget: activeWorktree?.pushTarget,
+        pushTarget: reviewPushTarget,
         upstreamStatus: remoteStatus,
         branchName
       }),
     [
-      activeWorktree?.pushTarget,
       branchName,
       hasHostedReviewLink,
       hasResolvableReviewPushTargetLink,
       hostedReview?.state,
       isHostedReviewStateLoading,
-      remoteStatus
+      remoteStatus,
+      reviewPushTarget
     ]
   )
 
@@ -84,7 +92,8 @@ export function useSourceControlLinkedReviews({
     linkedGitHubPR,
     linkedGitLabMR,
     linkedGiteaPR,
-    remoteStatusForActions
+    remoteStatusForActions,
+    reviewPushTarget
   }
 }
 

@@ -7,9 +7,11 @@ import { resolveOwnerOrLocal } from './worktree-runtime-owner'
 import type { WorktreeRuntimeOwnerState } from './worktree-runtime-owner-state'
 import {
   resolveWorktreeOperationRouteResultForHost,
+  type WorktreeOperationRoute,
   type WorktreeOperationRouteState
 } from './worktree-operation-route'
 import { routeForOwner } from './worktree-owner-route'
+import { resolveOwnerOfRoute } from './resolve-owner'
 import { getLocalPathOpenOwnerForRoute } from '../../files/os-open/local-path-open-guard'
 
 export type WorktreeRowOpenInOwner = {
@@ -30,12 +32,26 @@ function resolved(
   runtimeEnvironmentId: string | null,
   hostId?: string | null
 ): WorktreeRowOpenInOwner {
-  const host = runtimeEnvironmentId ? null : parseExecutionHostId(hostId)
+  const host = parseExecutionHostId(hostId)
   return {
     runtimeEnvironmentId,
     connectionId: host?.kind === 'ssh' ? host.targetId : null,
     ownerUnresolved: false
   }
+}
+
+/** A server's workspace, with the server's own SSH target when the files live behind it. */
+export function resolveRuntimeOpenInOwner(
+  state: WorktreeOperationRouteState,
+  workspaceId: string,
+  route: WorktreeOperationRoute
+): WorktreeRowOpenInOwner {
+  if (!route.runtimeEnvironmentId) {
+    return UNRESOLVED
+  }
+  // Only a known SSH target counts: rows still loading or at odds leave the server's own files.
+  const match = resolveOwnerOfRoute(state, workspaceId, route)
+  return resolved(route.runtimeEnvironmentId, match.kind === 'resolved' ? match.owner.at : null)
 }
 
 /** Runtime that owns one clicked sidebar row, for the desktop Open in launch guards. */
@@ -45,8 +61,8 @@ export function resolveWorktreeRowOpenInRuntimeOwner(
 ): WorktreeRowOpenInOwner {
   // Why: the row's stamped owner is exact; rival HUBs can share its host id, so never re-derive it.
   if (worktree.runtimeOwnerEnvironmentId?.trim()) {
-    const runtimeEnvironmentId = routeForOwner(worktree)?.runtimeEnvironmentId
-    return runtimeEnvironmentId ? resolved(runtimeEnvironmentId) : UNRESOLVED
+    const route = routeForOwner(worktree)
+    return route ? resolveRuntimeOpenInOwner(state, worktree.id, route) : UNRESOLVED
   }
   if (!worktree.hostId) {
     // Why: a twin names no owner, and Open in must not launch it as this desktop's checkout.
@@ -63,12 +79,13 @@ export function resolveWorktreeRowOpenInRuntimeOwner(
   }
   // Why: an inactive row can name its host before the catalog has it, so the explicit host wins.
   const resolution = resolveWorktreeOperationRouteResultForHost(state, worktree.id, worktree.hostId)
-  return resolution.kind === 'resolved'
-    ? resolved(
-        resolution.route.runtimeEnvironmentId,
-        resolution.route.executionHostId ?? worktree.hostId
-      )
-    : UNRESOLVED
+  if (resolution.kind !== 'resolved') {
+    return UNRESOLVED
+  }
+  const { route } = resolution
+  return route.runtimeEnvironmentId
+    ? resolveRuntimeOpenInOwner(state, worktree.id, route)
+    : resolved(null, route.executionHostId ?? worktree.hostId)
 }
 
 /** The same owner as a local-path guard owner, for row actions beside Open in such as Copy Path. */

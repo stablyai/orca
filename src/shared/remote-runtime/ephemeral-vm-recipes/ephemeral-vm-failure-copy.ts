@@ -1,11 +1,14 @@
 import type { OrcaVmRecipeLifecycleMode } from '../../workspace-setup/orca-yaml-hook-types'
 import { formatEphemeralVmRecipeTimeout } from './ephemeral-vm-recipe-timeouts'
+import { errorMessage } from '../../errors/error-message'
 
 // One English table for ephemeral VM failures: main builds the wire/persisted English, the renderer translates by code.
 export const EPHEMERAL_VM_FAILURE_COPY = {
   repoNotFound: 'Repo not found: {{repoId}}',
   remoteRepoUnsupported: 'Ephemeral VM recipes run on the local desktop host in v1.',
   recipeNotFound: 'Recipe not found: {{recipeId}}',
+  recipeTrustMismatch:
+    'Recipe {{recipeId}} changed in orca.yaml and needs approval before running.',
   runtimeNotFound: 'Unknown ephemeral VM runtime: {{runtimeId}}',
   runtimeRepoMissing: 'Ephemeral VM runtime has no repo id: {{runtimeId}}',
   provisionCancelled: 'Provisioning cancelled.',
@@ -122,7 +125,7 @@ export function ephemeralVmFailureFromError(error: unknown): EphemeralVmFailure 
   if (error instanceof EphemeralVmFailureError) {
     return error.failure
   }
-  return { error: error instanceof Error ? error.message : String(error) }
+  return { error: errorMessage(error) }
 }
 
 /** Runtime-record fields; null (or a plain string) writes undefined so stale codes clear. */
