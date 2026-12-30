@@ -36,7 +36,7 @@ type FolderSelection = {
   candidates: Map<string, FolderCandidate>
   counts: Map<string, BrowserImportFolderCounts>
   prepared: Map<string, PreparedProfile>
-  pending?: { id: string; task: Promise<BrowserImportFolderPreview> }
+  pending?: { id: string; countsOnly: boolean; task: Promise<BrowserImportFolderPreview> }
   release: () => void
 }
 
@@ -96,8 +96,13 @@ const historyReads = new WeakMap<Electron.WebContents, Promise<void>>()
 async function prepareHistory(
   owner: Electron.WebContents,
   candidate: FolderCandidate,
+  id: string,
+  countsOnly: boolean,
   currentPreview: () => boolean
-): Promise<Pick<PreparedProfile, 'history'> & Pick<BrowserImportFolderPreview, 'issue'>> {
+): Promise<
+  Pick<PreparedProfile, 'history'> &
+    Partial<Pick<BrowserImportFolderPreview, 'historyCount' | 'issue'>>
+> {
   await historyReads.get(owner)
   if (!currentPreview()) {
     return {}
@@ -109,13 +114,17 @@ async function prepareHistory(
   if (!currentPreview()) {
     return {}
   }
-  const read = readForeignBrowserHistory(source.path, candidate.format, source.identity)
+  const read = readForeignBrowserHistory(source.path, candidate.format, source.identity, {
+    rendererId: owner.id,
+    folderId: id,
+    purpose: countsOnly ? 'preview' : 'import'
+  })
   historyReads.set(
     owner,
     read.then(() => undefined).catch(() => undefined)
   )
   const history = await read
-  if (history.status !== 'ok') {
+  if (history.status !== 'ok' && history.status !== 'count') {
     return { issue: history.status === 'locked' ? 'locked' : 'unreadable' }
   }
   const current = await folderHistorySource(candidate)
@@ -128,7 +137,10 @@ async function prepareHistory(
   ) {
     return { issue: 'unreadable' }
   }
-  return { history }
+  if (history.status === 'count') {
+    return countsOnly ? { historyCount: history.count } : { issue: 'unreadable' }
+  }
+  return { history, historyCount: history.entries.length }
 }
 
 async function prepareExtensions(
@@ -161,13 +173,18 @@ export async function previewImportFolderCounts(
   if (counts) {
     return counts
   }
-  const { historyCount, extensions, issue } = await previewImportFolder(owner, id)
+  const { historyCount, extensions, issue } = await previewImportFolder(owner, id, true)
   return { historyCount, extensionCount: extensions.length, issue }
+}
+
+function needsHistory(profile: PreparedProfile): boolean {
+  return profile.preview.historyCount > 0 && !profile.history
 }
 
 export async function previewImportFolder(
   owner: Electron.WebContents,
-  id: string
+  id: string,
+  countsOnly = false
 ): Promise<BrowserImportFolderPreview> {
   const selection = selections.get(owner)
   const candidate = selection?.candidates.get(id)
@@ -175,11 +192,19 @@ export async function previewImportFolder(
     return expired
   }
   if (selection.pending?.id === id) {
-    return selection.pending.task
+    const pending = selection.pending
+    if (countsOnly || !pending.countsOnly) {
+      return pending.task
+    }
+    const preview = await pending.task
+    if (preview.issue === 'expired') {
+      return expired
+    }
+    return previewImportFolder(owner, id)
   }
   delete selection.pending
   const cached = selection.prepared.get(id)
-  if (cached && !cached.preview.issue) {
+  if (cached && !cached.preview.issue && (countsOnly || !needsHistory(cached))) {
     selection.prepared.delete(id)
     selection.prepared.set(id, cached)
     return cached.preview
@@ -189,9 +214,10 @@ export async function previewImportFolder(
     selection,
     candidate,
     id,
+    countsOnly,
     () => selections.get(owner) === selection && selection.pending?.task === task
   )
-  selection.pending = { id, task }
+  selection.pending = { id, countsOnly, task }
   try {
     return await task
   } finally {
@@ -206,22 +232,32 @@ async function prepareFolderProfile(
   selection: FolderSelection,
   candidate: FolderCandidate,
   id: string,
+  countsOnly: boolean,
   currentPreview: () => boolean
 ): Promise<BrowserImportFolderPreview> {
+  const cached = selection.prepared.get(id)
   selection.prepared.delete(id)
   selection.counts.delete(id)
   try {
     if (!(await isCurrentFolderProfile(candidate)) || !currentPreview()) {
       return expired
     }
-    const [{ history, issue: historyIssue }, { extensions, issue: extensionIssue }] =
-      await Promise.all([
-        prepareHistory(owner, candidate, currentPreview).catch(() => ({
-          history: undefined,
-          issue: 'unreadable' as const
-        })),
-        prepareExtensions(candidate).catch(() => ({ extensions: [], issue: 'unreadable' as const }))
-      ])
+    const [
+      { history, historyCount = 0, issue: historyIssue },
+      { extensions, issue: extensionIssue }
+    ] = await Promise.all([
+      prepareHistory(owner, candidate, id, countsOnly, currentPreview).catch(() => ({
+        history: undefined,
+        historyCount: 0,
+        issue: 'unreadable' as const
+      })),
+      cached && !cached.preview.issue
+        ? { extensions: cached.extensions, issue: undefined }
+        : prepareExtensions(candidate).catch(() => ({
+            extensions: [],
+            issue: 'unreadable' as const
+          }))
+    ])
     if (!(await isCurrentFolderProfile(candidate)) || !currentPreview()) {
       return expired
     }
@@ -232,7 +268,6 @@ async function prepareFolderProfile(
         selection.prepared.delete(oldest)
       }
     }
-    const historyCount = history?.entries.length ?? 0
     const extensionCount = extensions.length
     const issue =
       historyIssue ?? extensionIssue ?? (!historyCount && !extensionCount ? 'empty' : undefined)
@@ -257,5 +292,6 @@ export function preparedImportFolder(
   id: string | undefined
 ): PreparedProfile | null {
   const selection = selections.get(owner)
-  return id && selection?.destination === destination ? (selection.prepared.get(id) ?? null) : null
+  const profile = id && selection?.destination === destination ? selection.prepared.get(id) : null
+  return profile && !needsHistory(profile) ? profile : null
 }

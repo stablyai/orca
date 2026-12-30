@@ -271,8 +271,8 @@ export const browserPageInteractionAndSessionsApi = {
     previewFolderCounts: (id: string) =>
       ipcRenderer.invoke('browser:session:previewImportFolder', id, 'counts'),
     previewFolder: (id: string) => ipcRenderer.invoke('browser:session:previewImportFolder', id),
-    previewBrowser: (family: string, directory: string) =>
-      ipcRenderer.invoke('browser:session:previewImportBrowser', family, directory),
+    previewBrowser: (family: string, directory: string, mode?: 'extensionNames') =>
+      ipcRenderer.invoke('browser:session:previewImportBrowser', family, directory, mode),
     chooseFile: (profileId: string, kinds: BrowserImportFileKind[]) =>
       ipcRenderer.invoke('browser:session:chooseImportFile', profileId, kinds),
     release: (id: string) => ipcRenderer.invoke('browser:session:releaseImportSource', id),

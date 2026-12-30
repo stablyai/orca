@@ -102,7 +102,7 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
   )
   ipc.handle(
     'browser:session:previewImportBrowser',
-    async ({ sender }, family: unknown, directory: unknown) => {
+    async ({ sender }, family: unknown, directory: unknown, mode?: unknown) => {
       if (
         !isTrustedBrowserRenderer(sender) ||
         typeof family !== 'string' ||
@@ -111,7 +111,12 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
         return {}
       }
       const { previewImportBrowser } = await import('../../browser/import/browser-import-preview')
-      return previewImportBrowser(family, directory, sender.id)
+      return previewImportBrowser(
+        family,
+        directory,
+        sender.id,
+        mode === 'extensionNames' ? mode : 'preview'
+      )
     }
   )
 

@@ -46,6 +46,7 @@ export type BrowserImportPreview = {
   siteCount?: number
   historyCount?: number
   extensions?: BrowserImportExtension[]
+  needsExtensionNames?: boolean
 }
 
 export type BrowserImportFolderPreview = {
@@ -84,7 +85,11 @@ export type BrowserImportSourcesApi = {
   chooseFolder: (profileId: string, path?: string) => Promise<BrowserImportFolderChoice>
   previewFolderCounts: (id: string) => Promise<BrowserImportFolderCounts>
   previewFolder: (id: string) => Promise<BrowserImportFolderPreview>
-  previewBrowser: (family: string, directory: string) => Promise<BrowserImportPreview>
+  previewBrowser: (
+    family: string,
+    directory: string,
+    mode?: 'extensionNames'
+  ) => Promise<BrowserImportPreview>
   chooseFile: (
     profileId: string,
     kinds: BrowserImportFileKind[]

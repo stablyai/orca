@@ -19,7 +19,7 @@ import {
 } from './browser-extensions-discovery'
 import { countBrowserHistory } from './browser-history-import'
 
-async function extensionChoices(path: string | null) {
+async function extensionChoices(path: string | null, mode: 'preview' | 'extensionNames') {
   if (!path || !isBrowserExtensionSupportEnabled() || isTeamBrowserExtensionsBlocked()) {
     return []
   }
@@ -27,14 +27,15 @@ async function extensionChoices(path: string | null) {
   if (!settings) {
     return undefined
   }
-  const items = await classifyChromiumProfileExtensions(settings, path)
+  const items = await classifyChromiumProfileExtensions(settings, path, mode)
   return items.filter((item) => item.kind === 'installable').map(({ id, name }) => ({ id, name }))
 }
 
 export async function previewImportBrowser(
   family: string,
   directory: string,
-  rendererId: number
+  rendererId: number,
+  mode: 'preview' | 'extensionNames' = 'preview'
 ): Promise<BrowserImportPreview> {
   if (!isSafeBrowserProfileDirectory(directory)) {
     return {}
@@ -55,11 +56,14 @@ export async function previewImportBrowser(
     return {}
   }
   const path = await findSourceProfileDirectory(selected)
+  if (mode === 'extensionNames') {
+    return { extensions: available.extensions ? await extensionChoices(path, mode) : undefined }
+  }
   const [historyCount, extensions, passwordCount, siteCount] = await Promise.all([
     available.history
       ? countBrowserHistory(selected, rendererId).catch(() => undefined)
       : undefined,
-    available.extensions ? extensionChoices(path).catch(() => undefined) : undefined,
+    available.extensions ? extensionChoices(path, mode).catch(() => undefined) : undefined,
     available.passwords && path && !isTeamBrowserPasswordImportBlocked()
       ? countProfilePasswordsInWorker(path).catch(() => undefined)
       : undefined,
@@ -67,5 +71,12 @@ export async function previewImportBrowser(
       ? countCookieImportSourceSitesInWorker(selected).catch(() => undefined)
       : undefined
   ])
-  return { historyCount, extensions, passwordCount, siteCount }
+  const needsExtensionNames = extensions?.some(({ name }) => name.startsWith('__MSG_'))
+  return {
+    historyCount,
+    extensions,
+    passwordCount,
+    siteCount,
+    ...(needsExtensionNames ? { needsExtensionNames } : {})
+  }
 }

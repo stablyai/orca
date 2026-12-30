@@ -1,8 +1,10 @@
 import type { BigIntStats } from 'node:fs'
 
-export type InstalledHistoryRead = {
+export type BrowserHistoryReadScope = {
   rendererId: number
   purpose: 'preview' | 'import'
+  /** The opaque profile ID is unique to a single folder selection. */
+  folderId?: string
 }
 
 export type BrowserHistorySource = {

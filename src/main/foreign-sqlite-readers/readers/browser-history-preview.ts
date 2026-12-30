@@ -60,19 +60,45 @@ function settledStamp(path: string): string | null {
   }
 }
 
+// Keep the three most recent folder snapshots in the worker until selected or idle teardown.
+const folderPreviews = new Map<string, Extract<BrowserHistorySqliteReadResult, { status: 'ok' }>>()
+
+function readFolderHistory(request: BrowserHistoryRequest): BrowserHistorySqliteReadResult {
+  const { dbPath, format, fileIdentity, scope } = request
+  const key = JSON.stringify([scope?.rendererId, scope?.folderId, dbPath, format, fileIdentity])
+  const cached = folderPreviews.get(key)
+  folderPreviews.delete(key)
+  if (scope?.purpose === 'import' && cached) {
+    return cached
+  }
+  const result = readBrowserHistorySqlite(dbPath, format, fileIdentity)
+  if (scope?.purpose === 'preview' && result.status === 'ok' && result.entries.length) {
+    const oldest = folderPreviews.keys().next().value
+    if (folderPreviews.size >= 3 && oldest) {
+      folderPreviews.delete(oldest)
+    }
+    folderPreviews.set(key, result)
+  }
+  return result
+}
+
 export function readHistoryForImport(
   request: BrowserHistoryRequest
 ): BrowserHistorySqliteReadResult {
   const prior = lastPreview
   lastPreview = undefined
-  const { dbPath, format, fileIdentity, installed } = request
-  if (!installed || fileIdentity) {
+  const { dbPath, format, fileIdentity, scope } = request
+  if (fileIdentity && scope?.folderId) {
+    return readFolderHistory(request)
+  }
+  folderPreviews.clear()
+  if (!scope || fileIdentity) {
     return readBrowserHistorySqlite(dbPath, format, fileIdentity)
   }
 
   const startedAt = Date.now()
-  const key = JSON.stringify([installed.rendererId, dbPath, format])
-  if (installed.purpose === 'import') {
+  const key = JSON.stringify([scope.rendererId, dbPath, format])
+  if (scope.purpose === 'import') {
     if (
       prior?.key === key &&
       startedAt >= prior.startedAt &&

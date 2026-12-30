@@ -1,5 +1,6 @@
 import { access, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { firefoxFolderLabels } from '#shared/browser/import/firefox-profile-labels'
 import {
   CHROMIUM_BROWSERS,
@@ -233,10 +234,8 @@ export async function detectChromiumBrowser(
     selected &&
     (requireCookies ? selected.available.cookies : Object.values(selected.available).some(Boolean))
       ? [selected]
-      : await Promise.all(
-          candidates.map((profile) =>
-            profile === selected?.profile ? Promise.resolve(selected) : probe(profile)
-          )
+      : await mapWithConcurrency(candidates, 8, (profile) =>
+          profile === selected?.profile ? Promise.resolve(selected) : probe(profile)
         )
   const withCookies = probed.filter((entry) => entry.available.cookies)
   const eligibleEntries = probed.filter((entry) => Object.values(entry.available).some(Boolean))
