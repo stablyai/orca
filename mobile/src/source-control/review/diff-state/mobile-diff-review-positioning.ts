@@ -51,18 +51,19 @@ export function findMobileDiffReviewInitialIndex(
   if (!target || queue.length === 0) {
     return 0
   }
-  return queue.findIndex((item) => {
-    if (item.area !== target.area) {
-      return false
-    }
-    if (item.filePath === target.filePath) {
-      return item.key === reviewInitialTargetKey(target, item.oldPath)
-    }
-    if (item.oldPath === target.filePath) {
-      return (
-        item.key === reviewInitialTargetKey({ ...target, filePath: item.filePath }, item.oldPath)
-      )
-    }
-    return false
-  })
+  const exactIndex = queue.findIndex(
+    (item) =>
+      item.area === target.area &&
+      item.filePath === target.filePath &&
+      item.key === reviewInitialTargetKey(target, item.oldPath)
+  )
+  if (exactIndex !== -1) {
+    return exactIndex
+  }
+  return queue.findIndex(
+    (item) =>
+      item.area === target.area &&
+      item.oldPath === target.filePath &&
+      item.key === reviewInitialTargetKey({ ...target, filePath: item.filePath }, item.oldPath)
+  )
 }

@@ -1,14 +1,14 @@
 import type React from 'react'
 import type { Translate } from '@/i18n/use-translate'
-import type { Worktree } from '../../../../shared/worktree/types'
-import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
-import type { PaletteResultQualityClass } from '../../../../shared/palette-match/match-quality'
+import type { Worktree } from '#shared/worktree/types'
+import type { MatchRange } from '#shared/palette-match/normalized-text'
+import type { PaletteResultQualityClass } from '#shared/palette-match/match-quality'
 import {
   buildPaletteDocument,
   type PaletteDocumentRank
-} from '../../../../shared/palette-match/palette-document'
-import { matchPaletteDocument } from '../../../../shared/palette-match/match-document'
-import { preparePaletteQuery } from '../../../../shared/palette-match/palette-query'
+} from '#shared/palette-match/palette-document'
+import { matchPaletteDocument } from '#shared/palette-match/match-document'
+import { preparePaletteQuery } from '#shared/palette-match/palette-query'
 
 /** One row a non-workspace source contributes to Cmd+J. */
 export type PaletteExtraResult = {

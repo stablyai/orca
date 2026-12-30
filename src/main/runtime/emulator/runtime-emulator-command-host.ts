@@ -73,28 +73,28 @@ export function createRuntimeEmulatorCommandHost(
     ownerWindowKeyForWorkspace: deps.ownerWindowKeyForWorkspace,
     getEmulatorTabs: deps.getEmulatorTabs,
     notifyEmulatorAutoAttach: (worktreeId, info, openTab, split) => {
-      const notify = deps.getNotifier()?.emulatorAutoAttach
-      if (!notify) {
+      const notifier = deps.getNotifier()
+      if (!notifier) {
         return false
       }
-      notify(worktreeId, info, openTab, split)
+      notifier.emulatorAutoAttach(worktreeId, info, openTab, split)
       return true
     },
     ...(deps.onConnectionClosed ? { onConnectionClosed: deps.onConnectionClosed } : {}),
     notifyEmulatorPaneFocus: (worktreeId) => {
-      const notify = deps.getNotifier()?.emulatorPaneFocus
-      if (!notify) {
+      const notifier = deps.getNotifier()
+      if (!notifier) {
         return false
       }
-      notify(worktreeId)
+      notifier.emulatorPaneFocus(worktreeId)
       return true
     },
     notifyEmulatorSessionEnded: (worktreeId, deviceUdid, deviceStopped) => {
-      const notify = deps.getNotifier()?.emulatorSessionEnded
-      if (!notify) {
+      const notifier = deps.getNotifier()
+      if (!notifier) {
         return false
       }
-      notify(worktreeId, deviceUdid, deviceStopped)
+      notifier.emulatorSessionEnded(worktreeId, deviceUdid, deviceStopped)
       return true
     },
     getSettings: () => deps.getStore().getSettings(),

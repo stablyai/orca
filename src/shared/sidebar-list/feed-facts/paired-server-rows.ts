@@ -100,7 +100,6 @@ export const PairedServerRowsSnapshotSchema = lazyZodSchema(() =>
       z.object({
         hostId: z.string(),
         freshness: z.enum(['live', 'unverifiable']),
-        truncated: z.boolean().optional(),
         /** Null while the desktop does not show the server (a managed one folded into its SSH host). */
         host: PairedServerHostFactsSchema.nullable(),
         rows: z.array(PairedServerWorkspaceRowSchema)

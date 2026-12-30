@@ -5,7 +5,6 @@ import {
 
 export async function formatTerminalUrlTooltip(
   url: string,
-  openLinkHint: string,
   sourceOwner: HttpLinkSourceOwner
 ): Promise<string | null> {
   const labeledUrl = await resolveLocalhostHttpLinkDisplayUrl(url, sourceOwner)
@@ -14,8 +13,8 @@ export async function formatTerminalUrlTooltip(
   }
   try {
     const originalHost = new URL(url).host
-    return `${labeledUrl} (${originalHost}; ${openLinkHint})`
+    return `${labeledUrl} (${originalHost})`
   } catch {
-    return `${labeledUrl} (${openLinkHint})`
+    return labeledUrl
   }
 }

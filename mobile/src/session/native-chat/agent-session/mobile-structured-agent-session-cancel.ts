@@ -84,7 +84,7 @@ async function sendStop(input: {
   hostUpdate: string | undefined
 }): Promise<boolean> {
   const result: StructuredAgentSessionMutationCallResult<AgentSessionCancelResult> =
-    await requestStructuredAgentSessionMutation<AgentSessionCancelResult>({
+    await requestStructuredAgentSessionMutation({
       client: input.client,
       method: 'agentSession.cancel',
       fingerprintMethod: 'agentSession.cancel',

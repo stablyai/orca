@@ -1,4 +1,4 @@
-import { AGENT_HOOK_NOTICE_CHANNEL } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
+import { AGENT_HOOK_NOTICE_CHANNEL } from '#shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import {
   isPerfNoticeOff,

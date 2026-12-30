@@ -173,7 +173,7 @@ export function slackBotPostBody<T extends { text: string; channelId?: string; r
   return slack ? { ...body, text: redactLocalPaths(body.text) } : body
 }
 
-// Verbs only Slack has; any other verb is Slack's only when its place is a Slack place by its form.
+// Verbs the cloud takes for Slack only; any other verb is Slack's only when its place is a Slack place by its form.
 const SLACK_ONLY_VERBS: ReadonlySet<string> = new Set(['canvas', 'list', 'pin', 'scheduled'])
 
 /** Whether an action's words go to Slack, from what the host knows: the woken conversation for a
@@ -219,8 +219,7 @@ const distinct = (items: readonly string[]) => new Set(items).size === items.len
 const cleanField = (s: string, max: number) => redactLocalPaths(s).trim().slice(0, max).trim()
 
 /** Redacts local paths and trims an item-ask card title to the wire length limit. */
-export const sanitizeSlackItemAskTitle = (title: string): string =>
-  cleanField(title, L.maxTitleChars)
+const sanitizeSlackItemAskTitle = (title: string): string => cleanField(title, L.maxTitleChars)
 
 /** Redacts local paths in every item-ask transport field (title, prompts, labels, details, prose),
  *  omits structured supplemental context/images/hidden fields, and fails closed on collisions. */

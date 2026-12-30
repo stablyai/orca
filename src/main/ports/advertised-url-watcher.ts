@@ -15,6 +15,7 @@ import { WorkspacePortScanOrder } from './workspace-port-scan-order'
 import {
   AnnouncedExternalOrigins,
   considerAdvertisedUrl,
+  mayHavePrintedPendingReprint,
   type CachedAdvertisedUrl
 } from './advertised-url-cache-update'
 import {
@@ -51,6 +52,8 @@ export type AdvertisedUrlChangeEvent = {
 export type AdvertisedUrlListenerObservation = {
   port: number
   pid?: number
+  terminalPtyId?: string
+  creationTimeMs?: number
 }
 
 export type AdvertisedUrlWatcherOptions = {
@@ -209,12 +212,26 @@ export class AdvertisedUrlWatcher {
     }
   }
 
-  lookup(worktreeId: string, port: number, currentListenerPid?: number): AdvertisedUrl | undefined {
+  lookup(
+    worktreeId: string,
+    port: number,
+    currentListenerPid?: number,
+    listener?: Pick<AdvertisedUrlListenerObservation, 'terminalPtyId' | 'creationTimeMs'>
+  ): AdvertisedUrl | undefined {
     const entry = this.cache.get(cacheKey(worktreeId, port))
     if (entry && currentListenerPid !== undefined) {
-      if (entry.validatedListenerPid === undefined || entry.pendingReprint) {
+      if (entry.pendingReprintAt !== undefined) {
+        if (
+          entry.validatedListenerPid === undefined &&
+          !mayHavePrintedPendingReprint(entry, listener)
+        ) {
+          this.invalidate(worktreeId, port)
+          return undefined
+        }
         entry.validatedListenerPid = currentListenerPid
-        entry.pendingReprint = false
+        entry.pendingReprintAt = undefined
+      } else if (entry.validatedListenerPid === undefined) {
+        entry.validatedListenerPid = currentListenerPid
       } else if (entry.validatedListenerPid !== currentListenerPid) {
         // A changed listener PID invalidates the old banner.
         this.invalidate(worktreeId, port)
@@ -252,17 +269,20 @@ export class AdvertisedUrlWatcher {
     }
     this.reconcileObservedWorkspaces(
       'local',
-      new Map([...observations].map(([id, listeners]) => [id, observedListenersByPort(listeners)]))
+      new Map([...observations].map(([id, listeners]) => [id, observedListenersByPort(listeners)])),
+      observations
     )
   }
 
   private reconcileObservedWorkspaces(
     source: AdvertisedUrlScanSnapshot['source'],
-    observations: ReadonlyMap<string, Map<number, number | undefined>>
+    observations: ReadonlyMap<string, Map<number, number | undefined>>,
+    listenersByWorktree?: ReadonlyMap<string, readonly AdvertisedUrlListenerObservation[]>
   ): void {
     const removedEvents = evictAdvertisedUrlsAfterScan({
       source,
       observations,
+      listenersByWorktree,
       cache: this.cache,
       validationBaselines: this.validationBaselines,
       startupAbsentAllowances: this.startupAbsentAllowances

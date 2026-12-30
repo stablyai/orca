@@ -56,7 +56,7 @@ async function fetchWebLinkPreview(
 ): Promise<LinkPreview | null> {
   // A chat on a runtime environment previews from that host, like its GitHub lookups.
   const target = runtimeTargetForOwnerEnvironment(runtimeEnvironmentId)
-  const result = await callRuntimeRpc<LinkPreviewResult>(
+  const result = await callRuntimeRpc(
     target,
     'linkPreview.get',
     { url },

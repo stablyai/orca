@@ -2,20 +2,17 @@
 // filtered and grouped. Read above the list/item switch, so an open item walks the same list and Back finds it.
 import { translate } from '@/i18n/i18n'
 import { useCallback, useMemo } from 'react'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import {
   botItemStaleDays,
   filterBotItems,
   groupBotItems,
   type BotItemFilter,
   type BotItemGroups
-} from '../../../../../../shared/bots/bot-item-groups'
-import {
-  botItemCursorPlace,
-  botItemReaches
-} from '../../../../../../shared/bots/items/bot-item-merge'
-import type { BotItemsWhose } from '../../../../../../shared/bots/chats/bot-chat-people'
+} from '#shared/bots/bot-item-groups'
+import { botItemCursorPlace, botItemReaches } from '#shared/bots/items/bot-item-merge'
+import type { BotItemsWhose } from '#shared/bots/chats/bot-chat-people'
 import type { BotHostReadState } from '../../hosts/use-bot-host-read'
 import { readMoreBotItems, useBotChatItems, type BotItemsRead } from './use-bot-items'
 

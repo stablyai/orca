@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import type { OpenFile } from '../editor/types/open-file'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 
 const mockApi = {
   pty: {
@@ -34,7 +34,7 @@ import {
 } from './workspace-cleanup-local-evidence'
 import { canForgetWorkspaceCleanupCandidateLocally } from '@/components/workspace-cleanup/removal/workspace-cleanup-forget-eligibility'
 import { getWorktreeVisitKey } from '@/lib/workspace/activation/worktree-visit-recency'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { setPureClientServerEnvironment } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { applyWebSessionTabsSnapshot } from '@/runtime/web-session-tabs-sync/snapshots/snapshot-api'
 import {

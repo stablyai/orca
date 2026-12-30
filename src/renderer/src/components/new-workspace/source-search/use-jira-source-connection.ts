@@ -4,8 +4,8 @@ import {
   getTaskSourceCacheScope,
   getTaskSourceRuntimeSettings,
   type TaskSourceContext
-} from '../../../../../shared/work-items/task-source-context'
-import type { JiraConnectionStatus } from '../../../../../shared/jira/jira-types'
+} from '#shared/work-items/task-source-context'
+import type { JiraConnectionStatus } from '#shared/jira/jira-types'
 import {
   getProviderRuntimeContextKey,
   useProviderRuntimeSessionGeneration

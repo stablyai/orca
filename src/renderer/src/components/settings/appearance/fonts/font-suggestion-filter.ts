@@ -1,7 +1,7 @@
 import {
   composeQuickOpenText,
   toComposedSearchQuery
-} from '../../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import { normalizeSettingsFormOptionQuery } from '../../form-controls/settings-form-option-filter'
 
 export const FONT_SUGGESTION_RENDER_LIMIT = 320

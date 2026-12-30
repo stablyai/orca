@@ -7,10 +7,12 @@ import {
 } from '../external-conversations/external-conversation-leave-lines'
 import {
   drainLocalReplies,
+  localPostsSettled,
   localReplyText
 } from '../external-conversations/local-connector-replies'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
+import { mapLarkActionError } from './lark-action-refs'
 import { resolveLarkDeliveryTarget, type ActiveLarkTurnUi } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
@@ -134,10 +136,12 @@ export class LarkReplyDrainer {
               appId,
               send: () => this.sendGroup(client, appId, first, ids),
               onSendOutcome: this.deps.onSendOutcome,
-              cleanup: () =>
-                this.deps
+              cleanup: (refused) => {
+                localPostsSettled(ids, mapLarkActionError(refused, { verb: 'post' }).message)
+                return this.deps
                   .recallStatusCard(client, first.conversation.externalId, ids)
                   .catch(() => {})
+              }
             })),
         (error, first) => {
           if (isLarkQuotaExceededError(error)) {

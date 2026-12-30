@@ -1,14 +1,16 @@
 import { useEffect } from 'react'
 
-let documentLeaveGuard: (() => boolean) | null = null
+type SessionLeaveGuard = (destination?: 'shell') => boolean
+
+let documentLeaveGuard: SessionLeaveGuard | null = null
 
 // The page-drawn host sidebar shares this document with the session it would replace, so it asks here before switching.
-export function holdSessionLeave(): boolean {
-  return documentLeaveGuard?.() ?? false
+export function holdSessionLeave(destination?: 'shell'): boolean {
+  return documentLeaveGuard?.(destination) ?? false
 }
 
 // Publish the open session's guard while it has a leave to hold; a true return keeps the session.
-export function useSessionLeaveGuard(guard: (() => boolean) | null): void {
+export function useSessionLeaveGuard(guard: SessionLeaveGuard | null): void {
   useEffect(() => {
     if (guard === null) {
       return

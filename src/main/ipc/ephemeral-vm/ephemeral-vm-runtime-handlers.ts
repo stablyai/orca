@@ -150,7 +150,7 @@ export function registerEphemeralVmRuntimeHandlers(store: Store, ipc: IpcHandleR
           (environmentId, method, params) =>
             callRuntimeEnvironment(
               getRuntimeEnvironmentRegistryRoot(),
-              `id:${environmentId}`,
+              environmentId,
               method,
               params,
               undefined,

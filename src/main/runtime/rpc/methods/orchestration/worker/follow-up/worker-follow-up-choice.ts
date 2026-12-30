@@ -279,7 +279,7 @@ export async function userTabHoldingSession(
       row.agentType === session.agent &&
       !row.structuredHost &&
       agentProviderSessionsEqual(session.agent, row.providerSession, session.providerSession)
-        ? runtime.getTerminalHandleForPaneKey(row.paneKey)
+        ? runtime.parts.records.getTerminalHandleForPaneKey(row.paneKey)
         : null
     if (handle && (await runtime.parts.agents.isTerminalRunningAgent(handle))) {
       return handle

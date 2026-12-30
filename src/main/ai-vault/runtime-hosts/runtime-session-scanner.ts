@@ -2,8 +2,8 @@ import { aiVaultScanIssueText } from '../../../shared/ai-vault/scanning/ai-vault
 import { AiVaultChatForkSourceSchema } from '../../../shared/ai-vault/contracts/ai-vault-chat-fork-contract'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { AiVaultAgentSchema } from '../../../shared/ai-vault/contracts/ai-vault-agent-schema'
 import {
-  AI_VAULT_AGENTS,
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
   boundedAiVaultScopeArgs,
   type AiVaultListArgs,
@@ -28,6 +28,7 @@ import type {
   AiVaultSessionTitlesResult
 } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import { parseAiVaultListResult } from '../listing/session-list-result-validation'
+import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { parseAiVaultSessionTitlesResult } from '../session-titles/session-title-result-validation'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
 import type {
@@ -39,6 +40,7 @@ import {
   runtimeAiVaultDeleteSessionParams
 } from '../../../shared/ai-vault/contracts/ai-vault-runtime-session-delete'
 import type { RuntimeAiVaultHostInfo, RuntimeAiVaultScanOptions } from './ai-vault-runtime-scan'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 
 // Zod strips undeclared keys; keep the repinned home so resume uses the correct account.
 const aiVaultPrepareSessionResumeResultSchema = lazyZodSchema(() =>
@@ -50,7 +52,7 @@ const aiVaultPrepareSessionResumeResultSchema = lazyZodSchema(() =>
     forkedSession: z
       .object({
         sessionId: z.string(),
-        agent: z.enum(AI_VAULT_AGENTS),
+        agent: AiVaultAgentSchema,
         filePath: z.string().optional()
       })
       .optional()
@@ -109,7 +111,7 @@ export async function scanRuntimeAiVaultSessions(
   )
   if (response.ok === true) {
     try {
-      const parsed = parseAiVaultListResult(response.result)
+      const parsed = await parseAiVaultListResult(response.result, options.signal)
       if (parsed.unchanged) {
         if (parsed.fingerprint !== args.afterFingerprint) {
           throw new Error('Unchanged response did not match the requested fingerprint')
@@ -117,6 +119,9 @@ export async function scanRuntimeAiVaultSessions(
         return parsed
       }
       const result = withRuntimeExecutionHost(parsed, executionHostId, pairingRevision)
+      // The caller copies the list to the renderer in one block: give that its own turn.
+      await yieldToEventLoop()
+      throwIfAiVaultScanCancelled(options.signal)
       if (!args.scopePaths || args.scopePaths.length <= AI_VAULT_SCOPE_PATHS_MAX_COUNT) {
         return result
       }
@@ -136,6 +141,7 @@ export async function scanRuntimeAiVaultSessions(
         ]
       }
     } catch (error) {
+      throwIfAiVaultScanCancelled(options.signal)
       return runtimeScanIssueResult({
         executionHostId,
         environmentId,
@@ -199,13 +205,6 @@ export async function prepareRuntimeAiVaultSessionResume(
     copying ? { observeOnly: true } : { wake: true, personAsked: true }
   )
   if (response.ok !== true) {
-    if (
-      response.error.code === 'method_not_found' &&
-      response.error.message === 'Unknown method: aiVault.prepareSessionResume'
-    ) {
-      // Electron drops custom error fields; preserve this compatibility verdict in the message.
-      throw new Error('aiVault.prepareSessionResume: method_not_found')
-    }
     throw new Error(response.error.message)
   }
   const parsed = aiVaultPrepareSessionResumeResultSchema.safeParse(response.result)

@@ -60,7 +60,7 @@ async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookS
     })
   })
   if (other.startedAt !== undefined) {
-    runtime.terminalRunFacts.recordSpawnCommit({
+    runtime.parts.records.terminalRunFacts.recordSpawnCommit({
       id: 'pty-other',
       spawnRequestedAt: other.startedAt
     })

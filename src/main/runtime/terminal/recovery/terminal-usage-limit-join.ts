@@ -253,7 +253,7 @@ export async function continueLimitedTerminal(
     return UNMOVED
   }
   const denied = prediction || onward?.cause === 'quota'
-  const reason = terminalSwitchReasonOutcome(switched.value, adapter, denied)
+  const reason = terminalSwitchReasonOutcome(switched.value, adapter.label, denied)
   const freshLimit = recordOffHost()
   if (
     reason &&

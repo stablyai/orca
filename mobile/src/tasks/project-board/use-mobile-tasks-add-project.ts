@@ -13,6 +13,7 @@ import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import type { WorkspaceCreation } from '../workspace-creation/use-workspace-creation'
+import type { ProjectBoard } from './use-project-board'
 import type { ProjectRowOwner } from './project-row-sheet-model'
 import { hostRepoId } from '../repositories/twin-repo-ids'
 
@@ -34,17 +35,18 @@ type PendingCreate = AddFor & {
  */
 export function useMobileTasksAddProject(
   model: Pick<
-    ConnectionPresentationModel,
+    ConnectionPresentationModel & ProjectBoard,
     | 'hostId'
     | 'desktopClient'
     | 'hostCapabilities'
-    | 'projectRepoNotInOrca'
-    | 'setProjectRepoNotInOrca'
     | 'repoListReload'
     | 'repos'
     | 'githubProjectRepoSlugReady'
   > &
-    Pick<ProjectRowOwner, 'createWorkspaceFromProjectRow'>,
+    Pick<
+      ProjectRowOwner,
+      'createWorkspaceFromProjectRow' | 'projectRepoNotInOrca' | 'setProjectRepoNotInOrca'
+    >,
   workspaceFormTarget: WorkspaceCreation['form']['target']
 ) {
   const {
@@ -73,6 +75,7 @@ export function useMobileTasksAddProject(
     active: false
   })
   const flow = useAddProjectFlow<AddFor>({
+    cloneScope: `tasks:${hostId}`,
     hosts,
     // `tag` is the item that started this add, even when a clone left running lands after another opens.
     onAdded: (repo, host, tag, current) => {

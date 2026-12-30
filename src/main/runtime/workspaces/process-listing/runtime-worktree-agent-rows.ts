@@ -1,3 +1,5 @@
+import type { ThreadState } from '#shared/threads/thread-wire'
+import { listsThreads } from '../../threads/closed-thread-list'
 import type { ActivityMarks } from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
 import {
   isFreshNonDoneAgentStatus,
@@ -140,6 +142,10 @@ export function attachRuntimeWorktreeAgentRows(args: {
   agentListFallbacks?: ReadonlyMap<string, AgentListFallbackMarks>
   /** The host's own activity marks, given only when there is no `agentList` and only to the owner. */
   hostMarks?: ActivityMarks | null
+  /** Each row's thread, given only to the owner. */
+  threadOf?: ((source: RuntimeWorktreeAgentSource) => ThreadState | undefined) | null
+  /** Each row's place in a thread list, given only to the owner. */
+  placedAt?: ((source: RuntimeWorktreeAgentSource) => number) | null
 }): void {
   const { rowSources } = args
   const now = Date.now()
@@ -195,7 +201,14 @@ export function attachRuntimeWorktreeAgentRows(args: {
       ...(source.subagents !== undefined ? { subagents: source.subagents } : {}),
       ...(source.structuredHost === 'owned' ? { structuredHostOwned: true as const } : {}),
       ...(source.hasLivePty ? { hasLivePty: true as const } : {}),
-      ...(source.programStatus ? { programStatus: source.programStatus } : {})
+      ...(source.programStatus ? { programStatus: source.programStatus } : {}),
+      ...(args.placedAt ? { placedAt: args.placedAt(source) } : {})
+    }
+    // A worker belongs to the thread that started it.
+    const thread = orchestration || !listsThreads(summary) ? undefined : args.threadOf?.(source)
+    if (thread) {
+      row.thread = thread
+      row.conversationName ??= thread.title
     }
     if (source.children !== undefined || source.subagents !== undefined) {
       row.subagentObservation = isAgentStatusFresh(row, now) ? 'live' : 'unverifiable'

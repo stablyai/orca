@@ -20,7 +20,7 @@ export type StandInIo = {
   save: (state: EvalHostState) => void
 }
 
-export function findWorktree(state: EvalHostState, selector: unknown) {
+function findWorktree(state: EvalHostState, selector: unknown) {
   const text = String(selector ?? '').replace(/^(id|path|name):/, '')
   const found = (state.worktrees ?? []).find(
     (row) => row.worktreeId === text || row.path === text || row.displayName === text

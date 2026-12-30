@@ -16,7 +16,7 @@ import {
   openTestAgentSessionRecordStore,
   openTestAgentSessionDatabase
 } from '../../../../runtime/agent-session/records/agent-session-record-store-test-harness'
-import { AgentSessionRecoveryCapsule } from '../../../../runtime/agent-session/records/agent-session-recovery-capsule'
+import { AgentSessionRecoveryCapsule } from '../../../../runtime/agent-session/records/recovery/agent-session-recovery-capsule'
 import { StructuredAgentSessionHost } from '../structured-agent-session-host'
 
 import type { StructuredAgentSessionHostDeps } from '../structured-agent-session-host-types'

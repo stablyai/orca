@@ -4,12 +4,13 @@ import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
 } from '#shared/wsl-move/wsl-move-orchestrator-types'
-import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type { WslMoveHostReadiness } from './wsl-move-orchestrator-ports'
 import { withoutWslMoveFailedTries } from './wsl-move-orchestrator-failing'
 import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-state'
 
-type WslMoveHostSetupError = { failed: WslHostFailureReason; setupError: string }
+type WslMoveHostSetupError = Extract<WslMoveHostReadiness, { failed: unknown }> & {
+  setupError: string
+}
 
 export function isHostSetupError(
   readiness: WslMoveHostReadiness
@@ -47,12 +48,12 @@ export function withHostSetupDisproved(
   record: WslMoveOrchestratorRecord,
   now: number
 ): WslMoveOrchestratorRecord {
-  return record.failing?.hostSetup ? withoutWslMoveFailedTries(record, now) : record
+  return record.failing?.hostSetup ? withoutWslMoveFailedTries(record, now, 'answer') : record
 }
 
-/** Only its own timer, or a window showing the project again by itself, leaves the wait running. */
+/** Its own timer, Orca's launch check and a window restoring the project leave the wait running. */
 export function endsHostSetupWait(trigger: WslMoveOrchestratorTrigger): boolean {
-  return trigger !== 'timer' && trigger !== 'project-restored'
+  return trigger !== 'timer' && trigger !== 'project-restored' && trigger !== 'launch-check'
 }
 
 export function withHostSetupWaitEnded(

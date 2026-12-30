@@ -6,6 +6,20 @@ import { mentionStarts } from './bot-group-mention-starts'
 
 // A parsed reply's code and block quotes come blanked already; its quoted strings stay data.
 const QUOTED_STRINGS = /\u201c|"[^"\n]*"/gu
+// Apostrophes inside words and a possessive 's after code or bold are not delimiters, and no quote
+// closes after a space or opening bracket, or on a later line. A quote can touch CJK prose.
+const WORD_LETTER = String.raw`\p{sc=Latin}\p{sc=Cyrillic}\p{sc=Greek}\p{sc=Hebrew}\p{sc=Armenian}`
+const SINGLE_QUOTED = new RegExp(
+  String.raw`(?<![${WORD_LETTER}\p{N}_])(?!(?<=[^\s([{])'s(?![${WORD_LETTER}]))'(?:[^'\r\n]|(?<=[${WORD_LETTER}])'(?=[${WORD_LETTER}]))*(?<![\s([{])'(?![${WORD_LETTER}\p{N}_])`,
+  'u'
+)
+const CURLY_SINGLE_QUOTED = new RegExp(
+  String.raw`\u2018(?:[^\u2018\u2019\r\n]|(?<=[${WORD_LETTER}])\u2019(?=[${WORD_LETTER}]))*(?:\u2019(?![${WORD_LETTER}])|(?<![${WORD_LETTER}])\u2019)`,
+  'u'
+)
+// `«` after a word closes a reversed `»…«` pair; one-line pairs cannot swallow a code fence.
+const PAIRED_QUOTED =
+  /\u300c[^\u300c\u300d]*\u300d|\u300e[^\u300e\u300f]*\u300f|(?<![^\s([{])\u00ab[^\u00ab\u00bb\r\n]*\u00bb|\u201e[^\u201c-\u201e\r\n]*[\u201c\u201d]/u
 // Code and quoted prose is data, never an address; blanked to keep every offset in place.
 // Three or more backticks that open a line or list item, with no other backtick on that line, run to
 // the next run at least as long; all others pair as plain ```. The cap keeps failed searches linear.
@@ -16,10 +30,17 @@ const UNADDRESSED_PROSE =
 // A file's `@path`, as drops and attachments write it, is data too. A quoted one is blanked first,
 // so a stray quote before it never pairs with its opening quote.
 const QUOTED_FILE_REFERENCES = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE, 'gu')
+// In pasted JSON, escaped quotes come in pairs inside one string; a lone one ends a Windows folder
+// (`"C:\dir\"`), which the plain quote rule covers. Never restart at an unfinished string's escapes.
+const ESCAPED_STRING =
+  /(?<!\\)"(?:(?:[^"\\\n]|\\[^"\n])*\\"(?:[^"\\\n]|\\[^"\n])*\\")*(?:[^"\\\n]|\\[^"\n])*"/u
 // A rooted one shares a left-to-right pass with prose, so whichever span opens first owns its
 // closing quote or backtick.
 const withFileReferences = (unaddressed: RegExp) =>
-  new RegExp(`@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${unaddressed.source}`, 'gmu')
+  new RegExp(
+    `@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${ESCAPED_STRING.source}|(?<example>${SINGLE_QUOTED.source}|${CURLY_SINGLE_QUOTED.source}|${PAIRED_QUOTED.source})|${unaddressed.source}`,
+    'gmu'
+  )
 const UNADDRESSED_TEXT = withFileReferences(UNADDRESSED_PROSE)
 const UNADDRESSED_REPLY = withFileReferences(QUOTED_STRINGS)
 const INDENTED_LINE = new RegExp(`${INDENTED_CODE.source}.*`, 'gm')
@@ -65,7 +86,11 @@ function maskProse(source: string, pattern: RegExp): string {
       }
       pattern.lastIndex = source.indexOf('\u201d', start + 1) + 1
     }
-    visible += source.slice(from, start) + ' '.repeat(pattern.lastIndex - start)
+    // Keep the punctuation next to a real name and the offsets of later handoffs.
+    const example = match.groups?.example
+    visible +=
+      source.slice(from, start) +
+      (example ? example.replaceAll('@', ' ') : ' '.repeat(pattern.lastIndex - start))
     from = pattern.lastIndex
   }
   return visible + source.slice(from)

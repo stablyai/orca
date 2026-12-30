@@ -70,6 +70,12 @@ it('reads and rewrites the bytes older builds saved', async () => {
     loadAgentListView,
     saveAgentListView
   )
+  // Status was the default once: unmarked it moves to None, and picked since then it stays.
+  stored.set('orca:agentListView', '{"groupBy":"status","showWorkers":false,"unreadOnly":false}')
+  const moved = await loadAgentListView()
+  expect(moved).toEqual({ groupBy: 'none', showWorkers: false, unreadOnly: false })
+  await saveAgentListView({ ...moved, groupBy: 'status' })
+  expect((await loadAgentListView()).groupBy).toBe('status')
   await expectRoundTrip(
     'orca:notificationDeliveryPreferences',
     '{"onlyWhenDesktopAway":false,"onlyWhenAgentNeedsInput":true,"sound":false,"suppressWhileViewing":false}',

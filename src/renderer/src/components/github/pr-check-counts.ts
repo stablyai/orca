@@ -1,9 +1,9 @@
-import { isCompletePRCheckOwner } from '../../../../shared/github/checks/complete-pr-check-owner'
-import type { ProviderCheckSummary } from '../../../../shared/github/pull-requests/pull-request-types'
+import { isCompletePRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
+import type { ProviderCheckSummary } from '#shared/github/pull-requests/pull-request-types'
 import { translate } from '../../i18n/i18n'
 import type { Translate } from '../../i18n/use-translate'
-import { summarizeProviderChecks } from '../../../../shared/source-control/checks/provider-check-summary'
-import type { PRCheckDetail } from '../../../../shared/github/checks/check-types'
+import { summarizeProviderChecks } from '#shared/source-control/checks/provider-check-summary'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 
 export type PRCheckCounts = {
   passing: number

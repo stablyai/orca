@@ -46,7 +46,8 @@ function createRuntime(): BotWorkRuntime {
       orchestration: {
         getOrchestrationDb: () => db,
         getOrchestrationFleetAgentStatusSnapshot: () => []
-      }
+      },
+      host: { getAgentStatusSnapshotFn: null }
     }
   } as unknown as BotWorkRuntime
 }

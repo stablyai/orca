@@ -312,6 +312,20 @@ it('asks beforePtyStop last, right before the first PTY stop, and keeps the chec
     expect(branch.code).toBe(0)
 
     sessions = []
+    // A tab moved away during the stops still works in this checkout.
+    const movedAway = new Error('tab moved away')
+    await expect(
+      runtime.parts.workspaces.removeManagedWorktree(`path:${canonicalPath}`, {
+        waitForBackgroundRemoval: true,
+        beforePtyStop: async () => {},
+        afterPtyStop: async () => {
+          order.push('refuse-late')
+          throw movedAway
+        }
+      })
+    ).rejects.toBe(movedAway)
+    expect(order.splice(2)).toEqual(['teardown-list', 'refuse-late'])
+    expect(await readFile(join(path, '.git'), 'utf8')).toContain('gitdir:')
     // Cleanup's real veto: the pending removal must not hide the worktree's row, or no workspace is ever idle.
     let evidence: WorkspaceCleanupRemovalEvidence | null | undefined
     await runtime.parts.workspaces.removeManagedWorktree(`path:${canonicalPath}`, {

@@ -1,14 +1,14 @@
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import {
   isRuntimeHostContactRevoked,
   lastVerifiedRuntimeStatus,
   type RuntimeEnvironmentStatus
-} from '../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { normalizeWorkspaceCreatorProvenance } from '../../../../shared/workspace/identity/workspace-creator-provenance'
-import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
-import type { Worktree } from '../../../../shared/worktree/types'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
+import { normalizeWorkspaceCreatorProvenance } from '#shared/workspace/identity/workspace-creator-provenance'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
+import type { Worktree } from '#shared/worktree/types'
 
 type LineageRow = Worktree & { lineage?: unknown; workspaceLineage?: unknown }
 
@@ -171,6 +171,8 @@ export type LineageInvalidationState = {
   workspaceLineageByChildKey: unknown
   ownLineageInstallationId: unknown
   removedRuntimeEnvironmentIds: unknown
+  // The sidebar's optimistic drag overlay is a lineage input too (CrossStoreLineageInputs).
+  pendingSidebarParents: unknown
   runtimeStatusByEnvironmentId: ReadonlyMap<string, RuntimeEnvironmentStatus>
 }
 
@@ -186,6 +188,7 @@ export function isLineageMetadataInvalidated(
     previous.workspaceLineageByChildKey !== next.workspaceLineageByChildKey ||
     previous.ownLineageInstallationId !== next.ownLineageInstallationId ||
     previous.removedRuntimeEnvironmentIds !== next.removedRuntimeEnvironmentIds ||
+    previous.pendingSidebarParents !== next.pendingSidebarParents ||
     (previous.runtimeStatusByEnvironmentId !== next.runtimeStatusByEnvironmentId &&
       !sameRuntimeStatusLineage(
         previous.runtimeStatusByEnvironmentId,

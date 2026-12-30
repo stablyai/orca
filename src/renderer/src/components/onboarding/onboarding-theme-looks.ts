@@ -1,18 +1,18 @@
 import type { ITheme } from '@xterm/xterm'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   completePluginAppThemeTokens,
   type PluginThemeRegistration
-} from '../../../../shared/plugins/artifacts/plugin-theme-artifact'
-import type { PluginTerminalThemeRegistration } from '../../../../shared/plugins/artifacts/plugin-terminal-theme-artifact'
+} from '#shared/plugins/artifacts/plugin-theme-artifact'
+import type { PluginTerminalThemeRegistration } from '#shared/plugins/artifacts/plugin-terminal-theme-artifact'
 import {
   disambiguatedContentPluginNames,
   disambiguatedPluginContentLabels
 } from '@/lib/plugins/plugin-name-disambiguation'
-import { resolveTerminalPalette } from '../../../../shared/terminal-themes/terminal-theme-selection'
-import { TERMINAL_THEME_CATALOG } from '../../../../shared/terminal-themes/terminal-theme-catalog'
+import { resolveTerminalPalette } from '#shared/terminal-themes/terminal-theme-selection'
+import { TERMINAL_THEME_CATALOG } from '#shared/terminal-themes/terminal-theme-catalog'
 import type { Translate } from '../../i18n/use-translate'
-import { paintableThemeColorOr } from '../../../../shared/theme/theme-color-value-policy'
+import { paintableThemeColorOr } from '#shared/theme/theme-color-value-policy'
 import { pluginTerminalFor } from '../plugins/state/plugin-theme-apply'
 
 export type ThemeLookBase = 'light' | 'dark'

@@ -3,8 +3,7 @@ import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import type { MemorySnapshot } from '../../shared/diagnostics/process-stats-types'
 import type { Store } from '../persistence/loading-store/store'
 import { collectMemorySnapshot } from '../memory/collector'
-import { countHiddenBrowserPages } from '../perf-notices/hidden-browser-pages'
-import { readPerfNoticeSignals } from '../perf-notices/perf-notice-signals'
+import { countHiddenBrowserPages, readPerfNoticeSignals } from '../perf-notices/perf-notice-signals'
 
 import {
   assertResourceViewVisible,

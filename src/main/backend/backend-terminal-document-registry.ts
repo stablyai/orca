@@ -1,5 +1,5 @@
 import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
-import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder-bridge'
+import { resolvePtyHolderWindow } from '../runtime/terminal/pty/pty-window-holder-bridge'
 import type { TerminalSideEffectBatch } from '#shared/terminal/output/terminal-side-effect-facts'
 import { EventEmitter } from 'node:events'
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
@@ -139,6 +139,10 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
     return entry?.slot.webContents
   }
 
+  getSettings() {
+    return this.session.store?.getSettings()
+  }
+
   windowKeyOfSender(sender: PtyWebContents): string | null {
     const entry = this.bySender.get(sender.id)
     return entry?.slot.webContents === sender ? entry.binding.windowKey : null
@@ -196,9 +200,11 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
   }
 }
 
-export function sendTerminalSideEffects(batch: TerminalSideEffectBatch): void {
+export function sendTerminalSideEffects(batch: TerminalSideEffectBatch): boolean {
   if (!windowHearsPty(batch.ptyId)) {
-    return
+    return false
   }
-  resolvePtyHolderWindow(batch.ptyId)?.webContents.send('pty:sideEffect', batch)
+  const window = resolvePtyHolderWindow(batch.ptyId)
+  window?.webContents.send('pty:sideEffect', batch)
+  return !!window
 }

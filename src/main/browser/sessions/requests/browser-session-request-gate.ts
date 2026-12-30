@@ -7,7 +7,6 @@ import {
 import { onProxySessionReadinessChanged } from '../../../network/proxy-session-readiness-listeners'
 import {
   answerBrowserSessionBeforeRequest,
-  noteBlockedMainFrame,
   holdBrowserSessionHeadersReceived
 } from './browser-session-request-decisions'
 import { acquireBrowserSessionFilePageGate } from './browser-session-file-page-cors'
@@ -148,26 +147,8 @@ export function setBrowserSessionRedirectUnspecifiedToLoopback(
   refresh(session)
 }
 
-const blocked = new WeakSet<Session>()
-
-export function cutBrowserSession(session: Session): () => void {
-  blocked.add(session)
-  const release = holdBrowserSessionRequestGate(session)
-  return () => {
-    blocked.delete(session)
-    release()
-  }
-}
-
 function listen(session: Session): () => void {
   return holdBrowserSessionWebRequest(session, 'onBeforeRequest', (details, callback) => {
-    const cancelForProxy = () => {
-      noteBlockedMainFrame(details, 'proxy')
-      callback({ cancel: true })
-    }
-    if (blocked.has(session)) {
-      return cancelForProxy()
-    }
     reportBrowserSessionWebRequest(session, 'onBeforeRequest', details)
     const redirected = redirectUnspecifiedSessions.has(session)
       ? redirectUnspecifiedToLoopback(details.url)
@@ -178,14 +159,9 @@ function listen(session: Session): () => void {
     }
     // Rechecked after every wait: a newer policy can start applying before the held request leaves.
     const proceed = (): void => {
-      if (blocked.has(session)) {
-        return cancelForProxy()
-      }
       const readiness = getProxySessionApplicationReadiness(session)
       if (readiness === true) {
-        answerBrowserSessionBeforeRequest(session, details, (response) =>
-          blocked.has(session) && !response.cancel ? cancelForProxy() : callback(response)
-        )
+        answerBrowserSessionBeforeRequest(session, details, callback)
       } else if (readiness === false) {
         callback({ cancel: true })
       } else {

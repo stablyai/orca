@@ -106,8 +106,14 @@ function finishRotation(key: string): void {
 }
 
 export async function settleCloudSessions(): Promise<void> {
-  await Promise.all(Array.from(rotating.values(), (rotation) => rotation.promise))
-  await settleSessionSaves()
+  let saved: boolean
+  do {
+    await Promise.all(Array.from(rotating.values(), (rotation) => rotation.promise))
+    saved = await settleSessionSaves()
+  } while (rotating.size)
+  if (!saved) {
+    throw new Error('orca_cloud_session_save_failed')
+  }
 }
 
 class StaleCloudSessionMutationError extends Error {
@@ -174,16 +180,16 @@ async function attemptCloudSessionRefresh(
   const machineId = knownHostInstallationId(userDataPath)
   for (let attempt = 0; ; attempt++) {
     try {
-      if (usesDesktopSessionPort()) {
+      if (usesDesktopSessionPort() && !rotating.has(key)) {
         rotating.set(key, Promise.withResolvers<void>())
       }
       const response = await refreshOrcaCloudSession(config, session, machineId)
       forgetAmbiguousRefreshAttempt(key)
       return { status: 'refreshed', response }
     } catch (error) {
-      finishRotation(key)
       const ambiguous = isAmbiguousCloudRequestFailure(error)
       if (ambiguous) {
+        finishRotation(key)
         recordAmbiguousRefreshAttempt(key, session.refreshToken)
       }
       if (attempt > 0 || (!ambiguous && !isRetryableCloudRefreshRejection(error))) {

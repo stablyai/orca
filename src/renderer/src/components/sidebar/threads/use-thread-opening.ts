@@ -102,6 +102,13 @@ export function useThreadOpening({
         return
       }
       if (saved) {
+        const stale = createThreadOwnerChangeCheck(saved.host)
+        if (stale()) {
+          toast.error(
+            t('threads.hostPending', 'Wait for Orca to verify this host, then try again.')
+          )
+          return
+        }
         cancelPendingBotThreadOpen()
         const intent = watchChatOpenIntent()
         const controller = new AbortController()
@@ -109,7 +116,6 @@ export function useThreadOpening({
         const initial = useAppStore.getState()
         const selection = captureWorkspaceSelection(initial)
         const tab = selectFrontTab(initial)?.id
-        const stale = createThreadOwnerChangeCheck(saved.host)
         const cancelled = () => controller.signal.aborted || stale()
         void loadReopener()
           .then(({ reopenThread }) =>

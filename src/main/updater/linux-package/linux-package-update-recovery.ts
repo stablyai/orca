@@ -9,6 +9,14 @@ import type {
 } from '../../../shared/updater/update-status-types'
 import { getLinuxRootPackageType } from './linux-update-package-type'
 import { buildLinuxPackageInstallCommand } from './linux-package-install-command'
+import {
+  captureEntryIdentity,
+  removeCachedLinuxPackageArtifact,
+  resolveReadOnlyPendingCacheEntryPath,
+  type CachedEntryIdentity
+} from './linux-package-cache-containment'
+
+export { removeCachedLinuxPackageArtifact }
 
 const SHA512_BYTE_LENGTH = 64
 const PENDING_DIRECTORY_NAME = 'pending'
@@ -44,6 +52,11 @@ type ValidationResult =
 let trackedArtifact: LinuxPackageArtifact | null = null
 // Deduplicate hashing at the IPC boundary even if clients debounce clicks.
 const inFlightValidations = new WeakMap<LinuxPackageArtifact, Promise<ValidationResult>>()
+// Retain the exact invalid entry observed for an artifact so recovery eviction verifies identity before unlinking.
+const lastInvalidEntryByArtifact = new WeakMap<
+  LinuxPackageArtifact,
+  { canonicalPath: string; identity: CachedEntryIdentity }
+>()
 
 export function getTrackedLinuxPackageArtifact(): LinuxPackageArtifact | null {
   return trackedArtifact
@@ -189,23 +202,36 @@ function streamSha512(filePath: string): Promise<Buffer> {
 }
 
 async function validateArtifact(artifact: LinuxPackageArtifact): Promise<ValidationResult> {
+  lastInvalidEntryByArtifact.delete(artifact)
   const expectedDigest = decodeExpectedDigest(artifact.sha512)
   if (!expectedDigest) {
     return { ok: false, reason: 'hash-mismatch' }
   }
   try {
-    if (!(await isInUpdaterPendingCache(artifact.path))) {
+    const canonicalPath = await resolveReadOnlyPendingCacheEntryPath(
+      artifact.path,
+      artifact.packageType
+    )
+    if (!canonicalPath) {
       return { ok: false, reason: 'not-regular' }
     }
-    const stats = await fsp.lstat(artifact.path)
+    const stats = await fsp.lstat(canonicalPath)
     if (stats.isSymbolicLink() || !stats.isFile()) {
+      lastInvalidEntryByArtifact.set(artifact, {
+        canonicalPath,
+        identity: captureEntryIdentity(stats)
+      })
       return { ok: false, reason: 'not-regular' }
     }
-    const actualDigest = await streamSha512(artifact.path)
+    const actualDigest = await streamSha512(canonicalPath)
     if (
       actualDigest.byteLength !== expectedDigest.byteLength ||
       !timingSafeEqual(actualDigest, expectedDigest)
     ) {
+      lastInvalidEntryByArtifact.set(artifact, {
+        canonicalPath,
+        identity: captureEntryIdentity(stats)
+      })
       return { ok: false, reason: 'hash-mismatch' }
     }
     return { ok: true, artifact }
@@ -213,6 +239,21 @@ async function validateArtifact(artifact: LinuxPackageArtifact): Promise<Validat
     const code = (error as NodeJS.ErrnoException)?.code
     return { ok: false, reason: code === 'ENOENT' ? 'missing' : 'read-failed' }
   }
+}
+
+/** Evicts the exact invalid entry previously observed for a tracked recovery artifact if ownership still holds. */
+export async function evictInvalidTrackedLinuxPackageArtifact(
+  artifact: LinuxPackageArtifact,
+  canMutate: () => boolean
+): Promise<boolean> {
+  const recorded = lastInvalidEntryByArtifact.get(artifact)
+  if (!recorded) {
+    return false
+  }
+  return removeCachedLinuxPackageArtifact(
+    { packageType: artifact.packageType, path: recorded.canonicalPath },
+    { canMutate, expectedEntry: recorded.identity }
+  )
 }
 
 function runValidation(artifact: LinuxPackageArtifact): Promise<ValidationResult> {

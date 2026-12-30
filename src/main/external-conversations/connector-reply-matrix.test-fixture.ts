@@ -27,6 +27,7 @@ import {
 import { readJournalDomainDispatchItem } from '../native-chat/agent-session-journal/dispatch/journal-domain-dispatch-placement'
 import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/database/journal-domain-schema'
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
+import type { JournalOperationWindowAnchors } from '../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
 import Database from '../sqlite/sync-database'
 import type { ConnectorReplyCutJournal } from '../connector-cloud/connector-reply-outbox'
 import { conversationReplyFill } from './external-conversation-reply-fill'
@@ -169,7 +170,7 @@ export function start(
   const chat = {
     conversation: async () => ({}),
     journalReads: async () => ({
-      operationWindow: async () => ({
+      operationWindow: async (_anchors: JournalOperationWindowAnchors) => ({
         snapshot: { sessionId: 'chat-1', cursor: { epoch: 'e', sequence: 99 }, items, submissions },
         complete: true
       }),

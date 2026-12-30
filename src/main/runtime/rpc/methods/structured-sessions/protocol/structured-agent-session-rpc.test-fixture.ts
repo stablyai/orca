@@ -180,17 +180,23 @@ export function dispatcher(
   })
   const { parts, ...overrides } = runtimeOverrides
   const runtime = {
-    openAgentSessionRecordStore: vi.fn(async () => ({})),
-    getRuntimeId: () => 'runtime-1',
-    pairedDeviceName: () => null,
-    getClientSettings: () => ({ nativeChatProviders: EVERY_AGENT_CHAT }),
-    // The host reads saved settings privately; follow the client settings each test chose.
-    requireStore: () => ({ getSettings: () => runtime.getClientSettings() }),
-    registerSubscriptionCleanup: vi.fn(),
-    cleanupSubscription: vi.fn(),
-    cleanupSubscriptionsByPrefix: vi.fn(),
-    bots: { list: () => [] },
     parts: {
+      events: {
+        subscriptions: {
+          registerOwned: vi.fn(() => ({ releaseIfCurrent: vi.fn() })),
+          cleanup: vi.fn(),
+          cleanupByPrefix: vi.fn()
+        }
+      },
+      bots: { records: { list: () => [] } },
+      host: {
+        openAgentSessionRecordStore: vi.fn(async () => ({})),
+        getRuntimeId: () => 'runtime-1',
+        pairedDeviceName: () => null,
+        getClientSettings: () => ({ nativeChatProviders: EVERY_AGENT_CHAT }),
+        // The host reads saved settings privately; follow the client settings each test chose.
+        requireStore: () => ({ getSettings: () => runtime.parts.host.getClientSettings() })
+      },
       browser: noClientBrowserPages,
       chatHost: {
         structuredAgentModelCatalog: async () => getStructuredAgentSessionHost()?.deps.modelCatalog,

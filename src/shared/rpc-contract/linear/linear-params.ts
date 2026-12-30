@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { LINEAR_ISSUE_LIST_MAX_TEAM_IDS } from '../../linear/issue-attribute-filter'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   OptionalFiniteNumber,
@@ -42,6 +43,8 @@ export const SelectWorkspace = lazyZodSchema(() =>
 export const SearchIssues = lazyZodSchema(() =>
   z.object({
     query: requiredString('Missing query'),
+    filter: z.enum(['open', 'completed']).optional(),
+    teamIds: z.array(z.uuid()).max(LINEAR_ISSUE_LIST_MAX_TEAM_IDS).optional(),
     limit: OptionalFiniteNumber,
     workspaceId: OptionalString
   })
@@ -149,6 +152,8 @@ export const IssueUpdate = lazyZodSchema(() =>
       stateId: OptionalString,
       title: OptionalString,
       description: z.string().optional(),
+      baseDescription: z.string().optional(),
+      unconfirmedDescriptions: z.array(z.string()).optional(),
       assigneeId: z.union([z.string(), z.null()]).optional(),
       estimate: z.union([z.number().int().min(0), z.null()]).optional(),
       priority: z.number().int().min(0).max(4).optional(),

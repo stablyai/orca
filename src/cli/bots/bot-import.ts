@@ -16,7 +16,7 @@ import { decodeInputText, readStdin } from '../arguments/flag-or-stdin-payload'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { callBots } from './bot'
+import { callBots } from './bot-client'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 
 function requireCaller(): string {
@@ -50,7 +50,7 @@ async function readCardFile<T>(path: string, cwd: string, schema: z.ZodType<T>):
   return parsed.data
 }
 
-export function formatBotImportSources(sources: readonly BotImportSource[]): string {
+function formatBotImportSources(sources: readonly BotImportSource[]): string {
   if (sources.length === 0) {
     return 'No OpenClaw, Hermes or OpenBot bots on this computer.'
   }

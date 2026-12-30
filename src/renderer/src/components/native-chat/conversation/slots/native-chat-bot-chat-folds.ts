@@ -3,19 +3,19 @@
 // when a second arrives, and its open state is keyed by the oldest row it holds (`nativeChatBotFoldKey`),
 // which survives a merge that replaces its first row. Anything that isn't an update (the owner's words,
 // the bot's turns and bars, receipts, diffs, Needs you cards, failures) ends the fold.
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { agentMessageSessionWorker } from '../../../../../../shared/agent-session/view/messages/agent-message-dispatch'
-import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
-import { mailNoticeMessageIds } from '../../../../../../shared/bots/requests/bot-request-card-view'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { agentMessageSessionWorker } from '#shared/agent-session/view/messages/agent-message-dispatch'
+import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
+import { mailNoticeMessageIds } from '#shared/bots/requests/bot-request-card-view'
 import {
   anchorNativeChatTimedRows,
   type TimedRowMessages
-} from '../../../../../../shared/native-chat/transcript/native-chat-timed-row-anchors'
+} from '#shared/native-chat/transcript/native-chat-timed-row-anchors'
 import {
   nativeChatBotChatRowKind,
   nativeChatBotNoteAskedItems,
   type NativeChatBotAskedItem
-} from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+} from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { NATIVE_CHAT_ONE_LINE_ROW_PX } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import { nativeChatBotFoldDisclosureKey } from '../../messages/disclosure/native-chat-disclosure-keys'
 import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
@@ -33,6 +33,8 @@ export type BotChatSlotFields = {
   updates?: readonly NativeChatMessage[]
   /** The items this note asked the owner about, drawn as Needs you cards. */
   needsYou?: readonly NativeChatBotAskedItem[]
+  /** The owner needs Copy URL, so the saved automation draws as a card. */
+  webhookSetupCard?: boolean
   botUpdateKey?: string
   /** A fold taking the place of its lone first row, which fades out over it. */
   replacesRow?: boolean
@@ -64,6 +66,7 @@ export function nativeChatSlotIsBotUpdate(
     slot.openedPullRequests !== undefined ||
     slot.workRun !== undefined ||
     slot.itemNotes !== undefined ||
+    slot.webhookSetupCard ||
     slot.needsYou !== undefined
   ) {
     return false

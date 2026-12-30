@@ -1,4 +1,6 @@
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentModelCatalogLiveListing } from '../../../native-chat/agent-model-catalog/agent-model-catalog-entry'
+import type { StructuredAgentSessionLiveOptions } from '../../../native-chat/agent-session-wire/options/structured-agent-session-option-models'
 import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
 import type { ZcodeAppServerConnection } from '../../app-server/zcode-app-server-connection-types'
@@ -218,6 +220,26 @@ export class ZcodeStructuredOptions {
     return {
       models: this.models
     }
+  }
+
+  liveOptions(
+    runningPermissionMode?: AgentChatPermissionChoice
+  ): StructuredAgentSessionLiveOptions {
+    const current: AgentSessionOptionsResult['current'] = {
+      ...(this.currentModel ? { model: this.currentModel } : {}),
+      ...(this.currentEffort ? { effort: this.currentEffort } : {}),
+      interactionMode: this.modes.isPlan ? 'plan' : 'default',
+      confirmed: [
+        ...(this.currentModel ? ['model'] : []),
+        ...(this.currentEffort ? ['effort'] : [])
+      ],
+      ...(runningPermissionMode ? { reportedPermissionMode: runningPermissionMode } : {})
+    }
+    if (this.models.length === 0) {
+      return { models: [], modelsKnown: false, current }
+    }
+    const models = [...this.models]
+    return { models, catalogListing: { models }, current }
   }
 
   /** Build a strict ZCode ModelSelection, attaching reasoningLevel whenever the model defines efforts. */

@@ -48,10 +48,12 @@ orca telegram post @sam 'The build is green.'
 # Posted: telegram:7001:5151:118  Sam (@sam)
 orca telegram post telegram:7001:5151:118 'Deployed too.'
 orca telegram post telegram:7001:-1009001 'The build is green.'
+orca telegram attach @sam --file report.pdf --text 'The weekly report.'
 ```
 
-- Only the claimed owner, seen people on **Who can ask**, and groups that both the bot and its owner are in are reachable, once the bot has seen a message there; anyone else is refused. The owner must be in the group because anyone on Telegram can add a bot to a group of their own. A group the owner put on **Who can ask** is reachable without the owner in it; the bot still has to be. A post to a group takes the ref that `find` prints, not the group's name. `find` checks at most 50 groups, those on **Who can ask** first, then the newest. Posting to a group lets nobody there ask the bot. Telegram does not allow bots to start conversations with users who have not messaged the bot first.
+- Only the claimed owner, seen people on **Who can ask**, and groups that both the bot and its owner are in are reachable, once the bot has seen a message there; anyone else is refused. The owner must be in the group because anyone on Telegram can add a bot to a group of their own. A group the owner put on **Who can ask** is reachable without the owner in it; the bot still has to be. A group that isn't on **Who can ask** takes the ref that `find` prints, not its name. A group on that list also takes the name it has there; if a person has the same name, nothing is sent and both refs are listed. `find` checks at most 50 groups, those on **Who can ask** first, then the newest. Posting to a group lets nobody there ask the bot. Telegram does not allow bots to start conversations with users who have not messaged the bot first.
 - Posting to a printed message ref replies under that message. To answer the conversation that woke the bot, use `orca bot reply`.
+- `attach` sends a file of up to 50 MB to the same places. PNG, JPEG and WebP pictures up to 10 MB show inline; a picture Telegram refuses goes as a file. A GIF is sent as a file, which Telegram plays. Run it on the computer that runs the bot. A comment goes first, as its own message.
 
 ## Troubleshooting
 

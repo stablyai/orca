@@ -47,6 +47,8 @@ export type DaemonPtySpawnContext = {
   sessionId: string
   wslDistro: string | undefined
   restoreInfo: ColdRestoreInfo | null
+  /** The old rows on disk of a shell that still runs. */
+  runningShellHistory: ColdRestoreInfo | null
   restoreSkippedForLiveSession: boolean
   effectiveCwd: string | undefined
   effectiveCols: number

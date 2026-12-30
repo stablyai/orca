@@ -29,7 +29,9 @@ vi.mock('electron', () => ({
 vi.mock('../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
   getStructuredAgentSessionHost: () => chatHost.current
 }))
-vi.mock('./repos-changed-notification', () => ({ notifyReposChanged: () => undefined }))
+vi.mock('../../runtime/events/repos-changed-notification', () => ({
+  notifyReposChanged: () => undefined
+}))
 vi.mock('./repo-added-telemetry', () => ({ emitRepoAdded: () => undefined }))
 vi.mock('../../workspaces/catalog/repo-git-remote-identity', () => ({
   detectGitRemoteIdentity: async () => null,
@@ -131,10 +133,13 @@ describe('desktop re-add of a removed project (#40409)', () => {
       { workspaceId: `${OLD}::${dir}`, workspaceKind: 'git-worktree' }
     ])
 
-    await ipcHandlers.get('repos:add')?.(null, { path: dir, kind: 'folder' })
+    const add = () => ipcHandlers.get('repos:add')?.(null, { path: dir, kind: 'folder' })
+    expect(await add()).toMatchObject({ alreadyExisted: false })
     const [repo] = store.getRepos()
     expect(await shown).toEqual(['chat-1'])
     expect(repo.id).not.toBe(OLD)
+    // An editor shot removes the project it added, so a saved one must never be reported as new.
+    expect(await add()).toMatchObject({ repo: { id: repo.id }, alreadyExisted: true })
     // A folder project's root id is `<repoId>::<path>`, which Orca records as a git-worktree location.
     expect(chats.locations()).toEqual([
       { workspaceId: `${repo.id}::${dir}`, workspaceKind: 'git-worktree' }

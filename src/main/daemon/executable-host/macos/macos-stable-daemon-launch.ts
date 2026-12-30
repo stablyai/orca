@@ -31,7 +31,7 @@ function nodePrepareAfterBunByMs(deadlineMs: number): number {
 /** Use a signed launchd helper to survive app updates; fallback result carries its per-call reason. */
 export async function launchMacDaemonFromStableBundle(
   options: MacDaemonLaunchOptions,
-  deadlineMs = Date.now() + MAC_STABLE_LAUNCH_HANDOFF_MS,
+  deadlineMs: number,
   signal?: AbortSignal
 ): Promise<MacStableBundleLaunchResult> {
   const ineligible = macLaunchdIneligibility(options)

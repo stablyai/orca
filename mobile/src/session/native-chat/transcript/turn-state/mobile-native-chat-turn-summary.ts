@@ -62,17 +62,11 @@ export function mobileNativeChatOutlivesTurn(message: NativeChatMessage, shared:
   if (isNativeChatOrcaCard(message)) {
     return shared
   }
-  // An MCP app or a send stopped before it started outlives for its own reason.
-  const otherReason = message.blocks.some(
+  // A send stopped before it started outlives for its own reason.
+  return message.blocks.some(
     (block) =>
-      isStoppedBeforeStartBlock(block) || (isToolCallBlock(block) && block.mcpApp !== undefined)
-  )
-  return (
-    otherReason ||
-    message.blocks.some(
-      (block) =>
-        (isBackgroundTaskBlock(block) || isSubagentGroupBlock(block)) && !finishedFine(block)
-    )
+      isStoppedBeforeStartBlock(block) ||
+      ((isBackgroundTaskBlock(block) || isSubagentGroupBlock(block)) && !finishedFine(block))
   )
 }
 

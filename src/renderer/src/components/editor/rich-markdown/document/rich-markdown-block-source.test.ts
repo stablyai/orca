@@ -275,7 +275,13 @@ it('parses and round-trips list-nested tilde code fences like backtick fences', 
 it.each([
   ['at the end of the file', 'last words', 'last words', { type: 'hardBreak' }, 'last words'],
   ['before a word', 'last ', 'last words', { type: 'hardBreak' }, 'last   \nwords'],
-  ['before a word of a list', 'first ', '* first item', { type: 'hardBreak' }, '* first   \nitem'],
+  [
+    'before a word of a list',
+    'first ',
+    '* first item',
+    { type: 'hardBreak' },
+    '* first   \n  item'
+  ],
   ['at the end of a heading', 'Setext', 'Setext', { type: 'text', text: ' ' }, 'Setext ']
 ])(
   'keeps every other line when whitespace that Markdown cannot hold is typed %s',
@@ -365,6 +371,12 @@ it.each<[string, string, (editor: Editor) => void, string]>([
     '1) a\n2) b\n3) c',
     (editor) => addItemAfter(editor, 'a', 'listItem'),
     '1) a\n2) NEW\n3) b\n4) c'
+  ],
+  [
+    'the deeper indent of another nested list when an item is added',
+    '- alpha\n    - one\n- beta\n  - two\n',
+    (editor) => addItemAfter(editor, 'two', 'listItem'),
+    '- alpha\n    - one\n- beta\n  - two\n  - NEW\n'
   ],
   [
     'text that becomes a paragraph out of the task above it, where GitHub would join them,',

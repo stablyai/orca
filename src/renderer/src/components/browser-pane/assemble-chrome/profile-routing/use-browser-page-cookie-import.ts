@@ -7,7 +7,7 @@ import {
   selectWorktreeHostDisplayLabel
 } from '@/runtime/hosts/display/execution-host-display-label'
 import { desktopBrowserPickerSources } from '@/lib/browser/profiles/browser-picker-sources'
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   BrowserPageCookieImportRoute,
   BrowserSlice

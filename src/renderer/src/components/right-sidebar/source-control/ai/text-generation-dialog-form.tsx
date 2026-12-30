@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store/index'
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw, Save, Sparkles, Terminal, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
@@ -17,18 +17,18 @@ import {
   buildCommitMessageBaseEntries,
   useCommitMessagePickerDetection
 } from '@/components/feature-wall/commit-pr-settings/ai-commit-pr-picker'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { planSourceControlTextGeneration } from '@/lib/source-control/ai/source-control-generation-plan'
 import {
   CUSTOM_AGENT_ID,
   isCustomAgentId
-} from '../../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
-import type { ResolvedSourceControlAiGenerationParams } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
-import { formatLinkedIssueTemplateValue } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-action-variables'
-import type { SourceControlTextActionId } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
+} from '#shared/source-control/ai/generation/commit-message-agent-spec'
+import type { ResolvedSourceControlAiGenerationParams } from '#shared/source-control/ai/source-control-ai-operation-resolution'
+import { formatLinkedIssueTemplateValue } from '#shared/source-control/ai/recipes/source-control-ai-action-variables'
+import type { SourceControlTextActionId } from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { SourceControlAiWriteTarget } from '#shared/source-control/ai/settings/source-control-ai-recipe-save'
 import type { SourceControlRenderSettings } from '../listing/use-worktree-context'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { useInlineSuccess } from '@/hooks/use-inline-success'
 import { SourceControlActionVariableChips } from '../../../source-control/SourceControlActionVariableChips'
 import { buildBasePromptPreview } from './text-generation-prompt-preview'
@@ -57,6 +57,7 @@ type SourceControlTextGenerationDialogFormProps = {
   saveTargets: SourceControlTextGenerationSaveTarget[]
   onGenerate: (params: ResolvedSourceControlAiGenerationParams) => void
   onOpenChange: (open: boolean) => void
+  onUnsavedDraftChange: (hasUnsavedDraft: boolean) => void
   onSaveDefaults: (
     target: SourceControlAiWriteTarget,
     params: ResolvedSourceControlAiGenerationParams
@@ -87,6 +88,7 @@ export function SourceControlTextGenerationDialogForm({
   saveTargets,
   onGenerate,
   onOpenChange,
+  onUnsavedDraftChange,
   onSaveDefaults
 }: SourceControlTextGenerationDialogFormProps): React.JSX.Element {
   const t = useTranslate()
@@ -150,6 +152,16 @@ export function SourceControlTextGenerationDialogForm({
       repo
     })
   )
+  // A global save can match while a repository override keeps `baseParams` different.
+  const hasUnsavedDraft =
+    !defaultsAlreadySaved &&
+    (agentId !== (baseParams?.agentId ?? '') ||
+      commandTemplate.trim() !== (baseParams?.commandInputTemplate ?? '{basePrompt}').trim() ||
+      agentArgs.trim() !== (baseParams?.agentArgs ?? '').trim())
+  useEffect(() => {
+    onUnsavedDraftChange(hasUnsavedDraft)
+    return () => onUnsavedDraftChange(false)
+  }, [hasUnsavedDraft, onUnsavedDraftChange])
   const allSaveTargetsAlreadySaved = Boolean(
     params &&
     saveTargets.length > 0 &&

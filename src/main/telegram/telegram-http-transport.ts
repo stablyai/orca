@@ -143,6 +143,7 @@ export class TelegramHttpTransport {
       parseMode?: 'HTML'
       messageThreadId?: number
       replyToMessageId?: number
+      explicitReply?: boolean
       signal?: AbortSignal
       timeoutMs?: number
     }

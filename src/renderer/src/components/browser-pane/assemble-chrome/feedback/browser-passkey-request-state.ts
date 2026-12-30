@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import type { BrowserPasskeyRequestNotice } from '../../../../../../shared/browser/prompts/browser-passkey-request'
+import type { BrowserPasskeyRequestNotice } from '#shared/browser/prompts/browser-passkey-request'
 
 const passkeyRequestsByPageId = new Map<string, BrowserPasskeyRequestNotice>()
 const listenersByPageId = new Map<string, Set<() => void>>()

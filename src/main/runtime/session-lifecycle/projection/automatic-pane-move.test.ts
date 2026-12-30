@@ -1,3 +1,4 @@
+import { readAgentPaneForeground } from './agent-pane-foreground-read'
 import { automaticAccountSwitchContinuedSchema } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { moveLimitedTerminalPane } from '../../terminal/recovery/terminal-usage-limit-onward'
 import { TerminalRunFactsRegister } from '../../terminal/lifecycle/terminal-run-facts'
@@ -219,7 +220,7 @@ function makeManagedAccount(
   }
 }
 
-it('skips shared Claude viewers in host moves while keeping holder counts, ordinary neighbor moves, and adapter cannotFollow', async () => {
+function claudeMoveFixture() {
   const managed: ClaudeManagedAccount[] = [
     makeManagedAccount('acct-a', 'a@example.test', '/tmp/claude-acct-a'),
     makeManagedAccount('acct-b', 'b@example.test', '/tmp/claude-acct-b')
@@ -238,7 +239,7 @@ it('skips shared Claude viewers in host moves while keeping holder counts, ordin
     activeAccountIdsByRuntime: { host: id, wsl: {} }
   })
   const key = (n: string) => `tab-1:11111111-1111-4111-8111-1111111111${n}`
-  const run = (specs: [string, string, string, true?][]) => {
+  const run = (specs: [string, string, string, true?][], fresh = 'claude') => {
     const entries = specs.map(([ptyId, leaf, id, shared]) => ({
       ptyId,
       paneKey: key(leaf),
@@ -270,11 +271,25 @@ it('skips shared Claude viewers in host moves while keeping holder counts, ordin
         savedSessionOf: () => undefined,
         isAgentTeamsLead: () => false,
         foregroundName: async () => 'claude',
-        readForeground: async () => true
+        restartRead: 'retry',
+        readForeground: (id, agent, mode) =>
+          readAgentPaneForeground(
+            {
+              getForegroundProcess: async () => 'claude',
+              confirmForegroundProcess: async () => fresh
+            },
+            id,
+            agent,
+            mode
+          )
       },
       {
         refusalBeforeStop: () => null,
-        restart: async (ptyId) => {
+        restart: async (ptyId, _session, current) => {
+          if (current && !(await current())) {
+            onRestart?.()
+            return { ok: false, reason: 'busy' }
+          }
           restarted.push(ptyId)
           onRestart?.()
           return { ok: true, ptyId: `${ptyId}-next` }
@@ -322,6 +337,20 @@ it('skips shared Claude viewers in host moves while keeping holder counts, ordin
     runningSessions
   })
 
+  return { run, change, key }
+}
+
+it('leaves an editor in the terminal when Claude exits between listing and the first stop', async () => {
+  const { run, change } = claudeMoveFixture()
+  const pane = run([['pty-own', '02', 'own-job']], 'nvim')
+  const done = pane.wait()
+  await pane.moves.move(change('restart'))
+  await done
+  expect(pane.restarted).toEqual([])
+})
+
+it('skips shared Claude viewers in host moves while keeping holder counts, ordinary neighbor moves, and adapter cannotFollow', async () => {
+  const { run, change, key } = claudeMoveFixture()
   const alone = run([['pty-shared', '01', 'shared-job', true]])
   expect(await alone.moves.move(change('ask'))).toBeUndefined()
   expect(await alone.moves.move(change('restart'))).toBeUndefined()

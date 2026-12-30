@@ -5,6 +5,9 @@ import { Pressable, ScrollView, Text, View } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
 import { SquarePen } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useAppActive } from '../../hooks/use-now'
+import { useRouteShown } from '../../navigation/route-shown'
+import { useLastConnectedAt } from '../../transport/connection/client-context-connection-metrics'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
 import { feedback, spacing } from '../../theme/mobile-theme'
@@ -45,18 +48,21 @@ export function MobileSharedAgentPage() {
   const params = useLocalSearchParams<{ hostId: string; environmentId: string }>()
   const page = useSharedAgentPage(params.hostId, params.environmentId)
   const agent = page.kind === 'agent' ? page : null
+  const shown = useRouteShown()
+  const active = useAppActive()
+  const showing = active && shown
+  const lastConnectedAt = useLastConnectedAt(showing && agent?.live ? params.hostId : undefined)
   const tree = usePhoneBotChatTree({
     client: agent?.client ?? null,
     botId: agent?.view.botId ?? '',
-    // Read while away too: the phone answers with the host's last list.
-    showing: agent !== null,
-    reads: agent?.reads ?? 0
+    showing,
+    reads: lastConnectedAt ?? 0,
+    // While away the phone answers once from the host's last list.
+    followReplies: agent?.live
   })
   const held = agent?.view.held
-  const chats = useMemo(
-    () => sharedAgentChats(tree.kind === 'tree' ? tree.chats : [], held ?? []),
-    [tree, held]
-  )
+  const listed = tree.kind === 'tree' ? tree.chats : null
+  const chats = useMemo(() => sharedAgentChats(listed ?? [], held ?? []), [listed, held])
   const note = useCallback<BotChatTreeNote>(
     (chat) => {
       const word = sharedAgentChatHeld(held ?? [], chat.chatId)

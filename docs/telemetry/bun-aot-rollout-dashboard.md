@@ -16,11 +16,11 @@ _(Optional: set `POSTHOG_HOST=https://eu.posthog.com` if your project is in EU C
 
 ## Tracked Events
 
-| Event                       | Key Properties                                                                                          | Emitted From                                      |
-| --------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `app_opened`                | `bun_aot_runtime_enabled: boolean`                                                                      | `src/main/telemetry/client.ts`                    |
-| `bun_aot_runtime_lifecycle` | `action`, `platform`, `arch`, `duration_ms?`, `bytes?`, `error_code?`, `daemon_app_version_match?`      | `src/main/bun-runtime/bun-aot-runtime-manager.ts` |
-| `bun_aot_runtime_health`    | `runtime_mode` (`bun_aot` \| `electron_node`), `child_role`, `ready_ms?`, `rss_mb?`, `fallback_reason?` | Desktop helper spawners / startup                 |
+| Event                       | Key Properties                                                                                                          | Emitted From                                      |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `app_opened`                | `bun_aot_runtime_enabled: boolean`                                                                                      | `src/main/telemetry/client.ts`                    |
+| `bun_aot_runtime_lifecycle` | `action`, `platform`, `arch`, `duration_ms?`, `bytes?`, `error_code?`, `daemon_app_version_match?`, `ended_by_restart?` | `src/main/bun-runtime/bun-aot-runtime-manager.ts` |
+| `bun_aot_runtime_health`    | `runtime_mode` (`bun_aot` \| `electron_node`), `child_role`, `ready_ms?`, `rss_mb?`, `fallback_reason?`                 | Desktop helper spawners / startup                 |
 
 ---
 
@@ -220,7 +220,12 @@ These have their own switches, in apps after 1.4.321: `config/bun-aot-policy/sta
 Before raising either of the two `-v2` keys:
 
 - **Check that few installs still run 1.4.322 to 1.4.324**, or any later release without #89309. The new names keep these apps from moving a host to Bun, but not from harming one that a newer app moved: they look only at the host's records, not at the switch, so on a shared host they can still stop the healthy server. 1.4.322 and 1.4.323 do this over SSH, 1.4.324 also in WSL.
-- **Measure the idle limit on a real Bun server on Linux**, once hanging and once starting slowly. A server that has not published its port and uses less than 1 second of CPU in 2 minutes counts as hanging and is replaced. That second is an estimate (`IDLE_CPU_TICKS` in `orcad-never-published-server.ts`).
+- **Measure a real Bun server on Linux.** One that has not published its port counts as hanging, and is replaced, if it writes next to nothing and uses less than 1 second of CPU in 2 minutes (`IDLE_CPU_TICKS`, 100, in `orcad-never-published-server.ts`). That second is an estimate. "Next to nothing" leaves room for the server's own lock refresh, which goes on while it hangs: nothing in `write_bytes`, and less than 512 bytes in `wchar`, both counted over the server and its child processes. The server's own `wchar` may also rise in at most 3 of the 24 looks. The lock and watchdog code alone, on Bun 1.5.0 in WSL, added 96 bytes to `wchar` once a minute and nothing to `write_bytes`. Measure:
+  - An idle server that never becomes ready, in both kinds of hang: main thread blocked, and event loop running but waiting. Its CPU ticks over 120 seconds show how far the limit can come down. Both must be found: any other timer that writes, or a log line, can keep the server for good. Measure the lock refresh on the file systems that hosts really use, not only ext4: where it raises `write_bytes`, a hanging server is never replaced. Measure again if it (`ORCAD_LOCK_HEARTBEAT_MS`) gets faster than once a minute.
+  - Slow starts that are still working. None may count as hanging: a large profile being read from a slow disk and from a network folder (reads do not count as work), a start that writes only a few bytes to a Windows or in-memory folder (3 small writes look like the lock refresh), a start waiting for the network, and one waiting for a lock that another process holds.
+  - A start with a real data upgrade: it must not count as hanging either.
+- **Set the 512-byte limit from a real Bun server with its connected terminal daemon.** Today a server that hangs after its daemon has started may not be found, and then it stays. The limit covers the server and its child processes together. The server's lock refresh adds 96 bytes to `wchar` a minute, and an idle Node child about 120 in 2 minutes. In WSL, the idle daemon of a healthy Node server added 794 in 125 seconds (up to 778 in the 24 looks of one check); the server itself may have caused part of that. Before raising a `-v2` key, measure the daemon behind a hanging real Bun server and set the limit from that. Measure a hang after the daemon and other late timers have started, with the daemon still running and connected: one that no server connects to can end by itself, and then the test proves nothing.
+- **Run the check over SSH** on a real Linux host, not only in WSL. An idle, hanging server must actually be found, and a writing one kept. Only seeing servers kept proves nothing: where `/proc/<pid>/io` is missing or unreadable, no server is ever replaced.
 
 For the sidecar, and for a future daemon under a new name:
 
@@ -246,7 +251,7 @@ Never turn these two on (CI rejects it): every app that reads them has the slow 
 
 The `*-daemon-v2` and `*-daemon-v3` names are retired and must never be used: 1.4.323 reads v2 but has an older, slower daemon, and 1.4.324 reads v3 but starts a crashed daemon on Bun again, so the next crash loses terminals once more. CI rejects any entry with these names, even one at 0.
 
-From v4 on, one crash of a running Bun terminal daemon sends the next ones of that app version to Node, also when the app was closed at the time. `auto_disabled` rows then carry `error_code = 'jit_daemon_crashed'`, or `jit_daemon_hung` when Orca had to end a daemon that no longer answered. Quitting, updates, idle stops, restarts from the app, signing out and restarting the computer do not count.
+From v4 on, one crash of a running Bun terminal daemon sends the next ones of that app version to Node, also when the app was closed at the time. `auto_disabled` rows then carry `error_code = 'jit_daemon_crashed'`, or `jit_daemon_hung` when Orca had to end a daemon that no longer answered. On macOS a restart from the app counts as `jit_daemon_hung` too, but only if the daemon was silent at that moment; the row then has `ended_by_restart = true`. Quitting, updates, idle stops, restarts of a daemon that answers, signing out and restarting the computer do not count.
 
 A daemon can outlive an update. The version that started it is then the one that moves to Node, not the version that finds the crash. `daemon_app_version_match` on these two rows says which it was: `different` means the crashed daemon came from another version than the row's `app_version`, so leave those rows out when you judge that version. `unknown` means the daemon did not record its version; it counts against the current one. The event never says which other version it was.
 
@@ -256,6 +261,8 @@ A daemon can outlive an update. The version that started it is then the one that
 - **Later builds read `macos-daemon-v5` on Apple silicon and `macos-daemon-v5-x64` on Intel**, so the chips ramp apart. Earlier apps skip both names.
 - **Before a build with these names ships, both files need a 0% entry for both.** Without one, that build runs the daemon on Node even for people who opted in.
 - `helper_switch_name` on `bun_aot_runtime_health` says which name an install read. Rows without it come from 1.4.325 or earlier.
+
+- **A failed download is a `bun_aot_runtime_lifecycle` row** with `action = 'download_failed'` and `component = 'daemon_jit'`. `signature_invalid` and `self_check_failed` block the version on that Mac. `signature_timeout` and `self_check_timeout` keep the download and check it again at the next app start; the third one ends in `_gave_up` and blocks the version. Apps without these four values send the first two for a timeout as well.
 
 ### Fast terminal daemon on Linux
 

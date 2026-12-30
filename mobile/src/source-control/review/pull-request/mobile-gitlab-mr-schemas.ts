@@ -40,7 +40,7 @@ export const HOSTED_REVIEW_PROVIDERS = [
 ] as const
 
 const HOSTED_REVIEW_STATE = ['open', 'closed', 'merged', 'draft'] as const
-const MR_STATES = ['opened', 'closed', 'merged', 'locked', 'draft'] as const
+export const MR_STATES = ['opened', 'closed', 'merged', 'locked', 'draft'] as const
 const REVIEW_DECISIONS = ['approved', 'changes_requested', 'review_required'] as const
 
 export const gitlabProjectRefSchema = z

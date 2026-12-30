@@ -101,7 +101,10 @@ export function requestReleaseHead(
       .then(
         (response) => ({
           statusCode: response.status,
-          redirectUrl: response.headers.get('location') ?? undefined
+          redirectUrl:
+            redirect === 'manual' && [301, 302, 303, 307, 308].includes(response.status)
+              ? (response.headers.get('location') ?? undefined)
+              : undefined
         }),
         () => null
       )

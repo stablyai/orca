@@ -8,12 +8,13 @@ export function newTabIn(opts: {
   targetGroupId?: string
   title?: string
   presentation?: RuntimeTerminalPresentation
+  saveTitle?: true
 }): {
   placement: TerminalPanePlacement
   groupId?: string
 } {
   const { viewMode, targetGroupId } = opts
-  const title = opts.presentation === 'background' ? undefined : opts.title
+  const title = opts.presentation === 'background' && !opts.saveTitle ? undefined : opts.title
   const row = {
     ...(viewMode ? { viewMode } : {}),
     ...(title ? { customTitle: title } : {})

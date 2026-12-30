@@ -33,7 +33,8 @@ export function StarNagCardBody({
       return
     }
     onSetVisible(false)
-    void window.api.starNag.dismiss().catch(() => onSetVisible(true))
+    // Do not block closing on persistence; failure only risks prompting at the same threshold next launch.
+    void window.api.starNag.dismiss()
   }, [busy, onSetVisible])
 
   const handleLater = (): void => {
@@ -41,7 +42,7 @@ export function StarNagCardBody({
       return
     }
     onSetVisible(false)
-    void window.api.starNag.later().catch(() => onSetVisible(true))
+    void window.api.starNag.later()
   }
 
   useEffect(() => {

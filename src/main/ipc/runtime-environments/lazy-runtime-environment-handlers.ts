@@ -60,12 +60,6 @@ export function registerLazyRuntimeEnvironmentHandlers(
 ): void {
   const { store, getUserDataPath, invalidateTransport } = options
 
-  registerLazyIpcGroup(registrar, ['runtimeEnvironments:repairFromPairingCode'], async (ipc) => {
-    const { registerRuntimeEnvironmentRepairHandler } =
-      await import('./pairing/runtime-environment-repair-handler')
-    registerRuntimeEnvironmentRepairHandler({ getUserDataPath, invalidateTransport }, ipc)
-  })
-
   registerLazyIpcGroup(
     registrar,
     ['runtimeEnvironments:linkSshAccess', 'runtimeEnvironments:unlinkSshAccess'],

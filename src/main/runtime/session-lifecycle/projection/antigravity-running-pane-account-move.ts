@@ -1,3 +1,4 @@
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { detectAntigravityTerminalUsageLimit } from '../../terminal/recovery/terminal-usage-limit-detect'
 import type { AgentPaneRestarts, RunningAgentPanes } from './running-agent-panes'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
@@ -7,7 +8,6 @@ import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import type {
   AgyTerminal,
@@ -278,17 +278,16 @@ export class AntigravityRunningPaneMoves {
       noted &&
       noted.account !== selected &&
       !(paneKey && (await agyTerminalIsForeign(paneKey))) &&
-      (await this.isInFront(ptyId)) === true
+      (await this.isInFront(ptyId, this.panes.restartRead)) === true
     )
   }
 
   /** The host's own terminals with agy in front, each with the account it runs on: the one noted at
    *  an earlier switch its invocation outlived, else `unnoted` (the account selected as it started).
-   *  Read one at a time, since a fresh foreground read can scan the whole process table. */
+   *  Bound process scans when several terminals switch together. */
   private async listTerminals(unnoted: string, keepRunning?: true): Promise<AgyTerminal[]> {
     this.terminalNotes.forEach((_, id) => !this.panes.ptys.get(id)?.connected && this.forget(id))
-    const listed: AgyTerminal[] = []
-    for (const pty of this.snapshotHostPtys()) {
+    const listed = await mapWithConcurrency(this.snapshotHostPtys(), 4, async (pty) => {
       const terminal = pty.connected ? this.terminalOf(pty) : null
       const paneKey = terminal ? this.panes.paneKeyOf(pty) : null
       const running =
@@ -296,29 +295,26 @@ export class AntigravityRunningPaneMoves {
         !(paneKey && (await agyTerminalIsForeign(paneKey))) &&
         (keepRunning
           ? (pty.launchAgent ?? pty.foregroundAgent) === 'antigravity' || 'unchecked'
-          : await this.isInFront(pty.ptyId))
-      if (running === false) {
+          : await this.isInFront(pty.ptyId, this.panes.restartRead))
+      if (running === false || running === 'tmux') {
         this.forget(pty.ptyId)
       }
       if (!terminal || running !== true) {
-        continue
+        return null
       }
       const noted = this.terminalNotes.get(pty.ptyId)
       const note = continueAgyTerminalNote(noted, terminal.session?.id ?? null, unnoted)
       this.terminalNotes.set(pty.ptyId, note)
-      listed.push({ ...terminal, account: note.account })
-    }
-    return listed
+      return { ...terminal, account: note.account }
+    })
+    return listed.filter((terminal) => terminal !== null)
   }
 
   async isInFront(
     ptyId: string,
     move?: 'initial' | 'retry'
   ): ReturnType<RunningAgentPanes['readForeground']> {
-    const name = move === 'retry' ? null : await this.panes.foregroundName(ptyId)
-    return name && isShellProcess(name.replace(/^-/, ''))
-      ? false
-      : this.panes.readForeground(ptyId, 'antigravity', move)
+    return this.panes.readForeground(ptyId, 'antigravity', move)
   }
 
   snapshotHostPtys = () => Array.from(this.panes.ptys.values())

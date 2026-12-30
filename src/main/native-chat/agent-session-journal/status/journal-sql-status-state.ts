@@ -29,6 +29,7 @@ import {
 import { readJournalSqlOpenAsyncQuestion } from './journal-sql-status-async-questions'
 import { structuredAgentSessionAwaitedPrompt } from '../../../../shared/agent-session/view/structured-agent-session-awaited-prompt'
 import { agentSessionCurrentContextBody } from '../../../../shared/agent-session/conversation-context/agent-session-context-clear'
+import { readJournalSqlQuietReplyEndedAt } from './journal-sql-quiet-answer'
 
 import type { JournalStatusState } from './journal-status-state'
 import { readJournalDomainPersonSentAt } from './journal-domain-status-inputs'
@@ -118,6 +119,10 @@ export function readJournalSqlStatusState(
     currentFence,
     request
   )
+  const attentionTurnAt =
+    turnOutcome === 'success'
+      ? readJournalSqlQuietReplyEndedAt(state, floor, requests.quietFallback, statusStartedAt)
+      : undefined
   const personSentAt = readJournalDomainPersonSentAt(
     state.scope,
     state.queueRevision,
@@ -162,6 +167,7 @@ export function readJournalSqlStatusState(
         : {}),
       ...(turnOutcome ? { turnOutcome } : {}),
       ...(statusStartedAt !== undefined ? { statusStartedAt } : {}),
+      ...(attentionTurnAt !== undefined ? { attentionTurnAt } : {}),
       ...(personSentAt !== undefined ? { personSentAt } : {}),
       ...(openAsyncQuestion ? { openAsyncQuestion } : {}),
       ...awaited

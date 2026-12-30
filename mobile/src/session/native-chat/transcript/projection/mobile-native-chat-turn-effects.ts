@@ -8,6 +8,7 @@ import { nativeChatBotNoteAskedItems } from '../../../../../../src/shared/native
 import { nativeChatBotCardOf } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
+import { groupsWithBotTurn } from './mobile-bot-item-note-turns'
 
 /** `row`: the reply says all of it, so the row is gone. `items`: its questions stay, its other items go. */
 export type MobileNativeChatEffectPlace = 'row' | 'items'
@@ -28,7 +29,7 @@ const NONE: MobileNativeChatTurnEffects = {
 function effectPlace(message: NativeChatMessage): MobileNativeChatEffectPlace | null {
   const note = message.botItemNote
   if (note) {
-    if (note.by !== 'bot' || note.run) {
+    if (!groupsWithBotTurn(note)) {
       return null
     }
     const asked = new Set(nativeChatBotNoteAskedItems(note).map((item) => item.uid))

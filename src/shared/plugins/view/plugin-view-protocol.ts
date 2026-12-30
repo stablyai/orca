@@ -56,6 +56,9 @@ export type PluginViewEditorCapture = {
   timeoutMs: number
 }
 
+/** A WSL host of this computer, as main knows it: an idle-stopped one is not running. */
+export type PluginViewWslHost = { environmentId: string; running: boolean }
+
 export type PluginViewRequestBody =
   | { kind: 'open-panel'; pluginKey: string; panelId: string; capture?: PluginViewCapture }
   | {
@@ -81,11 +84,26 @@ export type PluginViewRequestBody =
   /** Puts back the width and theme a capture changed, and undoes editor capture `captureId`. */
   | { kind: 'end-capture'; captureId?: string }
   /** A plugin worker's `editor.open`: a workspace file, by path inside the workspace. */
-  | { kind: 'open-file'; worktreeId: string; relativePath: string }
+  | {
+      kind: 'open-file'
+      worktreeId: string
+      relativePath: string
+      wslHosts: readonly PluginViewWslHost[] | null
+    }
   /** A plugin worker's `commands.run`: always the built-in action, never a plugin's override. */
   | { kind: 'run-action'; action: PluginCommandAliasActionId }
   /** A plugin worker's `workspace.open` of a folder workspace, which the runtime cannot activate. */
-  | { kind: 'open-folder-workspace'; folderWorkspaceId: string }
+  | {
+      kind: 'open-folder-workspace'
+      folderWorkspaceId: string
+      wslHosts: readonly PluginViewWslHost[] | null
+    }
+  /** A plugin worker's `workspace.open` of a WSL host's workspace, by its `workspace.list` id. */
+  | {
+      kind: 'open-wsl-host-workspace'
+      workspaceId: string
+      wslHosts: readonly PluginViewWslHost[] | null
+    }
 
 export type PluginViewReplay = {
   tree: PluginDeclarativeNode | null

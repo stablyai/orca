@@ -7,7 +7,8 @@ import {
   ensureDaemonSocketDir
 } from '../../../daemon/endpoint/publication/daemon-socket-endpoint-path'
 import { loadHostDescriptor } from '../../hosts/platform-probe/host-descriptor'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeBotsPart } from '../../agent-session/runtime-bots-part'
+import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import { isBrowserEngineSidecarLaunch } from '../callers/browser-engine-sidecar-launch'
 import type { RpcTransport } from '../transport'
 import { PinnedPortUnavailableError } from '../transports/websocket/ws-transport'
@@ -35,7 +36,12 @@ type RuntimeRpcLifecycleOptions = {
 }
 
 type RuntimeRpcLifecycleHost = {
-  runtime: Pick<OrcaRuntimeService, 'getRuntimeId' | 'notifyBotShareHostKeyReady'>
+  runtime: {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'notifyBotShareHostKeyReady'>
+      host: Pick<RuntimeHostPart, 'getRuntimeId'>
+    }
+  }
   localRequests: Pick<LocalRpcRequests, 'receive'>
   identity: Pick<
     HostPairingIdentity,
@@ -70,7 +76,7 @@ export class RuntimeRpcLifecycle {
       options.userDataPath,
       options.pid,
       options.platform,
-      host.runtime.getRuntimeId()
+      host.runtime.parts.host.getRuntimeId()
     )
 
     // Verify a relocated dir's owner before anything lists or unlinks inside it.
@@ -102,7 +108,7 @@ export class RuntimeRpcLifecycle {
         // Servers that came into contact before the phone list was readable are checked now.
         host.serverRelay.queuePhonesChanged()
         // A connector that said hello before this (orca serve) says it again, now with hostKey.
-        host.runtime.notifyBotShareHostKeyReady()
+        host.runtime.parts.bots.notifyBotShareHostKeyReady()
         // Phone credential removals a quit left queued go to Orca Cloud again.
         void host.phoneCredentials.drain()
         host.identity.publishDescriptor(await loadHostDescriptor(options.userDataPath))

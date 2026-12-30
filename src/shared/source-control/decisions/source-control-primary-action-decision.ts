@@ -124,6 +124,7 @@ export function resolveSourceControlPrimaryActionDecision(
 
   if (!upstreamStatus.hasUpstream) {
     const unpublishedAction = resolveUnpublishedSourceControlPrimaryAction({
+      hasCommits: inputs.hasCommits,
       hasCurrentBranch,
       isPRStateLoading,
       prState

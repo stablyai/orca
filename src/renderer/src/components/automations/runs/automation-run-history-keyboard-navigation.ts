@@ -1,4 +1,4 @@
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
 export type AutomationRunHistoryArrowKey = 'ArrowUp' | 'ArrowDown'
@@ -55,6 +55,18 @@ export function shouldHandleAutomationRunHistoryKey(event: {
   }
 
   return true
+}
+
+/** The run row holding focus; other run tables reuse the attribute, so only rows inside `container` count. */
+export function getFocusedAutomationRunId(
+  target: EventTarget | null,
+  container: HTMLElement | null
+): string | null {
+  if (!(target instanceof Element) || !container?.contains(target)) {
+    return null
+  }
+  const row = target.closest<HTMLElement>('[data-automation-run-id]')
+  return row?.dataset.automationRunId ?? null
 }
 
 export function getAutomationRunHistoryArrowTarget(args: {

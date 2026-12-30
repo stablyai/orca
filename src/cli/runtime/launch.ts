@@ -43,6 +43,7 @@ import {
   serveSelectedOrcadRuntime
 } from './serve/startup/serve-orcad-launch'
 import {
+  foregroundReplacementServeArgs,
   serveOptionArgs,
   type ServeOrcaAppArgs
 } from '../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
@@ -63,7 +64,12 @@ import {
   noteServeSupervisorStart,
   restartThisServeSupervisorIfReplaced
 } from './serve/updates/serve-replaced-app-restart'
-import { isSupervisedSpawnHeld } from './serve/supervision/serve-supervised-stop'
+import {
+  isSupervisedSpawnHeld,
+  requestSupervisedServeStop,
+  resetSupervisedServeStop
+} from './serve/supervision/serve-supervised-stop'
+import type { SupervisedOrcadUpdate } from './serve/updates/serve-orcad-update-controller'
 import { openServeBundlePark } from '../../shared/remote-runtime/serve-supervisor/serve-bundle-park'
 import {
   redactingSpawn,
@@ -165,6 +171,8 @@ function startDetached(command: string, args: readonly string[], options: SpawnO
 }
 
 export function serveOrcaApp(args: ServeOrcaAppArgs = {}): Promise<number> {
+  // An unwritable log must not end the CLI and orphan the server it runs.
+  process.stderr.on('error', () => undefined)
   // Install the PID 1 reaper before spawning so orphaned descendants are collected.
   reexecThisServeUnderInitReaper()
   noteServeSupervisorStart()
@@ -209,7 +217,81 @@ export function serveOrcaApp(args: ServeOrcaAppArgs = {}): Promise<number> {
       })
     })
   }
+  if (
+    !args.recipeJson &&
+    process.platform === 'linux' &&
+    process.env[SERVE_RUNTIME_ENV] !== SERVE_RUNTIME_ELECTRON
+  ) {
+    return serveForegroundLinuxOrcad(executable, args, userDataPath)
+  }
   return serveOnce(executable, args, userDataPath)
+}
+
+/** Runs foreground Linux orcad with active-slot boot and update cutovers, exiting on crash or stop. */
+export async function runForegroundOrcadServe(
+  orcadUpdate: SupervisedOrcadUpdate,
+  onStopSignal?: (listener: () => void) => () => void
+): Promise<number> {
+  let stopped = false
+  const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP']
+  resetSupervisedServeStop()
+  const removeStopListener = (
+    onStopSignal ??
+    ((listener) => {
+      signals.forEach((signal) => process.on(signal, listener))
+      return () => signals.forEach((signal) => process.off(signal, listener))
+    })
+  )(() => {
+    stopped = true
+    requestSupervisedServeStop()
+  })
+  try {
+    while (!stopped) {
+      const code = await orcadUpdate.runGeneration(null)
+      const outcome = orcadUpdate.takeOutcome()
+      if (outcome === 'failed') {
+        return code === 0 ? 1 : code
+      }
+      if (stopped || (outcome !== 'activated' && outcome !== 'again')) {
+        return code
+      }
+    }
+    return 0
+  } finally {
+    await orcadUpdate.close()
+    removeStopListener()
+    resetSupervisedServeStop()
+  }
+}
+
+async function serveForegroundLinuxOrcad(
+  executable: string,
+  args: ServeOrcaAppArgs,
+  userDataPath: string
+): Promise<number> {
+  const replacementArgs = foregroundReplacementServeArgs(args)
+  let attempt = 0
+  const orcadUpdate = await loadSupervisedOrcadUpdate({
+    executable,
+    appRoot: resolveAppRoot(),
+    userDataPath,
+    // Cutover candidates must not print a stray pairing link to stdout/logs.
+    args: replacementArgs,
+    serve: (slot, onChild, appImageRelaunchTarget) =>
+      serveOnce(
+        executable,
+        {
+          ...(attempt++ === 0 ? args : replacementArgs),
+          appImageRelaunchTarget
+        },
+        userDataPath,
+        { onChild },
+        slot ?? undefined
+      )
+  })
+  return orcadUpdate
+    ? runForegroundOrcadServe(orcadUpdate)
+    : serveOnce(executable, args, userDataPath)
 }
 
 function serveOnce(

@@ -48,7 +48,7 @@ export function liveWslOrcadPairingRepairDeps(
       // A no-boot connect's repair runs after its deploy, under its still-held stop fence. A
       // terminate nothing has reported yet leaves no note or mark, so each wsl.exe (a loop's too)
       // first proves the distro runs: a live loop's answer, else a running list.
-      const connection = createWslOrcadHostTransport({ target })
+      const connection = createWslOrcadHostTransport({ target, outsideSetUp: true })
       if (isBackgroundFenced(target.distro)) {
         connection.gateSpawns(
           () => assertNoBackgroundStopAtSpawn(target.distro),

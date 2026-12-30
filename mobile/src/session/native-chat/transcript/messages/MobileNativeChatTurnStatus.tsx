@@ -1,6 +1,7 @@
 import { MobileBotAvatar } from '../../../../bots/avatars/MobileBotAvatar'
 import { MobileNativeChatWaitingOnYouContext } from '../turn-state/mobile-native-chat-waiting-on-you'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
+import { MobileNativeChatLeaveTailContext } from '../viewport/mobile-native-chat-leave-tail-context'
 import { useContext, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Activity, ChevronRight } from 'lucide-react-native'
@@ -80,6 +81,7 @@ export function MobileNativeChatTurnStatus({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const bot = useContext(MobileNativeChatBotIdentityContext)
+  const leaveTail = useContext(MobileNativeChatLeaveTailContext)
   const waitingOnYou = useContext(MobileNativeChatWaitingOnYouContext) && workedSeconds == null
   const waitingLabel = waitingOnYou ? t('chat.turnStatus.waitingForYou', 'Waiting for you') : null
   const settled = workedSeconds != null || Boolean(pendingLabel ?? waitingLabel)
@@ -146,7 +148,10 @@ export function MobileNativeChatTurnStatus({
     return (
       <Pressable
         style={({ pressed }) => [styles.row, styles.hit, pressed && styles.pressed]}
-        onPress={onToggleExpanded}
+        onPress={() => {
+          leaveTail?.(!expanded)
+          onToggleExpanded()
+        }}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
         accessibilityLabel={[

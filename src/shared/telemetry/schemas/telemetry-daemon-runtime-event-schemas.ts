@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { AGENT_HOOK_TARGETS } from '../../agent-hook-listener/configuration/agent-hook-types'
 import { AGENT_HOOK_SOURCES } from '../../agent-hook-listener/transport/agent-hook-relay'
 import { ERRNO_CODE_PATTERN } from '../../errors/errno-code'
+import { DAEMON_START_FAILURE_CAUSES, DAEMON_START_STAGES } from './daemon-start-failure'
 import { errorClassSchema, settingsChangedKeySchema } from './telemetry-property-schemas'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { RUST_NATIVE_DAEMON_LAUNCH_DETAILS } from './rust-native-daemon-launch-details'
@@ -9,7 +10,17 @@ export type { RustNativeDaemonLaunchDetail } from './rust-native-daemon-launch-d
 
 // Enum-only start-failure signals diagnose fleet outages without sending raw stderr (v1.4.129-rc.1).
 export const daemonStartFailedSchema = lazyZodSchema(() =>
-  z.object({ error_class: errorClassSchema }).strict()
+  z
+    .object({
+      error_class: errorClassSchema,
+      cause: z.enum(DAEMON_START_FAILURE_CAUSES).optional(),
+      // What the start was doing when it failed.
+      stage: z.enum(DAEMON_START_STAGES).optional(),
+      // False for the start that runs with the app; true when a first terminal or Restart asked for it.
+      on_demand: z.boolean().optional(),
+      duration_ms: z.number().int().nonnegative().optional()
+    })
+    .strict()
 )
 
 const runtimeRpcStartErrorClassSchema = lazyZodSchema(() =>

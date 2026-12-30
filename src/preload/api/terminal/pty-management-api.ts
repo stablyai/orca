@@ -71,6 +71,8 @@ export type PtyManagementApi = {
     sessions: PtyManagementSession[]
     degraded: boolean
     olderHosts: PtyManagementOlderHost[]
+    /** A terminal host did not answer, so its sessions are missing here. */
+    listingIncomplete?: boolean
   }>
   /** New terminals run inside Orca and end with it; false while the severed-daemon warning says so. */
   unkeptTerminals: () => Promise<{ unkept: boolean }>

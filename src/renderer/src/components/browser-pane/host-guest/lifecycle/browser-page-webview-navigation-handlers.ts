@@ -4,8 +4,8 @@ import type { BrowserSlice } from '@/store/slices/browser/browser-slice-contract
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../../../shared/browser/navigation/browser-url'
-import type { BrowserLoadError } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/navigation/browser-url'
+import type { BrowserLoadError } from '#shared/browser/workspaces/browser-workspace-types'
 import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '@/lib/browser/guest/browser-page-guest-recovery'
 import { rememberLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
 import {
@@ -13,12 +13,12 @@ import {
   type BrowserOverlayViewport
 } from '../../describe-page/browser-annotation-geometry'
 import { consumeBrowserAnnotationViewportMessage } from '../../annotate/viewport/browser-annotation-viewport-message'
-import { getBrowserDisplayTitle } from '../../../../../../shared/browser/browser-display-title'
+import { getBrowserDisplayTitle } from '#shared/browser/browser-display-title'
 import { isChromiumErrorPage, toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import {
   browserNavigationLeavesFaviconOrigin,
   pickDisplayableFaviconUrl
-} from '../../../../../../shared/browser/browser-favicon-url'
+} from '#shared/browser/browser-favicon-url'
 import {
   applyBrowserExtensionPageFavicon,
   isChromeExtensionPageUrl
@@ -52,8 +52,8 @@ export type BrowserPageWebviewNavigationHandlers = {
   handleDidStartNavigation: (event: Electron.DidStartNavigationEvent) => void
   handleDidRedirectNavigation: (event: Electron.DidRedirectNavigationEvent) => void
   handleFullDidNavigate: (event: BrowserPageNavigateEvent) => void
-  handleDidNavigateInPage: (event: BrowserPageNavigateEvent) => void
-  handleTitleUpdate: (event: { title?: string }) => void
+  handleDidNavigateInPage: (event: BrowserPageNavigateEvent) => boolean
+  handleTitleUpdate: (event: { title?: string }, isNewVisit: boolean) => void
   handleFaviconUpdate: (event: { favicons?: string[] }) => void
   handleAnnotationViewportMessage: (event: { message?: string }) => void
 }
@@ -182,20 +182,22 @@ export function createBrowserPageWebviewNavigationHandlers({
     handleDidNavigate(event, true, preserveRecoveryError)
   }
 
-  const handleDidNavigateInPage = (event: { url?: string; isMainFrame?: boolean }): void => {
+  const handleDidNavigateInPage = (event: BrowserPageNavigateEvent): boolean => {
     const preserveRecoveryError =
       activeLoadFailureRef.current?.code === BROWSER_GUEST_RECOVERY_ERROR_CODE
-    if (handleDidNavigate(event, !preserveRecoveryError)) {
+    const urlChanged = handleDidNavigate(event, !preserveRecoveryError)
+    if (urlChanged) {
       visitPending = true
     }
+    return urlChanged
   }
 
-  const handleTitleUpdate = (event: { title?: string }): void => {
+  const handleTitleUpdate = (event: { title?: string }, isNewVisit: boolean): void => {
     const currentUrl = cachedBrowserGuestMetadata(webview)?.url || browserTabUrl
     const browserModelUrl = redactKagiSessionToken(currentUrl)
     const title = getBrowserDisplayTitle(event.title, browserModelUrl)
     addBrowserHistoryEntryRef.current(browserModelUrl, title, faviconUrlRef.current, {
-      bump: visitPending
+      bump: visitPending || isNewVisit
     })
     visitPending = false
   }

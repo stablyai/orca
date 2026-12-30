@@ -15,7 +15,6 @@ export type EmulatorApi = {
   onSessionEnded: (
     callback: (data: { worktreeId: string; deviceUdid: string; deviceStopped: boolean }) => void
   ) => () => void
-  onFrameStreamReset?: (listener: () => void) => () => void
   startFrameStream: (args: { streamUrl: string; streamKey?: string }) => Promise<{
     streamId: string
   }>

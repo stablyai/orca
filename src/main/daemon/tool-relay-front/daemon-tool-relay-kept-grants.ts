@@ -78,7 +78,12 @@ export class DaemonToolRelayKeptGrants {
     if (!kept || (kept.grants.length === 0 && !kept.caller)) {
       return false
     }
-    this.relays.set(relayId, { relayId, chatKey, ...kept })
+    this.relays.set(relayId, {
+      relayId,
+      chatKey,
+      grants: kept.grants,
+      caller: kept.caller
+    })
     return true
   }
 
@@ -99,7 +104,7 @@ export class DaemonToolRelayKeptGrants {
           relayId,
           chatKey: kept.chatKey,
           grants,
-          ...(caller ? { caller } : {})
+          caller
         })
       }
     }

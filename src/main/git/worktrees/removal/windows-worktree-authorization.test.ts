@@ -2,7 +2,7 @@ import { lstatSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 
 const { graph, stat, statBigInt, names, removeChild, unlink, rmdir, clean, proveOrphan } =
   vi.hoisted(() => ({

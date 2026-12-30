@@ -6,6 +6,8 @@ import { agentListEntryMatches } from './agent-list-row-text'
 import {
   agentStatusGroup,
   asTopLevel,
+  byLaneThenLastMessage,
+  byLastMessage,
   byStatusThenRecent,
   compareText,
   everyRow,
@@ -19,9 +21,11 @@ import {
 } from './agent-list-rows'
 
 export const AGENT_LIST_GROUP_BY_CHOICES = [
-  'status',
-  'workspace',
+  'none',
   'project',
+  'workspace',
+  'status',
+  'pull-request',
   'agent',
   'desktop'
 ] as const
@@ -35,13 +39,15 @@ export type AgentListView = Readonly<{
 }>
 
 export const DEFAULT_AGENT_LIST_VIEW: AgentListView = {
-  groupBy: 'status',
+  groupBy: 'none',
   showWorkers: true,
   unreadOnly: false
 }
 
 export type AgentListSectionKind =
   | AgentStatusGroup
+  | 'recent'
+  | 'pull-request'
   | 'workspace'
   | 'project'
   | 'agent'
@@ -51,7 +57,7 @@ export type AgentListSectionKind =
 export type AgentListSection = Readonly<{
   key: string
   kind: AgentListSectionKind
-  /** The workspace, project or agent a data-named section is for. */
+  /** The workspace, project or agent a data-named section is for; a pull request lane's state. */
   title?: string
   hostId?: string
   /** Every row, in row order; the list window decides how many are handed to the screen. */
@@ -94,13 +100,13 @@ function agentRowProjectKey({ hostId, entry }: AgentListRow): string {
   return `${hostId}:${splitWorktreeId(entry.worktreeId)?.repoId ?? entry.repo}`
 }
 
-// Groups with something that needs the user lead, then the most recently active; ties by computer, then key.
+// Groups with something that needs the user lead, then the last one written to; ties by computer, then key.
 function sortByUrgencyThenRecent(drafts: readonly GroupDraft[]): GroupDraft[] {
   return drafts
     .map((group) => ({
       group,
       urgent: group.rows.some(rowNeedsYou) ? 0 : 1,
-      latest: group.rows.reduce((latest, row) => Math.max(latest, row.timeAt), -Infinity)
+      latest: group.rows.reduce((latest, row) => Math.max(latest, row.placedAt), -Infinity)
     }))
     .sort(
       (a, b) =>
@@ -119,6 +125,15 @@ const STATUS_SECTIONS: readonly AgentStatusGroup[] = [
   'done',
   'idle'
 ]
+
+export const NO_PULL_REQUEST = 'none'
+const PULL_REQUEST_LANES = ['open', 'draft', 'merged', 'closed', NO_PULL_REQUEST] as const
+
+/** A number whose state the computer hasn't read sits with the open ones: it may still need work. */
+function pullRequestLane({ entry }: AgentListRow): (typeof PULL_REQUEST_LANES)[number] {
+  const state = entry.pullRequest ? entry.pullRequest.state.toLowerCase() : NO_PULL_REQUEST
+  return PULL_REQUEST_LANES.find((lane) => lane === state) ?? 'open'
+}
 
 // Workers are in tree order. A hidden parent must not leave its children under the previous sibling.
 function filterWorkers(row: AgentListRow, shown: (worker: AgentListRow) => boolean): AgentListRow {
@@ -186,11 +201,14 @@ export function buildAgentList(
         .map(asTopLevel)
         .filter(shown)
     }
-    if (flat) {
+    // Unread only names each unread worker, since None's rows don't say why a read coordinator is there.
+    if (flat || (view.groupBy === 'none' && view.unreadOnly)) {
       return everyRow(host.roots).map(asTopLevel).filter(shown)
     }
-    // A worker that needs the user can't hide inside a folded coordinator.
-    const surfaced = host.roots.flatMap((root) => root.workers.filter(rowNeedsYou).map(asTopLevel))
+    // A worker that needs the user, or failed where no heading says so, can't hide inside a folded coordinator.
+    const surfaces = (row: AgentListRow) =>
+      rowNeedsYou(row) || (view.groupBy === 'none' && agentStatusGroup(row.dotState) === 'failed')
+    const surfaced = host.roots.flatMap((root) => root.workers.filter(surfaces).map(asTopLevel))
     const rows = [...host.roots, ...surfaced]
     if (!view.unreadOnly) {
       return rows
@@ -206,7 +224,13 @@ export function buildAgentList(
   ): AgentListSection => ({
     ...draft,
     kind,
-    rows: [...draft.rows].sort(byStatusThenRecent),
+    rows: [...draft.rows].sort(
+      kind === 'search'
+        ? byStatusThenRecent
+        : view.groupBy === 'status'
+          ? byLaneThenLastMessage
+          : byLastMessage
+    ),
     footer,
     nameDesktop: names
   })
@@ -246,6 +270,25 @@ export function buildAgentList(
     return { sections, anyLive, nameDesktop }
   }
 
+  // Last-seen rows claim no status, so they stay under their desktop.
+  const lastSeenSections = () =>
+    hosts.flatMap((host): AgentListSection[] => {
+      const rows = host.live ? [] : topLevel(host)
+      return rows.length === 0
+        ? []
+        : [
+            {
+              ...section(
+                { key: host.hostId, hostId: host.hostId, rows },
+                'desktop',
+                'workspace',
+                false
+              ),
+              lastSeen: { offline: host.offline, at: host.seenAt }
+            }
+          ]
+    })
+
   if (view.groupBy === 'status') {
     const live = hosts.filter((host) => host.live).flatMap((host) => topLevel(host, true))
     const sections: AgentListSection[] = STATUS_SECTIONS.map((kind) =>
@@ -256,25 +299,32 @@ export function buildAgentList(
         nameDesktop
       )
     ).filter((entry) => entry.rows.length > 0)
-    // Last-seen rows claim no status, so they stay under their desktop.
-    for (const host of hosts) {
-      const rows = host.live ? [] : topLevel(host)
-      if (rows.length > 0) {
-        sections.push({
-          ...section(
-            { key: host.hostId, hostId: host.hostId, rows },
-            'desktop',
-            'workspace',
-            false
-          ),
-          lastSeen: { offline: host.offline, at: host.seenAt }
-        })
-      }
-    }
-    return { sections, anyLive, nameDesktop }
+    return { sections: [...sections, ...lastSeenSections()], anyLive, nameDesktop }
+  }
+
+  if (view.groupBy === 'none') {
+    const live = hosts.filter((host) => host.live).flatMap((host) => topLevel(host))
+    const needsYou = live.filter(rowNeedsYou)
+    const recent = live.filter((row) => !rowNeedsYou(row))
+    const sections = [
+      section({ key: 'needs-you', rows: needsYou }, 'needs-you', 'workspace', nameDesktop),
+      section({ key: 'recent', rows: recent }, 'recent', 'workspace', nameDesktop)
+    ].filter((entry) => entry.rows.length > 0)
+    return { sections: [...sections, ...lastSeenSections()], anyLive, nameDesktop }
   }
 
   const rows = hosts.flatMap((host) => topLevel(host))
+  if (view.groupBy === 'pull-request') {
+    const sections = PULL_REQUEST_LANES.map((lane) =>
+      section(
+        { key: lane, title: lane, rows: rows.filter((row) => pullRequestLane(row) === lane) },
+        'pull-request',
+        'workspace',
+        nameDesktop
+      )
+    ).filter((entry) => entry.rows.length > 0)
+    return { sections, anyLive, nameDesktop }
+  }
   const drafts =
     view.groupBy === 'workspace'
       ? groupRows(rows, (row) => ({

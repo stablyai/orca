@@ -46,6 +46,7 @@ export async function listIssueWorkItemPage(args: {
   connectionId?: string | null
   localGitOptions?: LocalGitExecOptions
   noCache?: boolean
+  skipExhausted?: boolean
   runRest?: WorkItemRestGate
 }): Promise<MainWorkItem[]> {
   const preferGraphql = usesGraphqlWorkItemSearch(args.ownerRepo, args.options)
@@ -58,7 +59,7 @@ export async function listIssueWorkItemPage(args: {
         ...args.query,
         scope: 'issue'
       })
-      const nodes = await searchWorkItemPage<IssueNode>({
+      const { nodes, acceptEnd } = await searchWorkItemPage<IssueNode>({
         search,
         repository: args.ownerRepo,
         searchType: advanced ? 'ISSUE_ADVANCED' : 'ISSUE',
@@ -66,7 +67,8 @@ export async function listIssueWorkItemPage(args: {
         limit: args.limit,
         page: args.page,
         options,
-        noCache: args.noCache
+        noCache: args.noCache,
+        skipExhausted: args.skipExhausted
       })
       const items: MainWorkItem[] = []
       for (const node of nodes) {
@@ -116,6 +118,7 @@ export async function listIssueWorkItemPage(args: {
           )
         )
       }
+      acceptEnd?.()
       return items
     } catch (error) {
       if (

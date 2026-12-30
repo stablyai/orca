@@ -29,6 +29,7 @@ export type MobileMarkdownHostPathTarget = {
   path: string
   line: number | null
   column: number | null
+  anchor?: string
   /** Read a plain link such as `/docs/a.md` in a workspace document from the repository root, as
    *  GitHub does. */
   rootRelative?: boolean
@@ -278,6 +279,7 @@ export async function resolveMobileMarkdownHostFileLink(
     ...workspaceRouteParams(relayed),
     worktreeId: resolvedWorktreeId,
     ...(request.line !== null ? { line: String(request.line) } : {}),
+    ...(request.line === null && target.anchor ? { anchor: target.anchor } : {}),
     ...(request.column !== null ? { column: String(request.column) } : {}),
     ...(resolvedWorktreeName ? { worktreeName: resolvedWorktreeName } : {})
   }

@@ -1,20 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { loadHostCatalog } from '../../host-catalog/host-store'
-import { useIsFocused } from 'expo-router'
+import { useAppScreenFocused } from '../../navigation/use-app-screen-focus'
 import { useRpcClientContext } from '../../transport/connection/client-context'
 import type { RpcClientContextValue } from '../../transport/connection/rpc-client-context-contract'
 
-/** Over the relay one refusal is no proof yet; `isPairingRejected` counts those. */
+/** Over the relay one refusal is no proof yet, so its counted ones are read. A removed phone often hears only the relay's own. */
 export function refusesPhone(clients: RpcClientContextValue, hostId: string): boolean {
   return (
     clients.isPairingRejected(hostId) ||
+    clients.getRelayHostReachability(hostId) === 'credential-refused' ||
     (clients.getState(hostId) === 'auth-failed' && clients.getActivePath(hostId) !== 'relay')
   )
 }
 
 /**
  * The public key of `hostId` while it refuses this phone and the sign-in can pair it again; one paired
- * by code needs its code. `renewed` ends it, and it is asked for once per screen.
+ * by code needs its code. `renewed` or a connection ends it, and it is asked for once per screen.
  */
 export function useRenewRefusedComputer(hostId: string): {
   refused: string | null
@@ -23,7 +24,7 @@ export function useRenewRefusedComputer(hostId: string): {
   const clients = useRpcClientContext()
   const [refused, setRefused] = useState<{ hostId: string; publicKey: string } | null>(null)
   const asked = useRef<string | null>(null)
-  const focused = useIsFocused()
+  const focused = useAppScreenFocused()
   useEffect(() => {
     if (!focused) {
       return undefined
@@ -31,6 +32,11 @@ export function useRenewRefusedComputer(hostId: string): {
     let left = false
     const refuses = () => refusesPhone(clients, hostId)
     const check = async () => {
+      // A short trouble of the relay can look like a refusal, so a phone that is let in after all needs no renewal.
+      if (clients.getState(hostId) === 'connected') {
+        setRefused(null)
+        return
+      }
       if (!refuses() || asked.current === hostId) {
         return
       }

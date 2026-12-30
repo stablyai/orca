@@ -65,13 +65,15 @@ export async function execOrcadRemote(
   target: OrcadRemoteExecTarget,
   command: string,
   signal = target.signal,
-  beforeDispatch?: () => void
+  beforeDispatch?: () => void,
+  readOnly = false
 ): Promise<string> {
   const fence = currentOrcadFence()
   const run = (line: string): Promise<string> =>
     execCommand(target.conn, line, {
       wrapCommand: target.host.commandDialect !== 'powershell',
-      signal
+      signal,
+      ...(readOnly ? { readOnly } : {})
     })
   try {
     if (!fence) {
@@ -94,6 +96,11 @@ export async function execOrcadRemote(
     }
     throw isOrcadFenceLost(error) ? new OrcadFenceLostError() : error
   }
+}
+
+/** For a command that changes nothing on the host (see `readOnly`). */
+export function readOrcadRemote(target: OrcadRemoteExecTarget, command: string): Promise<string> {
+  return execOrcadRemote(target, command, target.signal, undefined, true)
 }
 
 /** Only confirmed failures use fallback; unconfirmed failures and lost fences propagate. */

@@ -1,17 +1,10 @@
 import { isWslAgentHookRelayEnabled } from '#shared/agent-hook-listener/transport/agent-hook-relay'
-import { scheduleRebootRecovery } from './reboot-recovery'
-import { isLocalExecutionHost } from '../../../shared/execution-host/execution-host'
-import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
+import { recoverRestoredTerminals } from './reboot-recovery'
 import { getLocalPtyProvider } from '../../providers/pty/registry'
 import { reconcileCodexPaneAccountsWithLivePtys } from '../../codex/configuration/homes/codex-pane-account-registry'
 import { inspectRecordedRetainedCodexPanes } from '../../codex/configuration/homes/codex-retained-pane-inspection'
 import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
-import {
-  indexPersistedPaneKeyPtyIds,
-  resolveAgentWorkspaceExecutionHostId,
-  retireRestoredStatusesWithDeadTerminals
-} from '../../agent-hooks/observations/restored-status-dead-terminal-sweep'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
@@ -52,18 +45,7 @@ async function sweepRestoredStatusesAgainstLocalPtys(
       .then(({ restoreDaemonWslHookRelays }) => restoreDaemonWslHookRelays(provider))
       .catch((error) => console.warn('[agent-hooks] WSL relay restore failed:', error))
   }
-  await scheduleRebootRecovery(runtime, store, agentHookServer, provider)
-  const persistedPtyIdByPaneKey = indexPersistedPaneKeyPtyIds(
-    store.getWorkspaceSession().terminalLayoutsByTabId ?? {}
-  )
-  await retireRestoredStatusesWithDeadTerminals({
-    server: agentHookServer,
-    probePtyLiveness: (ptyId) => provider.probePtyLiveness(ptyId),
-    isLocalExecutionHost: (worktreeId) =>
-      isLocalExecutionHost(resolveAgentWorkspaceExecutionHostId(worktreeId, store)),
-    getBoundPtyIdForPaneKey: getPtyIdForPaneKey,
-    getPersistedPtyIdForPaneKey: (paneKey) => persistedPtyIdByPaneKey.get(paneKey)
-  })
+  await recoverRestoredTerminals(runtime, store, agentHookServer, provider)
   runtime?.parts.agents.agentTransitions.seedRestoredRows()
   await runtime?.parts.sidebar.sidebarFacts?.reconcileSortStampTiers(provider)
 }

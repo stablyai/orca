@@ -14,7 +14,12 @@ import {
   type RemoteRuntimeOneLink
 } from '#shared/remote-runtime/control/remote-runtime-one-link'
 import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { loadBrowserHub } from '../../../browser/hub/browser-hub-loader'
 import { prepareBrowserClientHostPlacement } from '../../../browser/client-hosts/lifecycle/browser-client-host-placement-preparation'
+import {
+  closePairedRuntimeBrowserClientHostEnvironment,
+  startPairedRuntimeBrowserClientHost
+} from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'
 import {
   answerTeammateViewCall,
   answerTeammateViewStatus,
@@ -83,14 +88,10 @@ function viewLink(selector: string): RemoteRuntimeOneLink {
   }
 }
 
-type ViewHost = Pick<
-  Parameters<typeof prepareBrowserClientHostPlacement>[0],
-  'startHost' | 'closeHost'
->
-const linkedViews = new Map<string, ViewHost['closeHost'] | undefined>()
+const linkedViews = new Set<string>()
 
 onTeammateViewRetentionChange((isActive) => {
-  for (const selector of Array.from(linkedViews.keys())) {
+  for (const selector of Array.from(linkedViews)) {
     if (!isActive(selector)) {
       unlinkTeammateView(selector)
     }
@@ -98,27 +99,22 @@ onTeammateViewRetentionChange((isActive) => {
 })
 
 /** The view as a paired host record, its connection carried by the view itself. */
-export function linkTeammateView(
-  selector: string,
-  name: string,
-  closeHost?: ViewHost['closeHost']
-): KnownRuntimeEnvironment {
+export function linkTeammateView(selector: string, name: string): KnownRuntimeEnvironment {
   const environment = viewEnvironment(selector, name)
   setRemoteRuntimeOneLink(selector, getPreferredPairedRuntimeConnection(environment), () =>
     viewLink(selector)
   )
-  linkedViews.set(selector, closeHost ?? linkedViews.get(selector))
+  linkedViews.add(selector)
   return environment
 }
 
 /** Releases a view's in-process one-link and browser client host when its share ends. */
 export function unlinkTeammateView(selector: string): void {
-  const close = linkedViews.get(selector)
   if (!linkedViews.delete(selector)) {
     return
   }
   clearRemoteRuntimeOneLink(selector)
-  void close?.(selector).catch(() => {})
+  void closePairedRuntimeBrowserClientHostEnvironment(selector).catch(() => {})
 }
 
 /** Placement for a page on a view: client-hosted on this computer, as a teammate's device hosts its own. */
@@ -130,18 +126,13 @@ export async function prepareTeammateViewBrowserPlacement(
     enabled: boolean
     requireStatus?: boolean
   },
-  fromWindow: boolean,
-  host: ViewHost
+  fromWindow: boolean
 ): Promise<BrowserPageCreationPlacement> {
   const status = await answerTeammateViewStatus(args.selector, fromWindow)
   if (!status.ok) {
     throw new RemoteRuntimeClientError(status.error.code, status.error.message)
   }
-  const environment = linkTeammateView(
-    args.selector,
-    status.result.machineName ?? 'Orca',
-    host.closeHost
-  )
+  const environment = linkTeammateView(args.selector, status.result.machineName ?? 'Orca')
   return prepareBrowserClientHostPlacement({
     selector: environment.id,
     expectedPairingRevision: args.expectedPairingRevision,
@@ -155,6 +146,10 @@ export async function prepareTeammateViewBrowserPlacement(
       }
       return probe
     },
-    ...host
+    startHost: async (input) => {
+      await loadBrowserHub()
+      return startPairedRuntimeBrowserClientHost(input)
+    },
+    closeHost: closePairedRuntimeBrowserClientHostEnvironment
   })
 }

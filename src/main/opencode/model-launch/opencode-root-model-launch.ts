@@ -17,6 +17,8 @@ export async function applyOpenCodeRootModelOverlay(options: {
   cwd?: string
   /** The startup prompt Orca quoted onto the command, when it is still there. */
   promptBody?: string
+  /** The level picked with that model. */
+  effort?: string
 }): Promise<string> {
   if (!isVerifiedOpenCodeConfigModelVersion(options.version)) {
     return options.command
@@ -40,11 +42,15 @@ export async function applyOpenCodeRootModelOverlay(options: {
           env: options.probeEnv
         }).catch(() => null)
       : null
-  const configContent = resolveOpenCodeLaunchModelConfig({
+  const launchModel = {
     configContent: options.probeEnv.OPENCODE_CONFIG_CONTENT,
     primaryAgent: context?.primaryAgent,
     model: rewrite.model
-  })
+  }
+  // A level it cannot apply must not cost the model too.
+  const configContent =
+    resolveOpenCodeLaunchModelConfig({ ...launchModel, effort: options.effort }) ??
+    resolveOpenCodeLaunchModelConfig(launchModel)
   if (configContent === null) {
     return options.command
   }

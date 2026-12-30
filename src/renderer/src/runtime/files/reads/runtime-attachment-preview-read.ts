@@ -1,10 +1,12 @@
-import type { RuntimeFilePreviewResult } from '../../../../../shared/file-content/runtime-file-read'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../shared/agent-session/agent-session-attachments'
-import { AGENT_SESSION_TEXT_ATTACHMENT_READ_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import { readAttachmentBase64InRanges } from '../../../../../shared/agent-session/agent-session-attachment-paged-read'
-import { IMAGE_FILE_MIME_TYPES } from '../../../../../shared/file-preview/image-mime-types'
-import { filePreviewExtension } from '../../../../../shared/file-preview/file-preview-kind'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '#shared/agent-session/agent-session-attachments'
+import { AGENT_SESSION_TEXT_ATTACHMENT_READ_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { readAttachmentBase64InRanges } from '#shared/agent-session/agent-session-attachment-paged-read'
+import { IMAGE_FILE_MIME_TYPES } from '#shared/file-preview/image-mime-types'
+import { filePreviewExtension } from '#shared/file-preview/file-preview-kind'
+import { MAX_FILE_RANGE_READ_BYTES } from '#shared/file-content/file-range-read'
+import { readChatImageInPieces, type ChatImageRead } from './runtime-chat-image-pieces'
+import { assertStillWanted, type RendererRuntimeFilePreviewResult } from './runtime-paged-file-read'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
@@ -16,23 +18,42 @@ type EnvironmentTarget = Extract<RuntimeClientTarget, { kind: 'environment' }>
 export async function readRuntimeAttachmentPreview(
   target: EnvironmentTarget,
   path: string,
-  pairingRevision: number | undefined
-): Promise<RuntimeFilePreviewResult> {
+  pairingRevision: number | undefined,
+  chatImage: ChatImageRead | undefined
+): Promise<RendererRuntimeFilePreviewResult> {
   // Why: pinned before the first call, so a re-pair cannot move later ranges to another host.
   const expectedEnvironmentPairingRevision = captureRuntimeEnvironmentRequestRevision(
     target.environmentId,
     pairingRevision
   )
-  const options = { timeoutMs: 15_000, expectedEnvironmentPairingRevision }
+  const beforeSend = () => assertStillWanted(chatImage?.isWanted)
+  const options = { timeoutMs: 15_000, beforeSend, expectedEnvironmentPairingRevision }
+  const mimeType = IMAGE_FILE_MIME_TYPES[filePreviewExtension(path)]
+  if (chatImage && mimeType) {
+    let expectedSnapshot: string | undefined
+    const binaryBytes = await readChatImageInPieces({
+      ...chatImage,
+      environmentId: target.environmentId,
+      maxBytes: AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+      readPiece: async (offset, wanted) => {
+        const length = Math.min(wanted, MAX_FILE_RANGE_READ_BYTES)
+        const piece = await callRuntimeRpc(
+          target,
+          'agentSessionAttachment.readTextChunk',
+          { path, offset, length, expectedSnapshot },
+          { timeoutMs: 60_000, chatImage: true, expectedEnvironmentPairingRevision }
+        )
+        expectedSnapshot ??= piece.snapshot
+        return piece
+      }
+    })
+    if (binaryBytes) {
+      return { content: '', binaryBytes, isBinary: true, isImage: true, mimeType }
+    }
+  }
   try {
-    return await callRuntimeRpc<RuntimeFilePreviewResult>(
-      target,
-      'agentSessionAttachment.read',
-      { path },
-      options
-    )
+    return await callRuntimeRpc(target, 'agentSessionAttachment.read', { path }, options)
   } catch (error) {
-    const mimeType = IMAGE_FILE_MIME_TYPES[filePreviewExtension(path)]
     if (
       !(error instanceof RuntimeRpcCallError && error.message === 'file_too_large') ||
       !mimeType

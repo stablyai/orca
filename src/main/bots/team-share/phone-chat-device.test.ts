@@ -152,7 +152,7 @@ const Reply = z.looseObject({
 
 /** The host after a start: its devices as saved in `userDataPath`, and calls over a signed-in socket. */
 function startHost(runtime: Awaited<ReturnType<typeof rig>>['runtime'], userDataPath: string) {
-  const devices = runtime.botShareDevices
+  const devices = runtime.parts.host.botShareDevices
   const server = new OrcaRuntimeRpcServer({ runtime, userDataPath })
   server['parts'].identity.load()
   runtime.parts.host.botShareDevices = devices

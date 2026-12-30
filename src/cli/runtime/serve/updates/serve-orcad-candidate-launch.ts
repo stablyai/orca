@@ -55,7 +55,7 @@ export type CandidateSupervisionHandoff = {
   observedExit: () => ChildExit | null
 }
 
-export type ForegroundCandidateResult =
+type ForegroundCandidateResult =
   | {
       outcome: 'activated'
       child: ChildProcess

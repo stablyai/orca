@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { BrowserTabCreateResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { BrowserTabCreateResult } from '#shared/browser/runtime/runtime-browser-contracts'
 
 // `frameSeq`: the frame that shows the write; older hosts omit it.
 const BrowserTabCreateReply = lazyZodSchema(() =>

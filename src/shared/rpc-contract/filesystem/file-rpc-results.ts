@@ -1,5 +1,6 @@
 import type { EditorFormatResult } from '../../editor/formatting/editor-formatter'
 import type { FilesystemPathFlavor } from '../../file-access/filesystem-path-flavor'
+import type { RuntimeFileOpenResult } from '../../file-access/runtime-editor-file-open'
 import type { PathStat } from '../../file-access/path-stat'
 import type {
   RuntimeFilePreviewResult,
@@ -25,6 +26,8 @@ export type FileRpcResults = {
   'files.formatText': EditorFormatResult
   'files.listAll': string[]
   'files.listMarkdownDocuments': MarkdownDocument[]
+  'files.open': RuntimeFileOpenResult
+  'files.openDiff': RuntimeFileOpenResult
   'files.read': RuntimeFileReadResult
   'files.readChunk': RuntimeFileReadChunkResult
   'files.readDir': DirEntry[] | DirEntryPage

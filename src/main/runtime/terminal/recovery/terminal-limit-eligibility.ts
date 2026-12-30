@@ -2,6 +2,10 @@ import type {
   ClaudeManagedAccount,
   CodexManagedAccount
 } from '../../../../shared/agent-accounts/managed-account-types'
+import {
+  claudePlanRefusedAt,
+  CLAUDE_NO_PLAN_COOLDOWN_MS
+} from '#shared/agent-usage/rate-limits/usage-sign-out'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
@@ -67,9 +71,10 @@ export function managedBackup(
 ): [string, number] {
   if (
     (account.signedOutAt ?? -Infinity) >= account.lastAuthenticatedAt ||
-    usageRejectsLogin(reading, account)
+    usageRejectsLogin(reading, account, now)
   ) {
-    return ['signed-out', Infinity]
+    const planRefusedAt = reading ? claudePlanRefusedAt(reading) : undefined
+    return ['signed-out', (planRefusedAt ?? Infinity) + CLAUDE_NO_PLAN_COOLDOWN_MS]
   }
   const usage = classifyAccountUsage(reading, account, model, now)
   if (cooldown > now || usage === 'spent') {

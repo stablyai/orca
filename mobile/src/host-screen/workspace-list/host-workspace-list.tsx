@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { Platform, RefreshControl, SectionList, View } from 'react-native'
+import { Platform, SectionList, View } from 'react-native'
+import { RefreshControl } from '../../components/list/RefreshControl'
 import { useMobileBotsListParts } from '../../bots/use-mobile-bots-list-parts'
 import type { MobileBotGroupEditor } from '../../bots/use-mobile-bot-group-editor'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'

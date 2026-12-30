@@ -8,20 +8,17 @@ import {
   MAX_RENDERED_DIFF_LINES_PER_SIDE,
   getLargeDiffRenderLimit,
   type LargeDiffRenderLimit
-} from '../../../../shared/source-control/diff/large-diff-render-limit'
+} from '#shared/source-control/diff/large-diff-render-limit'
 import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
-import type {
-  GitBranchChangeEntry,
-  GitDiffResult
-} from '../../../../shared/git/diff/git-diff-compare-types'
-import type { PRComment } from '../../../../shared/github/comments/comment-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { GitBranchChangeEntry, GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import type {
   GitHubPRFile,
   GitHubPRFileContents
-} from '../../../../shared/github/pull-requests/pull-request-types'
+} from '#shared/github/pull-requests/pull-request-types'
 
 export const PR_DIFF_OVERSCAN = 5
 

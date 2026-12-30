@@ -56,7 +56,7 @@ export class ClaudeAccountSwitchNotices {
     const accounts = this.host.getAccountsWithFolders()
     // The window hears its own switches directly: after one, this notice would restart terminals on the selected account.
     if (getSelectedClaudeAccountIdInState(accounts, change.target) === change.after.accountId) {
-      this.host.getNotifier()?.accountSelectedElsewhere?.('claude', {
+      this.host.getNotifier()?.accountSelectedElsewhere('claude', {
         ...change,
         unsentPtyIds,
         promptsReadAt

@@ -54,9 +54,20 @@ export class MobileDictationTranscriptSoFar {
     this.onNote(text)
   }
 
+  replayAs(dictationId: string): void {
+    if (this.kept) {
+      // The new host session starts its transcript revisions over.
+      this.kept = { dictationId, text: this.kept.text, revision: Number.NEGATIVE_INFINITY }
+    }
+  }
+
+  clear(): void {
+    this.kept = null
+  }
+
   take(dictationId: string): string {
     const kept = this.kept
-    this.kept = null
+    this.clear()
     return kept?.dictationId === dictationId ? kept.text : ''
   }
 }
