@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto'
+import { dispatchWasWithdrawn } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import { STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS as START_WAIT_MS } from '../startup/structured-agent-session-startup-attempt-contract'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import { readBackgroundStartHold } from '../../../runtime/agent-session/records/agent-session-background-start-hold'
@@ -17,7 +19,7 @@ type GoalHost = Pick<
 type UsageLimitDistroReads = Pick<GoalHost['deps'], 'store' | 'resolveWorkspacePath' | 'logger'>
 type JournalReads = Awaited<ReturnType<StructuredAgentSessionHost['journalReads']>>
 
-const CONTINUE_TURN_WAIT_MS = 30_000
+const GOAL_WAIT_MS = 30_000
 
 const CALLER = { callerKey: 'trusted-local:usage-limit-continue' }
 // Codex re-reads the goal in the change's lane, so a pause that landed first is kept.
@@ -39,7 +41,7 @@ export function usageLimitContinueHostCalls(
     send: (params) => host.send(CALLER, params),
     resumeStoppedGoal: (id, continueId, report) =>
       resumeUsageLimitedThreadGoal(host, id, continueId, now(), report).catch((error: unknown) => {
-        report?.(undefined)
+        report?.('start_unconfirmed')
         host.deps.logger.warn('resuming the usage-limited goal failed', {
           scope: 'usage-limit-continue',
           sessionId: id,
@@ -49,8 +51,7 @@ export function usageLimitContinueHostCalls(
   }
 }
 
-/** Whether the continue's turn starts running within 30 s; false once the continue is refused. As
- *  the reference does, the goal activates on the started turn, whose row trails the send's acceptance. */
+// Goal resume and start confirmation share one observer and one active deadline.
 function continueTurnRuns(
   host: GoalHost,
   sessionId: string,
@@ -64,16 +65,28 @@ function continueTurnRuns(
     let settled = false
     let checking = false
     let recheck = false
-    const finish = (started?: boolean): void => {
+    const finish = (result: Parameters<ContinueStartReport>[0] = 'start_unconfirmed'): void => {
       if (!settled) {
         settled = true
         clearTimeout(timer)
         release()
-        report?.(started)
+        report?.(result)
+        report = undefined
         resolve(false)
       }
     }
-    const timer = setTimeout(() => finish(), CONTINUE_TURN_WAIT_MS)
+    const endGoalWait = (): void => {
+      resume = false
+      resolve(false)
+      if (!report) {
+        return finish()
+      }
+      timer = setTimeout(() => finish(), START_WAIT_MS - GOAL_WAIT_MS)
+      timer.unref?.()
+    }
+    let timer = resume
+      ? setTimeout(endGoalWait, GOAL_WAIT_MS)
+      : setTimeout(() => finish(), START_WAIT_MS)
     timer.unref?.()
     // One read pair at a time; commits landing meanwhile fold into one more check.
     const check = async (): Promise<void> => {
@@ -87,7 +100,7 @@ function continueTurnRuns(
           recheck = false
           const send = await reads.submission(continueId)
           if (send?.dispatchState === 'rejected') {
-            return finish(false)
+            return finish(dispatchWasWithdrawn(send) ? 'not_continued' : 'failed_other')
           }
           if (!send || send.dispatchState === 'unknown') {
             return finish()
@@ -105,7 +118,7 @@ function continueTurnRuns(
                 (turn.userItemId === agentJournalSubmissionKey(continueId) ||
                   turn.userItemId === send.providerItemId)
               ) {
-                report(true)
+                report?.('turn_started')
                 report = undefined
               }
             }
@@ -121,7 +134,21 @@ function continueTurnRuns(
       }
     }
     release = host.observeConversationPublications(sessionId, {
-      next: ({ kind }) => (kind === 'end' ? finish() : void check()),
+      next: ({ kind, commit }) => {
+        if (kind === 'end') {
+          return finish()
+        }
+        const publication = commit?.publication
+        if (
+          resume ||
+          kind === 'reset' ||
+          publication?.resetPrompts ||
+          publication?.promptDispatches?.some((d) => d.clientMessageId === continueId) ||
+          publication?.items.some((item) => item.body.kind === 'turn')
+        ) {
+          void check()
+        }
+      },
       error: () => finish()
     })
     if (settled) {
@@ -142,7 +169,7 @@ async function resumeUsageLimitedThreadGoal(
   const { store, adapter, agents, logger } = host.deps
   const record = store.getRecord(sessionId)
   if (!record) {
-    return report?.(undefined)
+    return report?.('start_unconfirmed')
   }
   const supported = !refuseThreadGoalUnsupported(adapter, agents, record.provider)
   if (!supported && !report) {

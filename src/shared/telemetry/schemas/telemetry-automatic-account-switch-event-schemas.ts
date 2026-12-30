@@ -84,6 +84,7 @@ export type AutomaticAccountSwitchRuntime = z.infer<typeof automaticAccountSwitc
 
 export const AUTOMATIC_ACCOUNT_SWITCH_CONTINUED_RESULTS = [
   'turn_started',
+  'start_unconfirmed',
   'turn_completed',
   'signed_out_onward',
   'limit_again',
@@ -236,13 +237,13 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
     })
     .strict()
     .refine(({ surface, result, reason }) => {
-      if (surface === 'chat') {
+      if (result === 'start_unconfirmed' || reason === 'start_unconfirmed') {
         return (
-          !reason ||
-          reason === 'person_or_newer_work' ||
-          reason === 'continue_failed' ||
-          reason === 'start_unconfirmed'
+          surface === 'chat' && result === 'start_unconfirmed' && reason === 'start_unconfirmed'
         )
+      }
+      if (surface === 'chat') {
+        return !reason || reason === 'person_or_newer_work' || reason === 'continue_failed'
       }
       if (result === 'not_continued') {
         return isTerminalHoldReason(reason)

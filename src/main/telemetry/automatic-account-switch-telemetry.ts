@@ -293,17 +293,12 @@ export class AutomaticSwitchContinuationTracker {
     }
     this.pending.delete(key)
     let reported = false
-    return (started: boolean | undefined) => {
+    return (result: AutomaticAccountSwitchContinuedResult) => {
       if (reported) {
         return
       }
       reported = true
-      this.report(
-        meta,
-        started ? 'turn_started' : 'failed_other',
-        commandsRunning,
-        started === undefined
-      )
+      this.report(meta, result, commandsRunning)
     }
   }
 
@@ -326,8 +321,7 @@ export class AutomaticSwitchContinuationTracker {
   private report(
     meta: PendingContinuation,
     result: AutomaticAccountSwitchContinuedResult,
-    commandsRunning?: boolean,
-    unconfirmed = false
+    commandsRunning?: boolean
   ) {
     if (this.now() >= meta.resetAt) {
       return
@@ -340,9 +334,8 @@ export class AutomaticSwitchContinuationTracker {
       commandsRunning,
       ...(meta.onwardCause && { onwardCause: meta.onwardCause }),
       result,
-      ...(result === 'failed_other' && {
-        reason: unconfirmed ? 'start_unconfirmed' : 'continue_failed'
-      }),
+      ...(result === 'failed_other' && { reason: 'continue_failed' }),
+      ...(result === 'start_unconfirmed' && { reason: 'start_unconfirmed' }),
       ...(result === 'not_continued' && { reason: 'person_or_newer_work' }),
       ...(includeRecover ? { recoverMs: this.now() - meta.turnEndedAt } : {})
     })

@@ -1,3 +1,7 @@
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import * as client from '../../../telemetry/client'
+import { validate } from '../../../telemetry/validator'
+import { AutomaticSwitchContinuationTracker } from '../../../telemetry/automatic-account-switch-telemetry'
 import { describe, expect, it, vi } from 'vitest'
 import { holdWslDistroStopped } from '../../../wsl/filesystem/wsl-stopped-distro-hold'
 import { usageLimitContinueHostCalls } from './structured-agent-session-usage-limit-goal-resume'
@@ -23,6 +27,92 @@ function makeRecord(sessionId: string): AgentSessionRecord {
     location: { kind: 'local', workspaceId: 'w1', executionHostId: 'local' }
   } as unknown as AgentSessionRecord
 }
+
+it.each([
+  ['slow', 'turn_started', undefined],
+  ['stop', 'not_continued', 'person_or_newer_work'],
+  ['quit', 'start_unconfirmed', 'start_unconfirmed'],
+  ['timeout', 'start_unconfirmed', 'start_unconfirmed']
+] as const)(
+  'reports one continuation after %s during startup',
+  async (scenario, result, reason) => {
+    vi.useFakeTimers()
+    try {
+      const tracker = new AutomaticSwitchContinuationTracker(() => 1000)
+      const record = makeRecord('session')
+      const track = vi.spyOn(client, 'track').mockReturnValue(true)
+      tracker.noteMoved(
+        'move',
+        {
+          id: 'session',
+          record,
+          home: { variable: 'CLAUDE_CONFIG_DIR', path: '/test' },
+          cut: { turnItemId: 'turn', chain: 0, resetsAt: RESET_AT, turnEndedAt: 1000 }
+        },
+        undefined
+      )
+      let publish: ((hint: { kind: string; commit?: object }) => void) | undefined
+      let send: { dispatchState: string; rejection?: { kind: string } } = {
+        dispatchState: 'pending'
+      }
+      const reads = {
+        threadGoalSource: async () => ({ goal: { status: 'usageLimited' } }),
+        submission: async () => send,
+        newestTurn: async () => ({ userItemId: agentJournalSubmissionKey('continue') })
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only publication and journal reads are needed before the goal deadline.
+      const host = {
+        deps: {
+          store: { getRecord: () => record },
+          adapter: { changeThreadGoal: () => {} },
+          agents: { capabilities: () => ({ threadGoal: scenario === 'slow' }) }
+        },
+        conversation: async () => ({ journal: { reads } }),
+        observeConversationPublications: (
+          _id: string,
+          observer: { next: NonNullable<typeof publish> }
+        ) => {
+          publish = observer.next
+          publish({ kind: 'reset' })
+          return () => {
+            publish = undefined
+          }
+        }
+      } as unknown as Parameters<typeof usageLimitContinueHostCalls>[0]
+      const calls = usageLimitContinueHostCalls(host, () => 1000, host.deps)
+      const done = calls.resumeStoppedGoal!(
+        'session',
+        'continue',
+        tracker.takeStartReport('move', false)
+      )
+      await vi.advanceTimersByTimeAsync(
+        scenario === 'slow' ? 31_000 : scenario === 'timeout' ? 600_000 : 0
+      )
+      const state = scenario === 'stop' ? 'rejected' : 'accepted'
+      send = {
+        dispatchState: state,
+        rejection: scenario === 'stop' ? { kind: 'cancelled' } : undefined
+      }
+      const publication = { items: [], promptDispatches: [{ clientMessageId: 'continue', state }] }
+      publish?.(scenario === 'quit' ? { kind: 'end' } : { kind: 'commit', commit: { publication } })
+      await done
+      await vi.advanceTimersByTimeAsync(0)
+      expect(vi.getTimerCount()).toBe(0)
+      expect(publish).toBeUndefined()
+      const events = track.mock.calls.filter(
+        ([name]) => name === 'automatic_account_switch_continued'
+      )
+      expect(events).toHaveLength(1)
+      const props = events[0][1]
+      expect(props).toMatchObject({ result })
+      expect(props && 'reason' in props ? props.reason : undefined).toBe(reason)
+      expect(validate('automatic_account_switch_continued', props).ok).toBe(true)
+    } finally {
+      vi.restoreAllMocks()
+      vi.useRealTimers()
+    }
+  }
+)
 
 function makeTestHarness(opts: {
   records: Map<string, AgentSessionRecord>
