@@ -299,7 +299,12 @@ export function CreateHostedReviewComposer({
             <TooltipTrigger asChild>
               {/* A disabled button gets no pointer events or focus, so the span carries the tooltip. */}
               <span
-                className={cn('flex min-w-0', createDisabled && 'cursor-not-allowed')}
+                className={cn(
+                  'flex min-w-0 rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                  showDropdown && 'rounded-r-none',
+                  createDisabled && 'cursor-not-allowed'
+                )}
+                aria-disabled={createDisabledReason ? true : undefined}
                 tabIndex={createDisabledReason ? 0 : undefined}
               >
                 <Button
