@@ -42,6 +42,8 @@ export class QuestionReconciler {
   private readonly awaiting = new Set<string>()
   /** Terminal takers' pty and panes, kept past a disconnect, and asks held for their next turn. */
   private readonly terminalTakers = new Map<string, TerminalTaker>()
+  /** Asks only a terminal's latest submit holds, so a refused Enter drops no earlier turn's hold. */
+  private readonly submitHeld = new Map<string, readonly string[]>()
   /** Linked workers (and their helpers), to the takers whose questions they were started for. */
   private readonly linked = new Map<string, Set<string>>()
   /** Linked workers' ptys to their parties: a disconnected pty no longer names its terminal. */
@@ -191,11 +193,15 @@ export class QuestionReconciler {
 
   /** Holds what a terminal took before for the turn mail starts there, until its working hook. */
   private noteTerminalSubmit(taker: string, startsTurn: boolean): void {
+    const earlier = this.terminalTakers.get(taker)?.awaitingTurn
     if (!startsTurn) {
-      this.terminalTakers.get(taker)?.awaitingTurn.clear()
-    } else if (this.awaiting.has(taker) || this.chains.has(taker)) {
-      const held = this.heldBy(taker)
+      this.submitHeld.get(taker)?.forEach((id) => earlier?.delete(id))
+    }
+    this.submitHeld.delete(taker)
+    if (startsTurn && (this.awaiting.has(taker) || this.chains.has(taker))) {
+      const held = this.heldBy(taker).filter((id) => !earlier?.has(id))
       if (held.length > 0) {
+        this.submitHeld.set(taker, held)
         this.noteTerminalTake(taker, held, true)
       }
     }
@@ -261,9 +267,12 @@ export class QuestionReconciler {
     this.linked.get(party)?.forEach((taker) => this.request(taker))
   }
 
-  /** Follows a linked worker to its new terminal; that terminal's own rest decides. */
+  /** Follows a worker, and the questions it holds, to its new terminal; that terminal's own rest
+   *  decides those it was linked to. */
   private workerRebound(from: string, to: string): void {
     this.changed(`party:${from}`)
+    this.request(from)
+    this.request(to)
     const takers = this.linked.get(from)
     if (takers) {
       this.linked.delete(from)
@@ -325,6 +334,7 @@ export class QuestionReconciler {
     const questions = awaiting.map((question) => question.messageId)
     if (questions.length === 0) {
       this.terminalTakers.delete(taker)
+      this.submitHeld.delete(taker)
       this.forget(taker)
       this.unverified.delete(taker)
       return

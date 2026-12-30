@@ -28,7 +28,7 @@ const QUESTION_HOLDS = `SELECT 1 FROM question_threads q
   ) AND (
     EXISTS (SELECT 1 FROM messages sent
       WHERE sent.thread_id = q.message_id AND sent.to_handle = 'dispatch:' || q.dispatch_id
-        AND sent.type <> 'question' AND ${fromQuestionHolderSql('sent.from_handle')})
+        AND sent.type <> 'question' AND ${fromQuestionHolderSql('sent.from_handle', 'sent.id')})
     OR EXISTS (SELECT 1 FROM federation_relay_items sent
       WHERE sent.dispatch_id = q.dispatch_id AND sent.direction = 'to_worker'
         AND sent.kind = 'control_message' AND json_valid(sent.payload)

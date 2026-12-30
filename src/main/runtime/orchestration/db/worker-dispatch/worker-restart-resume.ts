@@ -272,6 +272,10 @@ export function rebindRestartedWorkerTerminal(
       db.db.exec('ROLLBACK')
       return false
     }
+    // Questions it still holds are decided at the resumed terminal's stops, not the lost one's.
+    db.db
+      .prepare(`UPDATE question_threads SET taken_by = ? WHERE awaiting = 1 AND taken_by = ?`)
+      .run(`terminal:${params.handle}`, `terminal:${from}`)
     // Mail the lost terminal never acknowledged is delivered again to the resumed one.
     db.mailboxDeliveries.fenceUnacknowledgedMailboxDeliveries(`dispatch:${params.dispatchId}`)
     db.db.exec('COMMIT')

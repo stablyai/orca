@@ -349,7 +349,7 @@ export class QuestionStore extends OrchestrationStore {
                WHERE m.to_handle = 'dispatch:' || q.dispatch_id AND m.sequence > asked.sequence
                  -- A hold is a send; a reply to the worker's follow-up can be the answer.
                  AND NOT (m.thread_id IS q.message_id AND m.type <> 'question'
-                   AND m.reply_to IS NULL AND ${fromQuestionHolderSql('m.from_handle')})
+                   AND m.reply_to IS NULL AND ${fromQuestionHolderSql('m.from_handle', 'm.id')})
             )
        ) OR EXISTS (
          -- Bot questions settle through bot request outcomes, outside question_threads. CROSS JOIN keeps

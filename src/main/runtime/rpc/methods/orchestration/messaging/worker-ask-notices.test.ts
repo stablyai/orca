@@ -10,6 +10,7 @@ import { OrchestrationMailboxOwner } from '../../../../orchestration/mailbox/rou
 import { OrchestrationMailboxPointerHolds } from '../../../../orchestration/mailbox/terminal-pointer/mailbox-pointer-holds'
 import { OrchestrationMailboxPointerState } from '../../../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
 import { submitOrchestrationMailboxPointer } from '../../../../orchestration/mailbox/terminal-pointer/mailbox-pointer-submit'
+import { rebindRestartedWorkerTerminal } from '../../../../orchestration/db/worker-dispatch/worker-restart-resume'
 import { noteQuestionEdge } from '../../../../orchestration/db/messages/question-edges'
 import { importFederatedControlMessage } from '../../../../orchestration/legacy-remote/federation-control-message'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -376,6 +377,31 @@ it("asks the chat whose mail started a finished worker's turn once no one reads 
   await expect(answer).resolves.toMatchObject({ answer: 'Slot B' })
 })
 
+const PARENT_PANE = 'tab_parent:leaf_parent'
+const PARENT_PROCESS = 'pty_parent:11111111-1111-4111-8111-111111111111'
+
+/** A started worker, whose terminal a restart can replace. */
+function startTerminalParent(db: OrchestrationDb, runId: string) {
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
+    creator: { kind: 'system' },
+    maxDepth: Number.MAX_SAFE_INTEGER,
+    taskId: db.tasks.createTask({ spec: 'Parent', runId }).id,
+    startOptions: { topology: 'current', agent: 'codex' }
+  })
+  db.workerAuthority.prepareStartingWorkerAuthority({
+    dispatchId: dispatch.id,
+    handle: 'structworker_parent',
+    paneKey: PARENT_PANE,
+    processIncarnation: PARENT_PROCESS,
+    worktreeId: 'repo::/tmp/repo',
+    setupState: 'not_applicable',
+    effects: [],
+    terminalOwnership: 'created'
+  })
+  db.workerDispatches.markWorkerDispatchReady(dispatch.id)
+  return dispatch
+}
+
 async function setupHeldHelper(
   from: string,
   parentAsks: boolean,
@@ -389,7 +415,7 @@ async function setupHeldHelper(
       db.tasks.createTask({ spec, runId: run.id }).id,
       `structworker_${spec.toLowerCase()}`
     )
-  const parent = startWorker('Parent')
+  const parent = terminalReads ? startTerminalParent(db, run.id) : startWorker('Parent')
   if (!terminalReads) {
     db.db
       .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
@@ -420,7 +446,8 @@ async function setupHeldHelper(
     subject: 'Asking the owner',
     type: 'handoff',
     threadId: message.id,
-    runId: run.id
+    runId: run.id,
+    senderDispatchId: parent.id
   })
   db.inbox.markAsRead(
     [message.id],
@@ -480,18 +507,16 @@ async function setupTerminalParentAnswer() {
   const terminal = {
     ptyId: 'pty_parent',
     handle: 'structworker_parent',
-    paneKeys: [],
+    paneKeys: [PARENT_PANE],
     lastAgentStatus: 'idle' as const,
     lastAgentStatusObservedLive: true
   }
-  const target = { terminal, processIncarnation: 'inc_parent' }
+  const target = { terminal, processIncarnation: PARENT_PROCESS }
   const party = `terminal:${terminal.handle}`
   const state = new OrchestrationMailboxPointerState()
   let working = false
-  const { db, reconciler, reply, parent, parentQuestion, helperQuestion } = await setupHeldHelper(
-    terminal.handle,
-    true,
-    {
+  const { db, run, reconciler, reply, parent, parentQuestion, helperQuestion } =
+    await setupHeldHelper(terminal.handle, true, {
       terminal: () => ({
         ptyId: terminal.ptyId,
         paneKeys: terminal.paneKeys,
@@ -501,23 +526,23 @@ async function setupTerminalParentAnswer() {
         working
       }),
       terminalHandingOver: (ptyId) => state.hasFlight(ptyId)
-    }
-  )
+    })
   // Its working hook ended the wait for the turn that took the question.
-  const observe = async (phase: 'working' | 'rest') => {
+  const observe = async (phase: 'working' | 'rest', observed = party) => {
     working = phase === 'working'
-    reconciler.terminalChanged(party, working)
+    reconciler.terminalChanged(observed, working)
     await reconciler.settled()
   }
   await observe('working')
   await observe('rest')
   expect(helperQuestion()?.told).toBeNull()
 
-  async function submitAnswer(
-    settlement: WriteSettlement,
-    checkSubmit: () => Promise<'submitted' | 'held in prompt'>
-  ) {
+  type SubmitCheck = () => Promise<'submitted' | 'held in prompt'>
+  async function submitAnswer(settlement: WriteSettlement, checkSubmit: SubmitCheck) {
     await reply(parentQuestion!.id)
+    await submitMail(settlement, checkSubmit)
+  }
+  async function submitMail(settlement: WriteSettlement, checkSubmit: SubmitCheck) {
     const mailboxHandle = `dispatch:${parent.id}`
     const messages = db.inbox.getUnreadMessages(mailboxHandle)
     const ids = messages.map(({ id }) => id)
@@ -576,7 +601,18 @@ async function setupTerminalParentAnswer() {
     await Promise.resolve()
     await reconciler.settled()
   }
-  return { observe, submitAnswer, helperQuestion }
+  return {
+    db,
+    run,
+    reconciler,
+    reply,
+    parent,
+    parentQuestion,
+    observe,
+    submitAnswer,
+    submitMail,
+    helperQuestion
+  }
 }
 
 it("holds a helper through its terminal parent's answered turn before that shows as working", async () => {
@@ -606,5 +642,46 @@ it("tells a held helper when its terminal parent's turn ends before the submit c
     expect(helperQuestion()?.told).toBeNull()
     return 'submitted'
   })
+  expect(helperQuestion()?.told).toBe('unanswered')
+})
+
+it("keeps a terminal parent's accepted turn when later mail is refused before it shows", async () => {
+  const { db, run, parent, observe, submitAnswer, submitMail, helperQuestion } =
+    await setupTerminalParentAnswer()
+  await submitAnswer(WRITE_ACCEPTED, async () => 'submitted')
+  db.messages.insertMessage({
+    from: 'term_other',
+    to: `dispatch:${parent.id}`,
+    subject: 'One more thing',
+    type: 'handoff',
+    runId: run.id
+  })
+  await submitMail(writeRefused('provider_unavailable'), async () => 'submitted')
+  expect(helperQuestion()?.told).toBeNull()
+  await observe('working')
+  await observe('rest')
+  expect(helperQuestion()?.told).toBe('unanswered')
+})
+
+it('keeps a hold across a restart until the resumed parent, once answered, stops', async () => {
+  const { db, reconciler, reply, parent, parentQuestion, observe, helperQuestion } =
+    await setupTerminalParentAnswer()
+  rebindRestartedWorkerTerminal(db, {
+    dispatchId: parent.id,
+    handle: 'term_resumed',
+    paneKey: 'tab_new:leaf_new',
+    processIncarnation: 'pty_new:22222222-2222-4222-8222-222222222222'
+  })
+  await Promise.resolve()
+  await reconciler.settled()
+  expect(helperQuestion()?.told).toBeNull()
+
+  await reply(parentQuestion!.id)
+  db.inbox.markAsRead(
+    db.inbox.getUnreadMessages(`dispatch:${parent.id}`).map(({ id }) => id),
+    { kind: 'terminal', handle: 'term_resumed' }
+  )
+  await observe('working', 'terminal:term_resumed')
+  await observe('rest', 'terminal:term_resumed')
   expect(helperQuestion()?.told).toBe('unanswered')
 })
