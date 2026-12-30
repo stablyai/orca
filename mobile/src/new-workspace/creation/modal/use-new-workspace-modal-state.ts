@@ -196,7 +196,7 @@ export function useModalLifecycle(
     }
     leave()
   }
-  // Closes at once: a card shows the workspace being made, and the draft keeps its text until then.
+  // Closes at once: a tray shows the workspace being made, and the draft keeps its text until then.
   const send = props.closesOnSend
     ? (
         withPrompt: boolean,

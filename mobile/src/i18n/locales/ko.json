@@ -3754,7 +3754,15 @@
   "newWorkspace": {
     "sent": {
       "ready": "준비됨",
-      "unconfirmed": "워크스페이스를 확인하지 못했습니다"
+      "unconfirmed": "워크스페이스를 확인하지 못했습니다",
+      "title": "새 워크스페이스",
+      "creatingSeveral_one": "워크스페이스 {{count}}개 만드는 중…",
+      "creatingSeveral_other": "워크스페이스 {{count}}개 만드는 중…",
+      "someReady": "워크스페이스 {{total}}개 중 {{ready}}개 준비됨",
+      "allReady_one": "워크스페이스 {{count}}개 준비됨",
+      "allReady_other": "워크스페이스 {{count}}개 준비됨",
+      "needAttention_one": "워크스페이스 {{count}}개 확인 필요",
+      "needAttention_other": "워크스페이스 {{count}}개 확인 필요"
     },
     "loadingDrawer": {
       "downloadProgress": "다운로드 중… {{progress}}",
@@ -10579,6 +10587,7 @@
     "antigravityMultipleSignInRequests": "Antigravity가 둘 이상의 Google 로그인 요청을 시작했습니다.",
     "orcaAccountOrgPolicyInvalid": "이 기기의 조직 정책이 잘못되었습니다({{error}}). IT 관리자에게 문의하세요.",
     "orcaAccountOrgNotApproved": "이 기기는 조직에서 관리합니다. 승인된 조직에 속한 계정으로 로그인하세요.",
+    "folderInaccessible": "폴더에 접근할 수 없습니다: {{path}}. 폴더 권한을 확인한 후 다시 시도하세요.",
     "claudeLoginAlreadyUsed": "{{login}}(으)로 로그인했지만 다른 Claude 계정에서 이미 사용 중입니다. {{account}}(으)로 다시 로그인하세요.",
     "claudeLoginMismatch": "{{login}}(으)로 로그인했지만 {{account}}이(가) 아닙니다. {{account}}(으)로 다시 로그인하거나 새 계정으로 추가하세요.",
     "claudeAccountAlreadyAdded": "이 Claude 계정은 이미 추가되어 있습니다.",
