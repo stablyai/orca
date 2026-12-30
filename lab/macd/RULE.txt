@@ -272,6 +272,9 @@ OLDER   Added before any run, same request: #94591 (Retry looks again for older 
                         question says open terminals end, the older service only once its shell ended that way. v1.4.327 ending it too is reported as a follow-up, not as passed.
           H, S2         v1.4.327 doesn't contain #94591, so it can't show who broke it. If one fails on the PR build, the row is repeated on a build of main without the PR
                         before either is blamed; both runs reported.
+          Run 52714579921 (arm64), v1.4.327 only, to find script faults; nothing judged. The rows work. Fault: the last count in S1 and S2 took B's old shell, which lives on for a
+          while after its service was ended, for a second shell of A. The script now counts A's shells, as the rule says; how long B's old shell lives is recorded.
+          v1.4.327: H and S2 keep A's message (no search yet), S1 brings A back with one Retry, S3's Restart leaves the older service and A alive, so the PR's must too.
 
 KEPT    Added before any run, asked for by the coordinator. No pass or fail: "Restart terminals" said success while an old service went on. Published v1.4.327, whose old service
           is v1.4.326's with one chat and one terminal, or a chat only. Its address files removed, or left in place as the control; on Bun and on Node.

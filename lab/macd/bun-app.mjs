@@ -692,7 +692,11 @@ async function older() {
           if (again) await click(/^retry$/i)
           const b = await typed()
           judge(b && b !== B && b !== A, `${why}: B works with a new shell`, `${B} -> ${b}, Retry ${again ? 'once' : 'not needed'}`)
-          judge(alive(old.pid) && alive(A) && shellsNow().length === count, `${why}: no second shell in the end`, `${count} shells before, ${state()}`)
+          // B's old shell ends a little after its service, so it is not a second shell of A.
+          const others = shellsNow().map((x) => x.pid).filter((x) => x !== B && x !== b)
+          judge(alive(old.pid) && others.length === 1 && others[0] === A, `${why}: exactly one shell for A in the end`, `${others}, ${state()}`)
+          const ended = await until(() => !alive(B), 120_000, 1000)
+          say(`OLDER ${why}: B's old shell ${ended ? 'ended' : 'still lives'} ${s(pressed)} s after the button`)
         } else {
           await tab('A')
           await delay(8000)
