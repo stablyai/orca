@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check script-only preflight selection and time a desktop locale edit
+run-name: Measure Vitest CPU and peak resident size alongside wall time on macOS
 on:
   workflow_dispatch:
 
@@ -9,22 +9,18 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Selector and preflight on ${{ matrix.os }} starting ${{ matrix.order }}
+    name: Vitest keys on ${{ matrix.os }} starting with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
         include:
-          - os: ubuntu-24.04
-            order: head-first
-          - os: ubuntu-24.04-arm
-            order: parent-first
-          - os: windows-2022
-            order: parent-first
           - os: macos-15
-            order: head-first
-    timeout-minutes: 38
+            order: parent
+          - os: macos-15
+            order: head
+    timeout-minutes: 29
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -39,222 +35,297 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 3c4f6dbf927cd62e8b0c1e0d10630a3922f03695
+          ref: 8e12f6cea909d243a404e6df9ad80b977c8d2e5e
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Compare tracked paths and run both preflights on Linux
+      - name: Check cross-root reuse and shadowing then time the launcher
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 3c4f6dbf927cd62e8b0c1e0d10630a3922f03695
-          test "$(git rev-parse HEAD~1)" = 2be91020d463de1f1c532120893829e94990c92f
+          test "$(git rev-parse HEAD)" = 8e12f6cea909d243a404e6df9ad80b977c8d2e5e
+          test "$(git rev-parse HEAD~1)" = 31b1dddab733715f993e6aab854efa115709a063
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
-          d="$RUNDIR"
-          node "$d/route.mjs" |tee -a "$GITHUB_STEP_SUMMARY"
-          if [[ "$RUNNER_OS" = Linux ]];then
-           python3 -u "$d/cycle.py"
-          fi
+          export PYTHONUTF8=1
+          node config/scripts/workspace-package-build/build-workspace-packages.mjs
+          target=config/scripts/test-runtime/module-cache/vitest-shared-module-cache.ts
+          git show HEAD^:"$target" >"$RUNDIR/parent.ts"
+          cp "$target" "$RUNDIR/head.ts"
+          py=python3
+          if [[ "$RUNNER_OS" = Windows ]];then py=python;fi
+          bun="$(node --input-type=module -e "import { resolvePinnedBunExecutable } from './config/scripts/tool-invocation/pinned-bun-executable.mjs'; const bin=resolvePinnedBunExecutable(process.cwd()); if(!bin)process.exit(1); process.stdout.write(bin)")"
+          trap 'cp "$RUNDIR/head.ts" "$target"' EXIT
+          for kind in parent head;do
+           cp "$RUNDIR/$kind.ts" "$target"
+           echo "SETTINGS $kind"
+           node "$RUNDIR/settings.mjs" |tee "$RUNDIR/$kind-node.txt"
+           "$bun" "$RUNDIR/settings.mjs" |tee "$RUNDIR/$kind-bun.txt"
+          done
+          trap - EXIT
+          for r in node bun;do diff -u "$RUNDIR/parent-$r.txt" "$RUNDIR/head-$r.txt";done
+          "$py" -u "$RUNDIR/keys.py" "$bun"
+          "$py" -u "$RUNDIR/measure.py"
+          git diff --exit-code -- "$target"
+          test -z "$(git status --porcelain -- config/scripts/test-runtime/module-cache)"
           PROBE
-          cat > "$RUNDIR/route.mjs" <<'PROBE'
-          import {registerHooks}from'node:module'
-          import {execFileSync}from'node:child_process'
-          import {readFileSync}from'node:fs'
+          cat > "$RUNDIR/settings.mjs" <<'PROBE'
           import path from 'node:path'
-          import {pathToFileURL}from'node:url'
           import assert from 'node:assert/strict'
-          const root=process.cwd()
-          const file='config/scripts/preflight/changed-checks/check-changed-selection.mjs'
-          const call=(...a)=>execFileSync('git',a,{encoding:'utf8',maxBuffer:24*1024*1024,timeout:19000})
-          let key=0
-          const load=async(f,source)=>{
-           const url=pathToFileURL(path.resolve(f)).href+'?reference='+key++
-           const hook=registerHooks({load(ref,ctx,next){
-            if(ref!==url)return next(ref,ctx)
-            return {format:'module',source,shortCircuit:true}
-           }})
-           try{return await import(url)}finally{hook.deregister()}
-          }
-          const selector=async s=>load(file,s+'\nexport {isSelected,listRatchetChecks}')
-          const before=await selector(call('show',(process.argv[2]||'HEAD^')+':'+file))
-          const after=await selector(readFileSync(file,'utf8'))
-
-          const renderer='src/renderer/src/'
-          const locale=renderer+'i18n/locales/de.json'
-          const project=path.resolve('config/scripts')
-          const targeted=new Set('agent-status-map focus-read host-list-render layout-writer person-workspace-key-check recurring-timer render-path-translate render-write workspace-record-read'.split(' ').map(k=>k+'-ratchet'+(k==='layout-writer'?'s':'')))
-          const exported='unused-export-ratchet'
-          const dropped=new Map()
-          const list=mod=>[...mod.listRatchetChecks(project),...mod.VERIFY_CHECKS]
-          const a=list(before),b=list(after)
-          assert.deepEqual(a.map(x=>x.name),b.map(x=>x.name))
-          const ls=call('ls-files','-z').split('\0').filter(Boolean)
-          const ext=['js','jsx','mjs','cjs','ts','tsx','mts','cts']
-          const scripts=new Set(call('ls-files','-z','--',...ext.map(x=>'*.'+x),'package.json','**/package.json').split('\0'))
-          const samples=new Set([locale,'src/renderer/src/i18n/locales/en.json','config/scripts/ci/unit-cache/ci-unit-module-cache.mjs','src/shared/c.ts','tests/a.ts','src/main/b.ts','config/unused-export-baseline.txt',file,'package.json','src/lib/package.json','src/renderer/src/i18n/locales/package.json','mobile/package.json','mobile/src/untracked.ts','src/renderer/src/other.json','config/config.json','tests/foo.css','src/renderer/src/a.tsx','src/renderer/src/a.svg','src/renderer/src/c.js','config/person-workspace-key-check-baseline.txt','docs/ARCHITECTURE.md',...a.flatMap(k=>k.args??[])])
-          for(const suffix of ['.d.ts','.ts','.tsx','.js','.jsx','.cts','.mts','.cjs','.mjs','.cjsx','.mjsx','.mtsx','.ctsx','.test.ts','.test.tsx','.ts.txt','.snap','.json','.html','.css','.svg','.md','.scss',''])samples.add(renderer+'i18n/locales/名 space'+suffix)
-          const code=f=>['.js','.jsx','.mjs','.cjs','.ts','.tsx','.mts','.cts','.mjsx','.cjsx','.mtsx','.ctsx'].some(suffix=>f.endsWith(suffix))
-          function affected(k,f){
-           return k===exported?!code(f)&&!f.endsWith('/package.json')&&!/^config\/[^/]+-baseline\.txt$/.test(f):targeted.has(k)&&f.startsWith(renderer)&&!code(f)
-          }
-          let count=0
-          const ctx={readVersions:()=>['','']}
-          for(const f of [...ls,...samples]){
-           assert.deepEqual(before.selectTypecheckProjects([f]),after.selectTypecheckProjects([f]))
-           let diff=false
-           for(let i=0;i<a.length;i++){
-            const earlier=before.isSelected(a[i],[f],ctx)
-            const now=after.isSelected(b[i],[f],ctx)
-            const n=a[i].name
-            if(earlier===now)continue
-            assert(earlier&&!now&&affected(n,f),n+' '+f)
-            if(n===exported)assert(!scripts.has(f),n+' dropped git match '+f)
-            diff=true
-            dropped.set(n,(dropped.get(n)||0)+1)
+          import {pathToFileURL}from 'node:url'
+          const {shareModuleCacheAcrossRoots}=await import(pathToFileURL(path.resolve('config/scripts/test-runtime/module-cache/vitest-shared-module-cache.ts')))
+          function fresh(overrides={}){
+           const {version='1',name='test',envName='node',css=false,cjs=false,consumer='server',plugin='p',base='/',mode='test',regex=/x/u,alias='src',rootName='a',extra='same',fn=(x)=>x}=overrides
+           const root=path.resolve('config',rootName)
+           const config={css,injectCjsGlobals:cjs}
+           let inMemory,stored
+           const native=path.join(root,'cache','native')
+           const cache={
+             version,generateCachePath(c,e,id,source){const p=source==='skip'?null:native;this.saveMemoryCache(e,id,p);return p},
+             getCachedModule(){return stored},
+             saveCachedModule(p,data){stored=data},
+             saveMemoryCache(e,id,p){inMemory=p}
            }
-           if(diff)count++
-          }
-          assert.deepEqual(new Set(dropped.keys()),new Set([...targeted,exported]))
-          const opts={scriptsDir:project,listDirectory:()=>[],...ctx}
-          const plan=(mod,files)=>{
-           const {checks,...rest}=mod.planChangedChecks(files,opts)
-           return {...rest,tasks:checks.map(k=>k.name)}
-          }
-          const old=plan(before,[locale]),edited=plan(after,[locale])
-          assert.deepEqual(new Set(old.tasks.filter(k=>!edited.tasks.includes(k))),new Set([...targeted,exported]))
-          assert.deepEqual(old.typecheckProjects,edited.typecheckProjects)
-          assert.deepEqual(old.unitTests,edited.unitTests)
-          for(const key of ['localization catalogs','localization coverage','localization extraction','legacy-relay-fence-ratchet','main-blocking-api-ratchet'])assert(edited.tasks.includes(key),key)
-          const pairs=[...samples].flatMap(f=>[[f],[f,locale]])
-          for(const files of pairs){
-           const previous=plan(before,files)
-           const actual=plan(after,files)
-           const {tasks,...rest}=previous
-           const {tasks:now,...other}=actual
-           assert.deepEqual(rest,other)
-           assert(now.every(k=>tasks.includes(k)))
-           for(const n of tasks.filter(k=>!now.includes(k))){
-             assert(files.some(f=>affected(n,f)))
-             for(const f of files){
-              if(affected(n,f))continue
-              const v=a.find(c=>c.name===n)
-              assert(!before.isSelected(v,[f],ctx),n+' still needed for '+f)
+           const env={name:envName,config:{root,base,mode,consumer,resolve:{alias:[{find:regex,replacement:path.join(root,alias)},fn]},plugins:[{name:plugin},{name}],cacheDir:root,configFileDependencies:[]},depsOptimizer:{metadata:{browserHash:'one'}}}
+           const vitest={cache:{_modules:cache}}
+           assert(shareModuleCacheAcrossRoots(vitest,config,root,()=>extra))
+           const file=path.join(root,'file.ts')
+           return {
+            key:(id='file.ts',source='source')=>{
+             const v=cache.generateCachePath(config,env,path.join(root,id),source)
+             assert.equal(inMemory,v)
+             return v===null?v:path.basename(v)
+            },
+            async verify(){
+             const same=this.key()
+             assert.equal(this.key(),same)
+             env.depsOptimizer.metadata.browserHash='two'
+             assert.notEqual(this.key(),same)
+             env.depsOptimizer.metadata.browserHash='one'
+             assert.equal(this.key(),same)
+             assert.equal(this.key('file.ts','skip'),null)
+             assert.equal(cache.generateCachePath({},env,file,'x'),native)
+             assert(shareModuleCacheAcrossRoots(vitest,config,root,()=>{throw Error('bad lookup')}))
+             assert.throws(()=>this.key(),/bad lookup/)
+             assert.equal(inMemory,null)
+             const normalized=file.replaceAll('\\','/')
+             for (const item of [normalized,file]){
+               await cache.saveCachedModule(same,{id:item,file:item,code:'export default 2'})
+               assert.equal(stored.file.startsWith('<root>'),true)
+               const value=await cache.getCachedModule(same)
+               assert.equal(path.resolve(value.file),path.resolve(file))
+               if(item===normalized)assert.equal(value.file,normalized)
+               assert.equal(value.id,value.file)
+               assert.equal(value.code,'export default 2')
+               console.log('READBACK',item===normalized?'vite':'native',JSON.stringify(value.id.slice(root.length)))
              }
+            }
            }
-           if(files.some(f=>f===file||f==='package.json'))assert.deepEqual(previous,actual)
           }
-          for (const f of [renderer+'file.ts',renderer+'file.tsx',renderer+'file.js',renderer+'file.test.ts',renderer+'file.cts',renderer+'file.mjs',renderer+'file.cjs']){
-           assert.deepEqual(plan(before,[f,locale]),plan(after,[f,locale]))
-          }
-          for(const f of ['src/lib/package.json','mobile/package.json','src/renderer/src/i18n/locales/package.json','config/unused-export-baseline.txt','config/scripts/static-analysis/module-exports/a.mjs']){
-           const earlier=plan(before,[f]),later=plan(after,[f]);assert.equal(later.tasks.includes(exported),earlier.tasks.includes(exported))
-          }
-          console.log('PASS',ls.length,'tracked files plus',samples.size,'controls and',pairs.length,'complete plans, including mixed changes. Locale checks',old.tasks.length,'to',edited.tasks.length)
-          console.log('PASS',count,'different path probes, drop histogram',JSON.stringify(Object.fromEntries(dropped)))
+          const first=fresh()
+          const key=first.key()
+          assert.match(key,/^[0-9a-f]{40}$/)
+          assert.equal(key,fresh({rootName:'b'}).key())
+          assert.notEqual(first.key('test.tsx'),fresh({rootName:'b'}).key('test.tsx'))
+          assert.notEqual(key,first.key('other.ts'))
+          assert.notEqual(key,first.key('file.ts','new source'))
+          const cases=[{version:'2'},{name:'one'},{envName:'dom'},{css:true},{cjs:true},{consumer:'client'},{plugin:'q'},{base:'/base'},{mode:'production'},{regex:/x/i},{alias:'out'},{extra:'other'},{fn:(x)=>x+1}]
+          const keys=cases.map(c=>fresh(c).key())
+          assert.equal(new Set([key,...keys]).size,cases.length+1)
+          process.env.NODE_ENV='comparison'
+          assert.notEqual(key,fresh().key())
+          await first.verify()
+          console.log('PASS',process.versions.bun?'Bun':'Node','shared roots, JSX, settings, plugin order inputs, live optimizer, fallback and read back')
           PROBE
-          cat > "$RUNDIR/cycle.py" <<'PROBE'
+          cat > "$RUNDIR/fp.mjs" <<'PROBE'
+          import {hash} from 'node:crypto'
+          import {readFileSync,existsSync} from 'node:fs'
+          import {resolve,join} from 'node:path'
+          import {execFileSync} from 'node:child_process'
+          import assert from 'node:assert/strict'
+          import {pathToFileURL}from 'node:url'
+          const root=process.cwd()
+          const rootFile=(p)=>pathToFileURL(resolve(p))
+          const {createWorkspaceSourceResolver}=await import(rootFile('config/scripts/workspace/source-exports/workspace-source-exports.mjs'))
+          const {moduleCacheResolutionKey,createResolutionFingerprint,hasExpandedImport}=await import(rootFile('config/scripts/test-runtime/module-cache/vitest-module-cache-resolution-key.ts'))
+          const alias=[...createWorkspaceSourceResolver().aliases,{find:'@',replacement:resolve('src/renderer/src')},{find:'@renderer',replacement:resolve('src/renderer/src')},{find:'fs',replacement:'node:fs'}]
+          const all=execFileSync('git',['ls-files','-z','--','src','config/scripts'],{maxBuffer:16000000,encoding:'utf8'}).split('\0').filter(f=>!f.endsWith('vitest-shared-module-cache.ts')&&/\.[cm]?[jt]sx?$/.test(f)&&existsSync(f))
+          const files=Array.from({length:1456},(_,i)=>{const f=all[Math.floor(i*all.length/1456)];return [resolve(f),readFileSync(f,'utf8')]})
+          const config={root,base:'/',mode:'test',consumer:'server',resolve:{alias},plugins:[],cacheDir:'.vite',configFileDependencies:[]}
+          for(const mode of (process.argv[2]==='all'?['shared','local','unsupported']:['shared'])){
+           const generators=[]
+           const projectConfig={}
+           const env={name:'ssr',config}
+           const cache={version:'1',generateCachePath(c,environment,id,sourceCode){
+             let result=''
+             for(const g of generators){
+              const r=g({id,environment,sourceCode});if(r===false)return null
+              if(typeof r==='string')result+=r
+             }
+             return '/cache/'+hash('sha1',result+id+sourceCode)
+           },saveCachedModule(){},getCachedModule(){},saveMemoryCache(){}}
+           process.env.ORCA_UNIT_MODULE_CACHE_SHARED=mode==='local'?'':'1'
+           const plugin=moduleCacheResolutionKey()
+           const vitest={cache:mode==='unsupported'?{}:{_modules:cache}}
+           const setup=()=>plugin.configureVitest({vitest,project:{config:projectConfig,vite:{config}},defineCacheKeyGenerator:g=>generators.push(g)})
+           setup()
+           const t=performance.now(),c=process.cpuUsage()
+           const generate=(id,source)=>cache.generateCachePath(projectConfig,env,id,source)
+           const keys=files.map(([id,source])=>generate(id,source))
+           const {user,system}=process.cpuUsage(c)
+           const elapsed=performance.now()-t
+           assert.equal(keys.length,1456)
+           const id=resolve('config/scripts/test-runtime/module-cache/resolution.test.ts')
+           for(const source of ["const x=import.meta.glob('./**.ts')","const x=import('./m/'+name)","const x=import(`./m/${name}.js`)"]){
+            assert.equal(generate(id,source),null)
+           }
+           const source="import { value } from './modules/shared'"
+           const p=generate(id,source)
+           assert(p)
+           if (mode!=='shared'){
+             const fp=createResolutionFingerprint(root,alias)
+             const f=fp(id,source)
+             assert(f.length>0)
+             assert.equal(p,'/cache/'+hash('sha1',f+id+source))
+           }else{
+             const key=generators[0]({id,environment:env,sourceCode:source})
+             assert.equal(key,'')
+             setup()
+             assert.equal(p,generate(id,source))
+           }
+           console.log(JSON.stringify({mode,count:keys.length,bypassed:keys.filter(p=>!p).length,digest:hash('sha256',JSON.stringify(keys)),ms:Math.round(elapsed),cpu:Math.round((user+system)/1000)}))
+          }
+          PROBE
+          cat > "$RUNDIR/keys.py" <<'PROBE'
           from pathlib import Path
-          import sys,os,json,subprocess as sp,re,hashlib,shutil
-          d=Path(os.environ['RUNDIR'])
-          def git(*args):
-           return sp.check_output(['git',*map(str,args)],encoding='utf-8',timeout=25).strip()
-          real=git('rev-parse','HEAD')
-          parent=git('rev-parse','HEAD^')
-          assert real=='3c4f6dbf927cd62e8b0c1e0d10630a3922f03695' and parent=='2be91020d463de1f1c532120893829e94990c92f'
-          selector='config/scripts/preflight/changed-checks/check-changed-selection.mjs'
-          assert git('diff','--name-only',parent,real)==selector
-          assert not git('status','--porcelain')
-          files=['src/renderer/src/i18n/locales/de.json']
-          initial={p:Path(p).read_text(encoding='utf8') for p in files}
-          def edit(phase):
-           file=files[0];value=initial[file]
-           phrases=['Starte danach einen neuen Versuch.', 'Probiere es danach noch einmal.', 'Versuche es dann erneut.', 'Versuche es anschließend erneut.']
-           old=json.loads(value)['agentLaunch']['connectSsh']
-           text='Stelle eine Verbindung zum SSH-Host dieses Arbeitsbereichs her. '+phrases[phases.index(phase)]
-           assert value.count(old)==1
-           Path(file).write_text(value.replace(old,text),encoding='utf8')
-           assert git('diff','--name-only','HEAD')==file
-           assert not git('ls-files','--others','--exclude-standard')
-           return hashlib.sha256(Path(file).read_bytes()).hexdigest()
-          def reset():
-           for p,src in initial.items():Path(p).write_text(src)
-           assert not git('status','--porcelain')
-          cachepaths=[Path(s)for s in ['.git/orca-cache','.cache','node_modules/.cache','node_modules/.vite']]
-          def retire(label):
-           for p in cachepaths:
-            if p.exists():
-             dest=d/'discard'/label/p
-             dest.parent.mkdir(parents=True,exist_ok=True)
-             p.rename(dest)
-          env=os.environ.copy()
-          for k in ['CI','GITHUB_ACTIONS','ORCA_UNIT_MODULE_CACHE_PATH','ORCA_UNIT_MODULE_CACHE_SHARED','FORCE_COLOR']:
-           env.pop(k,None)
-          env['NO_COLOR']='1'
-          def run(args,timeout=260):
-           return sp.run(args,env=env,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf-8',errors='replace',timeout=timeout)
-          phases=['first','repeat1','repeat2','repeat3']
-          digest={}
-          tasks={}
-          retire('install')
-          order=[('before',parent),('after',real)]
-          if os.environ.get('PAIR')=='head-first':order.reverse()
-          for label,ref in order:
-           git('switch','--detach',ref)
-           assert not git('status','--porcelain')
-           temp=d/'work'/label/'tmp'
-           temp.mkdir(parents=True)
-           env['TMPDIR']=str(temp)
-           setup=run(['pnpm','run','build:packages'])
-           print('Developer dependencies ready',label,setup.stdout[-280:],flush=True)
-           setup.check_returncode()
-           retire(label+'-setup')
+          import sys,os,subprocess as sp,json,statistics as st
+          d=Path(__file__).resolve().parent
+          target=Path('config/scripts/test-runtime/module-cache/vitest-shared-module-cache.ts')
+          scripts={k:(d/(k+'.ts')).read_bytes()for k in ['parent','head']}
+          assert target.read_bytes()==scripts['head'] and scripts['parent']!=scripts['head']
+          runtime=sys.argv[1]
+          order=['parent','head'] if os.getenv('PAIR')!='head'else['head','parent']
+          seen={};rows={};bypass=[]
+          try:
+           for i in range(3):
+            for kind in order:
+             target.write_bytes(scripts[kind])
+             p=sp.run([runtime,d/'fp.mjs','all'if i==0 else 'one'],capture_output=True,text=True,encoding='utf8',timeout=45)
+             assert p.returncode==0,p.stderr[-522:]
+             data=[json.loads(l)for l in p.stdout.splitlines() if l.startswith('{')]
+             assert len(data)==(3 if i==0 else 1)
+             for r in data:
+              assert r['count']==1456
+              key=kind if r['mode']=='shared'else'nonshared'
+              assert r['digest']==seen.setdefault(key,r['digest'])
+              if r['mode']=='shared':
+               rows.setdefault(kind,[]).append(r);bypass.append(r['bypassed'])
+               print('KEY',kind,json.dumps(r),flush=True)
+            order.reverse()
+          finally:target.write_bytes(scripts['head'])
+          assert len(set(bypass))==1 and seen['parent']!=seen['head']
+          for k in rows:print(k,*[round(st.mean(r[m]for r in rows[k]),3)for m in ('ms','cpu')])
+          print('PASS shared key changes across policies only. Local and unpatched Vitest keys identical.')
+          PROBE
+          cat > "$RUNDIR/make.py" <<'PROBE'
+          from pathlib import Path
+          import shutil,sys
+          d=Path(sys.argv[1]); target=d/'fixture'
+          shutil.copytree(Path('config/scripts/test-runtime/module-cache'),target,dirs_exist_ok=True)
+          s=target/'modules'
+          s.mkdir(exist_ok=True)
+          (s/'shared').mkdir(exist_ok=True)
+          (s/'shared'/'index.ts').write_text("export const value = 'folder'\n")
+          n=720
+          for i in range(n):
+           names=[f'./dependency{k}.js' for k in range(max(0,i-8),i)]+[f'word-{i}-{k}' for k in range(25)]+['@/store','node:fs','./shared','./shared/index?raw']
+           (s/f'dependency{i}.ts').write_text(f'export const row = {names!r}\n')
+          text="import {test,expect} from 'vitest'\nimport {value} from './modules/shared'\n"
+          text+=''.join(f"import {{ row as r{i} }} from './modules/dependency{i}'\n" for i in range(n))
+          text+='const rows=['+','.join(f'r{i}' for i in range(n))+']\n'
+          text+=f"""test('re-resolve a cached index after a sibling appears',()=>{{
+           expect(value).toBe(process.env.EXPECT)
+           expect(rows.length).toBe({n})
+           expect(rows.at(-1)).toContain('./dependency{n-2}.js')
+           expect(rows[0]).toContain('word-0-10')
+          }})
+          """
+          (target/'resolution.test.ts').write_text(text)
+          PROBE
+          cat > "$RUNDIR/measure.py" <<'PROBE'
+          from pathlib import Path
+          import time,os,subprocess as sp,sys,json,statistics as st,shutil,tempfile
+          d=Path(__file__).resolve().parent
+          mc=Path('config/scripts/test-runtime/module-cache')
+          target=mc/'vitest-shared-module-cache.ts'
+          scripts={k:(d/(k+'.ts')).read_bytes()for k in ('parent','head')}
+          assert target.read_bytes()==scripts['head'] and scripts['parent']!=scripts['head']
+          order=['head','parent'] if os.getenv('PAIR')=='head'else['parent','head']
+          cmd=['node','config/scripts/test-runtime/execution-policy/run-vitest.mjs','run','--config','config/vitest.config.ts']
+          sp.run([sys.executable,d/'make.py',d],check=True,timeout=20)
+          shadow=mc/'modules/shared.ts'
+          testfile=mc/'resolution.test.ts'
+          assert not testfile.exists() and not shadow.parent.exists()
+          rows=[];initial={}
+          def measure(kind,step):
+           target.write_bytes(scripts[kind])
+           cache=base/kind;cache.mkdir(exist_ok=True)
+           flags=dict(os.environ,RUNDIR=str(d),ORCA_BACKGROUND_LAUNCH='1',ORCA_UNIT_MODULE_CACHE_PATH=str(cache),ORCA_UNIT_MODULE_CACHE_SHARED='1',EXPECT='file' if shadow.exists() else 'folder',NO_COLOR='1')
+           flags.pop('CI',None)
+           args=[*cmd,testfile.as_posix(),'--maxWorkers=2','--silent=false']
+           if sys.platform=='darwin':args=[sys.executable,d/'mac-meter.py',kind,step,*args]
+           t=time.monotonic()
+           p=sp.run(args,env=flags,capture_output=True,text=True,encoding='utf8',errors='replace',timeout=131)
+           wall=time.monotonic()-t
+           if p.returncode!=0:print('FAILED',kind,step,p.stdout[-734:],p.stderr[-620:],flush=True)
+           assert p.returncode==0,(kind,step,p.returncode)
+           ids={f.name for f in cache.rglob('*')if f.is_file()and len(f.name)==40}
+           assert len(ids)>=720,(kind,step,len(ids),p.stdout[-326:])
+           before=initial.setdefault(kind,ids)
+           assert ids.issuperset(before)
+           if step.startswith('warm'):assert ids==before,(step,len(ids-before))
+           if step=='shadow':assert len(ids-before)>=2
+           row=dict(kind=kind,label=step,trial=trial,wall=wall,keys=len(ids))
+           if sys.platform=='darwin':
+            data=json.loads((d/'metrics').read_text().splitlines()[-1])
+            assert data['kind']==kind and data['label']==step
+            row.update({k:data[k]for k in ['wall','cpu','peak']})
+           rows.append(row)
+           print('METRIC',json.dumps(row),flush=True)
+          with tempfile.TemporaryDirectory(dir=d) as temp:
+           base=Path(temp)
            try:
-            for phase in phases:
-             fingerprint=edit(phase)
-             assert digest.setdefault(phase,fingerprint)==fingerprint
-             print('::group::'+label+' '+phase+' '+str(fingerprint),flush=True)
-             p=run(['bash',d/'scope.sh',d/'meter.py',label,phase,'timeout','620s','pnpm','check:changed','--base=HEAD','--maxWorkers=2'],timeout=645)
-             print(p.stdout[-7600:],flush=True)
-             print('::endgroup::',flush=True)
-             p.check_returncode()
-             assert '1 changed file(s) since HEAD' in p.stdout and 'check(s) passed' in p.stdout
-             assert 'using pnpm v' not in p.stdout
-             tasknames=set(re.findall(r'^✓ (.+?) \([0-9.]+s\)$',p.stdout,re.M))
-             required={'localization catalogs','localization coverage','localization extraction','legacy-relay-fence-ratchet','main-blocking ratchets (sync-fs, api, helper)'}
-             assert required<=tasknames,tasknames
-             assert any('tsconfig.tc.web' in name for name in tasknames)
-             assert not re.search(r'^warning: .*In CI they fail',p.stdout,re.M),p.stdout[-320:]
-             assert any(t.startswith('typecheck (tsconfig.node')for t in tasknames),tasknames
-             tasks[label,phase]=tasknames
-           finally:reset()
-           retire(label)
-          assert len(set(digest.values()))==len(phases)
-          git('switch','--detach',real)
-          expected=set(k+'-ratchet'+('s' if k=='layout-writer'else '')for k in 'agent-status-map focus-read host-list-render layout-writer person-workspace-key-check recurring-timer render-path-translate render-write workspace-record-read unused-export'.split())
-          metrics=[json.loads(line) for line in (d/'metrics').read_text().splitlines()]
-          out=['### Four edits to a translation catalog','','Both versions use the same two CPUs and run the actual preflight including typechecking, test discovery and three translation checks. Caches start empty for each version, then three edits reuse that version’s caches.','','| Edit | Version | Tasks | Wall s | CPU s | Peak MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
-          for phase in phases:
-           before,after=(tasks[name,phase]for name in ('before','after'))
-           assert len(after)>=12 and not (after-before) and before-after==expected,(before-after,after-before)
-           print('PASS',phase,'identical catalog edit and retained tasks, only removed',sorted(before-after))
-           for label in ['before','after']:
-            r,=[m for m in metrics if m['kind']==label and m['label']==phase]
-            out.append(f'| {phase} | {label} | {len(tasks[label,phase])} | '+' | '.join(f'{r[k]:.3f}' for k in ('wall','cpu','peak','memorySeconds','writes'))+' |')
-          from statistics import mean
-          for label in ('before','after'):
-           repeats=[m for m in metrics if m['kind']==label and m['label'].startswith('repeat')]
-           assert len(repeats)==3
-           out.append('| Repeat mean | '+label+' | '+str(len(tasks[label,'repeat1']))+' | '+' | '.join(f'{mean(m[k]for m in repeats):.3f}' for k in ('wall','cpu','peak','memorySeconds','writes'))+' |')
-          for m in metrics:
-           print('Metric',json.dumps({k:round(v,3)if type(v)==float else v for k,v in m.items()}))
-          print(*out,sep='\n')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:print(*out,sep='\n',file=f)
+            shutil.copytree(d/'fixture/modules',mc/'modules')
+            shutil.copyfile(d/'fixture/resolution.test.ts',testfile)
+            for trial in range(4):
+             base=Path(temp)/str(trial)
+             base.mkdir()
+             initial={}
+             for s in ['cold','warm0','shadow','restore']:
+              if s=='shadow':shadow.write_text("export const value = 'file'\n")
+              if s=='restore':shadow.unlink()
+              for k in order:measure(k,s)
+              order.reverse()
+             assert len(initial['parent'])==len(initial['head'])
+             print('PASS fresh and warm, sibling takes precedence, index restored. Initial keys per version',len(initial['parent']),flush=True)
+             order.reverse()
+           finally:
+            target.write_bytes(scripts['head'])
+            testfile.unlink(missing_ok=True)
+            if (mc/'modules').is_dir():shutil.rmtree(mc/'modules')
+          report=['### Shared Vitest cache','','Same 720 imports. Each version primes its own directory before one warm run in each of four trials. A file then shadows a directory and is removed again. First order alternates by stage and by trial. Each launcher is measured in its own subprocess with RUSAGE_CHILDREN. RSS is the maximum reported by the kernel for children, not simultaneous process-tree memory.','','| Stage | Version | Wall s | CPU s | Max child RSS MiB |','|---|---|---:|---:|---:|']
+          for mode in ('cold','warm','shadow','restore'):
+           for kind in ('parent','head'):
+            items=[r for r in rows if r['label'].startswith(mode)and r['kind']==kind]
+            report.append('| '+' | '.join([mode,kind]+[str(round(st.mean(r[k]for r in items),3))if k in items[0]else '—' for k in ['wall','cpu','peak']])+' |')
+          print(*report,sep='\n')
+          if 'GITHUB_STEP_SUMMARY'in os.environ:
+           with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf8')as f:print(*report,sep='\n',file=f)
           PROBE
           cat > "$RUNDIR/meter.py" <<'PROBE'
           from pathlib import Path
@@ -348,10 +419,24 @@ jobs:
           fi
           exec python3 "$@"
           PROBE
+          cat > "$RUNDIR/mac-meter.py" <<'PROBE'
+          import resource,time,os,json,sys,subprocess as sp
+          from pathlib import Path
+          assert sys.platform=='darwin'
+          kind,label=sys.argv[1:3]
+          t=time.monotonic()
+          proc=sp.run(sys.argv[3:],timeout=120)
+          wall=time.monotonic()-t
+          if proc.returncode:sys.exit(proc.returncode)
+          u=resource.getrusage(resource.RUSAGE_CHILDREN)
+          v=dict(kind=kind,label=label,cpu=u.ru_utime+u.ru_stime,wall=wall,peak=u.ru_maxrss/1048576)
+          assert v['cpu']>0 and v['peak']>0
+          with open(Path(os.environ['RUNDIR'])/'metrics','a') as f:f.write(json.dumps(v)+'\n')
+          PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 2060s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 1520s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
