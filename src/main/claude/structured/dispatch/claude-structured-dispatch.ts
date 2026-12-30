@@ -15,7 +15,7 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudeDispatchWaiter } from '../claude-structured-dispatch-state'
 import type { ClaudeSession } from '../claude-structured-session-state'
-import type { ClaudeModelCommand } from '../turns/claude-model-command'
+import { admitClaudeModelCommand, type ClaudeModelCommand } from '../turns/claude-model-command'
 import type { ClaudeLateDispatchSettlement } from '../turns/claude-replay-turn-resolution'
 import {
   claudeDispatchContentKey,
@@ -215,8 +215,11 @@ export async function dispatchClaudeTurn(
           }
           checkTarget()
           pending.replay = arm()
-          if (modelCommand) {
-            session.modelCommand = { ...modelCommand, waiter: pending.replay.waiter }
+          if (
+            modelCommand &&
+            admitClaudeModelCommand(session, modelCommand, pending.replay.waiter)
+          ) {
+            input.onModelCommandAdmitted?.()
           }
           if (steers) {
             // `now` ends the running step at once; its open turn carries on with this message. It

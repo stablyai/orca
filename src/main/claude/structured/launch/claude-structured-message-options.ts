@@ -270,7 +270,8 @@ export async function dispatchClaudeMessage(
   const outcome = await dispatchClaudeTurn(session, input, async () => {
     try {
       input.signal?.throwIfAborted()
-      input.onInputPreparation?.({ selectsModel: commandModel !== null })
+      input.onInputPreparation?.()
+      const picks = session.modelPicks
       let steers =
         session.translator?.openTurnHasInputWork === true &&
         input.body.from?.orchestration?.message !== 'mail-notice'
@@ -317,7 +318,7 @@ export async function dispatchClaudeMessage(
         commandModel === null
           ? undefined
           : await waitForPromiseWithSignal(
-              claudeModelCommand(session, input, commandModel, timeoutMs),
+              claudeModelCommand(session, input, commandModel, picks, timeoutMs),
               input.signal
             )
       input.signal?.throwIfAborted()

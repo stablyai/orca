@@ -287,7 +287,9 @@ function saveCommandSelection(
           context.sessions.get(sessionId)?.child !== child ||
           child.close ||
           childHasResetLaunchOptions(child) ||
-          input?.clientMessageId !== change.clientMessageId ||
+          !input ||
+          (input.clientMessageId !== change.clientMessageId &&
+            !input.earlier?.includes(change.clientMessageId)) ||
           !saved?.model ||
           saved.model !== previous.model ||
           ('effort' in change.previous &&

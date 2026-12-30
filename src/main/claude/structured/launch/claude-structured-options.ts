@@ -139,6 +139,9 @@ export function noteClaudeModelPick(
   emit: (session: ClaudeSession, event: ClaudeStructuredSessionEvent) => void
 ): void {
   const session = sessions.get(sessionId)
+  if (session?.fence === fence) {
+    session.modelPicks = (session.modelPicks ?? 0) + 1
+  }
   if (session?.fence === fence && (session.modelCommand || session.commandedModel)) {
     // The pick is written even if unchanged: the command moved Claude off the last written model.
     delete session.modelCommand

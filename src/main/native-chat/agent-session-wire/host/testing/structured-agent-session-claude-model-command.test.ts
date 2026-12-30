@@ -4,6 +4,7 @@ import type {
   ClaudeStreamJsonConnection,
   ClaudeStreamJsonConnectionHandlers
 } from '../../../../claude/claude-stream-json-connection'
+import { ClaudeControlRequestError } from '../../../../claude/sdk-transport/claude-agent-sdk-control-requests'
 import { ClaudeStructuredSessionAdapter } from '../../../../claude/structured/claude-structured-session-adapter'
 import { CLAUDE_STRUCTURED_BASE_OPTIONS } from '../../../../claude/structured/launch/claude-structured-launch-resolution'
 import { structuredClaudeLifecycleEvent } from '../../../../runtime/agent-session/installation/structured-claude-runtime-adapter'
@@ -40,10 +41,21 @@ afterEach(async () => {
 })
 
 function scriptedCli(startModel: string, handlers: ClaudeStreamJsonConnectionHandlers) {
-  const cli = {
+  const cli: {
+    model: string
+    turns: string[]
+    holdsSettings: boolean | 'all'
+    /** Claude goes idle before it echoes a `/model`, and sends no result for it. */
+    echoesLate: boolean
+    refusesEffort: boolean
+    results: number
+    reads: number
+  } = {
     model: resolved(startModel),
-    turns: new Array<string>(),
+    turns: [],
     holdsSettings: false,
+    echoesLate: false,
+    refusesEffort: false,
     results: 0,
     reads: 0
   }
@@ -73,6 +85,17 @@ function scriptedCli(startModel: string, handlers: ClaudeStreamJsonConnectionHan
       cli.model = 'claude-opus-5-5'
     } else if (model !== 'missing-model') {
       cli.model = resolved(model)
+    }
+    if (model !== undefined && cli.echoesLate) {
+      lifecycle('completed')
+      emit({
+        type: 'system',
+        subtype: 'session_state_changed',
+        state: 'idle',
+        uuid: `${uuid}-idle`
+      })
+      emit({ ...message, isReplay: true })
+      return
     }
     emit({ ...message, isReplay: true })
     cli.results += 1
@@ -105,7 +128,11 @@ function scriptedCli(startModel: string, handlers: ClaudeStreamJsonConnectionHan
       cli.model = resolved(model ?? 'default')
     },
     setPermissionMode: async () => {},
-    applyFlagSettings: async () => {},
+    applyFlagSettings: async () => {
+      if (cli.refusesEffort) {
+        throw new ClaudeControlRequestError('apply_flag_settings', 'refused')
+      }
+    },
     stopTask: async () => {},
     backgroundTask: async () => false,
     supportedModels: async () => [],
@@ -120,7 +147,10 @@ function scriptedCli(startModel: string, handlers: ClaudeStreamJsonConnectionHan
     getSettings: async () => {
       asked += 1
       const answer = { applied: { model: cli.model, effort: null } }
-      if (cli.holdsSettings && cli.model !== resolved(startModel)) {
+      if (
+        cli.holdsSettings === 'all' ||
+        (cli.holdsSettings && cli.model !== resolved(startModel))
+      ) {
         await new Promise<void>((resolve) => waiting.push(resolve))
       }
       cli.reads += 1
@@ -140,7 +170,7 @@ function scriptedCli(startModel: string, handlers: ClaudeStreamJsonConnectionHan
     startModel,
     waiting,
     answerSettings,
-    pendingReads: () => asked - cli.reads
+    pendingReads: () => asked - cli.reads - waiting.length
   })
 }
 
@@ -186,9 +216,7 @@ async function sonnetChat() {
   /** Every settings read is answered, unless held, and what it reported is saved. */
   const settled = async () => {
     const cli = starts.at(-1)!
-    if (!cli.holdsSettings) {
-      await eventually(() => expect(cli.pendingReads()).toBe(0))
-    }
+    await eventually(() => expect(cli.pendingReads()).toBe(0))
     await setImmediate()
     await current.host.serialize(SESSION, async () => {})
   }
@@ -288,6 +316,71 @@ it('saves the command when the next message goes out first', async () => {
   await chat.send('work')
   cli.answerSettings()
   await chat.settled()
+  expect(cli.turns).toEqual(['claude-opus-5-5'])
+  expect(await chat.reopen()).toMatchObject({ startModel: 'opus' })
+})
+
+it('keeps a model chosen by a command when the next command fails before it is saved', async () => {
+  const chat = await sonnetChat()
+  const cli = chat.starts[0]!
+  cli.holdsSettings = true
+  await chat.send('/model opus')
+  await eventually(() => expect(cli.waiting).toHaveLength(1))
+  cli.holdsSettings = false
+  await chat.send('/model missing-model')
+  cli.answerSettings()
+  await chat.settled()
+  expect(await chat.reopen()).toMatchObject({ startModel: 'opus', turns: ['claude-opus-5-5'] })
+})
+
+it('keeps a model chosen by a command when the next command is never written', async () => {
+  const chat = await sonnetChat()
+  const cli = chat.starts[0]!
+  cli.holdsSettings = true
+  await chat.send('/model opus')
+  await eventually(() => expect(cli.waiting).toHaveLength(1))
+  cli.holdsSettings = false
+  cli.refusesEffort = true
+  const refused = rig!.send('/model haiku', undefined, {
+    carried: { model: 'sonnet', effort: 'high' }
+  })
+  await refused.result
+  await eventually(async () =>
+    expect((await rig!.submission(refused.id))?.dispatchState).toBe('rejected')
+  )
+  cli.refusesEffort = false
+  cli.answerSettings()
+  await chat.settled()
+  await chat.send('work')
+  expect(chat.starts).toHaveLength(1)
+  expect(cli.turns).toEqual(['claude-opus-5-5'])
+  expect(await chat.reopen()).toMatchObject({ startModel: 'opus', turns: ['claude-opus-5-5'] })
+})
+
+it('runs a pick made while a command is being prepared', async () => {
+  const chat = await sonnetChat()
+  const cli = chat.starts[0]!
+  cli.holdsSettings = 'all'
+  const command = chat.send('/model opus')
+  await eventually(() => expect(cli.waiting).toHaveLength(1))
+  await chat.pick('sonnet')
+  cli.answerSettings()
+  await command
+  await chat.send('work')
+  expect(cli.turns).toEqual(['claude-sonnet-5-5'])
+  expect(await chat.reopen()).toMatchObject({ startModel: 'sonnet' })
+})
+
+it('saves a command that Claude echoes only after going idle', async () => {
+  const chat = await sonnetChat()
+  const cli = chat.starts[0]!
+  cli.echoesLate = true
+  const command = rig!.send('/model opus')
+  await command.result
+  await eventually(async () =>
+    expect((await rig!.submission(command.id))?.dispatchState).toBe('accepted')
+  )
+  await chat.send('work')
   expect(cli.turns).toEqual(['claude-opus-5-5'])
   expect(await chat.reopen()).toMatchObject({ startModel: 'opus' })
 })
