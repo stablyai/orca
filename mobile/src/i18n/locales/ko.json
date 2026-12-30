@@ -958,6 +958,8 @@
       "clipboardRejected": "클립보드에서 텍스트를 거부했습니다.",
       "copyFailed": "복사 실패",
       "copyMessage": "메시지 복사",
+      "quoteMessage": "메시지 전체 인용",
+      "selectTextToCopyOrQuote": "선택하여 복사 또는 인용",
       "selectText": "텍스트 선택",
       "rewind": "여기로 되감기",
       "title": "메시지"

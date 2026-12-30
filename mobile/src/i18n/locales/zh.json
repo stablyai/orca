@@ -530,6 +530,8 @@
       "clipboardRejected": "剪贴板拒绝接收该文本",
       "copyFailed": "复制失败",
       "copyMessage": "复制消息",
+      "quoteMessage": "引用整条消息",
+      "selectTextToCopyOrQuote": "选择文本复制或引用",
       "selectText": "选择文本",
       "rewind": "回溯到此处",
       "title": "消息"

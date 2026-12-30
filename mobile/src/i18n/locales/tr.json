@@ -555,6 +555,8 @@
       "clipboardRejected": "Metin panoya kopyalanamadı.",
       "copyFailed": "Kopyalanamadı",
       "copyMessage": "Mesajı kopyala",
+      "quoteMessage": "Tüm mesajı alıntıla",
+      "selectTextToCopyOrQuote": "Seçip kopyala veya alıntıla",
       "selectText": "Metni seç",
       "rewind": "Buraya geri dön",
       "title": "Mesaj"

@@ -602,6 +602,8 @@
       "clipboardRejected": "Die Zwischenablage hat den Text abgewiesen.",
       "copyFailed": "Kopieren fehlgeschlagen",
       "copyMessage": "Nachricht kopieren",
+      "quoteMessage": "Ganze Nachricht zitieren",
+      "selectTextToCopyOrQuote": "Teil kopieren oder zitieren",
       "selectText": "Text auswählen",
       "rewind": "Bis hierher zurücksetzen",
       "title": "Nachricht"

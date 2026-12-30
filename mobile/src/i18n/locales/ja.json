@@ -601,6 +601,8 @@
       "clipboardRejected": "クリップボードがテキストを受け付けませんでした。",
       "copyFailed": "コピーに失敗しました",
       "copyMessage": "メッセージをコピー",
+      "quoteMessage": "メッセージ全体を引用",
+      "selectTextToCopyOrQuote": "選択してコピー・引用",
       "selectText": "テキストを選択",
       "rewind": "ここに巻き戻す",
       "title": "メッセージ"

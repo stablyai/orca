@@ -611,6 +611,8 @@
       "clipboardRejected": "Le presse-papiers a refusé le texte.",
       "copyFailed": "Échec de la copie",
       "copyMessage": "Copier le message",
+      "quoteMessage": "Citer tout le message",
+      "selectTextToCopyOrQuote": "Copier ou citer un extrait",
       "selectText": "Sélectionner le texte",
       "rewind": "Revenir ici",
       "title": "Message"
