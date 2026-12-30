@@ -14,7 +14,7 @@ type Live =
 export type ClaudeUsageAdmissionOutcome = Live | Held
 type HIn = { configDir?: string | null; runtime?: 'host' | 'wsl'; wslDistro?: string | null }
 export type ClaudeHomeIn = HIn
-type Hold = { outcome: Held; error: OAuthUsageError; retryAtMs?: number }
+type Hold = { outcome: Held; error: OAuthUsageError; retryAtMs?: number; refusedAt?: number }
 export class ClaudeDispatchCancelledError extends Error {
   constructor() {
     super('Claude usage dispatch cancelled before send')
@@ -128,7 +128,7 @@ export function checkClaudeEndpointHold(k: string, d: string, ex: boolean, now?:
   return rAt
     ? { outcome: 'cached-429-hold' as const, error: mkE(429, 'r', rAt, t), retryAtMs: rAt }
     : b && holds(b, ex, t)
-      ? { outcome: 'cached-auth-or-400-hold' as const, error: mkE(b.s, b.r) }
+      ? { outcome: 'cached-auth-or-400-hold' as const, error: mkE(b.s, b.r), refusedAt: b.at }
       : null
 }
 export const assertClaudeEndpointAllowed = (k: string, d: string, exp: boolean) => {

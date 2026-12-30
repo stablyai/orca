@@ -1,3 +1,4 @@
+import { claudePlanRefusedAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type {
@@ -191,6 +192,10 @@ export class LiveClaudeUsage {
       this.claudeSessionReports.remember(report.reporterKey, report.home, incoming, now)
     }
     if (!fresh.session && !fresh.weekly) {
+      return
+    }
+    const planRefusedAt = previous ? claudePlanRefusedAt(previous) : undefined
+    if (planRefusedAt !== undefined && (usedAt ?? -Infinity) <= planRefusedAt) {
       return
     }
     if (usedAt !== undefined) {

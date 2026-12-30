@@ -140,7 +140,7 @@ export function switchTargetHold(
     const { auth, reading } = managedReading(id, rateLimits(), s)
     const out = Math.max(
       auth?.signedOutAt ?? -Infinity,
-      (reading && usageLoginRefusedAt(reading)) ?? -Infinity
+      (reading && usageLoginRefusedAt(reading, now)) ?? -Infinity
     )
     if (auth && out < auth.lastAuthenticatedAt) {
       return hold(id, model, now) !== undefined ? ('spent' as const) : ('healthy' as const)

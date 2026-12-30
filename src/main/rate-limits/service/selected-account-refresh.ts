@@ -36,7 +36,7 @@ function isWorthKeeping(
 ): boolean {
   const source = reading.usageMetadata?.readingAccount ?? reading.usageMetadata?.attemptedAccount
   return (
-    (hasUsageData(reading) || usageLoginRefusedAt(reading) !== undefined) &&
+    (hasUsageData(reading) || usageLoginRefusedAt(reading, Date.now()) !== undefined) &&
     (!source || (source.accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]) === accountId)
   )
 }

@@ -260,7 +260,10 @@ export function earliestOtherCoolingDownAccountResetAt(
     }
     const r =
       obs && getObservedAccountUsage(obs, { accountId: a.id, runtime: 'host', wslDistro: null })
-    const out = Math.max(a.signedOutAt ?? -Infinity, (r && usageLoginRefusedAt(r)) ?? -Infinity)
+    const out = Math.max(
+      a.signedOutAt ?? -Infinity,
+      (r && usageLoginRefusedAt(r, now)) ?? -Infinity
+    )
     return out >= a.lastAuthenticatedAt ? [] : [check(a.id, r, a)]
   })
   return demandEval.earliestViablePayerResetAt(vs, now)

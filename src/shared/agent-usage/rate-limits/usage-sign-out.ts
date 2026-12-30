@@ -25,8 +25,18 @@ export function usageSignedOutAt(reading: ProviderRateLimits): number | undefine
 export const hasNoClaudePlan = (reading: ProviderRateLimits): boolean =>
   reading.provider === 'claude' && reading.usageMetadata?.failureKind === 'no-subscription'
 
-/** When this login was last seen unable to run a turn, signed out or without a plan. */
-export const usageLoginRefusedAt = (reading: ProviderRateLimits): number | undefined =>
-  hasNoClaudePlan(reading)
-    ? Math.max(reading.updatedAt, usageSignedOutAt(reading) ?? 0)
-    : usageSignedOutAt(reading)
+/** When Claude refused the plan, not when that answer was last repeated. */
+export const claudePlanRefusedAt = (reading: ProviderRateLimits): number | undefined =>
+  hasNoClaudePlan(reading) ? (reading.usageMetadata?.planRefusedAt ?? reading.updatedAt) : undefined
+
+/** Paying again doesn't tell Orca, so an account without a plan gets another try a day later. */
+export const CLAUDE_NO_PLAN_COOLDOWN_MS = 24 * 60 * 60 * 1000
+
+/** When this login was last seen unable to run a turn, signed out or lately without a plan. */
+export function usageLoginRefusedAt(reading: ProviderRateLimits, now: number): number | undefined {
+  const signedOutAt = usageSignedOutAt(reading)
+  const planRefusedAt = claudePlanRefusedAt(reading)
+  return planRefusedAt === undefined || now - planRefusedAt >= CLAUDE_NO_PLAN_COOLDOWN_MS
+    ? signedOutAt
+    : Math.max(planRefusedAt, signedOutAt ?? 0)
+}

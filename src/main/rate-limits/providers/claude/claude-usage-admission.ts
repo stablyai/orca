@@ -22,7 +22,7 @@ export type ClaudeDispatchHooks = {
 type Out = H.ClaudeUsageAdmissionOutcome
 type Res =
   | { kind: 'aborted' }
-  | { kind: 'failed'; outcome: Out; error: unknown; retryAtMs?: number }
+  | { kind: 'failed'; outcome: Out; error: unknown; retryAtMs?: number; refusedAt?: number }
   | { kind: 'ok'; outcome: Out; value: Base }
 type DRes = { kind: 'aborted' } | { kind: 'ok'; value: Base; cacheable: boolean }
 type ReadArgs = { k: string; d: string; exp: boolean } & {

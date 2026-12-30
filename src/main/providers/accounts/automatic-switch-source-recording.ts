@@ -29,6 +29,7 @@ import {
   recoveryTrackerKey,
   DEFAULT_ACCOUNT_COOLDOWN_MS
 } from '../../../shared/settings/account-fallback-cooldowns'
+import { CLAUDE_NO_PLAN_COOLDOWN_MS } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import * as chain from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 export const isEligibleSwitchChain = chain.isEligibleSwitchChain
@@ -102,9 +103,6 @@ export function resolveManagedCutSourceKey(
     : undefined
 }
 
-/** Paying again doesn't tell Orca, so an account without a plan gets another try a day later. */
-const NO_SUBSCRIPTION_COOLDOWN_MS = 24 * 60 * 60 * 1000
-
 /** Skips an account without a plan until a reading shows room, a person picks it, or a day passes. */
 export function recordNoSubscriptionCooldown(
   provider: OrderedAccountProvider,
@@ -125,7 +123,7 @@ export function recordNoSubscriptionCooldown(
     deps.settings(),
     provider,
     {
-      explicit: { [key]: refusedAt + NO_SUBSCRIPTION_COOLDOWN_MS },
+      explicit: { [key]: refusedAt + CLAUDE_NO_PLAN_COOLDOWN_MS },
       guessed: {},
       refusedAt: { [key]: refusedAt }
     },

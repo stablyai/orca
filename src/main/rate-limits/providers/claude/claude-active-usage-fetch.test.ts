@@ -154,6 +154,35 @@ it('reads a refused subscription as one, and asks again once the person refreshe
   }
 })
 
+// Dating a repeated refusal by its repeat makes automatic switching skip a renewed account for longer than a day.
+it('counts a refused subscription for a day from the refusal, not from its last repeat', async () => {
+  writeSettings(join(configDir, 'settings.json'), {})
+  const refusedAt = 1_800_000_000_000
+  const hour = 60 * 60 * 1000
+  vi.useFakeTimers({ now: refusedAt, toFake: ['Date'] })
+  const fetch = vi.fn(async () => refusedPlan())
+  setMainHttpClient({ fetch, proxySession: () => null })
+  const read = () =>
+    fetchActiveClaudeRateLimits({
+      authPreparation: { configDir, envPatch: {}, provenance: 'profile:a' }
+    })
+  try {
+    await read()
+    vi.setSystemTime(refusedAt + 23 * hour)
+    const repeated = await read()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(usageLoginRefusedAt(repeated, refusedAt + 23 * hour)).toBe(refusedAt)
+    expect(usageLoginRefusedAt(repeated, refusedAt + 24 * hour)).toBeUndefined()
+    const signedOut = {
+      ...repeated,
+      usageMetadata: { ...repeated.usageMetadata, signedOutAt: refusedAt - hour }
+    }
+    expect(usageLoginRefusedAt(signedOut, refusedAt + 24 * hour)).toBe(refusedAt - hour)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 // Replaying the refusal over newer usage makes automatic switching skip a working account for a day.
 it('asks again after a refused subscription only once Claude reports newer usage', async () => {
   writeSettings(join(configDir, 'settings.json'), {})
@@ -189,7 +218,11 @@ it('asks again after a refused subscription only once Claude reports newer usage
     vi.setSystemTime(Date.now() + 60_000)
     await service.refreshClaudeForTarget({ runtime: 'host', wslDistro: null })
     const { claude } = await service.getState()
-    return [claude && usageLoginRefusedAt(claude) !== undefined, claude?.weekly?.usedPercent, sent]
+    return [
+      claude && usageLoginRefusedAt(claude, Date.now()) !== undefined,
+      claude?.weekly?.usedPercent,
+      sent
+    ]
   }
   try {
     expect(await check()).toEqual([true, undefined, 1])

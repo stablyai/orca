@@ -111,10 +111,14 @@ const evalClaude = (r: AR, auth: AA, w: MW, now: number, staleMs: number) => {
 export const spentUntilKnownReset = (r: AR, a: AA, w: MW, n: number) =>
   evalClaude(r, a, w, n, 0).knownResetAt
 
-// A confirmed sign-out holds until the account signs in again, an ended plan at most until the next
-// reading that works; a renewable access token rejects nothing.
-export function usageRejectsLogin(latest: AccountReading, account: AccountAuthentication): boolean {
-  const refusedAt = latest ? usageLoginRefusedAt(latest) : undefined
+// A confirmed sign-out holds until the account signs in again, an ended plan for a day at most;
+// a renewable access token rejects nothing.
+export function usageRejectsLogin(
+  latest: AccountReading,
+  account: AccountAuthentication,
+  now: number
+): boolean {
+  const refusedAt = latest ? usageLoginRefusedAt(latest, now) : undefined
   return refusedAt !== undefined && account.lastAuthenticatedAt <= refusedAt
 }
 
@@ -208,7 +212,7 @@ export async function resolveNextHostAccount(input: {
     login: Login,
     latest: AccountReading
   ): Promise<NextHostAccountResolution | undefined> => {
-    if (usageRejectsLogin(latest, account) || (await login.checkLogin?.()) !== true) {
+    if (usageRejectsLogin(latest, account, now) || (await login.checkLogin?.()) !== true) {
       skip(account, 'notSignedIn')
       return undefined
     }
@@ -292,7 +296,7 @@ export async function resolveNextHostAccount(input: {
     const opts = { payers, cd: cooldownIndex, auth: account, staleMs: STALE_THRESHOLD_MS }
     const { status: usage } = order.evaluatePayerDemand(demand, latest, now, opts)
     const withoutPlan =
-      latest !== null && hasNoClaudePlan(latest) && usageRejectsLogin(latest, account)
+      latest !== null && hasNoClaudePlan(latest) && usageRejectsLogin(latest, account, now)
     if (usage === 'spent' || withoutPlan || input.refused?.(login.covered ? null : account.id)) {
       const fallback = settings.accountFallbackCooldowns?.[provider]
       if (
