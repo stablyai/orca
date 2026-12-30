@@ -1,9 +1,6 @@
-import type {
-  GitStatusEntry,
-  GitUpstreamStatus
-} from '../../../../../../shared/git/status/git-status-types'
-import { preserveVerifiedDivergenceFields } from '../../../../../../shared/git/remotes/git-upstream-status'
-import type { GitPushTarget } from '../../../../../../shared/worktree/types'
+import type { GitStatusEntry, GitUpstreamStatus } from '#shared/git/status/git-status-types'
+import { preserveVerifiedDivergenceFields } from '#shared/git/remotes/git-upstream-status'
+import type { GitPushTarget } from '#shared/worktree/types'
 
 export type ChecksPanelGitStatusContextInput = {
   repoId: string | null | undefined

@@ -108,7 +108,8 @@ export function useMobileBotGroupTranscript(
   place: BotGroupRoomPlace,
   threadId: string | undefined,
   visible: boolean,
-  setError: (message: string | null) => void
+  setError: (message: string | null) => void,
+  setTranscriptReadError: (message: string | null) => void
 ) {
   const { groupId } = place
   const hostKey = hostBotsKey(place.pairedHostId, place.executionHost)
@@ -190,6 +191,7 @@ export function useMobileBotGroupTranscript(
           if (closed) {
             return
           }
+          setTranscriptReadError(null)
           const pageJson = relayed ? JSON.stringify(page) : ''
           const changed = !relayed || pageJson !== lastPageJson
           if (!relayed || fetchRoster || changed) {
@@ -206,7 +208,7 @@ export function useMobileBotGroupTranscript(
             pendingRoster = true
           }
         })
-        .catch((error: unknown) => !closed && setError(String(error)))
+        .catch((error: unknown) => !closed && setTranscriptReadError(String(error)))
         .finally(() => {
           reading = false
           if (pendingRead && !closed) {
@@ -275,7 +277,18 @@ export function useMobileBotGroupTranscript(
       refreshRef.current = () => {}
       stop()
     }
-  }, [apply, client, groupId, threadId, hostKey, relayed, visible, setError, pageReads])
+  }, [
+    apply,
+    client,
+    groupId,
+    threadId,
+    hostKey,
+    relayed,
+    visible,
+    setError,
+    setTranscriptReadError,
+    pageReads
+  ])
   const refresh = useCallback(() => refreshRef.current(), [])
   const loadEarlier = useCallback(() => earlier.current?.(data), [data])
   const saved = useMemo(

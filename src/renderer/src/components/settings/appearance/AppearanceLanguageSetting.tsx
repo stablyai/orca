@@ -4,11 +4,7 @@ import {
   LanguagePackDiscoverySummary,
   type LanguageSettingHint
 } from '@/components/languages/LanguagePackDiscoverySummary'
-import {
-  normalizeUiLanguage,
-  isPluginUiLanguage,
-  type UiLanguage
-} from '../../../../../shared/i18n/ui-language'
+import { normalizeUiLanguage, isPluginUiLanguage, type UiLanguage } from '#shared/i18n/ui-language'
 import { LanguagePickerDialog } from '@/components/languages/LanguagePickerDialog'
 import { useLanguageOfferAction } from '@/components/languages/use-language-offer-action'
 import {

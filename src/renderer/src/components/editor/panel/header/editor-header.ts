@@ -1,6 +1,6 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { GitBranchChangeEntry } from '#shared/git/diff/git-diff-compare-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import { getEditorDisplayLabel } from '@/store/slices/editor/presentation/editor-labels'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -110,7 +110,7 @@ export function getEditorHeaderOpenFileState(
   if (file.diffSource === 'branch') {
     return { canOpen: branchEntry?.status !== 'deleted' || !branchEntry }
   }
-  if (file.diffSource === 'commit') {
+  if (file.diffSource === 'commit' || file.diffSource === 'pull-request') {
     return { canOpen: false }
   }
 

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import type { HostCatalogEntry, HostProfile } from '../../host-catalog/host-profile'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
 
-export type HomeTabHostId = 'usage' | 'automations'
+type HomeTabHostId = 'usage' | 'automations'
 
 const HOME_TAB_HOST_IDS: readonly HomeTabHostId[] = ['usage', 'automations']
 const STORAGE_READ_TIMEOUT_MS = 3_000
@@ -22,7 +22,7 @@ type HomeTabHostEntry = {
   readonly sessionId: string | null
 }
 
-export type UseHomeTabHostOptions = {
+type UseHomeTabHostOptions = {
   /** Connectable paired desktops, in fallback preference order. */
   hosts: readonly HostProfile[]
   /** Currently connected desktops, preferred when picking an initial default. */

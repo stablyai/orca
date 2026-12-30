@@ -12,8 +12,8 @@ export const TOOLBAR_MARGIN = spacing.md
 export const TOOLBAR_LEADING_OFFSET = TOOLBAR_MARGIN + TOOLBAR_EDGE + TOOLBAR_INSET
 
 /** A D-pad key: a 44 pt touch target, as the HIG asks of every control. */
-export const DIRECTION_PAD_KEY = 44
-export const DIRECTION_PAD_GAP = spacing.xs
+const DIRECTION_PAD_KEY = 44
+const DIRECTION_PAD_GAP = spacing.xs
 export const DIRECTION_PAD_WIDTH = 3 * DIRECTION_PAD_KEY + 2 * DIRECTION_PAD_GAP
 const DIRECTION_PAD_HANDLE_HEIGHT = 28
 /** The Shortcuts panel's inset, the toolbar's margin, so its keys line up with the pill's edge. */
