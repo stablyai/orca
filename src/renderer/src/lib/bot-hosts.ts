@@ -4,10 +4,10 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseRoutableExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { RpcMethodName } from '../../../shared/rpc-contract/rpc-params-catalog.generated'
-import { botHostKey } from '../../../shared/bots/hosts/bot-host-key'
-import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/execution-host/execution-host'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
+import { botHostKey } from '#shared/bots/hosts/bot-host-key'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc, type RuntimeRpcCallOptions } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { TypedCallRest, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
