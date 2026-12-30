@@ -10,6 +10,7 @@ import * as hostFacts from '@/runtime/hosts/platform/execution-host-facts'
 import type { CodexRestartConsent } from '@/store/terminals/terminal-contracts'
 import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import { installCodexDetachedPaneRestartExecutor } from './detached/codex-detached-pane-restart-scheduler'
+import { confirmQueuedAccountRestart } from './pane-account-restart-readiness'
 import {
   otherProgramInFront,
   recheckLateCodexRestart,
@@ -249,5 +250,56 @@ describe('restartCodexPanes', () => {
     expect(pending()).toEqual([])
     expect(notices().p1).toEqual(notice)
     expect(asked()).toBe(3)
+  })
+
+  it('shares one afterMs timestamp across panes confirmed together in pickRestartableCodexPanes', async () => {
+    const seenAfterMs: (number | undefined)[] = []
+    vi.stubGlobal('api', {
+      pty: {
+        isPromptEditorOpen: async (_id: string, afterMs?: number) => {
+          seenAfterMs.push(afterMs)
+          return false
+        }
+      }
+    })
+    void restartCodexPanes(['p1', 'p2', 'p3'])
+    answers.p1(read('codex'))
+    await vi.advanceTimersByTimeAsync(15)
+    answers.p2(read('codex'))
+    await vi.advanceTimersByTimeAsync(15)
+    answers.p3(read('codex'))
+    await vi.advanceTimersByTimeAsync(0)
+    vi.unstubAllGlobals()
+    expect(seenAfterMs).toHaveLength(3)
+    expect(typeof seenAfterMs[0]).toBe('number')
+    expect(new Set(seenAfterMs).size).toBe(1)
+  })
+
+  it('shares one afterMs in confirmQueuedAccountRestart, warns for unsent text, and remembers held pane', async () => {
+    const seenAfterMs: (number | undefined)[] = []
+    vi.stubGlobal('api', {
+      pty: {
+        confirmForegroundProcess: async () => 'claude',
+        isPromptEditorOpen: async (id: string, afterMs?: number) => {
+          seenAfterMs.push(afterMs)
+          return id === 'p1'
+        }
+      }
+    })
+    const before = toast.getToasts().length
+    const state = useAppStore.getState()
+    state.queuePaneAccountRestarts(['p1', 'p2'], 'claude')
+    const [tab1, tab2] = state.tabsByWorktree.wt!
+    const [r1, r2] = await Promise.all([
+      confirmQueuedAccountRestart('p1', tab1),
+      confirmQueuedAccountRestart('p2', tab2)
+    ])
+    vi.unstubAllGlobals()
+    expect([r1, r2]).toEqual([false, true])
+    expect(new Set(seenAfterMs).size).toBe(1)
+    expect(processInspection.promptEditorHeldPtyIds.has('p1')).toBe(true)
+    expect(processInspection.promptEditorHeldPtyIds.has('p2')).toBe(false)
+    expect(toast.getToasts().slice(before)).toMatchObject([{ type: 'warning' }])
+    processInspection.promptEditorHeldPtyIds.clear()
   })
 })

@@ -3,8 +3,10 @@ import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { recognizeAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
 import {
   confirmRuntimeTerminalForegroundProcess,
-  isPromptEditorOpenInTerminal
+  isPromptEditorOpenInTerminal,
+  promptEditorHeldPtyIds
 } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
+import { announceAgentHeldForUnsentText } from '@/lib/provider-accounts/account-switch-toasts'
 import { warnRunningSessionsUnchecked } from '@/lib/provider-accounts/account-switch-unchecked-toast'
 import { resolveCodexPaneSelectionLaneKey } from '@/lib/agent-session/accounts/codex-pane-selection-lane'
 import type { AppState } from '@/store/types'
@@ -47,13 +49,20 @@ export function onQueuedRestartPaneBound(tabId: string, listener: () => void): (
   }
 }
 
-async function readRestartableForeground(ptyId: string): Promise<string | null> {
-  return (await isPromptEditorOpenInTerminal(ptyId))
-    ? null
+const PROMPT_EDITOR = Symbol('prompt-editor')
+let confirmationBatchAt = 0
+let lastPendingCount = 0
+
+async function readRestartableForeground(
+  ptyId: string,
+  afterMs: number
+): Promise<string | null | typeof PROMPT_EDITOR> {
+  return (await isPromptEditorOpenInTerminal(ptyId, afterMs))
+    ? PROMPT_EDITOR
     : confirmRuntimeTerminalForegroundProcess(ptyId)
 }
 
-const confirming = new Map<string, Promise<string | null>>()
+const confirming = new Map<string, Promise<string | null | typeof PROMPT_EDITOR>>()
 const scans = new PrioritySemaphore(4)
 
 /** Mount and queue changes may wake the same pane while the host is answering. */
@@ -73,23 +82,41 @@ export async function confirmQueuedAccountRestart(
   ) {
     return true
   }
+  const pendingCount = Object.keys(state.pendingPaneAccountRestarts).length
+  if (confirmationBatchAt === 0 || pendingCount > lastPendingCount) {
+    confirmationBatchAt = Date.now()
+  }
+  lastPendingCount = pendingCount
+  const checkedAt = confirmationBatchAt
   let read = confirming.get(ptyId)
   if (!read) {
     read = scans
       .acquire(0)
-      .then((release) => readRestartableForeground(ptyId).finally(release))
-      .finally(() => confirming.delete(ptyId))
+      .then((release) => readRestartableForeground(ptyId, checkedAt).finally(release))
+      .finally(() => {
+        confirming.delete(ptyId)
+        lastPendingCount = Object.keys(useAppStore.getState().pendingPaneAccountRestarts).length
+      })
     confirming.set(ptyId, read)
   }
-  const running = recognizeAgentProcess(await read)?.agent
+  const result = await read
   const current = useAppStore.getState()
   if (current.pendingPaneAccountRestarts[ptyId] !== agent) {
     return false
   }
-  if (running === agent || (agent === 'claude' && running === 'claude-agent-teams')) {
-    return true
+  if (result !== PROMPT_EDITOR) {
+    const running = recognizeAgentProcess(result)?.agent
+    if (running === agent || (agent === 'claude' && running === 'claude-agent-teams')) {
+      promptEditorHeldPtyIds.delete(ptyId)
+      return true
+    }
   }
   current.consumePendingPaneAccountRestart(ptyId)
-  warnRunningSessionsUnchecked(agent)
+  if (result === PROMPT_EDITOR) {
+    promptEditorHeldPtyIds.add(ptyId)
+    announceAgentHeldForUnsentText({ agent, worktreeId: tab?.worktreeId ?? '' })
+  } else {
+    warnRunningSessionsUnchecked(agent)
+  }
   return false
 }

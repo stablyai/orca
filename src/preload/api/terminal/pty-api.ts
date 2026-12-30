@@ -218,7 +218,7 @@ export type PtyApi = PtyPaneAttachApi &
     /** The host proved a dead program left mouse tracking armed; false also means it could not tell. */
     confirmMouseTrackingStale: (id: string) => Promise<boolean>
     /** Whether an agent in this local terminal waits for the editor it opened for its prompt. */
-    isPromptEditorOpen: (id: string) => Promise<boolean>
+    isPromptEditorOpen: (id: string, afterMs?: number) => Promise<boolean>
     /** Local panes only; never joined for any other pane. */
     isCodexOnSharedServer: (id: string) => Promise<CodexSharedServerStatus>
     /** Runs the fix with the pane's own Codex; true only once verified. Local panes only. */

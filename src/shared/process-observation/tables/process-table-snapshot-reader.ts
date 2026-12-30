@@ -160,6 +160,23 @@ export async function getFreshShellForegroundSnapshot(): Promise<ProcessTableRow
     : getFreshProcessTableSnapshot()
 }
 
+/** Reuses a capture begun at or after `afterMs` (including a same-process foreground read), else takes one. */
+export async function getShellForegroundSnapshotAfter(
+  afterMs?: number
+): Promise<ProcessTableRow[]> {
+  if (afterMs === undefined) {
+    return getFreshShellForegroundSnapshot()
+  }
+  if (process.platform === 'darwin') {
+    const full = processTableReader.peekSnapshotAfter(afterMs)
+    if (full) {
+      return (await full).lenient()
+    }
+    return (await shellForegroundReader.getSnapshotWithAge(afterMs)).value
+  }
+  return (await processTableReader.getSnapshotWithAge(afterMs)).value.lenient()
+}
+
 export async function getProcessTableSnapshot(): Promise<ProcessTableRow[]> {
   return (await processTableReader.getSnapshot()).lenient()
 }

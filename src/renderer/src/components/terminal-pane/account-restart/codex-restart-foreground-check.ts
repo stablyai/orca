@@ -89,6 +89,7 @@ function followCodexRestartClick(ptyIds: readonly string[]): {
 /** Asks the hosts what is in front, once. Returns the terminals that may restart; the others keep their notice. */
 export async function pickRestartableCodexPanes(ptyIds: readonly string[]): Promise<string[]> {
   const state = useAppStore.getState()
+  const checkedAt = Date.now()
   const click = followCodexRestartClick(ptyIds)
   const held = new Map<string, OtherProgram & { worktreeId: string }>()
   await Promise.all(
@@ -113,7 +114,12 @@ export async function pickRestartableCodexPanes(ptyIds: readonly string[]): Prom
               null
             )
       const inEditor =
-        !other && (await withTimeout(isPromptEditorOpenInTerminal(ptyId), ANSWER_TIMEOUT_MS, false))
+        !other &&
+        (await withTimeout(
+          isPromptEditorOpenInTerminal(ptyId, checkedAt),
+          ANSWER_TIMEOUT_MS,
+          false
+        ))
       if (other || inEditor) {
         held.set(ptyId, { program: other?.program ?? null, worktreeId })
       }

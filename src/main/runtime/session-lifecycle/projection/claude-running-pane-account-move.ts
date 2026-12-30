@@ -42,6 +42,8 @@ export class ClaudeRunningPaneMoves {
   private readonly restartingPanes = new Set<string>()
   /** Panes this host restarted, until their own status row names the conversation again. */
   readonly restartedPanes = new Map<string, RestartedClaudePane>()
+  /** Panes held for an open prompt editor, so the next switch still picks them up after close. */
+  private readonly editorHeldPtyIds = new Set<string>()
   /** Bumped by every switch, so a restart can tell its spawn may have read another selection. */
   selectionEpoch = 0
   /** The last switch that left panes running under Ask, for its answer to restart them. */
@@ -109,10 +111,13 @@ export class ClaudeRunningPaneMoves {
     | undefined
   > {
     const settings = this.host.getSettings()
-    const { fromAccountId, movesHost } = claudeHostAccountSwitch(change)
+    const { fromAccountId, toAccountId, movesHost } = claudeHostAccountSwitch(change)
     // The switching client's choice wins: this host's own setting is one no paired desktop edits.
     const policy = change.runningSessions ?? settings?.claudeAccountSwitchRunningSessions ?? 'ask'
     if (!movesHost || policy === 'keep') {
+      if (policy === 'keep') {
+        this.editorHeldPtyIds.clear()
+      }
       return undefined
     }
     const keepsUnsentText = !onlyPtyIds
@@ -120,8 +125,9 @@ export class ClaudeRunningPaneMoves {
     const host = change.after.state
     const panes = this.listPanes()
     const holders = countClaudeSessionHolders(panes)
-    const restart: ClaudePaneRestart[] = []
+    const restart: (ClaudePaneRestart & { editorCheckedAt?: number })[] = []
     const canRestartPtyIds = new Set<string>()
+    const checkedAt = Date.now()
     let notMoved = 0
     let canRestart = 0
     for (const pane of panes) {
@@ -135,7 +141,13 @@ export class ClaudeRunningPaneMoves {
         host,
         process.platform
       )
-      const onOutgoing = isClaudePaneOnAccount(folder, fromAccountId, host)
+      if (isClaudePaneOnAccount(folder, toAccountId, host)) {
+        this.editorHeldPtyIds.delete(pane.pty.ptyId)
+        continue
+      }
+      const onOutgoing =
+        isClaudePaneOnAccount(folder, fromAccountId, host) ||
+        this.editorHeldPtyIds.has(pane.pty.ptyId)
       // The renderer's rule: an unread folder or session may be on the outgoing account.
       const mayBeOnOutgoing = !pane.session || !folder || onOutgoing
       // A window that holds the pane moves it itself.
@@ -168,7 +180,14 @@ export class ClaudeRunningPaneMoves {
         canRestartPtyIds.add(pane.pty.ptyId)
         continue
       }
-      restart.push({ ...pane, session: pane.session, keepsUnsentText })
+      if (await this.restarts.isPromptEditorOpen?.(pane.pty.ptyId, checkedAt)) {
+        this.editorHeldPtyIds.add(pane.pty.ptyId)
+        this.host.tellWindowPaneHeld(pane.pty.ptyId, pane.pty.worktreeId)
+        notMoved += 1
+        continue
+      }
+      this.editorHeldPtyIds.delete(pane.pty.ptyId)
+      restart.push({ ...pane, session: pane.session, keepsUnsentText, editorCheckedAt: checkedAt })
       this.restartingPanes.add(pane.paneKey)
     }
     let askId: string | undefined
@@ -187,6 +206,7 @@ export class ClaudeRunningPaneMoves {
         connected.push(pty)
       } else {
         this.restartedPanes.delete(ptyId)
+        this.editorHeldPtyIds.delete(ptyId)
       }
     }
     return connected
@@ -291,7 +311,9 @@ export class ClaudeRunningPaneMoves {
 
   /** A switch landing during the restart leaves unknown which account its spawn read: restart again
    *  then, and past the limit hand the pane, still reserved, to a fresh pass. True when handed on. */
-  private async restartOnSelectedAccount(pane: ClaudePaneRestart): Promise<boolean> {
+  private async restartOnSelectedAccount(
+    pane: ClaudePaneRestart & { editorCheckedAt?: number }
+  ): Promise<boolean> {
     const { session, keepsUnsentText } = pane
     let ptyId = pane.pty.ptyId
     for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -300,7 +322,13 @@ export class ClaudeRunningPaneMoves {
       let heldForUnsentText = false
       const result = await this.restarts.restart(
         restarting,
-        { agent: 'claude', providerSession: session },
+        {
+          agent: 'claude',
+          providerSession: session,
+          ...(attempt === 0 && pane.editorCheckedAt !== undefined
+            ? { editorCheckedAt: pane.editorCheckedAt }
+            : {})
+        },
         async () => {
           const moves = await this.stillMoves(restarting, session, attempt > 0)
           // The switch already said this restarts, so only text surely typed since holds it.
@@ -314,7 +342,10 @@ export class ClaudeRunningPaneMoves {
         }
       )
       if (!result.ok) {
-        if (heldForUnsentText) {
+        if (result.reason === 'unsent_input') {
+          this.editorHeldPtyIds.add(restarting)
+        }
+        if (heldForUnsentText || result.reason === 'unsent_input') {
           this.host.tellWindowPaneHeld(restarting, pane.pty.worktreeId)
         }
         // After a stop (create_failed) the pane shows a failed start; a view or Start resumes it.
@@ -324,6 +355,7 @@ export class ClaudeRunningPaneMoves {
         })
         return false
       }
+      this.editorHeldPtyIds.delete(restarting)
       ptyId = result.ptyId
       if (this.selectionEpoch !== epoch) {
         // Its launch-seeded row still names the old folder; only a hook will name the real one.

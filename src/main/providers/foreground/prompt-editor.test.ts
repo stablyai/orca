@@ -1,5 +1,11 @@
-import { expect, it } from 'vitest'
-import { isPromptEditorCommand } from './prompt-editor'
+import { afterEach, expect, it, vi } from 'vitest'
+import * as processTableSnapshotReader from '#shared/process-observation/tables/process-table-snapshot-reader'
+import * as windowsProcessRows from './windows/process-rows'
+import { isPromptEditorCommand, isPromptEditorOpen } from './prompt-editor'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 const UUID = 'b13d535c-ee18-49fd-a965-55c41519b6b2'
 
@@ -7,10 +13,12 @@ const UUID = 'b13d535c-ee18-49fd-a965-55c41519b6b2'
 // a false positive keeps a terminal stuck on an exhausted account.
 const promptEditorCommands = [
   `nvim -u NONE -n /tmp/claude-host-1000/claude-prompt-${UUID}.md`,
+  `vim /tmp/claude-prompt-${UUID}.md -c startinsert`,
   '/bin/bash /x/myeditor /home/u/.codex/editor/.tmprZHXRB.md',
   'vim +12 /tmp/agy-prompt-123456.txt',
   'hx /tmp/agy-prompt-123456.txt:3',
   `C:\\WINDOWS\\system32\\cmd.exe /d /s /c ""C:\\VS Code\\bin\\code.cmd" --wait "C:\\Users\\a b\\AppData\\Local\\Temp\\claude-prompt-${UUID}.md""`,
+  `C:\\WINDOWS\\system32\\cmd.exe /d /s /c ""C:\\Program Files\\vim.exe" "C:\\Users\\a b\\Temp\\claude-prompt-${UUID}.md" -c startinsert"`,
   'notepad.exe C:\\Users\\a\\orca\\codex-accounts\\1\\home\\editor\\.tmpAb12Zz.md',
   `node /usr/lib/code/cli.js --wait /tmp/claude-prompt-${UUID}.md`,
   `emacsclient -t /tmp/claude-prompt-${UUID}.md`
@@ -40,4 +48,44 @@ it.each(promptEditorCommands)('recognizes prompt editor %s', (command) => {
 
 it.each(nonEditorCommands)('ignores non-editor process %s', (command) => {
   expect(isPromptEditorCommand(command)).toBe(false)
+})
+
+function stubProcessRows(rows: { pid: number; ppid: number; stat: string; command: string }[]) {
+  if (process.platform === 'win32') {
+    vi.spyOn(windowsProcessRows, 'queryWindowsPaneProcessInventory').mockResolvedValue({
+      candidates: rows
+        .filter((row) => row.pid !== 100)
+        .map((row, index) => ({ ...row, name: 'proc.exe', depth: index + 1 })),
+      anchorRow: null
+    })
+  } else {
+    vi.spyOn(processTableSnapshotReader, 'getShellForegroundSnapshotAfter').mockResolvedValue(rows)
+  }
+}
+
+it('counts only living descendants of a recognized agent matching its own prompt file', async () => {
+  const claudeFile = `/tmp/claude-prompt-${UUID}.md`
+  stubProcessRows([
+    { pid: 100, ppid: 1, stat: 'S', command: 'zsh' },
+    { pid: 200, ppid: 100, stat: 'S+', command: 'claude' },
+    { pid: 300, ppid: 200, stat: 'S+', command: `vim ${claudeFile} -c startinsert` }
+  ])
+  expect(await isPromptEditorOpen(100)).toBe(true)
+
+  // Sibling processes beside the agent (tail, vim, watcher) and cross-agent patterns must not count.
+  for (const bad of [
+    { pid: 300, ppid: 100, stat: 'S', command: 'tail -f /repo/system-prompt-2026.txt' },
+    { pid: 300, ppid: 100, stat: 'S', command: `vim ${claudeFile}` },
+    { pid: 300, ppid: 200, stat: 'S', command: 'tail -f /repo/system-prompt-2026.txt' },
+    ...(process.platform === 'win32'
+      ? []
+      : [{ pid: 300, ppid: 200, stat: 'Z+', command: `vim ${claudeFile}` }])
+  ]) {
+    stubProcessRows([
+      { pid: 100, ppid: 1, stat: 'S', command: 'zsh' },
+      { pid: 200, ppid: 100, stat: 'S+', command: 'claude' },
+      bad
+    ])
+    expect(await isPromptEditorOpen(100)).toBe(false)
+  }
 })

@@ -304,7 +304,9 @@ async function readIdentityRows(
 export const readWindowsProcessTable = detailedReader.getSnapshot
 
 /** Fresh teardown evidence must start after this call; cached rows may predate exit. */
-export const readWindowsProcessTableFresh = detailedReader.getFreshSnapshot
+export function readWindowsProcessTableFresh(afterMs?: number): Promise<WindowsProcessRow[]> {
+  return readProcessSnapshot(detailedReader, true, afterMs)
+}
 
 /** Cached identity; prefer it when no command line is needed. */
 export const readWindowsProcessIdentityTable = () => readIdentityRows(false)

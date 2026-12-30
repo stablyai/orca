@@ -17,6 +17,7 @@ import {
 } from '../../pty/host-env/codex-resume'
 import { track } from '../../telemetry/client'
 import { isLocalLivePty } from '../terminal/identity/terminal-pane-account-match'
+import { isLocalPromptEditorOpen } from '../terminal/input/local-prompt-editor'
 import { SPLIT_PANE_START_TIMEOUT_MS } from '../terminal/launch/terminal-split-wait-timeout'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import { paneStartKey, type RestoredPane } from '../terminal/recovery/restored-pane-start'
@@ -44,7 +45,9 @@ export class PaneRestartsPart implements PaneRestarts {
       refusalBeforeStop: (pty) => this.paneRestartAdmission.refusalBeforeStop(pty),
       restart: (...args) => this.restartAgentPaneInPlace(...args),
       readUnsentText: (ptyId) => deps.input.readUnsentText(ptyId),
-      composerHoldsUnsentText: (ptyId) => deps.input.composerHoldsUnsentText(ptyId)
+      composerHoldsUnsentText: (ptyId) => deps.input.composerHoldsUnsentText(ptyId),
+      isPromptEditorOpen: (ptyId, afterMs) =>
+        isLocalPromptEditorOpen(deps.ptyHost.ptyController, ptyId, afterMs)
     }
     this.inPlaceRestarts = new InPlacePaneRestarts(
       deps,
@@ -154,7 +157,9 @@ export class PaneRestartsPart implements PaneRestarts {
           : result.withoutScreen
             ? 'moved_without_screen'
             : 'moved'
-        : result.reason
+        : result.reason === 'unsent_input'
+          ? 'busy'
+          : result.reason
       track('codex_restart_result', {
         result: CODEX_RESTART_RESULTS.find((code) => code === outcome) ?? 'other'
       })

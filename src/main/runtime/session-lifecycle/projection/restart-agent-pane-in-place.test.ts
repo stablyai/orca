@@ -263,7 +263,7 @@ it('does not stop a new process registered on the same terminal during checks', 
   expect(result).toEqual({ ok: false, reason: 'not_local' })
 })
 
-it('refuses to stop a Claude terminal while its prompt editor is open, and restarts after it closes', async () => {
+it('refuses to stop a Claude terminal while its prompt editor is open with unsent_input, does not read in readUnsentText, and restarts after close', async () => {
   const { runtime, stopped } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
   runtime.parts.ptyHost.setPtyController({
     write: () => true,
@@ -283,34 +283,34 @@ it('refuses to stop a Claude terminal while its prompt editor is open, and resta
   })
   let editorOpen = true
   const editorCommand =
-    'nvim -u NONE -n /tmp/claude-host-1000/claude-prompt-b13d535c-ee18-49fd-a965-55c41519b6b2.md'
+    'vim /tmp/claude-host-1000/claude-prompt-b13d535c-ee18-49fd-a965-55c41519b6b2.md -c startinsert'
   const rows = () => [
     { pid: 100, ppid: 1, stat: 'S', command: 'zsh' },
     { pid: 200, ppid: 100, stat: 'S', command: 'claude' },
     ...(editorOpen ? [{ pid: 300, ppid: 200, stat: 'S', command: editorCommand }] : [])
   ]
-  if (process.platform === 'win32') {
-    vi.spyOn(windowsProcessRows, 'queryWindowsPaneProcessInventory').mockImplementation(
-      async () => ({
-        candidates: rows()
-          .filter((row) => row.pid !== 100)
-          .map((row, index) => ({ ...row, name: 'nvim.exe', depth: index + 1 })),
-        anchorRow: null
-      })
-    )
-  } else {
-    vi.spyOn(processTableSnapshotReader, 'getFreshShellForegroundSnapshot').mockImplementation(
-      async () => rows()
-    )
-  }
+  const tableSpy =
+    process.platform === 'win32'
+      ? vi
+          .spyOn(windowsProcessRows, 'queryWindowsPaneProcessInventory')
+          .mockImplementation(async () => ({
+            candidates: rows()
+              .filter((row) => row.pid !== 100)
+              .map((row, index) => ({ ...row, name: 'nvim.exe', depth: index + 1 })),
+            anchorRow: null
+          }))
+      : vi
+          .spyOn(processTableSnapshotReader, 'getShellForegroundSnapshotAfter')
+          .mockImplementation(async () => rows())
 
-  expect(await runtime.parts.input.readUnsentText(RUNNING)).toBe(true)
+  expect(await runtime.parts.input.readUnsentText(RUNNING)).toBeNull()
+  expect(tableSpy).toHaveBeenCalledTimes(0)
   expect(
     await runtime.parts.restarts.restartAgentPaneInPlace(RUNNING, {
       agent: 'claude',
       providerSession
     })
-  ).toEqual({ ok: false, reason: 'busy' })
+  ).toEqual({ ok: false, reason: 'unsent_input' })
   expect(stopped).toEqual([])
 
   editorOpen = false

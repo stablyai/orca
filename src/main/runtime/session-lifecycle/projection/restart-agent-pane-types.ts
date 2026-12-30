@@ -25,6 +25,8 @@ export type PaneRestartSession = {
   useSelectedAccount?: true
   pinDestination?: true
   claudeResumeFolder?: ClaudeResumeFolder
+  /** Reuse a prompt-editor snapshot begun at or after this timestamp for the first check. */
+  editorCheckedAt?: number
 }
 
 export type AgentPaneRestartRefusal =
@@ -49,6 +51,7 @@ export type AgentPaneRestartRefusal =
   | 'resume_save_failed'
   | 'resume_conflict'
   | 'account_preparation_failed'
+  | 'unsent_input'
   | 'busy'
   /** The saved layout gives the pane to another terminal or lacks its tab: the binding retire after
    *  the stop would refuse, leaving no replacement. */

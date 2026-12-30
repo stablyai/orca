@@ -41,7 +41,6 @@ import { readTerminalPersonHold, type TerminalPersonHold } from './terminal-pers
 import { PluginHookedTerminalInput } from './terminal-plugin-hooked-input'
 import { readHandlePtyId } from './terminal-send-target'
 import { TerminalTextSends } from './terminal-text-sends'
-import { isLocalPromptEditorOpen } from './local-prompt-editor'
 import type { UnsentComposerText } from './unsent-composer-text'
 import type { WindowsAntigravityPromptFileTracker } from './windows-antigravity-prompt-file-tracker'
 
@@ -226,11 +225,8 @@ export class TerminalInputPart implements TerminalInput {
     return this.unsentComposerText.isHeld(ptyId)
   }
 
-  /** Text in the editor an agent opened for its prompt counts too. */
-  async readUnsentText(ptyId: string): Promise<boolean | null> {
-    const unsent = await this.unsentComposerText.read(ptyId)
-    const { ptyController } = this.deps.ptyHost
-    return unsent || (await isLocalPromptEditorOpen(ptyController, ptyId)) || unsent
+  readUnsentText(ptyId: string): Promise<boolean | null> {
+    return this.unsentComposerText.read(ptyId)
   }
 
   hasUnexpectedLaunchComposerText(

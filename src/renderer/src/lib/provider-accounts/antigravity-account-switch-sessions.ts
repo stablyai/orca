@@ -5,6 +5,7 @@ import type { RpcResultByMethod } from '../../../../shared/rpc-contract/rpc-resu
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
+import { promptEditorHeldPtyIds } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import { resolveAgentAccountRestartResumeStartup } from '../agent-session/accounts/agent-account-restart-startup'
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import type {
@@ -95,6 +96,7 @@ export function handleRunningAntigravityTerminalsAfterSwitch(
     policy === 'keep' ? undefined : new Set(change.terminals.map((terminal) => terminal.ptyId))
   useAppStore.getState().discardPendingPaneAccountRestarts('antigravity', keepPtyIds)
   if (policy === 'keep') {
+    promptEditorHeldPtyIds.clear()
     return 'show-confirmation'
   }
   const state = useAppStore.getState()
@@ -106,7 +108,10 @@ export function handleRunningAntigravityTerminalsAfterSwitch(
       unheld.push(terminal.ptyId)
       continue
     }
-    if (terminal.accountId !== change.previousAccountId) {
+    if (
+      terminal.accountId !== change.previousAccountId &&
+      !promptEditorHeldPtyIds.has(terminal.ptyId)
+    ) {
       sessions.elsewhere.push({
         ...pane,
         accountLabel: antigravityAccountLabel(terminal.accountId, change.accountEmails)

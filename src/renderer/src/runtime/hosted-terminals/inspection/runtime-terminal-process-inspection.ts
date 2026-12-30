@@ -113,12 +113,18 @@ export async function inspectRuntimeTerminalProcess(
   }
 }
 
+/** Local terminals held during an account switch because a prompt editor was open. */
+export const promptEditorHeldPtyIds = new Set<string>()
+
 /** Whether an agent in this local terminal waits for its prompt editor, which a restart would end. */
-export async function isPromptEditorOpenInTerminal(ptyId: string): Promise<boolean> {
+export async function isPromptEditorOpenInTerminal(
+  ptyId: string,
+  afterMs?: number
+): Promise<boolean> {
   if (isRemoteRuntimePtyId(ptyId)) {
     return false
   }
-  return (await window.api?.pty?.isPromptEditorOpen?.(ptyId).catch(() => false)) ?? false
+  return (await window.api?.pty?.isPromptEditorOpen?.(ptyId, afterMs).catch(() => false)) ?? false
 }
 
 /**

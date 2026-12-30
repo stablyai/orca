@@ -88,6 +88,7 @@ export async function queryWindowsPaneProcessInventory(
   rootPid: number,
   options: {
     fresh?: boolean
+    afterMs?: number
     anchorProcessId?: number
     /** Opts in to an exited root's orphans; only those born after the pane spawn are its own. */
     paneSpawnedAtMs?: number
@@ -97,7 +98,7 @@ export async function queryWindowsPaneProcessInventory(
   try {
     const native =
       options.fresh === true
-        ? await readWindowsProcessTableFresh()
+        ? await readWindowsProcessTableFresh(options.afterMs)
         : await readWindowsProcessTable()
     rows = projectProcessRows(native)
   } catch {

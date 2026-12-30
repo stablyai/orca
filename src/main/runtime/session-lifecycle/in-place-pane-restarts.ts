@@ -94,6 +94,7 @@ export class InPlacePaneRestarts {
         noteHold(session, 'history_timeout')
         return attempt.refuse(manual ? 'history_unavailable' : 'busy')
       }
+      const checkedAt = session.editorCheckedAt ?? Date.now()
       const isCurrent = await Promise.resolve()
         .then(stillCurrent)
         .catch(() => {
@@ -103,9 +104,9 @@ export class InPlacePaneRestarts {
       if (!isCurrent) {
         return attempt.refuse(manual ? 'foreground_unverified' : 'busy')
       }
-      if (await isLocalPromptEditorOpen(this.deps.ptyHost.ptyController, ptyId)) {
+      if (await isLocalPromptEditorOpen(this.deps.ptyHost.ptyController, ptyId, checkedAt)) {
         noteHold(session, 'unsent_input')
-        return attempt.refuse(manual ? 'foreground_unverified' : 'busy')
+        return attempt.refuse(manual ? 'foreground_unverified' : 'unsent_input')
       }
       // A conversation started outside Orca holds no claim; it may have appeared during that await.
       if (await attempt.isLiveElsewhere()) {

@@ -248,11 +248,18 @@ export function stubCodexPromptEditor(
       })
     )
   } else {
-    vi.spyOn(processTableSnapshotReader, 'getFreshShellForegroundSnapshot').mockImplementation(
+    vi.spyOn(processTableSnapshotReader, 'getShellForegroundSnapshotAfter').mockImplementation(
       async () => rows()
     )
   }
   return () => {
     open = false
   }
+}
+
+export async function switchToAccountC(dataDir: string, settings: GlobalSettings): Promise<string> {
+  const homeC = await addAccountC(dataDir, settings)
+  settings.activeCodexManagedAccountId = 'acc-c'
+  settings.activeCodexManagedAccountIdsByRuntime = { host: 'acc-c', wsl: {} }
+  return homeC
 }

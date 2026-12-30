@@ -264,8 +264,9 @@ it('excludes a saved agy conversation from the window restart list after suspens
   expect(reply.runningTerminals?.terminals).toEqual([])
 })
 
-it('does not stop an agy terminal while its prompt editor is open, and restarts after it closes', async () => {
+it('does not stop an agy terminal while its prompt editor is open, warns, and B->C moves A after close', async () => {
   const { runtime, events, restarts } = await runtimeWithAgyTerminal()
+  const emitEvent = vi.spyOn(runtime.parts.events, 'emitClientEvent')
   runtime.parts.ptyHost.ptyController!.listProcesses = async () => [
     { id: AGY, rootProcessId: 100, cwd: '', title: '' }
   ]
@@ -287,29 +288,37 @@ it('does not stop an agy terminal while its prompt editor is open, and restarts 
       })
     )
   } else {
-    vi.spyOn(processTableSnapshotReader, 'getFreshShellForegroundSnapshot').mockImplementation(
+    vi.spyOn(processTableSnapshotReader, 'getShellForegroundSnapshotAfter').mockImplementation(
       async () => rows()
     )
   }
 
-  selectHostAccount('next')
-  await runtime.parts.usageLimits.onAntigravityAccountSwitched({
-    from: 'prev',
-    to: 'next',
+  selectHostAccount('b')
+  const first = await runtime.parts.usageLimits.onAntigravityAccountSwitched({
+    from: 'a',
+    to: 'b',
     runningSessions: 'restart'
   })
-  await vi.waitFor(() => expect(restarts).toHaveBeenCalledTimes(1))
-  const firstResult = await restarts.mock.results[0].value
+  await settled()
+  expect(first).toEqual({ runningSessions: { restarting: 0, notMoved: 1 } })
   expect(events).toEqual([])
-  expect(firstResult).toEqual({ ok: false, reason: 'busy' })
+  expect(emitEvent).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: 'agentHeldForUnsentText',
+      agent: 'antigravity',
+      worktreeId: WORKSPACE
+    })
+  )
 
   editorOpen = false
-  await runtime.parts.usageLimits.onAntigravityAccountSwitched({
-    from: 'prev',
-    to: 'next',
+  selectHostAccount('c')
+  const second = await runtime.parts.usageLimits.onAntigravityAccountSwitched({
+    from: 'b',
+    to: 'c',
     runningSessions: 'restart'
   })
-  await vi.waitFor(() => expect(restarts).toHaveBeenCalledTimes(2))
-  await restarts.mock.results[1].value
+  expect(second).toEqual({ runningSessions: { restarting: 1, notMoved: 0 } })
+  await vi.waitFor(() => expect(restarts).toHaveBeenCalledTimes(1))
+  await restarts.mock.results[0].value
   expect(events).toEqual([`stop ${AGY}`, `exited ${AGY}`, expect.stringContaining('conv')])
 })

@@ -501,3 +501,60 @@ it('requires a closed reason for every missed terminal continuation', () => {
   expect(schema.safeParse(recovered).success).toBe(true)
   expect(schema.safeParse({ ...recovered, reason: 'foreground_other' }).success).toBe(false)
 })
+
+it('answering Ask on Claude with an open prompt editor holds with unsent-text notice, counts 0 restarting, and B->C moves A after close', async () => {
+  const { run, change } = claudeMoveFixture()
+  let editorOpen = true
+  const held: [string, string][] = []
+  const pane = run([['pty-a', '01', 'sess-a']], 'claude')
+  // Wire real editor check + held callback onto ClaudeRunningPaneMoves.
+  Object.assign(pane.moves['restarts'], {
+    isPromptEditorOpen: async () => editorOpen
+  })
+  Object.assign(pane.moves['host'], {
+    tellWindowPaneHeld: (ptyId: string, worktreeId: string) => held.push([ptyId, worktreeId])
+  })
+  expect(await pane.moves.move(change('ask'))).toMatchObject({
+    restarting: 0,
+    notMoved: 1,
+    canRestart: 1
+  })
+  const answered = await pane.moves.move({ ...change('restart'), answersAskFor: 'acct-b' })
+  expect(answered).toEqual({ restarting: 0, notMoved: 1 })
+  expect(held).toEqual([['pty-a', 'wt-1']])
+  expect(pane.restarted).toEqual([])
+
+  editorOpen = false
+  const bToC = change('restart')
+  bToC.before.accountId = 'acct-b'
+  bToC.after.accountId = 'acct-c'
+  const moved = await pane.moves.move(bToC)
+  expect(moved).toEqual({ restarting: 1, notMoved: 0 })
+  await vi.waitFor(() => expect(pane.restarted).toEqual(['pty-a']))
+})
+
+it('automatic move warns for unsent text when the stop gate refuses with unsent_input', async () => {
+  const held: string[] = []
+  const mover = new AutomaticPaneMover({
+    isSwitchingEnabled: () => true,
+    phaseOf: () => 'done',
+    restartRefusalBeforeStop: () => null,
+    readUnsentText: async () => false,
+    onHeldForUnsentText: (_provider, pane) => held.push(pane.paneKey),
+    restartAgentPaneInPlace: async () => ({ ok: false, reason: 'unsent_input' })
+  })
+  const adapter: AutomaticSwitchTerminalAdapter = {
+    agents: ['claude'],
+    resumes: true,
+    hostAccount: () => 'b',
+    panes: async () => [],
+    paneAccount: () => 'a',
+    paneStillMoves: async () => true
+  }
+  const pane = makePane('p1', 't1:l1', 's1')
+  expect(await mover.movePane('claude', adapter, pane)).toEqual({
+    moved: false,
+    reason: 'unsent_input'
+  })
+  expect(held).toEqual(['t1:l1'])
+})
