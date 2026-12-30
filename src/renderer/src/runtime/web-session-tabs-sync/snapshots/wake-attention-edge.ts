@@ -1,4 +1,4 @@
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 
 /** How an inventory may announce rows: `true` for a live update, or a hidden window's wake. A
  *  woken stream's live update (`live`) announces as any live update does. */

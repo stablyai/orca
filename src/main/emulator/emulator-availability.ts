@@ -10,7 +10,7 @@ import { emulatorErrorCodedMessage } from './emulator-errors'
 import {
   emulatorCodedMessage,
   type EmulatorCodedMessage
-} from '../../shared/emulator/emulator-failure-copy'
+} from '#shared/emulator/emulator-failure-copy'
 
 export type { EmulatorAvailability }
 

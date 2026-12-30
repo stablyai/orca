@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron'
-import { FILESYSTEM_DOWNLOAD_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
+import { FILESYSTEM_DOWNLOAD_CHANNELS } from '#shared/backend/backend-filesystem-ipc-channels'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import type { DownloadSessionContext } from './filesystem-handler-context'
 
