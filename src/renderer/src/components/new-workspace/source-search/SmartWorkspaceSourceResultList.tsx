@@ -34,7 +34,7 @@ function sourceGroupHeading(kind: RowEntry['kind'], t: Translate): string | unde
 
 const LOADING_ROW_WIDTHS = ['w-1/2', 'w-2/5', 'w-3/5', 'w-1/3']
 
-export type SourceLoadingRows = {
+type SourceLoadingRows = {
   label: string
   /** How many rows these stand in for, so the list keeps its height. */
   replaces?: number

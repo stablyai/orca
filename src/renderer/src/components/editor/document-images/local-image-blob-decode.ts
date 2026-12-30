@@ -23,7 +23,7 @@ export function decodedBase64Length(base64: string): number {
 /** Decode a large base64 payload into a Blob in slices, yielding between them, so a photo-sized
  *  image never holds the renderer in one long task. Null once `superseded` says the read no longer
  *  matters, checked after every yield and before the Blob is built. */
-export async function base64ToBlobInSlices(
+async function base64ToBlobInSlices(
   base64: string,
   mimeType: string,
   superseded: () => boolean = () => false,

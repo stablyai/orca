@@ -13,7 +13,7 @@ export function stepSubmenuOptionFocus(list: HTMLElement, delta: 1 | -1): void {
 }
 
 /** Focuses a submenu list's first enabled option; false when it has none yet (still loading). */
-export function focusFirstSubmenuOption(list: HTMLElement | null): boolean {
+function focusFirstSubmenuOption(list: HTMLElement | null): boolean {
   const first = list?.querySelector<HTMLElement>('[role="option"]:not([aria-disabled="true"])')
   first?.focus()
   return Boolean(first)
