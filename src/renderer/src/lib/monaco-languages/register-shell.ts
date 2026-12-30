@@ -9,9 +9,6 @@ function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
   const { root, heredoc, parameterBodyParen } = language.tokenizer
   const text = 'string.heredoc'
   const delimiter = 'string.heredoc.delimiter'
-  const end = { token: text, next: '@pop' }
-  // Not an end to the shell, but a Justfile removes the indent first.
-  const indentedEnd = { token: text, switchTo: '@unsupportedHeredoc.$S2' }
   const uncertainOpener = /(?=<<-?\s*["'\\]?([\w-]+))/
   const looseEnd = /^[\t ]*$S2(?=\s*$|[`)])/
   const stockRoot = root.map((rule): MonarchRule =>
@@ -81,18 +78,16 @@ function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
       heredoc: [
         [
           /(<<-?)(\s*)(['"]?)([a-zA-Z_][\w-]*)(\3)(?=$|[\s;&|>](?:[^"'`\\()<\]]|(?<=[\s=>])(?:"[^"\\]*"|'[^']*'))*$)/,
-          ['constants', 'white', delimiter, { token: text, next: '@heredocline.$4.$1' }, delimiter]
+          ['constants', 'white', delimiter, { token: text, next: '@heredocline.$4' }, delimiter]
         ],
         [uncertainOpener, '', '@unsupportedHeredoc.$1'],
         ...heredoc
       ],
       // The rest of the opener's line is still code; the body starts on the next one.
-      heredocline: [[/^/, { token: '', switchTo: '@heredocbody.$S2.$S3' }], ...root],
-      // A closing `)` or backtick may follow the delimiter.
+      heredocline: [[/^/, { token: '', switchTo: '@heredocbody.$S2' }], ...root],
+      // A closing `)` or backtick may follow the delimiter. It may be indented: a Justfile removes the indent first.
       heredocbody: [
-        [/^[\w-]+(?=$|[`)])/, { cases: { '$0==$S2': end, '@default': text } }],
-        [/^\t+$S2(?=$|[`)])/, { cases: { '$S3==<<-': end, '@default': indentedEnd } }],
-        [/^\s+$S2(?=$|[`)])/, indentedEnd],
+        [/^\s*$S2(?=$|[`)])/, { token: text, next: '@pop' }],
         [/.+/, text]
       ]
     }
