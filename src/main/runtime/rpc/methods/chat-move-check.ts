@@ -214,9 +214,6 @@ async function checkSource(
 const remoteProject = (repo: Repo, gitRemoteIdentity?: GitRemoteIdentity | null) =>
   getProjectIdentityKey({ id: repo.id, gitRemoteIdentity })
 
-const hasProject = (repo: Repo, remotes: string, project: string) =>
-  deriveGitRemoteIdentities(remotes).some((remote) => remoteProject(repo, remote) === project)
-
 async function checkTarget(
   ctx: RpcContext,
   host: Host,
@@ -242,27 +239,22 @@ async function checkTarget(
   if (project && !matches.length) {
     // Orca saves only a project's first remote.
     const native = repos.filter((repo) => !inWsl(repo))
-    const found = await mapWithConcurrency(native, 4, async (repo) =>
-      hasProject(
-        repo,
-        await readCachedRemoteVerbose(repo.path, { signal }).catch(() => ''),
-        project
-      )
-    )
+    const found = await mapWithConcurrency(native, 4, async (repo) => {
+      const remotes = await readCachedRemoteVerbose(repo.path, { signal }).catch(() => '')
+      return deriveGitRemoteIdentities(remotes).some((it) => remoteProject(repo, it) === project)
+    })
     matches = native.filter((_, index) => found[index])
   }
   if (project && matches.length !== 1) {
     return { reason: matches.length ? 'project-ambiguous' : 'project-missing' }
   }
   const repo = matches[0]
-  if (repo && project) {
+  if (repo) {
     if (inWsl(repo)) {
       return { reason: 'unsupported' }
     }
-    const remotes = await withMoveGit(repo.path, (git) => git.run(['remote', '-v']), signal)
-    if (!hasProject(repo, remotes, project)) {
-      return { reason: 'project-missing' }
-    }
+    // Refuses an old Git; a saved remote that changed fails at the arrival.
+    await withMoveGit(repo.path, async () => {}, signal)
   }
   const definition = host.deps.agents.definition(agent)
   if (!definition || !(await structuredAgentChatProgramInstalled(agent, parts.host))) {
