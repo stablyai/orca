@@ -7,11 +7,11 @@ import {
 } from '../../../src/shared/validation/zod-salvage'
 import { normalizeDictationTerms } from '../../../src/shared/speech/dictation/dictation-dictionary'
 
-export const SPEECH_MODEL_PROVIDERS = hostUnionArms<RuntimeSpeechModelSummary['provider']>({
+const SPEECH_MODEL_PROVIDERS = hostUnionArms<RuntimeSpeechModelSummary['provider']>({
   local: true,
   openai: true
 })
-export const SPEECH_MODEL_STATUSES = hostUnionArms<RuntimeSpeechModelSummary['status']>({
+const SPEECH_MODEL_STATUSES = hostUnionArms<RuntimeSpeechModelSummary['status']>({
   ready: true,
   'not-downloaded': true,
   downloading: true,

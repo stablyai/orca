@@ -25,7 +25,7 @@ const SOUL_FILE = 'SOUL.md'
 const MEMORY_FILE = 'MEMORY.md'
 
 /** What the Soul and Memory pages read and change: the bot's home on its host. */
-export type SoulAndMemoryPageProps = {
+type SoulAndMemoryPageProps = {
   client: RpcClient | null
   bot: { id: string; folderWorkspaceId: string }
   /** The route's read count: the files read again with it. */

@@ -29,7 +29,7 @@ type PreparedUserRow = {
   lines?: readonly string[]
 }
 
-export type PendingReconcileEntry = {
+type PendingReconcileEntry = {
   readonly index: number
   readonly contentKey: string
   readonly matchKey: string

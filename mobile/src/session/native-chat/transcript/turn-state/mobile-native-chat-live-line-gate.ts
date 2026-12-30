@@ -24,7 +24,7 @@ export type LiveLineExtras = {
   waitingOnTasks: MobileNativeChatWaitingOnTasks | null
 }
 
-export type MobileNativeChatWaitingOnTasks = { count: number; commands: boolean }
+type MobileNativeChatWaitingOnTasks = { count: number; commands: boolean }
 
 /** The line draws while the host holds the opening send, before its turn record (as desktop). */
 export function mobileLiveLineGate(
@@ -50,7 +50,7 @@ export function mobileLiveLineGate(
 
 /** When the agent's last words close the list and only background work still runs, the bare
  *  "Working…" would be wrong: the agent waits on that work. Null otherwise. */
-export function mobileNativeChatWaitingOnTasks(
+function mobileNativeChatWaitingOnTasks(
   line: NativeChatLiveLine | null,
   awaitsAgent: boolean,
   rows: readonly NativeChatMessage[],

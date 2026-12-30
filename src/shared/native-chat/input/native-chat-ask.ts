@@ -127,7 +127,7 @@ export function parseAskFromToolInput(
 }
 
 /** Newest question lacking its FIFO result; share live registered-parser/canonical-shape fallback so reconnects cannot drop visible asks. */
-export function extractPendingAsk(messages: readonly NativeChatMessage[]): AskPrompt | null {
+function extractPendingAsk(messages: readonly NativeChatMessage[]): AskPrompt | null {
   const scan = scanPendingAsks(messages)
   return scan.blocking ?? aggregateAsyncQuestions(scan.contributors)
 }
@@ -141,7 +141,7 @@ export type AsyncQuestionContributor = {
   responseMode: 'message'
 }
 
-export type AsyncQuestionSourceScope =
+type AsyncQuestionSourceScope =
   | { kind: 'journal'; agent: string | null; sessionId: string | null; epoch: string | null }
   | {
       kind: 'transcript'
@@ -212,7 +212,7 @@ export function aggregateAsyncQuestions(
     : null
 }
 
-export type PendingAskScan = {
+type PendingAskScan = {
   blocking: AskPrompt | null
   contributors: AsyncQuestionContributor[]
   pendingAnswerId?: string
@@ -227,7 +227,7 @@ export function scanPendingAsks(messages: readonly NativeChatMessage[]): Pending
 }
 
 /** One source pass; current borrows the pending array without copying definitions on every append. */
-export function createPendingAskScanner(): {
+function createPendingAskScanner(): {
   append: (message: NativeChatMessage) => readonly AsyncQuestionContributor[]
   current: () => PendingAskScan
   interrupt: () => void
