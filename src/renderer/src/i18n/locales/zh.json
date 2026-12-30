@@ -136,6 +136,175 @@
         "turnOn": "开启",
         "turnOff": "关闭",
         "toggle": "默认使用聊天界面"
+      },
+      "customAcp": {
+        "addButton": "添加智能体",
+        "title": "自定义 ACP 智能体",
+        "description": "从官方 ACP 目录添加智能体，或为聊天界面定义你自己的 stdio ACP 连接器",
+        "searchAcp": "ACP",
+        "searchRegistry": "目录",
+        "searchCustom": "自定义",
+        "searchConnector": "连接器",
+        "searchBringYourOwn": "自带",
+        "errorEnv": "环境变量行无效：{{line}}。请使用 KEY=value 格式。",
+        "envLabel": "环境变量（可选）",
+        "envPlaceholder": "MISTRAL_API_KEY=...\nLOG_LEVEL=info",
+        "iconUrlLabel": "图标 URL（可选）",
+        "iconUrlPlaceholder": "https://example.com/icon.svg",
+        "fullAccessArgsLabel": "完全访问参数",
+        "fullAccessArgsPlaceholder": "--always-approve",
+        "fullAccessArgsHelp": "以“完全访问”模式启动时附加的额外标志（可选）",
+        "loginCommandLabel": "登录命令",
+        "loginCommandPlaceholder": "vibe login",
+        "permissionModesLabel": "由智能体执行的 ACP 权限模式 ID（可选）",
+        "permissionModesHelp": "留空则由 Orca 处理 ACP 权限请求（请求批准 / 完全访问）",
+        "modeAskPlaceholder": "请求批准（例如 default）",
+        "modeAskAria": "“请求批准”模式 ID",
+        "modeAcceptEditsPlaceholder": "接受编辑（可选）",
+        "modeAcceptEditsAria": "“接受编辑”模式 ID",
+        "modeAutoPlaceholder": "替我批准（可选）",
+        "modeAutoAria": "“替我批准”模式 ID",
+        "modeFullAccessPlaceholder": "完全访问（例如 bypass）",
+        "modeFullAccessAria": "“完全访问”模式 ID",
+        "errorSaveFailed": "保存自定义 ACP 智能体失败",
+        "editTitle": "编辑自定义 ACP 智能体",
+        "addTitle": "添加自定义 ACP 智能体",
+        "dialogDescription": "将任意 stdio Agent Client Protocol（ACP）服务器连接到 Orca 聊天界面",
+        "nameLabel": "名称",
+        "namePlaceholder": "Mistral Vibe",
+        "idLabel": "ID",
+        "idPlaceholder": "mistral-vibe-acp",
+        "commandLabel": "命令",
+        "commandPlaceholder": "vibe-acp",
+        "argsLabel": "参数",
+        "argsPlaceholder": "acp",
+        "envHelp": "每行一个 KEY=value 键值对，会传递给智能体进程",
+        "advancedLabel": "高级选项",
+        "sectionIdentity": "身份",
+        "sectionLaunch": "启动",
+        "advancedOptional": "图标、权限、登录",
+        "saveChanges": "保存更改",
+        "loadFailed": "无法从 {{host}} 加载自定义 ACP 智能体",
+        "loading": "正在加载自定义 ACP 智能体…",
+        "empty": "未配置自定义 ACP 智能体。可从官方 ACP 目录添加，或连接任意本地 ACP CLI，以便在聊天界面中使用。",
+        "addedSubsection": "通过 ACP 添加 · 聊天界面",
+        "statusReady": "就绪",
+        "statusNotFound": "未找到",
+        "editAria": "编辑 {{name}}",
+        "editTooltip": "编辑",
+        "removeAria": "移除 {{name}}",
+        "removeTooltip": "移除",
+        "probeFailed": "无法连接到 ACP 智能体",
+        "probeTitle": "连接检查",
+        "probing": "正在测试…",
+        "probeButton": "测试连接",
+        "probeConnected": "ACP 握手成功",
+        "probeModels": "{{count}} 个模型",
+        "probeCommands": "{{count}} 条命令",
+        "probeAuthRequired": "需要登录",
+        "probeAddEnv": "添加到环境变量",
+        "probeUseSignIn": "填入登录命令",
+        "probeGetKey": "获取密钥",
+        "probeHint": "验证该命令能否启动并通过 stdio 建立 ACP 连接，并查看智能体报告的模型或登录方式",
+        "errorName": "请输入此智能体的显示名称",
+        "errorIdRequired": "请输入此智能体的 ID",
+        "errorIdReserved": "“{{id}}”已保留给内置智能体。请换一个 ID。",
+        "errorIdFormat": "ID 必须以字母开头，且只能包含字母、数字、连字符或下划线",
+        "errorIdDuplicate": "ID 为“{{id}}”的智能体已存在",
+        "errorCommand": "请输入要启动的可执行文件或路径",
+        "errorModeAskRequired": "定义智能体权限模式时，请设置“请求批准”模式 ID",
+        "errorIconUrl": "图标 URL 必须是有效的 https:// URL",
+        "errorInvalid": "自定义 ACP 智能体配置无效"
+      },
+      "acpRegistry": {
+        "hostUnsupported": "请更新 {{host}} 以浏览官方 ACP 目录。你仍可手动添加自定义智能体。",
+        "loadFailed": "无法加载官方 ACP 目录",
+        "unifiedTitle": "添加智能体",
+        "title": "添加 ACP 智能体",
+        "noMatch": "没有与“{{query}}”匹配的 ACP 智能体",
+        "customTitle": "自定义智能体",
+        "customHeading": "添加自定义智能体",
+        "modeLabel": "智能体类型",
+        "modeAcp": "聊天界面（ACP）",
+        "modeCli": "终端（CLI）",
+        "search": "搜索官方 ACP 目录",
+        "loading": "正在加载官方 ACP 目录…",
+        "filterLabel": "按类别筛选",
+        "chipAll": "全部",
+        "chipBuiltIn": "内置",
+        "tagBuiltIn": "内置",
+        "captionBuiltIn": "Orca 内置",
+        "captionRegistry": "官方 ACP 目录",
+        "distBinary": "托管二进制文件",
+        "distNpx": "npx",
+        "distUvx": "uvx",
+        "addFailed": "无法添加 {{name}}",
+        "hostTarget": "主机",
+        "launchCommand": "命令",
+        "checksumLabel": "SHA-256",
+        "checksumSidecar": "通过随附的 .sha256 文件验证",
+        "pinnedPackage": "软件包",
+        "checksumSidecarNotice": "此发布者未在官方 ACP 目录中直接列出 SHA-256。Orca 会在添加前查找随附的 .sha256 文件，如果发布者未提供，则取消添加。",
+        "managedPackageTrustNotice": "将在 {{host}} 上安装隔离的托管 {{runner}} 软件包，版本固定为 v{{version}}。请只添加你信任的发布者的软件包。",
+        "envHint": "启动时传递的 KEY=value 键值对（可选）。如果智能体使用自己的登录方式，请留空。",
+        "adding": "正在添加…",
+        "rowManaged": "托管 · v{{version}}",
+        "updateTo": "更新到 v{{version}}",
+        "updatedToast": "已将 {{name}} 更新到 v{{version}}",
+        "updateFailed": "无法更新 {{name}}"
+      },
+      "customCli": {
+        "hookHintOsc": "发出带有 app={{id}} 的 OSC 7501，即可向 Orca 报告实时的工作中/空闲状态",
+        "hookHintHttpStatus": "以 POST 请求将 JSON { \"paneKey\": \"$ORCA_PANE_KEY\", \"status\": \"working\" | \"waiting\" | \"done\" | \"stopped\" | \"error\" } 连同请求头 X-Orca-Agent-Hook-Token: $ORCA_AGENT_HOOK_TOKEN 发送到 http://127.0.0.1:$ORCA_AGENT_HOOK_PORT$ORCA_CUSTOM_HOOK_PATH",
+        "hookHintClaude": "Orca 会注入其兼容 Claude 的钩子插件，并通过 /hook/custom/claude/{{id}} 路由钩子事件",
+        "hookHintPi": "Orca 会将其 Pi 状态扩展安装到 PI_CODING_AGENT_DIR 指定的目录，并通过 /hook/custom/pi/{{id}} 路由钩子事件",
+        "hookPresetLabel": "状态钩子",
+        "hookNone": "无",
+        "hookOsc": "OSC 7501 终端状态",
+        "hookHttpStatus": "HTTP 状态 Webhook",
+        "hookClaude": "Claude 兼容 HTTP 钩子",
+        "hookPi": "Pi 兼容扩展",
+        "promptModeLabel": "提示词传递方式",
+        "promptStdin": "启动后粘贴",
+        "promptArgv": "位置参数",
+        "promptFlag": "提示词标志（例如 -p）",
+        "promptFlagInputLabel": "提示词标志",
+        "promptFlagPlaceholder": "-p",
+        "detectCmdLabel": "要检测的可执行文件名（可选）",
+        "commandPlaceholder": "openhands",
+        "expectedProcessLabel": "进程名称（可选）",
+        "errorSaveFailed": "保存自定义 CLI 智能体失败",
+        "editTitle": "编辑自定义 CLI 智能体",
+        "addTitle": "添加自定义 CLI 智能体",
+        "dialogDescription": "从 Orca 的新标签页菜单启动任意终端智能体 CLI，或用另一套配置启动同一 CLI，并可选用状态钩子",
+        "presetLabel": "从预设开始（可选）",
+        "presetPlaceholder": "从头配置 CLI 或复制内置配置…",
+        "namePlaceholder": "OpenHands CLI",
+        "idPlaceholder": "openhands",
+        "argsPlaceholder": "--profile work",
+        "envPlaceholder": "CLAUDE_CONFIG_DIR=~/.claude-work",
+        "advancedOptional": "钩子、提示词、检测、图标",
+        "badgeOsc": "OSC 7501",
+        "badgeHttpStatus": "HTTP Webhook",
+        "badgeClaudeHooks": "Claude 钩子",
+        "badgePiExtension": "Pi 扩展",
+        "addedSubsection": "自定义 CLI · 终端",
+        "terminalBadge": "终端",
+        "presetClaude": "Claude Code 配置",
+        "presetCodex": "Codex 配置",
+        "presetPi": "Pi 兼容 CLI（例如 gentle-shell）",
+        "presetOpenHands": "OpenHands CLI",
+        "errorInvalid": "自定义 CLI 智能体配置无效",
+        "removed": "已移除 {{name}}",
+        "removeFailed": "移除 {{name}} 失败",
+        "title": "自定义 CLI 智能体",
+        "description": "配置自定义终端 CLI/TUI 智能体，可选用 OSC 7501、Claude 钩子或 Pi 扩展来报告状态",
+        "searchCli": "命令行",
+        "searchTui": "TUI",
+        "searchTerminal": "终端",
+        "searchCustom": "自定义",
+        "searchHooks": "钩子",
+        "searchOsc": "OSC 7501"
       }
     },
     "terminal": {
@@ -733,7 +902,9 @@
       "search": {
         "duration": "持续时间"
       },
-      "runtimeWhere": "选择 Orca 在哪里查找并启动智能体"
+      "runtimeWhere": "选择 Orca 在哪里查找并启动智能体",
+      "readyCount": "已就绪",
+      "otherBuiltInClis": "未检测到的其他内置 CLI"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "符号链接",
@@ -2404,17 +2575,6 @@
         "disabledAfterFailure": "因辅助进程启动失败，已在此版本中自动暂停。重新开启即可重试。",
         "stayOnStandard": "继续使用标准运行时"
       },
-      "slackQuestionCards": {
-        "title": "Bots 的 Slack 提问卡片",
-        "description": "事项需要你回答时，Bots 会在 Slack 中通过卡片提问。",
-        "kw": {
-          "slack": "slack",
-          "question": "问题",
-          "cards": "卡片",
-          "bots": "机器人",
-          "items": "事项"
-        }
-      },
       "shallowCloneRepack": {
         "title": "整理浅克隆中的 Git 存储",
         "description": "当只含部分历史的克隆积累了过多 Git pack 文件时将其合并，让 Git 保持快速。Orca 已对完整克隆执行此操作。需要 Git 2.56 或更高版本",
@@ -3504,7 +3664,8 @@
       "composerCreateHandoff": {
         "reopen": "重新打开",
         "preparationTimedOut": "工作树准备超时",
-        "needsInput": "需要更多输入，因此未创建工作树"
+        "needsInput": "需要更多输入，因此未创建工作树",
+        "needsSetupChoice": "未为 {{project}} 创建工作区。请重新选择该项目，并选择是否运行其设置。"
       },
       "pendingWorktreeCreation": {
         "checkingOutFiles": "正在检出文件… {{percent}}%",
@@ -3950,7 +4111,7 @@
         "automationsTitle": "自动化",
         "automationsDescription": "安排智能体工作，并控制侧边栏是否显示自动化",
         "shareSkillsTitle": "分享技能",
-        "shareSkillsDescription": "通过非公开链接分享技能，任何拥有链接的人都可以安装"
+        "shareSkillsDescription": "通过不公开列出的链接分享技能，任何拥有链接的人都可以安装"
       },
       "useAppMenuPaste": {
         "pasteTooLarge": "粘贴内容过大"
@@ -5749,6 +5910,9 @@
         "sonner": {
           "closeToast": "关闭提示",
           "notifications": "通知"
+        },
+        "dialog-parts": {
+          "cancel": "取消"
         }
       },
       "terminal": {
@@ -5871,7 +6035,7 @@
             "openNewTerminal": "打开新终端",
             "ownerUnknown": "Orca 无法验证此终端的所属主机",
             "42b283ecfc": "主机无法验证已保存的会话，因此 Orca 无法安全地重新连接此终端，Orca 未更改已保存的会话，点击“重试”立即尝试重新连接，如果仍无法连接，请打开新终端",
-            "e16012e31e": "拥有该会话的终端守护程序已退出，因此该会话及其回滚无法恢复，打开新终端以继续",
+            "e16012e31e": "拥有该会话的终端守护程序已退出，因此该会话及其滚动缓冲无法恢复，打开新终端以继续",
             "sessionUnavailable": "Orca 无法重新连接到此窗格在主机上的终端会话，打开新终端以继续",
             "sourceRestoring": "正在重新连接此终端——正在恢复其输出，会话仍在运行",
             "ptyAllocationLimit": "系统无法再分配 pty 设备，请在 Orca 或其他程序中关闭一些不用的终端，然后重试",
@@ -5880,7 +6044,8 @@
             "ownerHostMismatch": "此终端保存的会话属于另一个主机连接，因此 Orca 无法在此重新附加它，请打开新终端以继续",
             "copyErrorDetails": "复制错误详情",
             "wslBridgeDistroMissing": "此项目的文件位于该发行版中，若已移除该发行版，请重新安装或导入，或从 Orca 中移除此项目",
-            "connectHost": "连接"
+            "connectHost": "连接",
+            "hostStoppedIdle": "此主机在空闲时停止了。打开其工作区或启动终端，即可重启该主机"
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "已达到 Git Bash 控制台上限",
@@ -7717,7 +7882,7 @@
           "manageLinks": "管理链接",
           "noExecutableContent": "无脚本或可执行文件",
           "newVersionDescriptionPlain": "向现有链接添加新版本",
-          "accessSummaryPlain": "非公开链接——任何拥有链接的人都可以安装",
+          "accessSummaryPlain": "不公开列出的链接——任何拥有链接的人都可以安装",
           "script_other": "{{count}} 个脚本",
           "executable_other": "{{count}} 个可执行文件",
           "script_one": "{{count}} 个脚本",
@@ -8829,6 +8994,9 @@
               "8bc3fc0671": "无法让工作区休眠",
               "legacy": {
                 "unverified": "旧版主机运行时无法确认终端已关闭，工作区已保持打开，请更新主机后重试"
+              },
+              "output": {
+                "unsaved": "部分终端输出无法保存到磁盘，因此工作区保持打开状态。请检查可用磁盘空间后重试"
               },
               "twin": {
                 "unattributed": "Orca 无法判断此工作区的终端在哪台主机上运行，因此工作区保持打开状态。请重新连接其主机并重试"
@@ -10836,6 +11004,7 @@
           "serverReplaced": "{{value0}} 不是此计算机配对的 Orca 服务器：Orca 正以其他 SSH 用户连接主机，或者其服务器已重新安装。请在此处打开 ⋯ 菜单并选择“忘记…”，然后连接 SSH 主机以配对当前服务器",
           "6f303a89a3": "切换服务器",
           "4ae8a4a381": "删除服务器",
+          "removeForgottenWebDefault": "移除此服务器后，它也将不再是新项目的默认主机",
           "removeDefaultServerRowMenuDescription": "此服务器是新项目的默认主机。请先通过某个服务器的 ⋯ 菜单更改默认主机，再移除此服务器。主机上的现有会话不受影响。",
           "connectedNewProjectsRowMenuHint": "已连接到 {{value0}}。若要默认在此创建新项目，请在此服务器的 ⋯ 菜单中选择“在此打开新项目”。",
           "removeDefaultServerRowMenuBlocked": "此服务器是新项目的默认主机。请先通过某个服务器的 ⋯ 菜单更改默认主机，再移除此服务器。",
@@ -11278,7 +11447,7 @@
           "5336c096af": "{{value0}} 行",
           "81d86b2dd2": "为新窗格和已打开窗格保留的桌面终端行数",
           "c3810b2b42": "保留的桌面终端行数",
-          "267d020745": "回滚、字边界和特定于平台的终端行为",
+          "267d020745": "滚动缓冲、字边界和特定于平台的终端行为",
           "5e5f06c82c": "高级",
           "6e6480a7df": "允许终端应用写入系统剪贴板，包括通过 SSH。",
           "69c64a479c": "允许终端应用写入系统剪贴板，包括通过 SSH。",
@@ -11303,10 +11472,10 @@
           "af0c3b6e39": "右键点击粘贴。Ctrl+右键点击打开菜单。",
           "scrollSpeed": {
             "description": "调整普通、快速和全屏终端滚动。",
-            "helper": "设置回滚和交互式应用的滚轮速度。",
+            "helper": "设置滚动缓冲和交互式应用的滚轮速度。",
             "reset": "重置",
             "normal": "普通",
-            "normalDescription": "回滚滚轮倍数",
+            "normalDescription": "滚动缓冲的滚轮倍数",
             "fast": "快速",
             "fastDescription": "按住修饰键滚动时的额外倍数",
             "tui": "TUI",
@@ -11349,7 +11518,7 @@
           "8c07bc4d7a": "焦点跟随鼠标",
           "37389522c6": "GPU加速",
           "5aab473c7e": "Windows Shell",
-          "143ca8e340": "回滚行数",
+          "143ca8e340": "滚动缓冲行数",
           "82e19f00f0": "终端交互",
           "8f3e7bc91f": "选择时复制",
           "8abcfcf8d3": "单词分隔符",
@@ -11522,7 +11691,7 @@
           "search": {
             "86edc96bc9": "状态栏",
             "e949b08ffb": "速率限制",
-            "7e67d7d1b6": "沃克",
+            "7e67d7d1b6": "wrk",
             "421c6be25e": "ID",
             "be8b621bdc": "工作区",
             "8dcbef1856": "opencode",
@@ -11552,7 +11721,7 @@
             "dd75a73991": "切换 Claude 账户并保留聊天记录。",
             "e02c136ad0": "授权",
             "9f70aa706c": "提供者",
-            "488a7e9206": "操作系统",
+            "488a7e9206": "linux",
             "0b4d948eb5": "wsl",
             "bdbd1e668e": "视窗",
             "593720c17f": "位置",
@@ -11570,7 +11739,7 @@
             "7e2a4b8c1d": "海外",
             "37020a02c2": "控制台",
             "25591bf95b": "请粘贴完整的 opencode.ai Cookie 请求头（包括 __Host-console_session），以获取速率限制信息",
-            "d16378a88f": "极小极大",
+            "d16378a88f": "minimax",
             "cursor": {
               "description": "使用本地 Cursor 登录（cursor-agent login）查看套餐用量。",
               "kw": {
@@ -11649,7 +11818,7 @@
             "2814401339": "已安装",
             "719f53350c": "路径",
             "839e82c81f": "检测",
-            "f622b8eb2a": "操作系统",
+            "f622b8eb2a": "linux",
             "d608654c03": "wsl",
             "77c02fa3c3": "视窗",
             "d2952dfd74": "位置",
@@ -11927,8 +12096,8 @@
           "rename": {
             "branch": {
               "search": {
-                "0971762141": "烤肉串盒",
-                "a482f6a423": "蛞蝓",
+                "0971762141": "短横线命名",
+                "a482f6a423": "slug",
                 "7adefcdd94": "模板",
                 "10485c4fc5": "命令",
                 "50139297e6": "内置提示",
@@ -11951,10 +12120,10 @@
         },
         "browser": {
           "search": {
-            "7539f6336c": "轮廓",
-            "1c1e097985": "弧",
-            "533a253deb": "边缘",
-            "75a0d435b7": "铬合金",
+            "7539f6336c": "配置文件",
+            "1c1e097985": "arc",
+            "533a253deb": "edge",
+            "75a0d435b7": "chrome",
             "854ef6ce83": "登录",
             "3910a41f32": "授权",
             "2e7f951773": "导入",
@@ -11992,13 +12161,13 @@
             "54f4ea55f7": "比例",
             "4a98ed195f": "缩放",
             "c3d89ed4d0": "缩放级别应用于新打开的浏览器选项卡",
-            "0bb34eacc9": "询问",
+            "0bb34eacc9": "查询",
             "8b8ed06e4b": "多功能框",
             "3538b3aaeb": "Token",
             "0732ebe6fb": "私人",
             "e1c2a57f07": "kagi",
-            "ad40e75d13": "冰",
-            "1f8153acfb": "鸭鸭戈",
+            "ad40e75d13": "必应",
+            "1f8153acfb": "DuckDuckGo",
             "8a489aab8d": "谷歌",
             "72b4b89970": "引擎",
             "16bd69cd82": "搜索",
@@ -12054,16 +12223,16 @@
           },
           "use": {
             "search": {
-              "3f4c559deb": "圆弧轮廓",
-              "d5afa54d21": "边缘轮廓",
-              "22fb801af8": "镀铬型材",
+              "3f4c559deb": "Arc 配置文件",
+              "d5afa54d21": "Edge 配置文件",
+              "22fb801af8": "Chrome 配置文件",
               "59968bb9b4": "经过身份验证的浏览器",
               "62e2a790c0": "现有会话",
               "63a66da648": "系统浏览器",
               "20c1323d1e": "计算机控制",
-              "ab349a2dd0": "弧",
-              "2e1b09897b": "边缘",
-              "088e7a9012": "铬合金",
+              "ab349a2dd0": "arc",
+              "2e1b09897b": "edge",
+              "088e7a9012": "chrome",
               "96ce3d2de2": "授权",
               "48557f639c": "登录",
               "d5ad1f7aad": "导入",
@@ -12141,14 +12310,14 @@
             "search": {
               "3363889768": "局域网、USB 和蓝牙",
               "6c82846f66": "设备",
-              "11653d3f42": "域名服务器",
-              "78a10b826f": "你好",
+              "11653d3f42": "mDNS",
+              "78a10b826f": "Bonjour",
               "e3fbc48083": "蓝牙",
               "c4a4a02ea4": "USB",
               "fa3239cd42": "本地网络",
               "87620e6416": "局域网",
               "acad3d4743": "允许从终端会话使用设备工具和局域网访问",
-              "3e0131e45d": "云",
+              "3e0131e45d": "icloud",
               "ce07159ff5": "桌面",
               "a0c19119fb": "下载",
               "4438f81bfa": "文件",
@@ -12161,9 +12330,9 @@
               "08f8039ca9": "辅助功能",
               "3cd51d18a1": "屏幕录制",
               "2e5d98ab56": "允许屏幕截图、屏幕检查、击键和窗口自动化",
-              "00e954319e": "耳语",
+              "00e954319e": "Whisper",
               "1e6e27b202": "ffmpeg",
-              "f061f08b7b": "袜队",
+              "f061f08b7b": "SoX",
               "a765112513": "视频",
               "b192432ef0": "声音",
               "af122938a3": "语音",
@@ -12171,7 +12340,7 @@
               "ed7c12bdb4": "麦克风",
               "6eca1636b7": "允许语音、转录、网络摄像头和媒体捕获工具",
               "4e225e7c56": "开发者工具",
-              "6db4fca386": "麦科斯",
+              "6db4fca386": "macOS",
               "0c13b249e3": "TCC",
               "2270ccff3f": "隐私",
               "a98aa11a9c": "权限",
@@ -12497,14 +12666,14 @@
         },
         "input": {
           "search": {
-            "886597d6b3": "麦科斯",
-            "26c83b06c5": "操作系统",
+            "886597d6b3": "macOS",
+            "26c83b06c5": "linux",
             "71905435dd": "x11",
             "7059cfb00a": "剪贴板",
             "c4440c3986": "粘贴",
             "5fb84ba77f": "鼠标中键",
             "31ba58c8ae": "中键单击",
-            "de51e18ee9": "初选",
+            "de51e18ee9": "主选区",
             "e5cd0e7a46": "选择",
             "e25165320e": "编辑",
             "b51d47ceb7": "输入",
@@ -12581,19 +12750,19 @@
             "search": {
               "2348045036": "选择 Orca 默认打开的模拟器设备",
               "2bb2e09225": "手机技能",
-              "bbe4267416": "模拟器类型",
+              "bbe4267416": "模拟器输入",
               "64494f03c3": "模拟器附加",
-              "6f728f1456": "模拟器抽头",
-              "f8b871d655": "智能体客户端",
+              "6f728f1456": "模拟器点击",
+              "f8b871d655": "智能体 CLI",
               "2e0b45b2ba": "使用 Orca CLI 命令列出、附加、点击和输入手机模拟器",
               "8ef0f08d36": "运行时",
               "27397fe8e9": "xcode 命令行工具",
-              "7650063d17": "模拟控制",
+              "7650063d17": "simctl",
               "3211e7acf9": "xcrun",
               "42bfab45d8": "可用性",
               "ea1f51b980": "检查Xcode、simctl、serve-sim和模拟器设备是否准备就绪",
               "04c5f5d901": "设备",
-              "25d7bfbcd4": "乌迪德",
+              "25d7bfbcd4": "UDID",
               "ec3c4043fd": "默认ipad",
               "1dc8c52ffa": "默认 iPhone",
               "ab4814f3c5": "默认模拟器",
@@ -12625,7 +12794,7 @@
               "8015fd9523": "保持",
               "aa3f736042": "调整大小",
               "356c31d6dc": "宽度",
-              "fadcbfdd99": "合身",
+              "fadcbfdd99": "适应",
               "ad08035c5f": "手机",
               "6cd2bfdb0e": "恢复",
               "b34ad5b3a7": "终端",
@@ -12650,7 +12819,7 @@
               "82783d9b71": "设备",
               "13419718b3": "管理配对的手机设备",
               "2128a21096": "扫描",
-              "e518cbd61c": "一对",
+              "e518cbd61c": "配对",
               "4a0c826f3d": "代码",
               "3c1807a81a": "qr",
               "7fb728fb2b": "通过扫描二维码来配对手机设备",
@@ -12663,13 +12832,13 @@
             "search": {
               "b730ff7049": "应用",
               "8d4ba0ef09": "Beta",
-              "6bfa001752": "应用程序",
+              "6bfa001752": "APK",
               "a7eececc1d": "安卓",
               "7e801801ac": "远程",
               "0b7e585cb9": "扫描",
               "59b1d75fd1": "代码",
               "87816d1c59": "qr",
-              "cf2c93b479": "一对",
+              "cf2c93b479": "配对",
               "f4ed142753": "手机",
               "f213400800": "移动端",
               "671eb4173c": "通过手机控制终端和智能体",
@@ -12711,7 +12880,7 @@
             "a4c3b29a3c": "聚焦",
             "7247b97a31": "当 Orca 聚焦于活动工作树时，避免发出通知",
             "a2ab73b325": "注意力",
-            "ae0487f8fd": "钟",
+            "ae0487f8fd": "响铃",
             "c638ae989d": "终端",
             "d3f1c48677": "当后台终端发出响铃字符时发出通知",
             "193e1f107c": "任务",
@@ -12800,7 +12969,7 @@
           "commands": {
             "search": {
               "3c316e6ef8": "yarn",
-              "b86c727100": "新项目管理",
+              "b86c727100": "npm",
               "b949a7c0a0": "PNPM",
               "0b78c4a165": "启动",
               "2d8aff42be": "执行",
@@ -12963,12 +13132,12 @@
               "45501ff2c3": "云",
               "2bd988d041": "配对码",
               "5cd7dca3b8": "远程",
-              "d760866285": "客户",
+              "d760866285": "客户端",
               "09568ccc65": "服务器",
               "ebd5369acf": "环境",
               "d198440ce3": "运行时",
               "baec27aa8f": "将此浏览器连接到已保存的 Orca 服务器",
-              "c6e5a03aa0": "开发盒",
+              "c6e5a03aa0": "开发机",
               "f1575f1e09": "网络客户端",
               "81444c4102": "配对网址",
               "104f4d7dbd": "配对",
@@ -13055,16 +13224,16 @@
               "a38508c419": "复制",
               "d106f44fb4": "远程",
               "043b32faa1": "SSH",
-              "9fda309db9": "弗兹夫",
-              "64533e30cc": "尼维姆",
-              "2061d8db1a": "新维姆",
+              "9fda309db9": "fzf",
+              "64533e30cc": "nvim",
+              "2061d8db1a": "Neovim",
               "5ffcd13c90": "多路复用器",
               "10d73e22d3": "剪贴板",
-              "9dfc125cd3": "操作系统52",
-              "62d1208b90": "振荡器52",
+              "9dfc125cd3": "OSC52",
+              "62d1208b90": "OSC 52",
               "459fea094a": "允许终端应用通过 OSC 52 复制，包括通过 SSH。",
               "4043e294d2": "gnome",
-              "cf83ac3dbd": "操作系统",
+              "cf83ac3dbd": "linux",
               "737cef6de1": "x11",
               "e87c6d776d": "自动",
               "664789b73a": "自动",
@@ -13095,7 +13264,7 @@
             "e8baf0d12c": "填充",
             "4655567c37": "终端上下间距，单位为像素。",
             "75691e4911": "终端左右间距，单位为像素。",
-            "6c2f9f05c8": "活力",
+            "6c2f9f05c8": "毛玻璃",
             "4f7f8f28ca": "透明度",
             "f6dd9ff606": "背景",
             "71eb45e293": "模糊",
@@ -13108,16 +13277,16 @@
             "0a05629060": "恢复",
             "f66a7cf715": "终端",
             "6892fb1019": "重新启动",
-            "cde233f5da": "回滚",
+            "cde233f5da": "滚动缓冲",
             "3982d88725": "历史",
             "456da64d4d": "清除",
             "920573d65b": "全部结束",
-            "a3e5297c10": "杀",
+            "a3e5297c10": "终止",
             "a8d2784214": "管理",
             "d802a578bf": "会话",
             "9f2dda133c": "PTY",
             "f35400f7e8": "守护进程",
-            "f72abc493c": "停止会话、清除保存的回滚记录或重启守护进程，以恢复卡住的终端。",
+            "f72abc493c": "停止会话、清除保存的滚动缓冲或重启守护进程，以恢复卡住的终端。",
             "10f9fb6fea": "设置",
             "2ade3ea490": "配置",
             "fd752b3cac": "导入",
@@ -13125,7 +13294,7 @@
             "a979df0083": "从 Ghostty 导入",
             "4cec42dbf7": "国际",
             "b495dc6a9f": "JIS",
-            "d8d6f7a3c5": "麦科斯",
+            "d8d6f7a3c5": "macOS",
             "1ab57a0fbd": "苹果",
             "abaa24752d": "键盘",
             "24f7977756": "日语",
@@ -13136,11 +13305,11 @@
             "fae142a354": "Readline",
             "b3b94cfcb5": "国际",
             "dd4f6cb541": "德语",
-            "983d45cf4c": "撰写",
-            "7ace5beec9": "元",
+            "983d45cf4c": "组合输入",
+            "7ace5beec9": "meta",
             "38f1b4f4cb": "按键",
             "c4427dc5ff": "Alt",
-            "b37edfc65a": "选项",
+            "b37edfc65a": "Option",
             "1f8b00f5ce": "使用 Option 键触发 Alt/Esc 快捷键或输入特殊字符，类似 Ghostty 的 macos-option-as-alt。",
             "9bd7229927": "Option 作为 Alt",
             "affb14efd4": "选择",
@@ -13164,20 +13333,20 @@
             "f036794286": "活跃",
             "846a7a1204": "窗格",
             "d1fa00a9cb": "悬停",
-            "b5116e7b12": "如下",
+            "b5116e7b12": "跟随",
             "f5d1e3d472": "焦点",
             "17cc3ea102": "悬停在终端窗格上即可聚焦，无需点击。",
             "6c4c85ba43": "调光",
             "18dd5026c6": "调暗未聚焦的窗格。",
             "d4f7d1ce5c": "终端光标的不透明度",
-            "25f606d9e5": "眨",
+            "25f606d9e5": "闪烁",
             "a27f6edf52": "让所选形状的光标闪烁。",
             "b03d01fd49": "闪烁光标",
             "eefd1d8332": "下划线光标",
             "015c82349f": "块状光标",
             "a6e9dcc829": "竖线光标",
             "275a9d6395": "Orca 终端窗格的默认光标外观",
-            "1abcf4d7de": "操作系统",
+            "1abcf4d7de": "linux",
             "7d924d870d": "图形",
             "bc7ae1f7c0": "渲染",
             "fffa9ab980": "渲染器",
@@ -13271,7 +13440,7 @@
             "b1061a2826": "GPU加速",
             "8afdce471f": "字体大小",
             "990137dab4": "光标形状",
-            "edd38f8bb8": "回滚行数",
+            "edd38f8bb8": "滚动缓冲行数",
             "ee9665265e": "深色主题",
             "9b41f4be64": "背景不透明度",
             "317af36f37": "光标不透明度",
@@ -13313,14 +13482,14 @@
               "4af2f7526e": "版本",
               "d414022016": "pwsh",
               "768613e483": "powershell 7",
-              "f9162f0b8e": "窗口 Powershell",
+              "f9162f0b8e": "Windows PowerShell",
               "2d99cd91be": "powershell",
               "41a69bc24d": "为新 PowerShell 窗格选择 Windows PowerShell 或 PowerShell 7+。",
               "07ec155fb6": "bash.exe",
               "5a2db98d23": "bash",
               "591912177b": "gitbash",
               "12519edb5d": "命令提示符",
-              "6cd20b9e64": "指令",
+              "6cd20b9e64": "CMD",
               "7c7056940a": "shell",
               "713c4a2f92": "为 Windows 上的新终端窗格选择默认 Shell",
               "6efd8b2174": "PowerShell版本",
@@ -13926,7 +14095,7 @@
                 "tickets": "工单",
                 "issues": "议题",
                 "skill": "技能",
-                "orcaLinear": "Orca-线性"
+                "orcaLinear": "orca-linear"
               }
             }
           }
@@ -14122,7 +14291,8 @@
           "decisionFailed": "无法保存权限决定，请重试",
           "fullAccessWarning": "完全访问：作为普通程序运行，可以读取你的文件、使用你已保存的登录信息和 SSH 密钥、使用网络、运行其他程序，并控制 Orca（包括你的终端和智能体）",
           "uiWarning": "在 Orca 中运行发布者的代码来绘制其视图。Orca 会显示它能访问什么，并在启用前征求你的同意",
-          "mcpServersWarning": "把插件的 MCP 服务器交给你的智能体，这些服务器可以启动程序、替智能体执行操作"
+          "mcpServersWarning": "把插件的 MCP 服务器交给你的智能体，这些服务器可以启动程序、替智能体执行操作",
+          "chatAppWarning": "可以在你的聊天应用中以你的身份读取和发送消息，并以你的名义向你的机器人下达指令和批准"
         },
         "PluginConsentProvenance": {
           "official": "官方",
@@ -14618,7 +14788,7 @@
           "9cb6e73d53": "打开自动化"
         },
         "shareSkills": {
-          "description": "通过非公开链接分享技能，任何拥有链接的人都可以安装",
+          "description": "通过不公开列出的链接分享技能，任何拥有链接的人都可以安装",
           "allowAgentPublishing": "允许智能体和 Orca CLI 发布技能链接",
           "allowAgentPublishingDescription": "允许命令发布指定名称的技能。由于文件夹可能包含脚本、设置或密钥，此项默认关闭。",
           "allowAgentPublishingWebDescription": "仅限桌面端，请在主机设备上打开“设置 → 分享技能”更改此设置",
@@ -14626,11 +14796,11 @@
           "selectDescription": "打开“技能”，选择“分享技能”，然后选择要通过同一链接打包的技能",
           "reviewTitle": "检查并发布",
           "reviewDescription": "上传不可变的技能包前，请检查其中的文件、脚本和可执行文件",
-          "copyTitle": "复制非公开链接",
+          "copyTitle": "复制不公开列出的链接",
           "copyDescription": "任何拥有链接的人无需登录即可查看并安装全部或所选技能",
           "manageTitle": "管理或撤销链接",
           "manageDescription": "撤销链接会阻止后续访问，已安装到其他设备的技能仍会保留",
-          "linkTitle": "非公开技能链接",
+          "linkTitle": "不公开列出的技能链接",
           "linkDescription": "技能包不会公开列出。任何持有链接的人都有访问权限，请仅与信任的人分享。",
           "signInTitle": "登录以分享技能",
           "signInWebDescription": "请在 Orca 桌面应用中发布和管理链接",
@@ -14640,7 +14810,7 @@
           "howToTitle": "如何分享技能",
           "howToDescription": "通过一个链接发布单个技能或包含多个技能的技能包",
           "openSkillsDescription": "发布技能包、从链接安装，或管理已安装和已分享的技能",
-          "searchDescription": "通过非公开链接分享技能，任何拥有链接的人都可以安装",
+          "searchDescription": "通过不公开列出的链接分享技能，任何拥有链接的人都可以安装",
           "linksReconnect": "请重新登录以管理分享链接",
           "linksUnavailable": "分享链接当前不可用",
           "linkRevoked": "链接已撤销",
@@ -15459,7 +15629,8 @@
           "retry": "重试",
           "noAccessReach": "仅限其自身文件",
           "customEditor": "编辑器",
-          "mcpServer": "MCP 服务器"
+          "mcpServer": "MCP 服务器",
+          "chatApp": "聊天应用"
         },
         "PluginManagerRows": {
           "requiredByTeam": "团队要求",
@@ -16524,7 +16695,6 @@
             "panel": {
               "content": {
                 "755be805f6": "暂无评论",
-                "751f7c6e5c": "显示每个来源的前 100 条评论",
                 "94557d68e2": "评论",
                 "3fff651d32": "添加 PR 评论",
                 "ea9fd5ed6a": "开始对话...",
@@ -16539,7 +16709,6 @@
                 "d3923d18fe": "前往评论",
                 "1abb17aac9": "更多",
                 "74c6885b8a": "更多评论动作",
-                "cbcc4ab3db": "显示前 100 项检查",
                 "0dca6bfab5": "打开检查详细信息",
                 "991f50c7e4": "尚未报告任何 CI 检查",
                 "e15a8b77ef": "此检查没有可用的内联详细信息",
@@ -19155,8 +19324,6 @@
           "d34a2021c8": "标题 2",
           "abb5100a3d": "标题 1",
           "b462641ed2": "正文",
-          "91a843fb43": "更多块",
-          "2cd9e0bbb3": "标题",
           "b05e14620d": "标题 4",
           "6bbf827ef5": "标题 5",
           "d1bbf9a835": "可折叠小节"
@@ -20063,10 +20230,6 @@
             "3ccd29d771": "已切换到 {{value0}} 配置文件",
             "569bce8eb1": "创建",
             "bf648471c5": "创建中…",
-            "c5f0e4d3b2a1_one": "已从 {{value1}} ({{value2}}) 导入 {{value0}} 个 Cookie",
-            "c5f0e4d3b2a1_other": "已从 {{value1}} ({{value2}}) 导入 {{value0}} 个 Cookie",
-            "d6a1f5e4c3b2_one": "已从 {{value1}} 导入 {{value0}} 个 Cookie",
-            "d6a1f5e4c3b2_other": "已从 {{value1}} 导入 {{value0}} 个 Cookie",
             "zoom": "缩放",
             "zoomOut": "缩小",
             "zoomIn": "放大",
@@ -21531,7 +21694,7 @@
         "6e3f1a9c5b": "Orca Relay",
         "4b7d2e8f1a": "通过蜂窝网络或任意 Wi-Fi 将 Orca Mobile 连接到此桌面",
         "9a4c6b2d7e": "技能分享",
-        "3d8e5f1b9c": "通过非公开链接分享技能，并在你使用的任何计算机上安装",
+        "3d8e5f1b9c": "通过不公开列出的链接分享技能，并在你使用的任何计算机上安装",
         "c5b3e8a17d": "登录 Orca"
       },
       "web": {
@@ -22080,7 +22243,7 @@
         "writeFailed": "Orca 无法将此消息交给智能体，因此消息未发送",
         "cancelled": "此消息在智能体开始处理前已撤回",
         "chatClosed": "此消息发送前聊天已关闭",
-        "hostRestarted": "此消息发送前 Orca 已重新启动",
+        "hostRestarted": "此消息发送前应用已重新启动",
         "notDelivered": "此消息未送达",
         "notDeliveredSendAgain": "此消息未送达，请重新发送以继续",
         "commandRefused": "此命令未运行",
@@ -22835,16 +22998,21 @@
         "stoppedBeforeStart": "已手动停止",
         "dismiss": "关闭",
         "copyError": "复制错误",
-        "orcaStopUpdate": "此回复进行期间，{{machine}} 上的 Orca 为更新而重新启动",
-        "orcaStopQuit": "此回复进行期间，{{machine}} 上的 Orca 已关闭",
-        "orcaStopCrash": "此回复进行期间，{{machine}} 上的 Orca 意外停止",
-        "orcaStopRemote": "此回复进行期间，{{machine}} 上的 Orca 已停止",
+        "stopTitleUpdate": "已重启以完成更新",
+        "stopTitleInterrupted": "回复已中断",
+        "stopDetailRestarted": "应用已在 {{machine}} 上重启",
+        "stopTitleServerReboot": "远程服务器已重启",
+        "stopTitleReboot": "你的电脑已重启",
+        "stopDetailStopped": "应用已在 {{machine}} 上停止",
+        "stopDetailClosed": "应用已在 {{machine}} 上关闭",
+        "stopDetail": "此回复在 {{machine}} 上中断",
+        "stopDetailContinued": "已让智能体继续",
         "orcaStopCanContinue": "你可以在此对话中继续",
         "orcaStopUnnamedServer": "远程服务器",
-        "restartContinued": "重启后 Orca 已让智能体继续",
-        "restartContinueRefused": "重启后 Orca 无法继续此聊天，请发送一条消息来继续",
-        "restartContinueUnconfirmed": "重启后 Orca 已让此智能体继续，但无法确认它是否已继续，请先查看它的最新回复，再发送下一条消息",
-        "restartNotConnected": "重启后 Orca 无法重新连接此聊天，因此没有让智能体继续",
+        "restartContinued": "重启后已让智能体继续",
+        "restartContinueRefused": "重启后无法继续此聊天，请发送一条消息来继续",
+        "restartContinueUnconfirmed": "重启后已让此智能体继续，但无法确认它是否已继续，请先查看它的最新回复，再发送下一条消息",
+        "restartNotConnected": "重启后无法重新连接此聊天，因此没有让智能体继续",
         "permissionDenied": "{{agent}} 拒绝了权限。查看详情",
         "safetyReviewApproved": "{{agent}} 已批准此操作。查看详情",
         "safetyReview": "{{agent}} 报告了安全审查警告。查看详情",
@@ -22868,10 +23036,8 @@
         "forkedFromSchedules": "计划任务仍保留在原聊天中。",
         "modelFallback": "Claude 已切换模型：{{from}} → {{to}}",
         "antigravityOutdated": "你的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子智能体可能会被停止；已完成的后台命令可能要在你发送下一条消息后才会显示。请运行“agy update”，然后开始新的对话。",
-        "dshSandboxKept": "此聊天保存时开启了 DeepSeek Harness 沙盒，因此命令和文件更改会从沙盒中开始。在“完全访问”模式下，Orca 会自动批准在沙盒外运行的请求。如需不使用沙盒工作，请开始新聊天",
+        "dshSandboxKept": "此聊天保存时开启了 DeepSeek Harness 沙盒，因此命令和文件更改会从沙盒中开始。在“完全访问”模式下，在沙盒外运行的请求会自动获得批准。如需不使用沙盒工作，请开始新聊天",
         "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
-        "orcaStopReboot": "{{machine}} 在此回复进行期间重新启动了。",
-        "orcaStopRebootUnnamed": "远程服务器在此回复进行期间重新启动了。",
         "compactionTokens": "{{before}} → {{after}} 个 token",
         "compactionTokensBefore": "原 {{before}} 个 token",
         "compactionTokensAfter": "现 {{after}} 个 token",
@@ -23340,7 +23506,7 @@
         "subagents": "切换当前智能体对话",
         "side": "开始旁支对话",
         "copy": "将最后一条回复复制为 Markdown",
-        "raw": "切换原始回滚模式",
+        "raw": "切换原始滚动缓冲模式",
         "diff": "显示工作区差异",
         "mention": "提及文件",
         "status": "显示会话配置和用量",
@@ -23444,8 +23610,7 @@
         "orcaOrchestration": "把工作交给独立的 Orca 工作者智能体并取回结果：监督、任务 DAG、提问与答复、决策关口，以及跨智能体、工作树或分支的并行更改。无需回复的交接请使用 `orca-cli`。"
       },
       "transcript": {
-        "imageFallback": "图片",
-        "viewedFile": "已查看 {{name}}"
+        "imageFallback": "图片"
       },
       "commandMarker": {
         "ran": "已运行 {{command}}"
@@ -23868,12 +24033,17 @@
         "confirmSubtitle": "你的智能体在运行应用调用的工具前不会询问。",
         "confirmTitle": "允许 {{server}} 应用运行 {{tool}} 吗？",
         "exitFullscreen": "退出全屏",
+        "hide": "隐藏应用",
+        "hideServer": "隐藏 {{server}} 应用",
+        "hideServerEverywhere": "在所有聊天中隐藏 {{server}} 应用",
         "loading": "正在加载 {{server}} 应用",
         "messageSend": "发送",
         "messageTitle": "发送来自 {{server}} 应用的这条消息吗？",
         "messageTrust": "在此聊天中不再对此应用询问",
         "retry": "重试",
+        "serverHidden": "{{server}} 应用将保持隐藏",
         "show": "显示应用",
+        "showServer": "显示 {{server}} 应用",
         "stopped": "{{server}} 应用已停止",
         "title": "{{server}} 应用",
         "unavailable": "{{server}} 应用不可用"
@@ -24099,6 +24269,10 @@
           },
           "telegram": {
             "message": "消息"
+          },
+          "teams": {
+            "mentioned": "提及",
+            "message": "消息"
           }
         },
         "afterThirtyDays": "已过 30 天",
@@ -24123,7 +24297,8 @@
         "waiting": "等待中",
         "waitsFor": "等待条件",
         "lark": "飞书 / Lark",
-        "telegram": "Telegram"
+        "telegram": "Telegram",
+        "teams": "Microsoft Teams"
       },
       "slackMirror": {
         "ownDm": "同时发布到你与 {{bot}} 的私信",
@@ -24182,7 +24357,7 @@
         "notSignedInOnAccount": "{{account}} 已退出登录。",
         "notSignedInNextAccount": "{{account}} 已退出登录。你的下一条消息将使用 {{nextAccount}}",
         "notSignedInOnHost": "{{agent}} 尚未在 {{host}} 上登录。",
-        "switchedAccountNotSignedIn": "Orca 已将此聊天切换至“{{account}}”账户，但该账户已退出登录。",
+        "switchedAccountNotSignedIn": "此聊天已切换至“{{account}}”账户，但该账户已退出登录。",
         "opensAntigravitySettings": "打开设置 → 账户 → Antigravity",
         "signIn": "登录",
         "signsInClaudeAccount": "登录此 Claude 账户",
@@ -24208,7 +24383,7 @@
         "apiKeySaved": "已保存在 Orca 中",
         "googleFound": "你之前在此主机上用 Google 登录过",
         "askApiKeyEnvironment": "改用在你的环境变量中找到的 Gemini API 密钥？",
-        "askApiKeySaved": "改用保存在 Orca 中的 Gemini API 密钥？",
+        "askApiKeySaved": "改用已保存的 Gemini API 密钥？",
         "askGcloud": "改用你的 gcloud 登录（项目 {{project}}）？",
         "askGoogle": "改用你的 Google 登录？",
         "noSubscription": "此 Google 账户没有 Antigravity 订阅",
@@ -24380,7 +24555,6 @@
         "pause": "暂停",
         "noLength": "需要已知时长的视频才能添加备注。",
         "videoControls": "视频控件",
-        "videoNotLocal": "视频帧备注适用于这台电脑上工作区中的视频，不适用于 SSH 主机或已配对服务器上的视频。",
         "zoomWhileAnnotating": "备注添加在整个画面上",
         "seekValue": "{{time}} / {{duration}}",
         "movedToFrame": "正在显示 {{time}} 的帧。",
@@ -24393,8 +24567,6 @@
         "captureCovered": "有东西挡住了画面。移开后重新标记。",
         "capturing": "正在截取此帧…",
         "notSeekable": "需要可跳转的视频才能添加备注。",
-        "videoNeedsDesktop": "视频帧备注可在桌面应用中使用。",
-        "videoAttached": "附加的视频无法在帧上添加备注。",
         "openInEditorAddsNotes": "在编辑器中打开并将备注添加到消息",
         "copyNotes": "复制备注",
         "notesCopied": "备注已复制。丢弃会关闭且不将其添加到消息。",
@@ -24458,6 +24630,7 @@
         "remoteImageCopied": "已复制 URL",
         "copyRemoteImageUrl": "复制图片 URL",
         "loadRemoteImage": "加载图片",
+        "loadingImage": "正在加载图片：{{name}}",
         "openRemoteImageInBrowser": "在浏览器中打开"
       },
       "steer": {
@@ -24976,7 +25149,7 @@
           "input": "输入",
           "jump": "跳转",
           "bottom": "底部",
-          "scrollback": "回滚",
+          "scrollback": "滚动缓冲",
           "snap": "吸附",
           "position": "位置",
           "bold": "粗体",
@@ -25045,6 +25218,13 @@
         "openedPullRequestsTitle": "已创建的拉取请求",
         "openedPullRequestsCopy": "列出每轮创建的拉取请求，包括标题和行数。",
         "openedPullRequestsSearchCard": "拉取请求卡片",
+        "hiddenMcpApp": "{{server}} 应用已隐藏",
+        "mcpAppsCopy": "自动打开部分工具返回的交互式应用。关闭后，可在工具调用所在行选择“显示应用”来打开。",
+        "mcpAppsSearchCard": "应用卡片",
+        "mcpAppsSearchMcp": "MCP 应用",
+        "mcpAppsTitle": "工具应用",
+        "showMcpApp": "显示",
+        "showMcpAppLabel": "显示 {{server}} 应用",
         "turnActivityTitle": "回合活动",
         "turnDiffsTitle": "每轮文件更改",
         "turnDiffsCopy": "在每条回复下方列出更改的文件和行数。",
@@ -25850,6 +26030,7 @@
       "inherit": "浏览器设置（{{scope}}）",
       "deletedOption": "已删除的配置文件",
       "deleted": "为此项目选择的配置文件已被删除，因此新标签页会沿用浏览器设置",
+      "loadFailed": "无法从此项目所在主机加载浏览器配置文件",
       "saveFailed": "无法保存浏览器配置文件，此项目所在主机上的 Orca 可能需要更新"
     },
     "managed-runtime": {
@@ -26023,6 +26204,9 @@
           "threads": "扁平的智能体列表",
           "workspaces": "按 git worktree 分组的智能体",
           "example": "示例",
+          "exampleRedirectTask": "修复重定向循环",
+          "exampleTestsTask": "添加登录测试",
+          "exampleThemeTask": "更新主题颜色",
           "done": "完成"
         }
       }
@@ -26788,33 +26972,44 @@
       "fileImported_one": "已从文件导入 {{count}} 个 Cookie",
       "fileImported_other": "已从文件导入 {{count}} 个 Cookie",
       "category": {
-        "passwords": "已保存的密码",
+        "passwords": "密码",
         "cookies": "Cookie",
-        "history": "浏览记录",
+        "history": "历史记录",
         "extensions": "扩展程序"
       },
       "completeTitle": "导入完成",
       "retry": "重试",
       "done": "完成",
-      "title": "从浏览器导入",
+      "title": "导入浏览数据",
       "subtitle": "选择要导入内置浏览器的数据",
       "fromLabel": "来源",
       "noBrowsers": "此设备上未找到受支持的浏览器",
       "detectingBrowsers": "正在查找已安装的浏览器…",
-      "chromiumOnly": "仅限基于 Chromium 的浏览器",
       "fromFile": "Cookie 文件…",
       "cancel": "取消",
       "importing": "正在导入…",
       "submit": "导入",
       "result": {
-        "passwordsCount_one": "已添加 {{count}} 个密码",
-        "passwordsCount_other": "已添加 {{count}} 个密码",
         "cookiesCount_one": "已导入 {{count}} 个 Cookie",
         "cookiesCount_other": "已导入 {{count}} 个 Cookie",
         "historyCount_one": "已导入 {{count}} 个页面",
         "historyCount_other": "已导入 {{count}} 个页面",
         "extensionsCount": "已安装 {{count}} 个",
-        "extensionsAlready": "已安装过 {{count}} 个"
+        "extensionsAlready": "已安装过 {{count}} 个",
+        "sitesAdded_one": "已添加 {{count, number}} 个网站",
+        "sitesAdded_other": "已添加 {{count, number}} 个网站",
+        "pagesAdded_one": "已添加 {{count, number}} 个页面",
+        "pagesAdded_other": "已添加 {{count, number}} 个页面",
+        "cookiesFailed": "未能导入 Cookie",
+        "passwordsFailed": "未能导入密码",
+        "historyFailed": "未能导入历史记录",
+        "extensionsFailed": "未能安装扩展程序",
+        "partial": "部分项目未能导入",
+        "notImported": "未导入",
+        "retryLabel": "重试 · {{category}}",
+        "again": "重试",
+        "added_other": "已添加 {{count, number}} 个",
+        "added_one": "已添加 {{count, number}} 个"
       },
       "cookieWarning": {
         "undecryptable": "无法解密 {{count}} 个 Cookie。请尝试关闭浏览器或导入 Cookie 文件。",
@@ -26830,7 +27025,6 @@
       "actionShort": "导入",
       "completeSubtitle": "{{browser}} 导入摘要",
       "completeSubtitleGeneric": "请查看下方的导入结果",
-      "localProfilesOnly": "仅适用于本地配置文件",
       "status": {
         "success": "已导入",
         "warning": "已导入，有警告",
@@ -26877,7 +27071,21 @@
         "installCanceled": "安装已取消",
         "manifestV2Unsupported": "已不再支持 Manifest V2 扩展",
         "onlyChromeWebStore": "仅支持导入 Chrome Web Store 扩展",
-        "turnedOff": "浏览器扩展已在设置中关闭。"
+        "turnedOff": "浏览器扩展已在设置中关闭。",
+        "alreadyDisabled": "已安装。请在“扩展”中启用。",
+        "fromStore": "来自 Chrome 应用商店",
+        "approval": "经你批准后从 Chrome 应用商店安装",
+        "list": "要安装的扩展程序",
+        "install_one": "要安装 {{count}} 个扩展程序吗？",
+        "install_other": "要安装 {{count}} 个扩展程序吗？",
+        "what": "各扩展程序在 Orca 浏览器中能执行的操作",
+        "skip": "跳过扩展程序",
+        "installOnly": "安装",
+        "installAndImport": "安装并导入",
+        "changeTab": "点击扩展程序时读取和更改当前页面",
+        "readTab": "点击扩展程序时读取当前页面",
+        "available_other": "{{count}} 个可用",
+        "available_one": "{{count}} 个可用"
       },
       "historyNotFound": "未在 {{browser}} 中找到浏览记录。",
       "historyPermissionDenied": "macOS 拒绝访问 {{browser}} 浏览记录。请在“系统设置”中为 Orca 授予“完全磁盘访问权限”。",
@@ -26888,7 +27096,96 @@
       "passwordsUndecryptableCsvHint": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
       "passwordsUndecryptableCsvHint_one": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
       "passwordsUndecryptableCsvHint_other": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
-      "passwordsUnsupportedBrowser": "无法直接从 {{browser}} 导入密码。"
+      "passwordsUnsupportedBrowser": "无法直接从 {{browser}} 导入密码。",
+      "unavailable": "此配置文件中没有可导入的数据。",
+      "folder": {
+        "copyAddress": "复制 {{address}}",
+        "reading": "正在检查配置文件…",
+        "pages_one": "最近浏览的 {{count, number}} 个页面",
+        "pages_other": "最近浏览的 {{count, number}} 个页面",
+        "protected": "无法从文件夹读取密码和 Cookie。",
+        "notFound": "未找到配置文件。请选择配置文件所在的文件夹或其上一级文件夹。",
+        "tooMany": "此文件夹中的项目过多。请选择单个配置文件所在的文件夹。",
+        "unreadable": "Orca 无法读取此配置文件。请检查访问权限或尝试其他文件夹。",
+        "empty": "此配置文件中没有兼容的历史记录或扩展。",
+        "locked": "历史记录正在使用中。请退出其他浏览器后重试。",
+        "expired": "请重新选择配置文件夹以继续。",
+        "extensionsOff": "要导入扩展，请先在浏览器设置中启用扩展。",
+        "historyLimit": "此配置文件的历史记录超出了 1 GB 的导入上限。",
+        "extensionLimit": "此配置文件中的扩展过多，无法一次性审核。",
+        "address": "请在浏览器中打开该地址，然后复制页面上显示的配置文件夹路径。",
+        "invalidPath": "粘贴完整路径，或浏览并选择文件夹。",
+        "where": "在哪里查找",
+        "firefox": "Firefox、Zen 和 LibreWolf",
+        "most": "大多数浏览器",
+        "open": "打开",
+        "andCopy": "并复制",
+        "profileFolder": "配置文件夹",
+        "profilePath": "个人资料路径",
+        "extensionCount_one": "{{count}} 个扩展程序",
+        "extensionCount_other": "{{count}} 个扩展程序",
+        "none": "在此计算机上未找到浏览器。请告诉 Orca 你的浏览器在哪里。",
+        "guide": "请选择存放浏览器数据的文件夹。",
+        "profileLabel": "配置文件夹",
+        "paste": "粘贴路径",
+        "use": "使用此文件夹",
+        "browse": "浏览…",
+        "hint": "也可以选择包含多个配置文件的文件夹。",
+        "profilesIn_other": "{{browser}} 中的 {{count}} 个配置文件",
+        "profilesIn_one": "{{browser}} 中的 {{count}} 个配置文件"
+      },
+      "files": {
+        "failed": "无法导入此文件。请检查格式后重试。",
+        "from": "来自 {{file}}",
+        "invalid": "{{file}} 中没有密码或 Cookie。",
+        "large": "导出的文件过大。请选择较小的文件。",
+        "unavailable": "此计算机无法导入这个文件。",
+        "detail": "CSV 格式的密码或 JSON 格式的 Cookie",
+        "passwords": "CSV 格式的密码",
+        "cookies": "JSON 格式的 Cookie",
+        "label": "已导出的文件",
+        "deleteCsv": "请立即删除 {{file}}。任何打开此文件的人都能看到你的密码。",
+        "warnCsv": "任何打开 {{file}} 的人都能看到你的密码。请在导入后删除此文件。",
+        "deleteJson": "请立即删除 {{file}}。任何打开此文件的人都能看到你的登录信息。",
+        "warnJson": "任何打开 {{file}} 的人都能看到你的登录信息。请在导入后删除此文件。",
+        "have": "已有导出的文件？",
+        "needCsv": "请先将 {{browser}} 的密码导出为 CSV 文件。",
+        "needJson": "导入 {{browser}} 的 Cookie 需要 JSON 文件。",
+        "another": "选择其他文件",
+        "add": "添加已导出的文件",
+        "expired": "请重新选择导出的文件以继续。"
+      },
+      "historyShared": "所有 Orca 浏览器配置文件共享此记录",
+      "cookieDescription": "网站登录信息和偏好设置",
+      "into": "导入到 Orca 的“{{destination}}”配置文件",
+      "another": "其他浏览器",
+      "running": "正在从 {{browser}} 导入",
+      "stopped": "导入已停止",
+      "route": "从“{{name}}”导入到 Orca 的“{{destination}}”",
+      "more": "继续导入",
+      "stop": "停止",
+      "from": "从 {{browser}} 导入",
+      "chooseSites": "请选择至少一个网站。",
+      "chooseData": "请选择要导入的内容。",
+      "kinds": {
+        "passwords": "密码",
+        "cookies": "Cookie",
+        "history": "历史记录",
+        "extensions": "扩展程序"
+      },
+      "onComputer": "此计算机上",
+      "moreProfiles": "另外 {{count}} 个",
+      "notListed": "不在列表中？",
+      "anotherDetail": "从配置文件夹导入 Zen、Thorium、LibreWolf 等浏览器的数据",
+      "chooseProfile": "请从 {{count}} 个配置文件中选择一个。",
+      "profiles": "配置文件",
+      "profileFolderHidden": "未显示文件夹",
+      "whichProfile": "要选哪个“{{name}}”？在目标配置文件中打开",
+      "profileMatch": "查看“{{field}}”，其末尾为 {{folders}}。",
+      "back": "返回",
+      "failed": "无法导入这些数据。请重试。",
+      "profilesCount_other": "{{count}} 个配置文件",
+      "profilesCount_one": "{{count}} 个配置文件"
     },
     "passkey": {
       "notice": {
@@ -27402,7 +27699,7 @@
         "settingPath": "设置 › 实验性 › 统一侧边栏",
         "close": "关闭",
         "failed": "无法保存新侧边栏设置。请重试",
-        "laterTitle": "随时可以试一试"
+        "laterTitle": "随时可以试用对话视图"
       }
     }
   },
@@ -27424,7 +27721,15 @@
     },
     "richMarkdown": {
       "tooLarge": "文件大小超过富文本编辑的 {{limit}} 上限，已改用源码模式显示",
-      "openAnyway": "仍然打开"
+      "openAnyway": "仍然打开",
+      "tableCellCheckbox": {
+        "label": "切换复选框"
+      },
+      "toolbar": {
+        "insert": "插入",
+        "codeBlock": "代码块",
+        "math": "数学公式"
+      }
     },
     "fileLoad": {
       "hostUnresolved": "主机找不到此文件所属的工作区，该工作区可能已被移除，或者主机尚未识别它，请重试，或从标签栏关闭此标签页",
@@ -27491,6 +27796,11 @@
         "stoppedBySignal": "已因信号 {{signal}} 停止。",
         "timedOut": "已超时。"
       }
+    },
+    "panelHeader": {
+      "copyAsMarkdownCopied": "已复制 Markdown",
+      "copyAsMarkdownFailed": "无法复制 Markdown",
+      "copyAsMarkdown": "复制为 Markdown"
     }
   },
   "featureTips": {
@@ -28249,7 +28559,9 @@
     "save": "保存",
     "undo": "撤销",
     "deleteNamed": "删除“{{name}}”？",
-    "back": "后退"
+    "back": "后退",
+    "edit": "编辑",
+    "remove": "移除"
   },
   "fileExplorer": {
     "root": {
@@ -28295,6 +28607,11 @@
       "fileOptionCollapsedWithFolder_one": "{{name}}，{{folder}}，{{count}} 处匹配，已折叠",
       "fileOptionExpanded_one": "{{name}}，{{count}} 处匹配，已展开",
       "fileOptionExpandedWithFolder_one": "{{name}}，{{folder}}，{{count}} 处匹配，已展开"
+    },
+    "permanentDelete": {
+      "directory": "这会永久删除该目录及其内容，此操作无法撤销",
+      "file": "这会永久删除该文件，此操作无法撤销",
+      "items": "这会永久删除所选的各项及任何目录内容，此操作无法撤销"
     }
   },
   "sparsePreset": {
@@ -28316,7 +28633,6 @@
     "pathInstructions": "从仓库中选择文件夹，或输入任意相对于仓库根目录的路径",
     "retryLoad": "重试加载预设",
     "fullCheckout": "完整检出",
-    "checkoutPreset": "检出预设",
     "search": "查找预设…",
     "noMatches": "没有匹配的预设",
     "allFiles": "仓库中的所有文件",
@@ -28337,7 +28653,8 @@
   "accounts": {
     "heldForUnsentText": {
       "title": "{{agent}} 未切换到新账户",
-      "description": "它在 {{workspace}} 中的输入框可能还有未发送的文本"
+      "description": "它在 {{workspace}} 中的输入框可能还有未发送的文本",
+      "descriptionUnnamed": "它的输入框中可能还有未发送的文本"
     },
     "wslAccountNotApplied": {
       "title": "未在 {{distro}} 中应用账户选择",
@@ -28352,6 +28669,10 @@
       "system": "系统默认",
       "remove": "移除",
       "removeTitle": "移除托管账户？",
+      "removeFilesInUse": "另一个程序仍在使用此账号的文件。请关闭该程序后重试。",
+      "removeOpenCode": "此账号上正在运行的 OpenCode 聊天将停止。聊天会保留，并使用其他登录账号继续。",
+      "removeOpenCodeTerminalHistory": "此账号下的 OpenCode 终端对话将被删除。",
+      "systemHistory": "届时，OpenCode 会将这些聊天保存到本机的历史记录中。",
       "removeDescription": "请先停止使用此配置的智能体，移除将删除其保存的凭据和对话数据，系统登录不受影响",
       "cancel": "取消"
     },
@@ -28376,7 +28697,7 @@
       "title": "Antigravity",
       "keyword": {
         "antigravity": "反重力",
-        "agy": "阿吉",
+        "agy": "agy",
         "google": "谷歌",
         "accounts": "账户"
       },
@@ -28764,6 +29085,11 @@
       "sharedWindowsHistory": "Orca 无法使用所选账号安全地重启 Codex。请再次尝试“重新启动”，或打开新的 Codex 窗格。",
       "title": "已切换 Codex 账户",
       "keepOld": "保留旧账户",
+      "unavailable": "此处无法重启。要使用新账户，请打开新的终端并在其中启动 Codex。选择“{{keepOld}}”可在当前终端继续。",
+      "heldProgram": "{{program}} 正在 {{workspace}} 的终端中运行。未停止任何内容。",
+      "heldShell": "{{workspace}} 的终端中仍在运行其他程序或 Shell。未停止任何内容。",
+      "heldTitleMany": "{{count}} 个终端未重启",
+      "heldMany": "其中仍在运行其他程序或 Shell。未停止任何内容。",
       "cancel": "取消",
       "restarting": "正在重启…",
       "restartAllCount": "全部重启 ({{count}})",
@@ -29031,6 +29357,8 @@
       "createdBranchSkipped": "设置脚本未运行：此工作区分支中的 orca.yaml 设置命令与你批准的命令不同",
       "runFailed": "无法启动设置脚本",
       "changedAgain": "设置脚本未运行：在你审查之后，此工作区的 orca.yaml 再次发生了更改",
+      "checkFailed": "设置脚本未运行：Orca 无法检查 {{repo}} 的设置脚本",
+      "unreadable": "{{repo}} 的 orca.yaml 设置脚本未运行：文件有误或无法读取",
       "hostUnsupported": "已批准，请更新工作区主机上的 Orca，以便为现有工作区运行设置脚本",
       "reviewAction": "审查设置脚本",
       "branchDiffersTitle": "此工作区的分支包含不同的设置命令",
@@ -29293,7 +29621,12 @@
       "retry": "重试",
       "batchNoneDeleted_one": "无法删除 {{count}} 个分支",
       "moreCount_one": "+另外 {{count}} 个"
-    }
+    },
+    "branchRestored": "Git 已恢复“{{branch}}”的最新提交",
+    "branchReflogWarning": "此前的引用日志（reflog）记录可能已丢失。",
+    "branchMissing": "本地分支“{{branch}}”已不存在",
+    "branchRecoveryUnconfirmed": "无法确认“{{branch}}”是否已恢复",
+    "keepLastCommit": "如需保留其最后已知的提交，请在 {{head}} 处创建新分支。"
   },
   "workspace": {
     "sourceSearch": {
@@ -29458,6 +29791,7 @@
   },
   "jira": {
     "savedFilters": {
+      "loading": "加载中…",
       "retry": "重试",
       "find": "查找已保存的筛选器",
       "noMatch": "没有匹配的筛选器",
@@ -29641,7 +29975,6 @@
       "serveUpdateIncomplete": "服务器更新未完成：{{reason}}"
     },
     "automatic": {
-      "downloading": "正在下载 Orca {{version}}…",
       "installing": "正在安装 Orca {{version}}…",
       "restarting": "Orca 将自动重启"
     },
@@ -30253,7 +30586,7 @@
     "compat": {
       "compatible": "运行时客户端与服务器兼容",
       "clientTooOld": "此 Orca 客户端版本过旧，无法连接所选服务器。请更新本机上的 Orca。客户端协议版本为 {{clientProtocol}}，服务器要求的客户端协议版本为 {{requiredProtocol}}",
-      "serverTooOld": "所选 Orca 服务器版本过旧，无法与此客户端兼容。请更新服务器上的 Orca。服务器协议版本为 {{serverProtocol}}，客户端要求的服务器协议版本为 {{requiredProtocol}}"
+      "serverTooOld": "此应用需要 {{host}} 上有更新版本的 Orca。请在该电脑上打开 orca.dev/download，直接安装 Orca 覆盖旧版本。在此之前，该电脑上正在运行的内容会继续运行"
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "配对码无效。需要 orca://pair?... URL 或原始配对数据",
@@ -30308,7 +30641,8 @@
       "importGhosttyConfig": "导入 Ghostty 配置",
       "importKittyConfig": "导入 Kitty 配置",
       "pickAppIcon": "选择应用程序图标",
-      "appIconImage": "应用程序图标图片"
+      "appIconImage": "应用程序图标图片",
+      "browserProfileFolder": "选择浏览器配置文件夹"
     },
     "pet": {
       "openOrca": "打开 Orca",
@@ -30672,7 +31006,8 @@
       "tooLargeRunHistoryStep": "请每次少移动一些项目，或删除不再需要的自动化（其运行历史也会一并删除）",
       "tooLargeDetailsStep": "其中大部分是工作区详情，例如笔记和评审评论。请每次少移动一些项目，或先删除不再需要的工作区",
       "tooLargeTabsStep": "请每次少移动一些项目，或先关闭未使用的标签页并清除旧的终端历史记录",
-      "tooLargeStep": "请每次少移动一些项目"
+      "tooLargeStep": "请每次少移动一些项目",
+      "notMainWindow": "移到 WSL 主机的操作需要在 Orca 的主窗口中开始。如果此项目在独立窗口中打开，请先将它移回主窗口"
     },
     "step": {
       "preparing": "准备中",
@@ -30705,9 +31040,13 @@
     "blockerHint": {
       "chatWorking": "等待其完成，或在聊天中将其停止，然后重新检查。",
       "agentWorking": "等待它完成，或在其终端中停止它，然后重新检查",
+      "openCodeService": "OpenCode 仍在后台运行。请在此终端中运行 `opencode service stop` 将其停止。这也会停止 OpenCode 在其他终端中的工作",
       "processRunning": "停止该程序（例如开发服务器或编辑器），然后重新检查",
       "agentNotResumable": "在其终端中退出该智能体，然后重新检查",
       "unverifiable": "请稍候，然后重新检查。Orca 不会为了移动而停止任何内容",
+      "closeTerminal": "关闭此终端，然后重新检查",
+      "closeTerminals": "关闭这些终端，然后重新检查",
+      "endTerminalsNoTab": "在状态栏中打开资源管理器，结束这些项目中没有标签页的终端，然后重新检查",
       "wait": "等待其完成，然后重新检查",
       "scrollbackTooLarge": "清除这些终端中的输出，然后重新检查"
     },
@@ -30805,7 +31144,8 @@
       "autoMovedNoticeChats_one": "你打开的聊天仍在此电脑上。可在侧边栏的“已移至 WSL 主机”下找到。",
       "showChats_one": "显示聊天",
       "autoMovedNoticeChats_other": "你打开的聊天仍在此电脑上。可在侧边栏的“已移至 WSL 主机”下找到。",
-      "showChats_other": "显示聊天"
+      "showChats_other": "显示聊天",
+      "unlistedWorkspaces_other": "Git 已不再列出以下工作区，因此在 {{distro}} 主机上也不会显示：{{names}}。其文件夹仍在该发行版中。"
     },
     "bridgePrompt": {
       "label": "将项目移至 {{distro}} 主机",
@@ -30876,7 +31216,13 @@
       "cannotMoveWhy": "Orca 不再从 Windows 打开 WSL 项目，而此项目目前无法移到 {{distro}} 主机。请查看原因和可行的做法，或将其从 Orca 中移除。你的文件会保留在原处。",
       "triesFailed": "最近几次将项目移到 {{distro}} 主机的尝试均未成功。",
       "moveToDrive": "移到 Windows 驱动器…",
-      "workspaceMoveInSettings": "Orca 不再从 Windows 打开 WSL 内的文件夹。若要继续使用此工作区，请在项目设置的“项目运行时”中将它移到你的 Windows 驱动器。你也可以在 WSL 终端中打开该文件夹，或将其从 Orca 中移除（其文件会留在 WSL）。"
+      "workspaceMoveInSettings": "Orca 不再从 Windows 打开 WSL 内的文件夹。若要继续使用此工作区，请在项目设置的“项目运行时”中将它移到你的 Windows 驱动器。你也可以在 WSL 终端中打开该文件夹，或将其从 Orca 中移除（其文件会留在 WSL）。",
+      "mainWindowWhy": "Orca 不再从 Windows 打开 WSL 项目，且移到 {{distro}} 主机的操作需要在主窗口中开始。请先选择“{{action}}”。你的文件会保留在原处。",
+      "notInstalledWhy": "WSL 不再将 {{distro}} 列为已安装，因此 Orca 无法打开其中的项目。如果你以相同名称重新安装了它，请选择“再次检查”。否则，你可以将此条目从 Orca 中移除。",
+      "driveProjectRefusalPaired": "此工作区位于另一台电脑上的 {{distro}} 内，那里的 Orca 不再从 Windows 打开它。请在那台电脑上将其从 Orca 中移除（文件保留在 {{distro}} 中），或从 WSL 终端打开。",
+      "driveRefusalPaired": "在另一台电脑上通过 {{distro}} 打开的 Windows 驱动器项目已离线。请在那台电脑上以其 Windows 驱动器路径打开，或从 Orca 中移除。",
+      "refusalPaired": "在另一台电脑上从 Windows 打开的 {{distro}} 项目已离线。请在那台电脑上将它们移到 {{distro}} 主机，或从 Orca 中移除。如果 {{distro}} 使用 WSL 1，请先在那里转换：{{command}}",
+      "removeNotInstalled": "此操作仅将 {{name}} 从 Orca 中移除。其文件原本位于 {{distro}} 中，而 WSL 不再将该发行版列为已安装。"
     },
     "typingLock": {
       "title": "正在完成项目移动…",
@@ -30989,6 +31335,7 @@
       "botFolderMissing": "机器人的文件夹已不可用",
       "botPaused": "{{bot}} 已暂停，因此 Orca 跳过了这次运行",
       "earlierRunQueued": "之前的计划运行仍在等待启动，因此 Orca 跳过了这次运行。",
+      "mailSenderNotConfirmed": "有新邮件符合此规则，但 Orca 无法根据 Gmail 的检查结果确认发件人，因此已跳过。",
       "sessionBusy": "会话繁忙",
       "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
       "newWorkspaceDidNotStart": "新工作区及其智能体未在 {{seconds}} 秒内启动。",
@@ -31040,14 +31387,8 @@
       "runsIn": "运行位置",
       "runsInNew": "每次新建对话",
       "resultsTo": "结果发送到",
-      "resultsToChannel": "频道",
-      "resultsToChannelNeedsSlack": "频道（请先连接 Slack）",
       "resultsToThread": "事件所在的话题",
-      "resultsToThreadNeedsEvents": "事件所在的话题（需事件触发且每次新建对话）",
-      "resultsToThreadUnsupported": "事件所在的话题（Orca Cloud 尚不支持）",
       "resultsToNone": "不发送",
-      "channelPlaceholder": "#频道名或 Slack 链接",
-      "channelLabel": "频道",
       "prompt": "它要做什么？",
       "when": "运行时机",
       "option": "Bot · {{name}}",
@@ -31060,9 +31401,6 @@
       "fieldPlaceholder": "选择 bot 或项目",
       "search": "搜索 bots 和项目…",
       "searchEmpty": "没有与搜索匹配的 bots 或项目",
-      "resultsToLinear": "Linear 议题",
-      "resultsToLinearNeedsLinear": "Linear 议题（请先连接 Linear）",
-      "linearIssuePlaceholder": "议题编号（例如 ENG-123）或 Linear 链接",
       "linearIssueLabel": "Linear 议题",
       "linearIssueInvalid": "请输入接收结果的 Linear 议题，例如 ENG-123",
       "never": "从不",
@@ -31076,6 +31414,29 @@
       "agentInChatHelp": "在聊天中的运行会沿用该聊天的智能体",
       "agentSameAsBot": "与 {{name}} 相同",
       "sessionInChat": "继续当前聊天"
+    },
+    "results": {
+      "ownerDm": "你的私信",
+      "linearIssueAsk": "Linear 议题…",
+      "useTyped": "使用“{{place}}”",
+      "connectChatApp": "将 {{name}} 连接到聊天应用后，才能把结果发送到频道",
+      "loading": "正在加载频道…",
+      "searching": "正在搜索…",
+      "typeChannel": "输入频道名或粘贴链接",
+      "more": "未显示全部频道。其他频道请输入名称或粘贴链接",
+      "noMatch": "没有与搜索匹配的频道",
+      "noChannels": "{{name}} 还不在任何频道或群组中。请先在聊天应用中添加它，再重新打开此列表",
+      "issueHelp": "输入 ENG-123 这样的编号，或粘贴链接",
+      "channels": "频道",
+      "joins": "{{name}} 发送时会加入",
+      "gone": "{{name}} 已无法在此频道发送消息。请选择其他频道",
+      "noLinear": "{{name}} 已不再连接 Linear",
+      "threadNeeds": "仅在由事件触发且每次新建对话时有效",
+      "threadNeedsCloud": "Orca Cloud 尚不支持",
+      "issueSearch": "议题编号或链接",
+      "search": "搜索或粘贴链接",
+      "failed": "无法加载 {{app}} 的频道",
+      "retry": "重试"
     },
     "botEvents": {
       "label": "事件",
@@ -31122,7 +31483,10 @@
         "telegramGroup_one": "一个 Telegram 群组",
         "telegramBot_one": "一个 Telegram 机器人",
         "telegramGroup_other": "{{count}} 个 Telegram 群组",
-        "telegramBot_other": "{{count}} 个 Telegram 机器人"
+        "telegramBot_other": "{{count}} 个 Telegram 机器人",
+        "teamsChannel_one": "一个 Microsoft Teams 频道",
+        "teamsChannel_other": "{{count}} 个 Microsoft Teams 频道",
+        "teamsChannel": "{{count}} 个 Microsoft Teams 频道"
       },
       "newDraft": "设置一个自动化，在以下情况运行： ",
       "addDraft": "修改自动化“{{name}}”，让它在以下情况也运行： ",
@@ -33708,7 +34072,9 @@
         "gmailNewEmail": "收到新邮件时",
         "calendarStartingSoon": "会议开始前",
         "larkMessage": "收到飞书 / Lark 消息时",
-        "telegramMessage": "收到 Telegram 消息时"
+        "telegramMessage": "收到 Telegram 消息时",
+        "teamsMentioned": "在 Microsoft Teams 中被提及时",
+        "teamsMessage": "收到 Microsoft Teams 消息时"
       },
       "google": {
         "minutesBefore": "提前 {{count}} 分钟",
@@ -35121,7 +35487,9 @@
       "composioKeyCantCreateSessions": "这个 Composio 密钥无法创建会话。它需要 {{permission}}",
       "composioKeyNeedsPermission": "这个 Composio 密钥缺少一项权限。它需要 {{permission}}",
       "composioKeyMissingPermission": "这个 Composio 密钥缺少 Orca 需要的一项权限",
-      "itemsReadOnly": "当前 Orca 的版本低于上次更改你的事项时所用的版本。请更新 Orca 后再编辑。"
+      "itemsReadOnly": "当前 Orca 的版本低于上次更改你的事项时所用的版本。请更新 Orca 后再编辑。",
+      "agentDisabledWithAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上可用的智能体：{{agents}}。",
+      "agentDisabledNoAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上目前没有可供机器人使用的智能体。"
     },
     "notices": {
       "couldNotFinish": "{{bot}} 未能完成",
@@ -35867,7 +36235,8 @@
       },
       "published": {
         "add": "{{name}} 已发布。请将它添加到团队，或直接给它发消息。",
-        "cantAdd": "找不到或无法添加？你的 Teams 管理员需要向成员开放 {{name}}，而且在某些公司只有团队所有者可以添加应用。"
+        "cantAdd": "找不到或无法添加？你的 Teams 管理员需要向成员开放 {{name}}，而且在某些公司只有团队所有者可以添加应用。",
+        "wait": "{{name}} 可能不会马上回复。Teams 最多可能需要一天，才能让新应用对所有人可用。"
       },
       "openInTeams": "在 Teams 中打开",
       "unknown": "Orca 无法检查 Teams 中的 {{name}}。",
@@ -37002,7 +37371,8 @@
     "workspacePortStopFailed": "停止进程失败。",
     "workspacePortHostMismatch": "此端口出现在与工作区运行主机不同的主机上。请先重新扫描。",
     "workspacePortSshStopUnsupported": "尚不支持在 SSH 主机上停止进程。",
-    "workspacePortNotOnServer": "此工作区未在此服务器上运行。"
+    "workspacePortNotOnServer": "此工作区未在此服务器上运行。",
+    "gitLabJobTraceHeadOmitted": "[已省略先前的日志输出：此作业日志过大，无法完整加载。]"
   },
   "ports": {
     "relayedForwards": {
@@ -37438,6 +37808,9 @@
     "unsaved": "请先保存此文件，再将其移到其他窗口。",
     "alreadyOpen": "此文件已在该工作区中打开。",
     "failed": "无法将标签页移到该工作区。",
-    "otherHost": "标签页只能在同一主机上的工作区之间移动。"
+    "otherHost": "标签页只能在同一主机上的工作区之间移动。",
+    "menuItem": "移至工作区…",
+    "title": "将标签页移至工作区",
+    "description": "选择同一主机上的工作区。"
   }
 }

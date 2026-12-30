@@ -71,6 +71,11 @@ export type BrowserExtensionInstallPromptRequest = {
   hostPermissions: string[]
   /** Browser profile the extension is turned on in, for install prompts. */
   profileLabel: string | null
+  /** Imports ask inside the originating dialog and disclose each staged manifest separately. */
+  importReview?: {
+    runId: string
+    items: { id: string; name: string; permissions: string[]; hostPermissions: string[] }[]
+  }
   /** Batch installs: each extension's name and icon. */
   extensions?: { name: string; iconDataUrl: string | null }[]
 }

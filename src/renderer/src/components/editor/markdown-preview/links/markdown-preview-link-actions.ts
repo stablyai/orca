@@ -17,24 +17,30 @@ import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
-import { beginLinkOpenRequest, takeLinkOpenOrder } from '@/lib/links/link-open-request'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { onWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
 import { findLocalLinkOwnerWorktree } from '@/store/slices/editor/markdown/markdown-link-owner-worktree'
 import { openMarkdownExternalUrl } from '@/lib/editor/markdown/markdown-external-url-open'
+import { handleMailtoLinkClick } from '@/lib/editor/markdown/markdown-mailto-link'
 import {
   absolutePathToFileUri,
   resolveMarkdownLinkTarget
 } from '@/lib/editor/markdown/markdown-internal-links'
-import { resolveMarkdownPreviewHref } from '../../markdown/link-routing/markdown-preview-links'
+import {
+  isMarkdownPreviewSystemBrowserModifier,
+  resolveMarkdownPreviewHref
+} from '../../markdown/link-routing/markdown-preview-links'
 import { findMarkdownPreviewTargetWorktree } from './markdown-preview-source-routing'
 import {
   handleMarkdownPreviewSystemLinkClick,
   markdownPreviewLinkEditorOpener
 } from './markdown-preview-system-link-action'
 import { openMarkdownFileLinkWithSystemDefault } from '../../markdown/link-routing/markdown-file-link-system-open'
-import { preferRepositoryRootHref } from '@/lib/editor/markdown/link-routing/markdown-repository-root-link'
+import {
+  createMarkdownFileOpenRequest,
+  preferRepositoryRootHref
+} from '@/lib/editor/markdown/link-routing/markdown-repository-root-link'
 import {
   openRemoteMarkdownPreviewLink,
   openResolvedMarkdownPreviewTarget
@@ -107,7 +113,7 @@ export async function handleMarkdownPreviewLinkClick({
   filePath: string
   context: MarkdownPreviewLinkContext
 }): Promise<void> {
-  if (!rawHref) {
+  if (!rawHref || handleMailtoLinkClick(event, rawHref)) {
     return
   }
 
@@ -129,13 +135,27 @@ export async function handleMarkdownPreviewLinkClick({
     return
   }
 
-  // Why: taken before the lookup, so a slow host cannot put this click ahead of a newer one.
-  const clickOrder = takeLinkOpenOrder()
+  const beginFileOpen = createMarkdownFileOpenRequest()
   const activeAtClick = useAppStore.getState().activeWorktreeId
   const source = { ...context, sourceFilePath: filePath, worktreeId: sourceRoutingWorktreeId }
-  const href = await preferRepositoryRootHref(rawHref, source, useAppStore.getState)
+  const href = await preferRepositoryRootHref(
+    rawHref,
+    source,
+    useAppStore.getState,
+    (candidate) => {
+      // A same-page heading scrolls without superseding a file open.
+      if (
+        candidate.absolutePath !== filePath ||
+        candidate.line !== undefined ||
+        isMarkdownPreviewSystemBrowserModifier(event, context.isMac) ||
+        !resolveMarkdownPreviewHref(rawHref, filePath)?.hash
+      ) {
+        beginFileOpen()
+      }
+    }
+  )
 
-  if (handleMarkdownPreviewSystemLinkClick({ event, href, filePath, context, clickOrder })) {
+  if (handleMarkdownPreviewSystemLinkClick({ event, href, filePath, context, beginFileOpen })) {
     return
   }
 
@@ -172,7 +192,7 @@ export async function handleMarkdownPreviewLinkClick({
     return
   }
 
-  const isCurrent = beginLinkOpenRequest(clickOrder)
+  const isCurrent = beginFileOpen()
   if (!isCurrent()) {
     return
   }
@@ -221,7 +241,7 @@ export async function handleMarkdownPreviewLinkClick({
     }
     void openMarkdownFileLinkWithSystemDefault(
       classified.kind === 'file' ? classified.uri : absolutePathToFileUri(absolutePath),
-      markdownPreviewLinkEditorOpener(href, filePath, context)
+      markdownPreviewLinkEditorOpener(href, filePath, context, isCurrent)
     )
     return
   }
