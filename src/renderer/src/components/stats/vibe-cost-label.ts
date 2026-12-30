@@ -4,7 +4,8 @@ import { formatCostWithCoverage } from './usage-formatters'
 
 export function vibeCostLabel(
   row: (VibeCostEstimate & { totalTokens: number }) | null | undefined,
-  t: Translate
+  t: Translate,
+  intlLocale: string
 ): string {
-  return formatCostWithCoverage(row, Boolean(row?.unpricedTokens), t)
+  return formatCostWithCoverage(row, Boolean(row?.unpricedTokens), t, intlLocale)
 }

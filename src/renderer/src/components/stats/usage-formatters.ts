@@ -1,5 +1,6 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { formatUsd } from '@/lib/usd-format'
 
 const TOKEN_UNITS_BELOW_BILLION = [
   { divisor: 1_000, suffix: 'k' },
@@ -21,17 +22,18 @@ export function formatTokens(value: number, intlLocale: string = getIntlLocale()
   return `${(billionTenths / 10).toFixed(1)}B`
 }
 
-export function formatCost(value: number | null): string {
+export function formatCost(value: number | null, intlLocale: string): string {
   if (value === null) {
     return 'n/a'
   }
-  return value < 0.01 ? `$${value.toFixed(4)}` : `$${value.toFixed(2)}`
+  return formatUsd(value, value < 0.01 ? 4 : 2, intlLocale)
 }
 
 export function formatCostWithCoverage(
   row: { estimatedCostUsd: number | null; totalTokens: number } | null | undefined,
   partial: boolean,
-  t: Translate
+  t: Translate,
+  intlLocale: string
 ): string {
   if (!row?.totalTokens) {
     return '—'
@@ -40,7 +42,10 @@ export function formatCostWithCoverage(
   if (amount === null || !Number.isFinite(amount)) {
     return t('stats.usageCost.unpriced', 'Unpriced')
   }
-  const cost = amount > 0 && amount < 0.0001 ? '<$0.0001' : formatCost(amount)
+  const cost =
+    amount > 0 && amount < 0.0001
+      ? `<${formatCost(0.0001, intlLocale)}`
+      : formatCost(amount, intlLocale)
   return partial ? t('stats.usageCost.partial', '{{cost}} (partial)', { cost }) : cost
 }
 

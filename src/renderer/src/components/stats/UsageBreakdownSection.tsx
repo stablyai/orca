@@ -83,7 +83,7 @@ export function UsageBreakdownSection({
                 : ''}
               {row.costLabel && ` • ${row.costLabel}`}
               {row.estimatedCostUsd !== null && row.estimatedCostUsd !== undefined
-                ? ` • ${formatCost(row.estimatedCostUsd)}`
+                ? ` • ${formatCost(row.estimatedCostUsd, intlLocale)}`
                 : ''}
             </div>
           </div>

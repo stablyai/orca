@@ -8,7 +8,7 @@ import { MistralVibeDailyChart } from './MistralVibeDailyChart'
 import { UsageBreakdownSection, type UsageBreakdownRow } from './UsageBreakdownSection'
 import { UsageRecentSessionsTable } from './UsageRecentSessionsTable'
 import { vibeCostLabel } from './vibe-cost-label'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 
 type MistralVibeUsageDetailsProps = {
   daily: MistralVibeUsageDailyPoint[]
@@ -18,11 +18,15 @@ type MistralVibeUsageDetailsProps = {
   summary: MistralVibeUsageSummary | null | undefined
 }
 
-function toBreakdownRows(rows: MistralVibeUsageBreakdownRow[], t: Translate): UsageBreakdownRow[] {
+function toBreakdownRows(
+  rows: MistralVibeUsageBreakdownRow[],
+  t: Translate,
+  intlLocale: string
+): UsageBreakdownRow[] {
   return rows.map((row) => ({
     key: row.key,
     label: row.label,
-    costLabel: vibeCostLabel(row, t),
+    costLabel: vibeCostLabel(row, t, intlLocale),
     tokens: row.totalTokens,
     sessions: row.sessions,
     eventsOrTurns: row.events
@@ -37,6 +41,7 @@ export function MistralVibeUsageDetails({
   summary
 }: MistralVibeUsageDetailsProps): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   return (
     <>
       <MistralVibeDailyChart daily={daily} />
@@ -46,14 +51,14 @@ export function MistralVibeUsageDetails({
           title={t('auto.components.stats.OpenCodeUsagePane.040c044d39', 'By model')}
           topLabel={t('auto.components.stats.OpenCodeUsagePane.a15206a63a', 'Top model:')}
           topValue={summary?.topModel}
-          rows={toBreakdownRows(modelBreakdown, t)}
+          rows={toBreakdownRows(modelBreakdown, t, intlLocale)}
           eventsOrTurns="turns"
         />
         <UsageBreakdownSection
           title={t('auto.components.stats.OpenCodeUsagePane.0f0a1684bb', 'By project')}
           topLabel={t('auto.components.stats.OpenCodeUsagePane.048ffe4d65', 'Top project:')}
           topValue={summary?.topProject}
-          rows={toBreakdownRows(projectBreakdown, t)}
+          rows={toBreakdownRows(projectBreakdown, t, intlLocale)}
           eventsOrTurns="turns"
         />
       </div>
@@ -76,7 +81,7 @@ export function MistralVibeUsageDetails({
         unknownModel={t('auto.components.stats.OpenCodeUsagePane.362231082f', 'Unknown')}
         rows={recentSessions}
         getActivity={(row) => row.events}
-        getModelSuffix={(row) => ` · ${vibeCostLabel(row, t)}`}
+        getModelSuffix={(row) => ` · ${vibeCostLabel(row, t, intlLocale)}`}
         getTrailingTokens={(row) => row.cachedInputTokens}
       />
     </>

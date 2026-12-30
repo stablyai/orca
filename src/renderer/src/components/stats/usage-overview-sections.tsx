@@ -266,7 +266,7 @@ export function ProviderUsageRow({
       ? t('auto.components.stats.usage.overview.sections.statusScanning', 'Scanning')
       : t('auto.components.stats.usage.overview.sections.statusEnabled', 'Enabled')
     : t('auto.components.stats.usage.overview.sections.statusOff', 'Off')
-  const cost = formatCostWithCoverage(provider, provider.hasPartialCost, t)
+  const cost = formatCostWithCoverage(provider, provider.hasPartialCost, t, intlLocale)
   const statusVariant = provider.enabled ? 'secondary' : 'outline'
 
   return (

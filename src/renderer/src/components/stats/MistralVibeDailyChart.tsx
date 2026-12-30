@@ -1,6 +1,6 @@
 import type { MistralVibeUsageDailyPoint } from '#shared/agent-usage/analytics/mistral-vibe-usage-types'
 import { vibeCostLabel } from './vibe-cost-label'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { UsageDailyTokenChart } from './UsageDailyTokenChart'
 
 type MistralVibeDailyChartProps = {
@@ -9,6 +9,7 @@ type MistralVibeDailyChartProps = {
 
 export function MistralVibeDailyChart({ daily }: MistralVibeDailyChartProps): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
 
   return (
     <UsageDailyTokenChart
@@ -19,7 +20,7 @@ export function MistralVibeDailyChart({ daily }: MistralVibeDailyChartProps): Re
       )}
       tokensLabel={t('auto.components.stats.MistralVibeDailyChart.e4bdcf0071', 'tokens')}
       daily={daily}
-      dayDetail={(row) => vibeCostLabel(row, t)}
+      dayDetail={(row) => vibeCostLabel(row, t, intlLocale)}
       firstSeriesAt="top"
       total={(entry) => entry.totalTokens}
       series={[

@@ -222,7 +222,7 @@ export function MistralVibeAnalyticsPane(): React.JSX.Element {
           />
           <StatCard
             label={t('stats.vibeCost.label', 'API-equivalent cost (USD)')}
-            value={vibeCostLabel(summary, t)}
+            value={vibeCostLabel(summary, t, intlLocale)}
             icon={<Coins className="size-4" />}
           />
         </div>

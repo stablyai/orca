@@ -2,7 +2,7 @@ import {
   TerminalUpdateAdmissionClosedError,
   type TerminalUpdateAdmission
 } from '../../../runtime/terminal/stop/terminal-update-admission'
-import type { OrcadManagedStopRequest } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import type { OrcadManagedStopRequest } from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 
 let runningTerminalAdmission: TerminalUpdateAdmission | null = null
 // Shutdown can begin before the runtime binds terminal admission.

@@ -10,7 +10,7 @@ import {
 import { renameTargetFor, type AccountsPaneSectionModel } from '../accounts-pane-types'
 import { canOfferClaudeSignInLink, withCopiedClaudeLink } from './claude-sign-in-link-menu'
 import { claudeAccountRowCopy } from './claude-account-row-copy'
-import { ClaudeAccountRowActions } from './claude-account-row-actions'
+import { AccountRowActions } from '../account-row-actions'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { AccountCard, AccountCardTag } from '../account-card'
 import { AccountCardUsage, AccountUsageDetails } from '../account-card-usage'
@@ -62,6 +62,8 @@ export function renderClaudeAccountRow(
   const reading = account.needsSignIn
     ? null
     : getObservedAccountUsage(claudeAccountUsage, { accountId: account.id, ...accountRuntimeView })
+  const unreadAccountId =
+    !isRemoteAccountScope && accountRuntimeView.runtime === 'host' ? account.id : undefined
   const plan = getObservedAccountPlan(claudeAccountUsage, account.id, accountRuntimeView)
   const copy = claudeAccountRowCopy({
     account,
@@ -139,7 +141,9 @@ export function renderClaudeAccountRow(
       paused={isPaused}
       editing={isEditing}
       renaming={isRenaming}
-      detail={copy.subtitle}
+      facts={copy.facts}
+      email={copy.email}
+      detail={copy.status}
       info={
         <>
           {copy.lastSignedIn && <div className="text-muted-foreground">{copy.lastSignedIn}</div>}
@@ -154,7 +158,7 @@ export function renderClaudeAccountRow(
           ) : needsSignIn ? (
             <div>{t('auto.components.settings.AccountsPane.93c47b333a', 'Needs sign-in')}</div>
           ) : (
-            <AccountUsageDetails limits={reading} />
+            <AccountUsageDetails limits={reading} unreadAccountId={unreadAccountId} />
           )}
         </>
       }
@@ -164,14 +168,9 @@ export function renderClaudeAccountRow(
             provider="claude"
             reading={reading}
             isRefreshing={usageActions?.refreshingClaude === true}
-            paused={isPaused}
             onRefresh={usageActions?.refreshClaude}
             refreshDisabled={accountRuntimeUnavailable}
-            unreadAccountId={
-              !isRemoteAccountScope && accountRuntimeView.runtime === 'host'
-                ? account.id
-                : undefined
-            }
+            unreadAccountId={unreadAccountId}
             t={t}
           />
         )
@@ -179,7 +178,7 @@ export function renderClaudeAccountRow(
       onSelect={selectAccount}
       selectDisabled={isBusy}
       actions={
-        <ClaudeAccountRowActions
+        <AccountRowActions
           identity={copy.identity}
           signIn={{
             required: needsSignIn,
@@ -187,7 +186,7 @@ export function renderClaudeAccountRow(
             pending: isReauthing,
             onSignIn: () => void reauthenticate(false)
           }}
-          signInLink={
+          copySignInLink={
             canOfferClaudeSignInLink(accountRuntimeView.runtime)
               ? {
                   disabled: isRemoteAccountScope || isBusy,

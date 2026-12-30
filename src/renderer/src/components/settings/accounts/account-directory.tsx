@@ -9,7 +9,8 @@ import { SettingsHostBadge, settingsHostSentenceName } from '../host-scope/Setti
 import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
 import { useAddAccount } from './add-account'
 import type { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
-import { AccountSwitchingBehavior, ProviderSettings } from './account-switching-behavior'
+import { AccountSwitchingBehavior } from './account-switching-behavior'
+import { ProviderSettings } from './provider-settings-dialog'
 import { AccountQuery } from './account-filter'
 import { ProviderDirectory } from './account-provider'
 import { AccountRowActionButton } from './provider-account-list'
@@ -49,6 +50,8 @@ function revealHeader(group: HTMLElement | null, focus: boolean) {
     })
   })
 }
+
+const PROVIDERS_WITH_SETTINGS = ['codex', 'claude', 'antigravity'] as const
 
 export function AccountDirectory({
   model,
@@ -97,24 +100,11 @@ export function AccountDirectory({
   const claude = useAddAccount(model, 'claude', revealAddition)
   const signIn = (id: string) =>
     id === 'accounts-codex' ? codex.row : id === 'accounts-claude' ? claude.row : null
-  const controls = (id: string) => {
-    const provider =
-      id === 'accounts-codex'
-        ? 'codex'
-        : id === 'accounts-claude'
-          ? 'claude'
-          : id === 'accounts-antigravity'
-            ? 'antigravity'
-            : null
-    if (!provider) {
-      return null
-    }
-    return (
-      <>
-        {provider === 'codex' ? codex.button : provider === 'claude' ? claude.button : null}
-        <ProviderSettings provider={provider} model={model} />
-      </>
-    )
+  const add = (id: string) =>
+    id === 'accounts-codex' ? codex.button : id === 'accounts-claude' ? claude.button : null
+  const settings = (id: string) => {
+    const provider = PROVIDERS_WITH_SETTINGS.find((entry) => id === `accounts-${entry}`)
+    return provider ? <ProviderSettings provider={provider} model={model} /> : null
   }
   const searchingSettings = Boolean(model.searchQuery.trim())
   const filter = searchingSettings ? '' : query.trim()
@@ -158,7 +148,7 @@ export function AccountDirectory({
             />
           )}
         </h2>
-        {!model.isRemoteAccountScope && (
+        {!model.isRemoteAccountScope && model.accountRuntime.runtime === 'wsl' && (
           <span className="min-w-0 truncate text-settings-detail text-muted-foreground">
             {model.accountRuntime.label}
           </span>
@@ -212,7 +202,16 @@ export function AccountDirectory({
       )}
       <AccountQuery value={filter}>
         <ProviderDirectory
-          value={{ expanded, reveal, revealAddition, all, searchingSettings, controls, signIn }}
+          value={{
+            expanded,
+            reveal,
+            revealAddition,
+            all,
+            searchingSettings,
+            settings,
+            add,
+            signIn
+          }}
         >
           <SettingsGroup bodyRef={body} className="not-has-[[data-provider-result]]:hidden">
             {children}

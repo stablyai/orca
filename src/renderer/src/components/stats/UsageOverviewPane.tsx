@@ -263,7 +263,7 @@ export function UsageOverviewPane(): React.JSX.Element {
               />
               <StatCard
                 label={t('auto.components.stats.UsageOverviewPane.0eaf937335', 'Est. cost')}
-                value={formatCostWithCoverage(overview, overview.hasPartialCost, t)}
+                value={formatCostWithCoverage(overview, overview.hasPartialCost, t, intlLocale)}
                 icon={<Coins className="size-4" />}
               />
               <StatCard

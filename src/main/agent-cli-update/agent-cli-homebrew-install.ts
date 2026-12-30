@@ -1,6 +1,6 @@
 // Installs Homebrew owns: they move only to the version its formula or cask serves.
 
-import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import type { AgentCliReleaseSource } from './agent-cli-latest-release'
 
 export type HomebrewKeg = { keg: string; cask: boolean }
