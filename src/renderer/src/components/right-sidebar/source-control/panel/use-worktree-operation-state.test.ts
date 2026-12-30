@@ -259,3 +259,64 @@ it('brings typed commit and pull request texts back on the next run, also when t
   expect(readCreateReviewDraft(operationStore, 'other')).toBeNull()
   clearNativeChatComposerDraftsForTests()
 })
+
+it('forgets the message on the next run once the commit it was sent with is made', async () => {
+  const disk = createMemoryNativeChatComposerDraftStorage()
+  setNativeChatComposerDraftStorageForTests(disk)
+  await hydrateNativeChatComposerDrafts()
+  const history = vi.fn(async () => HISTORY).mockRejectedValueOnce(new Error('host is away'))
+  vi.stubGlobal('api', {
+    git: { commit: () => new Promise(() => {}), history, status: gitStatus }
+  })
+  selectHost('quit', SERVER)
+  const before = mountPanel('quit')
+  await landStatus('quit', SERVER, 'c1', [STAGED], 0)
+  act(() => before.result.current.updateCommitDraft('Add a'))
+  act(() => void before.result.current.handleCommit())
+  before.unmount()
+  window.dispatchEvent(new Event('beforeunload'))
+  await nativeChatComposerDraftWritesSettled()
+
+  // A new run starts with empty memory and the same disk.
+  clearNativeChatComposerDraftsForTests()
+  setNativeChatComposerDraftStorageForTests(disk)
+  act(() =>
+    before.result.current.operationStore.setState({
+      draft: '',
+      sentCommit: null,
+      isCommitting: false
+    })
+  )
+  await act(() => hydrateNativeChatComposerDrafts())
+  const { result } = mountPanel('quit')
+  await landStatus('quit', SERVER, 'c1', [STAGED], 0)
+  expect(result.current.operationStore.getState().draft).toBe('Add a')
+
+  await landStatus('quit', SERVER, 'c3', [], 1)
+  expect(result.current.operationStore.getState().draft).toBe('Add a')
+  await landStatus('quit', SERVER, 'c3', [], 1)
+  await waitFor(() => expect(result.current.operationStore.getState().draft).toBe(''))
+  await nativeChatComposerDraftWritesSettled()
+  expect((await disk.loadAll()).size).toBe(0)
+  clearNativeChatComposerDraftsForTests()
+})
+
+it('keeps a message typed again after another commit went out during the history read', async () => {
+  let answer: (history: GitHistoryResult) => void = () => {}
+  const commit = vi
+    .fn(async () => ({ success: true, error: '' }))
+    .mockResolvedValueOnce({ success: false, error: 'lint failed' })
+  const history = () => new Promise<GitHistoryResult>((resolve) => (answer = resolve))
+  vi.stubGlobal('api', { git: { commit, history, status: gitStatus } })
+  selectHost('again', 'local')
+  const { result } = mountPanel('again')
+  await landStatus('again', 'local', 'c1', [STAGED], 0)
+  await failCommitAndPush('again', result)
+  await landStatus('again', 'local', 'c3', [], 1)
+
+  act(() => result.current.updateCommitDraft('Add b'))
+  await act(async () => expect(await result.current.handleCommit()).toBe(true))
+  act(() => result.current.updateCommitDraft('Add a'))
+  await act(async () => answer(HISTORY))
+  expect(result.current.operationStore.getState().draft).toBe('Add a')
+})

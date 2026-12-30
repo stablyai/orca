@@ -19,7 +19,7 @@ async function git(args: string[]): Promise<string> {
 }
 
 /** A workspace's own repository with its recent commits, oldest first, at the times given. */
-export async function commitHistory(
+async function commitHistory(
   dir: string,
   branch: string,
   commits: readonly { message: string; at: number }[]

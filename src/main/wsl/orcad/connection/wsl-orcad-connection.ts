@@ -107,7 +107,7 @@ export class WslOrcadConnectionManager {
     const connecting = this.connect(name, key, options, status, steps.onStep)
     void connecting.then(
       () => steps.finish('ready'),
-      () => steps.finish('not-ready')
+      (error: unknown) => steps.finish('not-ready', error)
     )
     const operation = connecting.catch((failure: unknown) => {
       // Closing it can make any step throw: that is the user's (or quit's) end, not a failure.

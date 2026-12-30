@@ -65,15 +65,19 @@ async function readInstallManifest(
   hostVersion: string
 ): Promise<{ ok: true; manifest: PluginManifest; bytes: Buffer } | { ok: false; error: string }> {
   let bytes: Buffer
-  let raw: unknown
   try {
     bytes = await readPluginManifestFileBytes(rootDir)
-    raw = JSON.parse(withoutByteOrderMark(bytes.toString('utf8')))
   } catch (error) {
     return {
       ok: false,
       error: `unreadable ${PLUGIN_MANIFEST_FILENAME}: ${errorMessage(error)}`
     }
+  }
+  let raw: unknown
+  try {
+    raw = JSON.parse(withoutByteOrderMark(bytes.toString('utf8')))
+  } catch (error) {
+    return { ok: false, error: `invalid manifest: ${errorMessage(error)}` }
   }
   const parsed = parseHostPluginManifest(raw)
   if (!parsed.ok) {

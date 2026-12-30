@@ -43,7 +43,7 @@ function formatLegacyRestores(records: readonly LegacyRestoreRecord[] | undefine
   ].join('\n')
 }
 
-export function formatAutomaticWorkResume(result: AutomaticWorkResumeResponse): string {
+function formatAutomaticWorkResume(result: AutomaticWorkResumeResponse): string {
   const message = formatAutomaticWorkResumeMessage(result)
   return `${message}${formatLegacyRestores(result.automaticWork?.legacyRestores)}`
 }
