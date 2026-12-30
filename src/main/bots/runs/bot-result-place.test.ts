@@ -179,3 +179,39 @@ it.each([
   expect(list.failed).toHaveLength(failures)
   expect(asked).toHaveLength(2)
 })
+
+it('keeps the groups of one Feishu / Lark app while another never gets signed in', async () => {
+  vi.useFakeTimers()
+  const clientOf = (appId: string, signsIn: boolean) =>
+    new LarkRestClient({
+      appId,
+      appSecret: 'secret',
+      region: 'lark',
+      fetchImpl: async (url) => {
+        if (!String(url).includes('tenant_access_token')) {
+          const items = [{ chat_id: 'oc_1', name: 'Launch' }]
+          return Response.json({ code: 0, data: { items, has_more: false } })
+        }
+        return signsIn
+          ? Response.json({ code: 0, tenant_access_token: 't', expire: 7200 })
+          : await new Promise<never>(() => {})
+      }
+    })
+  const larkHost = {
+    getRestClient: (appId: string) => clientOf(appId, appId === 'cli_1'),
+    stateStore: {},
+    listAppStates: async () => []
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host is read.
+  const withHost = { parts: { bots: { larkHost } } } as unknown as LocalChatActionRuntime
+  unregister = registerLocalChatActions(larkChatActions)
+  const larkApps = [
+    ...bot.larkApps!,
+    { appId: 'cli_2', botName: 'Harbor', region: 'lark' as const }
+  ]
+  const asked = botResultPlaces(withHost, null, { ...bot, slack: null, larkApps }, {})
+  await vi.advanceTimersByTimeAsync(13_000)
+  const { places, failed } = await asked
+  expect(places).toMatchObject([inLark])
+  expect(failed).toEqual(['lark'])
+})
