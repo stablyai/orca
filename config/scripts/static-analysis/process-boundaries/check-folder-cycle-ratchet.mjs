@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process'
+import { hash } from 'node:crypto'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import {
@@ -5,6 +7,8 @@ import {
   resolveComparisonBase
 } from '../../git/pr-diff-base/changed-sources.mjs'
 import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
+import { analysisSignature } from '../clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../clone-result-cache/clone-result-cache.mjs'
 import {
   isProductTypeScriptPath,
   trackedSourceEntries
@@ -66,6 +70,10 @@ function findFolderImports(file, text, { folder }) {
   )
 }
 
+const CACHE_NAME = 'folder-cycle-base-v1'
+const CACHE_DISABLE_VAR = 'ORCA_FOLDER_CYCLE_CACHE'
+const CACHE_MAX_ENTRIES = 512
+
 function appendImport(imports, edge, line) {
   const lines = imports.get(edge)
   if (lines) {
@@ -75,8 +83,92 @@ function appendImport(imports, edge, line) {
   }
 }
 
+function adjustEdgeCount(counts, edge, delta) {
+  const next = (counts.get(edge) ?? 0) + delta
+  if (next > 0) {
+    counts.set(edge, next)
+  } else {
+    counts.delete(edge)
+  }
+}
+
+function resolveBaseTreeOids(root, base) {
+  try {
+    const output = execFileSync(
+      'git',
+      ['rev-parse', ...TREES.map(({ root: treeRoot }) => `${base}:${treeRoot}`)],
+      { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
+    )
+    const oids = output.trim().split(/\r?\n/)
+    return oids.length === TREES.length && oids.every((oid) => /^[0-9a-f]{40,}$/.test(oid))
+      ? oids
+      : null
+  } catch {
+    return null
+  }
+}
+
+function treeCacheKey(treeRoot, treeOid) {
+  return hash('sha256', `${treeRoot}\0${treeOid}`)
+}
+
+/**
+ * When every base tree's cross-folder edge counts are cached, apply only the diff from `base`.
+ * Returns `0` when every tree passes, or `null` to fall back to the full scan (cache miss or failure diagnostics).
+ */
+function tryCachedPass(root, base, treeOids, cache) {
+  const cachedTrees = TREES.map((tree, index) => {
+    const entries = cache.get(treeCacheKey(tree.root, treeOids[index]))
+    if (!entries) {
+      return null
+    }
+    return { tree, baseCounts: new Map(entries), currentCounts: new Map(entries) }
+  })
+  if (cachedTrees.some((entry) => entry === null)) {
+    return null
+  }
+  const changes = readChangedSources(root, base, isCheckedSource)
+  const seenFiles = new Set()
+  for (const { file, basePath, source, baseSource } of changes) {
+    if ((file && (source === null || seenFiles.has(file))) || (basePath && baseSource === null)) {
+      return null
+    }
+    if (file) {
+      seenFiles.add(file)
+    }
+  }
+  for (const { file, basePath, source, baseSource } of changes) {
+    if (basePath) {
+      const target = cachedTrees.find(({ tree }) => tree.folder.test(basePath))
+      for (const { edge } of findFolderImports(basePath, baseSource, target.tree)) {
+        adjustEdgeCount(target.currentCounts, edge, -1)
+      }
+    }
+    if (file) {
+      const target = cachedTrees.find(({ tree }) => tree.folder.test(file))
+      for (const { edge } of findFolderImports(file, source, target.tree)) {
+        adjustEdgeCount(target.currentCounts, edge, 1)
+      }
+    }
+  }
+  const summaries = cachedTrees.map(({ tree, baseCounts, currentCounts }) => ({
+    tree,
+    pairs: mutualFolderPairs(currentCounts, tree),
+    basePairs: new Set(mutualFolderPairs(baseCounts, tree))
+  }))
+  if (summaries.some(({ pairs, basePairs }) => pairs.length > basePairs.size)) {
+    return null
+  }
+  for (const { tree, pairs, basePairs } of summaries) {
+    console.log(
+      `folder-cycle OK — ${pairs.length} pairs of ${tree.root} folders import each other (${basePairs.size} before this change).`
+    )
+  }
+  return 0
+}
+
 /** Unchanged files contribute the same import lines to both sides of the comparison. */
-function collectFolderImports(root) {
+function collectFolderImports(root, base = resolveComparisonBase(root)) {
   const trees = TREES.map((tree) => ({ tree, imports: new Map(), baseImports: new Map() }))
   const current = []
   const record = (file, text, atBase) => {
@@ -97,7 +189,7 @@ function collectFolderImports(root) {
     record(file, text, false)
   }
   // Read the diff after the scan so it includes edits made while reading the files.
-  const changes = readChangedSources(root, resolveComparisonBase(root), isCheckedSource)
+  const changes = readChangedSources(root, base, isCheckedSource)
   const changed = new Set(changes.map(({ file }) => file))
   for (const { file, baseImports, edge, line } of current) {
     if (!changed.has(file)) {
@@ -105,7 +197,7 @@ function collectFolderImports(root) {
     }
   }
   for (const { basePath, baseSource } of changes) {
-    if (basePath) {
+    if (basePath && baseSource !== null) {
       record(basePath, baseSource, true)
     }
   }
@@ -160,7 +252,38 @@ function checkTree({ tree, imports, baseImports }) {
 }
 
 export function main(root = process.cwd()) {
-  const results = collectFolderImports(root).map(checkTree)
+  const base = resolveComparisonBase(root)
+  const cacheEnabled = !process.env.CI && process.env[CACHE_DISABLE_VAR] !== '0'
+  const treeOids = cacheEnabled ? resolveBaseTreeOids(root, base) : null
+  const cache = treeOids
+    ? openCloneResultCache(root, {
+        name: CACHE_NAME,
+        disableVariable: CACHE_DISABLE_VAR,
+        signature: () => analysisSignature(import.meta.filename, ['rolldown']),
+        maxEntries: CACHE_MAX_ENTRIES
+      })
+    : null
+  if (cache && treeOids) {
+    const fast = tryCachedPass(root, base, treeOids, cache)
+    if (fast !== null) {
+      cache.save()
+      return fast
+    }
+  }
+  const collected = collectFolderImports(root, base)
+  if (cache && treeOids) {
+    collected.forEach(({ tree, baseImports }, index) => {
+      const key = treeCacheKey(tree.root, treeOids[index])
+      if (!cache.get(key)) {
+        cache.set(
+          key,
+          [...baseImports].map(([edge, lines]) => [edge, lines.length])
+        )
+      }
+    })
+    cache.save()
+  }
+  const results = collected.map(checkTree)
   if (results.every(Boolean)) {
     return 0
   }
