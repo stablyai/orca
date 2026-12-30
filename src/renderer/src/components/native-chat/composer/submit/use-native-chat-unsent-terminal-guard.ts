@@ -80,18 +80,24 @@ export function useNativeChatUnsentTerminalGuard(args: {
   const t = useTranslate()
   const askedRef = useRef(false)
   const mountedRef = useMountedRef()
-  const guardedSend = (retry?: PtyRetry, agreed?: AgreedLine): boolean =>
+  const notSent = (): void =>
+    setNotice(t('components.native-chat.messageNotSent', 'Message not sent'))
+  const guardedSend = (
+    retry: PtyRetry | undefined,
+    agreed: AgreedLine | null,
+    onUnsettled: (shown: string | null) => void
+  ): boolean =>
     send(retry, () => {
       const shown = readTerminalDraft?.({ detectEmptyFrame: true }) ?? null
       const input = shown === null ? null : parseUnsentTerminalInput(shown)
       const settled = input && !input.loss ? input : agreed?.shown === shown ? agreed : null
       if (!settled) {
-        void settleLine(retry, shown)
+        onUnsettled(shown)
         return null
       }
       const unshown = saveTerminalLine(paneKey, settled.words, heldText)
       if (unshown === null) {
-        setNotice(t('components.native-chat.messageNotSent', 'Message not sent'))
+        notSent()
       }
       return unshown
     })
@@ -101,9 +107,9 @@ export function useNativeChatUnsentTerminalGuard(args: {
       return
     }
     if (answer === 'unreadable' || asked.draft !== draft) {
-      setNotice(t('components.native-chat.messageNotSent', 'Message not sent'))
+      notSent()
     } else {
-      guardedSend(asked.retry, { shown: asked.shown, words: answer.words })
+      guardedSend(asked.retry, { shown: asked.shown, words: answer.words }, notSent)
     }
   })
   const settleLine = async (retry: PtyRetry | undefined, shown: string | null): Promise<void> => {
@@ -131,5 +137,7 @@ export function useNativeChatUnsentTerminalGuard(args: {
       sendAgreed({ paneKey, ptyId, draft, retry, shown }, answer)
     }
   }
-  return useLatestHandler((retry) => guardedSend(retry))
+  return useLatestHandler((retry) =>
+    guardedSend(retry, null, (shown) => void settleLine(retry, shown))
+  )
 }
