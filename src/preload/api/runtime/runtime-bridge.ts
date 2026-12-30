@@ -1,7 +1,14 @@
+import { isDocumentRuntimeMethod } from '#shared/rpc-contract/document-runtime-methods'
+import {
+  BACKEND_RUNTIME_CALL_METHOD,
+  BACKEND_RUNTIME_SUBSCRIBE_METHOD
+} from '#shared/backend/backend-document-ipc'
 import type {
   RendererStatusPublication,
   RendererStatusAck
 } from '../../../shared/agent-status/renderer-status-publication'
+import { documentIpcEnabled } from '../../usage/backend-port-client'
+import { callRuntime, subscribeRuntime } from '../../runtime/direct-runtime'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { ClientHostedBrowserRowsEvent } from '../../../shared/browser/client-hosting/client-hosted-browser-rows'
@@ -26,12 +33,21 @@ export const runtimeApi = {
     method: string
     params?: unknown
     orchestration?: { contractVersion: number; requestId: string }
-  }): Promise<RuntimeRpcResponse<unknown>> => ipcRenderer.invoke('runtime:call', args),
+  }): Promise<RuntimeRpcResponse<unknown>> =>
+    documentIpcEnabled && isDocumentRuntimeMethod(BACKEND_RUNTIME_CALL_METHOD, args.method)
+      ? callRuntime(args)
+      : ipcRenderer.invoke('runtime:call', args),
   subscribe: async (
     args: { method: string; params?: unknown },
     callback: (response: RuntimeRpcResponse<unknown>) => void
   ): Promise<RuntimeEnvironmentSubscriptionHandle> => {
     const subscriptionId = `desktop-${crypto.randomUUID()}`
+    if (
+      documentIpcEnabled &&
+      isDocumentRuntimeMethod(BACKEND_RUNTIME_SUBSCRIBE_METHOD, args.method)
+    ) {
+      return subscribeRuntime(subscriptionId, args, callback)
+    }
     const channel = `runtime:subscription:${subscriptionId}`
     const listener = (_event: Electron.IpcRendererEvent, response: RuntimeRpcResponse<unknown>) =>
       callback(response)
