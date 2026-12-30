@@ -43,17 +43,7 @@ async function turnWithUnread(
   rig = current
   const working = await current.workingSend()
   await current.settleAccepted(working, 'working')
-  await current.journal().appendItem(
-    { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: 'turn-of-working', ordinal: 0 },
-    {
-      kind: 'turn',
-      turnId: 'turn-of-working',
-      startedAt: HOST_TEST_NOW,
-      userItemId: agentJournalSubmissionKey(working),
-      state: 'running'
-    },
-    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
+  await writeTurn(current, 'turn-of-working', working, 'running')
   await eventually(() => expect(current.host.readStatusSummary(SESSION)?.status).toBe('working'))
   await (first === 'steer'
     ? current.send('unread').result
@@ -63,6 +53,25 @@ async function turnWithUnread(
       }).result)
   await eventually(() => expect(texts(current)).toEqual(['work on this', 'unread']))
   return current
+}
+
+async function writeTurn(
+  current: QueuedMessageTestRig,
+  turnId: string,
+  openedBy: string,
+  state: 'running' | 'completed'
+): Promise<void> {
+  await current.journal().appendItem(
+    { provider: 'codex', threadId: HOST_TEST_THREAD, turnId, ordinal: 0 },
+    {
+      kind: 'turn',
+      turnId,
+      startedAt: HOST_TEST_NOW,
+      userItemId: agentJournalSubmissionKey(openedBy),
+      ...(state === 'running' ? { state } : { state, completedAt: HOST_TEST_NOW })
+    },
+    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
 }
 
 function texts(current: QueuedMessageTestRig): string[] {
@@ -200,4 +209,20 @@ it("keeps a person's steer behind another agent's Task that is still unread", as
   await one.result
   expect(texts(current)).toEqual(['work on this', 'unread'])
   expect(await current.drafts()).toEqual([{ messageId: one.id, state: 'waiting' }])
+})
+
+it("keeps a person's steer behind unread mail that itself opened the running turn", async () => {
+  const current = await turnWithUnread('mail', {
+    wrapAdapter: (adapter) => Object.assign(adapter, { takesSendNow: () => 'past-mail' as const })
+  })
+  const [working, unread] = current.dispatch.mock.calls.map(([sent]) => sent.clientMessageId)
+  await writeTurn(current, 'turn-of-working', working!, 'completed')
+  // Claude's output can come before its echo, so the mail is still unread in its own turn.
+  await writeTurn(current, 'turn-of-mail', unread!, 'running')
+  const one = current.send('one')
+  await one.result
+  expect(texts(current)).toEqual(['work on this', 'unread'])
+  expect(await current.drafts()).toEqual([{ messageId: one.id, state: 'waiting' }])
+  await current.settleAccepted(unread!, 'unread')
+  await eventually(() => expect(texts(current)).toEqual(['work on this', 'unread', 'one']))
 })
