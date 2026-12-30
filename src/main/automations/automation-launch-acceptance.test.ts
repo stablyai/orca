@@ -5,9 +5,8 @@ import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { automationRunErrorText } from '../../../mobile/src/automations/automation-run-presentation'
 import spanish from '../../../mobile/src/i18n/locales/es.json'
-import { createOrcaI18n } from '../../shared/i18n/orca-i18n-instance'
+import { createOrcaI18n } from '#shared/i18n/orca-i18n-instance'
 import { AutomationService } from './automation-service'
 import { launchAutomationChatAgent } from './launch/automation-chat-agent-launch'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -200,6 +199,10 @@ describe('a launch counts as taken once its agent has the prompt', () => {
         loadCatalog: async () => spanish
       })
       await i18n.changeLanguage('es')
+      // The phone formatter belongs to a separate TypeScript project.
+      const { automationRunErrorText } = await vi.importActual<{
+        automationRunErrorText: (run: AutomationRun, t: typeof translate) => string | null
+      }>('../../../mobile/src/automations/automation-run-presentation')
       expect(automationRunErrorText(failed, translate)).toBe(
         spanish.automations.runFailures.chatMoveInProgress
       )
