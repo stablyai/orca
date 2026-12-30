@@ -1,4 +1,5 @@
 import { useBots } from '@/lib/bot-catalog'
+import { automationListBotHost, rowOnBotHost } from './listing/automation-list-bot-host'
 import { automationTargetLabel } from './authoring/automation-bot-target-label'
 import React, { useMemo, useRef } from 'react'
 import { RailPage } from '@/components/rail-page/RailPage'
@@ -294,6 +295,16 @@ export function AutomationsPageSurface({
       )
     }
     if (!loadingList && isDetailOpen && (selected || selectedExternal)) {
+      // Bot IDs are local to a host. Use the same authority as the automation list.
+      const hostBots =
+        selectedRow && selected?.bot
+          ? bots.filter((bot) =>
+              rowOnBotHost(
+                selectedRow,
+                automationListBotHost(bot.hostId, hostCatalog.desktopAliasEnvironmentId)
+              )
+            )
+          : []
       const nav = selectedExternal
         ? crumbs(rootCrumb, { key: 'external', label: selectedExternal.job.name })
         : activePaneTab === 'runs'
@@ -307,6 +318,7 @@ export function AutomationsPageSurface({
           back={controller.back}
           nav={nav}
           selected={selected}
+          hostBots={hostBots}
           pausedBot={selectedRow?.pausedBot}
           selectedExternal={selectedExternal}
           selectedRuns={setup.selectedRuns}
@@ -322,7 +334,7 @@ export function AutomationsPageSurface({
           externalActionKey={externalActionKey}
           selectedRepoDisplayName={
             selected?.bot
-              ? automationTargetLabel(selected, presentation.selectedRepo, bots)
+              ? automationTargetLabel(selected, presentation.selectedRepo, hostBots)
               : ((selected &&
                   automationProjectName(
                     selected,

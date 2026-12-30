@@ -28,7 +28,8 @@ import {
   COMPACT_HEADER_WIDTH_PX
 } from '../AutomationsPageFrame'
 import { automationWebhookUrlCopy } from '@/components/bots/webhooks/automation-webhook-url'
-import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { useBotsEnabled } from '@/lib/bot-catalog'
+import type { Bot } from '#shared/bot-types'
 import { useTranslate } from '@/i18n/use-translate'
 
 type AutomationsDetailPaneProps = {
@@ -36,6 +37,7 @@ type AutomationsDetailPaneProps = {
   back: AutomationPageBack
   nav: React.ReactNode
   selected: Automation | null
+  hostBots: readonly Bot[]
   selectedExternal: ExternalAutomationListEntry | null
   /** The paused bot stopping the selected automation. */
   pausedBot?: string
@@ -76,6 +78,7 @@ export function AutomationsDetailPane({
   back,
   nav,
   selected,
+  hostBots,
   pausedBot,
   selectedExternal,
   selectedRuns,
@@ -103,7 +106,7 @@ export function AutomationsDetailPane({
   recoverSelectedRuns
 }: AutomationsDetailPaneProps): React.JSX.Element {
   const t = useTranslate()
-  const bots = useBots(useBotsEnabled())
+  const bots = useBotsEnabled() ? hostBots : []
   const copyUrl = selected ? automationWebhookUrlCopy(selected, bots) : null
 
   if (selectedExternal) {
@@ -194,7 +197,7 @@ export function AutomationsDetailPane({
         projectName={selectedRepoDisplayName}
         projectDefaultBaseRef={selectedRepoDefaultBaseRef}
         workspaceName={selectedWorkspaceName}
-        botName={bots.find((bot) => bot.id === selected?.bot?.botId)?.name}
+        bot={bots.find((bot) => bot.id === selected?.bot?.botId)}
         hostEntry={selectedHostEntry}
         hostLabelById={hostLabelById}
         runNowAvailability={selectedRunNowAvailability}
