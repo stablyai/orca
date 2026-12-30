@@ -311,6 +311,8 @@ function digestGraphInputs(root, files, absent, maxMtimeMs = null) {
     }
     for (const rel of files) {
       const fullPath = path.join(root, rel)
+      const bytes = fs.readFileSync(fullPath)
+      // Checked after the read, so an edit in between cannot name the old result.
       if (maxMtimeMs !== null) {
         const info = fs.statSync(fullPath)
         if (Math.max(info.ctimeMs, info.mtimeMs) >= maxMtimeMs) {
@@ -318,7 +320,7 @@ function digestGraphInputs(root, files, absent, maxMtimeMs = null) {
         }
       }
       hasher.update(`file\0${rel}\0`)
-      hasher.update(fs.readFileSync(fullPath))
+      hasher.update(bytes)
       hasher.update('\0')
     }
     return hasher.digest('base64url')
