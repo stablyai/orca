@@ -16,6 +16,8 @@ import {
 /** One filesystem read a CLI lookup needs; lookups yield these so sync and async callers share one walk. */
 export type CliFsRead =
   | { kind: 'runnable'; platform: NodeJS.Platform; path: string }
+  /** The path with every symlink followed, else null; sync walks never look for `agy`, so they skip it. */
+  | { kind: 'realpath'; path: string }
   /** A regular file's contents, else null. */
   | { kind: 'file'; path: string }
   /** Subdirectory names, else null. */
@@ -84,6 +86,8 @@ function readSync(read: CliFsRead): CliFsReadResult {
     switch (read.kind) {
       case 'runnable':
         return isRunnableCommand(read.platform, read.path)
+      case 'realpath':
+        return null
       case 'file':
         return statSync(read.path).isFile() ? readFileSync(read.path, 'utf8') : null
       case 'dirs':
@@ -122,6 +126,8 @@ async function readAsync(
         }
         signal?.throwIfAborted()
         return !pathAllowed || pathAllowed(await realpath(read.path))
+      case 'realpath':
+        return await realpath(read.path)
       case 'file': {
         if (!(await stat(read.path)).isFile()) {
           return null
