@@ -1,7 +1,7 @@
 import { defineMethod } from '../../../core'
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import { normalizeGitLabIssueListArgs } from '../../../../../gitlab/requests/gitlab-preload-args'
-import { toGitLabJobLogExcerptResult } from '../../../../../../shared/source-control/checks/gitlab/gitlab-job-log-excerpt'
+import { toGitLabJobLogExcerptResult } from '#shared/source-control/checks/gitlab/gitlab-job-log-excerpt'
 import {
   CreateIssue,
   EmptyParams,
@@ -20,7 +20,7 @@ import {
   WorkItemByPath,
   WorkItemDetails,
   WorkItemsList
-} from '../../../../../../shared/rpc-contract/source-control/gitlab-params'
+} from '#shared/rpc-contract/source-control/gitlab-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { GITLAB_COMMENT_METHODS } from './gitlab-comment-methods'
 

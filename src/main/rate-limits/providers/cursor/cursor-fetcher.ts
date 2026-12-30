@@ -1,8 +1,8 @@
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import {
   readCursorAuthSession,
   type CursorAuthReadResult,
@@ -23,7 +23,7 @@ import {
   mapCursorUsageSummary,
   parseCursorUsageSummary
 } from './cursor-usage-mapping'
-import { CURSOR_ON_DEMAND_BUCKET_NAME } from '../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
+import { CURSOR_ON_DEMAND_BUCKET_NAME } from '#shared/agent-usage/rate-limits/cursor-usage-buckets'
 import {
   CURSOR_DASHBOARD_ORIGIN,
   CURSOR_EXPIRED_MESSAGE,

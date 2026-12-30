@@ -1,12 +1,12 @@
 // Who may make a bot leave a thread, as Orca marks each delivery: a person who can ask the
 // bot, writing in that very thread.
-import { DISCORD_WORKSPACE } from '../../shared/connector-bot-discord-contract'
+import { DISCORD_WORKSPACE } from '#shared/connector-bot-discord-contract'
 import {
   isSlackChannelThread,
   slackPlaceOfRef,
   slackThreadKeyOf,
   type SlackConversationLike
-} from '../../shared/connectors/slack-mirror-state'
+} from '#shared/connectors/slack-mirror-state'
 import {
   parseLarkConversationExternalId,
   parseLarkOwnerOpenIdContainer

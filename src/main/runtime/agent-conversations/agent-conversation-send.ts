@@ -4,17 +4,17 @@ import {
   AGENT_CONVERSATION_REFUSAL_CODES as CODES,
   type AgentSendReceipt,
   type AgentSendResult
-} from '../../../shared/agent-conversations/agent-conversation-contracts'
+} from '#shared/agent-conversations/agent-conversation-contracts'
 import {
   agentSendCheckpointSchema,
   type AgentSendCheckpoint
-} from '../../../shared/agent-conversations/agent-send-receipt-schema'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+} from '#shared/agent-conversations/agent-send-receipt-schema'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   isBareStructuredAgentSessionClearCommand,
   isBareStructuredAgentSessionCompactCommand
-} from '../../../shared/agent-session/view/structured-agent-session-composer'
+} from '#shared/agent-session/view/structured-agent-session-composer'
 import { structuredAgentSessionCompactBody } from '../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
 import { agentTriggeredStartRefusal } from '../agent-session/records/agent-triggered-start-refusal'
 import type { RpcContext } from '../rpc/core'

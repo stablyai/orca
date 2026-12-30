@@ -4,7 +4,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import type {
   ManagedSkillInstall,
   SkillPlacementResult
-} from '../../../shared/skills/installation/skill-install-contract'
+} from '#shared/skills/installation/skill-install-contract'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import type { SkillInstalledFileMode } from '../filesystem/skill-install-filesystem'
 import { nativeSkillInstallFilesystem } from '../filesystem/skill-install-filesystem'

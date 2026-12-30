@@ -4,15 +4,12 @@
  * only while the distro runs.
  */
 import { wslHostFailureReason } from '../../../wsl/host-lifecycle/wsl-host-failure-reason'
-import type {
-  WslMoveRefusal,
-  WslMoveResult
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveRefusal, WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState,
   WslMoveOrchestratorTrigger
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import type {
   WslMoveHostReadiness,
   WslMoveOrchestratorPorts,
