@@ -79,9 +79,10 @@ export type BrowserImportFile = {
   count: number
 }
 
-export type BrowserImportFileChoice =
+export type BrowserImportFileChoice = (
   | { status: 'selected'; file: BrowserImportFile }
   | { status: 'canceled' | 'invalid' | 'unavailable' | 'too-large' | 'unreadable'; name?: string }
+) & { passwordsUnavailable?: boolean }
 
 export type BrowserImportSourcesApi = {
   canOfferPasswordFile: (profileId: string) => Promise<boolean>

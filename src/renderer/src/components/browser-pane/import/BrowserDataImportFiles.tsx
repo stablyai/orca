@@ -115,6 +115,9 @@ export function useBrowserImportFiles(
         }
         return
       }
+      if (result.passwordsUnavailable) {
+        setCanOfferPasswords(false)
+      }
       if (result.status === 'selected') {
         const { file } = result
         grants.current.add(file.id)

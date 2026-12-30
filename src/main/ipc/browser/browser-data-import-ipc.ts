@@ -197,6 +197,10 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
         if (!allowed.length) {
           return { status: 'unavailable' }
         }
+        const availability =
+          kinds.includes('passwords') && !allowed.includes('passwords')
+            ? { passwordsUnavailable: true }
+            : {}
         const extensions = allowed.map((kind) => (kind === 'passwords' ? 'csv' : 'json'))
         const options: OpenDialogOptions = {
           properties: ['openFile', 'dontAddToRecent'],
@@ -213,15 +217,16 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
           sender.isDestroyed() ||
           !isTrustedBrowserRenderer(sender)
         ) {
-          return { status: 'canceled' }
+          return { status: 'canceled', ...availability }
         }
-        return await selectImportFile(
+        const selected = await selectImportFile(
           sender,
           profileId,
           result.filePaths[0],
           allowed,
           choice.signal
         )
+        return { ...selected, ...availability }
       } catch {
         return { status: choice.signal.aborted ? 'canceled' : 'unreadable' }
       } finally {

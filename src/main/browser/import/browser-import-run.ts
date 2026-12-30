@@ -84,15 +84,20 @@ export function expiredImportSource(): BrowserCookieImportFailure {
   }
 }
 
-// Node omits Linux O_PATH (asm-generic/fcntl.h). Pinning a directory needn't require listing it.
-const DIRECTORY_ACCESS =
-  process.platform === 'linux' && (process.arch === 'x64' || process.arch === 'arm64')
-    ? 1 << 21
-    : constants.O_RDONLY
+// Node omits the search-only flags from fcntl.h. Known files can be readable without a directory listing.
+function directoryFlags(): number {
+  if (process.platform === 'darwin') {
+    return 0x40100000 // O_SEARCH
+  }
+  if (process.platform === 'linux' && (process.arch === 'x64' || process.arch === 'arm64')) {
+    return (1 << 21) | constants.O_DIRECTORY // O_PATH | O_DIRECTORY
+  }
+  return constants.O_RDONLY | (constants.O_DIRECTORY ?? 0)
+}
 
 // Keep the original directory open so its inode cannot be recycled between steps.
 async function sameProfileDirectory(run: InstalledImportRun, path: string): Promise<boolean> {
-  run.directory ??= await open(path, DIRECTORY_ACCESS | (constants.O_DIRECTORY ?? 0))
+  run.directory ??= await open(path, directoryFlags())
   const [held, current] = await Promise.all([
     run.directory.stat({ bigint: true }),
     stat(path, { bigint: true })
