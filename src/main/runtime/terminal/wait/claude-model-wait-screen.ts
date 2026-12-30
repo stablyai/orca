@@ -163,10 +163,10 @@ export function claudeToolRunsOnScreen(lines: readonly string[]): boolean {
   return lines.some((line) => TOOL_RUNNING_RE.test(line))
 }
 
-// Claude's count of background shells in its footer ("· 2 shells ·").
-const BACKGROUND_SHELLS_RE = /\u00B7\s*\d+\s+shells?\b/u
+// Claude's count of background work in its footer ("· 2 shells ·", "· 1 monitor").
+const BACKGROUND_SHELLS_RE = /\u00B7\s*\d+\s+(?:shells?|monitors?)\b/u
 
-/** Claude's footer still counts background shells. Only rows below its composer: a turn-end line above keeps its old count. */
+/** Claude's footer still counts background shells or monitors. Only rows below its composer: a turn-end line above keeps its old count. */
 export function claudeBackgroundShellsOnScreen(
   screenLines: readonly string[],
   tailRows?: readonly RuntimeTerminalRowMetadata[]

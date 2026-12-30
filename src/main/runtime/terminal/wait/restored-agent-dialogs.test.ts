@@ -18,12 +18,22 @@ type Screen = { lines: readonly string[] | null; tailRows?: TrustedTerminalScree
 function dialogsShowing(
   screen: Screen,
   getPty: RestoredAgentDialogsHost['getPty'] = () => undefined,
-  catchUp: () => Promise<void> = async () => {}
+  catchUp: () => Promise<void> = async () => {},
+  shellsReadingChanged: (ptyId: string) => void = () => {}
 ) {
   return new RestoredAgentDialogs(
-    { getPty, prefersProvider: () => false, readWaitScreen: async () => null },
+    {
+      getPty,
+      prefersProvider: () => false,
+      readWaitScreen: async () => null,
+      shellsReadingChanged
+    },
     { read: () => null },
-    { currentProviderFrame: () => null, captureProviderFrame: async () => null },
+    {
+      currentProviderFrame: () => null,
+      captureProviderFrame: async () => null,
+      lateProviderFrame: () => undefined
+    },
     {
       read: () => (screen.lines ? { lines: screen.lines, tailRows: screen.tailRows } : null),
       catchUp
@@ -99,4 +109,118 @@ it('reads a shell count a narrow pane wrapped across rows', () => {
   expect(dialogsShowing({ lines, tailRows }).readBackgroundShells('pty-1')).toEqual({
     listedAt: now
   })
+})
+
+it('stands a restored hold on a monitor Claude counts in its footer', () => {
+  for (const footer of [
+    '  \u23F5\u23F5 bypass permissions on \u00B7 1 monitor',
+    '  \u00B7 1 shell, 1 monitor'
+  ]) {
+    expect(dialogsShowing({ lines: [...composer, footer] }).readBackgroundShells('pty-1')).toEqual({
+      listedAt: now
+    })
+  }
+})
+
+// As Claude Code 2.1.358 paints its transcript, task window and /model picker over the footer.
+it.each([
+  [
+    'the transcript',
+    ['\u25CF Running the tests', '  Showing detailed transcript \u00B7 ctrl+o to toggle']
+  ],
+  [
+    'the task window',
+    [
+      '  Background tasks',
+      '  \u276F 1. sleep 600 (running)',
+      '  \u2191/\u2193 to select \u00B7 Enter to view \u00B7 Esc to close'
+    ]
+  ],
+  [
+    'the /model picker',
+    ['  Select model', '  \u276F 1. Default (recommended)', '  Enter to confirm \u00B7 Esc to exit']
+  ]
+])(
+  'keeps a restored hold while %s covers the footer, and lists it again once closed',
+  (_shown, menu) => {
+    const screen: Screen = { lines: menu }
+    const dialogs = dialogsShowing(screen)
+    expect(dialogs.readBackgroundShells('pty-1')).toEqual({ listedAt: null })
+    vi.setSystemTime(now + 5_000)
+    screen.lines = [...composer, footerWithShells]
+    expect(dialogs.readBackgroundShells('pty-1')).toEqual({ listedAt: now + 5_000 })
+    // Opened again later: the hold keeps the time the shells were last listed.
+    vi.setSystemTime(now + 60_000)
+    screen.lines = menu
+    expect(dialogs.readBackgroundShells('pty-1')).toEqual({ listedAt: now + 5_000 })
+  }
+)
+
+it('asks for a screen at most once a minute when the requests bring none', async () => {
+  const catchUp = vi.fn(async () => {})
+  const dialogs = dialogsShowing({ lines: null }, undefined, catchUp)
+  for (let second = 0; second < 5; second++) {
+    vi.setSystemTime(now + second * 1_000)
+    expect(dialogs.readBackgroundShells('pty-1')).toEqual({ listedAt: null })
+    await vi.advanceTimersByTimeAsync(0)
+  }
+  expect(catchUp).toHaveBeenCalledTimes(1)
+  vi.setSystemTime(now + 60_000)
+  dialogs.readBackgroundShells('pty-1')
+  expect(catchUp).toHaveBeenCalledTimes(2)
+  await vi.advanceTimersByTimeAsync(0)
+  // A replaced process may ask at once.
+  dialogs.forget('pty-1')
+  dialogs.readBackgroundShells('pty-1')
+  expect(catchUp).toHaveBeenCalledTimes(3)
+})
+
+it('tells the publisher when a requested screen lands and changes the hold, unasked', async () => {
+  const screen: Screen = { lines: null }
+  const changed = vi.fn()
+  const dialogs = dialogsShowing(
+    screen,
+    undefined,
+    async () => {
+      screen.lines = [...composer, footerWithShells]
+    },
+    changed
+  )
+  expect(dialogs.readBackgroundShells('pty-1')).toEqual({ listedAt: null })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(changed).toHaveBeenCalledExactlyOnceWith('pty-1')
+})
+
+it('judges a provider frame that lands after its capture gave up waiting', async () => {
+  let frame: { lines: readonly string[] } | null = null
+  let land!: () => void
+  const late = new Promise<null>((resolve) => {
+    land = () => {
+      frame = { lines: [...composer, '  \u23F5\u23F5 bypass permissions on'] }
+      resolve(null)
+    }
+  })
+  const changed = vi.fn()
+  const dialogs = new RestoredAgentDialogs(
+    {
+      getPty: () => undefined,
+      prefersProvider: () => true,
+      readWaitScreen: async () => null,
+      shellsReadingChanged: changed
+    },
+    { read: () => null },
+    {
+      currentProviderFrame: () => null,
+      captureProviderFrame: async () => null,
+      lateProviderFrame: () => late
+    },
+    { read: () => frame, catchUp: async () => {} }
+  )
+  expect(dialogs.readBackgroundShells('pty-1')).toEqual({ listedAt: null })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(changed).not.toHaveBeenCalled()
+  land()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(changed).toHaveBeenCalledExactlyOnceWith('pty-1')
+  expect(dialogs.readBackgroundShells('pty-1')).toBe('gone')
 })

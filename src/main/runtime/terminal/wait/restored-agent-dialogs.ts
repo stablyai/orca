@@ -7,6 +7,7 @@ import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from './terminal-interacti
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { showsAgentDialog } from './claude-open-dialog-hold'
 import { claudeBackgroundShellsOnScreen } from './claude-model-wait-screen'
+import { showsOpenClaudeMenu } from './claude-open-menu'
 import {
   selectFreshExplicitAgentStatusRow,
   type RestoredShellsReading
@@ -24,6 +25,8 @@ export type RestoredAgentDialogsHost = {
   ): Pick<RuntimePtyWorktreeRecord, 'lastAgentStatus' | 'lastAgentStatusObservedLive'> | undefined
   prefersProvider(ptyId: string): boolean
   readWaitScreen(ptyId: string): Promise<RuntimeVisibleTerminalState | null | undefined>
+  /** A screen a status read asked for landed and changed what the hold shows. */
+  shellsReadingChanged(ptyId: string): void
 }
 
 /** A permission dialog open when the runtime went down is still open after reattach, since no input reached
@@ -37,6 +40,8 @@ export class RestoredAgentDialogs {
   private readonly shellsRuledOut = new Set<string>()
   /** When a screen last listed each PTY's background shells; later output outdates the frame, not the time. */
   private readonly shellsListedAt = new Map<string, number>()
+  /** When each PTY last asked for a screen; a request that brings none must not repeat on every read. */
+  private readonly shellScreenRequestedAt = new Map<string, number>()
   private readonly shellScreenRequests = new Set<string>()
 
   constructor(
@@ -44,7 +49,7 @@ export class RestoredAgentDialogs {
     private readonly hookRows: Pick<PtyHookRows, 'read'>,
     private readonly screens: Pick<
       TerminalScreens,
-      'currentProviderFrame' | 'captureProviderFrame'
+      'currentProviderFrame' | 'captureProviderFrame' | 'lateProviderFrame'
     >,
     private readonly trustedScreens: Pick<TrustedTerminalScreens, 'read' | 'catchUp'>
   ) {}
@@ -73,12 +78,17 @@ export class RestoredAgentDialogs {
     const listedAt = this.shellsListedAt.get(ptyId) ?? null
     const screen = this.trustedScreens.read(ptyId)
     if (!screen) {
-      if (listedAt === null || now - listedAt >= SHELL_SCREEN_RENEWAL_MS) {
-        this.requestShellScreen(ptyId)
+      const requestedAt = this.shellScreenRequestedAt.get(ptyId)
+      if (
+        (listedAt === null || now - listedAt >= SHELL_SCREEN_RENEWAL_MS) &&
+        (requestedAt === undefined || now - requestedAt >= SHELL_SCREEN_RENEWAL_MS)
+      ) {
+        this.requestShellScreen(ptyId, now)
       }
       return { listedAt }
     }
-    if (!screen.lines.some((line) => line.trim() !== '')) {
+    // A menu or the transcript covers the footer; closing it shows the count again.
+    if (!screen.lines.some((line) => line.trim() !== '') || showsOpenClaudeMenu(screen)) {
       return { listedAt }
     }
     if (claudeBackgroundShellsOnScreen(screen.lines, screen.tailRows)) {
@@ -106,6 +116,7 @@ export class RestoredAgentDialogs {
     this.ruledOut.delete(ptyId)
     this.shellsRuledOut.delete(ptyId)
     this.shellsListedAt.delete(ptyId)
+    this.shellScreenRequestedAt.delete(ptyId)
   }
 
   /** Reads a screen no current frame covers, for an async boundary about to judge a restored wait. */
@@ -137,18 +148,41 @@ export class RestoredAgentDialogs {
     }
   }
 
-  /** One bounded request per pane at a time, however many status readers ask. */
-  private requestShellScreen(ptyId: string): void {
+  /** One request per pane at a time, however many status readers ask; judged when its screen lands, however late. */
+  private requestShellScreen(ptyId: string, now: number): void {
     if (this.shellScreenRequests.has(ptyId)) {
       return
     }
     this.shellScreenRequests.add(ptyId)
-    void this.trustedScreens
-      .catchUp(ptyId)
-      // Judged as it lands: output before the next status read would outdate it unseen.
-      .then(() => this.readBackgroundShells(ptyId))
+    this.shellScreenRequestedAt.set(ptyId, now)
+    const before = this.shellsReading(ptyId)
+    void this.landScreen(ptyId)
+      .then(() => {
+        // Judged as it lands: output before the next status read would outdate it unseen.
+        this.readBackgroundShells(ptyId)
+        if (this.shellsReading(ptyId) !== before) {
+          this.host.shellsReadingChanged(ptyId)
+        }
+      })
       .catch(() => undefined)
       .finally(() => this.shellScreenRequests.delete(ptyId))
+  }
+
+  private async landScreen(ptyId: string): Promise<void> {
+    if (!this.host.prefersProvider(ptyId)) {
+      return this.trustedScreens.catchUp(ptyId)
+    }
+    if (!(await this.screens.captureProviderFrame(ptyId))) {
+      await this.screens.lateProviderFrame(ptyId)
+    }
+  }
+
+  /** What a publication shows for the hold: spent, listed, or not yet listed. */
+  private shellsReading(ptyId: string): 'gone' | 'listed' | 'unlisted' {
+    if (this.shellsRuledOut.has(ptyId)) {
+      return 'gone'
+    }
+    return this.shellsListedAt.has(ptyId) ? 'listed' : 'unlisted'
   }
 
   /** A busy title seen live is newer than any restored row; an idle one is Claude's normal title while shells run. */

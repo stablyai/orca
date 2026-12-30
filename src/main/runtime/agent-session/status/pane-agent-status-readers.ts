@@ -71,7 +71,8 @@ export function createPaneAgentStatusReaders(
     {
       getPty,
       prefersProvider,
-      readWaitScreen: (ptyId) => input().readCurrentTerminalWaitScreen(ptyId)
+      readWaitScreen: (ptyId) => input().readCurrentTerminalWaitScreen(ptyId),
+      shellsReadingChanged: (ptyId) => deps.tabs().touchMobileSessionSnapshotsForPty(ptyId)
     },
     ptyHookRows,
     screens.terminalScreens,
