@@ -32,8 +32,8 @@ export type ArtifactOffer = {
 
 export function useArtifactHosts(
   hosts: HostProfile[],
-  open: boolean
-): { offer: ArtifactOffer; refresh: () => Promise<ArtifactOffer> } {
+  enabled: boolean
+): { listed: boolean; offer: ArtifactOffer; refresh: () => Promise<ArtifactOffer> } {
   const context = useRpcClientContext()
   const getClients = () =>
     new Map(context.getAllClients().map((entry) => [entry.hostId, entry.client]))
@@ -46,9 +46,9 @@ export function useArtifactHosts(
         context.getClientId(id),
         context.getLastConnectedAt(id)
       ],
-      enabled: open,
+      enabled,
       gcTime: 0,
-      staleTime: 0,
+      staleTime: Infinity,
       retry: false,
       queryFn: async () => {
         clients ??= getClients()
@@ -81,11 +81,13 @@ export function useArtifactHosts(
     }
     const live = getClients()
     const eligible = hosts.filter(({ id }) => matches(id, live.get(id)))
+    // One that reconnected while others were still answering is a change, not a computer without Artifacts.
+    const offering = hosts.filter(({ id }) => sessions.get(id)?.enabled)
     return {
       hosts: eligible,
       allCurrent: () => {
         const latest = getClients()
-        return eligible.every(({ id }) => matches(id, latest.get(id)))
+        return offering.every(({ id }) => matches(id, latest.get(id)))
       },
       isCurrent: (id, expected) => {
         const client = getClients().get(id)
@@ -94,8 +96,10 @@ export function useArtifactHosts(
     }
   }
   return {
+    // Keeps the last answers while asking again, so the row doesn't come and go in an open sheet.
+    listed: results.some((result) => result.isSuccess && result.data?.enabled),
     // Wait for all computers before choosing one.
-    offer: available(!open || results.some((result) => result.isFetching) ? [] : results),
+    offer: available(results.some((result) => result.isFetching) ? [] : results),
     refresh: async () =>
       available(
         await Promise.all(results.map((result) => result.refetch({ cancelRefetch: false })))
