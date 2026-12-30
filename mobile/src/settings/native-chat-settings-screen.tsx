@@ -62,11 +62,15 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
   const fonts = fontOptions(t)
   const insets = useSafeAreaInsets()
   const { message, action, showActionToast } = useTransientToast()
-  const reset = () =>
-    showActionToast(t('settings.nativeChatText.resetDone', 'Text settings reset'), {
-      label: t('common.undo', 'Undo'),
-      onPress: resetNativeChatTextSettings()
-    })
+  const reset = () => {
+    const undo = resetNativeChatTextSettings()
+    if (undo) {
+      showActionToast(t('settings.nativeChatText.resetDone', 'Text settings reset'), {
+        label: t('common.undo', 'Undo'),
+        onPress: undo
+      })
+    }
+  }
 
   // The slider's gesture needs a root here, as Terminal settings has.
   return (

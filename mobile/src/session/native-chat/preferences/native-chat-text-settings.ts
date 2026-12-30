@@ -205,12 +205,15 @@ export function updateNativeChatTextSettings(
   return hydrated ? save() : hydration.then(save)
 }
 
-/** Puts the defaults back; returns what puts the person's choices back. */
-export function resetNativeChatTextSettings(): () => void {
-  const before = snapshot
+/** Puts the defaults back; returns what puts the person's choices back, or null when there are none. */
+export function resetNativeChatTextSettings(): (() => void) | null {
+  const { settings, stored } = snapshot
+  if (!stored) {
+    return null
+  }
   const font = pickedFont
   void persist(null, null)
-  return () => void persist(before.stored ? before.settings : null, font)
+  return () => void persist(settings, font)
 }
 
 /** The settings, and whether any are saved (Reset has nothing to do otherwise). */

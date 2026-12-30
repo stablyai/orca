@@ -25,6 +25,7 @@ export function useSerializedStoredState<T>(
       if (pendingWritesRef.current > 0 || refreshSeq !== writeSeqRef.current) {
         return
       }
+      latest.current = stored
       setValue(stored)
     })
   }, [load, sharedQueue])

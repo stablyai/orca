@@ -146,7 +146,12 @@ export function Presence({
   }, [opacity, shown])
   // The page bundle has no worklet plugin, so web mappers read only the dependency list.
   const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }), [opacity])
-  const content = <Animated.View style={fadeStyle}>{shown ? children : last}</Animated.View>
+  const content = (
+    // On its way out it takes no taps, so nothing on it runs twice.
+    <Animated.View style={fadeStyle} pointerEvents={shown ? undefined : 'none'}>
+      {shown ? children : last}
+    </Animated.View>
+  )
   if (animateHeight) {
     return <AutoHeight open={shown}>{content}</AutoHeight>
   }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouteHandoff } from '../../navigation/route-handoff'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -149,6 +149,8 @@ export default function TerminalSettingsScreen() {
   const [pickerHostId, setPickerHostId] = useState<string | null>(null)
   const [unsavedHostIds, setUnsavedHostIds] = useState<readonly string[]>([])
   const latestPicks = useRef(new Map<string, number>())
+  // What each computer last said, which a choice still on its way may not match.
+  const confirmedMs = useRef(new Map<string, number | null>())
 
   const fontSettings = useTerminalFontSettings()
   const predictiveEchoSettings = useTerminalPredictiveEchoSettings()
@@ -158,6 +160,12 @@ export default function TerminalSettingsScreen() {
     t
   )}`
 
+  const readConfirmed = useCallback(async (hostId: string, client: RpcClient) => {
+    const ms = await readTerminalAutoRestoreFitMs(client)
+    confirmedMs.current.set(hostId, ms)
+    return ms
+  }, [])
+
   useEffect(() => {
     let cancelled = false
     for (const host of hosts) {
@@ -165,7 +173,7 @@ export default function TerminalSettingsScreen() {
       if (!client) {
         continue
       }
-      void readTerminalAutoRestoreFitMs(client)
+      void readConfirmed(host.id, client)
         .catch(() => null)
         .then((value) => {
           if (!cancelled) {
@@ -177,7 +185,7 @@ export default function TerminalSettingsScreen() {
     return () => {
       cancelled = true
     }
-  }, [hosts, hostClientsById])
+  }, [hosts, hostClientsById, readConfirmed])
 
   const markSaved = (hostId: string, saved: boolean) =>
     setUnsavedHostIds((ids) => [...ids.filter((id) => id !== hostId), ...(saved ? [] : [hostId])])
@@ -193,7 +201,6 @@ export default function TerminalSettingsScreen() {
     if (!opt) {
       return
     }
-    const before = hostMs[hostId]
     const pick = (latestPicks.current.get(hostId) ?? 0) + 1
     latestPicks.current.set(hostId, pick)
     const isLatest = () => pick === latestPicks.current.get(hostId)
@@ -205,14 +212,22 @@ export default function TerminalSettingsScreen() {
     markSaved(hostId, true)
     show(opt.ms)
     try {
-      show(await saveTerminalAutoRestoreFitMs(client, opt.ms))
+      const saved = await saveTerminalAutoRestoreFitMs(client, opt.ms)
+      confirmedMs.current.set(hostId, saved)
+      show(saved)
     } catch {
       if (isLatest()) {
         triggerError()
         markSaved(hostId, false)
       }
+      const current = await readConfirmed(hostId, client).catch(() =>
+        confirmedMs.current.get(hostId)
+      )
+      show(current)
       // A lost reply may still have saved it.
-      show(await readTerminalAutoRestoreFitMs(client).catch(() => before))
+      if (isLatest() && current === opt.ms) {
+        markSaved(hostId, true)
+      }
     }
   }
 
