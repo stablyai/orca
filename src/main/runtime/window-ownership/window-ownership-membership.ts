@@ -4,6 +4,7 @@ import {
 } from '../../../shared/window-ownership/project-membership-roots'
 import {
   hasMembershipClaim,
+  workspaceIdentityOf,
   claimItemIdentity,
   type ClaimItemIdentity,
   type WorkspaceIdentity,
@@ -17,7 +18,10 @@ import type { WindowOwnershipState } from './window-ownership-state'
 export function planWindowMembership(
   windows: readonly WindowClaims[],
   catalog: WindowMembershipInput,
-  state: Pick<WindowOwnershipState, 'applied' | 'claimByWorkspace' | 'claimByItem'>
+  state: Pick<
+    WindowOwnershipState,
+    'applied' | 'reservedOwners' | 'claimByWorkspace' | 'claimByItem'
+  >
 ) {
   const input = { ...catalog, rows: withServerProjectRows(windows, catalog, state.applied) }
   const roots = hasMembershipClaim(windows)
@@ -52,5 +56,46 @@ export function planWindowMembership(
       desired.set(identity, key)
     }
   }
-  return { roots, desired, claimByWorkspace }
+  const resolvedReservations: WorkspaceIdentity[] = []
+  if (state.reservedOwners.size) {
+    const seen = new Set(
+      Array.from(catalog.rows, (row) => workspaceIdentityOf(row.hostId ?? 'local', row.id))
+    )
+    const known = (ws: WorkspaceIdentity) => seen.has(ws) || catalog.isListed?.(ws)
+    // Direct claims already own their workspace without a row. A reserve would outlive a release.
+    const direct = new Set<WorkspaceIdentity>()
+    const unresolvedByWindow = new Map<string, boolean>()
+    for (const { windowKey, claims } of windows) {
+      if (!claims.length) {
+        continue
+      }
+      let unresolved = false
+      for (const claim of claims) {
+        if (claim.kind !== 'workspace' && claim.kind !== 'bot') {
+          continue
+        }
+        const ws = workspaceIdentityOf(
+          claim.hostId,
+          claim.kind === 'bot' ? claim.homeWorkspaceKey : claim.workspaceKey
+        )
+        direct.add(ws)
+        unresolved ||= !known(ws)
+      }
+      unresolvedByWindow.set(windowKey, unresolved)
+    }
+    for (const [ws, key] of state.reservedOwners) {
+      const unresolved = unresolvedByWindow.get(key)
+      if (
+        desired.has(ws) ||
+        direct.has(ws) ||
+        unresolved === undefined ||
+        (!unresolved && known(ws))
+      ) {
+        resolvedReservations.push(ws)
+      } else {
+        desired.set(ws, key)
+      }
+    }
+  }
+  return { roots, desired, claimByWorkspace, resolvedReservations }
 }

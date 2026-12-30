@@ -162,10 +162,10 @@ const BROWSER_COMMAND_NAMES = [
   'browserTabClose'
 ] as const satisfies readonly (keyof RuntimeBrowserCommands)[]
 
-function bindBrowserMethods<T extends object>(
+function bindBrowserMethods<T extends object, Name extends keyof T>(
   instance: T,
-  names: readonly (keyof T)[]
-): Partial<PublicMethods<T>> {
+  names: readonly Name[]
+): Pick<T, Name> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fromEntries loses the key type of the names it was built from.
   return Object.fromEntries(
     names.map((name) => {
@@ -173,7 +173,7 @@ function bindBrowserMethods<T extends object>(
       const method = (instance[name] as (...args: unknown[]) => unknown).bind(instance)
       return [name, (...args: unknown[]) => runWithRequestedPageUrl(args[0], () => method(...args))]
     })
-  ) as Partial<PublicMethods<T>>
+  ) as Pick<T, Name>
 }
 
 export class RuntimeEdgeCommandController {
@@ -205,7 +205,6 @@ export class RuntimeEdgeCommandController {
       ...args.screencast,
       getCommands: () => args.getBrowserCommands?.() ?? this.browser
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bound name lists are checked against the classes above; spreading loses their key types.
     this.surface = {
       ...bindLazyAsyncMethods(() => this.loadJira(), JIRA_ASYNC_COMMAND_NAMES),
       jiraCancelGenerateIssueSummary: (cancelArgs, owner) =>
@@ -221,7 +220,7 @@ export class RuntimeEdgeCommandController {
       emulatorCloseTab: this.emulatorViewers.emulatorCloseTab.bind(this.emulatorViewers),
       browserScreencast: async (params, options) =>
         (await this.loadScreencasts()).start(params, options)
-    } as RuntimeEdgeCommandSurface
+    }
   }
 
   private loadJira(): Promise<RuntimeJiraCommands> {

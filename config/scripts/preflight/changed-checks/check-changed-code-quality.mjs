@@ -170,7 +170,8 @@ export function collectAddedLineRanges(
   { includePath = (file) => isRootCodeQualityPath(file) && SOURCE_FILE_PATTERN.test(file) } = {}
 ) {
   const comparisonBase = resolveComparisonBase(root, requestedBase)
-  const changes = listChangedFiles(root, comparisonBase)
+  const changedFiles = listChangedFiles(root, comparisonBase)
+  const changes = changedFiles
     .filter(({ file }) => file && includePath(file) && isRegularFile(path.join(root, file)))
     .map(({ file, basePath, untracked }) => {
       const baseIncluded = Boolean(basePath && includePath(basePath))
@@ -219,7 +220,7 @@ export function collectAddedLineRanges(
       rangesByFile.set(file, ranges)
     }
   }
-  return { comparisonBase, rangesByFile }
+  return { comparisonBase, rangesByFile, changedFiles }
 }
 
 function parseOxlintOutput(stdout, label) {
@@ -506,12 +507,13 @@ export function main(
   root = process.cwd(),
   requestedBase = process.argv.slice(2).find((argument) => argument !== '--')
 ) {
-  const { comparisonBase, rangesByFile } = collectAddedLineRanges(root, requestedBase)
+  const { comparisonBase, rangesByFile, changedFiles } = collectAddedLineRanges(root, requestedBase)
   const files = [...rangesByFile.keys()]
   const listOrSource = readChangedSources(
     root,
     comparisonBase,
-    (file) => file === MODEL_LIST || SOURCE_FILE_PATTERN.test(file)
+    (file) => file === MODEL_LIST || SOURCE_FILE_PATTERN.test(file),
+    changedFiles
   )
   const changes = listOrSource.filter(({ file, basePath }) => (file ?? basePath) !== MODEL_LIST)
   let failures = modelListDateFailures(listOrSource.find(({ file }) => file === MODEL_LIST))

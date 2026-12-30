@@ -157,10 +157,10 @@ function contextPart(
     case 'bot':
       return `[Orca: posted in the thread by ${shownName(item.name) ? `the bot ${shownName(item.name)}` : 'a bot'} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'more': {
-      if (source === 'telegram' || source === 'teams') {
+      const read = threadReadCommand(source, asker)
+      if (source === 'telegram' || (source === 'teams' && !read)) {
         return '[Orca: more was posted in this thread than fits here; older messages are not available]'
       }
-      const read = threadReadCommand(source, asker)
       return `[Orca: more was posted in this thread than fits here; read the rest${read ? ` with \`${read}\`` : ''}]`
     }
   }
