@@ -4243,6 +4243,8 @@
     "automaticUpdates": {
       "title": "Comportamento de atualização",
       "description": "Verifique atualizações em segundo plano, instale automaticamente as elegíveis ou desative as atualizações.",
+      "serverTitle": "Atualizar {{host}} automaticamente",
+      "serverDescription": "O Orca instala as novas versões nele e reinicia somente quando não há nada em execução.",
       "saveFailed": "Não foi possível salvar a configuração de atualizações automáticas.",
       "modeOff": "Desativado",
       "modeNotify": "Verificar",

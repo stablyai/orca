@@ -2967,6 +2967,8 @@
     "automaticUpdates": {
       "title": "更新方式",
       "description": "在背景檢查更新、自動安裝符合條件的更新，或關閉更新。",
+      "serverTitle": "自動更新 {{host}}",
+      "serverDescription": "Orca 會在該裝置上安裝新版本，並僅在沒有工作執行時重新啟動。",
       "saveFailed": "無法儲存自動更新設定。",
       "modeOff": "關閉",
       "modeNotify": "檢查",
