@@ -117,7 +117,7 @@ async function discoveredSkillIds(receipt: SkillInstallReceiptV1): Promise<strin
     ...receipt.placements
       .filter(
         (placement) =>
-          placement.topology === 'independent-copy' &&
+          placement?.topology === 'independent-copy' &&
           (placement.status === 'installed' || placement.status === 'unchanged') &&
           typeof placement.path === 'string'
       )
@@ -181,7 +181,8 @@ export async function listManagedSkillInstalls(
         installedAt: parsed.installedAt,
         ...(parsed.providers ? { providers: parsed.providers } : {}),
         ...(unchecked ? { unchecked } : {}),
-        ...(unchecked || state === 'missing'
+        // WSL discovery hashes the Linux path, which this side cannot name, so Share matches by name.
+        ...(unchecked || parsed.wslDistro || state === 'missing'
           ? {}
           : { discoveredSkillIds: await discoveredSkillIds(parsed) }),
         state

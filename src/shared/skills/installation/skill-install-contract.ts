@@ -145,7 +145,7 @@ export type ManagedSkillInstall = {
   state: 'unchanged' | 'modified' | 'missing'
   /** Set when its WSL distro wasn't running, so `state` is as saved. Older clients ignore it. */
   unchecked?: { distro: string; stopped: boolean }
-  /** Discovery ids of the managed copies; absent when they weren't read, as with `unchecked`. */
+  /** Discovery ids of the managed copies; absent when missing, `unchecked` or in WSL. */
   discoveredSkillIds?: string[]
 }
 
