@@ -22274,10 +22274,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Manage agents",
           "986f946354": "Blank Terminal",
           "579c768bde": "No agents match your search.",
-          "48c6a5a9b4": "Search agents...",
           "9c6b59fe58": "Set as default",
           "1b0d6965fa": "Current default"
         },
@@ -26388,7 +26386,6 @@
       "handOffToAnotherAgent": "Hand Off to Agent",
       "untitledSession": "Current session",
       "agent": "Agent",
-      "selectAgent": "Select an Agent",
       "detectingAgents": "Detecting Agents on this workspace host…",
       "detectionFailed": "Could not detect Agents on this workspace host.",
       "noAgents": "No enabled agents were detected on this workspace host.",
@@ -27307,10 +27304,6 @@
       "terminal": "Terminal",
       "runChatUnavailable": "Run chat is unavailable. Showing its workspace; any saved output remains in Run Details.",
       "runTerminalUnavailable": "Run terminal is unavailable."
-    },
-    "agentCombobox": {
-      "clearSelection": "Clear agent selection",
-      "startInTerminal": "Start {{value0}} in a terminal"
     },
     "newWorkspace": {
       "agentOptional": "Agent [Optional]",

@@ -20944,10 +20944,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "管理智能体",
           "986f946354": "空白终端",
           "579c768bde": "没有智能体符合你的搜索",
-          "48c6a5a9b4": "搜索智能体...",
           "9c6b59fe58": "设置为默认值",
           "1b0d6965fa": "当前默认值"
         },
@@ -24941,7 +24939,6 @@
       "handOffToAnotherAgent": "交接给智能体",
       "untitledSession": "当前会话",
       "agent": "智能体",
-      "selectAgent": "选择智能体",
       "detectingAgents": "正在此工作区主机上检测智能体…",
       "detectionFailed": "无法检测此工作区主机上的智能体。",
       "noAgents": "未在此工作区主机上检测到已启用的智能体。",
@@ -25991,10 +25988,6 @@
       "hostUpdateRequired": "生成 Jira 标题需要较新版本的 Orca 服务器，请更新 Jira 连接的主机并重试",
       "generating": "正在生成标题，点击停止",
       "failed": "无法根据描述生成摘要"
-    },
-    "agentCombobox": {
-      "clearSelection": "清除智能体选择",
-      "startInTerminal": "在终端中启动 {{value0}}"
     },
     "newWorkspace": {
       "agentOptional": "智能体 [可选]",
