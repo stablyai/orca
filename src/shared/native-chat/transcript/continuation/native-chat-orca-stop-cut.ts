@@ -90,6 +90,7 @@ export function latestNativeChatTurnSinceRequest(
   onPassed?: (item: AgentJournalRenderItem) => void,
   options?: {
     ignoreUnconfirmedPending?: boolean
+    usageLimitOfRow?: (row: AgentJournalRenderItem) => unknown
     /** A conversation command (e.g. /compact) counts as a request and its turn as the latest
      *  turn; only steers are skipped. */
     countCommandTurns?: boolean
@@ -115,6 +116,7 @@ export function latestNativeChatTurnSinceRequest(
       ignoredSubmissionIds.add(agentJournalSubmissionKey(submission.clientMessageId))
     }
   }
+  let skipReports: boolean | undefined
   let workedTurns: ReturnType<typeof workedTurnsAfter> | undefined
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]!
@@ -140,8 +142,11 @@ export function latestNativeChatTurnSinceRequest(
     }
     // A background report answers its task, leaving the person's request open.
     if (isStructuredAgentSessionWakeTurn(item.itemId, turn)) {
-      if (turn.originCallIds?.length) {
-        continue
+      if (turn.originCallIds?.length && options?.usageLimitOfRow) {
+        skipReports ??= hasLimitSinceRequest(items, ignoredSubmissionIds, options.usageLimitOfRow)
+        if (skipReports) {
+          continue
+        }
       }
       workedTurns ??= workedTurnsAfter(items)
       if (!workedTurns.has(item.itemId, index)) {
@@ -164,6 +169,29 @@ export function latestNativeChatTurnSinceRequest(
     { itemId, revision: 0, sequence: 0, observedAt, body: { kind: 'turn', ...turn } },
     turn
   )
+}
+
+function hasLimitSinceRequest(
+  items: readonly AgentJournalRenderItem[],
+  ignored: ReadonlySet<string>,
+  usageLimitOfRow: (row: AgentJournalRenderItem) => unknown
+) {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const row = items[i]!
+    if (row.body.kind === 'status' && usageLimitOfRow(row)) {
+      return true
+    }
+    if (
+      row.body.kind === 'message' &&
+      row.body.role === 'user' &&
+      !row.body.command &&
+      isRootAgentJournalItem(row) &&
+      !ignored.has(row.itemId)
+    ) {
+      return false
+    }
+  }
+  return false
 }
 
 /** Turns with agent work in the rows after a turn row, which hold its rows. Built only once the

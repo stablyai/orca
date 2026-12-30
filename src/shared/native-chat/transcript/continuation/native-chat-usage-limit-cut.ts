@@ -181,7 +181,10 @@ export function latestNativeChatUsageLimitCut(
 ): NativeChatUsageLimitCut | null {
   return usageLimitCutFromLatest(
     items,
-    latestNativeChatTurnSinceRequest(items, submissions, bodyOf, undefined, { latestTurn })
+    latestNativeChatTurnSinceRequest(items, submissions, bodyOf, undefined, {
+      latestTurn,
+      usageLimitOfRow: nativeChatUsageLimitOfRow
+    })
   )
 }
 
@@ -197,6 +200,7 @@ export function latestUnresolvedNativeChatUsageLimitCut(
   return usageLimitCutFromLatest(
     items,
     latestNativeChatTurnSinceRequest(items, submissions, bodyOf, undefined, {
+      usageLimitOfRow: nativeChatUsageLimitOfRow,
       ignoreUnconfirmedPending: true,
       latestTurn
     })
@@ -232,7 +236,7 @@ export function nativeChatUsageLimitCutNeedsOlderRows(
         limitedTurnItemId ??= item.turnScope.turnItemId
       }
     },
-    { ignoreUnconfirmedPending: true }
+    { usageLimitOfRow: nativeChatUsageLimitOfRow, ignoreUnconfirmedPending: true }
   )
   return (
     latest === null &&
@@ -250,6 +254,7 @@ export function latestNativeChatTurnItemIdSinceSend(
 ): string | null {
   return (
     latestNativeChatTurnSinceRequest(items, submissions, undefined, undefined, {
+      usageLimitOfRow: nativeChatUsageLimitOfRow,
       countCommandTurns: true,
       latestTurn
     })?.turnItem.itemId ?? null

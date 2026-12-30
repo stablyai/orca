@@ -129,49 +129,62 @@ it.each([
   }
 })
 
-it('keeps a Claude request through a finished command report', () => {
-  const { send } = claudeTurn()
-  const task = { type: 'system', task_id: 'task', tool_use_id: 'cmd' }
-  const call = {
-    type: 'tool_use',
-    id: 'cmd',
-    name: 'Bash',
-    input: { command: 'sleep 5', run_in_background: true }
+it.each([false, true])(
+  'keeps the limit through a command report unless steered (steer %s)',
+  (steer) => {
+    const { send } = claudeTurn()
+    const task = { type: 'system', task_id: 'task', tool_use_id: 'cmd' }
+    const call = {
+      type: 'tool_use',
+      id: 'cmd',
+      name: 'Bash',
+      input: { command: 'sleep 5', run_in_background: true }
+    }
+    send(
+      { type: 'assistant', uuid: 'launch', message: { role: 'assistant', content: [call] } },
+      NOW - 100
+    )
+    send(
+      { ...task, subtype: 'task_started', task_type: 'local_bash', description: 'sleep' },
+      NOW - 50
+    )
+    send(fableQuota, NOW)
+    send(idle, NOW + 1)
+    const before = quotaCuts()
+    expect(before).toMatchObject([{ turnEndedAt: NOW + 1 }, { turnEndedAt: NOW + 1 }])
+    send({ type: 'system', subtype: 'init', uuid: 'cycle' }, NOW + 2)
+    send(
+      {
+        ...task,
+        subtype: 'task_notification',
+        uuid: 'notice',
+        status: 'completed',
+        summary: 'done'
+      },
+      NOW + 2
+    )
+    if (steer) {
+      const report = journal
+        .items()
+        .find((item) => readAgentJournalTurn(item.body)?.turnId === 'notice')!
+      journal.sink.appendItem(
+        { provider: 'legacy', agent: 'claude', sessionId: SESSION, recordId: 'steer' },
+        { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Do something else' }] },
+        { turnScope: { kind: 'turn', turnItemId: report.itemId } }
+      )
+    }
+    send(
+      {
+        type: 'assistant',
+        uuid: 'report',
+        message: { role: 'assistant', content: [{ type: 'text', text: 'Finished' }] }
+      },
+      NOW + 3
+    )
+    send(
+      { type: 'result', subtype: 'success', uuid: 'result', is_error: false, result: 'Finished' },
+      NOW + 4
+    )
+    expect(quotaCuts()).toEqual(steer ? [null, null] : before)
   }
-  send(
-    { type: 'assistant', uuid: 'launch', message: { role: 'assistant', content: [call] } },
-    NOW - 100
-  )
-  send(
-    { ...task, subtype: 'task_started', task_type: 'local_bash', description: 'sleep' },
-    NOW - 50
-  )
-  send(fableQuota, NOW)
-  send(idle, NOW + 1)
-  const before = quotaCuts()
-  expect(before).toMatchObject([{ turnEndedAt: NOW + 1 }, { turnEndedAt: NOW + 1 }])
-  send({ type: 'system', subtype: 'init', uuid: 'cycle' }, NOW + 2)
-  send(
-    {
-      ...task,
-      subtype: 'task_notification',
-      uuid: 'notice',
-      status: 'completed',
-      summary: 'done'
-    },
-    NOW + 2
-  )
-  send(
-    {
-      type: 'assistant',
-      uuid: 'report',
-      message: { role: 'assistant', content: [{ type: 'text', text: 'Finished' }] }
-    },
-    NOW + 3
-  )
-  send(
-    { type: 'result', subtype: 'success', uuid: 'result', is_error: false, result: 'Finished' },
-    NOW + 4
-  )
-  expect(quotaCuts()).toEqual(before)
-})
+)

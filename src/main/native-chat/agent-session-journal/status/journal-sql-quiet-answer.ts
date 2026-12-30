@@ -343,11 +343,7 @@ export function readJournalSqlQuietReplyEndedAt(
       quietTurnItemIds.has(item.itemId) &&
       turn !== null &&
       readAgentJournalTurnOutcome(turn) === 'success'
-    if (
-      !quiet &&
-      !commands.has(item.itemId) &&
-      !isJournalSqlSkippedWakeTurn(state.scope, item, true)
-    ) {
+    if (!quiet && !commands.has(item.itemId) && !isJournalSqlSkippedWakeTurn(state.scope, item)) {
       return undefined
     }
   }

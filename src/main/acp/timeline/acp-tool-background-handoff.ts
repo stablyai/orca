@@ -226,11 +226,6 @@ export class AcpToolBackgroundHandoff {
       return undefined
     }
     const normalized = dialect.normalizeToolUpdate?.(raw) ?? raw
-    const name = held?.state === 'running' ? held.name : held?.update.fallbackLabel
-    const schedule = name && dialect.canOutliveFailedTurn?.({ name })
-    if (schedule && normalized.status === 'in_progress') {
-      this.reports.add(normalized.toolCallId)
-    }
     const rawRunning = dialect.toolReceiptRunning?.(normalized)
     const rawRunningId = rawRunning ? rawRunning.taskId : false
     const aliasedTo = rawRunningId ? this.alias(rawRunningId) : undefined
@@ -241,6 +236,9 @@ export class AcpToolBackgroundHandoff {
         ? rawRunningId
         : false
     const runningPid = runningId && rawRunning ? rawRunning.pid : undefined
+    if (normalized.status === 'in_progress') {
+      this.noteReport(held, dialect, normalized.toolCallId, 'working')
+    }
     if ((normalized.status !== 'completed' && normalized.status !== 'failed') || runningId) {
       if (latched && runningId) {
         return latched.update
@@ -282,17 +280,35 @@ export class AcpToolBackgroundHandoff {
       terminated = dialect.agentTaskKill?.isTermination(normalized, exitCode, output) === true
       return this.agentKills.take(terminated)
     })
-    if (held && dialect.inTurnBackgroundExecute) {
-      const command =
-        held.liveInTurn ||
-        (held.state === 'running' ? held.command : held.update.fallbackKind === 'command')
-      if (command ? !terminated : settled.state === 'done' && schedule) {
-        this.reports.add(normalized.toolCallId)
-      }
-    }
+    this.noteReport(held, dialect, normalized.toolCallId, settled.state, terminated)
     // An unverifiable task already left live child work; only in-turn running tasks still own a live row.
     this.settleTask(normalized.toolCallId, settled, held?.state === 'running' && held.liveInTurn)
     return settled
+  }
+
+  private noteReport(
+    held: ActiveBackgroundedCall | undefined,
+    dialect: AcpDialect,
+    id: string,
+    state: AcpBackgroundTaskUpdate['state'],
+    terminated = false
+  ) {
+    if (!held || !dialect.inTurnBackgroundExecute) {
+      return
+    }
+    const command =
+      held.liveInTurn ||
+      (held.state === 'running' ? held.command : held.update.fallbackKind === 'command')
+    const name = held.state === 'running' ? held.name : held.update.fallbackLabel
+    if (
+      command
+        ? state !== 'working' && !terminated
+        : (state === 'done' || state === 'working') &&
+          name &&
+          dialect.canOutliveFailedTurn?.({ name })
+    ) {
+      this.reports.add(id)
+    }
   }
 
   /** Settle in-turn background tasks that did not report before an abnormal or cancelled turn end. */
