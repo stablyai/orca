@@ -153,7 +153,6 @@ export async function execCommand(
       // The first error itself comes back when no second try was made.
       if (hang && secondError !== error) {
         hang.where = 'both'
-        hang.lateMs = Math.max(hang.lateMs, firstHang.lateMs)
       }
       throw secondError
     }

@@ -325,7 +325,7 @@ export async function runWslMoveOrchestratorStep(
       .catch((): WslMoveHostReadiness => 'unverifiable')
     if (readiness !== 'ready' || changedUnder(record)) {
       if (isHostSetupError(readiness) && !changedUnder(record)) {
-        if (isSetUpCutOff(readiness, own, awayRecheck, context.cutOffSetUps, key)) {
+        if (isSetUpCutOff(readiness, own, context.cutOffSetUps, key)) {
           return { unverified: true }
         }
         // Nothing else would wake a move whose host could not be set up.
@@ -431,12 +431,11 @@ export async function runWslMoveOrchestratorStep(
 function isSetUpCutOff(
   readiness: Extract<WslMoveHostReadiness, object>,
   own: boolean,
-  awayRecheck: boolean,
   cutOffSetUps: Set<string>,
   key: string
 ): boolean {
   if (readiness.slept) {
-    return own || awayRecheck
+    return true
   }
   // The first time only: twice in a row, the set-up itself may be what ends the distro.
   if (!own || !readiness.maybeStopped || cutOffSetUps.has(key)) {

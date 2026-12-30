@@ -88,7 +88,7 @@ export async function registerWslHost(
   const sharing = await wslHostSshManagedRefusal(distro.name, userDataPath, (name) =>
     noBoot
       ? context.wsl().readOrcadPublicKey(name, true)
-      : askAgainAfterSleep((again) => context.wsl().readOrcadPublicKey(name, again))
+      : askAgainAfterSleep((attempt) => context.wsl().readOrcadPublicKey(name, attempt.noBoot))
   )
   if (sharing) {
     await abandonWslHostAdd(context.wsl(), distro.name)
