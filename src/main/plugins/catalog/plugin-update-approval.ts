@@ -1,6 +1,6 @@
 import {
   pluginUpdateAccessGrowth,
-  pluginUpdateGrowsAccess,
+  pluginUpdateNeedsApproval,
   type PluginUpdateAccessGrowth,
   type PluginVmRecipeIdentities
 } from '../../../shared/plugins/approval/plugin-update-access-growth'
@@ -14,6 +14,7 @@ import type {
   PluginMarketplaceInstallResult
 } from './plugin-marketplace-installer'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
+import type { PluginService } from '../plugin-service'
 import { enableIfDataPlugin } from './plugin-one-click-enable'
 
 /** The installed plugin an update would replace, when it is running under a user approval. */
@@ -68,7 +69,7 @@ async function carryPluginApprovalAcrossUpdate(input: {
     next: await readPluginVmRecipeIdentities(next.rootDir, next.manifest)
   }
   if (
-    pluginUpdateGrowsAccess(pluginUpdateAccessGrowth(previous.manifest, next.manifest, vmRecipes))
+    pluginUpdateNeedsApproval(pluginUpdateAccessGrowth(previous.manifest, next.manifest, vmRecipes))
   ) {
     return false
   }
@@ -90,6 +91,8 @@ type InstallingPluginService = {
   readonly options: PluginPolicySource
   findValidPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   refresh: () => Promise<void>
+  isBeingRemoved: PluginService['isBeingRemoved']
+  replaceVersion: PluginService['replaceVersion']
 }
 
 export type PluginCatalogInstallOutcome = PluginMarketplaceInstallResult & { needsReview?: boolean }
@@ -106,18 +109,26 @@ export async function installCatalogReleaseWithApproval(input: {
 }): Promise<PluginCatalogInstallOutcome> {
   const { pluginService } = input
   // Why read first: the install replaces the version whose approval an update may keep.
-  const predecessor = readApprovedPredecessor(
-    pluginService.options,
-    pluginService.findValidPlugin(input.pluginKey)
-  )
+  const readPredecessor = () =>
+    readApprovedPredecessor(pluginService.options, pluginService.findValidPlugin(input.pluginKey))
+  const predecessor = readPredecessor()
   const previousVmRecipes = predecessor
     ? await readPluginVmRecipeIdentities(predecessor.rootDir, predecessor.manifest)
     : null
-  const result = await input.install()
+  const result = await pluginService.replaceVersion(input.pluginKey, async () => {
+    if (predecessor && (!readPredecessor() || pluginService.isBeingRemoved(input.pluginKey))) {
+      return { ok: false as const, error: 'the plugin was turned off or removed meanwhile' }
+    }
+    const installed = await input.install()
+    if (installed.ok) {
+      // Again, for a process that only came up during the install.
+      await pluginService.replaceVersion(input.pluginKey, () => pluginService.refresh())
+    }
+    return installed
+  })
   if (!result.ok) {
     return result
   }
-  await pluginService.refresh()
   // Why main decides: a repository move must reach review even if the renderer skipped its flag.
   if (result.repositoryMoved) {
     return { ...result, needsReview: true }

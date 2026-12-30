@@ -272,18 +272,18 @@ async function attemptPreparedWorktreeCreate(
           ? win32.dirname(args.worktreePath)
           : posix.dirname(args.worktreePath)
         await mkdir(toHostFilesystemPath(parentDir), { recursive: true })
-        return finalizePreparedWorktree(
-          args.repoPath,
-          entry.preparedPath,
-          args.worktreePath,
-          args.branch,
-          args.baseBranch,
-          args.refreshLocalBaseRef,
+        return finalizePreparedWorktree({
+          repoPath: args.repoPath,
+          preparedPath: entry.preparedPath,
+          worktreePath: args.worktreePath,
+          branch: args.branch,
+          baseBranch: args.baseBranch,
+          refreshLocalBaseRef: args.refreshLocalBaseRef,
           options,
-          entry.lockReason,
-          entry.operation,
-          entry.lockPath
-        )
+          expectedLockReason: entry.lockReason,
+          operation: entry.operation,
+          knownLockPath: entry.lockPath
+        })
       }
     )
     releasePreparationObligation(entry)
