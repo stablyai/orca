@@ -9,14 +9,14 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   claudeKeychainService,
   readActiveClaudeKeychainCredentialsStrict,
-  snapshotClaudeKeychainCredentials,
-  writeActiveClaudeKeychainCredentials
+  snapshotClaudeKeychainCredentials
 } from './keychain'
+import { writeActiveClaudeKeychainCredentials } from './keychain-mutations'
 import { waitForClaudeKeychainRead } from './keychain-approval-reads'
 
-const pollKeychain = (dir: string, batch = false) =>
+const pollKeychain = (dir: string, renewalDir?: string) =>
   waitForClaudeKeychainRead((signal) =>
-    readActiveClaudeKeychainCredentialsStrict(dir, signal, batch)
+    readActiveClaudeKeychainCredentialsStrict(dir, signal, renewalDir)
   )
 const { execFile, writeLarge } = vi.hoisted(() => ({ execFile: vi.fn(), writeLarge: vi.fn() }))
 vi.mock('node:child_process', async (importOriginal) => ({
@@ -138,7 +138,7 @@ it('rechecks an item rotated while a shared prompt was open', async () => {
 it('keeps the renewal process alive for a sign-in after the poll leaves', async () => {
   const dir = '/profile-link'
   const { prompts } = fakeKeychain('/profile-real')
-  const poll = pollKeychain(dir, true).catch(() => 'unavailable')
+  const poll = pollKeychain(dir, '/profile-real').catch(() => 'unavailable')
   await vi.advanceTimersByTimeAsync(0)
   prompts[0].stderr.write(
     'find-generic-password: returned -25300\nunknown command "orca-keychain-lookup-complete"\n'
@@ -168,7 +168,7 @@ it('ends pending Keychain reads on exit but lets a login write finish', async ()
   const before = process.listeners('exit')
   const { prompts, items } = fakeKeychain('/exit-read')
   const read = pollKeychain('/exit-read')
-  const batch = pollKeychain('/exit-link', true)
+  const batch = pollKeychain('/exit-link', '/exit-real')
   await vi.advanceTimersByTimeAsync(0)
   const write = writeActiveClaudeKeychainCredentials('/exit-write', fresh)
   await vi.advanceTimersByTimeAsync(0)

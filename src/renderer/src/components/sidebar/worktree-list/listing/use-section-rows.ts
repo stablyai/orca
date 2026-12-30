@@ -262,6 +262,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       // Why: projects/workspaces are the primary sidebar object; host sections are only an explicit host-filter view.
       preferProjectGrouping: true,
       getProjectGroupHostIds: rowPlan.getProjectGroupHostIds,
+      hostIdOf: rowPlan.occurrencePlan.hostIdOf,
       getProjectIconRepo: rowPlan.getProjectIconRepo
     })
     return hostScopedGroups
@@ -282,6 +283,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     orderedHostOptions,
     workspaceHostOrder,
     rowPlan.getProjectGroupHostIds,
+    rowPlan.occurrencePlan.hostIdOf,
     rowPlan.getProjectIconRepo,
     rows
   ])
