@@ -10,7 +10,7 @@ import type {
   TerminalQuickCommandAction,
   TerminalQuickCommandScope
 } from './terminal-quick-command-types'
-import { joinShellLines } from './terminal-quick-command-line-join'
+import { joinShellLines, readHereDocumentScript } from './terminal-quick-command-line-join'
 
 export const MAX_QUICK_COMMAND_ID_LENGTH = 80
 export const MAX_QUICK_COMMAND_LABEL_LENGTH = 80
@@ -283,6 +283,12 @@ export function flattenTerminalQuickCommand(
     return command
   }
   const lines = command.command.split(LINE_BREAK_RE)
+  if (keepQuotedLineBreaks) {
+    const script = readHereDocumentScript(lines, hostPlatform, shellFamily)
+    if (script !== null) {
+      return { ...command, command: script }
+    }
+  }
   const joined = joinShellLines(lines, hostPlatform, shellFamily, keepQuotedLineBreaks)
   // A template of only `#` lines runs nothing, but Insert still has to type it.
   const isUnjoinedTemplate = !joined && !command.appendEnter

@@ -44,6 +44,8 @@ export type RuntimeRpcCallOptions = {
   timeoutMs?: number
   /** Reply budget once the host is reachable; timeoutMs still bounds compatibility and connect. */
   responseTimeoutMs?: number
+  /** A chat picture: it waits in places of its own, never ahead of a file or a download. */
+  chatImage?: boolean
   suppressFeatureInteraction?: boolean
   reuseRecentCompatibilityFailure?: boolean
   skipCompatibilityCheck?: boolean
@@ -350,6 +352,7 @@ async function callRuntimeRpcResponseOnce<TResult>(
           params: nextParams,
           timeoutMs: options.timeoutMs,
           ...(responseTimeoutMs !== undefined ? { responseTimeoutMs } : {}),
+          ...(options.chatImage ? { chatImage: true } : {}),
           signal: options.signal,
           expectedEnvironmentPairingRevision,
           expectedEnvironmentRuntimeId: pinnedRuntimeId,

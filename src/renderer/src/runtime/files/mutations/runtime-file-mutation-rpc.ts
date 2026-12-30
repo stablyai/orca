@@ -194,7 +194,7 @@ export async function callRuntimeFileMutation<TResult>(
   target: RuntimeFileMutationTarget,
   method: RpcMethodName,
   params: unknown,
-  timeoutMs: number,
+  timeout: number | { timeoutMs: number; responseTimeoutMs: number },
   expectedEnvironmentPairingRevision?: number,
   beforeSend?: (provenRuntimeId?: string) => void,
   expectedEnvironmentRuntimeId?: string
@@ -213,7 +213,7 @@ export async function callRuntimeFileMutation<TResult>(
   }
   const runtimeId = expectedEnvironmentRuntimeId ?? status.runtimeId
   return callRuntimeRpc<TResult>(target, method, params, {
-    timeoutMs,
+    ...(typeof timeout === 'number' ? { timeoutMs: timeout } : timeout),
     expectedEnvironmentPairingRevision: requestRevision,
     expectedEnvironmentRuntimeId: runtimeId,
     refreshStaleCompatibilityOnPinMismatch: true,

@@ -1,4 +1,11 @@
-import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import {
   hasUnsentReviewText,
   useUnsentReviewText
@@ -9,11 +16,22 @@ import type {
   GitLabAssignableUser,
   GitLabWorkItemDetails
 } from '../../../../shared/gitlab/gitlab-types'
+import {
+  type GitLabCommentAnchor,
+  gitLabCommentAnchor,
+  movedGitLabCommentLine
+} from '#shared/gitlab/mr-inline-comment-position'
+import { inlineCommentLineNumber } from './inline-comment-line'
 import type { JobTraceState } from './gitlab-item-dialog-parts'
 
 type InlineCommentDraft = {
   filePath: string
   line: string
+  diffRefKey: string
+  baseSha?: string
+  basePath?: string
+  diff?: string
+  anchor?: GitLabCommentAnchor
 }
 
 const inlineCommentDrafts = new KeyedEntityStore<InlineCommentDraft>()
@@ -65,46 +83,62 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
     () => (detailsOwner ? inlineCommentDrafts.get(detailsOwner) : undefined)
   )
   // A kept file may have left the merge request since.
-  const inlineCommentFilePath =
-    details?.files?.find((file) => file.path === inlineCommentDraft?.filePath)?.path ?? ''
-  const inlineCommentLine = inlineCommentDraft?.line ?? ''
-  const setInlineCommentFilePath = useCallback(
-    (filePath: string) => {
-      if (!detailsOwner) {
-        return
-      }
-      inlineCommentDrafts.set(detailsOwner, {
-        filePath,
-        line: inlineCommentDrafts.get(detailsOwner)?.line ?? ''
-      })
-    },
-    [detailsOwner]
-  )
-  const setInlineCommentLine = useCallback(
-    (line: string) => {
-      if (!detailsOwner) {
-        return
-      }
-      inlineCommentDrafts.set(detailsOwner, {
-        filePath: inlineCommentDrafts.get(detailsOwner)?.filePath ?? '',
-        line
-      })
-    },
-    [detailsOwner]
-  )
-  const clearInlineCommentTarget = useCallback(
-    (posted: InlineCommentDraft) => {
-      // While the sheet is open the target stays for the next comment on the same file.
-      if (!detailsOwner || inlineCommentDrafts.keyListenerCount(detailsOwner) > 0) {
-        return
-      }
-      const current = inlineCommentDrafts.get(detailsOwner)
-      if (current?.filePath === posted.filePath && current.line === posted.line) {
-        inlineCommentDrafts.delete(detailsOwner)
-      }
-    },
-    [detailsOwner]
-  )
+  const inlineFile = details?.files?.find((file) => file.path === inlineCommentDraft?.filePath)
+  const inlineCommentFilePath = inlineFile?.path ?? ''
+  const { baseSha, startSha, headSha } = details ?? {}
+  const diffRefKey = `${baseSha ?? ''}/${startSha ?? ''}/${headSha ?? ''}`
+  const inlineCommentLine = useMemo(() => {
+    const draft = inlineCommentDraft
+    if (!draft || draft.diffRefKey === diffRefKey) {
+      return draft?.line ?? ''
+    }
+    // Old coordinates only identify the same code when the base file is unchanged.
+    if (
+      !inlineFile ||
+      !baseSha ||
+      draft.baseSha !== baseSha ||
+      draft.basePath !== (inlineFile.oldPath ?? inlineFile.path)
+    ) {
+      return ''
+    }
+    // GitLab omits the diff of a large file, so a missing one proves nothing.
+    if (inlineFile.diff && inlineFile.diff === draft.diff) {
+      return draft.line
+    }
+    const moved = draft.anchor && movedGitLabCommentLine(inlineFile.diff, draft.anchor)
+    return moved === undefined ? '' : String(moved)
+  }, [baseSha, diffRefKey, inlineCommentDraft, inlineFile])
+  const setInlineTarget = (filePath: string, line: string) => {
+    if (!detailsOwner) {
+      return
+    }
+    const file = details?.files?.find((row) => row.path === filePath)
+    const number = inlineCommentLineNumber(line)
+    const anchor = number === null ? undefined : gitLabCommentAnchor(file?.diff, number)
+    inlineCommentDrafts.set(detailsOwner, {
+      filePath,
+      line,
+      diffRefKey,
+      baseSha,
+      basePath: file?.oldPath ?? file?.path,
+      diff: file?.diff,
+      anchor
+    })
+  }
+  const clearInlineCommentTarget = useCallback(() => {
+    // While the sheet is open the target stays for the next comment on the same file.
+    if (!detailsOwner || inlineCommentDrafts.keyListenerCount(detailsOwner) > 0) {
+      return
+    }
+    const current = inlineCommentDrafts.get(detailsOwner)
+    // The sent line can differ from the stored one after a push; the same target may have been picked again.
+    if (
+      current === inlineCommentDraft ||
+      (current?.filePath === inlineCommentFilePath && current.line === inlineCommentLine)
+    ) {
+      inlineCommentDrafts.delete(detailsOwner)
+    }
+  }, [detailsOwner, inlineCommentDraft, inlineCommentFilePath, inlineCommentLine])
   const [expandedJobId, setExpandedJobId] = useState<number | null>(null)
   const [jobTraceById, setJobTraceById] = useState<Record<number, JobTraceState>>({})
   const [retryingJobId, setRetryingJobId] = useState<number | null>(null)
@@ -155,8 +189,9 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
     setError,
     setExpandedJobId,
     setInlineCommentBody: inlineComment.setBody,
-    setInlineCommentFilePath,
-    setInlineCommentLine,
+    setInlineCommentFilePath: (path: string) => setInlineTarget(path, inlineCommentLine),
+    setInlineCommentLine: (line: string) =>
+      setInlineTarget(inlineCommentDraft?.filePath ?? '', line),
     setJobTraceById,
     setLabelDraft,
     setLabelOptions,

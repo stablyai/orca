@@ -15,6 +15,7 @@ import {
   getRuntimeEnvironmentRevision,
   isRuntimeEnvironmentContinuationPending
 } from '../../rpc/environment-revisions/runtime-environment-revision'
+import { isServerTooOld } from '../../rpc/compatibility/too-old-servers'
 import {
   clearWebSessionCloseIntent,
   makeWebSessionCloseIntentDurable,
@@ -22,6 +23,7 @@ import {
 } from './web-session-close-intent'
 import type { WebSessionIntentOwner } from '../identity/web-session-intent-owner'
 import { acceptReplayedWebSessionTabsSnapshot } from '../state'
+import { redrawAfterKeptClose } from './frame-drawn-user-close'
 
 /** Bounded so a host that keeps failing the close hands the tab back instead of hiding it forever. */
 export const MAX_WEB_SESSION_CLOSE_REPLAY_ATTEMPTS = 3
@@ -126,6 +128,7 @@ function changeHeldIntents(
   }
   for (const worktreeId of revealedWorktreeIds) {
     acceptReplayedWebSessionTabsSnapshot(environmentId, worktreeId)
+    redrawAfterKeptClose(environmentId, worktreeId)
   }
 }
 
@@ -195,7 +198,8 @@ export function takeDueWebSessionCloseReplays(
     // Rehide in-flight closes too: reload/subscription reinstall clears intent while snapshots still list the tab.
     hideHeldClose(owner, intent.worktreeId, intent.hostTabIds)
     const attempt = attemptsByIntent.get(key) ?? { attempts: 0, inFlight: false }
-    if (attempt.inFlight) {
+    // A refused server gets the close after its update; until then it must not use up the attempts.
+    if (attempt.inFlight || isServerTooOld(environmentId)) {
       continue
     }
     attempt.inFlight = true

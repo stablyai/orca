@@ -14,7 +14,8 @@ import { useHostScreenController, type HostScreenController } from './use-host-s
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { useMobileBotGroupEditor } from '../bots/use-mobile-bot-group-editor'
 import { useThemedStyles } from '../theme/themed-styles'
-import { SentWorkspaceCards } from '../new-workspace/sent/SentWorkspaceCards'
+import { useSentWorkspaces } from '../new-workspace/sent/sent-workspaces'
+import { SentWorkspaceTray } from '../new-workspace/sent/SentWorkspaceTray'
 
 // As long as the app's other transient toasts stay up.
 const NOTICE_TOAST_MS = 3_000
@@ -27,7 +28,7 @@ function HostNoticeToast({
   controller: HostScreenController
   bottomBarHeight: number
 }) {
-  const { noticeParam, routeNotice, setDismissedNotice, state } = controller
+  const { noticeParam, routeNotice, dismissRouteNotice, state } = controller
   // The update notice takes this spot while it shows.
   const hidden = controller.hidden || controller.actions.deleteFailure?.hostUpdate === true
   const { actionError, serverNotice, setActionError, setServerNotice } = state
@@ -45,8 +46,8 @@ function HostNoticeToast({
         setActionError('')
       } else if (serverNotice) {
         setServerNotice(null)
-      } else {
-        setDismissedNotice(noticeParam ?? null)
+      } else if (noticeParam) {
+        dismissRouteNotice(noticeParam)
       }
     }, NOTICE_TOAST_MS)
     return () => clearTimeout(timer)
@@ -57,7 +58,7 @@ function HostNoticeToast({
     setActionError,
     setServerNotice,
     noticeParam,
-    setDismissedNotice
+    dismissRouteNotice
   ])
   return <TransientToast message={notice} bottomInset={bottomBarHeight} />
 }
@@ -78,6 +79,7 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
   const t = useMobileTranslation()
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
   const botGroupEditor = useMobileBotGroupEditor(controller)
+  const sent = useSentWorkspaces()
   if (controller.state.error) {
     return (
       <View style={styles.container}>
@@ -102,8 +104,11 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
         bottomBarHeight={bottomBarHeight}
       />
       <HostBottomBar controller={controller} onCoveredHeightChange={setBottomBarHeight} />
-      <SentWorkspaceCards
+      <SentWorkspaceTray
+        sent={sent}
         bottomInset={bottomBarHeight}
+        overSearchBar
+        hidden={controller.hidden}
         onOpen={controller.actions.navigateFromHostList}
         onEdit={controller.actions.openLauncherOn}
       >
@@ -113,7 +118,7 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
             <HostScreenOverlays controller={controller} bottomBarHeight={toastInset} />
           </>
         )}
-      </SentWorkspaceCards>
+      </SentWorkspaceTray>
       {botGroupEditor.sheets}
     </View>
   )

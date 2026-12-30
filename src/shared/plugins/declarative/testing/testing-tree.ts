@@ -156,6 +156,9 @@ function toElement(node: PluginDeclarativeNode, path: string): TestElement {
   }
 }
 
+/** Author keys may hold `/`; escaped (as in JSON Pointer), only nesting adds one to a path. */
+const pathSegment = (key: string): string => key.replaceAll('~', '~0').replaceAll('/', '~1')
+
 /** Every element in document order. */
 export function listElements(tree: PluginDeclarativeNode | null): TestElement[] {
   const out: TestElement[] = []
@@ -163,12 +166,12 @@ export function listElements(tree: PluginDeclarativeNode | null): TestElement[] 
     out.push(toElement(node, path))
     node.children.forEach((child, index) => {
       if (typeof child !== 'string') {
-        visit(child, `${path}/${child.key ?? `#${index}`}`)
+        visit(child, `${path}/${pathSegment(child.key ?? `#${index}`)}`)
       }
     })
   }
   if (tree) {
-    visit(tree, tree.key ?? '#0')
+    visit(tree, pathSegment(tree.key ?? '#0'))
   }
   return out
 }
