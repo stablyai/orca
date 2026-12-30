@@ -13,6 +13,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { TERMINAL_QUICK_COMMANDS_RUNTIME_CAPABILITY } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-capabilities'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { IntegrationHostWritePin } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { translate } from '@/i18n/i18n'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
@@ -27,6 +28,8 @@ export type RuntimeTerminalQuickCommands = {
   supported: boolean | null
 }
 
+type QuickCommandWriteFence = IntegrationHostWritePin & { connectionGeneration: number }
+
 export type TerminalQuickCommandHostsSlice = {
   runtimeTerminalQuickCommands: Map<string, RuntimeTerminalQuickCommands>
   loadRuntimeTerminalQuickCommands: (
@@ -35,7 +38,8 @@ export type TerminalQuickCommandHostsSlice = {
   ) => Promise<void>
   upsertTerminalQuickCommand: (
     hostId: ExecutionHostId,
-    command: TerminalQuickCommand
+    command: TerminalQuickCommand,
+    fence?: QuickCommandWriteFence
   ) => Promise<boolean>
   deleteTerminalQuickCommand: (hostId: ExecutionHostId, commandId: string) => Promise<boolean>
   retainRuntimeTerminalQuickCommands: (environmentIds: Iterable<string>) => void
@@ -98,19 +102,26 @@ async function mutateLocalCommands(
 async function mutateRemoteCommands(
   set: AppStoreSet,
   environmentId: string,
-  mutation: TerminalQuickCommandMutation
+  mutation: TerminalQuickCommandMutation,
+  fence?: QuickCommandWriteFence
 ): Promise<boolean> {
   mutationRevisions.set(environmentId, (mutationRevisions.get(environmentId) ?? 0) + 1)
   const previous = mutationChains.get(environmentId) ?? Promise.resolve()
   let succeeded = false
   const request = previous.then(async () => {
     const connectionGeneration = getRuntimeEnvironmentConnectionGeneration(environmentId)
+    if (fence && connectionGeneration !== fence.connectionGeneration) {
+      return
+    }
     try {
       const result = await callRuntimeRpc(
         { kind: 'environment', environmentId },
         'settings.updateTerminalQuickCommands',
         { mutation },
-        { timeoutMs: 15_000 }
+        {
+          timeoutMs: 15_000,
+          expectedEnvironmentPairingRevision: fence?.expectedEnvironmentPairingRevision
+        }
       )
       const commands = readCommands(result)
       if (getRuntimeEnvironmentConnectionGeneration(environmentId) !== connectionGeneration) {
@@ -267,12 +278,12 @@ export const createTerminalQuickCommandHostsSlice: StateCreator<
     }
   },
 
-  upsertTerminalQuickCommand: async (hostId, command) => {
+  upsertTerminalQuickCommand: async (hostId, command, fence) => {
     const parsed = parseExecutionHostId(hostId)
     if (!parsed || parsed.kind !== 'runtime') {
       return mutateLocalCommands(get, { type: 'upsert', command })
     }
-    return mutateRemoteCommands(set, parsed.environmentId, { type: 'upsert', command })
+    return mutateRemoteCommands(set, parsed.environmentId, { type: 'upsert', command }, fence)
   },
 
   deleteTerminalQuickCommand: async (hostId, commandId) => {
