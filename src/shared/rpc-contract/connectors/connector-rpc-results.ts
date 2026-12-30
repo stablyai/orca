@@ -4,7 +4,7 @@ import type {
   ConnectorPluginRefusal,
   ConnectorPluginSignIn,
   ConnectorPluginState
-} from '#shared/connector-bot-plugin-contract'
+} from '../../connector-bot-plugin-contract'
 import type {
   ConnectorDiscordDisconnectResponse,
   ConnectorDiscordGuildsResponse,
