@@ -72,6 +72,8 @@ type BotRowProps = {
   selection?: BotSidebarRowSelection
   /** Its live asks as the list counts them; left out, whether its own status asks. */
   asks?: number
+  /** Its workers in workspaces that aren't its own, as the list counts them. */
+  elsewhere?: BotWorkspaceLiveCounts
   /** Opens its next pending decision from its Needs you badge; left out, the badge only counts. */
   onReview?: (bot: Bot) => void
 }
@@ -91,12 +93,13 @@ export function BotRow({
   onBeginRenameConsumed,
   selection,
   asks,
+  elsewhere,
   onReview
 }: BotRowProps): React.JSX.Element {
   const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const details = useBotRowDetails(bot, home, { skipHostReads: isMarker, asks })
+  const details = useBotRowDetails(bot, home, { skipHostReads: isMarker, asks, elsewhere })
   const {
     workspaceId,
     status,

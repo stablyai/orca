@@ -20,8 +20,8 @@ import {
   workerStampsFor,
   useLiveWorkspaceStatuses
 } from '../../work/use-bot-worker-statuses'
+import { useBotsWorkersElsewhere } from '../../work/use-bot-workers-elsewhere'
 import { useAllBotOthersWorkPaneKeys, useBotsStatusWorkers } from '@/lib/bot-own-work'
-import type { BotRef } from '@/lib/bot-hosts'
 import { useOrderHeldWhileEngaged } from '@/components/sidebar/worktree-list/listing/use-order-hold'
 import { getBotWorkerWorktrees } from '#shared/bots/workspaces/bot-homes'
 import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
@@ -44,6 +44,10 @@ import {
 import { createWaitingPanesSelector, NO_WAITING_PANES } from '../../chats/bot-waiting-panes'
 import { botGroupStatus } from '#shared/bots/groups/bot-group-status'
 import {
+  countLiveBotWorkspaces,
+  type BotWorkspaceLiveCounts
+} from '#shared/bots/sidebar/bot-sidebar-workspaces'
+import {
   arrangeBotSidebarEntries,
   withoutPoppedOutBots,
   withoutSharedBots
@@ -58,17 +62,22 @@ import type { Bot } from '#shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
-export type BotHomeWorkerInput = { home: FolderWorkspace; bot: BotRef | null }
+export type BotHomeWorkerInput = { home: FolderWorkspace; bot: Bot | null }
 
 export type BotHomeWorkersEntry = {
   own: WorktreeStatus
   /** The reader's own workers (`useBotsStatusWorkers`), whose activity orders it. */
   workers: readonly Worktree[]
-  /** Those workers' statuses, which its attention reads. */
+  /** The statuses of those workers and of `elsewhere`, which its attention reads. */
   workerStatuses: WorktreeStatus[]
+  /** An unpaused bot's workers in workspaces that aren't its own (`useBotsWorkersElsewhere`). */
+  elsewhere: BotWorkspaceLiveCounts
   /** Waiting pane keys. A title-only permission has no known pane. */
   asks: readonly (string | null)[]
 }
+
+// One object, so a memoized row with none keeps its props.
+const NONE_ELSEWHERE: BotWorkspaceLiveCounts = { permission: 0, working: 0 }
 
 /** Each home's own status and its workers' (their root workspaces), in `homes` order; a bot's
  *  workers' statuses are its viewer's own work alone, a group's all of them. */
@@ -109,6 +118,7 @@ export function useBotHomeWorkers(homes: readonly BotHomeWorkerInput[]): BotHome
   const ownershipSnapshot = useWindowOwnershipSnapshot()
   const feedFlags = useUnownedBotHomeFeedActivityFlags(homes, ownershipSnapshot)
   const workerStatuses = useLiveWorkspaceStatuses(workerIds)
+  const elsewhereByHome = useBotsWorkersElsewhere(homes, statusWorkersByHome)
   // Only a workspace whose status asks can hold a waiting pane.
   const askIds = useMemo(
     () =>
@@ -164,9 +174,30 @@ export function useBotHomeWorkers(homes: readonly BotHomeWorkerInput[]): BotHome
           collectAsks(asks, id)
         }
       }
-      return { own: ownStatus, workers, workerStatuses: workerStates, asks }
+      const elsewhere = elsewhereByHome[index]!
+      workerStates.push(...elsewhere.map((worker) => worker.status))
+      asks.push(...elsewhere.filter((w) => w.status === 'permission').map((w) => w.paneKey))
+      return {
+        own: ownStatus,
+        workers,
+        workerStatuses: workerStates,
+        elsewhere:
+          elsewhere.length && !bot?.paused
+            ? countLiveBotWorkspaces(elsewhere.map((worker) => worker.status))
+            : NONE_ELSEWHERE,
+        asks
+      }
     })
-  }, [homes, statusWorkersByHome, own, feedFlags, workerStatuses, waitingPanes, others])
+  }, [
+    homes,
+    statusWorkersByHome,
+    own,
+    feedFlags,
+    workerStatuses,
+    waitingPanes,
+    others,
+    elsewhereByHome
+  ])
 }
 
 type Entry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>

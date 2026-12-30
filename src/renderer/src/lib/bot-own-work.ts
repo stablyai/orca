@@ -47,15 +47,19 @@ const EMPTY_PANE_KEYS: ReadonlySet<string> = new Set()
 const paneKeysByHost = new WeakMap<Readonly<Record<string, BotOwnWork>>, ReadonlySet<string>>()
 let cachedPaneKeys: ReadonlySet<string> | undefined
 
+// No bot's id: there when the host says whose work is whose, which hosts before v1.4.291 don't.
+const CLASSED = ''
+
 const ownWork = createBotHostPerBotRead<BotOwnWork, 'bots.chats.own'>({
   method: 'bots.chats.own',
   // A chat's record (created, renamed, ended), a thread link turning it into a thread, or a worker.
   kinds: ['chats', 'threads', 'bot', 'workers'],
   pick: (answer) => {
     const ids = new Set([...Object.keys(answer.chats), ...Object.keys(answer.othersWork ?? {})])
-    return Object.fromEntries(
+    const byBot: Record<string, BotOwnWork> = Object.fromEntries(
       [...ids].map((id) => [id, { chats: answer.chats[id], others: answer.othersWork?.[id] }])
     )
+    return answer.othersWork ? { ...byBot, [CLASSED]: {} } : byBot
   },
   same: (a, b) => sameJson(a.chats, b.chats) && sameJson(a.others, b.others),
   onPublish: (before, after, wanted) => {
@@ -146,6 +150,11 @@ export function useBotsStatusWorkers<W extends Pick<Worktree, 'id' | 'hostId'>>(
     [entries, all]
   )
 }
+
+export const saysWhoseWork = (answers: Readonly<Record<string, BotOwnWork>>) => CLASSED in answers
+
+/** Every host's answer, by host then bot; a host that has not answered is absent. */
+export const useAllBotOwnWork = (enabled: boolean) => ownWork.useAll(enabled, (values) => values)
 
 export const readBotOthersWorkScope = (bot: BotRef) =>
   botOthersWorkScope(ownWork.lastValue(bot)?.others)
