@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,6 +7,8 @@ import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-su
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostConnector } from './wsl-host-connector-contract'
 import { pinnedWslHostLinuxUser, pinWslHostLinuxUsers } from '../orcad/wsl-orcad-host-user'
+import { createWslOrcadHostTransport } from '../orcad/wsl-orcad-host-transport'
+import { decommissionWslHostOrcad } from './wsl-host-server-stop'
 import { WslDistroReplacedError } from '../orcad/wsl-orcad-replaced-distro'
 import { OrcadManagedIdentityError } from '../../managed-server/lifecycle/orcad-managed-tunnel-identity'
 
@@ -134,6 +137,31 @@ describe('removing a WSL host whose server Orca cannot reach', () => {
     const removal = await removeWslHostServer(userDataPath, connector, record)
     expect(removal).toEqual({ removed: true, serverStop: { stopped: true } })
     expect(store).toEqual({ removed: [record.environmentId], pending: [] })
+  })
+
+  it('sends no second command when the first one fails: it could start a distro stopped since', async () => {
+    const target = {
+      kind: 'wsl',
+      id: record.environmentId,
+      distro: record.distro,
+      label: record.distro
+    } as const
+    let started = 0
+    const transport = createWslOrcadHostTransport({
+      target,
+      user: null,
+      commandLoops: false,
+      spawn: () => {
+        started += 1
+        return spawn(process.execPath, ['-e', 'process.exit(1)'], { stdio: 'pipe' })
+      }
+    })
+    const census = { liveSessions: 0, startedSinceActivation: 0, daemonProtocolVersion: null }
+    await expect(decommissionWslHostOrcad(target, transport)(census, 'runtime')).rejects.toThrow(
+      'Could not detect the remote platform'
+    )
+    expect(started).toBe(1)
+    transport.dispose()
   })
 
   it('forgets it without contacting the distro', async () => {
