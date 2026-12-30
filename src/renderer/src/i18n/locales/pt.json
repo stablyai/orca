@@ -29090,6 +29090,10 @@
         "close": "Fechar",
         "closeAgent": "Fechar agente"
       }
+    },
+    "paneHeader": {
+      "split": "Dividir",
+      "buttons": "Botões do cabeçalho"
     }
   },
   "csv": {
