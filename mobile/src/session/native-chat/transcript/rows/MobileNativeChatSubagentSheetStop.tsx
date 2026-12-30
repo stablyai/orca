@@ -1,10 +1,10 @@
 import { useMemo } from 'react'
-import type { AgentChildRowModel } from '../../../../../../src/shared/agent-status/presentation/agent-child-row-model'
+import type { AgentChildRowModel } from '#shared/agent-status/presentation/agent-child-row-model'
 import {
   backgroundTaskRowStopId,
   buildBackgroundTaskGroups,
   buildBackgroundTaskGroupsFromViews
-} from '../../../../../../src/shared/agent-status/presentation/background-tasks/background-task-roster'
+} from '#shared/agent-status/presentation/background-tasks/background-task-roster'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing, type as typeScale } from '../../../../theme/mobile-theme'

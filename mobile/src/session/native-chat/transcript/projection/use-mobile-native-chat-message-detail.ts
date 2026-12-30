@@ -30,7 +30,7 @@ const NO_MESSAGES = indexMessages([])
 export function useMobileNativeChatMessageDetail(
   messages: readonly NativeChatMessage[],
   source: MobileNativeChatVisualSource | null
-): { messages: NativeChatMessage[]; detail: MobileNativeChatMessageDetail | null } {
+): { messages: readonly NativeChatMessage[]; detail: MobileNativeChatMessageDetail | null } {
   const client = source?.client,
     sessionId = source?.sessionId
   const cache = useMemo(

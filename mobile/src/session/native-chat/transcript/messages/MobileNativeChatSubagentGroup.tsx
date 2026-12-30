@@ -1,8 +1,11 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { Bot, ChevronRight } from 'lucide-react-native'
+import { ArrowUpRight } from 'lucide-react-native'
 import { useMobileNativeChatOpenSubagent } from './mobile-native-chat-open-subagent'
-import { nativeChatSubagentGroupHeader } from '#shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
+import {
+  nativeChatSubagentGroupHeader,
+  subagentStateLabel
+} from '#shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
 import { formatContextTokenCount } from '#shared/native-chat/native-chat-context-usage-summary'
 import { mobileNativeChatSubagentGroupSay } from './native-chat-subagent-group-copy'
 import { mobileNativeChatSessionOptionSay } from '../../input/session-options/native-chat-session-option-copy'
@@ -28,6 +31,7 @@ import { mobileNativeChatFirstSentence } from '../tool-results/mobile-native-cha
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatEventName, MobileNativeChatEventRow } from './MobileNativeChatEventRow'
 
 /** What it is doing or said, then its role, where it runs and its tokens; null when it has none. */
@@ -52,27 +56,9 @@ function subagentDetails(
   return text || facts ? { text, markdown: !working, facts } : null
 }
 
-/** Leaf so the shared 1s clock re-renders only the digits, never the group. */
-export function Elapsed({
-  startedAt,
-  settledAt,
-  counting
-}: {
-  startedAt: number
-  settledAt: number | null
-  counting: boolean
-}): React.JSX.Element {
-  const now = useNow(1_000, counting)
-  const end = counting ? now : (settledAt ?? now)
-  // Keep "3m 21s" together so the wrap point doesn't move as it ticks.
-  return (
-    <>{formatNativeChatDuration(Math.max(0, (end - startedAt) / 1000)).replace(/ /g, '\u00a0')}</>
-  )
-}
-
-/** One subagent as a status row: the agent mark with a spinner while it works and a red ✕ when it
- *  failed, then its name. Opens to what it is doing or its result, and to its own transcript
- *  when this chat holds the child's rows. */
+/** One subagent as one line: its name, its result muted beside it once it finished, and its running time
+ *  or state at the row's end. Tapping opens its whole answer in a sheet, as a step's details do; its
+ *  open button opens its own transcript when this chat holds the child's rows. */
 function SubagentRow({
   agent,
   listed,
@@ -86,54 +72,120 @@ function SubagentRow({
   fontScale: number
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const openSubagent = useMobileNativeChatOpenSubagent()
+  const canOpenTranscript = openSubagent?.available.has(agent.id) === true
+  const name = subagentGivenName(agent.label)
+  const saysKind = !listed || name === '' || name !== agent.label.trim()
+  const kind = saysKind ? t('chat.nativeChatToolLine.subagent', 'Subagent') : ''
+  const words = [kind, name].filter(Boolean).join(' ')
+  const [sheet, setSheet] = useState<'closed' | 'open' | 'closing'>('closed')
   const state = normalizeSubagentState(agent.state)
-  const details = subagentDetails(agent, t)
-  const type = scaledType(typography.bodySize, fontScale)
-  const canOpen = openSubagent?.available.has(agent.id) === true
+  // Shown and spoken; null once finished.
+  const stateWord =
+    state === 'completed'
+      ? null
+      : state === 'working'
+        ? t('chat.liveRail.working', 'Working')
+        : state === 'failed'
+          ? t('chat.eventRow.failedValue', 'failed')
+          : subagentStateLabel(state, 1, 1, mobileNativeChatSubagentGroupSay(t))
+  // A token count guarantees sheet content, so other details can wait until it opens.
+  const hasTokens = typeof agent.tokens === 'number'
+  const needsDetails = !hasTokens || sheet !== 'closed'
+  const details = needsDetails ? subagentDetails(agent, t) : null
+  const canOpen = hasTokens || details !== null
+  const result =
+    state === 'working'
+      ? null
+      : subagentMessageText(agent.lastMessage ?? '', mobileNativeChatFirstSentence).replace(
+          /\s+/g,
+          ' '
+        )
+  const workStartedAt = subagentWorkStartedAt(agent)
+  // Token and activity updates change the sheet without changing this row's status.
+  const value = useMemo(() => {
+    if (state === 'working' && workStartedAt !== null) {
+      return (
+        <>
+          {stateWord} ·{' '}
+          <MobileNativeChatElapsed startedAt={workStartedAt} settledAt={null} counting />
+        </>
+      )
+    }
+    if (stateWord !== null) {
+      return stateWord
+    }
+    return workStartedAt !== null && agent.settledAt !== undefined ? (
+      <MobileNativeChatElapsed
+        startedAt={workStartedAt}
+        settledAt={agent.settledAt}
+        counting={false}
+      />
+    ) : (
+      t('chat.eventRow.doneValue', 'done')
+    )
+  }, [agent.settledAt, state, stateWord, t, workStartedAt])
+  const spoken = [words, stateWord].filter(Boolean).join(', ')
   return (
-    <MobileNativeChatEventRow
-      testID="subagent-row"
-      icon={<Bot size={14} color={colors.textMuted} strokeWidth={2} />}
-      badge={state === 'working' ? 'running' : state === 'failed' ? 'failed' : null}
-      label={agent.label}
-      timestamp={agent.startedAt ?? null}
-      disclosureKey={`subagent:${groupId}:${agent.id}`}
-      fontScale={fontScale}
-      action={
-        canOpen && openSubagent ? (
-          <Pressable
-            testID="subagent-open"
-            accessibilityRole="button"
-            accessibilityLabel={t('chat.subagentGroup.openTranscript', 'Open transcript')}
-            hitSlop={{ left: 15, right: 15, top: 5, bottom: 5 }}
-            onPress={() => openSubagent.open(agent.id)}
-            style={({ pressed }) => pressed && styles.openPressed}
-          >
-            <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
-          </Pressable>
-        ) : undefined
-      }
-      details={
-        details ? (
-          <>
-            {details.text ? (
-              <Text selectable style={[styles.text, type]}>
-                {details.text}
-              </Text>
-            ) : null}
-            {details.facts ? (
-              <Text style={[styles.facts, scaledType(typography.metaSize, fontScale, 4)]}>
-                {details.facts}
-              </Text>
-            ) : null}
-          </>
-        ) : null
-      }
-    >
-      <MobileNativeChatEventName>{agent.label}</MobileNativeChatEventName>
-    </MobileNativeChatEventRow>
+    <>
+      <MobileNativeChatEventRow
+        testID="subagent-row"
+        label={result ? `${spoken}: ${result}` : spoken}
+        preview={result}
+        value={value}
+        valueTone={state === 'failed' ? 'failed' : undefined}
+        action={
+          canOpenTranscript && openSubagent ? (
+            <Pressable
+              testID="subagent-open"
+              accessibilityRole="button"
+              accessibilityLabel={t('chat.subagentGroup.openTranscript', 'Open transcript')}
+              hitSlop={{ left: 15, right: 15, top: 5, bottom: 5 }}
+              onPress={() => openSubagent.open(agent.id)}
+              style={({ pressed }) => pressed && styles.openPressed}
+            >
+              <ArrowUpRight size={14} color={colors.textMuted} strokeWidth={2} />
+            </Pressable>
+          ) : undefined
+        }
+        disclosureKey={`subagent:${groupId}:${agent.id}`}
+        fontScale={fontScale}
+        onOpen={canOpen ? () => setSheet('open') : undefined}
+      >
+        {kind ? <Text style={styles.quiet}>{name ? `${kind} ` : kind}</Text> : null}
+        {name ? <MobileNativeChatEventName>{name}</MobileNativeChatEventName> : null}
+      </MobileNativeChatEventRow>
+      {details && sheet !== 'closed' ? (
+        <MobileNativeChatSubagentSheet
+          visible={sheet === 'open'}
+          onClose={() => setSheet('closing')}
+          onAfterClose={() => setSheet((current) => (current === 'closing' ? 'closed' : current))}
+          title={agent.label}
+          subtitle={[
+            state === 'failed'
+              ? t('chat.toolSheet.failed', 'Failed')
+              : state === 'working'
+                ? t('chat.eventRow.running', 'Running')
+                : state === 'completed'
+                  ? t('chat.toolSheet.done', 'Done')
+                  : sentenceCase(
+                      subagentStateLabel(state, 1, 1, mobileNativeChatSubagentGroupSay(t))
+                    ),
+            workStartedAt !== null && agent.settledAt !== undefined
+              ? formatNativeChatDuration(Math.max(0, (agent.settledAt - workStartedAt) / 1000), t)
+              : null
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+          text={details.text}
+          markdown={details.markdown}
+          facts={details.facts}
+          fontScale={fontScale}
+        />
+      ) : null}
+    </>
   )
 }
 
@@ -203,9 +255,9 @@ export function MobileNativeChatSubagentGroup({
 
 // One-line rows stack on their own 32 pt pitch.
 const stylesSheet = themedStyleSheet((colors) => ({
-  group: { gap: spacing.xs },
-  text: { color: colors.textPrimary },
-  facts: { color: colors.textMuted },
+  group: {},
+  quiet: { color: colors.textMuted },
+  failed: { color: colors.statusRed },
   openPressed: { opacity: 0.6 }
 }))
 

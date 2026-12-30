@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { useLocalSearchParams, useNavigation } from 'expo-router'
 import { firstParam } from '../navigation/route-param-reader'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
@@ -7,6 +16,9 @@ import { useOwnsShellRequest } from './session-shell-request'
 import { BotHomeEntry } from './bot-home-entry'
 
 type Params = Readonly<Record<string, string | string[] | undefined>>
+// Module-wide so a remounted page never reuses a pane-change intent an earlier mount consumed.
+let paneChanges = 0
+
 function routeRequest(param: BridgeClearableRouteParam, value: string, params?: Params) {
   const guarded = param === 'expectedBotRuntimeId' || param === 'paneKey'
   const runtime = guarded && firstParam(params?.expectedBotRuntimeId)
@@ -17,11 +29,6 @@ function routeRequest(param: BridgeClearableRouteParam, value: string, params?: 
     sourceId: runtime ? firstParam(params?.expectedBotSourceId) : undefined
   }
 }
-
-// Module-wide so a remounted page never reuses a pane-change intent an earlier mount consumed.
-let paneChanges = 0
-
-type RouteRequest = { value: string; intent: string | null; pane: string | null }
 
 /** Keep an arrival after its route acknowledgement, until the consumer applies it. With
  *  `intentParam`, each new intent delivers its own `param`, or an empty request when it has none,
@@ -51,37 +58,47 @@ export function useSessionRouteRequest(
   const urlPane = (paneParam && firstParam(search[paneParam])) || null
   const intent = useRef(shellIntent || urlIntent)
   const delivered = useRef((paneParam && shellParams?.[paneParam]) || urlPane)
-  const [request, setRequest] = useState<RouteRequest | null>(() =>
-    seed ? { value: seed, intent: intent.current, pane: delivered.current } : null
+  const [request, setRequest] = useState(() =>
+    seed
+      ? {
+          ...routeRequest(param, seed, shellParams?.[param] ? shellParams : search),
+          intent: intent.current,
+          pane: delivered.current
+        }
+      : null
   )
   // Read in the URL effect without re-running it on a pane change alone.
   const latestUrlPane = useRef(urlPane)
   useLayoutEffect(() => {
     latestUrlPane.current = urlPane
   })
+  const [completed, complete] = useState<typeof request>(null)
   const applied = useRef(seed)
   const mountUrlValue = useRef(urlValue)
   const mountUrlIntent = useRef(urlIntent)
   const pane = useRef((paneParam && shellParams?.[paneParam]) || null)
-  const record = useCallback((value: string, fromUrl = false) => {
-    if (fromUrl || applied.current !== value) {
-      applied.current = value
-      setRequest({ value, intent: intent.current, pane: delivered.current })
+  const record = useCallback((next: ReturnType<typeof routeRequest>, fresh = false) => {
+    if (fresh || applied.current !== next.value) {
+      applied.current = next.value
+      setRequest({ ...next, intent: intent.current, pane: delivered.current })
     }
   }, [])
   // True when `next` starts a new intent; one that names no value ends the earlier request.
-  const startsIntent = useCallback((next: string | null, value: string | null) => {
-    if (!next || next === intent.current) {
-      return false
-    }
-    intent.current = next
-    if (!value) {
-      applied.current = null
-      // oxlint-disable-next-line react-doctor/no-adjust-state-on-prop-change -- Why: a one-shot request handed over by the router URL or the shell bridge, recorded once per intent as its URL param is cleared, like `record`.
-      setRequest({ value: '', intent: next, pane: delivered.current })
-    }
-    return true
-  }, [])
+  const startsIntent = useCallback(
+    (next: string | null, value: string | null) => {
+      if (!next || next === intent.current) {
+        return false
+      }
+      intent.current = next
+      if (!value) {
+        applied.current = null
+        // oxlint-disable-next-line react-doctor/no-adjust-state-on-prop-change -- Why: a one-shot request handed over by the router URL or the shell bridge, recorded once per intent as its URL param is cleared, like `record`.
+        setRequest({ ...routeRequest(param, ''), intent: next, pane: delivered.current })
+      }
+      return true
+    },
+    [param]
+  )
 
   useEffect(() => {
     // The URL's intent at mount is covered by the seed; only a later one is a new request.
@@ -92,8 +109,12 @@ export function useSessionRouteRequest(
     }
     const next = fromUrl(urlValue)
     if (fresh || urlValue !== mountUrlValue.current) {
+      mountUrlValue.current = urlValue
       delivered.current = latestUrlPane.current
-      record(urlValue, true)
+      record(next, true)
+    }
+    if (!next.guard) {
+      navigation.setParams({ [param]: undefined })
     }
   }, [navigation, param, record, startsIntent, urlIntent, urlValue])
 

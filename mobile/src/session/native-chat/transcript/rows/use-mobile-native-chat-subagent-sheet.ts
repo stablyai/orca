@@ -4,12 +4,12 @@ import {
   isToolCallBlock,
   type NativeChatMessage,
   type NativeChatSubagentEntry
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import {
   assignmentOf,
   promptOf
-} from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-handoff'
-import { codexCollabRowAgentIds } from '../../../../../../src/shared/agent-hook-listener/providers/codex/codex-collab-agent-tools'
+} from '#shared/native-chat/transcript/subagents/native-chat-subagent-handoff'
+import { codexCollabRowAgentIds } from '#shared/agent-hook-listener/providers/codex/codex-collab-agent-tools'
 import {
   mobileNativeChatSubagentChain,
   mobileNativeChatSubagentSheetMessages
@@ -127,18 +127,24 @@ export function mobileNativeChatSubagentOpenValue(
 /** The view prop the overlay hands down, named as the view names it; stable while the scope and
  *  the chat's background tasks hold, so the in-chat open context keeps its identity across frames. */
 export function useMobileNativeChatSubagentViewProp(
-  controller: Pick<MobileNativeChatController, 'nativeChatSubagents' | 'nativeChatBackgroundTasks'>
+  controller:
+    | Pick<MobileNativeChatController, 'nativeChatSubagents' | 'nativeChatBackgroundTasks'>
+    | undefined
 ) {
-  const { nativeChatSubagents: scope, nativeChatBackgroundTasks: backgroundTasks } = controller
+  const scope = controller?.nativeChatSubagents
+  const backgroundTasks = controller?.nativeChatBackgroundTasks
   return useMemo(
-    () => ({
-      rows: scope.rows,
-      entries: scope.entries,
-      openId: scope.shownId,
-      onOpen: scope.open ?? undefined,
-      onClose: scope.close,
-      backgroundTasks
-    }),
+    () =>
+      scope
+        ? {
+            rows: scope.rows,
+            entries: scope.entries,
+            openId: scope.shownId,
+            onOpen: scope.open ?? undefined,
+            onClose: scope.close,
+            backgroundTasks
+          }
+        : undefined,
     [scope, backgroundTasks]
   )
 }

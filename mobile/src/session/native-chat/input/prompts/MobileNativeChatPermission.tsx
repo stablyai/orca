@@ -28,9 +28,9 @@ import {
   URL_APPROVAL_DECLINE_OPTION_ID,
   URL_APPROVAL_OPEN_OPTION_ID
 } from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
-import { permissionSendLock, type MobileChatPermission } from './mobile-native-chat-permission'
 import {
   isApprovalStopOption,
+  permissionSendLock,
   splitTwoButtonApproval,
   type MobileChatPermission,
   type PermissionOption

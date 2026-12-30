@@ -38,7 +38,6 @@ import { MobileAgentMessageOpenContext } from '../../transcript/agent-messages/m
 import { dispatchOpener } from '../prompts/MobileNativeChatWorkerApproval'
 import type { MobileWorkerApproval } from '../prompts/use-mobile-worker-approvals'
 import { mobileBackgroundTaskSay } from '../tasks/mobile-background-task-copy'
-import { useMobileBackgroundTaskStops } from '../tasks/use-mobile-background-task-stops'
 import type { MobileStructuredBackgroundTasks } from '../tasks/use-mobile-structured-background-tasks'
 import {
   liveRailClock,
@@ -94,7 +93,7 @@ function MobileNativeChatLiveRailImpl(props: Props): React.JSX.Element {
 
 export const MobileNativeChatLiveRail = memo(MobileNativeChatLiveRailImpl)
 
-type TaskStops = ReturnType<typeof useMobileBackgroundTaskStops> & {
+type TaskStops = Pick<MobileStructuredBackgroundTasks, 'stopping' | 'onStop'> & {
   offersStopAll: boolean
   supportsStop: boolean
 }
@@ -102,8 +101,8 @@ type TaskStops = ReturnType<typeof useMobileBackgroundTaskStops> & {
 function WithTaskStops(props: Props & { backgroundTasks: MobileStructuredBackgroundTasks }) {
   const t = useMobileTranslation()
   const say = useMemo(() => mobileBackgroundTaskSay(t), [t])
-  const { view, rowContext } = props.backgroundTasks
-  const stops = useMobileBackgroundTaskStops(props.backgroundTasks)
+  // The chat's one stop state, so the rail and a subagent drawer agree on what is stopping.
+  const { view, rowContext, stopping, onStop } = props.backgroundTasks
   const tasks = useMemo((): readonly LiveRailTask[] => {
     if (!view.show) {
       return NO_TASKS
@@ -141,7 +140,12 @@ function WithTaskStops(props: Props & { backgroundTasks: MobileStructuredBackgro
       workflows={workflows}
       unlisted={view.show && view.incomplete}
       hostClockOffsetMs={rowContext.hostClockOffsetMs}
-      stops={{ ...stops, offersStopAll: view.offersStopAll, supportsStop: view.supportsStop }}
+      stops={{
+        stopping,
+        onStop,
+        offersStopAll: view.offersStopAll,
+        supportsStop: view.supportsStop
+      }}
     />
   )
 }

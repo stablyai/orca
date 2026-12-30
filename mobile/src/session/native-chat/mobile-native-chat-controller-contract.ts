@@ -41,7 +41,7 @@ import type { useMobileNativeChatSession } from './conversation/use-mobile-nativ
 import type {
   NativeChatMessage,
   NativeChatSubagentEntry
-} from '../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import type { MobileNativeChatSessionOptionPickersProps } from './input/session-options/MobileNativeChatSessionOptionPickers'
 import type { MobileStructuredMcpPanel } from './mcp/use-mobile-structured-mcp-panel'
 import type { MobileStructuredAccountUsage } from './usage/use-mobile-structured-account-usage'
@@ -180,4 +180,5 @@ export type MobileNativeChatController = {
     shownId: string | null
     close: () => void
   }
+  nativeChatPickedTargetSelection?: StructuredAgentSessionTargetSelection
 }

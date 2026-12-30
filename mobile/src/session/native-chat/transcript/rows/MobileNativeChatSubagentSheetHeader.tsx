@@ -4,25 +4,25 @@ import { ChevronDown, ChevronLeft, X } from 'lucide-react-native'
 import { AgentStateDot, AGENT_STATE_DOT_SIZE } from '../../../../agents/presentation/AgentStateDot'
 import { PullDownMenu } from '../../../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
-import { nativeChatSubagentDotState } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-dot-state'
+import { nativeChatSubagentDotState } from '#shared/native-chat/transcript/subagents/native-chat-subagent-dot-state'
 import {
   normalizeSubagentState,
   subagentWorkStartedAt
-} from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
-import { subagentRoleLabel } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
-import { subagentStateLabel } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
-import type { NativeChatSubagentSwitcherItem } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-switcher-items'
-import { formatContextTokenCount } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
+} from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import { subagentRoleLabel } from '#shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
+import { subagentStateLabel } from '#shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
+import type { NativeChatSubagentSwitcherItem } from '#shared/native-chat/transcript/subagents/native-chat-subagent-switcher-items'
+import { formatContextTokenCount } from '#shared/native-chat/native-chat-context-usage-summary'
 import type {
   NativeChatSubagentEntry,
   NativeChatSubagentState
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import { pressedStyle, radii, spacing, type, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { scaledType } from '../messages/mobile-native-chat-message-styles'
-import { Elapsed } from '../messages/MobileNativeChatSubagentGroup'
+import { MobileNativeChatElapsed } from '../messages/MobileNativeChatElapsed'
 import { mobileNativeChatSubagentGroupSay } from '../messages/native-chat-subagent-group-copy'
 
 // Desktop's menu indents a child by 0.875rem a level; the phone's menu keeps to its spacing scale.
@@ -171,7 +171,7 @@ export function MobileNativeChatSubagentSheetHeader({
             {entry?.startedAt !== undefined ? (
               <>
                 {' · '}
-                <Elapsed
+                <MobileNativeChatElapsed
                   startedAt={subagentWorkStartedAt(entry) ?? entry.startedAt}
                   settledAt={entry.settledAt ?? null}
                   counting={counting}
@@ -291,7 +291,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textMuted
   },
   needsYou: {
-    backgroundColor: colors.agentQuestion,
-    color: colors.onAgentQuestion
+    backgroundColor: colors.agentQuestionTint,
+    color: colors.agentQuestionText
   }
 }))

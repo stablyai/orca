@@ -20,9 +20,9 @@ export function MobileNativeChatStructuredAsk({
   notice,
   autoFocus,
   files,
-  initialStep,
   onStepChange,
-  draftKey
+  draftKey,
+  holdKey
 }: {
   questions: readonly AgentJournalQuestion[]
   /** Receives the whole answer set in the shared answer encoding. */
@@ -32,7 +32,6 @@ export function MobileNativeChatStructuredAsk({
   notice?: string | null
   autoFocus?: boolean
   files?: MobileNativeChatAskFiles | null
-  initialStep?: number
   onStepChange?: (index: number) => void
   /** Where the unsent answer is kept while the card is away or the app is closed. */
   draftKey?: string
@@ -62,9 +61,8 @@ export function MobileNativeChatStructuredAsk({
       notice={notice}
       autoFocus={autoFocus}
       files={files}
-      initialStep={initialStep}
       onStepChange={onStepChange}
-      holdKey={draftKey}
+      holdKey={holdKey}
     />
   )
 }

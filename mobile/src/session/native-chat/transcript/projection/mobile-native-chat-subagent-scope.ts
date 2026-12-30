@@ -1,25 +1,25 @@
-import { agentJournalItemSubagentId } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-producer'
-import type { AgentType } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
+import { agentJournalItemSubagentId } from '#shared/agent-session/journal/agent-session-journal-producer'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   isSubagentGroupBlock,
   type NativeChatMessage,
   type NativeChatSubagentEntry
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import {
   nativeChatTurnMembership,
   type NativeChatTurnJournal
-} from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
-import { normalizeSubagentState } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
-import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
-import { isTaskListControlFrameMessage } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
-import { foldSubagentItems } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-items'
-import { prepareNativeChatMessages } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-message-preparation'
+} from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
+import { normalizeSubagentState } from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import { isAgentSessionReplyBoundary } from '#shared/agent-session/journal/agent-session-reply-boundary'
+import { isTaskListControlFrameMessage } from '#shared/native-chat/input/task-lists/native-chat-task-list-frames'
+import { foldSubagentItems } from '#shared/native-chat/transcript/subagents/native-chat-subagent-items'
+import { prepareNativeChatMessages } from '#shared/native-chat/transcript/messages/native-chat-message-preparation'
 import {
   foldToolMessages,
   isUndrawnProviderFrameMessage
-} from '../../../../../../src/shared/native-chat/tools/native-chat-tool-fold'
+} from '#shared/native-chat/tools/native-chat-tool-fold'
 import { finishMobileNativeChatMessages } from './mobile-native-chat-render-data'
-import type { StructuredAgentSubagentRoster } from '../../../../../../src/shared/agent-session/view/structured-agent-session-subagent-roster'
+import type { StructuredAgentSubagentRoster } from '#shared/agent-session/view/structured-agent-session-subagent-roster'
 
 /** The subagent a row belongs to, or null for the session's own agent. */
 export function mobileNativeChatMessageAgentId(message: NativeChatMessage): string | null {

@@ -3,15 +3,16 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type {
   NativeChatMessage,
   NativeChatSubagentEntry
-} from '../../../../../../src/shared/native-chat/native-chat-types'
-import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
-import type { MobileChatPermission } from '../../input/prompts/mobile-native-chat-permission'
-import type { MobileChatQuestion } from '../../input/prompts/mobile-native-chat-question'
+} from '#shared/native-chat/native-chat-types'
+import type { NativeChatResolvedPrompt } from '#shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type { MobileStructuredBackgroundTasks } from '../../input/tasks/use-mobile-structured-background-tasks'
 import type { MobileNativeChatSubagentSheetHistory } from './MobileNativeChatSubagentSheetList'
 import { MobileNativeChatSubagentSheet } from './MobileNativeChatSubagentSheet'
-import { useMobileNativeChatSubagentSheet } from './use-mobile-native-chat-subagent-sheet'
-import { nativeChatSubagentSwitcherItems } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-switcher-items'
+import {
+  useMobileNativeChatSubagentPrompt,
+  useMobileNativeChatSubagentSheet
+} from './use-mobile-native-chat-subagent-sheet'
+import { nativeChatSubagentSwitcherItems } from '#shared/native-chat/transcript/subagents/native-chat-subagent-switcher-items'
 import { mobileNativeChatSubagentChain } from '../projection/mobile-native-chat-subagent-scope'
 
 const EMPTY_ROWS = new Map<string, readonly NativeChatMessage[]>()
@@ -34,6 +35,8 @@ export type MobileNativeChatSubagentPrompts = {
   actionablePromptIds: readonly string[] | undefined
   /** The shown child's own prompt card, drawn at the bottom of the drawer while it is open. */
   promptCard?: React.ReactNode
+  /** Whose prompt waits on the person, as desktop's sheet host: undefined none, null the main agent. */
+  waiting?: string | null
 }
 
 /** The open subagent's sheet, or nothing when none is open or its rows haven't loaded. */
@@ -65,6 +68,7 @@ export function MobileNativeChatSubagentSheetHost({
     onOpen: subagents?.onOpen,
     onClose: subagents?.onClose ?? NO_CLOSE
   })
+  const prompt = useMobileNativeChatSubagentPrompt(sheet.agentId, conversation, subagents?.rows)
   const unnamed = t('chat.subagentGroup.unnamed', 'Subagent')
   const rows = subagents?.rows
   const switcher = useMemo(

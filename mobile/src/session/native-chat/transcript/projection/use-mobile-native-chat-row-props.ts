@@ -10,8 +10,7 @@ import type { MobileNativeChatEffectPlace } from './mobile-native-chat-turn-effe
 import type { MobileNativeChatTurnSummary } from '../turn-state/mobile-native-chat-turn-summary'
 import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import type { NativeChatTurnDiff } from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
-import type { NativeChatActivityJoin } from '../../../../../../src/shared/native-chat/transcript/events/native-chat-activity-rows'
-import { nativeChatReasoningDisclosureKey } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
+import { nativeChatReasoningDisclosureKey } from '#shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 
 export type MobileNativeChatTurnRow = {
   turnDiff?: NativeChatTurnDiff
@@ -95,6 +94,7 @@ export type MobileNativeChatSheetDisclosures = {
 /** Which sheet row is the child's live frontier while it still works. */
 export type MobileNativeChatSheetLive = {
   activeTurnIsWorking: boolean
+  withoutMeta: boolean
   trailingRun: boolean
   mayStillGrow: boolean
 }
@@ -123,6 +123,7 @@ export function mobileNativeChatSheetRowProps(
     turnStatus: null,
     turnExpanded: false,
     activeTurnIsWorking: sheet.live.activeTurnIsWorking,
+    withoutMeta: sheet.live.withoutMeta,
     trailingRun: sheet.live.trailingRun,
     mayStillGrow: sheet.live.mayStillGrow,
     // The sheet has no live line to draw a live reasoning row, so it would vanish.

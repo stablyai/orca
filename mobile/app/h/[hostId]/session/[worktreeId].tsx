@@ -69,6 +69,7 @@ function MobileSessionScreen() {
         botItem,
         homeDraft,
         subagent,
+        expectedBotRuntimeId,
         openIntent
       }
       if (value === '' || value !== held[param]) {
@@ -98,7 +99,7 @@ function MobileSessionScreen() {
           : { [param]: '' }
       )
     },
-    [botItem, homeDraft, openIntent, paneKey, router, subagent]
+    [botItem, expectedBotRuntimeId, homeDraft, openIntent, paneIntent, paneKey, router, subagent]
   )
 
   // Omit empty params: created=1 is one-shot, warning is host text, absent name derives a label, and empty paneKey marks a spent tap.

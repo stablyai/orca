@@ -1,6 +1,5 @@
 import { MobileNativeChatStructuredAsk } from './MobileNativeChatStructuredAsk'
-import { useCallback, useState } from 'react'
-import { readPromptStep, savePromptStep } from './mobile-native-chat-prompt-drafts'
+import { useState } from 'react'
 import {
   useMobileNativeChatAskAttachments,
   type MobileNativeChatAskAttachTo
@@ -30,14 +29,7 @@ export function MobileNativeChatQuestion({
   const cancel = onCancel && (() => onCancel(question.prompt))
   // Picks and step belong to one question: a caller that keeps the card mounted for the next starts fresh.
   const key = mobileChatQuestionKey(question)
-  const [step, setStepState] = useState(0)
-  const setStep = useCallback(
-    (next: number): void => {
-      setStepState(next)
-      savePromptStep(key, next)
-    },
-    [key]
-  )
+  const [step, setStep] = useState(0)
   const files = useMobileNativeChatAskAttachments(
     attachTo && question.prompt
       ? { ...attachTo, scope: `${question.prompt.itemId}:${question.prompt.expectedRevision}` }
@@ -55,9 +47,9 @@ export function MobileNativeChatQuestion({
       notice={notice}
       autoFocus={autoFocus}
       files={files}
-      initialStep={readPromptStep(key)}
       onStepChange={setStep}
-      draftKey={key}
+      draftKey={question.draftKey}
+      holdKey={key}
     />
   )
 }

@@ -1,6 +1,6 @@
-import type { AgentType } from '../../../../src/shared/agent-status/contracts/agent-status-types'
-import type { AgentChildRowModel } from '../../../../src/shared/agent-status/presentation/agent-child-row-model'
-import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { AgentChildRowModel } from '#shared/agent-status/presentation/agent-child-row-model'
+import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
 
 // Providers whose child-work providerId is proven to equal the journal agentId; kilo shares the OpenCode ACP dialect.
 const JOURNAL_KEYED_PROVIDERS: ReadonlySet<AgentType> = new Set<AgentType>([

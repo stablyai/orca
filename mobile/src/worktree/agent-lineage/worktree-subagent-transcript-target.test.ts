@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { NativeChatMessage } from '../../../../src/shared/native-chat/native-chat-types'
-import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { mobileNativeChatChildRowGroups } from '../../session/native-chat/transcript/projection/mobile-native-chat-subagent-scope'
 import { worktreeAgentChildRows } from './worktree-agent-child-rows'
 import { resolveWorktreeSubagentTranscriptTarget } from './worktree-subagent-transcript-target'

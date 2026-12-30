@@ -41,13 +41,7 @@ export function useMobileNativeChatPermissionDeclineWords(
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const inputRef = useRef<TextInputInstance>(null)
-  // The same identity the card is keyed by, so words survive a remount of one approval.
-  const draftKey = JSON.stringify({ ...permission, options: undefined })
-  const [words, setWordsState] = useState(() => readPromptDeclineWords(draftKey))
-  const setWords = (next: string): void => {
-    setWordsState(next)
-    savePromptDeclineWords(draftKey, next)
-  }
+  const [words, setWords] = useMobileNativeChatDeclineWords(permission.draftKey)
   const contentHeight = useTextInputContentHeight(inputRef, words)
   const decline = permission.declineWords
   const declineOption = permission.options.find(

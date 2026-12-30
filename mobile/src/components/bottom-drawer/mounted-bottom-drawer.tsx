@@ -83,6 +83,8 @@ export type MountedBottomDrawerProps = {
   interactive?: boolean
   /** False holds the sheet up while it works: Back, the backdrop and drags leave it in place. */
   dismissible?: boolean
+  /** Told of a close `dismissible` held back; a pulled sheet springs back as it is. */
+  onDismissBlocked?: () => void
   /** Consulted by Back before it closes: true means it went somewhere else (up a level) and the sheet stays. */
   onBack?: () => boolean
   zIndex?: number
@@ -112,6 +114,7 @@ export function MountedBottomDrawer({
   fillAvailable = false,
   interactive = true,
   dismissible = true,
+  onDismissBlocked,
   onBack,
   zIndex = 1000,
   scrollResetKey = null,

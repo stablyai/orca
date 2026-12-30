@@ -59,12 +59,16 @@ export function decodeSubagentRouteId(value: string): string | null {
     : null
 }
 
-/** The query fragment for a subagent open: its id and a fresh intent, or nothing. */
-export function subagentPaneQuery(childId: string | undefined): string {
+/** The query fragment for a pane open: its key, then for a subagent its id and a fresh intent; nothing without a pane. */
+export function paneQuery(paneKey: string | undefined, childId?: string): string {
+  if (!paneKey) {
+    return ''
+  }
   const subagent = childId ? encodeSubagentRouteId(childId) : null
+  const pane = `&paneKey=${encodeURIComponent(paneKey)}`
   return subagent
-    ? `&subagent=${subagent}&${SESSION_PANE_INTENT_PARAM}=${encodeURIComponent(nextPaneIntent())}`
-    : ''
+    ? `${pane}&subagent=${subagent}&${SESSION_PANE_INTENT_PARAM}=${encodeURIComponent(nextPaneIntent())}`
+    : pane
 }
 
 /** A session screen's per-request params: forwarded to its page, never part of its remount identity. */
@@ -73,6 +77,8 @@ export const SESSION_REQUEST_PARAMS = [
   'botItem',
   'homeDraft',
   'subagent',
+  'expectedBotRuntimeId',
+  'expectedBotSourceId',
   BRIDGE_OPEN_INTENT_ROUTE_PARAM,
   SESSION_PANE_INTENT_PARAM
 ] as const

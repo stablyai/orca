@@ -30,7 +30,7 @@ import {
 import { hostStatusSchema } from '../../../transport/hosts/host-status-reply-schema'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { RPC_REQUEST_MIN_ACK_MS } from '../../../transport/rpc/rpc-request-budget'
-import { withTimeout } from '../../../../../src/shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 
 export type HostSubscribeCapabilities = {
   textAppend: AgentSessionTextAppendCapabilities | null
@@ -92,7 +92,9 @@ export async function hostSubscribeCapabilities(
   const relayed = client.requestRoute?.(undefined).intermediary
   const reply = await readHostStatusReply(client, {
     timeoutMs,
-    failWhenDisconnected: true
+    failWhenDisconnected: true,
+    // A chat can resume without waiting for the desktop to start a browser for the server.
+    ...(relayed && { envelope: { skipBrowserHost: true } })
   }).catch(() => null)
   if (hostConnectionEpoch(client) !== epoch) {
     return cachedHostSubscribeCapabilities(client) ?? decodeSubscribeCapabilities([])

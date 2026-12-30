@@ -1,15 +1,10 @@
-import { useLayoutEffect } from 'react'
-import { useRouteShown } from '../navigation/route-shown'
-import { useMobileSessionItemLink } from './use-mobile-session-item-link'
-import { useMobileSessionSubagentLink } from './use-mobile-session-subagent-link'
-import { useMobileStructuredSessionOpening } from './use-mobile-structured-session-opening'
-import { useNotificationPaneNavigation } from './tabs/use-notification-pane-navigation'
 import { useMobileSessionFoundation } from './use-mobile-session-foundation'
 import { useMobileSessionScreenState } from './use-mobile-session-screen-state'
 import { useMobileSessionTerminalRuntime } from '../terminal/session/use-mobile-session-terminal-runtime'
 import { useMobileSessionFeedbackCapabilities } from './use-mobile-session-feedback-capabilities'
 import { useMobileSessionNativeChatDictation } from './use-mobile-session-native-chat-dictation'
 import { useMobileSessionItemLink } from './use-mobile-session-item-link'
+import { useMobileSessionSubagentLink } from './use-mobile-session-subagent-link'
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { useMobileSessionTabGroups } from './use-mobile-session-tab-groups'
 import { useMobileSessionActionGroups } from './use-mobile-session-action-groups'
@@ -61,23 +56,64 @@ export function useMobileSessionController(): MobileSessionGroups {
     deferredActions
   })
   const sendLiveTerminalInput = (handle: string, bytes: string) =>
-    feedbackCapabilities.sendLiveTerminalInputRef.current(handle, bytes)
-  const itemLink = useMobileSessionItemLink(feedbackCapabilities.showToast)
-  const subagentLink = useMobileSessionSubagentLink(feedbackCapabilities.showToast)
-  const nativeChatDictation = Object.assign(
-    feedbackCapabilities,
+    liveInput.sendLiveTerminalInputRef.current(handle, bytes)
+  const itemLink = useMobileSessionItemLink(feedback.showToast)
+  const subagentLink = useMobileSessionSubagentLink(feedback.showToast)
+  const { visiblePanes, nativeChat, dictationControls, subscriptions } =
     useMobileSessionNativeChatDictation(
-      feedbackCapabilities,
+      {
+        route,
+        connection,
+        tabState,
+        terminalState,
+        diffNotes,
+        sheets,
+        dictationSettings,
+        connectionRefs,
+        panes,
+        streams,
+        selection,
+        liveInput,
+        hostFeatures,
+        feedback
+      },
+      paneTerminalHandles,
       sendLiveTerminalInput,
       itemLink,
       subagentLink
     )
-  )
-  // Chat covers a split, so only its own terminal stays visible; this is the ref's one writer per commit.
-  if (nativeChatDictation.showNativeChat) {
-    nativeChatDictation.visibleTerminalHandles = nativeChatDictation.activeHandle
-      ? [nativeChatDictation.activeHandle]
-      : []
+  const state = {
+    route,
+    connection,
+    workspace,
+    screenLayout,
+    tabState,
+    terminalState,
+    terminalPreferences,
+    keyPreferences,
+    documents,
+    diffNotes,
+    creation,
+    sheets,
+    dictationSettings,
+    toastState,
+    liveInputDraft,
+    hostDetails,
+    connectionRefs,
+    panes,
+    visiblePanes,
+    streams,
+    gestureQueues,
+    selection,
+    liveInput,
+    inventoryRecovery,
+    markdownSaves,
+    deferredActions,
+    hostFeatures,
+    feedback,
+    dictationControls,
+    nativeChat,
+    subscriptions
   }
   const tabs = useMobileSessionTabGroups(state)
   const actions = useMobileSessionActionGroups({ ...state, ...tabs }, itemLink.access)

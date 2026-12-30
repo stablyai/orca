@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../../../../../shared/agent-session/requests/agent-session-current-requests-capability'
-import { HistoryParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import { SubscribeParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-subscribe-params'
+import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '#shared/agent-session/requests/agent-session-current-requests-capability'
+import { HistoryParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import { SubscribeParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-subscribe-params'
 import { phoneAgentSessionReadScope } from './structured-agent-session-current-requests'
 
 const phone = {

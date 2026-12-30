@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
 import type {
   NativeChatMessage,
   NativeChatSubagentEntry
-} from '../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import {
   mobileNativeChatMessageAgentId,
   mobileNativeChatSubagentEntries,
@@ -16,7 +16,7 @@ import {
   type SubagentTranscriptState
 } from './subagent-transcript-request'
 import type { MobileSessionSubagentLink } from '../use-mobile-session-subagent-link'
-import type { StructuredAgentSubagentRoster } from '../../../../src/shared/agent-session/view/structured-agent-session-subagent-roster'
+import type { StructuredAgentSubagentRoster } from '#shared/agent-session/view/structured-agent-session-subagent-roster'
 
 const EMPTY_ROWS: ReadonlyMap<string, readonly NativeChatMessage[]> = new Map()
 const CONSUMED_LIMIT = 50

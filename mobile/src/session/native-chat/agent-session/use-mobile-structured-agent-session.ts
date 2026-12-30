@@ -119,8 +119,9 @@ export function useMobileStructuredAgentSession(
     sendsWait,
     confirmRecorded: useMobileStructuredSendRecorded(client, sessionId, hostSupport)
   })
-  const transcript = useMobileStructuredTranscript(agent, state, sends.optimistic, sessionKey)
-  const { clearing, transcriptItems, messages, receipts, subagentRows } = transcript
+  const optimistic = sends.optimistic
+  const transcript = useMobileStructuredTranscript(effectiveAgent, state, optimistic, sessionKey)
+  const { clearing, transcriptItems, messages, receipts } = transcript
   const timing = useMobileStructuredAgentTurnTiming({ ...state, items: transcriptItems }, turnId)
   const backgroundTasks = useMobileStructuredBackgroundTasks({
     sessionKey,
@@ -252,6 +253,7 @@ export function useMobileStructuredAgentSession(
 
   return {
     ...optionFields,
+    attentionRead,
     journal: { items: state.items, submissions: state.submissions, epoch: state.epoch },
     contextUsage: useMobileStructuredContextUsage(state, contextUsageSupport),
     visualSource: useMobileNativeChatVisualSource(client, sessionId),
@@ -280,8 +282,7 @@ export function useMobileStructuredAgentSession(
     ...rewindState,
     holdUnconfirmed: sends.holdUnconfirmed,
     cancel: () => void stopPress.track(() => requestCancel()),
-    cancelPrompt: (prompt?: { itemId: string; expectedRevision: number }) =>
-      requestCancel(prompt ?? linked.promptIdentity),
+    cancelPrompt: (prompt) => requestCancel(prompt ?? linked.promptIdentity),
     receipts,
     actionablePromptIds: state.actionablePromptIds,
     permission: useMobileStructuredPermission(approvalPrompt, { ...args, sessionKey }),
@@ -319,7 +320,6 @@ export function useMobileStructuredAgentSession(
       ...harnessSwitchBase,
       queuedSwitchAgent: queuedAgentSwitch(queued.cards)?.agent ?? null
     },
-    subagentRows,
-    subagentRoster: transcript.subagentRoster
+    ...transcript.subagents
   }
 }

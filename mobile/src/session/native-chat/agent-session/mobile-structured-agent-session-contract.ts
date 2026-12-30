@@ -1,4 +1,4 @@
-import type { StructuredAgentSubagentRoster } from '../../../../../src/shared/agent-session/view/structured-agent-session-subagent-roster'
+import type { StructuredAgentSubagentRoster } from '#shared/agent-session/view/structured-agent-session-subagent-roster'
 import type { MobileComposerWriter } from '../composer/drafts/mobile-native-chat-draft-store'
 import type { MobileSessionItemLink } from '../../mobile-session-item-target'
 import type { AgentSessionSlashCommand } from '#shared/agent-session/agent-session-wire'
@@ -45,7 +45,7 @@ import type { MobileStructuredMcpPanel } from '../mcp/use-mobile-structured-mcp-
 import type { MobileStructuredAccountUsage } from '../usage/use-mobile-structured-account-usage'
 import type { MobileChatAttentionRead } from '../status/use-mobile-chat-attention-read'
 import type { MobileStructuredAsyncQuestionSkip } from './use-mobile-structured-async-questions'
-import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 
 type HarnessSwitchOptions = Readonly<Record<string, string>>
 export type MobileStructuredHarnessSwitch = {

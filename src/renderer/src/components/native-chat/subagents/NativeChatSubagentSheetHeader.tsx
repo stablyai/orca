@@ -30,7 +30,7 @@ import {
   sayNativeChatSubagentGroupWith,
   sayNativeChatSubagentStateHeading
 } from './native-chat-subagent-group-words-text'
-import { nativeChatSubagentSwitcherItems } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-switcher-items'
+import { nativeChatSubagentSwitcherItems } from '#shared/native-chat/transcript/subagents/native-chat-subagent-switcher-items'
 import { nativeChatSubagentChain } from './native-chat-subagent-scope'
 import {
   NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE,

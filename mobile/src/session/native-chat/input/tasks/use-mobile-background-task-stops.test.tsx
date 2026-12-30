@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
-import type { StructuredSessionBackgroundTasksView } from '../../../../../../src/shared/agent-session/view/structured-session-background-tasks-view'
+import type { StructuredSessionBackgroundTasksView } from '#shared/agent-session/view/structured-session-background-tasks-view'
 import type { MobileStructuredBackgroundTasks } from './use-mobile-structured-background-tasks'
 import { useMobileBackgroundTaskStops } from './use-mobile-background-task-stops'
 
@@ -17,6 +17,7 @@ describe('useMobileBackgroundTaskStops', () => {
     const view: StructuredSessionBackgroundTasksView = {
       show: true,
       isMonitoring: false,
+      holdsWork: false,
       tasks: [],
       settledTasks: [],
       supportsStop: true,

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { mobileNativeChatSubagentPrompt } from './use-mobile-native-chat-subagent-sheet'
 
 const spawnedWith = (run: string | undefined): NativeChatMessage[] => [

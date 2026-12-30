@@ -5,7 +5,7 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import type {
   NativeChatMessage,
   NativeChatSubagentEntry
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import { useMobileNativeChatSheetRows } from './use-mobile-native-chat-sheet-rows'
 import {
   MobileNativeChatItemSourceContext,
@@ -20,13 +20,12 @@ import { MobileNativeChatSubagentSheetHeader } from './MobileNativeChatSubagentS
 import { MobileNativeChatSubagentSheetStop } from './MobileNativeChatSubagentSheetStop'
 import { MobileNativeChatSubagentNeedsYouLine } from './MobileNativeChatSubagentNeedsYouLine'
 import type { MobileStructuredBackgroundTasks } from '../../input/tasks/use-mobile-structured-background-tasks'
-import { MobileNativeChatSubagentSheetBanner } from './MobileNativeChatSubagentSheetBanner'
 import {
   MobileNativeChatSubagentSheetList,
   type MobileNativeChatSubagentSheetHistory
 } from './MobileNativeChatSubagentSheetList'
-import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
-import type { NativeChatSubagentSwitcherItem } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-switcher-items'
+import type { NativeChatResolvedPrompt } from '#shared/native-chat/input/questions/native-chat-resolution-receipt'
+import type { NativeChatSubagentSwitcherItem } from '#shared/native-chat/transcript/subagents/native-chat-subagent-switcher-items'
 
 export function MobileNativeChatSubagentSheet({
   title,

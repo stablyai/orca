@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react'
-import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
-import type { NativeChatTurnJournal } from '../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { NativeChatTurnJournal } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
 import {
   mobileNativeChatChildRowGroups,
   mobileNativeChatChildTurnKeys,

@@ -21,7 +21,7 @@ import { NativeChatSubagentChip } from './NativeChatSubagentChip'
 import { NativeChatSubagentStatusIcon } from './NativeChatSubagentStatusIcon'
 import { sayNativeChatSubagentStateHeading } from './native-chat-subagent-group-words-text'
 import { sayNativeChatSessionOptionTranslated as sayOption } from '../session/options/controls/native-chat-session-option-labels-text'
-import { nativeChatSubagentSwitcherItems } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-switcher-items'
+import { nativeChatSubagentSwitcherItems } from '#shared/native-chat/transcript/subagents/native-chat-subagent-switcher-items'
 import { nativeChatSubagentChain } from './native-chat-subagent-scope'
 
 const MAIN = ''

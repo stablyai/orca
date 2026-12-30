@@ -136,7 +136,8 @@ export function projectStructuredQuestion(
     question: prompt.body.question,
     prompt: { itemId: prompt.itemId, expectedRevision: prompt.revision },
     subagentId: agentJournalItemSubagentId(prompt),
-    questions: agentSessionPromptQuestions(prompt.body)
+    questions: agentSessionPromptQuestions(prompt.body),
+    ...promptDraftKey(sessionKey, prompt)
   }
 }
 

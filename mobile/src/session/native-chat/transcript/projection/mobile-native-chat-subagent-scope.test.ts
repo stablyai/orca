@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentJournalRenderItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   NativeChatMessage,
   NativeChatSubagentEntry
-} from '../../../../../../src/shared/native-chat/native-chat-types'
-import type { NativeChatTurnJournal } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
-import { prepareNativeChatMessages } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-message-preparation'
+} from '#shared/native-chat/native-chat-types'
+import { prepareNativeChatMessages } from '#shared/native-chat/transcript/messages/native-chat-message-preparation'
 import {
   mobileNativeChatChildRowGroups,
   mobileNativeChatChildTurnKeys,
@@ -21,7 +20,7 @@ import {
 function projectChild(
   messages: readonly NativeChatMessage[],
   agentId: string,
-  journal?: NativeChatTurnJournal | null
+  journal?: Parameters<typeof mobileNativeChatChildTurnKeys>[2]
 ): NativeChatMessage[] {
   return projectMobileNativeChatChildRows(
     mobileNativeChatChildRowGroups(messages).get(agentId) ?? [],

@@ -43,6 +43,7 @@ import { mobileLiveTextViewer } from './mobile-live-text-viewer'
 import { takeNamedChatPage } from './named-chat-read'
 import { useStreamedTextPace } from './use-streamed-text-pace'
 import {
+  markStructuredStatePartial,
   reduceStructuredChatState,
   resumableStructuredCursor,
   storedStructuredSessionState,
@@ -113,7 +114,7 @@ export function useMobileStructuredAgentState(
 
   const [retries, setRetries] = useState(0)
   const apply = useCallback(
-    (action: StructuredAgentSessionAction) => {
+    (action: StructuredAgentSessionAction, partial = false) => {
       if (!sessionKey) {
         return
       }
@@ -126,6 +127,9 @@ export function useMobileStructuredAgentState(
         const next = reduceStructuredChatState(previous, action, Date.now())
         if (next === previous) {
           return current
+        }
+        if (partial) {
+          markStructuredStatePartial(next)
         }
         const updated = new Map(current)
         updated.delete(sessionKey)
@@ -167,10 +171,12 @@ export function useMobileStructuredAgentState(
       ...(readAhead
         ? {
             hydrate: async (shouldStop: () => boolean) => {
-              const page = await readAhead
+              const page = await readAhead.page
               if (page && !shouldStop()) {
-                readAheadCursor = page.liveCursor ?? page.window.nextCursor
-                apply({ type: 'history-page', page })
+                // Resuming past a page without subagents' rows would never fetch them.
+                const partial = subagentRows && !readAhead.allAgentRows
+                readAheadCursor = partial ? null : (page.liveCursor ?? page.window.nextCursor)
+                apply({ type: 'history-page', page }, partial)
               }
             }
           }
@@ -193,7 +199,10 @@ export function useMobileStructuredAgentState(
             : { type: 'error', message }
         )
       },
-      getCursor: () => resumableStructuredCursor(stateRef.current),
+      getCursor: () =>
+        stateRef.current.epoch === null
+          ? readAheadCursor
+          : resumableStructuredCursor(stateRef.current),
       onContactLost: promptSuggestionGate.onContactLost,
       onHistoryReadInvalidated: supersede,
       readCurrentRequests: (request) =>
@@ -205,7 +214,7 @@ export function useMobileStructuredAgentState(
         () => ended,
         promptSuggestionGate.onOpen
       ),
-      coalesce: { ms: STREAMED_TEXT_COALESCE_MS },
+      coalesce: { ms: textPace.ms },
       subagentRows,
       textAppend: hold.cached
         ? (hold.cached.textAppend ?? undefined)
@@ -236,7 +245,8 @@ export function useMobileStructuredAgentState(
     sessionKey,
     showsPromptSuggestions,
     subagentRows,
-    supersede
+    supersede,
+    textPace
   ])
 
   const retryRead = useCallback(() => setRetries((count) => count + 1), [])
@@ -265,11 +275,15 @@ export function useMobileStructuredAgentState(
         }
         let result: AgentSessionHistoryResult
         try {
+          const page = await olderHistoryPage(client, sessionId, cursor, timeoutMs, subagentRows)
+          if (!page) {
+            return 'failed'
+          }
           result = await callAgentSession(
             client,
             'agentSession.history',
-            { sessionId, direction: 'before', cursor, limit: AGENT_SESSION_HISTORY_MAX_LIMIT },
-            timeoutMs
+            page.params,
+            page.timeoutMs
           )
         } catch (error) {
           return isFinalAgentSessionReadRefusal(agentSessionReadFailureRefusal(error))
@@ -296,44 +310,10 @@ export function useMobileStructuredAgentState(
         // Subagent-only pages add no visible rows; keep paging until the reader has content or history ends.
         return page.items.some(isRootAgentJournalItem) ? 'drew' : 'drew-nothing'
       }
-      let result: AgentSessionHistoryResult
-      try {
-        const page = await olderHistoryPage(client, sessionId, cursor, timeoutMs, subagentRows)
-        if (!page) {
-          return 'failed'
-        }
-        result = await callAgentSession<AgentSessionHistoryResult>(
-          client,
-          'agentSession.history',
-          page.params,
-          page.timeoutMs
-        )
-      } catch (error) {
-        return isFinalAgentSessionReadRefusal(agentSessionReadFailureRefusal(error))
-          ? 'unavailable'
-          : 'failed'
-      }
-      if (!isCurrent()) {
-        return 'end'
-      }
-      if (!result.ok) {
-        return 'end'
-      }
-      if (!intact()) {
-        return 'drew-nothing'
-      }
-      const { page } = result
-      apply({ type: 'older-page', requestedCursor: cursor, page })
-      const oldest = page.items[0]
-      if (!page.hasOlder || !oldest) {
-        return 'end'
-      }
-      heads.add(oldest.sequence)
-      cursor = page.window.nextCursor
-      // Subagent-only pages add no visible rows; keep paging until the reader has content or history ends.
-      return page.items.some(isRootAgentJournalItem) ? 'drew' : 'drew-nothing'
-    })
-  }, [apply, client, loadOlderPages, sessionId, sessionKey, subagentRows])
+      loadOlderPages(readPage, maxPages)
+    },
+    [apply, client, loadOlderPages, sessionId, sessionKey, subagentRows]
+  )
 
   // Auto-page once per invisible head: subagent-only windows cannot scroll to request earlier history, including byte-capped first pages.
   const drawsNothingFrom =

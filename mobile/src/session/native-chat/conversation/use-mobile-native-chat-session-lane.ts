@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import type { MobileSessionItemLink } from '../../mobile-session-item-target'
 import { useMobileNativeChatDraftInputs } from '../composer/drafts/mobile-native-chat-draft-inputs'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -13,6 +13,7 @@ import {
   useMobileNativeChatSession,
   type MobileNativeChatSession
 } from './use-mobile-native-chat-session'
+import type { MobileComposerWriter } from '../composer/drafts/mobile-native-chat-draft-store'
 import { useMobileStructuredAgentSession } from '../agent-session/use-mobile-structured-agent-session'
 import { useMobileStructuredSessionStagedTargetSelection } from '../agent-session/use-mobile-structured-session-host-execution'
 import { useMobileStructuredSessionCommands } from '../composer/commands/use-mobile-structured-session-commands'
@@ -20,7 +21,7 @@ import type { MobileNativeChatResolution } from './mobile-native-chat-eligibilit
 import type { MobileNativeChatSendErrorReporter } from '../composer/delivery/use-mobile-native-chat-send-error'
 import { useMobileNativeChatSubagentScope } from '../use-mobile-native-chat-subagent-scope'
 import { structuredChatTranscriptIdentity } from '../transcript/persistence/mobile-native-chat-transcript-store'
-import { sessionTabPaneKey } from '../../../../../src/shared/remote-runtime/session-graph/session-tab-pane-key'
+import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
 
 // Run both hooks in fixed order and starve the inactive lane’s identity so flips preserve cached transcripts.
 export function useMobileNativeChatSessionLane({
@@ -78,6 +79,7 @@ export function useMobileNativeChatSessionLane({
     | 'nativeChatPromptSuggestion'
     | 'nativeChatRewindUnavailable'
     | 'nativeChatSubagents'
+    | 'nativeChatPickedTargetSelection'
   >
 } {
   const appendComposerText: MobileComposerWriter = Object.assign(
@@ -168,7 +170,6 @@ export function useMobileNativeChatSessionLane({
   // The same identity the structured session reads its transcript under.
   const transcriptKey = structuredChatTranscriptIdentity(
     sourceIdentity ?? '',
-    structured ? agent : null,
     structured ? sessionId : null
   )
   const subagents = useMobileNativeChatSubagentScope({
@@ -201,7 +202,10 @@ export function useMobileNativeChatSessionLane({
       nativeChatWorkerDock: workerDock,
       nativeChatPromptSuggestion: structured ? structuredSession.promptSuggestion : null,
       nativeChatRewindUnavailable: structured ? structuredSession.rewindUnavailable : null,
-      nativeChatSubagents: subagents
+      nativeChatSubagents: subagents,
+      nativeChatPickedTargetSelection: structured
+        ? structuredSession.harnessSwitch.pickedTargetSelection
+        : undefined
     }
   }
 }

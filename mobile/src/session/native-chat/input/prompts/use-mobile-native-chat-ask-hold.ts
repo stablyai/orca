@@ -36,7 +36,11 @@ export function useMobileNativeChatAskHold(
     working: source?.working === true
   })
   const elsewhere = useHeldSend(holdKey)
-  const held = (operation !== null && !givenBack) || elsewhere !== null
+  const held =
+    elsewhere !== null ||
+    (operation !== null &&
+      !givenBack &&
+      !(source && nativeChatAnswerEditedAway(operation, source.queuedCards, source.submissions)))
   const start = (control: 'answer' | 'cancel'): NativeChatAnswerOperation => {
     const current: NativeChatAnswerOperation = { inFlight: true }
     operationRef.current = current

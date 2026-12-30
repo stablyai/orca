@@ -18,7 +18,6 @@ import {
 } from '#shared/native-chat/input/questions/native-chat-ask-card-rules'
 import { useResponsiveLayout } from '../../../../layout/responsive-layout'
 import { triggerSelection } from '../../../../platform/haptics/haptics'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   MobileNativeChatPromptCardNotNow,
@@ -36,6 +35,7 @@ import {
   type MobileNativeChatAskDrafts
 } from './use-mobile-native-chat-ask-answers'
 import { MobileNativeChatAskOptionRow } from './MobileNativeChatAskOptionRow'
+import { MobileNativeChatAskStepTabs } from './MobileNativeChatAskStepTabs'
 import { MobileNativeChatOptionPreviewSheet } from '../session-options/MobileNativeChatOptionPreviewSheet'
 import {
   mobileNativeChatAskStylesSheet as stylesSheet,
@@ -78,8 +78,6 @@ type Props = {
   autoFocus?: boolean
   /** Where files on a typed answer upload; absent where the host takes none on an answer. */
   files?: MobileNativeChatAskFiles | null
-  /** The step the card opens on, for a card that moved between the chat and the drawer. */
-  initialStep?: number
   /** Optional voice dictation for the free-text / "Other…" input. */
   dictation?: AskDictation | null
   /** The prompt occurrence, so an answer on its way locks the card wherever it is drawn. */
@@ -105,10 +103,10 @@ export function MobileNativeChatAsk({
   answerLines,
   autoFocus = true,
   files: askFiles = null,
-  initialStep = 0,
   dictation: askDictation = null,
   holdKey,
-  onStepChange
+  onStepChange,
+  progressLabel
 }: Props): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()

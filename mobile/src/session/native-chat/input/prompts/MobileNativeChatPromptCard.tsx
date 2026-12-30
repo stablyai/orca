@@ -89,7 +89,11 @@ export function MobileNativeChatPromptCard({
   /** Why the last answer didn't go, shown on the card that sent it. */
   notice?: string | null
 } & MobileNativeChatPromptCardHeader): React.JSX.Element | null {
-  const permissionKey = permission ? JSON.stringify({ ...permission, options: undefined }) : ''
+  const askDraftKey =
+    ask && sendSurfaceId
+      ? mobileNativeChatPromptDraftKey(sendSurfaceId, sessionId, nativeChatAskDismissKey(ask))
+      : undefined
+  const askOccurrence = useMobileNativeChatAskCardOccurrence(askDraftKey, askWait ?? null)
   const card =
     ask && requiresTerminal ? (
       <MobileNativeChatTerminalAsk prompt={ask} onAnswerInTerminal={onAnswerInTerminal} />
@@ -121,15 +125,14 @@ export function MobileNativeChatPromptCard({
           }
           return accepted
         }}
-        // The agent isn't waiting on an async question, so Not now skips it rather than folding.
-        onCollapse={ask.replyAsMessage ? undefined : onCollapseAsk}
+        onCollapse={onCollapseAsk}
         autoFocus={autoFocus && !collapsedPrompt}
         notice={notice}
       />
     ) : permission ? (
       <MobileNativeChatPermission
-        // Re-aimed options stay one occurrence, so an in-flight answer keeps its card locked.
-        key={permissionKey}
+        // One card per occurrence, so an in-flight answer keeps its card locked.
+        key={mobileChatPermissionKey(permission)}
         permission={permission}
         onRespond={async (send, words) => (await onRespondPermission?.(send, words)) ?? false}
         onCancel={onCancelPrompt}

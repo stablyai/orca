@@ -79,12 +79,16 @@ export function useMobileStructuredTranscript(
     []
   )
   const questionTranscript = useMemo(() => mobileStructuredTranscript.stream(), [])
-  const messages = useMemo(
-    () =>
-      // The goal strip on the composer shows goal state, as on desktop.
-      omitNativeChatThreadGoalRows(projectMessages(transcriptItems, optimistic, state.submissions)),
-    [transcriptItems, optimistic, state.submissions, projectMessages]
-  )
+  const messages = useMemo(() => {
+    const projected = projectMessages(transcriptItems, optimistic, state.submissions)
+    return noteStreamedTextDerivation(
+      projectMessages,
+      projected,
+      [],
+      // The composer has a separate goal strip.
+      omitNativeChatThreadGoalRows(projected)
+    )
+  }, [transcriptItems, optimistic, state.submissions, projectMessages])
   const turnJournal = useMemo(
     () => ({ items: transcriptItems, submissions: state.submissions }),
     [transcriptItems, state.submissions]
@@ -95,8 +99,8 @@ export function useMobileStructuredTranscript(
     onClearSent,
     transcriptItems,
     messages,
-    subagentRows,
-    subagentRoster: state.subagentRoster,
+    // Passed through whole to the session's contract.
+    subagents: { subagentRows, subagentRoster: state.subagentRoster },
     receipts: questionTranscript(transcriptItems).receipts
   }
 }
