@@ -1,0 +1,94 @@
+import { closeSync, fstatSync, lstatSync, openSync } from 'node:fs'
+import type { BrowserHistorySqliteReadResult } from '../browser-history-result'
+import { historyFileSignature } from '../browser-history-source'
+import type { BrowserHistoryRequest } from '../foreign-sqlite-reader-protocol'
+import { readBrowserHistorySqlite } from './browser-history'
+import { SELECTED_FILE_FLAGS } from './browser-history-snapshot'
+
+// The history worker drops its last preview on the next request or when the worker goes idle.
+let lastPreview:
+  | {
+      key: string
+      stamp: string
+      result: Extract<BrowserHistorySqliteReadResult, { status: 'ok' }>
+      startedAt: number
+    }
+  | undefined
+
+function readableStamp(path: string, settledBefore: bigint, requireEmpty = false): string | null {
+  const info = lstatSync(path, { bigint: true, throwIfNoEntry: false })
+  if (!info) {
+    return 'missing'
+  }
+  if (
+    !info.isFile() ||
+    (requireEmpty && info.size !== 0n) ||
+    info.ctimeMs >= settledBefore ||
+    info.mtimeMs >= settledBefore
+  ) {
+    return null
+  }
+  const fd = openSync(path, SELECTED_FILE_FLAGS)
+  try {
+    const signature = historyFileSignature(info)
+    return historyFileSignature(fstatSync(fd, { bigint: true })) === signature ? signature : null
+  } finally {
+    closeSync(fd)
+  }
+}
+
+function settledStamp(path: string): string | null {
+  try {
+    // Windows can defer write timestamps until the last writer closes its handle.
+    if (process.platform === 'win32' || /^[\\/]{2}/.test(path)) {
+      return null
+    }
+    // Coarse file timestamps can hide writes in the current tick.
+    const settledBefore = BigInt(Date.now() - 3000)
+    const database = readableStamp(path, settledBefore)
+    if (!database || database === 'missing') {
+      return null
+    }
+    const wal = readableStamp(`${path}-wal`, settledBefore)
+    const journal = readableStamp(`${path}-journal`, settledBefore, true)
+    // A checkpoint can write the database and remove the WAL between these checks.
+    return wal && journal && historyFileSignature(lstatSync(path, { bigint: true })) === database
+      ? `${database}|${wal}|${journal}`
+      : null
+  } catch {
+    return null
+  }
+}
+
+export function readHistoryForImport(
+  request: BrowserHistoryRequest
+): BrowserHistorySqliteReadResult {
+  const prior = lastPreview
+  lastPreview = undefined
+  const { dbPath, format, fileIdentity, installed } = request
+  if (!installed || fileIdentity) {
+    return readBrowserHistorySqlite(dbPath, format, fileIdentity)
+  }
+
+  const startedAt = Date.now()
+  const key = JSON.stringify([installed.rendererId, dbPath, format])
+  if (installed.purpose === 'import') {
+    if (
+      prior?.key === key &&
+      startedAt >= prior.startedAt &&
+      startedAt - prior.startedAt < 30_000 &&
+      prior.result.entries.every((entry) => entry.lastVisitedAt <= startedAt) &&
+      settledStamp(dbPath) === prior.stamp
+    ) {
+      return prior.result
+    }
+    return readBrowserHistorySqlite(dbPath, format)
+  }
+
+  const stamp = settledStamp(dbPath)
+  const result = readBrowserHistorySqlite(dbPath, format)
+  if (result.status === 'ok' && stamp && !result.clamped && settledStamp(dbPath) === stamp) {
+    lastPreview = { key, stamp, result, startedAt }
+  }
+  return result
+}

@@ -7,6 +7,7 @@ import {
   discoverChromiumProfiles,
   discoverFirefoxProfiles,
   isSafeBrowserProfileDirectory,
+  type BrowserProfile,
   type DetectedBrowser,
   type FirefoxProfileFolder
 } from './browser-cookie-source-profiles'
@@ -199,7 +200,7 @@ function pickPreferredEntry<T extends { profile: { directory: string } }>(
 
 export async function detectChromiumBrowser(
   browser: (typeof CHROMIUM_BROWSERS)[number],
-  options?: { requireCookies?: boolean }
+  options?: { requireCookies?: boolean; profileDirectory?: string }
 ): Promise<DetectedBrowser | null> {
   const root = await browserRootPath(browser)
   if (!root) {
@@ -211,19 +212,32 @@ export async function detectChromiumBrowser(
     preferredDirectories,
     privacyDenied
   } = await discoverChromiumProfiles(root)
-  const probed = await Promise.all(
-    candidates.map(async (profile) => {
-      const profileDir = join(root, profile.directory)
-      const [cookiesPath, passwords, history, extensions] = await Promise.all([
-        resolveChromiumCookiesPathAsync(profileDir),
-        hasAnyFileAsync(profileDir, ['Login Data', 'Login Data For Account']),
-        !requireCookies && hasRegularFile(join(profileDir, 'History')),
-        !requireCookies && hasAnyFileAsync(profileDir, ['Preferences', 'Secure Preferences'])
-      ])
-      const available = { cookies: Boolean(cookiesPath), passwords, history, extensions }
-      return { profile, cookiesPath, available }
-    })
-  )
+  const probe = async (profile: BrowserProfile) => {
+    const profileDir = join(root, profile.directory)
+    const [cookiesPath, passwords, history, extensions] = await Promise.all([
+      resolveChromiumCookiesPathAsync(profileDir),
+      hasAnyFileAsync(profileDir, ['Login Data', 'Login Data For Account']),
+      !requireCookies && hasRegularFile(join(profileDir, 'History')),
+      !requireCookies && hasAnyFileAsync(profileDir, ['Preferences', 'Secure Preferences'])
+    ])
+    const available = { cookies: Boolean(cookiesPath), passwords, history, extensions }
+    return { profile, cookiesPath, available }
+  }
+
+  // A chosen profile only needs its own files. Keep normal discovery for missing or empty choices.
+  const requested = options?.profileDirectory
+    ? candidates.find((profile) => profile.directory === options.profileDirectory)
+    : undefined
+  const selected = requested ? await probe(requested) : null
+  const probed =
+    selected &&
+    (requireCookies ? selected.available.cookies : Object.values(selected.available).some(Boolean))
+      ? [selected]
+      : await Promise.all(
+          candidates.map((profile) =>
+            profile === selected?.profile ? Promise.resolve(selected) : probe(profile)
+          )
+        )
   const withCookies = probed.filter((entry) => entry.available.cookies)
   const eligibleEntries = probed.filter((entry) => Object.values(entry.available).some(Boolean))
   if (requireCookies ? withCookies.length === 0 : eligibleEntries.length === 0) {
