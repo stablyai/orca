@@ -34,9 +34,9 @@ import {
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 import {
   detectInstalledAgentsWithShellPathHydration,
-  refreshShellPathAndDetectAgents,
-  type RefreshAgentsResult
+  refreshShellPathAndDetectAgents
 } from './agent-detection'
+import type { RefreshAgentsResult } from '#shared/rpc-contract/preflight/preflight-rpc-results'
 import {
   beginExplicitNativeAgentRefresh,
   recordExplicitNativeAgentRefresh,
@@ -48,6 +48,7 @@ import {
 } from './installed-agent-detection'
 import {
   assertWslDistroRunningForExec,
+  assertWslDistroRunningNow,
   runAsWslExecUserAct
 } from '../wsl/discovery/wsl-background-exec-gate'
 import { notifyAgentsRefreshedOnHost } from './agents-refreshed-on-host'
@@ -197,7 +198,7 @@ function resolveFolderWorkspace(
 export async function detectAgentsOnHost(
   host: AgentDetectionHost,
   options?: InstalledAgentDetectionOptions
-): Promise<string[]> {
+): Promise<TuiAgent[]> {
   // Unserved hosts are unverifiable; [] would falsely cache no installed agents.
   if (host.kind === 'ssh') {
     throw new SshHostNotServedError(host.connectionId)
@@ -206,10 +207,16 @@ export async function detectAgentsOnHost(
 }
 
 /** Background detection in a WSL runtime refuses a stopped distro; a user act for it passes. */
-export async function assertAgentDetectionHostRunning(host: AgentDetectionHost): Promise<void> {
+export async function assertAgentDetectionHostRunning(
+  host: AgentDetectionHost,
+  /** Someone wants the list now: a remembered "stopped" is asked again. */
+  options: { askAgain?: boolean } = {}
+): Promise<void> {
   const wslTarget = host.kind === 'local' ? getPreflightWslTarget(host.context) : null
   if (wslTarget) {
-    await assertWslDistroRunningForExec(wslTarget.distro)
+    await (options.askAgain ? assertWslDistroRunningNow : assertWslDistroRunningForExec)(
+      wslTarget.distro
+    )
   }
 }
 
@@ -217,7 +224,7 @@ export async function refreshAgentsOnHost(
   host: AgentDetectionHost,
   options?: InstalledAgentDetectionOptions,
   userInitiated = false,
-  background?: { previousAgents: readonly string[] }
+  background?: { previousAgents: readonly TuiAgent[] }
 ): Promise<RefreshAgentsResult> {
   if (host.kind === 'ssh') {
     throw new SshHostNotServedError(host.connectionId)

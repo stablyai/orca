@@ -21,7 +21,7 @@ export function startTerminalsOnTheHost(r: Rig, onSpawn?: (shellOverride?: strin
     spawn: committingSpawn(r.runtime, async ({ sessionId, worktreeId, shellOverride }) => {
       onSpawn?.(shellOverride)
       const id = sessionId ?? `${worktreeId}@@${randomUUID()}`
-      r.runtime.vouchSpawnedTerminal(id)
+      r.runtime.parts.records.vouchSpawnedTerminal(id)
       return { id }
     }),
     write: () => true,
