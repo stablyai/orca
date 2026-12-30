@@ -254,7 +254,6 @@
       "missingCode": "Falta el código de emparejamiento"
     },
     "pairConfirm": {
-      "backToHome": "Volver al inicio",
       "pairThisComputer": "¿Emparejar con este equipo?",
       "onlyYourOwn": "Empareja solo con equipos de confianza.",
       "pairNamedServer": "¿Emparejar con {{server}}?",
@@ -720,6 +719,7 @@
       "accountSwitchBothUnknown": "Este turno termina con la cuenta anterior. Tu próximo mensaje usará la cuenta seleccionada.",
       "accountNotMovedToUnknown": "No se pudo mover este chat a la cuenta seleccionada: {{reason}}",
       "modelFallback": "Claude cambió de modelo: {{from}} → {{to}}.",
+      "hook": "Hook: {{reason}}",
       "signIn": "Iniciar sesión",
       "signInHint": "Abre una terminal en el ordenador que ejecuta este chat",
       "forkedFrom": "Rama creada desde",
@@ -3843,7 +3843,18 @@
   "newWorkspace": {
     "sent": {
       "ready": "Listo",
-      "unconfirmed": "No se pudo confirmar el espacio de trabajo"
+      "unconfirmed": "No se pudo confirmar el espacio de trabajo",
+      "title": "Nuevos espacios de trabajo",
+      "creatingSeveral_one": "Creando {{count}} espacio de trabajo…",
+      "creatingSeveral_other": "Creando {{count}} espacios de trabajo…",
+      "creatingSeveral_many": "Creando {{count}} de espacios de trabajo…",
+      "someReady": "{{ready}} de {{total}} espacios de trabajo listos",
+      "allReady_one": "{{count}} espacio de trabajo listo",
+      "allReady_other": "{{count}} espacios de trabajo listos",
+      "allReady_many": "{{count}} de espacios de trabajo listos",
+      "needAttention_one": "{{count}} espacio de trabajo requiere atención",
+      "needAttention_other": "{{count}} espacios de trabajo requieren atención",
+      "needAttention_many": "{{count}} de espacios de trabajo requieren atención"
     },
     "loadingDrawer": {
       "downloadProgress": "Descargando… {{progress}}",
@@ -4728,7 +4739,6 @@
       "requestFailed": "La solicitud falló: {{method}}"
     },
     "header": {
-      "backToWorktrees": "Volver a los worktrees",
       "backToChat": "Volver al chat",
       "moreActions": "Más acciones de la sesión",
       "reconnectToDesktop": "Volver a conectar con el escritorio",
@@ -10801,6 +10811,7 @@
     "antigravityMultipleSignInRequests": "Antigravity inició más de una solicitud de inicio de sesión con Google.",
     "orcaAccountOrgPolicyInvalid": "Este dispositivo tiene una política de organización no válida ({{error}}). Ponte en contacto con tu administrador de TI.",
     "orcaAccountOrgNotApproved": "Este dispositivo está administrado por tu organización. Inicia sesión con una cuenta que pertenezca a una organización aprobada.",
+    "folderInaccessible": "No se puede acceder a la carpeta: {{path}}. Comprueba sus permisos y vuelve a intentarlo.",
     "claudeLoginAlreadyUsed": "Has iniciado sesión como {{login}}, que ya usa otra cuenta de Claude. Vuelve a iniciar sesión como {{account}}.",
     "claudeLoginMismatch": "Has iniciado sesión como {{login}}, no como {{account}}. Vuelve a iniciar sesión como {{account}} o añádela como una cuenta nueva.",
     "claudeAccountAlreadyAdded": "Esta cuenta de Claude ya está añadida.",

@@ -186,7 +186,6 @@
       "missingCode": "Отсутствует код сопряжения"
     },
     "pairConfirm": {
-      "backToHome": "На главный экран",
       "pairThisComputer": "Выполнить сопряжение с этим компьютером?",
       "onlyYourOwn": "Выполняйте сопряжение только с компьютером, которому доверяете.",
       "pairNamedServer": "Выполнить сопряжение ({{server}})?",
@@ -646,6 +645,7 @@
       "accountSwitchBothUnknown": "Текущий ответ завершится под прежней учётной записью. Для следующего сообщения будет использоваться выбранная учётная запись.",
       "accountNotMovedToUnknown": "Не удалось перенести этот чат на выбранную учётную запись: {{reason}}",
       "modelFallback": "Claude переключил модель: {{from}} → {{to}}.",
+      "hook": "Хук: {{reason}}",
       "signIn": "Войти",
       "signInHint": "Открывает терминал на компьютере с этим чатом",
       "forkedFrom": "Ответвление от",
@@ -3859,7 +3859,21 @@
   "newWorkspace": {
     "sent": {
       "ready": "Готово",
-      "unconfirmed": "Не удалось подтвердить рабочее пространство"
+      "unconfirmed": "Не удалось подтвердить рабочее пространство",
+      "title": "Новые рабочие пространства",
+      "someReady": "Готово рабочих пространств: {{ready}} из {{total}}",
+      "creatingSeveral_one": "Создание {{count}} рабочего пространства…",
+      "creatingSeveral_other": "Создание {{count}} рабочих пространств…",
+      "creatingSeveral_few": "Создание {{count}} рабочих пространств…",
+      "creatingSeveral_many": "Создание {{count}} рабочих пространств…",
+      "allReady_one": "{{count}} рабочее пространство готово",
+      "allReady_other": "{{count}} рабочих пространства готовы",
+      "allReady_few": "{{count}} рабочих пространства готовы",
+      "allReady_many": "{{count}} рабочих пространств готовы",
+      "needAttention_one": "{{count}} рабочее пространство требует внимания",
+      "needAttention_other": "{{count}} рабочих пространства требуют внимания",
+      "needAttention_few": "{{count}} рабочих пространства требуют внимания",
+      "needAttention_many": "{{count}} рабочих пространств требуют внимания"
     },
     "loadingDrawer": {
       "downloadProgress": "Скачивание… {{progress}}",
@@ -4777,7 +4791,6 @@
       "requestFailed": "Ошибка запроса: {{method}}"
     },
     "header": {
-      "backToWorktrees": "Вернуться к рабочим деревьям",
       "backToChat": "Вернуться в чат",
       "moreActions": "Другие действия с сессией",
       "reconnectToDesktop": "Переподключиться к компьютеру",
@@ -10941,6 +10954,7 @@
     "antigravityMultipleSignInRequests": "Antigravity запустил более одного запроса входа через Google.",
     "orcaAccountOrgPolicyInvalid": "На этом устройстве задана недопустимая политика организации ({{error}}). Обратитесь к ИТ-администратору.",
     "orcaAccountOrgNotApproved": "Это устройство управляется вашей организацией. Войдите с аккаунтом, принадлежащим одобренной организации.",
+    "folderInaccessible": "Нет доступа к папке: {{path}}. Проверьте права доступа и повторите попытку.",
     "claudeLoginAlreadyUsed": "Вы вошли как {{login}}, который уже используется другой учётной записью Claude. Войдите снова как {{account}}.",
     "claudeLoginMismatch": "Вы вошли как {{login}}, а не {{account}}. Войдите снова как {{account}} или добавьте учётную запись, в которую вы вошли, как новую.",
     "claudeAccountAlreadyAdded": "Эта учётная запись Claude уже добавлена.",
