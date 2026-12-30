@@ -56,7 +56,6 @@ const HERE_DOCUMENT_WORD_QUOTE_RE = /'([^']*)'|"([^"]*)"|\\(.)/g
 const QUOTES = new Set<string | undefined>(['"', "'", "$'", '<#'])
 // A line break inside `${name:-text}` is text too.
 const HOLDS_TEXT = new Set([...QUOTES, '{', '"${'])
-const NOT_ARITHMETIC = -2
 const HOLDS_COMMANDS = new Set<string | undefined>([undefined, '(', '((', '`', 'case'])
 
 /**
@@ -73,9 +72,7 @@ function findOpenSyntax(
 ): (string | undefined)[] {
   // Innermost last, so commands in an array element's `$(...)` still get their `;`.
   const open: string[] = []
-  // Paren offsets in the whole script: the opening one by its depth in `open`, the closing one by its opening one.
-  const parenStarts: number[] = []
-  const parenEnds = new Map<number, number>()
+  const parens = trackArithmetic(arithmeticStarts)
   let nextLineStart = 0
   let recordedStarts = commentStarts
   let hereDocumentEnd = -1
@@ -128,8 +125,7 @@ function findOpenSyntax(
         const isQuotedDefault =
           readsQuotedDefaults && startsQuotedParameterDefault(line, index, inside)
         index += 1
-        parenStarts[open.length] = lineStart + index
-        const isArithmetic = arithmeticStarts.has(lineStart + index)
+        const isArithmetic = parens.open(open.length, lineStart + index)
         open.push(isQuotedDefault ? '"${' : isArithmetic ? 'arithmetic' : line[index])
       } else if (inside === '"') {
         continue
@@ -161,20 +157,15 @@ function findOpenSyntax(
         // Inside `((`, `<<` shifts a number.
         hereDocuments.push(...readHereDocumentStart(line, index))
       } else if (char === '(') {
-        // The `(` of `<(` or `>(` holds commands, so `<((a; b))` is a subshell in one.
-        const isProcess = line[index - 1] === '<' || line[index - 1] === '>'
-        parenStarts[open.length] = isProcess ? NOT_ARITHMETIC : lineStart + index
-        const isArithmetic = inside === 'arithmetic' || arithmeticStarts.has(lineStart + index)
+        const isArithmetic = parens.open(open.length, lineStart + index, line[index - 1])
         open.push(
-          isArithmetic ? 'arithmetic' : readOpenParenthesis(line, index, inside, arrayStarts)
+          isArithmetic || inside === 'arithmetic'
+            ? 'arithmetic'
+            : readOpenParenthesis(line, index, inside, arrayStarts)
         )
       } else if (char === ')' && inside !== 'case') {
         open.pop()
-        const start = parenStarts[open.length]
-        if (parenEnds.get(start + 1) === lineStart + index - 1) {
-          arithmeticStarts.add(start)
-        }
-        parenEnds.set(start, lineStart + index)
+        parens.close(open.length, lineStart + index)
       }
     }
     // The text starts below the whole command line; that of a second here-document below the first.
@@ -187,6 +178,27 @@ function findOpenSyntax(
     }
     return lineIndex < hereDocumentEnd ? '<<' : open.at(-1)
   })
+}
+
+/** Adds each `((` closed by a touching `))` to `starts`. Offsets are in the whole script. */
+function trackArithmetic(starts: Set<number>) {
+  const opened: number[] = []
+  const closed = new Map<number, number>()
+  return {
+    /** Whether an earlier pass found that arithmetic starts here. */
+    open(depth: number, at: number, before?: string): boolean {
+      // The `(` of `<(` or `>(` holds commands, so `<((a; b))` is a subshell in one.
+      opened[depth] = before === '<' || before === '>' ? -2 : at
+      return starts.has(at)
+    },
+    close(depth: number, at: number): void {
+      const start = opened[depth]
+      if (closed.get(start + 1) === at - 1) {
+        starts.add(start)
+      }
+      closed.set(start, at)
+    }
+  }
 }
 
 function readOpenParenthesis(
