@@ -185,6 +185,9 @@ export function useBotGroupComposerTransport(props: {
         )
       : null)
 
+  const targetChangesAgent = Boolean(
+    chosen?.nextTargetPreview && chosen.nextTargetPreview.selection.agent !== chosen.agent
+  )
   const transport: NativeChatStructuredComposerTransport = {
     runtime: runtimeEnvironmentId ? 'remote' : 'local',
     sessionId: uploadSessionId ?? `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`,
@@ -204,9 +207,9 @@ export function useBotGroupComposerTransport(props: {
     ...commands,
     acceptsImages,
     worktreeId: group && folderWorkspaceKey(group.folderWorkspaceId),
-    optionsSurface: chosen?.optionSurface ?? NO_OPTIONS,
-    optionSnapshot: chosen?.optionSnapshot ?? [],
-    contextUsage: chosen?.contextUsage,
+    optionsSurface: targetChangesAgent ? NO_OPTIONS : (chosen?.optionSurface ?? NO_OPTIONS),
+    optionSnapshot: targetChangesAgent ? [] : (chosen?.optionSnapshot ?? []),
+    contextUsage: targetChangesAgent ? undefined : chosen?.contextUsage,
     sendOut,
     ...(sendBlockedReason !== null ? { sendBlockedReason } : {}),
     send: async (text, attachments, request) => {

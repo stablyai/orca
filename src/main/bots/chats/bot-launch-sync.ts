@@ -101,6 +101,9 @@ async function syncGroupSeats(
       ...(changedBy ? { changedBy } : {})
     })
   }
+  for (const id of seatIds) {
+    host.publishRecordNotes(id)
+  }
   const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   // A paused bot's queued post would fail for good if its queue looked now.
   if (

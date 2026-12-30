@@ -43,8 +43,10 @@ export function structuredAgentSessionStatusSummary({
   runningPermissionMode,
   childWork,
   namingFailure,
+  nextTargetPreview,
   now
 }: {
+  nextTargetPreview?: AgentSessionStatusSummary['nextTargetPreview']
   sessionId: string
   session: {
     params: {
@@ -87,6 +89,7 @@ export function structuredAgentSessionStatusSummary({
   const launchDirectory = record ? agentSessionPinnedLaunchDirectory(record) : undefined
   return {
     sessionId,
+    ...(nextTargetPreview !== undefined ? { nextTargetPreview } : {}),
     ...(usageLimitContinue ? { usageLimitContinue } : {}),
     workspaceId: session.params.location.workspaceId,
     agent: session.params.provider,
@@ -211,7 +214,10 @@ export function structuredSummaryConversationNaming(
 
 export function renamedStructuredStatusSummary(
   previous: AgentSessionStatusSummary,
-  deps: Pick<StructuredAgentSessionStatusFeedDeps, 'getConversation' | 'namingFailure'>,
+  deps: Pick<
+    StructuredAgentSessionStatusFeedDeps,
+    'getConversation' | 'namingFailure' | 'nextTargetPreview'
+  >,
   sessionId: string
 ): AgentSessionStatusSummary | null {
   const record = deps.getConversation(sessionId)
@@ -245,6 +251,7 @@ export function renamedStructuredStatusSummary(
   const stagedTargetSelection = record ? record.stagedTargetSelection : prevStagedTargetSelection
   const summary: AgentSessionStatusSummary = {
     ...rest,
+    ...(deps.nextTargetPreview ? { nextTargetPreview: deps.nextTargetPreview(sessionId) } : {}),
     ...structuredSummaryConversationNaming(record, deps.namingFailure?.(sessionId)),
     ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {}),
     ...(model ? { model } : {}),

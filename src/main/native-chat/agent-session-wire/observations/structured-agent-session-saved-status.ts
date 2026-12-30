@@ -180,6 +180,7 @@ export function createSavedStructuredStatusGroup(
   readDeps: () => {
     sessions: ReadonlyMap<string, unknown>
     statusSink?: () => StructuredAgentSessionStatusSink | undefined
+    nextTargetPreview?: (sessionId: string) => AgentSessionStatusSummary['nextTargetPreview']
     isBotHome?: (workspaceId: string) => boolean
   },
   published: Map<string, StatusPublication>,
@@ -205,6 +206,9 @@ export function createSavedStructuredStatusGroup(
       deps.isBotHome?.(record.location.workspaceId) === true ||
         isBotGroupMemberSession(record.sessionId)
     )
+    if (deps.nextTargetPreview) {
+      summary.nextTargetPreview = deps.nextTargetPreview(record.sessionId)
+    }
     published.set(record.sessionId, { summary, firstInputSubmissionKey: null })
     if (summary.status !== null) {
       sink(summary, record.location, publisher)
