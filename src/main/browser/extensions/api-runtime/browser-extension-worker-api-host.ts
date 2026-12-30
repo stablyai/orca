@@ -67,7 +67,7 @@ function openEventStream(
   sess: Electron.Session,
   state: HostSessionState,
   context: WorkerContext,
-  headers: HeadersInit,
+  headers: Record<string, string>,
   subscribeActiveTabs: boolean
 ): Response {
   const encoder = new TextEncoder()
