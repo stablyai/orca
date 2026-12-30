@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { createClaudeJournalTranslator } from '../structured/journal/claude-structured-journal-translation'
 import type { ClaudeBackgroundTaskRow } from './claude-background-task-row-lifecycle'
 

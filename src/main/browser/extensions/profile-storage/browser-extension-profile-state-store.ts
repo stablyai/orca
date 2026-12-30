@@ -13,6 +13,7 @@ import { getBrowserExtensionProfileDataDirectory } from './browser-extension-pro
 
 const STATE_FILE_NAME = 'profile-state.json'
 const PERSIST_DELAY_MS = 250
+const REQUEST_READ_RETRY_MS = 1000
 
 const contextMenuItemSchema = lazyZodSchema(() =>
   z.object({
@@ -74,6 +75,7 @@ export class BrowserExtensionProfileStateStore {
   private staleTempsSwept = false
   private closed = false
   private unreadableReported = false
+  private nextRequestReadAt = 0
   /** Bumped by every change, so hot paths can cache what they derive from the state. */
   revision = 0
 
@@ -83,6 +85,14 @@ export class BrowserExtensionProfileStateStore {
   read(profileId: string, extensionId: string): BrowserExtensionProfileState | null {
     const file = this.load()
     return file && (file[profileId]?.[extensionId] ?? emptyBrowserExtensionProfileState())
+  }
+
+  /** `read` for per-network-request callers: a failed read is retried at most once a second. */
+  readForRequest(profileId: string, extensionId: string): BrowserExtensionProfileState | null {
+    if (!this.cache && performance.now() < this.nextRequestReadAt) {
+      return null
+    }
+    return this.read(profileId, extensionId)
   }
 
   /** Every extension's state in one profile (privacy precedence spans extensions); null as `read`. */
@@ -250,6 +260,7 @@ export class BrowserExtensionProfileStateStore {
           this.unreadableReported = true
           console.warn('[browser-extensions] Could not read extension state:', error)
         }
+        this.nextRequestReadAt = performance.now() + REQUEST_READ_RETRY_MS
         return null
       }
       // Missing or unparsable: start empty.

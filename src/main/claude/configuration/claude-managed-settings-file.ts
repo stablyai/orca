@@ -1,6 +1,6 @@
 import { access } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 
 /** Claude's machine-wide managed settings folder (honoring `CLAUDE_CODE_MANAGED_SETTINGS_PATH`). */
 export function claudeManagedSettingsDir(

@@ -1,7 +1,7 @@
 import { answersThroughOutbox } from '../../shared/agent-session/journal/journal-connector-reply'
 // The ends of chat turns their conversation didn't ask for: one adopted for its prompt tells how it
 // went and never what it said; an Orca-typed turn of a chat posting to Slack posts its reply too.
-import type { NativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
+import type { BotAgent } from '#shared/bot-types'
 import type { ChatNews } from './external-conversation-chat'
 import type { ConversationEvent } from './external-conversation-events'
 import { connectorFailure } from './external-conversation-failure'
@@ -24,13 +24,13 @@ export type { SlackMirrorTurn } from './slack-mirror'
 export type ChatTurnEnd = {
   ended: Omit<Extract<ConversationEvent, { kind: 'turn-ended' }>, 'origin'>
   news: Extract<ChatNews, { kind: 'turn-ended' }>
-  agent: NativeChatAgent
+  agent: BotAgent
   emit: (event: ConversationEvent) => void
   /** Whom the turn acts for, once its journal is read. */
   turnFor: (turn: EndedChatTurn) => Pick<ChatTurnEnd['ended'], 'turnFor'>
   /** The turn's workers are read, so its end never reads done while they run. */
   workersChecked: () => Promise<unknown>
-  /** Still the same signed-in account: false after a reset, so the end reaches no one. */
+  /** False once the seam is gone, so the end reaches no one. */
   current: () => boolean
   /** A leave of its thread made in this turn, confirmed once as the turn ends. */
   leave: TurnLeave

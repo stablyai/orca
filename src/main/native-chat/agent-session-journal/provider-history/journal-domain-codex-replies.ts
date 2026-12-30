@@ -6,10 +6,10 @@ import {
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { CODEX_ASYNC_QUESTION_TOOL } from '../../../../shared/native-chat/input/questions/codex-async-question-input'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/codex-async-question-input'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import { journalCanonicalItemId, journalVisibleItem } from '../history/journal-sql-item-reads'
 

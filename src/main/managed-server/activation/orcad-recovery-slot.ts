@@ -26,6 +26,8 @@ import {
   type OrcadRemoteExecTarget
 } from '../install/orcad-remote-runtime-control'
 import { stopInterruptedBunSlot, stopOrcadSlot } from './orcad-slot-stop'
+import { stopNeverReadyOrcadSlot } from './orcad-interrupted-start'
+import type { OrcadSlotProcess } from '../install/orcad-never-ready-process'
 import { orcadActivationTransactionRoot } from './orcad-activation-transaction'
 import { heldDataRootOwnerFromOrcadLog } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-startup-failure'
 import {
@@ -147,7 +149,9 @@ export async function quiesceInterruptedOrcadSlot(
   options: OrcadSlotOptions,
   /** `null` when nothing was launched, so only `otherSlot` needs ruling out. */
   version: string | null,
-  otherSlot: OrcadSlotIdentity | null
+  otherSlot: OrcadSlotIdentity | null,
+  /** The journaled candidate's process, once it had a normal start's time and never became ready. */
+  neverReady: OrcadSlotProcess | null = null
 ): Promise<OrcadSlotQuiescence> {
   const remoteDir = version === null ? null : orcadSlotDir(options, version)
   let stopped: OrcadStopOutcome =
@@ -158,7 +162,10 @@ export async function quiesceInterruptedOrcadSlot(
     (stopped === 'unknown' || stopped === 'still-running') &&
     (await slotLiveness(options, remoteDir)) === 'LIVE'
   ) {
-    stopped = await stopInterruptedBunSlot(options, remoteDir)
+    stopped =
+      neverReady && stopped === 'unknown'
+        ? await stopNeverReadyOrcadSlot(options, remoteDir, neverReady)
+        : await stopInterruptedBunSlot(options, remoteDir)
   }
   let exited = orcadStopFreedTheHost(stopped)
   if ((stopped === 'unknown' || stopped === 'unconfirmed') && remoteDir !== null) {

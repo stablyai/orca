@@ -9,14 +9,14 @@ import {
   type BotMemoryLine,
   botMemoryLineKey,
   isEmptyBotMemoryChange
-} from '../../../shared/bot-memory-lines'
+} from '#shared/bot-memory-lines'
 import {
   BOT_MEMORY_HISTORY_DAYS,
   type BotMemoryAuthor,
   type BotMemoryHistoryRow,
   BotMemoryHistoryRowSchema
-} from '../../../shared/bots/soul-memory/bot-memory-history'
-import { redactSecretLike } from '../../../shared/crash-reporting/crash-report-redaction'
+} from '#shared/bots/soul-memory/bot-memory-history'
+import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
 import {
   removeStaleOwnerOnlyStaging,
   writeOwnerOnlyFileDurable
@@ -128,10 +128,10 @@ function redactedLines(lines: readonly BotMemoryLine[]): {
     const key = botMemoryLineKey(entry)
     const copy = copies.get(key)
     if (clean || copy === undefined) {
-      kept.push({ line, after })
+      kept.push({ ...entry, line, after })
       whole &&= clean
     } else if (line === entry.line) {
-      kept.push({ line, after: copy })
+      kept.push({ ...entry, after: copy })
     } else {
       continue
     }

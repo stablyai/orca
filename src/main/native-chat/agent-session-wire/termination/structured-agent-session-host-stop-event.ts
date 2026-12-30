@@ -21,6 +21,7 @@ export type StructuredAgentSessionStopEnding =
   | {
       cause: Exclude<StructuredAgentSessionStopCause, 'user-stop'>
       evictedBy?: StructuredAgentSessionEvictedBy
+      onEvicted?: () => void
       reason?: string
       failure?: SubmissionRejectionFact
       quit?: AgentSessionResumeTrigger

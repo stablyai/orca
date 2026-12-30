@@ -16,14 +16,16 @@ import {
 } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionStatusSubscriber } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-status-feed-deps'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { ChatTabsPart } from '../../../../session-tabs/chat/chat-tabs-part'
 import type { RpcAnyMethodDeclaration, RpcContext, RpcResponse } from '../../../core'
 import { RpcDispatcher } from '../../../dispatcher'
 import { STRUCTURED_AGENT_SESSION_METHODS } from '../structured-agent-session'
 import { recordingStructuredAgentSessionLogger } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
-// Share one dispatcher harness; repopulate stable hostCalls/runtimeCalls objects per test so imports keep their identities.
+import { noClientBrowserPages } from '../../../testing/no-client-browser-pages.test-fixtures'
+// Share one dispatcher harness; repopulate stable hostCalls/chatHostCalls objects per test so imports keep their identities.
 
 export const hostCalls: Record<string, ReturnType<typeof vi.fn>> = {}
-export const runtimeCalls: Record<string, ReturnType<typeof vi.fn>> = {}
+export const chatHostCalls: Record<string, ReturnType<typeof vi.fn>> = {}
 
 function reset(record: Record<string, ReturnType<typeof vi.fn>>): void {
   for (const key of Object.keys(record)) {
@@ -145,20 +147,16 @@ export function hostStub(): StructuredAgentSessionHost {
   return hostCalls as unknown as StructuredAgentSessionHost
 }
 
+type RuntimeOverrides = Record<string, unknown> & { parts?: object }
+
 export function dispatcher(
-  runtimeOverrides: Record<string, unknown> = {},
+  runtimeOverrides: RuntimeOverrides = {},
   methods: readonly RpcAnyMethodDeclaration[] = STRUCTURED_AGENT_SESSION_METHODS
 ): RpcDispatcher {
-  reset(runtimeCalls)
-  Object.assign(runtimeCalls, {
-    // Switch-on layout-write methods answer through the runtime; no frames here.
-    answerLayoutWrite: vi.fn(async (request: () => Promise<object>) => ({
-      ...(await request()),
-      frameSeq: 0
-    })),
+  reset(chatHostCalls)
+  Object.assign(chatHostCalls, {
     getStructuredAgentSessionCreateSupport: vi.fn(async () => ({ supported: true })),
     structuredAgentSessionLaunchSeedOptions: vi.fn(() => undefined),
-    openAgentSessionRecordStore: vi.fn(async () => ({})),
     resolveStructuredAgentSessionCreateIntent: vi.fn(async (params) => ({
       envelope: params.envelope,
       location: {
@@ -178,31 +176,55 @@ export function dispatcher(
           ? { model: 'opus', effort: 'high' }
           : { model: 'gpt-5.6-sol', effort: 'medium' },
       runtimeKind: 'native'
-    })),
-    prepareStructuredAgentSessionRevealWorkspace: vi.fn(availableRevealWorkspace),
-    currentLocalStructuredSessionPresentation: vi.fn(() => null),
-    captureStructuredAgentSessionPresentation: vi.fn(() => ({ raw: null, saved: [] })),
-    removeCapturedStructuredSessionSavedTabs: vi.fn(),
-    chatTabPerson: vi.fn(() => 'owner' as const),
-    chatTabPeople: vi.fn(() => ['owner' as const]),
-    closeChatTabs: vi.fn(async () => ({ hostList: true })),
-    publishStructuredAgentSessionTab: vi.fn<OrcaRuntimeService['publishStructuredAgentSessionTab']>(
-      async (input) => input.capture?.({ tableId: null, presentation: { raw: null, saved: [] } })
-    )
+    }))
   })
+  const { parts, ...overrides } = runtimeOverrides
   const runtime = {
-    structuredAgentModelCatalog: async () => getStructuredAgentSessionHost()?.deps.modelCatalog,
-    getRuntimeId: () => 'runtime-1',
-    pairedDeviceName: () => null,
-    getClientSettings: () => ({ nativeChatProviders: EVERY_AGENT_CHAT }),
-    // The host reads saved settings privately; follow the client settings each test chose.
-    requireStore: () => ({ getSettings: () => runtime.getClientSettings() }),
-    registerSubscriptionCleanup: vi.fn(),
-    cleanupSubscription: vi.fn(),
-    cleanupSubscriptionsByPrefix: vi.fn(),
-    bots: { list: () => [] },
-    ...runtimeCalls,
-    ...runtimeOverrides
+    parts: {
+      events: {
+        subscriptions: {
+          registerOwned: vi.fn(() => ({ releaseIfCurrent: vi.fn() })),
+          cleanup: vi.fn(),
+          cleanupByPrefix: vi.fn()
+        }
+      },
+      bots: { records: { list: () => [] } },
+      host: {
+        openAgentSessionRecordStore: vi.fn(async () => ({})),
+        getRuntimeId: () => 'runtime-1',
+        pairedDeviceName: () => null,
+        getClientSettings: () => ({ nativeChatProviders: EVERY_AGENT_CHAT }),
+        // The host reads saved settings privately; follow the client settings each test chose.
+        requireStore: () => ({ getSettings: () => runtime.parts.host.getClientSettings() })
+      },
+      browser: noClientBrowserPages,
+      chatHost: {
+        structuredAgentModelCatalog: async () => getStructuredAgentSessionHost()?.deps.modelCatalog,
+        ...chatHostCalls
+      },
+      chats: {
+        prepareStructuredAgentSessionRevealWorkspace: vi.fn(availableRevealWorkspace),
+        currentLocalStructuredSessionPresentation: vi.fn(() => null),
+        captureStructuredAgentSessionPresentation: vi.fn(() => ({ raw: null, saved: [] })),
+        removeCapturedStructuredSessionSavedTabs: vi.fn(),
+        chatTabPerson: vi.fn(() => 'owner' as const),
+        chatTabPeople: vi.fn(() => ['owner' as const]),
+        publishStructuredAgentSessionTab: vi.fn<ChatTabsPart['publishStructuredAgentSessionTab']>(
+          async (input) =>
+            input.capture?.({ tableId: null, presentation: { raw: null, saved: [] } })
+        )
+      },
+      // Switch-on layout-write methods answer through the layout part; no frames here.
+      layout: {
+        answerLayoutWrite: async (request: () => Promise<object>) => ({
+          ...(await request()),
+          frameSeq: 0
+        })
+      },
+      tabClose: { closeChatTabs: async () => ({ hostList: true }) },
+      ...parts
+    },
+    ...overrides
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this partial runtime supplies the dispatcher methods under test and runtimeOverrides; a missing access fails the test.
   return new RpcDispatcher({ runtime: runtime as unknown as OrcaRuntimeService, methods })
@@ -216,7 +238,7 @@ export async function call(
     RpcContext,
     'clientId' | 'connectionId' | 'clientKind' | 'clientCapabilities' | 'callerScope' | 'signal'
   >,
-  runtimeOverrides: Record<string, unknown> = {},
+  runtimeOverrides: RuntimeOverrides = {},
   methods?: readonly RpcAnyMethodDeclaration[]
 ): Promise<RpcResponse> {
   const replies = await openStream(method, params, client, runtimeOverrides, methods)
@@ -232,7 +254,7 @@ export async function openStream(
   method: string,
   params: unknown,
   client: Parameters<typeof call>[2],
-  runtimeOverrides: Record<string, unknown> = {},
+  runtimeOverrides: RuntimeOverrides = {},
   methods?: readonly RpcAnyMethodDeclaration[]
 ): Promise<RpcResponse[]> {
   if (method === 'agentSession.subscribeStatus') {

@@ -1,14 +1,14 @@
-import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import {
   agentSessionStartRefusalParts,
   agentSessionWriteNoticeEnglish
-} from '../../../shared/agent-session/failures/agent-session-refusal-notice'
+} from '#shared/agent-session/failures/agent-session-refusal-notice'
 import {
   agentSessionRefusalReference,
   type AgentSessionRefusalReference,
   type AgentSessionWireRefusal
-} from '../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { agentSessionRefusalFailure } from '../../../shared/agent-session/failures/agent-session-write-failure'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { agentSessionRefusalFailure } from '#shared/agent-session/failures/agent-session-write-failure'
 
 /** A bot chat its agent refused to open: people read the sentence, clients word the refusal in `data`. */
 export class BotSessionRefusedError extends Error {

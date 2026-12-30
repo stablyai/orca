@@ -85,7 +85,13 @@ describe('Feishu/Lark tags in what a bot writes', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields `orca lark` reads.
     ({
       bot: h.bots[0],
-      runtime: { larkHost: h.service },
+      runtime: {
+        parts: {
+          bots: {
+            larkHost: h.service
+          }
+        }
+      },
       wakingTarget: null
     }) as unknown as LocalActionContext
   const post = (h: Harness, text: string) =>

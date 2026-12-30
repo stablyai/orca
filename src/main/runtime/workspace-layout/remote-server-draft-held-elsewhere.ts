@@ -1,11 +1,8 @@
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
-import {
-  workspaceIdentityOf,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
-import { projectLayoutGroups } from '../../../shared/workspace-layout/client-views/workspace-layout-group-projection'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { workspaceIdentityOf, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import { projectLayoutGroups } from '#shared/workspace-layout/client-views/workspace-layout-group-projection'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import type { RemoteServerLayoutCache } from './remote-server-layout-cache'
 
 /** Whether a file's tab is still on the server outside `windowKey`'s share, so its unsaved text went along. */

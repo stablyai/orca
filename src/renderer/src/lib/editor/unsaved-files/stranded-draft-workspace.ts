@@ -20,14 +20,17 @@ import { awaitsServerFrames } from '@/runtime/workspace-layout/server/awaited-se
 import { isLiveEnvironment } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
 import { isHostCatalogIdentityCurrent } from '@/store/host-catalog/host-catalog-fence'
 import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { isKeptWorktree } from '@/store/slices/worktrees/listing/kept-worktree-ids-by-host'
 import { workspaceCatalogConfirmsAbsence } from '@/store/workspaces/catalog/workspace-catalog-absence'
 import {
   currentWindowKey,
+  isCurrentTabWindowWorkspace,
   isWorkspaceOwnedByThisWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import { isOnlyInThisWindow } from '@/store/slices/editor/hydration/moved-project-edits'
 import { recoveredDraftPlace, siblingOfGoneWorkspace } from './gone-workspace-drafts'
 import {
   isDisconnectedRuntimeHostState,
@@ -82,7 +85,9 @@ export function strandedDraftWorkspace(
         ? !isRemovedServer(state, environmentId) &&
           (!isRuntimeConnected(state, environmentId) ||
             !serverListsConfirmAbsence(state, worktreeId, draftHostId))
-        : isFloating || !startupListsConfirm(state, worktreeId) || validWorktrees().has(worktreeId)
+        : isFloating ||
+          !startupListsConfirm(state, worktreeId) ||
+          (!isKeptWorktree(state, worktreeId) && validWorktrees().has(worktreeId))
     if (mayExist) {
       return 'wait'
     }
@@ -107,7 +112,9 @@ export function strandedDraftWorkspace(
     return 'wait'
   }
   // Its window recovers it; main refuses a tab from this one.
-  return isWorkspaceOwnedByThisWindow(worktreeId, host.id)
+  // A popped-out group's window owns no workspace, yet only it has the text of its closed tab.
+  return isWorkspaceOwnedByThisWindow(worktreeId, host.id) ||
+    (isOnlyInThisWindow(draft) && isCurrentTabWindowWorkspace(worktreeId, host.id))
     ? { worktreeId, executionHostId: host.id }
     : 'wait'
 }

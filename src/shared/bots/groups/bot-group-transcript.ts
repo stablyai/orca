@@ -65,21 +65,22 @@ export function earlierBotGroupPage(
   onError: (error: unknown) => void,
   isCurrent: () => boolean
 ) {
-  let loading = false
-  return async (data: BotGroupTranscript | null) => {
-    if (!isCurrent() || loading || !data?.hasEarlier) {
-      return
-    }
-    loading = true
+  let loading: Promise<boolean> | null = null
+  const load = async (data: BotGroupTranscript): Promise<boolean> => {
     const before = data.messages[0]?.sequence
     const page = await readBotGroupTranscript(read, null, before, isCurrent).catch(
       (error: unknown) => isCurrent() && onError(error)
     )
-    loading = false
+    loading = null
     if (page && isCurrent()) {
       apply({ kind: 'earlier', page })
     }
+    return Boolean(page && acceptsEarlierBotGroupPage(data, page))
   }
+  /** Whether the page joins `data`; one refused for its group ends a search. A call while one is read
+   *  waits for that one. */
+  return (data: BotGroupTranscript | null): Promise<boolean> =>
+    isCurrent() && data?.hasEarlier ? (loading ??= load(data)) : Promise.resolve(false)
 }
 
 function mergeReplies(current: BotGroupTranscript, incoming: BotGroupTranscript) {
@@ -170,7 +171,8 @@ export function reduceBotGroupTranscript(
       ? {
           ...current,
           hasEarlier: action.page.hasEarlier,
-          messages: upsert(current.messages, action.page.messages),
+          // Loaded lines are newer: one may have moved down since this page was read.
+          messages: upsert(action.page.messages, current.messages),
           replies: mergeReplies(current, action.page)
         }
       : current
@@ -186,7 +188,9 @@ export function reduceBotGroupTranscript(
       // Older pages stay only while they still join the new page and no member left, since leaving rewrites their turns.
       const joins =
         page.messages.length === 0 ||
-        current.messages.some((message) => message.id === page.messages[0].id)
+        current.messages.some(
+          ({ id, sequence }) => id === page.messages[0].id && sequence === page.messages[0].sequence
+        )
       return accepted === 'same' && joins
         ? {
             ...current,

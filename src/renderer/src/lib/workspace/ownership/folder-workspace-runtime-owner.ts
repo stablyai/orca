@@ -17,7 +17,7 @@ import {
   findIndexedFolderWorkspaceOwner,
   findIndexedProjectGroupOwner
 } from './worktree-runtime-owner-index'
-import { resolveQualifiedIndexedFolderWorkspace } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { resolveQualifiedIndexedFolderWorkspace } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import type { SingleRuntimeLegacyOwnerState } from './single-runtime-legacy-owner'
 import { getPairedWebClientEnvironmentId } from '../../../app-shell/platform/paired-web-client-host'
 
@@ -57,11 +57,12 @@ function getPreferredFolderExecutionHostId(
 /** A folder id repeats across hosts, so a host-less read takes the copy the user selected; a git id names one host. */
 export function getSelectedFolderTwinHostId(
   state: FolderSelectionState,
-  workspaceId: string | null | undefined
+  workspaceId: string | null | undefined,
+  executionHostId?: ExecutionHostId
 ): ExecutionHostId | undefined {
   const scope = workspaceId ? parseWorkspaceKey(workspaceId) : null
   return scope?.type === 'folder'
-    ? getPreferredFolderExecutionHostId(state, scope.folderWorkspaceId)
+    ? getPreferredFolderExecutionHostId(state, scope.folderWorkspaceId, executionHostId)
     : undefined
 }
 

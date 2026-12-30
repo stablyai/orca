@@ -17,6 +17,7 @@ import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-
 import {
   getStickyHeaderRowProps,
   getWorktreeVirtualRowTransform,
+  HOST_STICKY_PINNED_HEIGHT,
   shouldUseHeaderTopSpacing,
   type ActiveStickyIndexes
 } from '../viewport/virtual-rows'
@@ -75,6 +76,24 @@ export type WorktreeVirtualRowContext = {
   onWorkspaceStatusDrop: (event: React.DragEvent, status: WorkspaceStatus) => void
 }
 
+const headingReposByRows = new WeakMap<readonly RenderRow[], (Repo | undefined)[]>()
+
+/** For each row, the project copy its heading stands for. */
+function headingRepos(rows: readonly RenderRow[]): (Repo | undefined)[] {
+  let repos = headingReposByRows.get(rows)
+  if (!repos) {
+    let heading: Repo | undefined
+    repos = rows.map((row) => {
+      if (row.type === 'header') {
+        heading = row.repo
+      }
+      return heading
+    })
+    headingReposByRows.set(rows, repos)
+  }
+  return repos
+}
+
 function renderHostHeaderVirtualRow(
   ctx: WorktreeVirtualRowContext,
   row: Extract<RenderRow, { type: 'host-header' }>,
@@ -102,7 +121,12 @@ function renderHostHeaderVirtualRow(
         hasHeaderTopSpacing && !isActiveStickyHost && 'pt-1',
         isActiveStickyHost ? 'sticky -top-px' : 'absolute top-0'
       )}
-      {...getStickyHeaderRowProps(vItem, isActiveStickyHost, ctx.activeStickyRef.current.hostPush)}
+      {...getStickyHeaderRowProps(
+        vItem,
+        isActiveStickyHost,
+        ctx.activeStickyRef.current.hostPush,
+        ctx.activeStickyRef.current.groupIndex === null ? HOST_STICKY_PINNED_HEIGHT : null
+      )}
     >
       <HostSectionHeader
         row={row}
@@ -273,7 +297,8 @@ export function renderWorktreeVirtualRow(
                 ctx.item,
                 row,
                 frame,
-                activeFamily && frame.root === vItem.index
+                activeFamily && frame.root === vItem.index,
+                headingRepos(ctx.renderRows)[vItem.index]
               )}
         </div>
       </div>

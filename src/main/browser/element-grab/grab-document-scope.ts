@@ -1,5 +1,5 @@
 import type { WebFrameMain } from 'electron'
-import { GRAB_EXECUTION_REQUEST } from '../../../shared/browser/element-grab/grab-execution-protocol'
+import { GRAB_EXECUTION_REQUEST } from '#shared/browser/element-grab/grab-execution-protocol'
 
 export type GrabDocumentScope = {
   current: boolean

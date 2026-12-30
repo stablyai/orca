@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { AgentJournalSnapshot } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { automationRunOperationId } from '../launch/automation-run-operation'
@@ -154,11 +154,17 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
   } as never)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the runtime calls the observer makes
   const runtime = {
-    ensureStructuredAgentSessionHost: async () => {},
-    openAgentSessionRecordStore: async () => ({
-      getOperationRow: () => chat.operationRow,
-      getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } })
-    })
+    parts: {
+      bots: { records: { list: () => [] } },
+      host: {
+        openAgentSessionRecordStore: async () => ({
+          getOperationRow: () => chat.operationRow,
+          getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } })
+        }),
+        requireStore: () => ({ listAutomations: () => [] })
+      },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+    }
   } as unknown as OrcaRuntimeService
   const controller = new AbortController()
   chat.cancel = () => controller.abort()

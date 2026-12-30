@@ -1,8 +1,8 @@
 import {
   agentSessionRunPlacement,
   type AgentSessionRunPlacement
-} from '../../shared/agent-session/lifecycle/agent-session-run-placement'
-import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/agent-session-run-placement'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { ProviderRelayRunRecord } from './provider-relay-run-liveness'
 
 type Records = {

@@ -11,7 +11,7 @@ import { SidebarSectionsIntroCard } from './SidebarSectionsIntroCard'
 const noop = (): void => {}
 const row = { checked: true, disabled: false, onChange: noop }
 const rows = [
-  { ...row, id: 'projects', icon: FolderClosed, label: 'Projects' },
+  { ...row, id: 'projects', icon: FolderClosed, label: 'Workspaces' },
   { ...row, id: 'bots', icon: BotFaceIcon, label: 'Bots' },
   {
     ...row,
@@ -68,7 +68,7 @@ const hostStore = {
   settings: {
     ...getDefaultSettings('/home/fixture'),
     botsEnabled: true,
-    sidebarSectionsIntro: 'ready' as const
+    sidebarSectionsIntro: { undo: {} }
   }
 }
 
@@ -106,6 +106,6 @@ const hostAfter = (...presses: (string | number)[]) =>
     }
   })
 
-export const hostPreviewThreadsOn = hostAfter('Try it', 2, 1)
-export const hostWentBack = hostAfter('Try it', 2, 'Go back')
-export const hostKept = hostAfter('Try it', 2, 'Keep it')
+export const hostPreviewThreadsOn = hostAfter(2, 1)
+export const hostWentBack = hostAfter(2, 'Go back')
+export const hostKept = hostAfter(2, 'Keep it')

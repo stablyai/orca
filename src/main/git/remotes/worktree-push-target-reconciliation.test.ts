@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import type * as GitExecFileModule from '../command-runner/git-exec-file'
 import type * as WorktreeScanCacheModule from '../worktrees/catalog/worktree-scan-cache'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import { composeWorktreeId } from '../../../shared/worktree/id'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { composeWorktreeId } from '#shared/worktree/id'
 
 const mocks = vi.hoisted(() => ({
   strictList: vi.fn(),

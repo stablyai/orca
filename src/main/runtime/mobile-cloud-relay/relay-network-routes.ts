@@ -1,6 +1,6 @@
 import type WebSocket from 'ws'
 import { createRoutedWebSocketAgentSelector } from '../../network/websocket-proxy-route'
-import type { WebSocketProxyResolver } from '../../../shared/network/websocket/routed-websocket-agent'
+import type { WebSocketProxyResolver } from '#shared/network/websocket/routed-websocket-agent'
 import { createRelayDataSocket } from '../rpc/transports/relay-transport'
 import { createRelayControlSocket } from './control-channel/relay-control-socket-factory'
 

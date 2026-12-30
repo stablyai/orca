@@ -3,8 +3,8 @@
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalStatusItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeAccountOverrideText } from '../../../claude-accounts/runtime-auth/claude-account-override'
 import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'

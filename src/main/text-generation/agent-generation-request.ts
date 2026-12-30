@@ -16,7 +16,7 @@ import {
   type CommitMessagePlan
 } from '../../shared/source-control/ai/generation/commit-message-plan'
 import type { ResolvedSourceControlAiGenerationParams } from '../../shared/source-control/ai/source-control-ai-operation-resolution'
-import { openCodeVariantRetryPlan } from '../../shared/text-generation/launch/opencode-generation-command'
+import { openCodeVariantRetryPlan } from '#shared/source-control/ai/generation/opencode-generation-command'
 import { cursorUnsupportedTrustRetryPlan } from './failures/cursor-unsupported-trust-retry'
 import { copilotUnavailableModelRetryPlan } from './failures/copilot-unavailable-model-retry'
 import { codexUnavailableModelRetryPlan } from './failures/codex-unavailable-model-retry'

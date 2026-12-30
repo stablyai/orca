@@ -1,10 +1,7 @@
-import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../shared/agent-session/agent-session-attachments'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '#shared/agent-session/agent-session-attachments'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionAttachmentReferences } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
-import {
-  botItemCommentImages,
-  type BotItemCommentImage
-} from '../../../shared/bots/items/bot-items'
+import { botItemCommentImages, type BotItemCommentImage } from '#shared/bots/items/bot-items'
 import type { BotItemEventRecord } from './bot-items-schema'
 
 export function botItemCommentAttachmentBody(

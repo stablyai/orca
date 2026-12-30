@@ -1,5 +1,5 @@
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
-import type { HookInstallAgent } from '../../../shared/telemetry/schemas/telemetry-daemon-event-schemas'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import type { HookInstallAgent } from '#shared/telemetry/schemas/telemetry-daemon-event-schemas'
 import { fileWriteStep } from '../../filesystem/file-write-error'
 import { track } from '../../telemetry/client'
 

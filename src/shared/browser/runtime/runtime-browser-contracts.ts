@@ -110,7 +110,8 @@ export type BrowserFillResult = { filled: string }
 export type BrowserTypeResult = { typed: boolean }
 export type BrowserSelectResult = { selected: string }
 export type BrowserScrollResult = { scrolled: 'up' | 'down' }
-export type BrowserBackResult = { url: string; title: string }
+/** `moved` is false when history had no page in that direction; older hosts never send it. */
+export type BrowserBackResult = { url: string; title: string; moved?: boolean }
 export type BrowserReloadResult = { url: string; title: string }
 export type BrowserStopResult = { url: string; title: string }
 export type BrowserFindInPageResult = { activeMatchOrdinal: number; matches: number }
@@ -140,6 +141,8 @@ export type BrowserScreencastReadyResult = {
   tab: BrowserTabInfo
   // Echo of `frameAck: 1`: the host holds frames until the viewer acks them.
   frameAck?: true
+  /** The host accepts x/y directly on browser.mouseWheel. */
+  positionedWheel?: true
   // Echo of `binaryControl: 1`: the host accepts binary Ack and UpdateViewport control frames on this stream.
   binaryControl?: true
   /** Present only when asked with `pointerEvents: 1`; older hosts omit it. */
@@ -167,7 +170,11 @@ export type BrowserScreencastResult =
   | BrowserScreencastViewportUpdateFailedResult
   | BrowserScreencastErrorResult
 
-export type BrowserEvalResult = { result: string; origin: string }
+export type BrowserEvalResult = {
+  result: string
+  origin: string
+  resultEncoding?: 'string' | 'json'
+}
 
 export type BrowserTabInfo = {
   generation?: number
@@ -286,11 +293,14 @@ export type BrowserViewportResetResult = { reset: true }
 export type BrowserGeolocationResult = {
   latitude: number
   longitude: number
-  accuracy: number
+  /** The browser helper answers only the coordinates. */
+  accuracy?: number
 }
 
 export type BrowserInterceptedRequest = {
-  id: string
+  /** Older hosts omit it and send only `requestId`. */
+  id?: string
+  requestId?: string
   url: string
   method: string
   headers: Record<string, string>
@@ -298,6 +308,7 @@ export type BrowserInterceptedRequest = {
 }
 
 export type BrowserInterceptEnableResult = { enabled: boolean; patterns: string[] }
+export type BrowserInterceptListResult = { requests: BrowserInterceptedRequest[] }
 export type BrowserInterceptDisableResult = { disabled: boolean }
 
 export type BrowserConsoleEntry = {
@@ -321,8 +332,8 @@ export type BrowserNetworkEntry = {
 }
 
 export type BrowserNetworkLogResult = { entries: BrowserNetworkEntry[]; truncated: boolean }
-export type BrowserCaptureStartResult = { capturing: boolean }
-export type BrowserCaptureStopResult = { stopped: boolean }
+export type BrowserCaptureStartResult = { started: boolean }
+export type BrowserCaptureStopResult = { path: string; requestCount: number }
 export type BrowserTabCreateResult = {
   browserPageId: string
   /** Layout owner: the frame that shows the created tab; older hosts omit it. */

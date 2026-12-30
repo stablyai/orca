@@ -11,7 +11,7 @@ import {
   type AntigravityNativeCredential
 } from './native-credential-codec'
 import { ANTIGRAVITY_CREDENTIAL_CONFLICT, markPublishedError } from './native-file-credential-stage'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 export type AntigravityCredentialSlot = 'legacy' | 'unified'
 export type AntigravityActiveSlot = AntigravityCredentialSlot | 'unreadable'
@@ -47,6 +47,30 @@ export const isAgyLoginTempFileName = (name: string): boolean => TEMP.test(name)
 /** Every file a copied agy login leaves in an app-data folder, staging temps included. */
 export const isAgyLoginArtifactFileName = (name: string): boolean =>
   ARTIFACT.test(name) || TEMP.test(name)
+
+export function inheritsAgyDefault(env: NodeJS.ProcessEnv): boolean {
+  return process.env.ORCA_AGY_LOGIN_DEFAULT === '1' && env.AGY_UNIFIED_LOGIN === '1'
+}
+
+// A surviving terminal daemon may predate the app's login default.
+export function applyAgyTerminalLogin(env: NodeJS.ProcessEnv, project: NodeJS.ProcessEnv): void {
+  if (envValue(project, 'AGY_UNIFIED_LOGIN')) {
+    return
+  }
+  if (process.env.AGY_UNIFIED_LOGIN && !envValue(env, 'AGY_UNIFIED_LOGIN')?.trim()) {
+    env.AGY_UNIFIED_LOGIN = process.env.AGY_UNIFIED_LOGIN
+  }
+}
+
+// Let the session marker choose the login, even on agy builds that default to legacy.
+export function defaultAgyUnifiedLogin(env: NodeJS.ProcessEnv, platform = process.platform): void {
+  if (!envValue(env, 'AGY_UNIFIED_LOGIN', platform)?.trim()) {
+    env.AGY_UNIFIED_LOGIN = '1'
+    if (env === process.env) {
+      env.ORCA_AGY_LOGIN_DEFAULT = '1'
+    }
+  }
+}
 
 export function antigravityUnifiedLoginEnabled(
   env: NodeJS.ProcessEnv,

@@ -317,7 +317,7 @@ function ReviewSteps(props: {
   const t = useMobileTranslation()
   const { step, nav } = props
   const { review } = step
-  const spots = useMemo(() => reviewFlagSpots(review), [review])
+  const spots = useMemo(() => reviewFlagSpots(review, t), [review, t])
   const ctx = {
     review,
     spots,

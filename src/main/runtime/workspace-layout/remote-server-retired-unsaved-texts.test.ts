@@ -6,13 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { RuntimeHostStatusOwner } from '../../../shared/remote-runtime/host-status/runtime-host-status-owner'
-import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
-import { pureClientDraftTabKey } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import { unsavedDraftFiles } from '../../../shared/workspace-session/repeated-editor-files'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/execution-host/execution-host'
+import { RuntimeHostStatusOwner } from '#shared/remote-runtime/host-status/runtime-host-status-owner'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
+import { unsavedDraftFiles } from '#shared/workspace-session/repeated-editor-files'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import { registerSessionHandlers } from '../../ipc/session'
 import { REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME } from './remote-server-desktop-overlay-store'
 import { RemoteServerLayoutManager } from './remote-server-layout-client'
@@ -117,7 +117,9 @@ function sessionHandlers(): Map<string, (...args: never[]) => unknown> {
       parts: { sessionSnapshots: { setWorkspaceSession: write, patchWorkspaceSession: write } }
     } as never,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime parts a window's save reaches.
-    { remoteServerLayouts: layouts } as never,
+    {
+      parts: { layout: { remoteServerLayouts: layouts }, window: { windowOwnership: undefined } }
+    } as never,
     { handle: (name, handler) => void handlers.set(name, handler) }
   )
   return handlers

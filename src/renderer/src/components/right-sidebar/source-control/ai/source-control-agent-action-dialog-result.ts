@@ -21,6 +21,7 @@ export type SourceControlAgentScopeNote = {
 
 export type UseSourceControlAgentActionDialogResult = {
   handleOpenChange: (nextOpen: boolean) => void
+  hasUnsavedDraft: boolean
   agentScopeNote: SourceControlAgentScopeNote | null
   agentOptions: ReturnType<typeof getAgentCatalog>
   selectedAgent: TuiAgent | null

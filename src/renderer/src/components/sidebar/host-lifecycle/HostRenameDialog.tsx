@@ -10,6 +10,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -58,7 +59,10 @@ export function HostRenameDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        className="sm:max-w-md"
+        onInteractOutside={preventOutsideDismissWhenDirty(() => value !== (currentOverride ?? ''))}
+      >
         <DialogHeader>
           <DialogTitle>
             {t('auto.components.sidebar.HostRenameDialog.1a2b3c4d5e', 'Rename host')}

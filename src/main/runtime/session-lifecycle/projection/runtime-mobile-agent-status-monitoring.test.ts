@@ -11,6 +11,7 @@ import {
   selectRuntimeHookAgentRowForPane
 } from './runtime-mobile-agent-status-projection'
 import { buildRuntimeMobileAgentStatus } from './runtime-mobile-agent-status-builder'
+import { toAgentStatusIpcPayload } from '../../../agent-hooks/server/rows/status-ipc-payload'
 
 const now = 1_800_000_000_000
 const hour = 60 * 60 * 1000
@@ -144,4 +145,23 @@ it('gives an aged monitoring row no live agent identity', () => {
   const lookup = selectRuntimeHookAgentRowForPane([monitoring])
   expect(lookup.agentIsLive).toBe(false)
   expect(lookup.agentType).toBeNull()
+})
+
+it('names no agent from the resume-only row kept after Pi ended, but keeps its resume session', () => {
+  const resumeOnly = (agentPresence: { agent: 'pi'; ended?: true }) =>
+    toAgentStatusIpcPayload({
+      paneKey: 'tab:leaf',
+      connectionId: null,
+      receivedAt: now - 60_000,
+      stateStartedAt: now - 60_000,
+      providerSession: { key: 'session_id', id: 'session-a' },
+      providerSessionOnly: true,
+      agentPresence,
+      payload: { state: 'done', prompt: '', agentType: 'pi' }
+    })
+  const lookup = selectRuntimeHookAgentRowForPane([resumeOnly({ agent: 'pi', ended: true })])
+  expect(lookup.agentType).toBeNull()
+  expect(lookup.providerSession).toEqual({ key: 'session_id', id: 'session-a' })
+  // While Pi still runs, the same resume-only row is its identity (#10814).
+  expect(selectRuntimeHookAgentRowForPane([resumeOnly({ agent: 'pi' })]).agentType).toBe('pi')
 })

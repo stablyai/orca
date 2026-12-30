@@ -82,11 +82,15 @@ export function ReviewersPanelPicker({
               : {})}
             className="h-8 min-w-0 cursor-text rounded-md border-border/50 bg-background text-xs"
             onKeyDown={(event) =>
-              handleReviewerPickerKeyDown(event, rows, {
-                onSelect: (reviewer) => void toggleReviewer(reviewer),
-                onSubmitInput: panel.requestTypedReviewers,
-                onClose: () => panel.onOpenChange(false)
-              })
+              handleReviewerPickerKeyDown(
+                event,
+                { ...rows, loading: panel.metadataLoading },
+                {
+                  onSelect: (reviewer) => void toggleReviewer(reviewer),
+                  onSubmitInput: panel.requestTypedReviewers,
+                  onClose: () => panel.onOpenChange(false)
+                }
+              )
             }
           />
           {reviewerField.hint}

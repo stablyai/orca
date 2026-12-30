@@ -44,7 +44,10 @@ export function consumeCodexResponseMessage(
   if (setTitle) {
     accumulator.title = extractContentText(request)
   }
-  addSessionContent(accumulator, role, payload.content, timestamp, { displayContent: request })
+  addSessionContent(accumulator, role, payload.content, timestamp, {
+    displayContent: request,
+    titleFromPrompt: setTitle
+  })
   return setTitle && Boolean(accumulator.title)
 }
 
@@ -76,7 +79,8 @@ export function consumeCodexCompletedMessage(
     }
   }
   addSessionContent(accumulator, isUser ? 'user' : 'assistant', item.content, timestamp, {
-    displayContent: request
+    displayContent: request,
+    titleFromPrompt: setTitle
   })
   return setTitle && Boolean(accumulator.title)
 }
@@ -100,7 +104,8 @@ export function consumeCodexLegacyEventMessage(
     }
   }
   addSessionContent(accumulator, isUser ? 'user' : 'assistant', payload.message, timestamp, {
-    displayContent: request
+    displayContent: request,
+    titleFromPrompt: setTitle
   })
   return setTitle && Boolean(accumulator.title)
 }

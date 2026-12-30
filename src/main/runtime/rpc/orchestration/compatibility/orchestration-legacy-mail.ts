@@ -3,6 +3,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { formatMessageBanner } from '../../../orchestration/mailbox/formatting/message-formatting'
 import { ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS } from '../../../../../shared/orchestration/mailbox/orchestration-message-wait-timeout'
+import type { OrchestrationCheckResult } from '#shared/orchestration/mailbox/orchestration-check-output'
 import type { LegacyCompatibilityAuthority } from './orchestration-legacy-authority'
 import {
   operationIdentity,
@@ -20,7 +21,7 @@ export async function handleLegacyCheck(args: {
   request: RpcRequest
   params: LegacyCheckParams
   signal?: AbortSignal
-}): Promise<unknown> {
+}): Promise<OrchestrationCheckResult | undefined> {
   const { runtime, authority, request, params, signal } = args
   // A caller that names its mailbox never gets the principal's own page instead.
   if (params.run || params.dispatch) {
@@ -31,7 +32,7 @@ export async function handleLegacyCheck(args: {
   if (!principal) {
     return undefined
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (params.compatibilityQuestionAck) {
     const answer = parseLegacyQuestionAck(params.compatibilityQuestionAck)
     const acknowledged = db.legacyQuestionAnswers.acknowledgeLegacyQuestionAnswer({
@@ -146,7 +147,7 @@ export async function handleLegacyReply(args: {
   params: LegacyReplyParams
 }): Promise<unknown> {
   const { runtime, authority, request, params } = args
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const original = db.inbox.getMessageById(params.id)
   if (!original || original.delivery_contract !== 'legacy_direct') {
     return undefined
@@ -168,7 +169,7 @@ export async function handleLegacyReply(args: {
     body: params.body
   })
   if (!committed.duplicate) {
-    runtime.notifyMessageArrived(committed.message.to_handle, committed.message.type)
+    runtime.parts.mail.notifyMessageArrived(committed.message.to_handle, committed.message.type)
   }
   return {
     message: committed.message,

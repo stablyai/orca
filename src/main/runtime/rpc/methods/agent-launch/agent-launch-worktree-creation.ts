@@ -49,7 +49,9 @@ export function agentLaunchWorkspaceFactory(
   return {
     createFolderWorkspace: agentLaunchFolderWorkspaceCreator(context, agent),
     createRecoveryShell: async (worktreeId) => {
-      await context.runtime.createTerminal(`id:${worktreeId}`, { surfaceOwner: false })
+      await context.runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
+        surfaceOwner: false
+      })
     },
     createWorktree: async ({
       create,
@@ -78,14 +80,14 @@ export function agentLaunchWorkspaceFactory(
       const repo = await runtime.showRepo(worktreeCreateRepoSelector(params)).catch(refusal.rethrow)
       const automationProvenance =
         resolveAutomationWorkspaceProvenance({
-          authority: runtime,
+          authority: runtime.parts.commands.automations,
           repoSelector: params.repo,
           repo,
           request: params.automationProvenanceRequest,
           ignoreUnknownAutomation: true
         }) ??
         resolveClientAutomationWorkspaceProvenance({
-          authority: runtime,
+          authority: runtime.parts.commands.automations,
           provenance: params.clientAutomationProvenance
         })
       // Reserved before creation so a retry can recover; a failed attempt has to release it.

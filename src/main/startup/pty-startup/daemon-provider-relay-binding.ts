@@ -1,6 +1,6 @@
 import { isAbsolute } from 'node:path'
 import { app } from 'electron'
-import { nativeChatIdleStopMs } from '../../../shared/native-chat/settings/native-chat-idle-stop'
+import { nativeChatIdleStopMs } from '#shared/native-chat/settings/native-chat-idle-stop'
 import { configureKeptToolGrants } from '../../bots/tool-relay/kept-tool-grants'
 import { getDaemonRuntimeDirPath } from '../../daemon/launch/daemon-launch-paths'
 import { reportDaemonPtyCwdVerdict } from '../../daemon/observability/daemon-adoption-telemetry-event'

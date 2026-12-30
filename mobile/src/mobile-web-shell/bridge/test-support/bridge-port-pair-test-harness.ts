@@ -13,11 +13,10 @@ import { createBridgeRpcClient } from '../bridge-rpc-client'
 import type { BridgeRpcClient } from '../client-state/bridge-rpc-client-contract'
 import type { BridgeRpcClientDiagnostic } from '../client-state/bridge-client-diagnostics'
 
-// Use one FIFO per direction so subscribe/request ordering preserves recorder ordinals; deliver on microtasks so zero-time golden drains advance no virtual milliseconds.
-// Accept the recorder’s scripted client as well as the ordinary fake client.
+// One FIFO per direction keeps subscribe/request order; delivery on microtasks needs no timers.
 import type { BridgePortPair, BridgePortPairOptions } from './bridge-port-pair-contract'
 
-import { createLane, readAll, defaultVerbAnswer, neutralObservation } from './bridge-port-lane'
+import { createLane, readAll, defaultVerbAnswer } from './bridge-port-lane'
 
 const PORT_PAIR_CLIENT_IDENTITY = 'device-token-a'
 
@@ -42,20 +41,8 @@ export function createBridgePortPair<TRpc extends RpcClient>(
   let receiveOnPage: ((json: string) => void) | null = null
   let releasePagePort: (() => void) | undefined
 
-  const rewrite = options.rewriteToPage ?? ((json: string) => json)
-  const deliverToPage = (json: string) => {
-    const delivered = rewrite(json)
-    options.observation?.receivePage(json, delivered)
-    receiveOnPage?.(delivered)
-  }
-  const toPage = createLane(
-    (json) => {
-      if (!options.holdToPage?.(json)) {
-        deliverToPage(json)
-      }
-    },
-    (json) => options.observation?.capturePost(json, 'page') ?? neutralObservation()
-  )
+  const deliverToPage = (json: string) => receiveOnPage?.(json)
+  const toPage = createLane(deliverToPage)
   const host = createBridgeHost({
     client: rpc,
     post: (json) => {
@@ -112,15 +99,12 @@ export function createBridgePortPair<TRpc extends RpcClient>(
     onRouteRefused: (issue) => routeRefusals.push(issue),
     onDiagnostic: (diagnostic) => hostDiagnostics.push(diagnostic)
   })
-  const toShell = createLane(
-    (json) => {
-      host.receive(json)
-    },
-    (json) => options.observation?.capturePost(json, 'shell') ?? neutralObservation()
-  )
-  let actualClient: BridgeRpcClient
+  const toShell = createLane((json) => {
+    host.receive(json)
+  })
+  let client: BridgeRpcClient
   try {
-    actualClient = createBridgeRpcClient({
+    client = createBridgeRpcClient({
       send: (json) => {
         toShell.push(json)
       },
@@ -147,13 +131,6 @@ export function createBridgePortPair<TRpc extends RpcClient>(
     }
     throw new AggregateError(errors, 'Port pair setup and rollback failed')
   }
-  const client: BridgeRpcClient = options.observation?.invokePage
-    ? {
-        ...actualClient,
-        sendRequest: (...args) =>
-          options.observation!.invokePage!(args, () => actualClient.sendRequest(...args))
-      }
-    : actualClient
   return {
     client,
     host,

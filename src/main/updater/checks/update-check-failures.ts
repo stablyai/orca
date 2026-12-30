@@ -1,4 +1,4 @@
-import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import type { AvailableUpdate } from '../lifecycle/available-update'
 import type { UpdateStatusPublisher } from '../lifecycle/update-status-publisher'
 import type { UpdaterSettings } from '../lifecycle/updater-settings'

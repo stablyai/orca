@@ -5,7 +5,7 @@ import {
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE,
   DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
   desktopBrowserBridgeUnroutedMessage
-} from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { isDesktopBrowserBridgeHostEnabled } from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-registry'
 import type { RuntimeBrowserCommandHost } from '../../runtime/browser/commands/browser-command-contracts'
 import {

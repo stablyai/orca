@@ -9,10 +9,10 @@ import {
   type MobileNativeChatPromptRowTarget
 } from './mobile-native-chat-prompt-card-state'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { spacing, typography } from '../../../../theme/mobile-theme'
+import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { scaledType } from './mobile-native-chat-message-styles'
+import { chatRowType } from './mobile-native-chat-message-styles'
 import { MobileNativeChatQuestionText } from '../message-content/MobileNativeChatQuestionText'
 import {
   EVENT_GLYPH_SIZE,
@@ -137,7 +137,7 @@ export function AskQuestions({
   fontScale: number
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
-  const type = scaledType(typography.metaSize, fontScale)
+  const type = chatRowType(fontScale)
   return (
     <>
       {keyedQuestions(questions).map(({ key, entry }, index) => (

@@ -1,14 +1,14 @@
 import { basename } from '@/lib/path'
 import type { AppState } from '../../../types'
-import type { WorktreePurgeTarget } from './worktree-purge-target'
+import type { WorktreePurgeTarget } from './purge/worktree-purge-target'
 import {
   collectRemovalUnsavedFiles,
   currentUnsavedText,
   flushRemovalPendingEdits,
   lastViewUnsavedFiles,
   unsavedTextViewIds
-} from '@/components/editor/save/flush/removal-unsaved-editor-files'
-import { worktreePurgeClosedFileIds } from './worktree-purge-closed-files'
+} from '@/lib/editor/unsaved-files/removal-unsaved-editor-files'
+import { worktreePurgeClosedFileIds } from './purge/worktree-purge-closed-files'
 import { resolveEditorModelOwner } from '@/lib/editor/monaco/editor-model-owner'
 import {
   isRemovedRuntimeEnvironmentId,
@@ -16,7 +16,7 @@ import {
 } from '../../../host-catalog/removed-runtime-host-rows'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { findFolderWorkspaceRecord } from '../../../folder-workspaces/folder-workspace-record-index'
+import { findFolderWorkspaceRecord } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo

@@ -113,7 +113,7 @@ function OfferCard({
   note?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const answering = useNativeChatOffer(bot.id, messageId)
+  const answering = useNativeChatOffer(bot.id, messageId, offer.source)
   const setup = useConnectorSetup(bot)
   const connector = BOT_CONNECTORS.find((entry) => entry.id === offer.source)
   const workspace = connectorOfferWorkspace(offer.source, offer.workspace)
@@ -171,7 +171,13 @@ function OfferCard({
       />
     </div>
   )
-  const footer = addButton ? (
+  // Linear and GitHub sign in as the owner.
+  const ownerOnly = bot.shareViewer && (offer.source === 'linear' || offer.source === 'github')
+  const footer = ownerOnly ? (
+    connected ? undefined : (
+      <NativeChatOfferActions offer={answering} />
+    )
+  ) : addButton ? (
     connected ? (
       <NativeChatCardActions>{addButton}</NativeChatCardActions>
     ) : (

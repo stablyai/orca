@@ -1,6 +1,6 @@
 // A kept share's Relay credential, as its store reads it back.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const Text = lazyZodSchema(() => z.string().min(1))
 

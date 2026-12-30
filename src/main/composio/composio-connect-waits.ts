@@ -1,5 +1,6 @@
 // The Connects this host is waiting on, per bot and app: each polls its sign-in at Composio until it
 // ends or the wait runs out, and a newer Connect or a Cancel replaces it.
+import { sameBotHome, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import type {
   ComposioConnection,
   ComposioPendingConnect
@@ -10,7 +11,11 @@ const CONNECT_POLL_MS = 2_000
 
 export type ComposioConnectCard = { name: string; reason?: 'expired' } | null
 
+const SIGN_IN_BUSY = 'Someone else is signing in to this app. Try again in a few minutes.'
+
 type Wait = ComposioPendingConnect & {
+  /** Who pressed, by their Home; null for an agent. */
+  by: BotHomeOf | null
   accountId: string
   card: ComposioConnectCard
   timer: ReturnType<typeof setTimeout>
@@ -25,13 +30,16 @@ export type ComposioConnectWaitsDeps = {
     botId: string,
     app: string,
     connection: ComposioConnection | null,
-    card: ComposioConnectCard
+    card: ComposioConnectCard,
+    by: BotHomeOf | null
   ) => Promise<void>
   now: () => number
 }
 
 export class ComposioConnectWaits {
   private readonly waits = new Map<string, Map<string, Wait>>()
+  /** Sign-ins whose link is being made, or whose end is being handled. */
+  private readonly claims = new Set<{ botId: string; app: string; by: BotHomeOf | null }>()
 
   constructor(private readonly deps: ComposioConnectWaitsDeps) {}
 
@@ -43,9 +51,22 @@ export class ComposioConnectWaits {
     }))
   }
 
+  /** Holds the app for `by` until released; refused while another person's sign-in runs. */
+  claim(botId: string, app: string, by: BotHomeOf | null): () => void {
+    const making = [...this.claims].find((c) => c.botId === botId && c.app === app && c.by)
+    const holder = making?.by ?? this.waits.get(botId)?.get(app)?.by
+    if (by && holder && !sameBotHome(holder, by)) {
+      throw new Error(SIGN_IN_BUSY)
+    }
+    const claim = { botId, app, by }
+    this.claims.add(claim)
+    return () => void this.claims.delete(claim)
+  }
+
   start(
     botId: string,
     app: string,
+    by: BotHomeOf | null,
     link: { url: string; accountId: string },
     card: ComposioConnectCard
   ): void {
@@ -57,6 +78,7 @@ export class ComposioConnectWaits {
     }
     waits.set(app, {
       app,
+      by,
       url: link.url,
       accountId: link.accountId,
       card,
@@ -66,10 +88,14 @@ export class ComposioConnectWaits {
     this.deps.onChange()
   }
 
-  cancel(botId: string, app: string): void {
+  /** `by` a teammate ends only their own; the owner, or with none named, anyone's. */
+  cancel(botId: string, app: string, by: BotHomeOf | null = null): void {
     const wait = this.waits.get(botId)?.get(app)
     if (!wait) {
       return
+    }
+    if (by && by !== 'owner' && !(wait.by && sameBotHome(wait.by, by))) {
+      throw new Error(SIGN_IN_BUSY)
     }
     clearTimeout(wait.timer)
     this.waits.get(botId)?.delete(app)
@@ -108,11 +134,9 @@ export class ComposioConnectWaits {
       return
     }
     this.waits.get(botId)?.delete(app)
-    await this.deps.ended(
-      botId,
-      app,
-      connection?.status === 'active' ? connection : null,
-      wait.card
-    )
+    // The end drops the app's other accounts, which would take a new sign-in's too.
+    const release = this.claim(botId, app, wait.by)
+    const done = connection?.status === 'active' ? connection : null
+    await this.deps.ended(botId, app, done, wait.card, wait.by).finally(release)
   }
 }

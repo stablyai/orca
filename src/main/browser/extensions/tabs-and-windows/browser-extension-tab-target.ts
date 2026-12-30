@@ -1,4 +1,4 @@
-import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 import { BrowserExtensionApiError } from '../api-runtime/browser-extension-namespace-registry'
 import { browserExtensionSourceProfileId } from '../profile-sessions/browser-extension-route-profiles'
 import { assertBrowserExtensionProfilePresent } from '../profile-sessions/browser-extension-profile-presence'

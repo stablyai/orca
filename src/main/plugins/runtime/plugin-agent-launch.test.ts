@@ -7,6 +7,7 @@ import { clearPluginOpenedTerminals } from '../workers/host-api/plugin-opened-te
 import { bindPluginHostServices } from '../workers/host-api/plugin-host-service-bindings'
 import { pluginRuntimeRpc } from './plugin-runtime-rpc'
 import { createPluginServiceHostCall } from './plugin-service-host-call'
+import { noClientBrowserPages } from '../../runtime/rpc/testing/no-client-browser-pages.test-fixtures'
 
 const plugin = 'test.launcher'
 const workspaceId = 'fixture-worktree'
@@ -25,28 +26,37 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
   let approved = true
 
   const runtime = {
-    getRuntimeId: () => 'fixture-runtime',
-    requireStore: () => ({ getSettings: () => ({ nativeChatProviders: { codex: true } }) }),
-    getStructuredAgentSessionCreateSupport: async () => ({ supported: true }),
-    showTerminalWorkspaceLaunchScope: async () => {
-      if (pauseBeforeSpawn) {
-        paused.resolve()
-        await resume.promise
-      }
-      return { id: workspaceId, path: '/fixture-worktree', connectionId: null }
-    },
-    createTerminal: async (selector: string) => {
-      terminals.push(selector)
-      return { handle: terminalId }
-    },
-    answerLayoutWrite: async <T>(run: () => Promise<T>): Promise<T & { frameSeq: number }> => ({
-      ...(await run()),
-      frameSeq: 1
-    }),
-    callerTabLists: { holderOf: async () => undefined },
-    teammateChatList: () => undefined,
-    bots: { list: () => [] },
     parts: {
+      bots: { records: { list: () => [] } },
+      host: {
+        getRuntimeId: () => 'fixture-runtime',
+        requireStore: () => ({ getSettings: () => ({ nativeChatProviders: { codex: true } }) })
+      },
+      chatHost: { getStructuredAgentSessionCreateSupport: async () => ({ supported: true }) },
+      catalog: {
+        showTerminalWorkspaceLaunchScope: async () => {
+          if (pauseBeforeSpawn) {
+            paused.resolve()
+            await resume.promise
+          }
+          return { id: workspaceId, path: '/fixture-worktree', connectionId: null }
+        }
+      },
+      tabs: { callerTabLists: { holderOf: async () => undefined } },
+      browser: noClientBrowserPages,
+      chats: { teammateChatList: () => undefined },
+      layout: {
+        answerLayoutWrite: async <T>(run: () => Promise<T>): Promise<T & { frameSeq: number }> => ({
+          ...(await run()),
+          frameSeq: 1
+        })
+      },
+      launches: {
+        createTerminal: async (selector: string) => {
+          terminals.push(selector)
+          return { handle: terminalId }
+        }
+      },
       startupPrompts: {
         deliverStartupFollowup: async (
           _handle: string,

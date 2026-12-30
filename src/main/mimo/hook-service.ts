@@ -1,5 +1,5 @@
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { isAbsolute, join } from 'node:path'
 import { homedir } from 'node:os'
 import {
@@ -15,7 +15,7 @@ import {
 } from 'node:fs'
 import { getOpenCodeFamilyPluginSource } from '../opencode/status-hooks/plugin-source/status-plugin-module-source'
 import { sourceOverlayDirName } from '../opencode/status-hooks/overlay-dir-names'
-import { writeOverlayOpenCodePluginAtomically } from '../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
+import { writeOverlayOpenCodePluginAtomically } from '#shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import {
   clearOpenCodeOverlayManifestEntries,
   readOpenCodeOverlayManifest,

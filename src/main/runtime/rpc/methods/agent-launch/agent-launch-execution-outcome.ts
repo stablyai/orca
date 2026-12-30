@@ -90,9 +90,9 @@ export async function settleLaunchWhoseTabWasClosed(
   early: EarlyAgentLaunchTab,
   admission: { fail: (code: string) => Promise<void> }
 ): Promise<never> {
-  const handle = context.runtime.getTerminalHandleForPaneKey(early.paneKey)
+  const handle = context.runtime.parts.records.getTerminalHandleForPaneKey(early.paneKey)
   if (handle) {
-    await context.runtime.closeTerminal(handle).catch(() => {})
+    await context.runtime.parts.tabClose.closeTerminal(handle).catch(() => {})
   }
   await settleQuietly(admission.fail(AGENT_LAUNCH_TAB_CLOSED_CODE))
   throw new AgentLaunchExecutionError(new AgentLaunchTabClosedError(), AGENT_LAUNCH_TAB_CLOSED_CODE)

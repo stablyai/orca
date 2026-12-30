@@ -1,5 +1,6 @@
 import {
   AGENT_MODEL_MAX_LENGTH,
+  AGENT_STATUS_TOOL_INPUT_MAX_LENGTH,
   normalizeOptionalField
 } from '../../../../agent-status/contracts/agent-status-field-normalization'
 import type { AgentMainAgentStatus } from '../../../../agent-status/lifecycle/main-agent-status'
@@ -12,6 +13,7 @@ import {
   continueMainAgentStatus,
   mainAgentTurnInterrupted
 } from '../../../../agent-status/lifecycle/agent-lead-status-fold'
+import { asPlainRecord } from '../../../../validation/plain-record'
 import type { ClaudeSubagentRoster } from './claude-subagent-roster'
 import type { ClaudeRunningNonAgentTask } from '../background-tasks/claude-background-task-inventory'
 import type { AgentHookEventPayload } from '../../../listener-event'
@@ -200,16 +202,50 @@ export function markClaudeLeadTurnDone(
   }
 }
 
+// A sidebar label can be the teammate's name. Only the original spawn description matches
+// Claude's task inventory. Omit oversized descriptions rather than persisting a false match.
+function savedTaskDescription(value: unknown): string | undefined {
+  return typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= AGENT_STATUS_TOOL_INPUT_MAX_LENGTH
+    ? value
+    : undefined
+}
+
+export function claudeTeammateTasksForRestart(
+  roster: ClaudeSubagentRoster | undefined,
+  snapshots: readonly AgentSubagentSnapshot[] | undefined
+): Record<string, string> | undefined {
+  if (!roster || !snapshots) {
+    return undefined
+  }
+  let descriptions: Record<string, string> | undefined
+  for (const { id, state, startedAt } of snapshots) {
+    const tracked = roster.get(id)
+    if (state !== 'working' || tracked?.startedAt !== startedAt) {
+      continue
+    }
+    const description = savedTaskDescription(tracked.teammateTaskDescription)
+    if (description) {
+      descriptions ??= {}
+      descriptions[id] = description
+    }
+  }
+  return descriptions
+}
+
 /** Rebuild a pane's working roster from a persisted snapshot; live activity confirms a seed, a complete task inventory may reap an unconfirmed one whose finish hook arrived while Orca was offline. */
 export function seedClaudeSubagentRosterFromSnapshots(
   state: HookListenerState,
   paneKey: string,
-  snapshots: readonly AgentSubagentSnapshot[]
+  snapshots: readonly AgentSubagentSnapshot[],
+  teammateTasks?: unknown
 ): void {
   if (snapshots.length === 0 || state.claudeSubagentRosterByPaneKey.has(paneKey)) {
     return
   }
   const roster = getOrCreateClaudeSubagentRoster(state, paneKey)
+  const descriptions = asPlainRecord(teammateTasks)
   for (const snapshot of snapshots) {
     // Idle teammates lack confirmation after restart; restore working seeds only and require live events for idle rows.
     if (snapshot.state !== 'working') {
@@ -220,6 +256,7 @@ export function seedClaudeSubagentRosterFromSnapshots(
       startedAt: snapshot.startedAt,
       agentType: snapshot.agentType,
       description: snapshot.description,
+      teammateTaskDescription: savedTaskDescription(descriptions?.[snapshot.id]),
       // Authoritative omission may reap phantom seeds whose finish hooks were lost offline.
       backgroundTasksAuthoritative: true,
       // Restored seeds are not confirmed live work in this runtime.

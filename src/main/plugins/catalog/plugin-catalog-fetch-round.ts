@@ -1,4 +1,4 @@
-import { PLUGIN_IMAGE_RULES } from '../../../shared/plugins/images/plugin-image-fields'
+import { PLUGIN_IMAGE_RULES } from '#shared/plugins/images/plugin-image-fields'
 import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import { offlineGitEnv } from '../../git/command-runner/git-environment/git-process-env'
 import {

@@ -94,7 +94,7 @@ function getStatusReadKey(worktreePath: string, options: GetStatusOptions): stri
 // Git's stderr is unbounded and travels to remote clients; the first lines say what failed.
 const STATUS_READ_ERROR_MAX_LENGTH = 1_000
 
-function describeStatusReadError(error: unknown): string {
+export function describeStatusReadError(error: unknown): string {
   const stderr = readGitCommandFailureStderr(error)?.trim()
   const text = stderr || errorMessage(error)
   return sliceAtCodeUnitLimit(text, STATUS_READ_ERROR_MAX_LENGTH)
@@ -110,7 +110,7 @@ async function runGetStatus(
   let upstreamProbe: Promise<GitUpstreamStatus | undefined> | undefined
   let statusSucceeded = false
   let readError: string | undefined
-  const limit = resolveGitStatusLimit(options.limit)
+  const requestedLimit = resolveGitStatusLimit(options.limit)
 
   // Inside the shared lease, so callers arriving during the wait join this read.
   await waitForIndexLockRelease(worktreePath, options)
@@ -136,7 +136,9 @@ async function runGetStatus(
     stoppedEarly,
     error: statusError,
     stampedConfig: porcelainStampedConfig
-  } = await readStatusPorcelain(worktreePath, options, limit, sharedLinks)
+  } = await readStatusPorcelain(worktreePath, options, requestedLimit, sharedLinks)
+  // Keep one observed row beyond the cutoff even when the byte budget stopped Git first.
+  const limit = stoppedEarly ? Math.min(requestedLimit, parser.statusLength - 1) : requestedLimit
   let didHitLimit = false
   if (statusError === undefined) {
     didHitLimit = stoppedEarly
@@ -241,7 +243,8 @@ async function runGetStatus(
               branchName,
               goneUpstreamName,
               porcelainStampedConfig,
-              sharedProbeOptions
+              sharedProbeOptions,
+              options.bypassEffectiveUpstreamNegativeCache === true
             ).then((status) => status ?? (didHitLimit ? undefined : probeEffectiveUpstream()))
           : probeEffectiveUpstream()
       ).catch(() => undefined)
@@ -336,7 +339,9 @@ async function runGetStatus(
     ...(options.includeIgnored ? { ignoredPaths: parser.ignoredPaths } : {}),
     ...(branchLineTotal ? { branchLineTotal } : {}),
     ...(branchLineTotalUnavailable ? { branchLineTotalUnavailable } : {}),
-    ...(didHitLimit ? { didHitLimit: true, statusLength: parser.statusLength } : {}),
+    ...(didHitLimit
+      ? { didHitLimit: true, statusLimit: limit, statusLength: parser.statusLength }
+      : {}),
     ...(statusSucceeded && isUpstreamStatusSettled && resolvedUpstreamStatus
       ? { upstreamStatus: resolvedUpstreamStatus }
       : {})

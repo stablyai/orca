@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import '../../../../shared/remote-runtime/protocol/protocol-version'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import * as eventLoopYield from '../../../../shared/concurrency/event-loop-yield'
+import '#shared/remote-runtime/protocol/protocol-version'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import * as eventLoopYield from '#shared/concurrency/event-loop-yield'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import {
   listSessionTabsInventory,
@@ -31,7 +31,7 @@ class SlicedCollectionRuntime extends OrcaRuntimeService {
     })
 
   seedWorktree(worktreeId: string, title: string, version = 1): void {
-    this.storeMobileSessionSnapshot(worktreeId, {
+    this.parts.tabs.storeMobileSessionSnapshot(worktreeId, {
       worktree: worktreeId,
       publicationEpoch: 'epoch-1',
       snapshotVersion: version,
@@ -58,20 +58,20 @@ class SlicedCollectionRuntime extends OrcaRuntimeService {
   }
 
   oweStatusBump(worktreeId: string): void {
-    this.mobileSessionTabsByWorktree.oweVersion(worktreeId)
+    this.parts.tabs.mobileSessionTabsByWorktree.oweVersion(worktreeId)
     this.parts.tabs.sessionTabsPublication.schedule(worktreeId)
   }
 
   oweAndPayUnpublishedStatusBump(worktreeId: string): void {
-    this.mobileSessionTabsByWorktree.oweUnpublishedVersion(worktreeId)
-    const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
+    this.parts.tabs.mobileSessionTabsByWorktree.oweUnpublishedVersion(worktreeId)
+    const snapshot = this.parts.tabs.mobileSessionTabsByWorktree.get(worktreeId)
     if (snapshot) {
       this.parts.tabs['lists'].settleOwedVersion(snapshot)
     }
   }
 
   removeWorktree(worktreeId: string): void {
-    this.mobileSessionTabsByWorktree.delete(worktreeId)
+    this.parts.tabs.mobileSessionTabsByWorktree.delete(worktreeId)
     this.parts.tabs.notifyMobileSessionTabsRemoved(worktreeId)
   }
 
@@ -186,7 +186,7 @@ describe('sliced session-tabs frame collection', () => {
       'Updated mid-census'
     )
     expect(replayed.find((event) => event.worktree === 'repo::/wt-3')?.removed).toBe(true)
-    runtime.cleanupSubscription('session.tabs:conn-1:*:req-sub-all')
+    runtime.parts.events.subscriptions.cleanup('session.tabs:conn-1:*:req-sub-all')
   })
 
   it('coalesces overlapping full inventory requests while keeping independent cancellation and ordering', async () => {
@@ -330,7 +330,7 @@ describe('sliced session-tabs frame collection', () => {
     })
 
     try {
-      const reply = await runtime.sessionTabsInventory.listInventory()
+      const reply = await runtime.parts.tabs.sessionTabsInventory.listInventory()
       expect(reply.authoritative).toBeUndefined()
       expect(reply.snapshots.map((frame) => frame.worktree)).toEqual(
         Array.from({ length: count - 1 }, (_, i) => `repo::/wt-${i}`)
@@ -344,7 +344,7 @@ describe('sliced session-tabs frame collection', () => {
         expect(receivedUpdates.get(`repo::/wt-${count - 2}`)).toBe(`Pass 5 ${count - 2}`)
       })
     } finally {
-      runtime.cleanupSubscription('session.tabs:conn-churn:*:req-sub-churn')
+      runtime.parts.events.subscriptions.cleanup('session.tabs:conn-churn:*:req-sub-churn')
     }
   })
 })

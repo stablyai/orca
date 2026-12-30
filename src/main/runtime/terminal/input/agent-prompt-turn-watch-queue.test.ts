@@ -25,7 +25,7 @@ async function twoWatchedPrompts({
   vi.useFakeTimers()
   const runtime = new OrcaRuntimeService()
   const writes: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (_ptyId: string, data: string) => {
       writes.push(data)
       return true
@@ -35,7 +35,7 @@ async function twoWatchedPrompts({
     getSize: () => ({ cols: 100, rows: 30 })
   })
   const { records } = runtime.parts
-  runtime.registerPty('pty-1', 'wt-1')
+  runtime.parts.registry.registerPty('pty-1', 'wt-1')
   runtime.parts.ingestion.onPtyData('pty-1', COMPOSER, 1)
   const pty = records.ptysById.get('pty-1')!
   pty.foregroundAgent = agent
@@ -56,7 +56,7 @@ async function twoWatchedPrompts({
   )
   const send = (text: string, watchesTurn = true) => {
     const settled: { accepted?: boolean; stages?: string[] } = {}
-    void runtime
+    void runtime.parts.input
       .sendTerminalAgentPrompt(handle!, text, {
         inputKind: 'driving',
         ...(watchesTurn
@@ -88,7 +88,7 @@ it('writes a later prompt while an earlier one still watches for its turn', asyn
 
   expect(writes).toEqual(['\x1b[200~first\x1b[201~', '\r', '\x1b[200~second\x1b[201~', '\r'])
   expect([first.stages, second.stages]).toEqual([undefined, undefined])
-  await runtime.onPtyExit('pty-1', 0)
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
 })
 
 const TITLE = { workingSequence: 1 }
@@ -116,7 +116,7 @@ it.each([
     // The agent takes the queued prompt without going idle, so only its hook marks the new turn.
     await report({ explicitWorkingStartedAt: 2_000 })
     expect(second.stages).toEqual(STARTED)
-    await runtime.onPtyExit('pty-1', 0)
+    await runtime.parts.exits.onPtyExit('pty-1', 0)
   }
 )
 
@@ -136,7 +136,7 @@ it('credits each later prompt whose turn shows only a hook start after one with 
   await vi.advanceTimersByTimeAsync(10_000)
   await report({ explicitWorkingStartedAt: 3_000, explicitRestedAt: null })
   expect(third.stages).toEqual(STARTED)
-  await runtime.onPtyExit('pty-1', 0)
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
 })
 
 it('credits a prompt written after the last turn was credited, though no hook reported its end', async () => {
@@ -150,7 +150,7 @@ it('credits a prompt written after the last turn was credited, though no hook re
   await vi.advanceTimersByTimeAsync(10_000)
   await report({ explicitWorkingStartedAt: 3_000 })
   expect(third.stages).toEqual(STARTED)
-  await runtime.onPtyExit('pty-1', 0)
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
 })
 
 it('credits a new title edge between turns to the later prompt', async () => {
@@ -160,7 +160,7 @@ it('credits a new title edge between turns to the later prompt', async () => {
   await report({ explicitWorkingStartedAt: null, explicitRestedAt: 1_500, status: 'idle' })
   await report({ workingSequence: 1, explicitWorkingStartedAt: null, status: 'working' })
   expect(second.stages).toEqual(STARTED)
-  await runtime.onPtyExit('pty-1', 0)
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
 })
 
 it("keeps pressing Enter for a held second draft while the first prompt's turn starts", async () => {
@@ -174,7 +174,7 @@ it("keeps pressing Enter for a held second draft while the first prompt's turn s
 
   expect(first.stages).toEqual(STARTED)
   expect(writes.length).toBeGreaterThan(written)
-  await runtime.onPtyExit('pty-1', 0)
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
 })
 
 it("does not take the first prompt's turn as a plain send's own", async () => {
@@ -188,5 +188,5 @@ it("does not take the first prompt's turn as a plain send's own", async () => {
   // Sent behind a running turn, its delivery shows as output, as a send to a busy agent's does.
   await report({ outputSequence: 1 })
   expect(second.accepted).toBe(true)
-  await runtime.onPtyExit('pty-1', 0)
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
 })

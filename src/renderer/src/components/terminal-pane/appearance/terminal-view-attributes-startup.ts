@@ -5,6 +5,7 @@ import {
   terminalSettingsUnderForcedColors
 } from '@/lib/terminal/appearance/terminal-theme'
 import { HEX_COLOR_RE } from '../../../../../shared/color/color-validation'
+import { parseTerminalColor } from '#shared/terminal-themes/terminal-title-contrast'
 import type { TerminalViewAttributes } from '../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import { publishTerminalViewAttributes } from './terminal-view-attributes-publisher'
 import { contrastRatio, hexToRgb, over, type Rgba } from '../../../../../shared/color/rgba-contrast'
@@ -62,11 +63,18 @@ export function composeActiveTerminalTheme(
       : {}),
     ...baseTheme
   }
-  // Why: convert the hex background to rgba so xterm honors the opacity when allowTransparency is set.
-  if (settings.terminalBackgroundOpacity !== undefined && theme.background) {
-    theme = {
-      ...theme,
-      background: hexToRgba(theme.background, settings.terminalBackgroundOpacity)
+  // Why: xterm reads the background alpha from the color when allowTransparency is set.
+  const { background } = theme
+  const { terminalBackgroundOpacity } = settings
+  if (terminalBackgroundOpacity !== undefined && background) {
+    if (isHexColor(background)) {
+      theme.background = hexToRgba(background, terminalBackgroundOpacity)
+    } else {
+      const color = parseTerminalColor(background)
+      if (color) {
+        const [r, g, b] = color
+        theme.background = `rgba(${r}, ${g}, ${b}, ${terminalBackgroundOpacity})`
+      }
     }
   }
   // Why hex-only: hexToRgba expects a hex input, so named CSS cursor colors are left untouched.

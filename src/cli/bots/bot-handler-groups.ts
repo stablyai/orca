@@ -148,6 +148,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     keys: [
       'gmail draft',
       'gmail send',
+      'gmail trash-draft',
       'gmail archive',
       'gmail label',
       'gmail mark-read',
@@ -199,5 +200,15 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     name: 'telegram',
     keys: ['telegram find', 'telegram read', 'telegram post'],
     load: async () => (await import('../telegram/telegram.js')).TELEGRAM_HANDLERS
+  },
+  {
+    name: 'chat-app',
+    keys: ['chat-app find', 'chat-app post'],
+    load: async () => (await import('../chat-apps/plugin-chat-app.js')).PLUGIN_CHAT_APP_HANDLERS
+  },
+  {
+    name: 'teams',
+    keys: ['teams find', 'teams read', 'teams post', 'teams react'],
+    load: async () => (await import('../teams/teams.js')).TEAMS_HANDLERS
   }
 ]

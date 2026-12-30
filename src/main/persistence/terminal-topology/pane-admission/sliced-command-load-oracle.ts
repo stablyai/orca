@@ -6,17 +6,17 @@ import {
   diffStringOrder,
   diffStringSets,
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-} from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import { workspaceKeys } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { isLayoutSessionField } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { TouchedSessionRecords } from '../../../../shared/workspace-layout/persistence/workspace-layout-record-patch'
-import type { SessionRefsIndex } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
-import type { LayoutEffects } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/layout-cache-oracle-diff'
+import { workspaceKeys } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { isLayoutSessionField } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import type { TouchedSessionRecords } from '#shared/workspace-layout/persistence/workspace-layout-record-patch'
+import type { SessionRefsIndex } from '#shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import type { LayoutEffects } from '#shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from '../../../runtime/terminal/surface/layout-cache-oracle-gate'
+} from '../layout-cache-oracle-gate'
 
 export type CommandClock = {
   mintId: () => string

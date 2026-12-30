@@ -65,6 +65,7 @@ export type RemoteRuntimeSnapshotInfo = {
   terminalOwner?: 'shell'
   lastTitle?: string
   mode2031Subscribed?: boolean
+  pushedAfterOverflow: boolean
   requestId?: number
   truncated?: boolean
   unavailable?: TerminalSnapshotUnavailableReason

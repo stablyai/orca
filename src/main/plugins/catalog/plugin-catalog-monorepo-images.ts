@@ -1,9 +1,9 @@
 import {
   isSameGitRepository,
   type PluginMarketplaceEntry
-} from '../../../shared/plugins/catalog/plugin-marketplace'
-import { catalogImagesFromManifest } from '../../../shared/plugins/images/plugin-manifest-catalog-images'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+} from '#shared/plugins/catalog/plugin-marketplace'
+import { catalogImagesFromManifest } from '#shared/plugins/images/plugin-manifest-catalog-images'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   catalogImageDigest,
   catalogImageHeader,

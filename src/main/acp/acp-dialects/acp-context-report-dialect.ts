@@ -1,4 +1,4 @@
-import type { AgentSessionContextReport } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type { AgentSessionContextReport } from '#shared/agent-session/conversation-context/agent-session-context-usage'
 import type { AcpModelCommand } from './acp-model-command-dialect'
 
 export type AcpContextReport = Pick<

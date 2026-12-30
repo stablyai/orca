@@ -60,15 +60,22 @@ export async function sendRuntimePtyInputVerified(
         requireStartupDialog: options.requireStartupDialog
       })
     } else {
-      options?.onAdmitted?.()
+      // Direct SSH refuses this write unsent; its input leaves with the fallback below.
+      const isDirectSsh = parseAppSshPtyId(ptyId) !== null
+      if (!isDirectSsh) {
+        options?.onAdmitted?.()
+      }
       accepted = await window.api.pty.writeAccepted(ptyId, data, inputKind)
       if (!accepted) {
         if (options?.isCancelled?.() || isPtyDetachedFromWindow(ptyId)) {
           return false
         }
+        if (isDirectSsh) {
+          options?.onAdmitted?.()
+        }
         if (isOwnershipReleaseHeld(ptyId)) {
           accepted = await writeAcceptedPtyOrHoldDuringRelease(ptyId, data, inputKind)
-        } else if (window.api.pty.onReconnected && !parseAppSshPtyId(ptyId)) {
+        } else if (window.api.pty.onReconnected && !isDirectSsh) {
           return false
         } else {
           // Direct SSH can only use the fire-and-forget fallback.

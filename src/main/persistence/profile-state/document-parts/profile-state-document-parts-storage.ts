@@ -18,7 +18,7 @@ import {
   PROFILE_STATE_DOCUMENT_PARTS_TABLE
 } from '../database/profile-state-database-schema'
 import { assignProfileStatePartOrdinals } from './profile-state-document-part-ordinals'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type PartsMeta = {
   domainVersion: number

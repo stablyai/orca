@@ -46,6 +46,7 @@ export function useSourceControlBranchCompare({
   activeWorktreeId,
   worktreePath,
   compareBaseRef,
+  defaultBaseRefPending,
   reviewCompareBase,
   isFolder,
   branchName,
@@ -57,6 +58,7 @@ export function useSourceControlBranchCompare({
   activeWorktreeId: string | null
   worktreePath: string | null
   compareBaseRef: string | null
+  defaultBaseRefPending: boolean
   reviewCompareBase: ReviewCompareBase | null
   isFolder: boolean
   branchName: string
@@ -300,9 +302,10 @@ export function useSourceControlBranchCompare({
   ])
 
   useEffect(() => {
-    // Wait for loaded upstream status before clearing a missing base to avoid flicker.
+    // Reopening the panel can leave upstream status ready while the default is still loading.
     if (
       !activeWorktreeId ||
+      defaultBaseRefPending ||
       !shouldClearBranchCompareForMissingBase({
         isFolder,
         compareBaseRef,
@@ -312,7 +315,7 @@ export function useSourceControlBranchCompare({
       return
     }
     useAppStore.getState().clearGitBranchCompare(activeWorktreeId)
-  }, [activeWorktreeId, compareBaseRef, isFolder, remoteStatus])
+  }, [activeWorktreeId, compareBaseRef, defaultBaseRefPending, isFolder, remoteStatus])
 
   return { refreshBranchCompare, refreshBranchCompareRef }
 }

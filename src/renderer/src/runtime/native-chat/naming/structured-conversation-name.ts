@@ -28,6 +28,7 @@ import {
 import { resolvePreWorkChatTabPresentation } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import {
   readNativeChatComposerDraft,
+  readNativeChatComposerTargetSelection,
   setNativeChatComposerTargetSelection,
   subscribeToNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
@@ -189,7 +190,7 @@ export function useStructuredChatTabPreWorkStagedAgent(
     subscribeDraft,
     () =>
       scopeKey && hostState !== null
-        ? readNativeChatComposerDraft(scopeKey).targetSelection
+        ? readNativeChatComposerTargetSelection(scopeKey, owner)
         : undefined,
     () => undefined
   )
@@ -258,7 +259,6 @@ export function useStructuredChatTabPresentation(
   tab:
     | Pick<Tab, 'entityId' | 'worktreeId' | 'executionHostId' | 'agentSessionAgent' | 'customLabel'>
     | undefined,
-  liveAgent: string | undefined,
   tabLabel: string,
   isBotChat: boolean,
   homeTitle: string | undefined,
@@ -278,7 +278,8 @@ export function useStructuredChatTabPresentation(
   )
   const preWork = tab
     ? resolvePreWorkChatTabPresentation({
-        baseAgent: liveAgent ?? tab.agentSessionAgent,
+        // The host's record follows a harness switch; the saved tab keeps the agent it opened with.
+        baseAgent: note?.agent ?? tab.agentSessionAgent,
         preWorkStagedAgent,
         tabLabel,
         conversationName,

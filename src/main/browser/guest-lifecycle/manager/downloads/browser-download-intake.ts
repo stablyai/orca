@@ -10,7 +10,7 @@ import { safeOrigin } from '../../browser-event-origin'
 import type { ActiveDownload, BrowserDownloadDoneState } from './browser-active-download'
 import type { BrowserDownloadFinishedEvent } from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
 import type { PopupOwnerContext } from '../../popups/browser-popup-ownership'
-import type { BrowserDownloadClaims } from './browser-download-claims'
+import { confirmStandingDownload, type BrowserDownloadClaims } from './browser-download-claims'
 import {
   settleClientHostedDownload,
   stopOversizedRemoteDownload
@@ -245,17 +245,21 @@ export class BrowserDownloadIntake {
     const doneHandler = (_event: Electron.Event, state: BrowserDownloadDoneState): void => {
       const status: BrowserDownloadFinishedEvent['status'] =
         state === 'completed' ? 'completed' : state === 'cancelled' ? 'canceled' : 'failed'
-      const failure =
-        status === 'failed'
-          ? state === 'interrupted'
-            ? 'Download was interrupted.'
-            : 'Download failed.'
-          : null
+      const message = state === 'interrupted' ? 'Download was interrupted.' : 'Download failed.'
+      const failure = status === 'failed' ? message : null
       if (download.clientRoute) {
         void settleClientHostedDownload(this.downloads, download, status, failure)
-        return
+      } else if (status === 'completed' && standing?.confirm) {
+        void confirmStandingDownload(download, standing.confirm)
+          .then((reason) =>
+            this.downloads.finish(downloadId, reason ? 'failed' : 'completed', reason)
+          )
+          .catch((error: unknown) =>
+            console.warn('[browser-download] Could not report the claimed download.', error)
+          )
+      } else {
+        this.downloads.finish(downloadId, status, failure)
       }
-      this.downloads.finish(download.downloadId, status, failure)
     }
     download.cleanup = (): void => {
       try {

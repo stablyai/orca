@@ -1,13 +1,13 @@
 // Request shutdown without signaling; only kernel identity, owner change or PID absence proves exit.
 import { setTimeout as delay } from 'node:timers/promises'
-import { writeDurableSecureJsonFile } from '../../../../shared/secure-storage/secure-file'
+import { writeDurableSecureJsonFile } from '#shared/secure-storage/secure-file'
 import {
   OrcadManagedStopRequestSchema,
   orcadManagedStopRequestKey,
   type OrcadManagedStopInstance,
   type OrcadManagedStopRequest,
   type OrcadManagedStopVerdict
-} from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import {
   compareOrcadProcessIdentity,
   recordedOrcadProcessIncarnation,
@@ -32,7 +32,7 @@ import {
   ORCAD_STOP_COMPLETION_POLL_ATTEMPTS,
   ORCAD_STOP_COMPLETION_POLL_MS
 } from './orcad-stop-deadlines'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 type OrcadProcessProbe = (pid: number) => 'alive' | 'missing' | 'unverifiable'
 

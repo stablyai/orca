@@ -1,3 +1,4 @@
+import type { ProjectRemovalCaller } from '../../tracking-repos/project-removal-caller'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type {
@@ -107,8 +108,11 @@ export class ProjectCollectionOperations {
     return this.hosts().updateProjectHostSetup(args)
   }
 
-  deleteProjectHostSetup(args: ProjectHostSetupDeleteArgs): ProjectHostSetupDeleteResult | null {
-    return this.hosts().deleteProjectHostSetup(args)
+  deleteProjectHostSetup(
+    args: ProjectHostSetupDeleteArgs,
+    caller?: ProjectRemovalCaller
+  ): ProjectHostSetupDeleteResult | null {
+    return this.hosts().deleteProjectHostSetup(args, caller)
   }
 
   getRepoCount(): number {
@@ -241,7 +245,10 @@ export class ProjectCollectionOperations {
   private createProjectHostOperations(): ProjectHostPersistenceOperations {
     const { runtime, catalog, repos, scheduling } = this
     return new ProjectHostPersistenceOperations({
-      state: runtime.state,
+      // Load repairs read repos and then replace the state, so a captured one goes stale.
+      get state() {
+        return runtime.state
+      },
       gitUsernameCache: this.gitUsernameCache,
       bumpLocalWorktreeScanGeneration,
       hydrateRepo: (repo) => catalog.hydrateRepo(repo),
@@ -249,7 +256,7 @@ export class ProjectCollectionOperations {
         catalog.updateRepoBackedProjectHostSetup(setup, repo, updates),
       updateIndependentProjectHostSetup: (setup, updates) =>
         catalog.updateIndependentProjectHostSetup(setup, updates),
-      removeProjectForHost: (target) => repos.removeProjectForHost(target),
+      removeProjectForHost: (target, caller) => repos.removeProjectForHost(target, caller),
       scheduleSave: (domains, options) =>
         scheduling.scheduleSave(domains, undefined, undefined, options)
     })

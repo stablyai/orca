@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import { useNativeChatFontScale } from '../../preferences/native-chat-text-settings'
+import { chatMetaType } from '../../transcript/messages/mobile-native-chat-message-styles'
 import { useState, useSyncExternalStore } from 'react'
 import { Text, View, type LayoutRectangle } from 'react-native'
 import {
@@ -135,6 +137,8 @@ type QueuedMessageCardRowProps = {
   /** Set on the card the composer's Steer queued preview would send. */
   headLight?: MobileQueuedHeadLight
   steerHeld: boolean
+  /** A usage limit would likely refuse it: Send now stays in the ⋯ menu alone. */
+  sendInMenuOnly?: boolean
   /** Steer only into a running turn; an idle agent's card reads Send. */
   agentWorking: boolean
   /** Sending into the running turn cancels it first: the send control warns before interrupting. */
@@ -183,6 +187,7 @@ function QueuedMessageCardContents({
   busyControl,
   headLight,
   steerHeld,
+  sendInMenuOnly = false,
   agentWorking,
   steerInterrupts = false,
   divided,
@@ -208,6 +213,9 @@ function QueuedMessageCardContents({
   )
   const interrupts = sendNow === 'interrupt'
   const count = card.images?.length ?? 0
+  const type = chatMetaType(useNativeChatFontScale())
+  const metaText = [styles.metaText, type]
+  const caption = [styles.caption, type]
   const lit = useSyncExternalStore(
     headLight?.subscribe ?? subscribeToNothing,
     () => headLight?.get() === true
@@ -223,32 +231,30 @@ function QueuedMessageCardContents({
         <View style={styles.textColumn}>
           <View style={styles.metaLine}>
             {card.needsAttention ? (
-              <AlertCircle size={12} color={colors.statusRed} strokeWidth={2} />
+              <AlertCircle size={type.fontSize} color={colors.statusRed} strokeWidth={2} />
             ) : null}
-            {card.from ? <QueuedSenderMark from={card.from} /> : null}
+            {card.from ? <QueuedSenderMark from={card.from} size={type.fontSize} /> : null}
             {card.from ? (
               <View style={styles.metaSenders}>
                 <MobileAgentMessageSenders queued bare from={card.from} />
               </View>
             ) : card.itemOwner && resolveBotItemOwnerName(card.itemOwner) ? (
               <>
-                <Text style={styles.metaText} numberOfLines={1}>
+                <Text style={metaText} numberOfLines={1}>
                   {t('bots.items.chat.forBot', 'For {{name}}', {
                     name: resolveBotItemOwnerName(card.itemOwner)
                   })}
                 </Text>
-                {typist ? (
-                  <MobileQueuedTypedByLine typist={typist} textStyle={styles.metaText} />
-                ) : null}
+                {typist ? <MobileQueuedTypedByLine typist={typist} textStyle={metaText} /> : null}
               </>
             ) : typist ? (
-              <MobileQueuedTypedByLine typist={typist} textStyle={styles.metaText} />
+              <MobileQueuedTypedByLine typist={typist} textStyle={metaText} />
             ) : card.sender ? (
-              <Text style={styles.metaText} numberOfLines={1}>
+              <Text style={metaText} numberOfLines={1}>
                 {card.sender}
               </Text>
             ) : card.orca ? null : (
-              <Text style={styles.metaText} numberOfLines={1}>
+              <Text style={metaText} numberOfLines={1}>
                 {t('session.queuedMessageCardRow.you', 'You')}
               </Text>
             )}
@@ -262,8 +268,8 @@ function QueuedMessageCardContents({
                     : t('session.queuedMessageCardRow.images_other', '{{count}} images', { count })
                 }
               >
-                <ImageIcon size={12} color={colors.textSecondary} strokeWidth={2} />
-                <Text style={styles.metaText}>{count}</Text>
+                <ImageIcon size={type.fontSize} color={colors.textSecondary} strokeWidth={2} />
+                <Text style={metaText}>{count}</Text>
               </View>
             ) : null}
           </View>
@@ -276,23 +282,20 @@ function QueuedMessageCardContents({
           {card.caption && !returned ? (
             card.switchesTo && card.hold !== 'paused' && isTuiAgent(card.switchesTo) ? (
               <View style={styles.metaLine}>
-                <MobileAgentIcon agentId={card.switchesTo} size={12} />
-                <Text
-                  style={styles.caption}
-                  numberOfLines={card.waitsForBackgroundTasks ? undefined : 2}
-                >
+                <MobileAgentIcon agentId={card.switchesTo} size={type.fontSize} />
+                <Text style={caption} numberOfLines={card.waitsForBackgroundTasks ? undefined : 2}>
                   {card.caption}
                 </Text>
               </View>
             ) : (
-              <Text style={styles.caption} numberOfLines={2}>
+              <Text style={caption} numberOfLines={2}>
                 {card.caption}
               </Text>
             )
           ) : null}
         </View>
         <View style={styles.iconColumns}>
-          {!queuedMessageCardOffersSend(card, agentWorking) ? null : (
+          {sendInMenuOnly || !queuedMessageCardOffersSend(card, agentWorking) ? null : (
             <MobilePendingButton
               label={
                 interrupts
@@ -359,7 +362,7 @@ function QueuedMessageCardContents({
           label={stopCommands.label}
           numberOfLines={0}
           style={[styles.headerAction, styles.card]}
-          labelStyle={styles.actionLabel}
+          labelStyle={[styles.actionLabel, type]}
           spinnerColor={colors.textPrimary}
           disabled={stopCommands.disabled}
           onPress={stopCommands.onPress}
@@ -367,7 +370,7 @@ function QueuedMessageCardContents({
       ) : null}
       {returned && card.caption ? (
         <View style={styles.expandedBody}>
-          <Text style={[styles.caption, styles.captionReturned]}>{card.caption}</Text>
+          <Text style={[caption, styles.captionReturned]}>{card.caption}</Text>
         </View>
       ) : null}
     </View>
@@ -375,15 +378,21 @@ function QueuedMessageCardContents({
 }
 
 /** The sender's agent mark, as the transcript draws it, before the name. */
-function QueuedSenderMark({ from }: { from: AgentMessageSource }): React.JSX.Element {
+function QueuedSenderMark({
+  from,
+  size
+}: {
+  from: AgentMessageSource
+  size: number
+}): React.JSX.Element {
   const colors = useMobileColors()
   const sender = agentMessagePrimarySender(from)
   const { agentType } = useMobileAgentMessageView(sender)
   return agentType ? (
-    <MobileAgentIcon agentId={agentType} size={12} />
+    <MobileAgentIcon agentId={agentType} size={size} />
   ) : agentMessageSenderIsSelfNamed(sender) ? (
-    <SquareTerminal size={12} color={colors.textMuted} strokeWidth={2} />
+    <SquareTerminal size={size} color={colors.textMuted} strokeWidth={2} />
   ) : (
-    <Bot size={12} color={colors.textMuted} strokeWidth={2} />
+    <Bot size={size} color={colors.textMuted} strokeWidth={2} />
   )
 }

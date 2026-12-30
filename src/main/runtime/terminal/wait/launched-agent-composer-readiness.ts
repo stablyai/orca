@@ -14,21 +14,15 @@ import { resolveDraftPasteReadyTimeoutMs } from '../../../../shared/agent-launch
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { draftPasteReadySignalHasMarker } from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 import { nameOnlyIdleNeedsCorroboration } from './tui-idle-evidence'
-import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { AgentResumePart } from '../../agent-session/lifecycle/agent-resume-part'
+import type { PtyHostPart } from '../lifecycle/pty-host-part'
+import type { TerminalOutputPart } from '../output/terminal-output-part'
 import type { StartupPromptsPart } from '../../workspaces/startup/startup-prompts-part'
-import {
-  failOnLaunchedAgentExit,
-  launchedAgentExitMessage,
-  type LaunchedAgentExitRuntime
-} from './launched-agent-exit-watch'
+import { failOnLaunchedAgentExit, launchedAgentExitMessage } from './launched-agent-exit-watch'
 import { showsHoldAnchor } from '../../agent-state-rules/agent-state-text-anchors'
 import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
 import { detectAntigravityAnnouncementBlockedReason } from './antigravity-readiness-screen'
-import {
-  waitForLaunchTuiIdle,
-  type AntigravityAnnouncementDismissRuntime
-} from './antigravity-announcement-dismiss'
+import { waitForLaunchTuiIdle, type LaunchTuiIdleRuntime } from './antigravity-announcement-dismiss'
 import { waitForCarriedWorkerReady } from './carried-worker-prompt-readiness'
 
 export type LaunchedAgentReadinessLane = 'composer-marker' | 'tui-idle'
@@ -37,16 +31,14 @@ export function getLaunchedAgentReadinessLane(agent: TuiAgent): LaunchedAgentRea
   return TUI_AGENT_CONFIG[agent].composerReadyCaptures?.length ? 'composer-marker' : 'tui-idle'
 }
 
-export type LaunchedAgentReadinessRuntime = Pick<OrcaRuntimeService, 'waitForTerminal'> & {
+export type LaunchedAgentReadinessRuntime = LaunchTuiIdleRuntime & {
   parts: {
+    output: Pick<TerminalOutputPart, 'readExitedLaunchOutput' | 'readRecentTerminalOutput'>
+    ptyHost: Pick<PtyHostPart, 'getPtyLivenessVerdict'>
     startupPrompts: Pick<StartupPromptsPart, 'waitForFreshWorkerComposer'>
     resume: Pick<AgentResumePart, 'wakeSleptAgentHandle'>
   }
-} & Partial<
-    Pick<OrcaRuntimeService, 'getPtyLivenessVerdict' | 'readExitedLaunchOutput'> &
-      LaunchedAgentExitRuntime &
-      AntigravityAnnouncementDismissRuntime
-  >
+}
 
 export type TerminalReadinessCreation = Pick<
   RuntimeTerminalCreate,
@@ -77,7 +69,7 @@ function readinessFailure(
     return error
   }
   const ptyId = freshLaunchPtyId(handle, creation)
-  const verdict = ptyId ? runtime.getPtyLivenessVerdict?.(ptyId) : null
+  const verdict = ptyId ? runtime.parts.ptyHost.getPtyLivenessVerdict(ptyId) : null
   if (
     !ptyId ||
     !creation?.incarnationId ||
@@ -90,7 +82,7 @@ function readinessFailure(
     id: ptyId,
     incarnationId: creation.incarnationId
   })
-  const output = runtime.readExitedLaunchOutput?.(ptyId, creation.incarnationId)
+  const output = runtime.parts.output.readExitedLaunchOutput(ptyId, creation.incarnationId)
   if (!output || !(failure instanceof Error)) {
     return failure
   }
@@ -102,16 +94,6 @@ function readinessFailure(
   })
 }
 
-function observesLaunchedAgentExit(
-  runtime: LaunchedAgentReadinessRuntime
-): runtime is LaunchedAgentReadinessRuntime & LaunchedAgentExitRuntime {
-  return (
-    runtime.readLaunchedAgentForeground !== undefined &&
-    runtime.subscribeToTerminalData !== undefined &&
-    runtime.readRecentTerminalOutput !== undefined
-  )
-}
-
 export function waitWatchingForAgentExit<T>(
   runtime: LaunchedAgentReadinessRuntime,
   handle: string,
@@ -121,9 +103,7 @@ export function waitWatchingForAgentExit<T>(
   wait: (signal?: AbortSignal) => Promise<T>
 ): Promise<T> {
   const ptyId = freshLaunchPtyId(handle, creation)
-  return ptyId && observesLaunchedAgentExit(runtime)
-    ? failOnLaunchedAgentExit(runtime, ptyId, agent, signal, wait)
-    : wait(signal)
+  return ptyId ? failOnLaunchedAgentExit(runtime, ptyId, agent, signal, wait) : wait(signal)
 }
 
 /** Startup dialogs and hold anchors veto signals; Codex's provisional loading header discards input. */
@@ -164,7 +144,7 @@ export async function waitForWorkerStartComposer(
   const lanes = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal
   try {
     return await firstAnswer(
-      runtime.waitForTerminal(handle, {
+      runtime.parts.input.waitForTerminal(handle, {
         condition: 'tui-idle',
         timeoutMs,
         launchReadiness: true,
@@ -245,7 +225,7 @@ export async function waitForWorkerAgentReady(
             : waitForWorkerStartComposer(runtime, handle, agent, args.timeoutMs, signal)
         )
       : // A reused pane's agent queues or steers a task sent mid-turn, as it does mail.
-        runtime.waitForTerminal(handle, {
+        runtime.parts.input.waitForTerminal(handle, {
           condition: 'tui-idle',
           timeoutMs: args.timeoutMs,
           acceptsMidTurnInput: true,
@@ -312,7 +292,7 @@ async function waitForLaunchedAgentComposerImpl(
     }
     // tui-idle classifies timeout/dialog/unreadable panes and rejects lost handles.
   }
-  return runtime.waitForTerminal(handle, {
+  return runtime.parts.input.waitForTerminal(handle, {
     condition: 'tui-idle',
     timeoutMs: Math.max(1, timeoutMs - (Date.now() - startedAt)),
     launchReadiness: true,

@@ -10,7 +10,7 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { waitForNextTabRegistration } from '../../browser/guest-lifecycle/browser-tab-registration-wait'
-import { isBrowserDomNavDirection } from '../../../shared/browser/element-grab/browser-dom-navigation'
+import { isBrowserDomNavDirection } from '#shared/browser/element-grab/browser-dom-navigation'
 import type {
   BrowserSetGrabModeArgs,
   BrowserSetGrabModeResult,
@@ -25,15 +25,15 @@ import type {
   BrowserExtractHoverResult,
   BrowserNavigateGrabArgs,
   BrowserNavigateGrabResult
-} from '../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import {
   GRAB_BUDGET,
   parseGrabLabelAvoidArea
-} from '../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import type {
   BrowserCaptureCleanPageArgs,
   BrowserCleanPageCapture
-} from '../../../shared/browser/element-grab/browser-grab-clean-capture'
+} from '#shared/browser/element-grab/browser-grab-clean-capture'
 
 const GRAB_REGISTRATION_WAIT_MS = 1_000
 

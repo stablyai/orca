@@ -15,7 +15,9 @@ export function followAgentChanges(parts: RuntimeParts): void {
   const { inputs, service } = host
 
   // Subscribe before phone push and worker turn-stops so in-flight switches register synchronously.
-  agentTransitions.subscribe((change) => parts.usageLimits.terminalUsageLimit.observe(change))
+  agentTransitions.subscribe((change, row) =>
+    parts.usageLimits.terminalUsageLimit.observe(change, row)
+  )
   agentTransitions.subscribeHostLists((change) =>
     phoneAlerts.terminalAgentPhonePush.observe(change)
   )
@@ -31,7 +33,7 @@ export function followAgentChanges(parts: RuntimeParts): void {
   offerMailAtKimiTurnEnd(parts)
 
   const saveMovedWorkerSessions = watchMovedWorkerResumeSessions(
-    service,
+    workers,
     () => orchestration.openedDb
   )
   const saveWorkerSessions: typeof saveMovedWorkerSessions = (panes) => {
@@ -75,7 +77,7 @@ function offerMailAtKimiTurnEnd({ agents, records, mail }: RuntimeParts): void {
 
 function followAgentsForBots({ agents, bots }: RuntimeParts): void {
   followAgentPhasesForBots(agents.agentTransitions, bots.botChangeNotices, {
-    hasBots: () => bots.bots.list().length > 0,
+    hasBots: () => bots.records.list().length > 0,
     botOfWorkspace: (worktreeId) => bots.botOfWorkspace(worktreeId),
     botOfPane: (paneKey) => {
       const index = bots.botChatTreeIndex
@@ -88,8 +90,12 @@ function followAgentsForBots({ agents, bots }: RuntimeParts): void {
       return dispatchId ? (index?.botOfDispatch(dispatchId) ?? null) : null
     },
     groupRoomOf: (sessionId) => bots.botSessions.groupRoomOf(sessionId)?.group.id ?? null,
-    workerPane: (paneKey) =>
-      agents.getAgentStatusOrchestrationContextForPaneKey(paneKey) !== undefined,
+    workerPhase: bots.botItems.join.phases.notifier(
+      () => bots.botItems.openedStore(),
+      (botIds) => bots.botChangeNotices.changed({ botIds, kinds: ['workers'] })
+    ),
+    terminalDispatch: (paneKey) =>
+      agents.getAgentStatusOrchestrationContextForPaneKey(paneKey)?.dispatchId,
     readEveryBot: () => bots.botChatTreeIndex?.readEveryBot() !== false
   })
 }

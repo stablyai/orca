@@ -28,6 +28,7 @@ import {
 } from '../../../../../../shared/bots/sidebar/bot-sidebar-workspaces'
 import { BotAvatar } from '../../avatars/BotAvatar'
 import { BotNeedsYouBadge } from '../../needs-you/BotNeedsYouBadge'
+import { BotFolderNeedsYou } from '../../needs-you/BotFolderNeedsYou'
 import { BotActivityAge, BotRowLineView } from './BotRowActivityLine'
 import { BotRowMenuFooter, BotRowMenuItems } from './BotRowContextMenu'
 import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
@@ -71,6 +72,8 @@ type BotRowProps = {
   selection?: BotSidebarRowSelection
   /** Its live asks as the list counts them; left out, whether its own status asks. */
   asks?: number
+  /** Opens its next pending decision from its Needs you badge; left out, the badge only counts. */
+  onReview?: (bot: Bot) => void
 }
 
 const NO_LIVE_WORKSPACES: BotWorkspaceLiveCounts = { permission: 0, working: 0 }
@@ -87,7 +90,8 @@ export function BotRow({
   beginRename = false,
   onBeginRenameConsumed,
   selection,
-  asks
+  asks,
+  onReview
 }: BotRowProps): React.JSX.Element {
   const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
@@ -174,7 +178,20 @@ export function BotRow({
           }
         }}
         age={needsYou ? null : age}
-        needsYou={needsYou ? <BotNeedsYouBadge count={needsYou} /> : null}
+        needsYou={
+          needsYou ? (
+            onReview ? (
+              <BotFolderNeedsYou
+                name={bot.name}
+                count={needsYou}
+                tooltip={false}
+                onPress={() => onReview(bot)}
+              />
+            ) : (
+              <BotNeedsYouBadge count={needsYou} />
+            )
+          ) : null
+        }
         line={
           isMarker ? null : line || description || fold || upNextNew > 0 || hostPill || offline ? (
             <BotRowLineView
@@ -279,7 +296,7 @@ export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
 export function openBotHomePanelFromSidebar(bot: Bot, onOpened: () => void): void {
   openBotFromSidebar(bot, () => {
     onOpened()
-    revealBotHome()
+    revealBotHome(bot)
   })
 }
 

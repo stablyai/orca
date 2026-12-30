@@ -25,7 +25,11 @@ import {
 import { isLocalGitRuntimeRouterInstalled } from '../../git/command-runner/host-routing/local-git-runtime-route'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { readBranchChangesForNaming } from './first-work-branch-changes'
-import { runFirstWorkRename, type FirstWorkBranchRenameDeps } from './first-work-branch-rename'
+import {
+  isWorkspaceTitlePending,
+  runFirstWorkRename,
+  type FirstWorkBranchRenameDeps
+} from './first-work-branch-rename'
 import { clearFirstWorkAutomaticPause } from './first-work-generation-backoff'
 import {
   leaseNativeFirstMessageRead,
@@ -224,9 +228,14 @@ export async function getFirstWorkRetryAvailability(
     !repo ||
     !worktreePath ||
     isFolderRepo(repo) ||
-    resolveGitRouteForHost(getRepoExecutionHostId(repo)).kind !== 'local' ||
-    !deps.canRenameOrcaCreatedBranch(worktreeId)
+    resolveGitRouteForHost(getRepoExecutionHostId(repo)).kind !== 'local'
   ) {
+    return unavailable
+  }
+  if (isWorkspaceTitlePending(worktreeId, deps)) {
+    return { available: true, runningAttemptId: null }
+  }
+  if (!deps.canRenameOrcaCreatedBranch(worktreeId)) {
     return unavailable
   }
   // A background probe must never boot a stopped WSL distro; a refusal leaves retry available.

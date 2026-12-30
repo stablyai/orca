@@ -1,4 +1,8 @@
 // End-to-end bot turn context persistence across idle eviction, compaction, Orca restart, and firstRun.
+import {
+  BOT_WORK_CHOICE_DEFAULTS,
+  type BotWorkChoices
+} from '#shared/bots/settings/bot-work-choices'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -6,9 +10,9 @@ import { afterEach, expect, it } from 'vitest'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionMessagePayload } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { claudeCompactionRow } from '../../claude/structured/journal/claude-journal-compactions'
 import {
   HOST_TEST_LOCATION,
@@ -70,7 +74,9 @@ async function setupWiredBotChat(options?: {
     folderWorkspaceId: string
     chatSessionId: string
     firstRun?: true
+    choices: BotWorkChoices
   } = {
+    choices: BOT_WORK_CHOICE_DEFAULTS,
     id: BOT_ID,
     name: 'Pip',
     agent: 'claude',

@@ -2,7 +2,7 @@ import type { RemoteInstallTransport } from './remote-install-transport'
 import { execHostCommand } from '../../ssh/remote-exec/remote-host-exec'
 import { REMOTE_INSTALL_TIMEOUT_MS } from './remote-deploy-timing'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
-import { isRelayGcClaimed, waitForRelayGcClaimRelease } from './remote-install-gc-claim'
+import { isRelayGcClaimed, waitForRelayGcClaimRelease } from './cleanup/remote-install-gc-claim'
 import {
   acquireInstallLockParentCommand,
   lockAgeSecondsCommand,
@@ -22,7 +22,7 @@ import {
   type RemoteHostPlatform
 } from '../../ssh/remote-host/ssh-remote-platform'
 import { removeRemoteTreeCommand } from '../../ssh/remote-exec/ssh-remote-commands'
-import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
+import { RELAY_INSTALL_LOCK_NAME } from '#shared/remote-runtime/relay/relay-install-lock-name'
 import { removeOwnedInstallLockCommand } from './remote-install-lock-owner-commands'
 import { isLocalInstallGateError } from './remote-install-local-gate'
 import { installLockBusyError } from './remote-install-lock-errors'

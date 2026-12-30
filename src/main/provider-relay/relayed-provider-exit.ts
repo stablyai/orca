@@ -1,5 +1,5 @@
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import { jsonProperty } from '../../shared/json-stream/json-value-property'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 import { readProviderRelayErrorCode } from '../daemon/protocol/provider-relay-error'
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import type { RelayedProviderOutput } from './relayed-provider-output'

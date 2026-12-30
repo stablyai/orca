@@ -2,7 +2,6 @@
 // whose header is a 20 px avatar, the author's name (or an event's sentence, which starts with it) and
 // the time, and whose body starts flush at the card's padding, in the avatar's column.
 import { createContext, forwardRef, useContext, useMemo, useState } from 'react'
-import { UserRound } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { BotItemActor } from '../../../../../../shared/bots/items/bot-items'
@@ -10,6 +9,7 @@ import { botFallback, botInitial } from '../../../../../../shared/bots/avatars/b
 import { showsBotItemSenderHeader } from '../../../../../../shared/bots/items/bot-item-actor-name'
 import { NativeChatMessageTimestamp } from '../../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { BotAvatar, BotAvatarTile } from '../../avatars/BotAvatar'
+import { OwnerAvatar } from '../../avatars/OwnerAvatar'
 import { useBotAvatarLook } from '../../avatars/bot-avatar-image'
 import { useBotPictureGenerating } from '../../avatars/avatar-generation-requests'
 import { BOT_ITEM_RAIL_CARD } from './bot-item-activity-rail'
@@ -62,12 +62,10 @@ export function BotItemActorAvatar({
   if (actor.kind === 'bot' && actor.botId === bot.id) {
     return <>{face ?? <BotAvatar bot={bot} className={AVATAR} />}</>
   }
-  return (
-    <BotAvatarTile
-      src={null}
-      fallback={actor.kind === 'owner' ? <UserRound className="size-3" /> : botInitial(name)}
-      className={cn(AVATAR, actor.kind === 'owner' && 'text-muted-foreground')}
-    />
+  return actor.kind === 'owner' ? (
+    <OwnerAvatar className={AVATAR} />
+  ) : (
+    <BotAvatarTile src={null} fallback={botInitial(name)} className={AVATAR} />
   )
 }
 
@@ -130,7 +128,7 @@ export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
               <div
                 className={cn(
                   'flex min-w-0 flex-wrap items-start gap-x-2 gap-y-0.5 text-xs text-muted-foreground',
-                  children && !grows && 'mb-1'
+                  children && !grows && 'mb-2.5'
                 )}
               >
                 <div
@@ -175,7 +173,7 @@ export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
                   )}
                 >
                   <div className="min-h-0 min-w-0 overflow-clip [overflow-clip-margin:6px]">
-                    <div className="pt-1">{children}</div>
+                    <div className="pt-2.5">{children}</div>
                   </div>
                 </div>
               ) : (

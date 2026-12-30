@@ -74,7 +74,7 @@ describe('bots.asks', () => {
   })
 
   /** Bot a and bot b each have one chat; only `token-a` was handed to a bot run (bot a's). */
-  function call(params: unknown, pairedDeviceId?: string) {
+  function call(params: unknown, pairedDeviceId?: string, question = 'Mine?') {
     vi.spyOn(botToolRelay, 'botOf').mockImplementation((token) =>
       token === 'token-a' ? 'bot-a' : null
     )
@@ -91,7 +91,7 @@ describe('bots.asks', () => {
           getVisibleSessionTabIndex: () => ({ present: false, sessionIds: [] })
         },
         journalDatabase: journal([
-          { sessionId: CHAT, question: 'Mine?', at: 10 },
+          { sessionId: CHAT, question, at: 10 },
           { sessionId: OTHER_BOT_CHAT, question: 'Not mine?', at: 20 }
         ])
       }
@@ -105,9 +105,13 @@ describe('bots.asks', () => {
     const context = {
       pairedDeviceId,
       runtime: {
-        bots: { assertEnabled: () => {}, enabled: () => true, list: () => bots },
-        lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-        ensureStructuredAgentSessionHost: async () => {}
+        parts: {
+          bots: {
+            lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+            records: { assertEnabled: () => {}, enabled: () => true, list: () => bots }
+          },
+          chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+        }
       }
     } as unknown as RpcContext
     return BOT_ASKS_METHOD.handler(BOT_ASKS_METHOD.params.parse(params), context)
@@ -117,6 +121,13 @@ describe('bots.asks', () => {
     const result = await call({ botToken: 'token-a' })
     expect(result.bot).toBe('a')
     expect(result.asks.map(({ question }) => question)).toEqual(['Mine?'])
+  })
+
+  it('keeps the question on a code point boundary when the 200 code unit limit lands inside an emoji', async () => {
+    const question = `${'a'.repeat(199)}😀 tail`
+    const result = await call({ botToken: 'token-a' }, undefined, question)
+    expect(result.asks.map((ask) => ask.question)).toEqual(['a'.repeat(199)])
+    expect(result.asks.every((ask) => ask.question.isWellFormed())).toBe(true)
   })
 
   it('never takes the bot from a chat id the caller names', async () => {

@@ -41,20 +41,16 @@ import {
   disposeActivePtyWindowHolders,
   isPtyRendererWindowLive
 } from './delivery/pty-window-holder'
-import {
-  createPtyIpcSession,
-  type PtyIpcSession,
-  type PtyIpcSessionOptions,
-  type PtyRendererDelivery
-} from './session'
+import { createPtyIpcSession, type PtyIpcSession, type PtyIpcSessionOptions } from './session'
 import { sendAdoptedPtySpawnedToRenderer } from './delivery/exit'
 import { wirePtyIpcSession } from './delivery/wire-session'
 import { configureLocalPtyProvider } from './provider/local-configure'
 import { bindProviderListeners } from './provider/bind-listeners'
-import { installPtySerializeBufferIpc, settleSerializeRequest } from './ipc/serialize-buffer'
+import { settleSerializeRequest } from './delivery/serialize-requests'
+import { installPtySerializeBufferIpc } from './ipc/serialize-buffer'
 import { installPtyResizeVisibilityIpc } from './ipc/resize-visibility'
 import { adoptStablePane } from './pane/adopt-stable'
-import { getPtyIpc } from './pty-host-bindings'
+import { getPtyIpc, type PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import {
   noCodexResumeLaunch,
   prepareCodexResumeHome,
@@ -234,7 +230,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
   installPtyResizeVisibilityIpc(session)
   installPtyInspectIpcHandlers({
     getLocalPtyProviderStartupPromise,
-    ptyRecordOf: (ptyId) => runtime?.ptyRecordOf(ptyId)
+    ptyRecordOf: (ptyId) => runtime?.parts.records.ptyRecordOf(ptyId)
   })
   installPtyCodexSharedServerIpcHandler({ getLocalPtyProviderStartupPromise })
   installPtyClaudeOldTerminalIpcHandler({ getLocalPtyProviderStartupPromise })

@@ -4,11 +4,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { ConnectorReplyJournal } from '../../../../connector-cloud/connector-reply-outbox'
 import { connectorPostAttempts } from '../../../../external-conversations/connector-post-attempts'
+import { ConnectorPromptCards } from '../../../../external-conversations/connector-prompt-cards'
 import type { EndedChatTurn } from '../../../../external-conversations/external-conversation-ended-turn'
 import type { ConversationWatchListener } from '../../../../external-conversations/external-conversation-events'
 import type { LinkedConversation } from '../../../../external-conversations/external-conversation-links'
@@ -188,8 +189,8 @@ async function larkRig(): Promise<Rig> {
     getClient: () => (online.value ? client : null),
     listConnectedAppIds: () => [app],
     getBotNameForApp: () => 'Wren',
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no inbound message reaches the router here
-    getRouter: () => ({}) as LarkRouter,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no inbound message reaches the router here; stopping clears its cards
+    getRouter: () => ({ promptCards: new ConnectorPromptCards(() => '') }) as unknown as LarkRouter,
     replyJournal: () => journal
   })
   wake = () => void bridge.drainReplies()
@@ -292,8 +293,7 @@ function reply(
   handler: ReplyHandler = replyHandler,
   sessionId = CHAT
 ) {
-  const runtime = {
-    bots: { enabled: () => true, list: () => [BOT] },
+  const bots = {
     getExternalConversationSeam: () => ({
       replyTarget: () => ({
         key: rig.key,
@@ -304,9 +304,10 @@ function reply(
       })
     }),
     getConnectorCloud: () => null,
+    records: { enabled: () => true, list: () => [BOT] },
     ...rig.drainers
   }
-  return handler({ sessionId, replyId, text }, { runtime })
+  return handler({ sessionId, replyId, text }, { runtime: { parts: { bots } } })
 }
 
 function backgroundFollowupWords(

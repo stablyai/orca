@@ -7,7 +7,7 @@ import { ensureScrcpyServerJar, scrcpyServerJarPath } from './scrcpy-server-down
 
 const appState = vi.hoisted(() => ({ userDataDir: '' }))
 
-vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ getPath: () => appState.userDataDir })
 }))
 

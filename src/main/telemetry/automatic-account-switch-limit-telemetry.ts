@@ -57,6 +57,7 @@ type Limit = {
   provider: string | undefined
   runtime: AutomaticAccountSwitchRuntime
   reported?: boolean
+  terminalResult?: string
   resetAt?: number
   external?: boolean
   last?: AutomaticAccountSwitchAttemptProps['previous']
@@ -92,6 +93,18 @@ export class AutomaticSwitchLimitReachedDeduper {
     this.reportLimit(args)
   }
 
+  terminalAttempt(key: string, props: AutomaticAccountSwitchAttemptProps): void {
+    const limit = this.seen.get(key)
+    if (limit?.provider === 'claude') {
+      const result = JSON.stringify(props)
+      if (limit.terminalResult === result) {
+        return
+      }
+      limit.terminalResult = result
+    }
+    trackAutomaticAccountSwitchAttempt(props)
+  }
+
   private reportLimit(limit: Limit): boolean {
     if (limit.surface === 'chat' && !limit.switchingOn()) {
       return false
@@ -115,15 +128,21 @@ export class AutomaticSwitchLimitReachedDeduper {
     skip?: Pick<AutomaticAccountSwitchSkip, 'reason'> & {
       room?: AutomaticAccountSwitchCooldownRoom
     },
-    threw = false
+    threw = false,
+    reread?: AutomaticAccountSwitchResult['reread'],
+    spentHost = false
   ): void {
     const limit = this.seen.get(`chat:${id}:${cut.turnItemId}`)
     const provider = toAutomaticSwitchTelemetryProvider(limit?.provider)
-    if (!limit || !provider || now >= (limit.resetAt ?? Infinity)) {
+    if (!limit || !provider || (!spentHost && now >= (limit.resetAt ?? Infinity))) {
       return
     }
     const previous = limit.last
-    if (!this.reportLimit(limit) || (decision === 'not_eligible' && previous)) {
+    if (
+      !this.reportLimit(limit) ||
+      (decision === 'not_eligible' && previous) ||
+      (decision === 'person_or_newer_work' && previous === 'moved')
+    ) {
       return
     }
     const reason =
@@ -131,7 +150,11 @@ export class AutomaticSwitchLimitReachedDeduper {
     const skipReason =
       skip && skip.reason !== 'stays-on-profile'
         ? skip.reason
-        : reason === 'external_login' || reason === 'source_unknown' || reason === 'not_eligible'
+        : reason === 'external_login' ||
+            reason === 'source_unknown' ||
+            reason === 'not_eligible' ||
+            reason === 'chain_limit' ||
+            reason === 'child_work_active'
           ? reason
           : undefined
     const outcome =
@@ -158,10 +181,12 @@ export class AutomaticSwitchLimitReachedDeduper {
       runtime: limit.runtime,
       hop: clampAutomaticSwitchHop(hop),
       onward: Boolean(cut.signedOut || hop),
+      ...(cut.signedOut && { onward_cause: cut.signedOut.cause ?? ('signed-out' as const) }),
       ...(previous && { previous })
     }
     trackAutomaticAccountSwitchAttempt({
       ...common,
+      ...(reread && { reread }),
       outcome,
       ...(reason !== 'moved' && { reason }),
       ...(skipReason && { skip_reason: skipReason }),
@@ -188,22 +213,29 @@ export class AutomaticSwitchLimitReachedDeduper {
       const skip = skips.get(c.id)
       if (didMove) {
         const hop = moved?.handledHops ? moved.handledHops.get(key) : moved?.hop
-        this.attempt(c.id, c.cut, now(), 'moved', hop)
-      } else if (skip && skip.reason !== 'stays-on-profile') {
-        this.attempt(c.id, c.cut, now(), skip.timedOut ? 'timeout' : skip.reason, skip.hop, skip)
-      } else if (typeof stopped === 'object') {
-        const reason = stopped.external.has(c.id) ? 'external_login' : 'source_unknown'
-        this.attempt(c.id, c.cut, now(), reason)
-      } else if (stopped !== 'waiting' && !waiting?.has(c.id)) {
         this.attempt(
           c.id,
           c.cut,
           now(),
-          failed ? 'switch_failed' : (stopped ?? 'unnamed'),
-          0,
+          'moved',
+          hop,
           undefined,
-          failed
+          false,
+          result?.reread,
+          !!c.spentHost
         )
+      } else if (skip && skip.reason !== 'stays-on-profile') {
+        const reason = skip.timedOut ? 'timeout' : skip.reason
+        this.attempt(c.id, c.cut, now(), reason, skip.hop, skip, false, result?.reread)
+      } else if (failed || stopped === 'switch_failed') {
+        this.attempt(c.id, c.cut, now(), 'switch_failed', 0, undefined, failed)
+      } else if (c.childWorkActive) {
+        this.attempt(c.id, c.cut, now(), 'child_work_active')
+      } else if (typeof stopped === 'object') {
+        const reason = stopped.external.has(c.id) ? 'external_login' : 'source_unknown'
+        this.attempt(c.id, c.cut, now(), reason)
+      } else if (stopped !== 'waiting' && !waiting?.has(c.id)) {
+        this.attempt(c.id, c.cut, now(), stopped ?? 'unnamed')
       }
     }
   }

@@ -80,16 +80,19 @@ class PREventListener {
 
   private async run(current: Listening): Promise<void> {
     const { signal } = current.controller
-    let subscription: string | null = null
+    let ownedSubscription: string | null = null
     let attachedAt = 0
     try {
       await sleep(DWELL_MS, signal)
-      subscription = await this.gh(
-        current,
-        ['subscription', 'create', '--resource', current.url, '--event', EVENT_TYPES],
-        signal
-      )
+      // gh returns an existing subscription when one matches; deleting it would end its other listeners.
+      const listArgs = ['subscription', 'list', '--limit', '100', '--json', 'id', '--jq', '.[].id']
+      const existing = await this.gh(current, listArgs, signal)
+      const createArgs = ['subscription', 'create', '--resource', current.url]
+      const subscription = await this.gh(current, [...createArgs, '--event', EVENT_TYPES], signal)
       attachedAt = Date.now()
+      if (!existing.split(/\r?\n/).includes(subscription)) {
+        ownedSubscription = subscription
+      }
       current.coveredFrom = attachedAt + ATTACH_MS
       for (;;) {
         if (await this.nextEvent(current, subscription, signal)) {
@@ -112,9 +115,9 @@ class PREventListener {
         this.stop()
         this.hooks.ended(current.key)
       }
-      if (subscription) {
+      if (ownedSubscription) {
         // An account can hold 100 for 24 hours, shared with the user's agents.
-        await this.gh(current, ['subscription', 'delete', subscription]).catch(() => {})
+        await this.gh(current, ['subscription', 'delete', ownedSubscription]).catch(() => {})
       }
     }
   }

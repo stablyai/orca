@@ -2,27 +2,27 @@
 
 import { savedWorkspaceRoutingCatalog } from '../../../persistence/profile-save-domains'
 import { onOrcadMigrationJournalChanged } from '../../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import type {
   BrowserTabLiveState,
   EditorDraft
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { publishEditorDrafts } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import { publishEditorDrafts } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import type {
   PersistedBrowserPage,
   WorkspaceSessionState
-} from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
   browserTabsFromPartitionLoad,
   editorDraftsFromPartitionLoad
 } from './deferred-partition-merge'
-import { diffJsonValues } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import { diffJsonValues } from '#shared/workspace-layout/layout-cache-oracle-diff'
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from './layout-cache-oracle-gate'
+} from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import type { ProjectedPartition } from './projected-layout-partition'
 import { workspaceFromPartitionLoad } from './workspace-layout-partition-reload'
 

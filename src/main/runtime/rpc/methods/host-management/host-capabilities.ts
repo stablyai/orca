@@ -3,6 +3,7 @@ import { isWindowsPwshInstalledAsync } from '../../../../providers/shell-launch/
 import { isWslAvailableAsync } from '../../../../wsl/discovery/wsl-availability'
 import { listWslDistrosAsync } from '../../../../wsl/discovery/distro-catalog'
 import { refreshGitBashAvailabilityAsync } from '../../../../pty/shell-startup/git-bash'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const HOST_CAPABILITY_METHODS = [
   defineMethod({
@@ -21,7 +22,7 @@ export const HOST_CAPABILITY_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused', viewWindow: 'own-fact' },
     params: null,
-    handler: async () => isWslAvailableAsync()
+    handler: async (): Promise<RpcResultByMethod['host.wsl.isAvailable']> => isWslAvailableAsync()
   }),
   defineMethod({
     name: 'host.wsl.listDistros',
@@ -29,7 +30,7 @@ export const HOST_CAPABILITY_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused', viewWindow: 'own-fact' },
     params: null,
-    handler: async () => listWslDistrosAsync()
+    handler: async (): Promise<RpcResultByMethod['host.wsl.listDistros']> => listWslDistrosAsync()
   }),
   defineMethod({
     name: 'host.pwsh.isAvailable',
@@ -37,7 +38,8 @@ export const HOST_CAPABILITY_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused', viewWindow: 'own-fact' },
     params: null,
-    handler: async () => isWindowsPwshInstalledAsync()
+    handler: async (): Promise<RpcResultByMethod['host.pwsh.isAvailable']> =>
+      isWindowsPwshInstalledAsync()
   }),
   defineMethod({
     name: 'host.gitBash.isAvailable',
@@ -45,6 +47,7 @@ export const HOST_CAPABILITY_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused', viewWindow: 'own-fact' },
     params: null,
-    handler: async () => refreshGitBashAvailabilityAsync()
+    handler: async (): Promise<RpcResultByMethod['host.gitBash.isAvailable']> =>
+      refreshGitBashAvailabilityAsync()
   })
 ]

@@ -33,6 +33,7 @@ out/
 release/
 !config/scripts/release/
 !src/main/runtime/orchestration/terminal-authority/release/
+!src/main/runtime/rpc/methods/orchestration/worker/release/
 native/**/.build/
 native/windows-cli-launcher/target/
 native/windows-agent-hook/target/
@@ -75,6 +76,7 @@ desktop.ini
 /.cache/typecheck/
 /cloud/.cache/typecheck/
 /.cache/fixtures/
+/.cache/e2e-electron/
 /.cache/check-changed.json
 
 *.log
@@ -113,6 +115,7 @@ docs/**
 !docs/bug-reproductions/**
 !docs/STYLEGUIDE.md
 !docs/ARCHITECTURE.md
+!docs/GLOSSARY.md
 !docs/development.md
 !docs/styleguide/
 !docs/styleguide/**
@@ -142,6 +145,7 @@ playwright-report/
 # Agent skills are installed per machine.
 /.claude/skills/
 /.agents/skills/
+/.*/skills/review-and-submit
 /skills-lock.json
 
 # Generated Clawpatch state includes machine-local paths and review records.

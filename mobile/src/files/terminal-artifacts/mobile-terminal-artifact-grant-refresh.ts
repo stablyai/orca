@@ -23,6 +23,8 @@ export type TerminalArtifactRetryOptions = {
   refreshGrant?: boolean
   isCurrent?: () => boolean
   signal?: AbortSignal
+  /** Asked by a save, which may start the file's stopped WSL distro. */
+  forSave?: true
 }
 
 /** Takes the refusal rather than the envelope: every caller already routed on its own acceptance. */
@@ -44,7 +46,8 @@ export async function refreshTerminalArtifactSourceAfterGrantFailure(
     pathText: source.pathText ?? source.absolutePath,
     ...(source.cwd ? { cwd: source.cwd } : {}),
     ...(source.terminalHandle ? { terminal: source.terminalHandle } : {}),
-    ...(source.nativeChatContext ? { nativeChatContext: source.nativeChatContext } : {})
+    ...(source.nativeChatContext ? { nativeChatContext: source.nativeChatContext } : {}),
+    forSave: options.forSave === true
   }
   const reply = options.signal
     ? await terminalArtifactPathResolve.request(client, params, { signal: options.signal })

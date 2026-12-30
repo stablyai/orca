@@ -2,8 +2,9 @@ import type { AppState } from '../../../types'
 import type {
   BrowserCookieImportResult,
   BrowserPage,
-  BrowserSessionProfile
-} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+  BrowserSessionProfile,
+  BrowserSessionProfileChange
+} from '#shared/browser/workspaces/browser-workspace-types'
 import {
   getSettingsFocusedExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -192,6 +193,8 @@ export function getDefaultBrowserProfileForHost(
 const SYNCED_HOSTS_KEY = 'orca.browserDefaultProfileSyncedHosts'
 let defaultProfileWrites: Promise<void> = Promise.resolve()
 let syncedDefaultProfileHosts: Set<ExecutionHostId> | null = null
+// A change stops local migration immediately. Reuse awaits the host's current profile.
+const defaultProfileChanges = new Map<ExecutionHostId, { verified: boolean }>()
 const defaultProfileEpochByHost = new Map<ExecutionHostId, number>()
 const saveSyncedHosts = (hosts: Set<ExecutionHostId>): void => {
   try {
@@ -213,12 +216,50 @@ function syncedHosts(): Set<ExecutionHostId> {
 }
 export const hasSyncedDefaultBrowserProfile = (id: ExecutionHostId): boolean =>
   syncedHosts().has(id)
-export const setDefaultBrowserProfileSynced = (id: ExecutionHostId, synced: boolean): void => {
+export const getDefaultBrowserProfileChange = (
+  id: ExecutionHostId
+): { readonly verified: boolean } | undefined => defaultProfileChanges.get(id)
+export const isDefaultBrowserProfileUnverified = (id: ExecutionHostId): boolean =>
+  defaultProfileChanges.get(id)?.verified === false
+export const setDefaultBrowserProfileSynced = (
+  id: ExecutionHostId,
+  synced: boolean | 'pending'
+): void => {
+  if (synced === 'pending') {
+    defaultProfileChanges.set(id, { verified: false })
+  } else {
+    const change = defaultProfileChanges.get(id)
+    if (change) {
+      change.verified = true
+    }
+  }
   const hosts = syncedHosts()
   if (synced ? !hosts.has(id) && Boolean(hosts.add(id)) : hosts.delete(id)) {
     saveSyncedHosts(hosts)
   }
 }
+
+export function deletedBrowserProfileId(change?: BrowserSessionProfileChange): string | undefined {
+  const id = change?.deletedProfileId
+  return typeof id === 'string' && id !== 'default' && id.trim() === id ? id : undefined
+}
+
+// Block reuse before the deferred profile actions load, even if their import fails.
+export function noteBrowserProfileChange(
+  state: Pick<AppState, 'settings' | 'removedRuntimeEnvironmentIds'>,
+  hostId: ExecutionHostId,
+  change: BrowserSessionProfileChange
+): void {
+  const deleted = deletedBrowserProfileId(change)
+  if (
+    !isRemovedRuntimeHostId(hostId, state.removedRuntimeEnvironmentIds) &&
+    (change.defaultProfileSet === true ||
+      (deleted && deleted === getDefaultBrowserProfileForHost(state, hostId)))
+  ) {
+    setDefaultBrowserProfileSynced(hostId, 'pending')
+  }
+}
+
 export const getDefaultBrowserProfileEpoch = (id: ExecutionHostId): number =>
   defaultProfileEpochByHost.get(id) ?? 0
 export const bumpDefaultBrowserProfileEpoch = (id: ExecutionHostId): number => {
@@ -236,6 +277,9 @@ export const forgetRemovedDefaultBrowserProfileHosts = (removed: ReadonlySet<str
   if (hosts.size !== prev) {
     saveSyncedHosts(hosts)
   }
+  defaultProfileChanges.forEach(
+    (_, id) => isRemovedRuntimeHostId(id, removed) && defaultProfileChanges.delete(id)
+  )
   defaultProfileEpochByHost.forEach(
     (_, id) => isRemovedRuntimeHostId(id, removed) && defaultProfileEpochByHost.delete(id)
   )

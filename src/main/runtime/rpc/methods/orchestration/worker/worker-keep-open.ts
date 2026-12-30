@@ -1,7 +1,7 @@
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import type { WorkerTerminalReleaseRuntime } from '../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
+import type { WorkerObservationRuntime } from '../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import type { FederatedDispatchRow } from '../../../../orchestration/db/orchestration-records'
 import { keptOpenStopRefusal } from '../../../../orchestration/db/worker-terminal/worker-terminal-user-keep'
 import {
@@ -30,7 +30,11 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
     handler: (params, { runtime }) => {
       const paneKey = resolveWorkerPaneKey(runtime, params)
       const autoClose = paneKey
-        ? paneAutoCloseState(runtime.getOrchestrationDb(), runtime, paneKey)
+        ? paneAutoCloseState(
+            runtime.parts.orchestration.getOrchestrationDb(),
+            runtime.parts.workers,
+            paneKey
+          )
         : undefined
       const worker = autoClose !== undefined && !(autoClose && 'boundTo' in autoClose)
       return { autoClose: autoClose ?? null, worker }
@@ -51,15 +55,15 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
       if (!paneKey) {
         return { autoClose: null }
       }
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       if (params.keep) {
         keepPaneOpen(db, paneKey)
       } else {
         db.terminalListing.allowWorkerTerminalAutoClose(paneKey, (resource) =>
-          runtime.isWorkerAgentInTurn(resource) ? null : Date.now()
+          runtime.parts.workers.isWorkerAgentInTurn(resource) ? null : Date.now()
         )
       }
-      return { autoClose: paneAutoCloseState(db, runtime, paneKey) ?? null }
+      return { autoClose: paneAutoCloseState(db, runtime.parts.workers, paneKey) ?? null }
     }
   }),
   defineOrchestrationMethod({
@@ -98,16 +102,21 @@ function resolveWorkerPaneKey(
 ): string | null | undefined {
   if (params.sessionId) {
     // Durable identity, not live authority: a closing chat's tab must still be keepable.
-    return resolveStructuredWorkerIdentityForSession(params.sessionId, runtime.getOrchestrationDb())
-      ?.paneKey
+    return resolveStructuredWorkerIdentityForSession(
+      params.sessionId,
+      runtime.parts.orchestration.getOrchestrationDb()
+    )?.paneKey
   }
-  return params.paneKey ?? (params.terminal ? runtime.getTerminalPaneKey(params.terminal) : null)
+  return (
+    params.paneKey ??
+    (params.terminal ? runtime.parts.records.getTerminalPaneKey(params.terminal) : null)
+  )
 }
 
 /** Stop changes this side before the worker's host can refuse a kept worker, so the host is asked first;
  *  without an answer nothing is stopped. Hosts that predate Keep open answer without `keptOpen`. */
 export async function refuseFederatedStopWhileKeptOpen(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: WorkerObservationRuntime,
   federated: FederatedDispatchRow
 ): Promise<void> {
   const shown = await callFederatedWorkerShow(runtime, federated).catch((error: unknown) => {

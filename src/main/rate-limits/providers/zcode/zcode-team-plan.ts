@@ -1,12 +1,12 @@
 import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { getMainHttpClient } from '../../../network/http-client'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 import type { ZcodeUsageCredentials } from './zcode-usage-credentials'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type ZcodeTeamScope = {
   organizationId: string

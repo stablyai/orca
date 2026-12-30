@@ -1,9 +1,9 @@
 /** Wakes that arrived while their distro was busy, each run once the current step ends. */
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 
 /** The offer to move to a replaced distro's host: `shown` when a plain Retry came while it stood. */
@@ -58,7 +58,9 @@ export class WslMoveOrchestratorQueuedWakes {
         const connects = !ports.isHostReady(distro)
         const readiness = await ports.prepareHost(distro, ...request)
         const key = wslMoveJournalKey(distro)
-        if (connects && readiness === 'ready' && this.wakes.get(key)?.trigger === 'connect') {
+        const tried =
+          readiness === 'ready' || (typeof readiness === 'object' && !ports.isHostReady(distro))
+        if (connects && tried && this.wakes.get(key)?.trigger === 'connect') {
           this.wakes.delete(key)
         }
         return readiness

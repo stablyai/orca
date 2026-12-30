@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as BotChatSession from '../../../../../bots/chats/bot-chat-session'
 import type { RpcContext } from '../../../core'
+import { BotOfferAnswerParams } from '#shared/bots/requests/bot-offer-answers'
 import { BOT_OFFER_ANSWER_METHOD } from './offer-answer'
 
 type Send = {
@@ -55,9 +56,11 @@ vi.mock('../../../../../bots/chats/bot-chat-session', async (actual) => {
   const real = await actual<typeof BotChatSession>()
   return {
     ...real,
-    runtimeBotChats: (runtime: { bots: BotChatSession.BotChatDependencies['bots'] }) =>
+    runtimeBotChats: (runtime: {
+      parts: { bots: { records: BotChatSession.BotChatDependencies['bots'] } }
+    }) =>
       real.botChatSessions({
-        bots: runtime.bots,
+        bots: runtime.parts.bots.records,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a send to an open Chat reads only these.
         host: async () => host as unknown as BotChatSession.BotChatHost,
         createChat: async () => {},
@@ -71,15 +74,19 @@ vi.mock('../../../../../bots/chats/bot-chat-session', async (actual) => {
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these runtime fields.
 const runtime = {
-  bots: {
-    enabled: () => true,
-    assertEnabled: () => {},
-    list: () => [
-      { id: 'b1', agent: 'claude', chatSessionId: 'chat-1', folderWorkspaceId: 'home-1' }
-    ],
-    setChatSession: async () => {}
-  },
-  ensureStructuredAgentSessionHost: async () => host
+  parts: {
+    bots: {
+      records: {
+        enabled: () => true,
+        assertEnabled: () => {},
+        list: () => [
+          { id: 'b1', agent: 'claude', chatSessionId: 'chat-1', folderWorkspaceId: 'home-1' }
+        ],
+        setChatSession: async () => {}
+      }
+    },
+    chatHost: { ensureStructuredAgentSessionHost: async () => host }
+  }
 } as unknown as RpcContext['runtime']
 
 afterEach(() => {
@@ -99,6 +106,31 @@ describe('bots.offer.answer', () => {
     faults.send = new Error('host socket closed')
     await expect(answer()).rejects.toThrow('host socket closed')
     expect(sends).toHaveLength(1)
+  })
+
+  it('queues a connector dismissal with its service, without accepting free-form context', async () => {
+    const params = {
+      botId: 'b1',
+      sessionId: 'chat-1',
+      text: 'Dismiss',
+      dismissedConnector: 'github'
+    }
+    await BOT_OFFER_ANSWER_METHOD.handler(BotOfferAnswerParams.parse(params), {
+      caller: { kind: 'desktop' },
+      runtime
+    })
+    expect(sends).toMatchObject([
+      {
+        envelope: { sessionId: 'chat-1' },
+        delivery: 'queue-if-active',
+        body: {
+          blocks: [{ type: 'text', text: 'The user dismissed the GitHub connection offer.' }]
+        }
+      }
+    ])
+    expect(
+      BotOfferAnswerParams.safeParse({ ...params, dismissedConnector: 'Accept' }).success
+    ).toBe(false)
   })
 
   it('lets a teammate decline in a chat of the shared agent, and refuses any non-decline answer', async () => {

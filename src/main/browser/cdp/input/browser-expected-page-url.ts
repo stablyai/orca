@@ -5,11 +5,11 @@ import {
   expectedUrlMismatchMessage,
   isSameBrowserUrl,
   type BrowserExpectedUrlMismatch
-} from '../../../../shared/browser/client-hosting/browser-expected-url'
+} from '#shared/browser/client-hosting/browser-expected-url'
 import { BrowserError } from '../../browser-error'
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
-import { comparableKagiSessionUrl } from '../../../../shared/browser/navigation/kagi-session-url-comparison'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { comparableKagiSessionUrl } from '#shared/browser/navigation/kagi-session-url-comparison'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export function redactBrowserExpectedUrlMismatch(
   mismatch: BrowserExpectedUrlMismatch

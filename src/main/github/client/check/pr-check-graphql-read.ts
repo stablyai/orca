@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { codeHostReadExecutionScope } from '../../../source-control/code-host-read-execution-scope'
@@ -7,7 +7,7 @@ import {
   githubHostExecOptions,
   githubRepositoryWebHost
 } from '../../repositories/github-repository-host'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { parseGitHubRestResponse } from '../../api/github-rest-response'
 import { noteRepositoryRateLimitResponse, noteRepositoryRateLimitSpend } from '../../api/rate-limit'
 import type { GhExecOptions } from '../github-exec-scope'
@@ -59,8 +59,8 @@ export async function readGitHubGraphQLResponse(
 }
 
 // Why: old GHES schemas lack WorkflowRun.event or Workflow.databaseId, and some tokens are denied
-// workflowRun. Those credentials (by host) read checks without it, so superseded runs stay.
-const credentialsWithoutWorkflowRunByHost = new Map<string, Set<string>>()
+// workflowRun. Those credentials (by repository) read checks without it, so superseded runs stay.
+const credentialsWithoutWorkflowRunByRepository = new Map<string, Set<string>>()
 // Hashing the environment costs about 1 ms, so each continuation page reuses its read's hash.
 const credentialByOptions = new WeakMap<GhExecOptions, string>()
 
@@ -108,22 +108,23 @@ function workflowRunUnavailable({ payload, failure }: GitHubGraphQLResponse): bo
 }
 
 /** Reads with `checkSuite.workflowRun` selected, once retrying without it when the host schema
- *  or credential rejects it; later reads with that host and credential skip it. */
+ *  or credential rejects it; later reads of that repository with that credential skip it. */
 export async function readWithWorkflowRunFallback(
   repository: GitHubApiRepository,
   options: GhExecOptions,
   read: (withWorkflowRun: boolean) => Promise<GitHubGraphQLResponse>
 ): Promise<GitHubGraphQLResponse> {
-  const host = githubRepositoryWebHost(repository).toLowerCase()
-  if (credentialsWithoutWorkflowRunByHost.get(host)?.has(credentialScope(options))) {
+  const key =
+    `${githubRepositoryWebHost(repository)}/${repository.owner}/${repository.repo}`.toLowerCase()
+  if (credentialsWithoutWorkflowRunByRepository.get(key)?.has(credentialScope(options))) {
     return read(false)
   }
   const response = await read(true)
   if (!workflowRunUnavailable(response)) {
     return response
   }
-  const denied = credentialsWithoutWorkflowRunByHost.get(host) ?? new Set<string>()
+  const denied = credentialsWithoutWorkflowRunByRepository.get(key) ?? new Set<string>()
   denied.add(credentialScope(options))
-  credentialsWithoutWorkflowRunByHost.set(host, denied)
+  credentialsWithoutWorkflowRunByRepository.set(key, denied)
   return read(false)
 }

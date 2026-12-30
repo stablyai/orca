@@ -1,5 +1,5 @@
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import type { MobileRelayStatus } from '../../shared/remote-runtime/relay/mobile-relay-status'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { MobileRelayStatus } from '#shared/remote-runtime/relay/mobile-relay-status'
 import { installRelayHost, type RelayHost } from '../runtime/mobile-cloud-relay/relay-host-install'
 import type { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
 import type { BackendServiceCleanup } from '../backend/service-composition'

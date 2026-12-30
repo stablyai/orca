@@ -1,4 +1,4 @@
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import type { PackRepackAttempt } from '../git/refs/maintenance/repo-pack-repack-policy'
 import { PACK_REPACK_THRESHOLD } from '../git/refs/maintenance/repo-pack-repack-maintenance'
 import { track } from './client'

@@ -261,11 +261,21 @@ describe('provider relay exit and inherited pipe lifetime', () => {
       const { relayId } = spawned
 
       // Buffer a line while detached so the next attach has a replay to perform.
-      stdout.write('replayed-line\n')
+      stdout.write(`replayed-line${'x'.repeat(64 * 1024)}\n`)
       await new Promise<void>((resolve) => setImmediate(resolve))
 
-      const slowSocket = new PassThrough()
       let needDrain = true
+      let releaseReplay = (): void => {}
+      const slowSocket = new PassThrough({
+        transform(chunk: Buffer, _encoding, done) {
+          this.push(chunk)
+          if (needDrain && chunk.includes('replayed-line')) {
+            releaseReplay = done
+          } else {
+            done()
+          }
+        }
+      })
       Object.defineProperty(slowSocket, 'writableNeedDrain', { get: () => needDrain })
       let rawFrames = ''
       slowSocket.on('data', (chunk: Buffer) => {
@@ -287,11 +297,86 @@ describe('provider relay exit and inherited pipe lifetime', () => {
 
       // Unblock replay drain: attach completes and delivers relayExit.
       needDrain = false
-      slowSocket.emit('drain')
+      releaseReplay()
       await attaching
       expect(rawFrames).toContain('"relayExit"')
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  // A line already above the memory cap plus close allowance must not stall EOF and exit delivery.
+  it.each([
+    ['before the close', false],
+    ['between the close and the exit', true]
+  ])('closes after a line over the close allowance arrives %s', async (_when, duringClose) => {
+    const stdout = new PassThrough()
+    const stderr = new PassThrough()
+    const { managed, child } = spawnFakeManaged(stdout, stderr)
+    const host = new ProviderRelayHost({
+      runtimeDir: dir,
+      appVersion: '1.0.0',
+      entryPath: null,
+      platform: 'darwin',
+      acceptsWork: () => true,
+      onLiveCountChanged: () => {},
+      log: () => {}
+    })
+    cleanups.push(() => host.dispose())
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test injects deterministic spawn/reaper for the large-line close-drain check.
+    ;(host as unknown as { ready: Promise<unknown> }).ready = Promise.resolve({
+      directory: join(dir, 'chat-relay'),
+      spawn: () => managed,
+      reaper: () => ({
+        capture: async () => {},
+        reap: async () => 'exited',
+        treeVerdict: 'exited'
+      })
+    })
+    const spawned = await host.spawn(
+      {
+        command: process.execPath,
+        args: [],
+        cwd: dir,
+        env: {},
+        ownerExecutable: join(dir, 'orca-provider-exec')
+      },
+      'chat-large-line-close'
+    )
+    if (!('relayId' in spawned)) {
+      throw new Error('expected spawned relay')
+    }
+    const { relayId } = spawned
+
+    const clientSocket = new PassThrough()
+    let rawFrames = ''
+    clientSocket.on('data', (chunk: Buffer) => {
+      rawFrames += chunk.toString('utf8')
+    })
+    await host.attach('app-1', { socket: clientSocket }, relayId, 0)
+
+    // One line above the 1 MiB cap and 2 MiB close allowance, below the 4 MiB line spill threshold.
+    const writeLargeLine = async (): Promise<void> => {
+      stdout.write(`${'x'.repeat(3 * 1024 * 1024 + 1024)}\n`)
+      await vi.waitFor(() => expect(stdout.isPaused()).toBe(true))
+      stdout.write('unread-tail-after-large-line\n')
+    }
+    if (!duringClose) {
+      await writeLargeLine()
+    }
+
+    child.stdin.once('finish', async () => {
+      if (duringClose) {
+        await writeLargeLine()
+      }
+      child.exitCode = 0
+      child.emit('exit', 0, null)
+      stdout.end()
+    })
+    const closed = await host.close(relayId, undefined)
+    expect(closed).toBe(true)
+    expect(host.liveCount).toBe(0)
+    await vi.waitFor(() => expect(rawFrames).toContain('unread-tail-after-large-line'))
+    expect(rawFrames).toContain('"relayExit"')
   })
 })

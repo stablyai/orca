@@ -22,7 +22,10 @@ import {
   buildConfiguredProxyEnv,
   type NetworkProxySettings
 } from '../../../../shared/network/network-proxy'
-import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
+import {
+  CODEX_FILE_AUTH_STORE_ARGS,
+  CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS
+} from '../../../codex-cli/codex-read-only-app-server-args'
 import { resolveCodexCommandAsync } from '../../../codex-cli/command'
 // Import the pure helper directly so CLI-command mocks do not replace it.
 import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
@@ -72,7 +75,7 @@ export async function fetchBackendUsage(
     if (options?.signal?.aborted) {
       return abortedCodexRateLimitResult()
     }
-    return result?.status === 'ok'
+    return result?.status === 'ok' && options?.backendUsageOnly !== 'plain'
       ? await supplementCodexRateLimitResetCredits(result, request, options)
       : result
   } catch {
@@ -144,9 +147,13 @@ export async function runCodexAppServerProbe<T>(
   }) => Promise<T>
 ): Promise<T> {
   const codexHomePath = options.codexHomePath
-  // Managed/mirror homes own auth.json; force file store so macOS system Keychain never shadows them (#59150).
-  const codexArgs = isManagedHostCodexHome(codexHomePath)
-    ? ['-c', 'cli_auth_credentials_store=file', ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
+  const wslInfo = codexHomePath ? parseWslUncPath(codexHomePath) : null
+  const isManagedHome =
+    isManagedHostCodexHome(codexHomePath) ||
+    Boolean(wslInfo && !wslInfo.linuxPath.replace(/\/+$/, '').endsWith('/.codex'))
+  // Managed/mirror homes own auth.json; force file store so OS keyrings never shadow them (#59150).
+  const codexArgs = isManagedHome
+    ? [...CODEX_FILE_AUTH_STORE_ARGS, ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
     : [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
   const wslCodex = codexHomePath ? buildWslCodexCommand(codexHomePath, codexArgs, options) : null
   const codexCommand = wslCodex ? 'codex' : await resolveCodexCommandAsync()

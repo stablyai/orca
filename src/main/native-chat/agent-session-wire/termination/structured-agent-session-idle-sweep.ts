@@ -69,7 +69,7 @@ export type StructuredAgentSessionChildWorkReads = {
   /** Provider evidence; bounded stores may have refused a record. */
   childWorkOpen: () => boolean
   /** Open non-agent child work (background commands, monitors, workflows) that runs without model calls. */
-  nonAgentChildWorkOpen?: () => boolean
+  nonAgentChildWorkOpen?: (atLimit?: boolean) => boolean
   /** Orchestration dispatch custody; omitted when only live child-process work blocks eviction. */
   hasOpenDispatch?: () => boolean
   providerHoldsDispatch: () => boolean
@@ -237,7 +237,11 @@ export class StructuredAgentSessionIdleSweep {
     // Each answer can start a process, so chats that fall due together are asked one at a time.
     const answer = await (release
       ? confirm()
-      : runKeyedSerializedOperation(this.confirming, 'sweep', confirm))
+      : runKeyedSerializedOperation(this.confirming, 'sweep', async () =>
+          !this.deps.isDisposed() && this.deps.sessions.get(sessionId)?.child === unconfirmed
+            ? confirm()
+            : 'unknown'
+        ))
     if (answer === 'unknown' || this.deps.isDisposed()) {
       return
     }

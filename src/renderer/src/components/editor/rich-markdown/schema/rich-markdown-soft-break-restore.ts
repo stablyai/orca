@@ -6,6 +6,7 @@ export type SoftBreakRestore = TextRange & { text: string }
 
 // Stands for an inline leaf so text offsets stay equal to document positions.
 const INLINE_LEAF = '\ufffc'
+const NBSP = '\u00a0'
 
 function isCollapsibleSpace(text: string, index: number): boolean {
   const code = text.charCodeAt(index)
@@ -82,7 +83,35 @@ export function findRewrittenSoftBreaks(
       break
     }
   }
+  if (caret.from === caret.to) {
+    keepCaretSpaceVisible(after, caret.from, restores)
+  }
   return restores.sort((left, right) => left.from - right.from)
+}
+
+/**
+ * Chromium writes a no-break space at the caret where a plain one would collapse, and drops collapsed whitespace on
+ * the next key, joining the words around it. A restore over that no-break space moves it across the caret or gives way.
+ */
+function keepCaretSpaceVisible(after: string, caret: number, restores: SoftBreakRestore[]): void {
+  const head = restores.findIndex((restore) => restore.to === caret)
+  const tail = restores.findIndex((restore) => restore.from === caret)
+  const isPlainSpace = (index: number): boolean =>
+    isCollapsibleSpace(after, index) && after[index] !== NBSP
+  if (head !== -1 && after[caret - 1] === NBSP && !restores[head].text.endsWith(NBSP)) {
+    if (!isPlainSpace(caret)) {
+      restores.splice(head, 1)
+      return
+    }
+    const moved = { from: caret, to: caret + 1, text: NBSP }
+    restores.splice(tail === -1 ? restores.length : tail, 1, moved)
+  } else if (tail !== -1 && after[caret] === NBSP && !restores[tail].text.startsWith(NBSP)) {
+    if (head === -1 && isPlainSpace(caret - 1)) {
+      restores.push({ from: caret - 1, to: caret, text: NBSP })
+    } else {
+      restores.splice(tail, 1)
+    }
+  }
 }
 
 /** Text of inline content with one character per document position, or null when a child spans several. */

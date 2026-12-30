@@ -1,8 +1,8 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   loadWindowsNativeRegistry,
   type WindowsNativeRegistryModule
@@ -20,7 +20,7 @@ import {
   readClaudeMacOsPolicyPlist,
   readClaudeWindowsPolicyValues
 } from './claude-os-policy-settings'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const MAX_DROP_IN_FILES = 64
 const MAX_FILE_CACHE_ENTRIES = 64

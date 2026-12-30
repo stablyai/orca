@@ -1,4 +1,4 @@
-import type { ConnectorDeliveryResult } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorDeliveryResult } from '#shared/connectors/connector-cloud-contract'
 
 /** Thrown by a handler that can't tell yet: its delivery isn't answered, so the cloud hands it out again. */
 export class DeliverAgainError extends Error {}

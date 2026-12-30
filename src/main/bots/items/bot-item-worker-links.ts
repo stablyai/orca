@@ -4,7 +4,11 @@
 // link; the worker still reports to its chat. A follow-up stays on the link of the Dispatch it
 // continues; a linked worker's change makes its item re-read. A change no item links reads one
 // Dispatch row and calls no bots DB worker.
+import { ReverseIndexedMap } from '#shared/collections/reverse-indexed-map'
+import { DispatchWriteSequenceTracker } from './bot-items-linked-worker-prints'
+import type { WorkerRead } from './bot-items-link-join-deadline'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { workerStartOptions } from '../../runtime/orchestration/workers/launch/worker-launch-observation'
 import { dispatchItemUid, lineageAncestors } from './bot-item-dispatch-facts'
 import type { BotItemLinkView } from '../../../shared/bots/items/bot-items'
 import { noteBotItemWrite } from './bot-item-chat-notes'
@@ -82,12 +86,23 @@ export class BotItemWorkerLinks {
     dispatchId: string,
     lineage: readonly string[]
   ): Promise<boolean> {
-    const linked = await store.links(uid)
-    if (linked.some((entry) => entry.kind === 'dispatch' && lineage.includes(entry.ref))) {
-      return false
+    const links = await store.links(uid)
+    const linked = links.find((entry) => entry.kind === 'dispatch' && lineage.includes(entry.ref))
+    let resumeWait: number | undefined
+    if (linked) {
+      // A turn can confirm readiness after the start receipt has already gone out.
+      const worker =
+        lineage.length > 1 && this.deps.db().workerDispatches.getWorkerDispatch(dispatchId)
+      const wait =
+        worker && worker.state === 'ready' && workerStartOptions(worker.start_options).itemWaitEvent
+      if (typeof wait !== 'number' || (await store.get(uid))?.waitEvent !== wait) {
+        return false
+      }
+      resumeWait = wait
     }
     const starter = this.deps.starter(dispatchId)
-    const eventId = await store.linkStartedWorker(uid, dispatchId, {
+    const eventId = await store.linkStartedWorker(uid, linked?.ref ?? dispatchId, {
+      resumeWait,
       botId: this.deps.starterBotId(dispatchId),
       chatId: starter?.chatId ?? null
     })
@@ -101,5 +116,120 @@ export class BotItemWorkerLinks {
       await this.deps.sendOwedMail()
     }
     return true
+  }
+}
+
+// Keep the original refs for each active terminal dispatch or chat lineage.
+export class LinkedWorkerPhases {
+  private readonly bindings = new ReverseIndexedMap<string, string, string>(
+    (key) => [key],
+    Object.is
+  )
+  private readonly edges = new DispatchWriteSequenceTracker()
+  private readonly changes = new DispatchWriteSequenceTracker()
+
+  begin() {
+    const edge = this.edges.current()
+    const change = this.changes.current()
+    return (
+      reads: Map<string, WorkerRead>,
+      invalid: (ref: string, latest?: string) => boolean
+    ): boolean => {
+      let retry = false
+      const updates = new Map<string, string | undefined>()
+      // Validate the whole batch before recording changes in the bounded history.
+      for (const [ref, row] of reads) {
+        const worker = row.worker
+        const key = worker?.phaseKey
+        const inconclusive =
+          !key && (worker?.state === 'unverifiable' || worker?.state === 'working')
+        const changed = key !== this.bindings.get(ref)
+        if (
+          invalid(ref, worker?.dispatchId) ||
+          (changed && this.changes.hasWriteSince([ref], change))
+        ) {
+          reads.delete(ref)
+          retry = true
+        } else if (key && this.edges.hasWriteSince([key], edge)) {
+          this.suppressIdle(reads, ref)
+          retry = true
+        } else if (changed && !inconclusive) {
+          updates.set(ref, key)
+        }
+      }
+      this.install(reads, updates)
+      return retry
+    }
+  }
+
+  private install(reads: Map<string, WorkerRead>, updates: Map<string, string | undefined>): void {
+    for (const [ref, key] of updates) {
+      if (key && !this.bindings.has(ref) && this.bindings.size >= 8192) {
+        this.suppressIdle(reads, ref)
+        continue
+      }
+      if (key) {
+        this.bindings.set(ref, key)
+      } else {
+        this.bindings.delete(ref)
+      }
+      this.changes.record(ref)
+    }
+  }
+
+  private suppressIdle(reads: Map<string, WorkerRead>, ref: string): void {
+    const row = reads.get(ref)
+    if (row?.worker?.turnEnded) {
+      reads.set(ref, { ...row, worker: { ...row.worker, turnEnded: false } })
+    }
+  }
+
+  // A turn edge changes the projection only. Resolve current owners without running a write.
+  notifier(
+    openedStore: () => BotItemsRemote | null,
+    notify: (botIds: string[]) => void
+  ): (key: string, coveredBot: string | null, broadcast: boolean) => void {
+    let pending = new Map<string, string | null>()
+    async function flush(): Promise<void> {
+      const covered = pending
+      pending = new Map()
+      const store = openedStore()
+      if (!store) {
+        return
+      }
+      const links = await store.linksTo('dispatch', [...covered.keys()])
+      const uids = [...new Set(links.map((link) => link.itemUid))]
+      if (!uids.length) {
+        return
+      }
+      const { items } = await store.ownerStatusTargets(uids)
+      const owners = new Map(items.map((item) => [item.uid, item.ownerBotId]))
+      const recipients = new Set<string>()
+      for (const { itemUid, ref } of links) {
+        const owner = owners.get(itemUid)
+        if (owner && owner !== covered.get(ref)) {
+          recipients.add(owner)
+        }
+      }
+      if (recipients.size && store === openedStore()) {
+        notify([...recipients])
+      }
+    }
+    return (key, coveredBot, broadcast) => {
+      this.edges.record(key)
+      if (broadcast) {
+        return
+      }
+      const refs = this.bindings.keysFor(key)
+      if (refs.size && !pending.size) {
+        queueMicrotask(
+          () => void flush().catch((error) => console.warn('[bots] worker phase', error))
+        )
+      }
+      for (const ref of refs) {
+        const prior = pending.get(ref)
+        pending.set(ref, prior === undefined || prior === coveredBot ? coveredBot : null)
+      }
+    }
   }
 }

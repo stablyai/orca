@@ -2,11 +2,11 @@
 // it on. Then it acts as the owner like gh and orca linear: chats follow the bot's Who can ask, and
 // automation runs use it for their own job (an email-triggered one included). An event's run acts for
 // the automation's creator; what the event says is content, marked so on any request it sends on.
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   botGoogleConnectState,
   type GoogleBotConnectState
-} from '../../../shared/google/google-bot-connect-state'
+} from '#shared/google/google-bot-connect-state'
 import { resolveGoogleConnect } from '../../google/google-connect-slot'
 import { BOT_TOKEN_ENDED, botOfToken } from '../access/bot-of-caller'
 

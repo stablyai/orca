@@ -24,7 +24,7 @@ export function detectCsvDelimiter(
   const tabs = countDelimiterOutsideQuotes(firstRecord, '\t')
   const semicolons = countDelimiterOutsideQuotes(firstRecord, ';')
   const commas = countDelimiterOutsideQuotes(firstRecord, ',')
-  const truncated = options.truncated ?? false
+  const truncated = options.truncated || text.length > CSV_DELIMITER_SNIFF_SCAN_CODE_UNITS
   const existingCount = Math.max(tabs, commas)
   if (semicolons === 0 || semicolons < existingCount) {
     const { delimiter, records } = pickCommaOrTab(text, firstRecord, commas, tabs, truncated)
@@ -41,16 +41,17 @@ export function detectCsvDelimiter(
   if (tabs === commas) {
     existingDelimiter = pickCommaOrTab(text, firstRecord, commas, tabs, truncated).delimiter
   }
-  const existingRecords = sampleCsvDelimiterCounts(text, existingDelimiter, truncated, {
-    // Else quoting `Tea;"1,50"` could not stop its comma from counting as a column.
-    semicolonOpensField: existingDelimiter === ','
-  })
-  const existingConsistent = hasConsistentCsvColumns(existingRecords)
+  const existingSamples = [sampleCsvDelimiterCounts(text, existingDelimiter, truncated)]
+  if (existingDelimiter === ',') {
+    // Commas must also hold when `;` opens fields, else quoting `Tea;"1,50"` could not hide its comma.
+    existingSamples.push(
+      sampleCsvDelimiterCounts(text, ',', truncated, { semicolonOpensField: true })
+    )
+  }
+  const existingConsistent = existingSamples.every(hasConsistentCsvColumns)
   if (semicolons > existingCount) {
     // Header punctuation should not replace an otherwise consistent comma/tab table.
-    const firstSemicolonCount = existingRecords[0]?.semicolons
-    return existingConsistent &&
-      existingRecords.some((record) => record.semicolons !== firstSemicolonCount)
+    return existingConsistent && existingSamples.every(hasVaryingSemicolons)
       ? existingDelimiter
       : ';'
   }
@@ -105,13 +106,27 @@ function delimiterAppearsOnlyInHeader(
   records: CsvSniffRecord[] | undefined
 ): boolean {
   const sampled = records ?? sampleCsvDelimiterCounts(text, delimiter, truncated)
+  if (delimiter !== ',') {
+    return appearsOnlyInHeader(sampled)
+  }
+  const commasOnlyInHeader = (sample: CsvSniffRecord[]): boolean =>
+    appearsOnlyInHeader(sample) ||
+    (!truncated && sample.length === 2 && sample[1]?.delimiters === 0)
   return (
-    appearsOnlyInHeader(sampled) ||
-    (delimiter === ',' &&
-      !hasConsistentCsvColumns(sampled) &&
-      appearsOnlyInHeader(
+    commasOnlyInHeader(sampled) ||
+    commasOnlyInHeader(
+      sampleCsvDelimiterCounts(text, ',', truncated, { semicolonOpensField: true })
+    ) ||
+    (!hasConsistentCsvColumns(sampled) &&
+      (appearsOnlyInHeader(
         sampleCsvDelimiterCounts(text, ',', truncated, { ignoreDecimalCommas: true })
-      ))
+      ) ||
+        appearsOnlyInHeader(
+          sampleCsvDelimiterCounts(text, ',', truncated, {
+            ignoreDecimalCommas: true,
+            semicolonOpensField: true
+          })
+        )))
   )
 }
 
@@ -192,7 +207,7 @@ function sampleCsvDelimiterCounts(
     hasContent ||= !isCsvSniffWhitespace(text.charCodeAt(index))
   }
   // A truncated prefix ends mid-record, so its unterminated tail is not a complete row.
-  if (!truncated && scanLength === text.length && records.length < CSV_SNIFF_RECORDS && !inQuotes) {
+  if (!truncated && records.length < CSV_SNIFF_RECORDS && !inQuotes) {
     pushRecord()
   }
   return records
@@ -206,6 +221,10 @@ function hasConsistentCsvColumns(records: CsvSniffRecord[]): boolean {
     records.length > 1 &&
     records.every((record) => record.delimiters === first.delimiters)
   )
+}
+
+function hasVaryingSemicolons(records: CsvSniffRecord[]): boolean {
+  return records.some((record) => record.semicolons !== records[0].semicolons)
 }
 
 function findFirstNonEmptyCsvSniffRecord(text: string): string {

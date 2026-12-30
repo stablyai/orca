@@ -1,4 +1,5 @@
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { workingPromptId } from '#shared/notifications/thread-snooze'
 import {
   parsePaneKey,
   makePaneKey,
@@ -8,7 +9,11 @@ import { isClientAuthoritativeAgentStatusPane } from '@/lib/agent-status/ownersh
 import { normalizeCompatibleAgentStatusEntryForOwner } from '../../../../../shared/agent-status/title/agent-title-owner'
 import { resolvePaneAgentOwnerRecord } from '../../../../../shared/agent-status/identity/pane-agent-owner'
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import type { WebSessionTabsBatchContext, WebSessionTabsSyncState } from '../state'
+import {
+  hostWorkingClientBoundaryByPaneKey,
+  type WebSessionTabsBatchContext,
+  type WebSessionTabsSyncState
+} from '../state'
 import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 
 import {
@@ -124,6 +129,33 @@ export function clientAgentStatusFencesHost(
     isFencedClientAgentStatus(paneKey, existing, now) &&
     !(hostEntry && hostAgentStatusPiercesClientAuthority(hostEntry))
   )
+}
+
+/** Prefer observations on the same clock when a host completion races the next local prompt. */
+export function hostCompletionPredatesClient(
+  client: AgentStatusEntry | undefined,
+  host: AgentStatusEntry
+): boolean {
+  if (!client || client.state === 'done' || host.state !== 'done') {
+    return false
+  }
+  const sentAt = client.mirroredSubmission?.sentAt
+  if (sentAt !== undefined && host.personSentAt !== undefined) {
+    return sentAt > host.personSentAt
+  }
+  const boundary = hostWorkingClientBoundaryByPaneKey.get(host.paneKey)
+  if (boundary && boundary.hostStateStartedAt > host.stateStartedAt) {
+    return true
+  }
+  const clientPrompt = workingPromptId(client)
+  const hostPrompt = workingPromptId(host)
+  if (!clientPrompt || !hostPrompt || clientPrompt === hostPrompt) {
+    return false
+  }
+  if (boundary?.hostPrompt === host.prompt) {
+    return boundary.clientPromptId !== clientPrompt
+  }
+  return client.stateStartedAt > host.stateStartedAt
 }
 
 export function agentPaneKeysForTabs(

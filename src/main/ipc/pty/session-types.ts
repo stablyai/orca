@@ -1,4 +1,3 @@
-import type { BrowserWindow, WebContents } from 'electron'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import type {
   CodexHomePtySpawnedLifecycleArgs,
@@ -48,11 +47,4 @@ export type PtyIpcSessionOptions = {
   ) => void
   /** The OS appearance, for a 'system' theme; absent on a host with no display. */
   systemPrefersDark?: () => boolean
-}
-
-export type PtyRendererDelivery = Pick<
-  BrowserWindow,
-  'isDestroyed' | 'isFocused' | 'isVisible' | 'isMinimized'
-> & {
-  webContents: Pick<WebContents, 'id' | 'isDestroyed' | 'send' | 'on' | 'removeListener'>
 }

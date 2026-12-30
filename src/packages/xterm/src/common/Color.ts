@@ -71,8 +71,10 @@ export namespace color {
     return (color.rgba & 0xFF) === 0xFF;
   }
 
-  export function ensureContrastRatio(bg: IColor, fg: IColor, ratio: number): IColor | undefined {
-    const result = rgba.ensureContrastRatio(bg.rgba, fg.rgba, ratio);
+  export function ensureContrastRatio(bg: IColor, fg: IColor, ratio: number, dim: boolean = false): IColor | undefined {
+    const result = dim
+      ? rgba.ensureDimContrastRatio(bg.rgba, fg.rgba, ratio)
+      : rgba.ensureContrastRatio(bg.rgba, fg.rgba, ratio);
     if (!result) {
       return undefined;
     }
@@ -318,6 +320,28 @@ export namespace rgba {
       return resultA;
     }
     return undefined;
+  }
+
+  /**
+   * Orca: dim cells need only half the ratio, so they stay distinguishable from non-dim cells. If
+   * that leaves dim text on the side of the background where the full ratio is out of reach, use the
+   * side non-dim text takes, at two thirds of the ratio.
+   */
+  export function ensureDimContrastRatio(bgRgba: number, fgRgba: number, ratio: number): number | undefined {
+    const halfResult = ensureContrastRatio(bgRgba, fgRgba, ratio / 2);
+    const fullResult = halfResult && ensureContrastRatio(bgRgba, fgRgba, ratio);
+    if (!fullResult) {
+      return halfResult;
+    }
+    const bgL = rgb.relativeLuminance(bgRgba >> 8);
+    const isHalfResultDarker = rgb.relativeLuminance(halfResult >> 8) < bgL;
+    const isFullResultDarker = rgb.relativeLuminance(fullResult >> 8) < bgL;
+    if (isHalfResultDarker === isFullResultDarker) {
+      return halfResult;
+    }
+    const flipped = (isFullResultDarker ? reduceLuminance : increaseLuminance)(bgRgba, fgRgba, ratio * 2 / 3);
+    // Both can bottom out at pure black or white, where dim would look the same as non-dim.
+    return flipped === fullResult ? halfResult : flipped;
   }
 
   export function reduceLuminance(bgRgba: number, fgRgba: number, ratio: number): number {

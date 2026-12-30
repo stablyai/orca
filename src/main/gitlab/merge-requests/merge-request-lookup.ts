@@ -11,8 +11,8 @@ import {
 } from '../../source-control/repo-default-branch'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { classifyGlabError } from '../requests/glab-error-classification'
-import type { GitReviewBranchSource } from '../../../shared/git/remotes/git-review-branch-source'
-import type { MRInfo } from '../../../shared/gitlab/gitlab-types'
+import type { GitReviewBranchSource } from '#shared/git/remotes/git-review-branch-source'
+import type { MRInfo } from '#shared/gitlab/gitlab-types'
 import { derivePipelineStatus, mapMRInfo } from '../requests/gitlab-response-mapping'
 import { acquire, release } from '../requests/glab-request-admission'
 import { getGlabKnownHosts } from '../projects/gitlab-known-host-probe'
@@ -59,7 +59,7 @@ export async function getMergeRequest(
     const args = projectRef
       ? [
           'api',
-          ...glabHostnameArgs(projectRef, connectionId),
+          ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
           `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`
         ]
       : // `mr view --output json` needs glab 1.37; :fullpath reads the same cwd project.
@@ -169,7 +169,7 @@ async function fetchMergeRequest(lookup: BranchMergeRequestLookup, iid: number) 
   const { stdout } = await glabExecFileAsync(
     [
       'api',
-      ...glabHostnameArgs(projectRef, connectionId),
+      ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
       `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}?with_merge_status_recheck=true`
     ],
     glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)

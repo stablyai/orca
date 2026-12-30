@@ -2,6 +2,7 @@
 import {
   TelegramApiError,
   type TelegramBotFullInfo,
+  type TelegramChat,
   type TelegramChatMember,
   type TelegramChatType,
   type TelegramFile,
@@ -286,6 +287,16 @@ export class TelegramBotApiClient {
   downloadFile = (filePath: string, signal?: AbortSignal, maxBytes?: number): Promise<Uint8Array> =>
     this.transport.downloadFile(filePath, signal, maxBytes)
 
+  getChat = (chatId: number, signal?: AbortSignal): Promise<TelegramChat> =>
+    this.transport.callJson('getChat', { chat_id: chatId }, signal)
+
+  getChatMember = (
+    chatId: number,
+    userId: number,
+    signal?: AbortSignal
+  ): Promise<TelegramChatMember> =>
+    this.transport.callJson('getChatMember', { chat_id: chatId, user_id: userId }, signal)
+
   getChatAdministrators = (
     chatId: number | string,
     signal?: AbortSignal
@@ -308,6 +319,22 @@ export class TelegramBotApiClient {
       params.signal
     )
   }
+
+  getMyDescription = (signal?: AbortSignal): Promise<{ description: string }> =>
+    this.transport.callJson('getMyDescription', {}, signal)
+
+  setMyDescription = (description: string, signal?: AbortSignal): Promise<boolean> =>
+    this.transport.callJson('setMyDescription', { description }, signal)
+
+  getMyShortDescription = (signal?: AbortSignal): Promise<{ short_description: string }> =>
+    this.transport.callJson('getMyShortDescription', {}, signal)
+
+  setMyShortDescription = (shortDescription: string, signal?: AbortSignal): Promise<boolean> =>
+    this.transport.callJson(
+      'setMyShortDescription',
+      { short_description: shortDescription },
+      signal
+    )
 
   setMyProfilePhoto(params: {
     photo: Uint8Array
