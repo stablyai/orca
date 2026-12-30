@@ -127,11 +127,8 @@ export async function pickRestartableCodexPanes(ptyIds: readonly string[]): Prom
   if (stillHeld.length > 0) {
     announceHeldRestarts(stillHeld)
   }
-  for (const ptyId of applicable) {
-    const worktreeId = editing.get(ptyId)
-    if (worktreeId !== undefined) {
-      announceHeldTerminal({ agent: 'codex', worktreeId })
-    }
+  for (const worktreeId of applicable.flatMap((ptyId) => editing.get(ptyId) ?? [])) {
+    announceHeldTerminal({ agent: 'codex', worktreeId })
   }
   const free = applicable.filter((ptyId) => !held.has(ptyId) && !editing.has(ptyId))
   const now = Date.now()

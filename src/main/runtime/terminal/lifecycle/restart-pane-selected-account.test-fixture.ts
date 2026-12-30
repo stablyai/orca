@@ -1,7 +1,7 @@
 import { recordCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import { vi } from 'vitest'
 import * as processTableSnapshotReader from '#shared/process-observation/tables/process-table-snapshot-reader'
-import * as windowsProcessRows from '../../../providers/foreground/windows/process-rows'
+import * as windowsProcessTable from '../../../windows/windows-process-table'
 import type { RuntimePtyController } from './runtime-pty-controller-contract'
 import * as sessionFileListing from '../../../codex/history/rollouts/codex-session-file-listing'
 import { mkdir, symlink, writeFile } from 'node:fs/promises'
@@ -244,20 +244,12 @@ export function stubCodexPromptEditor(
     { pid: 200, ppid: 100, stat: 'S', command: 'codex' },
     ...(open ? [{ pid: 300, ppid: 200, stat: 'S', command: editorCommand }] : [])
   ]
-  if (process.platform === 'win32') {
-    vi.spyOn(windowsProcessRows, 'queryWindowsPaneProcessInventory').mockImplementation(
-      async () => ({
-        candidates: rows()
-          .filter((row) => row.pid !== 100)
-          .map((row, index) => ({ ...row, name: 'notepad.exe', depth: index + 1 })),
-        anchorRow: null
-      })
-    )
-  } else {
-    vi.spyOn(processTableSnapshotReader, 'getFreshShellForegroundSnapshot').mockImplementation(
-      async () => rows()
-    )
-  }
+  vi.spyOn(windowsProcessTable, 'readWindowsProcessTableFresh').mockImplementation(async () =>
+    rows().map((row) => ({ ...row, name: '' }))
+  )
+  vi.spyOn(processTableSnapshotReader, 'getFreshShellForegroundSnapshot').mockImplementation(
+    async () => rows()
+  )
   return () => {
     open = false
   }

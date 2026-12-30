@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as processTableSnapshotReader from '#shared/process-observation/tables/process-table-snapshot-reader'
-import * as windowsProcessRows from '../../../providers/foreground/windows/process-rows'
+import * as windowsProcessTable from '../../../windows/windows-process-table'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
@@ -289,10 +289,9 @@ it('refuses to stop a Claude terminal while its prompt editor is open with unsen
     { pid: 200, ppid: 100, stat: 'S', command: 'claude' },
     ...(editorOpen ? [{ pid: 300, ppid: 200, stat: 'S', command: editorCommand }] : [])
   ]
-  vi.spyOn(windowsProcessRows, 'queryWindowsPaneProcessInventory').mockImplementation(async () => ({
-    candidates: rows().map((row, index) => ({ ...row, name: 'nvim.exe', depth: index })),
-    anchorRow: null
-  }))
+  vi.spyOn(windowsProcessTable, 'readWindowsProcessTableFresh').mockImplementation(async () =>
+    rows().map((row) => ({ ...row, name: '' }))
+  )
   vi.spyOn(processTableSnapshotReader, 'getFreshShellForegroundSnapshot').mockImplementation(
     async () => rows()
   )

@@ -182,6 +182,23 @@ describe('restartCodexPanes', () => {
     }
   )
 
+  it('never answers a queued agy restart with the read of the Claude it replaced', async () => {
+    const reads: ((name: string) => void)[] = []
+    const confirmForegroundProcess = () => new Promise<string>((done) => reads.push(done))
+    vi.stubGlobal('api', { pty: { confirmForegroundProcess } })
+    const state = useAppStore.getState()
+    const [tab] = state.tabsByWorktree.wt
+    state.queuePaneAccountRestarts(['p1'], 'claude')
+    const claude = confirmQueuedAccountRestart('p1', tab)
+    state.consumePendingPaneAccountRestart('p1')
+    state.queuePaneAccountRestarts(['p1'], 'antigravity')
+    const agy = confirmQueuedAccountRestart('p1', tab)
+    await vi.advanceTimersByTimeAsync(0)
+    reads.forEach((done) => done('claude'))
+    expect(await Promise.all([claude, agy])).toEqual([false, false])
+    vi.unstubAllGlobals()
+  })
+
   it.each(['history sharing off', 'no known conversation', 'detached'])(
     'stops and starts nothing for Codex with an open prompt editor (%s)',
     async (way) => {

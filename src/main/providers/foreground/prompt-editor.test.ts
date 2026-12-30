@@ -1,6 +1,8 @@
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as processTableSnapshotReader from '#shared/process-observation/tables/process-table-snapshot-reader'
-import * as windowsProcessRows from './windows/process-rows'
+import * as windowsProcessTable from '../../windows/windows-process-table'
 import { namesPromptFile, isPromptEditorOpen } from './prompt-editor'
 
 afterEach(() => {
@@ -17,6 +19,9 @@ const promptEditorCommands = [
   '/bin/bash /x/myeditor /home/u/.codex/editor/.tmprZHXRB.md',
   'vim +12 /tmp/agy-prompt-123456.txt',
   'hx /tmp/agy-prompt-123456.txt:3',
+  `vim ${join(tmpdir(), 'agy-prompt-123456.txt')}`,
+  'vim /var/folders/zz/zyx_1/T/agy-prompt-123456.txt',
+  'notepad.exe C:\\Users\\a\\AppData\\Local\\Temp\\agy-prompt-123456.txt',
   `C:\\WINDOWS\\system32\\cmd.exe /d /s /c ""C:\\VS Code\\bin\\code.cmd" --wait "C:\\Users\\a b\\AppData\\Local\\Temp\\claude-prompt-${UUID}.md""`,
   `C:\\WINDOWS\\system32\\cmd.exe /d /s /c ""C:\\Program Files\\vim.exe" "C:\\Users\\a b\\Temp\\claude-prompt-${UUID}.md" -c startinsert"`,
   'notepad.exe C:\\Users\\a\\orca\\codex-accounts\\1\\home\\editor\\.tmpAb12Zz.md',
@@ -32,6 +37,9 @@ const nonEditorCommands = [
   `/bin/zsh -c -l eval 'cat /tmp/claude-prompt-${UUID}.md && ls'`,
   'vim /repo/src/editor/tmp.md',
   'vim /repo/docs/system-prompt-2.txt.bak',
+  'tail -f /repo/system-prompt-12345.txt',
+  'node mcp.js /repo/tmp/system-prompt-12345.txt',
+  'tail -f /tmp/repo/system-prompt-12345.txt',
   'bash -c sleep 3',
   'caffeinate -i -t 300',
   'npm exec @modelcontextprotocol/server-filesystem /repo',
@@ -49,16 +57,10 @@ it.each(nonEditorCommands)('ignores non-editor process %s', (command) => {
 })
 
 function stubProcessRows(rows: { pid: number; ppid: number; stat: string; command: string }[]) {
-  if (process.platform === 'win32') {
-    vi.spyOn(windowsProcessRows, 'queryWindowsPaneProcessInventory').mockResolvedValue({
-      candidates: rows
-        .filter((row) => row.pid !== 100)
-        .map((row, index) => ({ ...row, name: 'proc.exe', depth: index + 1 })),
-      anchorRow: null
-    })
-  } else {
-    vi.spyOn(processTableSnapshotReader, 'getFreshShellForegroundSnapshot').mockResolvedValue(rows)
-  }
+  vi.spyOn(windowsProcessTable, 'readWindowsProcessTableFresh').mockResolvedValue(
+    rows.map((row) => ({ ...row, name: '' }))
+  )
+  vi.spyOn(processTableSnapshotReader, 'getFreshShellForegroundSnapshot').mockResolvedValue(rows)
 }
 
 it('counts only living descendants of a recognized agent waiting on a prompt file', async () => {
@@ -86,4 +88,12 @@ it('counts only living descendants of a recognized agent waiting on a prompt fil
     ])
     expect(await isPromptEditorOpen(100)).toBe(false)
   }
+})
+
+it('sees the editor of an agent that replaced the terminal shell', async () => {
+  stubProcessRows([
+    { pid: 100, ppid: 1, stat: 'S+', command: 'claude' },
+    { pid: 300, ppid: 100, stat: 'S+', command: `vim /tmp/claude-prompt-${UUID}.md` }
+  ])
+  expect(await isPromptEditorOpen(100)).toBe(true)
 })

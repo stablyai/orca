@@ -46,7 +46,8 @@ async function findLocalPaneRootPid(deps: Deps, id: unknown): Promise<number | n
   if (!hasPtyProviderForInspection(id)) {
     return null
   }
-  const session = (await getProviderForPty(id).listProcesses()).find(
+  const target = { ptyIds: [id], targetOwnerOnly: true }
+  const session = (await getProviderForPty(id).listProcesses(target)).find(
     (candidate) => candidate.id === id
   )
   return session?.rootProcessId !== undefined && !session.wslDistro ? session.rootProcessId : null

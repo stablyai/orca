@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as processTableSnapshotReader from '#shared/process-observation/tables/process-table-snapshot-reader'
-import * as windowsProcessRows from '../../../providers/foreground/windows/process-rows'
+import * as windowsProcessTable from '../../../windows/windows-process-table'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
@@ -278,20 +278,12 @@ it('does not stop an agy terminal while its prompt editor is open, warns, and re
       ? [{ pid: 300, ppid: 200, stat: 'S', command: 'vim +12 /tmp/agy-prompt-123456.txt' }]
       : [])
   ]
-  if (process.platform === 'win32') {
-    vi.spyOn(windowsProcessRows, 'queryWindowsPaneProcessInventory').mockImplementation(
-      async () => ({
-        candidates: rows()
-          .filter((row) => row.pid !== 100)
-          .map((row, index) => ({ ...row, name: 'vim.exe', depth: index + 1 })),
-        anchorRow: null
-      })
-    )
-  } else {
-    vi.spyOn(processTableSnapshotReader, 'getFreshShellForegroundSnapshot').mockImplementation(
-      async () => rows()
-    )
-  }
+  vi.spyOn(windowsProcessTable, 'readWindowsProcessTableFresh').mockImplementation(async () =>
+    rows().map((row) => ({ ...row, name: '' }))
+  )
+  vi.spyOn(processTableSnapshotReader, 'getFreshShellForegroundSnapshot').mockImplementation(
+    async () => rows()
+  )
 
   selectHostAccount('b')
   const first = await runtime.parts.usageLimits.onAntigravityAccountSwitched({

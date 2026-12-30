@@ -80,13 +80,14 @@ export async function confirmQueuedAccountRestart(
   ) {
     return true
   }
-  let read = confirming.get(ptyId)
+  const key = `${agent}:${ptyId}`
+  let read = confirming.get(key)
   if (!read) {
     read = scans
       .acquire(0)
       .then((release) => readReadiness(ptyId, agent).finally(release))
-      .finally(() => confirming.delete(ptyId))
-    confirming.set(ptyId, read)
+      .finally(() => confirming.delete(key))
+    confirming.set(key, read)
   }
   const readiness = await read
   const current = useAppStore.getState()
