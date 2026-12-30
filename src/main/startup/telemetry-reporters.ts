@@ -15,6 +15,10 @@ import {
   setRustPtyHostLaunchObserver,
   type RustPtyHostLaunchStatus
 } from '../pty/rust-pty-host/rust-pty-launch-status'
+import { privateAntigravityAccountsEnabled } from '../antigravity/accounts/agy-account-selection'
+import { bindAgyAccountResults } from '../telemetry/agy-account-result'
+import { isInstallSampled } from '../telemetry/event-sampling'
+import { isBeforeSharingResumed } from '../telemetry/consent'
 import { isTelemetryEnabled, track } from '../telemetry/client'
 import { initCohortClassifier } from '../telemetry/cohort-classifier'
 import { initOnboardingCohortClassifier } from '../telemetry/onboarding-cohort-classifier'
@@ -57,6 +61,18 @@ export function installTelemetryReporters(
   store: Store,
   options?: { profileStateStartup?: ProfileStateAuthorityTelemetry | null }
 ): () => void {
+  bindAgyAccountResults(
+    store,
+    () =>
+      privateAntigravityAccountsEnabled() &&
+      isTelemetryEnabled() &&
+      isInstallSampled(store.getSettings().telemetry?.installId ?? null, 'agy-account', 0.01),
+    (summary) => {
+      if (!isBeforeSharingResumed(store.getSettings().telemetry, summary.usage_day)) {
+        track('agy_account_result', summary)
+      }
+    }
+  )
   initCohortClassifier(store)
   initOnboardingCohortClassifier(store)
   setBunAotRuntimeHealthSink({

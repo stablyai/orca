@@ -25,6 +25,7 @@ import {
 import * as postHogStart from './posthog-client-start'
 import * as transport from './posthog-transport'
 import { captureOptOutThenOptOutSdk } from './opt-out-capture'
+import { flushAgyAccountResults } from './agy-account-result'
 import { flushPickerAccepts, rollUpPickerAccept } from './picker-accept-rollup'
 import * as remote from './remote-outcome-rollup'
 import {
@@ -107,6 +108,7 @@ const appOpened = createAppOpenedTracker(
     // Repo count zero identifies the pre-repo cohort.
     const tracked = track('app_opened', { ...getCohortAtEmit(), ...platformProps })
     if (tracked) {
+      flushAgyAccountResults()
       flushPickerAccepts(Date.now(), storeRef, track)
       remote.flushRemoteOutcomes()
     }

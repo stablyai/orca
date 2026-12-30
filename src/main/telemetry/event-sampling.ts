@@ -12,7 +12,7 @@ export const HEALTH_SAMPLE_RATE = 0.05
 const INSTALL_SAMPLE_BUCKETS = 10_000
 const CHAT_ACCOUNT_SWITCH_SAMPLE_RATE = 0.1
 
-function isInstallSampled(
+export function isInstallSampled(
   installId: string | null | undefined,
   cohort: string,
   rate: number
