@@ -10718,10 +10718,8 @@
           "973741a871": "Keep existing Gemini CLI sessions available. Gemini credentials do not sign you into Antigravity.",
           "0c64dc2a64": "Gemini CLI (legacy)",
           "3d245ef7d9": "Codex reported this sign-in is out of date",
-          "b4c9450319": "{{value0}} uses the Codex CLI login until you add an account here.",
           "94d351af4a": "AI Accounts",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "{{value0}} uses the Claude CLI login until you add an account here.",
           "fcc4093fc1": "Use the Codex login on {{value0}}.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude account update failed.",
@@ -10770,8 +10768,6 @@
           "remoteServerFallback": "the remote server",
           "loadAccountsFailed": "Could not load provider accounts.",
           "accountScopeRemoteServerUnnamed": "Remote server",
-          "remoteEmptyClaudeAccounts": "{{value0}} uses the Claude CLI login. Add accounts on that server.",
-          "remoteEmptyCodexAccounts": "{{value0}} uses the Codex CLI login. Add accounts on that server.",
           "codexSystemDefaultCustomProvider": "Custom provider — no usage tracked.",
           "codexSystemDefaultNeedsSignIn": "No Codex sign-in was found for {{value0}}.",
           "codexConfigSyncMissingSource": "Codex is still using the settings it last synced because {{value0}} is missing. Restore that file to resume syncing.",
@@ -28957,8 +28953,13 @@
       "add": "Add to Orca",
       "addHint": "Sign in once more so automatic switching can use this account.",
       "name": "{{agent}} CLI login",
-      "foundHere": "The {{agent}} CLI account found on your system. Automatic switching only uses accounts saved in Orca.",
-      "foundOnHost": "The {{agent}} CLI account found on {{host}}. Automatic switching only uses accounts saved in Orca."
+      "here": "This machine's login, not saved in Orca",
+      "hereSaved": "This machine's login, also saved in Orca",
+      "hereSignedOut": "This machine's login, signed out",
+      "onHost": "Login on {{host}}, not saved in Orca",
+      "onHostSaved": "Login on {{host}}, also saved in Orca",
+      "onHostSignedOut": "Login on {{host}}, signed out",
+      "signIn": "Sign in"
     }
   },
   "fileSearch": {

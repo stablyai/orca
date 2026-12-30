@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 import { AccountCutText } from './account-cut-text'
 
@@ -21,12 +21,21 @@ export function measureProviderActions(actions: HTMLElement | null): (() => void
 export function ProviderRowName({
   title,
   matches,
-  summary
+  summary,
+  summaryRef,
+  hint,
+  hintShown,
+  onHintShownChange
 }: {
   title: ReactNode
   /** How many accounts a search found, such as "1/3". */
   matches?: ReactNode
   summary?: string | null
+  summaryRef?: RefObject<HTMLSpanElement | null>
+  /** What the account in use is, on hover of its name or keyboard focus of the row. */
+  hint?: string
+  hintShown?: boolean
+  onHintShownChange?: (shown: boolean) => void
 }): React.JSX.Element {
   return (
     <span className="col-start-1 row-start-1 flex min-h-10 min-w-0 items-center gap-2 pr-[var(--provider-actions,0px)] @min-[596px]/providers:pr-[calc(var(--provider-actions,6rem)+1rem)]">
@@ -35,8 +44,14 @@ export function ProviderRowName({
       </span>
       {matches}
       {summary ? (
-        <span className="min-w-0 @max-[596px]/providers:hidden">
-          <AccountCutText text={summary} className="text-xs font-normal text-muted-foreground" />
+        <span ref={summaryRef} className="min-w-0 @max-[596px]/providers:hidden">
+          <AccountCutText
+            text={summary}
+            hint={hint}
+            open={hintShown}
+            onOpenChange={onHintShownChange}
+            className="text-xs font-normal text-muted-foreground"
+          />
         </span>
       ) : null}
     </span>

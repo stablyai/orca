@@ -9528,10 +9528,8 @@
           "973741a871": "既存の Gemini CLI セッションを利用可能な状態に保ちます。Gemini の認証情報では Antigravity にサインインできません。",
           "0c64dc2a64": "Gemini CLI (レガシー)",
           "3d245ef7d9": "Codex はこのサインインが古いと報告しました",
-          "b4c9450319": "ここでアカウントを追加するまで、{{value0}} は Codex CLI ログインを使います。",
           "94d351af4a": "AI アカウント",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "ここでアカウントを追加するまで、{{value0}} は Claude CLI ログインを使います。",
           "fcc4093fc1": "{{value0}} の Codex ログインを使用します。",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude アカウントの更新に失敗しました。",
@@ -9580,8 +9578,6 @@
           "remoteServerFallback": "リモートサーバー",
           "loadAccountsFailed": "プロバイダーアカウントを読み込めませんでした。",
           "accountScopeRemoteServerUnnamed": "リモートサーバー",
-          "remoteEmptyClaudeAccounts": "{{value0}} は Claude CLI ログインを使います。アカウントはそのサーバー上で追加してください。",
-          "remoteEmptyCodexAccounts": "{{value0}} は Codex CLI ログインを使います。アカウントはそのサーバー上で追加してください。",
           "codexSystemDefaultCustomProvider": "カスタムプロバイダー — 使用量は追跡されません。",
           "codexSystemDefaultNeedsSignIn": "{{value0}} の Codex サインインが見つかりません。",
           "codexConfigSyncMissingSource": "{{value0}} が見つからないため、Codex は最後に同期した設定を使い続けています。同期を再開するには、そのファイルを復元してください。",
@@ -28642,8 +28638,13 @@
       "add": "Orca に追加",
       "addHint": "もう一度サインインすると、自動切り替えでこのアカウントを使えるようになります。",
       "name": "{{agent}} CLI ログイン",
-      "foundHere": "お使いのシステムで見つかった {{agent}} CLI のアカウントです。自動切り替えでは、Orca に保存されたアカウントのみを使用します。",
-      "foundOnHost": "{{host}} で見つかった {{agent}} CLI のアカウントです。自動切り替えでは、Orca に保存されたアカウントのみを使用します。"
+      "here": "このコンピューターのログイン（Orca には未保存）",
+      "hereSaved": "このコンピューターのログイン（Orca にも保存済み）",
+      "hereSignedOut": "このコンピューターのログイン（サインアウト済み）",
+      "onHost": "{{host}} のログイン（Orca には未保存）",
+      "onHostSaved": "{{host}} のログイン（Orca にも保存済み）",
+      "onHostSignedOut": "{{host}} のログイン（サインアウト済み）",
+      "signIn": "サインイン"
     }
   },
   "osDocumentOpen": {

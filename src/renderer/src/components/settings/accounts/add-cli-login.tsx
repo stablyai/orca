@@ -35,29 +35,28 @@ export function cliLoginIsSaved(
   )
 }
 
-/** Signs in to the CLI's account once more, as an account Orca keeps. The CLI's login stays as it is. */
-export function AddCliLoginButton({
+/** The sign-in that + starts, on the CLI login's own row: `hint` says why it is offered there. */
+function StartSignInButton({
   provider,
-  identity
+  identity,
+  label,
+  hint,
+  noLogin = false
 }: {
   provider: 'claude' | 'codex'
   identity: string
+  label: string
+  hint: string
+  noLogin?: boolean
 }): React.JSX.Element | null {
-  const t = useTranslate()
   const directory = useContext(ProviderDirectory)
   const trackAction = useTrackAccountAction()
   if (!directory) {
     return null
   }
   const { start, disabled } = directory.signInNew(provider)
-  const label = t('accounts.cliLogin.add', 'Add to Orca')
   return (
-    <AccountTextTooltip
-      text={t(
-        'accounts.cliLogin.addHint',
-        'Sign in once more so automatic switching can use this account.'
-      )}
-    >
+    <AccountTextTooltip text={hint}>
       <Button
         type="button"
         variant="outline"
@@ -65,7 +64,7 @@ export function AddCliLoginButton({
         disabled={disabled}
         aria-label={`${label} · ${identity}`}
         onClick={() => {
-          trackAction('add_cli_login')
+          trackAction(noLogin ? 'sign_in_again' : 'add_cli_login')
           start()
         }}
       >
@@ -73,4 +72,32 @@ export function AddCliLoginButton({
       </Button>
     </AccountTextTooltip>
   )
+}
+
+/** Signs in to the CLI's account once more, as an account Orca keeps. The CLI's login stays as it is. */
+export function AddCliLoginButton(props: {
+  provider: 'claude' | 'codex'
+  identity: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <StartSignInButton
+      {...props}
+      label={t('accounts.cliLogin.add', 'Add to Orca')}
+      hint={t(
+        'accounts.cliLogin.addHint',
+        'Sign in once more so automatic switching can use this account.'
+      )}
+    />
+  )
+}
+
+/** Where the CLI has no login at all: adds an account to Orca and puts it in use. */
+export function NoCliLoginButton(props: {
+  provider: 'claude' | 'codex'
+  identity: string
+  hint: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  return <StartSignInButton {...props} label={t('accounts.cliLogin.signIn', 'Sign in')} noLogin />
 }

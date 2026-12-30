@@ -32,3 +32,16 @@ export function claudeCliLoginIsSignedOut(
     (args.reading !== null && readingNeedsSignIn(args.reading))
   )
 }
+
+/** Whether the host's Claude CLI has no login at all, rather than one that ran out. In WSL a missing
+ *  login can also mean an API key. */
+export function claudeCliLoginIsMissing(
+  args: Parameters<typeof getClaudeSystemDefaultAuthWarning>[0] & { email?: string }
+): boolean {
+  return (
+    args.runtime === 'host' &&
+    !args.email &&
+    claudeCliLoginIsSignedOut(args) &&
+    getClaudeSystemDefaultAuthWarning(args) !== 'expired'
+  )
+}

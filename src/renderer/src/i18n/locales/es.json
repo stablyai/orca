@@ -9758,10 +9758,8 @@
           "973741a871": "Mantén disponibles las sesiones existentes de Gemini CLI. Las credenciales de Gemini no sirven para iniciar sesión en Antigravity.",
           "0c64dc2a64": "Gemini CLI (heredado)",
           "3d245ef7d9": "Codex informó que este inicio de sesión no está actualizado",
-          "b4c9450319": "{{value0}} usa el inicio de sesión de Codex CLI hasta que añadas una cuenta aquí.",
           "94d351af4a": "Cuentas de IA",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "{{value0}} usa el inicio de sesión de Claude CLI hasta que añadas una cuenta aquí.",
           "fcc4093fc1": "Usar el inicio de sesión de Codex en {{value0}}.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Error al actualizar la cuenta de Claude.",
@@ -9810,8 +9808,6 @@
           "remoteServerFallback": "el servidor remoto",
           "loadAccountsFailed": "No se pudieron cargar las cuentas de proveedor.",
           "accountScopeRemoteServerUnnamed": "Servidor remoto",
-          "remoteEmptyClaudeAccounts": "{{value0}} usa el inicio de sesión de Claude CLI. Añade cuentas en ese servidor.",
-          "remoteEmptyCodexAccounts": "{{value0}} usa el inicio de sesión de Codex CLI. Añade cuentas en ese servidor.",
           "codexSystemDefaultCustomProvider": "Proveedor personalizado — no se registra el uso.",
           "codexSystemDefaultNeedsSignIn": "No se encontró ningún inicio de sesión de Codex para {{value0}}.",
           "codexConfigSyncMissingSource": "Codex todavía usa la configuración que sincronizó por última vez porque falta {{value0}}. Restaura ese archivo para reanudar la sincronización.",
@@ -28221,8 +28217,13 @@
       "add": "Añadir a Orca",
       "addHint": "Inicia sesión una vez más para que el cambio automático pueda usar esta cuenta.",
       "name": "Inicio de sesión de {{agent}} CLI",
-      "foundHere": "La cuenta de {{agent}} CLI encontrada en tu sistema. El cambio automático solo usa cuentas guardadas en Orca.",
-      "foundOnHost": "La cuenta de {{agent}} CLI encontrada en {{host}}. El cambio automático solo usa cuentas guardadas en Orca."
+      "here": "Inicio de sesión de este equipo, no guardado en Orca",
+      "hereSaved": "Inicio de sesión de este equipo, también guardado en Orca",
+      "hereSignedOut": "Inicio de sesión de este equipo, sesión cerrada",
+      "onHost": "Inicio de sesión en {{host}}, no guardado en Orca",
+      "onHostSaved": "Inicio de sesión en {{host}}, también guardado en Orca",
+      "onHostSignedOut": "Inicio de sesión en {{host}}, sesión cerrada",
+      "signIn": "Iniciar sesión"
     }
   },
   "osDocumentOpen": {

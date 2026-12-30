@@ -9529,10 +9529,8 @@
           "973741a871": "保留现有的 Gemini CLI 会话，以便继续使用。无法使用 Gemini 凭据登录 Antigravity。",
           "0c64dc2a64": "Gemini CLI（旧版）",
           "3d245ef7d9": "Codex 报告此登录已过时",
-          "b4c9450319": "在此添加账户前，{{value0}} 使用 Codex CLI 登录。",
           "94d351af4a": "AI 账户",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "在此添加账户前，{{value0}} 使用 Claude CLI 登录。",
           "fcc4093fc1": "使用 {{value0}} 上的 Codex 登录信息。",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude 账户更新失败",
@@ -9581,8 +9579,6 @@
           "remoteServerFallback": "远程服务器",
           "loadAccountsFailed": "无法加载提供商账户",
           "accountScopeRemoteServerUnnamed": "远程服务器",
-          "remoteEmptyClaudeAccounts": "{{value0}} 使用 Claude CLI 登录。请在该服务器上添加账户。",
-          "remoteEmptyCodexAccounts": "{{value0}} 使用 Codex CLI 登录。请在该服务器上添加账户。",
           "codexSystemDefaultCustomProvider": "自定义提供商 — 不跟踪使用情况",
           "codexSystemDefaultNeedsSignIn": "未找到 {{value0}} 的 Codex 登录信息",
           "codexConfigSyncMissingSource": "由于缺少 {{value0}}，Codex 仍在使用上次同步的设置，请恢复该文件以恢复同步",
@@ -28662,8 +28658,13 @@
       "add": "添加到 Orca",
       "addHint": "再登录一次，自动切换即可使用此账户。",
       "name": "{{agent}} CLI 登录",
-      "foundHere": "在你的系统上找到的 {{agent}} CLI 账户。自动切换只会使用保存在 Orca 中的账户。",
-      "foundOnHost": "在 {{host}} 上找到的 {{agent}} CLI 账户。自动切换只会使用保存在 Orca 中的账户。"
+      "here": "这台电脑的登录，未保存在 Orca 中",
+      "hereSaved": "这台电脑的登录，也已保存在 Orca 中",
+      "hereSignedOut": "这台电脑的登录，已退出",
+      "onHost": "{{host}} 上的登录，未保存在 Orca 中",
+      "onHostSaved": "{{host}} 上的登录，也已保存在 Orca 中",
+      "onHostSignedOut": "{{host}} 上的登录，已退出",
+      "signIn": "登录"
     }
   },
   "osDocumentOpen": {

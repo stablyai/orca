@@ -10707,10 +10707,8 @@
           "973741a871": "Mevcut Gemini CLI oturumlarını kullanılabilir tutun. Gemini kimlik bilgileri Antigravity'de oturum açmanızı sağlamaz.",
           "0c64dc2a64": "Gemini CLI (eski)",
           "3d245ef7d9": "Codex, bu girişin güncel olmadığını bildirdi",
-          "b4c9450319": "Buraya bir hesap ekleyene kadar {{value0}}, Codex CLI oturumunu kullanır.",
           "94d351af4a": "Yapay zekâ hesapları",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "Buraya bir hesap ekleyene kadar {{value0}}, Claude CLI oturumunu kullanır.",
           "fcc4093fc1": "{{value0}} üzerindeki Codex oturumunu kullanın.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude hesabı güncellemesi başarısız oldu.",
@@ -10759,8 +10757,6 @@
           "remoteServerFallback": "uzak sunucu",
           "loadAccountsFailed": "Sağlayıcı hesapları yüklenemedi.",
           "accountScopeRemoteServerUnnamed": "Uzak sunucu",
-          "remoteEmptyClaudeAccounts": "{{value0}}, Claude CLI oturumunu kullanır. Hesapları o sunucuda ekleyin.",
-          "remoteEmptyCodexAccounts": "{{value0}}, Codex CLI oturumunu kullanır. Hesapları o sunucuda ekleyin.",
           "codexSystemDefaultCustomProvider": "Özel sağlayıcı, kullanım izlenmiyor.",
           "codexSystemDefaultNeedsSignIn": "{{value0}} için Codex girişi bulunamadı.",
           "codexConfigSyncMissingSource": "{{value0}} eksik olduğu için Codex hâlâ son senkronize ettiği ayarları kullanıyor. Senkronizasyonu sürdürmek için o dosyayı geri yükleyin.",
@@ -28920,8 +28916,13 @@
       "add": "Orca'ya ekle",
       "addHint": "Otomatik geçişin bu hesabı kullanabilmesi için bir kez daha oturum açın.",
       "name": "{{agent}} CLI oturumu",
-      "foundHere": "Sisteminizde bulunan {{agent}} CLI hesabı. Otomatik geçiş yalnızca Orca'da kayıtlı hesapları kullanır.",
-      "foundOnHost": "{{host}} üzerinde bulunan {{agent}} CLI hesabı. Otomatik geçiş yalnızca Orca'da kayıtlı hesapları kullanır."
+      "here": "Bu bilgisayarın oturumu, Orca'da kayıtlı değil",
+      "hereSaved": "Bu bilgisayarın oturumu, Orca'da da kayıtlı",
+      "hereSignedOut": "Bu bilgisayarın oturumu, kapalı",
+      "onHost": "{{host}} üzerindeki oturum, Orca'da kayıtlı değil",
+      "onHostSaved": "{{host}} üzerindeki oturum, Orca'da da kayıtlı",
+      "onHostSignedOut": "{{host}} üzerindeki oturum, kapalı",
+      "signIn": "Oturum aç"
     }
   },
   "fileSearch": {

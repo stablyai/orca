@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { selectClaudeProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
@@ -13,9 +14,10 @@ import { AccountProvider, useAccountFilter } from '../account-provider'
 import { AccountRosterStatus } from '../account-roster-status'
 import { managedProviderSummary } from '../managed-provider-summary'
 import { renderClaudeAccountRow } from './accounts-pane-claude-account-row'
-import { AccountCard, AccountCardPlaceholder } from '../account-card'
+import { AccountCard } from '../account-card'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import { SignInStepsButton } from '../account-problem'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { cliLoginHint } from '../cli-login-hint'
 import {
@@ -24,13 +26,14 @@ import {
   claudeSystemDefaultProblem
 } from './claude-sign-in-again'
 import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
-import { AddCliLoginButton, cliLoginIsSaved } from '../add-cli-login'
+import { AddCliLoginButton, cliLoginIsSaved, NoCliLoginButton } from '../add-cli-login'
 import { getClaudeAccountRuntimeLabel, joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
 import { SavedAccountList } from '../provider-account-list'
 import { orderedAccountList } from '../accounts-pane-order'
 import {
+  claudeCliLoginIsMissing,
   claudeCliLoginIsSignedOut,
   getClaudeSystemDefaultAuthWarning
 } from '../../../../../../shared/agent-accounts/claude/claude-system-default-auth-warning'
@@ -106,9 +109,25 @@ function ClaudeAccounts({
     systemDefaultNeedsSignIn: claudeAccounts.systemDefaultNeedsSignIn,
     reading: summary.systemUsage
   }
-  const systemDefaultAuthWarning = summary.systemActive
-    ? getClaudeSystemDefaultAuthWarning(systemLogin)
-    : null
+  const authWarning = getClaudeSystemDefaultAuthWarning(systemLogin)
+  const signedOut = claudeCliLoginIsSignedOut(systemLogin)
+  const unnamedHostLogin = accountRuntime.runtime === 'host' && !systemDefaultEmail
+  const readsNoLogin = claudeCliLoginIsMissing({ ...systemLogin, email: systemDefaultEmail })
+  // An account change drops this login's reading for a moment; its row must not come back meanwhile.
+  const ownerKey = JSON.stringify(accountOwner)
+  const [lastNoLogin, setLastNoLogin] = useState<string | null>(null)
+  const known = !unnamedHostLogin || signedOut || summary.systemUsage !== null
+  const noLogin = known ? readsNoLogin : lastNoLogin === ownerKey
+  if (known && (lastNoLogin === ownerKey) !== noLogin) {
+    setLastNoLogin(noLogin ? ownerKey : null)
+  }
+  const systemDefaultAuthWarning = !summary.systemActive ? null : noLogin ? 'missing' : authWarning
+  // On macOS only the first usage read finds that there is no login.
+  const firstReadPending =
+    useAppStoreKey('rateLimits', ({ claude }) => !claude || claude.status === 'fetching') &&
+    unnamedHostLogin &&
+    !isRemoteAccountScope
+  const systemInUse = summary.systemActive && !noLogin && !firstReadPending
   const systemProblem = claudeSystemDefaultProblem(
     skipsWslLanes || shownLaneBlocked ? null : systemDefaultAuthWarning,
     accountRuntimeSentenceLabel,
@@ -124,23 +143,25 @@ function ClaudeAccounts({
     )
   const systemLabel = cliLoginLabel('claude', t)
   const systemIdentity = joinAccountDetails([systemLabel, systemDefaultEmail, accountRuntime.label])
-  const signedOut = claudeCliLoginIsSignedOut(systemLogin)
   const canAdd = Boolean(systemDefaultEmail) && !signedOut && !cliLoginIsSaved('claude', model)
-  const hint =
-    !signedOut && (systemDefaultEmail || summary.systemUsage?.status === 'ok')
-      ? cliLoginHint('claude', model, t)
-      : undefined
-  const systemSignIn = systemProblem && (
-    <SignInStepsButton identity={systemIdentity} problem={systemProblem} />
-  )
+  const hint = cliLoginHint('claude', model, signedOut, t)
+  const systemSignIn =
+    systemProblem &&
+    (noLogin ? (
+      <NoCliLoginButton provider="claude" identity={systemIdentity} hint={systemProblem.lines[0]} />
+    ) : (
+      <SignInStepsButton identity={systemIdentity} problem={systemProblem} />
+    ))
   const accountInUse = visibleClaudeAccounts.find(({ id }) => id === summary.accountId)
-  const showSystem = match(systemLabel, systemDefaultEmail)
+  // Without a login there is nothing to switch back to.
+  const showSystem = (summary.systemActive || !noLogin) && match(systemLabel, systemDefaultEmail)
   return (
     <AccountProvider
       id="accounts-claude"
       name={name}
       count={summary.count}
       current={summary.current}
+      currentHint={summary.systemActive ? hint : undefined}
       limits={systemProblem ? null : summary.limits}
       signInAgain={
         accountInUse && claudeAccountNeedsSignIn(accountInUse, model) ? (
@@ -149,6 +170,7 @@ function ClaudeAccounts({
           systemSignIn
         )
       }
+      shortSignIn={summary.systemActive && noLogin}
       matches={showSystem}
       matchedCount={
         query
@@ -186,21 +208,6 @@ function ClaudeAccounts({
               resetKey={`${accountOwner.kind}:${accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
               t={t}
               getSearchText={searchText}
-              emptyState={
-                <AccountCardPlaceholder>
-                  {isRemoteAccountScope
-                    ? t(
-                        'auto.components.settings.AccountsPane.remoteEmptyClaudeAccounts',
-                        '{{value0}} uses the Claude CLI login. Add accounts on that server.',
-                        { value0: accountRuntimeSentenceLabel }
-                      )
-                    : t(
-                        'auto.components.settings.AccountsPane.3fe7862418',
-                        '{{value0}} uses the Claude CLI login until you add an account here.',
-                        { value0: accountRuntimeSentenceLabel }
-                      )}
-                </AccountCardPlaceholder>
-              }
               renderAccount={(account, handle) =>
                 renderClaudeAccountRow(account, model, t, intlLocale, handle)
               }
@@ -213,11 +220,12 @@ function ClaudeAccounts({
                 usage={<AccountUsageSummary limits={summary.systemUsage} provider="claude" />}
                 title={systemDefaultEmail ?? systemLabel}
                 offer={canAdd && <AddCliLoginButton provider="claude" identity={systemIdentity} />}
-                active={summary.systemActive}
+                active={systemInUse}
                 problem={systemProblem}
                 action={systemSignIn}
+                shortAction={noLogin}
                 facts={systemDefaultEmail ? [systemLabel] : undefined}
-                fullFacts={hint ? [hint] : undefined}
+                fullFacts={[hint]}
                 notes={[hint]}
                 detail={
                   shownLaneBlocked
@@ -234,7 +242,7 @@ function ClaudeAccounts({
                 }
                 onSelect={
                   // Reapplying this login cannot sign it in.
-                  systemProblem
+                  systemProblem || (summary.systemActive && !systemInUse)
                     ? undefined
                     : () =>
                         void runClaudeAccountAction('select:system', () =>

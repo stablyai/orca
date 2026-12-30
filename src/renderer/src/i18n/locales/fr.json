@@ -10418,10 +10418,8 @@
           "973741a871": "Conserver les sessions Gemini CLI existantes disponibles. Les identifiants Gemini ne vous connectent pas à Antigravity.",
           "0c64dc2a64": "Gemini CLI (hérité)",
           "3d245ef7d9": "Codex signale que cette connexion est périmée",
-          "b4c9450319": "{{value0}} utilise la connexion Codex CLI jusqu’à l’ajout d’un compte ici.",
           "94d351af4a": "Comptes IA",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "{{value0}} utilise la connexion Claude CLI jusqu’à l’ajout d’un compte ici.",
           "fcc4093fc1": "Utiliser la connexion Codex sur {{value0}}.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Échec de la mise à jour du compte Claude.",
@@ -10470,8 +10468,6 @@
           "remoteServerFallback": "le serveur distant",
           "loadAccountsFailed": "Impossible de charger les comptes du fournisseur.",
           "accountScopeRemoteServerUnnamed": "Serveur distant",
-          "remoteEmptyClaudeAccounts": "{{value0}} utilise la connexion Claude CLI. Ajoutez des comptes sur ce serveur.",
-          "remoteEmptyCodexAccounts": "{{value0}} utilise la connexion Codex CLI. Ajoutez des comptes sur ce serveur.",
           "codexSystemDefaultCustomProvider": "Fournisseur personnalisé — aucune consommation suivie.",
           "codexSystemDefaultNeedsSignIn": "Aucune connexion Codex trouvée pour {{value0}}.",
           "codexConfigSyncMissingSource": "Codex utilise toujours les derniers paramètres synchronisés car {{value0}} est absent. Restaurez ce fichier pour reprendre la synchronisation.",
@@ -29186,8 +29182,13 @@
       "add": "Ajouter à Orca",
       "addHint": "Connectez-vous une fois de plus pour que le changement automatique puisse utiliser ce compte.",
       "name": "Connexion {{agent}} CLI",
-      "foundHere": "Le compte {{agent}} CLI trouvé sur votre système. Le changement automatique n’utilise que les comptes enregistrés dans Orca.",
-      "foundOnHost": "Le compte {{agent}} CLI trouvé sur {{host}}. Le changement automatique n’utilise que les comptes enregistrés dans Orca."
+      "here": "Connexion de cet ordinateur, non enregistrée dans Orca",
+      "hereSaved": "Connexion de cet ordinateur, aussi enregistrée dans Orca",
+      "hereSignedOut": "Connexion de cet ordinateur, déconnectée",
+      "onHost": "Connexion sur {{host}}, non enregistrée dans Orca",
+      "onHostSaved": "Connexion sur {{host}}, aussi enregistrée dans Orca",
+      "onHostSignedOut": "Connexion sur {{host}}, déconnectée",
+      "signIn": "Se connecter"
     }
   },
   "osDocumentOpen": {

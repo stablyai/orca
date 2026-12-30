@@ -230,12 +230,13 @@ export async function readClaudeSystemDefaultSignInIssue(
   return undefined
 }
 
-/** Attach `systemDefaultNeedsSignIn` when System default is the active host Claude lane. */
+/** Attach `systemDefaultNeedsSignIn` when System default is the active host Claude lane, or has no login. */
 export async function withClaudeSystemDefaultSignInStatus(
   state: ClaudeRateLimitAccountsState,
   systemDefaultHome: () => string
 ): Promise<ClaudeRateLimitAccountsState> {
-  if (state.activeAccountId !== null) {
+  const inUse = state.activeAccountId === null
+  if (!inUse && state.systemDefaultEmail) {
     return state
   }
   try {
@@ -243,7 +244,9 @@ export async function withClaudeSystemDefaultSignInStatus(
       systemDefaultHome(),
       state.systemDefaultEmail
     )
-    return issue ? { ...state, systemDefaultNeedsSignIn: issue } : state
+    return issue && (inUse || issue === 'missing')
+      ? { ...state, systemDefaultNeedsSignIn: issue }
+      : state
   } catch {
     return state
   }

@@ -10704,10 +10704,8 @@
           "973741a871": "Vorhandene Gemini CLI-Sitzungen weiterhin verfügbar halten. Gemini-Anmeldedaten ermöglichen keine Anmeldung bei Antigravity.",
           "0c64dc2a64": "Gemini CLI (veraltet)",
           "3d245ef7d9": "Codex meldet, dass diese Anmeldung nicht mehr aktuell ist",
-          "b4c9450319": "Für {{value0}} gilt die Codex-CLI-Anmeldung, bis du hier ein Konto hinzufügst.",
           "94d351af4a": "KI-Konten",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "Für {{value0}} gilt die Claude-CLI-Anmeldung, bis du hier ein Konto hinzufügst.",
           "fcc4093fc1": "Die Codex-Anmeldung für {{value0}} verwenden.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude-Konto konnte nicht aktualisiert werden.",
@@ -10756,8 +10754,6 @@
           "remoteServerFallback": "den entfernten Server",
           "loadAccountsFailed": "Anbieterkonten konnten nicht geladen werden.",
           "accountScopeRemoteServerUnnamed": "Remote-Server",
-          "remoteEmptyClaudeAccounts": "Für {{value0}} gilt die Claude-CLI-Anmeldung. Füge Konten auf diesem Server hinzu.",
-          "remoteEmptyCodexAccounts": "Für {{value0}} gilt die Codex-CLI-Anmeldung. Füge Konten auf diesem Server hinzu.",
           "codexSystemDefaultCustomProvider": "Benutzerdefinierter Anbieter — keine Nutzung erfasst.",
           "codexSystemDefaultNeedsSignIn": "Keine Codex-Anmeldung für {{value0}} gefunden.",
           "codexConfigSyncMissingSource": "Codex verwendet weiterhin die zuletzt synchronisierten Einstellungen, da {{value0}} fehlt. Diese Datei wiederherstellen, um die Synchronisierung fortzusetzen.",
@@ -28920,8 +28916,13 @@
       "add": "Zu Orca hinzufügen",
       "addHint": "Melde dich noch einmal an, damit der automatische Wechsel dieses Konto nutzen kann.",
       "name": "{{agent}}-CLI-Anmeldung",
-      "foundHere": "Das auf deinem System gefundene {{agent}}-CLI-Konto. Der automatische Wechsel nutzt nur in Orca gespeicherte Konten.",
-      "foundOnHost": "Das auf {{host}} gefundene {{agent}}-CLI-Konto. Der automatische Wechsel nutzt nur in Orca gespeicherte Konten."
+      "here": "Anmeldung dieses Rechners, nicht in Orca gespeichert",
+      "hereSaved": "Anmeldung dieses Rechners, auch in Orca gespeichert",
+      "hereSignedOut": "Anmeldung dieses Rechners, abgemeldet",
+      "onHost": "Anmeldung auf {{host}}, nicht in Orca gespeichert",
+      "onHostSaved": "Anmeldung auf {{host}}, auch in Orca gespeichert",
+      "onHostSignedOut": "Anmeldung auf {{host}}, abgemeldet",
+      "signIn": "Anmelden"
     }
   },
   "fileSearch": {

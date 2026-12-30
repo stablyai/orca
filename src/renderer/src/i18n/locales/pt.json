@@ -7564,10 +7564,8 @@
           "973741a871": "Mantenha as sessões existentes da Gemini CLI disponíveis. As credenciais do Gemini não permitem entrar no Antigravity.",
           "0c64dc2a64": "Gemini CLI (versão legada)",
           "3d245ef7d9": "O Codex informou que este login está desatualizado",
-          "b4c9450319": "{{value0}} usa o login do Codex CLI até você adicionar uma conta aqui.",
           "94d351af4a": "Contas de IA",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "{{value0}} usa o login do Claude CLI até você adicionar uma conta aqui.",
           "fcc4093fc1": "Usar o login do Codex em {{value0}}.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Falha ao atualizar a conta do Claude.",
@@ -7616,8 +7614,6 @@
           "remoteServerFallback": "o servidor remoto",
           "loadAccountsFailed": "Não foi possível carregar as contas de provedor.",
           "accountScopeRemoteServerUnnamed": "Servidor remoto",
-          "remoteEmptyClaudeAccounts": "{{value0}} usa o login do Claude CLI. Adicione contas nesse servidor.",
-          "remoteEmptyCodexAccounts": "{{value0}} usa o login do Codex CLI. Adicione contas nesse servidor.",
           "codexSystemDefaultCustomProvider": "Provedor personalizado — nenhum uso rastreado.",
           "codexSystemDefaultNeedsSignIn": "Nenhum login do Codex foi encontrado para {{value0}}.",
           "codexConfigSyncMissingSource": "O Codex ainda está usando as configurações da última sincronização porque {{value0}} está ausente. Restaure esse arquivo para retomar a sincronização.",
@@ -29463,8 +29459,13 @@
       "add": "Adicionar ao Orca",
       "addHint": "Entre mais uma vez para que a troca automática possa usar esta conta.",
       "name": "Login do {{agent}} CLI",
-      "foundHere": "A conta do {{agent}} CLI encontrada no seu sistema. A troca automática só usa contas salvas no Orca.",
-      "foundOnHost": "A conta do {{agent}} CLI encontrada em {{host}}. A troca automática só usa contas salvas no Orca."
+      "here": "Login deste computador, não salvo no Orca",
+      "hereSaved": "Login deste computador, também salvo no Orca",
+      "hereSignedOut": "Login deste computador, desconectado",
+      "onHost": "Login em {{host}}, não salvo no Orca",
+      "onHostSaved": "Login em {{host}}, também salvo no Orca",
+      "onHostSignedOut": "Login em {{host}}, desconectado",
+      "signIn": "Entrar"
     }
   },
   "fileSearch": {

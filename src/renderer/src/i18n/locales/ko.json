@@ -9528,10 +9528,8 @@
           "973741a871": "기존 Gemini CLI 세션은 계속 사용할 수 있습니다. Gemini 자격 증명으로는 Antigravity에 로그인되지 않습니다.",
           "0c64dc2a64": "Gemini CLI (레거시)",
           "3d245ef7d9": "Codex에서 이 로그인이 오래되었다고 보고했습니다.",
-          "b4c9450319": "여기에 계정을 추가할 때까지 {{value0}}은(는) Codex CLI 로그인을 사용합니다.",
           "94d351af4a": "AI 계정",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "여기에 계정을 추가할 때까지 {{value0}}은(는) Claude CLI 로그인을 사용합니다.",
           "fcc4093fc1": "{{value0}}의 Codex 로그인을 사용합니다.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude 계정 업데이트에 실패했습니다.",
@@ -9580,8 +9578,6 @@
           "remoteServerFallback": "원격 서버",
           "loadAccountsFailed": "공급자 계정을 불러오지 못했습니다.",
           "accountScopeRemoteServerUnnamed": "원격 서버",
-          "remoteEmptyClaudeAccounts": "{{value0}}은(는) Claude CLI 로그인을 사용합니다. 해당 서버에서 계정을 추가하세요.",
-          "remoteEmptyCodexAccounts": "{{value0}}은(는) Codex CLI 로그인을 사용합니다. 해당 서버에서 계정을 추가하세요.",
           "codexSystemDefaultCustomProvider": "사용자 지정 공급자 — 사용량을 추적하지 않습니다.",
           "codexSystemDefaultNeedsSignIn": "{{value0}}에 대한 Codex 로그인을 찾을 수 없습니다.",
           "codexConfigSyncMissingSource": "{{value0}} 파일이 없어 Codex가 마지막으로 동기화된 설정을 계속 사용합니다. 동기화를 재개하려면 해당 파일을 복원하세요.",
@@ -28656,8 +28652,13 @@
       "add": "Orca에 추가",
       "addHint": "한 번 더 로그인하면 자동 전환에서 이 계정을 사용할 수 있습니다.",
       "name": "{{agent}} CLI 로그인",
-      "foundHere": "시스템에서 찾은 {{agent}} CLI 계정입니다. 자동 전환은 Orca에 저장된 계정만 사용합니다.",
-      "foundOnHost": "{{host}}에서 찾은 {{agent}} CLI 계정입니다. 자동 전환은 Orca에 저장된 계정만 사용합니다."
+      "here": "이 컴퓨터의 로그인, Orca에 저장되지 않음",
+      "hereSaved": "이 컴퓨터의 로그인, Orca에도 저장됨",
+      "hereSignedOut": "이 컴퓨터의 로그인, 로그아웃됨",
+      "onHost": "{{host}}의 로그인, Orca에 저장되지 않음",
+      "onHostSaved": "{{host}}의 로그인, Orca에도 저장됨",
+      "onHostSignedOut": "{{host}}의 로그인, 로그아웃됨",
+      "signIn": "로그인"
     }
   },
   "osDocumentOpen": {

@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, UsersRound } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
@@ -43,6 +43,7 @@ export function AccountProvider({
   name,
   title,
   current,
+  currentHint,
   count,
   matchedCount,
   limits,
@@ -54,6 +55,7 @@ export function AccountProvider({
   refreshAction,
   headerAction,
   signInAgain,
+  shortSignIn = false,
   signIn,
   finishingSignIn,
   children
@@ -62,6 +64,8 @@ export function AccountProvider({
   name: string
   title: ReactNode
   current?: string | null
+  /** What the account in use is, in its tooltip on the closed row. */
+  currentHint?: string
   count?: number
   matchedCount?: number
   limits?: ProviderRateLimits | null
@@ -74,6 +78,8 @@ export function AccountProvider({
   headerAction?: ReactNode
   /** "Sign in again" for the account in use; the closed row shows it where usage would be. */
   signInAgain?: ReactNode
+  /** It only says "Sign in", so it needs no line of its own. */
+  shortSignIn?: boolean
   signIn?: ReactNode
   finishingSignIn?: ReactNode
   children: ReactNode
@@ -81,6 +87,8 @@ export function AccountProvider({
   const directory = useContext(ProviderDirectory)
   const { query, match } = useAccountFilter(name)
   const reveal = useSettingsTargetReveal<HTMLDivElement>(() => directory?.reveal(id))
+  const summaryRef = useRef<HTMLSpanElement>(null)
+  const [hintShown, setHintShown] = useState(false)
   const t = useTranslate()
   if (!directory) {
     return (
@@ -111,7 +119,15 @@ export function AccountProvider({
     ) : null
   const header = (
     <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 @min-[596px]/providers:grid-cols-[minmax(0,1fr)_minmax(12rem,max-content)_1.75rem]">
-      <ProviderRowName title={title} matches={matchCount} summary={open ? null : summary} />
+      <ProviderRowName
+        title={title}
+        matches={matchCount}
+        summary={open ? null : summary}
+        summaryRef={summaryRef}
+        hint={currentHint}
+        hintShown={hintShown}
+        onHintShownChange={setHintShown}
+      />
       {usage && (
         <span className="col-span-2 row-start-2 flex min-w-0 justify-end font-normal text-muted-foreground @max-[340px]/providers:justify-start @min-[596px]/providers:col-span-1 @min-[596px]/providers:col-start-2 @min-[596px]/providers:row-start-1">
           <AccountUsageSummary limits={limits} />
@@ -129,7 +145,10 @@ export function AccountProvider({
       ref={reveal}
       id={id}
       open={open}
-      onOpenChange={(next) => directory.reveal(next ? id : null)}
+      onOpenChange={(next) => {
+        setHintShown(false)
+        directory.reveal(next ? id : null)
+      }}
       data-provider-result={visible ? '' : undefined}
       data-provider-setup={setup ? '' : undefined}
       hidden={!visible}
@@ -146,6 +165,15 @@ export function AccountProvider({
                   <CollapsibleTrigger
                     variant="full-bleed-row"
                     aria-controls={panelId}
+                    aria-description={open ? undefined : currentHint}
+                    // The name inside this button can't take focus itself; narrow rows hide it.
+                    onFocus={(event) =>
+                      setHintShown(
+                        Boolean(currentHint && summaryRef.current?.offsetWidth) &&
+                          event.currentTarget.matches(':focus-visible')
+                      )
+                    }
+                    onBlur={() => setHintShown(false)}
                     className="min-h-14"
                   >
                     <span className="flex min-w-0 flex-1 px-5">{header}</span>
@@ -163,7 +191,7 @@ export function AccountProvider({
                       ? '@min-[596px]/providers:right-13'
                       : '',
                   PROVIDER_ACTIONS_OWN_LINE_CLASS,
-                  !open && signInAgain && PROVIDER_SIGN_IN_OWN_LINE_CLASS
+                  !open && signInAgain && !shortSignIn && PROVIDER_SIGN_IN_OWN_LINE_CLASS
                 )}
               >
                 <span className={PROVIDER_ROW_REVEAL_CLASS}>{refreshAction}</span>
