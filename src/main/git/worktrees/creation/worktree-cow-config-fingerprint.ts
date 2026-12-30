@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import {
   peekProfileStateAccessMachineIdentity,
   seedProfileStateAccessMachineIdentity
 } from '../../../persistence/profile-state/access/profile-state-access-identity'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { resolveGitCommonDir } from '../sparse-checkout/worktree-sparse-state'
 import {
   getErrorCode,
   gitExecOptions,
@@ -182,4 +183,19 @@ export async function readEffectiveCheckoutConfigFingerprint(
     globalAttributesPath ? statToken(globalAttributesPath) : Promise.resolve('disabled')
   ])
   return `${configText}\0repo-info-attr=${repoInfoAttrToken}\0global-attr=${globalAttrToken}`
+}
+
+/** The same settings as seen from a prepared checkout, to compare when it becomes a workspace. */
+export async function readPreparedCheckoutConfig(
+  preparedPath: string,
+  lockPath: string,
+  options: GitWorktreeExecOptions
+): Promise<string | null> {
+  const gitDir = dirname(lockPath)
+  return readEffectiveCheckoutConfigFingerprint(
+    preparedPath,
+    await resolveGitCommonDir(gitDir),
+    gitDir,
+    options
+  )
 }

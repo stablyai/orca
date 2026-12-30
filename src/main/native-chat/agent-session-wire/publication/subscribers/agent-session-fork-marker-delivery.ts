@@ -128,7 +128,7 @@ export class ForkMarkerSubscriptions {
         fence: subscriber.fence,
         hostNow: this.now()
       },
-      { journal }
+      { journal, withholdQueued: true }
     )
   }
 }

@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import type {
   BrowserPasswordEntryEditResult,
   BrowserPasswordEntryInput
@@ -102,6 +103,8 @@ export function BrowserPasswordEntryDialog({
   start: BrowserPasswordEntryFormStart | null
   onDone: (saved: boolean) => void
 }): React.JSX.Element {
+  const [isDirty, setIsDirty] = useState(false)
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => isDirty)
   // Set once the login itself was written, even when its agent access then failed: however the form
   // closes, the list must refresh to show it.
   const stored = useRef(false)
@@ -111,11 +114,18 @@ export function BrowserPasswordEntryDialog({
   const close = (saved: boolean): void => {
     const changed = saved || stored.current
     stored.current = false
+    setIsDirty(false)
     onDone(changed)
   }
   return (
     <Dialog open={start !== null} onOpenChange={(open) => !open && !saving.current && close(false)}>
-      <DialogContent surface="security" scrollable className="sm:max-w-md">
+      <DialogContent
+        surface="security"
+        scrollable
+        className="sm:max-w-md"
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
+      >
         {start ? (
           <BrowserPasswordEntryForm
             key={start.mode === 'edit' ? start.entryId : 'add'}
@@ -124,6 +134,7 @@ export function BrowserPasswordEntryDialog({
             onStored={() => (stored.current = true)}
             onSaving={(busy) => (saving.current = busy)}
             onDone={close}
+            onDirtyChange={setIsDirty}
           />
         ) : null}
       </DialogContent>
@@ -136,13 +147,15 @@ function BrowserPasswordEntryForm({
   start,
   onStored,
   onSaving,
-  onDone
+  onDone,
+  onDirtyChange
 }: {
   browserProfileId: string
   start: BrowserPasswordEntryFormStart
   onStored: () => void
   onSaving: (busy: boolean) => void
   onDone: (saved: boolean) => void
+  onDirtyChange: (dirty: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [draft, setDraft] = useState<BrowserPasswordEntryInput>(
@@ -171,8 +184,17 @@ function BrowserPasswordEntryForm({
   const usernameError = useFieldError(error === 'duplicate' && failureText('duplicate'))
   const [saving, setSaving] = useState(false)
   const set = (field: keyof BrowserPasswordEntryInput) => (value: string) => {
+    const next = { ...draft, [field]: value }
     setError(null)
-    setDraft((current) => ({ ...current, [field]: value }))
+    setDraft(next)
+    onDirtyChange(
+      start.mode === 'edit'
+        ? next.site !== start.site ||
+            next.username !== start.username ||
+            next.password !== start.password ||
+            next.note !== start.note
+        : Object.values(next).some((entry) => entry !== '')
+    )
   }
   const canSave = !saving && draft.password !== '' && (start.mode === 'edit' || !!draft.site.trim())
 

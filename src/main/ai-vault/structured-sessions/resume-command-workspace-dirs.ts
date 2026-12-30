@@ -101,7 +101,7 @@ export function createOwnedChatDirectoryWaveResolver(
           : null) ||
         splitWorktreeIdForFilesystem(workspaceId)?.worktreePath ||
         null
-      result.set(workspaceId, raw?.trim() || null)
+      result.set(workspaceId, raw?.trim() ? raw : null)
     }
     return result
   }
