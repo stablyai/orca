@@ -20,6 +20,7 @@ function Panes({
             lightSurface={theme.includes('Light')}
             background={DEFAULT_TERMINAL_THEMES[theme].background ?? ''}
             onRetry={() => new Promise(() => {})}
+            onStarted={() => {}}
           />
         </div>
       ))}

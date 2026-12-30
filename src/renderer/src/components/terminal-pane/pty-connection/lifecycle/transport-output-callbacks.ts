@@ -123,6 +123,7 @@ export function bindCaptureTransportOutputCallbacks(
               session.deps.onPtyErrorClearedRef?.current?.(session.pane.id, message)
             }
             ownerErrors.clear()
+            session.deps.onPaneStartedRef?.current?.(session.pane.id)
             session.startupTiming?.mark('connected')
             session.reportRemoteRendererSerializerReady()
             // Re-derive the pause bit after a rebind; visibility can change while no PTY is bound.

@@ -1,7 +1,6 @@
 import { Suspense } from 'react'
 import { createPortal } from 'react-dom'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { findDataAccountRefusal } from '#shared/agent-launch/environment/managed-data-account-resume'
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 import { terminalErrorForPane } from '../errors/terminal-error-accumulation'
 
@@ -24,9 +23,11 @@ export function TerminalAccountRefusalPortals({
   return (
     <>
       {activeView.managedPanes.map((pane) => {
-        const refusal = findDataAccountRefusal(
-          terminalErrorForPane(null, errors.terminalErrorsByPaneId, pane.id)?.error
-        )
+        const refusal = terminalErrorForPane(
+          null,
+          errors.terminalErrorsByPaneId,
+          pane.id
+        )?.accountRefusal
         return refusal
           ? createPortal(
               <Suspense fallback={null}>
@@ -34,13 +35,10 @@ export function TerminalAccountRefusalPortals({
                   refusal={refusal}
                   lightSurface={appearance.titleUsesLightSurface}
                   background={appearance.paneTitleBackground}
-                  onRetry={() => {
-                    pane.terminal.focus()
-                    return (
-                      paneTransportsRef.current.get(pane.id)?.retryPaneOwner?.() ??
-                      Promise.resolve(false)
-                    )
-                  }}
+                  onRetry={async () =>
+                    (await paneTransportsRef.current.get(pane.id)?.retryPaneOwner?.()) === true
+                  }
+                  onStarted={() => pane.terminal.focus()}
                 />
               </Suspense>,
               pane.container,

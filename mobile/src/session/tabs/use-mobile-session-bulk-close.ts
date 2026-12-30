@@ -108,9 +108,12 @@ export function useMobileSessionBulkClose(
       ? accountRefusal.refusal
       : null
   const retryRefusedTerminal = () => {
-    pendingTerminalActivationAttemptRef.current = null
     setAccountRefusal(null)
     void retryPendingTerminalRecovery()
+  }
+  // The terminal started, or another tab shows: opening this one again asks the computer afresh.
+  if (accountRefusal && activeSessionTab && !pendingTerminalAccountRefusal) {
+    setAccountRefusal(null)
   }
   const isPendingTerminalRecoveryParked =
     pendingTerminalRecoveryContextKey !== null &&
@@ -128,12 +131,16 @@ export function useMobileSessionBulkClose(
       }
       return
     }
-    const activationKey = pendingActivationKey
-    if (pendingTerminalActivationAttemptRef.current === activationKey) {
+    // A refused terminal starts again only by Try again, also after a reconnect.
+    if (
+      pendingTerminalAccountRefusal ||
+      pendingTerminalActivationAttemptRef.current?.key === pendingActivationKey
+    ) {
       return
     }
     // Pending server-owned tabs need activation to materialize their PTY handles.
-    pendingTerminalActivationAttemptRef.current = activationKey
+    const attempt = { key: pendingActivationKey }
+    pendingTerminalActivationAttemptRef.current = attempt
     void activateMobileSessionTab(client, {
       worktree: `id:${worktreeId}`,
       tabId: activePendingTerminalTab.id,
@@ -144,17 +151,15 @@ export function useMobileSessionBulkClose(
     })
       .then((response) => {
         // A route reset or another attempt replaced this one; its tabs belong to that older route.
-        if (pendingTerminalActivationAttemptRef.current !== activationKey) {
+        if (pendingTerminalActivationAttemptRef.current !== attempt) {
           return
         }
         if (!response.ok) {
+          pendingTerminalActivationAttemptRef.current = null
           const refusal = findDataAccountRefusal(response.error.message)
           if (refusal) {
-            // Keeps the attempt: only Try again starts this terminal once more.
-            setAccountRefusal({ activationKey, refusal })
-            return
+            setAccountRefusal({ activationKey: attempt.key, refusal })
           }
-          pendingTerminalActivationAttemptRef.current = null
           return
         }
         applySessionTabs((response as RpcSuccess).result as SessionTabsResult)
@@ -162,14 +167,14 @@ export function useMobileSessionBulkClose(
         scheduleDelayedAction(() => void fetchSessionTabs(), 1200)
       })
       .catch(() => {
-        if (pendingTerminalActivationAttemptRef.current === activationKey) {
+        if (pendingTerminalActivationAttemptRef.current === attempt) {
           pendingTerminalActivationAttemptRef.current = null
         }
       })
   }, [
-    accountRefusal,
     activePendingTerminalTab,
     pendingActivationKey,
+    pendingTerminalAccountRefusal,
     applySessionTabs,
     client,
     connState,

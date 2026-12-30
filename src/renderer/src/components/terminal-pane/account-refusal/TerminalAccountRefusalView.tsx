@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { NativeChatInstallTile } from '@/components/native-chat/host-access/NativeChatInstallTile'
@@ -12,24 +12,34 @@ export function TerminalAccountRefusalView({
   refusal,
   lightSurface,
   background,
-  onRetry
+  onRetry,
+  onStarted
 }: {
   refusal: DataAccountRefusal
   /** The terminal's own background is light, whatever the app theme. */
   lightSurface: boolean
   background: string
-  /** Resolves once the start it asked for ended. */
-  onRetry: () => Promise<unknown>
+  /** Resolves true once the start it asked for left a terminal. */
+  onRetry: () => Promise<boolean>
+  onStarted: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [trying, setTrying] = useState(false)
   const agent = TUI_AGENT_DISPLAY_NAMES[refusal.provider]
   const removed = refusal.reason === 'removed'
-  const retry = (): void => {
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const retry = async (): Promise<void> => {
+    if (trying) {
+      return
+    }
     setTrying(true)
-    void onRetry()
-      .catch(() => undefined)
-      .finally(() => setTrying(false))
+    const started = await onRetry().catch(() => false)
+    // The view may already be gone, and its focus with it; never take focus the user moved on.
+    const focused = document.activeElement
+    if (started && (focused === buttonRef.current || focused === document.body)) {
+      onStarted()
+    }
+    setTrying(false)
   }
   return (
     <div
@@ -59,7 +69,13 @@ export function TerminalAccountRefusalView({
             )}
           </p>
         ) : (
-          <Button className="mt-5" disabled={trying} onClick={retry}>
+          <Button
+            ref={buttonRef}
+            className="mt-5"
+            // Not `disabled`, which would drop the keyboard focus while it tries.
+            aria-disabled={trying}
+            onClick={() => void retry()}
+          >
             {trying ? <LoadingSpinner /> : null}
             {trying
               ? t('terminal.accountRefusal.trying', 'Trying again…')

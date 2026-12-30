@@ -1,3 +1,14 @@
+import {
+  appendPaneTerminalError,
+  clearPaneAccountRefusal,
+  clearPaneTerminalError,
+  terminalErrorForPane,
+  type TerminalErrorsByPaneId
+} from '../errors/terminal-error-accumulation'
+import type { TerminalPaneStart } from '@/store/terminals/terminal-state'
+import { bindCaptureTransportOutputCallbacks } from './lifecycle/transport-output-callbacks'
+import { installTerminalLaunchInputAttempt } from './startup/terminal-launch-input-attempt'
+import { waitsForMainPaneStart } from './spawn/main-pane-start-wait'
 import { attachToMainResumedSleepPane } from './spawn/main-resumed-sleep-pane'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
@@ -5,6 +16,7 @@ import { followWorkspaceSleep } from '@/components/sidebar/workspace-actions/sle
 import { getPaneSpawnDeferral } from '@/lib/agent-session/resume/pane-spawn-deferral-registry'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 import { installRunDeferredConnect } from './run-deferred-connect'
 
@@ -143,4 +155,113 @@ it('settles a refused wake once with the removed account reason instead of retry
   )
   expect(result).toBeNull()
   expect(failures).toEqual([expect.stringContaining(detail), 'failed'])
+})
+
+const UNREADABLE = "Couldn't read the OpenCode account"
+const REMOVED = "OpenCode account removed\nThis terminal's conversation was deleted with it."
+
+function mountTransport(): PtyTransport {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start paths under test read only the id.
+  return { getPtyId: () => null } as unknown as PtyTransport
+}
+
+/** The pane's session with the real error list behind it, read as the pane shows it. */
+function paneWithErrors(tabId: string) {
+  const session = connectPane(tabId)
+  let errors: TerminalErrorsByPaneId = {}
+  session.tabGeneration = useAppStore.getState().tabsByWorktree[WT]?.[0]?.generation ?? 0
+  session.transportStreamGeneration = 0
+  session.transport = mountTransport()
+  session.deps.paneTransportsRef = { current: new Map([[1, session.transport]]) }
+  session.deps.onPtyErrorRef = {
+    current: (id, message, options) =>
+      (errors = appendPaneTerminalError(errors, id, message, options))
+  }
+  session.deps.onPtyErrorClearedRef = {
+    current: (id, message) => (errors = clearPaneTerminalError(errors, id, message))
+  }
+  session.deps.onPaneStartedRef = {
+    current: (id) => (errors = clearPaneAccountRefusal(errors, id))
+  }
+  session.settlePaneAttachAttempt = () => {}
+  installTerminalLaunchInputAttempt(session)
+  bindCaptureTransportOutputCallbacks(session)
+  return {
+    session,
+    started: () => session.captureTransportOutputCallbacks(() => {}, null).callbacks.onConnect(),
+    shown: () => {
+      const surface = terminalErrorForPane(null, errors, 1)
+      return surface && { refusal: surface.accountRefusal?.reason ?? null, error: surface.error }
+    }
+  }
+}
+
+it('never covers a newer error or a live terminal with an earlier account refusal', () => {
+  showTab('tab-elsewhere', 'pty-old')
+  const { session, started, shown } = paneWithErrors('tab-elsewhere')
+  const publish = (start?: TerminalPaneStart): void =>
+    useAppStore.setState({
+      terminalPaneStartsByPaneKey: start ? { [session.cacheKey]: start } : {}
+    })
+  session.deps.onPtyErrorRef?.current?.(1, 'an unrelated error')
+  publish({ status: 'failed', reason: UNREADABLE })
+  waitsForMainPaneStart(session, started)
+  expect(shown()?.refusal).toBe('unreadable')
+
+  // Another window starts it, which fails for another reason.
+  publish({ status: 'starting' })
+  publish({ status: 'failed', reason: 'spawn EACCES' })
+  expect(shown()?.refusal).toBeNull()
+  expect(shown()?.error).toContain('EACCES')
+  expect(shown()?.error).not.toContain(UNREADABLE)
+
+  publish({ status: 'failed', reason: UNREADABLE })
+  publish()
+  expect(shown()?.refusal).toBeNull()
+  expect(shown()?.error).toContain('an unrelated error')
+  expect(shown()?.error).not.toContain(UNREADABLE)
+})
+
+it('shows only what the last wake of a refused pane ended in', async () => {
+  const tabId = 'tab-wakes'
+  showTab(tabId, 'pty-old')
+  await sleepWorkspace()
+  const { session, shown } = paneWithErrors(tabId)
+  let answer = UNREADABLE
+  vi.stubGlobal('window', {
+    api: {
+      worktrees: {
+        resumeSleptPane: async () => {
+          throw new Error(
+            `Error invoking remote method 'worktrees:resumeSleptPane': Error: ${answer}`
+          )
+        }
+      }
+    }
+  })
+  await attachToMainResumedSleepPane(
+    session,
+    { worktreeId: WT, tabId, leafId: LEAF_ID },
+    {
+      agent: 'opencode',
+      command: 'opencode',
+      launchToken: 't',
+      launchConfig: { agentArgs: '', agentEnv: {} },
+      resumeProviderSession: { key: 'session_id', id: 'ses_1' },
+      resumeOrigin: 'saved',
+      useLiveEntry: false,
+      hasSleepingRecord: true,
+      sleepingRecordEntry: null
+    },
+    {}
+  )
+  expect(shown()?.refusal).toBe('unreadable')
+
+  answer = REMOVED
+  await session.transport.retryPaneOwner?.()
+  expect(shown()?.refusal).toBe('removed')
+  expect(shown()?.error).not.toContain(UNREADABLE)
+
+  session.deps.onPtyErrorRef?.current?.(1, 'spawn EACCES')
+  expect(shown()).toEqual({ refusal: null, error: 'spawn EACCES' })
 })

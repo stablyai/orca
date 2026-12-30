@@ -17,11 +17,7 @@ import {
 } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { ColdRestoreAgentResumeStartup, FreshSpawnOptions } from '../startup/fresh-spawn-types'
-import {
-  clearPaneStartFailure,
-  showPaneStartFailure,
-  showPaneTerminalEnded
-} from './main-pane-start-wait'
+import { showPaneStartFailure, showPaneTerminalEnded } from './main-pane-start-wait'
 import { armPaneOwnerRetry } from '../host-ownership/pane-owner-recovery'
 import { mainStartsLocalPane } from './main-starts-pane'
 import { reattachMainStartedPane, type MainPaneAttachSession } from '../attach/main-pane-attach'
@@ -112,11 +108,7 @@ export async function attachToMainResumedSleepPane(
     if (detail && isDataAccountRefusal(detail)) {
       showPaneStartFailure(session, detail)
       armPaneOwnerRetry(session, generation, async () => {
-        const ptyId = await attachToMainResumedSleepPane(session, pane, startup, options)
-        if (ptyId) {
-          clearPaneStartFailure(session, detail)
-        }
-        return ptyId !== null
+        return (await attachToMainResumedSleepPane(session, pane, startup, options)) !== null
       })
       releaseDeferredCwdFence(session)
       session.settlePaneAttachAttempt?.('failed')
