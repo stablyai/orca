@@ -159,29 +159,33 @@ export function getTightestUsageSection(
   return { ...tightest, label: shortUsageLabel(p, tightest, true, t) }
 }
 
-/**
- * Reset timestamp for the tightest primary window; when several primary windows are at 100%,
- * returns the latest reset since the account only frees up once every exhausted window resets.
- */
-export function getTightestUsageResetAt(
-  p: ProviderRateLimits,
-  headline: UsageSection,
-  t?: Translate
-): number | null {
-  if (clampUsedPercent(headline.window.usedPercent) >= 100) {
-    let latest: number | null = null
-    for (const section of primarySections(p, t)) {
-      if (clampUsedPercent(section.window.usedPercent) < 100) {
-        continue
-      }
-      const at = validResetAt(section.window.resetsAt)
-      if (at !== null && (latest === null || at > latest)) {
-        latest = at
-      }
+/** Of the spent sections, the one that resets last: its reset frees the pool. */
+function getLastSpentSection(sections: readonly UsageSection[], pick: UsageSection): UsageSection {
+  let latest = pick
+  let latestAt = validResetAt(pick.window.resetsAt)
+  for (const section of sections) {
+    if (clampUsedPercent(section.window.usedPercent) < 100) {
+      continue
     }
-    return latest
+    const at = validResetAt(section.window.resetsAt)
+    if (at !== null && (latestAt === null || at > latestAt)) {
+      latest = section
+      latestAt = at
+    }
   }
-  return validResetAt(headline.window.resetsAt)
+  return latest
+}
+
+/** When several primary limits are spent, name the one whose reset frees the account. */
+export function getAccountUsageWindow(
+  p: ProviderRateLimits,
+  t?: Translate
+): RateLimitWindow | null {
+  const headline = getTightestUsageSection(p, t)
+  if (!headline || clampUsedPercent(headline.window.usedPercent) < 100) {
+    return headline?.window ?? null
+  }
+  return getLastSpentSection(primarySections(p, t), headline).window
 }
 
 export function getUsageHeadlineSection(
@@ -244,9 +248,13 @@ export function getTopScopedSection(
   if (scoped.length === 0) {
     return null
   }
-  const top = scoped.reduce((a, b) =>
+  const mostUsed = scoped.reduce((a, b) =>
     clampUsedPercent(b.window.usedPercent) > clampUsedPercent(a.window.usedPercent) ? b : a
   )
+  const top =
+    clampUsedPercent(mostUsed.window.usedPercent) < 100
+      ? mostUsed
+      : getLastSpentSection(scoped, mostUsed)
   return { ...top, label: shortUsageLabel(p, top, false, t) }
 }
 

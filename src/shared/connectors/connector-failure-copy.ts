@@ -77,6 +77,25 @@ export function connectorFailureSentence(
   }
 }
 
+/** Why a message never got into its chat; null when nobody is to be told (a Stop, connectors off) or
+ *  a failed reply says it (`failure`: the chat did take the message). */
+export function connectorRefusalSentence(
+  refused: { reason: string; failure?: ConnectorFailure },
+  platform: string | undefined
+): string | null {
+  if (refused.failure) {
+    return null
+  }
+  switch (refused.reason) {
+    case 'agent_not_reachable':
+      return `Couldn’t reach the agent in Orca on ${OWNER}’s ${machineWord(platform)}.`
+    case 'disk_full':
+      return `The bot’s owner’s ${machineWord(platform)} is out of disk space.`
+    default:
+      return null
+  }
+}
+
 /** A paused bot's notice: its owner is told to turn it back on, anyone else whom to ask. */
 export function botPausedSentence(botName: string, toOwner: boolean): string {
   return toOwner
