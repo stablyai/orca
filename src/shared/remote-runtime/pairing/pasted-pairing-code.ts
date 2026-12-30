@@ -1,7 +1,9 @@
+const PAIRING_CODE_ONLY = /^(?:orca:\/\/pair\/?(?:\?code=|#)|eyJ)[\w+/-]+={0,2}$/i
+
 /** Drops what terminals and chats add to a copied link: line breaks, spaces, quotes, `<…>`. */
 export function cleanPastedPairingCode(input: string): string {
-  const cleaned = stripOuterWrappers(input.trim()).replace(/\s+/g, '')
-  return cleaned.toLowerCase().startsWith('orca://') || cleaned.startsWith('eyJ') ? cleaned : input
+  const cleaned = stripOuterWrappers(input.replace(/\s+/g, ''))
+  return PAIRING_CODE_ONLY.test(cleaned) ? cleaned : input
 }
 
 export function stripOuterWrappers(value: string): string {

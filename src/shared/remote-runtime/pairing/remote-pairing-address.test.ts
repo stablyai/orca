@@ -37,6 +37,7 @@ describe('a pasted access link', () => {
       wrapped,
       `"${link}"`,
       `<${wrapped}>`,
+      `" <${link}> "`,
       wrapped.slice('orca://pair?code='.length)
     ]) {
       expect(parseHostAccessLink(cleanPastedPairingCode(pasted))).toMatchObject({
@@ -44,6 +45,8 @@ describe('a pasted access link', () => {
         value: { displayEndpoint: '192.168.1.20:6768' }
       })
     }
-    expect(parseHostAccessLink(cleanPastedPairingCode(`Use this: ${link}`)).ok).toBe(false)
+    for (const message of [`Use this: ${link}`, `${link} #do not connect`]) {
+      expect(parseHostAccessLink(cleanPastedPairingCode(message)).ok).toBe(false)
+    }
   })
 })
