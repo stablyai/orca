@@ -178,6 +178,8 @@ export function useMobileHarnessSwitchPicker(args: {
     worktree: harnessSwitchTargetWorktree(worktreeId),
     scopeKey: `${hostId}\n${worktreeId}\n${targetAgent ?? ''}`,
     pickedModel: pendingSwitch?.model,
+    // A model-less Codex switch uses the CLI default, not the new-chat seed.
+    catalogOnly: targetAgent === 'codex',
     supportsEffortDiscovery:
       hostCapabilities?.includes(AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY) === true
   })

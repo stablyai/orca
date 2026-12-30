@@ -105,7 +105,7 @@ export async function executeWorktreeRemoval(
     Boolean(removedMeta)
   )
   if (!registeredWorktree) {
-    return removeUnregisteredWorktree(
+    return removeUnregisteredWorktree({
       context,
       args,
       repo,
@@ -115,7 +115,7 @@ export async function executeWorktreeRemoval(
       registeredWorktrees,
       removedMeta,
       localWorktreeGitOptions
-    )
+    })
   }
   const deleteBranch = removedMeta?.preserveBranchOnDelete !== true
 
