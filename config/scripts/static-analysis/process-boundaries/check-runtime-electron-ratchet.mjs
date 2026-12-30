@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import process from 'node:process'
-import { collectImportGraph } from './main-blocking-import-graph.mjs'
+import { collectImportGraph } from './repo-import-graph.mjs'
 import { isTestOnlyDirectoryName, isTestOnlySourcePath } from './test-only-source-path.mjs'
 import { createWorkspaceSourceResolver } from '../../workspace/source-exports/workspace-source-exports.mjs'
 

@@ -6,6 +6,7 @@ import {
   asLarkRecord,
   asLarkString,
   isLarkAuthError,
+  isLarkPassingSendError,
   isLarkTokenExpiredError,
   isLarkTransientError,
   LarkApiError
@@ -45,8 +46,6 @@ const PERMANENT_SEND_CODES = new Set([
 ])
 // Of these, the ones about the quoted message alone: the same words still go to the group unquoted.
 const QUOTE_REFUSED_CODES = new Set([230011, 230019, 230050, 230054, 230072, 230111])
-// Refusals that pass on their own: 230020 frequency limit; 230049 message is still being sent.
-const PASSING_SEND_CODES = new Set([230020, 230049])
 const inFlightOutcomeWrites = new Map<string, number>()
 
 export type LarkSendOutcome = 'sent' | 'missing_permission'
@@ -75,7 +74,7 @@ export const isLarkPermanentSendFailure = (error: unknown): boolean =>
 
 /** A refusal likely to last until someone changes a setting, or one Orca doesn't know. */
 export const isLarkLastingRefusal = (error: unknown): boolean =>
-  hasLarkRefusalCode(error) && !PASSING_SEND_CODES.has(error.code)
+  hasLarkRefusalCode(error) && !isLarkPassingSendError(error)
 
 type ScopeClient = Pick<LarkRestClient, 'authedGet'>
 

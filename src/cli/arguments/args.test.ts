@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { getScheduleFlag } from '../automations/automation-handler-flags'
+import { formatCommandHelp } from '../discovery/help'
 import { COMMAND_SPECS } from '../specs'
 import { buildSaveIssueRequest } from '../linear/linear-save-issue-request'
 import {
+  findCommandSpec,
   normalizeCommandPositionals,
   parseArgs,
   resolveHelpPath,
@@ -11,6 +13,15 @@ import {
 import { getRepeatedStringFlag } from './flags'
 
 describe('parseArgs', () => {
+  it('warns about terminal conversation loss before removing an OpenCode account', () => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const parsed = parseArgs(['account', 'rm', '--help'], paths, COMMAND_SPECS)
+    const spec = findCommandSpec(COMMAND_SPECS, resolveHelpPath(parsed) ?? [])
+    expect(spec && formatCommandHelp(spec)).toMatch(
+      /conversations from OpenCode terminals .*deleted/i
+    )
+  })
+
   it('keeps a missing automation schedule visible when the option is repeated', () => {
     const paths = COMMAND_SPECS.map((spec) => spec.path)
     const read = (command: 'create' | 'edit', ...args: string[]) => {
