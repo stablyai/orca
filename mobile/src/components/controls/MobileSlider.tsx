@@ -2,7 +2,6 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Platform, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
-import { useBackFromEdgeOnly } from '../../navigation/use-back-from-edge-only'
 import { triggerSelection } from '../../platform/haptics/haptics'
 import { feedback, radii } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -44,7 +43,6 @@ export function MobileSlider({
   disabled = false,
   testID
 }: MobileSliderProps) {
-  useBackFromEdgeOnly()
   const styles = useThemedStyles(stylesSheet)
   const [width, setWidth] = useState(0)
   const thumbX = useSharedValue(0)
