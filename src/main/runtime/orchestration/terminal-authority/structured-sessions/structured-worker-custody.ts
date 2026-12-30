@@ -237,6 +237,26 @@ export function structuredWorkerOpenTaskTitle(
     : null
 }
 
+type WorkerChats = { incarnations: Set<string>; written: Set<string> }
+
+// Every chat's status asks, so the recorded workers are read once and then only as dispatches change.
+const workerChatsByDb = new WeakMap<OrchestrationDb, WorkerChats>()
+
+/** A write to this Dispatch may have named a worker; null means any of them. */
+export function noteWorkerDispatchWritten(
+  db: OrchestrationDb | null,
+  dispatchId: string | null
+): void {
+  if (!db) {
+    return
+  }
+  if (dispatchId === null) {
+    workerChatsByDb.delete(db)
+  } else {
+    workerChatsByDb.get(db)?.written.add(dispatchId)
+  }
+}
+
 /** Whether this chat belongs to a recorded orchestration worker (active, completed, or released). */
 export function isStructuredWorkerChat(
   db: OrchestrationDb | null,
@@ -246,15 +266,27 @@ export function isStructuredWorkerChat(
   if (!db || !worker) {
     return false
   }
-  return (
-    db.db
+  const known = workerChatsByDb.get(db)
+  const chats = known ?? { incarnations: new Set<string>(), written: new Set<string>() }
+  if (!known || chats.written.size > 0) {
+    const written = known ? JSON.stringify([...chats.written]) : null
+    const among = (column: string): string =>
+      written ? `AND ${column} IN (SELECT value FROM json_each(?))` : ''
+    const rows = db.db
       .prepare(
-        `SELECT 1 FROM worker_terminal_resources
-          WHERE process_incarnation = ? AND host_scope IS ? LIMIT 1`
+        `SELECT process_incarnation AS incarnation FROM dispatch_contexts
+          WHERE assignee_orca_session_id IS NOT NULL ${among('id')}
+        UNION SELECT process_incarnation FROM worker_terminal_resources
+          WHERE process_incarnation IS NOT NULL ${among('owner_dispatch_id')}`
       )
-      .get(worker.incarnation, worker.hostScope) !== undefined ||
-    db.dispatchLookup.hasRecordedStructuredWorkerSession(worker.sessionId, worker.incarnation)
-  )
+      .all(...(written ? [written, written] : []))
+    for (const { incarnation } of rows) {
+      chats.incarnations.add(String(incarnation))
+    }
+    chats.written.clear()
+    workerChatsByDb.set(db, chats)
+  }
+  return chats.incarnations.has(worker.incarnation)
 }
 
 function ownedWorkerIncarnation(

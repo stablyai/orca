@@ -27,10 +27,14 @@ export function getMobileNativeChatCliForkActions(args: {
   const { client, hostCapabilities } = args.controller.connection
   const { handleCreateTerminal } = args.controller.terminalCreate
   const { tab } = args
+  const status =
+    client && tab && mobileStructuredSessionStatusFeed(client).getSnapshot().get(tab.sessionId)
   if (
     !client ||
     !tab ||
-    mobileStructuredSessionStatusFeed(client).getSnapshot().get(tab.sessionId)?.noTerminalCopy ||
+    // Without a status, a bot's or worker's chat can't be told from an ordinary one.
+    !status ||
+    status.noTerminalCopy ||
     !canOfferMobileNativeChatCliFork({
       agent: tab.agent,
       hostCapabilities,

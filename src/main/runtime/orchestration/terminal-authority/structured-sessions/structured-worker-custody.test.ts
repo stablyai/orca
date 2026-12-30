@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { OrchestrationDb } from '../../db/orchestration-db'
-import { structuredWorkerOwesWork } from './structured-worker-custody'
+import {
+  isStructuredWorkerChat,
+  noteWorkerDispatchWritten,
+  structuredWorkerOwesWork
+} from './structured-worker-custody'
 import { structuredWorkerProcessIncarnation } from './structured-worker-incarnation'
 
 // Not a UUID, so custody reads it as given rather than through a chat host's lineage.
@@ -102,5 +106,23 @@ describe('structuredWorkerOwesWork', () => {
   it('counts every open task for chat deletion, cleanup, sleep and account switches', () => {
     const db = worker([{ presence: 'resting', decided: true }])
     expect(structuredWorkerOwesWork(db, RECORD)).toBe(true)
+  })
+
+  // A chat first read as ordinary would keep offering a copy that shows its worker instructions.
+  it('knows a chat as a worker once a later Dispatch names it', () => {
+    const opened = worker([null])
+    const later = { ...RECORD, sessionId: 'later-worker-chat' }
+    expect(isStructuredWorkerChat(opened, RECORD)).toBe(true)
+    expect(isStructuredWorkerChat(opened, later)).toBe(false)
+
+    opened.db
+      .prepare(
+        "UPDATE worker_terminal_resources SET process_incarnation = ? WHERE id = 'resource_1'"
+      )
+      .run(structuredWorkerProcessIncarnation(later.sessionId))
+    noteWorkerDispatchWritten(opened, 'dispatch_0')
+    expect(isStructuredWorkerChat(opened, later)).toBe(true)
+    // A released worker's chat still holds its instructions.
+    expect(isStructuredWorkerChat(opened, RECORD)).toBe(true)
   })
 })

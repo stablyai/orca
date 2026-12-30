@@ -8,12 +8,14 @@ function statusFeedOf(hostScope: ExecutionHostScope | null) {
   return target ? getStructuredAgentSessionStatusFeed(target) : null
 }
 
-/** Whether the chat's host lets no terminal have a copy of it: a bot's or worker's chat. */
+/** Whether no terminal may have a copy of the chat: a bot's or worker's, or one whose status has not
+ *  arrived to tell. */
 export function chatRefusesTerminalCopy(
   hostScope: ExecutionHostScope | null,
   sessionId: string
 ): boolean {
-  return statusFeedOf(hostScope)?.getSnapshot().get(sessionId)?.noTerminalCopy === true
+  const status = statusFeedOf(hostScope)?.getSnapshot().get(sessionId)
+  return !status || status.noTerminalCopy === true
 }
 
 export function useChatRefusesTerminalCopy(

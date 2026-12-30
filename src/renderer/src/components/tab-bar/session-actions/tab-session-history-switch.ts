@@ -147,8 +147,7 @@ export function resolveNativeChatCliForkIdentity(
     getAiVaultResumeWorkspaceExecutionHostId(state, tab.worktreeId),
     tab.worktreeId
   ).defaultExecutionHostScope
-  return canHostOfferTabSessionMove(executionHostScope) &&
-    !chatRefusesTerminalCopy(executionHostScope, nativeChat.sessionId)
+  return canHostOfferTabSessionMove(executionHostScope)
     ? { workspaceId: tab.worktreeId, sessionId: nativeChat.sessionId, executionHostScope }
     : null
 }
@@ -176,7 +175,7 @@ export function resolveTabSessionHistorySubject(
       ...args,
       nativeChat: args.nativeChat
     })
-    return identity
+    return identity && !chatRefusesTerminalCopy(identity.executionHostScope, identity.sessionId)
       ? {
           kind: 'chat',
           workspaceId: identity.workspaceId,
