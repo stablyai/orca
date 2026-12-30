@@ -1,4 +1,5 @@
 import * as fs from 'node:fs/promises'
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -36,10 +37,7 @@ import {
   resolveCodexResumeLaunch
 } from '../../../pty/host-env/codex-resume'
 import { prepareWindowsCodexAccountRestart } from '../../../pty/host-env/codex-restart-runtime'
-import {
-  createCodexSessionResumeLaunchPreparation,
-  pendingAccountFileChecksForTests
-} from './codex-session-resume-launch-preparation'
+import { createCodexSessionResumeLaunchPreparation } from './codex-session-resume-launch-preparation'
 import { resolveCodexHostHomeOwner } from './codex-resume-account-eligibility'
 import { getOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
 
@@ -193,11 +191,7 @@ describe('R1490 real-start Codex resume routing', () => {
       const worktreeId = `r1::${cwd}`
       const ptyId = `${worktreeId}@@aaaaaa1`
       const pane = { worktreeId, tabId: 't1', leafId }
-      const providerSession = {
-        key: 'session_id',
-        id: THREAD_ID,
-        transcriptPath: systemPath
-      } as const
+      const providerSession = { ...env.args.providerSession, transcriptPath: systemPath }
       const rows = {
         history: row,
         system: { ...row, accountId: null },
@@ -212,23 +206,11 @@ describe('R1490 real-start Codex resume routing', () => {
       testState.dir = env.root
       const store = createStore()
       store.addRepo({ id: 'r1', path: cwd, displayName: 'w', badgeColor: '#000000', addedAt: 1 })
+      const tab = { title: 'Terminal', customTitle: null, color: null, sortOrder: 0, createdAt: 1 }
       store.parts.sessionSnapshots.setWorkspaceSession({
         ...getDefaultWorkspaceSession(),
         activeWorktreeId: worktreeId,
-        tabsByWorktree: {
-          [worktreeId]: [
-            {
-              id: 't1',
-              ptyId,
-              worktreeId,
-              title: 'Terminal',
-              customTitle: null,
-              color: null,
-              sortOrder: 0,
-              createdAt: 1
-            }
-          ]
-        },
+        tabsByWorktree: { [worktreeId]: [{ ...tab, id: 't1', ptyId, worktreeId }] },
         terminalLayoutsByTabId: {
           t1: {
             root: { type: 'leaf', leafId },
@@ -350,6 +332,22 @@ describe('R1490 real-start Codex resume routing', () => {
       }
     )
 
+    it('uses a healthy account read delivered after the main thread was busy', async () => {
+      const { env, window, starts } = await setup()
+      const read = names.lstatIfPresent
+      vi.spyOn(names, 'lstatIfPresent').mockImplementation(async (path) => {
+        if (path !== join(env.homeB, 'sessions', DAY_REL)) {
+          return read(path)
+        }
+        await nextTurn()
+        const pending = read(path)
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1200)
+        return pending
+      })
+      await window()
+      expect(starts).toEqual([env.homeB])
+    })
+
     it.each(['EACCES', 'timeout'])(
       'retains the record after a private file %s',
       async (failure) => {
@@ -365,17 +363,13 @@ describe('R1490 real-start Codex resume routing', () => {
             return file
           })
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-        vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
-          const controller = new AbortController()
-          setTimeout(() => controller.abort(), ms)
-          return controller.signal
-        })
         try {
           const refused = expect(window()).rejects.toThrow(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
           await entered.promise
           if (failure === 'timeout') {
-            await vi.advanceTimersByTimeAsync(1000)
-            expect(pendingAccountFileChecksForTests()).toBe(1)
+            await vi.advanceTimersByTimeAsync(500)
+            await refused
+            await expect(window()).rejects.toThrow(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
           } else {
             held.reject(Object.assign(new Error(failure), { code: failure }))
           }
@@ -384,6 +378,7 @@ describe('R1490 real-start Codex resume routing', () => {
         } finally {
           held.resolve()
           vi.useRealTimers()
+          await nextTurn()
         }
         await window()
         expect(starts).toEqual([env.homeB])
@@ -454,22 +449,29 @@ describe('R1490 real-start Codex resume routing', () => {
           : result?.outcome === 'resume' && result.codexHomePath
       })
       const ordinary = await start()
-      const active = opened.slice()
+      expect(opened).toEqual([env.rolloutA])
       if (removed) {
         const codexManagedAccounts = env.getSettings().codexManagedAccounts.slice(0, 2)
         env.setSettings({ codexManagedAccounts })
+        held.resolve()
       }
-      held.resolve()
       const results = await Promise.all(repairs)
       expect(ordinary).toMatchObject({ codexHomePath: env.systemHome })
-      expect(active).toEqual([env.rolloutA, join(env.homeB, 'sessions', DAY_REL)])
-      expect(results).toEqual([
-        env.homeA,
-        env.homeA,
-        env.homeB,
-        removed ? CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE : env.homeC
-      ])
-      expect(pendingAccountFileChecksForTests()).toBe(0)
+      if (removed) {
+        expect(results).toEqual([
+          env.homeA,
+          env.homeA,
+          env.homeB,
+          CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE
+        ])
+      } else {
+        held.reject(new Error('late read error'))
+        await nextTurn()
+        expect(opened).toEqual([env.rolloutA, join(env.homeB, 'sessions', DAY_REL)])
+        expect(results).toEqual(Array(4).fill(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE))
+        await expect(start('acc-a')).rejects.toThrow(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+        expect(opened).toHaveLength(3)
+      }
     }
   )
 
