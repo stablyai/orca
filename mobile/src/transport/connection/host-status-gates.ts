@@ -12,7 +12,7 @@ import {
   recordRuntimeStatusProbe,
   startRuntimeStatusProbe
 } from './runtime-status-probe'
-import { seedConnectionHostStatus } from '../../query/host-status-query'
+import { hostConnectionEpoch, seedConnectionHostStatus } from '../../query/host-status-query'
 
 export type HostStatusGates = {
   /** The paired host this gate belongs to; absent when scoped to a non-paired server client. */
@@ -49,6 +49,8 @@ export type HostUpdateSupport = NonNullable<HostStatusReply['remoteUpdateSupport
 type LoadedHostStatusGates = Omit<HostStatusGates, 'statusPending'> & {
   hostId: string | undefined
   client: RpcClient
+  epoch: string
+  shellStatus: unknown
 }
 
 type HostProtocolWindow = Pick<HostStatusReply, 'protocolVersion' | 'minCompatibleMobileVersion'>
@@ -118,35 +120,14 @@ function readProbedGates(
   return gates
 }
 
-export function useHostStatusGates(args: {
-  hostId: string | undefined
-  client: RpcClient | null
-  connState: ConnectionState
-}): HostStatusGates {
-  const { hostId, client, connState } = args
-  const [loaded, setLoaded] = useState<LoadedHostStatusGates | null>(null)
-  // A page starts from the status its shell already proved, so its first mount skips a round trip.
-  const shellStatus = client?.getShellHostStatus?.() ?? null
-  const seededStatus = useMemo(() => {
-    const status = shellStatus === null ? null : hostStatusSchema.safeParse(shellStatus)
-    return status?.success ? status.data : null
-  }, [shellStatus])
-  const seeded = useMemo(
-    () => (seededStatus ? hostStatusGatesFromStatus(seededStatus) : null),
-    [seededStatus]
-  )
-  const hasCompleteSeed = seededStatus !== null && client?.isShellHostStatusComplete?.() === true
-  const seededRef = useRef({ seededStatus, seeded })
-  useLayoutEffect(() => {
-    seededRef.current = { seededStatus, seeded }
-    if (connState === 'connected' && client && hasCompleteSeed && !dropped && seededStatus) {
-      // Seed page-world status caches before child passive effects run without clobbering fresher live probes.
-      if (readRuntimeStatusProbe(client) === undefined) {
-        recordRuntimeStatusProbe(client, seededStatus)
-      }
-      seedConnectionHostStatus(client, seededStatus)
-    }
-  })
+function useConnectionVerification(
+  client: RpcClient | null,
+  connState: ConnectionState,
+  loaded: LoadedHostStatusGates | null,
+  epoch: string,
+  shellStatus: unknown,
+  hasCompleteSeed: boolean
+) {
   // Keep proven capabilities across drops while marking them unverified until the reconnect read settles.
   const [unverified, setUnverified] = useState(false)
   // Ignore initial null client during useHostClient acquisition so mount still uses a fresh complete seed.
@@ -158,8 +139,15 @@ export function useHostStatusGates(args: {
     setEverConnected(true)
   }
   const disconnected = connState !== 'connected' || (everConnected && !client)
-  // Mark during render; only a settled read clears it, and no read runs while disconnected.
-  if (disconnected && (!unverified || !dropped)) {
+  // A state frame can advance the connection while the page still holds the previous init.
+  const newConnection = loaded?.client !== client || loaded?.epoch !== epoch
+  const freshSeed = hasCompleteSeed && newConnection && shellStatus !== loaded?.shellStatus
+  if (client && !disconnected && dropped && freshSeed) {
+    setDropped(false)
+    setUnverified(false)
+  }
+  const missedDrop = loaded?.client === client && newConnection && !freshSeed
+  if ((disconnected || missedDrop) && (!unverified || !dropped)) {
     if (!unverified) {
       setUnverified(true)
     }
@@ -167,18 +155,63 @@ export function useHostStatusGates(args: {
       setDropped(true)
     }
   }
+  return { unverified, setUnverified, dropped, freshSeed }
+}
+
+export function useHostStatusGates(args: {
+  hostId: string | undefined
+  client: RpcClient | null
+  connState: ConnectionState
+}): HostStatusGates {
+  const { hostId, client, connState } = args
+  const [loaded, setLoaded] = useState<LoadedHostStatusGates | null>(null)
+  // A page starts from the status its shell already proved, so its first mount skips a round trip.
+  const epoch = client ? hostConnectionEpoch(client) : ''
+  const shellStatus = client?.getShellHostStatus?.() ?? null
+  const seededStatus = useMemo(() => {
+    const status = shellStatus === null ? null : hostStatusSchema.safeParse(shellStatus)
+    return status?.success ? status.data : null
+  }, [shellStatus])
+  const seeded = useMemo(
+    () => (seededStatus ? hostStatusGatesFromStatus(seededStatus) : null),
+    [seededStatus]
+  )
+  const hasCompleteSeed = seededStatus !== null && client?.isShellHostStatusComplete?.() === true
+  const { unverified, setUnverified, dropped, freshSeed } = useConnectionVerification(
+    client,
+    connState,
+    loaded,
+    epoch,
+    shellStatus,
+    hasCompleteSeed
+  )
+  const seededRef = useRef({ seededStatus, seeded, shellStatus })
+  useLayoutEffect(() => {
+    seededRef.current = { seededStatus, seeded, shellStatus }
+    if (connState === 'connected' && client && hasCompleteSeed && !dropped && seededStatus) {
+      // Seed page-world status caches before child passive effects run without clobbering fresher live probes.
+      if (readRuntimeStatusProbe(client) === undefined) {
+        recordRuntimeStatusProbe(client, seededStatus)
+      }
+      seedConnectionHostStatus(client, seededStatus)
+    }
+  })
 
   useEffect(() => {
     if (connState !== 'connected' || !client) {
       return
     }
     if (hasCompleteSeed && !dropped) {
-      const { seededStatus: status, seeded: gates } = seededRef.current
+      const { seededStatus: status, seeded: gates, shellStatus } = seededRef.current
       if (gates) {
         setLoaded((prev) =>
-          prev !== null && prev.hostId === hostId && prev.client === client && prev.statusReadable
+          prev !== null &&
+          prev.hostId === hostId &&
+          prev.client === client &&
+          prev.epoch === epoch &&
+          prev.statusReadable
             ? prev
-            : { hostId, client, ...gates }
+            : { hostId, client, epoch, shellStatus, ...gates }
         )
       }
       if (hostId && gates?.desktopAppVersion) {
@@ -190,13 +223,14 @@ export function useHostStatusGates(args: {
       return
     }
     return startHostStatusRead(client, hostId, (gates) => {
-      setLoaded({ hostId, client, ...gates })
+      setLoaded({ hostId, client, epoch, shellStatus: seededRef.current.shellStatus, ...gates })
       setUnverified(false)
     })
-  }, [client, connState, dropped, hasCompleteSeed, hostId])
+  }, [client, connState, dropped, epoch, hasCompleteSeed, hostId, setUnverified])
 
   // Why: effects run after render, so key loaded gates by host and client to fail closed during route reuse.
-  const proven = loaded && loaded.hostId === hostId && loaded.client === client ? loaded : null
+  const proven =
+    loaded && loaded.hostId === hostId && loaded.client === client && !freshSeed ? loaded : null
   const connectedClient = connState === 'connected' && client !== null
   const statusRefreshed =
     connectedClient &&
@@ -226,7 +260,7 @@ export function useHostStatusGates(args: {
       runtimeSource,
       ...(hostId ? { hostId } : {})
     })
-    // The seed stands only for the connection the shell proved it on; after a drop the page reads again.
+    // A fresh shell verdict replaces even a readable answer from the previous connection.
     if (
       (!proven || (!proven.statusReadable && hasCompleteSeed && !dropped)) &&
       seeded &&

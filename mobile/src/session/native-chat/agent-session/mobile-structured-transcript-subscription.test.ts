@@ -1,5 +1,12 @@
+import {
+  createFakeRpcClient,
+  rpcSuccess
+} from '../../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { describe, expect, it, vi } from 'vitest'
-import { AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import {
+  AGENT_SESSION_TEXT_APPEND_RUNTIME_CAPABILITY,
+  AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY
+} from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { recordRuntimeStatusProbe } from '../../../transport/connection/runtime-status-probe'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { cachedHostSubscribeCapabilities } from './mobile-structured-subscribe-capabilities'
@@ -97,3 +104,104 @@ describe('mobile skip-hold-RTT lifecycle', () => {
     expect(cancelled.calls).toEqual(['status.get'])
   })
 })
+
+function reconnect() {
+  let generation = 1
+  const client = createFakeRpcClient({ getGeneration: () => generation })
+  const capabilities = [
+    AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
+    AGENT_SESSION_TEXT_APPEND_RUNTIME_CAPABILITY
+  ]
+  recordRuntimeStatusProbe(client, { capabilities })
+  startMobileTranscriptHold(client, 'sess-1', 'old', () => false).release()
+  generation++
+  let ended = false
+  const restart = vi.fn()
+  const hold = startMobileTranscriptHold(client, 'sess-1', 'new', () => ended, restart)
+  const subscribe = subscribeTranscriptAfterHold(
+    client,
+    hold.held,
+    () => ended,
+    noop,
+    hold.onSubscribeError
+  )
+  const pending = subscribe(
+    { sessionId: 'sess-1', capabilities: hold.cached?.textAppend ?? undefined },
+    noop,
+    noop,
+    noop
+  )
+  const stop = () => {
+    ended = true
+    hold.release()
+    void pending.then((stream) => stream.unsubscribe())
+  }
+  return {
+    client,
+    capabilities,
+    restart,
+    stop,
+    refresh: hold.capabilities,
+    advance: () => generation++
+  }
+}
+
+it('opens immediately while refreshing, then renegotiates a downgrade with a legacy hold', async () => {
+  const { client, restart, stop, refresh } = reconnect()
+  expect(client.requests[0]?.method).toBe('status.get')
+  expect(client.streams[0]?.params).toEqual({
+    sessionId: 'sess-1',
+    capabilities: { textAppend: 1 }
+  })
+  client.requests[0]!.resolve(rpcSuccess('changed', { capabilities: [] }))
+  await refresh
+  expect(restart).toHaveBeenCalled()
+  stop()
+  const legacy = startMobileTranscriptHold(client, 'sess-1', 'legacy', () => false)
+  expect(legacy.cached?.textAppend).toBeNull()
+  expect(client.requests[1]?.method).toBe('agentSession.hold')
+  client.requests[1]!.resolve(rpcSuccess('held', {}))
+  await sub(client, legacy.held)
+  expect(client.streams[0]?.unsubscribes).toBe(1)
+  expect(client.streams[1]?.params).toEqual({ sessionId: 'sess-1' })
+  legacy.release()
+})
+
+it('falls back once on a refused capability even when a late status still advertises it', async () => {
+  const { client, capabilities, restart, stop, refresh } = reconnect()
+  expect(client.streams[0]?.method).toBe('agentSession.subscribe')
+  client.streams[0]!.emit({ type: 'error', error: { code: 'invalid_argument' } })
+  expect(restart).toHaveBeenCalled()
+  client.requests[0]!.resolve(rpcSuccess('late', { capabilities }))
+  await refresh
+  expect(cachedHostSubscribeCapabilities(client)?.textAppend).toBeNull()
+  stop()
+})
+
+it.each(['cancel', 'cutover', 'unchanged'])(
+  'keeps the refresh from restarting on %s',
+  async (action) => {
+    const { client, restart, stop, refresh, advance, capabilities } = reconnect()
+    expect(client.streams[0]?.method).toBe('agentSession.subscribe')
+    if (action === 'cancel') {
+      stop()
+    } else if (action === 'cutover') {
+      advance()
+    }
+    client.requests[0]!.resolve(
+      rpcSuccess('old', {
+        capabilities: action === 'unchanged' ? capabilities : []
+      })
+    )
+    await refresh
+    if (action === 'cutover') {
+      expect(cachedHostSubscribeCapabilities(client)).toBeNull()
+    }
+    expect(restart).not.toHaveBeenCalled()
+    if (action !== 'cancel') {
+      stop()
+    }
+    await Promise.resolve()
+    expect(client.streams[0]?.unsubscribes).toBe(1)
+  }
+)

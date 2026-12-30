@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { isRootAgentJournalItem } from '../../../../../src/shared/agent-session/journal/agent-session-journal-producer'
 import type {
   AgentSessionQueuedMessage,
@@ -84,6 +84,7 @@ export function useMobileStructuredAgentState(
   const { client, connected, enabled, sessionId, sessionKey } = args
   const [promptSuggestionsFor, setPromptSuggestionsFor] =
     useState<PromptSuggestionNegotiation>(null)
+  const [negotiation, renegotiate] = useReducer((revision: number) => revision + 1, 0)
   const commandsChanged = useRef(args.onCommandsChanged)
   useLayoutEffect(() => {
     commandsChanged.current = args.onCommandsChanged
@@ -159,7 +160,7 @@ export function useMobileStructuredAgentState(
     apply({ type: 'loading' })
     const holderId = structuredAgentSessionHolderId('mobile-chat')
     let ended = false
-    const hold = startMobileTranscriptHold(client, sessionId, holderId, () => ended)
+    const hold = startMobileTranscriptHold(client, sessionId, holderId, () => ended, renegotiate)
     const promptSuggestionGate = createPromptSuggestionGate(
       { sessionKey, client },
       () => ended,
@@ -208,7 +209,8 @@ export function useMobileStructuredAgentState(
         client,
         hold.held,
         () => ended,
-        promptSuggestionGate.onOpen
+        promptSuggestionGate.onOpen,
+        hold.onSubscribeError
       ),
       coalesce: { ms: textPace.ms },
       textAppend: hold.cached
@@ -234,6 +236,7 @@ export function useMobileStructuredAgentState(
     client,
     connected,
     enabled,
+    negotiation,
     readingStore,
     retries,
     sessionId,
