@@ -1,5 +1,5 @@
 import '../claude/transcripts/claude-conversation-worker.test-fixture'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -143,3 +143,36 @@ it('refuses a client-named transcript outside this host’s Claude homes', async
     await rm(outside, { force: true, recursive: true })
   }
 })
+
+// File symlinks need a privilege on Windows.
+it.skipIf(process.platform === 'win32')(
+  'refuses a transcript or project bucket inside a Claude home that links outside it',
+  async () => {
+    const outside = await mkdtemp(join(tmpdir(), 'orca-terminal-fork-outside-'))
+    try {
+      const planted = join(outside, `${SOURCE}.jsonl`)
+      await writeFile(planted, await readFile(sourcePath, 'utf8'))
+      const linkedFile = join(root, 'projects', '-repo-feature', `${SOURCE}-linked.jsonl`)
+      await symlink(planted, linkedFile)
+      const linkedBucket = join(root, 'projects', '-repo-linked')
+      await symlink(outside, linkedBucket, 'dir')
+      const reply = rows.findLast((row) => row.type === 'assistant')!
+      for (const filePath of [linkedFile, join(linkedBucket, `${SOURCE}.jsonl`)]) {
+        await expect(
+          copyTerminalChatForkCut({
+            agent: 'claude',
+            sessionId: SOURCE,
+            filePath,
+            codexHome: null,
+            executionHostId: 'local',
+            fork: true,
+            forkThroughEntryId: String(reply.uuid),
+            destinationCwd: '/repo/feature-fork'
+          })
+        ).rejects.toThrow('not a session of this agent')
+      }
+    } finally {
+      await rm(outside, { force: true, recursive: true })
+    }
+  }
+)

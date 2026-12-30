@@ -1,3 +1,4 @@
+import { realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
@@ -26,6 +27,19 @@ export async function historySessionPath(
   )
   const root = roots?.find((dir) => dir.trim() && isPathInsideOrEqual(resolve(dir), path))
   if (!source || !root || !isDiscoverableSessionFile(source, resolve(root), path)) {
+    throw new Error('Path is not a session of this agent')
+  }
+  // A linked root (an account home) is fine; a link below it must not lead the read outside.
+  const [realRoot, realPath] = await Promise.all([
+    realpath(resolve(root)).catch(() => null),
+    realpath(path).catch(() => null)
+  ])
+  if (
+    !realRoot ||
+    !realPath ||
+    !isPathInsideOrEqual(realRoot, realPath) ||
+    !isDiscoverableSessionFile(source, realRoot, realPath)
+  ) {
     throw new Error('Path is not a session of this agent')
   }
   return path
