@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { isRuntimeScopeForbiddenError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { cpuPercentBetween, type HostLoad } from '#shared/diagnostics/host-load'
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
@@ -60,6 +61,11 @@ export function useMachineLoad(environmentId: string | null, active: boolean): M
         if (isMethodMissing(error, HOSTS_BEFORE.v1_4_328)) {
           // Not polled again until the list reopens or the machine reconnects.
           setLoad({ status: 'update-required' })
+          return
+        }
+        if (isRuntimeScopeForbiddenError(error)) {
+          // A teammate's machine never shares its load.
+          setLoad(null)
           return
         }
         misses++

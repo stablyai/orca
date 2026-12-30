@@ -65,11 +65,9 @@ export function ResourceMachines({
           autoFocus={focusShown && machine.hostId === shownHostId}
           onOpen={() => {
             // Opening the active workspace's machine keeps following it instead of pinning it.
-            if (machine.hostId !== shownHostId) {
-              appStoreActions.setUsageMachine(
-                machine.hostId === followedHostId ? null : machine.hostId
-              )
-            }
+            appStoreActions.setUsageMachine(
+              machine.hostId === followedHostId ? null : machine.hostId
+            )
             onOpenMachine()
           }}
         />
