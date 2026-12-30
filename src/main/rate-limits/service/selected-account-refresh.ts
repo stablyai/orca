@@ -242,6 +242,7 @@ export class SelectedAccountRefresh {
     if (outId && prev && sameTarget && isWorthKeeping(prev, p, outId)) {
       ;(p === 'claude' ? inactiveClaude.cache : inactiveCodex.cache).set(outId, prev)
       if (p === 'codex') {
+        this.deps.inactiveCodexReset.noteAccountReading(outId, prev)
         this.deps.inactiveCodexReset.sync()
       }
     }

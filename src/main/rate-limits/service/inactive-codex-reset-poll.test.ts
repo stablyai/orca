@@ -254,7 +254,9 @@ it('runs simultaneous inactive resets strictly sequentially with stagger and enf
     const startedAt = Date.now()
     inFlight += 1
     maxInFlight = Math.max(maxInFlight, inFlight)
-    await new Promise((resolve) => setTimeout(resolve, 400))
+    const done = Promise.withResolvers<void>()
+    setTimeout(done.resolve, 400)
+    await done.promise
     inFlight -= 1
     const endedAt = Date.now()
     events.push({ id, startedAt, endedAt })

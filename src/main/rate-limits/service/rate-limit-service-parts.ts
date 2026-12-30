@@ -163,7 +163,9 @@ export function createRateLimitServiceParts(host: {
     onChanged: () => inactiveCodexReset.sync(),
     onEvicted: (accountId) => inactiveCodexReset.evictAccount(accountId),
     onPruned: (currentIds) => inactiveCodexReset.pruneAccounts(currentIds),
-    onAccountProbed: (accountId, at) => inactiveCodexReset.noteAccountProbed(accountId, at)
+    onAccountProbed: (accountId, at) => inactiveCodexReset.noteAccountProbed(accountId, at),
+    onReadingApplied: (accountId, reading) =>
+      inactiveCodexReset.noteAccountReading(accountId, reading)
   })
   const plan = new UsageRefreshPlan({ ...shared, antigravity, queue })
   const polling: UsagePolling = new UsagePolling({ ...shared, antigravity, queue, plan })

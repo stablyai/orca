@@ -15,18 +15,31 @@ import {
 } from './service-types'
 import type { UsageReadingHistory } from './usage-reading-history'
 
+type ActiveResetProbeResult = {
+  probed: boolean
+  backendUsageOnly: boolean
+  rateLimited: boolean
+}
+
 type ActiveResetProbe = {
   accountId: string
   generation: number
   controller: AbortController
-  done: Promise<{ probed: boolean; backendUsageOnly: boolean }>
+  done: Promise<ActiveResetProbeResult>
 }
+
+type InactiveCodexResetProbeResult =
+  | { status: 'completed'; reading: ProviderRateLimits }
+  | { status: 'failed' }
+  | { status: 'cancelled' }
+  | { status: 'skipped' }
 
 type InactiveCodexUsageHooks = {
   onChanged?: () => void
   onEvicted?: (accountId: string) => void
   onPruned?: (currentIds: ReadonlySet<string>) => void
   onAccountProbed?: (accountId: string, at: number) => void
+  onReadingApplied?: (accountId: string, reading: ProviderRateLimits) => void
 }
 
 /** Usage of the saved Codex accounts other than the one the poll reads. */
@@ -152,6 +165,13 @@ export class InactiveCodexUsage {
         if (joined.probed && joinedReset.generation === fetchGeneration) {
           coalescedIds.add(joinedReset.accountId)
           staggerNextProbe = !joined.backendUsageOnly
+          if (
+            plain &&
+            joined.rateLimited &&
+            accounts.some((account) => account.id === joinedReset.accountId)
+          ) {
+            return
+          }
         }
       }
       for (const account of accounts) {
@@ -207,10 +227,10 @@ export class InactiveCodexUsage {
   async refreshAccountForReset(
     account: InactiveCodexAccountInfo,
     onProbeStarted: () => void
-  ): Promise<ProviderRateLimits | null> {
+  ): Promise<InactiveCodexResetProbeResult> {
     const { gate, isStopped, cycles } = this.deps
     if (!gate.isEnabled('codex') || isStopped() || this.isBusy() || !this.isCurrent(account.id)) {
-      return null
+      return { status: 'cancelled' }
     }
     const fetchGeneration = this.generation
     const controller = cycles.begin()
@@ -220,7 +240,7 @@ export class InactiveCodexUsage {
       isStopped() ||
       !gate.isEnabled('codex') ||
       fetchGeneration !== this.generation
-    const done = Promise.withResolvers<{ probed: boolean; backendUsageOnly: boolean }>()
+    const done = Promise.withResolvers<ActiveResetProbeResult>()
     const probe: ActiveResetProbe = {
       accountId: account.id,
       generation: fetchGeneration,
@@ -230,24 +250,39 @@ export class InactiveCodexUsage {
     this.activeResetProbe = probe
     let probed = false
     let backendUsageOnly = false
+    let rateLimited = false
     try {
       const home = await account.resolveHome()
-      if (isCancelled() || home.kind === 'skip' || !this.isCurrent(account.id)) {
-        return null
+      if (isCancelled() || !this.isCurrent(account.id)) {
+        return { status: 'cancelled' }
+      }
+      if (home.kind === 'skip') {
+        return { status: 'skipped' }
       }
       probed = true
       backendUsageOnly = home.backendUsageOnly === true
       onProbeStarted()
       const outcome = await this.readAccount(account, home, isCancelled, signal, false)
       if (outcome.rateLimited) {
+        rateLimited = true
         this.refusedAt.set(account.id, Date.now())
       }
-      return outcome.applied
+      if (outcome.status === 'cancelled') {
+        return { status: 'cancelled' }
+      }
+      if (outcome.status === 'applied' && outcome.applied?.status === 'ok') {
+        return { status: 'completed', reading: outcome.applied }
+      }
+      return { status: 'failed' }
     } finally {
       if (this.activeResetProbe === probe) {
         this.activeResetProbe = null
       }
-      done.resolve({ probed: probed && !controller.signal.aborted, backendUsageOnly })
+      done.resolve({
+        probed: probed && !controller.signal.aborted,
+        backendUsageOnly,
+        rateLimited
+      })
       cycles.finish(controller)
     }
   }
@@ -307,36 +342,45 @@ export class InactiveCodexUsage {
     isCancelled: () => boolean,
     signal: AbortSignal,
     plain: boolean
-  ): Promise<{ rateLimited: boolean; applied: ProviderRateLimits | null }> {
+  ): Promise<{
+    status: 'applied' | 'failed' | 'cancelled'
+    rateLimited: boolean
+    applied: ProviderRateLimits | null
+  }> {
     const { push, history } = this.deps
     this.fetching.add(account.id)
     push()
     try {
       // Read the managed home directly; do not materialize credentials in the shared runtime.
       const fresh = await this.fetchForHome(account, home, signal, plain)
-      this.hooks.onAccountProbed?.(account.id, Date.now())
       if (!fresh || isCancelled()) {
-        return { rateLimited: false, applied: null }
+        return { status: 'cancelled', rateLimited: false, applied: null }
       }
       if (!this.isCurrent(account.id)) {
         this.cache.delete(account.id)
-        return { rateLimited: false, applied: null }
+        return { status: 'cancelled', rateLimited: false, applied: null }
       }
+      this.hooks.onAccountProbed?.(account.id, Date.now())
       const cached = this.cache.get(account.id) ?? null
       const applied = applyStalePolicy(fresh, cached)
       if (plain && fresh.status === 'ok' && fresh.rateLimitResetCredits === undefined) {
         applied.rateLimitResetCredits = cached?.rateLimitResetCredits
       }
       this.cache.set(account.id, applied)
+      this.hooks.onReadingApplied?.(account.id, applied)
       history.record(applied, account.id)
       return {
+        status: 'applied',
         rateLimited: fresh.usageMetadata?.failureKind === 'rate-limited',
         applied
       }
     } catch {
+      if (isCancelled()) {
+        return { status: 'cancelled', rateLimited: false, applied: null }
+      }
       this.hooks.onAccountProbed?.(account.id, Date.now())
       // Isolate per-account failures so sibling previews continue.
-      return { rateLimited: false, applied: null }
+      return { status: 'failed', rateLimited: false, applied: null }
     } finally {
       this.fetching.delete(account.id)
       push()
