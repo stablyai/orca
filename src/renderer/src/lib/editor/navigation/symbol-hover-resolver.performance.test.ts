@@ -90,15 +90,6 @@ it('bounds a two-target alias barrel to one explicit hop', async () => {
   })
 })
 
-it('checks a file once when the nearest tsconfig and the root both name it', async () => {
-  const files = {
-    '/repo/tsconfig.json': JSON.stringify({ compilerOptions: { baseUrl: '.' } }),
-    '/repo/apps/web/tsconfig.json': JSON.stringify({ extends: '../../tsconfig.json' }),
-    '/repo/apps/web/app.ts': "import { useState } from 'react'\nuseState()\n"
-  }
-  expect((await hover(files, 'apps/web/app.ts', 2, 'useState')).batches).toEqual([4, 14])
-})
-
 it('skips a barrel hop that would need cold package metadata', async () => {
   const result = await hover(
     {

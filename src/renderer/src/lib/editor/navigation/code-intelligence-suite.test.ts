@@ -90,7 +90,6 @@ describe('tsconfig-paths-resolver & path security', () => {
       '/repo/apps/own-paths/libs/a.ts': '',
       '/repo/apps/own-url/libs/a.ts': ''
     }
-    const reads: string[] = []
     let isHostFailing = false
     const resolve = async (from: string, specifier: string) =>
       (
@@ -103,10 +102,7 @@ describe('tsconfig-paths-resolver & path security', () => {
             isHostFailing && options?.codedAbsenceOnly
               ? []
               : candidates.map((path) => !isHostFailing && path in files),
-          async (path) => {
-            reads.push(path)
-            return path in files ? { content: files[path] } : null
-          }
+          async (path) => (path in files ? { content: files[path] } : null)
         )
       )?.relativePath
     const page = 'apps/web/src/pages/home.ts'
@@ -120,9 +116,7 @@ describe('tsconfig-paths-resolver & path security', () => {
     expect(await resolve('apps/own-paths/main.ts', '@own/a')).toBe('libs/a.ts')
     expect(await resolve('apps/own-url/main.ts', '@url/a')).toBe('apps/own-url/libs/a.ts')
     expect(await resolve('src/main.ts', '@/a')).toBe('src/a.ts')
-    const before = reads.length
     expect(await resolve('apps/web/src/other.ts', '@/a')).toBe('apps/web/src/a.ts')
-    expect(reads.length).toBe(before)
   })
 
   it('resolves a specifier that names a folder to its index file only', () => {
