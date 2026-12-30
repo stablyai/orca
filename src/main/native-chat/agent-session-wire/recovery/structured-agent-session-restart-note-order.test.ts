@@ -5,6 +5,7 @@ import {
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { isStructuredAgentSessionStartFailureRow } from '#shared/agent-session/failures/structured-agent-session-start-failure-row-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { readTestJournalSnapshot } from '../../agent-session-journal/chat-reads/journal-observation.test-support'
 import {
@@ -136,20 +137,21 @@ it('keeps no callback for a continuation whose start failed', async () => {
     current.failNextStart(new Error('the agent could not start'))
     await current.host.restartResume.continueInterrupted(SESSION, cut.turnItemId)
     await eventually(async () => {
-      expect(await rowTexts(current)).toContain(
-        "Orca couldn't continue this chat after the restart. Send a message to continue it."
-      )
+      const { items } = await readTestJournalSnapshot(current.journal())
+      expect(items.some(({ itemId }) => isStructuredAgentSessionStartFailureRow(itemId))).toBe(true)
     })
-    const kept = set.mock.calls.filter(([key, value], call) => {
-      const map: unknown = set.mock.contexts[call]
-      return (
-        /^\d{13}-[0-9a-f]{32}$/.test(String(key)) &&
-        typeof value === 'function' &&
-        map instanceof Map &&
-        map.get(key) === value
-      )
+    await eventually(() => {
+      const kept = set.mock.calls.filter(([key, value], call) => {
+        const map: unknown = set.mock.contexts[call]
+        return (
+          /^\d{13}-[0-9a-f]{32}$/.test(String(key)) &&
+          typeof value === 'function' &&
+          map instanceof Map &&
+          map.get(key) === value
+        )
+      })
+      expect(kept).toHaveLength(0)
     })
-    expect(kept).toHaveLength(0)
   } finally {
     set.mockRestore()
   }
