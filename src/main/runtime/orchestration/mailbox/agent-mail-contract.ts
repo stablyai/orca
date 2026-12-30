@@ -118,24 +118,3 @@ export type AgentMailDeps = {
   >
   ingestion: Late<PtyOutputIngestion, 'applyTrackedPtyTitle'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const AGENT_MAIL_API = [
-  'deliverPendingMessagesForHandle',
-  'ensureOrchestrationPeerMailRelay',
-  'forgetStructuredSessionMail',
-  'getPeerServerAnswerStatus',
-  'hasMessageWaiterFor',
-  'isTerminalRunningSettledPromptAgent',
-  'mailReadFrom',
-  'notifyCommittedEscalation',
-  'notifyMessageArrived',
-  'notifyPeerMailReturned',
-  'orchestrationSenderNames',
-  'readTerminalMailHold',
-  'redriveRestoredStructuredMail',
-  'stopRestoredMailRedrive',
-  'structuredSessionMail',
-  'waitForMailHoldVerdict',
-  'withdrawStaleChatMail'
-] as const

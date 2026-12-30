@@ -8,7 +8,10 @@ import {
 } from '../../external-conversations/external-conversation-links'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
+import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
+import type { PaneAgentsPart } from '../../runtime/agent-session/status/pane-agents-part'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
   BotWorkRecord,
@@ -40,16 +43,18 @@ import {
 
 type TurnMessage = Pick<AgentJournalMessageItem, 'origin'>
 
-export type BotWorkRuntime = Pick<
-  OrcaRuntimeService,
-  | 'getOrchestrationDb'
-  | 'resolveOrchestrationWorkerServer'
-  | 'callOrchestrationWorkerServer'
-  | 'getOrchestrationFleetAgentStatusSnapshot'
-  | 'ensureStructuredAgentSessionHost'
-  | 'getAgentStatusSnapshotFn'
-  | 'checkTerminalAgentPresence'
-> & {
+export type BotWorkRuntime = ChatHostRuntime & {
+  parts: {
+    host: Pick<RuntimeHostPart, 'getAgentStatusSnapshotFn'>
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      | 'getOrchestrationDb'
+      | 'resolveOrchestrationWorkerServer'
+      | 'callOrchestrationWorkerServer'
+      | 'getOrchestrationFleetAgentStatusSnapshot'
+    >
+    agents: Pick<PaneAgentsPart, 'checkTerminalAgentPresence'>
+  }
   showManagedTerminalWorkspace: BotWorkWorkspaceShow
   linkStore: () => BotWorkLinkStore | null
 }

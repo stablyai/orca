@@ -171,7 +171,7 @@ async function createPairedApprovalRig() {
   })
 
   cleanups.push(async () => {
-    localRuntime.stopOrchestrationFederationRelay()
+    localRuntime.parts.orchestration.stopOrchestrationFederationRelay()
     await remoteServer.stop().catch(() => {})
     localDb.close()
     remoteDb.close()
@@ -226,8 +226,8 @@ async function createPairedApprovalRig() {
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: CHAT_SESSION_ID
   })
-  const server = await localRuntime.resolveOrchestrationWorkerServer(REMOTE_ENV_ID)
-  const link = openRemoteRunLink(localDb, localRun.id, server)
+  const env = await localRuntime.parts.orchestration.resolveOrchestrationWorkerServer(REMOTE_ENV_ID)
+  const link = openRemoteRunLink(localDb, localRun.id, env)
   const peerRun = remoteDb.peerRuns.admitPeerRun({
     peerFingerprint: peers.homePeerFingerprint,
     peerRun: {
@@ -265,7 +265,7 @@ async function createPairedApprovalRig() {
     agent: 'claude'
   })
 
-  localRuntime.ensureOrchestrationPeerMailRelay(REMOTE_ENV_ID)
+  localRuntime.parts.mail.ensureOrchestrationPeerMailRelay(REMOTE_ENV_ID)
 
   const triggerRemoteApproval = async (
     toolUseId: string,
@@ -273,60 +273,68 @@ async function createPairedApprovalRig() {
   ): Promise<{ approvalId: string; answered: Promise<PromptDecision> }> => {
     currentScreen = DIALOG_SCREEN
     const decided = Promise.withResolvers<PromptDecision>()
-    const admitted = remoteRuntime.parts.workers.terminalWorkerApprovals.admit({
-      event: {
-        paneKey: WORKER_PANE,
-        connectionId: null,
-        toolUseId,
-        hookEventName: 'PermissionRequest',
-        providerSession: {
-          key: 'session_id',
-          id: 'stub_session_1',
-          transcriptPath: join(remoteDir, 'stub-transcript.jsonl')
+    // Terminal approval cards are off on a native Windows host, so the worker's host is POSIX here.
+    const { platform } = process
+    let admitted: boolean
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+    try {
+      admitted = remoteRuntime.parts.workers.terminalWorkerApprovals.admit({
+        event: {
+          paneKey: WORKER_PANE,
+          connectionId: null,
+          toolUseId,
+          hookEventName: 'PermissionRequest',
+          providerSession: {
+            key: 'session_id',
+            id: 'stub_session_1',
+            transcriptPath: join(remoteDir, 'stub-transcript.jsonl')
+          },
+          payload: { state: 'blocked', prompt: '', toolName: 'Bash', toolInput: command }
         },
-        payload: { state: 'blocked', prompt: '', toolName: 'Bash', toolInput: command }
-      },
-      promptId: `prompt_${toolUseId}`,
-      openChannel: () => ({
-        answer: async (decision) => {
-          if (decision) {
-            // Stub worker continues on Allow (dialog leaves) or records hook deny in transcript on Deny.
-            currentScreen =
-              decision.behavior === 'allow' ? [`Running: ${command}`] : [`Denied: ${command}`]
-            if (decision.behavior === 'deny') {
-              appendFileSync(
-                join(remoteDir, 'stub-transcript.jsonl'),
-                `${[
-                  JSON.stringify({
-                    type: 'attachment',
-                    attachment: {
-                      type: 'hook_permission_decision',
-                      decision: 'deny',
-                      toolUseID: toolUseId
-                    }
-                  }),
-                  JSON.stringify({
-                    message: {
-                      content: [
-                        {
-                          type: 'tool_result',
-                          tool_use_id: toolUseId,
-                          is_error: true,
-                          content: decision.message ?? ''
-                        }
-                      ]
-                    }
-                  })
-                ].join('\n')}\n`
-              )
+        promptId: `prompt_${toolUseId}`,
+        openChannel: () => ({
+          answer: async (decision) => {
+            if (decision) {
+              // Stub worker continues on Allow (dialog leaves) or records hook deny in transcript on Deny.
+              currentScreen =
+                decision.behavior === 'allow' ? [`Running: ${command}`] : [`Denied: ${command}`]
+              if (decision.behavior === 'deny') {
+                appendFileSync(
+                  join(remoteDir, 'stub-transcript.jsonl'),
+                  `${[
+                    JSON.stringify({
+                      type: 'attachment',
+                      attachment: {
+                        type: 'hook_permission_decision',
+                        decision: 'deny',
+                        toolUseID: toolUseId
+                      }
+                    }),
+                    JSON.stringify({
+                      message: {
+                        content: [
+                          {
+                            type: 'tool_result',
+                            tool_use_id: toolUseId,
+                            is_error: true,
+                            content: decision.message ?? ''
+                          }
+                        ]
+                      }
+                    })
+                  ].join('\n')}\n`
+                )
+              }
+              decided.resolve(decision)
             }
-            decided.resolve(decision)
-          }
-          return true
-        },
-        onEnd: () => {}
+            return true
+          },
+          onEnd: () => {}
+        })
       })
-    })
+    } finally {
+      Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+    }
     expect(admitted).toBe(true)
     const approval = await remoteRuntime.parts.workers.terminalWorkerApprovals.takeOpenApproval(
       WORKER_PANE,
@@ -349,7 +357,7 @@ async function createPairedApprovalRig() {
       {
         getDb: () => remoteDb,
         isWaitingForMail: () => false,
-        notify: (handle, type) => remoteRuntime.notifyMessageArrived(handle, type)
+        notify: (handle, type) => remoteRuntime.parts.mail.notifyMessageArrived(handle, type)
       }
     )
     expect(sent).toBe(true)
@@ -674,17 +682,19 @@ describe('sender not verified on a call forwarded to a paired server', () => {
     { caller: 'a caller this Orca does not know', evidence: undefined, mark: 1 }
   ])('marks send, reply and the approval reason by caller: $caller', async ({ evidence, mark }) => {
     const rig = await createPairedApprovalRig()
-    vi.spyOn(rig.localRuntime, 'verifyOrchestrationCompatibilityCaller').mockImplementation(
-      (claim) =>
-        claim?.launchToken === 'secret'
-          ? {
-              hostScope: { kind: 'local', hostId: 'local' },
-              terminalHandle: PROVEN.terminalHandle,
-              paneKey: PROVEN.paneKey,
-              processIncarnation: 'inc_coord',
-              launchTokenHash: 'hash'
-            }
-          : null
+    vi.spyOn(
+      rig.localRuntime.parts.orchestration,
+      'verifyOrchestrationCompatibilityCaller'
+    ).mockImplementation((claim) =>
+      claim?.launchToken === 'secret'
+        ? {
+            hostScope: { kind: 'local', hostId: 'local' },
+            terminalHandle: PROVEN.terminalHandle,
+            paneKey: PROVEN.paneKey,
+            processIncarnation: 'inc_coord',
+            launchTokenHash: 'hash'
+          }
+        : null
     )
     vi.spyOn(rig.localRuntime.parts.orchestration, 'coordinatorApprovalsEnabled').mockReturnValue(
       true
@@ -696,7 +706,7 @@ describe('sender not verified on a call forwarded to a paired server', () => {
            coordinator_orca_session_id = NULL WHERE id = ?`
       )
       .run(PROVEN.terminalHandle, PROVEN.paneKey, rig.localRun.id)
-    vi.spyOn(rig.localRuntime, 'getTerminalPaneKey').mockReturnValue(PROVEN.paneKey)
+    vi.spyOn(rig.localRuntime.parts.records, 'getTerminalPaneKey').mockReturnValue(PROVEN.paneKey)
     const call = async (method: string, params: Record<string, unknown>) => {
       const response = await rig.localDispatcher.dispatch(
         {

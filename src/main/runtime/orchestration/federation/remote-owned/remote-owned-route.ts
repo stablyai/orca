@@ -37,7 +37,6 @@ import {
   isSessionAddress,
   numberField,
   paramsForServer,
-  serverNeverAnswered,
   stringField
 } from './remote-owned-answers'
 import { remoteWorkerShow, remoteServerName } from './remote-owned-reads'
@@ -52,7 +51,7 @@ import {
   unlinkedOnPairedComputer,
   withQuestionLink
 } from '../../../rpc/methods/orchestration/worker/start/worker-question-link'
-import { settleUnansweredAbandon, stopRemoteWorker } from './remote-owned-stop'
+import { abandonRemoteWorker, stopRemoteWorker } from './remote-owned-stop'
 
 type Routed = { handled: false } | { handled: true; result: unknown }
 
@@ -91,7 +90,7 @@ export async function routeRemoteOwnedCall(
     return LOCAL
   }
   const values: Values = params && typeof params === 'object' ? { ...params } : {}
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const subject = STAYS_HERE.has(request.method) ? undefined : remoteSubject(db, access, values)
   if (!subject) {
     const on = access.server && stringField(values, access.server)
@@ -118,27 +117,28 @@ export async function routeRemoteOwnedCall(
       result: await stopRemoteWorker(runtime, subject.link, subject.dispatchId, forward)
     }
   }
-  if (request.method === 'orchestration.workerAbandon' && subject.dispatchId) {
-    try {
-      return {
-        handled: true,
-        result: await forwardToLink(runtime, subject, request.method, access, values, forward)
-      }
-    } catch (error) {
-      if (!serverNeverAnswered(error) || !getOpenRemoteRunLink(db, subject.link.conversation_id)) {
-        throw error
-      }
-      return {
-        handled: true,
-        result: await settleUnansweredAbandon(runtime, subject.link, subject.dispatchId)
-      }
+  if (request.method === 'orchestration.workerAbandon' && record) {
+    return {
+      handled: true,
+      result: await abandonRemoteWorker(
+        runtime,
+        subject.link,
+        record,
+        forward,
+        (method, sent, sentAs) => forwardToLink(runtime, subject, method, access, sent, sentAs)
+      )
     }
   }
   const person = request.method === 'orchestration.approvalAnswer' && isPersonCaller(ctx)
   const from = access.caller ? (stringField(values, access.caller) ?? '') : ''
   const res = await forwardToLink(runtime, subject, request.method, access, values, forward, {
     asPerson: person,
-    callerKnown: !isCallerUnverified(runtime, from, runtime.getTerminalPaneKey(from), ctx)
+    callerKnown: !isCallerUnverified(
+      runtime,
+      from,
+      runtime.parts.records.getTerminalPaneKey(from),
+      ctx
+    )
   })
   if (request.method === 'orchestration.reply' && subject.questionId) {
     // The answer never runs this Orca's reply, so its question's ending is recorded here.
@@ -170,8 +170,8 @@ async function routeServerCall(
     return LOCAL
   }
   checkDeclaredOrchestrationAccess(access, values, ctx)
-  const server = await runtime.resolveOrchestrationWorkerServer(on)
-  const db = runtime.getOrchestrationDb()
+  const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(on)
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (request.method === 'orchestration.workerList') {
     const runId = stringField(values, 'run')
     // A Run lists what it placed there, as its coordinator; no Run lists the server as a whole.
@@ -192,7 +192,7 @@ async function routeServerCall(
         handled: true,
         result: link
           ? await forwardToLink(runtime, { link }, request.method, access, values)
-          : await runtime.callOrchestrationWorkerServer(
+          : await runtime.parts.orchestration.callOrchestrationWorkerServer(
               server.environmentId,
               request.method,
               forwarded,
@@ -247,7 +247,7 @@ async function routeServerCall(
     server.environmentId,
     requestId ?? randomUUID()
   )
-  const answer = await runtime.callOrchestrationWorkerServer(
+  const answer = await runtime.parts.orchestration.callOrchestrationWorkerServer(
     server.environmentId,
     request.method,
     { request: forward.key },
@@ -295,7 +295,7 @@ async function forwardToLink(
   { asPerson, callerKnown }: { asPerson?: boolean; callerKnown?: boolean } = {}
 ): Promise<unknown> {
   const { link, dispatchId } = subject
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const server = await remoteServerName(runtime, link.environment_id)
   const params = paramsForServer(access, values)
   try {

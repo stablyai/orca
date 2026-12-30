@@ -33,7 +33,7 @@ describe('importPairedServerItem', () => {
     db = new OrchestrationDb(join(dir, 'computer.db'))
     const runtime = new OrcaRuntimeService(null)
     vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue("Alice's Mac")
-    vi.spyOn(runtime.bots, 'list').mockReturnValue([])
+    vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([])
     const callServer = vi
       .spyOn(runtime.parts.orchestration, 'callOrchestrationWorkerServer')
       .mockResolvedValue({
@@ -230,7 +230,7 @@ describe('importPairedServerItem', () => {
     db = new OrchestrationDb(join(dir, 'computer.db'))
     const runtime = new OrcaRuntimeService(null)
     vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue("Alice's Mac")
-    vi.spyOn(runtime.bots, 'list').mockReturnValue([])
+    vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([])
     runtime.parts.crew.setOrchestrationDb(db)
     const conversationId = 'peerconv_000000000001'
 

@@ -27,6 +27,7 @@ import type {
   RenderableSubmoduleListItem
 } from './submodule-expansion'
 import type { SourceControlRowOpenEvent } from './split-open'
+import { useRowActionFocusReturn } from './use-row-action-focus-return'
 
 const SECTION_LABELS: Record<SourceControlDisplaySectionArea, { key: string; fallback: string }> = {
   staged: {
@@ -93,6 +94,11 @@ export function SourceControlUncommittedSections(props: {
 }): React.JSX.Element {
   const embedded = useIsSourceControlCard()
   const t = useTranslate()
+  const rememberRowAction = useRowActionFocusReturn(
+    props.currentWorktreeId,
+    props.fileListScrollElement,
+    props.displaySections
+  )
   return (
     <>
       {props.displaySections.map((section) => {
@@ -110,7 +116,7 @@ export function SourceControlUncommittedSections(props: {
         const sectionLabel = id === 'conflicts' ? CONFLICTS_SECTION_LABEL : SECTION_LABELS[area]
         const sectionViewAction = getSourceControlSectionViewAction(actionSection)
         return (
-          <div key={id}>
+          <div key={id} data-source-control-section={id} onClickCapture={rememberRowAction}>
             <SectionHeader
               label={t(sectionLabel.key, sectionLabel.fallback)}
               count={items.length}

@@ -42,17 +42,19 @@ describe('sender not verified', () => {
   function setup() {
     const state = harness.setup()
     vi.spyOn(state.runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
-    vi.spyOn(state.runtime, 'verifyOrchestrationCompatibilityCaller').mockImplementation(
-      (evidence) =>
-        evidence?.launchToken === 'secret'
-          ? {
-              hostScope: { kind: 'local', hostId: 'local' },
-              terminalHandle: 'term_known',
-              paneKey: PANE,
-              processIncarnation: 'runtime_test:term_known:1',
-              launchTokenHash: 'hash'
-            }
-          : null
+    vi.spyOn(
+      state.runtime.parts.orchestration,
+      'verifyOrchestrationCompatibilityCaller'
+    ).mockImplementation((evidence) =>
+      evidence?.launchToken === 'secret'
+        ? {
+            hostScope: { kind: 'local', hostId: 'local' },
+            terminalHandle: 'term_known',
+            paneKey: PANE,
+            processIncarnation: 'runtime_test:term_known:1',
+            launchTokenHash: 'hash'
+          }
+        : null
     )
     const known: RpcContext = { ...state.ctx, orchestrationCompatibilityEvidence: EVIDENCE }
     const send = async (from: string, ctx: RpcContext, extra: Record<string, unknown> = {}) => {
@@ -301,7 +303,9 @@ describe('sender not verified', () => {
       'term_known'
     )
     // The launch secret proves only the terminal the pane holds now.
-    vi.mocked(runtime.verifyOrchestrationCompatibilityCaller).mockImplementation((claim) =>
+    vi.mocked(
+      runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller
+    ).mockImplementation((claim) =>
       claim?.terminalHandle === 'term_known'
         ? {
             hostScope: { kind: 'local', hostId: 'local' },
@@ -314,7 +318,7 @@ describe('sender not verified', () => {
     )
 
     expect(
-      isCallerUnverified(runtime, from, runtime.getTerminalPaneKey(from), {
+      isCallerUnverified(runtime, from, runtime.parts.records.getTerminalPaneKey(from), {
         orchestrationCompatibilityEvidence: { ...EVIDENCE, terminalHandle: from }
       })
     ).toBe(unverified)

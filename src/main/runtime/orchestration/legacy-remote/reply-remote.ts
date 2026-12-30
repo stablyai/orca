@@ -13,10 +13,10 @@ export async function replyToRemoteRunHome(args: {
   params: { body: string; from?: string; run?: string }
   senderUnverified: (from: string, paneKey: string) => boolean
   signal?: AbortSignal
-}): Promise<unknown> {
+}) {
   const { runtime, db, original, params } = args
   const from = params.from ?? original.to_handle
-  const paneKey = runtime.getTerminalPaneKey(from)
+  const paneKey = runtime.parts.records.getTerminalPaneKey(from)
   const attachment = paneKey ? db.remoteStops.findActiveRemoteAttachmentForPane(paneKey) : undefined
   if (
     !paneKey ||
@@ -42,7 +42,7 @@ export async function replyToRemoteRunHome(args: {
     senderUnverified: args.senderUnverified(from, paneKey),
     senderPaneKey: paneKey,
     remoteAttachment: attachment,
-    processIncarnation: runtime.getTerminalProcessIncarnation(from) ?? undefined,
+    processIncarnation: runtime.parts.records.getTerminalProcessIncarnation(from) ?? undefined,
     signal: args.signal,
     replyTo: original.id
   })

@@ -84,6 +84,7 @@ export const DISPATCH_CONTEXT_COLUMNS = [
   'origin_ref',
   'for_message_id',
   'chat_lineage',
+  'handoff_message_id',
   'brief_fetched_at',
   'brief_context',
   'acts_for',

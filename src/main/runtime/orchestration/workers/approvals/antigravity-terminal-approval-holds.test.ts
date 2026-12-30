@@ -203,18 +203,22 @@ async function denyWithReason(proven: OrchestrationCompatibilityCallerAuthority 
     },
     {
       runtime: {
-        getOrchestrationDb: () => h.database,
-        notifyMessageArrived: () => {},
         parts: {
+          records: {
+            getTerminalPaneKey: () => null,
+            getLiveTerminalPaneKey: () => null,
+            getTerminalHandleForPaneKey: () => null,
+            getTerminalProcessIncarnation: () => null,
+            resolveTerminalHandleByProcessIncarnation: () => null
+          },
+          orchestration: {
+            getOrchestrationDb: () => h.database,
+            verifyOrchestrationCompatibilityCaller: () => proven
+          },
+          mail: { notifyMessageArrived: () => {} },
           workers: { terminalWorkerApprovals: approvals },
           registry: { getTerminalLivenessVerdict: () => null }
-        },
-        getTerminalPaneKey: () => null,
-        getLiveTerminalPaneKey: () => null,
-        getTerminalHandleForPaneKey: () => null,
-        getTerminalProcessIncarnation: () => null,
-        resolveTerminalHandleByProcessIncarnation: () => null,
-        verifyOrchestrationCompatibilityCaller: () => proven
+        }
       },
       orchestrationCaller: undefined
     },

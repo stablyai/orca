@@ -1,3 +1,4 @@
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type { MessagePriority, MessageType } from '../db/orchestration-records'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -26,7 +27,7 @@ export function sendFederatedControlMail(args: {
   revalidateLegacyCoordinator: (() => string) | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   withSendWarnings: SendReceipt
-}): unknown {
+}): OrchestrationSendResult | undefined {
   const {
     params,
     runtime,
@@ -102,8 +103,8 @@ export function sendFederatedControlMail(args: {
       messageId: relay.message_id,
       sequence: relay.sequence,
       dispatchId: relay.dispatch_id,
-      destination: 'worker',
-      accepted: true
+      destination: 'worker' as const,
+      accepted: true as const
     }
   })
   const receipt = {
@@ -113,7 +114,7 @@ export function sendFederatedControlMail(args: {
   return recordReceiptBeforeNudge(
     recordMutationReceipt,
     receipt,
-    () => runtime.ensureOrchestrationFederationRelay(messageRunId),
+    () => runtime.parts.orchestration.ensureOrchestrationFederationRelay(messageRunId),
     { kind: 'federation', ...(messageRunId ? { runId: messageRunId } : {}) }
   )
 }

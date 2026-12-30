@@ -7,6 +7,7 @@ import {
 } from './git-checkpoint-env'
 import { runWithTempApprovedDirBackup } from './git-checkpoint-approved-dir-backup'
 import { createOlderFilesFinder } from './git-checkpoint-clean-older-files'
+import { keepRespelledCheckpointFiles } from './git-checkpoint-clean-respelled-files'
 import { disableLfsFilterConfigArgs } from './git-checkpoint-lfs-filters'
 import { resolveRestoreCandidatesWithFallbackLfs } from './git-checkpoint-restore-candidates'
 import {
@@ -39,8 +40,13 @@ export type RestoreGitCheckpointOptions = {
   backup?: RawWorkspaceBackup
   /** Throws when the folder is no longer the checkpoint's; run right before writes. */
   assertFolderHolds?: () => Promise<void>
-  /** When the checkpoint was taken; untracked files from before it that it does not hold are kept. */
-  capturedAtMs?: number
+  /**
+   * When the checkpoint was taken; untracked files from before it that it does not hold are kept.
+   * Null when unknown: any of them may be the user's, so all are kept.
+   */
+  capturedAtMs?: number | null
+  /** Called when files were kept because nobody knows whether they are older than the checkpoint. */
+  onKeptFilesOfUnknownAge?: () => void
 }
 
 async function restoreGitCheckpointWithContext(
@@ -261,6 +267,7 @@ async function restoreGitCheckpointWithContext(
     }
     ctx.restoredPaths = ctx.unrestoredPaths
     ctx.unrestoredPaths = new Set()
+    const findOlderFiles = olderFilesFinder(cwdPrefix)
     await runRestoreCleanPasses({
       target,
       longPaths,
@@ -275,7 +282,21 @@ async function restoreGitCheckpointWithContext(
       backup: options.backup,
       assertFolderHolds: options.assertFolderHolds,
       recreateWorkspace,
-      findOlderFiles: olderFilesFinder(cwdPrefix)
+      unopened: {
+        paths: ctx.unopenedFolders,
+        cwdPrefix,
+        onKeptFiles: options.onKeptFilesOfUnknownAge
+      },
+      findOlderFiles: async (files) => {
+        const kept = (await findOlderFiles?.(files)) ?? new Set<string>()
+        if (options.capturedAtMs === null && kept.size > 0) {
+          options.onKeptFilesOfUnknownAge?.()
+        }
+        if (hasTracked) {
+          await keepRespelledCheckpointFiles(ctx, files, kept)
+        }
+        return kept
+      }
     })
     for (const sub of submodulesToRestore) {
       const subRestored = await restoreGitCheckpointWithContext(

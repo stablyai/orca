@@ -158,6 +158,17 @@ export const regionLark = defineFixture({
   width: 560,
   render: () => <Stage height={320} step={{ kind: 'region', region: 'lark', error: null }} />
 })
+export const regionLarkOlderPairedServer = defineFixture({
+  width: 560,
+  setup: seedCrossHostDuplicate(MAC_STUDIO_HOST),
+  render: () => (
+    <Stage
+      height={320}
+      bot={MAC_STUDIO_BOT}
+      step={{ kind: 'region', region: 'lark', error: null }}
+    />
+  )
+})
 export const qr = defineFixture({
   width: 560,
   render: () => (
