@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check render guard analysis with missing and changing imports
+run-name: Measure cold catalog validation in reverse order on four more hosts
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Render checks on ${{ matrix.os }} with ${{ matrix.order }}
+    name: RPC catalogs on ${{ matrix.os }} with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -24,7 +24,7 @@ jobs:
             order: parent-first
           - os: windows-2022
             order: head-first
-    timeout-minutes: 23
+    timeout-minutes: 20
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -39,188 +39,110 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 5d37dd0f7f3f58addd6aafdffb9e8000e4ca74e8
+          ref: 86106ebe6d61cbaf5f214f02fb3b7ddb4f2fd48c
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Compare diagnostics with and without the cache, then measure clean and repeated scans
+      - name: Compare formatter output and assert both stale files are reported and repaired
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 5d37dd0f7f3f58addd6aafdffb9e8000e4ca74e8
-          test "$(git rev-parse HEAD~1)" = 758d2e484d9475ee93462c879b01b84e5ca88a99
+          test "$(git rev-parse HEAD)" = 86106ebe6d61cbaf5f214f02fb3b7ddb4f2fd48c
+          test "$(git rev-parse HEAD~1)" = dd0a947280bc63d687e8746eb033717d78ca4f36
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/measure.py" <<'PROBE'
           from pathlib import Path
-          import subprocess as sp, json,os,sys,time,hashlib,tempfile
+          import subprocess as sp, json,os,sys,time,platform,hashlib,shutil,tempfile
           root=Path.cwd()
           d=Path(__file__).resolve().parent
-          local='local' in sys.argv
-          entry=Path('config/scripts/static-analysis/ratchets/renderer-state/check-render-write-ratchet.mjs')
-          before=entry.with_name('.baseline-render-write-'+str(os.getpid())+'.mjs')
-          def run(file,env):
+          LOCAL=len(sys.argv)>1 and sys.argv[1]=='local'
+          entry=Path('config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs')
+          before=entry.with_name('.format-baseline-'+str(os.getpid())+'.mjs')
+          outputs=[Path('src/shared/rpc-contract/rpc-params-catalog.generated.ts'),Path('src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts')]
+          original={f:f.read_bytes()for f in outputs}
+          def run(case,op='check',want=0,flags=()):
+           command=['node',*flags,str(before if case=='parent'else entry)]
+           if op=='check':command.append('--check')
+           if op=='raw':command.append('--render')
+           env={**os.environ}
            t=time.monotonic()
            with tempfile.TemporaryFile(dir=d)as out:
-            p=sp.Popen(['node',str(file)],stdout=out,stderr=sp.STDOUT,env=env)
+            p=sp.Popen(command,stdout=out,stderr=sp.STDOUT,env=env)
             result={}
             if sys.platform in ('linux','darwin'):
              _,status,u=os.wait4(p.pid,0);p.returncode=os.waitstatus_to_exitcode(status)
              result=dict(cpu=u.ru_utime+u.ru_stime,rss=u.ru_maxrss/(2**20 if sys.platform=='darwin'else 1024),written=u.ru_oublock/2048)
-            else:p.wait(timeout=107)
+            else:p.wait(timeout=97)
             result['wall']=time.monotonic()-t
             out.seek(0);log=out.read()
-            if p.returncode:
-             print(file,'got',p.returncode,log[:490].decode(errors='replace'),flush=True)
+            if p.returncode!=want:
+             print(case,op,'expected',want,'got',p.returncode,log[:640].decode(errors='replace'),flush=True)
              raise SystemExit(1)
             return log,result
-          def compare(phase,n,env):
-           mode='snapshot' if os.environ.get('ORCA_RATCHET_TREE_SNAPSHOT')else'direct'
+          def drift():
+           assert os.environ.get('GITHUB_ACTIONS')=='true' and not LOCAL
+           stale={f:x+b'\n// comparison drift\n' for f,x in original.items()}
+           prior=None
+           for case in ['parent','head']:
+            try:
+             for f,x in stale.items():f.write_bytes(x)
+             err,_=run(case,'check',1)
+             assert all(f.read_bytes()==v for f,v in stale.items())
+             assert all(f.as_posix().encode()+b' is out of date' in err for f in outputs),err[:290]
+             log,_=run(case,'write')
+             assert all(f.read_bytes()==v for f,v in original.items()),'drift repair'
+             if prior is not None:assert prior==(err,log)
+             prior=(err,log)
+            finally:
+             for f,x in original.items():
+              if not f.exists() or f.read_bytes()!=x:f.write_bytes(x)
+           print('PASS both drift errors and exit 1, checks wrote nothing, exact generated bytes restored')
+          def fallback():
+           a,_=run('parent','raw');b,_=run('head','raw')
+           assert a==b
+           obj=json.loads(a)
+           assert all(len(obj[k])>45000 for k in ['params','callers'])
+           print('PASS matching Node fallback bytes',len(a),hashlib.sha256(a).hexdigest()[:16])
+          def compare():
+           n=2 if LOCAL else (4 if sys.platform!='linux' else 6)
            order=['parent','head'] if os.environ.get('PAIR')!='head-first'else ['head','parent']
            reference=None
            for step in range(n):
             for case in order:
-             log,metrics=run(before if case=='parent'else entry,env)
+             log,metrics=run(case)
              if reference is None:reference=log
-             assert reference==log and len(log)>8,log[:270]
-             print('METRIC',json.dumps(dict(mode=mode,phase=phase,step=step,case=case,**{k:round(v,4)for k,v in metrics.items()})),flush=True)
+             assert reference==log and all(f.read_bytes()==v for f,v in original.items())
+             print('METRIC',json.dumps(dict(step=step,case=case,**{k:round(v,4)for k,v in metrics.items()})),flush=True)
             order.reverse()
-           print('PASS real scan',mode,'identical output',reference[:150].decode(errors='replace').strip(),flush=True)
+           print('PASS identical validation and unchanged tracked outputs',[(len(v),hashlib.sha256(v).hexdigest()[:16])for v in original.values()],flush=True)
           try:
            assert not before.exists()
-           before.write_bytes((d/'before.mjs').read_bytes() if local else sp.check_output(['git','show','HEAD^:'+entry.as_posix()],timeout=15))
-           if local:
-            compare('local',2,os.environ.copy())
+           before.write_bytes((d/'parent').read_bytes() if LOCAL else sp.check_output(['git','show','HEAD^:'+entry.as_posix()],timeout=15))
+           if 'fallback' in sys.argv:fallback()
            else:
-            cache=Path('.git/orca-cache/render-write-passes')
-            assert not cache.exists()
-            compare('ci',3 if sys.platform=='linux' else 2,{**os.environ,'CI':'true'})
-            assert not cache.exists()
-            dev={**os.environ,'ORCA_RENDER_WRITE_CACHE':'1'}
-            dev.pop('CI',None)
-            compare('local',5 if sys.platform=='linux' else 3,dev)
-            files=list(cache.glob('*.json'))
-            assert len(files)==1
-            data=json.loads(files[0].read_bytes()[65:])
-            assert len(data)>100 and all(len(k)==43 and len(val)==2 and val[1] is True for k,val in data)
-            print('PASS local cache',len(data),'booleans',files[0].stat().st_size,'bytes, CI wrote no cache')
-          finally:
-           before.unlink(missing_ok=True)
-          PROBE
-          cat > "$RUNDIR/fixtures.py" <<'PROBE'
-          from pathlib import Path
-          import os,subprocess as sp,sys,tempfile,json,hashlib
-          d=Path(__file__).resolve().parent
-          entry=Path('config/scripts/static-analysis/ratchets/renderer-state/check-render-write-ratchet.mjs').resolve()
-          rel=entry.relative_to(Path.cwd())
-          before=entry.with_name('.old-render-write-'+str(os.getpid())+'.mjs')
-          local='local'in sys.argv
-          source=(d/'before.mjs').read_bytes() if local else sp.check_output(['git','show','HEAD^:'+rel.as_posix()],timeout=15)
-          env={k:v for k,v in os.environ.items()if k not in ('GIT_DIR','GIT_INDEX_FILE','GIT_WORK_TREE','CI','ORCA_RATCHET_TREE_SNAPSHOT')}
-          env.update(ORCA_RENDER_WRITE_CACHE='1')
-          def command(file,settings):
-           p=sp.run(['node',str(file)],stdout=sp.PIPE,stderr=sp.PIPE,cwd=repo,env=settings,timeout=55)
-           return p.returncode,p.stdout,p.stderr
-          def test(label,count,settings=env):
-           a=command(before,settings)
-           b=command(entry,settings)
-           if a!=b or a[0]!=int(bool(count)) or a[2].count(b'::error::')!=count:
-            print('unexpected',label,'want',count,'parent',a[0],a[2][:480],'head',b[0],b[2][:480])
-            raise SystemExit(1)
-           print('MATCH',label,count,hashlib.sha256(a[1]+a[2]).hexdigest()[:12],flush=True)
-          def guard(expr,op='!==',name='useCard',imports='',setter='setPrior',alias=False):
-           test='prior '+op+' ('+expr+')'
-           return imports+'\nexport function '+name+'(props) {\n const [prior,setPrior] = React.useState(null)\n '+('const changed = '+test+'\n ' if alias else '')+'if ('+('changed' if alias else test)+') '+setter+'(props)\n return prior\n}\n'
-          def files():
-           return list((repo/'.git'/'orca-cache'/'render-write-passes').glob('*.json'))
-          def cache():
-           assert len(files())==1
-           return json.loads(files()[0].read_bytes()[65:])
-          def run():
-           mobile=repo/'mobile/src'
-           web=repo/'src/renderer/src'
-           mobile.mkdir(parents=True);web.mkdir(parents=True)
-           def git(*a):sp.run(['git',*a],cwd=repo,check=True,env=env,stdout=sp.DEVNULL,timeout=16)
-           git('init','-q');git('config','core.autocrlf','false')
-           panel=web/'card.tsx';helper=web/'helper.ts';stable=web/'stable.tsx';alias=mobile/'mobile-card.tsx';nested=web/'nested.tsx'
-           panel.write_text(guard('make()',imports="import { make } from './helper'",alias=True))
-           stable.write_text(guard('props.item'))
-           alias.write_text(guard('lib.pick()',imports="import * as lib from '@/feature'"))
-           nested.write_text(guard('[]',op='===')+guard('({})',setter='store',name='useSecond'))
-           git('add','.')
-           test('CI bypass',0,{**env,'CI':'true'})
-           assert not files()
-           test('explicit bypass',0,{**env,'ORCA_RENDER_WRITE_CACHE':'0'})
-           assert not files()
-           test('missing imports',0)
-           state=cache()
-           assert len(state)==2 and all(len(k)==43 and v[1] is True for k,v in state)
-           helper.write_text('export function make(){return []}\n')
-           test('new helper and aliased guard',1)
-           assert cache()==state
-           helper.write_text('export const make=()=>null\n')
-           (mobile/'feature.tsx').write_text('export const pick=()=>({})\n')
-           test('namespace import and changed helper',1)
-           helper.unlink()
-           (web/'helper').mkdir()
-           (web/'helper/index.ts').write_text("import { read } from './dep'\nexport function make(){return read()}\n")
-           (web/'helper/dep.ts').write_text('export function read(){return Object.keys({})}\n')
-           test('directory resolution and transitive helper',2)
-           helper.write_text('export function make(){return null}\n')
-           test('higher priority resolution',1)
-           stable.write_text(guard("['item']"))
-           test('edited self contained guard',2)
-           stable.write_text(guard('props.item'))
-           (mobile/'feature.tsx').unlink()
-           test('helper removal and reverted guard',0)
-           assert cache()==state
-           files()[0].write_bytes(b'truncated')
-           test('unreadable cache',0)
-           assert cache()==state
-           print('PASS identical diagnostics and statuses for changed, missing, aliased, shadowed and transitive imports')
-          try:
-           assert not before.exists()
-           before.write_bytes(source)
-           with tempfile.TemporaryDirectory(dir=d)as tmp:
-            repo=Path(tmp)
-            run()
+            compare()
+            if not LOCAL:
+             drift()
+             if sys.platform=='linux':fallback()
           finally:
            before.unlink(missing_ok=True)
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -eu
           if [[ "$RUNNER_OS" = Windows ]]; then
-            python -u "$RUNDIR/fixtures.py"
             python -u "$RUNDIR/measure.py"
           else
-            python3 -u "$RUNDIR/fixtures.py"
-            if [[ "$RUNNER_OS" = Linux ]]; then
-              node "$RUNDIR/snapshot.mjs"
-            else
-              python3 -u "$RUNDIR/measure.py"
-            fi
+            python3 -u "$RUNDIR/measure.py"
           fi
-          PROBE
-          cat > "$RUNDIR/snapshot.mjs" <<'PROBE'
-          import { pathToFileURL } from 'node:url'
-          import assert from 'node:assert/strict'
-          import path from 'node:path'
-          import {execFileSync} from 'node:child_process'
-          import {availableParallelism} from 'node:os'
-          const root=process.cwd()
-          const {ratchetTreeEnv}=await import(pathToFileURL(path.join(root,'config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs')))
-          assert(availableParallelism()<=2)
-          const env=await ratchetTreeEnv(root,4)
-          assert(env.ORCA_RATCHET_TREE_SNAPSHOT)
-          execFileSync('python3',['-u',path.join(process.env.RUNDIR,'measure.py')],{stdio:'inherit',env:{...process.env,...env},timeout:620000})
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 1160s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 980s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
