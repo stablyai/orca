@@ -5,7 +5,7 @@ import { describeRemovalFailure } from '../../filesystem/host-tree-removal-failu
 import {
   differentCheckoutAtPathError,
   PARTIAL_WORKTREE_REMOVAL_WARNING
-} from '../../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
 import { errorMessage } from '#shared/errors/error-message'
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import { getPathOps } from './worktree-removal-home-guard'

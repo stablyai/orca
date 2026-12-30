@@ -1,4 +1,4 @@
-import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
+import type { AgentSessionAccountKind } from '#shared/agent-session/failures/agent-session-availability'
 import { CLAUDE_DEFAULT_SETTING_SOURCES } from '../launch/claude-discovery-options'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import type { ClaudeAuthDiagnostic } from '../lifecycle/claude-structured-session-event'
@@ -8,7 +8,7 @@ import {
   type AgentSessionStartReplayKey
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { providerStartupFailureFact } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type ClaudeInitObservation = {
   providerSessionId: string
