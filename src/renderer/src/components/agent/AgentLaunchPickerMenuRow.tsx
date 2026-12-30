@@ -1,5 +1,5 @@
 import { terminalPendingLabel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
-import { memo, useId } from 'react'
+import { memo, useId, type Dispatch, type SetStateAction } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenuItem,
@@ -26,11 +26,10 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 
 function pickerLaunchRow(entry: AgentPickerEntry, surface: AgentPickerSurface): NewTabAgentMenuRow {
-  return {
-    agent: entry.agent,
-    kind: surface === 'chat' ? 'chat' : 'cli',
-    executionHostId: entry.rows[0]?.executionHostId
-  }
+  const executionHostId = entry.rows[0]?.executionHostId
+  return surface === 'chat'
+    ? { agent: entry.agent, kind: 'chat', executionHostId }
+    : { agent: entry.agent, kind: 'cli', executionHostId }
 }
 
 export type AgentPickerMenuLaunch = (
@@ -38,6 +37,13 @@ export type AgentPickerMenuLaunch = (
   draft?: AgentPickerDraft,
   entry?: AgentPickerEntry
 ) => boolean | void | Promise<boolean>
+
+export type AgentPickerActiveSetup = {
+  id: string
+  agent: AgentPickerEntry['agent']
+  preset?: AgentPickerSetupIdentity
+  label: string
+}
 
 // Why: catalog and seed reads land one agent at a time after the menu opens; only that row re-renders.
 export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
@@ -71,14 +77,7 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
   initialEffort?: string
   openSetup: string | null
   returnFocus?: () => void
-  onSetupOpenChange: (
-    setup: {
-      id: string
-      agent: AgentPickerEntry['agent']
-      preset?: AgentPickerSetupIdentity
-      label: string
-    } | null
-  ) => void
+  onSetupOpenChange: Dispatch<SetStateAction<AgentPickerActiveSetup | null>>
   label?: string
   /** The row Enter in the search field would pick. */
   searchDefault?: boolean
@@ -173,9 +172,13 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
       returnFocus={returnFocus}
       disabled={disabled || setupDisabled || !entry.surfaces.length}
       onOpenChange={(next) => {
-        if (next || openSetup === setupId) {
-          onSetupOpenChange(next ? { id: setupId, agent: entry.agent, preset, label } : null)
-        }
+        onSetupOpenChange((current) =>
+          next
+            ? { id: setupId, agent: entry.agent, preset, label }
+            : current?.id === setupId
+              ? null
+              : current
+        )
         if (next && openSetup !== setupId) {
           onSelectAgent?.(entry.agent)
         }

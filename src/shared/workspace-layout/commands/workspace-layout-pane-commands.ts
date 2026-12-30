@@ -5,6 +5,7 @@ import {
   equalizeLayout,
   insertLeafBeside,
   layoutContainsLeafId,
+  moveLeafBeside,
   removeLayoutLeaf,
   samePanesIgnoringRatios
 } from '../terminal-topology/terminal-pane-tree'
@@ -124,8 +125,7 @@ export function movePane(model: WorkspaceLayoutModel, command: CommandOf<'movePa
   ) {
     return refuse('pane_not_found')
   }
-  const without = removeLayoutLeaf(root, command.leafId)!
-  const moved = insertLeafBeside(without, command.targetLeafId, command.leafId, command.side)
+  const moved = moveLeafBeside(root!, command.leafId, command.targetLeafId, command.side)
   return updateTab(model, command.workspace, { ...tab, panes: { ...tab.panes, root: moved } })
 }
 

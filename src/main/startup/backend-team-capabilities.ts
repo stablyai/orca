@@ -4,39 +4,13 @@ import {
   type TeamCapabilitiesLoadStatus
 } from '../orca-profiles/cloud-auth/initialize-team-capabilities'
 
-type TeamCapabilitiesTarget = {
+type TeamCapabilitiesLoad = {
   key: string
-  userDataPath: string
-  profile: OrcaProfileSummary
+  promise: Promise<TeamCapabilitiesLoadStatus>
 }
 
-let target: TeamCapabilitiesTarget | null = null
-let inFlight: Promise<TeamCapabilitiesLoadStatus> | null = null
+let current: TeamCapabilitiesLoad | null = null
 let status: TeamCapabilitiesLoadStatus = 'unknown'
-
-function runLoad(nextTarget: TeamCapabilitiesTarget): Promise<TeamCapabilitiesLoadStatus> {
-  const promise = initializeTeamCapabilities(nextTarget.userDataPath, nextTarget.profile)
-    .then((result): TeamCapabilitiesLoadStatus => {
-      if (inFlight === promise) {
-        status = result
-      }
-      return result
-    })
-    .catch((error: unknown): TeamCapabilitiesLoadStatus => {
-      if (inFlight === promise) {
-        status = 'unknown'
-      }
-      console.warn('[team-capabilities] Failed to initialize team capabilities:', error)
-      return 'unknown'
-    })
-    .finally(() => {
-      if (inFlight === promise) {
-        inFlight = null
-      }
-    })
-  inFlight = promise
-  return promise
-}
 
 /** Starts main's team-capability load once in backend mode without delaying first paint. */
 export function startBackendTeamCapabilities(
@@ -44,33 +18,34 @@ export function startBackendTeamCapabilities(
   profile: OrcaProfileSummary
 ): Promise<TeamCapabilitiesLoadStatus> {
   const key = `${userDataPath}\0${profile.id}`
-  if (target?.key === key) {
-    if (status === 'known') {
-      return Promise.resolve('known')
-    }
-    if (inFlight) {
-      return inFlight
-    }
-  } else {
-    target = { key, userDataPath, profile }
-    status = 'unknown'
-    inFlight = null
+  if (current?.key === key) {
+    return current.promise
   }
-  return runLoad(target)
+  status = 'unknown'
+  const load: TeamCapabilitiesLoad = {
+    key,
+    promise: initializeTeamCapabilities(userDataPath, profile)
+      .then((result): TeamCapabilitiesLoadStatus => {
+        if (current === load) {
+          status = result
+        }
+        return result
+      })
+      .catch((error: unknown): TeamCapabilitiesLoadStatus => {
+        if (current === load) {
+          status = 'unknown'
+        }
+        console.warn('[team-capabilities] Failed to initialize team capabilities:', error)
+        return 'unknown'
+      })
+  }
+  current = load
+  return load.promise
 }
 
-/** Awaits team-capability startup, retrying once more if a previous attempt stayed unknown. */
+/** Awaits main's one startup team-capability load without rejecting so manual browsing can start. */
 export function whenBackendTeamCapabilitiesReady(): Promise<TeamCapabilitiesLoadStatus> {
-  if (status === 'known') {
-    return Promise.resolve('known')
-  }
-  if (inFlight) {
-    return inFlight
-  }
-  if (!target) {
-    return Promise.resolve('unknown')
-  }
-  return runLoad(target)
+  return current?.promise ?? Promise.resolve('unknown')
 }
 
 /** Whether stored team rules for the active profile are known (false before load, on failure, or unreadable cloud rules). */
@@ -79,7 +54,6 @@ export function areBackendTeamCapabilitiesKnown(): boolean {
 }
 
 export function resetBackendTeamCapabilities(): void {
-  target = null
-  inFlight = null
+  current = null
   status = 'unknown'
 }

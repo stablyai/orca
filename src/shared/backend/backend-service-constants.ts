@@ -1,6 +1,8 @@
+import type { BackendWindowRestore } from './backend-window-host-contract'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
 import { defaultBackendRpcChannel, type BackendChannelLimits } from './backend-port-rpc-limits'
 
+export const BACKEND_DOCUMENT_OPEN = 'runtime-cleanup.open'
 export const BACKEND_PORT_REQUEST = 'backend:connect'
 export const BACKEND_PORT_DELIVERY = 'backend:port'
 export const BACKEND_CONNECTION_CHANGED = 'backend:connectionChanged'
@@ -23,12 +25,23 @@ export type BackendStartupProgressMessage = {
   stage: string
 }
 export type BackendDocumentRole = 'main' | 'space' | 'popout'
+export type BackendDocumentWindowKind =
+  | 'main'
+  | 'project'
+  | 'bot'
+  | 'workspace'
+  | 'tab'
+  | 'dashboard'
+  | 'space'
 export type BackendDocumentAdmission = {
   type: 'client'
   incarnation: string
   document: {
     id: string
+    documentId?: string
     role: BackendDocumentRole
+    kind: BackendDocumentWindowKind
+    windowId: number
     webContentsId: number
     windowKey: string
     trust: 'full' | 'companion'
@@ -79,8 +92,11 @@ export type BackendBootstrap = {
   }
   appPath: string
   isPackaged: boolean
+  desktopPid?: number
   agentHookEndpointNamespace?: string
+  windowRestore?: BackendWindowRestore
   desktopLaunchId?: string
+  backendRestarted?: boolean
   preferredSystemLanguages?: string[]
   wslHostsGate?: {
     state: 'open' | 'serve-only' | 'closed'
