@@ -12,6 +12,7 @@ import type { GhExecOptions } from './../github-exec-scope'
 import {
   nullableString,
   mapCheckAnnotations,
+  mapCheckRunDetailsStatusAndConclusion,
   mapWorkflowJobs,
   getWorkflowRunIdFromCheckRun,
   parseActionsJobId
@@ -159,10 +160,11 @@ export async function getPRCheckDetails(
       await waitPrevious()
     }
 
+    const { status, conclusion } = mapCheckRunDetailsStatusAndConclusion(checkRun)
     return {
       name: nullableString(checkRun?.name) ?? args.checkName ?? 'Check',
-      status: nullableString(checkRun?.status),
-      conclusion: nullableString(checkRun?.conclusion),
+      status,
+      conclusion,
       url: nullableString(checkRun?.html_url) ?? args.url ?? null,
       detailsUrl,
       startedAt: nullableString(checkRun?.started_at),
