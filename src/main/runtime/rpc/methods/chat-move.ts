@@ -1,3 +1,4 @@
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { isDeepStrictEqual } from 'node:util'
 import { stopSource, stopped } from './chat-move-stop'
 import {
@@ -119,7 +120,164 @@ function streamMove(
   })
 }
 
+async function runStep(
+  ctx: RpcContext,
+  step: ChatMoveStep,
+  signal: AbortSignal
+): Promise<ChatMoveStepReply> {
+  const { sessionId, action } = step
+  if (step.action === 'inspect') {
+    const host = await requireInstalledStructuredHost(ctx, sessionId)
+    const move = host.deps.store.chatMove(sessionId)
+    if (!move || move.installationId !== step.installationId) {
+      return { reason: 'changed' }
+    }
+    const { label: _, minimumNextFence: __, state: ___, cut: ____, ...identity } = move
+    await moveHost(ctx, identity, 'source')
+    return { state: 'found', identity }
+  }
+  const identity = ChatMoveIdentity.parse({
+    sessionId,
+    installationId: step.installationId,
+    targetInstallationId: step.targetInstallationId,
+    targetSessionId: step.targetSessionId
+  })
+  const target = action === 'create' || action === 'decision' || action === 'cancel'
+  const host = await moveHost(ctx, identity, target ? 'target' : 'source')
+  if (target) {
+    let answer
+    if (step.action === 'create') {
+      const { action: _, ...params } = step
+      answer = (await operations.create.handler(params, ctx)).answer
+    } else if (step.action === 'cancel' || step.action === 'decision') {
+      answer = await targetAnswer(host, identity, step.action)
+    } else {
+      throw new Error('chat_move_invalid')
+    }
+    if (answer !== 'arrived') {
+      return { identity, answer }
+    }
+    const moved = host.deps.store.getRecord(identity.targetSessionId)?.movedFrom
+    const outcome = moved
+      ? (await host.continueAfterMove(identity.targetSessionId, moved.cut ?? null, 'there')).outcome
+      : undefined
+    return { identity, answer, outcome }
+  }
+  if (step.action === 'finish') {
+    const saved = host.deps.store.chatMove(sessionId)
+    const { state } = await operations.finish.handler({ ...identity, answer: step.answer }, ctx)
+    if (state === 'released' && saved) {
+      if (step.retry) {
+        const next = await stopSource(
+          ctx,
+          host,
+          { ...identity, action: 'stop', targetSessionId: step.retry, confirm: false },
+          signal,
+          saved.cut
+        )
+        if ('reason' in next) {
+          if (!stopped.has(sessionId)) {
+            await host.continueAfterMove(sessionId, saved.cut ?? null, 'here')
+          }
+          return next
+        }
+        return { state, cut: saved.cut }
+      }
+      const { outcome } = await host.continueAfterMove(sessionId, saved.cut ?? null, 'here')
+      return { state, outcome }
+    }
+    return { state }
+  }
+  if (step.action === 'stop') {
+    return stopSource(ctx, host, step, signal)
+  }
+  const held = stopped.get(sessionId)
+  if (!held || held.id !== step.targetSessionId) {
+    return { reason: 'changed' }
+  }
+  if (step.action === 'end') {
+    return held.end()
+  }
+  if (step.action !== 'lock' || held.locking || held.ending) {
+    return { reason: 'busy' }
+  }
+  const commit = async (): Promise<ChatMoveStepReply> => {
+    const again = await host.stopForMove(sessionId, held.id)
+    if (again.agent === 'unproven') {
+      held.cut = undefined
+      return { reason: 'agent' }
+    }
+    if (again.stopped) {
+      held.cut = undefined
+    }
+    const { workspaceId } = host.deps.store.requireWritableRecord(sessionId).location
+    if (isFloatingWorkspaceId(workspaceId) === !!step.commit) {
+      return { reason: 'changed' }
+    }
+    if (step.commit) {
+      const match = await moveSourceRepo(ctx, workspaceId, signal)
+      if (match.reason) {
+        return { reason: match.reason }
+      }
+      const cwd = match.tree.path
+      const before = await withMoveGit(
+        cwd,
+        (git) => readMoveSnapshot(git, step.commit!, cwd),
+        signal
+      )
+      if (!isDeepStrictEqual(before, await readMoveState(cwd, signal))) {
+        return { reason: 'changed' }
+      }
+    }
+    if (held.ending) {
+      return { reason: 'cancelled' }
+    }
+    signal.throwIfAborted()
+    const { state } = await operations.lock.handler(
+      { ...identity, cut: held.cut, proof: step.proof, label: step.label },
+      ctx
+    )
+    return { state, cut: held.cut }
+  }
+  return (held.locking = commit())
+}
+
 const operations = {
+  start: defineStreamingMethod({
+    name: 'chatMove.start',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ChatMoveStartParams,
+    handler: (params, ctx, emit) =>
+      streamMove(ctx, emit, (signal) => startMove(ctx, params, signal, runStep))
+  }),
+  step: defineStreamingMethod({
+    name: 'chatMove.step',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ChatMoveStep,
+    handler: (params, ctx, emit) => streamMove(ctx, emit, (signal) => runStep(ctx, params, signal))
+  }),
+  check: defineStreamingMethod({
+    name: 'chatMove.check',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ChatMoveCheckParams,
+    handler: (params, ctx, emit) =>
+      streamMove(ctx, emit, (signal) => checkChatMove(ctx, params, signal))
+  }),
+  transfer: defineStreamingMethod({
+    name: 'chatMove.transfer',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ChatMoveTransferParams,
+    handler: (params, ctx, emit) =>
+      streamMove(ctx, emit, (signal) => transferStep(ctx, params, signal))
+  }),
   lock: defineMethod({
     name: 'chatMove.lock',
     permission: 'workspace',
@@ -186,6 +344,30 @@ const operations = {
         })
       })
   }),
+  decision: defineMethod({
+    name: 'chatMove.decision',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ChatMoveIdentity,
+    handler: (params, ctx) =>
+      forPerson(ctx, async () => {
+        const host = await moveHost(ctx, params, 'target')
+        return { ...params, answer: await targetAnswer(host, params, 'decision') }
+      })
+  }),
+  cancel: defineMethod({
+    name: 'chatMove.cancel',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ChatMoveIdentity,
+    handler: (params, ctx) =>
+      forPerson(ctx, async () => {
+        const host = await moveHost(ctx, params, 'target')
+        return { ...params, answer: await targetAnswer(host, params, 'cancel') }
+      })
+  }),
   create: defineMethod({
     name: 'chatMove.create',
     permission: 'workspace',
@@ -238,178 +420,8 @@ const operations = {
         }
         return { ...identity, answer: final }
       })
-  })
-}
-async function runStep(
-  ctx: RpcContext,
-  step: ChatMoveStep,
-  signal: AbortSignal
-): Promise<ChatMoveStepReply> {
-  const { sessionId, action } = step
-  if (step.action === 'inspect') {
-    const host = await requireInstalledStructuredHost(ctx, sessionId)
-    const move = host.deps.store.chatMove(sessionId)
-    if (!move || move.installationId !== step.installationId) {
-      return { reason: 'changed' }
-    }
-    const { label: _, minimumNextFence: __, state: ___, cut: ____, ...identity } = move
-    await moveHost(ctx, identity, 'source')
-    return { state: 'found', identity }
-  }
-  const identity = ChatMoveIdentity.parse({
-    sessionId,
-    installationId: step.installationId,
-    targetInstallationId: step.targetInstallationId,
-    targetSessionId: step.targetSessionId
-  })
-  const target = action === 'create' || action === 'decision' || action === 'cancel'
-  const host = await moveHost(ctx, identity, target ? 'target' : 'source')
-  if (target) {
-    let answer
-    if (step.action === 'create') {
-      const { action: _, ...params } = step
-      answer = (await operations.create.handler(params, ctx)).answer
-    } else if (step.action === 'cancel' || step.action === 'decision') {
-      answer = await targetAnswer(host, identity, step.action)
-    } else {
-      throw new Error('chat_move_invalid')
-    }
-    if (answer !== 'arrived') {
-      return { identity, answer }
-    }
-    const moved = host.deps.store.getRecord(identity.targetSessionId)?.movedFrom
-    const outcome = moved
-      ? (await host.continueAfterMove(identity.targetSessionId, moved.cut ?? null, 'there')).outcome
-      : undefined
-    return { identity, answer, outcome }
-  }
-  if (step.action === 'finish') {
-    const saved = host.deps.store.chatMove(sessionId)
-    const { state } = await operations.finish.handler({ ...identity, answer: step.answer }, ctx)
-    if (state === 'released' && saved) {
-      if (step.retry) {
-        return { state, cut: saved.cut }
-      }
-      const { outcome } = await host.continueAfterMove(sessionId, saved.cut ?? null, 'here')
-      return { state, outcome }
-    }
-    return { state }
-  }
-  if (step.action === 'stop') {
-    return stopSource(ctx, host, step, signal)
-  }
-  const held = stopped.get(sessionId)
-  if (!held || held.id !== step.targetSessionId) {
-    return { reason: 'changed' }
-  }
-  if (step.action === 'end') {
-    return held.end()
-  }
-  if (step.action !== 'lock' || held.locking || held.ending) {
-    return { reason: 'busy' }
-  }
-  const commit = async (): Promise<ChatMoveStepReply> => {
-    const again = await host.stopForMove(sessionId, held.id)
-    if (again.agent === 'unproven') {
-      held.cut = undefined
-      return { reason: 'agent' }
-    }
-    if (again.stopped) {
-      held.cut = undefined
-    }
-    if (step.commit) {
-      const { workspaceId } = host.deps.store.requireWritableRecord(sessionId).location
-      const match = await moveSourceRepo(ctx, workspaceId, signal)
-      if (match.reason) {
-        return { reason: match.reason }
-      }
-      const cwd = match.tree.path
-      const before = await withMoveGit(
-        cwd,
-        (git) => readMoveSnapshot(git, step.commit!, cwd),
-        signal
-      )
-      if (!isDeepStrictEqual(before, await readMoveState(cwd))) {
-        return { reason: 'changed' }
-      }
-    }
-    if (held.ending) {
-      return { reason: 'cancelled' }
-    }
-    signal.throwIfAborted()
-    const { state } = await operations.lock.handler(
-      { ...identity, cut: held.cut, proof: step.proof, label: step.label },
-      ctx
-    )
-    return { state, cut: held.cut }
-  }
-  return (held.locking = commit())
-}
-
-export const CHAT_MOVE_METHODS = [
-  defineStreamingMethod({
-    name: 'chatMove.start',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveStartParams,
-    handler: (params, ctx, emit) =>
-      streamMove(ctx, emit, (signal) => startMove(ctx, params, signal, runStep))
   }),
-  defineStreamingMethod({
-    name: 'chatMove.step',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveStep,
-    handler: (params, ctx, emit) => streamMove(ctx, emit, (signal) => runStep(ctx, params, signal))
-  }),
-  defineStreamingMethod({
-    name: 'chatMove.check',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveCheckParams,
-    handler: (params, ctx, emit) =>
-      streamMove(ctx, emit, (signal) => checkChatMove(ctx, params, signal))
-  }),
-  defineStreamingMethod({
-    name: 'chatMove.transfer',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveTransferParams,
-    handler: (params, ctx, emit) =>
-      streamMove(ctx, emit, (signal) => transferStep(ctx, params, signal))
-  }),
-  operations.lock,
-  operations.finish,
-  defineMethod({
-    name: 'chatMove.decision',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveIdentity,
-    handler: (params, ctx) =>
-      forPerson(ctx, async () => {
-        const host = await moveHost(ctx, params, 'target')
-        return { ...params, answer: await targetAnswer(host, params, 'decision') }
-      })
-  }),
-  defineMethod({
-    name: 'chatMove.cancel',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveIdentity,
-    handler: (params, ctx) =>
-      forPerson(ctx, async () => {
-        const host = await moveHost(ctx, params, 'target')
-        return { ...params, answer: await targetAnswer(host, params, 'cancel') }
-      })
-  }),
-  operations.create,
-  defineMethod({
+  pack: defineMethod({
     name: 'chatMove.pack',
     permission: 'workspace',
     share: 'not-shared',
@@ -426,7 +438,7 @@ export const CHAT_MOVE_METHODS = [
         )
       })
   }),
-  defineMethod({
+  readChunk: defineMethod({
     name: 'chatMove.readChunk',
     permission: 'workspace',
     share: 'not-shared',
@@ -441,7 +453,7 @@ export const CHAT_MOVE_METHODS = [
         )
       )
   }),
-  defineMethod({
+  stageChunk: defineMethod({
     name: 'chatMove.stageChunk',
     permission: 'workspace',
     share: 'not-shared',
@@ -457,7 +469,7 @@ export const CHAT_MOVE_METHODS = [
         )
       )
   }),
-  defineMethod({
+  discard: defineMethod({
     name: 'chatMove.discard',
     permission: 'workspace',
     share: 'not-shared',
@@ -470,4 +482,5 @@ export const CHAT_MOVE_METHODS = [
         return {}
       })
   })
-]
+}
+export const CHAT_MOVE_METHODS = Object.values(operations)

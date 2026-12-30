@@ -131,6 +131,6 @@ export async function snapshot(git: MoveGit): Promise<MoveState> {
   return { head, branch: branch.slice('refs/heads/'.length), index: staged, files, intent }
 }
 
-export function readMoveState(cwd: string) {
-  return withMoveGit(cwd, snapshot)
+export function readMoveState(cwd: string, signal?: AbortSignal) {
+  return withMoveGit(cwd, snapshot, signal)
 }

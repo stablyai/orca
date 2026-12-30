@@ -1,0 +1,42 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+export const chatMoveCheckReason = lazyZodSchema(() =>
+  z.enum([
+    'unsupported',
+    'this-computer-first',
+    'offline',
+    'needs-update',
+    'updating',
+    'wrong-host',
+    'task',
+    'workers',
+    'mail',
+    'rewind',
+    'command',
+    'no-remote',
+    'project-missing',
+    'project-ambiguous',
+    'not-installed',
+    'signed-out',
+    'merge',
+    'rebase',
+    'filter',
+    'submodule',
+    'changed',
+    'size',
+    'git-too-old',
+    'invalid',
+    'disk'
+  ])
+)
+export const chatMoveReason = lazyZodSchema(() =>
+  chatMoveCheckReason.or(z.enum(['busy', 'commands', 'agent', 'cancelled', 'absent']))
+)
+export const chatMoveResultSchema = lazyZodSchema(() =>
+  z.strictObject({
+    result: z.enum(['failed', 'locked', 'moved', 'released']),
+    reason: chatMoveReason.nullable(),
+    direction: z.enum(['from', 'to']),
+    working: z.boolean()
+  })
+)

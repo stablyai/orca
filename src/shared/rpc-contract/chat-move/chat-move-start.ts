@@ -1,7 +1,8 @@
+import { chatMoveReason } from './chat-move-reason'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { ChatMoveCut } from '../../agent-session/lifecycle/resume/agent-session-resume-marker'
-import { ChatMoveCheckParams, ChatMoveCheckReply } from './chat-move-check'
+import { ChatMoveCheckParams } from './chat-move-check'
 import {
   ChatMoveCreateParams,
   ChatMoveFinishParams,
@@ -25,8 +26,7 @@ export const ChatMoveStep = lazyZodSchema(() =>
     ChatMovePackParams.extend({ action: z.literal('inspect'), installationId: z.uuid() }),
     ChatMoveIdentity.extend({
       action: z.literal('stop'),
-      confirm: z.boolean(),
-      cut: ChatMoveCut.optional()
+      confirm: z.boolean()
     }),
     ChatMoveIdentity.extend({ action: z.literal('end') }),
     ChatMoveLockParams.extend({
@@ -38,7 +38,7 @@ export const ChatMoveStep = lazyZodSchema(() =>
     }),
     ChatMoveCreateParams.extend({ action: z.literal('create') }),
     ChatMoveIdentity.extend({ action: z.enum(['decision', 'cancel']) }),
-    ChatMoveFinishParams.extend({ action: z.literal('finish'), retry: z.boolean() })
+    ChatMoveFinishParams.extend({ action: z.literal('finish'), retry: z.uuid().optional() })
   ])
 )
 export type ChatMoveStep = z.infer<typeof ChatMoveStep>
@@ -46,13 +46,7 @@ export type ChatMoveStep = z.infer<typeof ChatMoveStep>
 const outcome = lazyZodSchema(() =>
   z.enum(['continued', 'released', 'superseded', 'pending', 'unknown', 'refused', 'manual'])
 )
-const failure = lazyZodSchema(() =>
-  ChatMoveCheckReply.options[0].extend({
-    reason: ChatMoveCheckReply.options[0].shape.reason.or(
-      z.enum(['busy', 'commands', 'agent', 'cancelled', 'absent'])
-    )
-  })
-)
+const failure = lazyZodSchema(() => z.strictObject({ reason: chatMoveReason }))
 export const ChatMoveStepReply = lazyZodSchema(() =>
   z.union([
     failure,
@@ -79,11 +73,3 @@ export type ChatMoveResult = {
   plainFiles?: string[]
   modelChanged?: boolean
 }
-export const chatMoveResultSchema = lazyZodSchema(() =>
-  z.strictObject({
-    result: z.enum(['failed', 'locked', 'moved', 'released']),
-    reason: failure.shape.reason.nullable(),
-    direction: z.enum(['from', 'to']),
-    working: z.boolean()
-  })
-)

@@ -1,3 +1,4 @@
+import { chatMoveCheckReason } from './chat-move-reason'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { ChatMoveCreateParams, ChatMovePackParams } from './chat-move-params'
@@ -28,33 +29,7 @@ export type ChatMoveCheckParams = z.infer<typeof ChatMoveCheckParams>
 export const ChatMoveCheckReply = lazyZodSchema(() =>
   z.union([
     z.strictObject({
-      reason: z.enum([
-        'unsupported',
-        'this-computer-first',
-        'offline',
-        'needs-update',
-        'updating',
-        'wrong-host',
-        'task',
-        'workers',
-        'mail',
-        'rewind',
-        'command',
-        'no-remote',
-        'project-missing',
-        'project-ambiguous',
-        'not-installed',
-        'signed-out',
-        'merge',
-        'rebase',
-        'filter',
-        'submodule',
-        'changed',
-        'size',
-        'git-too-old',
-        'invalid',
-        'disk'
-      ])
+      reason: chatMoveCheckReason
     }),
     choices.extend({
       side: z.literal('source'),

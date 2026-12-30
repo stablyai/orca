@@ -22,7 +22,8 @@ export async function stopSource(
   ctx: RpcContext,
   host: Host,
   params: Extract<ChatMoveStep, { action: 'stop' }>,
-  signal: AbortSignal
+  signal: AbortSignal,
+  prior?: ChatMoveCut
 ): Promise<ChatMoveStepReply> {
   const { sessionId: id, targetSessionId } = params
   if (stopped.has(id)) {
@@ -37,9 +38,14 @@ export async function stopSource(
   }
   signal.throwIfAborted()
   const command = host.publishedWork(id)?.toolCommand
-  const held: Held = { id: targetSessionId, cut: params.cut, end: () => (held.ending ??= end()) }
+  const held: Held = { id: targetSessionId, cut: prior, end: () => (held.ending ??= end()) }
   stopped.set(id, held)
-  const stop = host.stopForMove(id, targetSessionId)
+  const stop = host.stopForMove(id, targetSessionId).then((result) => {
+    if (result.agent === 'gone') {
+      held.cut = result.stopped ? undefined : (result.cut ?? prior)
+    }
+    return result
+  })
   const owner = bindStructuredAgentSessionStream(ctx, `chatMove.stop:${randomUUID()}`, () => {
     void held.end().catch(() => undefined)
   })
@@ -69,7 +75,6 @@ export async function stopSource(
     await held.end()
     return { reason: result.agent === 'unproven' ? 'agent' : 'commands' }
   }
-  held.cut = result.stopped ? undefined : (result.cut ?? params.cut)
   if (signal.aborted || owner.isClosed()) {
     return held.end()
   }

@@ -1,4 +1,4 @@
-import { chatMoveResultSchema } from '../rpc-contract/chat-move/chat-move-start'
+import { chatMoveResultSchema } from '../rpc-contract/chat-move/chat-move-reason'
 import { agentHookEventSchemas as agentHookLifecycleEventSchemas } from './schemas/telemetry-agent-hook-event-schemas'
 import { automaticAccountSwitchEventSchemas } from './schemas/telemetry-automatic-account-switch-event-schemas'
 import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-schemas'

@@ -47,12 +47,14 @@ export async function startMove(
     const result = await runKeyedSerializedOperation(queue, 'desktop', () =>
       drive(ctx, params, signal, local, attempt)
     )
-    track('chat_move_result', {
-      result: result.state,
-      reason: result.reason ?? null,
-      direction: from ? 'from' : 'to',
-      working: attempt.working
-    })
+    if (params.action !== 'resolve') {
+      track('chat_move_result', {
+        result: result.state,
+        reason: result.reason ?? null,
+        direction: from ? 'from' : 'to',
+        working: attempt.working
+      })
+    }
     return result
   } finally {
     moving.delete(key)
@@ -67,6 +69,8 @@ async function drive(
   attempt: { working: boolean }
 ): Promise<ChatMoveResult> {
   const { from, to, sessionId, action } = params
+  const targetSessionId = randomUUID()
+  let retryStop: ChatMoveIdentity | undefined
   let close: (() => void) | undefined
   const call = async (env: string | null, step: ChatMoveStep): Promise<ChatMoveStepReply> => {
     const active =
@@ -79,7 +83,7 @@ async function drive(
             step,
             ChatMoveStepReply,
             active,
-            step.action === 'stop'
+            step.action === 'stop' || (step.action === 'finish' && step.retry)
               ? (fn) => {
                   close = fn
                 }
@@ -110,7 +114,7 @@ async function drive(
       action: 'finish',
       ...reply.identity,
       answer: reply.answer,
-      retry
+      retry: retry && reply.answer === 'cancelled' ? targetSessionId : undefined
     })
     if ('reason' in done) {
       return uncertain(done.reason)
@@ -119,7 +123,11 @@ async function drive(
       return uncertain('invalid')
     }
     locked = undefined
-    return { state: done.state, identity, outcome: done.outcome ?? reply.outcome, cut: done.cut }
+    if (retry && done.state === 'released') {
+      retryStop = { ...identity, targetSessionId }
+      attempt.working = !!done.cut
+    }
+    return { state: done.state, identity, outcome: done.outcome ?? reply.outcome }
   }
   async function recover(identity: ChatMoveIdentity) {
     let reply = await call(to, { action: 'decision', ...identity })
@@ -135,7 +143,6 @@ async function drive(
   }
   try {
     signal.throwIfAborted()
-    let prior
     if (action !== 'start') {
       const here = await loadOrCreateHostInstallationId(getRuntimeEnvironmentRegistryRoot())
       const remote = await remoteCheck((from ?? to)!, here, signal)
@@ -163,32 +170,36 @@ async function drive(
       if (result.state !== 'released' || action !== 'retry') {
         return result
       }
-      prior = 'cut' in result ? result.cut : undefined
     }
     const checked = await checkChatMove(ctx, { from, to, sessionId, trial: true }, signal)
     if (!('source' in checked)) {
       return failed('reason' in checked ? checked.reason : 'invalid')
     }
     const { source, target } = checked
-    attempt.working = source.working || !!prior
+    attempt.working ||= source.working
     const identity = {
       sessionId,
       installationId: source.installationId,
       targetInstallationId: target.installationId,
-      targetSessionId: randomUUID()
+      targetSessionId
     }
-    const stop = await call(from, {
-      action: 'stop',
-      ...identity,
-      confirm: !!params.confirmCommands,
-      cut: prior
-    })
-    if ('reason' in stop) {
-      return failed(stop.reason)
+    if (retryStop && !isDeepStrictEqual(identity, retryStop)) {
+      return failed('wrong-host')
     }
-    if (!('state' in stop) || stop.state !== 'stopped') {
-      return failed('changed')
+    if (!retryStop) {
+      const stop = await call(from, {
+        action: 'stop',
+        ...identity,
+        confirm: !!params.confirmCommands
+      })
+      if ('reason' in stop) {
+        return failed(stop.reason)
+      }
+      if (!('state' in stop) || stop.state !== 'stopped') {
+        return failed('changed')
+      }
     }
+    retryStop = undefined
     let result: ChatMoveResult
     try {
       const route = { from, to, project: source.project, repoId: target.repoId }
@@ -264,6 +275,9 @@ async function drive(
   } catch {
     return locked ? uncertain('offline') : failed(signal.aborted ? 'cancelled' : 'invalid')
   } finally {
+    if (retryStop) {
+      await call(from, { ...retryStop, action: 'end' })
+    }
     close?.()
   }
 }
