@@ -1,5 +1,6 @@
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { SleptLeafHandles } from '../../session-graph/slept-leaf-handles'
+import { resolveTerminalManualTitle } from './terminal-manual-title'
 import { followExportedPaneKeys } from '../identity/exported-pane-key-follow'
 import type { TerminalHandles } from '../identity/terminal-handles'
 import type { TerminalIdentitySource } from '../identity/terminal-identity-source'
@@ -113,7 +114,7 @@ export class PaneTerminals {
     const tab = session?.tabsByWorktree[pty.worktreeId]?.find(
       (candidate) => candidate.id === this.of(pty).tabId
     )
-    return tab ? tab.customTitle?.trim() || null : (pty.manualTitle ?? null)
+    return resolveTerminalManualTitle(tab?.customTitle, pty.manualTitle)
   }
 
   /** The handle a paired desktop drives one of its panes by. */
