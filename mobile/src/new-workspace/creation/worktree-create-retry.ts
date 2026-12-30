@@ -31,6 +31,7 @@ import {
   hostCreateCapacityMessage,
   uncertainCreateMessage
 } from './runtime/new-workspace-create-copy'
+import { BRANCH_CHOICE_NEEDS_NEWER_HOST } from './create-error-words'
 import { WORKTREE_CREATE_TIMEOUT_MS } from './workspace-create-timeout'
 import type { RepoChoices, WorkspaceCreateParams } from './workspace-create-params'
 import type {
@@ -41,9 +42,6 @@ import {
   sendReplayingAmbiguousDelivery,
   type AmbiguousDeliveryReplay
 } from './replay-on-ambiguous-delivery'
-
-/** The create's error when the workspace's host can't take a branch choice: a code, which the form shows as the update notice. */
-export const BRANCH_CHOICE_NEEDS_NEWER_HOST = 'branch_choice_needs_newer_host'
 
 // Branches and remote PRs outlive worktrees and escape local preflight dedupe; retry host collision errors with numeric suffixes.
 

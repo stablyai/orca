@@ -2,10 +2,8 @@
 // agent rows, as a workspace's agent row says them.
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { Translate } from '@/i18n/use-translate'
-import {
-  getCompactAgentStatus,
-  getCompactAgentTimestamp
-} from '@/components/sidebar/workspace-card/activity/worktree-card-compact-agent-row'
+import { agentRowTimeAt } from '@/components/dashboard/rows/agent-finished-timestamp'
+import { getCompactAgentStatus } from '@/components/sidebar/workspace-card/activity/worktree-card-compact-agent-row'
 import {
   selectBotRowLine as selectSharedBotRowLine,
   type BotRowLine,
@@ -39,7 +37,7 @@ function desktopRows(t: Translate): BotRowLineReader<DashboardAgentRow> {
         t
       ),
     message: (row) => row.entry.lastAssistantMessage,
-    at: (row) => getCompactAgentTimestamp(row)
+    at: agentRowTimeAt
   }
 }
 

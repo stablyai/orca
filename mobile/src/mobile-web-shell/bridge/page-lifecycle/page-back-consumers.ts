@@ -10,8 +10,8 @@ export type PageBackHold = Readonly<{
 type PageBackConsumers = {
   readonly claim: (consumer: PageBackConsumer, hold?: PageBackHold) => () => void
   readonly press: () => void
-  // True when a press now would only pop the page's stack: no sheet, leave guard or bare claim above it.
-  readonly popsStack: () => boolean
+  // True when a press on the screen `scope` would only pop the page's stack: no sheet, leave guard or bare claim above it.
+  readonly popsStack: (scope: string | null) => boolean
   // Reassert held state after init because ready clears the shell claim; when unheld, its false state is already established and needs no extra frame.
   readonly reassert: () => void
   readonly clear: () => void
@@ -65,7 +65,12 @@ export function createPageBackConsumers(args: {
         args.onUnclaimed()
       }
     },
-    popsStack: () => held.at(-1)?.hold?.placement === 'default-pop',
+    // A screen under it lets the press fall through, however late it claimed.
+    popsStack: (scope) =>
+      held
+        .toReversed()
+        .find((entry) => (entry.hold?.scope ?? null) === null || entry.hold?.scope === scope)?.hold
+        ?.placement === 'default-pop',
     reassert: () => {
       if (held.length > 0) {
         args.publishClaim(true)
