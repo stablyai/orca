@@ -13,6 +13,7 @@ export type NativeChatApprovalJournalSay = (
     | 'allow'
     | 'deny'
     | 'allowForSession'
+    | 'alwaysAllow'
     | 'stop'
     | 'approvePlan'
     | 'keepPlanning'
@@ -32,7 +33,15 @@ type JournalCopyId = Parameters<NativeChatApprovalJournalSay>[0]
 /** An option Orca itself worded. */
 export type NativeChatApprovalOwnOption = Extract<
   JournalCopyId,
-  'allow' | 'deny' | 'allowForSession' | 'stop' | 'approvePlan' | 'keepPlanning' | 'yes' | 'no'
+  | 'allow'
+  | 'deny'
+  | 'allowForSession'
+  | 'alwaysAllow'
+  | 'stop'
+  | 'approvePlan'
+  | 'keepPlanning'
+  | 'yes'
+  | 'no'
 >
 
 const optionKey = (id: string, intent: string | undefined, label: string): string =>
@@ -47,6 +56,7 @@ const OPTION_COPY = new Map<string, NativeChatApprovalOwnOption>([
   [optionKey('deny', 'reject_once', 'Keep planning'), 'keepPlanning'],
   [optionKey('accept', 'allow_once', 'Allow'), 'allow'],
   [optionKey('acceptForSession', 'allow_always', 'Allow for this session'), 'allowForSession'],
+  [optionKey('acceptAlways', 'allow_always', 'Always allow'), 'alwaysAllow'],
   [optionKey('decline', 'reject_once', 'Deny'), 'deny'],
   [optionKey('cancel', undefined, 'Stop'), 'stop'],
   [optionKey('cancel', 'reject_once', 'Deny'), 'deny'],

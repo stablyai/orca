@@ -75,6 +75,7 @@ export const NATIVE_CHAT_APPROVAL_COPY = {
   allow: 'Allow',
   deny: 'Deny',
   allowForSession: 'Allow for this session',
+  alwaysAllow: 'Always allow',
   stop: 'Stop',
   yes: 'Yes',
   no: 'No',

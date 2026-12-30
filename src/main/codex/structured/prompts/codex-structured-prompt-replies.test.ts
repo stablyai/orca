@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { CODEX_USER_INPUT_METHOD, CodexPromptRegistry } from './codex-prompt-registry'
+import {
+  CODEX_MCP_ELICITATION_METHOD,
+  CODEX_USER_INPUT_METHOD,
+  CodexPromptRegistry
+} from './codex-prompt-registry'
 import { codexQuestionItems, codexRepliedItemIds } from './codex-structured-prompt-items'
 import { answerCodexPrompt, prepareCodexPromptAnswer } from './codex-structured-prompt-replies'
 
@@ -44,5 +48,36 @@ describe('answering a Codex request of two questions', () => {
     expect(last.sent()).toBe(true)
     expect(connection.respond).toHaveBeenCalledOnce()
     expect(codexRepliedItemIds(last.claim.prompt, last.claim.itemId)).toEqual(itemIds)
+  })
+})
+
+describe('answering a Codex MCP tool approval', () => {
+  function answering(persist: string[], optionId: string) {
+    const registry = new CodexPromptRegistry()
+    const prompt = registry.register({
+      id: 9,
+      method: CODEX_MCP_ELICITATION_METHOD,
+      params: {
+        threadId: 'thread-1',
+        turnId: 'turn-1',
+        mode: 'form',
+        message: 'Allow Computer Use to use "Notes"?',
+        requestedSchema: { type: 'object', properties: {} },
+        _meta: { codex_approval_kind: 'mcp_tool_call', persist }
+      }
+    })!
+    registry.bindJournalItemId('row-1', 'thread-1', prompt.codexItemId, 'turn-1')
+    const claim = registry.claim('row-1', 'approval')!
+    const connection = { respond: vi.fn(() => true) }
+    const prepared = prepareCodexPromptAnswer(claim.prompt, { kind: 'option', optionId })
+    answerCodexPrompt(registry, connection, claim, prepared)
+    return connection.respond.mock.calls
+  }
+
+  it('sends a standing grant only when the request offered one', () => {
+    expect(answering(['session', 'always'], 'acceptAlways')).toEqual([
+      [9, { action: 'accept', content: null, _meta: { persist: 'always' } }]
+    ])
+    expect(() => answering(['session'], 'acceptAlways')).toThrow('did not offer acceptAlways')
   })
 })
