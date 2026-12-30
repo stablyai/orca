@@ -79,6 +79,13 @@ export class ShownImageEscape {
     return this.image?.tail ?? ''
   }
 
+  /** Whether the image still ends the output at `seq`, inside the escape `tail`. */
+  endsAt(seq: number, tail: string): boolean {
+    return (
+      tail !== '' && this.image?.seq === seq && (this.image.heldBack?.tail ?? this.tail) === tail
+    )
+  }
+
   get isPushed(): boolean {
     return this.image !== null && this.image.pushedAs !== Infinity
   }

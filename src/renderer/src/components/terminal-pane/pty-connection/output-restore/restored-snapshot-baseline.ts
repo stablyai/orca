@@ -187,7 +187,7 @@ export class RestoredSnapshotBaseline {
     data: string,
     meta: PtyDataMeta | undefined,
     answerCoveredQueries: (snapshotSeq: number) => void,
-    cutArrivedOutput: (snapshotSeq: number) => { data: string; meta: PtyDataMeta }
+    cutArrivedOutput: (snapshotSeq: number) => { data: string; meta: PtyDataMeta } | null
   ): RestoredSnapshotReconciliation {
     const { baseline } = this
     const arrivedThroughSeq = this.noteArrival(ptyId, meta)
@@ -243,9 +243,10 @@ export class RestoredSnapshotBaseline {
     if (startSeq >= baseline.seq) {
       return { action: 'write', data, meta }
     }
-    if (meta.unstrippedData !== undefined && isRemoteRuntimePtyId(ptyId)) {
+    const rest = isRemoteRuntimePtyId(ptyId) ? cutArrivedOutput(baseline.seq) : null
+    if (rest !== null) {
       answerCoveredQueries(baseline.seq)
-      return { action: 'write', ...cutArrivedOutput(baseline.seq), isCut: true }
+      return { action: 'write', ...rest, isCut: true }
     }
     if (rawLength !== data.length || meta.unstrippedData !== undefined) {
       // Why: renderer-only OSC stripping makes raw seq offsets unmappable onto cleaned text; refetch instead of risking duplicate output.

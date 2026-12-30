@@ -21,6 +21,7 @@ import {
 } from '../../pty-transport/delivery/terminal-stream-position'
 import { createAgentStatusOscProcessor } from '#shared/agent-status/transport/agent-status-osc'
 import { writeXtermParseBarrier } from '@/lib/pane-manager/terminal-output/xterm-parse-barrier'
+import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { replyTerminalPixelSizeQuery } from '../../emulation/terminal-capability-replies'
 
 export type HiddenOutputRestoreChunk = {
@@ -289,10 +290,24 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     return sliceFromCharacter(chunk.data, offset)
   }
 
+  /** The part behind the image as a delivery of its own, when it goes on with the escape that the image ends in. */
+  function restOfImageEscape(
+    chunk: PendingHiddenOutputRestoreChunk,
+    rest: string
+  ): PendingHiddenOutputRestoreChunk | null {
+    const { seq } = chunk
+    return seq !== undefined &&
+      rest.length < chunk.data.length &&
+      isRemoteRuntimePtyId(session.transport.getPtyId()) &&
+      session.shownImageEscape.endsAt(seq - rest.length, escapeTailBeforeCut(rest, chunk))
+      ? { data: rest, seq, rawLength: rest.length }
+      : null
+  }
+
   session.getLastCopyAfterSnapshot = function (chunk, snapshotSeq) {
     const uncovered = session.getChunkDataAfterSnapshot(chunk, snapshotSeq)
     if (uncovered !== null) {
-      return { data: uncovered, delivered: chunk }
+      return { data: uncovered, delivered: restOfImageEscape(chunk, uncovered) ?? chunk }
     }
     const { unstrippedData, seq } = chunk
     if (unstrippedData === undefined || seq === undefined) {
@@ -336,7 +351,11 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
           snapshotSeq
         ),
       (snapshotSeq) => {
-        const cut = session.getLastCopyAfterSnapshot({ data, ...meta }, snapshotSeq)
+        const arrived = { data, ...meta }
+        const cut = session.getLastCopyAfterSnapshot(arrived, snapshotSeq)
+        if (cut.delivered === arrived) {
+          return null
+        }
         const { seq, rawLength, unstrippedData } = cut.delivered
         return {
           data: cut.data,
