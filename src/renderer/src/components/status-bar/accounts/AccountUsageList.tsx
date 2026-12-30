@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useRef } from 'react'
+import React, { createContext, useContext } from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { getBlockedUsageWindows } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
@@ -56,15 +56,43 @@ function ResetTime({
 
 const AccountDisplay = createContext<UsagePercentageDisplay>('used')
 
+/** Keeps the account in use in view while readings above it arrive, until the person scrolls. */
+function followCurrentAccount(list: HTMLDivElement | null): (() => void) | undefined {
+  const rows = list?.firstElementChild
+  if (!list || !rows) {
+    return undefined
+  }
+  let placedAt = list.scrollTop
+  const resized = new ResizeObserver(() => {
+    const row = list.querySelector<HTMLElement>('[data-current=true]')
+    if (row) {
+      const below = row.offsetTop + row.offsetHeight - list.clientHeight
+      list.scrollTop = Math.min(row.offsetTop, Math.max(list.scrollTop, below))
+    }
+    placedAt = list.scrollTop
+  })
+  // A scroll that ends anywhere else came from the person.
+  const onScroll = (): void => {
+    if (Math.abs(list.scrollTop - placedAt) > 1) {
+      resized.disconnect()
+    }
+  }
+  resized.observe(list)
+  resized.observe(rows)
+  list.addEventListener('scroll', onScroll, { passive: true })
+  return () => {
+    resized.disconnect()
+    list.removeEventListener('scroll', onScroll)
+  }
+}
+
 export function AccountUsageList({
   readings,
   display,
-  listed,
   children
 }: {
   readings: readonly (ProviderRateLimits | null | undefined)[]
   display: UsagePercentageDisplay
-  listed: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   const resets = React.useMemo(
@@ -78,28 +106,16 @@ export function AccountUsageList({
     [resets]
   )
   const countdown = useResetCountdownClock(boundaries)
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      const list = ref.current
-      const row = list?.querySelector<HTMLElement>('[data-current=true]')
-      if (list && row) {
-        const below = row.offsetTop + row.offsetHeight - list.clientHeight
-        list.scrollTop = Math.min(row.offsetTop, below)
-      }
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [listed])
   const listTime = Math.max(expiry, countdown)
   return (
     <AccountDisplay value={display}>
       <AccountExpiry value={expiry}>
         <AccountListTime value={listTime}>
           <div
-            ref={ref}
+            ref={followCurrentAccount}
             className="@container/accounts relative max-h-[min(400px,50vh)] min-h-0 overflow-y-auto pb-1 scrollbar-sleek"
           >
-            {children}
+            <div>{children}</div>
           </div>
         </AccountListTime>
       </AccountExpiry>

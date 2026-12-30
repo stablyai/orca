@@ -22,6 +22,7 @@ import type {
 } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import { formatResetCreditExpiry, formatTimeAgo } from '../usage/provider-usage-labels'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
@@ -97,6 +98,34 @@ function antigravityDriftNotes(state: AntigravityAccountState | null): {
       : null
   const changed = moved && (!state.currentAccount || state.activeAccountId === null)
   return { launchesUse, changed }
+}
+
+/** agy's login when no saved account holds it, or that agy has none. */
+function AntigravityUnlistedAccount({
+  state,
+  ...usage
+}: React.ComponentProps<typeof UnlistedAccountUsage> & {
+  state: AntigravityAccountState | null
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { limits, footer } = usage
+  // Without a login there is no account to name, and refreshing can't bring its usage.
+  const signedOut =
+    state?.currentAccount === null &&
+    !state.agyAdcAuth &&
+    !limits.usageMetadata?.chatBilledMethod &&
+    !limits.usageMetadata?.unverifiableOwner &&
+    !hasUsageData(limits)
+  return signedOut ? (
+    <AccountSwitchRowItem
+      label={t('accounts.antigravity.notSignedIn', 'Not signed in')}
+      active={false}
+      footer={footer}
+      onSelect={(event) => event.preventDefault()}
+    />
+  ) : (
+    <UnlistedAccountUsage {...usage} />
+  )
 }
 
 export function AntigravitySwitcherMenu(props: AntigravitySwitcherProps): React.JSX.Element {
@@ -379,7 +408,8 @@ function AntigravitySwitcherForOwner({
         readings={[antigravity, ...rows.map((row) => (row === liveRow ? null : row.cachedUsage))]}
         unlisted={
           liveRow ? null : (
-            <UnlistedAccountUsage
+            <AntigravityUnlistedAccount
+              state={state}
               limits={antigravity}
               label={unlistedLabel}
               active={!rows.some((row) => row.active)}

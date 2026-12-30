@@ -60,9 +60,7 @@ export function UsageLimitLines({
           ? formatPoolRosterLabel(window, poolLabels, t)
           : window === limits.fableWeekly
             ? `${label} ${week}`
-            : window === limits.weekly
-              ? week
-              : formatCursorUsageBucketLabel(label, t)
+            : formatCursorUsageBucketLabel(label, t)
         return (
           <UsageReadingTooltip
             key={label}
