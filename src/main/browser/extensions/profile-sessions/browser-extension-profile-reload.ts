@@ -1,6 +1,6 @@
 import type { InstalledBrowserExtension } from '#shared/browser/extensions/browser-extension-types'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
-import { isBrowserExtensionSupportEnabled } from '../browser-extension-support'
+import { getBrowserExtensionSupportGeneration } from '../browser-extension-support'
 import { prepareBrowserExtensionDirectory } from '../installation/browser-extension-load-directory'
 import {
   noteBrowserExtensionReloadedWhileIdle,
@@ -65,9 +65,14 @@ export async function reloadBrowserExtensionWhereEnabled(
   // reloads the previous version.
   let prepareError: unknown
   if (options.refresh) {
+    const generation = getBrowserExtensionSupportGeneration()
     try {
       await prepareBrowserExtensionDirectory(extension, { refresh: true })
     } catch (error) {
+      // Turning extensions off clears failures even if they are back on before the copy finishes.
+      if (generation === null || generation !== getBrowserExtensionSupportGeneration()) {
+        throw error
+      }
       prepareError = error
     }
   }
@@ -105,8 +110,7 @@ export async function reloadBrowserExtensionWhereEnabled(
   }
   if (prepareError !== undefined) {
     for (const profileId of enabledProfileIds) {
-      // Why: turning extensions off during the copy already forgot every failure.
-      if (isBrowserExtensionSupportEnabled() && isEnabledIn(profileId, extension.id)) {
+      if (isEnabledIn(profileId, extension.id)) {
         recordBrowserExtensionLoadFailure(profileId, extension.id, prepareError)
       }
     }
