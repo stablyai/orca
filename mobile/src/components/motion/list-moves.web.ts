@@ -6,6 +6,7 @@ import { cubicBezierCss, EASE_OUT_CSS, SHEET_CURVE } from './sheet-motion-values
 const ARRIVE_MS = 150
 // A new row waits until the ones it pushed down have mostly left its place.
 const ARRIVE_DELAY_MS = 100
+const running = new WeakMap<HTMLElement, Animation>()
 
 function mounted(rows: ListRows): [string, HTMLElement][] {
   return [...rows].filter(
@@ -21,7 +22,7 @@ export function readRowTops(rows: ListRows): ReadonlyMap<string, number> {
 /** Slides the rows that moved from `before` to where the list now has them, and fades in the ones among them. */
 export function slideRows(rows: ListRows, before: ReadonlyMap<string, number>): void {
   const nodes = mounted(rows)
-  nodes.forEach(([, node]) => node.getAnimations().forEach((motion) => motion.cancel()))
+  nodes.forEach(([, node]) => running.get(node)?.cancel())
   const screen = window.innerHeight
   const onScreen = (top: number, height: number) => top + height > 0 && top < screen
   const placed = nodes.map(([key, node]) => {
@@ -39,20 +40,22 @@ export function slideRows(rows: ListRows, before: ReadonlyMap<string, number>): 
   if (!reduceMotion) {
     for (const { node, by } of moved) {
       const from = Math.max(-screen, Math.min(screen, by ?? 0))
-      node.animate([{ transform: `translateY(${from}px)` }, { transform: 'translateY(0)' }], {
-        duration: MOTION_ROLES.listChange.ms,
-        easing: cubicBezierCss(SHEET_CURVE)
-      })
+      const slide = node.animate(
+        [{ transform: `translateY(${from}px)` }, { transform: 'translateY(0)' }],
+        { duration: MOTION_ROLES.listChange.ms, easing: cubicBezierCss(SHEET_CURVE) }
+      )
+      running.set(node, slide)
     }
   }
   for (const { node, by, shown } of placed) {
     if (by === null && shown) {
-      node.animate([{ opacity: 0 }, { opacity: 1 }], {
+      const fade = node.animate([{ opacity: 0 }, { opacity: 1 }], {
         duration: ARRIVE_MS,
         delay: reduceMotion ? 0 : ARRIVE_DELAY_MS,
         easing: EASE_OUT_CSS,
         fill: 'backwards'
       })
+      running.set(node, fade)
     }
   }
 }
