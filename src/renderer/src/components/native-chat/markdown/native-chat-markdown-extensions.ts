@@ -3,6 +3,7 @@
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
 import type { ChatPeople } from '#shared/connectors/slack-mention-tokens'
 import { remarkCodexFileCitations } from '#shared/markdown/remark-codex-file-citations'
+import { rehypeChatEmojiShortcodes } from '#shared/markdown/rehype-chat-emoji-shortcodes'
 import { createNativeChatMentionExtension } from '../native-chat-markdown-mentions'
 import { createNativeChatConversationLinkExtension } from './native-chat-markdown-conversation-links'
 import {
@@ -44,6 +45,7 @@ export function withNativeChatMarkdownExtensions(
       ...items.remarkPlugins,
       ...conversations.remarkPlugins
     ],
+    rehypePlugins: [...(visualExtension?.rehypePlugins ?? []), rehypeChatEmojiShortcodes],
     extraFlowSyntaxMarkers: visualExtension?.remarkPlugins.length
       ? visualExtension.extraFlowSyntaxMarkers
       : [],

@@ -80,6 +80,7 @@ export function useCreatePullRequestBaseRefDiscovery({
     }
     let stale = false
     setBaseSearchPending(true)
+    setBaseSearchError(null)
     const timer = window.setTimeout(() => {
       void searchRuntimeRepoBaseRefDetails(repoHostId, repoId, baseQuery.trim(), 20)
         .then((results) => {

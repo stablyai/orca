@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { RepoHookSettings } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type {
+  HookSettingsChange,
+  RepoHookSettings
+} from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import {
@@ -8,6 +11,12 @@ import {
   type HookSettingsPolicyDraft,
   type LocalHookName
 } from './repository-hook-settings-draft'
+
+export type UpdateHookSettings = (
+  settings: RepoHookSettings,
+  /** Only what was edited since the last save. */
+  change: HookSettingsChange
+) => void | Promise<unknown>
 
 export type ScriptSaveStatus = 'saving' | 'saved'
 type ScriptSaveStatuses = Partial<Record<LocalHookName, ScriptSaveStatus>>
@@ -28,7 +37,7 @@ export function useRepositoryHookSettingsDraft({
   repo: Pick<Repo, 'hookSettings'>
   repoHostIdentity: string
   /** Resolves false when the save failed. */
-  onUpdateHookSettings: (settings: RepoHookSettings) => void | Promise<unknown>
+  onUpdateHookSettings: UpdateHookSettings
   onSaveFailed?: () => void
 }): {
   hookSettingsDraft: RepoHookSettings
@@ -42,6 +51,7 @@ export function useRepositoryHookSettingsDraft({
     getHookSettingsDraft(repo.hookSettings)
   )
   const hookSettingsDraftRef = useRef(hookSettingsDraft)
+  const unsavedChangeRef = useRef<HookSettingsChange>({})
   const localCommandsRepoIdentityRef = useRef(repoHostIdentity)
   const localCommandsDraftDirtyRef = useRef(false)
   const localCommandsAutosaveTimerRef = useRef<number | null>(null)
@@ -85,6 +95,16 @@ export function useRepositoryHookSettingsDraft({
       })
   }, [])
 
+  const persistDraft = useCallback(
+    (persist: UpdateHookSettings) => {
+      const change = unsavedChangeRef.current
+      unsavedChangeRef.current = {}
+      localCommandsDraftDirtyRef.current = false
+      reportSave(persist(hookSettingsDraftRef.current, change))
+    },
+    [reportSave]
+  )
+
   const syncHookSettingsDraft = useCallback((next: RepoHookSettings) => {
     if (!areHookSettingsDraftsEqual(hookSettingsDraftRef.current, next)) {
       hookSettingsDraftRef.current = next
@@ -100,15 +120,14 @@ export function useRepositoryHookSettingsDraft({
   }, [])
 
   const flushScriptDraft = useCallback(
-    (persistHookSettings?: (settings: RepoHookSettings) => void | Promise<unknown>) => {
+    (persistHookSettings?: UpdateHookSettings) => {
       clearLocalCommandsAutosaveTimer()
       if (!localCommandsDraftDirtyRef.current) {
         return
       }
-      localCommandsDraftDirtyRef.current = false
-      reportSave((persistHookSettings ?? persistRef.current)(hookSettingsDraftRef.current))
+      persistDraft(persistHookSettings ?? persistRef.current)
     },
-    [clearLocalCommandsAutosaveTimer, reportSave]
+    [clearLocalCommandsAutosaveTimer, persistDraft]
   )
 
   const queueScriptDraftPersist = useCallback(() => {
@@ -129,6 +148,8 @@ export function useRepositoryHookSettingsDraft({
         delete next.scripts.devcontainerCommands
       }
       hookSettingsDraftRef.current = next
+      const field = hookName === 'setup' ? 'setupScript' : 'archiveScript'
+      unsavedChangeRef.current = { ...unsavedChangeRef.current, [field]: nextScript }
       setHookSettingsDraft(next)
       setScriptSaveStatus((shown) => ({ ...withoutSaved(shown), [hookName]: 'saving' }))
       queueScriptDraftPersist()
@@ -153,11 +174,11 @@ export function useRepositoryHookSettingsDraft({
     (updates: HookSettingsPolicyDraft) => {
       const next = { ...hookSettingsDraftRef.current, ...updates }
       hookSettingsDraftRef.current = next
+      unsavedChangeRef.current = { ...unsavedChangeRef.current, ...updates }
       setHookSettingsDraft(next)
-      localCommandsDraftDirtyRef.current = false
-      reportSave(persistRef.current(next))
+      persistDraft(persistRef.current)
     },
-    [reportSave]
+    [persistDraft]
   )
 
   useEffect(() => {
