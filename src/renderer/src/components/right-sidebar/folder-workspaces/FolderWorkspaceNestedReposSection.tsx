@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ChevronDown, ChevronRight, GitBranch } from 'lucide-react'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../../shared/project/source-control/multi-repo-source-control-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { Badge } from '@/components/ui/badge'
 import { Collapse } from '@/components/ui/collapse'
+import { useNestedRepoStatus } from './use-nested-repo-status'
 
 type FolderWorkspaceNestedReposSectionProps = {
   folderWorkspace: FolderWorkspace
@@ -16,40 +16,7 @@ export function FolderWorkspaceNestedReposSection({
   folderWorkspace,
   refreshTick
 }: FolderWorkspaceNestedReposSectionProps): React.JSX.Element | null {
-  const [read, setRead] = useState<{
-    folderPath: string
-    snapshot: MultiRepoWorkspaceStatusSnapshot | null
-  } | null>(null)
-
-  const isLocalFolder =
-    !folderWorkspace.connectionId &&
-    (!folderWorkspace.executionHostId ||
-      folderWorkspace.executionHostId === LOCAL_EXECUTION_HOST_ID)
-  const { folderPath, taskFolderMembers } = folderWorkspace
-  const snapshot = isLocalFolder && read?.folderPath === folderPath ? read.snapshot : null
-
-  useEffect(() => {
-    if (!isLocalFolder) {
-      return
-    }
-    let active = true
-    const settle = (next: MultiRepoWorkspaceStatusSnapshot | null): void => {
-      if (active) {
-        setRead({ folderPath, snapshot: next })
-      }
-    }
-    void window.api.projects
-      .getMultiRepoStatus({
-        workspaceRoot: folderPath,
-        explicitMembers: taskFolderMembers,
-        discoverNested: true
-      })
-      .then(settle, () => settle(null))
-    return () => {
-      active = false
-    }
-  }, [isLocalFolder, folderPath, taskFolderMembers, refreshTick])
-
+  const snapshot = useNestedRepoStatus(folderWorkspace, refreshTick)
   const hasRepos = Boolean(snapshot && snapshot.repositories.length > 0)
 
   return (
