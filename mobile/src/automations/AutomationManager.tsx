@@ -25,16 +25,10 @@ import {
   AutomationRecentRuns,
   AutomationRunsBar,
   AutomationRunsView,
-  unreadRunsLine,
   useAutomationRunFilters
 } from './AutomationRunList'
-import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
+import { AutomationsOfflineState, useAutomationsAway } from './AutomationsOffline'
 import { RouteOfflineBanner } from '../components/host-connection/RouteOfflineBanner'
-import {
-  useHostConnectionInputs,
-  useHostScreenConnection
-} from '../transport/connection/client-context-connection-metrics'
-import { useClientState } from '../query/host-mutation'
 import { useTransientToast } from '../components/feedback/TransientToast'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AutomationRunDetails, automationRunBar } from './AutomationRunDetails'
@@ -144,13 +138,7 @@ export function AutomationManager(props: {
     props.client,
     props.executionHost === undefined
   )
-  const { waiting } = useHostScreenConnection(
-    useClientState(props.client),
-    useHostConnectionInputs(props.hostId),
-    t,
-    catalog.loaded ? undefined : props.hostId
-  )
-  const away = props.client !== null && !catalog.connected && !waiting
+  const away = useAutomationsAway(props.client, props.hostId, catalog)
   const disabled = !catalog.connected || catalog.busy
   const row = opened
     ? (catalog.rows.find((entry) => entry.automation.id === opened.automation.id) ?? opened)
@@ -347,10 +335,7 @@ export function AutomationManager(props: {
       >
         {notes(loadFailed)}
         {loadFailed ? null : away && !(runsTab ? catalog.loaded : listed) ? (
-          <MobileOfflineState
-            hostName={props.hostName}
-            message={runsTab && props.hostName ? unreadRunsLine(props.hostName, t) : undefined}
-          />
+          <AutomationsOfflineState hostName={props.hostName} runs={runsTab} />
         ) : runsTab ? (
           <AutomationRunsView
             query={runFilters.query}
