@@ -60,6 +60,7 @@ export function GitHubPRStackMap({
     () => [...(stack.entries ?? [])].sort((a, b) => b.position - a.position),
     [stack.entries]
   )
+  const longestNumber = Math.max(0, ...entries.map((entry) => String(entry.number).length))
 
   return (
     <Collapsible
@@ -86,17 +87,19 @@ export function GitHubPRStackMap({
           }
         >
           <GitPullRequest className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="shrink-0 whitespace-nowrap font-semibold text-foreground">
-            {t('auto.components.right.sidebar.GitHubPRStackMap.e3ee2daa32', 'Stack #{{value0}}', {
-              value0: stack.number
-            })}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-muted-foreground">
-            {t(
-              'auto.components.right.sidebar.GitHubPRStackMap.cb440931b7',
-              '{{value0}} of {{value1}} · {{value2}}',
-              { value0: stack.position, value1: stack.size, value2: stack.baseRefName }
-            )}
+          <span className="flex min-w-0 flex-1 flex-wrap gap-x-2">
+            <span className="shrink-0 whitespace-nowrap font-semibold text-foreground">
+              {t('auto.components.right.sidebar.GitHubPRStackMap.e3ee2daa32', 'Stack #{{value0}}', {
+                value0: stack.number
+              })}
+            </span>
+            <span className="max-w-full truncate text-muted-foreground">
+              {t(
+                'auto.components.right.sidebar.GitHubPRStackMap.cb440931b7',
+                '{{value0}} of {{value1}} · {{value2}}',
+                { value0: stack.position, value1: stack.size, value2: stack.baseRefName }
+              )}
+            </span>
           </span>
           <ChevronDown
             className={cn(
@@ -129,7 +132,10 @@ export function GitHubPRStackMap({
                     })
                   }
                 >
-                  <span className="min-w-8 shrink-0 font-medium tabular-nums text-foreground">
+                  <span
+                    className="shrink-0 font-medium tabular-nums text-foreground"
+                    style={{ minWidth: `${longestNumber + 1}ch` }}
+                  >
                     #{entry.number}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-foreground">{entry.title}</span>
