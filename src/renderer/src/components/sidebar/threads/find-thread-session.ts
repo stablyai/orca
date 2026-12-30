@@ -6,12 +6,25 @@ import {
 } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { DEFAULT_AI_VAULT_SCAN_LIMIT } from '../../../../../shared/ai-vault/scanning/ai-vault-session-depth'
 import { AI_VAULT_TITLE_FIT } from '../../../../../shared/ai-vault/search/ai-vault-search-title-match'
+import type { AiVaultSearchResponse } from '#shared/ai-vault/search/ai-vault-search-types'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   aiVaultSearchHitToSession,
   canResumeAiVaultSearchHit
 } from '../../right-sidebar/ai-vault/search/ai-vault-search-session'
 import type { SavedThread } from './thread-record'
+
+function isCompleteIndexSearch(result: AiVaultSearchResponse | null) {
+  return (
+    result?.kind === 'results' &&
+    !result.page.hasMore &&
+    !result.truncated.candidates &&
+    !result.truncated.query &&
+    !result.truncated.freshness &&
+    !result.truncated.snippets &&
+    !result.hosts?.some((host) => host.outcome !== 'searched')
+  )
+}
 
 export async function findThreadSession(
   row: SavedThread,
@@ -35,6 +48,8 @@ export async function findThreadSession(
   if (cancelled()) {
     return null
   }
+  // Remote listings can lose partial-read flags in transit. Only offer removal on a clean local miss.
+  let complete = host === 'local'
   if (indexed && provider.length <= 512) {
     const result = await window.api.aiVault
       .searchSessions(
@@ -56,6 +71,7 @@ export async function findThreadSession(
     if (cancelled()) {
       return null
     }
+    complete &&= isCompleteIndexSearch(result)
     if (result?.kind === 'results') {
       const hits = result.hits.filter(
         (hit) =>
@@ -63,6 +79,7 @@ export async function findThreadSession(
           hit.sessionId === provider &&
           agents.includes(hit.agent)
       )
+      complete &&= hits.length === 0
       if (
         hits.length === 1 &&
         canResumeAiVaultSearchHit(hits[0]) &&
@@ -100,9 +117,30 @@ export async function findThreadSession(
       if (cancelled() || result.cancelled) {
         return null
       }
-      const found = result.sessions.filter(matches)
-      if (found.length > 0) {
-        return found.length === 1 ? found[0] : undefined
+      complete &&=
+        !result.unchanged &&
+        !result.wslReaderPreparing &&
+        (result.hiddenRowCount ?? 0) === (result.foldedCodexPageCount ?? 0) &&
+        result.issues.length === 0
+      let found: AiVaultSession | undefined
+      for (const session of result.sessions) {
+        if (!matches(session)) {
+          // An unexpected host or a conflicting owner for this ID makes a miss inconclusive.
+          if (session.executionHostId !== host || session.sessionId === provider) {
+            complete = false
+          }
+          continue
+        }
+        if (found) {
+          return undefined
+        }
+        found = session
+      }
+      if (found) {
+        return found
+      }
+      if (depth === 'all' && complete) {
+        return 'not-found' as const
       }
     } finally {
       signal.removeEventListener('abort', cancelScan)

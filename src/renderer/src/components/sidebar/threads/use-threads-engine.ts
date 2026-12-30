@@ -88,6 +88,7 @@ export function useThreadsEngine({
     directHosts
   )
   const { open, cancelReopen } = useThreadOpening({
+    history,
     visible: true,
     folded: false,
     toggleFold: nothing,

@@ -68,6 +68,7 @@ export default function SidebarThreads({
   const { listRef, restoreFocusAfterMove } = useThreadMoveFocus(threads, doneThreads)
   const toggleFold = useCallback(() => appStoreActions.toggleCollapsedGroup(FOLD_KEY), [])
   const { busy, launch, open, cancelReopen } = useThreadOpening({
+    history,
     visible,
     folded,
     toggleFold,
