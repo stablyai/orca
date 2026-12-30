@@ -1,6 +1,6 @@
+// A bot automation's agent: the bot's, or its own agent and model for runs in a new conversation.
 import { botCopyName } from '@/components/bots/core/bot-agent-copy'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-// A bot automation's agent: the bot's, or its own agent and model for runs in a new conversation.
 import { Collapse } from '@/components/ui/collapse'
 import { BotAgentLaunchPicker } from '@/components/bots/chats/BotAgentLaunchPicker'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'

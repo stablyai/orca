@@ -61,7 +61,7 @@ export function buildAutomationSearchFields(
       path: repo?.path
     }),
     workspace: buildAutomationWorkspaceSearchText(automation, context.worktreeMap),
-    agent: automationAgentLabel(automation),
+    agent: automationAgentLabel(automation, row.botCopyName),
     // Use the row’s own host; bare-ID lookup would give colliding authorities the same search label.
     host: row.hostLabel,
     prompt: automation.prompt

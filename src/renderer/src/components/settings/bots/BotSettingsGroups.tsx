@@ -1,6 +1,6 @@
-import { botCopyName } from '@/components/bots/core/bot-agent-copy'
 // Settings › Bots below the switches: each Orca account's Slack, Linear and GitHub once, then each
 // computer's own group (its Enable switch, connectors, Google and Composio key).
+import { botCopyName } from '@/components/bots/core/bot-agent-copy'
 import React, { useSyncExternalStore } from 'react'
 import { ChevronRight, Laptop, Server, UserRound } from 'lucide-react'
 import {

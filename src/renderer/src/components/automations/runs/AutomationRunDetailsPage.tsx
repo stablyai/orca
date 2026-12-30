@@ -46,6 +46,7 @@ export function AutomationRunDetailsPage({
   back,
   nav,
   automation,
+  botCopyName,
   run: listedRun,
   runs,
   history,
@@ -65,6 +66,7 @@ export function AutomationRunDetailsPage({
   back: AutomationPageBack
   nav: React.ReactNode
   automation: Automation | null
+  botCopyName?: string
   run: AutomationRun
   /** The automation's history, newest first; Newer/Older step through it. */
   runs: readonly AutomationRun[]
@@ -93,7 +95,7 @@ export function AutomationRunDetailsPage({
   const startedAt = getAutomationRunLaunchedAt(run)
   const startedLate =
     startedAt !== null && Math.abs(startedAt - run.scheduledFor) >= RUN_START_DRIFT_LABEL_MS
-  const agentLabel = automation ? automationAgentLabel(automation) : undefined
+  const agentLabel = automation ? automationAgentLabel(automation, botCopyName) : undefined
   const savedError = automationRunErrorText(run, agentLabel)
   const errorText =
     run.status === 'dispatch_failed' &&

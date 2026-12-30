@@ -168,7 +168,7 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
     (wslMovedProjects) => wslMovedProjectForAutomation(wslMovedProjects, automation)?.distro ?? null
   )
   const onChatAgent = runsOnChatAgent(automation)
-  const agentLabel = automationAgentLabel(automation)
+  const agentLabel = automationAgentLabel(automation, row.botCopyName)
   const hostLabel = automationRowHostLabel(row, automationRepo, hostLabelById)
   const agentTooltipLabel = `${agentLabel} · ${hostLabel} · ${formatAutomationUsageSummary(row.usageSummary ?? undefined, t, intlLocale)}`
   const canRunNow = automationRunAvailability.canRunNow && allows(row, 'run')

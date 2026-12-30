@@ -38,6 +38,7 @@ type AutomationDetailProps = {
   automation: Automation | null
   /** The paused bot stopping it. */
   pausedBot?: string
+  botCopyName?: string
   runs: AutomationRun[]
   projectName: string
   workspaceName: string
@@ -129,6 +130,7 @@ function DetailNotice({ children }: { children: React.ReactNode }): React.JSX.El
 export function AutomationDetail({
   automation,
   pausedBot,
+  botCopyName,
   runs,
   projectName,
   workspaceName,
@@ -159,7 +161,7 @@ export function AutomationDetail({
     )
   }
   const onChatAgent = runsOnChatAgent(automation)
-  const agentLabel = automationAgentLabel(automation)
+  const agentLabel = automationAgentLabel(automation, botCopyName)
   const runLocationLabel =
     automation.workspaceMode === 'new_per_run'
       ? (automation.baseBranch ??

@@ -1,4 +1,5 @@
 // Which setup of the bot's agent its chats run as: the agent itself or one of its saved copies.
+import { botCopyChoices } from '@/components/bots/core/bot-agent-copy'
 import { Check } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
@@ -19,15 +20,12 @@ export function BotAgentCopySetting({
   update: (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const copies = useAgentCopiesForMenu().filter((copy) => copy.agent === bot.agent)
+  const copies = botCopyChoices(bot, useAgentCopiesForMenu())
   if (copies.length === 0 && !bot.agentCopy) {
     return null
   }
   const agentLabel = getAgentCatalog().find((entry) => entry.id === bot.agent)?.label ?? bot.agent
-  const choices = [
-    { id: null, title: agentLabel },
-    ...copies.map((copy) => ({ id: copy.id, title: copy.name }))
-  ]
+  const choices = [{ id: null, title: agentLabel }, ...copies]
   // Copy ids carry a dot, so the agent's own id never collides with one.
   const value = bot.agentCopy ?? bot.agent
   return (
@@ -54,7 +52,7 @@ export function BotAgentCopySetting({
               >
                 <SettingsInsetRow
                   title={choice.title}
-                  {...(choice.id ? { detail: choice.id } : {})}
+                  {...(choice.id && choice.id !== choice.title ? { detail: choice.id } : {})}
                   end={
                     id === value ? <Check aria-hidden className="size-4 text-foreground" /> : null
                   }

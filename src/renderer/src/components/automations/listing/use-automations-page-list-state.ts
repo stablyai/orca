@@ -22,9 +22,10 @@ import { buildExternalAutomationListEntries } from '../external/external-automat
 import { externalAutomationScopeEntries } from '../external/external-automation-scope-gating'
 import { externalAutomationUncheckedSummary } from '../external/external-automation-unchecked-hosts'
 import { buildAutomationListViewItems, sortAutomationListViewItems } from './automation-list-view'
-import { usePausedBots } from '@/lib/bot-catalog'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useBots, usePausedBots } from '@/lib/bot-catalog'
 import { useIntlLocale } from '@/i18n/use-translate'
-import { automationListBotHost, withPausedBots } from './automation-list-bot-host'
+import { automationListBotHost, withBotCopyNames, withPausedBots } from './automation-list-bot-host'
 import { unscopedAutomationListRows } from './automation-list-row-identity'
 import { useAutomationHostCatalog } from '../hosts/use-automation-host-catalog'
 import { useAutomationListSearch } from './use-automation-list-search'
@@ -81,9 +82,15 @@ export function useAutomationsPageListState({
   const unscopedRows = useMemo(() => unscopedAutomationListRows(automations), [automations])
   const listedRows = hostCatalog.rows.answered ? hostCatalog.rows.rows : unscopedRows
   const pausedBots = usePausedBots()
-  const visibleRows = useMemo(
+  const rowsWithPauses = useMemo(
     () => withPausedBots(listedRows, pausedBots, hostCatalog.desktopAliasEnvironmentId),
     [hostCatalog.desktopAliasEnvironmentId, listedRows, pausedBots]
+  )
+  const copies = useAppStoreKey('settings', (settings) => settings?.agentCopies)
+  const bots = useBots(Boolean(copies?.length), 'roster')
+  const visibleRows = useMemo(
+    () => withBotCopyNames(rowsWithPauses, bots, hostCatalog.desktopAliasEnvironmentId, copies),
+    [rowsWithPauses, bots, hostCatalog.desktopAliasEnvironmentId, copies]
   )
   const capturedAutomationOwners = hostCatalog.rows.capturedOwners
   const botHostId = listFilter.bot?.hostId ?? null

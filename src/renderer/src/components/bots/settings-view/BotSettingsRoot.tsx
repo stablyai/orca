@@ -1,5 +1,5 @@
-import { botCopyName } from '@/components/bots/core/bot-agent-copy'
 // The settings view's root: the bot's card, then Agent, how it works, Schedule, Soul and memory, Access and Notifications, then Delete.
+import { botCopyName } from '@/components/bots/core/bot-agent-copy'
 import { useContext, useState } from 'react'
 import {
   Activity,

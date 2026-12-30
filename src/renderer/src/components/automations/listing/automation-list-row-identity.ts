@@ -40,6 +40,7 @@ export type AutomationListRow = {
   usageSummary: AutomationUsageSummary | null
   /** The name of the paused bot stopping it; see `withPausedBots`. */
   pausedBot?: string
+  botCopyName?: string
 }
 
 const ROW_KEY_NAMESPACE = 'row'

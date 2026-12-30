@@ -247,6 +247,7 @@ export function AutomationsPageSurface({
             label: formatAutomationRunLabel(selectedAutomationRunPage, t, intlLocale)
           })}
           automation={selected}
+          botCopyName={selectedRow?.botCopyName}
           run={selectedAutomationRunPage}
           runs={setup.selectedRuns}
           history={local.selectedAutomationRuns}
@@ -308,6 +309,7 @@ export function AutomationsPageSurface({
           nav={nav}
           selected={selected}
           pausedBot={selectedRow?.pausedBot}
+          botCopyName={selectedRow?.botCopyName}
           selectedExternal={selectedExternal}
           selectedRuns={setup.selectedRuns}
           selectedRunsNotice={setup.selectedRunsNotice}
