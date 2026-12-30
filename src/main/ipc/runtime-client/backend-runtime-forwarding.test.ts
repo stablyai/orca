@@ -329,7 +329,7 @@ describe('desktop Store guard when backend owns core', () => {
   })
 })
 
-it('forwards backend WSL stop notes preserving observation order across IPC lag and unsubscribes on dispose', async () => {
+it('forwards backend WSL stop notes preserving monotonic order across IPC lag and Date jumps', async () => {
   const [reask, actions, gate, scope, win] = await Promise.all([
     import('../../backend/backend-wsl-reask'),
     import('./backend-desktop-host-actions'),
@@ -347,43 +347,43 @@ it('forwards backend WSL stop notes preserving observation order across IPC lag 
     const p = BackendRuntimeCoreIpcHostParamsSchema.parse(raw)
     return p.op === 'send' ? null : actions.handleDesktopHostAction(p)
   }
-  vi.useFakeTimers({ toFake: ['Date', 'performance'], now: 1_700_000_000_000 })
+  let [mono, wall, origin] = [500_000, 1_700_000_000_000, 495_000]
+  vi.spyOn(Date, 'now').mockImplementation(() => wall)
+  vi.spyOn(performance, 'now').mockImplementation(() => mono - origin)
+  vi.spyOn(process.hrtime, 'bigint').mockImplementation(() => BigInt(mono) * 1_000_000n)
   const dispose = install(async (p) => void sent.push(p))
   try {
     gate.noteWslDistroWoken('NoLoop')
     note('StopA')
     note('ShellA', { shellExit: true })
     note('SeenA', { seen: true })
-    const preAt = performance.now()
-    vi.advanceTimersByTime(50)
+    const preBackendAt = performance.now()
+    ;[mono, wall, origin] = [500_050, wall + 50, 499_000]
     await scope.runAsWslUserAct(d, async () => {
-      vi.advanceTimersByTime(10)
-      note(d, { seen: true, disappeared: true, observedAt: preAt })
-      vi.advanceTimersByTime(90)
-      await dispatch(sent.at(-1))
+      ;[mono, wall, origin] = [500_060, wall + 10, 495_000]
+      note('PreSrc', { seen: true, disappeared: true, observedAt: preBackendAt })
+      ;[mono, wall, origin] = [500_150, wall + 90, 499_000]
+      await dispatch({ ...sent.at(-1), distro: d })
       expect(scope.isWslUserActFor(d)).toBe(true)
+      ;[mono, wall, origin] = [500_160, wall + 10, 495_000]
+      note('PostSrc', { seen: true, disappeared: true, observedAt: 5_150 })
+      ;[mono, wall, origin] = [500_170, wall + 1_010, 499_000]
+      await dispatch({ ...sent.at(-1), distro: d })
+      expect(scope.isWslUserActFor(d)).toBe(false)
+      expect(win.wslDistroSuspectedStopAt(d)).toBe(1_150)
       expect(sent.slice(0, 4)).toEqual([
         { op, distro: 'StopA' },
         { op, distro: 'ShellA', shellExit: true },
         { op, distro: 'SeenA', seen: true },
-        { op, distro: d, seen: true, disappeared: true, observedEpochMs: expect.any(Number) }
+        { op, distro: 'PreSrc', seen: true, disappeared: true, observedMonotonicMs: 500_000 }
       ])
-      const postAt = performance.now()
-      vi.advanceTimersByTime(20)
-      note('PostSrc', { seen: true, disappeared: true, observedAt: postAt })
-      expect(scope.isWslUserActFor(d)).toBe(true)
-      vi.advanceTimersByTime(90)
-      await dispatch({ ...sent.at(-1), distro: d })
-      expect(scope.isWslUserActFor(d)).toBe(false)
-      expect(win.wslDistroSuspectedStopAt(d)).toBeGreaterThanOrEqual(postAt)
     })
   } finally {
     dispose()
-    vi.useRealTimers()
+    vi.restoreAllMocks()
   }
-  sent.length = 0
   note('AfterDispose')
-  expect(sent).toEqual([])
+  expect(sent.every((p) => p.op !== op || p.distro !== 'AfterDispose')).toBe(true)
   const stopThrow = install(() => {
     throw new Error('sync notify boom')
   })

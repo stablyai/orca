@@ -210,10 +210,11 @@ export async function handleDesktopHostAction(
     return null
   }
   if (parsed.op === 'wslDistroMayHaveStopped') {
-    const observedAt =
-      parsed.observedEpochMs !== undefined
-        ? performance.now() - Math.max(0, Date.now() - parsed.observedEpochMs)
-        : undefined
+    let observedAt: number | undefined
+    if (parsed.observedMonotonicMs !== undefined) {
+      const monotonicNowMs = Number(process.hrtime.bigint()) / 1_000_000
+      observedAt = performance.now() - Math.max(0, monotonicNowMs - parsed.observedMonotonicMs)
+    }
     noteWslDistroMayHaveStopped(parsed.distro, {
       ...(parsed.shellExit ? { shellExit: true } : {}),
       ...(parsed.seen ? { seen: true } : {}),

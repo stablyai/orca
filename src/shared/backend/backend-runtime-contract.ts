@@ -234,7 +234,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       shellExit: z.boolean().optional(),
       seen: z.boolean().optional(),
       disappeared: z.boolean().optional(),
-      observedEpochMs: z.number().finite().optional()
+      observedMonotonicMs: z.number().finite().nonnegative().optional()
     }),
     z.object({
       op: z.literal('resetMacFolderAccess'),

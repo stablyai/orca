@@ -54,17 +54,19 @@ export function installBackendWslReask(options: InstallBackendWslReaskOptions): 
     if (disposed || note.kind !== 'stopped' || !note.distro.trim()) {
       return
     }
-    const observedEpochMs =
-      note.observedAt !== undefined && Number.isFinite(note.observedAt)
-        ? Date.now() - Math.max(0, performance.now() - note.observedAt)
-        : undefined
+    let observedMonotonicMs: number | undefined
+    if (note.observedAt !== undefined && Number.isFinite(note.observedAt)) {
+      const monotonicNowMs = Number(process.hrtime.bigint()) / 1_000_000
+      const ageMs = Math.max(0, performance.now() - note.observedAt)
+      observedMonotonicMs = Math.max(0, monotonicNowMs - ageMs)
+    }
     const params: BackendRuntimeCoreIpcHostParams = {
       op: 'wslDistroMayHaveStopped',
       distro: note.distro,
       ...(note.shellExit ? { shellExit: true } : {}),
       ...(note.seen ? { seen: true } : {}),
       ...(note.disappeared ? { disappeared: true } : {}),
-      ...(observedEpochMs !== undefined ? { observedEpochMs } : {})
+      ...(observedMonotonicMs !== undefined ? { observedMonotonicMs } : {})
     }
     const send = notifyHost ?? callHost
     try {
