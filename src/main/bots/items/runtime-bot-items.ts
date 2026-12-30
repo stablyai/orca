@@ -10,7 +10,6 @@ import { readAgentSessionRecordStore } from '../../runtime/orchestration/address
 import { BotItemsHost, warn, type BotItemsHostDeps } from './bot-items-runtime'
 import { isArtifactSharingEnabled } from '#shared/artifacts/artifact-sharing-gate'
 import { installBotArtifactSharingReader } from '../turns/bot-artifact-publishing'
-import { installBotItemSlackQuestionCardsReader } from './bot-item-question-origin-card'
 import { BotItemNumbers } from './bot-item-numbers'
 import {
   retireAnsweredBotItemQuestions,
@@ -46,10 +45,6 @@ export function runtimeBotItems(runtime: {
   refreshPrState: (ref: string, signal?: AbortSignal) => Promise<LivePrCheckResult | null>
   withdrawReplacedQuestion: (uid: string) => void
 } {
-  const readSlackQuestionCards = () =>
-    runtime.store()?.getSettings?.()?.experimentalSlackQuestionCards === true
-  installBotItemSlackQuestionCardsReader(readSlackQuestionCards)
-  runtime.db.setSlackIntentsEnabledReader(readSlackQuestionCards)
   installBotArtifactSharingReader(() => isArtifactSharingEnabled(runtime.store()?.getSettings?.()))
   const rootOf = (sessionId: string) => {
     const records = readAgentSessionRecordStore()

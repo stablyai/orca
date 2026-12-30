@@ -15,6 +15,7 @@ import {
   assertWorkerFollowUpUnclaimed,
   takeFollowUpMail
 } from '../dispatch-context/worker-follow-up-lineage'
+import { FOLLOW_UP_MESSAGE_TYPES } from '../dispatch-context/worker-follow-up-plan'
 import { assertAnswerContinuesWorker } from '../dispatch-context/answered-worker-continuation'
 import { requireRetainedWorkerTerminal } from '../worker-terminal/worker-terminal-transfer'
 import { recordHandoffWorker } from '../../dock/worker-dock-delegations'
@@ -66,6 +67,16 @@ export class WorkerStartStore extends OrchestrationStore {
               params.followUpOf,
               params.answersDispatch
             )
+          }
+          const mailbox = params.takesMailOf && `dispatch:${params.takesMailOf}`
+          if (
+            mailbox &&
+            this.orchestration.inbox.getUnreadMessages(mailbox, [...FOLLOW_UP_MESSAGE_TYPES])
+              .length === 0
+          ) {
+            // The worker read it while its follow-up was placed, as with `ask --resume`.
+            const why = `${mailbox} has no unread mail left.`
+            throw new OrchestrationError('dispatch_inactive', why, { effectsApplied: false })
           }
         }
         const retained = params.retainedChat

@@ -13,7 +13,7 @@ import {
   isLargeWorkerMessage,
   type WorkerMessageShape
 } from './worker-message-shape'
-import type { WorkerThreadRole } from './worker-thread-roles'
+import { workerThreadName, type WorkerThreadRole } from './worker-thread-roles'
 
 /**
  * Each worker writes what it last posted to its parent into shared memory before posting, so the
@@ -164,8 +164,11 @@ export function installWorkerSendLedger(role: WorkerThreadRole): void {
   })
 }
 
-/** A shared entry (the foreign SQLite reader) serves several roles; the spawn's own name is exact. */
+/** Keep the full role for a shortened name. Shared entries can run under another role. */
 function spawnedRole(entryRole: WorkerThreadRole): string {
+  if (threadName === workerThreadName(entryRole)) {
+    return entryRole
+  }
   return typeof threadName === 'string' && threadName.startsWith('orca') ? threadName : entryRole
 }
 

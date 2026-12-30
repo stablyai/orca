@@ -6,7 +6,6 @@ import {
 } from './runtime-agent-detection-request'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { emitAgentInventoryRefreshed } from './agent-inventory-refresh-events'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
@@ -44,10 +43,6 @@ const runtimeDetectPromises = new Map<string, Promise<TuiAgent[]>>()
 const latestOutcome = new Map<string, 'pending' | 'successful' | 'failed'>()
 const runtimeRefreshPromises = new Map<string, Promise<TuiAgent[]>>()
 const explicitRefreshes = new WeakSet<Promise<TuiAgent[]>>()
-
-function isRuntimeMethodNotFoundError(error: unknown): boolean {
-  return error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
-}
 
 type PairingFence = { expectedEnvironmentPairingRevision: number | undefined }
 
@@ -251,22 +246,12 @@ export const createRuntimeDetectedAgentsSlice: (
               'preflight.refreshAgents',
               options.userInitiated ? { ...params, userInitiated: true } : params,
               fence
-            )
-              .then((result) => {
-                if (options.userInitiated && !nestedSsh && result.modelCatalogsExpired !== false) {
-                  shouldNotifyCatalogs = true
-                }
-                return result.agents
-              })
-              .catch((error) => {
-                if (!isRuntimeMethodNotFoundError(error)) {
-                  throw error
-                }
-                // Fallback only for old servers; repeating disconnect/runtime failures just doubles remote work.
-                return callRuntimeRpc<
-                  Extract<RpcResultByMethod['preflight.detectAgents'], readonly unknown[]>
-                >(target, 'preflight.detectAgents', params, fence)
-              }),
+            ).then((result) => {
+              if (options.userInitiated && !nestedSsh && result.modelCatalogsExpired !== false) {
+                shouldNotifyCatalogs = true
+              }
+              return result.agents
+            }),
           nestedSsh
         )
       const pending: Promise<TuiAgent[]> = (
