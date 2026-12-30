@@ -58,6 +58,7 @@ const ALL_CODE_EXTENSIONS_PATTERN = `*{${Array.from(
 
 const MAX_RIPGREP_RESULTS = 160
 const MAX_CANDIDATE_FILES = 16
+const MAX_AMBIGUOUS_FILES = MAX_CANDIDATE_FILES / 2
 const READ_CONCURRENCY = 6
 const DEFAULT_MAX_RESULTS = 50
 const DECLARATION_LINE_HINT = new RegExp(
@@ -256,7 +257,7 @@ function buildObjectFunctionPattern(name: string): string {
 
 /** For ranking only: writes and calls that look the same would fill the declaration search. */
 function buildMemberRankingPattern(name: string): string {
-  const classFunction = `^\\s+(${name})\\??\\s*(?:${FUNCTION_VALUE}|\\((?:\\s*$|[^)\\n]{0,160}\\)\\s*:))`
+  const classFunction = `^\\s+(${name})\\??\\s*(?:${FUNCTION_VALUE}|\\(\\s*$)`
   const destructuredExport = `^export\\s+(?:const|let|var)\\s*[{[](?:[^=\\n]{0,160}?[^\\w$=])?(${name})(?![\\w$])`
   return `${buildObjectFunctionPattern(name)}|${classFunction}|${destructuredExport}`
 }
@@ -308,7 +309,7 @@ async function findSymbolsInFiles(
     return pattern
   }
 
-  const rankedFiles = files
+  const candidates = files
     .filter((file) => !parsedFiles.has(file.filePath))
     .map((file) => {
       // Why: on POSIX a backslash is a file-name character, so only Windows roots split on it.
@@ -319,6 +320,7 @@ async function findSymbolsInFiles(
       }
       const inTestFile = isTestFile(normalizedRel, grammar.family)
       let fileScore = 0
+      let ambiguousScore = 0
       for (const m of file.matches) {
         const member = grammar.family === 'ecmascript' && memberPattern.exec(m.lineContent)
         if (member) {
@@ -329,9 +331,13 @@ async function findSymbolsInFiles(
             query
           )
           // Rank these below named declarations but above calls in const initializers.
-          // Callbacks in test files are mostly mocks, so they rank below lines that match no pattern.
-          const callbackDivisor = callback && inTestFile ? 45 : 20
-          fileScore = Math.max(fileScore, matchScore / (declaredName ? 10 : callbackDivisor))
+          if (declaredName) {
+            fileScore = Math.max(fileScore, matchScore / 10)
+          } else {
+            // Callbacks in test files are mostly mocks, so they rank below lines that match no pattern.
+            const divisor = callback && inTestFile ? 45 : 20
+            ambiguousScore = Math.max(ambiguousScore, matchScore / divisor)
+          }
         }
         const declaration = getPattern(grammar.family).exec(m.lineContent)
         if (declaration) {
@@ -347,11 +353,32 @@ async function findSymbolsInFiles(
       }
       if (inTestFile) {
         fileScore -= 25
+        ambiguousScore -= 25
       }
-      return { filePath: file.filePath, relativePath: normalizedRel, grammar, fileScore }
+      return {
+        filePath: file.filePath,
+        relativePath: normalizedRel,
+        grammar,
+        fileScore,
+        ambiguousScore
+      }
     })
     .filter((item): item is NonNullable<typeof item> => item !== null)
-    .sort((a, b) => b.fileScore - a.fileScore || (a.relativePath < b.relativePath ? -1 : 1))
+
+  const compareFiles = (a: (typeof candidates)[number], b: (typeof candidates)[number]): number =>
+    b.fileScore - a.fileScore || (a.relativePath < b.relativePath ? -1 : 1)
+  // Options callbacks look like object functions, so they must leave parse slots for other files.
+  const ambiguousFiles = candidates
+    .filter((file) => file.ambiguousScore > file.fileScore)
+    .map((file) => ({ ...file, fileScore: file.ambiguousScore }))
+    .sort(compareFiles)
+    .slice(0, MAX_AMBIGUOUS_FILES)
+  const ambiguousPaths = new Set(ambiguousFiles.map((file) => file.filePath))
+  const rankedFiles = [
+    ...ambiguousFiles,
+    ...candidates.filter((file) => !ambiguousPaths.has(file.filePath))
+  ]
+    .sort(compareFiles)
     .slice(0, MAX_CANDIDATE_FILES)
 
   const perFileHits = await mapWithBoundedConcurrency(
