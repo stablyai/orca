@@ -87,7 +87,7 @@ export function ProjectSecretBindingFields({
             type="button"
             size="icon-xs"
             variant="ghost-muted"
-            className="absolute right-1.5"
+            className="absolute top-1.5 right-1.5 [textarea~&]:right-3.5"
             aria-label={
               revealValue
                 ? t('settings.project.secrets.hideValue', 'Hide value')

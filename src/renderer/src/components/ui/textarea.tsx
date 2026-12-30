@@ -15,10 +15,10 @@ const textareaVariants = cva('', {
       composite:
         'resize-none rounded-none border-0 p-0 font-mono text-xs leading-5 shadow-none md:text-xs focus-visible:ring-0 dark:bg-transparent'
     },
-    // Reserves room for an icon button absolutely positioned inside the field's right edge.
+    // Reserves room for the scrollbar and an icon button absolutely positioned beside it.
     adornment: {
       none: '',
-      trailing: 'pr-8'
+      trailing: 'pr-10'
     }
   },
   defaultVariants: { variant: 'default', adornment: 'none' }
