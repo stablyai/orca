@@ -2,7 +2,7 @@ import type {
   AppEnvironment,
   AppProcessMetric,
   DesktopMetrics
-} from '../../shared/app-lifecycle/app-environment'
+} from '#shared/app-lifecycle/app-environment'
 import type { AppMemory, UsageValues } from '../../shared/diagnostics/process-stats-types'
 import { getLocalDaemonPid } from './local-daemon-pid'
 import type { ProcIndex } from './process-index'
