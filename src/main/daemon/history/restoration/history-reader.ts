@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
-import { access, stat } from 'node:fs/promises'
+import { access, readdir, stat } from 'node:fs/promises'
 import { isFileMissing } from '#shared/errors/errno-code'
 import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-file'
 import { getHistorySessionDirName } from '../storage/history-paths'
@@ -204,7 +204,30 @@ export class HistoryReader {
     }
   }
 
-  private async isSessionFolderMissing(sessionId: string): Promise<boolean> {
+  /** Changes whenever the saved history does. */
+  async historyVersion(sessionId: string): Promise<string> {
+    const dir = join(this.basePath, getHistorySessionDirName(sessionId))
+    const files = ['meta.json', 'checkpoint.json', 'output.log'].map((name) =>
+      stat(join(dir, name)).then(
+        ({ ino, size, mtimeMs }) => `${ino}:${size}:${mtimeMs}`,
+        (error: unknown) => (isFileMissing(error) ? 'missing' : 'unreadable')
+      )
+    )
+    return (await Promise.all(files)).join('|')
+  }
+
+  /** Only this terminal's folder is gone; a missing folder of all terminals can come back with every row. */
+  async isOnlySessionFolderMissing(sessionId: string): Promise<boolean> {
+    return (
+      (await this.isSessionFolderMissing(sessionId)) &&
+      (await readdir(this.basePath).then(
+        () => true,
+        () => false
+      ))
+    )
+  }
+
+  async isSessionFolderMissing(sessionId: string): Promise<boolean> {
     const dir = join(this.basePath, getHistorySessionDirName(sessionId))
     return isFileMissing(await access(dir).catch((error: unknown) => error))
   }

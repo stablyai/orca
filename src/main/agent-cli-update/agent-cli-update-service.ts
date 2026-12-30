@@ -162,10 +162,15 @@ export async function checkAgentCliUpdates(
       return { updates: [], current: [] }
     }
     const channelLags = reads.flatMap((read) => (read?.channelLag ? [read.channelLag] : []))
+    // A read from before a running update can't say its CLI is current.
+    const current = agents.flatMap((agent, index) => {
+      const read = reads[index]
+      return read?.current === true && !runs.has(agent) ? [{ agent, version: read.version }] : []
+    })
     return {
       updates: reads.flatMap((read) => (read?.update ? [read.update] : [])),
-      // A read from before a running update can't say its CLI is current.
-      current: agents.filter((agent, index) => reads[index]?.current === true && !runs.has(agent)),
+      current: current.map(({ agent }) => agent),
+      installed: Object.fromEntries(current.map(({ agent, version }) => [agent, version])),
       ...(channelLags.length > 0 ? { channelLags } : {})
     }
   } finally {
@@ -269,10 +274,11 @@ async function updateAgentCli(
       if (!after || !isValidAppVersion(after) || compareAppVersions(after, target) < 0) {
         return { ok: false, output: "Couldn't verify update", command }
       }
-      return { ok: true }
+      return { ok: true, version: after }
     }
     const latest = after ? await latestReleaseFor(agent, updated, after, true) : null
-    return await manualUpdateResult(agent, updated, after, latest, result, command, npm)
+    const answer = await manualUpdateResult(agent, updated, after, latest, result, command, npm)
+    return answer.ok && after ? { ...answer, version: after } : answer
   } finally {
     await cleanupNpmRunLogs(npm)
   }
