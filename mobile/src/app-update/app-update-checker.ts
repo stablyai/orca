@@ -4,8 +4,7 @@ import type { AppUpdateSource } from './app-update-source'
 import { isNewerReleaseVersion } from './app-update-source'
 import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
-// Same cadence as the desktop updater (src/main/updater/updater-events.ts).
-export const APP_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
+const APP_UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
 const APP_UPDATE_RETRY_INTERVAL_MS = 60 * 60 * 1000
 const APP_UPDATE_CHECK_TIMEOUT_MS = 8000
 
@@ -21,49 +20,102 @@ export type AppUpdateState = {
   readonly checking: boolean
 }
 
-/** The update home should offer: dismissal hides only the version that was dismissed. */
+/** Stable identifier for dismissal: semantic version when known, else Google Play versionCode. */
+export function appUpdateDismissKey(update: KnownAppUpdate): string {
+  return update.version || (update.versionCode !== undefined ? String(update.versionCode) : '')
+}
+
+/** The update home should offer: dismissal hides only the release that was dismissed. */
 export function undismissedAppUpdate(state: AppUpdateState): KnownAppUpdate | null {
-  return state.available && state.available.version !== state.dismissedVersion
-    ? state.available
-    : null
+  if (!state.available) {
+    return null
+  }
+  const key = appUpdateDismissKey(state.available)
+  return key && key !== state.dismissedVersion ? state.available : null
+}
+
+function sourceAcceptsUpdate(source: AppUpdateSource, latest: KnownAppUpdate): boolean {
+  if (source.acceptsStored) {
+    return source.acceptsStored(latest)
+  }
+  return latest.version !== '' && latest.versionCode === undefined
+}
+
+function isNewerKnownAppUpdate(
+  latest: KnownAppUpdate,
+  installedVersion: string | null,
+  installedVersionCode: number | null
+): boolean {
+  if (latest.version) {
+    return installedVersion !== null && isNewerReleaseVersion(latest.version, installedVersion)
+  }
+  return (
+    latest.versionCode !== undefined &&
+    installedVersionCode !== null &&
+    latest.versionCode > installedVersionCode
+  )
+}
+
+function activeDismissedKey(
+  dismissed: string | null,
+  installedVersion: string | null,
+  installedVersionCode: number | null
+): string | null {
+  if (!dismissed) {
+    return null
+  }
+  if (/^\d+$/.test(dismissed)) {
+    return installedVersionCode !== null && Number(dismissed) <= installedVersionCode
+      ? null
+      : dismissed
+  }
+  return installedVersion !== null && !isNewerReleaseVersion(dismissed, installedVersion)
+    ? null
+    : dismissed
 }
 
 export type AppUpdateCheckerDeps = {
   source: AppUpdateSource | null
   installedVersion: string | null
+  installedVersionCode?: number | null
   now: () => number
   setTimer: (run: () => void, delayMs: number) => TimerHandle
   clearTimer: (handle: TimerHandle) => void
   subscribeForeground: (onForeground: () => void) => () => void
   loadPreferences: () => Promise<AppUpdatePreferences>
-  saveCheck: (checkedAt: number, latest: KnownAppUpdate | null) => Promise<void>
+  saveCheck: (checkedAt: number | null, latest: KnownAppUpdate | null) => Promise<void>
   saveDismissedVersion: (version: string) => Promise<void>
 }
 
 export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
   let prefs = EMPTY_APP_UPDATE_PREFERENCES
   let loaded: Promise<void> | null = null
+  let loadedDone = false
   let inFlight: Promise<AppUpdateCheckOutcome> | null = null
+  let lastAttemptAt = 0
   let nextDueAt = 0
-  let timer: TimerHandle | null = null
   let activeStarts = 0
   let snapshot = buildSnapshot()
   const listeners = createListenerSet()
 
   function buildSnapshot(): AppUpdateState {
     const latest = prefs.latest
-    // No source (a Play install): a release stored by an earlier GitHub install of this package is not ours to offer.
+    const installedVersionCode = deps.installedVersionCode ?? null
     const available =
       deps.source &&
       latest &&
-      deps.installedVersion &&
-      isNewerReleaseVersion(latest.version, deps.installedVersion)
+      sourceAcceptsUpdate(deps.source, latest) &&
+      isNewerKnownAppUpdate(latest, deps.installedVersion, installedVersionCode)
         ? latest
         : null
     return {
       lastCheckedAt: prefs.lastCheckedAt,
       available,
-      dismissedVersion: prefs.dismissedVersion,
+      dismissedVersion: activeDismissedKey(
+        prefs.dismissedVersion,
+        deps.installedVersion,
+        installedVersionCode
+      ),
       checking: inFlight !== null
     }
   }
@@ -73,46 +125,44 @@ export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
     listeners.notify()
   }
 
-  function clearScheduled(): void {
-    if (timer !== null) {
-      deps.clearTimer(timer)
-      timer = null
-    }
-  }
-
-  function schedule(dueAt: number): void {
-    nextDueAt = dueAt
-    clearScheduled()
-    if (activeStarts > 0) {
-      timer = deps.setTimer(
-        () => {
-          timer = null
-          // The timer is the due time; re-reading the wall clock would stall on a clock step back.
-          if (activeStarts > 0 && inFlight === null) {
-            void checkNow()
-          }
-        },
-        Math.max(0, dueAt - deps.now())
-      )
-    }
+  function isDue(now: number): boolean {
+    return now >= nextDueAt || now < lastAttemptAt
   }
 
   /** The stored state is read once; every check and dismissal waits for it, so none is overwritten. */
   function ensureLoaded(): Promise<void> {
     loaded ??= deps.loadPreferences().then((stored) => {
-      prefs = stored
-      // A stored check time ahead of the clock (clock since corrected) would defer the next check.
+      const incompatibleLatest =
+        deps.source !== null &&
+        stored.latest !== null &&
+        !sourceAcceptsUpdate(deps.source, stored.latest)
+      prefs = incompatibleLatest ? { ...stored, lastCheckedAt: null, latest: null } : stored
+      // A stored check time ahead of the clock (clock since corrected) or a release cached by a
+      // different channel means this channel should check promptly.
+      const now = deps.now()
       const checkedAt = stored.lastCheckedAt
-      nextDueAt =
-        checkedAt === null || checkedAt > deps.now() ? 0 : checkedAt + APP_UPDATE_CHECK_INTERVAL_MS
+      const dueImmediately = incompatibleLatest || checkedAt === null || checkedAt > now
+      lastAttemptAt = dueImmediately ? 0 : checkedAt
+      nextDueAt = dueImmediately ? 0 : checkedAt + APP_UPDATE_CHECK_INTERVAL_MS
+      loadedDone = true
       publish()
+      if (incompatibleLatest) {
+        return deps.saveCheck(null, null).catch(() => {})
+      }
+      return undefined
     })
     return loaded
   }
 
   function runIfDue(): void {
+    if (loadedDone) {
+      if (activeStarts > 0 && inFlight === null && isDue(deps.now())) {
+        void checkNow()
+      }
+      return
+    }
     void ensureLoaded().then(() => {
-      if (activeStarts > 0 && inFlight === null && deps.now() >= nextDueAt) {
+      if (activeStarts > 0 && inFlight === null && isDue(deps.now())) {
         void checkNow()
       }
     })
@@ -129,14 +179,23 @@ export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
     try {
       const result = await Promise.race([source.check(installed, controller.signal), timedOut])
       const checkedAt = deps.now()
-      const latest =
-        result.kind === 'available' ? { version: result.version, url: result.url } : null
+      const latest: KnownAppUpdate | null =
+        result.kind === 'available'
+          ? {
+              version: result.version,
+              ...(result.versionCode !== undefined ? { versionCode: result.versionCode } : {}),
+              url: result.url
+            }
+          : null
       prefs = { ...prefs, lastCheckedAt: checkedAt, latest }
-      schedule(checkedAt + APP_UPDATE_CHECK_INTERVAL_MS)
+      lastAttemptAt = checkedAt
+      nextDueAt = checkedAt + APP_UPDATE_CHECK_INTERVAL_MS
       await deps.saveCheck(checkedAt, latest).catch(() => {})
       return latest ? 'available' : 'up-to-date'
     } catch {
-      schedule(deps.now() + APP_UPDATE_RETRY_INTERVAL_MS)
+      const failedAt = deps.now()
+      lastAttemptAt = failedAt
+      nextDueAt = failedAt + APP_UPDATE_RETRY_INTERVAL_MS
       return 'failed'
     } finally {
       deps.clearTimer(timeout)
@@ -145,12 +204,12 @@ export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
 
   /** Runs now whatever the cadence says; joins a check already in flight. */
   function checkNow(): Promise<AppUpdateCheckOutcome> {
-    const { source, installedVersion } = deps
-    if (!source || !installedVersion) {
+    const { source, installedVersion, installedVersionCode = null } = deps
+    if (!source || (!installedVersion && installedVersionCode === null)) {
       return Promise.resolve('failed')
     }
     if (inFlight === null) {
-      inFlight = runCheck(source, installedVersion).finally(() => {
+      inFlight = runCheck(source, installedVersion ?? '').finally(() => {
         inFlight = null
         publish()
       })
@@ -165,8 +224,8 @@ export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
     activeStarts += 1
     const unsubscribe = deps.subscribeForeground(runIfDue)
     void ensureLoaded().then(() => {
-      if (active && inFlight === null) {
-        schedule(nextDueAt)
+      if (active && activeStarts > 0 && inFlight === null && isDue(deps.now())) {
+        void checkNow()
       }
     })
     return () => {
@@ -176,9 +235,6 @@ export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
       active = false
       activeStarts -= 1
       unsubscribe()
-      if (activeStarts === 0) {
-        clearScheduled()
-      }
     }
   }
 

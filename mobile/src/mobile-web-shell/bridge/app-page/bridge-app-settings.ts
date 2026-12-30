@@ -11,7 +11,7 @@ export const BridgeAppSettingsSchema = z.object({
   versionLabel: z.string().max(96).optional(),
   appUpdate: z
     .object({
-      /** False where the app has nowhere to ask, as on Google Play. */
+      /** False where the app has no update channel to ask. */
       canCheck: z.boolean(),
       checking: z.boolean(),
       lastCheckedAt: z.number().nullable(),

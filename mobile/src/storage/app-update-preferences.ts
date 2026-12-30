@@ -6,7 +6,11 @@ const LAST_CHECKED_AT_KEY = 'orca:appUpdate:lastCheckedAt'
 const LATEST_KEY = 'orca:appUpdate:latest'
 const DISMISSED_VERSION_KEY = 'orca:appUpdate:dismissedVersion'
 
-export type KnownAppUpdate = { readonly version: string; readonly url: string }
+export type KnownAppUpdate = {
+  readonly version: string
+  readonly versionCode?: number
+  readonly url: string
+}
 
 export type AppUpdatePreferences = {
   readonly lastCheckedAt: number | null
@@ -20,7 +24,11 @@ export const EMPTY_APP_UPDATE_PREFERENCES: AppUpdatePreferences = {
   dismissedVersion: null
 }
 
-const knownAppUpdateSchema = z.object({ version: z.string(), url: z.string() })
+const knownAppUpdateSchema = z.object({
+  version: z.string(),
+  versionCode: z.number().int().positive().optional(),
+  url: z.string()
+})
 
 // Discard only the corrupt field; preserve adjacent check and dismissal state.
 function parseLatest(raw: string | null): KnownAppUpdate | null {
@@ -51,10 +59,18 @@ export async function loadAppUpdatePreferences(): Promise<AppUpdatePreferences> 
   }
 }
 
-export async function saveAppUpdateCheck(checkedAt: number, latest: KnownAppUpdate | null) {
+export async function saveAppUpdateCheck(checkedAt: number | null, latest: KnownAppUpdate | null) {
+  const latestValue = latest ? JSON.stringify(latest) : ''
+  if (checkedAt === null) {
+    await Promise.all([
+      AsyncStorage.removeItem(LAST_CHECKED_AT_KEY),
+      AsyncStorage.setItem(LATEST_KEY, latestValue)
+    ])
+    return
+  }
   await AsyncStorage.multiSet([
     [LAST_CHECKED_AT_KEY, String(checkedAt)],
-    [LATEST_KEY, latest ? JSON.stringify(latest) : '']
+    [LATEST_KEY, latestValue]
   ])
 }
 

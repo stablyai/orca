@@ -3191,10 +3191,10 @@
   },
   "home": {
     "appUpdateCard": {
-      "dismissAccessibilityLabel": "关闭 Orca {{version}} 更新提示",
+      "dismissAccessibilityLabel": "关闭更新提示",
       "update": "更新",
-      "title": "Orca {{version}} 已可用",
-      "updateAccessibilityLabel": "Orca {{version}} 已可用，点按更新"
+      "title": "有可用更新",
+      "updateAccessibilityLabel": "有可用更新，点按更新"
     },
     "emptyState": {
       "connectComputer": "连接你的电脑",
@@ -5265,7 +5265,8 @@
       "lastCheckedMinutes_other": "上次检查：{{count}} 分钟前",
       "neverChecked": "从未",
       "upToDate": "已是最新",
-      "updateToVersion": "更新至 Orca {{version}}"
+      "updateToVersion": "更新至 Orca {{version}}",
+      "update": "更新"
     },
     "appearance": {
       "language": {

@@ -3347,10 +3347,10 @@
   },
   "home": {
     "appUpdateCard": {
-      "dismissAccessibilityLabel": "Descartar la actualización de Orca {{version}}",
+      "dismissAccessibilityLabel": "Descartar aviso de actualización",
       "update": "Actualizar",
-      "title": "Orca {{version}} está disponible",
-      "updateAccessibilityLabel": "Orca {{version}} está disponible, toca para actualizar"
+      "title": "Actualización disponible",
+      "updateAccessibilityLabel": "Actualización disponible, toca para actualizar"
     },
     "emptyState": {
       "connectComputer": "Conecta tu equipo",
@@ -5470,7 +5470,8 @@
       "lastCheckedMinutes_other": "Última comprobación: hace {{count}} min",
       "neverChecked": "Nunca",
       "upToDate": "Actualizado",
-      "updateToVersion": "Actualizar a Orca {{version}}"
+      "updateToVersion": "Actualizar a Orca {{version}}",
+      "update": "Actualizar"
     },
     "appearance": {
       "language": {

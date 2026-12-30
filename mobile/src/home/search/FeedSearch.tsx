@@ -28,7 +28,7 @@ export type FeedSearchProps = {
   barHeight: number
   onBarHeightChange: (height: number) => void
 }
-export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
+export function FeedSearch(props: FeedSearchProps & { children: ReactNode; overlay?: ReactNode }) {
   const t = useMobileTranslation()
   const openMobileSession = useOpenMobileSession()
   const { data, onBarHeightChange, barHeight, onOpenBot } = props
@@ -179,6 +179,7 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
       <View style={panel ? { display: 'none' } : { flex: 1 }}>{props.children}</View>
       {panel}
       {bar}
+      {props.active && !panel ? props.overlay : null}
       {sheet}
     </>
   )

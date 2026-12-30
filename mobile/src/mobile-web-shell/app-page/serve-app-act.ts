@@ -1,7 +1,7 @@
-import * as Linking from 'expo-linking'
 import type { QueryClient } from '@tanstack/react-query'
 import { crashApp, crashNativeCode } from '../../diagnostics/crash/crash-test-parts'
-import { appUpdateChecker } from '../../app-update/app-update-runtime'
+import { appUpdateDismissKey } from '../../app-update/app-update-checker'
+import { appUpdateChecker, openAppUpdate } from '../../app-update/app-update-runtime'
 import { retryPendingHostCredentialCleanup } from '../../host-catalog/host-store'
 import {
   isMobileUiLanguagePreference,
@@ -131,15 +131,11 @@ export async function serveAppAct(
       return { done: true }
     case 'open-update': {
       const { available } = appUpdateChecker.getSnapshot()
-      if (available === null || (act.version ?? available.version) !== available.version) {
+      const currentKey = available ? appUpdateDismissKey(available) : null
+      if (available === null || (act.version ?? currentKey) !== currentKey) {
         return { done: false }
       }
-      return {
-        done: await Linking.openURL(available.url).then(
-          () => true,
-          () => false
-        )
-      }
+      return { done: await openAppUpdate(available.url) }
     }
     case 'check-update':
       return { done: true, value: await appUpdateChecker.checkNow() }

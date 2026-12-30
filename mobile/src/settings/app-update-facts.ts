@@ -26,9 +26,7 @@ export function useAppUpdateFacts(): AppUpdateFacts {
 
 export const checkForAppUpdate = (): Promise<AppUpdateCheckOutcome> => appUpdateChecker.checkNow()
 
-export function openKnownAppUpdate(): void {
+export function openKnownAppUpdate(): Promise<boolean> {
   const { available } = appUpdateChecker.getSnapshot()
-  if (available) {
-    openAppUpdate(available.url)
-  }
+  return available ? openAppUpdate(available.url) : Promise.resolve(false)
 }

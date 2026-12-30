@@ -3260,10 +3260,10 @@
   },
   "home": {
     "appUpdateCard": {
-      "dismissAccessibilityLabel": "Orca {{version}} の更新通知を閉じる",
+      "dismissAccessibilityLabel": "更新通知を閉じる",
       "update": "更新",
-      "title": "Orca {{version}} が利用可能です",
-      "updateAccessibilityLabel": "Orca {{version}} が利用可能です。タップして更新してください。"
+      "title": "アップデートがあります",
+      "updateAccessibilityLabel": "アップデートがあります。タップして更新してください。"
     },
     "emptyState": {
       "connectComputer": "コンピュータを接続",
@@ -5334,7 +5334,8 @@
       "lastCheckedMinutes_other": "最終確認：{{count}} 分前",
       "neverChecked": "未確認",
       "upToDate": "最新",
-      "updateToVersion": "Orca {{version}} に更新"
+      "updateToVersion": "Orca {{version}} に更新",
+      "update": "更新"
     },
     "appearance": {
       "language": {

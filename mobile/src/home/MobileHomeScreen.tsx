@@ -301,6 +301,7 @@ export function MobileHomeScreen() {
                   <MobileHomeFeedTab
                     data={data}
                     bottomInset={spacing.xl}
+                    suppressUpdateToast={Boolean(agentActions.message || cancelOpening)}
                     agentHandlers={agentActions.handlers}
                     onSeeAllAgents={sessionsTab.seeAllAgents}
                     onOpenBot={openBot}

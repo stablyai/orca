@@ -3355,9 +3355,9 @@
   },
   "home": {
     "appUpdateCard": {
-      "dismissAccessibilityLabel": "Скрыть уведомление об обновлении Orca {{version}}",
-      "title": "Доступна Orca {{version}}",
-      "updateAccessibilityLabel": "Доступна Orca {{version}}. Нажмите, чтобы обновить",
+      "dismissAccessibilityLabel": "Скрыть уведомление об обновлении",
+      "title": "Доступно обновление",
+      "updateAccessibilityLabel": "Доступно обновление. Нажмите, чтобы обновить",
       "update": "Обновить"
     },
     "emptyState": {
@@ -5527,7 +5527,8 @@
       "lastCheckedMinutes_other": "Проверено {{count}} мин назад",
       "neverChecked": "Никогда",
       "upToDate": "Обновлений нет",
-      "updateToVersion": "Обновить Orca до {{version}}"
+      "updateToVersion": "Обновить Orca до {{version}}",
+      "update": "Обновить"
     },
     "appearance": {
       "language": {

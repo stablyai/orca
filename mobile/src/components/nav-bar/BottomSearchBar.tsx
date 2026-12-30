@@ -25,12 +25,12 @@ import { MobileSearchField } from '../controls/MobileSearchField'
 import { useMobileDictationClearance } from '../../dictation/mobile-dictation-host-context'
 import { MENU_SHADOW } from '../../ui/theme/ui-theme'
 
-const FADE_TOP_HEIGHT = 36
+export const BOTTOM_SEARCH_BAR_FADE_HEIGHT = 36
 const BUTTON_SIZE = 44
 
 /** The bar's height at rest, for what floats over a page that draws one. */
 export const bottomSearchBarHeight = (bottomInset: number) =>
-  FADE_TOP_HEIGHT + BUTTON_SIZE + Math.max(bottomInset, spacing.lg)
+  BOTTOM_SEARCH_BAR_FADE_HEIGHT + BUTTON_SIZE + Math.max(bottomInset, spacing.lg)
 const LEADING_SLIDE_MS = 220
 const LIGHT_RIM = 'inset 0px 1px 0px #ffffff, inset 0px 0px 0px 1px rgba(255, 255, 255, 0.9)'
 
@@ -180,20 +180,20 @@ export function BottomSearchBar({
             StyleSheet.absoluteFill,
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes CSS backgroundImage through to DOM styles; guarded by Platform.OS === 'web'.
             {
-              backgroundImage: `linear-gradient(to bottom, ${transparentColor(fadeColor)} 0px, ${fadeColor} ${FADE_TOP_HEIGHT}px, ${fadeColor} 100%)`
+              backgroundImage: `linear-gradient(to bottom, ${transparentColor(fadeColor)} 0px, ${fadeColor} ${BOTTOM_SEARCH_BAR_FADE_HEIGHT}px, ${fadeColor} 100%)`
             } as ViewStyle
           ]}
         />
       ) : (
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <Svg width="100%" height={FADE_TOP_HEIGHT}>
+          <Svg width="100%" height={BOTTOM_SEARCH_BAR_FADE_HEIGHT}>
             <Defs>
               <LinearGradient id={fadeId} x1="0" y1="0" x2="0" y2="1">
                 <Stop offset="0" stopColor={fadeColor} stopOpacity={0} />
                 <Stop offset="1" stopColor={fadeColor} stopOpacity={1} />
               </LinearGradient>
             </Defs>
-            <Rect width="100%" height={FADE_TOP_HEIGHT} fill={`url(#${fadeId})`} />
+            <Rect width="100%" height={BOTTOM_SEARCH_BAR_FADE_HEIGHT} fill={`url(#${fadeId})`} />
           </Svg>
           <View style={[styles.scrimSolid, { backgroundColor: fadeColor }]} />
         </View>
@@ -345,7 +345,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     left: 0,
     right: 0,
     bottom: 0,
-    paddingTop: FADE_TOP_HEIGHT,
+    paddingTop: BOTTOM_SEARCH_BAR_FADE_HEIGHT,
     paddingHorizontal: spacing.md
   },
   // Overlap 1pt into the gradient's opaque edge to avoid fractional-DPI seams on native Android.

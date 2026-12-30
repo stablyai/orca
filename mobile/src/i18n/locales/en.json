@@ -62,7 +62,8 @@
       "lastCheckedDays_other": "Last checked {{count}}d ago",
       "updateToVersion": "Update to Orca {{version}}",
       "checkUpdatesStatus": "Check for updates, {{status}}",
-      "checkUpdates": "Check for updates"
+      "checkUpdates": "Check for updates",
+      "update": "Update"
     },
     "browserSettingsScreen": {
       "askEachTime": "Ask each time",
@@ -976,9 +977,9 @@
   },
   "home": {
     "appUpdateCard": {
-      "title": "Orca {{version}} is available",
-      "updateAccessibilityLabel": "Orca {{version}} is available, tap to update",
-      "dismissAccessibilityLabel": "Dismiss Orca {{version}} update",
+      "title": "Update available",
+      "updateAccessibilityLabel": "Update available, tap to update",
+      "dismissAccessibilityLabel": "Dismiss update notice",
       "update": "Update"
     },
     "emptyState": {

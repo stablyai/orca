@@ -140,7 +140,7 @@ function blockBody(
 export function useMobileUpdateLink(): { label: string; url: string } {
   const t = useMobileTranslation()
   const mobileUpdate = useWallAppUpdate()
-  return mobileUpdate
+  return mobileUpdate && mobileUpdate.version
     ? {
         label: t('components.protocolBlockScreen.getVersion', 'Get Orca {{version}}', {
           version: mobileUpdate.version
