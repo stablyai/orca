@@ -1187,6 +1187,7 @@
       "anotherDetail": "Zen, Thorium, LibreWolf и другие браузеры из папки профиля",
       "chooseProfile": "Выберите один из профилей (всего {{count}}).",
       "profiles": "Профили",
+      "profileFolderHidden": "Папка не показана",
       "whichProfile": "Какой профиль «{{name}}»? Откройте",
       "profileMatch": "в нужном профиле. Значение поля «{{field}}» заканчивается на {{folders}}.",
       "back": "Назад",

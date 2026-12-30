@@ -27066,6 +27066,7 @@
       "anotherDetail": "Zen、Thorium、LibreWolf などのプロファイルフォルダから",
       "chooseProfile": "{{count}} 件のプロファイルから 1 つ選択してください。",
       "profiles": "プロファイル",
+      "profileFolderHidden": "フォルダー非表示",
       "whichProfile": "どちらの「{{name}}」ですか？ 使いたいプロファイルで",
       "profileMatch": "を開きます。「{{field}}」の末尾は {{folders}} です。",
       "back": "戻る",

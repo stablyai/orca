@@ -27077,6 +27077,7 @@
       "anotherDetail": "프로필 폴더에서 Zen, Thorium, LibreWolf 등 가져오기",
       "chooseProfile": "프로필 {{count}}개 중 하나를 선택하세요.",
       "profiles": "프로필",
+      "profileFolderHidden": "폴더 표시 안 됨",
       "whichProfile": "어느 {{name}} 프로필인가요? 원하는 프로필에서",
       "profileMatch": "주소를 여세요. {{field}} 항목이 {{folders}} 중 하나로 끝납니다.",
       "back": "뒤로",

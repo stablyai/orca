@@ -630,6 +630,7 @@
       "anotherDetail": "Zen, Thorium, LibreWolf et d’autres, depuis un dossier de profil",
       "chooseProfile": "Choisissez l’un des {{count}} profils.",
       "profiles": "Profils",
+      "profileFolderHidden": "Dossier non affiché",
       "whichProfile": "Quel profil « {{name}} » ? Ouvrez",
       "profileMatch": "dans le profil souhaité. Le champ « {{field}} » se termine par {{folders}}.",
       "back": "Retour",

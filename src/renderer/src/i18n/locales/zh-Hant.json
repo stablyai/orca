@@ -1059,6 +1059,7 @@
       "anotherDetail": "從設定檔資料夾匯入 Zen、Thorium、LibreWolf 等瀏覽器的資料",
       "chooseProfile": "請從 {{count}} 個設定檔中選取一個。",
       "profiles": "設定檔",
+      "profileFolderHidden": "未顯示資料夾",
       "whichProfile": "要選哪個「{{name}}」？請在想使用的設定檔中開啟",
       "profileMatch": "查看「{{field}}」，結尾會是 {{folders}}。",
       "back": "返回",

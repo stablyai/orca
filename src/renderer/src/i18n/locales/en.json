@@ -1103,6 +1103,7 @@
       "anotherDetail": "Zen, Thorium, LibreWolf and others, from a profile folder",
       "chooseProfile": "Choose one of {{count}} profiles.",
       "profiles": "Profiles",
+      "profileFolderHidden": "Folder not shown",
       "whichProfile": "Which {{name}}? Open",
       "profileMatch": "in the one you want. Its {{field}} ends in {{folders}}.",
       "back": "Back",

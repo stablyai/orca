@@ -27544,6 +27544,7 @@
       "anotherDetail": "Zen, Thorium, LibreWolf y otros desde una carpeta de perfil",
       "chooseProfile": "Elige uno de los {{count}} perfiles.",
       "profiles": "Perfiles",
+      "profileFolderHidden": "Carpeta no mostrada",
       "whichProfile": "¿Qué perfil «{{name}}»? Abre",
       "profileMatch": "en el que quieras usar. El campo «{{field}}» termina en {{folders}}.",
       "back": "Atrás",

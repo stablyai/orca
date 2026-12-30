@@ -2201,6 +2201,7 @@
       "anotherDetail": "Zen, Thorium, LibreWolf e outros, a partir da pasta do perfil",
       "chooseProfile": "Escolha um dos {{count}} perfis.",
       "profiles": "Perfis",
+      "profileFolderHidden": "Pasta não exibida",
       "whichProfile": "Qual perfil “{{name}}”? Abra",
       "profileMatch": "no perfil desejado. O campo “{{field}}” termina em {{folders}}.",
       "back": "Voltar",

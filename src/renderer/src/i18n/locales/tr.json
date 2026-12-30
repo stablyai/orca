@@ -1060,6 +1060,7 @@
       "anotherDetail": "Profil klasöründen Zen, Thorium, LibreWolf ve diğerleri",
       "chooseProfile": "{{count}} profilden birini seçin.",
       "profiles": "Profiller",
+      "profileFolderHidden": "Klasör gösterilmiyor",
       "whichProfile": "Hangi {{name}} profili?",
       "profileMatch": "adresini istediğiniz profilde açın. {{field}}, {{folders}} ile biter.",
       "back": "Geri",

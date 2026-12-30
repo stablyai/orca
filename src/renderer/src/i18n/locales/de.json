@@ -1060,6 +1060,7 @@
       "anotherDetail": "Zen, Thorium, LibreWolf und andere über einen Profilordner",
       "chooseProfile": "Wähle eines von {{count}} Profilen aus.",
       "profiles": "Profile",
+      "profileFolderHidden": "Ordner nicht angezeigt",
       "whichProfile": "Welches Profil „{{name}}“? Öffne",
       "profileMatch": "im gewünschten Profil. Der Eintrag „{{field}}“ endet auf {{folders}}.",
       "back": "Zurück",

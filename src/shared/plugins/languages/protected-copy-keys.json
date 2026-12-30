@@ -1728,6 +1728,7 @@
     "browser.import.noBrowsers",
     "browser.import.notListed",
     "browser.import.onComputer",
+    "browser.import.profileFolderHidden",
     "browser.import.profileMatch",
     "browser.import.profiles",
     "browser.import.profilesCount",

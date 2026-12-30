@@ -23,10 +23,12 @@ import {
 import type { BrowserImportSources } from './use-browser-import-sources'
 
 function categorySummary(
-  data: BrowserDataImportSelection,
+  policy: BrowserDataImportSelection,
+  available: BrowserDataImportSelection,
   t: Translate,
   list: Intl.ListFormat
 ): string {
+  const data = effectiveImportCategories(policy, available)
   const labels = {
     passwords: t('browser.import.kinds.passwords', 'passwords'),
     cookies: t('browser.import.kinds.cookies', 'cookies'),
@@ -109,11 +111,7 @@ export function BrowserDataImportPicker({
                     detail={
                       multiple
                         ? list.format(names)
-                        : categorySummary(
-                            effectiveImportCategories(policy, single.available),
-                            t,
-                            list
-                          )
+                        : categorySummary(policy, single.available, t, list)
                     }
                     oneLine={multiple}
                     initial={initial === group.family}
@@ -199,6 +197,7 @@ export function DetectedProfiles({
   const folders = profiles
     .filter((profile) => profile.profileName === twin?.profileName)
     .map((profile) => profile.directoryLabel)
+  const hiddenFolder = t('browser.import.profileFolderHidden', 'Folder not shown')
   const firefox = group.family === 'firefox'
   useLayoutEffect(() => {
     const scroller = list.current?.parentElement
@@ -227,7 +226,7 @@ export function DetectedProfiles({
                 icon={<CircleUserRound />}
                 compact
                 name={profile.profileName}
-                aside={profile.directoryLabel ?? profile.profileDirectory}
+                aside={profile.directoryLabel ?? hiddenFolder}
                 initial={initial ? profile.key === initial : i === 0}
                 onChoose={() => choose(profile, list.current?.parentElement?.scrollTop ?? 0)}
               />

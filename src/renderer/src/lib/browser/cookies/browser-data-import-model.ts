@@ -96,22 +96,25 @@ export function buildBrowserImportGroups(
       }
       // Firefox's picker labels already include the folder. Here it has its own column.
       const suffix = ` · ${profile.directory}`
-      const name =
+      const label =
         browser.family === 'firefox' && profiles.length > 1 && profile.name.endsWith(suffix)
           ? profile.name.slice(0, -suffix.length)
           : profile.name || profile.directory
+      const opaque = browser.family === 'firefox' && isFirefoxCustomProfileId(profile.directory)
+      const directoryLabel = opaque ? profile.directoryLabel : profile.directory
+      const name =
+        directoryLabel || profiles.length === 1 ? label : `${options.length + 1}. ${label}`
       const duplicate = seen.get(name)
       if (duplicate) {
         duplicate.duplicateName = true
       }
-      const opaque = browser.family === 'firefox' && isFirefoxCustomProfileId(profile.directory)
       const option: BrowserImportSourceOption = {
         available: cookiesOnly ? COOKIES_ONLY : (profile.available ?? COOKIES_ONLY),
         key: `${machine ?? ''}\0${browser.family}\0${profile.directory}`,
         browserFamily: browser.family,
         browserLabel: browser.label,
         profileDirectory: profile.directory,
-        directoryLabel: opaque ? profile.directoryLabel : profile.directory,
+        directoryLabel,
         profileName: name,
         dropdownName: profile.name,
         duplicateName: Boolean(duplicate),
