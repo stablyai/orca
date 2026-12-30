@@ -1,9 +1,9 @@
-import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { toastSshHostMoveRefused } from '@/hooks/ipc-events/direct-ssh/ssh-managed-server-refusal-toast'
 import { useAppStore } from '@/store/index'
 import {

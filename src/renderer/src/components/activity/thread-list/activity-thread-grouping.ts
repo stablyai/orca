@@ -1,15 +1,16 @@
-import type { AgentListStatus as AgentDotState } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import type { AgentListStatus as AgentDotState } from '#shared/agent-status/presentation/agent-list-status'
 import { translate } from '@/i18n/i18n'
 import { getTranslationResourceVersion } from '@/i18n/translation-resource-version'
 import type { Translate } from '@/i18n/use-translate'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
-import { getAgentRowPrimaryText } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
 import { getActivityThreadWorkspaceTitle } from '@/lib/workspace/activity/activity-thread-display'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 import {
   activityThreadPlainMessagePreview,
@@ -19,8 +20,8 @@ import {
   agentTitle,
   threadAgentStateLabel
 } from '../threads/activity-thread-presentation'
-import { AGENT_LIST_STATUS_RANK } from '../../../../../shared/agent-status/presentation/agent-list-status'
-import type { ActivityGroupBy } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
+import { AGENT_LIST_STATUS_RANK } from '#shared/agent-status/presentation/agent-list-status'
+import type { ActivityGroupBy } from '#shared/agent-status/presentation/agents-view-thread-filters'
 import type { ActivityThreadGroup, AgentPaneThread } from '../threads/activity-thread-types'
 
 function activityStatusRank(thread: AgentPaneThread): number {
@@ -92,7 +93,9 @@ function buildThreadSearchText(thread: AgentPaneThread): string {
     ? `${agentTitle(latest)} ${agentSummary(latest)} ${agentMeta(latest)}`
     : ''
   const plainMessagePreview = activityThreadPlainMessagePreview(thread)
-  return `${thread.paneTitle} ${getActivityThreadWorkspaceTitle(thread.worktree)} ${thread.worktree.branch ?? ''} ${thread.repo?.displayName ?? ''} ${formatAgentTypeLabel(thread.agentType)} ${stateLabel} ${currentPrompt} ${rawCurrentPrompt} ${currentSummary} ${thread.responsePreview} ${latestEventText}\n${plainMessagePreview}`.toLowerCase()
+  return foldSearchText(
+    `${thread.paneTitle} ${getActivityThreadWorkspaceTitle(thread.worktree)} ${thread.worktree.branch ?? ''} ${thread.repo?.displayName ?? ''} ${formatAgentTypeLabel(thread.agentType)} ${stateLabel} ${currentPrompt} ${rawCurrentPrompt} ${currentSummary} ${thread.responsePreview} ${latestEventText}\n${plainMessagePreview}`
+  )
 }
 
 // Thread identity changes with its data, so cache lowercase search text across keystrokes; WeakMap releases dropped threads.
@@ -109,7 +112,7 @@ function threadSearchText(thread: AgentPaneThread): string {
   return text
 }
 
-export const ACTIVITY_SEARCH_QUERY_MAX_BYTES = 2 * 1024
+const ACTIVITY_SEARCH_QUERY_MAX_BYTES = 2 * 1024
 
 export function isActivitySearchQueryTooLarge(
   query: string,
@@ -128,6 +131,6 @@ export function createActivityThreadSearchMatcher(
   if (!trimmedQuery) {
     return () => true
   }
-  const composedQuery = toComposedSearchQuery(trimmedQuery)
+  const composedQuery = toComposedSearchQuery(foldSearchText(trimmedQuery))
   return (thread) => includesComposedSearchText(threadSearchText(thread), composedQuery)
 }

@@ -2,23 +2,23 @@ import {
   AGENT_SESSION_AGENTS_METHOD,
   decodeAgentSessionAgentsResult,
   type AgentSessionRegisteredAgent
-} from '../../../../../shared/agent-session/agent-discovery/agent-session-registered-agents'
+} from '#shared/agent-session/agent-discovery/agent-session-registered-agents'
 import type { AgentChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { CustomAcpAgentIcon } from '#shared/acp/custom-acp-agent-icon'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+} from '#shared/execution-host/execution-host'
+import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import {
   lastVerifiedRuntimeStatus,
   type RuntimeEnvironmentStatus
-} from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
 import { ensureLocalRuntimeCapabilities } from '../../hosts/capabilities/local-runtime-capabilities'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { syncRegisteredStructuredAgentLabels } from '#shared/agent-status/presentation/custom-agent-label-registry'
 
 /** One registered-agent cache per execution host/runtime. Query only capable hosts; unknown/unsupported hosts offer built-ins. Runtime changes invalidate learned lists until that instance answers. */
@@ -221,7 +221,7 @@ export function refreshLocalHostStructuredAgents(): Promise<void> {
   return refreshHostStructuredAgents(LOCAL_EXECUTION_HOST_ID, null, null)
 }
 
-export function readRegisteredAgent(
+function readRegisteredAgent(
   agent: string,
   executionHostId?: string,
   statuses?: HostStructuredAgentsStatuses

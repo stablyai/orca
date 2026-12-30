@@ -94,17 +94,15 @@ export function createDialAbortController(): {
   }
 }
 
-export function isForegroundHedgeSuperseded(
+function isForegroundHedgeSuperseded(
   logical: StableLogicalRpcClient,
-  { inboundBefore, resumeGeneration }: RelayHedge
+  { cancelIfAnswered, resumeGeneration }: RelayHedge
 ): boolean {
-  const latestInbound = logical.getLastInboundAt?.()
   return (
     logical.getGeneration() !== resumeGeneration ||
     (logical.getActivePath() === 'relay' &&
       logical.getState() === 'connected' &&
-      latestInbound != null &&
-      latestInbound !== inboundBefore)
+      cancelIfAnswered())
   )
 }
 
@@ -143,7 +141,7 @@ export function trackForegroundHedge(
   }
 }
 
-export type SupervisorRuntime = {
+type SupervisorRuntime = {
   logical: StableLogicalRpcClient
   backgroundGrace: MobileRelayBackgroundGrace
   directGrace: MobileRelayDirectGraceTimer
@@ -171,7 +169,7 @@ export function bindSupervisorLogicalState(
   return unsubscribe
 }
 
-export function handleSupervisorLogicalStateChange(args: {
+function handleSupervisorLogicalStateChange(args: {
   state: ConnectionState
   logical: StableLogicalRpcClient
   backgroundGrace: MobileRelayBackgroundGrace

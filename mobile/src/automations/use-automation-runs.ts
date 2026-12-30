@@ -1,5 +1,5 @@
 import { translate } from '../i18n/mobile-i18n'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import {
   toAutomationOwnerPrecondition,
@@ -8,6 +8,13 @@ import {
 import { compareAutomationRunsNewestFirst } from '../../../src/shared/automations/history/automation-run-cursor'
 import { automationRunsRead } from './automation-operations'
 import { automationErrorMessage } from './automation-error'
+import {
+  dropReadTap,
+  noteReadTap,
+  PollRefusedError,
+  readAfterTap,
+  useReadTap
+} from './automation-read-tap'
 import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
 
 export type AutomationRunScope = {
@@ -40,7 +47,9 @@ export function useAutomationRuns(
   revision: number,
   connected: boolean,
   selected?: MobileAutomationRun,
-  observing = true
+  observing = true,
+  /** Changes when the user opens this list; null when the app opened it by itself. */
+  tap: string | null = ''
 ) {
   const records = useRef(new Map<string, MobileAutomationRun>())
   const histories = useRef(new Map<string, History>())
@@ -50,7 +59,11 @@ export function useAutomationRuns(
   const epoch = useRef(0)
   const lock = useRef(false)
   const pending = useRef(false)
+  // The read under way and any queued behind it, for a refresh that waits on both.
+  const reading = useRef<Promise<void>>(Promise.resolve())
   const key = query ? JSON.stringify(query) : GLOBAL_SCOPE
+  const tapKey = useId()
+  useReadTap(tapKey, tap === null && !selected ? null : `${tap}\n${key}\n${selected?.id}`)
   const observation = useRef(observing)
   const scope = useRef(query)
   const selection = useRef(selected)
@@ -74,9 +87,13 @@ export function useAutomationRuns(
         if (!next) {
           pending.current = true
         }
-        return
+        return reading.current
       }
       lock.current = true
+      let finish = () => {}
+      reading.current = new Promise((resolve) => {
+        finish = resolve
+      })
       setLoading(true)
       const at = epoch.current
       const generation = client.getGeneration?.()
@@ -100,16 +117,18 @@ export function useAutomationRuns(
           if (!observation.current) {
             return
           }
-          const reply = await automationRunsRead.request(client, {
+          const params = {
             limit: 30,
             preview: true,
             ...requestScope,
             ...(cursor ? { cursor } : {})
-          })
+          }
+          const page = await readAfterTap(client, tapKey, (options) =>
+            automationRunsRead.request(client, params, options).then(automationRunsRead.interpret)
+          )
           if (!current()) {
             return
           }
-          const page = automationRunsRead.interpret(reply)
           unreadable ||= page.unreadableRuns > 0
           for (const run of page.runs) {
             records.current.set(run.id, run)
@@ -145,7 +164,7 @@ export function useAutomationRuns(
         }
         setError(null)
       } catch (failure) {
-        if (current()) {
+        if (current() && !(state.loaded && failure instanceof PollRefusedError)) {
           setError(automationErrorMessage(failure, translate))
         }
       } finally {
@@ -155,12 +174,13 @@ export function useAutomationRuns(
           render((value) => value + 1)
           if (pending.current) {
             pending.current = false
-            void read()
+            await read()
           }
         }
+        finish()
       }
     },
-    [client, key]
+    [client, key, tapKey]
   )
   useEffect(() => {
     epoch.current++
@@ -173,10 +193,14 @@ export function useAutomationRuns(
     }
   }, [client, key, connected])
   useEffect(() => {
+    // A tap made offline must not start a stopped server once the phone reconnects.
+    if (client && client.getState() !== 'connected') {
+      dropReadTap(tapKey)
+    }
     if (connected && observing) {
       void load()
     }
-  }, [load, connected, observing, revision, selected?.id])
+  }, [client, tapKey, load, connected, observing, revision, selected?.id])
   return {
     runs: history.ids.flatMap((id) => {
       const run = records.current.get(id)
@@ -196,10 +220,14 @@ export function useAutomationRuns(
     error,
     loadMore: () => {
       if (history.cursor) {
+        noteReadTap(tapKey)
         void load(history.cursor)
       }
     },
-    reload: () => void load(),
+    reload: () => {
+      noteReadTap(tapKey)
+      return load()
+    },
     /** The scope these runs were listed under; its owner fences full-row reads. */
     scope: query
   }

@@ -8,7 +8,7 @@ import { PageRouteUnavailableScreen } from '../../../src/mobile-web-shell/presen
 import { firstParam } from '../../../src/navigation/route-param-reader'
 
 // The page's own params; with none it opens on its list.
-const PAGE_PARAMS = ['new', 'automation', 'run', 'runs', 'server'] as const
+const PAGE_PARAMS = ['new', 'automation', 'run', 'runs', 'server', 'reopened'] as const
 
 export default function MobileAutomationsRoute() {
   const params = useLocalSearchParams<

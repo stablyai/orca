@@ -1,3 +1,4 @@
+import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
 import { watchEmptyChatRows } from './structured-agent-session-empty-chat-rows'
 import { structuredQuestionStatusObserver } from './structured-agent-session-question-status-observer'
 import { pruneSharedCodexProofs } from '../../../codex/app-server/shared-servers/codex-shared-server-pool'
@@ -28,7 +29,7 @@ import {
   createPendingWritesDrainer,
   type InstalledRuntime
 } from './structured-agent-session-runtime-teardown'
-import { AgentSessionRecoveryCapsule } from '../records/agent-session-recovery-capsule'
+import { AgentSessionRecoveryCapsule } from '../records/recovery/agent-session-recovery-capsule'
 import type { OpenedAgentSessionRecordStore } from '../records/agent-session-record-store-slot'
 import { installAgentSessionAttachments } from './structured-agent-session-attachment-wiring'
 import {
@@ -182,6 +183,7 @@ export async function installOnJournal(
   )
   const providerNaming = createStructuredAgentSessionProviderNaming({
     adapter,
+    store,
     logger: deps.logger
   })
   const isReadOnly = (sessionId: string): boolean =>
@@ -209,6 +211,13 @@ export async function installOnJournal(
     ...(deps.idleCompaction ? { idleCompaction: deps.idleCompaction } : {}),
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
+    launchArgsSetEffort: async (agent) => {
+      const args = await deps.resolveLaunchArgs(agent)
+      const effort = getAgentSessionOptionLaunchCatalog(agent)?.unknownModelOptions?.find(
+        (option) => option.id === 'effort'
+      )
+      return effort?.apply.removeAgentArgs?.(args).length !== args.length
+    },
     resolveLaunchEnv: (provider) => context.environment.resolveAgentEnvironment(provider),
     resolveWorkspacePath: deps.resolveWorkspacePath,
     checkpointFolder: wslMovedChatCheckpointFolder,
@@ -216,6 +225,7 @@ export async function installOnJournal(
       ? { createWorkspacePathResolver: deps.createWorkspacePathResolver }
       : {}),
     ...(deps.isWorkspaceGone ? { isWorkspaceGone: deps.isWorkspaceGone } : {}),
+    openCodeProfileStatus: deps.openCodeProfileStatus,
     ...(deps.resolveSwitchAccountHome
       ? { resolveSwitchAccountHome: deps.resolveSwitchAccountHome }
       : {}),

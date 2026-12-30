@@ -89,7 +89,12 @@ export type CustomCliAgentsSettings = {
 const CUSTOM_CLI_ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
 const FORBIDDEN_CLI_ENV_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 const PROCESS_EXT_RE = /\.(?:exe|cmd|bat|ps1)$/i
-const SAFE_UNQUOTED_CMD_RE = /^[A-Za-z0-9_@%+=:,./\\-]+$/
+// cmd keeps % bare so %LOCALAPPDATA%\agent.exe still expands.
+const SAFE_UNQUOTED_CMD_RE: Record<AgentStartupShell, RegExp> = {
+  posix: /^[A-Za-z0-9_./][A-Za-z0-9_./-]*$/,
+  powershell: /^(?:[A-Za-z]:[\\/])?[A-Za-z0-9_./\\][A-Za-z0-9_./\\-]*$/,
+  cmd: /^[A-Za-z0-9_%./\\][A-Za-z0-9_@%+:./\\-]*$/
+}
 
 export const customCliAgentConfigSchema = lazyZodSchema(() =>
   z.object({
@@ -197,7 +202,7 @@ export function customCliExpectedProcess(config: CustomCliAgentConfig): string {
   return basename.toLowerCase().replace(PROCESS_EXT_RE, '')
 }
 
-export type CustomCliStartupPlan = {
+type CustomCliStartupPlan = {
   agent: string
   launchCommand: string
   expectedProcess: string
@@ -240,7 +245,7 @@ export function buildCustomCliStartupPlan(
   }
 
   const rawCommand = argvTokens[0] ?? ''
-  const commandHead = SAFE_UNQUOTED_CMD_RE.test(rawCommand)
+  const commandHead = SAFE_UNQUOTED_CMD_RE[shell].test(rawCommand)
     ? rawCommand
     : shell === 'powershell'
       ? `& ${quoteStartupArg(rawCommand, shell)}`

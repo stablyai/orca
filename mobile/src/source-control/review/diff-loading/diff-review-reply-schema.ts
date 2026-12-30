@@ -77,7 +77,7 @@ function readProjectedCompareStatus(value: unknown): GitBranchCompareStatus {
   return parsed.success ? parsed.data : 'error'
 }
 
-export type MobileReviewWorktreeMetadata = {
+type MobileReviewWorktreeMetadata = {
   diffComments: unknown
   mobileDiffReview: unknown
 }

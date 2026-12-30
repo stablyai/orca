@@ -377,7 +377,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   tabs: { marginTop: spacing.sm },
   count: { color: colors.textSecondary, fontWeight: '500' },
   quickAdd: { marginTop: spacing.md },
-  field: { marginTop: spacing.sm, minHeight: 96 },
+  field: { marginTop: spacing.sm, minHeight: 96, paddingVertical: spacing.md },
   gauge: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   gaugeText: { fontSize: 13, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
   gaugeTrack: {

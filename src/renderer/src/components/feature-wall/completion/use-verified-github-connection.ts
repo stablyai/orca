@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { delayUnlessAborted } from '../../../../../shared/concurrency/abort-aware-delay'
+import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'

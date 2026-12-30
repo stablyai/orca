@@ -86,12 +86,6 @@ export function AutomationsPageSurface({
   } = local
   const { hostCatalog, hasListItems, selected, selectedRow, selectedExternal } = list
   const selectedAutomationRunPage = setup.selectedAutomationRunPage
-  const selectedRunWorktreeMap = new Map(
-    setup.selectedRuns.flatMap((run) => {
-      const worktree = list.runTargetFor(run).worktree
-      return worktree ? [[run.id, worktree] as const] : []
-    })
-  )
   const runSelectedRowAction = (action: (row: AutomationListRow) => void): void => {
     if (selectedRow) {
       action(selectedRow)
@@ -185,6 +179,8 @@ export function AutomationsPageSurface({
           )}
           <AutomationRunsDashboardSurface
             tabs={tabs('runs')}
+            filter={local.runsFilter}
+            onFilterChange={local.setRunsFilter}
             notice={ownerNotice}
             rows={list.visibleRows}
             entries={runsDashboard.entries}
@@ -352,7 +348,14 @@ export function AutomationsPageSurface({
           hostLabelById={presentation.hostLabelById}
           selectedRunNowAvailability={presentation.selectedRunNowAvailability}
           isRunNowPending={isRunNowPending}
-          worktreeMap={selectedRunWorktreeMap}
+          worktreeMap={
+            new Map(
+              setup.selectedRuns.flatMap((run) => {
+                const worktree = list.runTargetFor(run).worktree
+                return worktree ? [[run.id, worktree] as const] : []
+              })
+            )
+          }
           requestExternalAction={externalActions.requestExternalAction}
           runNow={() => runSelectedRowAction(runActions.runNow)}
           openEditDialog={() => runSelectedRowAction(editorActions.openEditDialog)}
