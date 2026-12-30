@@ -153,7 +153,7 @@ it('keeps a send queued through a manual Send until the outdated Claude finishes
   await current.settleAccepted(opening, 'opening')
   const session = current.host.collaboratorsForTests().sessions.get(SESSION)!
   const child = session.child!
-  child.cliTooOld = true
+  child.refusedModels = ['Opus 5.5']
   const handle = { idKind: 'task_id', id: 'command' } as const
   current.host.publishChildWorkEvidence(SESSION, [
     {
@@ -162,12 +162,20 @@ it('keeps a send queued through a manual Send until the outdated Claude finishes
       child: { handle, kind: 'command', residency: 'background', state: 'working', stoppable: true }
     }
   ])
-  const { id, result } = current.send('after the command', 'queue-if-active')
+  const { id, result } = current.send('after the command', 'queue-if-active', {
+    carried: { model: 'claude-opus-5-5' }
+  })
   expect(await result).toMatchObject({ ok: true, value: { queued: { messageId: id } } })
   expect(await current.sendNow(id)).toMatchObject({
     ok: false,
     refusal: { details: { reason: 'backgroundTasksRunning' } }
   })
+  const other = current.send('on the running Claude', 'queue-if-active', {
+    carried: { model: 'claude-sonnet-5-6' }
+  })
+  expect(await other.result).toMatchObject({ value: { submission: { dispatchState: 'pending' } } })
+  await eventually(() => expect(current.dispatch.mock.calls.length).toBe(2))
+  await current.settleAccepted(other.id, 'other')
   await current.host.queued.refresh.andDeliver(SESSION)
   expect(await current.handoff(id)).toBeUndefined()
   expect(session.child).toBe(child)

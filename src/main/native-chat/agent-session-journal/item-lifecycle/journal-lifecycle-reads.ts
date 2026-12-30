@@ -13,12 +13,11 @@ export type JournalOutgrownChildRead = {
   fence: number
   /** The run's first fence when its agent was reattached at `fence`; rows since then are its own. */
   launchFence?: number
-  restoring?: true
   nextClientMessageId?: string
 }
 
 export type JournalOutgrownChild = {
-  modelTooOld?: boolean
+  refusedModels?: string[]
   signedOut: boolean
   usageLimited: boolean
   newestTurnCompletedAt: number | undefined

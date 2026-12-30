@@ -1,5 +1,6 @@
 import { isStructuredAgentSessionCommandTurnId } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { structuredMessageSteeringOptionsDiffer } from '../../../shared/agent-session/options/codex-message-compiler'
+import { queuedCardAsksModel } from './submissions/journal-domain-submission-consume'
 import type Database from '../../sqlite/sync-database'
 import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -175,6 +176,9 @@ export function admitJournalQueueBatch(
   }
   if (journalDomainHeldMessageIds(db, target, savedAt).length) {
     refuseBatch('editing')
+  }
+  if (rows.some(({ card }) => queuedCardAsksModel(facts.heldModels, card, work.record))) {
+    refuseBatch('working')
   }
   const compatible = queueBatchCompatibility(
     rows.map(({ card }) => card),

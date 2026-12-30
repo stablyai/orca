@@ -38,7 +38,7 @@ export type QueuedMessageDrainDeps = {
     journal: SqlAgentSessionJournal
   ) => Promise<JournalAutomaticSelection>
   wakeDelivery: (sessionId: string) => void
-  replacementWaits?: (sessionId: string) => Promise<boolean>
+  holdRefusedModels?: (sessionId: string) => Promise<unknown>
   /** The daemon still holds this chat's agent from the last run; its attach writes and wakes the drain. */
   keptAgentPending?: (sessionId: string) => Promise<boolean>
   submissionReceipt?: (sessionId: string) => JournalOperationReceipt
@@ -123,9 +123,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
     if (journal.queuedMessages.waitingCount() === 0 && journal.reopenFloor() === null) {
       return
     }
-    if (session.child && (await this.deps.replacementWaits?.(sessionId))) {
-      return
-    }
+    await this.deps.holdRefusedModels?.(sessionId)
     const fence = this.deps.conversationFence(sessionId)
     if (isBotGroupMemberSession(sessionId) && this.deps.restartContinued?.()) {
       await liftStructuredQueueRestartHold(journal, fence)

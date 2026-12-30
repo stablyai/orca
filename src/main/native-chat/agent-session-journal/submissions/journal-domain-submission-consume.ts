@@ -1,3 +1,6 @@
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { asksRefusedModel } from '#shared/agent-session/options/model-catalog/model-id-label'
+import { queuedCardTurnOptions } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { JournalReopenFloor } from '../queued-messages/queued-message-pause-marks'
 import { QUEUE_CARD_SENDER_KIND_SQL } from '../database/journal-submission-window-indexes'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
@@ -32,6 +35,12 @@ import { queuedForSavedAgent, type QueuedMessageRow } from '../queued-messages/q
 
 type Submission = Extract<JournalWriterOperation, { kind: 'submission' }>
 
+export const queuedCardAsksModel = (
+  models: readonly string[] | undefined,
+  card: Parameters<typeof queuedCardTurnOptions>[0],
+  chat: AgentSessionRecord | null | undefined
+) => asksRefusedModel(models, queuedCardTurnOptions(card, undefined, chat ?? undefined))
+
 type JournalDomainQueueSelection = {
   reopenFloor: JournalReopenFloor | null
   /** Wall-clock milliseconds that decide which persisted edit holds are live. */
@@ -42,6 +51,8 @@ type JournalDomainQueueSelection = {
   automatic: boolean
   releasedMailTurn?: string
   mail?: JournalMailCustody
+  heldModels?: readonly string[]
+  chat?: AgentSessionRecord | null
   /** Only other agents' mail may join a turn that has not taken in earlier mail yet. */
   mailOnly?: boolean
   /** False keeps mail out of a running turn, as for a person's card queued without steering. */
@@ -225,6 +236,10 @@ export function nextJournalDomainQueueCard(
           pastWaitingPick ||= !mail
           continue
         }
+      }
+      // It waits for a newer agent; a card for another model may go past it.
+      if (queuedCardAsksModel(selection.heldModels, card, selection.chat)) {
+        continue
       }
       // A delayed follow-up may only join the turn its sender checked.
       if (

@@ -1,4 +1,5 @@
-import { claudeReplacementWaits } from '../operations/structured-agent-session-provider-switch-owed-work'
+import { asksRefusedModel } from '#shared/agent-session/options/model-catalog/model-id-label'
+import { holdRefusedModels } from '../operations/structured-agent-session-provider-switch-owed-work'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
@@ -100,7 +101,7 @@ export function callerReadsAgentRefusal(
   return null
 }
 
-export function owedSwitchWorkRefusal(block: ProviderSwitchOwedWorkBlock): AgentSessionWireRefusal {
+function owedSwitchWorkRefusal(block: ProviderSwitchOwedWorkBlock): AgentSessionWireRefusal {
   return block === 'workerTaskOpen'
     ? refuse(
         'agent_session_operation_invalid',
@@ -168,7 +169,7 @@ export async function queuedCardFit(
   picksOtherAgent: boolean,
   picksApply: boolean
 ): Promise<{
-  kind: 'send' | 'join' | 'wait' | 'new-turn'
+  kind: 'send' | 'join' | 'wait' | 'new-turn' | 'new-agent'
   options?: Record<string, string>
   targetSelection?: QueuedMessageRow['targetSelection']
 }> {
@@ -181,6 +182,10 @@ export async function queuedCardFit(
   const sentRow = returned
     ? { ...row, ...(options && { options }), ...(targetSelection && { targetSelection }) }
     : row
+  const held = picksOtherAgent ? [] : await holdRefusedModels(context, sessionId)
+  if (asksRefusedModel(held, options)) {
+    return { kind: queuedSendBusy(work) ? 'new-turn' : 'new-agent', ...sent }
+  }
   const child = context.sessions.get(sessionId)?.child
   const needsNewTurn =
     !picksOtherAgent &&
@@ -238,9 +243,6 @@ export async function prepareQueuedSendDispatch(args: {
       ? { ...row, targetSelection: record.stagedTargetSelection }
       : row
   const picksOtherAgent = queuedCardPicksOtherAgent(record, retargeted, picksApply)
-  if (await claudeReplacementWaits(context, sessionId)) {
-    return { kind: 'refused', refusal: owedSwitchWorkRefusal('backgroundTasksRunning') }
-  }
   const refusal = picksOtherAgent
     ? await queuedSendPickRefusal(context, caller, sessionId, retargeted, work)
     : null
@@ -256,6 +258,9 @@ export async function prepareQueuedSendDispatch(args: {
     picksOtherAgent,
     picksApply
   )
+  if (kind === 'new-agent') {
+    return { kind: 'refused', refusal: owedSwitchWorkRefusal('backgroundTasksRunning') }
+  }
   if (kind === 'join') {
     markPickedSteer(journal, submissionId)
   } else if (kind !== 'send') {

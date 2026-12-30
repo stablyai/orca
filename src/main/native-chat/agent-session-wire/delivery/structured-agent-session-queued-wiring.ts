@@ -1,4 +1,4 @@
-import { claudeReplacementWaits } from '../operations/structured-agent-session-provider-switch-owed-work'
+import { holdRefusedModels } from '../operations/structured-agent-session-provider-switch-owed-work'
 import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type {
@@ -58,7 +58,7 @@ export function wireStructuredAgentSessionQueuedMessages(
       structuredAgentSessionConversationFence(context().deps.store, sessionId),
     wakeDelivery: (sessionId) => context().wakeDelivery(sessionId),
     keptAgentPending,
-    replacementWaits: (id) => claudeReplacementWaits(context(), id),
+    holdRefusedModels: (id) => holdRefusedModels(context(), id),
     restartContinued: () => restartContinued,
     // Claiming a pick while the chat owes work would stage a switch that blocks that very work.
     owedWork: async (sessionId) => {

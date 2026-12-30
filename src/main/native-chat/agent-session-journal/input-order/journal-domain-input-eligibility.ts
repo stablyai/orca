@@ -135,6 +135,7 @@ export function selectJournalEligibleQueueCard(
       scope,
       {
         ...facts,
+        chat: state.record,
         now,
         steer,
         activeTurnItemId: state.activeTurnItemId,

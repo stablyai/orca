@@ -1,4 +1,4 @@
-import { claudeReplacementWaits } from '../operations/structured-agent-session-provider-switch-owed-work'
+import { holdRefusedModels } from '../operations/structured-agent-session-provider-switch-owed-work'
 import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -191,9 +191,7 @@ export async function admitStructuredAgentSessionSend(
         ? (await sessionProviderSwitchOwedWorkBlock(context, ctx.sessionId, session)) !== null
         : context.deps.hasOpenDispatch?.(record) === true
       : false
-  const owesWork =
-    switchOwesWork ||
-    (fromPerson && !switchesAgent && (await claudeReplacementWaits(context, ctx.sessionId)))
+  await holdRefusedModels(context, ctx.sessionId)
   // Never steer a message meant for a newly selected harness into the old harness's running turn.
   const requested = structuredAgentSessionSendDelivery({
     requested: params.delivery,
@@ -243,7 +241,7 @@ export async function admitStructuredAgentSessionSend(
         deliveryMode,
         ...(params.steerIntoTurnItemId ? { steerIntoTurnItemId: params.steerIntoTurnItemId } : {}),
         ...(params.steerWithRunningTurnOptions ? { steerWithRunningTurnOptions: true } : {}),
-        ...(owesWork ? { owesWork: true as const } : {}),
+        ...(switchOwesWork ? { owesWork: true as const } : {}),
         ...(queueOnly ? { queueOnly: true } : {}),
         ...(!fromPerson && !params.options && !params.selection ? { followsChatModel: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined

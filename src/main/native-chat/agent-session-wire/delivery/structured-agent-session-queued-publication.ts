@@ -102,13 +102,12 @@ export function structuredQueueSendGate(
     }
     const record = host.store.getRecord(sessionId)
     const { card } = answer.queue
-    const replacing = host.sessions.get(sessionId)?.child?.cliTooOld
     return {
       record,
       authority: captureHostStructuredAgentSessionWork(host, sessionId, journal),
       work,
       state: work.queueState(),
-      selected: card && (replacing || openTaskHoldsSwitch(host, record, card)) ? null : card
+      selected: card && openTaskHoldsSwitch(host, record, card) ? null : card
     }
   }
 }

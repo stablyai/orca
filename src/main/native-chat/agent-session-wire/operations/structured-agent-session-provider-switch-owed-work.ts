@@ -8,7 +8,12 @@ import {
 } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
-import { structuredAgentSessionChildOwesWakeUp } from '../recovery/structured-agent-session-outgrown-child'
+import {
+  noteRefusedModels,
+  structuredAgentSessionChildOwesWakeUp,
+  structuredAgentSessionChildOwesWork
+} from '../recovery/structured-agent-session-outgrown-child'
+import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 
 type ProviderSwitchStoreContext = {
@@ -32,55 +37,57 @@ export function wakeUpChildWork(
     : context.readChildWork(sessionId)
 }
 
-/** Keep the card until the old Claude can retire, including its last background wake-up. */
-export async function claudeReplacementWaits(
+/** While Claude still owes work, messages for a model it refused wait until it can be replaced. */
+export async function holdRefusedModels(
   context: StructuredAgentSessionMutationContext,
   sessionId: string
-): Promise<boolean> {
+): Promise<readonly string[] | undefined> {
   const session = context.sessions.get(sessionId)
-  if (session?.params.provider !== 'claude' || session.child?.close) {
-    return false
+  const queue = session?.journal.queuedMessages
+  if (queue) {
+    queue.heldModels = await readHeldModels(context, sessionId, session)
   }
-  const { child, journal } = session
+  return queue?.heldModels
+}
+
+async function readHeldModels(
+  context: StructuredAgentSessionMutationContext,
+  sessionId: string,
+  { child, journal, params }: StructuredAgentSessionHostSession
+): Promise<readonly string[]> {
+  if (params.provider !== 'claude' || child?.close) {
+    return []
+  }
   const record = context.deps.store.getRecord(sessionId)
   if (!child) {
     // A manual Send can arrive before the kept agent publishes its background work.
     const run = record && agentSessionRunPlacement(record)
     if (!record || run?.kind !== 'relayed' || run.rootExited || run.outcomeLost) {
-      return false
+      return []
     }
-    const prior = await journal.reads.outgrownChild({
-      fence: run.fence,
-      launchFence: run.launchFence,
-      restoring: true
+    const { refusedModels = [] } = await journal.reads.outgrownChild({
+      fence: run.fence + 1,
+      launchFence: run.launchFence ?? run.fence
     })
-    return prior.modelTooOld === true && (await providerRelayRunLiveness(record)) !== 'gone'
+    const gone = refusedModels.length === 0 || (await providerRelayRunLiveness(record)) === 'gone'
+    return gone ? [] : refusedModels
   }
-  const open = context.childWorkOpen(sessionId)
-  const work = () => wakeUpChildWork(context, sessionId, session)
-  if (open && child.cliTooOld) {
-    return true
-  }
+  const launchFence = agentSessionRunLaunchFence(record, child.fence)
+  const starting = child.phase === 'starting'
+  // Saved refusals are otherwise read by the next send, which this work would hold.
   if (
-    !open &&
-    child.phase !== 'starting' &&
-    !structuredAgentSessionChildOwesWakeUp(undefined, work())
-  ) {
-    return false
-  }
-  const facts = await journal.reads.outgrownChild({
-    fence: child.fence,
-    launchFence: agentSessionRunLaunchFence(record, child.fence)
-  })
-  if (session.child !== child || child.close || !(child.cliTooOld || facts.modelTooOld)) {
-    return false
-  }
-  child.cliTooOld = true
-  return (
-    child.phase === 'starting' ||
+    starting ||
     context.childWorkOpen(sessionId) ||
-    structuredAgentSessionChildOwesWakeUp(facts.newestTurnCompletedAt, work())
-  )
+    structuredAgentSessionChildOwesWakeUp(undefined, context.readChildWork(sessionId)) ||
+    (launchFence < child.fence && !child.refusedModels)
+  ) {
+    const facts = await journal.reads.outgrownChild({ fence: child.fence, launchFence })
+    noteRefusedModels(child, facts.refusedModels)
+  }
+  const refused = child.refusedModels ?? []
+  const work = retainedStructuredAgentSessionWork(context, sessionId)
+  const owes = refused.length > 0 && (starting || (await structuredAgentSessionChildOwesWork(work)))
+  return owes ? refused : []
 }
 
 /** A live child that hit a usage limit or signed out cannot finish in-process subagents or run wake-ups. */
