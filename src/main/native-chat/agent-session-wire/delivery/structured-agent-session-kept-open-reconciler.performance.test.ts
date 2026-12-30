@@ -121,8 +121,12 @@ it('shares one five-minute retry cadence across staggered daemon starts', async 
   }
 })
 
-/** Asks and reattaches, in seconds from now; every reattach times out after 10 s. */
-async function timedOutChat(says: (second: number) => 'kept' | 'unknown', seconds: number) {
+/** Asks and reattaches, in seconds from now; a reattach times out after 10 s unless it is `busy`. */
+async function timedOutChat(
+  says: (second: number) => 'kept' | 'unknown',
+  seconds: number,
+  busy: number[] = []
+) {
   const from = Date.now()
   const now = () => (Date.now() - from) / 1000
   const asks: number[] = []
@@ -140,7 +144,9 @@ async function timedOutChat(says: (second: number) => 'kept' | 'unknown', second
     fence: () => 1,
     settle: async () => {},
     reattachKept: async () => {
-      reattaches.push(now())
+      if (busy.includes(reattaches.push(now()))) {
+        return 'busy'
+      }
       // ast-grep-ignore: test-no-real-time-wait -- runs on the fake clock.
       await new Promise((resolve) => setTimeout(resolve, 10_000))
       return 'timed-out'
@@ -155,9 +161,10 @@ async function timedOutChat(says: (second: number) => 'kept' | 'unknown', second
   return { asks, reattaches }
 }
 
-it('retries within 15 s of a timeout that ends after a long backoff was already set', async () => {
-  const { reattaches } = await timedOutChat((second) => (second < 130 ? 'unknown' : 'kept'), 600)
-  expect(reattaches.slice(0, 2)).toEqual([254, 279])
+it('retries within 15 s of a timeout that ends after a long backoff was set, also while busy', async () => {
+  const says = (second: number) => (second < 130 ? 'unknown' : 'kept')
+  const { reattaches } = await timedOutChat(says, 600, [2, 3])
+  expect(reattaches.slice(0, 5)).toEqual([254, 279, 294, 309, 324])
 })
 
 it('goes back to the five-minute cadence when a start stops answering after a timeout', async () => {

@@ -93,11 +93,11 @@ export class StructuredAgentSessionKeptReattaches {
     const outcome = await this.input
       .reattachKept(id, open)
       .catch((error: unknown) => this.input.warn(id, error))
-    run.timedOut = outcome === 'timed-out'
     // A chat closed and reopened meanwhile has its own wait, which this attempt must not end.
     if (outcome === 'busy' || this.input.sessions.get(id) !== open) {
       return
     }
+    run.timedOut = outcome === 'timed-out'
     if (outcome === 'timed-out') {
       run.timeouts += 1
     } else {
