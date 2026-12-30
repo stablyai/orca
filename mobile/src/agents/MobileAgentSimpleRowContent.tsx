@@ -33,7 +33,7 @@ export function MobileAgentSimpleRowContent(props: {
   feedLead?: FeedRowLead
   /** A Threads row's right-hand slot; without one the row shows its age and no pull request, as Feed's do. */
   slot?: AgentRowSlot
-  /** A Threads row's last line: its project and host. */
+  /** A Threads row goes by its own title, over this: its project and host. */
   origin?: string
 }) {
   const t = useMobileTranslation()
@@ -58,14 +58,16 @@ export function MobileAgentSimpleRowContent(props: {
     props.slot === 'working' || row.timeAt <= 0 ? null : (
       <SimpleRowSlot row={row} slot={props.slot} />
     )
-  const lines = simpleSessionLines(row, props.footer, props.computer, props.feedLead)
-  const place = props.origin ? null : lines.place
-  const where = lines.detail || place
-  const origin = props.origin ? (
-    <Text style={styles.where} numberOfLines={1}>
-      {props.origin}
-    </Text>
-  ) : null
+  const lines =
+    props.origin === undefined
+      ? simpleSessionLines(row, props.footer, props.computer, props.feedLead)
+      : {
+          title: markdownPreviewLine(row.title) || row.title,
+          chatTitle: true,
+          detail: props.origin || null,
+          place: null
+        }
+  const where = lines.detail || lines.place
   const mark = row.entry.bot ? (
     <MobileBotAvatar
       avatar={mobileBotAvatarSource(
@@ -114,7 +116,7 @@ export function MobileAgentSimpleRowContent(props: {
   )
   // Keep the text parent mounted on Android when a reconnect clears stale opacity (RN #60018).
   // Nothing to say under the name: it sits in the middle, the mark and age stacked beside it.
-  if (!where && !workers && !origin) {
+  if (!where && !workers) {
     return (
       <View
         collapsable={Platform.OS !== 'android'}
@@ -134,24 +136,21 @@ export function MobileAgentSimpleRowContent(props: {
         {title}
         {mark}
       </View>
-      {where || origin || slot ? (
+      {where || slot ? (
         <View style={styles.whereLine}>
-          {/* With nothing said under the name, the origin takes that line. */}
-          {where ? null : origin}
           {lines.detail ? (
             <Text style={[styles.where, styles.whereCapped]} numberOfLines={1}>
               {lines.detail}
             </Text>
           ) : null}
-          {place ? (
+          {lines.place ? (
             <Text style={styles.where} numberOfLines={1}>
-              {lines.detail ? ` · ${place}` : place}
+              {lines.detail ? ` · ${lines.place}` : lines.place}
             </Text>
           ) : null}
           {slot}
         </View>
       ) : null}
-      {where ? origin : null}
       {workers ? (
         <Pressable
           accessibilityRole="button"

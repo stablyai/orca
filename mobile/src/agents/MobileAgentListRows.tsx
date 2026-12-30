@@ -176,13 +176,13 @@ function AgentListRowContent(props: AgentListRowProps) {
   const origin =
     slot && row.depth === 0 && !row.entry.bot
       ? [
-          props.under === 'project' || repo === row.entry.workspaceName ? null : repo,
+          props.under === 'project' ? null : repo || row.entry.workspaceName,
           executionHost?.label,
           props.under !== 'desktop' && (props.nameDesktop || !executionHost) ? desktop : null
         ]
           .filter(Boolean)
           .join(' · ')
-      : ''
+      : undefined
   const place = [
     props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType) : row.entry.workspaceName,
     ...(origin ? [origin] : [executionHost?.label, props.nameDesktop ? desktop : null])
@@ -226,7 +226,7 @@ function AgentListRowContent(props: AgentListRowProps) {
     ? simpleSessionLines(row, props.footer, computer, props.feedLead)
     : null
   const lone =
-    !!lines && props.workersOpen === undefined && !lines.detail && !lines.place && !origin
+    !!lines && props.workersOpen === undefined && !origin && !lines.detail && !lines.place
   return (
     <RowSwipe row={row} handlers={props.handlers} threads={slot !== undefined}>
       {(guardPress, dragged) => {
