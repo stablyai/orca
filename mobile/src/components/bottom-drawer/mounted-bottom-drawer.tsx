@@ -23,10 +23,13 @@ import {
 } from './bottom-drawer-drag-motion'
 import { bottomDrawerStylesSheet } from './bottom-drawer-styles'
 import { useSheetContentPullDown } from './sheet-content-pull-down'
+import { SECOND_TAP_MS } from '../motion/sheet-motion-values'
+import { HoldTapsContext, useTapHold } from './tap-hold'
 import {
   useBottomDrawerModalHost,
   useBottomDrawerModalHostBackClaim
 } from './bottom-drawer-modal-host-scope'
+import { PagerScrollContext, type PagerScroll } from '../nav-bar/sheet-page-scroll'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
 import { RouteModal } from '../../navigation/route-modal'
@@ -105,12 +108,26 @@ export function MountedBottomDrawer({
   const keyboardOffset = useSharedValue(0)
   const scrollOffsetY = useSharedValue(0)
   const scrollRef = useRef<ScrollViewInstance>(null)
+  const [overflows, setOverflows] = useState(false)
+  const pagerScroll = useMemo<PagerScroll>(
+    () => ({
+      offset: scrollOffsetY,
+      scrollTo: (y) => {
+        scrollRef.current?.scrollTo({ y, animated: false })
+        // Any other place comes back as a scroll event, held to what the content allows.
+        if (y === 0) {
+          scrollOffsetY.value = 0
+        }
+      },
+      setOverflows
+    }),
+    [scrollOffsetY]
+  )
   useEffect(() => {
     if (scrollResetKey !== null) {
-      scrollRef.current?.scrollTo({ y: 0, animated: false })
-      scrollOffsetY.value = 0
+      pagerScroll.scrollTo(0)
     }
-  }, [scrollOffsetY, scrollResetKey])
+  }, [pagerScroll, scrollResetKey])
   // Use React layout inset for fill height shrink plus lift; translation alone can cross status-bar gap.
   const [keyboardInset, setKeyboardInset] = useState(0)
   const [footerHeight, setFooterHeight] = useState(0)
@@ -122,11 +139,14 @@ export function MountedBottomDrawer({
   const insideModalHost = useBottomDrawerModalHost() !== null
   const footerSpace = footer ? footerHeight : 0
   const stageHeight = Math.max(0, screenHeight - footerSpace)
+  const tapHold = useTapHold()
+  const contentTouches = tapHold.held ? 'none' : undefined
   // Registered before the open effect below runs, so the page's first open is on the compositor.
   const pageLayers = useDrawerPageLayers({
     progress,
     fade,
     sheetHeight,
+    lift: keyboardOffset,
     screenHeight: stageHeight
   })
   const fillHeight = fillAvailable
@@ -155,15 +175,17 @@ export function MountedBottomDrawer({
     }
   }, [interactive, visible])
 
+  const shownAtRef = useRef(0)
   useEffect(() => {
     // Both directions run from wherever the sheet is, so a reopen mid-close never jumps.
     if (visible) {
+      shownAtRef.current = performance.now()
       scrollOffsetY.value = 0
       showDrawer(motion)
     } else {
       Keyboard.dismiss()
       setKeyboardInset(0)
-      hideDrawer(motion, onHidden)
+      hideDrawer(motion, () => tapHold.afterHold(onHidden))
     }
   }, [onHidden, visible])
 
@@ -286,16 +308,22 @@ export function MountedBottomDrawer({
     </GestureDetector>
   )
 
+  const contentInset = !edgeToEdge && styles.contentInset
   const content = !contentScrollable ? (
-    <View style={[styles.staticContent, fillAvailable && styles.staticContentFill]}>
+    <View
+      style={[contentInset, styles.staticContent, fillAvailable && styles.staticContentFill]}
+      pointerEvents={contentTouches}
+    >
       {children}
     </View>
   ) : dragContentToDismiss ? (
     <GestureDetector gesture={contentPanGesture}>
-      <Animated.View collapsable={false} style={styles.scrollFrame}>
+      <Animated.View collapsable={false} style={styles.scrollFrame} pointerEvents={contentTouches}>
         <GestureDetector gesture={scrollGesture}>
           <Animated.ScrollView
             ref={scrollRef}
+            style={overflows && styles.overflows}
+            contentContainerStyle={contentInset}
             bounces={false}
             keyboardShouldPersistTaps="handled"
             onScroll={scrollHandler}
@@ -310,9 +338,12 @@ export function MountedBottomDrawer({
   ) : (
     <ScrollView
       ref={scrollRef}
+      style={overflows && styles.overflows}
+      contentContainerStyle={contentInset}
       bounces={false}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
+      pointerEvents={contentTouches}
     >
       {children}
     </ScrollView>
@@ -332,13 +363,15 @@ export function MountedBottomDrawer({
   const body = (
     <>
       {handle}
-      {fillAvailable ? content : <AutoHeight maxHeight={contentCap}>{content}</AutoHeight>}
+      <PagerScrollContext.Provider value={contentScrollable ? pagerScroll : null}>
+        {fillAvailable ? content : <AutoHeight maxHeight={contentCap}>{content}</AutoHeight>}
+      </PagerScrollContext.Provider>
     </>
   )
 
   const overlay = (
     <Animated.View
-      pointerEvents={visible && interactive ? 'auto' : 'none'}
+      pointerEvents={(visible || tapHold.held) && interactive ? 'auto' : 'none'}
       style={[styles.overlay, { zIndex, elevation: zIndex }]}
       accessibilityViewIsModal={interactive}
       aria-modal={interactive}
@@ -354,7 +387,12 @@ export function MountedBottomDrawer({
           {interactive ? (
             <Pressable
               style={styles.backdropPressable}
-              onPress={dismiss}
+              onPress={() => {
+                // The second half of the double tap that opened the sheet lands here as it rises.
+                if (performance.now() - shownAtRef.current >= SECOND_TAP_MS) {
+                  dismiss()
+                }
+              }}
               accessibilityRole="button"
               accessibilityLabel={t(
                 'components.mountedBottomDrawer.dismissDrawer',
@@ -386,7 +424,6 @@ export function MountedBottomDrawer({
                 style={[
                   styles.drawer,
                   fillAvailable ? styles.drawerFill : null,
-                  edgeToEdge && styles.drawerEdgeToEdge,
                   {
                     width: '100%',
                     maxWidth: isWideLayout ? modalMaxWidth : undefined,
@@ -406,7 +443,7 @@ export function MountedBottomDrawer({
                   sheetHeight.value = event.nativeEvent.layout.height
                 }}
               >
-                {body}
+                <HoldTapsContext.Provider value={tapHold.hold}>{body}</HoldTapsContext.Provider>
                 <View style={styles.bottomExtension} />
               </Animated.View>
             </View>

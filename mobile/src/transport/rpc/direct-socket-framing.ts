@@ -13,7 +13,7 @@ import { inflateMobileCompressedFrame } from '../encryption/compressed-frame-inf
 import type { ConnectionLogEmitter } from '../../diagnostics/connection/connection-log-types'
 import { websocketPayloadToUint8SyncOrAsync } from '../encryption/websocket-payload-bytes'
 
-export type DirectSocketFramingEvents = {
+type DirectSocketFramingEvents = {
   onReadyAccepted: () => void
   onAuthenticated: () => void
   onText: (plaintext: string) => void

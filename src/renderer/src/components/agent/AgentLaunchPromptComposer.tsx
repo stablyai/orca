@@ -9,7 +9,7 @@ import {
   launchPromptText,
   uploadLaunchPromptFiles
 } from './launch-prompt-attachments'
-import { formatNativeChatFileReference } from '../../../../shared/native-chat/input/composer/agent-image-paste'
+import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
 import { useTranslate } from '@/i18n/use-translate'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { NativeChatComposer } from '../native-chat/composer/NativeChatComposer'
@@ -27,11 +27,11 @@ import {
   readNativeChatComposerDraft,
   clearNativeChatComposerDraftIfUnchanged
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import { getNativeChatAgentProfile } from '../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
-import type { SessionOptionsSurface } from '../../../../shared/native-chat/input/native-chat-session-options'
+import { getNativeChatAgentProfile } from '#shared/native-chat/input/commands/native-chat-agent-profiles'
+import type { SessionOptionsSurface } from '#shared/native-chat/input/native-chat-session-options'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { NativeChatLaunchToolbar } from '../native-chat/composer/native-chat-composer-types'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 
 const NO_OPTIONS_SURFACE: SessionOptionsSurface = {
   getSnapshot: () => [],

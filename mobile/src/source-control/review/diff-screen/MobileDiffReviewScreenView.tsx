@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Text, View, type LayoutChangeEvent } from 'react-native'
+import { View, type LayoutChangeEvent } from 'react-native'
 import type { useMobileDiffReviewController } from '../use-mobile-diff-review-controller'
 import { useResponsiveLayout } from '../../../layout/responsive-layout'
 import { mobileStatusReadError } from '../../changes/mobile-status-read-error'
+import { SourceControlErrorText } from '../../changes/SourceControlErrorText'
 import { MobileDiffReviewBody } from './MobileDiffReviewBody'
 import {
   useMobilePrCommentActions,
@@ -168,29 +169,33 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
             {/* Each source keeps its own line, so a newer thread failure is never hidden behind older feedback. */}
             {threadCommentActions.error ? (
               <View style={styles.actionError}>
-                <Text style={styles.actionErrorText}>{threadCommentActions.error}</Text>
+                <SourceControlErrorText
+                  error={threadCommentActions.error}
+                  style={styles.actionErrorText}
+                />
               </View>
             ) : null}
             {controller.actionError ? (
               <View style={styles.actionError}>
-                <Text style={styles.actionErrorText}>{controller.actionError}</Text>
+                <SourceControlErrorText
+                  error={controller.actionError}
+                  style={styles.actionErrorText}
+                />
               </View>
             ) : null}
             {staleReadError ? (
               <View style={styles.actionError}>
-                <Text style={styles.actionErrorText}>{staleReadError}</Text>
+                <SourceControlErrorText error={staleReadError} style={styles.actionErrorText} />
               </View>
             ) : null}
             {partialBranchError ? (
               <View style={styles.actionError}>
-                <Text style={styles.actionErrorText}>{partialBranchError}</Text>
-                {controller.retryAction ? (
-                  <MobileStateButton
-                    inRow
-                    label={t('common.retry', 'Retry')}
-                    onPress={controller.retryAction}
-                  />
-                ) : null}
+                <SourceControlErrorText error={partialBranchError} style={styles.actionErrorText} />
+                <MobileStateButton
+                  inRow
+                  label={t('common.retry', 'Retry')}
+                  onPress={controller.retryAction}
+                />
               </View>
             ) : null}
             <MobileDiffReviewBody
@@ -209,7 +214,7 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
               scrollToLine={controller.scrollToLine}
               onScrolledToLine={controller.clearScrollToLine}
               onEditNote={controller.openEditComposer}
-              onRetry={controller.retryAction ?? undefined}
+              onRetry={controller.retryAction}
               offline={controller.connState !== 'connected'}
               filter={controller.filter}
               onBack={onBack}

@@ -21,7 +21,7 @@ import {
 // An entry Orca can't read is on nowhere, never everywhere, as the host reads it.
 const NOWHERE = { later: false, on: [], off: [] }
 
-export const McpServerSchema = z.looseObject({
+const McpServerSchema = z.looseObject({
   id: z.string(),
   name: z.string(),
   detail: z.string(),

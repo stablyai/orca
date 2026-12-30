@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '../types/open-file'
-import { parseWorkspaceSessionSalvaging } from '../../../../../../shared/workspace-session/workspace-session-salvage'
+import { parseWorkspaceSessionSalvaging } from '#shared/workspace-session/workspace-session-salvage'
 import { buildWorkspaceSessionPayload } from '../../../../lib/workspace/persistence/workspace-session'
 import { shouldDeleteUntouchedUntitledFile } from '../tabs/untitled-file-cleanup'
 

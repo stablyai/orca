@@ -25,7 +25,7 @@ type FloatingWorkspacePaneProps = {
   updateSettings: (updates: Partial<GlobalSettings>) => void
 }
 
-export function getFloatingWorkspaceDirectoryInputValue({
+function getFloatingWorkspaceDirectoryInputValue({
   configuredFloatingWorkspacePath,
   resolvedFloatingWorkspacePath
 }: {

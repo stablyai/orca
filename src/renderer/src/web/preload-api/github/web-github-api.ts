@@ -1,14 +1,14 @@
 import { callGitHubTargetOperation } from '@/lib/work-items/github/github-work-item-target-request'
 import { requireActiveEnvironment } from '../../runtime/client/web-runtime-session'
-import { requireGitHubWorkItemTargetDetails } from '../../../../../shared/github/work-items/work-item-target'
-import { shouldAcceptMergedFallbackPR } from '../../../../../shared/github/pull-requests/refresh/pr-branch-fallback-rule'
+import { requireGitHubWorkItemTargetDetails } from '#shared/github/work-items/work-item-target'
+import { shouldAcceptMergedFallbackPR } from '#shared/github/pull-requests/refresh/pr-branch-fallback-rule'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
   GITHUB_RERUN_PR_CHECK_RUNTIME_CAPABILITY,
   GITHUB_RERUN_PR_CHECK_UPDATE_REQUIRED_MESSAGE,
   GITHUB_SUBMIT_PR_REVIEW_RUNTIME_CAPABILITY,
   GITHUB_SUBMIT_PR_REVIEW_UPDATE_REQUIRED_MESSAGE
-} from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+} from '#shared/source-control/runtime/source-control-runtime-capabilities'
 import { isRefusedByHost } from '#shared/older-versions/hosts-before'
 import { translate } from '@/i18n/i18n'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
@@ -18,9 +18,9 @@ import { mapRepoPathArg } from '@/runtime/source-control/forge/runtime-repo-sele
 import { callRuntimeResult, getRemoteRuntimeStatus } from '../../runtime/client/web-runtime-calls'
 import { noopUnsubscribe } from '../web-storage'
 
-export type WebGitHubApi = NonNullable<PreloadApi['gh']>
+type WebGitHubApi = NonNullable<PreloadApi['gh']>
 
-export type WebGitHubResult<K extends keyof WebGitHubApi> = Awaited<
+type WebGitHubResult<K extends keyof WebGitHubApi> = Awaited<
   ReturnType<NonNullable<WebGitHubApi[K]>>
 >
 

@@ -64,14 +64,26 @@ function collectNameSources(
   return sources.length ? sources : undefined
 }
 
-async function loadExtensionLabels(profilePath: string, sources: NameSource[]) {
+async function loadExtensionLabels(
+  profilePath: string,
+  sources: NameSource[],
+  signal?: AbortSignal
+) {
   const extensions: { id: string; name: string }[] = []
   if (!isBrowserExtensionSupportEnabled() || isTeamBrowserExtensionsBlocked()) {
     return extensions
   }
   let current: Awaited<ReturnType<typeof readExtensionSettingsMap>> | undefined
   for (const { id, name, extensionPath, locale } of sources) {
-    let label = await resolveLocalizedExtensionName(name, profilePath, extensionPath, locale)
+    signal?.throwIfAborted()
+    let label = await resolveLocalizedExtensionName(
+      name,
+      profilePath,
+      extensionPath,
+      locale,
+      signal
+    )
+    signal?.throwIfAborted()
     if (label === undefined) {
       // An update can remove the original version directory while the checklist is open.
       if (current === undefined) {
@@ -82,7 +94,8 @@ async function loadExtensionLabels(profilePath: string, sources: NameSource[]) {
         const [updated] = await classifyChromiumProfileExtensions(
           { [id]: entry },
           profilePath,
-          'extensionNames'
+          'extensionNames',
+          signal
         )
         label = updated?.name
       }
@@ -95,6 +108,7 @@ async function loadExtensionLabels(profilePath: string, sources: NameSource[]) {
 async function extensionChoices(
   path: string | null,
   mode: 'preview' | 'extensionNames',
+  signal?: AbortSignal,
   pending?: ExtensionLabels
 ) {
   if (!path || !isBrowserExtensionSupportEnabled() || isTeamBrowserExtensionsBlocked()) {
@@ -104,7 +118,7 @@ async function extensionChoices(
   if (!settings) {
     return undefined
   }
-  const items = await classifyChromiumProfileExtensions(settings, path, mode)
+  const items = await classifyChromiumProfileExtensions(settings, path, mode, signal)
   const extensions = items
     .filter((item) => item.kind === 'installable')
     .map(({ id, name }) => ({ id, name }))
@@ -118,9 +132,10 @@ export async function previewImportBrowser(
   family: string,
   directory: string,
   owner: Electron.WebContents,
-  mode: 'preview' | 'extensionNames' = 'preview'
+  mode: 'preview' | 'extensionNames' = 'preview',
+  signal?: AbortSignal
 ): Promise<BrowserImportPreview> {
-  if (!isSafeBrowserProfileDirectory(directory)) {
+  if (signal?.aborted || !isSafeBrowserProfileDirectory(directory)) {
     return {}
   }
   const frame = owner.mainFrame
@@ -132,13 +147,14 @@ export async function previewImportBrowser(
     previous.family === family &&
     previous.directory === directory
   ) {
-    return { extensions: await loadExtensionLabels(previous.profilePath, previous.sources) }
+    return { extensions: await loadExtensionLabels(previous.profilePath, previous.sources, signal) }
   }
   const browser = await detectInstalledBrowserByFamily(family, {
     requireCookies: false,
     profileDirectory: directory,
     allowProfileFallback: false
   })
+  signal?.throwIfAborted()
   const available = browser?.profiles.find((profile) => profile.directory === directory)?.available
   if (!browser || browser.privacyDenied || !available) {
     return {}
@@ -147,12 +163,15 @@ export async function previewImportBrowser(
     browser.selectedProfile === directory
       ? browser
       : await selectBrowserProfile(browser, directory, { requireCookies: false })
-  if (!selected) {
+  if (!selected || signal?.aborted) {
     return {}
   }
   const path = await findSourceProfileDirectory(selected)
+  signal?.throwIfAborted()
   if (mode === 'extensionNames') {
-    return { extensions: available.extensions ? await extensionChoices(path, mode) : undefined }
+    return {
+      extensions: available.extensions ? await extensionChoices(path, mode, signal) : undefined
+    }
   }
   const pending =
     available.extensions && path ? { family, directory, profilePath: path } : undefined
@@ -161,14 +180,22 @@ export async function previewImportBrowser(
   }
   const [historyCount, extensions, passwordCount, siteCount] = await Promise.all([
     available.history ? countBrowserHistory(selected, owner.id).catch(() => undefined) : undefined,
-    available.extensions ? extensionChoices(path, mode, pending).catch(() => undefined) : undefined,
+    available.extensions
+      ? extensionChoices(path, mode, signal, pending).catch(() => undefined)
+      : undefined,
     available.passwords && path && !isTeamBrowserPasswordImportBlocked()
-      ? countProfilePasswordsInWorker(path).catch(() => undefined)
+      ? countProfilePasswordsInWorker(path, signal).catch(() => undefined)
       : undefined,
     available.cookies && !isTeamBrowserCookieImportBlocked()
-      ? countCookieImportSourceSitesInWorker(selected).catch(() => undefined)
+      ? countCookieImportSourceSitesInWorker(selected, signal).catch(() => undefined)
       : undefined
   ])
+  if (signal?.aborted) {
+    if (pending && labels.get(frame) === pending) {
+      labels.delete(frame)
+    }
+    return {}
+  }
   const needsExtensionNames = extensions?.some(({ name }) => name.startsWith('__MSG_'))
   return {
     historyCount,
