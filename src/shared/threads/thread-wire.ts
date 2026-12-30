@@ -1,8 +1,29 @@
-/** A thread whose tab is gone and that can be reopened. */
-export type ClosedThread = {
+/** A thread that is open in a tab, as its `worktree.ps` agent row carries it. */
+export type ThreadState = {
   /** Opaque; a client only passes it back. */
   id: string
-  state: 'closed' | 'done'
+  state: 'open' | 'done' | 'snoozed' | 'woke'
+  /** It or an agent it started is working or waiting on the person, so it cannot be marked done. */
+  running?: true
+  /** Time left when the reply was built. A row sent again unchanged keeps its earlier count. */
+  snoozedForMs?: number
+  /** On the host's clock: tells one snooze from another. Count down with `snoozedForMs`. */
+  snoozedUntil?: number
+  doneAt?: number
+  /** When it last came back, by waking or because the person took Done back. Gone after a newer turn. */
+  returnedAt?: number
+  /** Its last activity and name before its tab closed, once reopened and until something is said: the row only
+   *  knows the reopening. */
+  at?: number
+  title?: string
+}
+
+/** A thread whose tab is gone and that can be reopened. */
+export type ClosedThread = Pick<
+  ThreadState,
+  'id' | 'snoozedForMs' | 'snoozedUntil' | 'doneAt' | 'returnedAt'
+> & {
+  state: 'closed' | 'done' | 'snoozed' | 'woke'
   worktreeId: string
   workspaceName: string
   projectName?: string
@@ -14,7 +35,6 @@ export type ClosedThread = {
   title: string
   at: number
   pullRequest?: { number: number; state: string }
-  doneAt?: number
 }
 
 export type ThreadsListResult =
