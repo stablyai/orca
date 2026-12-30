@@ -66,7 +66,7 @@ export async function closeThreadPane(
   }
   const handle = deps.records.getTerminalHandleForPaneKey(pane)
   const leaf = parsePaneKey(pane)
-  if (!handle && !onlyIfIdle && leaf) {
+  if (!handle && !onlyIfIdle && leaf && current()) {
     // Asleep: only its tab is left to close.
     return closeTab(deps, workspace, `${leaf.tabId}::${leaf.leafId}`)
   }
