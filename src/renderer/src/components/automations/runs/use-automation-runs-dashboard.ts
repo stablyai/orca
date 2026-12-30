@@ -51,7 +51,8 @@ export function useAutomationRunsDashboard({
   context,
   legacyTarget,
   authorityForRow,
-  reloadToken
+  reloadToken,
+  setRelativeNow
 }: {
   enabled: boolean
   rows: readonly AutomationListRow[]
@@ -59,6 +60,7 @@ export function useAutomationRunsDashboard({
   legacyTarget: (row: AutomationListRow) => AutomationHostTarget | null
   authorityForRow: (row: AutomationListRow) => AutomationAuthorityRef
   reloadToken: number
+  setRelativeNow: (now: number) => void
 }): DashboardState {
   const inputRef = useRef({ rows, context, legacyTarget, authorityForRow })
   useEffect(() => {
@@ -173,6 +175,8 @@ export function useAutomationRunsDashboard({
       Array.from({ length: Math.min(FETCH_CONCURRENCY, input.rows.length) }, fetchNext)
     ).then(() => {
       if (!cancelled) {
+        // The page clock ticks once a minute; summary counts would skip runs newer than its last tick.
+        setRelativeNow(Date.now())
         setState({
           entries: buildAutomationRunsDashboardEntries(input.rows, runsByRowKey),
           failures: [...failures.values()],
@@ -186,7 +190,7 @@ export function useAutomationRunsDashboard({
     return () => {
       cancelled = true
     }
-  }, [enabled, loadMore, loadMoreToken, queryKey, reloadToken])
+  }, [enabled, loadMore, loadMoreToken, queryKey, reloadToken, setRelativeNow])
 
   const currentEntries = useMemo(() => {
     const runsByRowKey = new Map<string, AutomationRunsDashboardRun[]>()
