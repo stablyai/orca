@@ -37552,8 +37552,8 @@
     "undo": "元に戻す"
   },
   "wslDriveWorktreeMove": {
-    "offlineCommit": {
-      "where": "このワークスペースはオフラインのため、{{distro}} のターミナル（このプロジェクトのメインワークスペースのターミナルなど）でコミットまたはスタッシュしてください。フォルダーへは次のコマンドで移動します:"
+    "offlineGit": {
+      "where": "このワークスペースはオフラインのため、{{distro}} のターミナル（このプロジェクトのメインワークスペースのターミナルなど）で Git を実行してください。フォルダーへは次のコマンドで移動します:"
     },
     "filesAndMore": "{{names}} ほか {{more}} 件",
     "card": {
@@ -37616,7 +37616,7 @@
       "unsavedCommits": "最新のコミットはどのブランチにもありません。先にブランチを作成してください。",
       "noCommit": "まだコミットがありません。",
       "locked": "git worktree lock でロックされています。先にロックを解除してください。",
-      "worktreeInside": "別のワークスペースがそのフォルダー内にあります: {{path}}。",
+      "worktreeInside": "別のワークスペースがそのフォルダー内にあります: {{path}}。git worktree move で外に移動するか、git worktree remove で削除してください。",
       "folderMissing": "フォルダーが見つかりません。",
       "folderUnreadable": "Orca はそのフォルダーを読み取れませんでした。",
       "otherRepo": "そのフォルダーは別のリポジトリに属しています。",

@@ -38273,8 +38273,8 @@
     "undo": "Desfazer"
   },
   "wslDriveWorktreeMove": {
-    "offlineCommit": {
-      "where": "Este espaço de trabalho está offline, então faça commit ou stash em um terminal do {{distro}}, por exemplo um no espaço de trabalho principal deste projeto. Nele, vá até a pasta com:"
+    "offlineGit": {
+      "where": "Este espaço de trabalho está offline, então execute o Git em um terminal do {{distro}}, por exemplo um no espaço de trabalho principal deste projeto. Nele, vá até a pasta com:"
     },
     "filesAndMore": "{{names}} e mais {{more}}",
     "card": {
@@ -38347,7 +38347,7 @@
       "unsavedCommits": "O último commit dele não está em nenhuma branch. Crie uma branch para ele primeiro.",
       "noCommit": "Ainda não tem nenhum commit.",
       "locked": "Bloqueado com git worktree lock. Desbloqueie primeiro.",
-      "worktreeInside": "Outro espaço de trabalho está dentro da pasta dele: {{path}}.",
+      "worktreeInside": "Outro espaço de trabalho está dentro da pasta dele: {{path}}. Mova-o para fora com git worktree move ou remova-o com git worktree remove.",
       "folderMissing": "A pasta dele não existe mais.",
       "folderUnreadable": "O Orca não conseguiu ler a pasta dele.",
       "otherRepo": "A pasta dele pertence a outro repositório.",

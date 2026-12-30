@@ -1,12 +1,11 @@
 import React, { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   DistroWorktreeMovePlan,
   DistroWorktreeMoveResult
 } from '#shared/wsl-move/distro-worktree-move-types'
-import { WslDriveOfflineCommitHint } from './WslDriveOfflineCommitHint'
+import { WslDriveOfflineGitHint } from './WslDriveOfflineGitHint'
 import { WslDriveWorktreeMoveDialog } from './WslDriveWorktreeMoveDialog'
 import {
   closeChatsFirst,
@@ -42,13 +41,12 @@ export function WslDriveWorktreeMoveCard({
   onResultCleared: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const bridgeOffline = useAppStoreKey('wslBridgeOffline')
   const [isConfirming, setIsConfirming] = useState(false)
   const [problem, setProblem] = useState<string[] | null>(null)
   if (plan.outcome === 'not-applicable') {
     return null
   }
-  const reasons = plan.outcome === 'checked' ? reasonsToStay(plan, bridgeOffline, t) : []
+  const reasons = plan.outcome === 'checked' ? reasonsToStay(plan, t) : []
   const onDrive = plan.outcome === 'checked' ? plan.onDrive : undefined
   const canMove = plan.outcome === 'checked' && reasons.length === 0 && !onDrive?.blocked.length
   const check = (startDistro: boolean): void => {
@@ -198,7 +196,6 @@ function moveOffer(
 
 function reasonsToStay(
   { worktrees, chats, distro }: CheckedPlan,
-  bridgeOffline: boolean,
   t: ReturnType<typeof useTranslate>
 ): Reason[] {
   return worktrees.flatMap((worktree) => {
@@ -215,10 +212,9 @@ function reasonsToStay(
           ]
         : [])
     ]
-    const hint =
-      bridgeOffline && !worktree.canMove && worktree.blocker.kind === 'uncommitted-changes' ? (
-        <WslDriveOfflineCommitHint distro={distro} path={path} />
-      ) : null
+    const hint = worktree.canMove ? null : (
+      <WslDriveOfflineGitHint blocker={worktree.blocker} distro={distro} path={path} />
+    )
     return texts.length > 0 ? [{ path, text: texts.join(' '), hint }] : []
   })
 }

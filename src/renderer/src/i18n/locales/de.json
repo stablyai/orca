@@ -37583,8 +37583,8 @@
     "undo": "Rückgängig"
   },
   "wslDriveWorktreeMove": {
-    "offlineCommit": {
-      "where": "Dieser Arbeitsbereich ist offline. Committe oder stashe deshalb in einem {{distro}}-Terminal, zum Beispiel im Hauptarbeitsbereich dieses Projekts. So wechselst du dort in den Ordner:"
+    "offlineGit": {
+      "where": "Dieser Arbeitsbereich ist offline. Führe Git deshalb in einem {{distro}}-Terminal aus, zum Beispiel im Hauptarbeitsbereich dieses Projekts. So wechselst du dort in den Ordner:"
     },
     "filesAndMore": "{{names}} und {{more}} weitere",
     "card": {
@@ -37652,7 +37652,7 @@
       "unsavedCommits": "Der letzte Commit ist auf keinem Branch. Erstelle zuerst einen Branch dafür.",
       "noCommit": "Hat noch keinen Commit.",
       "locked": "Mit git worktree lock gesperrt. Entsperre ihn zuerst.",
-      "worktreeInside": "Ein anderer Arbeitsbereich befindet sich in seinem Ordner: {{path}}.",
+      "worktreeInside": "Ein anderer Arbeitsbereich befindet sich in seinem Ordner: {{path}}. Verschiebe ihn mit git worktree move heraus oder entferne ihn mit git worktree remove.",
       "folderMissing": "Der Ordner ist weg.",
       "folderUnreadable": "Orca konnte den Ordner nicht lesen.",
       "otherRepo": "Der Ordner gehört zu einem anderen Repository.",

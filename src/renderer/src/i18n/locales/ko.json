@@ -37572,8 +37572,8 @@
     "undo": "실행 취소"
   },
   "wslDriveWorktreeMove": {
-    "offlineCommit": {
-      "where": "이 워크스페이스는 오프라인이므로 {{distro}} 터미널(예: 이 프로젝트의 메인 워크스페이스 터미널)에서 커밋하거나 스태시하세요. 터미널에서 다음 명령으로 폴더로 이동하세요:"
+    "offlineGit": {
+      "where": "이 워크스페이스는 오프라인이므로 {{distro}} 터미널(예: 이 프로젝트의 메인 워크스페이스 터미널)에서 Git을 실행하세요. 터미널에서 다음 명령으로 폴더로 이동하세요:"
     },
     "filesAndMore": "{{names}} 외 {{more}}개",
     "card": {
@@ -37636,7 +37636,7 @@
       "unsavedCommits": "최신 커밋이 어느 브랜치에도 없습니다. 먼저 해당 커밋의 브랜치를 만드세요.",
       "noCommit": "아직 커밋이 없습니다.",
       "locked": "git worktree lock으로 잠겨 있습니다. 먼저 잠금을 해제하세요.",
-      "worktreeInside": "다른 워크스페이스가 이 폴더 안에 있습니다: {{path}}.",
+      "worktreeInside": "다른 워크스페이스가 이 폴더 안에 있습니다: {{path}}. git worktree move로 밖으로 옮기거나 git worktree remove로 제거하세요.",
       "folderMissing": "폴더가 없어졌습니다.",
       "folderUnreadable": "Orca가 폴더를 읽을 수 없습니다.",
       "otherRepo": "이 폴더는 다른 저장소에 속합니다.",

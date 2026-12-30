@@ -37583,8 +37583,8 @@
     "undo": "Undo"
   },
   "wslDriveWorktreeMove": {
-    "offlineCommit": {
-      "where": "This workspace is offline, so commit or stash from a terminal in {{distro}}, such as one in this project’s main workspace. Go to the folder there with:"
+    "offlineGit": {
+      "where": "This workspace is offline, so run Git from a terminal in {{distro}}, such as one in this project’s main workspace. Go to the folder there with:"
     },
     "filesAndMore": "{{names}} and {{more}} more",
     "card": {
@@ -37652,7 +37652,7 @@
       "unsavedCommits": "Its latest commit is on no branch. Create a branch for it first.",
       "noCommit": "Has no commit yet.",
       "locked": "Locked with git worktree lock. Unlock it first.",
-      "worktreeInside": "Another workspace is inside its folder: {{path}}.",
+      "worktreeInside": "Another workspace is inside its folder: {{path}}. Move it out with git worktree move, or remove it with git worktree remove.",
       "folderMissing": "Its folder is gone.",
       "folderUnreadable": "Orca couldn’t read its folder.",
       "otherRepo": "Its folder belongs to another repository.",

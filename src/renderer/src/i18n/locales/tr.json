@@ -37583,8 +37583,8 @@
     "undo": "Geri al"
   },
   "wslDriveWorktreeMove": {
-    "offlineCommit": {
-      "where": "Bu çalışma alanı çevrimdışı; commit veya stash işlemini bir {{distro}} terminalinde, örneğin bu projenin ana çalışma alanındaki bir terminalde yapın. Orada klasöre şu komutla gidin:"
+    "offlineGit": {
+      "where": "Bu çalışma alanı çevrimdışı; Git'i bir {{distro}} terminalinde, örneğin bu projenin ana çalışma alanındaki bir terminalde çalıştırın. Orada klasöre şu komutla gidin:"
     },
     "filesAndMore": "{{names}} ve {{more}} tane daha",
     "card": {
@@ -37652,7 +37652,7 @@
       "unsavedCommits": "Son commit'i hiçbir branch'e ait değil. Önce onun için bir branch oluşturun.",
       "noCommit": "Henüz commit'i yok.",
       "locked": "git worktree lock ile kilitlenmiş. Önce kilidini açın.",
-      "worktreeInside": "Klasörünün içinde başka bir çalışma alanı var: {{path}}.",
+      "worktreeInside": "Klasörünün içinde başka bir çalışma alanı var: {{path}}. git worktree move ile dışarı taşıyın veya git worktree remove ile kaldırın.",
       "folderMissing": "Klasörü kayboldu.",
       "folderUnreadable": "Orca klasörünü okuyamadı.",
       "otherRepo": "Klasörü başka bir repository'ye ait.",

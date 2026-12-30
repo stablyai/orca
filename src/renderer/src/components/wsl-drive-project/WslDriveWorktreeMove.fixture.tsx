@@ -72,23 +72,35 @@ export const blocked = defineFixture({
     })
 })
 
-export const blockedOffline = defineFixture({
-  width: 640,
-  store: { ...settings, wslBridgeOffline: true },
-  render: () =>
-    card({
-      ...plan,
-      worktrees: [
-        { path: worktrees[0].path, canMove: false, blocker: { kind: 'uncommitted-changes' } },
-        {
-          path: "/home/alex/Kim's work/ledger fixes",
-          canMove: false,
-          blocker: { kind: 'uncommitted-changes' }
-        }
-      ],
-      chats: [{ path: worktrees[0].path, name: 'Fix CSV escaping', isOpen: true }]
-    })
-})
+const gitBlocked = {
+  ...plan,
+  worktrees: [
+    { path: worktrees[0].path, canMove: false, blocker: { kind: 'uncommitted-changes' } },
+    {
+      path: "/home/alex/Kim's work/ledger fixes",
+      canMove: false,
+      blocker: { kind: 'operation-in-progress', operation: 'merge' }
+    },
+    { path: '/home/alex/detached', canMove: false, blocker: { kind: 'unsaved-commits' } },
+    { path: '/home/alex/locked', canMove: false, blocker: { kind: 'locked' } },
+    {
+      path: '/home/alex/outer',
+      canMove: false,
+      blocker: { kind: 'worktree-inside', path: '/home/alex/outer/tmp/inner' }
+    },
+    { path: worktrees[1].path, canMove: false, blocker: { kind: 'lfs' } }
+  ],
+  chats: [{ path: worktrees[0].path, name: 'Fix CSV escaping', isOpen: true }]
+} satisfies React.ComponentProps<typeof WslDriveWorktreeMoveCard>['plan']
+
+const needsGit = (wslBridgeOffline: boolean) =>
+  defineFixture({
+    width: 640,
+    store: { ...settings, wslBridgeOffline },
+    render: () => card(gitBlocked)
+  })
+export const needsGitOffline = needsGit(true)
+export const needsGitOnline = needsGit(false)
 
 export const distroStopped = defineFixture({
   width: 640,

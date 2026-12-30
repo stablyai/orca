@@ -46,7 +46,7 @@ export function worktreeMoveBlockerMessage(
     case 'worktree-inside':
       return t(
         'wslDriveWorktreeMove.blocker.worktreeInside',
-        'Another workspace is inside its folder: {{path}}.',
+        'Another workspace is inside its folder: {{path}}. Move it out with git worktree move, or remove it with git worktree remove.',
         { path: blocker.path }
       )
     case 'folder-missing':

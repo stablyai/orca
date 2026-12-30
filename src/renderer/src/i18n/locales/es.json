@@ -38257,8 +38257,8 @@
     "undo": "Deshacer"
   },
   "wslDriveWorktreeMove": {
-    "offlineCommit": {
-      "where": "Este espacio de trabajo está sin conexión, así que haz commit o stash en una terminal de {{distro}}, por ejemplo una del espacio de trabajo principal de este proyecto. Ve allí a la carpeta con:"
+    "offlineGit": {
+      "where": "Este espacio de trabajo está sin conexión, así que ejecuta Git en una terminal de {{distro}}, por ejemplo una del espacio de trabajo principal de este proyecto. Ve allí a la carpeta con:"
     },
     "filesAndMore": "{{names}} y {{more}} más",
     "card": {
@@ -38331,7 +38331,7 @@
       "unsavedCommits": "Su último commit no está en ninguna rama. Crea primero una rama para él.",
       "noCommit": "Todavía no tiene ningún commit.",
       "locked": "Bloqueado con git worktree lock. Desbloquéalo primero.",
-      "worktreeInside": "Hay otro espacio de trabajo dentro de su carpeta: {{path}}.",
+      "worktreeInside": "Hay otro espacio de trabajo dentro de su carpeta: {{path}}. Sácalo con git worktree move o elimínalo con git worktree remove.",
       "folderMissing": "Su carpeta ya no existe.",
       "folderUnreadable": "Orca no pudo leer su carpeta.",
       "otherRepo": "Su carpeta pertenece a otro repositorio.",

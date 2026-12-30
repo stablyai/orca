@@ -37579,8 +37579,8 @@
     "undo": "撤销"
   },
   "wslDriveWorktreeMove": {
-    "offlineCommit": {
-      "where": "此工作区已离线，请在 {{distro}} 终端（例如此项目主工作区中的终端）中提交或存入 stash。在其中用以下命令进入该文件夹："
+    "offlineGit": {
+      "where": "此工作区已离线，请在 {{distro}} 终端（例如此项目主工作区中的终端）中运行 Git。在其中用以下命令进入该文件夹："
     },
     "filesAndMore": "{{names}} 及另外 {{more}} 个",
     "card": {
@@ -37647,7 +37647,7 @@
       "unsavedCommits": "其最新提交不在任何分支上。请先为它创建分支",
       "noCommit": "尚无提交",
       "locked": "已被 git worktree lock 锁定。请先解锁",
-      "worktreeInside": "其文件夹内有另一个工作区：{{path}}",
+      "worktreeInside": "其文件夹内有另一个工作区：{{path}}。请用 git worktree move 将其移出，或用 git worktree remove 将其移除",
       "folderMissing": "其文件夹已不存在",
       "folderUnreadable": "Orca 无法读取其文件夹",
       "otherRepo": "其文件夹属于另一个仓库",

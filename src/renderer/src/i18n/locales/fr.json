@@ -38257,8 +38257,8 @@
     "undo": "Annuler"
   },
   "wslDriveWorktreeMove": {
-    "offlineCommit": {
-      "where": "Cet espace de travail est hors ligne. Commitez ou stashez donc dans un terminal {{distro}}, par exemple dans l’espace de travail principal de ce projet. Accédez-y au dossier avec :"
+    "offlineGit": {
+      "where": "Cet espace de travail est hors ligne. Exécutez donc Git dans un terminal {{distro}}, par exemple dans l’espace de travail principal de ce projet. Pour y ouvrir le dossier :"
     },
     "filesAndMore": "{{names}} et {{more}} de plus",
     "card": {
@@ -38331,7 +38331,7 @@
       "unsavedCommits": "Son dernier commit n’appartient à aucune branche. Créez d’abord une branche pour ce commit.",
       "noCommit": "Aucun commit pour l’instant.",
       "locked": "Verrouillé avec git worktree lock. Déverrouillez-le d’abord.",
-      "worktreeInside": "Un autre espace de travail se trouve dans son dossier : {{path}}.",
+      "worktreeInside": "Un autre espace de travail se trouve dans son dossier : {{path}}. Sortez-le avec git worktree move ou supprimez-le avec git worktree remove.",
       "folderMissing": "Son dossier a disparu.",
       "folderUnreadable": "Orca n’a pas pu lire son dossier.",
       "otherRepo": "Son dossier appartient à un autre dépôt.",
