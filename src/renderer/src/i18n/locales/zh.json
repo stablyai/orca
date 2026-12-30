@@ -19321,8 +19321,6 @@
           "d34a2021c8": "标题 2",
           "abb5100a3d": "标题 1",
           "b462641ed2": "正文",
-          "91a843fb43": "更多块",
-          "2cd9e0bbb3": "标题",
           "b05e14620d": "标题 4",
           "6bbf827ef5": "标题 5",
           "d1bbf9a835": "可折叠小节"
@@ -20229,10 +20227,6 @@
             "3ccd29d771": "已切换到 {{value0}} 配置文件",
             "569bce8eb1": "创建",
             "bf648471c5": "创建中…",
-            "c5f0e4d3b2a1_one": "已从 {{value1}} ({{value2}}) 导入 {{value0}} 个 Cookie",
-            "c5f0e4d3b2a1_other": "已从 {{value1}} ({{value2}}) 导入 {{value0}} 个 Cookie",
-            "d6a1f5e4c3b2_one": "已从 {{value1}} 导入 {{value0}} 个 Cookie",
-            "d6a1f5e4c3b2_other": "已从 {{value1}} 导入 {{value0}} 个 Cookie",
             "zoom": "缩放",
             "zoomOut": "缩小",
             "zoomIn": "放大",
@@ -27079,6 +27073,9 @@
       "passwordsUnsupportedBrowser": "无法直接从 {{browser}} 导入密码。",
       "folder": {
         "expired": "请重新选择配置文件夹以继续。"
+      },
+      "files": {
+        "expired": "请重新选择导出的文件以继续。"
       }
     },
     "passkey": {
@@ -28552,6 +28549,7 @@
       "removeTitle": "移除托管账户？",
       "removeFilesInUse": "另一个程序仍在使用此账号的文件。请关闭该程序后重试。",
       "removeOpenCode": "此账号上正在运行的 OpenCode 聊天将停止。聊天会保留，并使用其他登录账号继续。",
+      "removeOpenCodeTerminalHistory": "此账号下的 OpenCode 终端对话将被删除。",
       "systemHistory": "届时，OpenCode 会将这些聊天保存到本机的历史记录中。",
       "removeDescription": "请先停止使用此配置的智能体，移除将删除其保存的凭据和对话数据，系统登录不受影响",
       "cancel": "取消"

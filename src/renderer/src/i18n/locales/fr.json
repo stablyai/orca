@@ -609,6 +609,9 @@
       "passwordsUnsupportedBrowser": "Les mots de passe ne peuvent pas être importés directement depuis {{browser}}.",
       "folder": {
         "expired": "Sélectionnez à nouveau le dossier du profil pour continuer."
+      },
+      "files": {
+        "expired": "Choisissez à nouveau le fichier exporté pour continuer."
       }
     },
     "passkey": {
@@ -20282,8 +20285,6 @@
           "d34a2021c8": "Titre 2",
           "abb5100a3d": "Titre 1",
           "b462641ed2": "Texte courant",
-          "91a843fb43": "Plus de blocs",
-          "2cd9e0bbb3": "Titres",
           "b05e14620d": "Titre 4",
           "6bbf827ef5": "Titre 5",
           "d1bbf9a835": "Section repliable"
@@ -21207,13 +21208,7 @@
             "4d2f9f13a7": "Échec de la création du profil.",
             "3ccd29d771": "Profil {{value0}} activé",
             "569bce8eb1": "Créer",
-            "bf648471c5": "Création…",
-            "c5f0e4d3b2a1_one": "{{value0}} cookie importé depuis {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_many": "{{value0}} cookies importés depuis {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_other": "{{value0}} cookies importés depuis {{value1}} ({{value2}}).",
-            "d6a1f5e4c3b2_one": "{{value0}} cookie importé depuis {{value1}}.",
-            "d6a1f5e4c3b2_many": "{{value0}} cookies importés depuis {{value1}}.",
-            "d6a1f5e4c3b2_other": "{{value0}} cookies importés depuis {{value1}}."
+            "bf648471c5": "Création…"
           },
           "GrabConfirmationSheet": {
             "314a0aaa5b": "Joindre à l'IA",
@@ -29070,6 +29065,7 @@
       "removeTitle": "Supprimer le compte géré ?",
       "removeFilesInUse": "Un autre programme utilise encore les fichiers de ce compte. Fermez-le, puis réessayez.",
       "removeOpenCode": "Les discussions OpenCode en cours sur ce compte s’arrêtent. Elles sont conservées et se poursuivent avec un autre compte.",
+      "removeOpenCodeTerminalHistory": "Les conversations des terminaux OpenCode de ce compte seront supprimées.",
       "systemHistory": "OpenCode les enregistre alors dans l’historique propre à cet ordinateur.",
       "removeDescription": "Arrêtez d’abord les agents utilisant ce profil. Sa suppression efface les identifiants et conversations enregistrés. Votre connexion système reste inchangée.",
       "cancel": "Annuler"
@@ -30156,6 +30152,11 @@
       "retry": "Réessayer",
       "batchRow": "<branch/> : <reason/>"
     },
+    "branchRestored": "Git a restauré la tête de « {{branch}} »",
+    "branchReflogWarning": "Des entrées reflog antérieures ont peut-être disparu.",
+    "branchMissing": "La branche locale « {{branch}} » est introuvable",
+    "branchRecoveryUnconfirmed": "Impossible de confirmer la récupération de « {{branch}} »",
+    "keepLastCommit": "Pour conserver son dernier commit connu, créez une nouvelle branche sur {{head}}.",
     "reviewKeptBranches": "Examiner les branches conservées",
     "reviewKeptBranchesWarning": "Supprimer une branche peut entraîner la perte de commits non fusionnés.",
     "protectedBranchLabel": "Protégée",

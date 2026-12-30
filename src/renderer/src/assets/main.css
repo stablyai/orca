@@ -1368,6 +1368,11 @@ body[data-modal-overlay-open]
     -moz-osx-font-smoothing: grayscale;
   }
 
+  /* A selection drag that leaves its pane must not tint the whole page. */
+  webview {
+    user-select: none;
+  }
+
   /* Chromium breaks Korean lines at any syllable; keep words whole unless one cannot fit. */
   :root:lang(ko) {
     word-break: keep-all;

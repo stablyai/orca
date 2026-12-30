@@ -1039,6 +1039,9 @@
       "passwordsUnsupportedBrowser": "Passwörter können nicht direkt aus {{browser}} importiert werden.",
       "folder": {
         "expired": "Wähle den Profilordner erneut aus, um fortzufahren."
+      },
+      "files": {
+        "expired": "Wähle die exportierte Datei erneut aus, um fortzufahren."
       }
     },
     "passkey": {
@@ -20523,8 +20526,6 @@
           "d34a2021c8": "Überschrift 2",
           "abb5100a3d": "Überschrift 1",
           "b462641ed2": "Fließtext",
-          "91a843fb43": "Weitere Blöcke",
-          "2cd9e0bbb3": "Überschriften",
           "b05e14620d": "Überschrift 4",
           "6bbf827ef5": "Überschrift 5",
           "d1bbf9a835": "Einklappbarer Abschnitt"
@@ -21423,10 +21424,6 @@
             "3ccd29d771": "Zum Profil {{value0}} gewechselt",
             "569bce8eb1": "Erstellen",
             "bf648471c5": "Wird erstellt…",
-            "c5f0e4d3b2a1_one": "{{value0}} Cookie aus {{value1}} ({{value2}}) importiert.",
-            "c5f0e4d3b2a1_other": "{{value0}} Cookies aus {{value1}} ({{value2}}) importiert.",
-            "d6a1f5e4c3b2_one": "{{value0}} Cookie aus {{value1}} importiert.",
-            "d6a1f5e4c3b2_other": "{{value0}} Cookies aus {{value1}} importiert.",
             "zoom": "Zoom",
             "zoomOut": "Verkleinern",
             "zoomIn": "Vergrößern",
@@ -29070,6 +29067,7 @@
       "removeTitle": "Verwaltetes Konto entfernen?",
       "removeFilesInUse": "Ein anderes Programm verwendet noch Dateien dieses Kontos. Schließe es und versuche es erneut.",
       "removeOpenCode": "Laufende OpenCode-Chats mit diesem Konto werden gestoppt. Deine Chats bleiben erhalten und werden mit einer anderen Anmeldung fortgesetzt.",
+      "removeOpenCodeTerminalHistory": "Unterhaltungen aus OpenCode-Terminals dieses Kontos werden gelöscht.",
       "systemHistory": "OpenCode speichert sie dann im lokalen Verlauf dieses Computers.",
       "removeDescription": "Zuerst die Agenten stoppen, die dieses Profil verwenden. Beim Entfernen werden die gespeicherten Anmeldedaten und Gesprächsdaten gelöscht. Die Systemanmeldung bleibt unverändert.",
       "cancel": "Abbrechen"
