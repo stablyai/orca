@@ -48,6 +48,8 @@ export const WSL_HOST_STATUS_DETAIL_COPY = {
   serviceUnconfirmed: 'The WSL service did not confirm whether the distro runs.',
   distroStoppedMeanwhile:
     '{{distro}} stopped before Orca was done. Orca starts it again only when you ask it to.',
+  removeCommandFailed: 'Orca couldn’t confirm that its server in {{distro}} stopped.',
+  removeCommandUnanswered: '{{distro}} didn’t answer in time while Orca was stopping its server.',
   peerCheckFailed:
     'Orca couldn’t ask the WSL host whether another Orca on this computer still uses it: {{detail}}',
   removalUnrecorded: 'Orca couldn’t record what this Remove left running: {{detail}}',

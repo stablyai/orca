@@ -195,6 +195,8 @@
         "orcadUnanswered": "發行版中的 Orca 伺服器未回應。",
         "restartGaveUp_other": "嘗試 {{count}} 次後仍無法重新啟動 {{distro}} 中的 Orca 伺服器",
         "distroStoppedMeanwhile": "{{distro}} 在 Orca 完成之前停止了。只有在你要求時，Orca 才會再次啟動它。",
+        "removeCommandFailed": "Orca 無法確認其在 {{distro}} 中的伺服器已停止。",
+        "removeCommandUnanswered": "{{distro}} 在 Orca 停止其伺服器期間未及時回應。",
         "serviceUnconfirmed": "WSL 服務未確認此發行版是否正在執行。",
         "peerCheckFailed": "Orca 無法向 WSL 主機詢問此電腦上的另一個 Orca 是否仍在使用該主機：{{detail}}",
         "removalUnrecorded": "Orca 無法記錄此次移除後仍在執行的項目：{{detail}}",
