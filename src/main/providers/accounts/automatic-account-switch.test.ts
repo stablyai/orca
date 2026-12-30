@@ -152,6 +152,53 @@ it.each([
   }
 )
 
+it.each(['folder', 'gateway', 'standard'])(
+  'applies an early System Default refill only to its own chat (%s)',
+  async (kind) => {
+    const t = await startLateChat('claude', ['a', 'b'], 'a', {})
+    const now = t.now()
+    const agentCopy = kind === 'standard' ? undefined : 'claude.work'
+    const accountHome = { ...t.launchHome(), path: join(t.launchHome().path, kind) }
+    t.updateSettings({
+      automaticAccountSwitchHandledCuts: { claude: [`renewed:${now}:v1:s:all:${UNTIL}`] },
+      agentCopies: [
+        {
+          id: 'claude.work',
+          name: 'Work',
+          agent: 'claude',
+          env: kind === 'gateway' ? { ANTHROPIC_BASE_URL: 'https://gateway.example' } : {}
+        }
+      ]
+    })
+    const record = agentSessionRecordFixture({
+      sessionId: SESSION,
+      provider: 'claude',
+      agentCopy,
+      accountHome,
+      launchedAccount: {
+        fence: 1,
+        accountHome,
+        route: 'system',
+        ...(kind === 'folder' ? { copyHome: true as const } : {})
+      }
+    })
+    const cut = { chain: 0, fence: 1, turnItemId: 'turn', turnEndedAt: NOW, resetsAt: UNTIL }
+    const holds = new UsageLimitAccountHolds()
+    holds.beginPass(now)
+    await holds.attribute(
+      SESSION,
+      {
+        store: { getRecord: () => record },
+        launchAccountHome: async () => accountHome,
+        usageLimitAutoContinue: { ...t.host.deps.usageLimitAutoContinue!, ...accountSources(t) }
+      },
+      cut,
+      now
+    )
+    expect(holds.verdict(SESSION, cut, now).resetsAt).toBe(kind === 'standard' ? now : UNTIL)
+  }
+)
+
 it.each(['claude', 'codex'] as const)(
   'leaves the selected account’s reset behind when moving to a %s copy’s own folder',
   async (provider) => {
