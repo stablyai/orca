@@ -123,14 +123,10 @@ export function useChangesBaseRefs({
     workspaceScope
   )
   const compareBranchScope = [workspaceScope, compareBranch].join('\0')
-  // A workspace base like this settles the compare without the repo base, the default or the upstream.
-  const workspaceBaseSettles =
-    !branchUnread && need !== 'compare' && Boolean(saved?.worktreeBaseRef)
   const basesRead =
-    workspaceBaseSettles ||
-    (status?.readError === undefined &&
-      saved?.complete === true &&
-      !(need === 'compare' && defaultRead?.unread))
+    saved !== undefined &&
+    !branchUnread &&
+    readSettlesCompare(saved, need, defaultRead, status.readError !== undefined)
   const baseInputs = useLastShownData(
     status && status.readError === undefined
       ? [review?.state, review?.baseRefName, upstreamName].join('\0')
@@ -155,6 +151,19 @@ export function useChangesBaseRefs({
       shownBases?.missingReviewBaseFallback
     ].join('\0')
   }
+}
+
+function readSettlesCompare(
+  saved: MobileSavedBaseRefs,
+  need: ReturnType<typeof mobileDefaultBaseRefNeed>,
+  defaultRead: DefaultBaseRefRead | undefined,
+  statusFailed: boolean
+): boolean {
+  // This workspace base wins over the repo base, the default and the upstream, so losing those changes nothing.
+  if (need !== 'compare' && saved.worktreeBaseRef) {
+    return true
+  }
+  return !statusFailed && saved.complete && !(need === 'compare' && defaultRead?.unread)
 }
 
 function resolveChangesBaseRefs(
