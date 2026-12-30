@@ -175,15 +175,16 @@ if (!WINDOWS) {
 if (process.platform === 'linux') {
   await attempt('update', async () => {
     const data = folder('update')
+    // Another build's bytes, because an update needs another version; the PR's supervisor starts it.
     const { log } = await startServe(build, data, ['--supervise'])
     const first = serverOf(build)
-    const version = '0.1.0+cccccccccccc'
+    const next = layOut(join(LAB, 'released'), join(LAB, 'js-off'), join(work, 'next'))
+    const { version } = next
     const remote = join(data, '.orca-remote')
     const slot = join(remote, `orcad-${version}`)
     mkdirSync(remote, { recursive: true, mode: 0o700 })
-    cpSync(build.slot, slot, { recursive: true })
+    cpSync(next.slot, slot, { recursive: true })
     cpSync(join(build.root, 'runtimes'), join(remote, 'runtimes'), { recursive: true })
-    writeFileSync(join(slot, '.version'), `${version}\n`)
     writeFileSync(join(slot, '.install-complete'), '')
     const buildHash = createHash('sha256')
       .update(readFileSync(join(slot, 'orcad.js')))

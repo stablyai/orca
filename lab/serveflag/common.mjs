@@ -1,5 +1,6 @@
 // LAB ONLY. Lays a build's JavaScript over a released server slot, starts it, and finds its processes.
 import { execFileSync, spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -17,10 +18,20 @@ export function layOut(source, js, target) {
   cpSync(join(LAB, 'selection'), join(target, 'out', 'main', 'orcad'), { recursive: true })
   writeFileSync(join(target, 'VERSION'), readFileSync(join(LAB, 'VERSION')))
   const runtime = readdirSync(join(target, 'runtimes')).find((d) => d.startsWith('node-'))
+  const node = join(target, 'runtimes', runtime, ...(WINDOWS ? ['node.exe'] : ['bin', 'node']))
+  // The slot's version names its bytes, so ask the build itself for its new one.
+  const probe = execFileSync(
+    node,
+    [join(target, 'orcad', 'orcad-server.js'), '--orcad-startup-preflight', randomUUID()],
+    { env: cleanEnv(join(target, 'probe')), encoding: 'utf8' }
+  )
+  const { artifactVersion } = JSON.parse(probe.split('\n').find((l) => l.startsWith('{')))
+  writeFileSync(join(target, 'orcad', '.version'), `${artifactVersion}\n`)
   return {
     root: target,
+    version: artifactVersion,
     slot: join(target, 'orcad'),
-    node: join(target, 'runtimes', runtime, ...(WINDOWS ? ['node.exe'] : ['bin', 'node'])),
+    node,
     cli: join(target, 'orcad', 'out', 'cli', 'index.js')
   }
 }

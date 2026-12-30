@@ -76,7 +76,7 @@ jobs:
             get orca-windows-setup.exe; powershell -NoProfile -Command "Start-Process -Wait -FilePath .\\orca-windows-setup.exe -ArgumentList '/S'"
             app=$(find "$LOCALAPPDATA/Programs" -maxdepth 3 -iname 'orca.exe' -not -path '*resources*' | head -1)
             slot "$(cygpath -w "$PWD/slot")" "$(dirname "$app")/resources/bin/orca.exe"
-            powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { \$_.CommandLine -match 'orcad\.js|daemon-entry|Orca\.exe' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force -ErrorAction SilentlyContinue }"; sleep 5 ;;
+            powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { \$_.ProcessId -ne \$PID -and \$_.CommandLine -match 'orcad\.js|daemon-entry|Orca\.exe' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force -ErrorAction SilentlyContinue }"; sleep 5 ;;
           Linux)
             get orca-server-linux-x64.tar.gz; tar xzf orca-server-linux-x64.tar.gz; mv orca-server-*/orcad orca-server-*/runtimes ~/lab/released/ ;;
           esac
