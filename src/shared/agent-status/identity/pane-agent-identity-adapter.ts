@@ -172,7 +172,7 @@ function processEvidenceFromProof(
   return { source: 'process', agent: proof.agent }
 }
 
-/** What proves which agent runs here. A stale row can outlive a replaced pane, so its run is kept too. */
+/** Evidence stronger than siblings and titles. Rows of a replaced run are included, so they can be reported. */
 function authorityEvidence(
   input: CanonicalPaneAgentIdentityInput
 ): PaneAgentEvidence<TerminalAgent>[] {
@@ -197,7 +197,7 @@ function authorityEvidence(
   return evidence
 }
 
-/** The caller's own answer for a pane nothing proves, unless it was read from an ambiguous title. */
+/** The caller's own answer, for a pane without authority evidence. */
 function uncoveredFallbackIdentity(
   fallback: { agent: TerminalAgent | null; titleOnly?: boolean },
   title: AgentTitleEvidence | null
@@ -205,7 +205,7 @@ function uncoveredFallbackIdentity(
   const titleConflicts =
     title?.reason === 'conflicting-anchored-names' || title?.reason === 'conflicting-vendor-markers'
   const titleNamesSeveral = title?.reason === 'free-text-only' && title.freeTextNames.length > 1
-  // A legacy title parser may have picked the first of several names.
+  // A legacy title parser may have picked the first of several names; that must not pass as an answer.
   if (fallback.titleOnly === true && (titleConflicts || titleNamesSeveral)) {
     return {
       agent: null,
@@ -230,9 +230,9 @@ function uncoveredFallbackIdentity(
 export function resolveCanonicalPaneAgentIdentity(
   input: CanonicalPaneAgentIdentityInput
 ): CanonicalPaneAgentIdentity {
-  const proofs = authorityEvidence(input)
+  const authority = authorityEvidence(input)
   const title = input.title ? collectAgentTitleEvidence(input.title) : null
-  if (proofs.length === 0 && input.uncoveredFallback) {
+  if (authority.length === 0 && input.uncoveredFallback) {
     return uncoveredFallbackIdentity(input.uncoveredFallback, title)
   }
 
@@ -242,7 +242,7 @@ export function resolveCanonicalPaneAgentIdentity(
   ]
   const resolved = resolveCanonicalPaneAgentEvidence<TerminalAgent>({
     evidence: [
-      ...proofs,
+      ...authority,
       ...siblings.map((agent) => ({ source: 'sibling' as const, agent })),
       ...(title?.agent ? [{ source: 'title' as const, agent: title.agent }] : [])
     ],
@@ -250,8 +250,8 @@ export function resolveCanonicalPaneAgentIdentity(
     minimumSource: input.minimumSource,
     allowSibling: input.allowSibling
   })
-  // Superseded proofs stay in `evidence` for diagnostics, but only this run's proofs cover the pane.
-  const covered = proofs.some(({ run }) => isPaneAgentRunEligible(run, input.currentRun))
+  // Only this run's rows count, or a stale one makes a title-only answer look covered.
+  const covered = authority.some(({ run }) => isPaneAgentRunEligible(run, input.currentRun))
   return {
     agent: resolved.agent,
     source: resolved.source,
