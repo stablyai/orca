@@ -93,12 +93,19 @@ export function useHostOfflineBanner({
  */
 export function HostOfflineBanner({
   hostName,
-  state
+  state,
+  resizesOnce = false
 }: {
   hostName: string
   state: HostOfflineState | null
+  /** Over a long file or diff, which repaints on every frame its height moves: the line only fades. */
+  resizesOnce?: boolean
 }) {
-  return <Presence>{state ? <OfflineLine hostName={hostName} {...state} /> : null}</Presence>
+  return (
+    <Presence animateHeight={!resizesOnce}>
+      {state ? <OfflineLine hostName={hostName} {...state} /> : null}
+    </Presence>
+  )
 }
 
 function OfflineLine({

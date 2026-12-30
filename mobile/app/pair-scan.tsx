@@ -233,7 +233,6 @@ export default function PairScanScreen() {
       setStatus('error')
       setErrorMessage(
         getPairingFailureMessage({
-          screen: 'scan',
           error: err,
           timedOut,
           timeoutMs: PAIRING_OVERALL_TIMEOUT_MS,
@@ -264,11 +263,7 @@ export default function PairScanScreen() {
   if (status === 'connecting') {
     body = (
       <View style={[styles.centered, { paddingBottom: insets.bottom }]}>
-        <PairingProgress
-          succeeded={paired}
-          connectingLabel={t('app.pairScan.connecting', 'Connecting…')}
-          labelStyle={styles.connectingText}
-        />
+        <PairingProgress succeeded={paired} />
       </View>
     )
   } else if (status === 'error') {

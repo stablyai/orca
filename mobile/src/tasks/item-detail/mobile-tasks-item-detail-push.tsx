@@ -20,7 +20,7 @@ export function MobileTasksItemDetailPush({
   sendToBot: SendTaskToBot
   children: ReactNode
 }) {
-  const { actionItem, items, setActionItem, streamRows, taskUiReady } = model
+  const { actionItem, items, setActionItem, streamRows } = model
   // Items a sub-issue was opened from, under the open one.
   const [trail, setTrail] = useState<readonly ActionableTaskItem[]>([])
   if (!actionItem && trail.length > 0) {
@@ -41,7 +41,7 @@ export function MobileTasksItemDetailPush({
   }
   const pushed = (depth: number, under: ReactNode): ReactNode => (
     <PushedItem
-      item={(taskUiReady && levels[depth]) || null}
+      item={levels[depth] ?? null}
       onLeft={() => {
         setTrail(levels.slice(0, Math.max(0, depth - 1)))
         setActionItem(levels[depth - 1] ?? null)

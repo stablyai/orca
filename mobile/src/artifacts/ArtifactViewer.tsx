@@ -20,7 +20,17 @@ function viewportScript(wide: boolean) {
   })();true;`
 }
 
-export function ArtifactViewer({ item, onBack }: { item: MobileArtifact; onBack: () => void }) {
+/** False on the page, whose rows leave for the browser. */
+export const ARTIFACTS_OPEN_HERE = true
+
+/** Opens a tapped artifact over the list; `viewer` is what to draw there. */
+export function useArtifactViewer() {
+  const [item, open] = useState<MobileArtifact | null>(null)
+  const close = () => open(null)
+  return { open, close, viewer: item ? <ArtifactViewer item={item} onBack={close} /> : null }
+}
+
+function ArtifactViewer({ item, onBack }: { item: MobileArtifact; onBack: () => void }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const ref = useRef<WebView>(null)
