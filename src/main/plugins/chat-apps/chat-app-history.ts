@@ -19,7 +19,10 @@ export async function readChatAppHistory<Heard extends Pick<ChatIncoming, 'id' |
     return undefined
   }
   const from = { chat: chat.id, ...(thread ? { thread } : {}), before }
-  const result = await live.history(from, MOST_MESSAGES, AbortSignal.timeout(HISTORY_MS))
+  const result = await live.history(
+    { ...from, limit: MOST_MESSAGES },
+    AbortSignal.timeout(HISTORY_MS)
+  )
   if (result.kind !== 'done' || !result.messages) {
     return null
   }

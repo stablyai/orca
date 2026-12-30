@@ -150,7 +150,8 @@ export function createAccountSwitchController(
           cut,
           active(),
           verdicts.cancelling,
-          after
+          after,
+          (reason) => limits.attempt(id, cut, context.now(), reason)
         )
         if (entry?.record && check(entry) !== false) {
           const list = cuts.get(entry.record.provider) ?? []
@@ -162,9 +163,9 @@ export function createAccountSwitchController(
           }
           list.push(entry)
           cuts.set(entry.record.provider, list)
-          return true
+          return entry
         }
-        return false
+        return undefined
       },
       apply: async () => {
         await notes.flush(active)
