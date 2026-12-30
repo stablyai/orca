@@ -145,6 +145,21 @@ function contributionList<Item extends z.ZodType>(
     .meta(pluginFieldDoc(`${description} At most ${limit}.`, since))
 }
 
+// Why no empty list: an older Orca refuses the key even then, and the floor skips empty lists.
+function chatAppList() {
+  return z
+    .array(pluginChatAppContributionSchema)
+    .min(1)
+    .max(PLUGIN_CHAT_APP_LIMIT)
+    .optional()
+    .meta(
+      pluginFieldDoc(
+        `Chat apps the worker connects, listed under Connectors. At most ${PLUGIN_CHAT_APP_LIMIT}. Orca runs such a plugin only once Orca has checked that version.`,
+        PLUGIN_CHAT_APPS_SINCE
+      )
+    )
+}
+
 const V1 = PLUGIN_SCHEMA_SINCE_V1
 const NEXT = PLUGIN_MANIFEST_V2_SINCE
 
@@ -251,18 +266,7 @@ export const pluginContributesFields = {
     'MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers.',
     PLUGIN_MCP_SERVERS_SINCE
   ),
-  // Why no empty list: an older Orca refuses the key even then, and the floor skips empty lists.
-  chatApps: z
-    .array(pluginChatAppContributionSchema)
-    .min(1)
-    .max(PLUGIN_CHAT_APP_LIMIT)
-    .optional()
-    .meta(
-      pluginFieldDoc(
-        `Chat apps the worker connects, listed under Connectors. At most ${PLUGIN_CHAT_APP_LIMIT}. Orca runs such a plugin only once Orca has checked that version.`,
-        PLUGIN_CHAT_APPS_SINCE
-      )
-    )
+  chatApps: chatAppList()
 } satisfies Record<PluginContributionPoint, z.ZodType>
 
 export const pluginReservedContributesFields = {
