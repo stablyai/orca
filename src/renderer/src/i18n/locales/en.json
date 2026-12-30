@@ -34981,7 +34981,9 @@
         "everyone": "Everyone"
       },
       "kindConnector": "{{source}} chat",
-      "emptyHint": "New chats, automation runs, and their workers will appear here."
+      "emptyHint": "New chats, automation runs, and their workers will appear here.",
+      "hideFromSidebar": "Hide from sidebar",
+      "hideFromSidebarActiveWorker": "Wait for active workers to finish"
     },
     "cloudSignIn": {
       "automationScheduledOnly": "Runs on its schedule only: its events are paused while signed out of Orca",
@@ -35067,7 +35069,11 @@
       "sharingOn": "On",
       "project": "Project",
       "standaloneBot": "None (standalone)",
-      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
+      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs.",
+      "keepSideChatsInSidebar": {
+        "title": "Keep side chats in the sidebar",
+        "description": "Keep closed-tab side chats listed under this bot until you hide them."
+      }
     },
     "items": {
       "activity": {

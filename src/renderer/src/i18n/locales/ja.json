@@ -33920,7 +33920,9 @@
       "kindConnector": "{{source}} チャット",
       "moreMatches_one": "他 {{count}} 件が一致しました。絞り込むには名前の続きを入力してください。",
       "showMoreWorkers_one": "さらに {{count}} 個のワーカーを表示",
-      "emptyHint": "新規チャットやオートメーションの実行と、それぞれのワーカーがここに表示されます。"
+      "emptyHint": "新規チャットやオートメーションの実行と、それぞれのワーカーがここに表示されます。",
+      "hideFromSidebar": "サイドバーから隠す",
+      "hideFromSidebarActiveWorker": "実行中のワーカーが完了するまでお待ちください"
     },
     "needs": {
       "access": "{{person}} がアクセスをリクエストしました",
@@ -35263,6 +35265,10 @@
       "tidyUpShort": {
         "day": "毎日",
         "sevenDays": "7 日ごと"
+      },
+      "keepSideChatsInSidebar": {
+        "title": "サイドチャットをサイドバーに残す",
+        "description": "タブを閉じたサイドチャットも、非表示にするまでこのボットの下に表示し続けます。"
       }
     },
     "failures": {

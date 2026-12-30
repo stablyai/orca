@@ -33663,7 +33663,9 @@
       "kindConnector": "{{source}} 聊天",
       "moreMatches_one": "還有 {{count}} 個符合項目。請輸入更多名稱內容來縮小搜尋範圍。",
       "showMoreWorkers_one": "再顯示 {{count}} 個工作者",
-      "emptyHint": "新的聊天、自動化執行及其工作者會顯示在這裡。"
+      "emptyHint": "新的聊天、自動化執行及其工作者會顯示在這裡。",
+      "hideFromSidebar": "從側邊欄隱藏",
+      "hideFromSidebarActiveWorker": "請等待執行中的工作者完成"
     },
     "needs": {
       "access": "{{person}} 申請了存取權限",
@@ -35084,6 +35086,10 @@
       "tidyUpShort": {
         "day": "每天",
         "sevenDays": "每 7 天"
+      },
+      "keepSideChatsInSidebar": {
+        "title": "在側邊欄保留側邊聊天",
+        "description": "關閉分頁後，側邊聊天仍會列在此機器人下方，直到你手動隱藏。"
       }
     },
     "failures": {

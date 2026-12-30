@@ -223,7 +223,8 @@ export async function closeIdleFinishedChat(
 ): Promise<boolean> {
   if (
     !backgroundRun &&
-    botWorkChoiceTexts(runtime.parts.bots.records.workChoices(bot)).questions.keepsFinishedChats
+    (bot.keepSideChatsInSidebar === true ||
+      botWorkChoiceTexts(runtime.parts.bots.records.workChoices(bot)).questions.keepsFinishedChats)
   ) {
     return false
   }

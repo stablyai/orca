@@ -63,6 +63,7 @@ import { useBotComputerName } from './BotComputerPage'
 import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
 import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
+import { BotKeepSideChatsSettingsRow } from './BotKeepSideChatsSettingsRow'
 import { BotWorkChoiceRows } from '../../settings/bots/BotWorkChoiceRows'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
 import { appStoreActions } from '@/store/actions'
@@ -383,6 +384,7 @@ export function BotSettingsRoot({
       <SettingsInsetGroup>
         <BotWorkChoiceRows bot={bot} update={update} />
         <BotItemsSettingsGroup bot={bot} update={update} />
+        <BotKeepSideChatsSettingsRow bot={bot} update={update} />
       </SettingsInsetGroup>
       <SettingsInsetGroup>
         <BotProjectBindingGroup bot={bot} update={update} />

@@ -33107,7 +33107,9 @@
         "everyone": "Herkes"
       },
       "kindConnector": "{{source}} sohbeti",
-      "emptyHint": "Yeni sohbetler, otomasyon çalıştırmaları ve bunların çalışanları burada görünür."
+      "emptyHint": "Yeni sohbetler, otomasyon çalıştırmaları ve bunların çalışanları burada görünür.",
+      "hideFromSidebar": "Kenar çubuğundan gizle",
+      "hideFromSidebarActiveWorker": "Etkin çalışanların bitmesini bekleyin"
     },
     "needs": {
       "chat": "{{name}} ile sohbetiniz",
@@ -33724,6 +33726,10 @@
       "tidyUpShort": {
         "day": "Her gün",
         "sevenDays": "Her 7 günde bir"
+      },
+      "keepSideChatsInSidebar": {
+        "title": "Yan sohbetleri kenar çubuğunda tut",
+        "description": "Sekmesi kapatılan yan sohbetler, siz gizleyene kadar bu botun altında listelenmeye devam eder."
       }
     },
     "share": {

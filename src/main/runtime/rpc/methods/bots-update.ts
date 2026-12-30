@@ -40,6 +40,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       throw new InvalidArgumentError(refusal)
     }
   }
+  if (u.keepSideChatsInSidebar !== undefined) {
+    const refusal = 'Only the owner can change sidebar chat settings through bots.update.'
+    ownerOnly(context, refusal)
+    if (isTeammate) {
+      throw new InvalidArgumentError(refusal)
+    }
+  }
   if (u.codeWork !== undefined || u.questions !== undefined) {
     await ownersRequestOnly(context, BOT_WORK_CHOICES_REFUSAL, {
       botToken: params.botToken,

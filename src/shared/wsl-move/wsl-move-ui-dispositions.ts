@@ -123,6 +123,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'botSidebarFolders',
   'botsVisibleHostIds',
   'botChatFolds',
+  'botSidebarHiddenChats',
   'botGroupItemsEverywhere',
   'botItemActivityMarks',
   'activityMarkSeeds',

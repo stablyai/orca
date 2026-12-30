@@ -6,6 +6,7 @@ type BotUiKey =
   | 'botSidebarFolders'
   | 'botsVisibleHostIds'
   | 'botChatFolds'
+  | 'botSidebarHiddenChats'
   | 'botGroupItemsEverywhere'
   | 'botItemActivityMarks'
   | 'activityMarkSeeds'
@@ -19,6 +20,7 @@ export function pinnedBotUiState(local: PersistedUIState): BotUiState {
     botSidebarFolders: local.botSidebarFolders,
     botsVisibleHostIds: local.botsVisibleHostIds,
     botChatFolds: local.botChatFolds,
+    botSidebarHiddenChats: local.botSidebarHiddenChats,
     botGroupItemsEverywhere: local.botGroupItemsEverywhere,
     botItemActivityMarks: local.botItemActivityMarks,
     activityMarkSeeds: local.activityMarkSeeds

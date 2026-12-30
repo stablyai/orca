@@ -34180,7 +34180,9 @@
         "everyone": "Todos"
       },
       "kindConnector": "Chat do {{source}}",
-      "emptyHint": "Novos chats, execuções de automações e seus workers aparecerão aqui."
+      "emptyHint": "Novos chats, execuções de automações e seus workers aparecerão aqui.",
+      "hideFromSidebar": "Ocultar da barra lateral",
+      "hideFromSidebarActiveWorker": "Aguarde os workers ativos terminarem"
     },
     "needs": {
       "chat": "Seu chat com {{name}}",
@@ -35048,6 +35050,10 @@
       "tidyUpShort": {
         "day": "Todos os dias",
         "sevenDays": "A cada 7 dias"
+      },
+      "keepSideChatsInSidebar": {
+        "title": "Manter chats laterais na barra lateral",
+        "description": "Mantém os chats laterais com aba fechada listados sob este bot até que você os oculte."
       }
     },
     "share": {

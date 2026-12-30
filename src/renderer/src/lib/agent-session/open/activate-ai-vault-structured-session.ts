@@ -7,6 +7,8 @@ import { activateAndRevealWorktree } from '../../workspace/activation/worktree-a
 import { activateWslMovedWorkspace } from '../../workspace/activation/wsl-moved-chat-activation'
 import { selectWorkspaceShown } from '../../workspace/creation/worktree-creation-surface'
 import { useAppStore } from '@/store/index'
+import { readHostBots } from '@/lib/bot-catalog-snapshot'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -61,6 +63,23 @@ export const structuredSessionOpenFeedback: StructuredSessionOpenFeedback = {
   hostCannotOpen: () => toast.error(structuredSessionOpenFeedbackText.hostCannotOpen())
 }
 
+function clearHiddenBotSidebarChatOnOpen(
+  hostId: ExecutionHostId,
+  workspaceId: string,
+  sessionId: string
+): void {
+  const state = useAppStore.getState()
+  if (state.botSidebarHiddenChats.length === 0) {
+    return
+  }
+  const bot = readHostBots(hostId).find(
+    (entry) => folderWorkspaceKey(entry.folderWorkspaceId) === workspaceId
+  )
+  if (bot) {
+    state.setBotSidebarChatHidden(hostId, bot.id, sessionId, false)
+  }
+}
+
 /** History clicks and drag payloads follow the same reveal path. */
 export async function activateAiVaultStructuredSession(
   session: Pick<AiVaultSession, 'structuredSession'> & {
@@ -107,6 +126,11 @@ export async function activateAiVaultStructuredSession(
         { host: session.executionHostId ?? host }
       )
     ) {
+      clearHiddenBotSidebarChatOnOpen(
+        session.executionHostId ?? host,
+        session.structuredSession.workspaceId,
+        session.structuredSession.sessionId
+      )
       return true
     }
     if (isBotGroupMemberSession(session.structuredSession.sessionId)) {
@@ -128,6 +152,13 @@ export async function activateAiVaultStructuredSession(
     )
     if (result.kind === 'superseded') {
       options?.onSuperseded?.()
+    }
+    if (result.kind === 'opened') {
+      clearHiddenBotSidebarChatOnOpen(
+        session.executionHostId ?? host,
+        session.structuredSession.workspaceId,
+        session.structuredSession.sessionId
+      )
     }
     // A failed or superseded open placed nothing, so its chat is not opened.
     return result.kind === 'opened'

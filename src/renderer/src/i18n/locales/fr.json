@@ -34277,7 +34277,9 @@
         "everyone": "Tout le monde"
       },
       "kindConnector": "Chat {{source}}",
-      "emptyHint": "Les nouveaux chats, les exécutions d’automatisations et leurs workers apparaîtront ici."
+      "emptyHint": "Les nouveaux chats, les exécutions d’automatisations et leurs workers apparaîtront ici.",
+      "hideFromSidebar": "Masquer de la barre latérale",
+      "hideFromSidebarActiveWorker": "Attendez la fin des workers actifs"
     },
     "needs": {
       "access": "{{person}} a demandé l’accès",
@@ -35250,6 +35252,10 @@
       "tidyUpShort": {
         "day": "Tous les jours",
         "sevenDays": "Tous les 7 jours"
+      },
+      "keepSideChatsInSidebar": {
+        "title": "Garder les chats annexes dans la barre latérale",
+        "description": "Garde les chats annexes dont l’onglet est fermé affichés sous ce bot jusqu’à ce que vous les masquiez."
       }
     },
     "failures": {

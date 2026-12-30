@@ -5,15 +5,20 @@ import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCard
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '#shared/bot-types'
-import { botChatFoldKey } from '#shared/bots/chat-tree/bot-chat-tree'
+import { botChatFoldKey, botChatFoldPrefix } from '#shared/bots/chat-tree/bot-chat-tree'
 import type { BotRowLineChat } from '#shared/bots/sidebar/bot-row-line'
 import {
   botLiveWorkspaceIds,
   botSidebarListedChats,
   type BotLineLive
 } from '#shared/bots/sidebar/bot-sidebar-chat-groups'
+import {
+  botChatHideFromSidebarState,
+  hiddenChatIdsForBot,
+  staleOrReopenedHiddenChatKeys
+} from '#shared/bots/sidebar/bot-sidebar-hidden-chats'
 import { buildBotSidebarTree, type BotSidebarChatView } from '#shared/bots/sidebar/bot-sidebar-tree'
 import type { Worktree } from '#shared/worktree/types'
 import { useBotWorkerLines, type BotWorkerLines } from '../../work/use-bot-worker-lines'
@@ -93,9 +98,32 @@ export function BotSidebarChats({
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
   const { chats, workspaceChats, workspaceChatsByHost: byHost } = tree
+  const hiddenPrefix = useMemo(() => botChatFoldPrefix(bot.hostId, bot.id), [bot.hostId, bot.id])
+  const hiddenChatKeys = useAppStoreKey(
+    'botSidebarHiddenChats',
+    useShallow((hidden) => hidden.filter((key) => key.startsWith(hiddenPrefix)))
+  )
+  const hiddenChatIds = useMemo(
+    () => hiddenChatIdsForBot(hiddenChatKeys, bot.hostId, bot.id),
+    [hiddenChatKeys, bot.hostId, bot.id]
+  )
+  const fresh = tree.state === 'ready' && tree.landed && !tree.refreshFailed
+  const keysToClear = useMemo(
+    () => (fresh ? staleOrReopenedHiddenChatKeys(hiddenChatKeys, bot.hostId, bot.id, chats) : []),
+    [fresh, hiddenChatKeys, bot.hostId, bot.id, chats]
+  )
+  useEffect(() => {
+    if (keysToClear.length > 0) {
+      appStoreActions.clearBotSidebarHiddenChats(keysToClear)
+    }
+  }, [keysToClear])
   // Only this bot's chats' folds, so a fold anywhere else re-renders nothing here.
   // Only the chats it lists, keyed once per chat list, not on every store write the selector runs for.
-  const listed = useMemo(() => botSidebarListedChats(chats, ownChats), [chats, ownChats])
+  const keepSideChats = bot.keepSideChatsInSidebar === true
+  const listed = useMemo(
+    () => botSidebarListedChats(chats, ownChats, { keepSideChats, hiddenChatIds }),
+    [chats, ownChats, keepSideChats, hiddenChatIds]
+  )
   const foldKeys = useMemo(
     () => listed.map((chat) => botChatFoldKey(bot.hostId, bot.id, chat.chatId)),
     [listed, bot.hostId, bot.id]
@@ -166,7 +194,7 @@ export function BotSidebarChats({
     activeLineId: activeLine?.id ?? null,
     reveal: revealHeld,
     front,
-    fresh: tree.state === 'ready' && tree.landed && !tree.refreshFailed,
+    fresh,
     changes: tree.changes,
     held
   })
@@ -348,6 +376,19 @@ function BotSidebarChat({
     }
   }
 
+  const hideState = botChatHideFromSidebarState(bot, chat)
+  const hideFromSidebar =
+    hideState === null
+      ? undefined
+      : {
+          onHide: () =>
+            appStoreActions.setBotSidebarChatHidden(bot.hostId, bot.id, chat.chatId, true),
+          blockedReason:
+            hideState === 'blocked-active-worker'
+              ? t('bots.chats.hideFromSidebarActiveWorker', 'Wait for active workers to finish')
+              : null
+        }
+
   return (
     <div
       className="flex flex-col gap-1"
@@ -355,7 +396,12 @@ function BotSidebarChat({
       onFocus={folded ? () => onOlderFocus(chat.chatId) : undefined}
       onBlur={folded ? () => onOlderFocus(null) : undefined}
     >
-      <BotChatContextMenu bot={bot} chat={chat} onOpen={() => pressRow({ detail: 1 })}>
+      <BotChatContextMenu
+        bot={bot}
+        chat={chat}
+        onOpen={() => pressRow({ detail: 1 })}
+        hideFromSidebar={hideFromSidebar}
+      >
         {/* Its label names the slot's kind and state. */}
         <div
           role="button"
@@ -389,6 +435,7 @@ function BotSidebarChat({
                   bot={bot}
                   chat={chat}
                   onOpen={() => pressRow({ detail: 1 })}
+                  hideFromSidebar={hideFromSidebar}
                   // The line shows it, with the chevron.
                   className={cn('opacity-100', !foldable && '-mr-1.25')}
                 />

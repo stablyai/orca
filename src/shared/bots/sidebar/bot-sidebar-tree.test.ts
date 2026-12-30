@@ -101,3 +101,94 @@ describe('buildBotSidebarTree with the viewer’s live lines', () => {
     }
   })
 })
+
+describe('botSidebarListedChats with keepSideChats and hiddenChatIds', () => {
+  const home = (chatId = 'home'): BotChatTreeChat => ({ ...chat(chatId, true, []), origin: 'home' })
+  const ownSide = (chatId: string, overrides: Partial<BotChatTreeChat> = {}): BotChatTreeChat => ({
+    ...chat(chatId, false, []),
+    ...overrides
+  })
+  const ownPanes = (...sessionIds: string[]) =>
+    sessionIds.map((id) => ({ paneKey: chatPaneKey(id), title: id }))
+
+  it('preserves default #80050 behavior when keepSideChats is false or omitted', () => {
+    const activeSide = ownSide('active', {
+      running: [{ ...running('w1'), dispatchId: 'd1' }],
+      runningTotal: 1
+    })
+    const idleSide = ownSide('idle')
+    const chats = [home(), activeSide, idleSide]
+    const own = ownPanes('active', 'idle')
+
+    expect(botSidebarListedChats(chats, own).map((c) => c.chatId)).toEqual(['home', 'active'])
+    expect(
+      botSidebarListedChats(chats, own, { keepSideChats: false }).map((c) => c.chatId)
+    ).toEqual(['home', 'active'])
+  })
+
+  it('keeps tabless idle side chats listed when keepSideChats is true while enforcing visibility boundaries', () => {
+    const kept = ownSide('pr-1', {
+      finished: [{ key: 'w-done', title: 'w-done', state: 'done', startedAt: 1, settledAt: 2 }],
+      finishedTotal: 1
+    })
+    const cleared = ownSide('pr-2', { liveSessionId: 'pr-2-live' })
+    const closed = ownSide('archived', { closed: true })
+    const othersChat = ownSide('teammate-side')
+    const othersHome = ownSide('teammate-home', { homeOf: 'Alex' })
+    const thread: BotChatTreeChat = { ...ownSide('slack-thread'), origin: 'slack' }
+    const chats = [home(), kept, cleared, closed, othersChat, othersHome, thread]
+    const own = ownPanes('pr-1', 'pr-2-live', 'teammate-home', 'slack-thread')
+
+    expect(botSidebarListedChats(chats, own, { keepSideChats: true }).map((c) => c.chatId)).toEqual(
+      ['home', 'pr-1', 'pr-2']
+    )
+  })
+
+  it('excludes hidden idle tabless side chats without affecting Home Chat, open tabs, or active workers', () => {
+    const hiddenIdle = ownSide('pr-hidden')
+    const hiddenCleared = ownSide('pr-cleared', { liveSessionId: 'pr-cleared-live' })
+    const hiddenReopened = ownSide('pr-reopened', { tab: true })
+    const hiddenActive = ownSide('pr-active', {
+      running: [{ ...running('w1'), dispatchId: 'd1' }],
+      runningTotal: 1
+    })
+    const visibleIdle = ownSide('pr-visible')
+    const chats = [home(), hiddenIdle, hiddenCleared, hiddenReopened, hiddenActive, visibleIdle]
+    const own = ownPanes('pr-hidden', 'pr-cleared-live', 'pr-reopened', 'pr-active', 'pr-visible')
+    const hiddenChatIds = new Set([
+      'home',
+      'pr-hidden',
+      'pr-cleared-live',
+      'pr-reopened',
+      'pr-active'
+    ])
+
+    expect(
+      botSidebarListedChats(chats, own, { keepSideChats: true, hiddenChatIds }).map((c) => c.chatId)
+    ).toEqual(['home', 'pr-reopened', 'pr-active', 'pr-visible'])
+  })
+
+  it('immediately hides tabless idle side chats when keepSideChats toggles off and restores non-hidden ones when toggled back on', () => {
+    const active = ownSide('active', {
+      running: [{ ...running('w1'), dispatchId: 'd1' }],
+      runningTotal: 1
+    })
+    const idleVisible = ownSide('pr-1')
+    const idleHidden = ownSide('pr-2')
+    const chats = [home(), active, idleVisible, idleHidden]
+    const own = ownPanes('active', 'pr-1', 'pr-2')
+    const hiddenChatIds = new Set(['pr-2'])
+
+    expect(
+      botSidebarListedChats(chats, own, { keepSideChats: true, hiddenChatIds }).map((c) => c.chatId)
+    ).toEqual(['home', 'active', 'pr-1'])
+    expect(
+      botSidebarListedChats(chats, own, { keepSideChats: false, hiddenChatIds }).map(
+        (c) => c.chatId
+      )
+    ).toEqual(['home', 'active'])
+    expect(
+      botSidebarListedChats(chats, own, { keepSideChats: true, hiddenChatIds }).map((c) => c.chatId)
+    ).toEqual(['home', 'active', 'pr-1'])
+  })
+})

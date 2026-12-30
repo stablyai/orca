@@ -7,9 +7,17 @@ import {
   type BotChatTreeWorker
 } from '../chat-tree/bot-chat-tree'
 import { botWorkspaceHostKey } from '../workspaces/bot-workspace-chats'
+import { botChatHasActiveWorker, isHiddenBotSidebarChat } from './bot-sidebar-hidden-chats'
 import type { BotRowLineChat } from './bot-row-line'
 
 export type BotSidebarChatGroup<T> = { chat: BotChatTreeChat; workspaces: T[] }
+
+export type BotSidebarListedChatsOptions = {
+  /** Keep the viewer's own tabless side chats listed after their tab closes. */
+  keepSideChats?: boolean
+  /** Side chat ids explicitly hidden from the sidebar by the viewer. */
+  hiddenChatIds?: ReadonlySet<string>
+}
 
 /** A shared agent's chats with `tab` as this computer has them: the host's tabs are its owner's, so
  *  a chat has one here when a tab of it (or of its /clear successor) is open here. */
@@ -26,12 +34,16 @@ export function withViewerChatTabs(
 }
 
 /** The chats the sidebar lists: Home, those with an open tab (an older host doesn't say, so its open
- *  chats all list), and the viewer's own side chats with an unfinished worker, tab or not. */
+ *  chats all list), the viewer's own side chats with an unfinished worker, and — when opted in —
+ *  the viewer's own tabless side chats that have not been hidden from the sidebar. */
 export function botSidebarListedChats(
   chats: readonly BotChatTreeChat[],
-  ownChats?: readonly BotRowLineChat[]
+  ownChats?: readonly BotRowLineChat[],
+  options?: BotSidebarListedChatsOptions
 ): BotChatTreeChat[] {
   const ownPanes = new Set(ownChats?.map((chat) => chat.paneKey))
+  const keepSideChats = options?.keepSideChats === true
+  const hiddenChatIds = options?.hiddenChatIds
   return chats.filter((chat) => {
     if (chat.closed) {
       return false
@@ -39,13 +51,17 @@ export function botSidebarListedChats(
     if (chat.origin === 'home' || chat.tab !== false) {
       return true
     }
-    return (
-      chat.origin === 'side' &&
-      chat.running.some(
-        (worker) => worker.dispatchId && !worker.idle && worker.state !== 'unreachable'
-      ) &&
-      ownPanes.has(chatPaneKey(chat.liveSessionId ?? chat.chatId))
-    )
+    if (
+      chat.origin !== 'side' ||
+      chat.homeOf !== undefined ||
+      !ownPanes.has(chatPaneKey(chat.liveSessionId ?? chat.chatId))
+    ) {
+      return false
+    }
+    if (botChatHasActiveWorker(chat)) {
+      return true
+    }
+    return keepSideChats && !isHiddenBotSidebarChat(chat, hiddenChatIds)
   })
 }
 

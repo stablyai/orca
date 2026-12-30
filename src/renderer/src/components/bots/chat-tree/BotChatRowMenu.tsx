@@ -2,7 +2,7 @@
 // Open, then Delete chat (stopping it when it runs), off with the reason while it can't go. The live
 // Home, where the agent's mail and connectors land, has no Delete.
 import type React from 'react'
-import { ArrowUpRight, Ellipsis, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Ellipsis, EyeOff, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
@@ -34,16 +34,23 @@ import {
 
 type MenuKind = 'dropdown' | 'context'
 
+export type BotChatHideFromSidebarAction = {
+  onHide: () => void
+  blockedReason?: string | null
+}
+
 function BotChatMenuItems({
   bot,
   chat,
   kind,
-  onOpen
+  onOpen,
+  hideFromSidebar
 }: {
   bot: Bot
   chat: BotChatTreeChat
   kind: MenuKind
   onOpen: () => void
+  hideFromSidebar?: BotChatHideFromSidebarAction
 }): React.JSX.Element {
   const t = useTranslate()
   const deleteChat = useDeleteOrcaChat()
@@ -58,6 +65,14 @@ function BotChatMenuItems({
         <ArrowUpRight className="size-3.5" />
         {t('bots.chats.open', 'Open')}
       </Item>
+      {hideFromSidebar ? (
+        <HideFromSidebarItem
+          label={t('bots.chats.hideFromSidebar', 'Hide from sidebar')}
+          reason={hideFromSidebar.blockedReason ?? null}
+          kind={kind}
+          onHide={hideFromSidebar.onHide}
+        />
+      ) : null}
       {botChatOffersDelete(chat) ? (
         <>
           <Separator />
@@ -70,6 +85,33 @@ function BotChatMenuItems({
         </>
       ) : null}
     </>
+  )
+}
+
+function HideFromSidebarItem({
+  label,
+  reason,
+  kind,
+  onHide
+}: {
+  label: string
+  reason: string | null
+  kind: MenuKind
+  onHide: () => void
+}): React.JSX.Element {
+  const Item = kind === 'context' ? ContextMenuItem : DropdownMenuItem
+  return (
+    <MenuItemBlockedReason
+      reason={reason}
+      label={label}
+      side={kind === 'context' ? 'right' : 'left'}
+      render={(blocked) => (
+        <Item {...blocked} onSelect={reason ? undefined : onHide}>
+          <EyeOff className="size-3.5" />
+          {label}
+        </Item>
+      )}
+    />
   )
 }
 
@@ -110,11 +152,13 @@ export function BotChatContextMenu({
   bot,
   chat,
   onOpen,
+  hideFromSidebar,
   children
 }: {
   bot: Bot
   chat: BotChatTreeChat
   onOpen: () => void
+  hideFromSidebar?: BotChatHideFromSidebarAction
   children: React.ReactElement
 }): React.JSX.Element {
   if (!botChatHasMenu(chat)) {
@@ -124,7 +168,13 @@ export function BotChatContextMenu({
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent className="w-44">
-        <BotChatMenuItems bot={bot} chat={chat} kind="context" onOpen={onOpen} />
+        <BotChatMenuItems
+          bot={bot}
+          chat={chat}
+          kind="context"
+          onOpen={onOpen}
+          hideFromSidebar={hideFromSidebar}
+        />
       </ContextMenuContent>
     </ContextMenu>
   )
@@ -135,11 +185,13 @@ export function BotChatMoreButton({
   bot,
   chat,
   onOpen,
+  hideFromSidebar,
   className
 }: {
   bot: Bot
   chat: BotChatTreeChat
   onOpen: () => void
+  hideFromSidebar?: BotChatHideFromSidebarAction
   className?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -177,7 +229,13 @@ export function BotChatMoreButton({
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => event.stopPropagation()}
       >
-        <BotChatMenuItems bot={bot} chat={chat} kind="dropdown" onOpen={onOpen} />
+        <BotChatMenuItems
+          bot={bot}
+          chat={chat}
+          kind="dropdown"
+          onOpen={onOpen}
+          hideFromSidebar={hideFromSidebar}
+        />
       </DropdownMenuContent>
     </DropdownMenu>
   )
