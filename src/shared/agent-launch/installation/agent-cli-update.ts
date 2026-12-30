@@ -77,7 +77,8 @@ export function agentCliManualUpdate(update: AgentCliUpdate): AgentCliManualUpda
 }
 
 export type AgentCliUpdateRunResult =
-  | { ok: true }
+  /** `version` is the one installed after it; absent when unread or the host predates it. */
+  | { ok: true; version?: string }
   /** `command` is set once Orca ran one; absent when nothing ran or the host predates it. */
   | {
       ok: false
@@ -102,5 +103,7 @@ export type AgentCliChannelLag = {
 export type AgentCliUpdateCheckResult = {
   updates: AgentCliUpdate[]
   current?: AgentCliUpdateAgent[]
+  /** The versions of the `current` agents; absent from hosts that predate it. */
+  installed?: Partial<Record<AgentCliUpdateAgent, string>>
   channelLags?: AgentCliChannelLag[]
 }
