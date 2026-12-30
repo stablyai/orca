@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Keyboard, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
+import { RisenSheetRows } from '../components/bottom-drawer/second-tap-guard'
+import { MovingRows, useDockRoom } from '../components/list/moving-rows'
 import { MobileNativeChatPermission } from '../session/native-chat/input/prompts/MobileNativeChatPermission'
 import { MobileNativeChatQuestion } from '../session/native-chat/input/prompts/MobileNativeChatQuestion'
 import { mobileChatPermissionKey } from '../session/native-chat/input/prompts/mobile-native-chat-permission'
@@ -88,11 +90,9 @@ export function MobileBotGroupApprovalDock({
   const keyboardOpen = keyboardHeight > 0
   const { width, height } = useWindowDimensions()
   const keepFocusRef = useKeyboardPersistingTaps('always')
-  if (!request || !requestMember) {
-    return null
-  }
   // As in the chat, a typed answer may take the whole conversation area.
-  const answering = keyboardOpen && !composerFocused && !request.permission
+  const answering = keyboardOpen && !composerFocused && !request?.permission
+  const { room, probe } = useDockRoom(answering ? 1 : 0.6)
   // In a browser, useWindowDimensions already leaves the keyboard out; innerHeight still counts it.
   const windowHeight = Platform.OS === 'web' ? window.innerHeight : height
   const folded =
@@ -100,50 +100,82 @@ export function MobileBotGroupApprovalDock({
     keyboardOpen &&
     width > windowHeight &&
     windowHeight - keyboardHeight < MIN_CARD_ROOM
-  const botName = bots.find((bot) => bot.id === requestMember.botId)?.name
+  const botName = bots.find((bot) => bot.id === requestMember?.botId)?.name
   // Folding only hides the card, so picks, a typed answer and a pending send stay.
-  const dock = (
-    <MobileNativeChatPromptCardSlot collapsed={folded} answering={answering}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('bots.groups.pendingRequests', 'Pending requests')}
-        style={({ pressed }) => [styles.waitingLine, pressed && pressedStyle]}
-        onPress={() => setListing(true)}
-      >
-        <Text numberOfLines={1} style={[styles.label, styles.waitingName]}>
-          {botName}
-        </Text>
-        <Text style={[styles.label, styles.waitingStatus]}>
-          {' '}
-          {t('bots.groups.needsYou', '· Needs you')}
-          {waiting.length > 1
-            ? t('bots.groups.valuePending', ' · {{value0}} pending', {
-                value0: waiting.length
-              })
-            : ''}
-        </Text>
-      </Pressable>
-      {typingDeferral.deferred && activePrompt ? (
-        <MobileNativeChatPromptStrip
-          prompt={{ title: activePrompt.title, expand: typingDeferral.expand }}
-        />
-      ) : request.permission ? (
-        <MobileNativeChatPermission
-          // One card per occurrence, as in the chat, so an accepted answer's hold ends with its prompt.
-          key={`${requestMember.sessionId}:${mobileChatPermissionKey(request.permission)}`}
-          permission={request.permission}
-          onRespond={request.respondPermission}
-          onCancel={request.cancelPrompt}
-        />
-      ) : request.question ? (
-        <MobileNativeChatQuestion
-          // Another member's question starts with its own answers, not the last one's.
-          key={requestMember.sessionId}
-          question={request.question}
-          onAnswer={request.respondQuestion}
-          onCancel={request.cancelPrompt}
-        />
+  const card = request && requestMember && (
+    // Its own card per request, so the next can't take a tap meant for this one.
+    <RisenSheetRows key={activePrompt?.id} style={styles.dockCard}>
+      {/* The dock below caps it. */}
+      <MobileNativeChatPromptCardSlot collapsed={folded} answering>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('bots.groups.pendingRequests', 'Pending requests')}
+          style={({ pressed }) => [styles.waitingLine, pressed && pressedStyle]}
+          onPress={() => setListing(true)}
+        >
+          <Text numberOfLines={1} style={[styles.label, styles.waitingName]}>
+            {botName}
+          </Text>
+          <Text style={[styles.label, styles.waitingStatus]}>
+            {' '}
+            {t('bots.groups.needsYou', '· Needs you')}
+            {waiting.length > 1
+              ? t('bots.groups.valuePending', ' · {{value0}} pending', {
+                  value0: waiting.length
+                })
+              : ''}
+          </Text>
+        </Pressable>
+        {typingDeferral.deferred && activePrompt ? (
+          <MobileNativeChatPromptStrip
+            prompt={{ title: activePrompt.title, expand: typingDeferral.expand }}
+          />
+        ) : request.permission ? (
+          <MobileNativeChatPermission
+            // One card per occurrence, as in the chat, so an accepted answer's hold ends with its prompt.
+            key={`${requestMember.sessionId}:${mobileChatPermissionKey(request.permission)}`}
+            permission={request.permission}
+            onRespond={request.respondPermission}
+            onCancel={request.cancelPrompt}
+          />
+        ) : request.question ? (
+          <MobileNativeChatQuestion
+            // Another member's question starts with its own answers, not the last one's.
+            key={requestMember.sessionId}
+            question={request.question}
+            onAnswer={request.respondQuestion}
+            onCancel={request.cancelPrompt}
+          />
+        ) : null}
+      </MobileNativeChatPromptCardSlot>
+    </RisenSheetRows>
+  )
+  return (
+    <>
+      {probe}
+      {folded && activePrompt ? (
+        // A tap that blurred the message box first would unfold the card before the press lands.
+        <View ref={keepFocusRef}>
+          <MobileNativeChatPromptStrip
+            prompt={{
+              title: [botName, activePrompt.title].filter(Boolean).join(' · '),
+              expand: () => {
+                typingDeferral.expand()
+                Keyboard.dismiss()
+              }
+            }}
+          />
+        </View>
       ) : null}
+      <View testID="group-approval-dock" style={[styles.dock, answering && styles.dockAnswering]}>
+        <MovingRows room={room}>
+          {card ? (
+            <View key="card" style={styles.dockCard}>
+              {card}
+            </View>
+          ) : null}
+        </MovingRows>
+      </View>
       <ActionSheetModal
         visible={listing}
         title={t('bots.groups.pendingRequests', 'Pending requests')}
@@ -164,25 +196,6 @@ export function MobileBotGroupApprovalDock({
         }))}
         onClose={() => setListing(false)}
       />
-    </MobileNativeChatPromptCardSlot>
-  )
-  return (
-    <>
-      {folded && activePrompt ? (
-        // A tap that blurred the message box first would unfold the card before the press lands.
-        <View ref={keepFocusRef}>
-          <MobileNativeChatPromptStrip
-            prompt={{
-              title: [botName, activePrompt.title].filter(Boolean).join(' · '),
-              expand: () => {
-                typingDeferral.expand()
-                Keyboard.dismiss()
-              }
-            }}
-          />
-        </View>
-      ) : null}
-      {dock}
     </>
   )
 }

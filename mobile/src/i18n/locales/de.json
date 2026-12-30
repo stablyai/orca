@@ -6163,7 +6163,12 @@
       "commits_other": "{{count}} Commits",
       "conflictsMayRemain": "Nicht alle Dateien werden aufgelistet, daher können noch Konflikte bestehen. Auf dem Computer prüfen.",
       "pausedToResolve": "{{operation}} · {{count}} zu lösen",
-      "continueOnComputerShort": "Zum Abschließen auf dem Computer fortfahren."
+      "continueOnComputerShort": "Zum Abschließen auf dem Computer fortfahren.",
+      "fetching": "Fetch läuft…",
+      "pulling": "Pull läuft…",
+      "pushing": "Push läuft…",
+      "syncing": "Wird synchronisiert…",
+      "switchingTo": "Wechsel zu {{branch}}"
     },
     "staging": {
       "branchChanged": "Der Branch hat sich auf deinem Computer geändert.",
