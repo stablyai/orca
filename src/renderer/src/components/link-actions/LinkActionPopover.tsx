@@ -10,6 +10,7 @@ import { beginAsyncClipboardCopy, copyClipboardText } from '@/lib/clipboard/copy
 import { useTranslate } from '@/i18n/use-translate'
 import { BROWSER_TERMINAL_LINK_ACTIONS_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import type { LinkAction, LinkActionRequest } from './link-action-request'
+import { useLinkActionAvailability } from './use-link-action-availability'
 import { appStoreActions } from '@/store/actions'
 
 type LinkActionPopoverProps<TRequest extends LinkActionRequest> = {
@@ -27,8 +28,12 @@ function ActionRow({
   action: LinkAction
   shortcut: 'primary' | 'alternate' | null
   onRun: () => void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
+  const available = useLinkActionAvailability(action)
   const isMac = navigator.userAgent.includes('Mac')
+  if (!available) {
+    return null
+  }
   const keys =
     shortcut === 'alternate'
       ? ['⇧', isMac ? '⌘' : 'Ctrl', 'Click']

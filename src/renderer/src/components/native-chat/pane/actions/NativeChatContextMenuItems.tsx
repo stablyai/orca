@@ -22,6 +22,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { formatKeybindingList } from '../../../../../../shared/keybindings/formatting'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import { useLinkActionAvailability } from '@/components/link-actions/use-link-action-availability'
 import {
   toCodeClipboardText,
   withoutRenderedCodeNewline
@@ -72,12 +73,7 @@ export function NativeChatContextMenuTargetItems({
         </DropdownMenuItem>
       ) : null}
       {linkRows.map((action) =>
-        action ? (
-          <DropdownMenuItem key={action.label} onSelect={() => void action.run()}>
-            <LinkActionIcon action={action} />
-            {action.label}
-          </DropdownMenuItem>
-        ) : null
+        action ? <NativeChatLinkActionMenuItem key={action.label} action={action} /> : null
       )}
       {link ? (
         <DropdownMenuItem onSelect={() => copyText(link.destination)}>
@@ -168,4 +164,21 @@ function LinkActionIcon({ action }: { action: LinkAction }): React.JSX.Element {
     return <ExternalLink />
   }
   return action.external === false ? <Globe /> : <FileText />
+}
+
+function NativeChatLinkActionMenuItem({
+  action
+}: {
+  action: LinkAction
+}): React.JSX.Element | null {
+  const available = useLinkActionAvailability(action)
+  if (!available) {
+    return null
+  }
+  return (
+    <DropdownMenuItem onSelect={() => void action.run()}>
+      <LinkActionIcon action={action} />
+      {action.label}
+    </DropdownMenuItem>
+  )
 }

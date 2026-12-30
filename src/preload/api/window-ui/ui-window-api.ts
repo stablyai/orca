@@ -66,6 +66,8 @@ export type UiWindowApi = {
       | {
           filePath: string
           connectionId?: string | null
+          fileOnly?: boolean
+          checkOnly?: boolean
         }
       | string
   ) => Promise<{ ok: boolean; reason?: string }>
