@@ -8,7 +8,7 @@ export type PtyDeliveryBreadcrumb = {
   repeats?: number
 }
 
-export type PtyDeliveryBreadcrumbRing = {
+type PtyDeliveryBreadcrumbRing = {
   record: (kind: string, detail?: PtyDeliveryBreadcrumb['detail']) => void
   recordGate: (kind: string, ptyId: string) => void
   snapshot: () => PtyDeliveryBreadcrumb[]

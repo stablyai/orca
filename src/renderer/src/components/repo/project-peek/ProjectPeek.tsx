@@ -228,11 +228,17 @@ export function ProjectPeek({
   }, [onRequestClose, openSettingsPage, openSettingsTarget, repo.id])
   // Reset and Undo bump this so in-flight picks and previews never land on top of them.
   const [appearanceEpoch, setAppearanceEpoch] = React.useState(0)
-  const reset = (): void => {
+  const reset = async (): Promise<void> => {
     const previous = { repoIcon: repo.repoIcon ?? null, badgeColor: repo.badgeColor }
     setAppearanceEpoch((epoch) => epoch + 1)
     // The default mark is the project's letters, so resetting clears the chosen icon and color.
-    updateRepo(repo.id, { repoIcon: null, badgeColor: DEFAULT_REPO_BADGE_COLOR })
+    const saved = await updateRepo(repo.id, {
+      repoIcon: null,
+      badgeColor: DEFAULT_REPO_BADGE_COLOR
+    })
+    if (!saved) {
+      return
+    }
     toast(t('auto.components.repo.ProjectPeek.resetDone', 'Icon and color reset'), {
       action: {
         label: t('auto.components.repo.ProjectPeek.undo', 'Undo'),
@@ -249,7 +255,7 @@ export function ProjectPeek({
         repo={repo}
         remote={remote}
         onOpenSettings={openRepoSettings}
-        onReset={reset}
+        onReset={() => void reset()}
       />
       <ProjectAppearanceEditor
         repo={repo}

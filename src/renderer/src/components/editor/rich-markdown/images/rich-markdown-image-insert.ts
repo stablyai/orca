@@ -16,7 +16,7 @@ import { editorTabDocumentFolderAccess } from '@/lib/files/access/local-file-acc
 import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { captureDirectSshMutationExpectation } from '@/runtime/hosts/ssh/ssh-mutation-expectation'
 import { translate } from '@/i18n/i18n'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { buildRichMarkdownImageInsertContent } from './rich-markdown-image-insert-content'
 import { showRichMarkdownImageInsertionCanceled } from './rich-markdown-image-insertion-feedback'
 import { richMarkdownClipboardInsertionOrderKey } from '../clipboard/rich-markdown-clipboard-insertion-order'
@@ -27,7 +27,7 @@ import {
 import type { Editor } from '@tiptap/react'
 import type { RichMarkdownImageInsertionRange } from './rich-markdown-image-insertion-target'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
 import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
 
 export type RichMarkdownImageInsertArgs = {
@@ -43,7 +43,7 @@ export type RichMarkdownImageImportDestination = {
   context: RuntimeFileOperationArgs
   destinationDir: string
   access: LocalFileAccess | undefined
-  assertCurrent?: () => void
+  assertCurrent?: (provenRuntimeId?: string) => void
 }
 
 /** Resolves where image bytes for this note are saved; null after reporting a missing worktree path. */

@@ -6,7 +6,6 @@ import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/v
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
-import { SKILL_BUNDLE_INSTALL_CAPABILITY } from '../../../../../shared/skills/capabilities/skill-install-capability'
 import type { SkillCloudVersion } from '../../../../../shared/skills/sharing/skill-cloud-contract'
 import type {
   SkillBundleInstallPreview,
@@ -32,10 +31,8 @@ import { checklistItemsFromVersion } from './skill-package-checklist-items'
 import { summarizeSkillInstallRisk } from './skill-package-install-risk'
 import { retryableSkillIds } from './skill-bundle-retry-selection'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
+import { useFoldersOnOffer } from '@/store/workspaces/catalog/folders-on-offer'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
 type BundleVersion = SkillCloudVersion & {
   manifest: Extract<SkillCloudVersion['manifest'], { skills: unknown }>
@@ -64,7 +61,7 @@ export function SkillBundleInstallFlow(props: {
   const runtimeStatus = useRuntimeStatusByEnvironmentId()
   const worktreesByRepo = useAppStore((state) => selectWorktreesByRepo(state))
   const repos = useAppStoreKey('repos')
-  const folderWorkspaces = useAppStore((state) => selectFolderWorkspaces(state))
+  const folderWorkspaces = useFoldersOnOffer()
   const allSkillIds = useMemo(
     () => props.version.manifest.skills.map((skill) => skill.id),
     [props.version.manifest.skills]
@@ -350,7 +347,6 @@ export function SkillBundleInstallFlow(props: {
             hostBlock={hostBlock}
             onLeave={props.onClose}
             workspaceChoices={workspaceChoices}
-            requiredCapability={SKILL_BUNDLE_INSTALL_CAPABILITY}
           />
         </SkillBundleInstallReview>
       )}

@@ -17,6 +17,7 @@ import {
   migrateTerminalScrollbackRows,
   migrateTerminalTuiScrollSensitivityDefault
 } from '../../applying-settings/terminal-settings-migrations'
+import { expandWorktreeBasePathHome } from '../../tracking-repos/repo-sanitization'
 import {
   canonicalizePersistedFloatingWorkspaceDirectory,
   canonicalTrustedFloatingTerminalCwd,
@@ -112,7 +113,13 @@ export function prepareLoadedTerminalSettings(
   const migratedSourceControlAi = rawSourceControlAiMissing
     ? sourceWithActions
     : mergeLegacyCommitMessageAiIntoSourceControlAi(sourceWithActions, legacyCommitMessageAi)
-  migratedExternalVisibility.repos = migratedExternalVisibility.repos.map((repo) => {
+  migratedExternalVisibility.repos = migratedExternalVisibility.repos.map((loaded) => {
+    const worktreeBasePath = expandWorktreeBasePathHome(loaded)
+    const repo =
+      worktreeBasePath === loaded.worktreeBasePath ? loaded : { ...loaded, worktreeBasePath }
+    if (repo !== loaded) {
+      markNeedsSave()
+    }
     const actionOverrides = migrateActionPermissionArgs(repo.sourceControlAi?.actionOverrides)
     if (actionOverrides === repo.sourceControlAi?.actionOverrides) {
       return repo

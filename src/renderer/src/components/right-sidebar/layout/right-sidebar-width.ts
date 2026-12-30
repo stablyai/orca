@@ -1,4 +1,4 @@
-import type { ActivityBarPosition } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import type { ActivityBarPosition } from '#shared/ui-chrome/ui-chrome-types'
 import { selectLeftColumnWidth } from '@/components/app-rail/app-rail-layout'
 
 export const RIGHT_SIDEBAR_MIN_WIDTH = 220
