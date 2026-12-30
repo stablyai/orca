@@ -54,6 +54,8 @@ export type ConnectorCallOptions = Pick<ConnectorRequest, 'method' | 'timeoutMs'
   requests?: ConnectorCallObserver | undefined
   /** The caller's authority to send, checked again after each token wait. */
   beforeSend?: () => ConnectorFailure | undefined
+  /** This call moved a bot to this computer. */
+  onBotMoved?: (() => void) | undefined
   /** Proactive background poll/hello calls defer token renewal while the system is suspended. */
   background?: boolean
 }
@@ -94,8 +96,7 @@ export class ConnectorAccountTransport {
     private readonly fetchImpl: typeof globalThis.fetch = mainSessionFetch,
     private readonly now: () => number = Date.now,
     // Every body as it leaves, whichever path sends it (connector-item-links.ts).
-    private readonly outbound?: (path: string, body: unknown) => Promise<unknown>,
-    private readonly onBotMoved?: () => void
+    private readonly outbound?: (path: string, body: unknown) => Promise<unknown>
   ) {}
 
   /** An authorized call; a 401 mints one new token and tries once more. */
@@ -146,7 +147,7 @@ export class ConnectorAccountTransport {
     path: string,
     body: unknown,
     schema: TSchema,
-    { requests, beforeSend, ...options }: ConnectorCallOptions,
+    { requests, beforeSend, onBotMoved, ...options }: ConnectorCallOptions,
     renewal: boolean
   ): Promise<ConnectorResult<z.infer<TSchema>>> {
     const revoked = options.signal?.aborted ? UNREADABLE_ANSWER : beforeSend?.()
@@ -157,19 +158,22 @@ export class ConnectorAccountTransport {
     // Counted here: requestConnector makes exactly one fetch.
     requests?.requestStarted(renewal)
     let settled: number | 'network' | 'aborted' = 'network'
-    const fetchImpl: typeof globalThis.fetch = async (input, init) => {
-      try {
-        const response = await this.fetchImpl(input, init)
-        settled = response.status
-        if (response.headers.has(BOT_MOVED_HEADER)) {
-          this.onBotMoved?.()
+    const watched = requests ?? onBotMoved
+    const fetchImpl: typeof globalThis.fetch = watched
+      ? async (input, init) => {
+          try {
+            const response = await this.fetchImpl(input, init)
+            settled = response.status
+            if (response.headers.has(BOT_MOVED_HEADER)) {
+              onBotMoved?.()
+            }
+            return response
+          } catch (error) {
+            settled = init?.signal?.aborted ? 'aborted' : 'network'
+            throw error
+          }
         }
-        return response
-      } catch (error) {
-        settled = init?.signal?.aborted ? 'aborted' : 'network'
-        throw error
-      }
-    }
+      : this.fetchImpl
     try {
       return await requestConnector(
         { ...options, fetchImpl, url, body, token: token.connectorToken },

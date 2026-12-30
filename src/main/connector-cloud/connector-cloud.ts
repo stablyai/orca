@@ -26,8 +26,6 @@ import { connectorBotListFacts, type ConnectorBotListFacts } from './connector-b
 export type { ConnectorCloudOptions } from './connector-cloud-options'
 import type { ConnectorCloudOptions } from './connector-cloud-options'
 
-const BOTS_MOVED_TOGETHER_MS = 1_000
-
 export class ConnectorCloud {
   private connected = false
   private client: ConnectorPollClient | null = null
@@ -63,7 +61,6 @@ export class ConnectorCloud {
     })
   }
 
-  private movedHello: NodeJS.Timeout | null = null
   private readonly accountListeners = new Set<(account: string | null) => void>()
 
   /** Hears each sign-out as it starts (null) and each account signed in after another, at once. */
@@ -219,7 +216,14 @@ export class ConnectorCloud {
     options?: ConnectorCallOptions
   ): Promise<ConnectorResult<z.infer<TSchema>>> {
     const account = this.activeAccount()
-    return account ? await this.transportFor(account).call(path, body, schema, options) : SIGNED_OUT
+    // The client running now, never one that replaced it by the time the answer comes.
+    const { client } = this
+    return account
+      ? await this.transportFor(account).call(path, body, schema, {
+          ...options,
+          onBotMoved: client?.botMoved
+        })
+      : SIGNED_OUT
   }
 
   /** Reads a shares route as the signed-in account: see `InviteWake.readShares`. */
@@ -255,22 +259,11 @@ export class ConnectorCloud {
           this.options.mintFor(account),
           this.options.fetchImpl,
           Date.now,
-          (path, body) => this.outbound(path, body),
-          () => this.botMoved()
+          (path, body) => this.outbound(path, body)
         )
       }
     }
     return this.transport.transport
-  }
-
-  // The cloud kept none of the rules said for the bot before it was here. Bots shown together move
-  // together, so one hello says them all.
-  private botMoved(): void {
-    this.movedHello ??= setTimeout(() => {
-      this.movedHello = null
-      this.client?.sayAgain()
-    }, BOTS_MOVED_TOGETHER_MS)
-    this.movedHello.unref()
   }
 
   private reconcile(): void {
