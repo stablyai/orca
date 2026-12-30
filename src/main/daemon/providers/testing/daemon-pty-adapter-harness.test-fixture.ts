@@ -48,9 +48,11 @@ export function createRecordingMockSubprocess(opts?: {
 
 export function mockLocalShellSpawn(
   shell: RecordingMockSubprocess,
-  size: { cols: number; rows: number }
+  size: { cols: number; rows: number },
+  ready?: Promise<void>
 ) {
-  return vi.spyOn(localRuntime, 'loadLocalPtyRuntimeSpawn').mockResolvedValue(({ shellPath }) => ({
+  const load = vi.spyOn(localRuntime, 'loadLocalPtyRuntimeSpawn')
+  load.mockResolvedValue(({ shellPath }) => ({
     shellPath,
     process: {
       ...size,
@@ -73,6 +75,14 @@ export function mockLocalShellSpawn(
       kill: () => shell.kill()
     }
   }))
+  if (ready) {
+    const spawn = load.getMockImplementation()!
+    load.mockImplementationOnce(async () => {
+      await ready
+      return spawn()
+    })
+  }
+  return load
 }
 
 function createMockSubprocess(): MockSubprocess {

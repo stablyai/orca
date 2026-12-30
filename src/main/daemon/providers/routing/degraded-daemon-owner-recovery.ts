@@ -134,7 +134,23 @@ export class DegradedDaemonOwnerRecovery {
     data: Parameters<IPtyProvider['onData']>[0],
     exit: Parameters<IPtyProvider['onExit']>[0]
   ): () => void {
-    const subscriptions = new Map(providers.map((p) => [p, [p.onData(data), p.onExit(exit)]]))
+    // A preserved daemon can still emit for an ID now owned by a restored local shell.
+    const subscriptions = new Map<IPtyProvider, (() => void)[]>()
+    for (const p of providers) {
+      const owns = (id: string) => (this.routes.get(id) ?? p) === p
+      subscriptions.set(p, [
+        p.onData((payload) => {
+          if (owns(payload.id)) {
+            data(payload)
+          }
+        }),
+        p.onExit((payload) => {
+          if (owns(payload.id)) {
+            exit(payload)
+          }
+        })
+      ])
+    }
     for (const adapter of this.daemonAdapters.slice()) {
       const listeners = subscriptions.get(adapter)!
       if (adapter.onDaemonIdentityChanged) {

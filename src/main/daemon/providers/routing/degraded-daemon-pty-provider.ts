@@ -6,6 +6,7 @@ import { combineUnsubscribes } from './combine-unsubscribes'
 import { DegradedDaemonListeners } from './degraded-daemon-listeners'
 import { shutdownDegradedFallbackSessions } from './degraded-daemon-fallback-shutdown'
 import { inspectPtyProviderProcess } from '../../../providers/pty/process-inspection'
+import type { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtyBackgroundStreamEvent, PtyDataEvent } from '../../../providers/pty/events'
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
@@ -83,6 +84,14 @@ export class DegradedDaemonPtyProvider extends RoutedPtyProvider implements IPty
 
   get isCurrentUnavailable(): boolean {
     return this.mayUnavailableCurrentRun !== null
+  }
+
+  followLocalSessions(local: LocalPtyProvider): void {
+    this.unsubscribers.push(
+      local.observeLocalSessions((id, incarnation) => {
+        this.ownerRecovery.recordRoute(id, local, incarnation)
+      })
+    )
   }
 
   async discoverDaemonSessions(): Promise<void> {

@@ -60,6 +60,7 @@ import { killOrphanedLocalPtys, shutdownLocalPty } from './local-pty-termination
 export class LocalPtyProvider implements IPtyProvider {
   private readonly foregroundAuthority = randomUUID()
   private foregroundEpoch = 0
+  private readonly sessionObservers = new Set<(id: string, incarnation: string) => void>()
   private opts: LocalPtyProviderOptions
 
   constructor(opts: LocalPtyProviderOptions = {}) {
@@ -73,10 +74,27 @@ export class LocalPtyProvider implements IPtyProvider {
 
   async spawn(args: PtySpawnOptions): Promise<PtySpawnResult> {
     const result = await spawnLocalPty(args, () => this.opts)
-    if (result.isReattach && ptyIncarnations.get(result.id) === result.incarnationId) {
-      this.refreshLoadGeneration(result.id)
+    if (ptyIncarnations.get(result.id) === result.incarnationId) {
+      if (result.isReattach) {
+        this.refreshLoadGeneration(result.id)
+      } else if (result.incarnationId && !result.exitedBeforeSpawnReply) {
+        for (const observer of this.sessionObservers) {
+          observer(result.id, result.incarnationId)
+        }
+      }
     }
     return result
+  }
+
+  /** Include restores still launching when the daemon inventory was taken. */
+  observeLocalSessions(observer: (id: string, incarnation: string) => void): () => void {
+    this.sessionObservers.add(observer)
+    for (const [id, incarnation] of ptyIncarnations) {
+      if (this.hasPty(id)) {
+        observer(id, incarnation)
+      }
+    }
+    return () => this.sessionObservers.delete(observer)
   }
 
   async attach(id: string): Promise<void> {

@@ -549,12 +549,12 @@ async function serveDaemon(
   await server.start()
 }
 
-it.each(['unavailable', 'degraded'] as const)(
+it.each(['unavailable', 'degraded', 'restoring'] as const)(
   'reconnects a kept daemon after %s startup without losing local terminals',
   checkPreservedReconnect
 )
 
-async function checkPreservedReconnect(state: 'unavailable' | 'degraded') {
+async function checkPreservedReconnect(state: 'unavailable' | 'degraded' | 'restoring') {
   const { startOrcadDaemon, stopOrcadDaemon } =
     await import('../../../orcad/daemon/orcad-daemon-supervision')
   const dir = getDaemonRuntimeDir()
@@ -572,7 +572,9 @@ async function checkPreservedReconnect(state: 'unavailable' | 'degraded') {
   })
   // Exercise the local provider without depending on the test runner's native PTY or login shell.
   const shell = createRecordingMockSubprocess()
-  using _spawn = mockLocalShellSpawn(shell, size)
+  const sessionId = state === 'restoring' ? 'restore-terminal' : undefined
+  const resume = sessionId ? Promise.withResolvers<void>() : undefined
+  using _spawn = mockLocalShellSpawn(shell, size, resume?.promise)
   let silent = true
   const createLauncher = launcher.createOutOfProcessLauncher
   using _launch = vi.spyOn(launcher, 'createOutOfProcessLauncher').mockImplementation((...args) => {
@@ -589,17 +591,22 @@ async function checkPreservedReconnect(state: 'unavailable' | 'degraded') {
     await serveDaemon(servers, PROTOCOL_VERSION, 'kept')
     await client.ensureConnected()
     await client.request('createOrAttach', { ...size, sessionId: 'kept-terminal' })
-    if (state === 'degraded') {
+    if (sessionId) {
+      await client.request('createOrAttach', { ...size, sessionId })
+    } else if (state === 'degraded') {
       await serveDaemon(servers, PROTOCOL_VERSION - 1, 'older')
       await older.ensureConnected()
       await older.request('createOrAttach', { ...size, sessionId: 'older-terminal' })
     }
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    await expect(startOrcadDaemon()).resolves.toMatchObject({ state })
+    const startup = sessionId ? 'unavailable' : state
+    await expect(startOrcadDaemon()).resolves.toMatchObject({ state: startup })
     const installed = getDaemonProvider()
-    const local = await getLocalPtyProvider().spawn({ ...size, cwd: dir })
+    const pending = getLocalPtyProvider().spawn({ ...size, cwd: dir, sessionId })
     expect(getLocalPtyProvider().getPtyAvailability?.('kept-terminal')).toBe(false)
-    expect(getLocalPtyProvider().getPtyAvailability?.(local.id)).toBe(true)
+    if (!sessionId) {
+      expect(getLocalPtyProvider().getPtyAvailability?.((await pending).id)).toBe(true)
+    }
     silent = false
     await vi.advanceTimersByTimeAsync(5_000)
     vi.useRealTimers()
@@ -607,6 +614,8 @@ async function checkPreservedReconnect(state: 'unavailable' | 'degraded') {
       expect(getLocalPtyProvider().getPtyAvailability?.('kept-terminal')).toBe(true)
     )
     const provider = getLocalPtyProvider()
+    resume?.resolve()
+    const local = await pending
     if (state === 'degraded') {
       expect(provider).toBe(installed)
       await expect(

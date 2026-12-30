@@ -88,6 +88,15 @@ export type InitDaemonPtyProviderOptions = DaemonLaunchPolicy & {
   onOnlyOlderDaemonsAdopted?: (error: unknown) => void
 }
 
+function followRestoredLocalSessions(provider: DaemonProvider): void {
+  if (
+    provider instanceof DegradedDaemonPtyProvider &&
+    provider.fallback instanceof LocalPtyProvider
+  ) {
+    provider.followLocalSessions(provider.fallback)
+  }
+}
+
 export async function initDaemonPtyProvider(
   signal?: AbortSignal,
   options: InitDaemonPtyProviderOptions = {}
@@ -265,6 +274,9 @@ export async function initDaemonPtyProvider(
       if (isInstallCanceled()) {
         return
       }
+    }
+    if (options.reconnectPreserved) {
+      followRestoredLocalSessions(routedAdapter)
     }
     installDaemonProvider(newSpawner, routedAdapter, retained)
     committed = true
