@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { readFile } from 'node:fs/promises'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { JournalConnectorReplyFill } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ChatOutgoing, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
@@ -152,6 +153,8 @@ it('goes on with the next part when Orca quits during a pause between two', asyn
   await expect.poll(() => asked.length).toBe(2)
   await expect.poll(() => vi.getTimerCount()).toBeGreaterThan(0)
   app = () => ({ kind: 'done' })
+  // Until then it counts as one that may have arrived.
+  await expect.poll(() => readFile(join(folder, 'state.json'), 'utf8')).not.toMatch(/tried/)
   startOrca(12)
   await expect.poll(waiting).toBe(0)
   expect(texts()).toEqual([PARTS[0], PARTS[1], PARTS[1], PARTS[2]])
