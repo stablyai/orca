@@ -126,7 +126,7 @@ privateTest(
     ]) {
       await writeFile(file(a), other)
       await expect(service.prepareProfile(a)).rejects.toThrow(/sign in/i)
-      expect(row().signedOutAt).toBeGreaterThanOrEqual(row().updatedAt)
+      expect(row().signedOutAt).toBeUndefined()
       expect(row().credentials).toBe(credential('a'))
       expect(await readFile(file(a), 'utf8')).toBe(other)
     }
@@ -167,7 +167,7 @@ privateTest('restores the original owner without clearing a usage sign-out', asy
   await service.prepareProfile(a)
   await writeFile(file(a), credential('other'))
   await expect(service.prepareProfile(a)).rejects.toThrow(/sign in/i)
-  expect((await service.listAccounts()).activeAccountId).toBeNull()
+  expect((await reopen().listAccounts()).activeAccountId).toBeNull()
   await writeFile(file(a), credential('a'))
   await reopen().prepareProfile(a)
   expect((await service.listAccounts()).activeAccountId).toBe(a)
@@ -176,6 +176,9 @@ privateTest('restores the original owner without clearing a usage sign-out', asy
   const saved = vault.accounts.find((account) => account.id === a)!
   saved.signedOutAt = saved.updatedAt
   await h.store.write(vault)
+  await writeFile(file(a), credential('other'))
+  await expect(service.prepareProfile(a)).rejects.toThrow(/sign in/i)
+  await writeFile(file(a), credential('a'))
   await service.prepareProfile(a)
   expect((await service.listAccounts()).activeAccountId).toBeNull()
 })
