@@ -41,6 +41,7 @@ jobs:
       contents: read
     outputs:
       sha: ${{ steps.resolve.outputs.sha }}
+      on_main: ${{ steps.resolve.outputs.on_main }}
     steps:
       - name: Resolve the requested ref to one commit
         id: resolve
@@ -98,6 +99,14 @@ jobs:
           fi
           echo "Vetted $REQUESTED_REF -> $sha"
           echo "sha=$sha" >>"$GITHUB_OUTPUT"
+          # Every phone trusts the page key, so only merged code may be signed with it.
+          if [[ -n "$(git -C "$scratch" for-each-ref --format='%(refname)' --contains "$sha" refs/heads/main)" ]]; then
+            echo "on_main=true" >>"$GITHUB_OUTPUT"
+            echo "On main: its phone page is signed, so phones let it draw Home and Settings."
+          else
+            echo "on_main=false" >>"$GITHUB_OUTPUT"
+            echo "Not on main: its phone page stays unsigned, so phones keep their own Home and Settings."
+          fi
 
   # Resolve shared build identity while detecting whether this ref ships a template.
   orcad-template-support:
@@ -197,6 +206,9 @@ jobs:
     with:
       ref: ${{ needs.resolve-ref.outputs.sha }}
       dev_build: true
+      page_version: ${{ needs.orcad-template-support.outputs.version }}
+    secrets:
+      ORCA_MOBILE_PAGE_SIGNING_KEYS: ${{ needs.resolve-ref.outputs.on_main == 'true' && secrets.ORCA_MOBILE_PAGE_SIGNING_KEYS || '' }}
 
   prepare-adhoc-mac-release:
     needs: [resolve-ref, orcad-template-support, orcad-template, release-javascript]
