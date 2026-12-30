@@ -10,7 +10,9 @@ export const commandGroupVariants = cva(
           'p-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium',
         search:
           'p-1.5 [&:not(:first-child)]:pt-0 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-1.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:font-medium',
-        menu: 'p-0 [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-[5px] [&_[cmdk-group-heading]]:pb-[3px] [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:font-semibold'
+        menu: 'p-0 [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-[5px] [&_[cmdk-group-heading]]:pb-[3px] [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:font-semibold',
+        // Rows of a `lane` list, whose scrollbar lane is their right inset.
+        lane: 'py-1 pr-0 pl-2'
       }
     },
     defaultVariants: { variant: 'default' }
@@ -33,6 +35,7 @@ export const commandItemVariants = cva('', {
       default: '',
       workspace: 'px-3 py-2 text-xs',
       search: 'h-8 gap-2.5 rounded-md px-2 py-0 text-[13px] leading-4',
+      lane: 'h-8 gap-2.5 rounded-md px-1.5 py-0 text-[13px] leading-4',
       flush: 'p-0',
       menu: 'rounded-md px-2.5 py-[5px] text-[13px] leading-4',
       // Title + subtitle rows in a field-anchored picker: 40px with the check column 6px in from a p-1 list.
@@ -66,7 +69,10 @@ export const commandListVariants = cva(
         palette:
           'px-2.5 pb-2.5 pt-2 scroll-pb-2.5 scroll-pt-2 [scrollbar-gutter:stable] [&_[cmdk-list-sizer]]:flow-root',
         // For a list without a search field: it takes focus itself and its highlighted row shows that.
-        menu: 'py-1 outline-none'
+        menu: 'py-1 outline-none',
+        // Reserves the 8px scrollbar lane, keeps keyed rows clear of sticky headings and the bottom fade, and
+        // names its scroll so `.command-list-fade` can follow it.
+        lane: 'worktree-sidebar-scrollbar scroll-pt-8 scroll-pb-7 [scroll-timeline:--command-list_block]'
       }
     },
     defaultVariants: { variant: 'default' }

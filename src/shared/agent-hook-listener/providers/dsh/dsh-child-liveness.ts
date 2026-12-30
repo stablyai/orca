@@ -11,7 +11,7 @@ import { parseHookEnvelope } from '../../hook-envelope'
 import type { HookListenerState } from '../../listener-state'
 
 // A child whose SubagentStop is lost must not hold the lead pane open forever.
-export const DSH_CHILD_INACTIVITY_LIMIT_MS = 45 * 60 * 1000
+const DSH_CHILD_INACTIVITY_LIMIT_MS = 45 * 60 * 1000
 // Even a child with an open tool must eventually expire if it crashed without PostToolUse/SubagentStop.
 export const DSH_CHILD_OPEN_TOOL_INACTIVITY_LIMIT_MS = 4 * 60 * 60 * 1000
 

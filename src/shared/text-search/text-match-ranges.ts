@@ -140,5 +140,10 @@ function isWordGraphemeBefore(text: string, index: number): boolean {
 }
 
 function isWholeWordMatch(text: string, start: number, end: number): boolean {
-  return !isWordGraphemeBefore(text, start) && !isWordCharacter(codePointAt(text, end))
+  if (isWordGraphemeBefore(text, start)) {
+    return false
+  }
+  const next = codePointAt(text, end)
+  // A digit keycap is a symbol on either side of a word. Its emoji selector is optional.
+  return !isWordCharacter(next) || /^[0-9]\uFE0F?\u20E3/u.test(text.slice(end, end + 3))
 }

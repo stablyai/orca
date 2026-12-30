@@ -1,6 +1,6 @@
 import { layOutNativeChatNoteBadges } from './native-chat-note-badges'
 import { nativeChatNoteImageSize, type NativeChatMediaNote } from './native-chat-media-notes'
-import { GENERATED_NOTE_IMAGE_MAX_BYTES } from '../../../../../../shared/native-chat/media-notes/generated-note-image'
+import { GENERATED_NOTE_IMAGE_MAX_BYTES } from '#shared/native-chat/media-notes/generated-note-image'
 
 // Drawn into the image the agent receives, so these are fixed colors rather than theme tokens.
 const MARK_BLUE = '#2f5bd3'
