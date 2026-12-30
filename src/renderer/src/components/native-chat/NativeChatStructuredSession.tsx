@@ -1,5 +1,5 @@
 import { MovedChatPicturesContext, useMovedChatPictures } from './move/moved-chat-pictures'
-import { useNativeChatMovedPlace } from './move/use-native-chat-moved-place'
+import { useNativeChatMoveNote, useNativeChatMovedPlace } from './move/use-native-chat-moved-place'
 import { QueuedMessagesBlockedReason } from './queue/NativeChatQueuedMessageRowTools'
 import { useContext } from 'react'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
@@ -107,8 +107,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     activeAgent,
     hostOutage === null
   )
-  const movedPlace = useNativeChatMovedPlace(props, ownerWorktreeId)
-  const movedPictures = useMovedChatPictures(props.sessionId, props.target, controller.journalItems)
+  const moveNote = useNativeChatMoveNote(props.sessionId, props.target)
+  const movedPlace = useNativeChatMovedPlace(props, ownerWorktreeId, moveNote)
+  const movedPictures = useMovedChatPictures(!!moveNote?.movedFrom, controller.journalItems)
   const agentLabel = structuredAgentLabel(activeAgent)
   const startingActivity = useNativeChatStartingActivity(
     hostExecution.startingMcpServers,

@@ -177,19 +177,25 @@ function sayMoved(
   )
 }
 
-/** For a chat that went to another computer: takes the person there, or says why it can't. The chat
- *  that arrived takes over the unsent draft whenever it is shown, however it was opened. */
-export function useNativeChatMovedPlace(
-  { sessionId, tabId, target, isVisible }: Omit<NativeChatStructuredViewProps, 'mode'>,
-  worktreeId: string | null
-): { notices: NativeChatComposerNotice[]; sendBlockedReason: string } | null {
-  const t = useTranslate()
+/** Where its host says a chat went or came from. */
+export function useNativeChatMoveNote(sessionId: string, target: RuntimeClientTarget) {
   const { feed, subscribe } = useSessionFeed(sessionId, target)
   const read = () => {
     const note = feed.getNamingSnapshot().get(sessionId)
     return note?.movedTo || note?.movedFrom ? note : undefined
   }
-  const { movedTo, movedFrom } = useSyncExternalStore(subscribe, read, read) ?? {}
+  return useSyncExternalStore(subscribe, read, read)
+}
+
+/** For a chat that went to another computer: takes the person there, or says why it can't. The chat
+ *  that arrived takes over the unsent draft whenever it is shown, however it was opened. */
+export function useNativeChatMovedPlace(
+  { sessionId, tabId, target, isVisible }: Omit<NativeChatStructuredViewProps, 'mode'>,
+  worktreeId: string | null,
+  note: ReturnType<typeof useNativeChatMoveNote>
+): { notices: NativeChatComposerNotice[]; sendBlockedReason: string } | null {
+  const t = useTranslate()
+  const { movedTo, movedFrom } = note ?? {}
   useEffect(() => {
     if (isVisible && movedFrom && worktreeId) {
       const executionHostId = executionHostIdForStructuredTarget(target)
