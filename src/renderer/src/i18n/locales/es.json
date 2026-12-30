@@ -28196,7 +28196,6 @@
       "add": "Copiar comando de configuración",
       "refresh": "Actualizar cuentas",
       "upgrade": "Si las cuentas no aparecen, actualiza o reinicia el host de Orca.",
-      "system": "Predeterminada del sistema",
       "remove": "Eliminar",
       "removeTitle": "¿Eliminar la cuenta administrada?",
       "removeFilesInUse": "Otro programa sigue usando los archivos de esta cuenta. Ciérralo y vuelve a intentarlo.",

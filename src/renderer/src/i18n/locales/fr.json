@@ -29197,7 +29197,6 @@
       "add": "Copier la commande de configuration",
       "refresh": "Actualiser les comptes",
       "upgrade": "Si les comptes n’apparaissent pas, mettez à jour ou redémarrez l’hôte Orca.",
-      "system": "Compte système par défaut",
       "remove": "Supprimer",
       "removeTitle": "Supprimer le compte géré ?",
       "removeFilesInUse": "Un autre programme utilise encore les fichiers de ce compte. Fermez-le, puis réessayez.",
