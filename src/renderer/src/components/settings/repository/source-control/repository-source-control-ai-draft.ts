@@ -43,7 +43,7 @@ export function normalizeRepoAiDraft(
   return normalizeRepoSourceControlAiOverrides(value) ?? {}
 }
 
-export function dropRepoLegacyInstructionForAction(
+function dropRepoLegacyInstructionForAction(
   value: RepoSourceControlAiOverrides,
   actionId: SourceControlActionId
 ): RepoSourceControlAiOverrides {

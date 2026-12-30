@@ -24,7 +24,7 @@ export function ContextualTourControl({
   }
 }
 
-export function toggleAutoRenameBranchFromWork(args: {
+function toggleAutoRenameBranchFromWork(args: {
   enabled: boolean
   updateSettings: (settings: { autoRenameBranchFromWork: boolean }) => void | Promise<unknown>
   dispatchEvent: (event: Event) => void

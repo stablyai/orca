@@ -91,7 +91,7 @@ export function useWorkerDockGroupedOrder(identities: readonly WorkerDockIdentit
 }
 
 /** The pill names the most pressing row of either group: a failed command outranks a running agent. */
-export function workerDockTopRow(
+function workerDockTopRow(
   identities: readonly WorkerDockIdentity[],
   rows: Rows
 ): WorkerDockIdentity | undefined {

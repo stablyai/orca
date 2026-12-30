@@ -216,7 +216,14 @@ export class ConnectorCloud {
     options?: ConnectorCallOptions
   ): Promise<ConnectorResult<z.infer<TSchema>>> {
     const account = this.activeAccount()
-    return account ? await this.transportFor(account).call(path, body, schema, options) : SIGNED_OUT
+    // The client running now, never one that replaced it by the time the answer comes.
+    const { client } = this
+    return account
+      ? await this.transportFor(account).call(path, body, schema, {
+          ...options,
+          onBotMoved: client?.botMoved
+        })
+      : SIGNED_OUT
   }
 
   /** Reads a shares route as the signed-in account: see `InviteWake.readShares`. */

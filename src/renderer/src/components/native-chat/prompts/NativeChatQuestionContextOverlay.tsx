@@ -25,10 +25,9 @@ const readSel = (t: HTMLTextAreaElement): Sel => [
   t.selectionDirection
 ]
 
-export const questionHeaderScrollThreshold = (h: number): number =>
-  Math.max(0, h - Math.min(36, h * 0.6))
+const questionHeaderScrollThreshold = (h: number): number => Math.max(0, h - Math.min(36, h * 0.6))
 
-export const questionContextMaxCopyHeight = (srH: number): number =>
+const questionContextMaxCopyHeight = (srH: number): number =>
   Math.max(36, Math.floor(Math.min(90, srH - 82) / 18) * 18)
 
 const activeCardField = (sr: HTMLElement | null): HTMLTextAreaElement | null => {
