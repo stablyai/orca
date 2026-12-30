@@ -1,8 +1,10 @@
+import type { BotDeepLink, BotDeepLinkOutcome } from '#shared/bot-deep-link'
 import {
   BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
 } from '#shared/backend/backend-control-lane'
 import {
+  BotLinkResultSchema,
   ApproveUncHostResultSchema,
   AuthorizeLocalPathResultSchema,
   BrowserStartupStateResultSchema,
@@ -28,6 +30,7 @@ import {
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export type BackendDesktopCoreClient = {
+  openBotDeepLink(link: BotDeepLink, signal: AbortSignal): Promise<BotDeepLinkOutcome>
   authorizeLocalPath(path: string): Promise<AuthorizeLocalPathResult>
   storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
   saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
@@ -56,12 +59,17 @@ export function createBackendDesktopCoreCalls(
       senderId: 0,
       args: [call]
     }
-    return call.call === 'restoreTerminals' && signal
+    return (call.call === 'restoreTerminals' || call.call === 'openBotDeepLink') && signal
       ? backend.readRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params, signal)
       : backend.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params)
   }
 
   return {
+    async openBotDeepLink(link, signal) {
+      return BotLinkResultSchema.parse(
+        await invoke({ call: 'openBotDeepLink', args: link }, signal)
+      )
+    },
     async authorizeLocalPath(path) {
       const raw = await invoke({ call: 'authorizeLocalPath', args: { path } })
       const parsed = AuthorizeLocalPathResultSchema.safeParse(raw)

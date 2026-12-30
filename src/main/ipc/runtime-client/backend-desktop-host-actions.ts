@@ -348,6 +348,13 @@ export function routeBackendHostSend(
     return
   }
   if (
+    parsed.channel === 'app:structuredAgentSessionsHeldChanged' ||
+    parsed.channel === 'app:agentSessionUploadRemoved'
+  ) {
+    sendToAllFullWindows(parsed.channel, ...parsed.args)
+    return
+  }
+  if (
     isCatalogBroadcast(parsed.channel) ||
     BACKEND_SSH_HOST_SEND_CHANNELS.some((channel) => channel === parsed.channel)
   ) {
