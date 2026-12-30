@@ -12,6 +12,12 @@ import type { PairedServerListItem } from '../../../../../shared/rpc-contract/pa
 
 const DESKTOP_PLATFORMS = new Set(['darwin', 'win32'])
 
+async function reviewUpdates(event: React.MouseEvent<HTMLButtonElement>): Promise<void> {
+  const trigger = event.currentTarget
+  const dialog = await import('../runtime-environments/updates/RemoteServerUpdateDialog')
+  dialog.openRemoteServerUpdateDialog(() => trigger)
+}
+
 export function ServerUpdateLink({ children }: { children: string }): React.JSX.Element {
   return (
     <Button
@@ -20,12 +26,7 @@ export function ServerUpdateLink({ children }: { children: string }): React.JSX.
       size="inlineInherit"
       aria-haspopup="dialog"
       className="min-h-6 max-w-full text-left whitespace-normal wrap-anywhere"
-      onClick={async ({ currentTarget }) => {
-        const { openRemoteServerUpdateDialog } = await import(
-          '../runtime-environments/updates/RemoteServerUpdateDialog'
-        )
-        openRemoteServerUpdateDialog(() => currentTarget)
-      }}
+      onClick={reviewUpdates}
     >
       {children}
     </Button>
@@ -57,11 +58,10 @@ export function PairedServerAgentAccessSwitch({
 }): React.JSX.Element {
   const t = useTranslate()
   const server = serverName.trim() || t('settings.pairedServerAccess.thisServer', 'this server')
-  const instruction = unsupported
+  const text = unsupported
     ? t('settings.pairedServerAccess.updateServer', 'Update Orca on {{server}}', { server })
     : null
-  const update =
-    instruction && canReview ? <ServerUpdateLink>{instruction}</ServerUpdateLink> : instruction
+  const update = text && canReview ? <ServerUpdateLink>{text}</ServerUpdateLink> : text
   const Icon = platform && DESKTOP_PLATFORMS.has(platform) ? Laptop : Server
   return (
     <SettingsInsetRow
@@ -146,7 +146,7 @@ export function PairedServerAgentAccessSection({
             checked={server.access === 'allowed'}
             unsupported={server.supported === false}
             canReview={
-              !server.sharedAgentName &&
+              server.sharedAgentName === undefined &&
               updateHosts?.has(toRuntimeExecutionHostId(server.environmentId))
             }
             sharedAgentName={server.sharedAgentName}
