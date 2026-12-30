@@ -1,3 +1,4 @@
+import { WslBridgeOfflineError } from '../../../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { handleStructuredAgentSessionCreateSupport } from './structured-agent-session-create-handler'
 import { isAgentSessionCreateAdmissionRefusal } from '#shared/agent-session/failures/agent-session-definitive-refusal'
@@ -318,6 +319,41 @@ it('uses a shared OpenCode conversation only with the copy of the requested vers
     args.agentCopy = 'opencode.work'
     await expect(resume()).rejects.toMatchObject({
       refusal: { details: { reason: 'requestMalformed' } }
+    })
+  } finally {
+    await closeTestStores()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('reports an offline WSL bridge during the terminal copy lookup before resume', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'copy-wsl-'))
+  try {
+    const store = createSqliteTestStore(Store, { dataFile: join(root, 'orca-data.json') })
+    store.updateSettings(settings)
+    store.parts.terminalConversationCopies.remember(
+      hostWorktreeTarget({ id: 'wt-1', hostId: 'local' }),
+      'claude',
+      'existing',
+      'claude.source'
+    )
+    const { worktree, agent, resumeFrom, runtime } = resumeArgs(store, () => {
+      throw new WslBridgeOfflineError('Ubuntu', true)
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host lookup refuses before the rest of the runtime is used.
+    const ctx = { runtime } as RpcContext
+    await expect(
+      handleStructuredAgentSessionCreateSupport({ worktree, agent, resumeFrom }, ctx)
+    ).rejects.toMatchObject({
+      refusal: {
+        code: 'agent_session_operation_invalid',
+        details: {
+          reason: 'launchPreparationFailed',
+          wslOffline: { distro: 'Ubuntu', place: 'drive' }
+        },
+        message:
+          'Windows-drive projects opened through this WSL distro are offline. Open them at their Windows drive path, or remove them from Orca.'
+      }
     })
   } finally {
     await closeTestStores()
