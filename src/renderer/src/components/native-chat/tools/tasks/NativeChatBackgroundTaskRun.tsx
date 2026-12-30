@@ -105,7 +105,9 @@ export function NativeChatBackgroundTaskRun({
           {working ? <NativeChatLiveSweep words={name} /> : null}
         </span>
         {stateWords === null ? null : (
-          <span className={cn('ml-1 shrink-0', (failed || badExit) && 'text-destructive')}>
+          <span
+            className={cn('ml-1 shrink-0 tabular-nums', (failed || badExit) && 'text-destructive')}
+          >
             {stateWords}
           </span>
         )}
