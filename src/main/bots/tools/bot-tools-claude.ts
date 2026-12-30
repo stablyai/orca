@@ -17,7 +17,7 @@ import { toClaudeTrustKey } from '../../claude/configuration/claude-folder-trust
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { cmdShimmedCommand } from '../../windows/windows-cmd-shim-command'
 import { withoutByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { isRecord } from '../../../shared/validation/record'
+import { isRecord } from '#shared/validation/record'
 
 const style = process.platform === 'win32' ? 'win32' : 'posix'
 
