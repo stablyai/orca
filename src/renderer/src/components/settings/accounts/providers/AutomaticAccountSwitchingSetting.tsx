@@ -1,6 +1,13 @@
 import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
 import { onAutomaticAccountSwitchChanged } from '@/app-shell/ipc-events/runtime-events/runtime-client-events'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
@@ -8,11 +15,13 @@ import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-hos
 import {
   hostAcceptsSettingWrite,
   readHostOwnedSetting,
+  resolveHostOwnedSetting,
+  type AutomaticAccountSwitchStrategy,
   type AutomaticAccountSwitchProvider
 } from '../../../../../../shared/settings/host-owned-settings'
 import type { PausedAccounts } from '../../../../../../shared/settings/paused-accounts'
 import { useServerSettingValue } from '../../host-scope/use-host-setting'
-import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
+import { SettingsRow, SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsTitleWithBadge } from '../../form-controls/SettingsTitleWithBadge'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import type { AccountsPanePaused, AccountsPaneSectionModel } from '../accounts-pane-types'
@@ -21,6 +30,7 @@ const EMPTY_PAUSED_ACCOUNTS: PausedAccounts = {}
 
 type HostAutomaticSwitchState = {
   enabled: boolean
+  strategy?: AutomaticAccountSwitchStrategy
   pausedAccounts?: PausedAccounts
 }
 
@@ -31,6 +41,9 @@ const readSetting = (settings: HostSettingsReply): HostAutomaticSwitchState | un
   }
   return {
     enabled,
+    strategy: hostAcceptsSettingWrite(settings, 'automaticAccountSwitchStrategy')
+      ? readHostOwnedSetting(settings, 'automaticAccountSwitchStrategy')
+      : undefined,
     pausedAccounts: hostAcceptsSettingWrite(settings, 'pausedAccounts')
       ? readHostOwnedSetting(settings, 'pausedAccounts')
       : undefined
@@ -68,13 +81,13 @@ export function useAutomaticAccountSwitching({
   if (!available || (owner && setting.state !== 'ready')) {
     return null
   }
-  const enabled = owner
-    ? setting.state === 'ready' && setting.value.enabled
-    : settings.automaticAccountSwitching === true
-  const pausedValue = owner
-    ? setting.state === 'ready'
-      ? setting.value.pausedAccounts
-      : undefined
+  const remote = owner && setting.state === 'ready' ? setting.value : undefined
+  const enabled = remote?.enabled ?? settings.automaticAccountSwitching === true
+  const strategy = remote
+    ? remote.strategy
+    : resolveHostOwnedSetting(settings, 'automaticAccountSwitchStrategy')
+  const pausedValue = remote
+    ? remote.pausedAccounts
     : (localPendingPaused ?? settings.pausedAccounts ?? EMPTY_PAUSED_ACCOUNTS)
 
   const pausedAccounts: AccountsPanePaused | undefined =
@@ -89,7 +102,7 @@ export function useAutomaticAccountSwitching({
             const nextMap: PausedAccounts = { ...pausedValue, [provider]: nextIds }
             const patch = { pausedAccounts: { [provider]: nextIds } }
             if (owner) {
-              void update(patch, { enabled, pausedAccounts: nextMap })
+              void update(patch, { enabled, strategy, pausedAccounts: nextMap })
               return
             }
             const generation = ++localGenerationRef.current
@@ -107,33 +120,44 @@ export function useAutomaticAccountSwitching({
         }
       : undefined
 
+  const save = async (
+    patch:
+      | { automaticAccountSwitching: boolean }
+      | { automaticAccountSwitchStrategy: AutomaticAccountSwitchStrategy }
+  ) => {
+    try {
+      await (owner ? update(patch) : updateSettingsOrThrow(patch))
+    } catch {
+      toast.error(updateFailedMessage)
+    }
+  }
   return {
     enabled,
+    strategy,
     pausedAccounts,
-    save: async (on: boolean) => {
-      const patch = { automaticAccountSwitching: on }
-      try {
-        await (owner ? update(patch) : updateSettingsOrThrow(patch))
-      } catch {
-        toast.error(updateFailedMessage)
-      }
-    }
+    save: (on: boolean) => save({ automaticAccountSwitching: on }),
+    saveStrategy: (next: AutomaticAccountSwitchStrategy) =>
+      save({ automaticAccountSwitchStrategy: next })
   }
 }
 
 export function AutomaticAccountSwitchingSetting({
   label,
-  switching: { enabled, save: saveSetting }
+  switching: { enabled, strategy, save: saveSetting, saveStrategy }
 }: {
   label: string
-  switching: Pick<NonNullable<ReturnType<typeof useAutomaticAccountSwitching>>, 'enabled' | 'save'>
+  switching: Pick<
+    NonNullable<ReturnType<typeof useAutomaticAccountSwitching>>,
+    'enabled' | 'save' | 'strategy' | 'saveStrategy'
+  >
 }): React.JSX.Element {
   const t = useTranslate()
   const [saving, startTransition] = useTransition()
+  const strategyLabel = t('accounts.automaticSwitch.strategy', 'Switching order')
   const badge = t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
   return (
-    <div id="accounts-automatic-switch" className="scroll-mt-6">
-      <SearchableSetting title={label} forceVisible>
+    <>
+      <SearchableSetting id="accounts-automatic-switch" title={label} forceVisible>
         <SettingsSwitchRow
           label={
             <SettingsTitleWithBadge
@@ -152,7 +176,7 @@ export function AutomaticAccountSwitchingSetting({
             enabled
               ? t(
                   'accounts.directory.order',
-                  'Drag to set priority when Claude, Codex or Antigravity has two or more saved accounts. You can still switch to paused accounts manually.'
+                  'Drag to change the order when Claude, Codex or Antigravity has two or more saved accounts. You can still switch to paused accounts manually.'
                 )
               : t(
                   'accounts.directory.auto',
@@ -165,6 +189,47 @@ export function AutomaticAccountSwitchingSetting({
           onChange={() => startTransition(() => saveSetting(!enabled))}
         />
       </SearchableSetting>
-    </div>
+      {enabled && strategy && (
+        <SearchableSetting title={strategyLabel} forceVisible>
+          <SettingsRow
+            label={strategyLabel}
+            description={
+              strategy === 'fixed'
+                ? t(
+                    'accounts.automaticSwitch.fixedHelp',
+                    'Start at the top of the saved list each time.'
+                  )
+                : t(
+                    'accounts.automaticSwitch.rotationHelp',
+                    'Start after the current account and wrap around to the top.'
+                  )
+            }
+            control={
+              <Select
+                value={strategy}
+                disabled={saving}
+                onValueChange={(value) => {
+                  if (value === 'fixed' || value === 'rotation') {
+                    startTransition(() => saveStrategy(value))
+                  }
+                }}
+              >
+                <SelectTrigger size="sm" aria-label={strategyLabel}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="rotation">
+                    {t('accounts.automaticSwitch.rotation', 'Rotate in order')}
+                  </SelectItem>
+                  <SelectItem value="fixed">
+                    {t('accounts.automaticSwitch.fixed', 'Fixed priority')}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            }
+          />
+        </SearchableSetting>
+      )}
+    </>
   )
 }

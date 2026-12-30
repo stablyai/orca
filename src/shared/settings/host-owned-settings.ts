@@ -29,17 +29,17 @@ import { customCliAgentsSchema } from '../agent-launch/custom-cli-agents'
 export type SettingScope = 'host' | 'this-computer'
 
 export type AutomaticAccountSwitching = boolean
+const SwitchStrategySchema = lazyZodSchema(() => z.enum(['rotation', 'fixed']))
+export type AutomaticAccountSwitchStrategy = z.output<typeof SwitchStrategySchema>
 export { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS }
 export type AutomaticAccountSwitchProvider = (typeof AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS)[number]
-export type AccountCooldowns = Partial<
-  Record<AutomaticAccountSwitchProvider, Record<string, number>>
->
-export type AutomaticAccountSwitchHandledCuts = Partial<
-  Record<AutomaticAccountSwitchProvider, string[]>
->
-export type AutomaticAccountSwitchFloors = Partial<Record<AutomaticAccountSwitchProvider, number>>
+type SwitchProviderMap<T> = Partial<Record<AutomaticAccountSwitchProvider, T>>
+export type AccountCooldowns = SwitchProviderMap<Record<string, number>>
+export type AutomaticAccountSwitchHandledCuts = SwitchProviderMap<string[]>
+export type AutomaticAccountSwitchFloors = SwitchProviderMap<number>
 export type AutomaticAccountSwitchSettings = {
   automaticAccountSwitching?: AutomaticAccountSwitching
+  automaticAccountSwitchStrategy?: AutomaticAccountSwitchStrategy
   accountCooldowns?: AccountCooldowns
   // Refusal time + 5h. Older versions treat equality with the end as a guess, so offset exact provider matches by 1ms.
   accountFallbackCooldowns?: AccountCooldowns
@@ -47,9 +47,7 @@ export type AutomaticAccountSwitchSettings = {
   // When a person last picked the host account or turned switching off; earlier quota stops never switch.
   automaticAccountSwitchFloors?: AutomaticAccountSwitchFloors
   // Read-only upgrade floor from pre-cooldown settings.json; never written.
-  automaticAccountSwitchHistory?: Partial<
-    Record<AutomaticAccountSwitchProvider, { through?: unknown }>
-  >
+  automaticAccountSwitchHistory?: SwitchProviderMap<{ through?: unknown }>
 }
 export { cutCooldownResetAt } from './account-fallback-cooldowns'
 
@@ -94,10 +92,10 @@ export function readAutomaticAccountSwitchHandledCuts(
   return new Set(Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : [])
 }
 export function restoreAutomaticAccountSwitchProviderMap<T>(
-  current: Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined,
+  current: SwitchProviderMap<T> | undefined,
   provider: AutomaticAccountSwitchProvider,
   previous: T | undefined
-): Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined {
+): SwitchProviderMap<T> | undefined {
   const next = { ...current }
   if (previous === undefined) {
     delete next[provider]
@@ -163,6 +161,7 @@ const HOST_OWNED_SETTINGS = {
   codexTerminalServerIsolation: hostSwitch(true),
   providerAccountOrder: hostSetting(() => ProviderAccountOrderSchema, {}),
   automaticAccountSwitching: hostSwitch(false),
+  automaticAccountSwitchStrategy: hostSetting(() => SwitchStrategySchema, 'rotation'),
   pausedAccounts: hostSetting(() => PausedAccountsSchema, {}),
   deleteChatHistoryWithWorkspace: hostSwitch(false),
   deleteOrcaChatsWithWorkspace: hostSwitch(false),

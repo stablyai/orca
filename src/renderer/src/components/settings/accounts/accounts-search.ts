@@ -40,6 +40,15 @@ export const ACCOUNTS_SECTION_IDS = {
   deepseek: ACCOUNTS_DEEPSEEK_SECTION_ID
 } as const
 
+export const getAutomaticSwitchSearchEntry = createLocalizedCatalog(() => ({
+  title: translate('accounts.automaticSwitch.title', 'Switch accounts automatically'),
+  keywords: [
+    translate('accounts.automaticSwitch.strategy', 'Switching order'),
+    translate('accounts.automaticSwitch.rotation', 'Rotate in order'),
+    translate('accounts.automaticSwitch.fixed', 'Fixed priority')
+  ]
+}))
+
 export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.accounts.search.5e2101f61f', 'Account location'),
@@ -59,15 +68,21 @@ export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
-const getAutomaticSwitchingSearchEntries = createLocalizedCatalog(() => [
-  {
-    title: translate('accounts.automaticSwitch.title', 'Switch accounts automatically'),
-    keywords: searchKeywords([
-      ['auto.components.settings.accounts.search.06662af91e', 'account'],
-      ['auto.components.settings.accounts.search.5b3f18ef4a', 'switch']
-    ])
-  }
-])
+const getAutomaticSwitchingSearchEntries = createLocalizedCatalog(() => {
+  const entry = getAutomaticSwitchSearchEntry()
+  return [
+    {
+      title: entry.title,
+      keywords: [
+        ...entry.keywords,
+        ...searchKeywords([
+          ['auto.components.settings.accounts.search.06662af91e', 'account'],
+          ['auto.components.settings.accounts.search.5b3f18ef4a', 'switch']
+        ])
+      ]
+    }
+  ]
+})
 
 export const getAccountsCodexSearchEntries = createLocalizedCatalog(() => [
   {
