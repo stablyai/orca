@@ -1,9 +1,9 @@
-import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '../../../../shared/orchestration/orchestration-timing-budgets'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '#shared/orchestration/orchestration-timing-budgets'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import type {
   RuntimeTerminalPromptDelivery,
   RuntimeTerminalPromptSubmit
-} from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+} from '#shared/terminal/runtime/runtime-terminal-send-contract'
 
 export const AGENT_PROMPT_HOOK_EFFECT_TIMEOUT_MS = AGENT_PROMPT_EFFECT_TIMEOUT_MS
 const AGENT_PROMPT_EFFECT_POLL_MS = 50

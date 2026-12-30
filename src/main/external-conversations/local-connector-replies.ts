@@ -1,11 +1,11 @@
 import { localItemCards } from '../bots/items/bot-item-local-cards'
 import { createHash } from 'node:crypto'
-import { chatPaneKeySessionId } from '../../shared/agent-session/view/chat-pane-address'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import {
   JOURNAL_CONNECTOR_REPLY_PROSE_BYTES,
   type JournalConnectorFilledReply,
   type JournalConnectorReplyRow
-} from '../../shared/agent-session/journal/journal-connector-reply'
+} from '#shared/agent-session/journal/journal-connector-reply'
 import {
   isLocalChatAppSource,
   type ConnectorSource,
@@ -17,9 +17,9 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { ConversationEvent } from './external-conversation-events'
-import { connectorFailureSentence } from '../../shared/connectors/connector-failure-copy'
+import { connectorFailureSentence } from '#shared/connectors/connector-failure-copy'
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
-import { unwrapLocalLinks } from '../../shared/markdown/unwrap-local-links'
+import { unwrapLocalLinks } from '#shared/markdown/unwrap-local-links'
 import { connectorPostAttempts } from './connector-post-attempts'
 import { botLarkApps, botTelegramBots, type Bot } from '#shared/bot-types'
 import { parseTelegramRef } from '../telegram/telegram-action-refs'

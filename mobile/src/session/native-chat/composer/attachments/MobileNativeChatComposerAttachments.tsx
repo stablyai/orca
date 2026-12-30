@@ -220,7 +220,7 @@ export function MobileNativeChatComposerAttachments({
               <FileText size={17} color={colors.textSecondary} strokeWidth={2} />
             </View>
             <Pressable
-              style={styles.fileText}
+              style={({ pressed }) => [styles.fileText, pressed && pressedStyle]}
               disabled={!file.path || !onOpenFile}
               accessibilityRole="button"
               onPress={() => file.path && onOpenFile?.(file.path)}

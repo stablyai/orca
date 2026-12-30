@@ -1,8 +1,8 @@
 import type {
   AutomationDispatchResult,
   AutomationRun
-} from '../../../shared/automations/history/automation-run'
-import { automationRunRecency } from '../../../shared/automations/history/automation-session-reuse'
+} from '#shared/automations/history/automation-run'
+import { automationRunRecency } from '#shared/automations/history/automation-session-reuse'
 import type { SessionTabClosingPart } from '../../runtime/session-lifecycle/close/session-tab-closing-part'
 import type { TerminalViewsPart } from '../../runtime/terminal/view/terminal-views-part'
 import type { Store } from '../../persistence/loading-store/store'

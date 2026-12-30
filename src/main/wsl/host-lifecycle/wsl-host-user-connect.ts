@@ -4,7 +4,7 @@
  * started (usually an SSH host), ending its terminals as Remove does but keeping the host, so the
  * connect that follows starts it as a WSL host.
  */
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostConnectRequest } from './wsl-host-connect-request'
 import type { WslHostStatusBoard } from './wsl-host-status-board'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
-import type * as GitDiscardPathSafety from '../../../../shared/git/paths/git-discard-path-safety'
+import type * as GitDiscardPathSafety from '#shared/git/paths/git-discard-path-safety'
 import { bulkStageFiles, bulkUnstageFiles, stageFile, unstageFile } from './staging'
 import { bulkDiscardChanges, discardChanges } from './discard-changes'
 import { applyEmptyIndexRemovals } from './intent-to-add-discard'
@@ -14,7 +14,7 @@ const concurrentStageHook = vi.hoisted((): { beforeRemove: (() => Promise<void>)
   beforeRemove: null
 }))
 
-vi.mock('../../../../shared/git/paths/git-discard-path-safety', async (importOriginal) => {
+vi.mock('#shared/git/paths/git-discard-path-safety', async (importOriginal) => {
   const actual = await importOriginal<typeof GitDiscardPathSafety>()
   const overrides: Pick<
     typeof GitDiscardPathSafety,

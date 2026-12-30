@@ -1,11 +1,11 @@
 /** Deploys a Bun server over SSH only with its Node partner installed first, and settles on Node if Bun cannot serve. */
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   mayMoveOrcadToBun,
   orcadRuntimePairOf
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
+import { errorMessage } from '#shared/errors/error-message'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
 import type { OrcadHostTarget } from '../install/orcad-host-transport'
 import type { OrcadRemoteContext } from '../install/orcad-remote-context'

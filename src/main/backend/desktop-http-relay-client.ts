@@ -2,7 +2,7 @@ import {
   DESKTOP_HTTP_DEFAULT_MAX_BYTES,
   DesktopHttpFetchResultSchema,
   type DesktopHttpFetchParams
-} from '../../shared/backend/desktop-http-contract'
+} from '#shared/backend/desktop-http-contract'
 
 type ControlCall = (method: string, params: unknown, signal?: AbortSignal) => Promise<unknown>
 

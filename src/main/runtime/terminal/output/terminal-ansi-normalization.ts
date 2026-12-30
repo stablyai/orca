@@ -2,8 +2,8 @@ import { MAX_TAIL_PENDING_ANSI_CHARS } from './tail/terminal-tail-limits'
 import {
   classifyTerminalEscapeIntroducer,
   findTerminalEscapeSequenceEnd
-} from '../../../../shared/terminal/protocol/escape/terminal-escape-introducer'
-import { ownRetainedString } from '../../../../shared/text/own-retained-string'
+} from '#shared/terminal/protocol/escape/terminal-escape-introducer'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 
 export function parseAnsiControlSequence(
   value: string,
