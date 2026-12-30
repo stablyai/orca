@@ -24,6 +24,7 @@ import type {
   ProviderTimelineEvent
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpSubagentUpdate } from '../acp-dialects/acp-dialect'
+import type { AcpWorkflowUpdate } from '../acp-dialects/acp-workflow-dialect'
 
 type KnownSubagent = {
   /** Pin replies to the spawning turn. */
@@ -149,6 +150,27 @@ export class AcpSubagents {
       childId: subagentHandle(id).id,
       operation: { toolName, ...(input ? { input } : {}), basis: 'open', observedAt: at }
     })
+  }
+
+  /** A workflow run has no row of its own; the bar draws it from this evidence. */
+  workflow({ id, name, state, workflow }: AcpWorkflowUpdate, observedAt: number): void {
+    const handle = subagentHandle(id)
+    this.pending.push({
+      type: 'live',
+      observedAt,
+      child: {
+        handle,
+        kind: 'workflow',
+        residency: 'background',
+        state: 'working',
+        name,
+        workflow,
+        stoppable: false
+      }
+    })
+    if (state !== 'working') {
+      this.pending.push({ type: 'ended', observedAt, handle, outcome: OUTCOMES[state] })
+    }
   }
 
   reconcile(

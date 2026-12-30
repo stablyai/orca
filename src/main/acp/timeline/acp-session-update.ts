@@ -73,6 +73,9 @@ export function acpExtensionSideEvents(
   if (extension?.subagents) {
     events.push(...context.subagents.translate(extension.subagents, join, at))
   }
+  if (extension?.workflow) {
+    context.subagents.workflow(extension.workflow, at)
+  }
   if (extension) {
     events.push(...context.usage.notification(extension, context.dialect, join, compacting))
   }

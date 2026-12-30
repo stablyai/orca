@@ -33,7 +33,7 @@ export function dshEncodedCwdBucket(cwd: string): string | null {
   return `--${slug.slice(0, 251)}--`
 }
 
-async function canonicalDshLogInDir(sessionDir: string): Promise<string | null> {
+export async function canonicalDshLogInDir(sessionDir: string): Promise<string | null> {
   let entries
   try {
     entries = await readdir(sessionDir, { withFileTypes: true })

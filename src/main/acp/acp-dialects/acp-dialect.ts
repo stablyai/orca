@@ -26,6 +26,7 @@ import type { AcpProtocolDialect } from '../protocol/acp-session-runtime-options
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
 import type { AcpSessionSteering } from './acp-steering-dialect'
 import type { AcpUpdateNormalization } from './acp-update-normalization-dialect'
+import type { AcpWorkflowUpdate } from './acp-workflow-dialect'
 import type { AcpAgentTaskKill, AcpBackgroundTaskStop } from './acp-background-task-kill-dialect'
 import type {
   StructuredAgentListedSelection,
@@ -190,6 +191,7 @@ export type AcpDialectNotification =
       subagents?: AcpSubagentUpdate[]
       child?: AcpChildSessionReport
       threadGoal?: AcpThreadGoalReport
+      workflow?: AcpWorkflowUpdate
       /** A background /compact's late report: it joins that settled command. */
       compactionReport?: true
       /** Reports work that already ended, so it starts no agent turn. */

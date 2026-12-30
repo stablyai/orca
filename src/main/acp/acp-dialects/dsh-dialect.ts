@@ -1,5 +1,6 @@
 import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AcpDialect, AcpListedChatModel } from './acp-dialect'
+import { dshWorkNotification } from './dsh-work-reports'
 import { acpErrorDataWords, type AcpAgentError } from '../transport/acp-errors'
 import { parseDshModelTuple } from '../../../shared/agent-session/options/model-catalog/dsh-model-id'
 
@@ -124,6 +125,7 @@ function dshErrorDetail(error: AcpAgentError): string {
 }
 
 export const DSH_ACP_DIALECT: AcpDialect = {
+  notification: dshWorkNotification,
   clientCapabilities: { elicitation: { form: {} } },
   // DSH advertises model-specific reasoning_effort options and uses '' for Provider default.
   probesModelEfforts: 'eager',

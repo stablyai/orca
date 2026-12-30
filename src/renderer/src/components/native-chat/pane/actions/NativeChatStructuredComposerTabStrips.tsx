@@ -125,6 +125,7 @@ function NativeChatStructuredGoalStrip(props: {
             pending={threadGoal.pending}
             hostChanges={threadGoal.hostChanges}
             agentResumes={threadGoal.agentResumes}
+            readOnly={threadGoal.readOnly}
             sendUnavailable={transport.sendOut === true || props.sendsWait}
             startsHeld={startsHeld}
             isVisible={props.isVisible}

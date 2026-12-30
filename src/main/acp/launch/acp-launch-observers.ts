@@ -29,7 +29,7 @@ export type AcpChildSessionObserver = {
 }
 
 export type AcpChildSessionObserverFactory = (input: {
-  launch: Pick<AcpStructuredLaunch, 'args' | 'env'>
+  launch: Pick<AcpStructuredLaunch, 'args' | 'env'> & { cwd?: string }
   providerSessionId: string
   emit: (method: string, params: unknown) => void
   now: () => number
