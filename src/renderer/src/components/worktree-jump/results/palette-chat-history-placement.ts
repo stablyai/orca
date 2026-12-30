@@ -14,7 +14,7 @@ export const CHATS_ALONE = 6
 const source: VisiblePaletteExtraSection['source'] = {
   id: 'chat-history',
   sectionLabel: (t) => t('components.settings.workspaceCleanup.chatHistory.title', 'Chat history'),
-  typedPlacement: 'after-previews'
+  typedPlacement: 'after-tabs'
 }
 export const CHAT_HISTORY_SECTION_ID = source.id
 

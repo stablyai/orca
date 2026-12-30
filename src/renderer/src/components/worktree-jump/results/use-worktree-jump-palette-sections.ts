@@ -68,7 +68,7 @@ export function useWorktreeJumpPaletteSections({
   setExpandedSectionCaps,
   selectedItemId
 }: WorktreeJumpPaletteSectionsInput) {
-  const openTabsLeadSections = useMemo(() => {
+  const openTabsMatchBetter = useMemo(() => {
     if (!hasQuery) {
       return true
     }
@@ -102,6 +102,9 @@ export function useWorktreeJumpPaletteSections({
       }),
     [bestWorkspaceOrTabQualityRank, chatHistory, liveSections]
   )
+  // Open Tabs and Chat history stay neighbors, also when chats lead the list.
+  const openTabsLeadSections =
+    openTabsMatchBetter || (chatPlacement.slot.leads && openTabItems.length > 0)
 
   const middleLeadsSections = useMemo(() => {
     if (!hasQuery) {

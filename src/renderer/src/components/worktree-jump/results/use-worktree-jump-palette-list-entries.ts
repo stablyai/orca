@@ -129,7 +129,7 @@ export function useWorktreeJumpPaletteListEntries({
     const pushExtras = (slot: PaletteExtraSlot): void => {
       const start = entries.length
       entries.push(...buildPaletteExtraSectionEntries(extraSections, slot, t, handleExpandSection))
-      if (slot === (chatPlacement.slot.leads ? 'leading' : 'after-previews')) {
+      if (slot === (chatPlacement.slot.leads ? 'leading' : 'after-tabs')) {
         chatSlotRows = entries.length - start
         chatSlotEnd = entries.length
       }
@@ -274,10 +274,13 @@ export function useWorktreeJumpPaletteListEntries({
     const liveStart = entries.length
     if (openTabsLeadSections) {
       pushOpenTabSection()
+      pushExtras('after-tabs')
     }
     pushExtras('before-workspaces')
     pushWorktreeSection()
-    pushExtras('after-previews')
+    if (!openTabsLeadSections) {
+      pushExtras('after-tabs')
+    }
     // Chats that arrive late make room in a single long list after its first rows.
     chatSlotEnd = Math.min(chatSlotEnd, liveStart + 1 + TYPED_QUERY_LEADING_PREVIEW)
     pushExtras('after-workspaces')
