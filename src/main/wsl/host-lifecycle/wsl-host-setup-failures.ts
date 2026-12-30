@@ -12,6 +12,7 @@ import {
   type WslMoveLeftReason,
   type WslMoveStoppedReason
 } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
+import type { WslMoveRowRef } from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslBridgeHoldDetails } from '#shared/wsl-move/wsl-move-unverifiable-reason'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
@@ -89,6 +90,11 @@ export type WslHostSetupAttempt = {
   stillWanted?: () => boolean | Promise<boolean>
 }
 
+/** The projects on the bridge now, other than `except`. */
+export type WslBridgeProjectRoots = (
+  except?: readonly WslMoveRowRef[]
+) => readonly WslBridgeOfflineRoot[]
+
 class WslHostSetupFailures {
   private readonly path: string
   private failed = new Map<string, unknown>()
@@ -101,7 +107,7 @@ class WslHostSetupFailures {
 
   constructor(
     userDataPath: string,
-    private readonly projectRoots: () => readonly WslBridgeOfflineRoot[]
+    private readonly projectRoots: WslBridgeProjectRoots
   ) {
     this.path = join(userDataPath, FILE_NAME)
     this.loaded = this.load()
@@ -192,9 +198,9 @@ class WslHostSetupFailures {
     return this.passes.get(wslDistroHolderKey(distro)) ?? 0
   }
 
-  /** Whether the distro still has bridge projects a move could take. */
-  hasProjects(distro: string): boolean {
-    return this.projectDistros([wslDistroHolderKey(distro)]).size > 0
+  hasProjects(distro: string, except: readonly WslMoveRowRef[]): boolean {
+    const roots = () => this.projectRoots(except)
+    return heldProjectDistros(this.failed, [wslDistroHolderKey(distro)], roots).size > 0
   }
 
   async keep(key: string, hold: Hold): Promise<void> {
@@ -354,7 +360,7 @@ let failures: WslHostSetupFailures | null = null
 /** Resolves to whether a host that failed before still has bridge projects; touches no distro. */
 export function loadWslHostSetupFailures(
   userDataPath: string,
-  projectRoots: () => readonly WslBridgeOfflineRoot[]
+  projectRoots: WslBridgeProjectRoots
 ): () => Promise<boolean> {
   const loading = new WslHostSetupFailures(userDataPath, projectRoots)
   failures = loading
@@ -413,11 +419,16 @@ export async function noteWslMoveLeftBehind(
   }
 }
 
-/** Nothing of the distro is left for a move to take; without `whole`, only if no project is. */
-export async function noteWslMoveFinished(distro: string, whole = true): Promise<void> {
-  if (!whole && failures?.hasProjects(distro)) {
-    return
-  }
+/**
+ * Whether a project of the distro other than `except` is still on the bridge, asked as a launch asks
+ * before it goes offline: a drive Windows didn't answer for, or a list that can't be read, counts.
+ */
+export function wslBridgeProjectsLeft(distro: string, except: readonly WslMoveRowRef[]): boolean {
+  return failures?.hasProjects(distro, except) ?? true
+}
+
+/** Nothing of the distro is left for a move to take. */
+export async function noteWslMoveFinished(distro: string): Promise<void> {
   const keys = [moveKey, leftKey, lostKey, openWorkKey, userMoveKey, userCheckKey]
   await failures?.drop(keys.map((key) => key(distro)))
   await failures?.noteKnown(distro)

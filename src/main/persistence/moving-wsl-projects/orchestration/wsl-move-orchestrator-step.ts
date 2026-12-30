@@ -46,7 +46,7 @@ import {
 import { logWslMoveNotMoved } from './wsl-move-orchestrator-end-log'
 import { withAcceptedWslDistro } from '../quiescence/wsl-move-moved-distro-check'
 import { readWslMoveFinishedMove } from './wsl-move-orchestrator-finished-move'
-import { classifyWslMoveOutcome, wslMoveCheckThrough } from './wsl-move-orchestrator-outcome'
+import { classifyWslMoveOutcome, wslMoveThrough } from './wsl-move-orchestrator-outcome'
 import { endsWithNothingToMove, settleUnfinishedWslMove } from './wsl-move-orchestrator-settle'
 import type { WslMoveNewHostOffer } from './wsl-move-orchestrator-queued-wakes'
 import { releaseOldMovesForNewHost, settledOnNewHost } from './wsl-move-orchestrator-new-host'
@@ -140,6 +140,8 @@ export async function runWslMoveOrchestratorStep(
       retakeSettled
     )
   const now = (): number => ports.now()
+  const throughOf = (cause: WslMovePreview | WslMoveResult) =>
+    wslMoveThrough(cause, ports.leavesProjects(distro, cause))
   const apply = (
     record: WslMoveOrchestratorRecord,
     cause: WslMovePreview | WslMoveResult,
@@ -152,6 +154,7 @@ export async function runWslMoveOrchestratorStep(
           now: now(),
           appVersion: ports.appVersion,
           trigger,
+          through: throughOf(cause),
           paused
         })
   }
@@ -361,7 +364,7 @@ export async function runWslMoveOrchestratorStep(
   // The user came back during the preview: it changed nothing, so it is simply dropped.
   const back = own && preview.outcome === 'ready' ? userPresent(ports) : undefined
   if (back) {
-    commit(withoutWslMoveFailedTries(record, now(), wslMoveCheckThrough(preview)))
+    commit(withoutWslMoveFailedTries(record, now(), throughOf(preview)))
     return back
   }
   const applied = apply(record, preview)

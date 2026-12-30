@@ -11,7 +11,6 @@ import type {
 import type {
   WslMovePreview,
   WslMoveRefusal,
-  WslMoveRequest,
   WslMoveResult,
   WslMoveUnfinished
 } from '#shared/wsl-move/wsl-move-driver-types'
@@ -26,18 +25,13 @@ import {
   cancelWslMove,
   isAnyWslMoveRunning
 } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-running-moves'
-import { wslMoveRowKey } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-retained-source'
-import {
-  readWslMoveUntakenProjects,
-  wslMoveRefsOf
-} from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-untaken-projects'
 import { moveProjectsToWslHost } from '../../persistence/moving-wsl-projects/wsl-move-driver'
 import { previewWslMove } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-preview'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { listUnfinishedWslMoves } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-host-automations-rewrite'
 import { runTrackedWslMove } from '../../telemetry/wsl-move-telemetry'
 import { notingLeftBehind } from './wsl-move-left-behind-hold'
-import { wslMoveDistroMappedDrivesLastKnown } from './wsl-move-mapped-drive-ports'
+import { wslMoveLeavesProjects } from './wsl-move-leaves-projects'
 import { holdingForOpenWork, notingUserMove } from './wsl-move-user-failed-hold'
 import { runTrackedWslMovePreview } from '../../telemetry/wsl-move-preview-telemetry'
 import { currentWslMoveOrchestrator } from './wsl-move-orchestrator-start'
@@ -108,58 +102,6 @@ export function registerWslMoveHandlers(
   registerWslMoveDriverHandlers(getUserDataPath, isMainWindowRenderer, driverDeps, readSettings)
 }
 
-const wholeDistro = ({ repoIds, folderWorkspaceIds }: WslMoveRequest): boolean =>
-  repoIds === undefined && folderWorkspaceIds === undefined
-
-/**
- * Whether a ready check or a finished move leaves nothing else a move could take. The dialog names
- * its projects, even when they are all there are.
- */
-function coversEveryProject(
-  userDataPath: string,
-  driverDeps: () => WslMoveDriverDeps,
-  request: WslMoveRequest,
-  result: WslMovePreview | Extract<WslMoveResult, { outcome: 'moved' }>
-): boolean {
-  if ('later' in result && result.later?.length) {
-    return false
-  }
-  if (result.outcome !== 'moved' && (wholeDistro(request) || result.outcome !== 'ready')) {
-    return wholeDistro(request)
-  }
-  try {
-    const { repoIds = [], folderWorkspaceIds = [] } = request
-    const known = new Set([
-      // Read after the move, so one it named and still left counts as left.
-      ...(result.outcome === 'moved'
-        ? (result.heldByHost ?? [])
-        : wslMoveRefsOf({ repoIds, folderWorkspaceIds })
-      ).map(wslMoveRowKey),
-      ...(result.refused ?? []).map(({ kind, id }) =>
-        wslMoveRowKey({ kind: kind === 'repo' ? 'repo' : 'folder', id })
-      )
-    ])
-    const catalog = driverDeps().readCatalog()
-    // Not the check's or the move's own: those name only the drives of the picked projects.
-    const mappedDrives = wslMoveDistroMappedDrivesLastKnown(
-      {
-        getRepos: () => [...catalog.repos],
-        getFolderWorkspaces: () => [...catalog.folderWorkspaces]
-      },
-      request.distro
-    )
-    return (
-      mappedDrives !== 'unverifiable' &&
-      readWslMoveUntakenProjects(userDataPath, catalog, request.distro, {
-        mappedDrives
-      }).untaken.every((ref) => known.has(wslMoveRowKey(ref)))
-    )
-  } catch (error) {
-    console.warn('[wsl-move] Could not tell whether any project is left:', error)
-    return false
-  }
-}
-
 function registerWslMoveDriverHandlers(
   getUserDataPath: () => string,
   isMainWindowRenderer: (senderId: number) => boolean,
@@ -197,11 +139,10 @@ function registerWslMoveDriverHandlers(
       const preview = await notingUserMove(parsed.distro, false, () =>
         runTrackedWslMovePreview(parsed.distro, 'user', () => previewWslMove(driverDeps(), parsed))
       )
-      const whole = coversEveryProject(getUserDataPath(), driverDeps, parsed, preview)
-      if (whole) {
+      if (!wslMoveLeavesProjects(parsed.distro, preview)) {
         currentWslMoveOrchestrator()?.userPreviewed(parsed.distro, preview)
       }
-      notingLeftBehind(parsed.distro, preview, whole)
+      notingLeftBehind(parsed.distro, preview)
       return offerReplacedDistro(
         parsed.distro,
         await holdingForOpenWork(parsed.distro, preview, recordOf(parsed.distro))
@@ -219,12 +160,12 @@ function registerWslMoveDriverHandlers(
       const result = await notingUserMove(parsed.distro, true, () =>
         runTrackedWslMove(driverDeps(), 'user', (deps) => moveProjectsToWslHost(deps, parsed))
       )
-      notingLeftBehind(parsed.distro, result, wholeDistro(parsed))
+      notingLeftBehind(parsed.distro, result)
       // A move from a project's menu bypasses the orchestrator, which must still watch for its distro being replaced.
       if (result.outcome === 'moved') {
         currentWslMoveOrchestrator()?.userMoveEnded(parsed.distro, {
           migrationId: result.migrationId,
-          all: coversEveryProject(getUserDataPath(), driverDeps, parsed, result)
+          all: !wslMoveLeavesProjects(parsed.distro, result)
         })
       }
       return offerReplacedDistro(

@@ -7,6 +7,7 @@ import type * as PreviewDriver from '../../persistence/moving-wsl-projects/execu
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import type * as Driver from '../../persistence/moving-wsl-projects/wsl-move-driver'
 import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import type * as RegistryId from '../../wsl/discovery/wsl-distro-registry-id'
 import type * as OrchestratorStart from './wsl-move-orchestrator-start'
 
 type State = {
@@ -54,6 +55,10 @@ vi.mock('./wsl-move-orchestrator-start', async (importOriginal) => ({
   ...(await importOriginal<typeof OrchestratorStart>()),
   currentWslMoveOrchestrator: () => state.orchestrator
 }))
+vi.mock('../../wsl/discovery/wsl-distro-registry-id', async (importOriginal) => ({
+  ...(await importOriginal<typeof RegistryId>()),
+  readWslDistroRegistrations: async () => null
+}))
 vi.mock('../../telemetry/client', () => ({ track: state.track }))
 
 import { registerWslMoveHandlers } from './wsl-move-handlers'
@@ -66,6 +71,9 @@ import {
   wslBridgeHoldReasons
 } from '../../wsl/host-lifecycle/wsl-host-setup-failures'
 import { holdOnlineForStoppedMoves, noteSavedStoppedMoves } from './wsl-move-stopped-hold-online'
+import { loadWslMoveFence } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { rootsOf } from '../../wsl/host-lifecycle/wsl-bridge-offline.test-support'
+import { lastKnownWslMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { rememberWslMappedDriveRead } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 import {
   fakePorts,
@@ -81,8 +89,13 @@ const repo = (id: string) => ({
   addedAt: 0
 })
 let isOnDrive = false
+let added: ReturnType<typeof repo>[] = []
 const readCatalog = () => ({
-  repos: [repo('r1'), { ...repo('r2'), ...(isOnDrive ? { path: 'Z:\\home\\dev\\r2' } : {}) }],
+  repos: [
+    repo('r1'),
+    { ...repo('r2'), ...(isOnDrive ? { path: 'Z:\\home\\dev\\r2' } : {}) },
+    ...added
+  ],
   folderWorkspaces: [],
   projectGroups: []
 })
@@ -90,25 +103,23 @@ const readCatalog = () => ({
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the driver is replaced, so only these are used.
 const catalogOnly = () => ({ readCatalog, now: () => new Date(0) }) as unknown as WslMoveDriverDeps
 
+const roots = rootsOf(() => readCatalog().repos)
+const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
 let userData: string
 beforeEach(() => {
   userData = mkdtempSync(join(tmpdir(), 'orca-move-handlers-'))
+  // A drive letter can be mapped into a distro only there.
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  loadWslMoveFence(userData)
+  loadWslHostSetupFailures(userData, roots)
 })
 afterEach(() => {
   isOnDrive = false
+  added = []
+  lastKnownWslMappedDrives.clear()
+  Object.defineProperty(process, 'platform', platform)
   rmSync(userData, { recursive: true, force: true })
 })
-
-/** Runs a handler as on Windows, where a drive letter can be mapped into the distro. */
-async function onWindows(channel: string, request: object): Promise<void> {
-  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
-  Object.defineProperty(process, 'platform', { value: 'win32' })
-  try {
-    await state.handlers.get(channel)?.({ sender: { id: 1 } }, request)
-  } finally {
-    Object.defineProperty(process, 'platform', platform)
-  }
-}
 
 it("reports a failed preview in the dialog as the user's", async () => {
   const driverDeps = (): never => {
@@ -146,22 +157,20 @@ it('counts failed tries from zero only after a check of everything left', async 
     () => true,
     catalogOnly
   )
-  const triesAfter = async (preview: WslMovePreview, repoIds?: string[]) => {
-    state.preview = preview
-    const request = { distro: 'Ubuntu', ...(repoIds ? { repoIds, folderWorkspaceIds: [] } : {}) }
-    await onWindows('wslMove:preview', request)
+  const triesAfter = async (repoIds: string[], more: object = {}) => {
+    state.preview = Object.assign(ready('Ubuntu'), { repoIds, ...more })
+    const request = { distro: 'Ubuntu', repoIds, folderWorkspaceIds: [] }
+    await state.handlers.get('wslMove:preview')?.({ sender: { id: 1 } }, request)
     return orchestrator.list()[0]?.failing?.tries
   }
-  expect(await triesAfter(ready('Ubuntu'), ['r1'])).toBe(1)
-  expect(
-    await triesAfter(Object.assign(ready('Ubuntu'), { later: [{ kind: 'repo', id: 'r2' }] }))
-  ).toBe(1)
-  // The check of one project names no drive of the other; at first Windows didn't answer for it.
+  expect(await triesAfter(['r1'])).toBe(1)
+  expect(await triesAfter(['r1'], { later: [{ kind: 'repo', id: 'r2' }] })).toBe(1)
   isOnDrive = true
-  expect(await triesAfter(ready('Ubuntu'), ['r1', 'r2'])).toBe(1)
+  // Windows didn't answer for the drive yet.
+  expect(await triesAfter(['r1'])).toBe(1)
   rememberWslMappedDriveRead('Z', '\\\\wsl.localhost\\Ubuntu', 0)
-  expect(await triesAfter(ready('Ubuntu'), ['r1'])).toBe(1)
-  expect(await triesAfter(ready('Ubuntu'), ['r1', 'r2'])).toBe(0)
+  expect(await triesAfter(['r1'])).toBe(1)
+  expect(await triesAfter(['r1', 'r2'])).toBe(0)
   orchestrator.dispose()
 })
 
@@ -198,9 +207,8 @@ it.each<[string, string[], Partial<WslMoveOrchestratorRecord>, string[]]>([
     ...saved
   }
   store.save(new Map([['local-wsl:ubuntu', record]]))
-  let here = ['r1', 'r2']
   const launch = async () => {
-    loadWslHostSetupFailures(userData, () => here.map((id) => repo(id).path))
+    loadWslHostSetupFailures(userData, roots)
     await noteSavedStoppedMoves(userData)
     return await wslBridgeHoldReasons()
   }
@@ -213,12 +221,22 @@ it.each<[string, string[], Partial<WslMoveOrchestratorRecord>, string[]]>([
     () => true,
     catalogOnly
   )
-  seedWslMoveCutover(userData, wslMoveCutoverFixture('m1', 'retained', {}, { repoIds }))
-  here = here.filter((id) => !repoIds.includes(id))
-  const request = { distro: 'Ubuntu', repoIds, folderWorkspaceIds: [] }
-  await onWindows('wslMove:start', request)
+  const moves = async (id: string, ids: string[], extra = {}) => {
+    seedWslMoveCutover(userData, wslMoveCutoverFixture(id, 'retained', extra, { repoIds: ids }))
+    const request = { distro: 'Ubuntu', repoIds: ids, folderWorkspaceIds: [] }
+    await state.handlers.get('wslMove:start')?.({ sender: { id: 1 } }, request)
+  }
+  const heldAfterLaunch = async (expected: string[]) => {
+    await vi.waitFor(async () => expect(await wslBridgeHoldReasons()).toEqual(expected))
+    added = [repo('new')]
+    await vi.waitFor(async () => expect(await launch()).toEqual(expected))
+    added = []
+  }
+  await moves('m1', repoIds)
+  await heldAfterLaunch(reasons)
+  if (reasons.length > 0) {
+    await moves('m2', ['r2'], { supersedesMigrationId: 'm1' })
+    await heldAfterLaunch([])
+  }
   orchestrator.dispose()
-  await vi.waitFor(async () => expect(await wslBridgeHoldReasons()).toEqual(reasons))
-  here.push('new')
-  await vi.waitFor(async () => expect(await launch()).toEqual(reasons))
 })

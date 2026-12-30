@@ -16,7 +16,11 @@ import {
   WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS,
   WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS
 } from './wsl-move-orchestrator-failures'
-import { withoutWslMoveFailedTries, withWslMoveFailedTry } from './wsl-move-orchestrator-failing'
+import {
+  withoutWslMoveFailedTries,
+  withWslMoveFailedTry,
+  type WslMoveThrough
+} from './wsl-move-orchestrator-failing'
 import { withWslMoveOwnMoveNotice } from './wsl-move-orchestrator-notice'
 import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-state'
 import { wslMoveOrchestratorAnswerOf } from '#shared/wsl-move/wsl-move-orchestrator-answer'
@@ -152,12 +156,10 @@ function withTriesCounted(
   before: WslMoveOrchestratorRecord,
   next: WslMoveOrchestratorRecord,
   outcome: Parameters<typeof outcomeRecord>[1],
-  { now, paused }: Parameters<typeof outcomeRecord>[2]
+  { now, paused, through }: Parameters<typeof outcomeRecord>[2]
 ): WslMoveOrchestratorRecord {
   if (wslMoveHostAnswered(outcome)) {
-    const through = outcome.next === 'deferred' ? outcome.through : 'move'
-    const isPart = outcome.next === 'done' && outcome.later
-    return withoutWslMoveFailedTries(next, now, isPart ? 'part' : through)
+    return withoutWslMoveFailedTries(next, now, through)
   }
   // Failures after a pause and uncounted waits have their own limits, which park.
   const counts =
@@ -176,6 +178,7 @@ function outcomeRecord(
     now: number
     appVersion: string
     trigger: WslMoveOrchestratorTrigger
+    through: WslMoveThrough
     /** The move's own result, and it paused the user's terminals. */
     paused?: boolean
   }

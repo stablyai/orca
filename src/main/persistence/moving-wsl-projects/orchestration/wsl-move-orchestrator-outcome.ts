@@ -19,7 +19,7 @@ import {
   type WslMoveOrchestratorState
 } from '#shared/wsl-move/wsl-move-orchestrator-types'
 
-import { wslHostNotAtFault } from './wsl-move-orchestrator-failing'
+import { wslHostNotAtFault, type WslMoveThrough } from './wsl-move-orchestrator-failing'
 import { wslMoveOnlyChanged } from './wsl-move-orchestrator-failures'
 
 /** An in-flight refusal whose earlier move could not be checked is a failed attempt after all. */
@@ -40,8 +40,7 @@ export type WslMoveOutcome =
   | ({ next: 'idle'; settled?: true } & WslMoveOutcomeSkipped)
   /** This process already runs the move; a run marked here goes back to waiting. */
   | { next: 'stay' }
-  /** `through`: how far the check itself got. */
-  | { next: 'deferred'; blockers: Blockers; through: 'answer' | 'check' }
+  | { next: 'deferred'; blockers: Blockers }
   /** `undone`: the refusal proves the pause was undone, so a first failure may retry soon. */
   /** `excused`: the distro was stopped, or the user's own doing or open work was in the way. */
   | {
@@ -90,8 +89,7 @@ function refusalOutcome(
     case 'wsl_move_terminals_blocked':
       return {
         next: 'deferred',
-        blockers: 'blockers' in preview ? (preview.blockers ?? []) : [],
-        through: 'answer'
+        blockers: 'blockers' in preview ? (preview.blockers ?? []) : []
       }
     case 'wsl_move_export_incomplete':
       return { next: 'parked', reason: 'export-incomplete' }
@@ -186,12 +184,28 @@ function skippedOf(refused: readonly WslMoveRefusedProject[] | undefined): WslMo
 export const lastingWslMoveBlockers = (blockers: readonly WslMoveBlocker[]): WslMoveBlocker[] =>
   blockers.filter(({ actions }) => actions.some((action) => action !== 'wait'))
 
+/** How far it got; `leaves`: a project is still here that a move could take. */
+export function wslMoveThrough(
+  result: WslMovePreview | WslMoveResult,
+  leaves: boolean
+): WslMoveThrough {
+  if (result.outcome === 'moved') {
+    return leaves ? 'part' : 'move'
+  }
+  if (leaves) {
+    return 'answer'
+  }
+  // With nothing new there is nothing left that a move could take.
+  const isNothingNew = result.outcome === 'refused' && result.code === 'wsl_move_nothing_new'
+  return isNothingNew ? 'move' : wslMoveCheckThrough(result)
+}
+
 /**
- * A ready check covers everything left unless projects wait for a later move. Nor if a terminal that
- * is still starting is all that is in the way: it may never get there, and holds nothing itself.
+ * Whether a check got through. Not if a terminal that is still starting is all that is in the way: it
+ * may never get there, and holds nothing itself.
  */
 export function wslMoveCheckThrough(preview: WslMovePreview | WslMoveResult): 'answer' | 'check' {
-  if (preview.outcome !== 'ready' || preview.later?.length) {
+  if (preview.outcome !== 'ready') {
     return 'answer'
   }
   const { blockers } = preview
@@ -204,8 +218,7 @@ export function classifyWslMoveOutcome(result: WslMovePreview | WslMoveResult): 
       return result.blockers.length > 0
         ? {
             next: 'deferred',
-            blockers: result.blockers,
-            through: wslMoveCheckThrough(result)
+            blockers: result.blockers
           }
         : { next: 'start' }
     case 'refused':

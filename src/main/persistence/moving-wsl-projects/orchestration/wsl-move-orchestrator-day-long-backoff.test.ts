@@ -222,6 +222,20 @@ describe('a move whose preview keeps failing', () => {
     expect(await next(ready('Ubuntu', [lasting]))).toBe('check')
   })
 
+  // A drive Windows didn't answer for, or a project added meanwhile: Orca's own result names neither.
+  it('has moved only once no project is left, whatever the move itself says', async () => {
+    let isLeft = true
+    ports.leavesProjects = () => isLeft
+    vi.mocked(ports.start).mockRejectedValueOnce(new Error('broken'))
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await ports.advance(5 * MIN)
+    expect(orchestrator.list()[0]).toMatchObject({ state: { kind: 'done' }, failing: { tries: 0 } })
+    expect(orchestrator.list()[0]?.failing?.passed).toBeUndefined()
+    isLeft = false
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(orchestrator.list()[0]?.failing?.passed).toBe('move')
+  })
+
   // At the computer Orca never checks further, so old failed set-ups would add up to "for good".
   it.each<[string, boolean, number]>([
     ['forgets failed set-ups', false, 0],
