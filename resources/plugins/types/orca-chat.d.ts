@@ -111,10 +111,11 @@ declare module 'orca/chat' {
     secret?: boolean
   }
 
+  // gone: the thread, or the message it answers, was deleted. Orca then posts without them.
   export type Result<Got = unknown> =
     | ({ kind: 'done' } & Got)
     | { kind: 'later'; afterMs?: number }
-    | { kind: 'never'; why: 'expired' | 'too-long' | 'refused'; text?: string }
+    | { kind: 'never'; why: 'expired' | 'too-long' | 'gone' | 'refused'; text?: string }
     | { kind: 'unknown' } // also when the function throws or takes too long
 
   export interface Sent {
