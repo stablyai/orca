@@ -58,20 +58,25 @@ export class AcpSteerCancel<TSend> {
         // Side-channel turns have their own abort/close ladder; recycling the idle ACP child won't stop them.
         return
       }
-      this.armSteerTimeout(reason, stillWaiting)
+      this.armSteerTimeout(this.reason, stillWaiting)
       this.deps.connection.cancel().catch(() => {
         if (this.active === send) {
           this.active = null
         }
       })
     } else if (!this.activeOutsidePrompt) {
-      this.armSteerTimeout(reason, stillWaiting)
+      this.armSteerTimeout(this.reason, stillWaiting)
     }
   }
 
   private armSteerTimeout(reason: AcpPromptCancel, stillWaiting: () => boolean): void {
     const { onCancelTimeout, agentName, cancelGraceMs } = this.deps
-    if (reason === 'steer' && onCancelTimeout && !this.timer && this.state === 'idle') {
+    if (reason !== 'steer') {
+      clearTimeout(this.timer ?? undefined)
+      this.timer = null
+      return
+    }
+    if (onCancelTimeout && !this.timer && this.state === 'idle') {
       const delay = Math.max(0, cancelGraceMs ?? ACP_STOP_GRACE_MS)
       this.timer = setTimeout(() => {
         this.timer = null
