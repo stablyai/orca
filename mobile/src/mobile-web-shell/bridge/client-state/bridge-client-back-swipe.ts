@@ -24,6 +24,11 @@ export function createBridgeClientBackSwipe(pressBack: () => void) {
         }
       }
     },
+    /** The app went away and came back: the end of a swipe under way may never have come. */
+    resumed: () => {
+      swiping = false
+      late.clear()
+    },
     follow: (follower: (swipe: BridgeBackSwipe) => void) => {
       followers.add(follower)
       if (swiping) {
