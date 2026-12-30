@@ -26957,7 +26957,7 @@
         "history": "履歴",
         "extensions": "拡張機能"
       },
-      "completeTitle": "インポート完了",
+      "completeTitle": "インポートが完了しました",
       "retry": "再試行",
       "done": "完了",
       "title": "閲覧データをインポート",
@@ -26970,14 +26970,26 @@
       "importing": "インポート中…",
       "submit": "インポート",
       "result": {
-        "passwordsCount_one": "パスワードを {{count}} 件追加",
-        "passwordsCount_other": "パスワードを {{count}} 件追加",
         "cookiesCount_one": "Cookie を {{count}} 件インポート",
         "cookiesCount_other": "Cookie を {{count}} 件インポート",
         "historyCount_one": "ページを {{count}} 件インポート",
         "historyCount_other": "ページを {{count}} 件インポート",
         "extensionsCount": "{{count}} 件をインストール",
-        "extensionsAlready": "{{count}} 件はすでにインストール済み"
+        "extensionsAlready": "{{count}} 件はすでにインストール済み",
+        "sitesAdded_one": "{{count, number}} サイト追加",
+        "sitesAdded_other": "{{count, number}} サイト追加",
+        "pagesAdded_one": "{{count, number}} ページ追加",
+        "pagesAdded_other": "{{count, number}} ページ追加",
+        "cookiesFailed": "Cookie をインポートできませんでした",
+        "passwordsFailed": "パスワードをインポートできませんでした",
+        "historyFailed": "履歴をインポートできませんでした",
+        "extensionsFailed": "拡張機能をインストールできませんでした",
+        "partial": "一部の項目をインポートできませんでした",
+        "notImported": "未インポート",
+        "retryLabel": "再試行 · {{category}}",
+        "again": "再試行",
+        "added_other": "{{count, number}} 件追加",
+        "added_one": "{{count, number}} 件追加"
       },
       "cookieWarning": {
         "undecryptable": "{{count}} 件の Cookie を復号できませんでした。ブラウザーを閉じるか、Cookie ファイルをインポートしてください。",
@@ -27105,6 +27117,8 @@
       "historyShared": "Orca のすべてのブラウザプロファイルで共有されます",
       "cookieDescription": "サイトへのログイン情報と設定",
       "another": "別のブラウザ",
+      "running": "{{browser}} からインポート中",
+      "stopped": "インポートを停止しました",
       "kinds": {
         "passwords": "パスワード",
         "cookies": "Cookie",
@@ -29924,7 +29938,6 @@
       "serveUpdateIncomplete": "サーバーのアップデートが完了しませんでした: {{reason}}"
     },
     "automatic": {
-      "downloading": "Orca {{version}} をダウンロード中…",
       "installing": "Orca {{version}} をインストール中…",
       "restarting": "Orca は自動的に再起動します。"
     },

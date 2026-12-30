@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { useTranslate } from '@/i18n/use-translate'
+import { BrowserDataImportResultsCard, importResultTitle } from './BrowserDataImportResultsCard'
 import { ExportedFileRow, ExportNote, useBrowserImportFiles } from './BrowserDataImportFiles'
 import { fileSource, useBrowserDataImport } from './use-browser-data-import'
 import { defineFixture } from '@/component-fixtures/component-fixture'
@@ -17,6 +19,7 @@ import { BrowserDataImportFolder } from './BrowserDataImportFolder'
 import { useBrowserImportFolder } from './use-browser-import-folder'
 
 function Picker({ many = false }: { many?: boolean }) {
+  const t = useTranslate()
   const [open, setOpen] = useState(true)
   const [group, setGroup] = useState<BrowserImportGroup | null>(null)
   const [source, setSource] = useState<BrowserImportSourceOption | null>(null)
@@ -93,31 +96,38 @@ function Picker({ many = false }: { many?: boolean }) {
         {source ? (
           <>
             <ImportHeader
-              title={source.browserLabel}
+              title={
+                importer.progress ? importResultTitle(importer.progress, t) : source.browserLabel
+              }
               description={source.profileName}
               back={back}
             />
-            {selectedFile && (
-              <div className="px-5 pb-4">
-                <ExportNote
-                  file={selectedFile}
-                  done={Boolean(importer.progress && !importer.progress.active)}
-                />
-                <Button
-                  disabled={Boolean(importer.progress)}
-                  onClick={() =>
-                    void importer.start({
-                      categories: source.available,
-                      source,
-                      files: files.files,
-                      sites: undefined,
-                      extensionIds: []
-                    })
-                  }
-                >
-                  Import
-                </Button>
-              </div>
+            {importer.progress ? (
+              <BrowserDataImportResultsCard
+                results={importer.progress.results}
+                historyMergedCount={importer.progress.historyMergedCount}
+                progress={importer.progress}
+                onRetry={importer.retry}
+              />
+            ) : (
+              selectedFile && (
+                <div className="px-5 pb-4">
+                  <ExportNote file={selectedFile} done={false} />
+                  <Button
+                    onClick={() =>
+                      void importer.start({
+                        categories: source.available,
+                        source,
+                        files: files.files,
+                        sites: undefined,
+                        extensionIds: []
+                      })
+                    }
+                  >
+                    Import
+                  </Button>
+                </div>
+              )
             )}
           </>
         ) : locating ? (
