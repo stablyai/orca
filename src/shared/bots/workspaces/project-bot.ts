@@ -376,12 +376,10 @@ export function resolveProjectBotWorkingDirectory(
   return null
 }
 
-/** Filters out bots whose child worktrees must stay visible in Projects (represented Project Bots). */
-export function filterSidebarHiddenWorktreeBots<
-  B extends Pick<Bot, 'id' | 'projectId' | 'projectOwned'> & { hostId: ExecutionHostId }
->(bots: readonly B[], representedProjectBotKeys: ReadonlySet<string>): B[] {
-  return filterUpperSidebarBots(bots, representedProjectBotKeys)
-}
+export {
+  rollUpProjectBotHeaderStatus,
+  selectProjectBotHeaderRollupWorktrees
+} from './project-bot-header-rollup'
 
 /** Resolves the Project Bot that owns `worktree` (either stamped as its worker or belonging to its Project on the same bot host). */
 export function findProjectBotForWorktree<

@@ -139,6 +139,8 @@ export type BotOwnerMatchTarget = {
   botId: string
   hostId: ExecutionHostId
   installationId?: string
+  /** When true (represented Project Bots), explicit `placement: 'top-level'` workspaces stay visible in Projects. */
+  allowTopLevelInProjects?: boolean
 }
 
 function botStampKey(installationId: string, botId: string): string {
@@ -286,7 +288,7 @@ export function getBotWorkerWorktrees(
   return buildWorktreeLineageTree(roots, childrenOf)
 }
 
-/** Host identities hidden from Projects while Hide bot workspaces is on: bot-listed rows plus top-level creates. */
+/** Host identities hidden from Projects while Hide bot workspaces is on: bot-listed rows plus top-level creates (except explicit top-level workspaces of represented Project Bots). */
 export function getBotHiddenWorktreeIdentities(
   homes: readonly BotHomeWorkspace[],
   childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>,
@@ -294,6 +296,10 @@ export function getBotHiddenWorktreeIdentities(
 ): ReadonlySet<string> {
   const identities = new Set<string>()
   const matchOwner = stamped ? createBotOwnerMatcher(stamped.owners) : undefined
+  const isHiddenByOwner = (row: Worktree): boolean => {
+    const owner = matchOwner?.(row)
+    return Boolean(owner && !(owner.allowTopLevelInProjects && isTopLevelBotWorkspace(row)))
+  }
   const addSubtree = (root: Worktree): void => {
     const queue = [root]
     for (let i = 0; i < queue.length; i += 1) {
@@ -304,7 +310,7 @@ export function getBotHiddenWorktreeIdentities(
       }
       identities.add(id)
       for (const child of childrenByParentIdentity.get(id) ?? []) {
-        if (!child.botOwner || matchOwner?.(child)) {
+        if (!child.botOwner || isHiddenByOwner(child)) {
           queue.push(child)
         }
       }
@@ -312,14 +318,14 @@ export function getBotHiddenWorktreeIdentities(
   }
   if (stamped && matchOwner) {
     for (const row of stamped.rows) {
-      if (matchOwner(row)) {
+      if (isHiddenByOwner(row)) {
         addSubtree(row)
       }
     }
   }
   for (const home of homes) {
     for (const child of childrenByParentIdentity.get(getFolderWorkspaceHostIdentity(home)) ?? []) {
-      if (!matchOwner || !child.botOwner || matchOwner(child)) {
+      if (!matchOwner || !child.botOwner || isHiddenByOwner(child)) {
         addSubtree(child)
       }
     }

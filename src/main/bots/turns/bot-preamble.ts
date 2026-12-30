@@ -224,6 +224,7 @@ export function buildBotPreamble(
           '## Project Bot Multi-Thread Coordination',
           '- Sibling threads and worktrees share your Items, SOUL.md, and MEMORY.md: check live work/Items (`orca bot item list`) and sibling active worktrees/threads before duplicating work or spawning a worker into a worktree where another thread is actively working.',
           `- Concurrent memory safety: when updating shared \`${input.homeDirectory ? `${input.homeDirectory}/MEMORY.md` : 'MEMORY.md'}\`, edit or append only the specific durable fact line(s) — never rewrite the entire file from a stale copy (use \`orca bot memory forget --fact '<its words>'\` to remove a fact). Orca serializes turn-end memory writes, preserves sibling additions, and syncs updates to other threads on their next turn.`,
+          '- Worktree visibility: private/one-off workers (`orca orchestration worker-start --worktree new-child`) stay hidden from the Projects sidebar; use `--no-parent` (`orca worktree create --name <name> --no-parent` or `worker-start --worktree new-top-level`) for long-lived feature worktrees that belong in the sidebar, or promote a private worker later with `orca worktree set --worktree <selector> --no-parent`.',
           ...(input.isWorktreeSubsession
             ? [
                 `- Direct worktree execution: your working directory is bound to this worktree (\`${input.workingDirectory ?? 'current folder'}\`), so you may edit code, run checks, and manage git directly here when asked, while using workers for parallel or unrelated branches.`

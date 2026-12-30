@@ -37,7 +37,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/groups/bot-group'
 import {
   computeRepresentedProjectBotKeys,
-  filterSidebarHiddenWorktreeBots
+  filterUpperSidebarBots
 } from '../../../../shared/bots/workspaces/project-bot'
 import { readRepresentedProjectBotKeys } from './worktree-list/listing/project-bot-representation'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -197,7 +197,7 @@ function ownerInputs(
       repos: state.repos,
       projectsGroupedByRepo: state.groupBy === 'repo'
     })
-  const upperBots = filterSidebarHiddenWorktreeBots(bots, representedProjectBotKeys)
+  const upperBots = filterUpperSidebarBots(bots, representedProjectBotKeys)
   const entries = ownerEntries(
     upperBots,
     groups,

@@ -8,19 +8,26 @@ import { useBotHomeStatus } from '@/components/bots/home-chat/use-bot-home-statu
 import { BotNeedsYouBadge } from '@/components/bots/needs-you/BotNeedsYouBadge'
 import { revealBotHome } from '@/components/bots/needs-you/BotHoverNeedsYou'
 import { BotHoverDetails, useBotRowDetails } from '@/components/bots/sidebar/rows/BotHoverDetails'
-import { useLiveWorkspaceStatuses } from '@/components/bots/work/use-bot-worker-statuses'
+import {
+  useBotStatusWorkerWorkspaces,
+  useLiveWorkspaceStatuses
+} from '@/components/bots/work/use-bot-worker-statuses'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import { cn } from '@/lib/class-names'
-import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { WorktreeCardNotificationsMutedBadge } from '../../workspace-card/identity/WorktreeCardNotificationsMutedBadge'
 import StatusIndicator from '../../workspace-card/surface/StatusIndicator'
 import { CardWorkingSpinner } from '../../workspace-card/slots/WorktreeCardSlot'
 import type { Bot } from '#shared/bot-types'
+import {
+  rollUpProjectBotHeaderStatus,
+  selectProjectBotHeaderRollupWorktrees
+} from '#shared/bots/workspaces/project-bot'
 import { errorMessage } from '#shared/errors/error-message'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { GroupHeaderRow } from '#shared/sidebar-list/row-types'
@@ -188,38 +195,7 @@ function ProjectBotHeaderHoverBody({
   )
 }
 
-function rollUpCollapsedWorktreeStatus(
-  statuses: ReadonlyMap<string, WorktreeStatus>,
-  hasUnread: boolean
-): { status: WorktreeStatus | null; unread: boolean } {
-  let hasWorking = false
-  let hasMonitoring = false
-  let hasFailed = false
-  for (const status of statuses.values()) {
-    if (status === 'permission') {
-      return { status: 'permission', unread: hasUnread }
-    }
-    if (status === 'working') {
-      hasWorking = true
-    } else if (status === 'monitoring') {
-      hasMonitoring = true
-    } else if (status === 'failed') {
-      hasFailed = true
-    }
-  }
-  if (hasWorking) {
-    return { status: 'working', unread: hasUnread }
-  }
-  if (hasMonitoring) {
-    return { status: 'monitoring', unread: hasUnread }
-  }
-  if (hasFailed) {
-    return { status: 'failed', unread: hasUnread }
-  }
-  return { status: null, unread: hasUnread }
-}
-
-/** Shows the Project Bot's Needs-you badge, live/paused/limit/unread state, muted badge, and collapsed worktree roll-up. */
+/** Shows the Project Bot's Needs-you badge, live/paused/limit/unread state, muted badge, and hidden/collapsed worktree roll-up. */
 export function RepoHeaderProjectBotBadge({
   bot,
   home,
@@ -232,38 +208,55 @@ export function RepoHeaderProjectBotBadge({
   collapsed?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const details = useBotRowDetails(bot, home)
-  const { workspaceId, status, offline, limit } = details
+  const workspaceId = folderWorkspaceKey(home.id)
+  const offline = useBotHostOffline(bot.hostId)
+  const hideBotCreatedWorkspaces = useAppStoreKey('hideBotCreatedWorkspaces') !== false
   const homeStatus = useBotHomeStatus(bot, workspaceId)
   const upNextNew = useBotUpNextUnseen(offline ? null : bot)
 
-  // Roll up working/failed/unread status of Project worktrees when the Project header is collapsed.
+  // Roll up hidden private worker worktrees always (matching native BotRow foldedStatus), plus all Project worktrees when collapsed.
+  const workerWorktrees = useBotStatusWorkerWorkspaces(offline ? null : bot, home)
   const worktreesByRepo = useAppStoreFieldsWhen(
     collapsed && Boolean(repoId),
     WORKTREE_LOOKUP_FIELDS,
     selectWorktreesByRepo,
     EMPTY_WORKTREES_BY_REPO
   )
-  const collapsedWorktrees = useMemo(
-    () =>
-      collapsed && repoId ? (worktreesByRepo[repoId] ?? []).filter((wt) => !wt.isArchived) : [],
+  const projectWorktrees = useMemo(
+    () => (collapsed && repoId ? (worktreesByRepo[repoId] ?? []) : []),
     [collapsed, repoId, worktreesByRepo]
   )
-  const collapsedWorktreeIds = useMemo(
-    () => collapsedWorktrees.map((wt) => wt.id),
-    [collapsedWorktrees]
-  )
-  const collapsedStatuses = useLiveWorkspaceStatuses(collapsedWorktreeIds)
-  const collapsedRollup = useMemo(
+  const { worktrees: rolledUpWorktrees, hiddenWorkerIds } = useMemo(
     () =>
-      collapsedWorktrees.length > 0
-        ? rollUpCollapsedWorktreeStatus(
-            collapsedStatuses,
-            collapsedWorktrees.some((wt) => wt.isUnread)
-          )
-        : { status: null, unread: false },
-    [collapsedWorktrees, collapsedStatuses]
+      selectProjectBotHeaderRollupWorktrees({
+        workerWorktrees,
+        projectWorktrees,
+        collapsed,
+        hideBotCreatedWorkspaces
+      }),
+    [workerWorktrees, projectWorktrees, collapsed, hideBotCreatedWorkspaces]
   )
+  const rolledUpWorktreeIds = useMemo(
+    () => rolledUpWorktrees.map((wt) => wt.id),
+    [rolledUpWorktrees]
+  )
+  const rolledUpStatuses = useLiveWorkspaceStatuses(rolledUpWorktreeIds)
+  const rollup = useMemo(
+    () =>
+      rolledUpWorktrees.length > 0
+        ? rollUpProjectBotHeaderStatus({
+            worktrees: rolledUpWorktrees,
+            statuses: rolledUpStatuses,
+            hiddenWorkerIds
+          })
+        : { status: null, unread: false, hiddenWorkerAsks: 0 },
+    [rolledUpWorktrees, rolledUpStatuses, hiddenWorkerIds]
+  )
+
+  const details = useBotRowDetails(bot, home, {
+    asks: Number(homeStatus === 'permission') + rollup.hiddenWorkerAsks
+  })
+  const { status, limit } = details
 
   if (offline) {
     const offlineLabel = t('sidebar.cardSlot.offlineLabel', 'Host offline')
@@ -283,9 +276,9 @@ export function RepoHeaderProjectBotBadge({
   }
 
   const count = details.attentionCount
-  const effectiveStatus = mergeHeaderStatus(status, homeStatus, collapsedRollup.status)
-  const isUnread = home.isUnread || collapsedRollup.unread
-  const statusMark = renderHeaderStatusMark(effectiveStatus, limit, isUnread, t)
+  const effectiveStatus = mergeHeaderStatus(status, homeStatus, rollup.status)
+  const isUnread = home.isUnread || rollup.unread
+  const statusMark = renderHeaderStatusMark(effectiveStatus, limit, isUnread, count, t)
   const pausedMark = bot.paused ? (
     <span
       role="img"
@@ -336,8 +329,25 @@ function renderHeaderStatusMark(
   effectiveStatus: WorktreeStatus | null,
   limit: ReturnType<typeof useBotRowDetails>['limit'],
   isUnread: boolean,
+  attentionCount: number,
   t: ReturnType<typeof useTranslate>
 ): React.JSX.Element | null {
+  if (effectiveStatus === 'permission') {
+    if (attentionCount > 0) {
+      return null
+    }
+    const label = t('sidebar.cardSlot.needsYouLabel', 'Waiting on you')
+    return (
+      <span
+        role="img"
+        aria-label={label}
+        title={label}
+        className="inline-flex shrink-0 items-center"
+      >
+        <StatusIndicator status="permission" showTooltip={false} />
+      </span>
+    )
+  }
   if (effectiveStatus === 'working') {
     const label = t('sidebar.cardSlot.working', 'Working')
     return (

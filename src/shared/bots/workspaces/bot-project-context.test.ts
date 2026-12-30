@@ -3,11 +3,9 @@ import type { Project } from '../../project/project-types'
 import { applyBotUpdates } from '../../rpc-contract/bots-params'
 import { BotRemoteOfferCreateParams } from '../../rpc-contract/bot-remote-offer-params'
 import { BotSchema } from '../core/bot-record-schemas'
-import { getBotHiddenWorktreeIdentities, getBotHomes } from './bot-homes'
 import { normalizeBotProjectUpdate, resolveBotProjectContext } from './bot-project-context'
 import {
   computeRepresentedProjectBotKeys,
-  filterSidebarHiddenWorktreeBots,
   filterUpperSidebarBots,
   findProjectBotForFolderWorkspace,
   findProjectBotForHeader,
@@ -28,9 +26,6 @@ import {
   utf8ByteLength
 } from './project-shared-memory'
 import { BOT_MEMORY_SEED_INTRO } from '../../bot-memory-lines'
-import type { Worktree } from '../../worktree/types'
-import { getFolderWorkspaceHostIdentity } from '../../folder-workspaces/folder-workspace-worktree'
-import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 
 const sampleProject: Project = {
   id: 'proj_acme',
@@ -506,89 +501,6 @@ describe('Bot optional Project binding', () => {
     expect(block).toContain('Do NOT edit or write directly to MEMORY.md')
     expect(block).toContain('Use bun for tests')
     expect(block).not.toContain('SOUL.md')
-  })
-
-  it('keeps child worktrees of represented Project Bots visible in Projects while hiding upper-sidebar Bot worktrees', () => {
-    const projectBot = {
-      id: 'bot_parkway',
-      hostId: 'local' as const,
-      projectId: 'proj_acme',
-      projectOwned: true,
-      folderWorkspaceId: 'fw_parkway'
-    }
-    const upperBot = {
-      id: 'bot_watsy',
-      hostId: 'local' as const,
-      folderWorkspaceId: 'fw_watsy'
-    }
-    const bots = [projectBot, upperBot]
-    const folders = [
-      { id: 'fw_parkway', connectionId: null, executionHostId: null },
-      { id: 'fw_watsy', connectionId: null, executionHostId: null }
-    ]
-    const makeWorktree = (id: string, botOwner: NonNullable<Worktree['botOwner']>): Worktree => ({
-      id,
-      repoId: 'repo-api',
-      hostId: 'local',
-      path: id.split('::')[1] ?? '/work',
-      head: 'abc1234',
-      branch: 'refs/heads/feat',
-      isBare: false,
-      isMainWorktree: false,
-      displayName: 'feat',
-      comment: '',
-      linkedIssue: null,
-      linkedPR: null,
-      linkedLinearIssue: null,
-      isArchived: false,
-      isUnread: false,
-      isPinned: false,
-      sortOrder: 0,
-      lastActivityAt: 0,
-      botOwner
-    })
-    const parkwayChild = makeWorktree('repo-api::/work/parkway-child', {
-      botId: 'bot_parkway',
-      installationId: 'inst-1',
-      how: 'created'
-    })
-    const watsyChild = makeWorktree('repo-api::/work/watsy-child', {
-      botId: 'bot_watsy',
-      installationId: 'inst-1',
-      how: 'created'
-    })
-
-    const childrenByParent = new Map<string, Worktree[]>([
-      [getFolderWorkspaceHostIdentity(folders[0]!), [parkwayChild]],
-      [getFolderWorkspaceHostIdentity(folders[1]!), [watsyChild]]
-    ])
-
-    const represented = computeRepresentedProjectBotKeys({
-      bots,
-      projects: [sampleProject],
-      projectHostSetups: [{ projectId: 'proj_acme', repoId: 'repo-api' }],
-      repos: [{ id: 'repo-api', connectionId: null, executionHostId: null }],
-      projectsGroupedByRepo: true
-    })
-    const hiddenOwnerBots = filterSidebarHiddenWorktreeBots(bots, represented)
-    const homes = getBotHomes(hiddenOwnerBots, folders)
-    const hidden = getBotHiddenWorktreeIdentities(
-      homes.map(({ home }) => home),
-      childrenByParent,
-      {
-        rows: [parkwayChild, watsyChild],
-        owners: homes.map(({ bot }) => ({
-          botId: bot.id,
-          hostId: bot.hostId,
-          installationId: 'inst-1'
-        }))
-      }
-    )
-
-    // Represented Project Bot's child worktree stays visible under Projects.
-    expect(hidden.has(getWorktreeHostIdentity(parkwayChild))).toBe(false)
-    // Normal upper-sidebar Bot's child worktree remains hidden from Projects (shown under upper Bots).
-    expect(hidden.has(getWorktreeHostIdentity(watsyChild))).toBe(true)
   })
 
   it('surfaces active and recent non-Home, non-group Project Bot sub-chats for the sidebar while excluding home, closed, group, and stale threads', () => {

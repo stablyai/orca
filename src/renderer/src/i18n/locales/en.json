@@ -32443,6 +32443,8 @@
       "madeBy": "Made by {{name}}",
       "botHeader": "Bot",
       "moveToProject": "Move to Project",
+      "showInSidebar": "Show in sidebar",
+      "hiddenWorkerNote": "Private worker worktree (hidden from sidebar)",
       "heading": "Workspaces · {{total}}"
     },
     "connectorSetup": {

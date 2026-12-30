@@ -12,7 +12,7 @@ import {
 } from '../../../../../shared/bots/workspaces/bot-homes'
 import {
   computeRepresentedProjectBotKeys,
-  filterSidebarHiddenWorktreeBots
+  projectBotHostKey
 } from '../../../../../shared/bots/workspaces/project-bot'
 import {
   readRepresentedProjectBotKeys,
@@ -42,7 +42,8 @@ function hiddenIdentities(
   botHomes: ReturnType<typeof getBotHomes<Bot, FolderWorkspace>>,
   childrenByParent: ReadonlyMap<string, readonly Worktree[]>,
   rows: readonly Worktree[],
-  installations: BotStoreInstallations
+  installations: BotStoreInstallations,
+  representedProjectBotKeys: ReadonlySet<string>
 ): ReadonlySet<string> {
   if (botHomes.length === 0) {
     return NONE
@@ -55,51 +56,50 @@ function hiddenIdentities(
       owners: botHomes.map(({ bot }) => ({
         botId: bot.id,
         hostId: bot.hostId,
-        installationId: installations.get(bot.hostId)
+        installationId: installations.get(bot.hostId),
+        ...(representedProjectBotKeys.has(projectBotHostKey(bot))
+          ? { allowTopLevelInProjects: true }
+          : {})
       }))
     }
   )
 }
 
-/** Host identities hidden from Projects while Hide bot workspaces is on (bot-listed and top-level creates). */
+/** Host identities hidden from Projects while Hide bot workspaces is on (bot-listed and top-level creates, keeping explicit top-level Project Bot workspaces visible). */
 export function readBotHiddenWorktreeIdentities(
   state: AppState,
   statuses: RuntimeStatuses
 ): ReadonlySet<string> {
-  const allBots = state.hideBotCreatedWorkspaces && selectBotsListed(state) ? readBots() : []
-  if (!allBots.length) {
+  const bots = state.hideBotCreatedWorkspaces && selectBotsListed(state) ? readBots() : []
+  if (!bots.length) {
     return NONE
   }
   const representedProjectBotKeys =
     readRepresentedProjectBotKeys() ??
     computeRepresentedProjectBotKeys({
-      bots: allBots,
+      bots,
       projects: state.projects,
       projectHostSetups: state.projectHostSetups,
       repos: state.repos,
       projectsGroupedByRepo: state.groupBy === 'repo'
     })
-  const bots = filterSidebarHiddenWorktreeBots(allBots, representedProjectBotKeys)
-  if (!bots.length) {
-    return NONE
-  }
   const homes = getBotHomes(bots, selectFolderWorkspaces(state))
   return hiddenIdentities(
     homes,
     selectSidebarChildrenByParentIdentity(state, statuses),
     selectStampedBotWorktrees(state),
-    selectBotStoreInstallations(state, statuses, new Set(homes.map(({ bot }) => bot.hostId)))
+    selectBotStoreInstallations(state, statuses, new Set(homes.map(({ bot }) => bot.hostId))),
+    representedProjectBotKeys
   )
 }
 
-/** Host identities hidden from Projects while Hide bot workspaces is on (bot-listed and top-level creates). */
+/** Host identities hidden from Projects while Hide bot workspaces is on (bot-listed and top-level creates, keeping explicit top-level Project Bot workspaces visible). */
 export function useBotHiddenWorktreeIdentities(): ReadonlySet<string> {
   const hideBotCreated = useAppStoreKey('hideBotCreatedWorkspaces')
   const botsEnabled = useAppStoreFields(['settings', 'orcaProfileAuthStatus'], selectBotsListed)
-  const allBots = useBots(hideBotCreated && botsEnabled)
+  const bots = useBots(hideBotCreated && botsEnabled)
   const publishedRepresentedProjectBotKeys = useRepresentedProjectBotKeys()
-  const needsFallbackRepresentation =
-    allBots.length > 0 && publishedRepresentedProjectBotKeys === null
+  const needsFallbackRepresentation = bots.length > 0 && publishedRepresentedProjectBotKeys === null
   const projects = useAppStoreKeyWhen(
     needsFallbackRepresentation,
     'projects',
@@ -122,20 +122,16 @@ export function useBotHiddenWorktreeIdentities(): ReadonlySet<string> {
   const representedProjectBotKeys = useMemo(
     () =>
       publishedRepresentedProjectBotKeys ??
-      (allBots.length === 0
+      (bots.length === 0
         ? NONE
         : computeRepresentedProjectBotKeys({
-            bots: allBots,
+            bots,
             projects,
             projectHostSetups,
             repos,
             projectsGroupedByRepo: groupBy === 'repo'
           })),
-    [publishedRepresentedProjectBotKeys, allBots, projects, projectHostSetups, repos, groupBy]
-  )
-  const bots = useMemo(
-    () => filterSidebarHiddenWorktreeBots(allBots, representedProjectBotKeys),
-    [allBots, representedProjectBotKeys]
+    [publishedRepresentedProjectBotKeys, bots, projects, projectHostSetups, repos, groupBy]
   )
   const folderWorkspaces = useAppStoreKeyWhen(
     bots.length > 0,
@@ -149,7 +145,14 @@ export function useBotHiddenWorktreeIdentities(): ReadonlySet<string> {
   const botHomes = useMemo(() => getBotHomes(bots, folderWorkspaces), [bots, folderWorkspaces])
   const installations = useBotStoreInstallations(botHomes, ({ bot }) => bot.hostId)
   return useMemo(
-    () => hiddenIdentities(botHomes, childrenByParent, stampedRows, installations),
-    [botHomes, stampedRows, childrenByParent, installations]
+    () =>
+      hiddenIdentities(
+        botHomes,
+        childrenByParent,
+        stampedRows,
+        installations,
+        representedProjectBotKeys
+      ),
+    [botHomes, stampedRows, childrenByParent, installations, representedProjectBotKeys]
   )
 }

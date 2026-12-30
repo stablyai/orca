@@ -81,6 +81,7 @@ export async function setWorktreeLineageForRuntime(
     return {
       target,
       hostId: route.at,
+      ...(args.noParent === true ? { clearedBotOwner: true } : {}),
       ...(await window.api.worktrees.updateLineage({ worktreeId, ...args }))
     }
   }
@@ -112,7 +113,7 @@ export async function setWorktreeLineageForRuntime(
 export function projectLocalWorktreeLineageUpdate(
   state: Pick<AppState, 'repos' | 'worktreesByRepo'>,
   worktreeId: string,
-  { hostId, lineage, workspaceLineage }: WorktreeLineageUpdateResult
+  { hostId, lineage, workspaceLineage, clearedBotOwner }: WorktreeLineageUpdateResult
 ): Record<string, Worktree[]> {
   const { worktreesByRepo } = state
   let nextByRepo = worktreesByRepo
@@ -141,7 +142,8 @@ export function projectLocalWorktreeLineageUpdate(
           ...worktree,
           parentWorktreeId: lineage?.parentWorktreeId ?? null,
           lineage,
-          workspaceLineage
+          workspaceLineage,
+          ...(clearedBotOwner ? { botOwner: undefined } : {})
         }
       }
       if (hadChild || isParent) {

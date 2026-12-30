@@ -7,8 +7,11 @@ import { useHostBots } from '@/lib/bot-catalog'
 import { useBotHostDown } from '@/lib/bot-host-views'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import { isProjectOwnedBot } from '#shared/bots/workspaces/project-bot'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import type { Worktree } from '#shared/worktree/types'
+import { HiddenWorkerPromoteBanner } from '../workspaces/HiddenWorkerPromoteBanner'
 import { ChatWorkersActivity, ChatWorkersActivitySections } from '../work/ChatWorkersActivity'
 import { BotUpNextSection } from '../automations/BotUpNextSection'
 import { NO_ACTIVITY, useBotActivityAuthorityRead } from '../work/use-bot-activity'
@@ -112,12 +115,16 @@ export default function BotActivityPanel(): React.JSX.Element | null {
   if (!effectiveBot) {
     return <ChatWorkersActivity />
   }
-  const showFocusedChatWorkers = !bot && projectBotContext?.mode === 'project-worktree'
+  const showFocusedChatWorkers =
+    isProjectOwnedBot(effectiveBot) || (!bot && projectBotContext?.mode === 'project-worktree')
+  const activeProjectWorktree =
+    !bot && projectBotContext?.mode === 'project-worktree' ? projectBotContext.targetWorktree : null
   return (
     <BotActivityForBot
       key={botRefKey(effectiveBot)}
       bot={effectiveBot}
       showFocusedChatWorkers={showFocusedChatWorkers}
+      activeProjectWorktree={activeProjectWorktree}
     />
   )
 }
@@ -125,34 +132,51 @@ export default function BotActivityPanel(): React.JSX.Element | null {
 /** A shared agent shows a teammate their own Activity, read-only: its settings stay its owner's. */
 function BotActivityForBot({
   bot,
-  showFocusedChatWorkers = false
+  showFocusedChatWorkers = false,
+  activeProjectWorktree = null
 }: {
   bot: Bot
   showFocusedChatWorkers?: boolean
+  activeProjectWorktree?: Worktree | null
 }): React.JSX.Element {
   const readOnly = useSharedBotHostOf(bot.hostId) !== null
   return readOnly ? (
     <div className="flex min-h-0 flex-1 flex-col">
-      <BotActivityTab bot={bot} readOnly showFocusedChatWorkers={showFocusedChatWorkers} />
+      <BotActivityTab
+        bot={bot}
+        readOnly
+        showFocusedChatWorkers={showFocusedChatWorkers}
+        activeProjectWorktree={activeProjectWorktree}
+      />
     </div>
   ) : (
-    <BotActivityOrSettings bot={bot} showFocusedChatWorkers={showFocusedChatWorkers} />
+    <BotActivityOrSettings
+      bot={bot}
+      showFocusedChatWorkers={showFocusedChatWorkers}
+      activeProjectWorktree={activeProjectWorktree}
+    />
   )
 }
 
 function BotActivityOrSettings({
   bot,
-  showFocusedChatWorkers = false
+  showFocusedChatWorkers = false,
+  activeProjectWorktree = null
 }: {
   bot: Bot
   showFocusedChatWorkers?: boolean
+  activeProjectWorktree?: Worktree | null
 }): React.JSX.Element {
   const settings = useBotSettingsPlace('panel', bot)
   const panel = React.useRef<HTMLDivElement | null>(null)
   if (!settings) {
     return (
       <div ref={panel} className="flex min-h-0 flex-1 flex-col">
-        <BotActivityTab bot={bot} showFocusedChatWorkers={showFocusedChatWorkers} />
+        <BotActivityTab
+          bot={bot}
+          showFocusedChatWorkers={showFocusedChatWorkers}
+          activeProjectWorktree={activeProjectWorktree}
+        />
       </div>
     )
   }
@@ -178,11 +202,13 @@ function BotActivityOrSettings({
 function BotActivityTab({
   bot,
   readOnly = false,
-  showFocusedChatWorkers = false
+  showFocusedChatWorkers = false,
+  activeProjectWorktree = null
 }: {
   bot: Bot
   readOnly?: boolean
   showFocusedChatWorkers?: boolean
+  activeProjectWorktree?: Worktree | null
 }): React.JSX.Element {
   const t = useTranslate()
   const activityRead = useBotActivityAuthorityRead(bot)
@@ -439,6 +465,9 @@ function BotActivityTab({
             </div>
           </Collapse>
         </div>
+        {activeProjectWorktree && !readOnly && !search.searching ? (
+          <HiddenWorkerPromoteBanner worktree={activeProjectWorktree} />
+        ) : null}
         {showFocusedChatWorkers && !search.searching ? <ChatWorkersActivitySections /> : null}
         {/* Asks lead Needs you in every item-read state: loading, failed or empty. */}
         <BotItemsSection

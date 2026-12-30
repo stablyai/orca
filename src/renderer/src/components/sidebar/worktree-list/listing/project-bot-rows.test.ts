@@ -6,6 +6,7 @@ import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace
 import type { Repo } from '#shared/repository/repo-types'
 import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { WorktreeWithLineage } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
 import type { Worktree } from '#shared/worktree/types'
 import { getRenderRowOptionId } from '../navigation/active-descendant-option'
 import {
@@ -14,6 +15,8 @@ import {
 } from '../navigation/worktree-keyboard-cycle'
 import { attachProjectBotsToHeaders } from './project-bot-rows'
 import { buildShortcutTargetsFromRenderedRows } from './visible-worktrees'
+import { projectLocalWorktreeLineageUpdate } from '@/store/slices/worktrees/metadata/worktree-lineage-refresh'
+import { mergeRemoteWorktreeLineage } from '@/store/slices/worktrees/listing/worktree-owner-settings'
 
 const NOW = 1_800_000_000_000
 const HOUR = 60 * 60 * 1000
@@ -328,5 +331,74 @@ describe('attachProjectBotsToHeaders', () => {
       'project-bot-chat:local:bot-acme:chat-sub-1',
       'repo-acme::/work/acme-feat'
     ])
+  })
+
+  it('clears botOwner and lineage immediately when promoting a hidden worker worktree on local or remote hosts without altering branch or identity', () => {
+    const botStamped: WorktreeWithLineage = {
+      ...worktree,
+      id: 'repo-acme::/work/acme-worker',
+      branch: 'refs/heads/feat/worker-branch',
+      displayName: 'worker-branch',
+      parentWorktreeId: null,
+      childWorktreeIds: [],
+      lineage: null,
+      workspaceLineage: {
+        childWorkspaceKey: 'worktree:repo-acme::/work/acme-worker',
+        childInstanceId: 'inst-worker',
+        parentWorkspaceKey: folderWorkspaceKey(botHome.id),
+        parentInstanceId: botHome.id,
+        origin: 'orchestration',
+        capture: { source: 'orchestration-context', confidence: 'explicit' },
+        createdAt: NOW
+      },
+      botOwner: {
+        botId: projectBot.id,
+        installationId: 'inst-1',
+        how: 'created'
+      }
+    }
+
+    // Local promotion (`noParent: true` -> `clearedBotOwner: true`).
+    const localUpdated = projectLocalWorktreeLineageUpdate(
+      { repos: [repo], worktreesByRepo: { [repo.id]: [botStamped] } },
+      botStamped.id,
+      {
+        target: { kind: 'local' },
+        hostId: 'local',
+        lineage: null,
+        workspaceLineage: null,
+        clearedBotOwner: true
+      }
+    )
+    const promotedLocal = localUpdated[repo.id]?.[0]
+    expect(promotedLocal).toMatchObject({
+      botOwner: undefined,
+      workspaceLineage: null,
+      parentWorktreeId: null,
+      branch: 'refs/heads/feat/worker-branch',
+      displayName: 'worker-branch'
+    })
+
+    // Remote promotion (`worktree.set({ noParent: true })` reply without botOwner).
+    const remoteRepo: Repo = { ...repo, executionHostId: 'runtime:env-1' }
+    const remoteStamped: WorktreeWithLineage = { ...botStamped, hostId: 'runtime:env-1' }
+    const remoteUpdated = mergeRemoteWorktreeLineage(
+      { repos: [remoteRepo], worktreesByRepo: { [repo.id]: [remoteStamped] } },
+      {
+        ...remoteStamped,
+        lineage: null,
+        workspaceLineage: null,
+        parentWorktreeId: null,
+        childWorktreeIds: [],
+        botOwner: undefined
+      },
+      'runtime:env-1'
+    )
+    const promotedRemote = remoteUpdated[repo.id]?.[0]
+    expect(promotedRemote).toMatchObject({
+      botOwner: undefined,
+      workspaceLineage: null,
+      branch: 'refs/heads/feat/worker-branch'
+    })
   })
 })
