@@ -4825,8 +4825,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Les ports de l'espace de travail sont indisponibles pour cet hôte d'exécution.",
-        "managementUnsupported": "L’environnement d’exécution connecté ne prend pas encore en charge la gestion des ports d’espace de travail."
+        "targetUnavailable": "Les ports de l'espace de travail sont indisponibles pour cet hôte d'exécution."
       }
     },
     "hooks": {
@@ -10005,7 +10004,7 @@
                 "unverified": "L'ancien runtime d'hôte n'a pas pu confirmer l'arrêt des terminaux. L'espace de travail est resté ouvert ; mettez à jour l'hôte et réessayez."
               },
               "output": {
-                "unsaved": "Une partie de la sortie des terminaux n'a pas pu être enregistrée sur le disque. L'espace de travail est donc resté ouvert. Vérifiez l'espace disque disponible et réessayez."
+                "unsaved": "Une partie de la sortie des terminaux n'a pas pu être enregistrée sur le disque. L'espace de travail est donc resté ouvert. Vérifiez qu'il reste de l'espace disque et qu'Orca peut accéder à son dossier de données, puis réessayez."
               },
               "twin": {
                 "unattributed": "Orca n'a pas pu déterminer quel hôte exécute les terminaux de cet espace de travail. L'espace de travail est donc resté ouvert. Reconnectez ses hôtes et réessayez."
@@ -12051,12 +12050,6 @@
           "ed3e3f069d": "Cela supprime le serveur enregistré d'Orca. L'hôte par défaut des nouveaux projets ne change pas.",
           "d25f0688b1": "Supprimer",
           "4b5c6d7e8f": "Aucune capacité signalée",
-          "hostModelCapabilityUnknown": "Prise en charge des modèles côté hôte : vérification des capacités du serveur",
-          "hostModelCapabilitySupported": "Prise en charge des modèles côté hôte : prête",
-          "hostModelCapabilityMissing": "Prise en charge des modèles côté hôte : mettre à jour le serveur pour {{value0}}",
-          "hostModelCapabilityProjectSetup": "configuration de projet",
-          "hostModelCapabilityTaskSourceContext": "contexte de source de tâche",
-          "hostModelCapabilityWorkspaceRunContext": "contexte d'exécution de l'espace de travail",
           "serverConnected": "Connecté",
           "serverChecking": "Vérification…",
           "serverDisconnected": "Déconnecté",
@@ -14462,7 +14455,6 @@
             "0acdc17891": "Famille de polices du terminal par défaut pour les nouveaux volets et les mises à jour en direct.",
             "33031c1465": "taille du texte",
             "0fe0073f0c": "Taille de police du terminal par défaut pour les nouveaux volets et les mises à jour en direct.",
-            "ask_before_closing_running_terminals_description": "Confirmez avant de fermer un terminal exécutant une commande ou un agent.",
             "scrollSpeed": {
               "description": "Ajustez le défilement normal, rapide et plein écran du terminal.",
               "dd481aaad2": "Vitesse de défilement"
@@ -14479,11 +14471,6 @@
             "wheel": "molette",
             "trackpad": "pavé tactile",
             "tui": "tui",
-            "a0c44061ee": "confirmer",
-            "close_terminal": "fermer",
-            "running": "en cours d'exécution",
-            "command": "commande",
-            "agent": "agent",
             "process": "processus",
             "prompt": "prompt",
             "stop": "arrêt",
@@ -22414,7 +22401,6 @@
         "selectedProjectCount_many": "{{count}} projets sélectionnés",
         "currentAccount": "Compte actuel",
         "statusCheckingCapabilities": "vérification des capacités du serveur",
-        "statusServerUpdateForTaskSources": "mise à jour du serveur requise pour les sources de tâches",
         "statusProviderAuthNeeded": "authentification du fournisseur requise",
         "statusSourceToolUnavailable": "outil source indisponible",
         "statusProviderUnsupported": "fournisseur non pris en charge sur cet hôte",
@@ -23204,8 +23190,7 @@
       },
       "errors": {
         "hostChangedInFlight": "L'hôte a changé pendant l'exécution de {{method}} ; actualisez pour vérifier si l'opération a bien été exécutée.",
-        "linearFilterUpdateRequired": "Cet environnement d'exécution distant doit être mis à jour pour filtrer les issues Linear.",
-        "remoteDownloadUpdateRequired": "Le téléchargement de fichiers distants nécessite un serveur Orca plus récent. Mettez à jour le serveur headless et réessayez."
+        "linearFilterUpdateRequired": "Cet environnement d'exécution distant doit être mis à jour pour filtrer les issues Linear."
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} +{{count}} autres",
@@ -23592,6 +23577,7 @@
         "send": "Envoyer",
         "sendShortcutHint": "{{shortcut}} pour envoyer",
         "alternateSteerHint": "{{shortcut}} pour envoyer maintenant",
+        "escapeAgainToStop": "Appuyez à nouveau sur Échap pour arrêter",
         "alternateInterruptHint": "{{shortcut}} pour interrompre et envoyer",
         "previewQueue": "Mettre en file",
         "previewSteer": "Envoyer maintenant",
@@ -24234,7 +24220,11 @@
         "automaticSwitchOnwardMoved": "{{from}} est déconnecté. Basculé sur {{to}}",
         "permissionNextMessage": "{{mode}} s’appliquera à partir de votre prochain message. Arrêtez cette réponse pour l’appliquer maintenant.",
         "permissionOwnNextMessage": "Les paramètres de {{agent}} s’appliqueront à partir de votre prochain message. Arrêtez cette réponse pour les appliquer maintenant.",
-        "codexModelRerouted": "Codex a changé de modèle : {{from}} → {{to}}."
+        "codexModelRerouted": "Codex a changé de modèle : {{from}} → {{to}}.",
+        "modelRequiresCliVersion": "{{model}} nécessite {{cli}} {{minVersion}} ou une version ultérieure.",
+        "modelRequiresNewerCli": "{{model}} nécessite une version plus récente de {{cli}}.",
+        "cliUpdatedSendAgain": "{{cli}} mise à jour. Renvoyez.",
+        "cliUpdatedNewChat": "{{cli}} mise à jour. Démarrez une nouvelle discussion pour utiliser la nouvelle version."
       },
       "providerFrame": {
         "byteCount_one": "{{count}} octet",
@@ -26434,6 +26424,15 @@
         "sendShortcutCopy": "Choisissez {{shortcut}} ou {{shiftShortcut}} pour ajouter des lignes avec Entrée.",
         "sendShortcutSearchNewLine": "nouvelle ligne",
         "sendShortcutSearchShortcut": "raccourci clavier",
+        "escapeToStopTitle": "Arrêter avec Échap",
+        "escapeToStopCopy": "Nombre d'appuis sur Échap dans la zone de message pour arrêter l'agent. Le bouton Arrêter ne demande toujours qu'un clic.",
+        "escapeToStopOptionStop": "Un appui",
+        "escapeToStopOptionConfirm": "Deux appuis",
+        "escapeToStopOptionIgnore": "Ne rien faire",
+        "escapeToStopSearchEscape": "échap",
+        "escapeToStopSearchStop": "arrêter",
+        "escapeToStopSearchTwice": "deux appuis",
+        "escapeToStopSearchNothing": "ne rien faire",
         "followUpBehaviorCopy": "Gardez les messages et images en attente jusqu’à la fin du tour. Cmd/Ctrl+Entrée inverse ce comportement pour un message. Si la zone est vide, cela envoie immédiatement le premier message en attente.",
         "inlineVisualsTitle": "Visuels intégrés",
         "inlineVisualsCopy": "Autorisez les agents à inclure des graphiques, diagrammes et maquettes dans les nouveaux chats.",
@@ -27510,6 +27509,7 @@
       "redoDeleteKeptChanges": "Le rétablissement a conservé « {{name}} », car son contenu a changé après sa restauration par l’annulation."
     },
     "agentNotes": {
+      "customCliUnavailable": "Vos notes restent modifiables. Choisissez un agent intégré si disponible.",
       "targetSelected": "sélectionné",
       "targetActive": "actif",
       "empty": "Aucune note à envoyer.",
@@ -29631,6 +29631,9 @@
     },
     "switchSessions": {
       "notChecked": "Impossible de vérifier les sessions {{agent}} en cours. Celles qui tournent encore restent sur le compte précédent jusqu’à ce que vous les redémarriez."
+    },
+    "usage": {
+      "otherAccount": "Autre compte"
     }
   },
   "osDocumentOpen": {
@@ -31284,7 +31287,8 @@
     "compat": {
       "compatible": "Le client et le serveur d’exécution sont compatibles.",
       "clientTooOld": "Ce client Orca est trop ancien pour le serveur sélectionné. Mettez Orca à jour sur cette machine. Protocole du client : {{clientProtocol}} ; le serveur exige le protocole client {{requiredProtocol}}.",
-      "serverTooOld": "Cette app a besoin d’une version plus récente d’Orca sur {{host}}. Sur cet ordinateur, ouvrez orca.dev/download et installez Orca par-dessus l’ancienne version. En attendant, tout ce qui s’y exécute continue de tourner."
+      "serverTooOld": "Cette app a besoin d’Orca {{version}} ou d’une version plus récente sur {{host}}. Sur cet ordinateur, ouvrez orca.dev/download, installez Orca par-dessus l’ancienne version et redémarrez-le. En attendant, tout ce qui s’y exécute continue de tourner.",
+      "serverTooOldOpenUpdates": "Cette app a besoin d’Orca {{version}} ou d’une version plus récente sur {{host}}. Ouvrez « Mises à jour » dans la barre d’état pour le mettre à jour ou voir comment faire. En attendant, tout ce qui s’y exécute continue de tourner."
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "Code d’appairage invalide. Une URL orca://pair?... ou des données d’appairage brutes sont attendues.",
@@ -32320,8 +32324,7 @@
         "jobProjectNotFound": "Impossible de trouver le projet GitLab de ce job.",
         "jobLogFailed": "Échec du chargement du journal du job : {{detail}}",
         "issueSearchUpdateRequired": "La recherche d’issues nécessite un serveur Orca plus récent. Mettez à jour le serveur et réessayez.",
-        "mrInvolvementUpdateRequired": "Le filtrage des merge requests qui vous concernent nécessite un serveur Orca plus récent. Mettez à jour le serveur et réessayez.",
-        "readyForReviewUpdateRequired": "Marquer une merge request comme prête nécessite un serveur Orca plus récent. Mettez à jour le serveur et réessayez."
+        "mrInvolvementUpdateRequired": "Le filtrage des merge requests qui vous concernent nécessite un serveur Orca plus récent. Mettez à jour le serveur et réessayez."
       }
     },
     "startPoint": {
@@ -36607,7 +36610,8 @@
       "loginLost": "Les identifiants enregistrés ont disparu. Reconnectez-vous pour continuer.",
       "credentialsUnreadable": "Impossible de lire les identifiants enregistrés des applications de chat des plugins sur {{host}}. Ils ont peut-être été enregistrés par une autre copie d’Orca. Si vous recommencez la configuration, il faudra tous les saisir à nouveau, pour chaque agent de cet ordinateur.",
       "howToAsk": "Envoyez un message privé à <code>{{handle}}</code> ou mentionnez-le dans un groupe. Répondez à ses messages pour continuer.",
-      "says": "{{app}} indique : {{text}}"
+      "says": "{{app}} indique : {{text}}",
+      "codeExpired": "Code expiré."
     },
     "lark": {
       "setup": {
@@ -37714,6 +37718,8 @@
     "usage": {
       "blockedUntilReset": "Bloqué jusqu’à la réinitialisation de la limite ({{window}}) dans {{duration}}",
       "blockedUntilResetUnknown": "Bloqué jusqu’à la réinitialisation de la limite ({{window}})",
+      "limitReached": "Limite ({{limit}}) atteinte · {{usage}}",
+      "modelWeekly": "{{model}} hebdomadaire",
       "cursorModelsPool": "Modèles Cursor"
     }
   },

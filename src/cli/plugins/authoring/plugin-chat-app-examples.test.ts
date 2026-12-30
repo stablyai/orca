@@ -12,7 +12,7 @@ beforeEach(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), 'orca-chat-app-example-')))
 })
 afterEach(async () => {
-  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
   await rm(root, { recursive: true, force: true })
 })
 
@@ -38,12 +38,12 @@ async function typeErrors(example: string): Promise<string[]> {
 }
 
 it('compiles the simple and the full chat app plugin against the shipped types', async () => {
-  vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '1')
+  vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
   expect(await typeErrors('simple')).toEqual([])
   expect(await typeErrors('full')).toEqual([])
 })
 
 it('gives plugins no chat types while chat apps are switched off', async () => {
-  vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '')
+  vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'off')
   expect((await typeErrors('simple')).join('\n')).toContain("Property 'chat' does not exist")
 })
