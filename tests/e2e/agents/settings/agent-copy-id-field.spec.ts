@@ -5,6 +5,9 @@ import { expect } from '@stablyai/playwright-test'
 import { test } from '../../desktop/electron-fixtures/orca-app'
 import { waitForActiveWorktree, waitForSessionReady } from '../../desktop/renderer-probes/store'
 
+// The copy and paste cases share the display clipboard.
+test.describe.configure({ mode: 'default' })
+
 // A real Chromium composition session (CDP), as an IME's preedit sends.
 async function setImeComposition(session: CDPSession, text: string): Promise<void> {
   const length = Array.from(text).length
@@ -36,7 +39,7 @@ async function openCopyIdField(page: Page) {
   })
   const toggle = page.getByRole('button', { name: 'Claude Code Mode', exact: true })
   await expect(toggle).toBeVisible({ timeout: 30_000 })
-  await toggle.click({ force: true })
+  await toggle.click()
   const field = page.getByRole('textbox', { name: 'Copy ID' })
   await expect(field).toHaveValue('claude.code-mode', { timeout: 15_000 })
   return field
