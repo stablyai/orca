@@ -106,8 +106,11 @@ function operationRoot(
 
 function requestScope(request: { record: string }): BotGroupPeerScope | null {
   const parsed: unknown = JSON.parse(request.record)
+  if (typeof parsed !== 'object' || !parsed) {
+    return null
+  }
   const scope = BotGroupPeerScopeSchema.safeParse(
-    typeof parsed === 'object' && parsed !== null && 'group' in parsed ? parsed.group : null
+    'group' in parsed ? parsed.group : 'askedInRoom' in parsed ? parsed.askedInRoom : null
   )
   return scope.success ? scope.data : null
 }
@@ -141,8 +144,11 @@ export function mailRoot(
   }
   const db = groups.runtime.parts.orchestration.getOrchestrationDb()
   const direct = db.botRequests.getBotRequest(mail.id)
+  // A request sent inside an older thread is answered by id, not by the thread's opener.
   const request =
-    direct ?? (mail.thread_id ? db.botRequests.getBotRequest(mail.thread_id) : undefined)
+    direct ??
+    (mail.reply_to ? db.botRequests.getBotRequest(mail.reply_to) : undefined) ??
+    (mail.thread_id ? db.botRequests.getBotRequest(mail.thread_id) : undefined)
   if (request) {
     const scope = requestScope(request)
     if (scope) {

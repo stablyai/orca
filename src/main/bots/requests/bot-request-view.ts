@@ -28,6 +28,8 @@ import {
 /** What Orca keeps beside the mail: never written from the sender's own fields. */
 export type BotRequestRecord = BotRequestCommandOrigin & {
   group?: BotGroupPeerScope
+  /** A seat's request to its own owner chat. Only the answer belongs in the room. */
+  askedInRoom?: BotGroupPeerScope
   /** The uid of the item `send --item` named: an ask about it stops waiting once it is closed or gone. */
   item?: string
   fromBotId: string | null

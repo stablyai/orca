@@ -140,6 +140,7 @@ function openRecord(db: OrchestrationDb, messageId: string): BotRequestRecord | 
   const record = botRequestRecord(db, messageId)
   return record &&
     !record.group &&
+    !record.askedInRoom &&
     (record.purpose === 'question' || record.purpose === 'handoff') &&
     db.botRequestOutcomes.getBotRequestOutcome(messageId) === null
     ? record

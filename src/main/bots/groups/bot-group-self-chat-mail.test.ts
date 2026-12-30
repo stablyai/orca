@@ -6,7 +6,7 @@ import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { startsBotGroupRequest } from '#shared/bots/groups/bot-group-schema'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { reserveGroupMailTurn } from './bot-group-peer-requests'
+import { narrowGroupMailBatch, reserveGroupMailTurn } from './bot-group-peer-requests'
 import { runtimeBotGroups, type BotGroupRuntime } from './bot-group-runtime'
 
 const { HOME, ALICE_CHAT, ALICE_SHARE } = vi.hoisted(() => ({
@@ -107,6 +107,76 @@ afterEach(() => {
   db.close()
   rmSync(directory, { recursive: true, force: true })
 })
+
+it.each(['question', 'handoff'] as const)(
+  'keeps a Home Chat answer to a room %s on its original request, even across Stop',
+  (purpose) => {
+    const groups = room()
+    const { store } = groups
+    const record = { fromBotId: 'bot-0', fromBotName: 'Scout', toBotId: 'bot-0', purpose, depth: 1 }
+    const admitted = db.botRequests.admitBotRequest({
+      ...record,
+      rootKey: 'send:seat',
+      record: JSON.stringify({
+        ...record,
+        askedInRoom: {
+          id: 'room-1',
+          rootRequestId: 'post-1',
+          rootSequence: 1,
+          sourceSessionId: SESSION,
+          targetSessionId: SESSION
+        }
+      }),
+      message: {
+        runId,
+        from: `orca_session_id:${SESSION}`,
+        to: `orca_session_id:${HOME}`,
+        subject: 'Check the release',
+        threadId: 'older-thread',
+        type: purpose
+      }
+    })
+    if (admitted.kind !== 'sent') {
+      throw new Error('Request not admitted')
+    }
+    const { message } = admitted
+    groups.noteMailed({ operationId: 'op-1' }, 'bot-0', message.id)
+    const answer = () =>
+      db.messages.insertMessage({
+        runId,
+        from: message.to_handle,
+        to: message.from_handle,
+        subject: 'Ready',
+        threadId: 'older-thread',
+        replyTo: message.id
+      })
+    const reply = answer()
+    expect(narrowGroupMailBatch(groups, SESSION, [reply]).messages).toEqual([reply])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reservation reads only the notice's session, operation and mail ids.
+    reserveGroupMailTurn(groups, {
+      sessionId: SESSION,
+      operationId: 'op-answer',
+      body: {
+        from: { orchestration: { message: 'mail-notice', messages: [{ messageId: reply.id }] } }
+      }
+    } as never)
+    const line = store.operationMessage('op-answer')
+    const group = store.get('room-1')
+    store.put({
+      ...group,
+      members: [{ botId: 'bot-0', sessionId: SESSION, stoppedThroughSequence: 1 }]
+    })
+    const late = answer()
+    expect
+      .soft(narrowGroupMailBatch(groups, SESSION, [late]))
+      .toEqual({ messages: [], ended: [late.id] })
+    expect(line).toMatchObject({
+      rootRequestId: 'post-1',
+      rootSequence: 1,
+      parentOperationIds: ['op-1']
+    })
+  }
+)
 
 describe("a bot's request from its other chats to its own room seat", () => {
   const request = (fromBotId: string) => {
