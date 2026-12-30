@@ -12,8 +12,8 @@ const SHOT_WORLD = 1001
 const PRESS_TIMEOUT_MS = 2000
 
 /** Only the query is supplied by the caller. Never evaluate a selector or script from the CLI. */
-function pressScript(query: PluginShotQuery, url: string, ticket: string): string {
-  return `(async () => {
+function preparePressScript(query: PluginShotQuery, url: string, ticket: string): string {
+  return `(() => {
     if (location.href !== ${JSON.stringify(url)}) return 'the panel navigated'
     const q = ${JSON.stringify(query)}
     const find = () => Array.from(document.querySelectorAll('button, [role="tab"], [role="button"]')).filter(el =>
@@ -29,50 +29,77 @@ function pressScript(query: PluginShotQuery, url: string, ticket: string): strin
     const matches = find()
     if (matches.length !== 1) return 'expected one visible button or tab, found ' + matches.length
     const target = matches[0]
-    const started = performance.now()
-    const remaining = await window.__orcaAuthorizeShotPress(${JSON.stringify(ticket)})
-    if (!(remaining > 0)) return 'the press expired or the window became visible'
-    const current = find()
-    if (current.length !== 1 || current[0] !== target) return 'the target changed'
-    if (target.matches(':disabled') || target.closest('[aria-disabled="true"]')) return 'the control is disabled'
-    if (target.form && target.type !== 'button') return 'cannot submit or reset a form'
-    if (location.href !== ${JSON.stringify(url)}) return 'the panel navigated'
-    if (performance.now() - started >= remaining) return 'the press expired'
-    target.click()
-    return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))
+    const key = ${JSON.stringify(ticket)}
+    const expires = performance.now() + ${PRESS_TIMEOUT_MS}
+    const discard = () => { delete globalThis[key] }
+    const timer = setTimeout(discard, ${PRESS_TIMEOUT_MS})
+    globalThis[key] = () => {
+      clearTimeout(timer)
+      discard()
+      const current = find()
+      if (current.length !== 1 || current[0] !== target) return 'the target changed'
+      if (target.matches(':disabled') || target.closest('[aria-disabled="true"]')) return 'the control is disabled'
+      if (target.form && target.type !== 'button') return 'cannot submit or reset a form'
+      if (location.href !== ${JSON.stringify(url)}) return 'the panel navigated'
+      if (performance.now() >= expires) return 'the press expired'
+      target.click()
+      return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))
+    }
+    return true
   })()`
 }
 
-// A reload can defer the script until after the user shows Orca. Authorize from main only
-// when the isolated guest has found its target, with no wall-clock comparison across processes.
-type PressTicket = { prepared: boolean; remaining: () => number }
-const pendingPresses = new WeakMap<WebContents['ipc'], Map<string, PressTicket>>()
-
-function pressTickets(guest: WebContents): Map<string, PressTicket> {
-  const { ipc } = guest
-  const existing = pendingPresses.get(ipc)
-  if (existing) {
-    return existing
+async function pressWhileHidden(
+  guest: WebContents,
+  url: string,
+  query: PluginShotQuery,
+  owner: BrowserWindow,
+  windowShown: () => boolean
+): Promise<unknown> {
+  const ticket = randomUUID()
+  const expires = performance.now() + PRESS_TIMEOUT_MS
+  let cancelled = false
+  const cancel = (): void => {
+    cancelled = true
   }
-  const tickets = new Map<string, PressTicket>()
-  ipc.handle('orca-plugin-shot-authorize', (event, ticket: string, phase: unknown) => {
-    if (event.senderFrame !== event.sender.mainFrame) {
-      return 0
+  const run = (code: string) =>
+    guest.executeJavaScriptInIsolatedWorld(SHOT_WORLD, [{ code }], false)
+  owner.on('show', cancel)
+  owner.on('restore', cancel)
+  owner.on('closed', cancel)
+  try {
+    const ready = await withTimeout<unknown>(
+      run(preparePressScript(query, url, ticket)),
+      PRESS_TIMEOUT_MS,
+      'the panel did not prepare the press'
+    )
+    if (ready !== true) {
+      return ready
     }
-    const permit = tickets.get(ticket)
-    if (!permit) {
-      return 0
+    const remaining = expires - performance.now()
+    if (
+      cancelled ||
+      remaining <= 0 ||
+      owner.isDestroyed() ||
+      guest.isDestroyed() ||
+      guest.getURL() !== url ||
+      windowShown()
+    ) {
+      return 'the press expired or the window became visible'
     }
-    // A visibility event invalidates even a prepared ticket while its reply is in flight.
-    if (phase === 'prepare' && !permit.prepared) {
-      permit.prepared = true
-      return permit.remaining()
-    }
-    tickets.delete(ticket)
-    return phase === 'commit' && permit.prepared ? permit.remaining() : 0
-  })
-  pendingPresses.set(ipc, tickets)
-  return tickets
+    // Main dispatches the click itself. No delayed authorization reply can trigger it in the guest.
+    return await withTimeout<unknown>(
+      run(
+        `globalThis[${JSON.stringify(ticket)}]?.() ?? 'the panel navigated or the press expired'`
+      ),
+      remaining,
+      'the panel did not finish drawing; the press may have run'
+    )
+  } finally {
+    owner.off('show', cancel)
+    owner.off('restore', cancel)
+    owner.off('closed', cancel)
+  }
 }
 
 /** HTML has no atom snapshot. A press goes to the live panel, without a trusted user gesture. */
@@ -105,43 +132,7 @@ export async function runPluginHtmlShotActs(
       })
       continue
     }
-    const tickets = pressTickets(guest)
-    const ticket = randomUUID()
-    const expires = performance.now() + PRESS_TIMEOUT_MS
-    tickets.set(ticket, {
-      prepared: false,
-      remaining: () =>
-        owner.isDestroyed() || guest.isDestroyed() || guest.getURL() !== guestUrl || windowShown()
-          ? 0
-          : expires - performance.now()
-    })
-    // An authorization reply can already be in flight when the user shows or restores Orca.
-    const revoke = (): void => {
-      tickets.delete(ticket)
-      if (!guest.isDestroyed()) {
-        guest.send('orca-plugin-shot-revoke', ticket)
-      }
-    }
-    owner.on('show', revoke)
-    owner.on('restore', revoke)
-    owner.on('closed', revoke)
-    let result: unknown
-    try {
-      result = await withTimeout<unknown>(
-        guest.executeJavaScriptInIsolatedWorld(
-          SHOT_WORLD,
-          [{ code: pressScript(act.press, guestUrl, ticket) }],
-          false
-        ),
-        PRESS_TIMEOUT_MS,
-        'the panel did not finish drawing; the press may have run'
-      )
-    } finally {
-      owner.off('show', revoke)
-      owner.off('restore', revoke)
-      owner.off('closed', revoke)
-      tickets.delete(ticket)
-    }
+    const result = await pressWhileHidden(guest, guestUrl, act.press, owner, windowShown)
     if (result === true) {
       results.push({ ok: true })
     } else {

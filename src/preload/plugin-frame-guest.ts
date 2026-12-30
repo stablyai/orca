@@ -14,7 +14,7 @@ import {
 // Raw require keeps the sandboxed preload standalone in the CJS build.
 const electron: {
   contextBridge: ContextBridge
-  ipcRenderer: Pick<IpcRenderer, 'sendToHost' | 'on' | 'off' | 'invoke'>
+  ipcRenderer: Pick<IpcRenderer, 'sendToHost' | 'on'>
 } = require('electron')
 const { contextBridge, ipcRenderer } = electron
 
@@ -70,39 +70,6 @@ function refuse(message: unknown, refusal: PluginFrameSendRefusal): void {
 // Why only HTML in the top frame: Orca's shell, which takes and hides the transport before plugin
 // code runs, is injected only into HTML it serves. An SVG or XML document never gets one.
 if (process.isMainFrame && document.contentType === 'text/html') {
-  // The host's shot world alone may redeem a one-use press ticket. The page sees no IPC API.
-  contextBridge.exposeInIsolatedWorld(1001, '__orcaAuthorizeShotPress', async (ticket: string) => {
-    let revoked = false
-    const revoke = (_event: unknown, id: unknown): void => {
-      if (id === ticket) {
-        revoked = true
-      }
-    }
-    ipcRenderer.on('orca-plugin-shot-revoke', revoke)
-    try {
-      const prepared: unknown = await ipcRenderer.invoke(
-        'orca-plugin-shot-authorize',
-        ticket,
-        'prepare'
-      )
-      if (revoked || typeof prepared !== 'number' || !(prepared > 0)) {
-        return 0
-      }
-      // Main owns cancellation. Claim the ticket after the frame, even if no revoke arrived.
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-      if (revoked) {
-        return 0
-      }
-      const remaining: unknown = await ipcRenderer.invoke(
-        'orca-plugin-shot-authorize',
-        ticket,
-        'commit'
-      )
-      return !revoked && typeof remaining === 'number' ? remaining : 0
-    } finally {
-      ipcRenderer.off('orca-plugin-shot-revoke', revoke)
-    }
-  })
   contextBridge.executeInMainWorld({
     func: installPluginFrameTransport,
     args: [
