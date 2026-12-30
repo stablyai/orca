@@ -224,11 +224,16 @@ export function addressesOther(msg: TelegramMessage, botId: string, username: st
   }
   const text = msg.text ?? msg.caption ?? ''
   const trimmed = text.trimStart()
+  const offset = text.length - trimmed.length
+  const entities = msg.entities ?? msg.caption_entities
+  // A person without a @username is mentioned by name.
+  const byName = entities?.find((e) => e.type === 'text_mention' && e.offset === offset)
+  if (byName) {
+    return String(byName.user?.id) !== botId
+  }
   let target = /^@(\w+)/.exec(trimmed)?.[1]
   if (trimmed.startsWith('/')) {
-    const entities = msg.entities ?? msg.caption_entities
     if (entities) {
-      const offset = text.length - trimmed.length
       const command = entities.find((e) => e.type === 'bot_command' && e.offset === offset)
       if (!command) {
         return false
