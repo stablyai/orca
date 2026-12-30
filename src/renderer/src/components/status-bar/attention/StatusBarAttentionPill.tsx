@@ -365,6 +365,11 @@ function OpenablePill({
       <PopoverContent
         ref={contentRef}
         tabIndex={-1}
+        // The panel, not its first button: a repeated Enter on the pill must not start an update.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          contentRef.current?.focus()
+        }}
         onFocusCapture={(event) => {
           if (event.target instanceof HTMLElement) {
             lastFocused.current = event.target
