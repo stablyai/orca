@@ -40,7 +40,7 @@ export type BotAutomationDeleteIntent = {
 type BotAutomationDeleteRoute = Omit<BotAutomationDeleteIntent, 'admittedAsTrouble'>
 type DeleteOp = BotAutomationDeleteIntent & { opId: number; opKey: string }
 
-export type BotAutomationPending = { opId: number; admittedAsTrouble: boolean }
+type BotAutomationPending = { opId: number; admittedAsTrouble: boolean }
 export type BotAutomationDeleteOutcome = 'hidden' | 'omitted' | 'trouble-cleared' | 'uncertain'
 type CheckFoldedTrouble = (read: BotActivityWithAuthority['activity']) => boolean
 export type BotAutomationDeleteAdmission = {

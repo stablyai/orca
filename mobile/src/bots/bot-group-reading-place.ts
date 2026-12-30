@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { useEffectEvent, useLayoutEffect, useRef, type RefObject } from 'react'
 import { Platform, type HostInstance, type ScrollViewInstance } from 'react-native'
 import { sleep } from '../../../src/shared/timers/sleep'
 import { scrollWritesStopMomentum } from '../session/native-chat/transcript/viewport/mobile-native-chat-scroll-motion'
@@ -9,7 +9,12 @@ const EARLIER_SCREENS = 2
 
 const isElement = (node: unknown): node is HTMLElement => node instanceof HTMLElement
 
-function createReadingPlace(scroller: HTMLElement, rows: HTMLElement, isFollowing: () => boolean) {
+function createReadingPlace(
+  scroller: HTMLElement,
+  rows: HTMLElement,
+  isFollowing: () => boolean,
+  onWheel: () => void
+) {
   let held: { row: Element; top: number } | null = null
   let touching = false
   let movedAt = 0
@@ -36,6 +41,7 @@ function createReadingPlace(scroller: HTMLElement, rows: HTMLElement, isFollowin
       scroller.scrollTop = scroller.scrollHeight
     } else if (held?.row.isConnected) {
       const moved = topOf(held.row) - held.top
+      // At once, even if it ends an iPhone's fling: rows that slip away under the reader are worse.
       if (Math.abs(moved) >= 1) {
         scroller.scrollTop += moved
       }
@@ -52,6 +58,7 @@ function createReadingPlace(scroller: HTMLElement, rows: HTMLElement, isFollowin
   }
   const touches = ['touchstart', 'touchend', 'touchcancel'] as const
   scroller.addEventListener('scroll', scrolled, { passive: true })
+  scroller.addEventListener('wheel', onWheel, { passive: true })
   touches.forEach((type) => scroller.addEventListener(type, touch, { passive: true }))
   // Replies, photos and folds change a row's height without a commit here.
   const resized = new ResizeObserver(keep)
@@ -75,6 +82,7 @@ function createReadingPlace(scroller: HTMLElement, rows: HTMLElement, isFollowin
     stop: () => {
       resized.disconnect()
       scroller.removeEventListener('scroll', scrolled)
+      scroller.removeEventListener('wheel', onWheel)
       touches.forEach((type) => scroller.removeEventListener(type, touch))
     }
   }
@@ -85,16 +93,19 @@ function createReadingPlace(scroller: HTMLElement, rows: HTMLElement, isFollowin
 export function useBotGroupReadingPlace(
   scrollRef: RefObject<ScrollViewInstance | null>,
   rowsRef: RefObject<HostInstance | null>,
-  isFollowing: () => boolean
+  isFollowing: () => boolean,
+  /** A trackpad or mouse scrolls without a touch. */
+  onWheel: () => void
 ): RefObject<ReturnType<typeof createReadingPlace> | null> {
   const place = useRef<ReturnType<typeof createReadingPlace> | null>(null)
+  const wheeled = useEffectEvent(onWheel)
   useLayoutEffect(() => {
     const scroller: unknown = Platform.OS === 'web' ? scrollRef.current?.getScrollableNode() : null
     const rows: unknown = rowsRef.current
     if (Platform.OS !== 'web' || !isElement(scroller) || !isElement(rows)) {
       return
     }
-    const own = createReadingPlace(scroller, rows, isFollowing)
+    const own = createReadingPlace(scroller, rows, isFollowing, () => wheeled())
     place.current = own
     return () => {
       own.stop()

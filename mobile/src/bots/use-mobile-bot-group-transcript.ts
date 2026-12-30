@@ -69,6 +69,8 @@ function bumpEach(
   return next
 }
 
+const NO_BOTS: PhoneBot[] = []
+
 /** A member session the room reads its turns from. */
 export type MobileBotGroupReaderTurn = Pick<BotGroupTurn, 'sessionId' | 'agent'> & {
   operationIds: readonly string[]
@@ -91,11 +93,18 @@ export function useMobileBotGroupTranscript(
   const roomData = useEffectEvent(() => data)
   // Name and threads while another room loads.
   const [lastGroup, setLastGroup] = useState<BotGroup>()
+  useEffect(() => {
+    if (data) {
+      setLastGroup(data.group)
+    }
+  }, [data])
   const [failure, setFailure] = useState<{ threadId: string | undefined; error: unknown } | null>(
     null
   )
   const { earlierPhase, loadEarlier, startEarlier } = useEarlierBotGroupPosts(data)
-  const [bots, setBots] = useState<PhoneBot[]>([])
+  // Undefined until the computer has answered: no bots is an answer too.
+  const [listedBots, setBots] = useState<PhoneBot[]>()
+  const bots = listedBots ?? NO_BOTS
   const [itemReads, setItemReads] = useState<BotGroupItemReads>({
     rooms: 0,
     all: 0,
@@ -155,7 +164,6 @@ export function useMobileBotGroupTranscript(
           if (!relayed || fetchRoster || changed) {
             apply({ kind: 'recent', page })
           }
-          setLastGroup(page.group)
           setFailure(null)
           lastPageJson = pageJson
           if (botsRead?.kind === 'bots') {
@@ -308,6 +316,7 @@ export function useMobileBotGroupTranscript(
     group: data?.group ?? lastGroup,
     apply,
     bots,
+    botsRead: listedBots !== undefined,
     itemReads,
     itemMemberIds,
     loadEarlier,

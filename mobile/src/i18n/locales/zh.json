@@ -299,9 +299,6 @@
       "offlineNamed": "{{device}} 已离线",
       "offline": "显示此页面的电脑已离线"
     },
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "在页面中输入",
       "more": "更多",
@@ -6184,8 +6181,6 @@
       "copyLinkFailed": "复制链接失败",
       "copyTextFailed": "复制文本失败",
       "githubMergeConflicts": "GitHub 报告存在合并冲突。请在 GitHub 中打开并继续。",
-      "linearSubIssueNotFound": "未找到子议题",
-      "loadLinearSubIssueFailed": "加载 Linear 子议题失败",
       "mergeFailed": "合并失败",
       "updateGitLabItemFailed": "更新 GitLab 条目失败",
       "updateLinearIssueFailed": "更新 Linear 议题失败",

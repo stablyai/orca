@@ -11,6 +11,7 @@ export function useBotGroupRoomFaces({
   group,
   threadId,
   bots,
+  botsRead,
   listed
 }: {
   room: BotGroup | undefined
@@ -18,12 +19,13 @@ export function useBotGroupRoomFaces({
   group: BotGroup | undefined
   threadId: string | undefined
   bots: readonly PhoneBot[]
+  botsRead: boolean
   listed: ListedBotGroup | null
 }) {
   const thread = threadId ? group?.threads?.find(({ id }) => id === threadId) : undefined
   const members = room?.members ?? thread?.members ?? group?.members
   const remoteMembers = group?.remoteMembers
-  const listedFaces = bots.length === 0 ? listed?.faces : undefined
+  const listedFaces = botsRead ? undefined : listed?.faces
   return useMemo(
     () => listedFaces ?? (members ? mobileBotGroupFaces({ members, remoteMembers }, bots) : []),
     [listedFaces, members, remoteMembers, bots]
