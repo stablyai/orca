@@ -25,26 +25,14 @@ export function AgentCliUpdateBatchActions({
   return (
     <>
       {retryCount > 1 ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          data-attention-row-action=""
-          onClick={onRetryFailed}
-        >
+        <Button type="button" variant="outline" size="xs" onClick={onRetryFailed}>
           {t('agentCliUpdate.retryFailedCount', 'Retry failed ({{count}})', {
             count: retryCount
           })}
         </Button>
       ) : null}
       {updateCount > 1 ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          data-attention-row-action=""
-          onClick={onUpdateAll}
-        >
+        <Button type="button" variant="outline" size="xs" onClick={onUpdateAll}>
           {t('agentCliUpdate.updateAllCount', 'Update all ({{count}})', {
             count: updateCount
           })}

@@ -83,7 +83,6 @@ export function StatusBarListRow(row: {
           aria-describedby={detail ? detailId : undefined}
           title={action.title}
           disabled={action.disabled}
-          data-attention-row-action=""
           onClick={action.onClick}
         >
           {action.label}

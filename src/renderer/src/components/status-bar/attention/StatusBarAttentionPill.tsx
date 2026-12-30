@@ -162,8 +162,7 @@ export type HostAdmission = Readonly<{ key: string; admission: RestartContinueAd
  *  settling, or the occurrence being replaced) ends its Busy mark. */
 const NO_BUSY: ReadonlyMap<string, string> = new Map()
 
-/** When a row's control goes away under focus (a partial Resume all, a CLI that starts updating),
- *  focus moves to the first remaining row action, or the popover itself, instead of the page. */
+/** A repeated Enter must never activate a different update when the focused action disappears. */
 function keepFocusInside(content: HTMLElement | null, last: HTMLElement | null): void {
   const active = document.activeElement
   if (!content || (active !== document.body && !(active === last && last?.matches(':disabled')))) {
@@ -173,8 +172,7 @@ function keepFocusInside(content: HTMLElement | null, last: HTMLElement | null):
     last.focus()
     return
   }
-  const next = content.querySelector<HTMLElement>('[data-attention-row-action]:not(:disabled)')
-  ;(next ?? content).focus()
+  content.focus()
 }
 
 function useRetryBlocked(
