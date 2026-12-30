@@ -8,6 +8,7 @@ import {
   REDUCED_MOTION_FADE_MS,
   SHEET_CURVE
 } from '../../../../components/motion/sheet-motion-values'
+import { createMobileNativeChatLineGlide } from './mobile-native-chat-line-glide'
 import { readReduceMotion } from '../../../../platform/accessibility/use-reduced-motion.web'
 import {
   createMobileNativeChatFollowGlide,
@@ -176,6 +177,7 @@ function createMobileNativeChatRowSlide(deps: {
   let marked: { box: HTMLElement; parts: ReadonlyMap<HTMLElement, Drawn> } | null = null
   let motions: Animation[] = []
   const layers = new Set<HTMLElement>()
+  const lineGlide = createMobileNativeChatLineGlide(() => layout(() => {}))
   let slidBox: HTMLElement | null = null
 
   const stop = (): void => {
@@ -187,7 +189,7 @@ function createMobileNativeChatRowSlide(deps: {
 
   const still = <T>(read: () => T, glides = glide.running()): T => {
     motions = motions.filter((motion) => motion.playState === 'running')
-    const running = [...motions, ...glides].map((motion) => ({
+    const running = [...motions, ...lineGlide.running(), ...glides].map((motion) => ({
       motion,
       at: motion.currentTime
     }))
@@ -209,6 +211,8 @@ function createMobileNativeChatRowSlide(deps: {
       return false
     }
     stop()
+    // The line slides on from where it was drawn, so its place is read without its own glide.
+    lineGlide.stop()
     const { parts } = marked
     const plan = still(() => planOf(parts, box, scroller.getBoundingClientRect()))
     const { left, slides, moves } = plan
@@ -243,6 +247,34 @@ function createMobileNativeChatRowSlide(deps: {
     return true
   }
 
+  const layout = (settle: () => void): void => {
+    const [box, scroller] = [deps.rowBox(), deps.scroller()]
+    glide.enter(box)
+    // At the end nothing is placed by the rows, and WebKit starts a glide anew each time it is sought.
+    const glides = deps.isFollowing() && !deps.sendPin.placing() ? [] : glide.running()
+    const marks = still(() => {
+      settle()
+      const lowered = box ? new DOMMatrixReadOnly(getComputedStyle(box).transform).m42 : 0
+      lineGlide.read(box, lowered)
+      return box && scroller && markMobileNativeChatRows(scroller, box, lowered)
+    }, glides)
+    const busy = deps.sendPin.easing()
+    if (busy || box !== slidBox) {
+      stop()
+    }
+    const slid = box !== null && scroller !== null && !busy && play(scroller, box)
+    const following = deps.isFollowing()
+    if (busy && !following) {
+      // A sent message took over.
+      glide.stop()
+    }
+    glide.layout(scroller, marks, !slid && following)
+    const slides = motions.some(({ playState }) => playState === 'running')
+    lineGlide.play(!slides && !busy && !following, () =>
+      scroller ? getComputedStyle(scroller).backgroundColor : ''
+    )
+  }
+
   return {
     mark: () => {
       const [box, scroller] = [deps.rowBox(), deps.scroller()]
@@ -260,32 +292,13 @@ function createMobileNativeChatRowSlide(deps: {
         })
       )
     },
-    layout: (settle) => {
-      const [box, scroller] = [deps.rowBox(), deps.scroller()]
-      glide.enter(box)
-      // At the end nothing is placed by the rows, and WebKit starts a glide anew each time it is sought.
-      const glides = deps.isFollowing() && !deps.sendPin.placing() ? [] : glide.running()
-      const marks = still(() => {
-        settle()
-        return box && scroller && markMobileNativeChatRows(scroller, box)
-      }, glides)
-      const busy = deps.sendPin.easing()
-      if (busy || box !== slidBox) {
-        stop()
-      }
-      const slid = box !== null && scroller !== null && !busy && play(scroller, box)
-      const following = deps.isFollowing()
-      if (busy && !following) {
-        // A sent message took over.
-        glide.stop()
-      }
-      glide.layout(scroller, marks, !slid && following)
-    },
+    layout,
     still,
     touch: (down) => (down ? glide.hold() : glide.release()),
     stop: () => {
       stop()
       glide.stop()
+      lineGlide.dispose()
     }
   }
 }

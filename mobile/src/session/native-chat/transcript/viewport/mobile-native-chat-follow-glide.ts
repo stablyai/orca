@@ -115,8 +115,12 @@ function createSpring(onRest: () => void) {
   }
 }
 
-/** Where the rows are laid out, also while a glide draws them lower. */
-export function markMobileNativeChatRows(scroller: HTMLElement, box: HTMLElement): Marks | null {
+/** Where the rows are laid out, while a glide draws them `lowered`. */
+export function markMobileNativeChatRows(
+  scroller: HTMLElement,
+  box: HTMLElement,
+  lowered: number
+): Marks | null {
   const { top, bottom } = box.getBoundingClientRect()
   const view = scroller.getBoundingClientRect()
   if (view.height === 0 || bottom === top) {
@@ -129,7 +133,6 @@ export function markMobileNativeChatRows(scroller: HTMLElement, box: HTMLElement
     row = rowTop > view.top ? row.previousElementSibling : null
   }
   const end = box.parentElement?.getBoundingClientRect().bottom ?? bottom
-  const lowered = new DOMMatrixReadOnly(getComputedStyle(box).transform).m42
   return { box, rows, under: end - bottom + lowered }
 }
 

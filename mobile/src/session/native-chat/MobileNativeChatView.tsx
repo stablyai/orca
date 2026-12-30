@@ -1,6 +1,5 @@
 import { isBotGroupMemberSession } from '../../../../src/shared/bots/groups/bot-group'
 import { useMobileBotUpdateList } from './transcript/projection/use-mobile-bot-update-list'
-import { MobileNativeChatWaitingOnYouContext } from './transcript/turn-state/mobile-native-chat-waiting-on-you'
 import { MobileBotFirstScreen, useMobileBotFirstScreen } from './MobileBotFirstScreen'
 import { useMobileBotQuestionAnswering } from './transcript/bot-questions/use-mobile-bot-question-answering'
 import { MobileBotCardContexts } from './transcript/bot-cards/MobileBotCardContexts'
@@ -283,7 +282,7 @@ export function MobileNativeChatView({
     activityText: turnIndicator?.activityText ?? null,
     retry: turnIndicator?.retry ?? null,
     stopping: turnIndicator?.stopping === true,
-    lineYields: chatHasPrompt,
+    waitingOnYou,
     receipts,
     scopeKey: sendSurfaceId,
     readerAway: tail.readerAway,
@@ -434,20 +433,18 @@ export function MobileNativeChatView({
               runPlacements={rowKeys.runPlacements}
             >
               <MobileWorkerApprovalReceiptsContext value={workerReceipts}>
-                <MobileNativeChatWaitingOnYouContext value={waitingOnYou}>
-                  <MobileNativeChatChangedFilesCardContext value={drawsChangedFilesCard}>
-                    <MobileNativeChatRowList
-                      {...list}
-                      {...{ tail, rowKeys, footer, emptyStateView, onScroll, layoutKey }}
-                      {...{ header, hasHeader: hasMore === true, onNearTop: loadEarlierNearTop }}
-                      onUnderfilled={underfill.fill}
-                      turnEnds={turns.turnEnds}
-                      onStepsLeft={turns.onStepsLeft}
-                      {...{ roots: disclosures.roots, contentContainerStyle: styles.listContent }}
-                      {...{ itemJump, pinchGesture, promptCardState }}
-                    />
-                  </MobileNativeChatChangedFilesCardContext>
-                </MobileNativeChatWaitingOnYouContext>
+                <MobileNativeChatChangedFilesCardContext value={drawsChangedFilesCard}>
+                  <MobileNativeChatRowList
+                    {...list}
+                    {...{ tail, rowKeys, footer, emptyStateView, onScroll, layoutKey }}
+                    {...{ header, hasHeader: hasMore === true, onNearTop: loadEarlierNearTop }}
+                    onUnderfilled={underfill.fill}
+                    turnEnds={turns.turnEnds}
+                    onStepsLeft={turns.onStepsLeft}
+                    {...{ roots: disclosures.roots, contentContainerStyle: styles.listContent }}
+                    {...{ itemJump, pinchGesture, promptCardState }}
+                  />
+                </MobileNativeChatChangedFilesCardContext>
               </MobileWorkerApprovalReceiptsContext>
             </MobileNativeChatScrollRootsBoundary>
           </MobileBotCardContexts>
