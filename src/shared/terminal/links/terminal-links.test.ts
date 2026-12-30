@@ -8,6 +8,11 @@ import {
 import { readingsAt } from './terminal-file-link-readings.test-support'
 
 describe('terminal path helpers', () => {
+  it('links relative folders printed with a trailing slash', () => {
+    const links = extractTerminalFileLinks('saved to temp/run/Screenshots/ and ./build/ done')
+    expect(links.map((link) => link.pathText)).toEqual(['temp/run/Screenshots/', './build/'])
+  })
+
   it('keeps the whole Node stack frame location across punctuation in a folder name', () => {
     const text = '    at run (/work/R&D/start.cjs:2:9)'.padEnd(80)
     expect(readingsAt(text, text.indexOf('&'))).toEqual([

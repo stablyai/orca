@@ -158,7 +158,12 @@ export function toParsedTerminalFileLink(
   range: DetectedTerminalFileLinkRange
 ): ParsedTerminalFileLink | null {
   const lineHash = splitPathLineHash(range.text)
-  const parsed = parseExplicitFileLinkTarget(lineHash?.pathText ?? range.text)
+  // Why: tools print folders with a trailing slash (`temp/run/Screenshots/`, `./build/`);
+  // relative directory paths are link candidates just like absolute ones (#56379),
+  // and the host existence check settles whether the folder is real.
+  const parsed = parseExplicitFileLinkTarget(lineHash?.pathText ?? range.text, {
+    allowRelativeDirectoryPath: true
+  })
   if (!parsed) {
     return null
   }
