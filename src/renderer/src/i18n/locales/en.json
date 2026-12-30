@@ -37813,5 +37813,8 @@
     "menuItem": "Move to Workspace…",
     "title": "Move Tab to Workspace",
     "description": "Choose a workspace on the same host."
+  },
+  "projectRemoval": {
+    "confirmNameLabel": "Type <name>{{name}}</name> to confirm"
   }
 }

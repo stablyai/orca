@@ -193,6 +193,10 @@ describe('a project a move leaves on this computer', () => {
     render(<RemoveFolderDialog />)
     await click('Remove from this computer')
     expect(removeProject).not.toHaveBeenCalled()
+    await act(
+      async () =>
+        void fireEvent.change(screen.getByPlaceholderText('app'), { target: { value: 'app' } })
+    )
     await click('Remove')
     expect(removeProject).toHaveBeenCalledExactlyOnceWith(
       'app',
