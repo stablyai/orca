@@ -10,6 +10,8 @@ export const ORCA_DESKTOP_BUN_AOT_CORE_RUNTIME_ENV = 'ORCA_DESKTOP_BUN_AOT_CORE_
 export const ORCA_DAEMON_JIT_RUNTIME_ENV = 'ORCA_DAEMON_JIT_RUNTIME'
 export const ORCA_DISABLE_BUN_AOT_RUNTIME_ENV = 'ORCA_DISABLE_BUN_AOT_RUNTIME'
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
 type StagedHelperResolver = (helper: BunAotStagedHelper) => string | null
 
 type GlobalWithBunAotSlots = typeof globalThis & {
@@ -18,16 +20,27 @@ type GlobalWithBunAotSlots = typeof globalThis & {
   __orcaBunAotHelpersHeld?: boolean
 }
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Literal properties on globalThis avoid computed Symbol keys that taint globalThis for Bun AOT --trim.
-const bunAotGlobals = globalThis as GlobalWithBunAotSlots
+let aotInstalledBunAotPath: string | null = null
+let aotStagedBunAotHelperResolver: StagedHelperResolver | null = null
+let aotBunAotHelpersHeld = false
 
 /** Records the verified on-demand AOT runtime path resolved at startup (zero sync fs on hot paths). */
 export function setInstalledBunAotRuntimePath(binaryPath: string | null): void {
-  bunAotGlobals.__orcaInstalledBunAotPath = binaryPath && isAbsolute(binaryPath) ? binaryPath : null
+  const next = binaryPath && isAbsolute(binaryPath) ? binaryPath : null
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    aotInstalledBunAotPath = next
+    return
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Literal property on globalThis outside Bun AOT shares state across Node/Electron bundles.
+  ;(globalThis as GlobalWithBunAotSlots).__orcaInstalledBunAotPath = next
 }
 
 export function getInstalledBunAotRuntimePath(): string | null {
-  return bunAotGlobals.__orcaInstalledBunAotPath ?? null
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    return aotInstalledBunAotPath
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Literal property on globalThis outside Bun AOT shares state across Node/Electron bundles.
+  return (globalThis as GlobalWithBunAotSlots).__orcaInstalledBunAotPath ?? null
 }
 
 /**
@@ -59,16 +72,39 @@ export function resolveDesktopBunAotRuntimePath(
 }
 
 export function setBunAotHelpersHeld(held: boolean): void {
-  bunAotGlobals.__orcaBunAotHelpersHeld = held
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    aotBunAotHelpersHeld = held
+    return
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Literal property on globalThis outside Bun AOT shares state across Node/Electron bundles.
+  ;(globalThis as GlobalWithBunAotSlots).__orcaBunAotHelpersHeld = held
 }
 
 /** For short-lived helpers someone may be waiting on: null while macOS has yet to scan the binary. */
 export function resolveReadyDesktopBunAotRuntimePath(): string | null {
-  return bunAotGlobals.__orcaBunAotHelpersHeld ? null : resolveDesktopBunAotRuntimePath()
+  const held =
+    typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__
+      ? aotBunAotHelpersHeld
+      : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Literal property on globalThis outside Bun AOT shares state across Node/Electron bundles.
+        Boolean((globalThis as GlobalWithBunAotSlots).__orcaBunAotHelpersHeld)
+  return held ? null : resolveDesktopBunAotRuntimePath()
 }
 
 export function setStagedBunAotHelperResolver(resolver: StagedHelperResolver | null): void {
-  bunAotGlobals.__orcaStagedBunAotHelperResolver = resolver
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    aotStagedBunAotHelperResolver = resolver
+    return
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Literal property on globalThis outside Bun AOT shares state across Node/Electron bundles.
+  ;(globalThis as GlobalWithBunAotSlots).__orcaStagedBunAotHelperResolver = resolver
+}
+
+function getStagedBunAotHelperResolver(): StagedHelperResolver | null {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    return aotStagedBunAotHelperResolver
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Literal property on globalThis outside Bun AOT shares state across Node/Electron bundles.
+  return (globalThis as GlobalWithBunAotSlots).__orcaStagedBunAotHelperResolver ?? null
 }
 
 /**
@@ -79,7 +115,7 @@ export function resolveStagedHelperBunAotRuntimePath(helper: BunAotStagedHelper)
   if (process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
     return null
   }
-  const resolver = bunAotGlobals.__orcaStagedBunAotHelperResolver
+  const resolver = getStagedBunAotHelperResolver()
   if (resolver) {
     return resolver(helper)
   }
@@ -102,7 +138,7 @@ export function resolveDaemonJitRuntimePath(env: NodeJS.ProcessEnv = process.env
   if (!helper || env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
     return null
   }
-  const resolver = bunAotGlobals.__orcaStagedBunAotHelperResolver
+  const resolver = getStagedBunAotHelperResolver()
   if (resolver) {
     return resolver(helper)
   }

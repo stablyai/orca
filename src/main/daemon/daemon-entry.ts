@@ -336,7 +336,9 @@ if (isDirectExecution) {
     console.error('[daemon] Fatal:', err)
     if (err instanceof DaemonEndpointUnavailableError) {
       // The launcher settles on exit, which can precede IPC delivery; carry endpoint-race status in the exit code.
-      process.send?.({ type: 'endpoint-unavailable', reason: err.reason })
+      if (typeof process.send === 'function') {
+        process.send({ type: 'endpoint-unavailable', reason: err.reason })
+      }
       process.exit(daemonEndpointUnavailableExitCode(err.reason))
     }
     process.exit(1)

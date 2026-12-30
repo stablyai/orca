@@ -55,6 +55,9 @@ const nativeLookupDirectory = compiledExecutable
 let cachedRequireFromHere: NodeRequire | undefined
 
 function getRequireFromHere(): NodeRequire {
+  if (process.platform !== 'win32') {
+    throw new Error(`windows-security is unsupported on ${process.platform}`)
+  }
   cachedRequireFromHere ??= createRequire(
     compiledExecutable
       ? join(nativeLookupDirectory, 'package.json')

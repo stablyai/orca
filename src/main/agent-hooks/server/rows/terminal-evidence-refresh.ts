@@ -83,7 +83,11 @@ export class TerminalEvidenceRefresh {
       ...(refreshed.terminalHandle ? { terminalHandle: refreshed.terminalHandle } : {})
     })
     if (emitEnrichedStatus || restatesHookRow) {
-      this.parts.publisher[via](refreshed)
+      if (via === 'republishAsReplay') {
+        this.parts.publisher.republishAsReplay(refreshed)
+      } else {
+        this.parts.publisher.publish(refreshed)
+      }
     }
   }
 }

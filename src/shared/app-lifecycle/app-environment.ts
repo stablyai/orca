@@ -35,33 +35,31 @@ export type AppProcessMetric = {
 
 declare const __ORCA_BUN_AOT__: boolean | undefined
 
-/** Anchor to the realm via a global symbol so vi.resetModules and older release checkouts share one slot; under Bun AOT use a literal key so --trim is not tainted. */
+/** Anchor to the realm via a global symbol so vi.resetModules and older release checkouts share one slot; under Bun AOT use module state so globalThis stays untainted for --trim and global devirtualization. */
 const SLOT = Symbol.for('orca.host.appEnvironment')
 
 type Slot = {
   [SLOT]?: AppEnvironment | null
-  __orcaHostAppEnvironment?: AppEnvironment | null
 }
 
-function slot(): Slot {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Anchors AppEnvironment on globalThis via either a literal property (Bun AOT) or Symbol.for (Node/tests).
-  return globalThis as unknown as Slot
-}
+let aotAppEnvironment: AppEnvironment | null = null
 
 function read(): AppEnvironment | null {
   if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
-    return slot().__orcaHostAppEnvironment ?? null
+    return aotAppEnvironment
   }
-  return slot()[SLOT] ?? null
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Anchors AppEnvironment on globalThis via Symbol.for across Node bundles and test module resets.
+  return (globalThis as unknown as Slot)[SLOT] ?? null
 }
 
 /** Install the active environment. Each entrypoint calls this once, before any consumer resolves a path. */
 export function setAppEnvironment(environment: AppEnvironment): void {
   if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
-    slot().__orcaHostAppEnvironment = environment
+    aotAppEnvironment = environment
     return
   }
-  slot()[SLOT] = environment
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Anchors AppEnvironment on globalThis via Symbol.for across Node bundles and test module resets.
+  ;(globalThis as unknown as Slot)[SLOT] = environment
 }
 
 /** Let desktop/Node-fork callers check availability when no app root is legitimate and should mean null. */

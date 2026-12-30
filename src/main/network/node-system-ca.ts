@@ -56,10 +56,16 @@ function isSameCertSet(a: readonly string[], b: readonly string[]): boolean {
 }
 
 function readGlobalDispatchers(): readonly unknown[] {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    return []
+  }
   return UNDICI_GLOBAL_DISPATCHER_SYMBOLS.map((sym) => Reflect.get(globalThis, sym))
 }
 
 function hasCustomGlobalDispatcher(): boolean {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    return false
+  }
   const current = readGlobalDispatchers()
   return current.some((value, index) => value !== startupGlobalDispatchers[index])
 }
@@ -101,7 +107,10 @@ export function enableOsTrustForOrcaRequests(): void {
     return
   }
   initialized = true
-  if (!('bun' in process.versions)) {
+  if (
+    !(typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) &&
+    !('bun' in process.versions)
+  ) {
     // Skip process-wide if any global fetch dispatcher is already installed before Orca starts.
     if (readGlobalDispatchers().some((value) => value !== undefined)) {
       return

@@ -1,5 +1,4 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs'
-import * as nodeModule from 'node:module'
 import type { LoadHookSync, ResolveHookSync } from 'node:module'
 import { relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -131,35 +130,27 @@ type BunPluginApi = {
 declare const __ORCA_BUN_AOT__: boolean | undefined
 declare const Bun: { plugin?: BunPluginApi['plugin'] } | undefined
 
-function getBunPluginApi(): BunPluginApi | null {
-  // oxlint-disable-next-line unicorn/no-typeof-undefined -- Bun is an optional runtime global; direct access avoids tainting globalThis for Bun AOT --trim.
-  if (typeof Bun !== 'undefined' && typeof Bun.plugin === 'function') {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Verified Bun.plugin is a function at runtime.
-    return Bun as BunPluginApi
-  }
-  return null
-}
-
 /** Installs the hooks for this host process's one plugin; stack traces map back to `.ts` lines. */
 export async function registerPluginWorkerSourceHooks(pluginRoot: string): Promise<void> {
-  if (typeof nodeModule.setSourceMapsSupport === 'function') {
-    nodeModule.setSourceMapsSupport(true)
+  if (!(typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__)) {
+    const nodeModule = await import('node:module')
+    if (typeof nodeModule.setSourceMapsSupport === 'function') {
+      nodeModule.setSourceMapsSupport(true)
+    }
+    if (typeof nodeModule.registerHooks === 'function') {
+      // Bun transpiles TypeScript itself, so only Node hosts load sucrase.
+      const { transformPluginSource } =
+        await import('../../source-loading/plugin-source-sucrase-transform')
+      nodeModule.registerHooks(createPluginWorkerSourceHooks(pluginRoot, transformPluginSource))
+      return
+    }
   }
-  if (
-    !(typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) &&
-    typeof nodeModule.registerHooks === 'function'
-  ) {
-    // Bun transpiles TypeScript itself, so only Node hosts load sucrase.
-    const { transformPluginSource } =
-      await import('../../source-loading/plugin-source-sucrase-transform')
-    nodeModule.registerHooks(createPluginWorkerSourceHooks(pluginRoot, transformPluginSource))
+  // Call Bun.plugin directly without returning Bun from a helper, so Bun AOT --trim does not treat the entire Bun namespace as escaped.
+  // oxlint-disable-next-line unicorn/no-typeof-undefined -- Bun is an optional runtime global.
+  if (typeof Bun === 'undefined' || typeof Bun.plugin !== 'function') {
     return
   }
-  const bunApi = getBunPluginApi()
-  if (!bunApi) {
-    return
-  }
-  bunApi.plugin({
+  Bun.plugin({
     name: 'orca-plugin-worker-source-hooks',
     setup(build) {
       build.onResolve({ filter: /^orca(\/|$)/ }, (args) => {

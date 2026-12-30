@@ -1,8 +1,10 @@
 import { lstat, mkdir, readdir, rm, statfs, utimes } from 'node:fs/promises'
-import module from 'node:module'
+import { enableCompileCache, getCompileCacheDir } from 'node:module'
 import { dirname, join } from 'node:path'
 import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 import { resolveUserDataPath } from '../host-runtime/orcad-app-paths'
+
+declare const __ORCA_BUN_AOT__: boolean | undefined
 
 const ORCAD_COMPILE_CACHE_DIRNAME = '.orcad-compile-cache'
 const PROFILE_COMPILE_CACHE_DIRNAME = 'orcad-compile-cache'
@@ -14,12 +16,19 @@ type CompileCacheModule = {
   getCompileCacheDir?: () => string | undefined
 }
 
+function defaultCompileCacheModule(): CompileCacheModule {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    return {}
+  }
+  return { enableCompileCache, getCompileCacheDir }
+}
+
 /** Managed slots hold their own cache; other installs may be signed or read-only, so theirs is in the profile. */
 export async function enableOrcadCompileCache(
   slotDirectory: string,
   serverSha256: string,
   env: NodeJS.ProcessEnv = process.env,
-  api: CompileCacheModule = module
+  api: CompileCacheModule = defaultCompileCacheModule()
 ): Promise<void> {
   if (typeof api.enableCompileCache !== 'function') {
     return
@@ -38,7 +47,7 @@ export async function enableOrcadCompileCache(
 /** Disposable children only: user-process descendants must not inherit slot cache paths. */
 export function orcadCompileCacheEnv(
   slotDirectory: string,
-  api: CompileCacheModule = module,
+  api: CompileCacheModule = defaultCompileCacheModule(),
   env: NodeJS.ProcessEnv = process.env
 ): Record<string, string> {
   const active = typeof api.getCompileCacheDir === 'function' ? api.getCompileCacheDir() : undefined

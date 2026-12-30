@@ -14,9 +14,14 @@ type NativeFs = {
   realpath: (path: string) => Promise<string>
 }
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
 let resolved: NativeFs | undefined
 
 function loadOriginalFs(): typeof nodeFs {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    return nodeFs
+  }
   try {
     // Resolve lazily: original-fs exists only in Electron; plain Node's fs is already unpatched.
     return createRequire(__filename)('original-fs')

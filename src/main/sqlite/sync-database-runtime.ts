@@ -14,7 +14,13 @@ export function isStatementCacheable(sql: string): boolean {
   return !sql.replace(AGGREGATE_STAR, '').includes('*')
 }
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
 export function loadNodeSqlite(): unknown {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    // Static require lets Bun AOT resolve node:sqlite without the process.getBuiltinModule dynamic-import trim blocker.
+    return require('node:sqlite')
+  }
   return typeof process.getBuiltinModule === 'function'
     ? process.getBuiltinModule('node:sqlite')
     : undefined

@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import process from 'node:process'
 
 type BunFfi = {
@@ -22,8 +21,9 @@ export function excludeReservedMemoryFromCoreDumps(): void {
     return
   }
   try {
+    // Static require lets Bun AOT drop bun:ffi on non-Linux (process.platform is constant) without createRequire blocking --trim.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bun:ffi is a Bun builtin.
-    const { dlopen } = createRequire(import.meta.url)('bun:ffi') as BunFfi
+    const { dlopen } = require('bun:ffi') as BunFfi
     const { madvise } = dlopen('libc.so.6', {
       madvise: { args: ['u64', 'u64', 'i32'], returns: 'i32' }
     }).symbols

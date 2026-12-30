@@ -155,12 +155,16 @@ export async function terminateSessionWithTimeout(
 export const waitForShutdown = (): Promise<void> =>
   new Promise((resolve) => {
     const done = (): void => {
-      process.stdin.off('end', done).off('close', done)
-      process.off('SIGINT', done).off('SIGTERM', done)
+      process.stdin.off('end', done)
+      process.stdin.off('close', done)
+      process.off('SIGINT', done)
+      process.off('SIGTERM', done)
       resolve()
     }
-    process.stdin.once('end', done).once('close', done)
-    process.once('SIGINT', done).once('SIGTERM', done)
+    process.stdin.once('end', done)
+    process.stdin.once('close', done)
+    process.once('SIGINT', done)
+    process.once('SIGTERM', done)
   })
 
 /**

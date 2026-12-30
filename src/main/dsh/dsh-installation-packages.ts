@@ -1,7 +1,6 @@
 import { realpath } from 'node:fs/promises'
-import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
-import { delimiter, dirname, join } from 'node:path'
+import { basename, delimiter, dirname, join } from 'node:path'
 import { runCliFsReadsAsync } from '#shared/shell/command-resolution/cli-fs-reads'
 import { findEveryCliCommand } from '#shared/shell/command-resolution/every-cli-command-lookup'
 import { packagedCommandFile } from '#shared/shell/command-resolution/packaged-command-file'
@@ -12,6 +11,35 @@ import {
 } from '../agent-hooks/installation/local-agent-cli-presence'
 import { dshInstallDirectories } from './dsh-install-directories'
 import { readLocalManifest } from './dsh-package-manifest'
+
+/** Ancestor `node_modules` directories matching Node's `Module._nodeModulePaths`, without `createRequire`. */
+function nodeModuleSearchDirectories(anchorFile: string): string[] {
+  const directories: string[] = []
+  let current = dirname(anchorFile)
+  while (true) {
+    if (basename(current) !== 'node_modules') {
+      directories.push(join(current, 'node_modules'))
+    }
+    const parent = dirname(current)
+    if (parent === current) {
+      break
+    }
+    current = parent
+  }
+  const nodePath = process.env.NODE_PATH
+  if (nodePath) {
+    for (const entry of nodePath.split(delimiter)) {
+      if (entry.length > 0) {
+        directories.push(entry)
+      }
+    }
+  }
+  const home = homedir()
+  if (home) {
+    directories.push(join(home, '.node_modules'), join(home, '.node_libraries'))
+  }
+  return directories
+}
 
 /** False unless the command leads to a DSH package that provably resolves none of `packages`. */
 async function installationLacksPackages(
@@ -29,9 +57,9 @@ async function installationLacksPackages(
     if (typeof manifest === 'string' || manifest.name !== '@deepseek-ai/dsh') {
       return false
     }
-    const { resolve } = createRequire(anchor)
+    const searchDirectories = nodeModuleSearchDirectories(anchor)
     const candidates = packages.flatMap((pkg) =>
-      (resolve.paths(pkg) ?? []).map((directory) => join(directory, pkg, 'package.json'))
+      searchDirectories.map((directory) => join(directory, pkg, 'package.json'))
     )
     const copies = await Promise.all(candidates.map(readLocalManifest))
     return copies.every((copy) => copy === 'absent')

@@ -106,17 +106,20 @@ export function parseWindowsBreakawayLaunchRequest(
 
 /** The staged addon's launcher, or why there is none. */
 export function loadWindowsBreakawayLauncher(
-  requireNative: (specifier: string) => unknown = isBunCompiledExecutable()
-    ? createRequire(join(dirname(process.execPath), 'package.json'))
-    : createRequire(__filename),
+  requireNative?: (specifier: string) => unknown,
   platform: NodeJS.Platform = process.platform
 ): WindowsBreakawayLauncher | string {
   if (platform !== 'win32') {
     return 'not-windows'
   }
+  const loadNative =
+    requireNative ??
+    (isBunCompiledExecutable()
+      ? createRequire(join(dirname(process.execPath), 'package.json'))
+      : createRequire(__filename))
   let addon: unknown
   try {
-    addon = requireNative(WINDOWS_PROCESS_TREE_ADDON)
+    addon = loadNative(WINDOWS_PROCESS_TREE_ADDON)
   } catch {
     return 'addon-missing'
   }
