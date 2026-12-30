@@ -65,8 +65,9 @@ export type ChatAppOutboxDeps = {
   now?: () => number
 }
 
-/** `text`: the last post that was tried; `sentTo`: the thread it went to. */
-type ChatAppSaid = ChatDone & { chat?: string; text?: string; sentTo?: string }
+/** `post`: the text that was tried last; `sentTo`: the thread it went to; `before`: how many posts of
+ *  the same text went out before it. */
+type ChatAppSaid = ChatDone & { chat?: string; post?: string; sentTo?: string; before?: number }
 
 /** `wait`: also what comes after it in the conversation. */
 type Outcome = 'over' | 'wait'
@@ -141,8 +142,8 @@ export class ChatAppOutbox {
       const isLast = index === posts.length - 1
       const next = { ...newPost(post), ...(buttons && isLast ? { buttons } : {}) }
       const sent = await sendInChat(this.sending, open!, externalId, next, { ...options, thread })
-      // Null when the connection is over: the rest is still missing.
-      result = sent ? { ...sent, text: post } : { kind: 'later' }
+      // Null when it may not go any more, also as the connection is over: the rest is still missing.
+      result = { ...(sent ? { ...sent, post } : { kind: 'later' as const }), before: index }
       if (result.kind === 'unknown' && asksIn) {
         this.notify(open!, 'answerUnsure', next.id, asksIn, post)
       }
