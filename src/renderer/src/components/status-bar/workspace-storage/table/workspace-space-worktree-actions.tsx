@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Ellipsis, FolderSearch, Trash2 } from 'lucide-react'
-import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getRevealInFileManagerLabel,

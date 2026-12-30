@@ -8,7 +8,7 @@ const HOOK_SILENT_APPROVAL_AGENTS: ReadonlySet<AgentType> = new Set([
   'kiro'
 ])
 
-export function agentHidesApprovalsFromHooks(
+function agentHidesApprovalsFromHooks(
   agentType: AgentType | null | undefined
 ): agentType is AgentType {
   return agentType != null && HOOK_SILENT_APPROVAL_AGENTS.has(agentType)

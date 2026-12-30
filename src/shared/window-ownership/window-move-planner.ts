@@ -256,7 +256,7 @@ export function planWindowMoveDestinations(
 }
 
 /** Plan the concrete action (`claim`, `release`, `new-window`, or `refuse`) for a single target (`null` or `'new-window'` for tear-off). */
-export function planWindowMoveAction(
+function planWindowMoveAction(
   input: WindowMovePlanInput,
   target: string | null,
   options?: { readonly sourceWindowKey?: string }

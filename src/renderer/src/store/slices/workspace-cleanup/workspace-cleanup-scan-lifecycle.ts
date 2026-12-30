@@ -2,7 +2,7 @@ import type { AppState } from '../../types'
 import type {
   WorkspaceCleanupScanArgs,
   WorkspaceCleanupScanResult
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+} from '#shared/workspace-cleanup/workspace-cleanup'
 import {
   getInFlightWorkspaceCleanupScan,
   hasInFlightWorkspaceCleanupScan,
@@ -23,8 +23,8 @@ import {
   finalizeWorkspaceCleanupScan,
   isLatestWorkspaceCleanupScan
 } from './workspace-cleanup-scan-progress'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   cancelWorkspaceCleanupHostScan,
   scanWorkspaceCleanupHosts
