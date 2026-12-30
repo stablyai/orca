@@ -52,6 +52,7 @@ it('warns of a new command although the person moved on after an earlier warning
         return true
       })
     }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stop reads only these parts of the runtime.
     const ctx = {
       runtime: {
         parts: {
