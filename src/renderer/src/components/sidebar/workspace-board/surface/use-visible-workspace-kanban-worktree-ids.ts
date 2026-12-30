@@ -5,6 +5,10 @@ import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { computeVisibleWorktrees } from '@/lib/workspace/sidebar-visibility/compute-visible-worktrees'
+import {
+  selectUnusedBareStores,
+  UNUSED_BARE_STORE_FIELDS
+} from '@/lib/workspace/sidebar-visibility/unused-bare-stores'
 import { createLiveAgentWorktreeIdsSelector } from '@/lib/workspace/activity/worktree-activity-state'
 import { getSettingsFocusedExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { AppState } from '@/store/types'
@@ -48,6 +52,9 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
   const hidePoppedOutWorkspaces = rawHidePoppedOutWorkspaces && canHidePoppedOut()
   const relayedWslCopies = useRelayedWslCopies()
   const ownershipIndex = useWindowOwnershipIndex()
+  const unusedBareStores = useAppStoreFields(UNUSED_BARE_STORE_FIELDS, (s) =>
+    selectUnusedBareStores(s, ownershipIndex)
+  )
   const thisWindowKey = currentWindowKey()
   const needsWindowOwnership = !showSleepingWorkspaces || hidePoppedOutWorkspaces
   const windowOwnershipForBoard = needsWindowOwnership ? ownershipIndex : undefined
@@ -120,6 +127,7 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
         thisWindowKey: thisWindowKeyForBoard,
         hidePoppedOutWorkspaces,
         relayedWslCopies,
+        unusedBareStores,
         hideDefaultBranchWorkspace,
         hideAutomationGeneratedWorkspaces,
         hideCliCreatedWorkspaces,
@@ -170,6 +178,7 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
     thisWindowKeyForBoard,
     hidePoppedOutWorkspaces,
     relayedWslCopies,
+    unusedBareStores,
     worktreesByRepo
   ])
 }

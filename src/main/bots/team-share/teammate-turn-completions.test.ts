@@ -6,14 +6,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../shared/bot-types'
-import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
-import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { Bot } from '#shared/bot-types'
+import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+} from '#shared/workspace/identity/workspace-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
   getStructuredAgentSessionHost,
@@ -266,25 +266,32 @@ function setupHost() {
   })
 
   const runtime = {
-    bots: { list: () => [BOT_ALPHA, BOT_BETA] },
-    getExistingOrchestrationDb: () => db,
-    readAgentWorkspaceSet: async (botId: string) =>
-      botId === BOT_ALPHA.id
-        ? readAlphaWorkspaces()
-        : {
-            homeKey: BOT_BETA_HOME,
-            keys: new Set([BOT_BETA_HOME]),
-            repoIds: new Set<string>(),
-            groupIds: new Set(['group-bots'])
-          },
-    onClientEvent: (listener: (event: { type: string; repoId?: string }) => void) => {
-      clientEventListeners.add(listener)
-      return () => {
-        clientEventListeners.delete(listener)
+    parts: {
+      bots: { records: { list: () => [BOT_ALPHA, BOT_BETA] } },
+      orchestration: { getExistingOrchestrationDb: () => db },
+      catalog: {
+        readAgentWorkspaceSet: async (botId: string) =>
+          botId === BOT_ALPHA.id
+            ? readAlphaWorkspaces()
+            : {
+                homeKey: BOT_BETA_HOME,
+                keys: new Set([BOT_BETA_HOME]),
+                repoIds: new Set<string>(),
+                groupIds: new Set(['group-bots'])
+              }
+      },
+      events: {
+        clientEvents: {
+          on: (listener: (event: { type: string; repoId?: string }) => void) => {
+            clientEventListeners.add(listener)
+            return () => {
+              clientEventListeners.delete(listener)
+            }
+          }
+        },
+        subscriptions: { registerOwned: () => ({ releaseIfCurrent: () => {} }) }
       }
-    },
-    registerSubscriptionCleanup: () => {},
-    cleanupSubscription: () => {}
+    }
   }
 
   const streamMethod = STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS.find(

@@ -2,7 +2,7 @@ import {
   agentSessionFailureFact,
   providerDiagnostic,
   type AgentSessionFailureFact
-} from '../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import { piUsageLimitFailure } from './rpc-usage-limit'
 
 export const MISSING_KEY_PREFIX = 'No API key found for '

@@ -163,4 +163,45 @@ describe('readGitCommonHeadIdentities', () => {
     })
     expect(byPath.has(join(dirname(commonDir), '..', 'wt-10'))).toBe(false)
   })
+
+  it('preserves primaryCheckoutPath when the common Git dir is not named .git', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-head-reader-sep-'))
+    roots.push(root)
+    const commonDir = join(root, 'modules', 'submod')
+    const checkoutPath = join(root, 'checkout')
+    await mkdir(commonDir, { recursive: true })
+    await writeFile(join(commonDir, 'HEAD'), 'ref: refs/heads/main\n')
+    await writeLooseRef(commonDir, 'refs/heads/main', OID_A)
+
+    const cache = createWorktreeHeadIdentityCache()
+    const first = await readGitCommonHeadIdentities(
+      commonDir,
+      cache,
+      FULL_HEAD_IDENTITY_SCOPE,
+      checkoutPath
+    )
+    expect(first.complete).toBe(true)
+    expect(first.identities).toEqual([
+      {
+        worktreePath: checkoutPath,
+        head: OID_A,
+        branch: 'refs/heads/main'
+      }
+    ])
+
+    // Removing primaryCheckoutPath after an unreadable HEAD read must clear primaryUnverified so bare reads stay complete.
+    await rm(join(commonDir, 'HEAD'))
+    await mkdir(join(commonDir, 'HEAD'))
+    const unreadable = await readGitCommonHeadIdentities(
+      commonDir,
+      cache,
+      FULL_HEAD_IDENTITY_SCOPE,
+      checkoutPath
+    )
+    expect(unreadable.complete).toBe(false)
+
+    const bare = await readGitCommonHeadIdentities(commonDir, cache, FULL_HEAD_IDENTITY_SCOPE)
+    expect(bare.complete).toBe(true)
+    expect(bare.identities).toEqual([])
+  })
 })

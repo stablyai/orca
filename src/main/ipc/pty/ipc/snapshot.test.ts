@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { HeadlessScreensPart } from '../../../runtime/terminal/output/headless-screens-part'
+import type { TerminalOutputPart } from '../../../runtime/terminal/output/terminal-output-part'
 import { PtyPendingDataDrainQueue } from '../delivery/pty-pending-data-drain-queue'
 import {
   noopPtyIpcSurface,
@@ -17,7 +18,7 @@ type SnapshotResult = {
 } | null
 
 function installHandler(
-  runtime: Pick<OrcaRuntimeService, 'getPtyOutputSequence'>,
+  output: Pick<TerminalOutputPart, 'getPtyOutputSequence'>,
   screens: Pick<HeadlessScreensPart, 'serializeHiddenOutputRecoveryBuffer'>
 ) {
   const handlers = new Map<string, (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown>()
@@ -31,10 +32,9 @@ function installHandler(
   })
   const pendingData = new PtyPendingDataDrainQueue(() => 'active')
   installPtySnapshotIpcHandlers({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pty:getMainBufferSnapshot only calls these three runtime methods.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pty:getMainBufferSnapshot only calls these three part methods.
     runtime: {
-      ...runtime,
-      parts: { screens: { readHeadlessTerminalColorState: () => undefined, ...screens } }
+      parts: { output, screens: { readHeadlessTerminalColorState: () => undefined, ...screens } }
     } as unknown as OrcaRuntimeService,
     pendingData
   })
@@ -108,5 +108,19 @@ describe('pty:getMainBufferSnapshot pendingDeliveryStartSeq', () => {
     const result = await handler(FAKE_EVENT, { id: 'pty-mid-await' })
     expect(result?.seq).toBe(518)
     expect(result?.pendingDeliveryStartSeq).toBe(500)
+  })
+
+  it('reads again when a shared capture ends before output the pane already received', async () => {
+    const captures = [
+      { data: 'rows to 1443', cols: 80, rows: 24, seq: 400 },
+      { data: 'rows to 1499', cols: 80, rows: 24, seq: 500 }
+    ]
+    const { handler } = installHandler(
+      { getPtyOutputSequence: () => 500 },
+      { serializeHiddenOutputRecoveryBuffer: async () => captures.shift() ?? null }
+    )
+
+    const result = await handler(FAKE_EVENT, { id: 'pty-shared-capture' })
+    expect(result?.data).toBe('rows to 1499')
   })
 })

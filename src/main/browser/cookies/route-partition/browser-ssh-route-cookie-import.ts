@@ -1,8 +1,8 @@
-import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   browserCookieImportFailure,
   type BrowserCookieImportFailure
-} from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+} from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { preparedLocalSshBrowserPartition } from '../../routing/local-host-partitions/local-ssh-browser-partitions'
 import { bindLocalSshBrowserPartition } from '../../routing/local-host-partitions/local-ssh-browser-partition-bindings'

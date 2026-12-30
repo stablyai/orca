@@ -128,6 +128,15 @@ export function isSleepingSweepExempt(
   return alwaysShowDefaultBranchWorkspace !== false && isMainWorktree
 }
 
+export function sweepsSleepingMainWorktrees(
+  filters: Pick<WorkspaceRowFilters, 'hideSleepingWorkspaces' | 'alwaysShowDefaultBranchWorkspace'>
+): boolean {
+  return (
+    filters.hideSleepingWorkspaces &&
+    !isSleepingSweepExempt(true, filters.alwaysShowDefaultBranchWorkspace)
+  )
+}
+
 const KIND_READERS: Record<
   WorkspaceKind,
   <Row>(read: WorkspaceRowFactReader<Row>, row: Row) => boolean

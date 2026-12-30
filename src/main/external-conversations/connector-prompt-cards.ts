@@ -18,9 +18,41 @@ export type PromptCardOps<C> = {
   onShown?: (promptId: string) => void
 }
 
+/** A prompt in words. `masked`: raised in Orca, so that a group reads neither its text nor its
+ *  options. `how`: where a prompt without buttons is answered. */
+export function connectorPromptText(
+  prompt: ConnectorPrompt,
+  isDirect: boolean
+): { masked: boolean; text: string; how: string } {
+  const masked = prompt.raisedBy === 'orca' && !isDirect
+  const text = masked
+    ? 'Needs attention in Orca.'
+    : prompt.kind === 'approval'
+      ? prompt.summary
+        ? `${prompt.tool}\n\n${prompt.summary}`
+        : `Approve ${prompt.tool}?`
+      : prompt.kind === 'unsupported'
+        ? (prompt.text ?? 'Needs attention in Orca.')
+        : prompt.header
+          ? `${prompt.header}\n\n${prompt.question}`
+          : prompt.question
+  // In a group a message that is no reply may never reach the assistant.
+  const typed = isDirect ? 'Type your answer here.' : 'Reply to this message to answer.'
+  const how =
+    prompt.kind === 'unsupported' && prompt.byReply ? typed : 'Answer in Orca to continue.'
+  return { masked, text, how }
+}
+
+/** Not an approval, nor what Orca itself asks: those are decided where one sees who decides. */
+export const takesTypedChoice = (
+  prompt: ConnectorPrompt
+): prompt is Extract<ConnectorPrompt, { kind: 'question' }> =>
+  prompt.kind === 'question' && prompt.raisedBy !== 'orca'
+
 type Slot<C> = {
   externalId: string
   promptId: string
+  takesWords: boolean
   survivesTurnEnd: boolean
   /** Null while posting, or when the post left no card to close (a note, a text fallback). */
   card: C | null
@@ -34,7 +66,11 @@ export class ConnectorPromptCards<C> {
   private readonly latestTurnAt = new Map<string, number>()
   private readonly settled = new Set<string>()
 
-  constructor(private readonly cardKey: (card: C) => string) {}
+  constructor(
+    private readonly cardKey: (card: C) => string,
+    /** For an app without buttons: a question with choices is answered by typing one. */
+    private readonly typesChoices = false
+  ) {}
 
   isSettled(key: string): boolean {
     return this.settled.has(key)
@@ -90,6 +126,9 @@ export class ConnectorPromptCards<C> {
     const slot: Slot<C> = {
       externalId,
       promptId,
+      takesWords:
+        (event.prompt.kind === 'unsupported' && event.prompt.byReply === true) ||
+        (this.typesChoices && takesTypedChoice(event.prompt)),
       survivesTurnEnd: isAsyncQuestionPrompt(event.prompt),
       card: null,
       retired: null
@@ -122,6 +161,16 @@ export class ConnectorPromptCards<C> {
   find(key: string): C | undefined {
     for (const slot of this.slots.values()) {
       if (slot.card && this.cardKey(slot.card) === key) {
+        return slot.card
+      }
+    }
+    return undefined
+  }
+
+  /** The question a conversation shows that a typed message answers. */
+  awaitingWords(externalId: string): C | undefined {
+    for (const slot of this.slots.values()) {
+      if (slot.externalId === externalId && slot.takesWords && slot.card) {
         return slot.card
       }
     }

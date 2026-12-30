@@ -11,6 +11,10 @@ export type ActiveDownload = {
   guestWebContentsId: number
   browserTabId: string | null
   rendererWebContentsId: number | null
+  deferredRendererId?: number | null
+  lastViewerId?: number
+  waitingViewers?: Map<string, (download: BrowserDownloadFinishedEvent) => void>
+  claimCommitting?: boolean
   origin: string
   filename: string
   totalBytes: number | null

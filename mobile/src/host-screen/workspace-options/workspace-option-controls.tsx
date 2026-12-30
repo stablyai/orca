@@ -1,7 +1,6 @@
 import { useState, type ComponentType } from 'react'
 import { View } from 'react-native'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
-import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
 import * as viewOptions from '../../../../src/shared/workspace-view/workspace-view-options'
 import type {
   WorkspaceViewChoice,
@@ -19,11 +18,10 @@ import {
   sortByChoices,
   projectOrderChoices,
   cardLayoutChoices,
-  activityLayoutChoices,
   cardPropertyChoices,
   cardDisplayChoices
 } from './workspace-option-controls-copy'
-import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
+import { ListGroup } from '../../components/list/ListGroup'
 import { CheckRow, ChoiceRows, SwitchRow } from './workspace-option-rows'
 import { choiceLabel, summarizeChecklist } from './workspace-option-values'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -151,6 +149,7 @@ function ProjectsPage({ model }: WorkspaceOptionProps) {
           <CheckRow
             key={repo.key}
             label={repo.name}
+            wrapTitle
             checked={selected.includes(repo.id)}
             onPress={() => settings.toggleRepoFilter(repo.id)}
             leading={<View style={[styles.filterRepoDot, { backgroundColor: repo.color }]} />}
@@ -198,16 +197,13 @@ function CardPropertyRows(props: {
   )
 }
 
-function showPropertiesValue({ model }: WorkspaceOptionProps, t: Translate): string {
+function showPropertiesValue({ model }: WorkspaceOptionProps): string {
   const value = viewOptions.getWorkspaceCardPropertiesValue(
     withoutPhoneHiddenProperties(model.view.worktreeCardProperties),
-    model.view.compactWorktreeCards
+    // Compact worker cards still show their glyphs. Only desktop hides properties until hover.
+    false
   )
-  return value === 'hover'
-    ? t('hostScreen.workspaceOptionControls.hover', 'Hover')
-    : value === null
-      ? ''
-      : String(value)
+  return value === null ? '' : String(value)
 }
 
 function propertiesPage(
@@ -215,44 +211,14 @@ function propertiesPage(
     model: WorkspaceOptionsModel,
     t: Translate
   ) => readonly WorkspaceViewChoice<WorktreeCardProperty>[],
-  options: {
-    value: (props: WorkspaceOptionProps, t: Translate) => string
-    withAgentLayout: boolean
-  }
+  value: (props: WorkspaceOptionProps, t: Translate) => string
 ): Extract<WorkspaceOptionControl, { kind: 'page' }> {
-  const { withAgentLayout } = options
   return {
     kind: 'page',
-    value: options.value,
+    value,
     Page: function PropertiesPage({ model }) {
-      const styles = useThemedStyles(hostScreenStylesSheet)
       const t = useMobileTranslation()
-      return (
-        <>
-          <CardPropertyRows model={model} choices={choices(model, t)} />
-          {withAgentLayout && (
-            <>
-              <SectionHeader
-                title={t(
-                  'hostScreen.workspaceOptionControls.agentActivityLayout',
-                  'Agent activity layout'
-                )}
-              />
-              <MobileSegmentedControl
-                segments={activityLayoutChoices(t).map(({ id, label }) => ({
-                  value: id,
-                  label
-                }))}
-                selected={model.view.agentActivityDisplayMode}
-                onSelect={model.settings.setAgentActivityDisplayMode}
-                fill
-                onSheet
-                style={styles.optionSegmented}
-              />
-            </>
-          )}
-        </>
-      )
+      return <CardPropertyRows model={model} choices={choices(model, t)} />
     }
   }
 }
@@ -316,11 +282,8 @@ export const WORKSPACE_OPTION_CONTROLS: Record<WorkspaceViewOptionKey, Workspace
     (model) => (model.view.compactWorktreeCards ? 'compact' : 'detailed'),
     (model) => model.settings.setCardLayout
   ),
-  cardProperties: propertiesPage((_model, t) => cardPropertyChoices(t), {
-    value: showPropertiesValue,
-    withAgentLayout: true
-  }),
-  cardDisplay: propertiesPage(cardDisplayChoices, { value: () => '', withAgentLayout: false }),
+  cardProperties: propertiesPage((_model, t) => cardPropertyChoices(t), showPropertiesValue),
+  cardDisplay: propertiesPage(cardDisplayChoices, () => ''),
   hideSleepingWorkspaces: filterSwitch('hideSleepingWorkspaces'),
   alwaysShowDefaultBranchWorkspace: filterSwitch('alwaysShowDefaultBranchWorkspace'),
   hideDefaultBranchWorkspace: filterSwitch('hideDefaultBranchWorkspace'),

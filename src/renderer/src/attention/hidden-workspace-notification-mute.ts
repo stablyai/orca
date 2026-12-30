@@ -85,8 +85,9 @@ export function isWorkspaceNotificationMutedBySidebarFilters(
   // Use the full sidebar pass (~0.2–0.3ms/1,000 workspaces) to preserve every rule that adds rows back.
   const visible = computeVisibleWorktrees(selectWorktreesByRepo(state), [], {
     ...inputs,
-    // Hiding a project or popped-out marker is a view choice, never a mute: its workspaces notify as if listed.
+    // Hiding a project, popped-out marker or unused bare store is a view choice, never a mute: its workspaces notify as if listed.
     hiddenProjects: NO_HIDDEN_PROJECTS,
+    unusedBareStores: undefined,
     hidePoppedOutWorkspaces: false,
     filterRepoIds: [],
     workspaceHostScope: ALL_EXECUTION_HOSTS_SCOPE,

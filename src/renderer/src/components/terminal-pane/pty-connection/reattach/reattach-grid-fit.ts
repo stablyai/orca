@@ -13,14 +13,20 @@ export function resizePaneForReplay(
   session: Pick<ConnectPanePtySession, 'pane' | 'suppressStructuralReplayPtyResize'>,
   cols: number,
   rows: number
-): void {
+): boolean {
   const { terminal } = session.pane
+  // A host snapshot can confirm a prewarmed grid before we decide whether to skip its frame.
+  const ptyId = session.pane.container?.dataset?.ptyId
+  if (ptyId && !getFitOverrideForPty(ptyId)) {
+    session.pane.fitAddon.adoptPrewarmGrid?.(session.pane, cols, rows)
+  }
   if (terminal.cols === cols && terminal.rows === rows) {
-    return
+    return false
   }
   session.suppressStructuralReplayPtyResize = true
   try {
     terminal.resize(cols, rows)
+    return true
   } finally {
     session.suppressStructuralReplayPtyResize = false
   }

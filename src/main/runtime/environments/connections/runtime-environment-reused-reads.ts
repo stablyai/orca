@@ -1,15 +1,15 @@
-import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
-import { MAX_TIMER_DELAY_MS } from '../../../../shared/concurrency/timer-delay'
-import { remoteRuntimeOneLinkFor } from '../../../../shared/remote-runtime/control/remote-runtime-one-link'
-import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
+import { MAX_TIMER_DELAY_MS } from '#shared/concurrency/timer-delay'
+import { remoteRuntimeOneLinkFor } from '#shared/remote-runtime/control/remote-runtime-one-link'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import type {
   RemoteRuntimeSubscriptionOptions,
   RemoteRuntimeTransportSubscription,
   RemoteRuntimeTransportSubscriptionCallbacks
-} from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
-import { subscribeRemoteRuntimeTransport } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { isWslOrcadEnvironmentId } from '../../../wsl/orcad/wsl-orcad-environment-id'
+} from '#shared/remote-runtime/requests/remote-runtime-subscription-contract'
+import { subscribeRemoteRuntimeTransport } from '#shared/remote-runtime/requests/remote-runtime-subscription-transport'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { isWslOrcadEnvironmentId } from '#shared/remote-runtime/wsl-hosts/wsl-host-environment-id'
 import { runtimeEnvironmentConnectionPairingKey } from './runtime-environment-capability-evidence'
 
 // One-reply reads only: one whose reused socket dies is sent again on a new socket.

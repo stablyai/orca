@@ -70,6 +70,10 @@ export const BOT_SHARE_SCOPED_METHODS = [
   'bots.linear.state',
   'bots.github.state',
   'bots.discord.state',
+  'bots.telegram.state',
+  'bots.lark.state',
+  'bots.plugin.state',
+  'bots.teams.offered',
   'google.status'
 ] as const
 export type BotShareScopedMethod = (typeof BOT_SHARE_SCOPED_METHODS)[number]

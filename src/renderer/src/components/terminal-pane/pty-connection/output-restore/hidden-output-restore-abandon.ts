@@ -25,7 +25,10 @@ type HiddenOutputRestoreAbandonSession = PaneSessionBase &
   PaneStreamAdmission &
   Pick<
     ConnectPanePtySession,
-    'canUseHiddenOutputSnapshot' | 'hiddenStartupRendererQueryPending' | 'hiddenRendererStateDirty'
+    | 'canUseHiddenOutputSnapshot'
+    | 'hiddenStartupRendererQueryPending'
+    | 'hiddenRendererStateDirty'
+    | 'repaintHiddenOutputOnceQuiet'
   >
 
 export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAbandonSession): void {
@@ -82,6 +85,21 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
     if (!opts.quiet && !rearmedRestore) {
       // Final loss disclosure cancels earlier backpressure repaint so it cannot reopen recovery and duplicate the banner.
       session.restoreFlood.cancelRepaint()
+      if (session.hiddenRestore.endLoss()) {
+        session.writeAbandonedRestoreGap()
+      } else {
+        session.writeRestoreUnavailableWarning()
+      }
+      // A slow answer is only thrown away while output waits for it, so a quiet terminal can still be repaired.
+      if (!session.hiddenRestoreBudget.endLastAsk() && opts.snapshotPending) {
+        session.repaintHiddenOutputOnceQuiet({ afterLastOutput: true })
+      }
+    }
+    // The planned repaint stays: it wipes the line if a later request succeeds.
+    else if (
+      shouldWritePtyOutputForeground(session.deps.isVisibleRef.current) &&
+      session.hiddenRestore.takeOverdueLoss()
+    ) {
       session.writeRestoreUnavailableWarning()
     }
     // Intact replay tails must reach queued live bytes without a parser or rendition reset.
@@ -94,9 +112,8 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
     const replayedSeq = replayingSnapshot?.seq ?? null
     const pendingWrites: { data: string; chunk: (typeof pendingChunks)[number] }[] = []
     for (const chunk of pendingChunks) {
-      session.answerSnapshotCoveredQueries(chunk, replayedSeq)
-      const sliced =
-        replayedSeq === null ? chunk.data : session.getChunkDataAfterSnapshot(chunk, replayedSeq)
+      session.answerSnapshotCoveredQueries(chunk, chunk.coveredThroughSeq ?? replayedSeq)
+      const sliced = session.getChunkDataAfterSnapshot(chunk, replayedSeq ?? undefined)
       pendingWrites.push({ data: sliced ?? chunk.data, chunk })
     }
     if (replayingSnapshot) {

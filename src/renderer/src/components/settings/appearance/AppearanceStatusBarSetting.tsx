@@ -86,7 +86,8 @@ export function AppearanceStatusBarSetting({
   const usagePercentageDisplay = useAppStoreKey('usagePercentageDisplay')
   const usageFormat = useAppStoreKey('statusBarUsageFormat')
   const allToggles = getStatusBarToggles(t)
-  const { providers, isDetecting, noAgentsDetected } = useInstalledUsageProviders(allToggles)
+  const { providers, enabledProviders, isDetecting, noAgentsDetected } =
+    useInstalledUsageProviders(allToggles)
   const otherToggles = allToggles.filter((toggle) => !isUsageStatusBarProvider(toggle.id))
   const hasProvidersBlock = isDetecting || noAgentsDetected || providers.length > 0
   const percentageEntry = getUsagePercentageDisplayEntry(t)
@@ -127,7 +128,7 @@ export function AppearanceStatusBarSetting({
         <SettingsGroupNestedRows>
           {noQuery || sectionMatches || usageMatches ? (
             <AppearanceStatusBarPreview
-              listedProviders={providers}
+              listedProviders={enabledProviders}
               statusBarItems={statusBarItems}
             />
           ) : null}

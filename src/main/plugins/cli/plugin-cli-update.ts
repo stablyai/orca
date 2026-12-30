@@ -1,4 +1,9 @@
 import { join } from 'node:path'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type {
+  PluginCliUpdateAllResult,
+  PluginCliUpdateOutcome
+} from '#shared/plugins/installation/plugin-cli-replies'
 import {
   compareAppVersions,
   isValidAppVersion
@@ -8,8 +13,7 @@ import {
   PLUGIN_INSTALL_FAILED_CODE,
   PLUGIN_NOT_FOUND_CODE,
   PluginApprovalRequiredError,
-  PluginCliError,
-  type PluginApprovalRequest
+  PluginCliError
 } from '../../../shared/plugins/approval/plugin-cli-approval'
 import {
   PLUGIN_COMMIT_PATTERN,
@@ -28,22 +32,12 @@ import {
 import {
   candidateHost,
   settlePluginCliCandidate,
-  type PluginCliInstallDeps,
-  type PluginCliInstallOutcome
+  type PluginCliInstallDeps
 } from './plugin-cli-install'
 import { approvePluginFromCli } from './plugin-cli-approval'
 import { assertPluginSystemEnabled } from '../development/plugin-dev-folders'
 
-export type PluginCliUpdateOutcome =
-  | ({ status: 'updated' } & PluginCliInstallOutcome)
-  | {
-      status: 'up-to-date' | 'pinned'
-      pluginKey: string
-      version: string
-      reason: string
-      /** Set when `--approve` enabled the current version. */
-      approval?: string
-    }
+type SettledUpdate = Exclude<PluginCliUpdateOutcome, { status: 'updated' }>
 
 async function updateCandidate(
   deps: PluginCliInstallDeps,
@@ -174,13 +168,12 @@ export async function updatePluginFromCli(
           action: 'update',
           caller: deps.caller
         })
-  return { ...settled, pluginKey, version: entry.version, ...(approval ? { approval } : {}) }
-}
-
-export type PluginCliUpdateAllResult = {
-  updates: PluginCliUpdateOutcome[]
-  approvals: PluginApprovalRequest[]
-  failed: { pluginKey: string; code: string; message: string }[]
+  return {
+    ...settled,
+    pluginKey,
+    version: entry.version,
+    ...(approval ? ({ approval } satisfies AddedReplyField<SettledUpdate, 'approval'>) : {})
+  }
 }
 
 /** Updates every install it can; approvals and failures are collected, never fatal to the rest. */
@@ -237,7 +230,9 @@ export function updateAllApprovalError(result: PluginCliUpdateAllResult): Plugin
   return new PluginCliError(PLUGIN_APPROVAL_REQUIRED_CODE, lines.join('\n'), {
     ...result,
     nextSteps: [
-      'Each update below grows access or comes from a different repository. Confirm with your user first.',
+      result.approvals.some((request) => request.update?.growth?.chatApp)
+        ? 'Each update below grows access, comes from a different repository or replaces a plugin that connects a chat app. Confirm with your user first.'
+        : 'Each update below grows access or comes from a different repository. Confirm with your user first.',
       ...result.approvals.map(
         (request) =>
           `To approve ${request.pluginKey}, run: orca plugin update ${request.pluginKey} ${request.approveFlag}`

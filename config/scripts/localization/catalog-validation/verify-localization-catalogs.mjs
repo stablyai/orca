@@ -13,8 +13,12 @@ import {
   main as verifyCatalog,
   reportRawElementTranslationViolations
 } from './verify-localization-catalog.mjs'
+import { reportNewHashedKeys } from './verify-localization-catalog-hashed-keys.mjs'
 import { main as verifyRuntimeCatalog } from './generate-runtime-required-english-catalog.mjs'
-import { main as verifyProtectedCopyKeys } from './protected-copy-keys.mjs'
+import {
+  main as verifyProtectedCopyKeys,
+  recordProtectedCopySource
+} from './protected-copy-keys.mjs'
 
 async function catalogFiles(root) {
   const { localesDir, runtimeRequiredPath } = LOCALIZATION_SURFACES.desktop
@@ -70,19 +74,25 @@ export async function main(root = process.cwd()) {
   const passes = openCloneResultCache(root, {
     name: 'localization-catalog-passes-v2',
     disableVariable: 'ORCA_LOCALIZATION_CATALOG_PASSES',
-    signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
+    signature: () => analysisSignature(import.meta.filename, ['typescript-api', 'jsonc-parser']),
     maxEntries: 500
   })
   // Share only this invocation's scan, never cached evidence from another checkout.
-  const references = await collectLocalizationReferences(root)
+  const protectedSources = new Map()
+  const references = await collectLocalizationReferences(
+    root,
+    LOCALIZATION_SURFACES.desktop.sourceRoots,
+    (file, text) => recordProtectedCopySource(protectedSources, file, text)
+  )
   if (reportRawElementTranslationViolations(references)) {
     return 1
   }
   const results = await Promise.allSettled([
     verifyCatalogsOnce(root, references, passes),
-    verifyProtectedCopyKeys(root, [])
+    verifyProtectedCopyKeys(root, [], protectedSources)
   ])
-  let exitCode = 0
+  // Not cached with the catalogs: the base and the pull request decide it too.
+  let exitCode = reportNewHashedKeys(root, LOCALIZATION_SURFACES.desktop)
   for (const result of results) {
     if (result.status === 'rejected') {
       console.error(result.reason)

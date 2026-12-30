@@ -15,6 +15,7 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/runtime/rpc/server/runtime-one-link-stream-lifecycle.test.ts',
   // Forks the plugin host entry over Node's advanced-serialization IPC, as Electron main does.
   'src/main/plugins/workers/plugin-host-entry.test.ts',
+  'src/main/plugins/chat-apps/chat-app-misbehaving.test.ts',
   // Forks the launch helper over the same IPC, as orcad does.
   'src/main/worker-thread-child-process/child-process-helper.test.ts',
   // A failed write must surface as Node's async stream 'error', as on Electron main's stdio.

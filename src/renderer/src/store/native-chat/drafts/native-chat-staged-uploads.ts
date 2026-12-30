@@ -3,7 +3,11 @@ import { createNonSecureContextUuid as createUuidV4 } from '../../../../../share
 import type { AgentSessionAttachmentUploadProgressEvent } from '../../../../../shared/agent-session/agent-session-attachments'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { NativeChatRuntimeSessionAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
-import { abortStagedUploadRequests, runWithUploadSlot } from './native-chat-staged-upload-queue'
+import {
+  abortStagedUploadRequests,
+  runWithUploadSlot,
+  stagedUploadDistroFor
+} from './native-chat-staged-upload-queue'
 import * as failure from './native-chat-staged-upload-failure'
 import { stagedUploadTelemetry } from '@/diagnostics/telemetry/remote-outcome-telemetry'
 
@@ -113,7 +117,21 @@ async function startUploadsForOwner(
   const uploader =
     await import('@/store/native-chat/attachments/native-chat-session-attachment-upload')
   await failure.loadNativeChatStagedUploadHostWait()
-  const prepared = await uploader.prepareNativeChatSessionAttachmentUpload(owner)
+  // A restarted host can reject a runtime id the ready snapshot still carries. Recheck once
+  // per retry batch, keeping the same session and pairing. A regained host just verified itself.
+  const { scope } = current()
+  const recheck = paths.some((path) => {
+    const prior = uploadStates.get(path)
+    return (
+      failure.failedForTarget(prior, scope, owner) &&
+      !prior.unreachable &&
+      prior.retryable !== false
+    )
+  })
+  const [prepared, distroFor] = await Promise.all([
+    uploader.prepareNativeChatSessionAttachmentUpload(owner, { recheck }),
+    stagedUploadDistroFor(paths)
+  ])
   if (!prepared.ok) {
     return prepared
   }
@@ -141,7 +159,7 @@ async function startUploadsForOwner(
       a?.delete(requestId)
       void (!a?.size && current().activeRequests.delete(source))
     }
-    const saved = runWithUploadSlot(target.environmentId, requestId, () =>
+    const saved = runWithUploadSlot(target.environmentId, requestId, distroFor(source), () =>
       uploader.uploadNativeChatSessionAttachmentPaths([source], target, requestId)
     ).then(
       (res) => {

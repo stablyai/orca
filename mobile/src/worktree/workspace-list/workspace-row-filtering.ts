@@ -19,6 +19,7 @@ import type { WorkspaceStatusDefinition } from '../../../../src/shared/worktree/
 import { DEFAULT_WORKSPACE_STATUSES } from '../../../../src/shared/workspace/status/workspace-status-defaults'
 import { resolveWorktreeHostId } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
+import { shortBranchName } from '../row-presentation/worktree-display-name'
 
 // Idle prompts have no recent output; live terminals or unread output still count as active.
 export function isWorktreeActive(
@@ -176,7 +177,7 @@ export function filterWorktrees(
   return result.filter(
     (w) =>
       includesComposedSearchText(w.displayName.toLowerCase(), q) ||
-      includesComposedSearchText(w.branch.toLowerCase(), q) ||
+      includesComposedSearchText(shortBranchName(w.branch).toLowerCase(), q) ||
       includesComposedSearchText(w.repo.toLowerCase(), q) ||
       extraSearchMatch?.(w) === true ||
       extraDescendants?.has(getWorktreeRowIdentity(w))

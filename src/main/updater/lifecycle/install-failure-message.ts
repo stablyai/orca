@@ -1,12 +1,9 @@
-import {
-  updaterCodedMessage,
-  type UpdaterCodedMessage
-} from '../../../shared/updater/updater-failure-copy'
+import { updaterCodedMessage, type UpdaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import {
   isWindowsSignatureCheckUnavailableFailure,
   isWindowsSignatureMismatchFailure
-} from '../../../shared/updater/updater-windows-signature-check'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/updater/updater-windows-signature-check'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { redactLinuxPackageInstallText } from '../linux-package/linux-package-install-diagnostic'
 import { getTrackedLinuxPackageArtifact } from '../linux-package/linux-package-update-recovery'
 

@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { removeAgyLoginFromAppDataDir } from '../login/agy-login-copy'
 import {
-  ANTIGRAVITY_PLUGIN_BIN_DIR,
+  ANTIGRAVITY_BIN_DIRS,
   isAntigravityPluginBinBackup,
   isCanonicalPluginBinAliasedInSlot
 } from './antigravity-plugin-bin'
@@ -15,7 +15,7 @@ import {
   withAntigravitySlotTurn
 } from './antigravity-session-store'
 import { isAgyLoginArtifactFileName } from '../credentials/native-credential-slot'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const MCP_TOKENS_FILE = 'mcp_oauth_tokens.json'
 
@@ -57,24 +57,31 @@ export function stripAntigravitySessionSlotDir(
     if (!names) {
       return false
     }
+    // Secrets go first so a locked or unreadable bin/ still leaves no credentials behind.
     const hasLoginToken = names.some(isAgyLoginArtifactFileName)
+    if (hasLoginToken) {
+      await removeAgyLoginFromAppDataDir(slotDir, userHome)
+    }
     // Only strip mcp_oauth_tokens.json when linked to canonical; preserve standalone slot-local copies.
     const mcpPath = join(slotDir, MCP_TOKENS_FILE)
     const mcpStat = names.includes(MCP_TOKENS_FILE) ? await lstatSafe(mcpPath) : null
     const stripMcp = Boolean(mcpStat && (mcpStat.isSymbolicLink() || mcpStat.nlink > 1))
-    const hasBin = names.includes('bin')
-    const pluginBinPath = join(slotDir, ANTIGRAVITY_PLUGIN_BIN_DIR)
-    const pluginBinStat = names.includes(ANTIGRAVITY_PLUGIN_BIN_DIR)
-      ? await lstatSafe(pluginBinPath)
-      : null
-    // Strip slot-local plugin_bin copies from older builds or link fallbacks, keeping shared links
-    // and any real directory that canonical plugin_bin aliases into.
-    const stripPluginBin = Boolean(
-      pluginBinStat &&
-      !pluginBinStat.isSymbolicLink() &&
-      !(await isCanonicalPluginBinAliasedInSlot(pluginBinPath, userHome, dataDir))
-    )
-    const pluginBinBackups: string[] = []
+    if (stripMcp) {
+      await fs.rm(mcpPath, { force: true, maxRetries: 3 })
+    }
+    // Strip slot-local copies from older builds or link fallbacks, keeping shared links and any
+    // real directory that the shared folder aliases into.
+    const rebuildable: string[] = []
+    for (const name of ANTIGRAVITY_BIN_DIRS) {
+      const st = names.includes(name) ? await lstatSafe(join(slotDir, name)) : null
+      if (
+        st &&
+        !st.isSymbolicLink() &&
+        !(await isCanonicalPluginBinAliasedInSlot(slotDir, name, userHome, dataDir))
+      ) {
+        rebuildable.push(join(slotDir, name))
+      }
+    }
     for (const name of names) {
       if (!isAntigravityPluginBinBackup(name)) {
         continue
@@ -82,35 +89,13 @@ export function stripAntigravitySessionSlotDir(
       const backupPath = join(slotDir, name)
       const st = await lstatSafe(backupPath)
       if (st && !st.isSymbolicLink()) {
-        pluginBinBackups.push(backupPath)
+        rebuildable.push(backupPath)
       }
     }
-    if (
-      !hasLoginToken &&
-      !stripMcp &&
-      !hasBin &&
-      !stripPluginBin &&
-      pluginBinBackups.length === 0
-    ) {
-      return false
+    for (const path of rebuildable) {
+      await fs.rm(path, { recursive: true, force: true, maxRetries: 3 })
     }
-    // Secrets go first so a locked bin/ on Windows still leaves no credentials behind.
-    if (hasLoginToken) {
-      await removeAgyLoginFromAppDataDir(slotDir, userHome)
-    }
-    if (stripMcp) {
-      await fs.rm(mcpPath, { force: true, maxRetries: 3 })
-    }
-    if (hasBin) {
-      await fs.rm(join(slotDir, 'bin'), { recursive: true, force: true, maxRetries: 3 })
-    }
-    if (stripPluginBin) {
-      await fs.rm(pluginBinPath, { recursive: true, force: true, maxRetries: 3 })
-    }
-    for (const backupPath of pluginBinBackups) {
-      await fs.rm(backupPath, { recursive: true, force: true, maxRetries: 3 })
-    }
-    return true
+    return hasLoginToken || stripMcp || rebuildable.length > 0
   })
 }
 

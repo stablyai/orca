@@ -1,6 +1,13 @@
+import type { Store } from '../../persistence/loading-store/store'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { installLegacyRelayBridgeApplication } from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-application'
+import {
+  onLastBridgedTerminalExit,
+  retryMoveAfterLastBridgedExit
+} from '../../ssh/legacy-relay/bridge/legacy-relay-move-retry'
 import { awaitSshStartupReady } from './ssh-startup-ready'
-import { appendFileSync } from 'node:fs'
-import type { SshConnectionState } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { appendFile } from 'node:fs/promises'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
 import { createCancelledConnectAttemptError } from '../../ssh/connection/reconnect/ssh-connect-attempt-cancellation'
 import {
   getSshProviderAuthority,
@@ -15,7 +22,7 @@ import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry
 import {
   allowsDirectSshRelay,
   getManagedOrcadFenceEnvironmentId
-} from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+} from '#shared/remote-runtime/ssh/managed-orcad-ssh-owner'
 import { noteRuntimeEnvironmentConnectRequested } from '../../runtime/environments/pairing/runtime-environment-pairing-refusal-registry'
 import {
   decideHostServer,
@@ -80,7 +87,7 @@ export async function connectTarget(
   await awaitSshStartupReady()
   const e2eProbePath = process.env.ORCA_E2E_FORBID_LOCAL_SSH_CONNECT_PROBE
   if (e2eProbePath) {
-    appendFileSync(e2eProbePath, `${JSON.stringify(targetId)}\n`)
+    await appendFile(e2eProbePath, `${JSON.stringify(targetId)}\n`)
     throw new Error('e2e_forbidden_local_ssh_connect')
   }
   if (options.automatic || options.quiet) {
@@ -305,4 +312,24 @@ function adoptCurrentTransport(targetId: string, owner: symbol): void {
   if (current) {
     adoptSshConnection(current, owner)
   }
+}
+
+export function installSshBridgeBeforeReady(store: Store, runtime?: OrcaRuntimeService): void {
+  // COMPAT(legacy-relay-bridge): terminals an older Orca's relay still runs.
+  installLegacyRelayBridgeApplication({
+    store,
+    connection: (targetId) => connectionManager?.getConnection(targetId) ?? null,
+    runtime: () => runtime ?? null
+  })
+  // COMPAT(legacy-relay-bridge): the move waited only on those terminals; finish it (#29626).
+  onLastBridgedTerminalExit(
+    (targetId) =>
+      void retryMoveAfterLastBridgedExit(targetId, {
+        waitingOnBridgedTerminals: (id) =>
+          connectionManager?.getState(id)?.status === 'connected' &&
+          isSshHostKeptForBridgedTerminals(getSshHostServerStatus(id)),
+        connectInFlight: (id) => connectInFlight.get(id)?.promise,
+        connect: (id) => connectTarget(id, { quiet: true })
+      })
+  )
 }

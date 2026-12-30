@@ -9,7 +9,8 @@ import { withDefaultWorkspaceStatuses } from '../../../../src/shared/workspace/s
 import { DEFAULT_WORKSPACE_STATUSES } from '../../../../src/shared/workspace/status/workspace-status-defaults'
 import {
   getMobileOccurrenceRows,
-  getMobileWorkspaceLineageChildren
+  getMobileWorkspaceLineageChildren,
+  type MobileLineageScope
 } from '../agent-lineage/mobile-workspace-lineage'
 import { prStatusLanes, workspaceStatusLanes } from './workspace-list-status-lanes'
 import type { FilterState, Section, SectionRepo, Worktree } from './workspace-list-types'
@@ -72,7 +73,8 @@ function makeSection(
 }
 
 export function isWorktreePinned(w: Worktree, localPins: Set<string>): boolean {
-  return w.isPinned || localPins.has(w.worktreeId)
+  // localPins has only this computer's rows, and a server's copy can share their id.
+  return w.isPinned || (!w.hostId?.startsWith('runtime:') && localPins.has(w.worktreeId))
 }
 
 type MobileWorkspacePlanOptions = {
@@ -88,6 +90,7 @@ type MobileWorkspacePlanOptions = {
   showPinnedInGroups?: boolean
   repoHostIdByRepoId?: ReadonlyMap<string, ExecutionHostId>
   lineageStores?: Parameters<typeof getMobileWorkspaceLineageChildren>[1]
+  lineageScopeOf?: (row: Worktree) => MobileLineageScope | undefined
 }
 
 export function buildMobileWorkspacePlan({
@@ -102,7 +105,8 @@ export function buildMobileWorkspacePlan({
   workspaceStatuses = DEFAULT_WORKSPACE_STATUSES,
   showPinnedInGroups = false,
   repoHostIdByRepoId = new Map(),
-  lineageStores
+  lineageStores,
+  lineageScopeOf
 }: MobileWorkspacePlanOptions) {
   const groupLabels = workspaceGroupLabels(t)
   const query = search.trim().toLowerCase()
@@ -113,7 +117,9 @@ export function buildMobileWorkspacePlan({
   const childrenByParentIdentity = getMobileWorkspaceLineageChildren(
     worktrees,
     lineageStores,
-    listedFilterIds
+    listedFilterIds,
+    undefined,
+    lineageScopeOf
   )
   const listRows = (rowFilters: FilterState, rowSearch = '') =>
     filterWorktrees(

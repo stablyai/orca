@@ -1,5 +1,6 @@
-import { canonicalPeer } from '../../shared/imessage-address'
-import type { Bot } from '../../shared/bot-types'
+import { canonicalPeer } from '#shared/imessage-address'
+import type { Bot } from '#shared/bot-types'
+import { connectorRefusalSentence } from '#shared/connectors/connector-failure-copy'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -133,7 +134,18 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       context: []
     }
     const replyStamp = { account }
-    if (decision.kind === 'notice') {
+    if (
+      (decision.kind === 'admit' ||
+        ('noticeKind' in decision && decision.noticeKind === 'bot_paused')) &&
+      isIMessageStop(text)
+    ) {
+      if (decision.kind === 'notice') {
+        decision.releaseNotice()
+      }
+      if (seam.linkedChat(key, botId)) {
+        await seam.cancel(host, key, row.key)
+      }
+    } else if (decision.kind === 'notice') {
       // Dropped even when the notice fails; a notice held back by the send limit retries next message.
       const sent = await reply(row.key, `paused:${row.key}`, decision.text).catch((e: unknown) =>
         console.warn('[imessage] paused notice failed', e)
@@ -159,10 +171,6 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
           prompts.settle(open.prompt.promptId)
         }
       }
-    } else if (isIMessageStop(text)) {
-      if (seam.linkedChat(key, botId)) {
-        await seam.cancel(host, key, row.key)
-      }
     } else if (!open || !/^\s*>?\s*[12](?:\s+[a-z0-9]{4,8})?\s*$/i.test(text)) {
       const result = await deliverLocalMessage(seam, host, key, row.key, {
         agent: bot.agent,
@@ -173,7 +181,17 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       })
       if (result.outcome !== 'accepted') {
         console.warn('[imessage] admission failed', result.outcome, result.reason)
-        return
+        const sentence =
+          result.outcome === 'refused' && connectorRefusalSentence(result, process.platform)
+        const told =
+          sentence &&
+          (await reply(row.key, `refused:${row.key}`, sentence).catch((e: unknown) =>
+            console.warn('[imessage] refusal notice failed', e)
+          ))
+        // Once told, the person sends again: a later try here would answer twice.
+        if (told !== 'submitted' && told !== 'already-attempted') {
+          return
+        }
       }
     }
     if (active) {

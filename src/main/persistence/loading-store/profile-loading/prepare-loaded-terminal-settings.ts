@@ -1,23 +1,22 @@
-import { migrateActionPermissionArgs } from '../../../../shared/source-control/ai/recipes/source-control-action-permission-lift'
+import { migrateActionPermissionArgs } from '#shared/source-control/ai/recipes/source-control-action-permission-lift'
 import { homedir } from 'node:os'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { WorktreeVisibilityDefaults, Repo } from '../../../../shared/repository/repo-types'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
-import { migrateExternalWorktreeVisibilityDefaults } from '../../../../shared/worktree/visibility/external-worktree-visibility'
-import { mergeLegacyCommitMessageAiIntoSourceControlAi } from '../../../../shared/source-control/ai/settings/source-control-ai-legacy-reconciliation'
-import { sourceControlAiSettingsFromLegacy } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { WorktreeVisibilityDefaults, Repo } from '#shared/repository/repo-types'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import { migrateExternalWorktreeVisibilityDefaults } from '#shared/worktree/visibility/external-worktree-visibility'
+import { mergeLegacyCommitMessageAiIntoSourceControlAi } from '#shared/source-control/ai/settings/source-control-ai-legacy-reconciliation'
+import { sourceControlAiSettingsFromLegacy } from '#shared/source-control/ai/settings/source-control-ai-settings'
 import {
   normalizeOsc52ClipboardDefaultOn,
   osc52ClipboardDefaultOnOverridesPersistedOff
-} from '../../../../shared/terminal/clipboard/osc52-clipboard-settings'
-import { splitLegacyTerminalColorOverrides } from '../../../../shared/terminal-themes/terminal-color-overrides'
-import { migrateWindowsTerminalFontWeight } from '../../../../shared/terminal/appearance/terminal-font-weight-windows-regular'
+} from '#shared/terminal/clipboard/osc52-clipboard-settings'
+import { splitLegacyTerminalColorOverrides } from '#shared/terminal-themes/terminal-color-overrides'
+import { migrateWindowsTerminalFontWeight } from '#shared/terminal/appearance/terminal-font-weight-windows-regular'
 import {
   migrateTerminalScrollbackRows,
   migrateTerminalTuiScrollSensitivityDefault
 } from '../../applying-settings/terminal-settings-migrations'
-import { migrateTerminalAttentionDeprecationNotice } from '../../applying-settings/terminal-attention-deprecation-notice'
 import {
   canonicalizePersistedFloatingWorkspaceDirectory,
   canonicalTrustedFloatingTerminalCwd,
@@ -33,7 +32,6 @@ export type PreparedLoadedTerminalSettings = {
   }
   migratedTerminalScrollback: { rows: number; needsSave: boolean }
   migratedTerminalFontWeight: ReturnType<typeof migrateWindowsTerminalFontWeight>
-  migratedTerminalAttentionNotice: ReturnType<typeof migrateTerminalAttentionDeprecationNotice>
   migratedTerminalTuiScrollSensitivity: {
     settings: Pick<
       GlobalSettings,
@@ -83,11 +81,6 @@ export function prepareLoadedTerminalSettings(
     process.platform
   )
   if (Object.keys(migratedTerminalFontWeight).length > 0) {
-    markNeedsSave()
-  }
-  // Read before normalization strips the retired key, and save so the marker outlives it.
-  const migratedTerminalAttentionNotice = migrateTerminalAttentionDeprecationNotice(parsed.settings)
-  if (Object.keys(migratedTerminalAttentionNotice).length > 0) {
     markNeedsSave()
   }
   const migratedTerminalTuiScrollSensitivity = migrateTerminalTuiScrollSensitivityDefault(
@@ -209,7 +202,6 @@ export function prepareLoadedTerminalSettings(
     migratedExternalVisibility,
     migratedTerminalScrollback,
     migratedTerminalFontWeight,
-    migratedTerminalAttentionNotice,
     migratedTerminalTuiScrollSensitivity,
     migratedSourceControlAi,
     migratedOptionAsAlt,
