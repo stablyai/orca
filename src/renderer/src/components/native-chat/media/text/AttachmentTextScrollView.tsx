@@ -4,6 +4,8 @@ import type {
   AttachmentTextSource,
   AttachmentTextWindow
 } from '../../../../../../shared/attachment-text/attachment-text-source'
+import { isModifiedScrollKey } from '../../viewport/scroll/native-chat-autoscroll'
+import { isMacUserAgent } from '../../../../app-shell/platform/user-agent-platform'
 
 export function AttachmentTextScrollView(props: {
   source: AttachmentTextSource
@@ -193,23 +195,39 @@ function TextViewport({
         className="scrollbar-editor overflow-auto whitespace-pre font-mono text-sm"
         style={projection.position.style}
         onKeyDown={(event) => {
+          if (event.defaultPrevented) {
+            return
+          }
           const node = event.currentTarget
-          const pixels =
-            event.key === 'ArrowDown'
-              ? position.rowHeight
+          // macOS pages on Alt+Up/Down natively; own it so a scaled track pages by rows, not raw track pixels.
+          const macAltPage =
+            event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && isMacUserAgent()
+          if (!macAltPage && isModifiedScrollKey(event)) {
+            return
+          }
+          const key = !macAltPage
+            ? event.key
+            : event.key === 'ArrowDown'
+              ? 'PageDown'
               : event.key === 'ArrowUp'
+                ? 'PageUp'
+                : undefined
+          const pixels =
+            key === 'ArrowDown'
+              ? position.rowHeight
+              : key === 'ArrowUp'
                 ? -position.rowHeight
-                : event.key === 'PageDown' || event.key === ' '
+                : key === 'PageDown' || (key === ' ' && !event.shiftKey)
                   ? node.clientHeight
-                  : event.key === 'PageUp'
+                  : key === 'PageUp' || key === ' '
                     ? -node.clientHeight
                     : null
           if (pixels !== null) {
             event.preventDefault()
             node.scrollTop = layout.move(layout.anchor(node.scrollTop), pixels)
-          } else if (event.key === 'Home' || event.key === 'End') {
+          } else if (key === 'Home' || key === 'End') {
             event.preventDefault()
-            node.scrollTop = event.key === 'Home' ? 0 : layout.total
+            node.scrollTop = key === 'Home' ? 0 : layout.total
           }
         }}
         onScroll={(event) => {

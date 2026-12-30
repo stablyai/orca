@@ -32,12 +32,22 @@ export const emptyWorkerListPage = (limit: number) => ({
   page: { limit, total: 0, hasMore: false, nextCursor: null }
 })
 
+/** Why: an empty list for a mistyped Run reads as "no workers". */
+export function assertListedRunExists(db: OrchestrationDb, runId: string | undefined): void {
+  if (runId && !db.runs.getRunRaw(runId)) {
+    throw new OrchestrationError('run_not_found', `Run ${runId} was not found.`)
+  }
+}
+
 export const ORCHESTRATION_WORKER_LIST_METHOD = defineOrchestrationMethod({
   name: 'orchestration.workerList',
   access: { kind: 'reads', server: 'on', targets: { run: 'run' }, collection: true },
   permission: 'workspace',
+  share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: WorkerListParams,
   handler: async (params, { runtime }) => {
+    assertListedRunExists(runtime.parts.orchestration.getOrchestrationDb(), params.run)
     const page = await listLocalWorkerPage(runtime, params)
     const paged =
       params.paginate === true || params.limit !== undefined || params.cursor !== undefined
@@ -53,7 +63,7 @@ async function listLocalWorkerPage(
   runtime: OrcaRuntimeService,
   params: z.infer<typeof WorkerListParams>
 ) {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const paginationRequested =
     params.paginate === true || params.limit !== undefined || params.cursor !== undefined
   if (!paginationRequested) {
@@ -173,7 +183,7 @@ type WorkerListPageArgs = {
   runtime: OrcaRuntimeService
   params: WorkerListPageParams
   limit: number
-  rows: ReturnType<OrchestrationDb['listWorkerTerminalResources']>
+  rows: ReturnType<OrchestrationDb['terminalListing']['listWorkerTerminalResources']>
   snapshotCursor: WorkerListCursor | null
   snapshot?: Exclude<WorkerListCursor, { version: 3 }>['snapshot']
   completeProjection?: boolean
@@ -200,13 +210,14 @@ async function projectWorkerListPageWithFilteredSnapshot(
   filteredSnapshot: ReturnType<typeof pinWorkerListSnapshot>['snapshot'] | null
 ) {
   const { runtime, params, limit, rows, snapshotCursor } = args
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const hasMore = rows.length > limit
   const pageRows = hasMore ? rows.slice(0, limit) : rows
   const fleet = await projectWorkerListFleet(runtime, pageRows, {
     limit,
     completeProjection: args.completeProjection,
-    includeRemote: params.includeRemote
+    includeRemote: params.includeRemote,
+    includeModelWait: true
   })
   // Derive totals and counts from the same pinned membership; live filter scans can count rows the cursor cannot reach.
   const pinnedCount = filteredSnapshot?.dispatchIds.length
@@ -218,7 +229,7 @@ async function projectWorkerListPageWithFilteredSnapshot(
         ? carried
         : {
             ...(args.prefetchedInventory ??
-              db.countWorkerTerminalInventory({
+              db.terminalListing.countWorkerTerminalInventory({
                 runId: params.run,
                 terminalState: params.terminalState,
                 snapshot: args.snapshot

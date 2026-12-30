@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AutomationHostFilter } from '../../../../shared/automations/ownership/automation-host-filter'
 import { botListFilter } from './listing/automation-list-view'
 import type { AutomationsPageLocalState } from './use-automations-page-local-state'
@@ -15,7 +16,7 @@ export function useAutomationsPageBotFilterRequest({
   navigation: Pick<AutomationsPageNavigation, 'showList'>
   selectHost: (filter: AutomationHostFilter) => void
 }): void {
-  const request = useAppStore((s) => s.automationsPageBotFilterRequest)
+  const request = useAppStoreKey('automationsPageBotFilterRequest')
   const { setListFilter, setListSearchQuery } = local
   const { showList } = navigation
   useEffect(() => {

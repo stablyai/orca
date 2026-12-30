@@ -3,8 +3,10 @@ import type { ProjectGroup } from '../../../../../../shared/project/groups/proje
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import {
   folderWorkspaceToWorktree,
-  getFolderWorkspaceHostIdentity
+  getFolderWorkspaceHostIdentity,
+  getFolderWorkspaceWorktreeHostId
 } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   parseWorkspaceKey
@@ -13,13 +15,19 @@ import {
   composeWorktreeHostIdentity,
   getExecutionHostIdFromWorktreeHostIdentity
 } from '../../../../../../shared/worktree/host-qualified-identity'
-import { getProjectGroupHeaderKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import {
+  getProjectGroupHeaderKey,
+  PINNED_GROUP_KEY
+} from '../../../../../../shared/sidebar-list/sections/group-keys'
 import {
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { getFolderWorkspaceLaneKey } from '../../../../../../shared/sidebar-list/folders/folder-workspace-lanes'
-import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
+import type {
+  PinnedWorktreeDisplayPolicy,
+  WorktreeGroupBy
+} from '../../../../../../shared/sidebar-list/row-types'
 import { getFolderWorkspaceHostId } from '../../../../../../shared/sidebar-list/hosts/folder-workspace-host-id'
 import { getHostSectionCollapseKey } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
 
@@ -88,10 +96,13 @@ export function getFolderWorkspaceRevealGroupKeys(
   projectGroups: readonly ProjectGroup[],
   options?: {
     groupBy?: WorktreeGroupBy
+    pinnedDisplayPolicy?: PinnedWorktreeDisplayPolicy
     workspaceStatuses?: readonly WorkspaceStatusDefinition[]
     defaultHostId?: ExecutionHostId
     hostScopedGroups?: boolean
     executionHostId?: ExecutionHostId
+    /** Only the Unified sidebar lists threads without a project. */
+    unifiedSidebar?: boolean
   }
 ): string[] {
   const folderWorkspace = findFolderWorkspaceByKey(
@@ -102,6 +113,9 @@ export function getFolderWorkspaceRevealGroupKeys(
   if (!folderWorkspace) {
     return []
   }
+  if (options?.unifiedSidebar && isThreadHomeRequestOrGroup(folderWorkspace.projectGroupId)) {
+    return [`host:${getFolderWorkspaceWorktreeHostId(folderWorkspace)}`]
+  }
 
   const groupsById = new Map(
     projectGroups
@@ -111,6 +125,23 @@ export function getFolderWorkspaceRevealGroupKeys(
       )
       .map((group) => [group.id, group])
   )
+  const owningGroup = groupsById.get(folderWorkspace.projectGroupId)
+  if (
+    folderWorkspace.isPinned &&
+    options?.pinnedDisplayPolicy === 'single-location' &&
+    owningGroup
+  ) {
+    if (!options.defaultHostId) {
+      return [PINNED_GROUP_KEY]
+    }
+    const hostId = getFolderWorkspaceHostId(folderWorkspace, owningGroup, options.defaultHostId)
+    return [
+      options.hostScopedGroups
+        ? getHostSectionCollapseKey(PINNED_GROUP_KEY, hostId)
+        : PINNED_GROUP_KEY,
+      `host:${hostId}`
+    ]
+  }
   // Resolve parents from the unfiltered last same-ID group copy, matching the hostless headers the sidebar renders.
   const renderedGroupsById = new Map(projectGroups.map((group) => [group.id, group]))
   const keys: string[] = []
@@ -129,7 +160,6 @@ export function getFolderWorkspaceRevealGroupKeys(
   }
 
   // Non-repo modes hide folders behind lane/host headers; derive their reveal keys from the grouping function.
-  const owningGroup = groupsById.get(folderWorkspace.projectGroupId)
   if (options?.groupBy && options.groupBy !== 'repo' && owningGroup) {
     const laneKey = getFolderWorkspaceLaneKey(
       { folderWorkspace, projectGroup: owningGroup },

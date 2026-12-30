@@ -2,7 +2,9 @@ import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment
 import { isWslHostsInternalGateOpen } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import {
   parseWslHostsPolicy,
+  wslHostsPolicyAutoMove,
   WSL_HOSTS_POLICY_MAX_BYTES,
+  type WslHostsAutoMove,
   type WslHostsPolicy
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
 import { getMainHttpClient } from '../../network/http-client'
@@ -16,6 +18,10 @@ import {
   type ReleaseAssetPolicySpec
 } from '../../remote-policies/release-asset-policy-live-update'
 import { noteWslHostsLivePolicyBlock } from './wsl-host-gate'
+import {
+  noteWslMoveAutoMoveDownloadFailed,
+  noteWslMoveAutoMoveLive
+} from './wsl-move-auto-move-policy'
 
 export type WslHostsPolicyChannel = ReleaseAssetPolicyChannel
 
@@ -47,6 +53,10 @@ export type WslHostsPolicyLiveUpdateDeps = Omit<
 > & {
   /** The newest known policy blocks; new work stops this run, the rest waits for the next launch. */
   onBlock?: () => void
+  /** The newest policy's Stage 2 rollout: it confirms this run's (never wider than at launch) or narrows it. */
+  onAutoMove?: (rollout: WslHostsAutoMove) => void
+  /** A failed download; an unreadable one turns automatic moves off this run. */
+  onAutoMoveDownloadFailed?: (reason: 'unavailable' | 'rejected') => void
 }
 
 /**
@@ -54,10 +64,23 @@ export type WslHostsPolicyLiveUpdateDeps = Omit<
  * pull a running host or an in-flight move out from under the user. Failures keep the cache.
  */
 export class WslHostsPolicyLiveUpdater extends ReleaseAssetPolicyLiveUpdater<WslHostsPolicy> {
-  constructor({ onBlock, ...deps }: WslHostsPolicyLiveUpdateDeps) {
+  // The Stage 2 notes are the defaults, so every updater feeds this run's switch.
+  constructor({
+    onBlock,
+    onAutoMove = noteWslMoveAutoMoveLive,
+    onAutoMoveDownloadFailed = noteWslMoveAutoMoveDownloadFailed,
+    ...deps
+  }: WslHostsPolicyLiveUpdateDeps) {
     super(WSL_HOSTS_POLICY, {
       ...deps,
-      onFetched: (policy) => {
+      onFailed: onAutoMoveDownloadFailed,
+      onFetched: (policy, downloaded) => {
+        onAutoMove(wslHostsPolicyAutoMove(policy))
+        // A download only ever narrows Stage 2, whatever its revision: a kill switch published at
+        // the cached revision, or a replayed older file, still turns it off.
+        if (downloaded !== policy) {
+          onAutoMove(wslHostsPolicyAutoMove(downloaded))
+        }
         if (policy.wslHosts === 'block') {
           onBlock?.()
         }

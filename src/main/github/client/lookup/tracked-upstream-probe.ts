@@ -1,12 +1,13 @@
 import {
   createGitReviewBranchSourceResolver,
   type GitReviewBranchSourceResolver
-} from '../../../../shared/git/remotes/git-review-branch-source'
+} from '#shared/git/remotes/git-review-branch-source'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import type { GitExecOptions } from '../../../git/command-runner/git-exec-options'
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
+import { withRepositoryGitCause } from '../../../git/repository-git-cause'
 import {
   TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS,
   getTrackedUpstreamRoute,
@@ -70,12 +71,18 @@ export async function probeTrackedUpstreamSnapshot(
       if (!rawUpstreamsByBranchName.has(reviewBranchName)) {
         rawUpstreamsByBranchName.set(reviewBranchName, '')
       }
-      reviewSourceResolver = await createGitReviewBranchSourceResolver((args) => {
-        if (!routeIsCurrent()) {
-          throw new Error('Git runtime changed during the review snapshot')
-        }
-        return gitExecFileAsync(args, { cwd: repoPath, ...gitOptions })
-      })
+      reviewSourceResolver = await withRepositoryGitCause(
+        repoPath,
+        localGitOptions,
+        { family: 'refs', reason: 'tracked-upstream', cache: 'miss' },
+        () =>
+          createGitReviewBranchSourceResolver((args) => {
+            if (!routeIsCurrent()) {
+              throw new Error('Git runtime changed during the review snapshot')
+            }
+            return gitExecFileAsync(args, { cwd: repoPath, ...gitOptions })
+          })
+      )
     } catch {
       probeFailed = true
     }
@@ -108,10 +115,19 @@ export async function probeRawTrackedUpstreamBranches(
   probeFailed: boolean
   rawUpstreamsByBranchName: Map<string, string>
 }> {
-  const args = ['for-each-ref', '--format=%(refname)%00%(upstream)', 'refs/heads']
+  const args = [
+    'for-each-ref',
+    '--format=%(refname)%00%(upstream)%00%(upstream:remotename)',
+    'refs/heads'
+  ]
   requireReachableGitRoute(getConnectionExecutionHostId(connectionId))
   try {
-    const result = await gitExecFileAsync(args, { cwd: repoPath, ...localGitOptions })
+    const result = await withRepositoryGitCause(
+      repoPath,
+      localGitOptions,
+      { family: 'refs', reason: 'tracked-upstream', cache: 'miss' },
+      () => gitExecFileAsync(args, { cwd: repoPath, ...localGitOptions })
+    )
     return {
       probeFailed: false,
       rawUpstreamsByBranchName: parseRawTrackedUpstreamBranches(result.stdout)

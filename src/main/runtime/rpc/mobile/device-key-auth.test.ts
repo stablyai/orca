@@ -9,7 +9,14 @@ import {
   type DeviceProofPurpose
 } from '../../../../shared/remote-runtime/pairing/device-key-proof'
 import { DeviceRegistry } from '../server/pairing/device-registry'
+import { isSupersededMobileTokenRow } from '../server/pairing/device-entry'
+import { AccountPhoneSessions } from '../server/pairing/account-phone-sessions'
+import { PairedDeviceAdmin } from '../server/pairing/paired-device-admin'
+import { PairedDeviceRemoval } from '../server/pairing/paired-device-removal'
 import { DEVICE_REGISTRY_FILENAME } from '../server/pairing/mobile-pairing-files'
+import { BotShareDeviceStore } from '../server/pairing/bot-share-device-store'
+import { botSharedWithAccount } from '../../../bots/team-share/bot-share-access'
+import type { Bot } from '../../../../shared/bot-types'
 import { SimulatedMobileE2EEV2Peer } from '../../mobile-cloud-relay/testing/simulated-mobile-e2ee-v2-peer'
 import { registerSocketDeviceKey } from '../server/runtime-rpc-device-key-registration'
 import { generateKeyPair } from '../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
@@ -27,6 +34,7 @@ class FakeSocket {
   readonly sent: (string | Buffer)[] = []
   readonly send = vi.fn((data: string | Buffer) => this.sent.push(data))
   readonly close = vi.fn()
+  readonly terminate = vi.fn()
 }
 
 class FakeTransport implements MobileSocketTransport {
@@ -50,11 +58,16 @@ function sign(key: nacl.SignKeyPair, purpose: DeviceProofPurpose, transcriptHash
   return Buffer.from(nacl.sign.detached(message, key.secretKey)).toString('base64')
 }
 
-function harness(registry: DeviceRegistry, metadata?: MobileSocketTransportMetadata) {
+function harness(
+  registry: DeviceRegistry,
+  metadata?: MobileSocketTransportMetadata,
+  botShareDevices?: BotShareDeviceStore
+) {
   const transport = new FakeTransport()
   const ready: AuthenticatedMobileSocket[] = []
   const wiring = new MobileSocketWiring({
     deviceRegistry: registry,
+    ...(botShareDevices ? { botShareDevices } : {}),
     e2eeKeypair: {
       publicKey: desktop.publicKey,
       secretKey: desktop.secretKey,
@@ -87,7 +100,7 @@ function harness(registry: DeviceRegistry, metadata?: MobileSocketTransportMetad
     const reply = ws.sent[1] ? JSON.parse(peer.openText(String(ws.sent[1]))!) : null
     return { ws, peer, transcriptHashB64, reply, socket: ready.at(-1) }
   }
-  return { connect, ready }
+  return { connect, ready, transport, wiring }
 }
 
 function freshRegistry(): DeviceRegistry {
@@ -256,5 +269,237 @@ describe('device-key authentication (host)', () => {
         error: { code: 'unauthorized' }
       })
     }
+  })
+
+  describe('a teammate’s share device', () => {
+    const relay = (relayDeviceId: string): MobileSocketTransportMetadata => ({
+      transport: 'relay',
+      relayHostId: 'AbCdEf0123_-xyZ9',
+      relayDeviceId,
+      basisConnId: 'basis',
+      credentialKind: 'resume'
+    })
+    const sharedWithAlice = (): Pick<Bot, 'id' | 'shares'>[] => [
+      {
+        id: 'bot-1',
+        shares: [
+          {
+            kind: 'account',
+            shareId: 'share-alice',
+            accountId: 'acct-alice',
+            email: 'alice@example.com',
+            addedAt: 1
+          }
+        ]
+      }
+    ]
+    // The store as the server makes it: rows stand on the bot's share list.
+    const shareStore = (dir: string, bots: () => readonly Pick<Bot, 'id' | 'shares'>[]) =>
+      new BotShareDeviceStore(dir, (grant) => botSharedWithAccount(bots(), grant))
+
+    it('signs in as its one-bot grant, never as a paired device, and is cut off once removed', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-share-key-'))
+      const registry = new DeviceRegistry(dir)
+      const shares = shareStore(dir, sharedWithAlice)
+      const key = nacl.sign.keyPair()
+      const device = await shares.add({
+        botId: 'bot-1',
+        accountId: 'acct-alice',
+        scope: 'runtime',
+        devicePublicKeyB64: Buffer.from(key.publicKey).toString('base64')
+      })
+      const keyAuth = (hash: string) => ({
+        deviceId: device.deviceId,
+        deviceProofB64: sign(key, 'auth', hash)
+      })
+      const { connect, transport } = harness(registry, relay(device.deviceId), shares)
+      const signedIn = connect(keyAuth)
+      expect(signedIn.reply).toMatchObject({ type: 'e2ee_authenticated' })
+      expect(signedIn.socket?.device.botShare).toEqual({ botId: 'bot-1', accountId: 'acct-alice' })
+      expect(registry.getDevice(device.deviceId)).toBeNull()
+      // Relay's outer authorization for another device can't choose this one.
+      expect(harness(registry, relay('someone-else'), shares).connect(keyAuth).reply).toEqual({
+        type: 'e2ee_error',
+        error: { code: 'unauthorized' }
+      })
+
+      await shares.remove(device.deviceId)
+      transport.receive(signedIn.ws, signedIn.peer.sealText('{}'))
+      expect(signedIn.ws.close).toHaveBeenCalledWith(4001, 'Unauthorized')
+      expect(harness(registry, relay(device.deviceId), shares).connect(keyAuth).reply).toEqual({
+        type: 'e2ee_error',
+        error: { code: 'device_revoked', deviceId: device.deviceId }
+      })
+    })
+
+    it('refuses a removed teammate whose device row is still on disk, every frame and every reconnect', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-share-key-'))
+      const registry = new DeviceRegistry(dir)
+      let bots = sharedWithAlice()
+      const shares = shareStore(dir, () => bots)
+      const key = nacl.sign.keyPair()
+      const device = await shares.add({
+        botId: 'bot-1',
+        accountId: 'acct-alice',
+        scope: 'runtime',
+        devicePublicKeyB64: Buffer.from(key.publicKey).toString('base64')
+      })
+      const keyAuth = (hash: string) => ({
+        deviceId: device.deviceId,
+        deviceProofB64: sign(key, 'auth', hash)
+      })
+      const { connect, transport } = harness(registry, relay(device.deviceId), shares)
+      const signedIn = connect(keyAuth)
+      expect(signedIn.reply).toMatchObject({ type: 'e2ee_authenticated' })
+
+      // Removed from the list, while a revoke that failed (or raced an accept) left the row.
+      bots = [{ id: 'bot-1', shares: [] }]
+      expect(shares.get(device.deviceId)).not.toBeNull()
+      transport.receive(signedIn.ws, signedIn.peer.sealText('{}'))
+      expect(signedIn.ws.close).toHaveBeenCalledWith(4001, 'Unauthorized')
+      expect(harness(registry, relay(device.deviceId), shares).connect(keyAuth).reply).toEqual({
+        type: 'e2ee_error',
+        error: { code: 'unauthorized' }
+      })
+    })
+
+    it('names another teammate’s workspace from a share device by person alone, and closes when that view ends', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-share-key-'))
+      const registry = new DeviceRegistry(dir)
+      const shares = shareStore(dir, sharedWithAlice)
+      const key = nacl.sign.keyPair()
+      const device = await shares.add({
+        botId: 'bot-1',
+        accountId: 'acct-alice',
+        scope: 'runtime',
+        devicePublicKeyB64: Buffer.from(key.publicKey).toString('base64')
+      })
+      const { connect, wiring } = harness(registry, undefined, shares)
+      const viewing = (teammateView: unknown) => (hash: string) => ({
+        deviceId: device.deviceId,
+        deviceProofB64: sign(key, 'auth', hash),
+        teammateView
+      })
+
+      const view = connect(viewing({ accountId: 'acct-bob' }))
+      expect(view.reply).toMatchObject({ type: 'e2ee_authenticated' })
+      expect(view.socket?.device.teammateView).toEqual({ accountId: 'acct-bob' })
+      const own = connect((hash) => ({
+        deviceId: device.deviceId,
+        deviceProofB64: sign(key, 'auth', hash)
+      }))
+      expect(own.socket?.device.teammateView).toBeUndefined()
+      for (const malformed of [{ accountId: '' }, { accountId: 'a', extra: 1 }, 'acct-bob', null]) {
+        expect(connect(viewing(malformed)).reply).toEqual({
+          type: 'e2ee_error',
+          error: { code: 'bad_auth' }
+        })
+      }
+
+      // A paired device's key never names a teammate's workspace.
+      const legacy = registry.addDevice('Laptop', 'runtime')
+      const migrating = connect(() => ({ deviceToken: legacy.token }))
+      const paired = nacl.sign.keyPair()
+      const forked = registerSocketDeviceKey(registry, migrating.socket!, {
+        devicePublicKeyB64: Buffer.from(paired.publicKey).toString('base64'),
+        deviceProofB64: sign(paired, 'register', migrating.transcriptHashB64)
+      })
+      expect(
+        connect((hash) => ({
+          deviceId: forked.deviceId,
+          deviceProofB64: sign(paired, 'auth', hash),
+          teammateView: { accountId: 'acct-bob' }
+        })).reply
+      ).toEqual({ type: 'e2ee_error', error: { code: 'bad_auth' } })
+
+      wiring.closeSockets((socket) => socket.device.teammateView !== undefined)
+      expect(view.ws.terminate).toHaveBeenCalled()
+      expect(own.ws.terminate).not.toHaveBeenCalled()
+    })
+  })
+
+  it('hides a superseded mobile token anchor and cascades revocation only when its last mobile fork is revoked', async () => {
+    const registry = freshRegistry()
+    const legacy = registry.addDevice('Mobile Device', 'mobile')
+    expect(harness(registry).connect(() => ({ deviceToken: legacy.token })).reply).toMatchObject({
+      type: 'e2ee_authenticated'
+    })
+    registry.setRelayBinding(legacy.deviceId, {
+      relayHostId: 'host-1',
+      relayDeviceId: legacy.deviceId,
+      ownerIdentityKey: 'owner-1'
+    })
+    const keyA = nacl.sign.keyPair()
+    const keyB = nacl.sign.keyPair()
+    const forkA = registry.forkDeviceKey(
+      legacy.deviceId,
+      Buffer.from(keyA.publicKey).toString('base64'),
+      'iPhone A'
+    )
+    const forkB = registry.forkDeviceKey(
+      legacy.deviceId,
+      Buffer.from(keyB.publicKey).toString('base64'),
+      'iPhone B'
+    )
+    const allBefore = registry.listDevices()
+    expect(isSupersededMobileTokenRow(registry.getDevice(legacy.deviceId)!, allBefore)).toBe(true)
+    expect(isSupersededMobileTokenRow(forkA, allBefore)).toBe(false)
+
+    // Ephemeral and runtime forks must not hide their parent anchor.
+    const runtimeAnchor = registry.addDevice('Web', 'runtime')
+    registry.forkDeviceKey(
+      runtimeAnchor.deviceId,
+      Buffer.from(nacl.sign.keyPair().publicKey).toString('base64'),
+      'Web browser'
+    )
+    expect(
+      isSupersededMobileTokenRow(
+        registry.getDevice(runtimeAnchor.deviceId)!,
+        registry.listDevices()
+      )
+    ).toBe(false)
+
+    const revokedRelayBindings: string[] = []
+    const terminatedIds: string[] = []
+    const identity = { deviceRegistry: registry, botShareDevices: null }
+    const removal = new PairedDeviceRemoval({
+      identity,
+      credentials: {
+        queueRelayRevoke: (binding) => revokedRelayBindings.push(binding.relayDeviceId) > 0,
+        queuePushUnregister: () => {}
+      },
+      relayPairing: { demandChanged: () => {} },
+      sockets: { terminateDevice: (id) => terminatedIds.push(id) },
+      forgetNavigationState: () => {},
+      forgetPairedComputer: () => {}
+    })
+    const devices = new PairedDeviceAdmin({
+      identity,
+      accountPhones: new AccountPhoneSessions({
+        phoneOf: () => undefined,
+        closeSockets: () => {},
+        access: () => null,
+        check: () => undefined,
+        devices: () => registry.listDevices(),
+        revoke: (device) => removal.remove([device])
+      }),
+      removeDevices: removal.remove
+    })
+    const listed = devices.list().devices.filter((d) => d.scope === 'mobile')
+    expect(listed.map((d) => d.deviceId).sort()).toEqual([forkA.deviceId, forkB.deviceId].sort())
+
+    // Revoking one of two forks keeps the anchor and second fork intact.
+    expect(await devices.revokePhone(forkA.deviceId)).toEqual({ revoked: true })
+    expect(registry.getDevice(forkA.deviceId)).toBeNull()
+    expect(registry.getDevice(forkB.deviceId)).not.toBeNull()
+    expect(registry.getDevice(legacy.deviceId)).not.toBeNull()
+    expect(revokedRelayBindings).toEqual([])
+
+    // Revoking the final fork cleans up the hidden mobile anchor and its Relay binding.
+    expect(await devices.revokePhone(forkB.deviceId)).toEqual({ revoked: true })
+    expect(registry.getDevice(forkB.deviceId)).toBeNull()
+    expect(registry.getDevice(legacy.deviceId)).toBeNull()
+    expect(revokedRelayBindings).toEqual([legacy.deviceId])
+    expect(terminatedIds).toContain(legacy.deviceId)
   })
 })

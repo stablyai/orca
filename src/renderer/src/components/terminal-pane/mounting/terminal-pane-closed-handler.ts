@@ -1,5 +1,6 @@
 import { captureTerminalPaneNoticeRetirement } from './terminal-pane-notice-retirement'
 import { useAppStore } from '@/store/index'
+import { readLiveRuntimePaneTitles } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import {
@@ -153,7 +154,6 @@ export function createTerminalPaneClosedHandler(
       clearTerminalFontSizeOverride(leafId)
     }
     replayingPanesRef.current.delete(paneId)
-    refs.restoredViewportBlankingPanesRef.current.delete(paneId)
     setPaneTitles((current) => {
       if (!(paneId in current)) {
         return current
@@ -173,7 +173,8 @@ export function createTerminalPaneClosedHandler(
     if (activePane) {
       reportActiveRendererPtyForPane(paneTransportsRef.current, activePane.id)
       syncPaneOutputCadences(panePtyBindingsRef.current)
-      const paneTitles = useAppStore.getState().runtimePaneTitlesByTabId[tabId] ?? {}
+      const paneTitles =
+        readLiveRuntimePaneTitles(useAppStore.getState().runtimePaneTitlesByTabId, tabId) ?? {}
       updateTabTitle(tabId, resolveTabTitleAfterPaneClose(paneTitles, activePane.id))
     }
     scheduleRuntimeGraphSync()

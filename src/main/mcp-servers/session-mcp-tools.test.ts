@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BotToolServer } from '../../shared/bot-tools'
-import { SessionMcpTools } from './session-mcp-tools'
+import { SessionMcpTools, withSessionMcpToolsEnv } from './session-mcp-tools'
 
 const relay = { grant: async () => ({ origin: 'http://127.0.0.1:1', token: 'token' }) }
 const calendar: BotToolServer = {
@@ -11,14 +11,31 @@ const calendar: BotToolServer = {
 }
 
 describe('a launch bound to this run of Orca', () => {
-  it('holds only while a relay token reaches the agent', async () => {
+  it('holds only while a relay token reaches the agent, and strips token and NO_PROXY when shadowed', async () => {
     const host = { folder: '/tmp/host-list', servers: [calendar] }
-    const offered = await SessionMcpTools.for(relay, { bot: null, agent: 'codex' }, { host })
-    expect(offered.appBound).toBe(true)
-    // The agent's own server of that name replaces the relayed one: no token reaches it.
-    expect(offered.beside(['calendar']).tools.appBound).toBe(false)
+    const codex = await SessionMcpTools.for(relay, { bot: null, agent: 'codex' }, { host })
+    expect(codex.appBound).toBe(true)
+    expect(codex.beside(['calendar']).tools.appBound).toBe(false)
+
+    // Env-referencing agents (Claude, Pi) carry ORCA_MCP_TOKEN in env; shadowing must strip it too.
+    const claude = await SessionMcpTools.for(relay, { bot: null, agent: 'claude' }, { host })
+    expect(claude.appBound).toBe(true)
+    expect(claude.env).toEqual({ ORCA_MCP_TOKEN: 'token' })
+    expect(claude.relayed).toBe(true)
+    const shadowed = claude.beside(['calendar']).tools
+    expect(shadowed.appBound).toBe(false)
+    expect(shadowed.env).toEqual({})
+    expect(shadowed.commandEnv).toEqual({})
+    expect(shadowed.relayed).toBe(false)
+    expect(withSessionMcpToolsEnv({ PATH: '/usr/bin' }, shadowed)).toEqual({ PATH: '/usr/bin' })
+
+    // A bot keeps its runtime identity token even when every host server is shadowed.
     const bot = { botId: 'scout', folder: '/tmp/scout' }
-    expect((await SessionMcpTools.for(relay, { bot, agent: 'codex' }, {})).appBound).toBe(true)
+    const botClaude = await SessionMcpTools.for(relay, { bot, agent: 'claude' }, { host })
+    const botShadowed = botClaude.beside(['calendar']).tools
+    expect(botShadowed.appBound).toBe(true)
+    expect(botShadowed.env).toEqual({ ORCA_BOT_TOOLS_TOKEN: 'token' })
+    expect(botShadowed.relayed).toBe(false)
     expect(SessionMcpTools.none.appBound).toBe(false)
   })
 })

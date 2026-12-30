@@ -2,7 +2,8 @@ import {
   createTomlLineScanState,
   getTomlTableHeader,
   isTomlStructuralLine,
-  updateTomlLineScanState
+  updateTomlLineScanState,
+  type TomlLineScanState
 } from './config-toml-line-scan'
 import { parseTomlTableHeaderPath } from './config-toml-key-path'
 
@@ -15,6 +16,12 @@ export function escapeTomlBasicString(value: string): string {
     .replaceAll('\n', '\\n')
     .replaceAll('\r', '\\r')
     .replaceAll('\t', '\\t')
+}
+
+// Blank and comment lines between tables belong to the next table; inside a value they are content.
+export function isTomlContentLine(state: TomlLineScanState, line: string): boolean {
+  const trimmed = line.trim()
+  return !isTomlStructuralLine(state) || (trimmed !== '' && !trimmed.startsWith('#'))
 }
 
 // Accept Codex hook keys with any event label, including labels unknown to this client.

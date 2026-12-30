@@ -7,11 +7,12 @@ import type {
 import type { Repo } from '../../shared/repository/repo-types'
 import {
   getRuntimePathBasename,
-  isPathInsideOrEqual,
-  isRuntimePathAbsolute,
+  isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison,
+  normalizeRuntimePathSeparators,
   relativePathInsideRoot,
-  resolveRuntimePath
+  resolveRuntimePath,
+  trimRuntimePathTrailingSlash
 } from '../../shared/file-access/cross-platform-path'
 import { createFolderScanGroupReuse } from './folder-scan-group-reuse'
 
@@ -42,25 +43,15 @@ type FolderScope = {
   parentRelativePath: string | null
 }
 
-function canonicalizeImportPath(path: string): string | null {
-  if (!isRuntimePathAbsolute(path)) {
-    return null
-  }
-  return resolveRuntimePath(path, path)
+// Why: a backslash is a file-name character on POSIX; only Windows-spelled paths fold it.
+function getImportPathFlavor(path: string): 'posix' | 'windows' {
+  return isWindowsAbsolutePathLike(path) ? 'windows' : 'posix'
 }
 
 function trimPathSeparators(path: string): string {
-  if (path === '/' || /^[A-Za-z]:[\\/]?$/.test(path)) {
-    return path.replace(/\\/g, '/')
-  }
-  if (/^\/\/[^/]+\/[^/]+\/?$/.test(path.replace(/\\/g, '/'))) {
-    return path.replace(/\\/g, '/').replace(/\/$/, '')
-  }
-  return path.replace(/\\/g, '/').replace(/\/+$/g, '')
-}
-
-function normalizeRelativePath(value: string): string {
-  return value.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+  return trimRuntimePathTrailingSlash(
+    getImportPathFlavor(path) === 'windows' ? normalizeRuntimePathSeparators(path) : path
+  )
 }
 
 function getFolderRelativePathForRepo(parentPath: string, repoPath: string): string | null {
@@ -68,20 +59,20 @@ function getFolderRelativePathForRepo(parentPath: string, repoPath: string): str
   if (relativePath === null || relativePath === '') {
     return null
   }
-  const segments = normalizeRelativePath(relativePath).split('/').filter(Boolean)
+  const segments = relativePath.split('/').filter(Boolean)
   segments.pop()
   return segments.join('/')
 }
 
 function resolveFolderPath(parentPath: string, relativePath: string): string {
-  return trimPathSeparators(resolveRuntimePath(parentPath, relativePath))
+  return resolveRuntimePath(parentPath, relativePath, getImportPathFlavor(parentPath))
 }
 
 function getNearestScopePath(
   relativePath: string,
   scopePaths: { has: (value: string) => boolean }
 ): string | null {
-  const segments = normalizeRelativePath(relativePath).split('/').filter(Boolean)
+  const segments = relativePath.split('/').filter(Boolean)
   for (let length = segments.length; length > 0; length -= 1) {
     const candidate = segments.slice(0, length).join('/')
     if (scopePaths.has(candidate)) {
@@ -98,10 +89,9 @@ function buildSparseFolderScopes(args: {
   // Expose meaningful folder launch scopes without making every single-child segment a sidebar group.
   const folderStats = new Map<string, { directRepoCount: number; totalRepoCount: number }>()
   const noteFolder = (relativePath: string, field: 'directRepoCount' | 'totalRepoCount'): void => {
-    const normalized = normalizeRelativePath(relativePath)
-    const stats = folderStats.get(normalized) ?? { directRepoCount: 0, totalRepoCount: 0 }
+    const stats = folderStats.get(relativePath) ?? { directRepoCount: 0, totalRepoCount: 0 }
     stats[field] += 1
-    folderStats.set(normalized, stats)
+    folderStats.set(relativePath, stats)
   }
 
   for (const repoPath of args.repoPaths) {
@@ -280,44 +270,6 @@ export function resolveNestedRepoSelection(args: {
       // Scan-derived imports cannot admit paths outside their selected parent.
       rejectedPaths.push(repoPath)
     }
-  }
-
-  return { selectedPaths, rejectedPaths }
-}
-
-export function resolveNestedRepoImportPaths(args: {
-  parentPath: string
-  projectPaths: readonly string[]
-}): ResolvedNestedRepoSelection {
-  const selectedPaths: string[] = []
-  const rejectedPaths: string[] = []
-  const seen = new Set<string>()
-  const canonicalParentPath = canonicalizeImportPath(args.parentPath)
-
-  if (!canonicalParentPath) {
-    return { selectedPaths, rejectedPaths: [...args.projectPaths] }
-  }
-  const normalizedParentPath = normalizeRuntimePathForComparison(canonicalParentPath)
-
-  for (const repoPath of args.projectPaths) {
-    const canonicalRepoPath = canonicalizeImportPath(repoPath)
-    const normalizedPath = canonicalRepoPath
-      ? normalizeRuntimePathForComparison(canonicalRepoPath)
-      : normalizeRuntimePathForComparison(repoPath)
-    if (seen.has(normalizedPath)) {
-      continue
-    }
-    seen.add(normalizedPath)
-    if (
-      !canonicalRepoPath ||
-      normalizedPath === normalizedParentPath ||
-      !isPathInsideOrEqual(canonicalParentPath, canonicalRepoPath)
-    ) {
-      // Partial selections after stopped scans still need parent-boundary validation without rescanning.
-      rejectedPaths.push(repoPath)
-      continue
-    }
-    selectedPaths.push(canonicalRepoPath)
   }
 
   return { selectedPaths, rejectedPaths }

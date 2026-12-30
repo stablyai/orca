@@ -69,7 +69,7 @@ export function dashboardPreviewHttpActions(
   }
   const owner: HttpLinkSourceOwner =
     endpoint?.kind === 'environment'
-      ? { kind: 'runtime', runtimeEnvironmentId: endpoint.environmentId }
+      ? { kind: 'runtime', runtimeEnvironmentId: endpoint.environmentId, executionHostId: host.id }
       : host.kind === 'ssh'
         ? { kind: 'ssh', connectionId: host.targetId }
         : { kind: 'local' }

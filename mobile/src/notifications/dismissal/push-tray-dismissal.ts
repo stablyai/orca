@@ -1,7 +1,11 @@
 import { readNativeNotificationData } from '../payload-identity/native-notification-data'
 import * as Notifications from 'expo-notifications'
 import { readOrcaPushPayload, type OrcaPushPayload } from '../payload-identity/push-payload'
-import { rememberPushDismissal, wasPushDismissed } from './push-dismissal-watermarks'
+import {
+  redactedPushNotificationId,
+  rememberPushDismissals,
+  wasPushDismissed
+} from './push-dismissal-watermarks'
 
 async function dismissMatchingPresentedPushes(
   matches: (payload: OrcaPushPayload) => boolean | Promise<boolean>
@@ -44,20 +48,32 @@ export async function dismissPresentedPushNotification(
   hostFingerprint: string,
   fence?: { notificationEpoch?: string; notificationSeq?: number }
 ): Promise<void> {
+  const redacted = redactedPushNotificationId(notificationId)
+  const matchingIds = redacted === notificationId ? [notificationId] : [notificationId, redacted]
   if (fence) {
-    await rememberPushDismissal({ hostFingerprint, notificationId, ...fence })
+    await rememberPushDismissals(
+      matchingIds.map((id) => ({
+        hostFingerprint,
+        notificationId: id,
+        notificationEpoch: fence.notificationEpoch,
+        notificationSeq: fence.notificationSeq
+      }))
+    )
   }
   await dismissMatchingPresentedPushes((payload) => {
     if (payload.hostFingerprint !== hostFingerprint) {
       return false
     }
     return (
-      payload.notificationId === notificationId &&
+      payload.notificationId !== undefined &&
       (fence?.notificationEpoch && fence.notificationSeq !== undefined
         ? payload.notificationEpoch === fence.notificationEpoch &&
           payload.notificationSeq !== undefined &&
           payload.notificationSeq <= fence.notificationSeq
-        : payload.notificationEpoch === undefined && payload.notificationSeq === undefined)
+        : payload.notificationEpoch === undefined && payload.notificationSeq === undefined) &&
+      (matchingIds.includes(payload.notificationId) ||
+        (notificationId === redacted &&
+          redactedPushNotificationId(payload.notificationId) === redacted))
     )
   })
 }

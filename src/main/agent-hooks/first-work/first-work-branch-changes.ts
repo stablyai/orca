@@ -1,8 +1,8 @@
-import type { BranchNameChanges } from '../../../shared/source-control/ai/naming/branch-name-from-work'
+import type { BranchNameChanges } from '#shared/source-control/ai/naming/branch-name-from-work'
 import {
   GIT_READ_TIMEOUT_MS,
   GitCommandTimeoutError
-} from '../../../shared/git/commands/git-command-timeout'
+} from '#shared/git/commands/git-command-timeout'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import type { GitExecOptions } from '../../git/command-runner/git-exec-options'
 import { isQuietGitControlFlowExit } from '../../git/command-runner/host-routing/git-command-resolution'
@@ -139,6 +139,7 @@ export async function readBranchChangesForNaming(args: {
           'log',
           '--no-show-signature',
           '--no-color',
+          '--encoding=UTF-8',
           '--pretty=format:- %s',
           '--max-count=50',
           `${mergeBase}..HEAD`

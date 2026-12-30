@@ -1,13 +1,14 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { ExternalAutomationManagerResult } from './automation-api'
 import type { PreloadApi } from '../../api-types'
-import type { AutomationOwnerRef } from '../../../shared/automations/ownership/automation-owner-ref'
+import type { AutomationOwnerRef } from '#shared/automations/ownership/automation-owner-ref'
 import type {
   ScopedExternalManagerActionRequest,
   ScopedExternalManagerListRequest
-} from '../../../shared/automations/external/external-automation-scope'
-import type { AutomationsChangedPayload } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
+} from '#shared/automations/external/external-automation-scope'
+import type { AutomationsChangedPayload } from '#shared/remote-runtime/session-graph/runtime-client-events'
 
 export const automationsApi = {
   listExternalManagerForOwner: (
@@ -26,7 +27,6 @@ export const automationsApi = {
   onChanged: (callback: (payload: AutomationsChangedPayload) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, payload: AutomationsChangedPayload) =>
       callback(payload)
-    ipcRenderer.on('automations:changed', listener)
-    return () => ipcRenderer.removeListener('automations:changed', listener)
+    return subscribeToIpc('automations:changed', listener)
   }
 } satisfies PreloadApi['automations']

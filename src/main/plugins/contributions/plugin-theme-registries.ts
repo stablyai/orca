@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { PluginThemeContribution } from '../../../shared/plugins/contributions/plugin-content-pack-contributions'
 import type { PluginThemeRegistration } from '../../../shared/plugins/artifacts/plugin-theme-artifact'
 import type { PluginTerminalThemeRegistration } from '../../../shared/plugins/artifacts/plugin-terminal-theme-artifact'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { PLUGIN_THEME_MAX_BYTES } from '../artifacts/plugin-artifact-validation'
 import { readContainedPluginArtifactText } from '../artifacts/plugin-contained-artifact'
 import { PluginArtifactPackRegistry } from './plugin-artifact-pack-registry'
@@ -37,9 +38,7 @@ async function readTheme<T>(
       label: contribution.title
     }
   } catch (error) {
-    throw new Error(
-      `${kind} "${contribution.id}" is invalid: ${error instanceof Error ? error.message : String(error)}`
-    )
+    throw new Error(`${kind} "${contribution.id}" is invalid: ${errorMessage(error)}`)
   }
 }
 
@@ -52,19 +51,19 @@ export function createPluginThemeRegistry(
     overlay,
     contributions: (plugin) => plugin.manifest.contributes.themes,
     load: async (plugin, contribution) => {
-      const [{ parsePluginAppThemeArtifact }, { resolvePluginThemeBackground }] = await Promise.all(
-        [
-          import('../../../shared/plugins/artifacts/plugin-theme-artifact'),
-          import('./plugin-theme-background-image')
-        ]
-      )
+      const { parsePluginAppThemeArtifact } =
+        await import('../../../shared/plugins/artifacts/plugin-theme-artifact')
       const { background, ...theme } = await readTheme(
         plugin,
         contribution,
         'theme',
         parsePluginAppThemeArtifact
       )
-      const image = resolvePluginThemeBackground(
+      if (!background) {
+        return theme
+      }
+      const { resolvePluginThemeBackground } = await import('./plugin-theme-background-image')
+      const image = await resolvePluginThemeBackground(
         plugin,
         plugin.manifest.contributes.themes.indexOf(contribution),
         background

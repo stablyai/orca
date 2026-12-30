@@ -1,12 +1,16 @@
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { HeadlessScreensPart } from '../../../terminal/output/headless-screens-part'
+import type { TerminalOutputPart } from '../../../terminal/output/terminal-output-part'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../../../shared/terminal/replay/terminal-scrollback-policy'
 
-type HeadlessCopySource = Pick<
-  OrcaRuntimeService,
-  | 'getPtyOutputSequence'
-  | 'serializeRendererTerminalBuffer'
-  | 'replaceHeadlessTerminalFromRendererSnapshotForRecovery'
->
+type HeadlessCopySource = {
+  parts: {
+    output: Pick<TerminalOutputPart, 'getPtyOutputSequence'>
+    screens: Pick<
+      HeadlessScreensPart,
+      'serializeRendererTerminalBuffer' | 'headlessTerminalRecovery'
+    >
+  }
+}
 
 /**
  * After a phone-sized seed is published, re-seed main's copy at desktop depth: desktop reveals repaint
@@ -20,22 +24,22 @@ export async function deepenHeadlessCopyToDesktopDepth(
   isCurrent: () => boolean
 ): Promise<boolean> {
   const seq = phoneSnapshot.seq
-  if (typeof seq !== 'number' || runtime.getPtyOutputSequence(ptyId) !== seq) {
+  if (typeof seq !== 'number' || runtime.parts.output.getPtyOutputSequence(ptyId) !== seq) {
     return false
   }
   try {
-    const desktop = await runtime.serializeRendererTerminalBuffer(ptyId, {
+    const desktop = await runtime.parts.screens.serializeRendererTerminalBuffer(ptyId, {
       scrollbackRows: DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT
     })
     if (
       !isCurrent() ||
       !desktop?.data ||
       desktop.seq !== seq ||
-      runtime.getPtyOutputSequence(ptyId) !== seq
+      runtime.parts.output.getPtyOutputSequence(ptyId) !== seq
     ) {
       return false
     }
-    runtime.replaceHeadlessTerminalFromRendererSnapshotForRecovery(ptyId, desktop)
+    runtime.parts.screens.headlessTerminalRecovery.replaceFromRendererSnapshot(ptyId, desktop)
     return true
   } catch {
     return false

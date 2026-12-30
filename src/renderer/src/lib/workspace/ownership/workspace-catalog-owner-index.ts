@@ -1,4 +1,3 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import {
   getRepoExecutionHostId,
@@ -30,11 +29,7 @@ export function buildCatalogOwnerIndex<
   return next
 }
 
-export function repoOwnerIdentity(owner: Pick<Repo, 'connectionId' | 'executionHostId'>): string {
-  return JSON.stringify([owner.executionHostId ?? null, owner.connectionId?.trim() || null])
-}
-
-export function worktreeOwnerIdentity(
+function worktreeOwnerIdentity(
   owner: Pick<Worktree, 'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId'>
 ): string {
   return JSON.stringify([

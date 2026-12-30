@@ -4,6 +4,7 @@ import type { RuntimeTerminalWaiterRegistry } from '../terminal/wait/terminal-wa
 import type { RuntimeTerminalWriter } from '../terminal/input/runtime-terminal-writer'
 import type { RuntimeTerminalList } from '../terminal/query/runtime-terminal-list'
 import type { RuntimeTerminalAgentPresence } from '../terminal/query/runtime-terminal-agent-presence'
+import type { RestoredTerminalTailSeed } from '../terminal/output/tail/terminal-tail-restore-seed'
 
 type WriterArgs = ConstructorParameters<typeof RuntimeTerminalWriter>
 type WaitDeps = ConstructorParameters<typeof RuntimeTerminalWait>[0]
@@ -165,4 +166,12 @@ export async function loadTerminalHistoryLastOutput(ptyId: string): Promise<stri
   const { terminalHistoryLastOutput } =
     await import('../terminal/output/tail/terminal-history-last-output')
   return terminalHistoryLastOutput(ptyId)
+}
+
+export async function loadTerminalHistoryTail(
+  ptyId: string
+): Promise<RestoredTerminalTailSeed | null> {
+  const { terminalHistoryTail } =
+    await import('../terminal/output/tail/terminal-history-last-output')
+  return terminalHistoryTail(ptyId)
 }

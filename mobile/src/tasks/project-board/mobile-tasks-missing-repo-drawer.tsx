@@ -11,23 +11,17 @@ import {
   addProjectViewFills
 } from '../../project-admission/AddProjectView'
 import { TASK_SECONDARY_DRAWER_Z_INDEX } from '../task-list/mobile-tasks-options'
+import type { ProjectRowOwner } from './project-row-sheet-model'
 import type { MobileTasksAddProject } from './use-mobile-tasks-add-project'
 
 // "Repository not in Orca" for a GitHub Project item: clone it or pick its folder, as views of this one drawer.
 export function renderMobileTasksProjectMissingRepoDrawer(
   model: ConnectionPresentationModel,
+  projectRow: Pick<ProjectRowOwner, 'projectRepoNotInOrca' | 'setProjectRepoNotInOrca'>,
   addProject: MobileTasksAddProject
 ) {
-  const {
-    colors,
-    styles,
-    t,
-    copiedLinkKey,
-    copyTextToClipboard,
-    projectRepoNotInOrca,
-    setProjectRepoNotInOrca,
-    taskUiReady
-  } = model
+  const { colors, styles, t, copiedLinkKey, copyTextToClipboard, taskUiReady } = model
+  const { projectRepoNotInOrca, setProjectRepoNotInOrca } = projectRow
   // Only an item whose repository is known can be cloned or matched to a folder; older hosts can't add one.
   const addHere = projectRepoNotInOrca?.row ? addProject.hostLabel : null
   const adding = addProject.flow.page !== null

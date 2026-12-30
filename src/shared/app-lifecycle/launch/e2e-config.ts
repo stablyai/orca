@@ -2,6 +2,7 @@ export type E2EConfig = {
   enabled: boolean
   headless: boolean
   exposeStore: boolean
+  layoutCacheOracle: boolean
   userDataDir: string | null
   /** ORCA_E2E_TERMINAL_PARKING_DELAY_MS shortens hidden-view parking delays; null retains production timing. */
   terminalParkingDelayMs: number | null
@@ -12,6 +13,7 @@ export type E2EConfig = {
 type E2EConfigInput = {
   headless?: boolean
   exposeStore?: boolean
+  layoutCacheOracle?: boolean
   userDataDir?: string | null
   terminalParkingDelayMs?: number | null
   terminalRetentionLimit?: number | null
@@ -21,6 +23,7 @@ export function createE2EConfig(input: E2EConfigInput): E2EConfig {
   const userDataDir = input.userDataDir?.trim() || null
   const headless = Boolean(input.headless)
   const exposeStore = Boolean(input.exposeStore)
+  const layoutCacheOracle = Boolean(input.layoutCacheOracle)
   const terminalParkingDelayMs =
     typeof input.terminalParkingDelayMs === 'number' &&
     Number.isFinite(input.terminalParkingDelayMs) &&
@@ -39,6 +42,7 @@ export function createE2EConfig(input: E2EConfigInput): E2EConfig {
     enabled: headless || exposeStore || userDataDir !== null,
     headless,
     exposeStore,
+    layoutCacheOracle,
     userDataDir,
     terminalParkingDelayMs,
     terminalRetentionLimit

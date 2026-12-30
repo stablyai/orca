@@ -14,7 +14,7 @@ export type Env = {
   WAKE_ADMIN_KEY?: string
   WAKE_ADMIN_KEY_NEXT?: string
   WAKE_ADMIN_ISSUER?: string
-  // Spike only: '1' answers GET /__spike/object/<hostId> (object colo, design W7). Never deployed.
+  // Spike only: '1' answers GET /__spike/object/<hostId> (object colo). Never deployed.
   SPIKE_DEBUG?: string
   // Version label baked in per deploy (--var EDGE_VERSION:<tag>), reported by metrics.
   EDGE_VERSION?: string
@@ -33,14 +33,29 @@ const DEFAULT_REFUSE_COUNTRIES = 'CN'
 // Validated once per isolate. A misconfigured deploy fails every request loudly (500).
 export function wakeConfig(env: Env): WakeConfig {
   const cached = configs.get(env)
-  if (cached) { return cached }
-  if (!env.WAKE_JWKS_URL && !env.WAKE_JWKS) { throw new Error('connector_wake_config_jwks') }
-  if (env.WAKE_JWKS_URL && !env.WAKE_AUTH_ISSUER) { throw new Error('connector_wake_config_issuer') }
-  if (!env.WAKE_ADMIN_KEY || env.WAKE_ADMIN_KEY.length < 32 || !env.WAKE_ADMIN_ISSUER) { throw new Error('connector_wake_config_admin') }
+  if (cached) {
+    return cached
+  }
+  if (!env.WAKE_JWKS_URL && !env.WAKE_JWKS) {
+    throw new Error('connector_wake_config_jwks')
+  }
+  if (env.WAKE_JWKS_URL && !env.WAKE_AUTH_ISSUER) {
+    throw new Error('connector_wake_config_issuer')
+  }
+  if (!env.WAKE_ADMIN_KEY || env.WAKE_ADMIN_KEY.length < 32 || !env.WAKE_ADMIN_ISSUER) {
+    throw new Error('connector_wake_config_admin')
+  }
   // A rotation key, once set, must be as strong as the primary ('' counts as cleared).
-  if (env.WAKE_ADMIN_KEY_NEXT && env.WAKE_ADMIN_KEY_NEXT.length < 32) { throw new Error('connector_wake_config_admin_next') }
-  const countries = (env.WAKE_REFUSE_COUNTRIES ?? DEFAULT_REFUSE_COUNTRIES).split(',').map((c) => c.trim().toUpperCase()).filter(Boolean)
-  if (countries.some((c) => !/^[A-Z]{2}$/.test(c))) { throw new Error('connector_wake_config_refuse_countries') }
+  if (env.WAKE_ADMIN_KEY_NEXT && env.WAKE_ADMIN_KEY_NEXT.length < 32) {
+    throw new Error('connector_wake_config_admin_next')
+  }
+  const countries = (env.WAKE_REFUSE_COUNTRIES ?? DEFAULT_REFUSE_COUNTRIES)
+    .split(',')
+    .map((c) => c.trim().toUpperCase())
+    .filter(Boolean)
+  if (countries.some((c) => !/^[A-Z]{2}$/.test(c))) {
+    throw new Error('connector_wake_config_refuse_countries')
+  }
   const config: WakeConfig = { refuseCountries: new Set(countries) }
   configs.set(env, config)
   return config

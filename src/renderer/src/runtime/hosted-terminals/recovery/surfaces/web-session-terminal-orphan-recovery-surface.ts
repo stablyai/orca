@@ -14,6 +14,7 @@ import {
   toHostSessionTabId
 } from '../../../../../../shared/workspace-layout/terminal-surface-id'
 import {
+  closedHostTabIds,
   hasTerminalHandleRetirementProof,
   isRemovedSnapshot,
   isValidReadySurface,
@@ -27,8 +28,6 @@ import type { WebTerminalOrphanTopologyState } from './web-session-terminal-orph
 export type TerminalOrphanRecoveryState = WebTerminalOrphanTopologyState & {
   tabsByWorktree: Record<string, TerminalTab[]>
 }
-
-export type RecoveryDisposition = 'claim' | 'retain' | 'remove'
 
 type RecoverySurfaceCoordinates = {
   tabId: string
@@ -107,6 +106,7 @@ export function prepareTerminalOrphanRecovery(
     return { candidates: [], unresolved: [], observed: [], retained: [] }
   }
   const rowsBySurface = terminalRowsBySurface(snapshot)
+  const closedTabIds = closedHostTabIds(snapshot)
   const candidates: RecoverySurface[] = []
   const unresolved: UnresolvedRecoverySurface[] = []
   const observed: RecoverySurface[] = []
@@ -117,6 +117,10 @@ export function prepareTerminalOrphanRecovery(
     }
     const layout = state.terminalLayoutsByTabId[localTab.id]
     const tabId = toHostSessionTabId(localTab.id)
+    // Recovering any pane of a tab the host closed would put the tab back in the frame.
+    if (closedTabIds.has(tabId)) {
+      continue
+    }
     for (const { leafId, offTree } of terminalLayoutLeafIds(layout)) {
       const remotePtyId = layout?.ptyIdsByLeafId?.[leafId]
       const remote = remotePtyId ? parseRemoteRuntimePtyId(remotePtyId) : null

@@ -3,7 +3,7 @@ import type { AppState } from '@/store/types'
 import { findSiblingGroupId } from '../../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import { findStructuredLaunchTab } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
 import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import { requestNativeChatComposerFocus } from '../../composer/focus/native-chat-composer-focus-intent'
+import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import {
   moveTabToGroup,
   moveTabToNewPaneColumn

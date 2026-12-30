@@ -7,19 +7,47 @@ import {
   type NativeChatMessage
 } from '../../../shared/native-chat/native-chat-types'
 import type { AgentSessionTokenUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
-import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { buildImageDataUri } from '../../../shared/file-preview/image-data-uri'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
-import { toolResultOutput } from './transcript-record-blocks'
+import { blockText, toolResultOutput } from './transcript-record-blocks'
+import { agentSessionCompactionRow } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
+import { structuredAgentSessionStatusBlock } from '../../../shared/agent-session/view/structured-agent-session-status-block'
+import { agentSessionReplyBoundaryBody } from '../agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { decodeKnownCustomMessageBlocks } from './omp-custom-message-blocks'
+
+const OMP_TODO_REMINDER_PREFIX =
+  /^<system-reminder>\nYou stopped with \d+ incomplete todo item\(s\):/
 
 export function decodeOmpTranscriptLine(
   line: string,
   fallbackId: string
 ): NativeChatMessage | null {
+  // Worker transcript reads keep raw pi-goal prompt text rather than chat-only compact summaries.
+  return decodeOmpRecord(parseJsonObject(line), fallbackId, { compactPiGoal: false })
+}
+
+/** Chat reads end the reply where a todo_reminder sends OMP back to work, so the answer stays visible. */
+export function decodeOmpChatTranscriptLine(
+  line: string,
+  fallbackId: string
+): NativeChatMessage | null {
   const record = parseJsonObject(line)
+  const row = decodeOmpRecord(record, fallbackId)
+  return row &&
+    asRecord(record?.message)?.role === 'developer' &&
+    isOmpTodoReminderBlocks(row.blocks)
+    ? { ...row, blocks: [{ type: 'text', ...agentSessionReplyBoundaryBody() }] }
+    : row
+}
+
+function decodeOmpRecord(
+  record: Record<string, unknown> | null,
+  fallbackId: string,
+  customOptions?: { compactPiGoal?: boolean }
+): NativeChatMessage | null {
   if (
     !record ||
     (record.type !== 'message' && record.type !== 'custom_message' && record.type !== 'compaction')
@@ -34,15 +62,14 @@ export function decodeOmpTranscriptLine(
     return {
       id,
       role: 'system',
-      blocks: [{ type: 'text', text: 'Context compacted', presentation: 'compaction' }],
+      blocks: [structuredAgentSessionStatusBlock(agentSessionCompactionRow(record.tokensBefore))],
       timestamp,
       source: 'transcript'
     }
   }
 
   if (record.type === 'custom_message') {
-    // Match OMP visibility: undisplayed custom messages are hidden extension state.
-    const customBlocks = record.display === true ? ompCustomMessageBlocks(record) : []
+    const customBlocks = displayedCustomMessageBlocks(record, customOptions)
     return customBlocks.length === 0
       ? null
       : { id, role: 'system', blocks: customBlocks, timestamp, source: 'transcript' }
@@ -55,6 +82,7 @@ export function decodeOmpTranscriptLine(
   const role = extractString(message.role)
 
   if (role === 'toolResult') {
+    const callId = extractString(message.toolCallId)
     return {
       id,
       role: 'tool',
@@ -62,6 +90,7 @@ export function decodeOmpTranscriptLine(
         {
           type: 'tool-result',
           output: toolResultOutput(message.content),
+          ...(callId ? { callId } : {}),
           ...(message.isError === true ? { isError: true } : {})
         }
       ],
@@ -95,9 +124,17 @@ export function decodeOmpTranscriptLine(
         }
   }
 
-  // Pre-v3 custom/hookMessage rows use the same display gate as current custom_message rows.
-  if ((role === 'custom' || role === 'hookMessage') && message.display !== true) {
-    return null
+  // Pre-v3 custom/hookMessage rows share the display gate; empty custom decodes keep legacy content.
+  if (role === 'custom' || role === 'hookMessage') {
+    if (message.display !== true) {
+      return null
+    }
+    const customBlocks = decodeKnownCustomMessageBlocks(message, customOptions)
+    const legacyBlocks =
+      customBlocks && customBlocks.length > 0 ? customBlocks : ompContentBlocks(message.content)
+    return legacyBlocks.length === 0
+      ? null
+      : { id, role: 'system', blocks: legacyBlocks, timestamp, source: 'transcript' }
   }
   const blocks = ompContentBlocks(message.content)
   if (blocks.length === 0) {
@@ -123,6 +160,10 @@ export function decodeOmpTranscriptLine(
     }
   }
   return { id, role: role === 'user' ? 'user' : 'system', blocks, timestamp, source: 'transcript' }
+}
+
+function isOmpTodoReminderBlocks(blocks: readonly NativeChatBlock[]): boolean {
+  return blocks.some((block) => block.type === 'text' && OMP_TODO_REMINDER_PREFIX.test(block.text))
 }
 
 function ompServing(
@@ -198,25 +239,14 @@ function ompFileMentionPaths(files: unknown): string[] {
   return paths
 }
 
-function ompCustomMessageBlocks(record: Record<string, unknown>): NativeChatBlock[] {
-  if (record.customType !== 'advisor') {
-    return ompContentBlocks(record.content)
-  }
-  // OMP shows advisor cards from their notes; the content is the model-facing <advisory> markup.
-  const notes = asRecord(record.details)?.notes
-  const lines = (Array.isArray(notes) ? notes : []).flatMap((value) => {
-    const entry = asRecord(value)
-    const note = extractString(entry?.note)
-    if (!note) {
-      return []
-    }
-    const source = extractString(entry?.advisor) ?? 'Advisor'
-    const severity = extractString(entry?.severity)
-    return [`${source}${severity ? ` (${severity})` : ''}: ${note}`]
-  })
-  return lines.length === 0
-    ? []
-    : [{ type: 'text', text: lines.join('\n'), presentation: NATIVE_CHAT_ADVISOR_PRESENTATION }]
+/** An extension's custom message, shared by OMP and Pi; undisplayed ones are hidden extension state. */
+export function displayedCustomMessageBlocks(
+  record: Record<string, unknown>,
+  options?: { compactPiGoal?: boolean }
+): NativeChatBlock[] {
+  return record.display === true
+    ? (decodeKnownCustomMessageBlocks(record, options) ?? ompContentBlocks(record.content))
+    : []
 }
 
 function ompContentBlocks(content: unknown): NativeChatBlock[] {
@@ -242,16 +272,22 @@ function ompContentBlock(record: Record<string, unknown> | null): NativeChatBloc
   }
   switch (record.type) {
     case 'text': {
-      const text = extractString(record.text)
+      const text = blockText(record.text)
       return text ? { type: 'text', text } : null
     }
     case 'thinking': {
-      const text = extractString(record.thinking) ?? extractString(record.text)
+      const text = blockText(record.thinking) ?? blockText(record.text)
       return text ? { type: 'text', text } : null
     }
     case 'toolCall': {
       const name = extractString(record.name) ?? 'tool'
-      return { type: 'tool-call', name, input: record.arguments }
+      const callId = extractString(record.id)
+      return {
+        type: 'tool-call',
+        name,
+        input: record.arguments,
+        ...(callId ? { callId } : {})
+      }
     }
     case 'image': {
       const data = extractString(record.data)

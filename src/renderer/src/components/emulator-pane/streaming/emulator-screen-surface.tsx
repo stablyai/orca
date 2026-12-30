@@ -79,6 +79,7 @@ export function EmulatorScreenSurface({
   const ariaLabel = getEmulatorScreenAriaLabel(isLive, keyboardCaptureActive, t)
   return (
     <div
+      data-orca-history-swipe-ignore={isLive && !loading && !streamError ? '' : undefined}
       className={cn(
         frameLayout
           ? 'absolute overflow-hidden bg-black ring-1 ring-white/10'

@@ -1,4 +1,8 @@
 import type { CommonProps } from '../../shared/telemetry/telemetry-event-classification'
+import {
+  isTelemetryInstallId,
+  parseOnboardingAgentSurfaceCohort
+} from '../../shared/telemetry/telemetry-settings-types'
 import type { Store } from '../persistence/loading-store/store'
 import { ensureChatUiLaunchTipCohort } from './chat-ui-launch-tip-cohort'
 
@@ -7,6 +11,7 @@ export function experimentCohortProps(
 ): Pick<
   CommonProps,
   | 'onboarding_language_v1'
+  | 'onboarding_agent_surface_v1'
   | 'chat_ui_launch_tip_v1'
   | 'chat_ui_launch_tip_rollout_v1'
   | 'chat_ui_launch_tip_targeting_v1'
@@ -18,6 +23,9 @@ export function experimentCohortProps(
   const historical = telemetry?.chatUiLaunchTipCohort
   const rollout = telemetry?.chatUiLaunchTipRolloutCohort
   const language = telemetry?.onboardingLanguageCohort
+  const agentSurface = isTelemetryInstallId(telemetry?.installId)
+    ? parseOnboardingAgentSurfaceCohort(telemetry?.onboardingAgentSurfaceCohort)
+    : undefined
   const buttonEmphasis = telemetry?.chatUiLaunchTipButtonEmphasis
   const targeting =
     cohort === 'treatment' ||
@@ -27,6 +35,7 @@ export function experimentCohortProps(
       ? telemetry?.chatUiLaunchTipTargeting?.mode
       : undefined
   return {
+    ...(agentSurface ? { onboarding_agent_surface_v1: agentSurface } : {}),
     onboarding_language_v1:
       language === 'control' || language === 'treatment' ? language : undefined,
     chat_ui_launch_tip_v1:

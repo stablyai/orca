@@ -63,10 +63,10 @@ export function googleSetupBlockerText(
           })
         : t('chat.botCards.google.blocker.stopped', 'Setup stopped.')
     case 'paused':
+      // The card names the step right above.
       return t(
-        'chat.botCards.google.blocker.paused',
-        'The setup paused at {{step}}. Everything so far is saved.',
-        { step: googleSetupStepTitle(t, locale, blocker.step, []) }
+        'chat.botCards.google.blocker.pausedHere',
+        'Paused here. Everything so far is saved.'
       )
     case 'needs-user':
       return (

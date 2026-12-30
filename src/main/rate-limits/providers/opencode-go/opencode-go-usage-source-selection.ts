@@ -123,10 +123,19 @@ function apiFailureResult(
 function fetchWithoutApiKey(
   input: OpenCodeGoUsageSourceInput
 ): Promise<ProviderRateLimits> | ProviderRateLimits {
+  if (input.signal?.aborted) {
+    return emptyResult('OpenCode Go usage request cancelled', 'unavailable')
+  }
   return normalizeCookieInput(input.cookie)
-    ? fetchOpenCodeGoRateLimits(input.cookie, input.workspaceIdOverride, input.networkProxySettings)
+    ? fetchOpenCodeGoRateLimits(
+        input.cookie,
+        input.workspaceIdOverride,
+        input.networkProxySettings,
+        input.signal
+      )
     : emptyResult('No OpenCode Go API key or session cookie configured', 'unavailable', {
-        failureKind: 'missing-credentials'
+        failureKind: 'missing-credentials',
+        apiKeyBilling: true
       })
 }
 
@@ -143,10 +152,11 @@ async function fetchConsoleLoginUsage(
   }
   const outcome = await fetchOpenCodeGoUsageWithApiKey(key, input.signal, orgId)
   // A caller abort says nothing about the org, so it neither proves Go nor starts a backoff.
-  if (!input.signal?.aborted) {
-    recordConsoleGoVerdict(orgId, outcome)
-    input.onApiKeyResolved?.(consoleOrgsWithGo.has(orgId) ? resolution : { status: 'missing' })
+  if (input.signal?.aborted) {
+    return emptyResult('OpenCode Go usage request cancelled', 'unavailable')
   }
+  recordConsoleGoVerdict(orgId, outcome)
+  input.onApiKeyResolved?.(consoleOrgsWithGo.has(orgId) ? resolution : { status: 'missing' })
   if (outcome.kind === 'ok') {
     return usageResult(outcome.windows, tier)
   }
@@ -158,6 +168,9 @@ async function fetchConsoleLoginUsage(
 export async function fetchOpenCodeGoUsage(
   input: OpenCodeGoUsageSourceInput
 ): Promise<ProviderRateLimits> {
+  if (input.signal?.aborted) {
+    return emptyResult('OpenCode Go usage request cancelled', 'unavailable')
+  }
   const context = input.settingsApiKey?.trim()
     ? {}
     : {
@@ -169,6 +182,9 @@ export async function fetchOpenCodeGoUsage(
     settingsOverride: input.settingsApiKey,
     ...context
   })
+  if (input.signal?.aborted) {
+    return emptyResult('OpenCode Go usage request cancelled', 'unavailable')
+  }
   if (apiKeyResolution.status === 'found' && apiKeyResolution.tier === 'opencode-console-login') {
     return fetchConsoleLoginUsage(input, apiKeyResolution)
   }
@@ -187,6 +203,9 @@ export async function fetchOpenCodeGoUsage(
 
   const { key, tier } = apiKeyResolution
   const outcome = await fetchOpenCodeGoUsageWithApiKey(key, input.signal)
+  if (input.signal?.aborted) {
+    return emptyResult('OpenCode Go usage request cancelled', 'unavailable')
+  }
   if (outcome.kind === 'ok') {
     return usageResult(outcome.windows, tier)
   }
@@ -197,7 +216,11 @@ export async function fetchOpenCodeGoUsage(
   const cookieResult = await fetchOpenCodeGoRateLimits(
     input.cookie,
     input.workspaceIdOverride,
-    input.networkProxySettings
+    input.networkProxySettings,
+    input.signal
   )
+  if (input.signal?.aborted) {
+    return emptyResult('OpenCode Go usage request cancelled', 'unavailable')
+  }
   return cookieResult.status === 'ok' ? cookieResult : apiFailureResult(outcome, tier)
 }

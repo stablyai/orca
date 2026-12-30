@@ -1,3 +1,5 @@
+import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
+
 const MASKED_TEXT_MAX_CHARS = 160
 
 // Mask paths/file URLs before clamping; page and schema text can quote user locations.
@@ -10,6 +12,6 @@ export function maskUserText(text: string): string {
       '$1[path]'
     )
   return masked.length > MASKED_TEXT_MAX_CHARS
-    ? `${masked.slice(0, MASKED_TEXT_MAX_CHARS)}…`
+    ? `${sliceAtCodeUnitLimit(masked, MASKED_TEXT_MAX_CHARS)}…`
     : masked
 }

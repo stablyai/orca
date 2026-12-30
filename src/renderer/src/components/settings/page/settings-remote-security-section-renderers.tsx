@@ -1,7 +1,6 @@
 import { DeveloperPermissionsPane } from '../developer-permissions/DeveloperPermissionsPane'
 import { PrivacyPane } from '../privacy/PrivacyPane'
 import { RuntimeEnvironmentsPane } from '../runtime-environments/catalog/RuntimeEnvironmentsPane'
-import { RuntimeServersHeaderActions } from '../runtime-environments/runtime-servers-header-actions'
 import { RuntimeServersPageProvider } from '../runtime-environments/runtime-servers-page-context'
 import { SshPane } from '../ssh/SshPane'
 import { SshHostsHeaderSlot, SshHostsHeaderSlotProvider } from '../ssh/ssh-hosts-header-slot'
@@ -30,7 +29,6 @@ export function renderServersSettingsSection(
               )
         }
         searchEntries={navigation.getSectionSearchEntries('servers')}
-        headerAction={mounted ? <RuntimeServersHeaderActions /> : undefined}
         fullWidthDescriptionOnNarrow
       >
         {mounted ? (

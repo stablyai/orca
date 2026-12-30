@@ -22,8 +22,13 @@ export function restoreActiveTabIdByWorktree({
 }): Record<string, string | null> {
   const activeTabIdByWorktree: Record<string, string | null> = {}
   if (session.activeTabIdByWorktree) {
-    for (const [wId, tabId] of Object.entries(session.activeTabIdByWorktree)) {
-      if (!validWorktreeIds.has(wId) || !tabId) {
+    const activeByWorktree = session.activeTabIdByWorktree
+    for (const wId of validWorktreeIds) {
+      if (!Object.hasOwn(activeByWorktree, wId)) {
+        continue
+      }
+      const tabId = activeByWorktree[wId]
+      if (!tabId) {
         continue
       }
       // Follow subsumed rows to the canonical twin holding their PTY so workspace focus survives.

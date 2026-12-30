@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 import { isPluginJsonObject } from './plugin-json-object'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 /** Enough to fix several mistakes per edit without flooding a one-line error surface. */
 export const PLUGIN_SCHEMA_ISSUE_LIMIT = 8
@@ -86,7 +87,9 @@ function issueMessage(issue: z.core.$ZodIssue, input: unknown): string {
 }
 
 function capped(line: string): string {
-  return line.length > LINE_MAX_LENGTH ? `${line.slice(0, LINE_MAX_LENGTH - 1)}…` : line
+  return line.length > LINE_MAX_LENGTH
+    ? `${sliceAtCodeUnitLimit(line, LINE_MAX_LENGTH - 1)}…`
+    : line
 }
 
 /** Distinct `path: message` lines, at most `limit`, plus how many were left out. `input` is the

@@ -65,6 +65,7 @@ export const MobileFolderWorktreeRow = memo(function MobileFolderWorktreeRow({
     .join(' · ')
   return (
     <ListRow
+      emphasis="content"
       title={worktree.repo}
       subtitle={subtitle}
       value={

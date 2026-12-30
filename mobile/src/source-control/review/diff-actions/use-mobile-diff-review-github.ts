@@ -2,14 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { triggerError, triggerSuccess } from '../../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 import { fetchSetPRFileViewed } from '../github-operations/github-pr-review-line-mutations'
 import { useHostMutation } from '../../../query/host-mutation'
 import { prCommentTarget, prCommentWrite } from '../pull-request/comments/pr-comment-writes'
 import {
   applyMobileDiffReviewGitHubViewed,
   buildMobileDiffReviewGitHub,
-  canCommentOnGitHub,
+  gitHubCommentRange,
   gitHubViewedFile,
   type MobileDiffReviewGitHub
 } from './mobile-diff-review-github'
@@ -114,6 +114,7 @@ export function useMobileDiffReviewGitHub(input: Input) {
         return Promise.resolve(false)
       }
       if (!client || connState !== 'connected') {
+        triggerError()
         setActionError(translate('common.waitingForHost', 'Waiting for host…'))
         return Promise.resolve(false)
       }
@@ -130,6 +131,7 @@ export function useMobileDiffReviewGitHub(input: Input) {
           return next
         })
       setPending(true)
+      triggerSelection()
       patchPrFileViewed(pullRequestId, path, nextViewed ? 'VIEWED' : 'UNVIEWED')
       return fetchSetPRFileViewed(client, worktreeId, {
         pullRequestId,
@@ -171,9 +173,11 @@ export function useMobileDiffReviewGitHub(input: Input) {
       line: number
       body: string
     }): Promise<{ ok: true } | { ok: false; error: string | null }> => {
-      if (!client || !github?.headSha || !canCommentOnGitHub(github, args.item, args)) {
+      const range = gitHubCommentRange(github, args.item, args)
+      if (!client || !github?.headSha || !range) {
         return { ok: false, error: null }
       }
+      triggerSelection()
       try {
         // Re-reads only the comments, so the new thread shows under its line.
         await postComment({
@@ -186,8 +190,8 @@ export function useMobileDiffReviewGitHub(input: Input) {
               prNumber: github.prNumber,
               commitId: github.headSha,
               path: args.item.filePath,
-              line: args.line,
-              startLine: args.startLine,
+              line: range.line,
+              startLine: range.startLine,
               body: args.body
             }
           }
@@ -197,7 +201,6 @@ export function useMobileDiffReviewGitHub(input: Input) {
         triggerError()
         return { ok: false, error: error instanceof Error ? error.message : null }
       }
-      triggerSuccess()
       return { ok: true }
     },
     [client, github, postComment, prQueries, worktreeId]

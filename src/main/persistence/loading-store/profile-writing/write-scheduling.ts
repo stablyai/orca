@@ -1,6 +1,7 @@
+import { randomUUID } from 'node:crypto'
 import type { StoreRuntimeState } from '../store-runtime-state'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { PrimaryStateWriteOperations } from './primary-state-writes'
-import { enqueueWrite } from './primary-state-writes'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   notifyWorkspaceSessionWritten,
@@ -8,10 +9,15 @@ import {
   type WorkspaceSessionOperationListener,
   type WorkspaceSessionWriteListener
 } from '../workspace-sessions/workspace-session-write-listeners'
-import { ptyBindingGenerationOf } from '../terminal-bindings/pty-binding-generations'
-import type { PartitionEditorViews } from '../workspace-sessions/layout-editor-views'
+import type { PartitionHeldLayout } from '../workspace-sessions/held-layouts'
 import type { ProfileSaveDomains } from '../../profile-save-domains'
+import { isWorkspaceSessionDomain } from '../../workspace-session-domains'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import {
+  invalidateLocalTaskFolderRootsIndex,
+  invalidateWorktreeIdentityAliasesIndex,
+  invalidateWorktreeMetaStructureIndex
+} from '../worktree-metadata/worktree-meta-structure-index'
 
 export type StateWriteOptions = {
   /** Set only when the write leaves every host's and folder's external conversation links unchanged. */
@@ -25,6 +31,17 @@ export type StateWriteOptions = {
   onlyExternalConversationLinks?: true
   /** Set only when the write leaves every workspace's unread and archived flags unchanged. */
   preservesUnreadState?: boolean
+  /** Set only when the write neither added nor removed any key in `state.worktreeMeta`. */
+  preservesWorktreeMetaKeys?: boolean
+  preservesTaskFolderRoots?: boolean
+  /** Set only when every mutated worktree metadata row is reported through `onWorktreeMetaWritten`. */
+  notifiesWorktreeMetaListeners?: boolean
+  /** Set only when a worktree metadata write leaves every workspace's title fields (`displayName`, host identity) unchanged. */
+  preservesWindowTitleFields?: boolean
+  /** Exact worktree IDs deleted from `worktreeMeta`, so listeners can invalidate only those rows instead of every workspace. */
+  removedWorktreeMetaIds?: ReadonlySet<string>
+  /** Set only when a catalog write cannot re-home any surviving workspace's session partition. */
+  preservesRoutingCatalog?: boolean
 }
 
 type UnreadFlags = { isUnread?: boolean; isArchived?: boolean }
@@ -74,175 +91,156 @@ const SAVE_MAX_WAIT_MS = 5_000
 type WriteSchedulingOperationsRuntime = Pick<
   StoreRuntimeState,
   | 'activeViewPreference'
-  | 'automationListProjectionCache'
-  | 'pendingAutomationRunsAfter'
-  | 'dirtyProfileStateDomains'
-  | 'firstPendingSaveAt'
-  | 'pendingWrite'
-  | 'profileMaintenancePending'
-  | 'quitFlushStarted'
-  | 'writeGeneration'
-  | 'writeTimer'
-  | 'writesFrozen'
-  | 'workspaceSessionWriteListeners'
-  | 'workspaceSessionOperationListeners'
-  | 'stateWriteListeners'
-  | 'worktreeMetaWriteListeners'
-  | 'workspaceMetadataCursor'
+  | 'admission'
+  | 'automationList'
+  | 'automationRunsChanges'
+  | 'changes'
+  | 'heldLayouts'
+  | 'listeners'
+  | 'pendingWork'
   | 'ptyBindingGenerations'
-  | 'layoutEditorViews'
+  | 'saveTimer'
   | 'state'
 >
 
-const writeSchedulingOperationsContext = Symbol('WriteSchedulingOperations')
-type WriteSchedulingOperationsContext = {
-  runtime: WriteSchedulingOperationsRuntime
-  writes: PrimaryStateWriteOperations
-}
-
 export class WriteSchedulingOperations {
-  readonly [writeSchedulingOperationsContext]: WriteSchedulingOperationsContext
+  /** This store's workspaceMetadata position: a new epoch per process, one seq per published record. */
+  private readonly metadataEpoch = randomUUID()
+  private metadataSeq = 0
 
-  constructor(runtime: WriteSchedulingOperationsRuntime, writes: PrimaryStateWriteOperations) {
-    this[writeSchedulingOperationsContext] = { runtime, writes }
-  }
+  constructor(
+    private readonly runtime: WriteSchedulingOperationsRuntime,
+    private readonly writes: PrimaryStateWriteOperations
+  ) {}
 
   async waitForPendingWrite(): Promise<void> {
-    const { runtime } = this[writeSchedulingOperationsContext]
-    await Promise.all([runtime.pendingWrite, runtime.activeViewPreference.waitForPendingWrite()])
+    const { runtime } = this
+    await Promise.all([
+      runtime.pendingWork.write,
+      runtime.activeViewPreference.waitForPendingWrite()
+    ])
   }
 
   /** Observe in-memory session writes; callbacks must not throw or block. */
   onWorkspaceSessionWritten(listener: WorkspaceSessionWriteListener): () => void {
-    const { runtime } = this[writeSchedulingOperationsContext]
-    runtime.workspaceSessionWriteListeners.add(listener)
-    return () => {
-      runtime.workspaceSessionWriteListeners.delete(listener)
-    }
+    return this.runtime.listeners.onSessionWritten(listener)
   }
 
   /** Main-owned layouts notify once after all declared partitions; callbacks must not throw or block. */
   onWorkspaceSessionOperationEnded(listener: WorkspaceSessionOperationListener): () => void {
-    const { runtime } = this[writeSchedulingOperationsContext]
-    runtime.workspaceSessionOperationListeners.add(listener)
-    return () => {
-      runtime.workspaceSessionOperationListeners.delete(listener)
-    }
+    return this.runtime.listeners.onSessionOperationEnded(listener)
   }
 
-  getPtyBindingGeneration(hostId: ExecutionHostId, leafId: string): number | undefined {
-    return ptyBindingGenerationOf(this[writeSchedulingOperationsContext].runtime, hostId, leafId)
+  getPtyBindingGeneration(hostId: WorkspaceSessionPartitionId, leafId: string): number | undefined {
+    return this.runtime.ptyBindingGenerations.of(hostId, leafId)
   }
 
-  getLayoutEditorViews(hostId: ExecutionHostId): PartitionEditorViews | undefined {
-    return this[writeSchedulingOperationsContext].runtime.layoutEditorViews.get(hostId)
+  getPtyBindingGenerations(
+    hostId: WorkspaceSessionPartitionId
+  ): ReadonlyMap<string, number> | undefined {
+    return this.runtime.ptyBindingGenerations.forHost(hostId)
+  }
+
+  getPtyBindingGenerationVersion(hostId?: WorkspaceSessionPartitionId): number {
+    return this.runtime.ptyBindingGenerations.version(hostId)
+  }
+
+  getHeldLayouts(hostId: WorkspaceSessionPartitionId): PartitionHeldLayout | undefined {
+    return this.runtime.heldLayouts.get(hostId)
   }
 
   /** Observe save-scheduling writes; callbacks must not throw or block. */
   onStateWritten(listener: StateWriteListener): () => void {
-    const { runtime } = this[writeSchedulingOperationsContext]
-    runtime.stateWriteListeners.add(listener)
-    return () => {
-      runtime.stateWriteListeners.delete(listener)
-    }
+    return this.runtime.listeners.onStateWritten(listener)
   }
 
   /** The workspaceMetadata position a listing records when it reads metadata. */
   getWorkspaceMetadataCursor(): { epoch: string; seq: number } {
-    const { epoch, seq } = this[writeSchedulingOperationsContext].runtime.workspaceMetadataCursor
-    return { epoch, seq }
+    return { epoch: this.metadataEpoch, seq: this.metadataSeq }
   }
 
   /** Advances the position for one published record; call in the same turn as its metadata write. */
   advanceWorkspaceMetadataCursor(): { epoch: string; seq: number } {
-    const cursor = this[writeSchedulingOperationsContext].runtime.workspaceMetadataCursor
-    cursor.seq += 1
-    return { epoch: cursor.epoch, seq: cursor.seq }
+    this.metadataSeq += 1
+    return this.getWorkspaceMetadataCursor()
   }
 
   /** Observe each host-qualified worktree metadata write; callbacks must not throw, block or write. */
   onWorktreeMetaWritten(listener: WorktreeMetaWriteListener): () => void {
-    const { runtime } = this[writeSchedulingOperationsContext]
-    runtime.worktreeMetaWriteListeners.add(listener)
-    return () => {
-      runtime.worktreeMetaWriteListeners.delete(listener)
-    }
+    return this.runtime.listeners.onWorktreeMetaWritten(listener)
   }
-}
 
-/** Saves the rows of the domains a mutation changed; `written` names the partition's changed workspaces when the writer knows them. */
-export function scheduleSave(
-  owner: WriteSchedulingOperations,
-  domains: ProfileSaveDomains,
-  writtenHostId?: ExecutionHostId,
-  written?: WrittenWorkspaceScope,
-  options?: StateWriteOptions
-): void {
-  scheduleDomainSave(owner, domains, writtenHostId, written, options)
-}
+  /** Saves the rows of the domains a mutation changed; `written` names the partition's changed workspaces when the writer knows them. */
+  scheduleSave(
+    domains: ProfileSaveDomains,
+    writtenHostId?: WorkspaceSessionPartitionId,
+    written?: WrittenWorkspaceScope,
+    options?: StateWriteOptions
+  ): void {
+    this.scheduleDomainSave(domains, writtenHostId, written, options)
+  }
 
-/** Startup load, migration and maintenance resume only: their changes span the profile. */
-export function scheduleFullProfileSave(owner: WriteSchedulingOperations): void {
-  scheduleDomainSave(owner, undefined)
-}
+  /** Startup load, migration and maintenance resume only: their changes span the profile. */
+  scheduleFullSave(): void {
+    this.scheduleDomainSave(undefined)
+  }
 
-function scheduleDomainSave(
-  owner: WriteSchedulingOperations,
-  dirtyDomains: readonly string[] | undefined,
-  writtenHostId?: ExecutionHostId,
-  written?: WrittenWorkspaceScope,
-  options?: StateWriteOptions
-): void {
-  const { runtime, writes } = owner[writeSchedulingOperationsContext]
-  notifyWorkspaceSessionWritten(
-    runtime,
-    dirtyDomains,
-    writtenHostId,
-    written?.workspaces,
-    written?.refs
-  )
-  for (const listener of runtime.stateWriteListeners) {
-    try {
-      listener(dirtyDomains, options)
-    } catch (error) {
-      // The state already changed; one observer's failure must not hide it from the rest or skip its save.
-      console.error('[store] state write listener failed:', error)
+  private scheduleDomainSave(
+    dirtyDomains: readonly string[] | undefined,
+    writtenHostId?: WorkspaceSessionPartitionId,
+    written?: WrittenWorkspaceScope,
+    options?: StateWriteOptions
+  ): void {
+    const { runtime, writes } = this
+    const { admission, automationRunsChanges, changes, saveTimer } = runtime
+    if (dirtyDomains === undefined || dirtyDomains.includes('worktreeMeta')) {
+      if (!options?.preservesWorktreeMetaKeys) {
+        invalidateWorktreeMetaStructureIndex(runtime.state.worktreeMeta)
+      } else if (!options?.preservesTaskFolderRoots) {
+        invalidateLocalTaskFolderRootsIndex(runtime.state.worktreeMeta)
+      }
     }
-  }
-  runtime.automationListProjectionCache = null
-  // A run list replaced outside the run-delta path saves as a whole row; an older pending delta is stale.
-  if (
-    dirtyDomains?.includes('automationRuns') &&
-    runtime.pendingAutomationRunsAfter !== runtime.state.automationRuns
-  ) {
-    runtime.pendingAutomationRunsAfter = undefined
-  }
-  const trackedDomains = runtime.dirtyProfileStateDomains
-  if (dirtyDomains === undefined) {
-    runtime.dirtyProfileStateDomains = null
-  } else if (trackedDomains !== null) {
-    for (const domain of dirtyDomains) {
-      trackedDomains.add(domain)
+    if (dirtyDomains === undefined || dirtyDomains.includes('worktreeIdentityAliases')) {
+      invalidateWorktreeIdentityAliasesIndex(runtime.state.worktreeIdentityAliases)
     }
+    notifyWorkspaceSessionWritten(
+      runtime,
+      dirtyDomains,
+      writtenHostId,
+      written?.workspaces,
+      written?.refs
+    )
+    runtime.listeners.stateWritten(dirtyDomains, options)
+    if (
+      dirtyDomains === undefined ||
+      dirtyDomains.length === 0 ||
+      !dirtyDomains.every(isWorkspaceSessionDomain)
+    ) {
+      runtime.automationList.forget()
+    }
+    // A run list replaced outside the run-patch path saves as a whole row; older pending patches are stale.
+    if (
+      (dirtyDomains === undefined || dirtyDomains.includes('automationRuns')) &&
+      !automationRunsChanges.isTracking(runtime.state.automationRuns)
+    ) {
+      automationRunsChanges.markReplace()
+    }
+    if (dirtyDomains === undefined) {
+      changes.markEverything()
+    } else {
+      changes.markDomains(...dirtyDomains)
+    }
+    // A timer admitted after the final snapshot could outlive the awaited shutdown work.
+    if (admission.isFinalizing) {
+      return
+    }
+    changes.recordEditTo(dirtyDomains)
+    // Keep an already-armed shorter layout write-behind timer rather than pushing it out to 1 s.
+    if (admission.writesFrozen || saveTimer.isLayoutSaveArmed) {
+      return
+    }
+    saveTimer.debounce('default', { quietMs: SAVE_DEBOUNCE_MS, maxWaitMs: SAVE_MAX_WAIT_MS }, () =>
+      writes.flushScheduled()
+    )
   }
-  // A timer admitted after the final snapshot could outlive the awaited shutdown work.
-  if (runtime.quitFlushStarted || runtime.profileMaintenancePending) {
-    return
-  }
-  runtime.writeGeneration += 1
-  if (runtime.writesFrozen) {
-    return
-  }
-  const now = Date.now()
-  runtime.firstPendingSaveAt ??= now
-  if (runtime.writeTimer) {
-    clearTimeout(runtime.writeTimer)
-  }
-  const untilMaxWait = Math.max(0, runtime.firstPendingSaveAt + SAVE_MAX_WAIT_MS - now)
-  const delay = Math.min(SAVE_DEBOUNCE_MS, untilMaxWait)
-  runtime.writeTimer = setTimeout(() => {
-    runtime.writeTimer = null
-    runtime.firstPendingSaveAt = null
-    void enqueueWrite(writes, { skipIfClean: true }).catch(() => {})
-  }, delay)
 }

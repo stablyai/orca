@@ -100,11 +100,12 @@ export function formatAgentFieldsText(fields: AgentViewFields): string {
 export function formatFieldPairs(fields: AgentViewFields, prefix = ''): string {
   return Object.entries(fields)
     .filter(([, value]) => value !== undefined)
-    .map(([key, value]) =>
-      isFieldRecord(value)
-        ? formatFieldPairs(value, `${prefix}${key}.`)
-        : `${prefix}${key}=${formatFieldValue(value)}`
-    )
+    .map(([key, value]) => {
+      const name = prefix + formatFieldValue(key)
+      return isFieldRecord(value)
+        ? formatFieldPairs(value, `${name}.`)
+        : `${name}=${formatFieldValue(value)}`
+    })
     .join(' ')
 }
 

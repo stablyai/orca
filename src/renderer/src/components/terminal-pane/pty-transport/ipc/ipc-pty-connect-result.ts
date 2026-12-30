@@ -21,6 +21,7 @@ export function projectIpcPtyConnectResult(
       snapshotCols: spawnResult.snapshotCols,
       snapshotRows: spawnResult.snapshotRows,
       ...(spawnResult.snapshotSeq !== undefined ? { snapshotSeq: spawnResult.snapshotSeq } : {}),
+      ...(spawnResult.earlyOutput ? { earlyOutput: spawnResult.earlyOutput } : {}),
       ...(spawnResult.snapshotKittyKeyboardFlags !== undefined
         ? { snapshotKittyKeyboardFlags: spawnResult.snapshotKittyKeyboardFlags }
         : {}),
@@ -57,7 +58,8 @@ export function projectIpcPtyConnectResult(
     spawnResult.agentResumeUnavailable ||
     spawnResult.savedResumeDecision ||
     spawnResult.refusedResume ||
-    spawnResult.launchToken
+    spawnResult.launchToken ||
+    spawnResult.antigravityAccountNotice
   ) {
     return {
       ...facts,

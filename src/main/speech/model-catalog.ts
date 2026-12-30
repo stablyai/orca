@@ -1,4 +1,6 @@
-import type { SpeechModelManifest } from '../../shared/speech/speech-types'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { suggestSpeechModel } from '#shared/speech/models/speech-model-suggestion'
+import type { SpeechModelManifest, VoiceSettings } from '../../shared/speech/speech-types'
 import {
   DICTATION_LANGUAGES,
   NEMOTRON_DICTATION_LANGUAGES,
@@ -13,6 +15,11 @@ import { getSpeechModelErrorRates } from './speech-model-error-rates'
 const legacy = (id: Parameters<typeof getSpeechModelDownloadMetadata>[0]) => ({
   legacyDownloadFiles: getSpeechModelDownloadMetadata(id).downloadFiles
 })
+
+const qwenLanguages =
+  'zh en yue ar de fr es pt id it ko ru th vi ja tr hi ms nl sv da fi pl cs fil fa el ro hu mk'.split(
+    ' '
+  )
 
 export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
   {
@@ -31,7 +38,6 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     recommended: true
   },
   {
-    // Ahead of v2, which measures the same, so it wins the tie as the most accurate English pick.
     id: 'parakeet-unified-en-0.6b',
     label: 'Parakeet Unified EN',
     type: 'transducer',
@@ -47,6 +53,7 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
   {
     id: 'parakeet-tdt-0.6b-v2-int8',
     label: 'Parakeet TDT v2',
+    hiddenByDefault: true,
     type: 'transducer',
     provider: 'local',
     language: 'en',
@@ -137,6 +144,19 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     replacedBy: 'sense-voice-zh-en-ja-ko-yue'
   },
   {
+    id: 'qwen3-asr-0.6b',
+    label: 'Qwen3-ASR 0.6B',
+    type: 'qwen3-asr',
+    provider: 'local',
+    language: 'multilingual',
+    ...getGgufSpeechModelDownload('qwen3-asr-0.6b'),
+    languages: qwenLanguages,
+    dictationLanguages: qwenLanguages,
+    licence: 'Apache-2.0',
+    sampleRate: 16000,
+    streaming: false
+  },
+  {
     id: 'whisper-tiny',
     label: 'Whisper Tiny',
     type: 'whisper',
@@ -177,8 +197,6 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     languages: SENSE_VOICE_DICTATION_LANGUAGES,
     ...getSpeechModelErrorRates('sense-voice-zh-en-ja-ko-yue'),
     licence: 'FunASR Model License',
-    // Turbo scores better here but is 3.5x the download and takes seconds per phrase on a CPU.
-    suggestedFor: ['zh', 'ja', 'ko', 'yue'],
     sampleRate: 16000,
     streaming: false
   },
@@ -244,6 +262,26 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     replacedBy: 'openai-gpt-transcribe'
   }
 ]
+
+export async function suggestHostSpeechModel(
+  catalog: readonly SpeechModelManifest[],
+  { voice, uiLanguage }: { voice?: VoiceSettings; uiLanguage?: string },
+  hasGpu: () => Promise<boolean>,
+  clientLocale?: string
+): Promise<SpeechModelManifest | undefined> {
+  const preferred = hasAppEnvironment()
+    ? (getAppEnvironment().getPreferredSystemLanguages?.() ?? [])
+    : []
+  const languages = clientLocale ? [clientLocale, ...preferred] : preferred
+  const locales = languages.length ? languages : [Intl.DateTimeFormat().resolvedOptions().locale]
+  const options = { uiLanguage, dictationLanguage: voice?.dictationLanguage }
+  const cpu = suggestSpeechModel(catalog, locales, { ...options, favorAccuracy: false })
+  if (!cpu || voice?.speechGpu === 'off') {
+    return cpu
+  }
+  const gpu = suggestSpeechModel(catalog, locales, { ...options, favorAccuracy: true })
+  return gpu && gpu !== cpu && (await hasGpu()) ? gpu : cpu
+}
 
 export function getCatalogModel(id: string): SpeechModelManifest | undefined {
   return SPEECH_MODEL_CATALOG.find((m) => m.id === id)

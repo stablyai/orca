@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import { createIntegrationStateFileCache } from '../../credentials/integration-state-file-cache'
 import {
   parseWslUncPath,
@@ -13,10 +14,16 @@ import {
   ensureCodexDaemonSocketGuard,
   syncSystemConfigIntoManagedCodexHome
 } from '../../codex/configuration/settings/codex-config-mirror'
-import { readCodexTopLevelModelProvider } from '../../codex/structured/launch/codex-model-provider-config'
+import {
+  codexModelProviderSkipsOpenAiAuth,
+  readCodexTopLevelModelProvider
+} from '../../codex/structured/launch/codex-model-provider-config'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
-import { wasWslDistroLastSeenRunningSettled } from '../../wsl/discovery/wsl-background-distro-gate'
+import {
+  isWslDistroRunning,
+  wasWslDistroLastSeenRunningSettled
+} from '../../wsl/discovery/wsl-background-distro-gate'
 import { WSL_UNC_RUNNING_LEASE_MS } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { syncWslCodexConfigInDistro } from '../../codex/configuration/settings/wsl-codex-config-sync'
 
@@ -28,28 +35,28 @@ export type CanonicalCodexConfig = {
 }
 
 export class CodexConfigMirror {
-  private readonly hostModelProvider = createIntegrationStateFileCache({
+  private readonly hostSkipsOpenAiAuth = createIntegrationStateFileCache({
     filePath: () => join(homedir(), '.codex', 'config.toml'),
     readFromDisk: () => {
       try {
-        return readCodexTopLevelModelProvider(
+        return codexModelProviderSkipsOpenAiAuth(
           this.readHostConfigContents(join(homedir(), '.codex', 'config.toml'))
         )
       } catch (error) {
         if (!isDefinitiveAbsence(error)) {
           throw error
         }
-        return null
+        return false
       }
     }
   })
 
-  async readHostModelProvider(): Promise<string | null> {
+  async readHostSkipsOpenAiAuth(): Promise<boolean> {
     try {
-      return await this.hostModelProvider.get()
+      return await this.hostSkipsOpenAiAuth.get()
     } catch {
       console.warn('[codex-accounts] Failed to read canonical provider config')
-      return null
+      return false
     }
   }
 
@@ -114,9 +121,9 @@ export class CodexConfigMirror {
     }
 
     // A custom-provider pin would prevent the new OAuth credentials from being used.
-    throw new Error(
-      `Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider ${JSON.stringify(modelProvider)}. Keep using the system-default account for this provider, or remove model_provider (or set it to "openai") before adding an OAuth account. Orca left your config unchanged.`
-    )
+    throw new HostCopyError('codexCustomProviderPinned', {
+      provider: JSON.stringify(modelProvider)
+    })
   }
 
   /** Host homes sync before this returns; WSL homes sync in one helper run per distro. */
@@ -128,7 +135,7 @@ export class CodexConfigMirror {
     for (const account of this.store.getSettings().codexManagedAccounts) {
       const distro = parseWslUncPath(account.managedHomePath)?.distro
       if (distro) {
-        // A stopped distro waits for launch preparation, which syncs that home before use (E9).
+        // A stopped distro waits for launch preparation, which syncs that home before use.
         if (wasWslDistroLastSeenRunningSettled(distro, { maxAgeMs: WSL_UNC_RUNNING_LEASE_MS })) {
           const group = wslHomes.get(distro.toLowerCase()) ?? { distro, accounts: [] }
           group.accounts.push(account)
@@ -146,9 +153,20 @@ export class CodexConfigMirror {
       }
     }
     for (const { distro, accounts } of wslHomes.values()) {
-      pending.push(this.syncWslHomes(distro, accounts, { forLaunch: false }).catch(warn))
+      pending.push(this.syncRunningWslHomes(distro, accounts).catch(warn))
     }
     await Promise.all(pending)
+  }
+
+  /** Asks WSL now: after a stop outside Orca the last list still names the distro for a while, and
+   *  the ownership check's read of a home would start it again. */
+  private async syncRunningWslHomes(
+    distro: string,
+    accounts: readonly CodexManagedAccount[]
+  ): Promise<void> {
+    if (await isWslDistroRunning(distro, { startedAfter: performance.now() })) {
+      await this.syncWslHomes(distro, accounts, { forLaunch: false })
+    }
   }
 
   /** Synchronous for a home whose ownership check is; otherwise the promise of its sync. */

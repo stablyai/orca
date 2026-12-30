@@ -1,4 +1,5 @@
 import type {
+  MobileWebShellOpenFailureDetailKind,
   MobileWebShellSession,
   MobileWebShellSessionEffect,
   MobileWebShellSessionEvent,
@@ -21,7 +22,10 @@ export type PageDocumentLifecycleEvent = Extract<
 export function reducePageDocumentLifecycle(
   session: MobileWebShellSession,
   event: PageDocumentLifecycleEvent,
-  failDocument: (session: MobileWebShellSession) => MobileWebShellStep
+  failDocument: (
+    session: MobileWebShellSession,
+    detailKind: MobileWebShellOpenFailureDetailKind
+  ) => MobileWebShellStep
 ): MobileWebShellStep {
   switch (event.type) {
     case 'remounted':
@@ -52,11 +56,11 @@ export function reducePageDocumentLifecycle(
         : step(session, { documentLoaded: true }, [{ kind: 'await-page-ready' }])
     case 'page-ready-deadline':
       // Finished WebView load without page ready is still a startup failure.
-      return session.pageReady ? step(session, {}) : failDocument(session)
+      return session.pageReady ? step(session, {}) : failDocument(session, 'page-ready-deadline')
     case 'document-load-deadline':
       // iOS 18 can cancel its own document without reporting load failure (#28626); bound the otherwise endless blank cover.
       return session.state.kind !== 'ready' || session.documentLoaded || session.pageReady
         ? step(session, {})
-        : failDocument(session)
+        : failDocument(session, 'document-load-deadline')
   }
 }

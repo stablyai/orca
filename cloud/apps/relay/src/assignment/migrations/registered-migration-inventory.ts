@@ -8,13 +8,13 @@ export type RegisteredMigrationInventory = {
   open: number
   inactive: number
   abandoned: number
-  pairs: Array<{
+  pairs: {
     sourceCellId: string
     targetCellId: string
     open: number
     inactive: number
     abandoned: number
-  }>
+  }[]
 }
 
 export async function readRegisteredMigrationInventory(

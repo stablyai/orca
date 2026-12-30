@@ -5,6 +5,7 @@ import {
   mergeCatalogUpdatedAt,
   projectHostSetupProjectionFromRepos
 } from '../host-setup/project-host-setup-projection'
+import { applyPortableProjectFieldMerge } from './project-portable-field-merge'
 import type { ProjectHostSetupProjection } from '../host-setup/project-host-setup-projection'
 import {
   getRepoExecutionHostId,
@@ -44,6 +45,7 @@ export function mergeProjectCompatibilityProject(base: Project, overlay: Project
   } else {
     project.localWindowsRuntimePreference = localWindowsRuntimePreference
   }
+  applyPortableProjectFieldMerge(project, base, overlay)
   return project
 }
 
@@ -159,18 +161,11 @@ function getHostRepo(
   return null
 }
 
-function getLocalHostRepo(
+export function getLocalHostRepo(
   project: Project,
   reposById: ReadonlyMap<string, readonly Repo[]>
 ): Repo | null {
   return getHostRepo(project, reposById, LOCAL_EXECUTION_HOST_ID)
-}
-
-export function getLocalHostRepoBadgeColor(
-  project: Project,
-  reposById: ReadonlyMap<string, readonly Repo[]>
-): string | null {
-  return getLocalHostRepo(project, reposById)?.badgeColor ?? null
 }
 
 // Why: the project name is per-machine repo metadata, like badge color; another host's checkout name must not replace it.
@@ -189,23 +184,6 @@ export function projectWithLocalHostRepoDisplayName(
   return displayName === null || displayName === project.displayName
     ? project
     : { ...project, displayName }
-}
-
-// Why: a host's setup response carries only that host's name and repos; keep the local checkout's name and other hosts' ownership.
-export function upsertProjectKeepingLocalName(
-  projects: readonly Project[],
-  project: Project,
-  repos: readonly Repo[]
-): Project[] {
-  const existing = projects.find((entry) => entry.id === project.id)
-  const sourceRepoIds = [...new Set([...(existing?.sourceRepoIds ?? []), ...project.sourceRepoIds])]
-  const next = projectWithLocalHostRepoDisplayName(
-    { ...project, sourceRepoIds },
-    getReposById(repos)
-  )
-  return existing
-    ? projects.map((entry) => (entry.id === project.id ? next : entry))
-    : [...projects, next]
 }
 
 export function mergePreviousProjectMetadata(
@@ -239,6 +217,9 @@ export function mergePreviousProjectMetadata(
   } else if (previous.localWindowsRuntimePreference !== undefined) {
     // Why: a remote runtime's local Windows preference must not overwrite the client-local project runtime setting.
     project.localWindowsRuntimePreference = previous.localWindowsRuntimePreference
+  } else if (localRepo) {
+    // Why: absence is also a local preference: the checkout inherits this device's default (or its WSL share).
+    delete project.localWindowsRuntimePreference
   }
   return {
     ...project,
@@ -276,6 +257,7 @@ export function getProjectHostSetupOwnerKey(setup: ProjectHostSetup): string {
     setup.hostId,
     setup.executionHostId ?? setup.hostId,
     setup.runtimeOwnerEnvironmentId ?? null,
+    setup.memberId ?? null,
     setup.repoId || setup.id
   ])
 }

@@ -1,5 +1,5 @@
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { FileExplorerOperationOwner } from '../tree/file-explorer-types'
+import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
 
 export const FILE_EXPLORER_LOCAL_REFRESH_CONCURRENCY = 16
 export const FILE_EXPLORER_RUNTIME_REFRESH_CONCURRENCY = 8

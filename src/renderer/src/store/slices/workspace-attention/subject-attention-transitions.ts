@@ -11,11 +11,8 @@ import { paneKeyTabId } from './workspace-live-markers'
 // reference. Removal never touches the workspace flag.
 
 type MarkerRecord = Record<string, StoredAgentAttentionUnread>
-type Markers = Pick<
-  AppState,
-  'unreadTerminalTabs' | 'unreadTerminalPanes' | 'unreadAgentCompletionPanes'
->
-type PaneMarkers = Pick<Markers, 'unreadTerminalPanes' | 'unreadAgentCompletionPanes'>
+type Markers = Pick<AppState, 'unreadTerminalTabs' | 'unreadAgentCompletionPanes'>
+type PaneMarkers = Pick<Markers, 'unreadAgentCompletionPanes'>
 
 function paneKeysOfTabs(record: MarkerRecord, tabIds: ReadonlySet<string>): Set<string> {
   return new Set(
@@ -37,10 +34,6 @@ export function removeTabsAttention(
   const paneTabs = paneTabIds === undefined ? removed : new Set(paneTabIds)
   return {
     unreadTerminalTabs: omitRecordKeys(s.unreadTerminalTabs, removed),
-    unreadTerminalPanes: removePaneKeys(
-      s.unreadTerminalPanes,
-      paneKeysOfTabs(s.unreadTerminalPanes, paneTabs)
-    ),
     unreadAgentCompletionPanes: removePaneKeys(
       s.unreadAgentCompletionPanes,
       paneKeysOfTabs(s.unreadAgentCompletionPanes, paneTabs)
@@ -48,18 +41,16 @@ export function removeTabsAttention(
   }
 }
 
-/** Hibernated or retired panes drop their pane and completion layers; the tab marker stays. */
+/** Hibernated or retired panes drop their completion layer; the tab marker stays. */
 export function removePanesAttention(s: Markers, paneKeys: ReadonlySet<string>): PaneMarkers {
   return {
-    unreadTerminalPanes: removePaneKeys(s.unreadTerminalPanes, paneKeys),
     unreadAgentCompletionPanes: removePaneKeys(s.unreadAgentCompletionPanes, paneKeys)
   }
 }
 
-/** A pane authority moving to a new key carries its pane and completion layers along. */
+/** A pane authority moving to a new key carries its completion layer along. */
 export function movePaneAttention(s: Markers, fromPaneKey: string, toPaneKey: string): PaneMarkers {
   return {
-    unreadTerminalPanes: movePaneKeyedRecord(s.unreadTerminalPanes, fromPaneKey, toPaneKey),
     unreadAgentCompletionPanes: movePaneKeyedRecord(
       s.unreadAgentCompletionPanes,
       fromPaneKey,

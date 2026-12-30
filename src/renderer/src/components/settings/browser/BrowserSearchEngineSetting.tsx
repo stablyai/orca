@@ -5,6 +5,7 @@ import {
   type SearchEngine
 } from '../../../../../shared/browser/navigation/browser-url'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { getBrowserPaneSettingKeywords } from './browser-pane-search'
 import { KagiSessionLinkForm } from './KagiSessionLinkForm'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -23,40 +24,35 @@ export function BrowserSearchEngineSetting({
       title={t('auto.components.settings.BrowserPane.e25fd16b91', 'Default search engine')}
       description={t(
         'auto.components.settings.BrowserPane.7b225c78f5',
-        'Search engine used when typing non-URL text in the address bar.'
+        'Search from the address bar when you enter text instead of a URL.'
       )}
-      keywords={[
-        'browser',
-        'search',
-        'engine',
-        'google',
-        'duckduckgo',
-        'bing',
-        'kagi',
-        'session',
-        'private',
-        'token',
-        'omnibox'
-      ]}
-      className="flex items-start justify-between gap-4 py-3"
+      keywords={getBrowserPaneSettingKeywords('searchEngine')}
+      className="flex flex-wrap items-start gap-x-4 gap-y-2 py-3"
     >
-      <div className="space-y-0.5">
+      <div className="min-w-0 grow basis-44 space-y-0.5">
         <Label>
           {t('auto.components.settings.BrowserPane.e25fd16b91', 'Default search engine')}
         </Label>
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.BrowserPane.3e46903ad4',
-            'Used when typing non-URL text in the address bar.'
+            'Used for searches in the address bar.'
           )}
         </p>
       </div>
-      <div className="flex shrink-0 flex-col items-end gap-2">
+      <div className="flex min-w-0 max-w-full flex-col gap-2">
         <Select
           value={selectedSearchEngine}
           onValueChange={(value) => onSearchEngineChange(value as SearchEngine)}
         >
-          <SelectTrigger className="h-7 w-36 text-xs">
+          <SelectTrigger
+            size="sm"
+            className="w-36"
+            aria-label={t(
+              'auto.components.settings.BrowserPane.e25fd16b91',
+              'Default search engine'
+            )}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

@@ -1,5 +1,13 @@
 import { parseWorkerTerminalHostScope } from '../../../../../../../shared/orchestration/workers/worker-terminal-host-scope'
+import {
+  orchestrationReader,
+  readUntilAborted
+} from '../../../../../orchestration/db/reader-worker/orchestration-reader-client'
+import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { DispatchContextRow } from '../../../../../orchestration/db/orchestration-records'
+
+// Queue time included; the reader's own timeout starts only once a read runs.
+const SUCCESSOR_READ_DEADLINE_MS = 3_000
 
 // Hide authority hashes and decode host_scope; emit one camelCase shape matching exposeWorker.
 export function exposeDispatchContext(dispatch: DispatchContextRow) {
@@ -29,5 +37,24 @@ export function exposeDispatchContext(dispatch: DispatchContextRow) {
     lastHeartbeatAt: dispatch.last_heartbeat_at,
     progressNote: dispatch.progress_note,
     progressUpdatedAt: dispatch.progress_updated_at
+  }
+}
+
+/** The newest Dispatch that continued this one, null when none did, absent when it could not be read in time. */
+export async function readDispatchSuccessor(
+  db: OrchestrationDb,
+  dispatchId: string
+): Promise<{ followedBy?: string | null }> {
+  const deadline = AbortSignal.timeout(SUCCESSOR_READ_DEADLINE_MS)
+  try {
+    const { lineages } = await readUntilAborted(
+      orchestrationReader().read(db, 'workerLineageRows', { dispatchIds: [dispatchId] }, deadline),
+      deadline
+    )
+    const latestId = lineages.get(dispatchId)?.latest.id
+    return { followedBy: latestId === dispatchId ? null : latestId }
+  } catch (error) {
+    console.warn(`[orchestration] successor read for ${dispatchId} failed:`, error)
+    return {}
   }
 }

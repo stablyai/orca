@@ -2,7 +2,10 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import type { TerminalWebViewHandle } from '../webview/terminal-webview-contract'
 import type { TerminalWebViewCommand } from '../webview/terminal-webview-messages'
-import { createTerminalWriteCoalescer } from './terminal-write-coalescer'
+import {
+  createTerminalWriteCoalescer,
+  TERMINAL_WRITE_ACK_HOLD_MAX_MS
+} from './terminal-write-coalescer'
 
 // Ack in batches: per-chunk acks would double the phone's request rate during a flood.
 const ACK_BATCH_UNITS = 128 * 1024
@@ -23,7 +26,7 @@ export type TerminalOutputAck = {
 export function createTerminalOutputAck(args: {
   client: Pick<RpcClient, 'sendRequest'>
   capabilities: Record<string, 1>
-  // Only a terminal that reports what xterm parsed may ask; a native route can't, and its stream would stall.
+  // Only a terminal that reports what xterm parsed may ask; otherwise its stream would stall.
   terminal: TerminalWebViewHandle | undefined
   isCurrent: () => boolean
 }): TerminalOutputAck {
@@ -126,16 +129,47 @@ export function writeTerminalStreamOutput(args: {
   settle?.()
 }
 
-/** The controller's write path. An in-process document keeps the callback a write carries, so only it
- * reports parsed output; `clear` settles writes the document will never parse. */
+/** The controller's write path. In-process documents keep `onParsed` callbacks directly; native WebViews
+ *  batch writes through the coalescer and report parse completion back via `ackId`, enabling flow control
+ *  and incremental stream resume on iOS/Android too. `clear` settles writes the document will never parse. */
 export function createTerminalDocumentWrites(
   post: (command: TerminalWebViewCommand) => void,
   { coalesce }: { coalesce?: boolean }
 ) {
-  const coalescer = createTerminalWriteCoalescer((data) => post({ type: 'write', data }), {
-    coalesce
-  })
   const unparsed = new Set<() => void>()
+  let nextAckId = 0
+  let batchSettles: (() => void)[] = []
+  const pendingByAckId = new Map<number, (() => void)[]>()
+  // Track in-flight ack timestamps separately from credit settlement so lost acks expire cleanly without leaking credit.
+  const blockingAckSentAt = new Map<number, number>()
+  const pruneExpiredBlockingAcks = (now: number) => {
+    for (const [id, sentAt] of blockingAckSentAt) {
+      if (now - sentAt >= TERMINAL_WRITE_ACK_HOLD_MAX_MS) {
+        blockingAckSentAt.delete(id)
+      }
+    }
+  }
+  const coalescer = createTerminalWriteCoalescer(
+    (data) => {
+      if (batchSettles.length === 0) {
+        post({ type: 'write', data })
+        return
+      }
+      const ackId = ++nextAckId
+      pendingByAckId.set(ackId, batchSettles)
+      blockingAckSentAt.set(ackId, Date.now())
+      batchSettles = []
+      post({ type: 'write', data, ackId })
+    },
+    {
+      coalesce,
+      canDeliver: () => {
+        pruneExpiredBlockingAcks(Date.now())
+        return blockingAckSentAt.size === 0
+      },
+      onHoldTimeout: () => blockingAckSentAt.clear()
+    }
+  )
   const writeWithParseAck = (data: string, onParsed: () => void) => {
     const settle = () => {
       if (unparsed.delete(settle)) {
@@ -143,17 +177,42 @@ export function createTerminalDocumentWrites(
       }
     }
     unparsed.add(settle)
-    post({ type: 'write', data, onParsed: settle })
+    if (coalesce === false) {
+      post({ type: 'write', data, onParsed: settle })
+      return
+    }
+    if (data === '') {
+      settle()
+      return
+    }
+    batchSettles.push(settle)
+    coalescer.write(data)
+  }
+  const ackParsed = (ackId: number) => {
+    blockingAckSentAt.delete(ackId)
+    const settles = pendingByAckId.get(ackId)
+    if (!settles) {
+      coalescer.notifyDeliverable()
+      return
+    }
+    pendingByAckId.delete(ackId)
+    for (let index = 0; index < settles.length; index += 1) {
+      settles[index]!()
+    }
+    coalescer.notifyDeliverable()
   }
   return {
     ...coalescer,
+    ackParsed,
     clear() {
       coalescer.clear()
+      batchSettles = []
+      pendingByAckId.clear()
+      blockingAckSentAt.clear()
       for (const settle of Array.from(unparsed)) {
         settle()
       }
     },
-    // `coalesce: false` means an in-process document, whose posts keep the callback.
-    parseAck: coalesce === false ? { writeWithParseAck } : {}
+    parseAck: { writeWithParseAck }
   }
 }

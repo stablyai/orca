@@ -7,6 +7,8 @@ export type GitLabItemDialogProps = {
   repoId?: string | null
   sourceContext?: TaskSourceContext | null
   onClose: () => void
+  /** Runs after each attempted change, even if the dialog was closed in the meantime. */
+  onItemChanged: () => void
   onCreateWorkspace?: (item: GitLabWorkItem) => void
 }
 

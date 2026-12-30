@@ -1,4 +1,4 @@
-// On visibility resume, route daemon sessions reaped while hidden through normal exit teardown (design-docs/terminal-dead-pane-on-bg-exit.md).
+// On visibility resume, route daemon sessions reaped while hidden through normal exit teardown.
 
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 

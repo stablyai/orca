@@ -1,4 +1,6 @@
 import { Check, ChevronRight } from 'lucide-react'
+import { FilePathCursorTooltip } from '@/components/file-actions/file-path-cursor-tooltip'
+import { COMBOBOX_MENU_ROW } from '@/components/new-workspace/type-ahead/type-ahead-combobox-styles'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -25,6 +27,11 @@ export function AutomationProjectHostMenu({
   onSelect
 }: AutomationProjectHostMenuProps): React.JSX.Element {
   const t = useTranslate()
+  const labelCounts = new Map<string, number>()
+  for (const source of sources) {
+    const label = hostLabelOf(source)
+    labelCounts.set(label, (labelCounts.get(label) ?? 0) + 1)
+  }
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
@@ -52,27 +59,48 @@ export function AutomationProjectHostMenu({
         onMouseEnter={() => onHoverChange(true)}
         onMouseLeave={() => onHoverChange(false)}
       >
-        <div className="py-1">
-          {sources.map((source) => (
-            <button
-              key={source.id}
-              type="button"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => onSelect(source.id)}
-              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent hover:text-accent-foreground"
-            >
-              <Check
+        <div>
+          {sources.map((source) => {
+            const label = hostLabelOf(source)
+            const showDetail = Boolean(source.path) && (labelCounts.get(label) ?? 0) > 1
+            const rowButton = (
+              <button
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => onSelect(source.id)}
                 className={cn(
-                  'size-3 text-muted-foreground',
-                  source.id === selectedSourceId ? 'opacity-70' : 'opacity-0'
+                  COMBOBOX_MENU_ROW,
+                  'w-full text-left transition-colors hover:bg-accent hover:text-accent-foreground',
+                  showDetail && 'items-start'
                 )}
-              />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-xs">{hostLabelOf(source)}</div>
-                <p className="mt-0.5 truncate text-[10px] text-muted-foreground">{source.path}</p>
-              </div>
-            </button>
-          ))}
+              >
+                <Check
+                  className={cn(
+                    'size-3.5 shrink-0 text-muted-foreground',
+                    showDetail && 'mt-0.5',
+                    source.id === selectedSourceId ? 'opacity-70' : 'opacity-0'
+                  )}
+                />
+                {showDetail ? (
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate">{label}</div>
+                    <p className="truncate text-[11px] leading-[15px] text-muted-foreground">
+                      {source.path}
+                    </p>
+                  </div>
+                ) : (
+                  <span className="min-w-0 flex-1 truncate">{label}</span>
+                )}
+              </button>
+            )
+            return source.path ? (
+              <FilePathCursorTooltip key={source.id} path={source.path}>
+                {rowButton}
+              </FilePathCursorTooltip>
+            ) : (
+              <div key={source.id}>{rowButton}</div>
+            )
+          })}
         </div>
       </PopoverContent>
     </Popover>

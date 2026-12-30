@@ -20,6 +20,7 @@ import type {
 } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { loadPRFileContents } from '../load-item-details/pr-file-content-cache'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
@@ -28,6 +29,8 @@ type LoadSectionArgs = {
   sectionsRef: { current: DiffSection[] }
   loadedIndicesRef: { current: Set<number> }
   loadingIndicesRef: { current: Set<number> }
+  /** Sections a Reload or expand click asked for: only their next load may start a stopped distro. */
+  wakeIndicesRef: { current: Set<number> }
   fileByPath: Map<string, GitHubPRFile>
   repoPath: string
   repoId: string
@@ -44,6 +47,7 @@ export function loadPRFilesCombinedDiffSection({
   sectionsRef,
   loadedIndicesRef,
   loadingIndicesRef,
+  wakeIndicesRef,
   fileByPath,
   repoPath,
   repoId,
@@ -66,6 +70,7 @@ export function loadPRFilesCombinedDiffSection({
     return
   }
   loadingIndicesRef.current.add(index)
+  const wakeWslDistro = wakeIndicesRef.current.delete(index)
 
   const load = async (): Promise<{
     result: GitDiffResult
@@ -106,7 +111,8 @@ export function loadPRFilesCombinedDiffSection({
       prRepo,
       file,
       headSha,
-      baseSha
+      baseSha,
+      ...(wakeWslDistro ? { wakeWslDistro: true } : {})
     })
     return { result: getPRFileDiffResult(contents), resultContents: contents }
   }
@@ -122,9 +128,8 @@ export function loadPRFilesCombinedDiffSection({
       } as GitDiffResult,
       resultContents: undefined,
       error:
-        error instanceof Error
-          ? error.message
-          : translate('auto.components.GitHubItemDialog.d9fa90b625', 'Failed to load diff.')
+        readIpcErrorDetail(error) ??
+        translate('auto.components.GitHubItemDialog.d9fa90b625', 'Failed to load diff.')
     }))
     .then(({ result, resultContents, error }) => {
       loadingIndicesRef.current.delete(index)

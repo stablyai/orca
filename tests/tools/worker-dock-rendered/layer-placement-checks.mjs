@@ -66,7 +66,7 @@ export async function runLayerPlacementChecks({ check, scene, assert, shot }) {
               // The chat runs on under the chip: some transcript line sits behind it.
               const behind = await page.evaluate(() => {
                 const chipBox = document
-                  .querySelector('[data-worker-dock-morph]')
+                  .querySelector('[data-worker-dock-chip]')
                   .getBoundingClientRect()
                 return [...document.querySelectorAll('[data-fixture-transcript] p')].some(
                   (line) => {

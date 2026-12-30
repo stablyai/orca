@@ -1,4 +1,5 @@
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 // Mirrored handles arrive after tabs; unknown is not dead or recovery duplicates host agents (codex active-writer errors). Full inventory speaks for all worktrees by omission; scoped frames never answer for background workspaces.
 
@@ -7,6 +8,7 @@ type ParkedMirrorWaiter = { environmentId: string; worktreeId: string; run: () =
 const hydratedGenerationByEnvironment = new Map<string, number>()
 const hydratedGenerationByWorktree = new Map<string, number>()
 const parkedWaitersByWorktree = new Map<string, ParkedMirrorWaiter>()
+const hydrationListeners = createListenerSet()
 export const MAX_PARKED_HOST_SESSION_MIRROR_WAITERS = 512
 
 function worktreeKey(environmentId: string, worktreeId: string): string {
@@ -30,6 +32,9 @@ export function hasHostSessionMirrorHydrated(environmentId: string, worktreeId: 
     )
   )
 }
+
+/** Called whenever a host's mirror hydrates or its verdicts reset, for readers of `hasHostSessionMirrorHydrated`. */
+export const subscribeHostSessionMirrorHydration = hydrationListeners.subscribe
 
 function drainParkedWaiters(matches: (waiter: ParkedMirrorWaiter) => boolean): void {
   const dueKeys: string[] = []
@@ -60,6 +65,7 @@ export function markHostSessionMirrorHydrated(environmentId: string): void {
     getRuntimeEnvironmentConnectionGeneration(environmentId)
   )
   drainParkedWaiters((waiter) => waiter.environmentId === environmentId)
+  hydrationListeners.notify()
 }
 
 /** Settle only this worktree after its scoped frame commits; other worktree waiters stay parked. */
@@ -74,6 +80,7 @@ export function markHostSessionMirrorWorktreeHydrated(
   drainParkedWaiters(
     (waiter) => waiter.environmentId === environmentId && waiter.worktreeId === worktreeId
   )
+  hydrationListeners.notify()
 }
 
 /** Reset verdicts, not owed recovery. Re-pair/effect restarts preserve waiters; removed environments retain at most one inert waiter/worktree because they never settle again. */
@@ -85,6 +92,7 @@ export function clearHostSessionMirrorHydration(environmentId: string): void {
       hydratedGenerationByWorktree.delete(key)
     }
   }
+  hydrationListeners.notify()
 }
 
 export function parkUntilHostSessionMirrorHydrates(

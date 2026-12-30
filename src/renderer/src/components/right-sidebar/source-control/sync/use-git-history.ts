@@ -12,6 +12,7 @@ import { sourceControlConnectionId, useSourceControlScope } from '../panel/workt
 import { GIT_HISTORY_DEFAULT_LIMIT } from '../../../../../../shared/git/history/git-history-types'
 import { getRuntimeGitHistory } from '@/runtime/source-control/git/runtime-git-status-client'
 import { takeRecentWorkspaceSwitchWake } from '@/lib/workspace/activation/workspace-switch-user-act'
+import { translate } from '@/i18n/i18n'
 
 import {
   EMPTY_GIT_HISTORY_STATE,
@@ -204,7 +205,13 @@ export function useSourceControlGitHistory({
         if (!isLatest()) {
           return
         }
-        const message = error instanceof Error ? error.message : 'Failed to load commits'
+        const message =
+          error instanceof Error
+            ? error.message
+            : translate(
+                'auto.components.right.sidebar.SourceControl.loadCommitsFailed',
+                'Failed to load commits'
+              )
         const current = gitHistorySlots.get(slotKey)
         publishGitHistory(
           slotKey,
@@ -249,7 +256,7 @@ export function useSourceControlGitHistory({
       return
     }
     // Only the user's own act may start a stopped WSL distro: opening the scope menu, or switching to this
-    // workspace (once per switch). A remount, restore or Orca's own re-show stays background (E9).
+    // workspace (once per switch). A remount, restore or Orca's own re-show stays background.
     const userAct =
       userExpanded ||
       (activeWorktreeId !== null && takeRecentWorkspaceSwitchWake(activeWorktreeId, 'git-history'))

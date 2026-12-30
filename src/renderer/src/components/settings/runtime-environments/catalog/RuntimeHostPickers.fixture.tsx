@@ -1,8 +1,7 @@
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { SettingsHostScopePicker } from '../../host-scope/SettingsHostScopePicker'
-import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
-import { RuntimeDefaultHostRow } from './runtime-default-host-row'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 
 function environment(index: number): PublicKnownRuntimeEnvironment {
   const id = `server-${index}`
@@ -39,19 +38,6 @@ const fixture = {
     frame.querySelector<HTMLButtonElement>('button[role="combobox"]')?.click()
   }
 }
-
-export const runtimeDefaultHostMenu = defineFixture({
-  ...fixture,
-  render: () => (
-    <RuntimeDefaultHostRow
-      allowLocalRuntime
-      activeValue={selectedHostId}
-      environments={environments}
-      isBusy={false}
-      onValueChange={() => {}}
-    />
-  )
-})
 
 export const settingsHostScopeMenu = defineFixture({
   ...fixture,

@@ -7,8 +7,15 @@ export function buildPdfJsDocumentOptions(
 ) {
   return {
     ...source,
-    // One readChunk-sized range per request instead of pdf.js's 64 KiB default.
-    ...('range' in source ? { rangeChunkSize: MAX_FILE_RANGE_READ_BYTES } : {}),
+    // One readChunk-sized range per request instead of pdf.js's 64 KiB default; disable background full-file prefetch over IPC/SSH.
+    ...('range' in source
+      ? {
+          rangeChunkSize: MAX_FILE_RANGE_READ_BYTES,
+          disableAutoFetch: true,
+          disableStream: true
+        }
+      : {}),
+    enableHWA: true,
     cMapUrl: new URL('cmaps/', baseUrl).href,
     cMapPacked: true,
     standardFontDataUrl: new URL('standard_fonts/', baseUrl).href,

@@ -1,13 +1,11 @@
 import { app } from 'electron'
 import { join } from 'node:path'
 import { BrowserPasswordStore } from './browser-password-store'
-import type { BrowserPasswordStoreResult } from './browser-password-vault-file'
 import {
-  configureBrowserPasswordVaults,
-  getBrowserPasswordVaultProfileDirectory
-} from './browser-password-vault-directory'
-
-export { configureBrowserPasswordVaults }
+  browserPasswordVaultDeleted,
+  type BrowserPasswordStoreResult
+} from './browser-password-vault-file'
+import { getBrowserPasswordVaultProfileDirectory } from './browser-password-vault-directory'
 
 const BROWSER_PASSWORD_VAULT_DIRECTORY = 'browser-passwords'
 
@@ -40,7 +38,7 @@ export function deleteBrowserPasswordVault(
   const vault = typeof target === 'string' ? getBrowserPasswordVault(target) : target
   const filePath = [...vaults].find(([, stored]) => stored === vault)?.[0]
   if (!filePath) {
-    return { ok: false, reason: 'unavailable', message: 'This password vault was deleted.' }
+    return browserPasswordVaultDeleted()
   }
   const deleted = vault.deleteFile()
   if (deleted.ok) {

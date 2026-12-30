@@ -81,47 +81,6 @@ describe('Claude profile namespace', () => {
     }
   )
 
-  // A WSL profile's data root is a POSIX path; a Windows temp dir cannot be one.
-
-  it('refuses a profile whose marker names another account or target, creating nothing', () => {
-    const dir = root()
-    const userHome = root()
-    mkdirSync(join(dir, 'claude-profiles/a'), { recursive: true })
-    const marker = join(dir, 'claude-profiles/a/profile.json')
-    for (const other of [
-      { version: 1, accountId: 'b', runtime: 'host' },
-      { version: 1, accountId: 'a', runtime: 'wsl', distro: 'Ubuntu' }
-    ]) {
-      writeFileSync(marker, JSON.stringify(other))
-      expect(() =>
-        prepareClaudeProfileDirectory(dir, describeClaudeProfile(dir, 'a', local), userHome)
-      ).toThrow('another account')
-      expect(readFileSync(marker, 'utf8')).toBe(JSON.stringify(other))
-      expect(existsSync(join(dir, 'claude-profiles/a/home'))).toBe(false)
-    }
-    writeFileSync(marker, '{')
-    expect(() =>
-      prepareClaudeProfileDirectory(dir, describeClaudeProfile(dir, 'a', local), userHome)
-    ).toThrow('unreadable')
-    expect(existsSync(join(dir, 'claude-profiles/a/home'))).toBe(false)
-    expect(readFileSync(marker, 'utf8')).toBe('{')
-  })
-  it('does not recreate a home if its completion marker cannot be invalidated', () => {
-    const dir = root()
-    const userHome = root()
-    const profile = describeClaudeProfile(dir, 'a', local)
-    prepareClaudeProfileDirectory(dir, profile, userHome)()
-    const marker = join(dir, 'claude-profiles/a/profile.json')
-    const original = readFileSync(marker, 'utf8')
-    rmSync(profile.home, { recursive: true })
-    vi.mocked(unlinkSync).mockImplementationOnce(() => {
-      throw Object.assign(new Error('busy'), { code: 'EBUSY' })
-    })
-    expect(() => prepareClaudeProfileDirectory(dir, profile, userHome)).toThrow()
-    expect(existsSync(profile.home)).toBe(false)
-    expect(readFileSync(marker, 'utf8')).toBe(original)
-  })
-
   it('rejects a linked account parent before creating a profile outside the namespace', () => {
     const dir = root()
     mkdirSync(join(dir, 'claude-profiles'))

@@ -22,6 +22,9 @@ export function insertJournalLegacyClaims(
   sessionId: string,
   claims: readonly Claim[]
 ): void {
+  if (claims.length === 0) {
+    return
+  }
   const insert = prepareJournalLegacyClaimsInsert(db)
   for (const claim of claims) {
     insert.run(claim.upload_id!, sessionId, claim.claimed_at!)

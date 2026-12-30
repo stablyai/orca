@@ -1,3 +1,4 @@
+import { defaultAgyUnifiedLogin } from '../../antigravity/credentials/native-credential-slot'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
@@ -13,6 +14,7 @@ import { getOrcadCliLauncherPath } from '../serve-startup/orcad-cli-launcher'
 import { createOrcadSecretStore, type OrcadSecretStore } from '../credentials/orcad-secret-store'
 import { setSpeechServiceFactories } from '../../speech/speech-runtime-service'
 import { orcadSpeechServiceFactories } from './orcad-speech-services'
+import { enableOsTrustForOrcaRequests } from '../../network/node-system-ca'
 
 let quitRegisteredHandlers = (): void => {}
 
@@ -60,7 +62,9 @@ export function stampOrcadAppVersion(installRoot: () => string = resolveOrcadIns
 }
 
 export function installOrcadHostAdapters(): void {
+  enableOsTrustForOrcaRequests()
   stampOrcadAppVersion()
+  defaultAgyUnifiedLogin(process.env)
   setAppEnvironment(createNodeAppEnvironment())
   orcadSecretStore = createOrcadSecretStore()
   setSecretStore(orcadSecretStore)

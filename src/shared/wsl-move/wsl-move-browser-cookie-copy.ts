@@ -1,5 +1,5 @@
 /**
- * What a WSL move did with the desktop's in-app browser logins (owner decision 3): copied once into
+ * What a WSL move did with the desktop's in-app browser logins: copied once into
  * the WSL host's route partition, or left the host on a fresh partition and says why.
  */
 import { z } from 'zod'

@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
 import type { ExecutionHostRegistryEntry } from '../../../../../shared/execution-host/execution-host-registry-entry'
 import type {
   ProjectHostSetupSelection,
@@ -11,10 +12,11 @@ export type SelectedProjectHostSetup = { projectHostSetupId: string; hostId: Exe
 export function dedupeReadySetupRows(
   options: readonly ReadyProjectHostSetupOption[],
   hostById: ReadonlyMap<ExecutionHostId, ExecutionHostRegistryEntry>,
-  selected?: SelectedProjectHostSetup | null
+  selected?: SelectedProjectHostSetup | null,
+  combinedSetupIds?: ReadonlySet<string>
 ): ReadyProjectHostSetupOption[] {
   return collapseMergedHostCheckouts(
-    selectedFirst(options, selected).filter(dedupeByHost()),
+    selectedFirst(options, selected).filter(dedupeByHost(combinedSetupIds)),
     hostById
   )
 }
@@ -32,13 +34,19 @@ function selectedFirst(
 }
 
 // One row per host; the project picker lists a host's other checkouts, so Run on only switches host.
-function dedupeByHost(): (option: ReadyProjectHostSetupOption) => boolean {
-  const seenHosts = new Set<ExecutionHostId>()
+// Combined checkouts have no picker entry of their own, so each keeps its row.
+function dedupeByHost(
+  combinedSetupIds: ReadonlySet<string> | undefined
+): (option: ReadyProjectHostSetupOption) => boolean {
+  const seen = new Set<string>()
   return (option) => {
-    if (seenHosts.has(option.hostId)) {
+    const key = combinedSetupIds?.has(option.id)
+      ? `${option.hostId}\0${normalizeRuntimePathForComparison(option.path)}`
+      : option.hostId
+    if (seen.has(key)) {
       return false
     }
-    seenHosts.add(option.hostId)
+    seen.add(key)
     return true
   }
 }
@@ -48,11 +56,18 @@ function collapseMergedHostCheckouts(
   options: readonly ReadyProjectHostSetupOption[],
   hostById: ReadonlyMap<ExecutionHostId, ExecutionHostRegistryEntry>
 ): ReadyProjectHostSetupOption[] {
+  // Why indexed: combined checkouts keep one row each, so a scan per row would be quadratic.
+  const firstByHostPath = new Map<string, ReadyProjectHostSetupOption>()
+  for (const option of options) {
+    const key = `${option.hostId}\0${option.path}`
+    if (!firstByHostPath.has(key)) {
+      firstByHostPath.set(key, option)
+    }
+  }
   const findShown = (option: ReadyProjectHostSetupOption): ReadyProjectHostSetupOption | null => {
     const mergedIntoHostId = hostById.get(option.hostId)?.mergedIntoHostId
     return mergedIntoHostId
-      ? (options.find((other) => other.hostId === mergedIntoHostId && other.path === option.path) ??
-          null)
+      ? (firstByHostPath.get(`${mergedIntoHostId}\0${option.path}`) ?? null)
       : null
   }
   const aliasesByShown = new Map<ReadyProjectHostSetupOption, ProjectHostSetupSelection[]>()

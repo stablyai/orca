@@ -2,7 +2,7 @@ import { ipcMain } from 'electron'
 import type {
   PendingRuntimeSubscription,
   RetainedRemoteRuntimeSubscription
-} from './runtime-environment-subscription-setup'
+} from '../../../runtime/environments/subscriptions/runtime-environment-subscription-setup'
 export function toBinaryPayload(value: unknown): Uint8Array<ArrayBufferLike> | null {
   if (value instanceof Uint8Array) {
     return value
@@ -37,20 +37,32 @@ export function registerRuntimeEnvironmentSubscriptionControls(
       return { unsubscribed: true }
     }
   )
+  const sendBinaryToOwnedSubscription = (
+    senderId: number,
+    args: { subscriptionId?: unknown; bytes?: unknown }
+  ): boolean => {
+    if (typeof args.subscriptionId !== 'string') {
+      return false
+    }
+    const bytes = toBinaryPayload(args.bytes)
+    if (!bytes) {
+      return false
+    }
+    const subscription = remoteRuntimeSubscriptions.get(args.subscriptionId)
+    if (subscription?.ownerWebContentsId !== senderId) {
+      return false
+    }
+    return subscription.sendBinary(bytes)
+  }
   ipcMain.on(
     'runtimeEnvironments:subscriptionBinary',
     (event, args: { subscriptionId?: unknown; bytes?: unknown }) => {
-      if (typeof args.subscriptionId !== 'string') {
-        return
-      }
-      const bytes = toBinaryPayload(args.bytes)
-      if (!bytes) {
-        return
-      }
-      const subscription = remoteRuntimeSubscriptions.get(args.subscriptionId)
-      if (subscription?.ownerWebContentsId === event.sender.id) {
-        subscription.sendBinary(bytes)
-      }
+      sendBinaryToOwnedSubscription(event.sender.id, args)
     }
+  )
+  ipcMain.handle(
+    'runtimeEnvironments:sendSubscriptionBinary',
+    (event, args: { subscriptionId?: unknown; bytes?: unknown }): boolean =>
+      sendBinaryToOwnedSubscription(event.sender.id, args)
   )
 }

@@ -1,4 +1,4 @@
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { acceptAgentPickerArguments } from '../../../../../shared/agent-launch/picker/agent-launch-picker-edits'
 import type {
   AgentPickerDraft,

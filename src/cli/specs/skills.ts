@@ -14,6 +14,7 @@ export const SKILL_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['skills', 'installed'],
     summary: 'List installed skill selectors',
+    rootHelp: { section: 'Skills' },
     usage: 'orca skills installed [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
@@ -25,11 +26,14 @@ export const SKILL_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['skills', 'share'],
     summary: 'Publish explicitly selected installed skills behind one unlisted link',
+    rootHelp: { section: 'Skills', summary: 'Publish selected skills behind one unlisted link' },
     usage:
       'orca skills share --skill <selector> [--skill <selector> ...] --bundle-name <name> ' +
       '[--release-notes <text>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'skill', 'bundle-name', 'release-notes'],
+    repeatableFlags: ['skill'],
     notes: [
+      'Share only when the user explicitly asks to share skills through Orca, and only the skills they named: a skill folder can hold scripts, configuration or credentials.',
       'Requires the default-off permission in Settings → Share Skills.',
       'The bundle name may be human-readable; Orca converts it to a portable lowercase package name.',
       'Selectors are exact discovery IDs or unambiguous names from `orca skills installed`.',
@@ -44,6 +48,7 @@ export const SKILL_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['skills', 'list'],
     summary: 'List version-matched skill guides bundled with this Orca CLI',
+    rootHelp: { section: 'Skills' },
     usage: 'orca skills list [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
@@ -56,6 +61,7 @@ export const SKILL_COMMAND_SPECS: CommandSpec[] = [
     path: ['skills', 'get'],
     aliases: [['skills', 'show']],
     summary: 'Print a version-matched skill guide as Markdown',
+    rootHelp: { section: 'Skills' },
     usage: 'orca skills get <topic> [--full | --reference <name>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'topic', 'full', 'reference', 'references'],
     positionalArgs: ['topic'],
@@ -76,10 +82,15 @@ export const SKILL_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['skills', 'install'],
     summary: 'Install bundled Orca skills on this machine',
+    rootHelp: {
+      section: 'Skills',
+      summary: 'Install bundled Orca skills globally via the community skills CLI'
+    },
     usage:
       'orca skills install [--skill <name>]... [--all] [--agent <name>[,<name>]] ' +
       '[--local] [--force] [--dry-run] [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'skill', 'all', 'agent', 'local', 'force', 'dry-run'],
+    repeatableFlags: ['skill'],
     notes: [
       'Reads the bundled skill registry locally without contacting the Orca runtime, ' +
         'and needs no network, Node, Git or npx.',
@@ -107,10 +118,12 @@ export const SKILL_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['skills', 'update'],
     summary: 'Update Orca skills to the version this Orca build ships',
+    rootHelp: { section: 'Skills' },
     usage:
       'orca skills update [--skill <name>]... [--all] [--agent <name>[,<name>]] ' +
       '[--local] [--force] [--dry-run] [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'skill', 'all', 'agent', 'local', 'force', 'dry-run'],
+    repeatableFlags: ['skill'],
     notes: [
       'Runs the same planner as `orca skills install`, but only at locations that already ' +
         'hold the skill; it never adds a skill, or an existing skill for another agent.',

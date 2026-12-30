@@ -23,7 +23,7 @@ const TONES: Record<TaskStateKind, string> = {
   backlog: 'text-muted-foreground/60',
   active: 'text-amber-500/85',
   done: 'text-purple-600/70 dark:text-purple-400/70',
-  cancelled: 'text-muted-foreground/60'
+  cancelled: 'text-muted-foreground opacity-60 forced-colors:opacity-100'
 }
 
 const ICONS: Record<TaskStateKind, LucideIcon> = {
@@ -48,7 +48,7 @@ function classifyLinearState(stateName: string, stateType?: string): TaskStateKi
   if (stateType) {
     return stateType === 'completed'
       ? 'done'
-      : stateType === 'canceled'
+      : stateType === 'canceled' || stateType === 'duplicate'
         ? 'cancelled'
         : stateType === 'started'
           ? 'active'

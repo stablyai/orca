@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { measuredSoftKeyboardHeight } from '../../../platform/keyboard/keyboard-occlusion'
 import {
   shouldDismissKeyboardAfterTerminalSend,
   type AgentSendKeyboardDismissalTab
@@ -17,7 +18,7 @@ export function useAgentSendKeyboardDismissal(
     (origin: AgentSendOrigin, accepted: boolean): void => {
       if (
         origin.generation === getSendCompletionGeneration() &&
-        shouldDismissKeyboardAfterTerminalSend(origin.tab, accepted)
+        shouldDismissKeyboardAfterTerminalSend(origin.tab, accepted, measuredSoftKeyboardHeight())
       ) {
         dismissSoftwareKeyboard()
       }

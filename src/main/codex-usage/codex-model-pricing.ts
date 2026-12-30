@@ -1,7 +1,9 @@
-type CodexTokenRates = { input: number; cachedInput: number; output: number }
+export type CodexTokenRates = { input: number; cachedInput: number; output: number }
 export type CodexModelPricing = CodexTokenRates & {
   /** Long-context rates apply to the entire request, including cached input and output. */
   longContext?: CodexTokenRates
+  /** Fast price relative to standard for models before GPT-5.6; later ones are always 2. */
+  fast?: number
 }
 
 export const LONG_CONTEXT_THRESHOLD_TOKENS = 272_000
@@ -11,6 +13,7 @@ export const MODEL_PRICING: Record<string, CodexModelPricing> = {
   'gpt-5.1': { input: 1.25, cachedInput: 0.125, output: 10 },
   'gpt-5.1-codex': { input: 1.25, cachedInput: 0.125, output: 10 },
   'gpt-5.1-codex-max': { input: 1.25, cachedInput: 0.125, output: 10 },
+  'gpt-5.1-codex-mini': { input: 0.25, cachedInput: 0.025, output: 2 },
   'gpt-5.2': { input: 1.75, cachedInput: 0.175, output: 14 },
   'gpt-5.2-pro': { input: 21, cachedInput: 21, output: 168 },
   'gpt-5.2-codex': { input: 1.75, cachedInput: 0.175, output: 14 },
@@ -29,6 +32,7 @@ export const MODEL_PRICING: Record<string, CodexModelPricing> = {
     input: 2.5,
     cachedInput: 0.25,
     output: 15,
+    fast: 2,
     longContext: { input: 5, cachedInput: 0.5, output: 22.5 }
   },
   'gpt-5.5-pro': {
@@ -41,14 +45,14 @@ export const MODEL_PRICING: Record<string, CodexModelPricing> = {
     input: 5,
     cachedInput: 0.5,
     output: 30,
+    fast: 2.5,
     longContext: { input: 10, cachedInput: 1, output: 45 }
   },
-  // Promotional Sol rates are listed through at least 2026-11-21.
   'gpt-5.6-sol': {
-    input: 4,
-    cachedInput: 0.4,
-    output: 20,
-    longContext: { input: 8, cachedInput: 0.8, output: 30 }
+    input: 5,
+    cachedInput: 0.5,
+    output: 30,
+    longContext: { input: 10, cachedInput: 1, output: 45 }
   },
   'gpt-5.6-terra': {
     input: 2,
@@ -80,6 +84,30 @@ export const MODEL_PRICING: Record<string, CodexModelPricing> = {
     output: 10,
     longContext: { input: 4, cachedInput: 0.2, output: 15 }
   },
+  'gpt-6.1-terra': {
+    input: 1,
+    cachedInput: 0.05,
+    output: 5,
+    longContext: { input: 2, cachedInput: 0.1, output: 7.5 }
+  },
+  'gpt-6.2-astra': {
+    input: 8,
+    cachedInput: 0.4,
+    output: 40,
+    longContext: { input: 16, cachedInput: 0.8, output: 60 }
+  },
+  'gpt-6.2-sol': {
+    input: 2,
+    cachedInput: 0.1,
+    output: 10,
+    longContext: { input: 4, cachedInput: 0.2, output: 15 }
+  },
+  'gpt-6.3-astra': {
+    input: 8,
+    cachedInput: 0.4,
+    output: 40,
+    longContext: { input: 16, cachedInput: 0.8, output: 60 }
+  },
   'gpt-6-luna': {
     input: 0.1,
     cachedInput: 0.01,
@@ -88,7 +116,43 @@ export const MODEL_PRICING: Record<string, CodexModelPricing> = {
   }
 }
 
+/**
+ * https://developers.openai.com/api/docs/pricing: from GPT-5.6 on, cache writes cost 1.25x input
+ * and Fast 2x every rate. Older models have no published long-context Fast price.
+ */
+export function getCodexPriceFactors(pricingModel: string): {
+  cacheWrite: number
+  fast: number
+  longContextFast: number
+} {
+  return /^gpt-5(\.[1-5])?(-|$)/.test(pricingModel)
+    ? { cacheWrite: 1, fast: MODEL_PRICING[pricingModel].fast ?? 1, longContextFast: 1 }
+    : { cacheWrite: 1.25, fast: 2, longContextFast: 2 }
+}
+
+export const CODEX_FAST_LABEL = ' (fast)'
+
+/** The model as users see it; the Fast label only steers pricing. */
+export function withoutFastLabel(model: string): string {
+  return model.endsWith(CODEX_FAST_LABEL) ? model.slice(0, -CODEX_FAST_LABEL.length) : model
+}
+
+/** Fast turns (tier "priority") get their own label because they cost more than standard ones. */
+export function labelCodexModelForTier(
+  model: string | null,
+  serviceTier: string | null | undefined
+): string | null {
+  if (serviceTier !== 'priority' && serviceTier !== 'fast') {
+    return model
+  }
+  const pricingModel = normalizeModelForPricing(model)
+  return pricingModel && getCodexPriceFactors(pricingModel).fast > 1
+    ? `${model}${CODEX_FAST_LABEL}`
+    : model
+}
+
 const REASONING_TIER_SUFFIXES = ['minimal', 'low', 'medium', 'high', 'xhigh', 'auto', 'none']
+const DATED_SNAPSHOT_SUFFIX = /-\d{4}-\d{2}-\d{2}$/
 // Preserve model names ending in "-max"; only strip max/ultra inside parentheses.
 const PARENTHESIZED_REASONING_TIERS = [...REASONING_TIER_SUFFIXES, 'max', 'ultra']
 
@@ -101,7 +165,7 @@ function stripParenthesizedReasoningTier(model: string): string | null {
   if (!PARENTHESIZED_REASONING_TIERS.includes(tier)) {
     return null
   }
-  return match[1]
+  return match[1].trim()
 }
 
 function stripDashReasoningTiers(model: string): string {
@@ -126,12 +190,15 @@ export function normalizeModelForPricing(model: string | null): string | null {
     return null
   }
 
-  const normalized = stripDashReasoningTiers(lower)
+  const normalized = stripDashReasoningTiers(lower).replace(DATED_SNAPSHOT_SUFFIX, '')
   if (normalized === 'gpt-5' || normalized === 'gpt-5-codex') {
     return 'gpt-5'
   }
   if (normalized === 'gpt-5.1-codex-max' || normalized.startsWith('gpt-5.1-codex-max-')) {
     return 'gpt-5.1-codex-max'
+  }
+  if (normalized === 'gpt-5.1-codex-mini' || normalized.startsWith('gpt-5.1-codex-mini-')) {
+    return 'gpt-5.1-codex-mini'
   }
   if (normalized === 'gpt-5.1-codex' || normalized.startsWith('gpt-5.1-codex-')) {
     return 'gpt-5.1-codex'
@@ -183,6 +250,18 @@ export function normalizeModelForPricing(model: string | null): string | null {
   }
   if (normalized === 'gpt-5.6-luna' || normalized.startsWith('gpt-5.6-luna-')) {
     return 'gpt-5.6-luna'
+  }
+  if (normalized === 'gpt-6.1-terra') {
+    return 'gpt-6.1-terra'
+  }
+  if (normalized === 'gpt-6.2-astra') {
+    return 'gpt-6.2-astra'
+  }
+  if (normalized === 'gpt-6.2-sol') {
+    return 'gpt-6.2-sol'
+  }
+  if (normalized === 'gpt-6.3-astra') {
+    return 'gpt-6.3-astra'
   }
   if (normalized === 'gpt-6-astra' || normalized.startsWith('gpt-6-astra-')) {
     return 'gpt-6-astra'

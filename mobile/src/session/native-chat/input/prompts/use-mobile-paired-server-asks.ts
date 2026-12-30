@@ -12,14 +12,16 @@ import { useOptionalHostProtocolGates } from '../../../../components/host-connec
 import { ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY } from '../../../../../../src/shared/orchestration/orchestration-runtime-capabilities'
 import {
   PairedServerAskList,
-  type PairedServerAskCard
+  type PairedServerAskCard,
+  type PairedServerAskDecideParams
 } from '../../../../../../src/shared/rpc-contract/paired-server-asks-params'
 import {
   readBotChangeScope,
   botChangeConcerns
-} from '../../../../../../src/shared/bots/bot-change-scope'
+} from '../../../../../../src/shared/bots/core/bot-change-scope'
+import { errorMessage } from '../../../../../../src/shared/errors/error-message'
 
-export type MobilePairedServerDecision = 'once' | 'always' | 'deny'
+export type MobilePairedServerDecision = z.infer<typeof PairedServerAskDecideParams>['decision']
 
 export type MobilePairedServerAsks = {
   /** Asks from paired servers' agents to this chat's agent, oldest first. */
@@ -125,7 +127,7 @@ export function useMobilePairedServerAsks({
         )
         return true
       } catch (error) {
-        onAnswerError(error instanceof Error ? error.message : String(error))
+        onAnswerError(errorMessage(error))
         return false
       }
     },

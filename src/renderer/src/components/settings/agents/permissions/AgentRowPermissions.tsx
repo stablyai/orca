@@ -1,4 +1,5 @@
 import type { AgentPermissionMode } from '../../../../../../shared/agent-launch/permissions/tui-agent-permissions'
+import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
@@ -20,11 +21,13 @@ export type AgentRowPermission = {
 export function AgentPermissionExceptionBadge({
   label,
   permission,
-  onSelect
+  onSelect,
+  className
 }: {
   label: string
   permission: AgentRowPermission
   onSelect: () => void
+  className?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const { mode } = permission
@@ -37,7 +40,10 @@ export function AgentPermissionExceptionBadge({
         agent: label,
         mode: text
       })}
-      className="flex rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className={cn(
+        'flex rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+        className
+      )}
     >
       <SettingsBadge tone="accent" className="max-w-full">
         <span className="truncate">{text}</span>

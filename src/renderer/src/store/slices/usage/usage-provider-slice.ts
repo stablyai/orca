@@ -56,7 +56,7 @@ export function createUsageProviderSlice<
         if (scope !== read().scope || range !== read().range) {
           continue
         }
-        const loading = pending === 2 || (beforeRefresh && current.intent === 2)
+        const loading = pending === 2 || (current.intent === 2 && current.phase !== 'projecting')
         if (
           beforeRefresh &&
           current.intent > 0 &&
@@ -215,6 +215,18 @@ export function createUsageProviderSlice<
     }
     const fetchUsage = (opts?: { forceRefresh?: boolean }): Promise<void> =>
       request(opts?.forceRefresh ? 2 : 1)
+    // A refresh scan can take minutes before it projects; show a new scope or range from cached rows now.
+    // One side projection is enough: project() re-reads the selection until the shown one matches.
+    let selecting: Promise<unknown> | null = null
+    const select = (patch: Parameters<typeof update>[1]): Promise<void> => {
+      update(shownView(), patch)
+      if (operation?.phase === 'refreshing') {
+        selecting ??= project(config.getApi(get().statsHost), operation, false)
+          .catch(console.error)
+          .finally(() => (selecting = null))
+      }
+      return fetchUsage()
+    }
     const observeUsage = (): (() => void) => {
       const target = get().statsHost
       const view = get().statsHostEpoch
@@ -288,14 +300,8 @@ export function createUsageProviderSlice<
         createInitialUsageData<T>(config.initialScope, config.initialRange)
       ),
       [`set${config.name}UsageEnabled`]: setEnabled,
-      [`set${config.name}UsageScope`]: async (scope: T['scope']) => {
-        update(shownView(), { scope })
-        await fetchUsage()
-      },
-      [`set${config.name}UsageRange`]: async (range: T['range']) => {
-        update(shownView(), { range })
-        await fetchUsage()
-      },
+      [`set${config.name}UsageScope`]: (scope: T['scope']) => select({ scope }),
+      [`set${config.name}UsageRange`]: (range: T['range']) => select({ range }),
       [`fetch${config.name}Usage`]: fetchUsage,
       [`observe${config.name}Usage`]: observeUsage,
       [`enable${config.name}Usage`]: () => setEnabled(true),

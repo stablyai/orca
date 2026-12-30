@@ -1,3 +1,4 @@
+import { isValidCustomAcpAgentId } from '../../acp/custom-acp-agents'
 import type { AiVaultAgent } from '../contracts/ai-vault-types'
 import type { AiVaultSearchStatus } from './ai-vault-search-types'
 
@@ -10,6 +11,7 @@ const LEGACY_SEARCH_AGENTS: readonly AiVaultAgent[] = [
   'omp',
   'prime-agent',
   'cursor',
+  'gemini',
   'antigravity',
   'rovo',
   'copilot',
@@ -28,7 +30,7 @@ export function compatibleSearchAgents(
   agents: readonly AiVaultAgent[],
   status: Pick<
     AiVaultSearchStatus,
-    'supportedAgents' | 'supportsQoderHistory' | 'supportsJcodeHistory'
+    'supportedAgents' | 'supportsQoderHistory' | 'supportsJcodeHistory' | 'supportsCustomAcpHistory'
   >
 ): AiVaultAgent[] {
   // Qoder's shipped capability also proves the earlier CodeBuddy and ZCode enum additions.
@@ -39,5 +41,8 @@ export function compatibleSearchAgents(
       ...(status.supportsJcodeHistory === true ? ['jcode'] : [])
     ]
   )
-  return agents.filter((agent) => supported.has(agent))
+  const allowCustomAcp = status.supportsCustomAcpHistory === true
+  return agents.filter(
+    (agent) => supported.has(agent) || (allowCustomAcp && isValidCustomAcpAgentId(agent))
+  )
 }

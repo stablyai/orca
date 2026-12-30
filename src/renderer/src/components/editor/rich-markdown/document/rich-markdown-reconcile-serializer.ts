@@ -1,6 +1,7 @@
 import { Editor } from '@tiptap/core'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
+import { keepLoadedCodeEmphasis } from './rich-markdown-code-emphasis'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import {
   createRichMarkdownHtmlSuperscriptLinkContext,
@@ -13,6 +14,7 @@ import {
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
 
 export type RichMarkdownReconcileSerializerContext = {
+  allowTagsInDetailsCode: boolean
   htmlSuperscriptLinkContext: RichMarkdownHtmlSuperscriptLinkContext
   imageResolverContext: RichMarkdownImageResolverContext
 }
@@ -20,10 +22,14 @@ export type RichMarkdownReconcileSerializerContext = {
 /** Match live extensions, normalization and link/image context in the safety reparse; mismatches would unnecessarily canonicalize source. Return null on failure. */
 export function serializeRichMarkdownForReconcile(
   content: string,
-  { htmlSuperscriptLinkContext, imageResolverContext }: RichMarkdownReconcileSerializerContext
+  {
+    allowTagsInDetailsCode,
+    htmlSuperscriptLinkContext,
+    imageResolverContext
+  }: RichMarkdownReconcileSerializerContext
 ): string | null {
   try {
-    const codec = createRichMarkdownEditorCodec()
+    const codec = { ...createRichMarkdownEditorCodec(), allowTagsInDetailsCode }
     // Snapshot live link-classification context without subscribing the throwaway editor to it.
     const { version: _version, ...snapshot } = htmlSuperscriptLinkContext.getSnapshot()
     const context = createRichMarkdownHtmlSuperscriptLinkContext(snapshot)
@@ -31,6 +37,7 @@ export function serializeRichMarkdownForReconcile(
       element: null,
       extensions: createRichMarkdownExtensions({
         codec,
+        hidesIndentation: true,
         htmlSuperscriptLinks: true,
         htmlSuperscriptLinkContext: context
       }),
@@ -42,6 +49,7 @@ export function serializeRichMarkdownForReconcile(
     })
     try {
       normalizeEmptyListItems(editor)
+      keepLoadedCodeEmphasis(editor.state.doc)
       return editor.getMarkdown()
     } finally {
       editor.destroy()

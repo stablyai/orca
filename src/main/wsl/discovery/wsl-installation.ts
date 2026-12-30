@@ -2,7 +2,7 @@ import { runProcess } from '@orca/process-host'
 import { latchWslNotInstalled } from '@orca/process-host/wsl-not-installed-latch'
 import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
-import { resolveWslInteropSpawnCwd } from '../execution/wsl-interop-spawn-directory'
+import { resolveWslInteropSpawnCwdAsync } from '../execution/wsl-interop-spawn-directory'
 import { loadWindowsNativeRegistry } from '../../windows/windows-native-registry'
 
 // Why: Windows 11 24H2's inbox wsl.exe launches the installer on any invocation.
@@ -20,36 +20,58 @@ export type WslInstallation = 'present' | 'absent' | 'unknown'
 // Registered services live here; the addon reads the key in-process, with no spawn.
 const SERVICES_KEY = 'SYSTEM\\CurrentControlSet\\Services\\'
 
-let serviceRegistered: boolean | undefined
+// Undefined until read; null when neither key proved it and one couldn't be read (no addon, say).
+let serviceRegistered: boolean | null | undefined
 
 /**
- * Sync and spawn-free: whether either WSL service key exists. A key proves registration, but a
- * missing one may be an unreadable key, so absence still needs sc.exe's 1060. Read once per process.
+ * Sync and spawn-free: whether either WSL service key exists. The addon returns null only for an
+ * absent key and throws on any other failure, so each key is read on its own. Read once per process.
  */
-function wslServiceKeyRegistered(): boolean {
+function readWslServiceKey(): boolean | null {
   if (serviceRegistered === undefined) {
+    let registry: ReturnType<typeof loadWindowsNativeRegistry> | null = null
     try {
-      const registry = loadWindowsNativeRegistry()
-      serviceRegistered = WSL_SERVICE_NAMES.some(
-        (name) => registry.getRegistryKey(registry.HK.LM, SERVICES_KEY + name) != null
-      )
+      registry = loadWindowsNativeRegistry()
     } catch {
-      serviceRegistered = false
+      // No addon: nothing read, so the services may still be registered.
     }
+    const keys = WSL_SERVICE_NAMES.map((name): boolean | null => {
+      try {
+        return registry
+          ? registry.getRegistryKey(registry.HK.LM, SERVICES_KEY + name) != null
+          : null
+      } catch {
+        return null
+      }
+    })
+    serviceRegistered = keys.includes(true) ? true : keys.includes(null) ? null : false
   }
   return serviceRegistered
+}
+
+function wslServiceKeyRegistered(): boolean {
+  return readWslServiceKey() === true
+}
+
+/**
+ * Sync and spawn-free: whether the registry could be read for the WSL services. When it could not,
+ * a missing key says nothing, so no cached read can rule WSL out.
+ */
+export function wslServiceRegistryReadable(): boolean {
+  return process.platform !== 'win32' || readWslServiceKey() !== null
 }
 
 let installation: WslInstallation | null = null
 let installationProbe: Promise<WslInstallation> | null = null
 let unknownUntilMs = 0
 
-function serviceQuerySpec(name: string): ProcessSpec {
+// Async cwd: a launch-time probe must not stat the system directory on the main thread.
+async function serviceQuerySpec(name: string): Promise<ProcessSpec> {
   return {
     program: windowsSystem32Binary('sc.exe'),
     args: ['query', name],
     timeoutMs: SERVICE_QUERY_TIMEOUT_MS,
-    cwd: resolveWslInteropSpawnCwd()
+    cwd: await resolveWslInteropSpawnCwdAsync()
   }
 }
 
@@ -90,7 +112,7 @@ async function queryServices(): Promise<WslInstallation> {
   const results: WslInstallation[] = []
   for (const name of WSL_SERVICE_NAMES) {
     try {
-      results.push(classifyServiceQuery(await runProcess(serviceQuerySpec(name))))
+      results.push(classifyServiceQuery(await runProcess(await serviceQuerySpec(name))))
     } catch {
       results.push('unknown')
       break

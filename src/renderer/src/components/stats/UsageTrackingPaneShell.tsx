@@ -1,5 +1,5 @@
 import { Fragment, type ReactElement, type ReactNode } from 'react'
-import { RefreshCw, SlidersHorizontal } from 'lucide-react'
+import { ListFilter, RefreshCw } from 'lucide-react'
 import { Button } from '../ui/button'
 import {
   DropdownMenu,
@@ -108,7 +108,7 @@ export function UsageTrackingPaneShell(props: UsageTrackingPaneShellProps): Reac
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold text-foreground">{props.title}</h3>
-          <p className="mt-1 text-xs text-muted-foreground">{props.status}</p>
+          <p className="mt-1 text-xs text-muted-foreground wrap-anywhere">{props.status}</p>
           {props.failure && (
             <p role="alert" className="mt-1 text-xs text-destructive">
               {props.failure}
@@ -123,7 +123,7 @@ export function UsageTrackingPaneShell(props: UsageTrackingPaneShellProps): Reac
                 <TooltipTrigger asChild>
                   <DropdownMenuTrigger asChild>
                     <Button variant="ghost" size="icon-xs" aria-label={props.optionsLabel}>
-                      <SlidersHorizontal className="size-3.5" />
+                      <ListFilter className="size-3.5" />
                     </Button>
                   </DropdownMenuTrigger>
                 </TooltipTrigger>

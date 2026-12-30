@@ -1,4 +1,5 @@
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
+import { linkRecordWrite } from '@/store/record-transitions/keyed-record-transitions'
 
 export type WorktreeTabBucketProjection<T, P> = {
   project: (source: Readonly<Record<string, readonly T[]>>) => Record<string, P[]>
@@ -34,6 +35,7 @@ export function createWorktreeTabBucketProjection<T, P>(args: {
       let changed =
         previousProjection === null ||
         (!knownKeys && sourceKeys.length !== Object.keys(previousProjection).length)
+      const writtenKeys = knownKeys ? new Set<string>() : null
       let nextProjection: Record<string, P[]> | null = null
       const writableProjection = (): Record<string, P[]> => {
         if (nextProjection) {
@@ -56,6 +58,7 @@ export function createWorktreeTabBucketProjection<T, P>(args: {
           if (previousProjection && worktreeId in previousProjection) {
             changed = true
             delete writableProjection()[worktreeId]
+            writtenKeys?.add(worktreeId)
           }
           continue
         }
@@ -92,6 +95,7 @@ export function createWorktreeTabBucketProjection<T, P>(args: {
         ) {
           changed = true
           writableProjection()[worktreeId] = projectedTabs
+          writtenKeys?.add(worktreeId)
         }
       }
 
@@ -99,7 +103,11 @@ export function createWorktreeTabBucketProjection<T, P>(args: {
       if (!changed && previousProjection) {
         return previousProjection
       }
-      previousProjection = writableProjection()
+      const builtProjection = writableProjection()
+      if (previousProjection && writtenKeys) {
+        linkRecordWrite(builtProjection, previousProjection, writtenKeys)
+      }
+      previousProjection = builtProjection
       return previousProjection
     }
   }

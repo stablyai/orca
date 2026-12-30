@@ -1,8 +1,8 @@
 import type {
   BrowserClientHostedPageInventory,
   BrowserClientHostCommandEvent
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type { BrowserClientPageRendererIdentity } from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientPageRendererIdentity } from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import { publishBrowserClientRetainedPage } from '../lifecycle/browser-client-page-availability'
 import {
   type BrowserClientProfileSwitches,

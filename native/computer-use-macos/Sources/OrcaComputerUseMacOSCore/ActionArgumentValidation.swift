@@ -53,12 +53,10 @@ public enum ActionArgumentValidation {
         return .success(button)
     }
 
-    public static func scrollDirection(_ value: String) -> Result<String, ActionArgumentValidationError> {
-        switch value {
-        case "up", "down", "left", "right":
-            return .success(value)
-        default:
+    public static func scrollDirection(_ value: String) -> Result<ScrollDirection, ActionArgumentValidationError> {
+        guard let direction = ScrollDirection(rawValue: value) else {
             return .failure(ActionArgumentValidationError("unsupported scroll direction: \(value)"))
         }
+        return .success(direction)
     }
 }

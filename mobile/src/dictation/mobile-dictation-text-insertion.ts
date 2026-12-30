@@ -1,4 +1,3 @@
-import type { TextInputSelectionChangeEvent } from 'react-native'
 import { dictationSeparators } from '../../../src/shared/speech/dictation/dictation-transcript-spacing'
 
 // A field's selection, valid only while the field still holds the text it was read from.
@@ -11,8 +10,16 @@ export type MobileDictationAnchor = {
 // The words heard so far and where the field will put them.
 export type MobileDictationPreview = { anchor: MobileDictationAnchor | null; text: string }
 
+/** A field's selection change; the page's editor also says what text it was read from. */
+export type MobileSelectionEvent = {
+  readonly nativeEvent: {
+    readonly selection: { readonly start: number; readonly end: number }
+    readonly text?: string
+  }
+}
+
 export function readMobileDictationAnchor(
-  event: TextInputSelectionChangeEvent,
+  event: MobileSelectionEvent,
   value: string
 ): MobileDictationAnchor {
   const { selection } = event.nativeEvent

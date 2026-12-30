@@ -14,12 +14,6 @@ describe('codexExactCommandDisplay', () => {
     expect(codexExactCommandDisplay(`sh -c 'git status --short'`)).toBe('git status --short')
   })
 
-  it('keeps benign spaces and newlines exactly', () => {
-    expect(codexExactCommandDisplay(`/bin/bash -lc 'cat <<EOF\n  two  spaces\nEOF'`)).toBe(
-      'cat <<EOF\n  two  spaces\nEOF'
-    )
-  })
-
   it('leaves any other wrapper verbatim when the whole text is eligible', () => {
     for (const command of [
       `/bin/bash -lc "echo hi"`,

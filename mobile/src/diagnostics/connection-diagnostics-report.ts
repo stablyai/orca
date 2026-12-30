@@ -8,11 +8,18 @@ import type { ConnectionState } from '../transport/connection/connection-state'
 import { normalizeHostAppVersion } from '../host-descriptors/host-app-version'
 import { formatEndpoint } from './host-reachability'
 import { diagnoseConnection } from './connection-diagnostics-analysis'
+import { describeRecentDrops } from './connection-recent-drops'
+import type { Translate } from '../i18n/mobile-i18n'
 import { redactConnectionLogEntry, redactConnectionLogText } from './connection-log-redaction'
 import type { MobileRelayCredentialBundle } from '../host-credentials/mobile-relay-credential-bundle'
 
 const MAX_EVENT_LINE_BYTES = 2 * 1024
 const EVENT_TRUNCATION_MARKER = ' … [truncated]'
+
+const englishReportTranslate: Translate = (_key, fallback, options) =>
+  options
+    ? fallback.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(options[name] ?? ''))
+    : fallback
 
 // Include endpoints, connection state, attempts, versions and lifecycle history in one shareable report.
 export function buildConnectionDiagnosticsReport(args: {
@@ -34,13 +41,16 @@ export function buildConnectionDiagnosticsReport(args: {
 }): string {
   const now = args.nowMs ?? Date.now()
   const entries = args.entries.map(redactConnectionLogEntry)
-  const diagnosis = diagnoseConnection({
-    endpoint: args.endpoint,
-    state: args.state,
-    activePath: args.activePath,
-    pendingPath: args.pendingPath,
-    entries
-  })
+  const diagnosis = diagnoseConnection(
+    {
+      endpoint: args.endpoint,
+      state: args.state,
+      activePath: args.activePath,
+      pendingPath: args.pendingPath,
+      entries
+    },
+    englishReportTranslate
+  )
   const lines: string[] = []
   lines.push('Orca Mobile connection diagnostics')
   lines.push(`Generated: ${new Date(now).toISOString()}`)
@@ -69,9 +79,18 @@ export function buildConnectionDiagnosticsReport(args: {
       ? 'Last connected: never this session'
       : `Last connected: ${new Date(args.lastConnectedAt).toISOString()} (${formatAgo(now - args.lastConnectedAt)} ago)`
   )
+  const drops = describeRecentDrops(entries, now)
+  lines.push(...drops.lines)
   lines.push('')
-  lines.push(`Likely cause: ${diagnosis.likelyCause}`)
-  lines.push(`Next step: ${diagnosis.nextStep}`)
+  if (args.state === 'connected' && drops.unstableCount !== null) {
+    lines.push(
+      `Likely cause: Connected now, but the connection dropped ${drops.unstableCount} times in the last 10 minutes.`
+    )
+    lines.push('Next step: Share this report; the drops are listed above.')
+  } else {
+    lines.push(`Likely cause: ${diagnosis.likelyCause}`)
+    lines.push(`Next step: ${diagnosis.nextStep}`)
+  }
   lines.push('')
   lines.push(formatConnectionLogHistory(entries))
   return lines.join('\n')

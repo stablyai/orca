@@ -10,10 +10,7 @@ export function getComposerWorkspaceSetupLabels(t: Translate = translate): Works
           'auto.components.NewWorkspaceComposerCard.setupConfigSetupScript',
           'Setup script'
         ),
-        runLabel: t(
-          'auto.components.NewWorkspaceComposerCard.runSetupCommand',
-          'Run setup command'
-        ),
+        runLabel: t('auto.components.NewWorkspaceComposerCard.runSetupCommand', 'Run setup'),
         askLabel: t('auto.components.NewWorkspaceComposerCard.askRunSetup', 'Run setup now?'),
         runButtonLabel: t('auto.components.NewWorkspaceComposerCard.runSetupNow', 'Run setup now'),
         skipButtonLabel: t('auto.components.NewWorkspaceComposerCard.skipForNow', 'Skip for now')
@@ -74,8 +71,5 @@ export function getComposerWorkspaceSetupLabels(t: Translate = translate): Works
 }
 
 export function getComposerSetupStartupLabel(t: Translate = translate): string {
-  return t(
-    'auto.components.NewWorkspaceComposerCard.waitForSetupBeforeAgent',
-    'Wait for setup to complete before starting agent'
-  )
+  return t('auto.components.NewWorkspaceComposerCard.waitForSetupBeforeAgent', 'Wait before agent')
 }

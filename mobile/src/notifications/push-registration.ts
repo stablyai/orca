@@ -5,7 +5,7 @@ import {
   type HostPushState,
   type HostPushSupportCompletion
 } from './push-registration/host-push-registration-state'
-import { AppState } from 'react-native'
+import { AppState, Platform } from 'react-native'
 import { startMobilePushLeaseRenewal } from './push-registration/mobile-push-lease-renewal'
 import {
   loadNotificationDeliveryPreferences,
@@ -55,6 +55,11 @@ let registrationRecords: RegistrationRecords | null = null
 let tokenPromise: Promise<MobilePushToken | null> | null = null
 // A late registration must not overwrite a newer preference or consent choice.
 let consentGeneration = 0
+let pendingConsentWrites = 0
+
+export function getPushConsentGeneration(): number {
+  return consentGeneration
+}
 
 function hostState(hostId: string): HostPushState {
   let state = hostsById.get(hostId)
@@ -83,14 +88,6 @@ async function mutateRecords(mutate: (value: RegistrationRecords) => void): Prom
     registeredHostIds: [...value.registered],
     pendingUnregisterHostIds: [...value.pending]
   })
-  clearBadgeWithoutHosts(value)
-}
-
-// Hosts set the icon's count through their pushes; with none registered, nothing would lower it.
-function clearBadgeWithoutHosts(records: RegistrationRecords): void {
-  if (records.registered.size === 0) {
-    clearAppIconBadge()
-  }
 }
 
 // A missing token is retried: APNs registration may still be in flight.
@@ -108,7 +105,7 @@ async function currentToken(): Promise<MobilePushToken | null> {
   return tokenPromise
 }
 
-async function reconcileHost(hostId: string): Promise<void> {
+async function reconcileHost(hostId: string): Promise<number | void> {
   const state = hostsById.get(hostId)
   const client = state?.connection.client
   if (!state || !client) {
@@ -177,7 +174,17 @@ async function reconcileHost(hostId: string): Promise<void> {
   ) {
     return
   }
-  if (!(await sendRegister(client, token, filter)) || hostsById.get(hostId) !== state) {
+  const result = await sendRegister(client, token, filter)
+  if (
+    result === 'gateway_unreachable' &&
+    generation === consentGeneration &&
+    pendingConsentWrites === 0 &&
+    !value.registered.has(hostId) &&
+    !value.pending.has(hostId)
+  ) {
+    return generation
+  }
+  if (result !== 'registered' || hostsById.get(hostId) !== state) {
     return
   }
   if (generation !== consentGeneration) {
@@ -190,11 +197,22 @@ async function reconcileHost(hostId: string): Promise<void> {
 
 function enqueueReconcile(hostId: string): Promise<void> {
   const state = hostState(hostId)
-  const run = state.chain
+  const registration = state.connection.support?.registration
+  const run: Promise<void> = state.chain
     .then(() => (hostsById.get(hostId) === state ? reconcileHost(hostId) : undefined))
     .catch(() => {
       console.warn('[push] Failed to reconcile notification registration')
     })
+    .then((generation) => {
+      if (registration?.pending === run) {
+        registration.pending = null
+        registration.gatewayUnreachableGeneration = generation ?? null
+      }
+    })
+  if (registration) {
+    registration.pending = run
+    registration.gatewayUnreachableGeneration = null
+  }
   state.chain = run
   return run
 }
@@ -237,10 +255,20 @@ export function attachPushRegistration(
   }
 }
 
+// A reconnect or token refresh can retry registration before the new setting is visible.
+async function saveConsent(write: () => Promise<void>): Promise<void> {
+  consentGeneration++
+  pendingConsentWrites++
+  try {
+    await write()
+  } finally {
+    pendingConsentWrites--
+  }
+}
+
 // Consent completion covers local persistence; host reconciliation runs in the background.
 export async function setRemotePushEnabled(enabled: boolean): Promise<void> {
-  consentGeneration++
-  await savePushNotificationsEnabled(enabled)
+  await saveConsent(() => savePushNotificationsEnabled(enabled))
   try {
     await mutateRecords((current) => {
       if (!enabled) {
@@ -259,8 +287,7 @@ export async function setRemotePushEnabled(enabled: boolean): Promise<void> {
 export async function setNotificationDeliveryPreferences(
   value: NotificationDeliveryPreferences
 ): Promise<void> {
-  consentGeneration++
-  await saveNotificationDeliveryPreferences(value)
+  await saveConsent(() => saveNotificationDeliveryPreferences(value))
   await reconcileAllHosts()
 }
 
@@ -294,16 +321,26 @@ export async function unregisterPushForRemovedHost(hostId: string): Promise<() =
 
 // Provider token rollover invalidates delivery, so refresh every connected host immediately.
 export function startPushTokenSync(): () => void {
-  // Also covers a badge an app version without this clear left behind.
-  void readRecords()
-    .then(clearBadgeWithoutHosts)
-    .catch(() => undefined)
+  // Orca no longer sends icon counts; opening the app clears one an earlier version left behind.
+  let stopAppState: (() => void) | undefined
+  if (Platform.OS === 'ios') {
+    if (AppState.currentState === 'active') {
+      clearAppIconBadge()
+    }
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        clearAppIconBadge()
+      }
+    })
+    stopAppState = () => sub.remove()
+  }
   const stopLease = startMobilePushLeaseRenewal(reconcileAllHosts)
   const stopToken = addPushTokenListener((token) => {
     tokenPromise = Promise.resolve(token)
     void reconcileAllHosts()
   })
   return () => {
+    stopAppState?.()
     stopLease()
     stopToken()
   }

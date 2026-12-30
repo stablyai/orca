@@ -1,5 +1,8 @@
 import type { WakeHibernatedAgentsWorktreeDetail } from '@/constants/terminal'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import {
+  parseLegacyNumericPaneKey,
+  parsePaneKey
+} from '../../../../../shared/workspace-layout/stable-pane-id'
 
 type WakeOwner = {
   worktreeId: string
@@ -33,7 +36,9 @@ export function registerHibernatedAgentWakeOwner(owner: WakeOwner): () => void {
 
 /** A workspace wake reaches that workspace's mounted tabs; a pane wake reaches only the pane's own tab. */
 export function dispatchHibernatedAgentWake(detail: WakeHibernatedAgentsWorktreeDetail): void {
-  const tabId = detail.paneKey ? parsePaneKey(detail.paneKey)?.tabId : undefined
+  const tabId = detail.paneKey
+    ? (parsePaneKey(detail.paneKey)?.tabId ?? parseLegacyNumericPaneKey(detail.paneKey)?.tabId)
+    : undefined
   const owners = tabId ? ownersByTab.get(tabId) : ownersByWorktree.get(detail.worktreeId)
   for (const owner of owners ? [...owners] : []) {
     if (owner.worktreeId === detail.worktreeId) {

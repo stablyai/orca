@@ -17,7 +17,12 @@ export function agentModelCatalogSessionPeek(
         agent: record.provider,
         sessionId,
         inSessionWorkspace: true,
-        records: { record, scoped: onLiveAccount(deps, record), savedOnly: false }
+        records: {
+          record,
+          scoped: onLiveAccount(deps, record),
+          savedOnly: false,
+          live: !!deps.liveAccountHome?.(sessionId)
+        }
       })
     const entry = bound ? deps.store.observation(bound.fingerprint) : null
     return entry && (!verifiedOnly || deps.store.verified(entry)) ? entry : null

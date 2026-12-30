@@ -1,6 +1,6 @@
 import type { Socket } from 'node:net'
 import { isAbsolute } from 'node:path'
-import { sharedPromiseSettlementWaiters } from '../../../shared/concurrency/promise-settlement-waiters'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import { enumerateDirectoryOnce } from '../permissions/directory-enumeration-probe'
 import type { ConnectedDaemonClient } from './daemon-client-connections'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
@@ -33,5 +33,5 @@ export function answerProviderRequest(
       .catch(() => null)
       .then((outcome) => ({ outcome }))
   }
-  return spawnHostedProvider(request.payload, options.acceptsProviderWork())
+  return spawnHostedProvider(request.payload, options.acceptsProviderWork)
 }

@@ -1,3 +1,4 @@
+import { automationRunWorkspaceCandidates } from './automation-run-workspace-match'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
 import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
@@ -13,25 +14,16 @@ import { terminalLayoutContainsLeaf } from '../../../../../shared/workspace-sess
 import {
   getRepoExecutionHostId,
   parseExecutionHostId,
-  toRuntimeExecutionHostId,
-  type ExecutionHostId
+  toRuntimeExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import type { AppState } from '@/store/types'
-import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
-import { getFolderWorkspaceWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { resolveExactWorktreeRoute } from '@/lib/workspace/ownership/worktree-owner-route'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   getAutomationRunViewState,
   type AutomationRunWorkspaceRecord
 } from './automation-run-view-state'
-import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
-import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
-import { resolveQualifiedFolderWorkspaceResult } from '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getRuntimeEnvironmentIdForFolderWorkspace } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 
 export type AutomationRunPaneTarget = {
@@ -44,13 +36,6 @@ export type AutomationRunPaneTarget = {
 
 function getAutomationRunOpenTabId(run: Pick<AutomationRun, 'terminalPaneKey'>): string | null {
   return parsePaneKey(run.terminalPaneKey ?? '')?.tabId ?? null
-}
-
-export function automationRunMatchesPaneKey(
-  run: Pick<AutomationRun, 'terminalPaneKey'>,
-  paneKey: string
-): boolean {
-  return run.terminalPaneKey ? paneKey === run.terminalPaneKey : false
 }
 
 export function resolveAutomationRunOpenTarget({
@@ -144,21 +129,6 @@ export function resolveAutomationRunTerminalTarget(
   }
 }
 
-/** The paired server that owns the run's workspace, or null when this client runs it itself. */
-export function getAutomationRunOwnerEnvironmentId(
-  state: WorktreeOperationRouteState,
-  workspaceId: string | null | undefined,
-  hostId?: ExecutionHostId
-): string | null {
-  if (!workspaceId) {
-    return null
-  }
-  const owner = resolveOwner(state, { workspaceId, ...(hostId ? { hostId } : {}) })
-  return owner.kind === 'resolved' && owner.owner.endpoint.kind === 'environment'
-    ? owner.owner.endpoint.environmentId
-    : null
-}
-
 /** Historical physical ownership comes from the acquired namespace and recorded pane, never today's definition. */
 export function resolveAutomationRunTarget(
   state: Pick<
@@ -189,101 +159,88 @@ export function resolveAutomationRunTarget(
       : parseExecutionHostId(run.runContext?.hostId)?.id
   const folder = parseWorkspaceKey(run.workspaceId ?? '')?.type === 'folder'
   const candidates = fresh
-    ? [
-        ...Object.values(selectWorktreesByRepo(state)).flat(),
-        ...selectFolderWorkspaces(state).flatMap((workspace) => {
-          const result = resolveQualifiedFolderWorkspaceResult(
-            { ...state, folderWorkspaces: [workspace] },
-            workspace.id
-          )
-          return result.kind === 'selected'
-            ? [getFolderWorkspaceWorktree(workspace, result.value)]
-            : []
-        })
-      ]
-        .filter((row) => row.id === run.workspaceId)
-        .flatMap((row) => {
-          const repos = state.repos.filter((repo) => repo.id === row.repoId)
-          const hostId =
-            parseExecutionHostId(row.hostId)?.id ??
-            (repos.length === 1 ? getRepoExecutionHostId(repos[0]) : null)
-          if (!hostId) {
-            return []
-          }
-          const worktree = row.hostId === hostId ? row : { ...row, hostId }
-          const scope = parseWorkspaceKey(row.id)
-          const route =
-            scope?.type === 'folder'
-              ? {
-                  kind: 'resolved' as const,
-                  route: {
-                    executionHostId: hostId,
-                    runtimeEnvironmentId: getRuntimeEnvironmentIdForFolderWorkspace(
-                      state,
-                      scope.folderWorkspaceId,
-                      hostId
-                    )
-                  }
+    ? automationRunWorkspaceCandidates(state, run.workspaceId).flatMap((row) => {
+        const repos = state.repos.filter((repo) => repo.id === row.repoId)
+        const hostId =
+          parseExecutionHostId(row.hostId)?.id ??
+          (repos.length === 1 ? getRepoExecutionHostId(repos[0]) : null)
+        if (!hostId) {
+          return []
+        }
+        const worktree = row.hostId === hostId ? row : { ...row, hostId }
+        const scope = parseWorkspaceKey(row.id)
+        const route =
+          scope?.type === 'folder'
+            ? {
+                kind: 'resolved' as const,
+                route: {
+                  executionHostId: hostId,
+                  runtimeEnvironmentId: getRuntimeEnvironmentIdForFolderWorkspace(
+                    state,
+                    scope.folderWorkspaceId,
+                    hostId
+                  )
                 }
-              : resolveExactWorktreeRoute(state, worktree)
-          if (
-            route.kind !== 'resolved' ||
-            (environmentId && route.route.runtimeEnvironmentId !== environmentId) ||
-            (authority?.kind === 'desktop' && hostId.startsWith('runtime:'))
-          ) {
-            return []
-          }
-          const ownerEnvironmentId = route.route.runtimeEnvironmentId
-          const tabs = state.unifiedTabsByWorktree[row.id] ?? []
-          const terminalTarget = resolveAutomationRunTerminalTarget(
-            run,
-            {
-              hasTerminalTab: (tabId) => {
-                const stamped = tabs.filter(
-                  (tab) => tab.contentType === 'terminal' && tab.entityId === tabId
-                )
-                const legacy =
-                  stamped.length === 0 && !ownerEnvironmentId
-                    ? (state.tabsByWorktree[row.id] ?? [])
-                        .filter((tab) => tab.id === tabId)
-                        .map((tab) => ({
-                          ...tab,
-                          entityId: tab.id,
-                          executionHostId: undefined,
-                          contentType: 'terminal'
-                        }))
-                    : []
-                return [...stamped, ...legacy].some((tab) => {
-                  if (
-                    tab.contentType !== 'terminal' ||
-                    tab.entityId !== tabId ||
-                    tab.worktreeId !== row.id ||
-                    (tab.executionHostId && tab.executionHostId !== hostId) ||
-                    (!tab.executionHostId && !folder && contextHost && contextHost !== hostId)
-                  ) {
-                    return false
-                  }
-                  const pane = parsePaneKey(run.terminalPaneKey ?? '')
-                  const ptyId =
-                    (pane
-                      ? state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[pane.leafId]
-                      : null) ?? run.terminalPtyId
-                  if (ptyId && isRemoteRuntimePtyId(ptyId)) {
-                    return (
-                      !!ownerEnvironmentId &&
-                      parseRemoteRuntimePtyId(ptyId)?.environmentId === ownerEnvironmentId
-                    )
-                  }
-                  return !ownerEnvironmentId || tab.executionHostId === hostId
-                })
-              },
-              terminalLayoutsByTabId: state.terminalLayoutsByTabId,
-              ptyIdsByTabId: state.ptyIdsByTabId
+              }
+            : resolveExactWorktreeRoute(state, worktree)
+        if (
+          route.kind !== 'resolved' ||
+          (environmentId && route.route.runtimeEnvironmentId !== environmentId) ||
+          (authority?.kind === 'desktop' && hostId.startsWith('runtime:'))
+        ) {
+          return []
+        }
+        const ownerEnvironmentId = route.route.runtimeEnvironmentId
+        const tabs = state.unifiedTabsByWorktree[row.id] ?? []
+        const terminalTarget = resolveAutomationRunTerminalTarget(
+          run,
+          {
+            hasTerminalTab: (tabId) => {
+              const stamped = tabs.filter(
+                (tab) => tab.contentType === 'terminal' && tab.entityId === tabId
+              )
+              const legacy =
+                stamped.length === 0 && !ownerEnvironmentId
+                  ? (state.tabsByWorktree[row.id] ?? [])
+                      .filter((tab) => tab.id === tabId)
+                      .map((tab) => ({
+                        ...tab,
+                        entityId: tab.id,
+                        executionHostId: undefined,
+                        contentType: 'terminal'
+                      }))
+                  : []
+              return [...stamped, ...legacy].some((tab) => {
+                if (
+                  tab.contentType !== 'terminal' ||
+                  tab.entityId !== tabId ||
+                  tab.worktreeId !== row.id ||
+                  (tab.executionHostId && tab.executionHostId !== hostId) ||
+                  (!tab.executionHostId && !folder && contextHost && contextHost !== hostId)
+                ) {
+                  return false
+                }
+                const pane = parsePaneKey(run.terminalPaneKey ?? '')
+                const ptyId =
+                  (pane
+                    ? state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[pane.leafId]
+                    : null) ?? run.terminalPtyId
+                if (ptyId && isRemoteRuntimePtyId(ptyId)) {
+                  return (
+                    !!ownerEnvironmentId &&
+                    parseRemoteRuntimePtyId(ptyId)?.environmentId === ownerEnvironmentId
+                  )
+                }
+                return !ownerEnvironmentId || tab.executionHostId === hostId
+              })
             },
-            ownerEnvironmentId
-          )
-          return [{ worktree, ownerEnvironmentId, terminalTarget }]
-        })
+            terminalLayoutsByTabId: state.terminalLayoutsByTabId,
+            ptyIdsByTabId: state.ptyIdsByTabId
+          },
+          ownerEnvironmentId
+        )
+        return [{ worktree, ownerEnvironmentId, terminalTarget }]
+      })
     : []
   const exact = candidates.filter((candidate) => candidate.terminalTarget)
   const historical = candidates.filter(

@@ -57,9 +57,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 26,
+    marginTop: spacing.lg,
     borderRadius: radii.surface,
-    backgroundColor: colors.bgPanel,
+    backgroundColor: colors.sheetGroup,
     overflow: 'hidden'
   },
   cardMain: {
@@ -71,14 +71,14 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingLeft: spacing.lg,
     paddingVertical: spacing.md
   },
-  cardPressed: { backgroundColor: colors.bgRaised },
+  cardPressed: { backgroundColor: colors.translucentFill },
   title: { flex: 1, minWidth: 0, color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
   updateButton: {
     minHeight: 32,
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
     borderRadius: radii.control,
-    backgroundColor: colors.bgRaised
+    backgroundColor: colors.translucentFill
   },
   updateLabel: { color: colors.accentBlue, fontSize: 15, fontWeight: '600' },
   dismissButton: {
@@ -89,5 +89,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center'
   },
-  dismissPressed: { backgroundColor: colors.bgRaised }
+  dismissPressed: { backgroundColor: colors.translucentFill }
 }))

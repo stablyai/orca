@@ -8,7 +8,7 @@ import {
 } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { createHistoryCatchUpBatches } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
 import type { ClaudeTranscriptItemReader } from './claude-transcript-item-reader'
-import { isCompactionRow } from './claude-transcript-compaction-recovery'
+import { isAgentSessionCompactionRow } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 
 /** Turns an imported transcript's rows into catch-up commits, with the "continued outside" divider. */
 export async function claudeTranscriptImportBatches(input: {
@@ -39,14 +39,17 @@ export async function claudeTranscriptImportBatches(input: {
       }
     }
   })
+  const hasPriorSavedHistory = [...dependencies.values()].some(
+    (item) => item.body.kind !== 'turn' && !isAgentSessionCompactionRow(item.body)
+  )
   const firstCreated = rows.find(
     (row) =>
       row.kind === 'item' &&
       row.body.kind !== 'turn' &&
-      !isCompactionRow(row.body) &&
+      !isAgentSessionCompactionRow(row.body) &&
       !dependencies.has(agentJournalItemKey(row.identity))
   )
-  if (input.rewound !== null && firstCreated) {
+  if (input.rewound !== null && firstCreated && !hasPriorSavedHistory) {
     batch.push(
       journalLifecycleItemMutation(
         { turnScope: AGENT_JOURNAL_THREAD_SCOPE },

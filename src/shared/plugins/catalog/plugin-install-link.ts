@@ -1,4 +1,4 @@
-import { isAllowedPluginGitUrl } from '../installation/plugin-install-lockfile'
+import { isSafePluginGitUrl } from '../installation/plugin-git-url'
 import { isQualifiedPluginKey } from '../frames/plugin-tab-key'
 import {
   isOfficialMarketplaceGitSource,
@@ -45,7 +45,7 @@ function parseCatalog(value: string | null): PluginInstallLinkCatalog | null {
   if (value === 'community') {
     return { kind: 'community', source: COMMUNITY_MARKETPLACE_GIT_SOURCE }
   }
-  if (value.length > CATALOG_URL_MAX_LENGTH || !isAllowedPluginGitUrl(value)) {
+  if (value.length > CATALOG_URL_MAX_LENGTH || !isSafePluginGitUrl(value)) {
     return null
   }
   const source: PluginMarketplaceGitSource = { kind: 'git', url: value.trim(), ref: 'main' }

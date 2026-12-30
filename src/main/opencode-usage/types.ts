@@ -2,6 +2,9 @@ export type OpenCodeUsageProcessedDatabase = {
   path: string
   mtimeMs: number
   size: number
+  /** Null when the -wal is missing or empty; absent on caches written before WAL tracking. */
+  walMtimeMs?: number | null
+  walSize?: number | null
 }
 
 export type OpenCodeUsageLocationBreakdown = {

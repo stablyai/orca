@@ -28,11 +28,11 @@ function tooLarge(): BridgeNativeVerbRefusedError {
 }
 
 // Photos and share targets pick the format from the extension, so the file is named after its type.
-function namedForMime(file: FsFile, folder: Directory, mime: string): FsFile {
+async function namedForMime(file: FsFile, folder: Directory, mime: string): Promise<FsFile> {
   const named = new FsFile(folder, `image.${mobileFileExtensionForMime(mime)}`)
   // A download can already carry the name; moving a file onto itself throws on iOS.
   if (named.uri !== file.uri) {
-    file.moveSync(named)
+    await file.move(named)
   }
   return named
 }
@@ -45,7 +45,7 @@ async function download(url: string): Promise<Ready> {
     folder.delete()
     throw raster ? tooLarge() : new Error('the link is not an image the phone can save')
   }
-  return { file: namedForMime(file, folder, file.type), mime: file.type }
+  return { file: await namedForMime(file, folder, file.type), mime: file.type }
 }
 
 function sharedUri(file: FsFile): string {
@@ -69,7 +69,7 @@ function createNativeImageActions(isFocused: () => boolean) {
     }
   }
 
-  const stage = (offset: number, base64: string) => {
+  const stage = async (offset: number, base64: string) => {
     const bytes = decodeCanonicalBase64Bytes(base64)
     if (!bytes) {
       throw new BridgeNativeVerbRefusedError('native_verb_params', 'the image chunk is not base64')
@@ -91,11 +91,14 @@ function createNativeImageActions(isFocused: () => boolean) {
       dropStaged()
       throw tooLarge()
     }
-    staged.handle.writeBytesSync(bytes)
-    staged.byteLength += bytes.byteLength
+    const current = staged
+    await current.handle.writeBytes(bytes)
+    if (staged === current) {
+      current.byteLength += bytes.byteLength
+    }
   }
 
-  const takeStaged = (mime: string, byteLength: number): Ready => {
+  const takeStaged = async (mime: string, byteLength: number): Promise<Ready> => {
     const current = staged
     dropStaged()
     if (!current || current.byteLength !== byteLength) {
@@ -104,7 +107,7 @@ function createNativeImageActions(isFocused: () => boolean) {
         'the staged image is incomplete or was replaced'
       )
     }
-    return { file: namedForMime(current.file, current.folder, mime), mime }
+    return { file: await namedForMime(current.file, current.folder, mime), mime }
   }
 
   const run = async ({ operation, source }: BridgeImageRunParams) => {
@@ -112,7 +115,7 @@ function createNativeImageActions(isFocused: () => boolean) {
     assertLive(generation)
     const { file, mime } =
       source.kind === 'staged'
-        ? takeStaged(source.mime, source.byteLength)
+        ? await takeStaged(source.mime, source.byteLength)
         : await download(source.url)
     assertLive(generation)
     if (operation === 'copy') {
@@ -127,11 +130,7 @@ function createNativeImageActions(isFocused: () => boolean) {
   return {
     serve: async (params: unknown): Promise<Record<string, never>> => {
       const request = imageParamsSchema.parse(params)
-      if (request.action === 'stage') {
-        stage(request.offset, request.base64)
-      } else {
-        await run(request)
-      }
+      await (request.action === 'stage' ? stage(request.offset, request.base64) : run(request))
       return {}
     },
     dispose: () => {

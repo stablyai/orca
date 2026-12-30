@@ -6,7 +6,7 @@ import {
   structuredLaunchFailure
 } from '@/lib/agent-session/launch/structured-agent-session-launch-failure'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
-import { agentSessionWriteFailureText } from '../../native-chat/messages/notices/agent-session-write-notice-text'
+import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import { agentLabel } from '../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import { cliConversationExitGuidance } from '@/lib/agent-session/resume/history/cli-conversation-exit-guidance'
 import { retryStructuredAgentSessionLaunch } from '@/lib/agent-session/launch/structured-agent-session-launch'
@@ -14,8 +14,12 @@ import { reopenNativeChatCliForkOrigin } from './native-chat-cli-fork-run'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentSessionConversationOwner } from '../../../../../shared/agent-session/failures/agent-session-refusal-details'
 import type { CliChatResumeSource } from './cli-chat-resume-source'
+import {
+  isWorkerTaskOpenRefusal,
+  workerTaskOpenToastMessage
+} from '@/lib/agent-session/resume/history/cli-chat-resume-worker-guard'
 
-/** Main's answer to a chat that already holds the conversation: the header opens it, the menu says so. */
+/** Main's answer to a chat that already holds the conversation: open it when openOwner, else say so. */
 export async function reportCliChatResumeOwner(
   owner: AgentSessionConversationOwner | undefined,
   openOwner: boolean,
@@ -43,18 +47,20 @@ export function reportCliChatResumeTerminalChanged(source: CliChatResumeSource):
   )
 }
 
-/** After the terminal closed, the chat that took its place says why, as any failed start does;
- *  only a chat that already holds the conversation is opened instead. */
+/** After the terminal closed, open the chat that holds the conversation in place of the failed one.
+ *  The failed chat stays until the holder opened: closing it first can empty the workspace, which
+ *  cancels the holder's open and leaves nothing. */
 export async function reportCliChatResumeFailureInChat(
   error: unknown,
-  openOwner: boolean,
   target: RuntimeClientTarget,
   dropChat: () => void
 ): Promise<void> {
   const owner = structuredLaunchConversationOwner(error)
-  if (openOwner && owner) {
+  if (
+    owner &&
+    (await activateAiVaultStructuredSession({ structuredSession: owner }, undefined, target))
+  ) {
     dropChat()
-    await reportCliChatResumeOwner(owner, openOwner, target)
   }
 }
 
@@ -67,8 +73,7 @@ function canRestartMissingConversation(error: unknown): boolean {
   )
 }
 
-/** After the terminal closed with no history to open: an unsaved fork of a chat is still that chat's
- *  conversation, so that chat comes back; otherwise the chat that took its place starts a new one. */
+/** Reopen an unsaved fork's original chat, or fall back for agents that start fresh on missing history. */
 export async function recoverMissingConversation(
   error: unknown,
   source: CliChatResumeSource,
@@ -87,6 +92,7 @@ export async function recoverMissingConversation(
     return true
   }
   return (
+    source.agent !== 'antigravity' &&
     !!chatSessionId &&
     retryStructuredAgentSessionLaunch(source.workspaceId, chatSessionId, { fresh: true })
   )
@@ -135,6 +141,10 @@ export async function reportCliChatResumeFailure(
     refusal.details?.reason === 'conversationOpenInTerminal'
   ) {
     toast.error(cliConversationExitGuidance(source.agent, inThisTerminal))
+    return
+  }
+  if (isWorkerTaskOpenRefusal(refusal)) {
+    toast.error(workerTaskOpenToastMessage())
     return
   }
   if (refusal?.code === 'agent_session_identity_required') {

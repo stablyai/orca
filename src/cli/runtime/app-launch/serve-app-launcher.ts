@@ -1,8 +1,8 @@
-import { accessSync, constants } from 'node:fs'
 import { delimiter, dirname, isAbsolute, join, relative } from 'node:path'
 import { RuntimeClientError } from '../connection/types'
 import { resolveLaunchUserDataPath } from '../profile/launch-user-data-path'
 import { appImageEphemeralRootOf } from '../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
+import { isRunnableCommand } from '../../../shared/shell/command-resolution/cli-fs-reads'
 
 /** A remote server’s Node-based CLI cannot start a local app server. */
 export function canStartOrcaServer(env: NodeJS.ProcessEnv): boolean {
@@ -53,20 +53,13 @@ export function resolveServiceCommand(
   explicit: string | null,
   deps: { platform: NodeJS.Platform; env: NodeJS.ProcessEnv }
 ): string {
-  const isExecutable = (path: string): boolean => {
-    try {
-      accessSync(path, constants.X_OK)
-      return true
-    } catch {
-      return false
-    }
-  }
+  const isExecutable = (path: string): boolean => isRunnableCommand(deps.platform, path)
   const userData = resolveLaunchUserDataPath(deps.env)
   if (explicit) {
     if (!isAbsolute(explicit) || !isExecutable(explicit)) {
       throw new RuntimeClientError(
         'invalid_argument',
-        `--command must be an absolute path to an executable: ${explicit}`
+        `--command must be an absolute path to an executable file: ${explicit}`
       )
     }
     if (isVersionScopedDir(dirname(explicit), userData)) {

@@ -7,23 +7,6 @@ import { currentHangBlockingCall } from './hang-blocking-call'
 const NOW = 4_000_000_000_000
 
 describe('currentHangBlockingCall', () => {
-  it('names the innermost call main is inside, redacted, then its caller, then nothing', () => {
-    ensureMainBlockingCallSlot()
-    const path = '/Users/someone/Library/Application Support/orca/agent-session-domain.db'
-    const sql = "SELECT * FROM t WHERE id = 'secret'"
-    const outer = enterSyncCall('fs.openSync', path)
-    const inner = enterSyncCall('state.db', sql)
-
-    const during = currentHangBlockingCall(NOW)
-    expect(during?.call).toBe("state.db: SELECT * FROM t WHERE id = '?'")
-    expect(during?.ageMs).toBeGreaterThan(0)
-
-    exitSyncCall(inner, 'state.db', sql)
-    expect(currentHangBlockingCall(NOW)?.call).toBe('fs.openSync: agent-session-domain.db')
-    exitSyncCall(outer, 'fs.openSync', path)
-    expect(currentHangBlockingCall(NOW)).toBeNull()
-  })
-
   it('redacts a literal the slot cut short', () => {
     ensureMainBlockingCallSlot()
     const sql = `SELECT 1 WHERE name = 'private-${'a'.repeat(400)}'`

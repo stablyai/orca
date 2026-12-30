@@ -1,15 +1,17 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type {
   RuntimeTerminalClose,
   RuntimeWorktreeTerminalCloseResult
-} from '../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { formatTerminalClose } from './terminal-format'
 import { reportCliError } from '../output/cli-error'
+import { explainRuntimeRefusal } from '../output/runtime-refusal-explanation'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getRequiredWorktreeSelector } from '../workspace-selection/workspace-selector'
 import { getTerminalHandle } from './terminal-selector'
-import { describeUnconfirmedCloseStop } from '../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { describeUnconfirmedCloseStop } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
 
 /** A false stop receipt is an error only when the host supplied a liveness verdict. */
 function terminalCloseFailure(close: RuntimeTerminalClose): RuntimeClientError | null {
@@ -57,7 +59,7 @@ export const terminalCloseHandler: CommandHandler = async ({ flags, client, cwd,
       )
     }
     try {
-      const result = await client.call<RuntimeWorktreeTerminalCloseResult>('terminal.closeAll', {
+      const result = await client.call('terminal.closeAll', {
         worktree: await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
       })
       const failure = terminalCloseAllFailure(result.result)
@@ -74,7 +76,7 @@ export const terminalCloseHandler: CommandHandler = async ({ flags, client, cwd,
       )
       return
     } catch (error) {
-      if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_197)) {
         throw new RuntimeClientError(
           'incompatible_runtime',
           'This Orca host does not support closing every terminal in a workspace yet. Update Orca on the host and try again.'
@@ -90,8 +92,9 @@ export const terminalCloseHandler: CommandHandler = async ({ flags, client, cwd,
     )
   }
   const method = flags.get('tab') === true ? 'terminal.closeTab' : 'terminal.close'
-  const result = await client.call<{ close: RuntimeTerminalClose }>(method, {
-    terminal: await getTerminalHandle(flags, cwd, client)
+  const terminal = await getTerminalHandle(flags, cwd, client)
+  const result = await client.call(method, { terminal }).catch((error: unknown) => {
+    throw explainRuntimeRefusal(error, terminal)
   })
   // A successful RPC can leave a live or unverified PTY; retain the host receipt in error.data.
   const failure = terminalCloseFailure(result.result.close)

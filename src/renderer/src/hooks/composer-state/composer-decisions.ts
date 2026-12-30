@@ -1,7 +1,4 @@
-import {
-  getLinkedWorkItemSuggestedName,
-  getLinkedWorkItemWorkspaceName
-} from '../../../../shared/workspace/naming/workspace-name'
+import { getLinkedWorkItemWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'
 import {
   normalizeExecutionHostId,
   type ExecutionHostId
@@ -20,47 +17,6 @@ import type { JiraIssueKeyCasing } from '../../../../shared/ui-chrome/ui-chrome-
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
-
-export type ComposerDecisions = {
-  canResolveFolderSmartGitHubSubmit: (input: { hasFolderSourceRepos: boolean }) => boolean
-  getInitialAutoManagedWorkspaceName: (input: {
-    draftName?: string | null
-    draftLinkedWorkItem?: LinkedWorkItemSummary | null
-    initialName: string
-    initialLinkedWorkItem?: LinkedWorkItemSummary | null
-    jiraIssueKeyCasing?: JiraIssueKeyCasing
-  }) => string
-  getInitialGitHubPrStartPointSelection: (input: {
-    item: GitHubWorkItem | null | undefined
-    linkedWorkItem: LinkedWorkItemSummary | null | undefined
-    repoId: string | null | undefined
-  }) => SmartGitHubPrStartPointSelection | null
-  getMatchingLinkedTaskSourceContext: (
-    item: LinkedWorkItemSummary | null | undefined,
-    context: TaskSourceContext | null | undefined
-  ) => TaskSourceContext | null
-  isExplicitWorkspaceNameInput: (input: {
-    name: string
-    lastAutoName: string
-    lookupTextIsQuery?: boolean
-  }) => boolean
-  resolveInitialWorkspaceRunSeed: (input: InitialWorkspaceRunSeedInput) => {
-    projectId: string | null
-    hostId: ExecutionHostId | null
-    projectHostSetupId: string | null
-  }
-  resolveSmartGitHubCreateNames: (input: {
-    resolutionKind: 'metadata-only' | 'pr-start-point'
-    smartWorkspaceName: string
-    smartDisplayName: string | undefined
-    fallbackWorkspaceName: string
-    nameIsAutoManaged: boolean
-  }) => { workspaceName: string; displayName: string | undefined }
-  retargetGitHubPrStartPointSelection: (
-    selection: SmartGitHubPrStartPointSelection | null,
-    repoId: string
-  ) => SmartGitHubPrStartPointSelection | null
-}
 
 export function canResolveFolderSmartGitHubSubmit({
   hasFolderSourceRepos
@@ -109,38 +65,24 @@ function getLinkedWorkItemSeedName(
   if (!item) {
     return ''
   }
-  return (
-    getLinkedWorkItemWorkspaceName(item, { jiraIssueKeyCasing })?.seedName ??
-    getLinkedWorkItemSuggestedName(item)
-  )
+  return getLinkedWorkItemWorkspaceName(item, { jiraIssueKeyCasing }).seedName
 }
 
 export function getInitialAutoManagedWorkspaceName({
-  draftName,
-  draftLinkedWorkItem,
   initialName,
   initialLinkedWorkItem,
   jiraIssueKeyCasing
 }: {
-  draftName?: string | null
-  draftLinkedWorkItem?: LinkedWorkItemSummary | null
   initialName: string
   initialLinkedWorkItem?: LinkedWorkItemSummary | null
   jiraIssueKeyCasing?: JiraIssueKeyCasing
 }): string {
   // Why: a prefilled name counts as user input unless it exactly matches the linked-item seed Orca generated.
-  const candidateName = draftName ?? initialName
-  const seedName = getLinkedWorkItemSeedName(
-    draftLinkedWorkItem ?? initialLinkedWorkItem,
-    jiraIssueKeyCasing
-  )
-  return candidateName && seedName && candidateName === seedName ? candidateName : ''
+  const seedName = getLinkedWorkItemSeedName(initialLinkedWorkItem, jiraIssueKeyCasing)
+  return initialName && seedName && initialName === seedName ? initialName : ''
 }
 
-export type InitialWorkspaceRunSeedInput = {
-  draftProjectId?: string | null
-  draftHostId?: string | null
-  draftProjectHostSetupId?: string | null
+type InitialWorkspaceRunSeedInput = {
   initialWorkspaceTarget?: WorkspaceCreationTargetHint | null
   initialTaskSourceContext?: Pick<
     TaskSourceContext,
@@ -149,9 +91,6 @@ export type InitialWorkspaceRunSeedInput = {
 }
 
 export function resolveInitialWorkspaceRunSeed({
-  draftProjectId,
-  draftHostId,
-  draftProjectHostSetupId,
   initialWorkspaceTarget,
   initialTaskSourceContext
 }: InitialWorkspaceRunSeedInput): {
@@ -162,9 +101,9 @@ export function resolveInitialWorkspaceRunSeed({
   // Why: the linked provider account can belong to a different project or host than creation.
   const initialRunTarget = initialWorkspaceTarget ?? initialTaskSourceContext
   return {
-    projectId: draftProjectId ?? initialRunTarget?.projectId ?? null,
-    hostId: normalizeExecutionHostId(draftHostId ?? initialRunTarget?.hostId),
-    projectHostSetupId: draftProjectHostSetupId ?? initialRunTarget?.projectHostSetupId ?? null
+    projectId: initialRunTarget?.projectId ?? null,
+    hostId: normalizeExecutionHostId(initialRunTarget?.hostId),
+    projectHostSetupId: initialRunTarget?.projectHostSetupId ?? null
   }
 }
 

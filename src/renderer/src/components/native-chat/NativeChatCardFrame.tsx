@@ -30,7 +30,8 @@ export function NativeChatCardFrame({
       role="group"
       aria-label={label ?? (typeof title === 'string' ? title : undefined)}
       // Same fill as the user's own messages, so cards read as one family on every chat palette.
-      className="@container/card w-full min-w-0 rounded-xl border border-border bg-[color-mix(in_srgb,var(--chat-source-foreground)_var(--chat-user-mix),var(--chat-canvas))] text-sm text-card-foreground shadow-xs"
+      // Scope --card and --muted to this fill so ring-card matches the card and bg-muted steps off it.
+      className="@container/card w-full min-w-0 rounded-xl border border-border [--card:color-mix(in_srgb,var(--chat-source-foreground)_var(--chat-user-mix),var(--chat-canvas))] [--muted:color-mix(in_srgb,var(--chat-source-foreground)_7%,var(--card))] bg-card text-sm text-card-foreground shadow-xs"
     >
       <div className="flex gap-3 p-3">
         {avatar}
@@ -91,16 +92,23 @@ export function NativeChatCardStatus({
  *  strength, as the chat styleguide asks, so they clear 3:1 on the card's fill. */
 export function NativeChatCardActions({
   start,
+  stretchOnNarrow = true,
   children
 }: {
   start?: ReactNode
+  stretchOnNarrow?: boolean
   children?: ReactNode
 }): React.JSX.Element {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2 [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-ring">
       {start}
       {children ? (
-        <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 *:h-auto *:min-h-8 *:max-w-full *:py-1.5 *:whitespace-normal @max-[420px]/card:w-full @max-[420px]/card:*:flex-1">
+        <div
+          className={cn(
+            'ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 *:h-auto *:min-h-8 *:max-w-full *:py-1.5 *:whitespace-normal',
+            stretchOnNarrow && '@max-[420px]/card:w-full @max-[420px]/card:*:flex-1'
+          )}
+        >
           {children}
         </div>
       ) : null}

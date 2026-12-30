@@ -31,10 +31,8 @@ export function getSettingsSetupGuideProgress(progress: {
   }
 }
 
-export function useSettingsSetupGuideProgress(
-  shouldRefreshCoreState: boolean
-): SettingsSetupGuideProgress {
-  const fullProgress = useSetupGuideProgress(shouldRefreshCoreState, false, false)
+export function useSettingsSetupGuideProgress(): SettingsSetupGuideProgress {
+  const fullProgress = useSetupGuideProgress(true, false, false)
 
   return useMemo(() => getSettingsSetupGuideProgress(fullProgress), [fullProgress])
 }

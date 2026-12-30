@@ -7,8 +7,7 @@ import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/statu
 import { STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { nativeChatNamingErrorText } from './native-chat-naming-failure-copy'
 import { recomputeOn } from '@/lib/recompute-on'
-
-const noSubscription = () => () => {}
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type NativeChatNamingFailureControls = {
   message: string
@@ -47,7 +46,7 @@ export function useNativeChatNamingFailure(
   useEffect(() => feed?.activate(), [feed])
   const subscribe = useCallback(
     (listener: () => void) =>
-      feed && sessionId ? feed.subscribeSession(sessionId, listener) : noSubscription(),
+      feed && sessionId ? feed.subscribeSession(sessionId, listener) : subscribeToNothing(),
     [feed, sessionId]
   )
   const regenerating = useSyncExternalStore(

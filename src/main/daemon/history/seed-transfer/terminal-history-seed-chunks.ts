@@ -21,6 +21,9 @@ export function* iterateTerminalHistorySeedChunks(segments: readonly string[]): 
   let trailingHighSurrogate = ''
 
   for (const segment of segments) {
+    if (segment.length === 0) {
+      continue
+    }
     let offset = 0
     if (trailingHighSurrogate) {
       if (segment.length > 0 && isLowSurrogate(segment.charCodeAt(0))) {

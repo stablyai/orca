@@ -7,6 +7,10 @@ type Contexts = AppState['runtimeAgentOrchestrationByPaneKey']
 /** The map main last sent and its revision; a local edit to the map voids it. */
 let applied: { revision: number; contexts: Contexts } | null = null
 
+export function resetAppliedOrchestrationRevision(): void {
+  applied = null
+}
+
 export function appliedOrchestrationRevision(state: AppState): number | undefined {
   return applied && applied.contexts === state.runtimeAgentOrchestrationByPaneKey
     ? applied.revision

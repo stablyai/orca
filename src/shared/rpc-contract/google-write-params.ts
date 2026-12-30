@@ -26,7 +26,7 @@ export const GmailDraftParams = lazyZodSchema(() =>
   })
 )
 
-export const GmailSendParams = lazyZodSchema(() =>
+export const GmailDraftRefParams = lazyZodSchema(() =>
   z.object({ ...GoogleCallParams, ref: GoogleRef })
 )
 
@@ -49,6 +49,7 @@ const createEventFields = () => ({
   where: z.string().max(1_024).optional(),
   body: Text.optional(),
   with: People,
+  allDay: z.boolean().optional(),
   meet: z.boolean().optional(),
   notify: z.boolean().default(true)
 })
@@ -57,7 +58,6 @@ export const CalendarCreateParams = lazyZodSchema(() =>
   z.object({
     ...GoogleCallParams,
     ...createEventFields(),
-    allDay: z.boolean().optional(),
     repeat: Short.optional()
   })
 )

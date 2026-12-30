@@ -1,6 +1,8 @@
 /** Durable account binding: existing single-directory records or OpenCode's data context. */
 
 import type { AgentSessionStoredAgent } from '../records/agent-session-stored-agent'
+import type { AgentSessionRecord } from '../agent-session-record'
+import type { StructuredAgentId } from '../provider-handles/agent-session-provider-handle'
 
 /** Account root the chat was created or adopted under, where its history was first written. An agent
  *  whose launch follows the selection starts under the account selected now instead. */
@@ -9,10 +11,19 @@ export type LegacyAgentSessionAccountHome = {
   variable: string
   /** Host-resolved absolute path in the execution host's own path syntax. */
   path: string
+  /** ZCode can keep multiple session databases under the same storage root. */
+  zcodeSessionDbPath?: string
+}
+
+export function offersOpenCodeProviders(
+  available: readonly string[],
+  required?: readonly string[]
+): boolean {
+  return required?.every((key) => available.includes(key)) ?? false
 }
 
 export type OpenCodeAccountLocator =
-  | { kind: 'managed'; managedProfileId: string }
+  | { kind: 'managed'; managedProfileId: string; requiredIntegrations?: string[] }
   // The user's own environment, read at every launch.
   | { kind: 'unmanaged' }
 
@@ -24,6 +35,14 @@ export type OpenCodeAgentSessionAccountHome = {
 export type AgentSessionAccountHome =
   | LegacyAgentSessionAccountHome
   | OpenCodeAgentSessionAccountHome
+
+/** The account `agent` launches under in a chat's location, for the permission mode it runs with. */
+export type SwitchAccountHomeResolver = (
+  agent: StructuredAgentId,
+  record: AgentSessionRecord,
+  permissionMode?: string,
+  model?: string
+) => Promise<AgentSessionAccountHome>
 
 export function isLegacyAgentSessionAccountHome(
   home: AgentSessionAccountHome
@@ -52,7 +71,8 @@ export function agentSessionAccountHomesEqual(
     return (
       isLegacyAgentSessionAccountHome(right) &&
       left.variable === right.variable &&
-      left.path === right.path
+      left.path === right.path &&
+      left.zcodeSessionDbPath === right.zcodeSessionDbPath
     )
   }
   if (isLegacyAgentSessionAccountHome(right)) {
@@ -86,6 +106,8 @@ export function agentPinsAccountHome(
     : agent.accountLocatorKind === home.kind
 }
 
+export type AgentSessionLaunchedAccountRoute = 'managed' | 'system' | 'unknown'
+
 /** The account a chat's runtime at `fence` launched under; a chat that follows the selection
  *  moves on, so its founding `accountHome` no longer says where it ran. `accountId` names the
  *  saved account where one home holds several (agy swaps its one login); older builds ignore it. */
@@ -93,27 +115,55 @@ export type AgentSessionLaunchedAccount = {
   fence: number
   accountHome: AgentSessionAccountHome
   accountId?: string
+  /** Explicit payer classification; absent on legacy records written before this field existed. */
+  route?: AgentSessionLaunchedAccountRoute
 }
 
 const MAX_LAUNCHED_ACCOUNT_ID_CHARS = 200
 
+function isOptionalLaunchedAccountRoute(
+  value: unknown
+): value is AgentSessionLaunchedAccountRoute | undefined {
+  return value === undefined || value === 'managed' || value === 'system' || value === 'unknown'
+}
+
+export function isAgentSessionLaunchedAccount(
+  value: unknown
+): value is AgentSessionLaunchedAccount {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'fence' in value &&
+    typeof value.fence === 'number' &&
+    Number.isSafeInteger(value.fence) &&
+    value.fence > 0 &&
+    'accountHome' in value &&
+    isAgentSessionAccountHome(value.accountHome) &&
+    (!('accountId' in value) ||
+      value.accountId === undefined ||
+      isBoundedAccountString(value.accountId, MAX_LAUNCHED_ACCOUNT_ID_CHARS)) &&
+    (!('route' in value) || isOptionalLaunchedAccountRoute(value.route))
+  )
+}
+
+export function parseAgentSessionLaunchedAccountJson(
+  value: unknown
+): AgentSessionLaunchedAccount | undefined {
+  if (typeof value !== 'string') {
+    return undefined
+  }
+  try {
+    const parsed: unknown = JSON.parse(value)
+    return isAgentSessionLaunchedAccount(parsed) ? parsed : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export function isOptionalAgentSessionLaunchedAccount(
   value: unknown
 ): value is AgentSessionLaunchedAccount | undefined {
-  return (
-    value === undefined ||
-    (typeof value === 'object' &&
-      value !== null &&
-      'fence' in value &&
-      typeof value.fence === 'number' &&
-      Number.isSafeInteger(value.fence) &&
-      value.fence > 0 &&
-      'accountHome' in value &&
-      isAgentSessionAccountHome(value.accountHome) &&
-      (!('accountId' in value) ||
-        value.accountId === undefined ||
-        isBoundedAccountString(value.accountId, MAX_LAUNCHED_ACCOUNT_ID_CHARS)))
-  )
+  return value === undefined || isAgentSessionLaunchedAccount(value)
 }
 
 function isBoundedAccountString(value: unknown, max: number): value is string {
@@ -142,7 +192,10 @@ export function isAgentSessionAccountHome(value: unknown): value is AgentSession
       typeof value.variable === 'string' &&
       ENVIRONMENT_VARIABLE_NAME.test(value.variable) &&
       'path' in value &&
-      isBoundedAccountString(value.path, MAX_PATH_LENGTH)
+      isBoundedAccountString(value.path, MAX_PATH_LENGTH) &&
+      (!('zcodeSessionDbPath' in value) ||
+        (value.variable === 'ZCODE_STORAGE_DIR' &&
+          isBoundedAccountString(value.zcodeSessionDbPath, MAX_PATH_LENGTH)))
     )
   }
   if (
@@ -160,7 +213,11 @@ export function isAgentSessionAccountHome(value: unknown): value is AgentSession
     return (
       'managedProfileId' in locator &&
       typeof locator.managedProfileId === 'string' &&
-      PROFILE_ID.test(locator.managedProfileId)
+      PROFILE_ID.test(locator.managedProfileId) &&
+      (!('requiredIntegrations' in locator) ||
+        (Array.isArray(locator.requiredIntegrations) &&
+          locator.requiredIntegrations.length <= 64 &&
+          locator.requiredIntegrations.every((id) => typeof id === 'string')))
     )
   }
   return locator.kind === 'unmanaged'

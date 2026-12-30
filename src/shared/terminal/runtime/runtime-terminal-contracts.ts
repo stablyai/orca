@@ -1,4 +1,3 @@
-import type { TerminalLaunchResult } from '../../agent-session/lifecycle/agent-session-resume'
 import type * as AgentSessionResume from '../../agent-session/lifecycle/agent-session-resume'
 import type { StartupCommandDelivery } from '../../agent-launch/startup/codex-startup-delivery'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
@@ -47,7 +46,7 @@ export type RuntimeTerminalSummary = {
 export type RuntimeTerminalAttention = {
   /** A paired client or phone is displaying it. Clients too old to report hidden panes never count. */
   shownRemotely: boolean
-  /** Last user input from any client; null if none reached its current process. */
+  /** Last user input from any client, except hover and wheel reports; null if none reached its current process. */
   lastInputAt: number | null
 }
 
@@ -57,6 +56,8 @@ export type RuntimeTerminalVisualTerminalNode = {
   tabId: string
   leafId: string
   title: string | null
+  /** A user's name for this pane from the host's saved layout; absent when unset or the host predates it. */
+  paneTitle?: string
   connected: boolean
   active: boolean
 }
@@ -214,10 +215,10 @@ export type RuntimeTerminalRowMetadata = {
   trailingSpaces: number
 }
 
-export type RuntimeTerminalProjection = {
+export type RuntimeTerminalProjection = Pick<RuntimeTerminalRead, 'draft' | 'tailRows'> & {
   lines: string[]
-  draft?: string
-  tailRows?: RuntimeTerminalRowMetadata[]
+  /** The composer as painted, dim suggestions included, for internal held-prompt checks. */
+  composerDraft?: string
 }
 
 export type RuntimeTerminalRead = {
@@ -233,7 +234,7 @@ export type RuntimeTerminalRead = {
   latestCursor?: string
   returnedLineCount?: number
   source?: 'stream' | 'screen' | 'screen-unavailable'
-  /** UI-only composer text, excluded from `tail`. */
+  /** Text the user typed in the composer, excluded from `tail`. A dim prompt suggestion is omitted. */
   draft?: string
 }
 
@@ -271,8 +272,11 @@ type RuntimeTerminalCreateBaseRequestPayload = {
   envToDelete?: string[]
   launchConfig?: AgentSessionResume.SleepingAgentLaunchConfig
   resumeProviderSession?: AgentSessionResume.AgentProviderSessionMetadata
+  resumeOrigin?: 'saved'
   launchToken?: string
   launchAgent?: TuiAgent
+  /** Options `command` applies; the window spawns with them so paired phones can show them. */
+  sessionOptions?: Record<string, string | boolean>
   trustWorktreeId?: string
   viewMode?: 'terminal' | 'chat'
   startupCommandDelivery?: StartupCommandDelivery
@@ -284,12 +288,11 @@ type RuntimeTerminalCreateBaseRequestPayload = {
   shellOverride?: string
 }
 
-export type RuntimeTerminalCreateRequestPayload =
-  | (RuntimeTerminalCreateBaseRequestPayload & { source?: undefined })
-  | (RuntimeTerminalCreateBaseRequestPayload & {
-      worktreeId: string
-      source: 'runtime-session'
-    })
+export type RuntimeTerminalCreateRequestPayload = RuntimeTerminalCreateBaseRequestPayload &
+  (
+    | { source?: undefined; resolveWorktreeOnly?: true }
+    | { worktreeId: string; source: 'runtime-session' }
+  )
 
 export type RuntimeTerminalSplit = {
   handle: string
@@ -299,7 +302,7 @@ export type RuntimeTerminalSplit = {
   leafId?: string
 }
 
-export type RuntimeTerminalResolvePane = TerminalLaunchResult & {
+export type RuntimeTerminalResolvePane = AgentSessionResume.TerminalLaunchResult & {
   handle: string
   /** Host-owned PTY incarnation used to fence remote identity observations. */
   incarnationId?: string | null
@@ -349,6 +352,7 @@ export type RuntimeTerminalWaitBlockedReason =
   | 'agent-approval-prompt'
   | 'agent-sign-in-prompt'
   | 'agent-startup-menu-prompt'
+  | 'agent-unexpected-composer-text'
 
 export type RuntimeTerminalWait = {
   handle: string

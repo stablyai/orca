@@ -1,8 +1,9 @@
 import type { GitHubProjectTable } from '../../../../../shared/github/projects/project-types'
+import type { VisibleProjectTable } from './project-row-filtering'
 
 export type CachedVisibleProjectTable = {
   cacheKey: string
-  table: GitHubProjectTable
+  table: VisibleProjectTable
 }
 
 export function getSelectedRepoFingerprint(selectedRepoIds: ReadonlySet<string>): string {
@@ -21,7 +22,7 @@ export function getNextVisibleProjectTableCache(input: {
   selectedRepoFingerprint: string
   sourceTable: GitHubProjectTable | null
   slugIndexReady: boolean
-  filteredTable: GitHubProjectTable | null
+  filteredTable: VisibleProjectTable | null
   previous: CachedVisibleProjectTable | null
 }): CachedVisibleProjectTable | null {
   const visibleCacheKey = getVisibleProjectTableCacheKey(
@@ -41,9 +42,9 @@ export function getVisibleProjectTable(input: {
   currentCacheKey: string | null
   selectedRepoFingerprint: string
   slugIndexReady: boolean
-  filteredTable: GitHubProjectTable | null
+  filteredTable: VisibleProjectTable | null
   cachedTable: CachedVisibleProjectTable | null
-}): GitHubProjectTable | null {
+}): VisibleProjectTable | null {
   if (input.slugIndexReady || !input.currentCacheKey) {
     return input.filteredTable
   }

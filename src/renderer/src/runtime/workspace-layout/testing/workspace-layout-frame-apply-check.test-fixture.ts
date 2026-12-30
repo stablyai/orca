@@ -6,9 +6,14 @@ import {
   observeLayoutFrameApply,
   type LayoutFrameApplyObservation
 } from './workspace-layout-frame-apply-observer'
-import { fullLayoutFrameBuildPatch } from '../frames/workspace-layout-frame-builds'
+import {
+  fullLayoutFrameBuildPatch,
+  frameRetiredLocalRowBindingsPatch
+} from '../frames/workspace-layout-frame-builds'
 import type { LayoutFrameSlices } from '@/store/workspace-layout/frames/workspace-layout-frame-slices'
 import type { AppState } from '@/store/types'
+import { shownFlushResult, shownFullBuild } from './frame-apply-live-titles'
+import { isRecord } from '#shared/validation/record'
 
 const FRAME_SLICES: readonly (keyof LayoutFrameSlices)[] = [
   'tabsByWorktree',
@@ -74,24 +79,38 @@ export function layoutFrameApplyErrors({
   fullBuilt,
   rowFieldsTaken,
   held,
-  selectTakenMovedTabs
+  hidesHosted,
+  bindsRows,
+  retiredLocalPtyIds,
+  selectTakenMovedTabs,
+  liveTitles
 }: LayoutFrameApplyObservation): string[] {
   const keys = changed.filter((key) => key in cache && !fullBuilt.includes(key))
   if (keys.length === 0) {
     return []
   }
   // The moved tabs the flush selected are selected the same way here, so a wrong one still shows.
-  const built = selectTakenMovedTabs({
+  const builtState = {
     ...before,
     ...fullLayoutFrameBuildPatch(before, cache, keys, {
       keepsTerminalLayout: isTabPaneTreeHeld,
+      hidesHosted,
       newRowFields: (tabId) => rowFieldsTaken.get(tabId) ?? null,
       held
     })
-  })
+  }
+  const retiredPatch =
+    !bindsRows && retiredLocalPtyIds
+      ? frameRetiredLocalRowBindingsPatch(builtState, retiredLocalPtyIds, (key) =>
+          keys.includes(key)
+        )
+      : {}
+  const shownBuild = selectTakenMovedTabs(Object.assign({}, builtState, retiredPatch))
+  const built = shownFullBuild(shownBuild, before, keys, cache, liveTitles)
+  const shownAfter = shownFlushResult(after, before, keys, liveTitles, false)
   const whole = fullBuilt.length === 0
   const expected: Record<string, unknown> = whole ? { ...built } : recordsOf(built, keys)
-  const shown: Record<string, unknown> = whole ? { ...after } : recordsOf(after, keys)
+  const shown: Record<string, unknown> = whole ? { ...shownAfter } : recordsOf(shownAfter, keys)
   return FRAME_SLICES.flatMap((slice) =>
     stableJson(shown[slice]) === stableJson(expected[slice])
       ? []
@@ -106,12 +125,8 @@ export function throwLayoutFrameApplyErrors(observation: LayoutFrameApplyObserva
   }
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
 function firstDifference(path: string, shown: unknown, built: unknown): string {
-  if (isObject(shown) && isObject(built)) {
+  if (isRecord(shown) && isRecord(built)) {
     for (const key of new Set([...Object.keys(shown), ...Object.keys(built)])) {
       if (stableJson(shown[key]) !== stableJson(built[key])) {
         return firstDifference(`${path}.${key}`, shown[key], built[key])

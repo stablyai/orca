@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { useNativeChatDelayedFlag } from '../use-native-chat-delayed-flag'
 import type { NativeChatOlderHistoryAutoload } from './use-native-chat-older-history-autoload'
 
 /** Pages that land quickly (local reads) should not flash a label. */
@@ -8,12 +8,7 @@ const LOADING_LABEL_DELAY_MS = 200
 
 function DelayedLoadingLabel(): React.JSX.Element | null {
   const t = useTranslate()
-  const [visible, setVisible] = useState(false)
-  useEffect(() => {
-    const timer = window.setTimeout(() => setVisible(true), LOADING_LABEL_DELAY_MS)
-    return () => window.clearTimeout(timer)
-  }, [])
-  return visible ? (
+  return useNativeChatDelayedFlag(true, LOADING_LABEL_DELAY_MS) ? (
     <>{t('components.native-chat.loadingEarlierMessages', 'Loading earlier messages…')}</>
   ) : null
 }
@@ -23,7 +18,10 @@ export function NativeChatOlderHistoryRow({
   olderHistory,
   loadingEarlier
 }: {
-  olderHistory: NativeChatOlderHistoryAutoload
+  olderHistory: Pick<
+    NativeChatOlderHistoryAutoload,
+    'sentinelRef' | 'isAutoLoadEnabled' | 'loadFailed' | 'loadEarlierManually'
+  >
   loadingEarlier: boolean
 }): React.JSX.Element {
   const t = useTranslate()

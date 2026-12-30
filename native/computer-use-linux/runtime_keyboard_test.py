@@ -8,6 +8,7 @@ import time
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 def load_runtime():
@@ -15,7 +16,9 @@ def load_runtime():
     repository = types.ModuleType("gi.repository")
     gi.require_version = lambda *_: None
     repository.Atspi = types.SimpleNamespace(init=lambda: 0, set_timeout=lambda *_: None)
-    repository.Gdk = types.SimpleNamespace()
+    keyvals = {"Return": 0xFF0D, "F5": 0xFFC2}
+    # GDK 3 answers VoidSymbol, not 0, for an unknown name.
+    repository.Gdk = types.SimpleNamespace(keyval_from_name=lambda name: keyvals.get(name, 0xFFFFFF))
     repository.GdkPixbuf = types.SimpleNamespace()
     gi.repository = repository
     sys.modules["gi"] = gi
@@ -33,8 +36,48 @@ runtime = load_runtime()
 
 
 class RuntimeKeyboardTest(unittest.TestCase):
+    def test_hotkey_spec_parsing_handles_plus_spaces_and_invalid_tokens(self):
+        self.assertEqual(runtime.parse_hotkey_spec("+"), ("plus", False, "+"))
+        self.assertEqual(runtime.parse_hotkey_spec(" + "), ("plus", False, "+"))
+        self.assertEqual(runtime.parse_hotkey_spec("CmdOrCtrl + A"), ("ctrl+a", True, "A"))
+        self.assertEqual(runtime.parse_hotkey_spec("cmd + c"), ("super+c", True, "c"))
+        self.assertEqual(runtime.parse_hotkey_spec("ctrl++"), ("ctrl+plus", True, "+"))
+        self.assertEqual(runtime.parse_hotkey_spec("ctrl+shift++"), ("ctrl+shift+plus", True, "+"))
+        self.assertEqual(runtime.parse_hotkey_spec("shift + +"), ("shift+plus", True, "+"))
+        self.assertEqual(runtime.parse_hotkey_spec("CmdOrCtrl+,"), ("ctrl+comma", True, ","))
+        self.assertEqual(runtime.parse_hotkey_spec("ctrl+shift+/"), ("ctrl+shift+slash", True, "/"))
+        self.assertEqual(runtime.parse_hotkey_spec(" space "), ("space", False, "space"))
+        self.assertEqual(runtime.key_name(" + "), "+")
+        self.assertEqual(runtime.key_name(" space "), "space")
+        self.assertEqual(runtime.key_name("\u0085XF86PowerOff\u0085"), "\u0085XF86PowerOff\u0085")
+        self.assertEqual(runtime.parse_hotkey_spec("ctrl+\u0085q"), ("ctrl+\u0085q", True, "\u0085q"))
 
+        for invalid in ("", "   ", "++", "+++", "+ +", "ctrl+", "ctrl + ", "+a", "ctrl++a", "a+b", "a++", "ctrl+shift"):
+            with self.subTest(spec=invalid):
+                with self.assertRaises(RuntimeError):
+                    runtime.parse_hotkey_spec(invalid)
 
+    def test_unknown_key_names_send_nothing(self):
+        sent = []
+        keysyms = {b"F5": 0xFFC2, b"a": 0x61, b"comma": 0x2C, b"U20AC": 0x10020AC, b"VoidSymbol": 0xFFFFFF}
+        xlib = types.SimpleNamespace(XStringToKeysym=lambda name: keysyms.get(name, 0))
+        atspi = types.SimpleNamespace(KeySynthType=types.SimpleNamespace(SYM=0),
+                                      generate_keyboard_event=lambda keyval, *_: sent.append(keyval))
+        with mock.patch.object(runtime, "Atspi", atspi), \
+                mock.patch.object(runtime, "require_idle_keyboard"), \
+                mock.patch.object(runtime.ctypes, "CDLL", return_value=xlib), \
+                mock.patch.object(runtime.shutil, "which", return_value="xdotool"), \
+                mock.patch.object(runtime.subprocess, "run", side_effect=lambda command, **_: sent.append(command[2])):
+            for press, key in ((runtime.press_key, "foo"), (runtime.hotkey, "ctrl+foo"), (runtime.hotkey, "foo"),
+                               (runtime.hotkey, "ctrl+AudioMute"), (runtime.hotkey, "VoidSymbol")):
+                with self.subTest(key=key), self.assertRaisesRegex(RuntimeError, "unsupported key"):
+                    press(key)
+            self.assertEqual(sent, [])
+            for key in ("enter", "F5"):
+                runtime.press_key(key)
+            for key in ("ctrl+F5", "ctrl+A", "a", "ctrl+,", "U20AC"):
+                runtime.hotkey(key)
+        self.assertEqual(sent, [0xFF0D, 0xFFC2, "ctrl+F5", "ctrl+a", "a", "ctrl+comma", "U20AC"])
 
     @unittest.skipIf(sys.platform == "win32", "the Linux bridge uses POSIX termination")
     def test_termination_stops_the_typing_child(self):
@@ -43,8 +86,14 @@ class RuntimeKeyboardTest(unittest.TestCase):
             child_pid = root / "child.pid"
             stand_in = root / "xdotool"
             stand_in.write_text(
-                f"#!{sys.executable}\nimport os, time\n"
-                f"open({str(child_pid)!r}, 'w').write(str(os.getpid()))\ntime.sleep(60)\n"
+                f"#!{sys.executable}\n"
+                "import os, time\n"
+                "from pathlib import Path\n"
+                f"pid_file = Path({str(child_pid)!r})\n"
+                "pending = pid_file.with_suffix('.tmp')\n"
+                "pending.write_text(str(os.getpid()))\n"
+                "pending.replace(pid_file)\n"
+                "time.sleep(60)\n"
             )
             stand_in.chmod(0o700)
             operation = root / "operation.json"

@@ -8,6 +8,7 @@ declare global {
   var jsi_crypto_secretbox_open_easy: unknown
   var jsi_crypto_secretbox_easy: unknown
   var jsi_to_base64: unknown
+  var jsi_crypto_box_keypair: unknown
 }
 
 // Load only from app entry; shared/desktop/e2e transport imports must not load native types.
@@ -27,6 +28,7 @@ function installLibsodium(): LibsodiumBindings | null {
   const toBase64 = globalThis.jsi_to_base64
   const secretboxOpen = globalThis.jsi_crypto_secretbox_open_easy
   const secretboxSeal = globalThis.jsi_crypto_secretbox_easy
+  const boxKeyPair = globalThis.jsi_crypto_box_keypair
   if (
     typeof fromBase64 !== 'function' ||
     typeof toBase64 !== 'function' ||
@@ -39,7 +41,26 @@ function installLibsodium(): LibsodiumBindings | null {
     fromBase64: (value, variant) => arrayBufferOf(fromBase64(value, variant)),
     toBase64: (value, variant) => stringOf(toBase64(value, variant)),
     secretboxOpen: (box, nonce, key) => arrayBufferOf(secretboxOpen(box, nonce, key)),
-    secretboxSeal: (message, nonce, key) => arrayBufferOf(secretboxSeal(message, nonce, key))
+    secretboxSeal: (message, nonce, key) => arrayBufferOf(secretboxSeal(message, nonce, key)),
+    ...(typeof boxKeyPair === 'function'
+      ? {
+          boxKeyPair: () => {
+            const pair: unknown = boxKeyPair()
+            if (
+              typeof pair !== 'object' ||
+              pair === null ||
+              !('publicKey' in pair) ||
+              !('secretKey' in pair)
+            ) {
+              throw new TypeError('libsodium returned an invalid box keypair')
+            }
+            return {
+              publicKey: arrayBufferOf(pair.publicKey),
+              secretKey: arrayBufferOf(pair.secretKey)
+            }
+          }
+        }
+      : {})
   }
 }
 

@@ -1,4 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react'
+import { probeComputedColor } from '../../../../../../shared/color/browser-color-probe'
+import { parseTerminalColor } from '../../../../../../shared/terminal-themes/terminal-title-contrast'
+import { VISUAL_CONTRAST_COLORS } from '../../../../../../shared/native-chat/visuals/native-chat-visual-theme'
 import {
   NATIVE_CHAT_VISUAL_THEME_TOKENS,
   type NativeChatVisualTheme
@@ -15,6 +18,7 @@ const SCOPED_SOURCES: Partial<Record<string, readonly string[]>> = {
 export function readNativeChatVisualTheme(element: Element | null): NativeChatVisualTheme {
   const source = element ?? document.documentElement
   const styles = getComputedStyle(source)
+  const colorScheme = resolvedColorScheme(element)
   const tokens: Record<string, string> = {}
   for (const token of NATIVE_CHAT_VISUAL_THEME_TOKENS) {
     if (token === '--font-sans') {
@@ -24,12 +28,17 @@ export function readNativeChatVisualTheme(element: Element | null): NativeChatVi
     for (const name of SCOPED_SOURCES[token] ?? [token]) {
       const value = styles.getPropertyValue(name).trim()
       if (value.length > 0) {
-        tokens[token] = value
+        // Resolve relative chat colors and OKLCH before a file guest's theme crosses into main.
+        const color =
+          colorScheme === 'dark' && VISUAL_CONTRAST_COLORS.has(token) && !parseTerminalColor(value)
+            ? probeComputedColor(value)
+            : null
+        tokens[token] = color ? `rgba(${color.join(',')})` : value
         break
       }
     }
   }
-  return { colorScheme: resolvedColorScheme(element), tokens }
+  return { colorScheme, tokens }
 }
 
 /** A chat can pin its own scheme apart from the app's (see the `dark` variant in main.css). */

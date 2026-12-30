@@ -23,7 +23,7 @@ import {
   resolveLinkedOrcadContext
 } from './orcad-managed-runtime-context'
 import { closeOrcadManagedTunnel, ensureOrcadManagedTunnel } from './orcad-managed-tunnel'
-import { clearManagedOrcadUpdateDeferral } from './orcad-managed-update-deferrals'
+import { clearManagedOrcadUpdateDeferral } from './updates/orcad-managed-update-deferrals'
 import { removeOrcadMigrationJournalsForDestination } from '../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
 import { decommissionRemoteOrcad } from '../install/orcad-remote-decommission'
 import { withManagedOrcadLifecycle } from './orcad-managed-lifecycle'
@@ -55,7 +55,7 @@ export async function stopManagedOrcadEnvironment(
       return refuse(
         'live',
         'orcad_stop_active_environment',
-        'This server is the default host for new projects. Choose another one under New projects open on before stopping it.'
+        'This server is the default host for new projects. Make another host the default in Remote Orca servers settings before stopping it.'
       )
     }
     const stopped = await stopRemote(userDataPath, environment, deployment, args.signal)
@@ -116,7 +116,7 @@ async function forgetLinkedEnvironment(
     return refuse(
       'live',
       'orcad_forget_active_environment',
-      'This server is the default host for new projects. Choose another one under New projects open on before forgetting it.'
+      'This server is the default host for new projects. Make another host the default in Remote Orca servers settings before forgetting it.'
     )
   }
   await unlinkEnvironmentLocally(userDataPath, environment, deployment, policy)
@@ -178,7 +178,13 @@ async function stopRemote(
     return { version: null, retirement: null }
   }
   const census = await collectManagedTerminalCensus(userDataPath, environment, record)
-  const result = await decommissionRemoteOrcad({ ...slot, record, census })
+  const result = await decommissionRemoteOrcad({
+    ...slot,
+    record,
+    census,
+    fencedCensus: (options) =>
+      collectManagedTerminalCensus(userDataPath, environment, record, undefined, options)
+  })
   if (result.outcome === 'refused') {
     return refuse(result.verdict, result.code, result.reason)
   }

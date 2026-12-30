@@ -3,11 +3,10 @@ import { mobileNativeChatMemberId } from '../viewport/mobile-native-chat-reading
 import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
-import { Brain, ChevronRight } from 'lucide-react-native'
+import { Brain } from 'lucide-react-native'
 import {
   nativeChatReasoningDisclosureKey,
-  nativeChatReasoningHeadline,
-  nativeChatReasoningHeadlineText
+  nativeChatReasoningHeadline
 } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
@@ -15,8 +14,13 @@ import { useMobileNativeChatFullMessage } from './MobileNativeChatFullContent'
 import { MobileNativeChatMarkdown } from './MobileNativeChatMarkdown'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatLongPressContent } from './MobileNativeChatLongPressContent'
-import { stylesSheet } from '../messages/mobile-native-chat-message-styles'
+import {
+  chatRowType,
+  scaledTranscriptGlyphSize,
+  stylesSheet
+} from '../messages/mobile-native-chat-message-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 
 /** A grouped thought keeps its own source recovery when its original transcript row is hidden. */
 export function MobileNativeChatGroupedThought({
@@ -25,7 +29,7 @@ export function MobileNativeChatGroupedThought({
 }: Omit<React.ComponentProps<typeof MobileNativeChatReasoningRow>, 'message' | 'markdown'> & {
   message: NativeChatMessage
 }): React.JSX.Element {
-  const { shown, showFull } = useMobileNativeChatFullMessage(message)
+  const { shown, showFull } = useMobileNativeChatFullMessage(message, props.fontScale)
   return (
     <>
       <MobileNativeChatReasoningRow
@@ -39,6 +43,7 @@ export function MobileNativeChatGroupedThought({
 }
 
 export function MobileNativeChatReasoningRow({
+  t,
   message,
   markdown,
   fontScale,
@@ -47,6 +52,7 @@ export function MobileNativeChatReasoningRow({
   onToggle,
   onLongPress
 }: {
+  t: Translate
   message: Pick<NativeChatMessage, 'id' | 'state' | 'completedAt' | 'timestamp'>
   markdown: string
   fontScale: number
@@ -62,26 +68,39 @@ export function MobileNativeChatReasoningRow({
   const expanded = onToggle ? transcriptExpanded : localExpanded
   const toggle = () =>
     onToggle ? onToggle(nativeChatReasoningDisclosureKey(message.id)) : setLocalExpanded(!expanded)
-  const headline = nativeChatReasoningHeadlineText(nativeChatReasoningHeadline(message, { live }))
-  const label = nativeChatReasoningHeadlineText({ kind: 'reasoning' })
+  const reasoningHeadline = nativeChatReasoningHeadline(message, { live }, t)
+  const label = t('components.native-chat.reasoning', 'Reasoning')
+  const headline =
+    reasoningHeadline.kind === 'thoughtFor'
+      ? t('components.native-chat.thoughtForDuration', 'Thought for {{duration}}', {
+          duration: reasoningHeadline.duration
+        })
+      : reasoningHeadline.kind === 'thought'
+        ? t('components.native-chat.thought', 'Thought')
+        : label
+  const headlineType = chatRowType(fontScale)
+  const glyphSize = scaledTranscriptGlyphSize(fontScale)
   return (
     <View testID={mobileNativeChatMemberId(`thought:${message.id}`)}>
       <Pressable
         style={({ pressed }) => [styles.reasoningToggle, pressed && styles.reasoningPressed]}
         onPress={toggle}
-        hitSlop={6}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
         // Desktop's screen-reader prefix: the headline alone does not say what was thought.
         accessibilityLabel={headline === label ? label : `${label}: ${headline}`}
       >
-        <Brain size={15} color={colors.textMuted} strokeWidth={2} />
-        <Text style={styles.reasoningHeadline} numberOfLines={1}>
+        <View style={styles.glyphSlot}>
+          <Brain
+            size={glyphSize}
+            color={live ? colors.textSecondary : colors.textMuted}
+            strokeWidth={2}
+          />
+        </View>
+        {/* No chevron, as every step row: the turn line's chevron already marks the list as open. */}
+        <Text style={[styles.reasoningHeadline, headlineType]} numberOfLines={1}>
           {headline}
         </Text>
-        <View style={expanded ? styles.reasoningCaretOpen : undefined}>
-          <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
-        </View>
       </Pressable>
       {expanded ? (
         <MobileNativeChatReasoningBody

@@ -8,6 +8,9 @@ export const SKILL_INSTALL_PROGRESS_CAPABILITY = 'skills.install-progress.v1' as
 /** Gate providers because strict older hosts reject the whole request instead of ignoring the new field. */
 export const SKILL_INSTALL_PROVIDERS_CAPABILITY = 'skills.install-providers.v1' as const
 
+/** Gates `knownDigests` for the same reason. */
+export const SKILL_INSTALL_KNOWN_DIGESTS_CAPABILITY = 'skills.install-known-digests.v1' as const
+
 export const SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE =
   'Update Orca on the selected machine to install shared skills.'
 
@@ -31,6 +34,8 @@ export const BUNDLED_ORCA_SKILL_UPDATE_REQUIRED_MESSAGE =
 
 /** skills.discover scans a workspace named only by worktreeId, so phones without its folder can ask. */
 export const SKILL_DISCOVER_WORKSPACE_CAPABILITY = 'skills.discover-workspace.v1' as const
+/** skills.discover supports agent-filtered compact replies and afterSnapshotId revalidation. */
+export const SKILL_DISCOVER_COMPACT_CAPABILITY = 'skills.discover-compact.v1' as const
 
 export const SKILL_RUNTIME_CAPABILITIES = [
   SKILL_INSTALL_CAPABILITY,
@@ -41,9 +46,11 @@ export const SKILL_RUNTIME_CAPABILITIES = [
   SKILL_UPLOAD_CAPABILITY,
   SKILL_MANAGEMENT_CAPABILITY,
   SKILL_INSTALL_PROVIDERS_CAPABILITY,
+  SKILL_INSTALL_KNOWN_DIGESTS_CAPABILITY,
   SKILL_DELETE_CAPABILITY,
   BUNDLED_ORCA_SKILL_CAPABILITY,
   BUNDLED_ORCA_SKILL_RENAMES_CAPABILITY,
   BUNDLED_ORCA_SKILL_AUTO_UPDATE_CAPABILITY,
-  SKILL_DISCOVER_WORKSPACE_CAPABILITY
+  SKILL_DISCOVER_WORKSPACE_CAPABILITY,
+  SKILL_DISCOVER_COMPACT_CAPABILITY
 ] as const

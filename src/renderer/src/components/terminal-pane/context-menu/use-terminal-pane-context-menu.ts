@@ -8,7 +8,6 @@ import { createTerminalPaneMenuCopyActions } from '../clipboard/create-terminal-
 import { createTerminalPaneMenuLayoutActions } from '../layout/ownership/create-terminal-pane-menu-layout-actions'
 import { createTerminalPaneMenuAgentSessionActions } from './terminal-pane-menu-agent-session-actions'
 import { createTerminalPaneMenuQuickCommand } from '../quick-commands/create-terminal-pane-menu-quick-command'
-import { createTerminalPaneMenuTitleActions } from '../titles/create-terminal-pane-menu-title-actions'
 import { useCallback, useRef } from 'react'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
@@ -48,8 +47,6 @@ type TerminalMenuState = {
   onCopyAgentSessionContext: () => Promise<void>
   onQuickCommand: (command: TerminalQuickCommand, historyId: string) => void
   onToggleExpand: () => void
-  onSetTitle: () => void
-  onClearPaneTitle: () => void
   runForPane: <Result>(paneId: number, action: () => Result) => Result
 }
 
@@ -63,10 +60,9 @@ export function useTerminalPaneContextMenu({
   groupId,
   fallbackCwd,
   toggleExpandPane,
+  expandedPaneIdRef,
   onRequestClosePane,
   onClearPaneScrollback,
-  onSetTitle,
-  onClearPaneTitle,
   onPasteError,
   onAgentSessionForkReady,
   onAgentSessionContinuationReady,
@@ -122,7 +118,9 @@ export function useTerminalPaneContextMenu({
     tabId,
     worktreeId,
     fallbackCwd,
-    resolveMenuPane
+    resolveMenuPane,
+    expandedPaneIdRef,
+    toggleExpandPane
   })
 
   const agentSessionContext = {
@@ -187,12 +185,6 @@ export function useTerminalPaneContextMenu({
     }
   }
 
-  const { handleSetTitle, handleClearPaneTitle } = createTerminalPaneMenuTitleActions({
-    onSetTitle,
-    onClearPaneTitle,
-    resolveMenuPane
-  })
-
   const runForPane = <Result>(paneId: number, action: () => Result): Result => {
     const previousPaneId = contextPaneIdRef.current
     contextPaneIdRef.current = paneId
@@ -240,8 +232,6 @@ export function useTerminalPaneContextMenu({
     onCopyAgentSessionContext,
     onQuickCommand,
     onToggleExpand,
-    onSetTitle: handleSetTitle,
-    onClearPaneTitle: handleClearPaneTitle,
     runForPane
   }
 }

@@ -49,6 +49,7 @@ try {
   mainProfiling = false
   await evaluateRenderer('window.__orcaTypingDiagnostic.stop()')
   echoStarted = false
+  await evaluateRenderer('window.__orcaTypingDiagnostic.settled?.()')
   const echo = await evaluateRenderer('window.__orcaTypingDiagnostic.report()')
   await writeFile(join(result.directory, 'main.cpuprofile'), JSON.stringify(profile), {
     mode: 0o600

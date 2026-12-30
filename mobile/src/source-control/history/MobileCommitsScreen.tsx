@@ -1,12 +1,18 @@
 import { memo, useCallback, useState, type ReactNode } from 'react'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { RouteShownContext, useRouteShown } from '../../navigation/route-shown'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { MobileGitHistoryItem } from './git-history-reply-schema'
-import { MobileCommitDetailPage } from './MobileCommitDetailPage'
+import {
+  commitFilesOpenKey,
+  commitUrlOpenKey,
+  MobileCommitDetailPage
+} from './MobileCommitDetailPage'
+import { noteUserOpen } from '../../query/user-open-intent'
 import type { MobileDiffFileTarget } from '../panel/use-mobile-source-control-openers'
 import { MobileGitHistoryList, type MobileGitHistoryListProps } from './MobileGitHistoryList'
 
@@ -28,30 +34,34 @@ export const MobileCommitsScreen = memo(function MobileCommitsScreen({
   ...props
 }: Props) {
   const styles = useThemedStyles(stylesSheet)
-  const list = (open: OpenCommit) => <MobileGitHistoryList {...props} onOpenCommit={open} />
-  const body = onOpenCommit ? (
+  // Only the pushed page covers the panel header; in today's Commits tab the panel already pads.
+  // Each page pads under the status bar itself, so the commit's grouped grey reaches the top.
+  const pushed = props.onBack !== undefined && !embedded
+  // Remount per tree so another worktree's commits never show while the new ones load.
+  const treeKey = `${props.hostId}\0${props.worktreeId}`
+  const list = (open: OpenCommit) =>
+    pushed ? (
+      <SafeAreaView style={styles.fill} edges={['top']}>
+        <MobileGitHistoryList key={treeKey} {...props} onOpenCommit={open} />
+      </SafeAreaView>
+    ) : (
+      <MobileGitHistoryList key={treeKey} {...props} onOpenCommit={open} />
+    )
+  return onOpenCommit ? (
     list(onOpenCommit)
   ) : (
     // Remount per tree so another host's or worktree's open commit and pager slide never linger.
     <MobileCommitPageHost
-      key={`${props.hostId}\0${props.worktreeId}`}
+      key={treeKey}
       client={props.client}
       connState={props.connState}
       worktreeId={props.worktreeId}
       bottomInset={props.bottomInset}
-      padTop={false}
+      padTop={pushed}
       openDiffForFile={openDiffForFile}
     >
       {list}
     </MobileCommitPageHost>
-  )
-  // Only the pushed page covers the panel header; in today's Commits tab the panel already pads.
-  return props.onBack && !embedded ? (
-    <SafeAreaView style={styles.fill} edges={['top']}>
-      {body}
-    </SafeAreaView>
-  ) : (
-    body
   )
 })
 
@@ -79,31 +89,42 @@ export function MobileCommitPageHost({
   const { open, close } = pager
   const [commit, setCommit] = useState<MobileGitHistoryItem | null>(null)
   const commitOpen = pager.page === 'commit' && commit !== null
+  const shown = useRouteShown()
+  const [listCovered, setListCovered] = useState(false)
+  const closeCommit = useCallback(() => {
+    // The list is visible during the slide back, before the pager clears its page.
+    setListCovered(false)
+    close()
+  }, [close])
   // Back closes an open commit before it leaves the screen, like the workspace options pages.
   useBackClaim(
     commitOpen
       ? () => {
-          close()
+          closeCommit()
           return true
         }
       : null
   )
   const openCommit = useCallback(
     (next: MobileGitHistoryItem) => {
+      noteUserOpen(commitFilesOpenKey(worktreeId, next.id))
+      noteUserOpen(commitUrlOpenKey(worktreeId, next.id))
+      setListCovered(true)
       setCommit(next)
       open('commit')
     },
-    [open]
+    [open, worktreeId]
   )
   const page =
     commitOpen && commit ? (
       <MobileCommitDetailPage
+        key={`${worktreeId}\0${commit.id}`}
         client={client}
         connState={connState}
         worktreeId={worktreeId}
         commit={commit}
         bottomInset={bottomInset}
-        onBack={close}
+        onBack={closeCommit}
         onOpenFile={
           openDiffForFile
             ? (filePath) => openDiffForFile({ kind: 'commit', filePath, commitOid: commit.id })
@@ -115,10 +136,12 @@ export function MobileCommitPageHost({
     <OptionPager
       fill
       pager={pager}
-      main={children(openCommit)}
+      main={
+        <RouteShownContext value={shown && !listCovered}>{children(openCommit)}</RouteShownContext>
+      }
       page={
         page && padTop ? (
-          <SafeAreaView style={styles.fill} edges={['top']}>
+          <SafeAreaView style={styles.groupedFill} edges={['top']}>
             {page}
           </SafeAreaView>
         ) : (
@@ -130,5 +153,7 @@ export function MobileCommitPageHost({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  fill: { flex: 1, backgroundColor: colors.bgBase }
+  fill: { flex: 1, backgroundColor: colors.bgBase },
+  // The commit page is a grouped page.
+  groupedFill: { flex: 1, backgroundColor: colors.groupedPage }
 }))

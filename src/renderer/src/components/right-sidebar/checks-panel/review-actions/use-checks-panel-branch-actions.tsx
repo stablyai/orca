@@ -1,41 +1,32 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 
-import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
+import { appStoreActions } from '@/store/actions'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { useStateByKey } from '@/hooks/use-state-by-key'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
-type ChecksPanelBranchActionsInput = Pick<
-  ChecksPanelControllerState,
-  | 'activeConnectionId'
-  | 'activeWorktree'
-  | 'activeWorktreeId'
-  | 'fetchUpstreamStatus'
-  | 'isPublishingBranch'
-  | 'isRemoteOperationActive'
-  | 'isSyncingBranch'
-  | 'ownerTarget'
-  | 'pushBranch'
-  | 'setGitStatusRefreshNonce'
-  | 'setIsPublishingBranch'
-  | 'setIsSyncingBranch'
-  | 'syncBranch'
->
-
-export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput) {
+export function useChecksPanelBranchActions({
+  workspace,
+  gitStatus,
+  review
+}: Pick<ChecksPanelGroups, 'workspace' | 'gitStatus' | 'review'>) {
+  const { activeConnectionId, activeWorktree, activeWorktreeId, ownerTarget } = workspace
   const {
-    activeConnectionId,
-    activeWorktree,
-    activeWorktreeId,
-    fetchUpstreamStatus,
     isPublishingBranch,
     isRemoteOperationActive,
-    isSyncingBranch,
-    ownerTarget,
-    pushBranch,
     setGitStatusRefreshNonce,
-    setIsPublishingBranch,
-    setIsSyncingBranch,
-    syncBranch
-  } = model
+    setIsPublishingBranch
+  } = gitStatus
+  const { fetchUpstreamStatus, pullBranch, pushBranch, syncBranch } = appStoreActions
+  const { worktreeActionKey } = review
+  const [isSyncingBranch, setIsSyncingBranch] = useStateByKey<boolean>(worktreeActionKey, false)
+  const [isForcePushingBranch, setIsForcePushingBranch] = useStateByKey<boolean>(
+    worktreeActionKey,
+    false
+  )
+  const [isPullingBranch, setIsPullingBranch] = useStateByKey<boolean>(worktreeActionKey, false)
+  // Claimed synchronously so Pull and Force Push cannot overlap before busy state renders.
+  const pullOrForcePushInFlightRef = useRef(new Set<string>())
   const pushBeforeCreatePullRequest = useCallback(async (): Promise<boolean> => {
     if (!activeWorktreeId || !activeWorktree?.path) {
       return false
@@ -164,7 +155,121 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     setIsSyncingBranch,
     setGitStatusRefreshNonce
   ])
-  return { pushBeforeCreatePullRequest, handlePublishBranch, handleSyncBranch }
+  // Diverged twins: Pull merges both versions; a conflict surfaces through the git status refresh.
+  const handlePullBranch = useCallback(async (): Promise<void> => {
+    if (
+      !activeWorktreeId ||
+      !activeWorktree?.path ||
+      isPullingBranch ||
+      isForcePushingBranch ||
+      isRemoteOperationActive ||
+      pullOrForcePushInFlightRef.current.has(worktreeActionKey)
+    ) {
+      return
+    }
+    const connectionId = activeConnectionId ?? undefined
+    pullOrForcePushInFlightRef.current.add(worktreeActionKey)
+    setIsPullingBranch(true)
+    await runWithFinally(
+      async () => {
+        try {
+          await pullBranch(
+            activeWorktreeId,
+            activeWorktree.path,
+            connectionId,
+            activeWorktree.pushTarget,
+            { runtimeTarget: ownerTarget }
+          )
+        } catch {
+          // Store remote actions already surface the pull failure toast.
+        }
+      },
+      () => {
+        pullOrForcePushInFlightRef.current.delete(worktreeActionKey)
+        setGitStatusRefreshNonce((value) => value + 1)
+        setIsPullingBranch(false)
+      }
+    )
+  }, [
+    activeWorktree,
+    activeWorktreeId,
+    activeConnectionId,
+    isForcePushingBranch,
+    isPullingBranch,
+    isRemoteOperationActive,
+    ownerTarget,
+    pullBranch,
+    setGitStatusRefreshNonce,
+    setIsPullingBranch,
+    worktreeActionKey
+  ])
+  const handleForcePushBranch = useCallback(async (): Promise<void> => {
+    if (
+      !activeWorktreeId ||
+      !activeWorktree?.path ||
+      isForcePushingBranch ||
+      isPullingBranch ||
+      isRemoteOperationActive ||
+      pullOrForcePushInFlightRef.current.has(worktreeActionKey)
+    ) {
+      return
+    }
+    const connectionId = activeConnectionId ?? undefined
+    pullOrForcePushInFlightRef.current.add(worktreeActionKey)
+    setIsForcePushingBranch(true)
+    await runWithFinally(
+      async () => {
+        try {
+          await pushBranch(
+            activeWorktreeId,
+            activeWorktree.path,
+            false,
+            connectionId,
+            activeWorktree.pushTarget,
+            { forceWithLease: true, runtimeTarget: ownerTarget }
+          )
+          await fetchUpstreamStatus(
+            activeWorktreeId,
+            activeWorktree.path,
+            connectionId,
+            activeWorktree.pushTarget,
+            { runtimeTarget: ownerTarget }
+          )
+        } catch {
+          // Store remote actions already surface the force push failure toast.
+        }
+      },
+      () => {
+        pullOrForcePushInFlightRef.current.delete(worktreeActionKey)
+        setGitStatusRefreshNonce((value) => value + 1)
+        setIsForcePushingBranch(false)
+      }
+    )
+  }, [
+    activeWorktree,
+    activeWorktreeId,
+    activeConnectionId,
+    fetchUpstreamStatus,
+    isForcePushingBranch,
+    isPullingBranch,
+    isRemoteOperationActive,
+    ownerTarget,
+    pushBranch,
+    setGitStatusRefreshNonce,
+    setIsForcePushingBranch,
+    worktreeActionKey
+  ])
+
+  return {
+    pushBeforeCreatePullRequest,
+    handlePublishBranch,
+    handleSyncBranch,
+    handlePullBranch,
+    handleForcePushBranch,
+    isSyncingBranch,
+    isPullingBranch,
+    isForcePushingBranch
+  }
 }
 
 export type ChecksPanelBranchActionsState = ReturnType<typeof useChecksPanelBranchActions>

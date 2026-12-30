@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { matchBrowserPasswordEntries } from './browser-password-origin'
+import { matchBrowserPasswordEntries, toBrowserPasswordOrigin } from './browser-password-origin'
+
+describe('toBrowserPasswordOrigin', () => {
+  it('rejects hostnames containing raw or percent-encoded commas while keeping commas in path/query/userinfo', () => {
+    expect(toBrowserPasswordOrigin('https://example.com,https://app.example.com')).toBeNull()
+    expect(toBrowserPasswordOrigin('https://example.com%2Cfoo')).toBeNull()
+    expect(toBrowserPasswordOrigin('https://example,com')).toBeNull()
+    expect(toBrowserPasswordOrigin('https://example.com/a,b?x=1,2')).toBe('https://example.com')
+    expect(toBrowserPasswordOrigin('https://alice,pw:secret@example.com/login')).toBe(
+      'https://example.com'
+    )
+  })
+})
 
 describe('matchBrowserPasswordEntries', () => {
   const entry = (id: string, origin: string, updatedAt = 0, lastUsedAt: number | null = null) => ({

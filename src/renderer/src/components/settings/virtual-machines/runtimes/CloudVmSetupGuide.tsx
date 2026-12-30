@@ -1,8 +1,8 @@
 import type React from 'react'
 import { ArrowUpRight, Cloud } from 'lucide-react'
-import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
+import { appStoreActions } from '@/store/actions'
 
 export function CloudVmSetupGuide({
   refreshAction
@@ -10,7 +10,7 @@ export function CloudVmSetupGuide({
   refreshAction?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const openSettingsTarget = appStoreActions.openSettingsTarget
 
   return (
     <div className="flex items-center gap-3 px-4 py-3" data-settings-section="cloud-vm-setup">

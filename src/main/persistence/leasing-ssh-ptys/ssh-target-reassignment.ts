@@ -1,7 +1,7 @@
 import { replaceWorkspaceSessionPartitions } from '../restoring-sessions/workspace-session-partition-replacement'
-import type { ProjectHostSetup } from '../../../shared/project/project-types'
-import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   migrateFolderWorkspaceHostSshTargetId,
   migrateUiHostScopeSshTargetId,
@@ -85,7 +85,7 @@ export function reassignSshTargetId(
   let metaChanged = false
   for (const [worktreeId, meta] of Object.entries(operations.state.worktreeMeta)) {
     if (meta.hostId === oldHostId && !identityResult.preservedWorktreeIds.has(worktreeId)) {
-      meta.hostId = newHostId
+      operations.state.worktreeMeta[worktreeId] = { ...meta, hostId: newHostId }
       metaChanged = true
     }
   }
@@ -132,6 +132,9 @@ export function reassignSshTargetId(
     migrateAutomationsForSshReadoption({
       automations: operations.state.automations ?? [],
       automationRuns: operations.state.automationRuns ?? [],
+      replaceAutomationRuns: (runs) => {
+        operations.state.automationRuns = runs
+      },
       oldTargetId,
       newTargetId,
       workspacePinnedAutomationIds,

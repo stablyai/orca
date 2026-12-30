@@ -19,14 +19,14 @@ function Turn({
 }): React.JSX.Element {
   return (
     <>
-      <div className="flex flex-col items-end gap-5">
+      <div className="flex flex-col items-end gap-4">
         <NativeChatUserBubble>{prompt}</NativeChatUserBubble>
         <div className="w-full">
           <NativeChatWorkingStatus
             startedAt={1}
             workedSeconds={seconds}
             onToggleExpanded={noop}
-            compactionBelow={compacts}
+            joinsBelow={compacts}
           />
         </div>
       </div>
@@ -40,10 +40,10 @@ function Turn({
   )
 }
 
-/** Repeated compactions, with a turn that doesn't compact between them for its bar's rule. */
+/** Repeated compactions, with a turn that does not compact between them. */
 function Transcript(): React.JSX.Element {
   return (
-    <div className="native-chat-appearance flex flex-col gap-5 bg-chat-pane px-6 py-5 text-chat-foreground">
+    <div className="native-chat-appearance flex flex-col gap-4 bg-chat-pane px-6 py-5 text-chat-foreground">
       <Turn
         prompt="Can you tidy up the date helpers and add a few tests?"
         seconds={7}

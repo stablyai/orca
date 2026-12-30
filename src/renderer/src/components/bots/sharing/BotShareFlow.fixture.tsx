@@ -1,10 +1,10 @@
 // Every state of the one Share dialog, against a stubbed runtime: not shared, shared, busy, refused.
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotShareCandidateSummary } from '../../../../../shared/bots/bot-package'
-import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/bot-share-errors'
-import { ORCA_CONNECTED } from '../orca-sign-in.test-fixture'
-import { signedOutStore } from '../orca-cloud-sign-in-host-fixture'
+import type { BotShareCandidateSummary } from '../../../../../shared/bots/sharing/bot-package'
+import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/sharing/bot-share-errors'
+import { ORCA_CONNECTED } from '../connectors/orca-sign-in.test-fixture'
+import { signedOutStore } from '../connectors/orca-cloud-sign-in-host-fixture'
 import { BotShareFlow } from './BotShareFlow'
 import type { BotShareLink } from './use-bot-share-link'
 

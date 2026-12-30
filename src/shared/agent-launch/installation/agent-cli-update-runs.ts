@@ -1,13 +1,17 @@
+import { compareAppVersions } from '../../app-lifecycle/identity/app-version'
 import { withTimeout } from '../../concurrency/promise-timeout-fallback'
 import {
   AGENT_CLI_UPDATE_AGENTS,
+  type AgentCliChannelLag,
   type AgentCliUpdate,
   type AgentCliUpdateAgent,
+  type AgentCliUpdateCheckResult,
   type AgentCliUpdateRunResult
 } from './agent-cli-update'
+import { errorMessage } from '../../errors/error-message'
 
-// Above the host's ten-minute updater limit plus its waits before and after; a later answer still settles the row.
-export const AGENT_CLI_UPDATE_RUN_TIMEOUT_MS = 12 * 60_000
+// Above the host's updater limit; one queued there behind other clients' updates can pass it, and its later answer still settles the row.
+export const AGENT_CLI_UPDATE_RUN_TIMEOUT_MS = 32 * 60_000
 // The host runs three --version probes (5s cap each, some read twice) at a time; 17 agents plus
 // release lookups can approach a minute.
 export const AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS = 2 * 60_000
@@ -24,13 +28,36 @@ export type AgentCliUpdateRun =
       output: string
       /** What Orca ran; absent when nothing ran. */
       command?: string
+      /** The release it aimed for; absent when unread or the host predates it. */
+      latestVersion?: string
       finishedAt: number
     }
 
 /** One host's answer about the user's own agent CLIs, and the updates run there from this client. */
 export type AgentCliUpdateHost = {
   updates: readonly AgentCliUpdate[]
+  /** Models lagging behind the user's install channel; omitted when empty. */
+  channelLags?: readonly AgentCliChannelLag[]
   runs: Partial<Record<AgentCliUpdateAgent, AgentCliUpdateRun>>
+  /** Agents updated during this app session; cleared if a later check sees them behind again. */
+  updated?: Partial<Record<AgentCliUpdateAgent, true>>
+  /** Versions last read of agents with no update on offer. */
+  installed?: AgentCliUpdateCheckResult['installed']
+}
+
+/** `installed` after an answer about the `asked` agents; the same object when nothing changed. */
+export function agentCliInstalledAfter(
+  installed: AgentCliUpdateHost['installed'],
+  answer: AgentCliUpdateHost['installed'],
+  asked: Iterable<AgentCliUpdateAgent>
+): AgentCliUpdateHost['installed'] {
+  const next = { ...installed }
+  let changed = false
+  for (const agent of asked) {
+    changed ||= next[agent] !== answer?.[agent]
+    next[agent] = answer?.[agent]
+  }
+  return changed ? next : installed
 }
 
 export type AgentCliUpdateHostRow = {
@@ -41,7 +68,9 @@ export type AgentCliUpdateHostRow = {
 
 export function sameAgentCliUpdates(
   a: readonly AgentCliUpdate[],
-  b: readonly AgentCliUpdate[]
+  b: readonly AgentCliUpdate[],
+  channelLagsA?: readonly AgentCliChannelLag[],
+  channelLagsB?: readonly AgentCliChannelLag[]
 ): boolean {
   return (
     a.length === b.length &&
@@ -52,25 +81,32 @@ export function sameAgentCliUpdates(
         other.installedVersion === update.installedVersion &&
         other.latestVersion === update.latestVersion &&
         other.command === update.command &&
+        other.message === update.message &&
         other.runnable === update.runnable &&
+        other.automaticOnceChosen === update.automaticOnceChosen &&
         JSON.stringify(other.models ?? []) === JSON.stringify(update.models ?? [])
       )
-    })
+    }) &&
+    JSON.stringify(channelLagsA ?? []) === JSON.stringify(channelLagsB ?? [])
   )
 }
 
 /** The failed row a run's answer leaves, or null when the update landed. */
 export function agentCliUpdateRunAfter(
   result: AgentCliUpdateRunResult,
-  finishedAt: number
+  finishedAt: number,
+  /** The release on offer when it started, for a host or a dropped call that names none. */
+  offered?: string
 ): AgentCliUpdateRun | null {
   if (result.ok) {
     return null
   }
+  const latestVersion = result.latestVersion ?? offered
   return {
     phase: 'failed',
     output: result.output,
     ...(result.command ? { command: result.command } : {}),
+    ...(latestVersion ? { latestVersion } : {}),
     finishedAt
   }
 }
@@ -95,7 +131,7 @@ export async function callAgentCliUpdateRun(
   const call = run().then(
     (result): AgentCliUpdateRunAnswer => ({ result, answered: true }),
     (error: unknown): AgentCliUpdateRunAnswer => ({
-      result: { ok: false, output: error instanceof Error ? error.message : String(error) },
+      result: { ok: false, output: errorMessage(error) },
       answered: false
     })
   )
@@ -135,6 +171,17 @@ export function agentCliUpdateHostRows(host: AgentCliUpdateHost): AgentCliUpdate
     update: host.updates.find((update) => update.agent === agent) ?? null,
     run: host.runs[agent] ?? null
   }))
+}
+
+/** `row` as an offer: a failure to reach an older release says nothing about the one offered now. */
+export function agentCliUpdateOfferedRow<Row extends AgentCliUpdateHostRow>(row: Row): Row {
+  const { update, run } = row
+  return update &&
+    run?.phase === 'failed' &&
+    run.latestVersion !== undefined &&
+    compareAppVersions(update.latestVersion, run.latestVersion) > 0
+    ? { ...row, run: null }
+    : row
 }
 
 export function agentCliUpdateBusy(row: Pick<AgentCliUpdateHostRow, 'run'>): boolean {

@@ -1,17 +1,18 @@
 import type { StartupActions } from '../app-shell/startup/startup-actions-selector'
 import { useAppStore } from '../store'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { showKnownLocalWorktrees } from '../store/slices/worktrees/listing/known-local-worktree-fetch'
 import { purgeHydratedWorktrees } from '../store/slices/worktrees/listing/hydrated-worktree-purge'
-import { listNonRuntimeReposAddedSince } from '../store/slices/worktrees/listing/added-repo-worktree-listing'
+import { refreshChangedNonRuntimeRepoWorktrees } from '../store/slices/worktrees/listing/changed-repo-worktree-listing'
 import type { WorktreeRefreshResult } from '../store/slices/worktrees/listing/worktree-refresh-result'
 import { timeRendererStartupStep } from './startup-diagnostics'
+import { watchRelayVouchingMachines } from '../runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-vouch-reload'
 
 type WorktreeRefreshActions = Pick<
   StartupActions,
   | 'fetchAllWorktrees'
   | 'awaitOwnerWorktreeVisibilityDefaultsHydration'
   | 'fetchReposForAllHosts'
-  | 'fetchProjectGroupsForAllHosts'
   | 'fetchFolderWorkspacesForAllHosts'
   | 'pruneLastVisitedTimestamps'
   | 'fetchWorktreeLineage'
@@ -46,9 +47,11 @@ export async function refreshStartupWorktrees(
       console.warn(`Startup worktree refresh failed for host ${hostId}:`, err)
     }
   }
-  // The local scan reads this same list synchronously below.
   const scanRepos = useAppStore.getState().repos
-  const localRefresh = refreshHost('local')
+  // The scan starts after the known rows land, so it compares against them like any later refresh.
+  const localRefresh = showKnownLocalWorktrees(useAppStore.setState, useAppStore.getState).then(
+    () => refreshHost('local')
+  )
   let catalogsSucceeded = true
   try {
     const outcomes = await Promise.allSettled([
@@ -58,15 +61,20 @@ export async function refreshStartupWorktrees(
       timeRendererStartupStep('remote-catalog-refresh', () =>
         actions.fetchReposForAllHosts({
           // Each catalog installs its host's visibility policy before this callback.
-          onHostLoaded: (hostId) => (hostId === 'local' ? localRefresh : refreshHost(hostId))
+          onHostLoaded: (hostId) => {
+            if (hostId !== 'local') {
+              return refreshHost(hostId)
+            }
+            if (!isCancelled()) {
+              useAppStore.setState({ startupLocalProjectsRead: true })
+            }
+            return localRefresh
+          }
         })
       ),
-      timeRendererStartupStep('workspace-catalog-refresh', async () => {
-        await actions.fetchProjectGroupsForAllHosts()
-        if (!isCancelled()) {
-          await actions.fetchFolderWorkspacesForAllHosts()
-        }
-      }),
+      timeRendererStartupStep('workspace-catalog-refresh', () =>
+        actions.fetchFolderWorkspacesForAllHosts({ withGroups: true })
+      ),
       localRefresh
     ])
     for (const outcome of outcomes) {
@@ -81,11 +89,16 @@ export async function refreshStartupWorktrees(
   } finally {
     if (!isCancelled()) {
       useAppStore.setState({ startupWorktreeRefreshCompleted: true })
-      // A project added after the scan read its list (e.g. by the CLI) has no rows yet.
-      listNonRuntimeReposAddedSince(useAppStore.getState(), scanRepos)
+      // Catch projects added or changed since the scan read its list.
+      refreshChangedNonRuntimeRepoWorktrees(useAppStore.getState(), scanRepos)
     }
   }
   if (!isCancelled()) {
+    // A paired machine that vouches for its WSL hosts only after this load lists them then.
+    watchRelayVouchingMachines(() => {
+      void actions.fetchReposForAllHosts()
+      void actions.fetchFolderWorkspacesForAllHosts({ withGroups: true })
+    })
     // Lineage decorates rows; it must not keep discovery feedback pending.
     // One lineage list per store: the focused store's full list, every other store's cross-machine links.
     void actions

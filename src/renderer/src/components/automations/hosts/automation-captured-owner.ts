@@ -101,9 +101,11 @@ export function automationActionAvailability(
     return { kind: 'uncaptured' }
   }
   if (captured.selector.kind === 'orphan') {
+    // A removed project leaves nothing to re-add, so let Edit retarget it instead of forcing delete.
     const repair =
       captured.authority &&
-      captured.selector.issue === AUTOMATION_ORPHAN_ISSUES.hostReselection &&
+      (captured.selector.issue === AUTOMATION_ORPHAN_ISSUES.hostReselection ||
+        captured.selector.issue === AUTOMATION_ORPHAN_ISSUES.projectMissing) &&
       (action === 'edit' || action === 'save')
     return ORPHAN_ACTIONS.has(action) || repair
       ? { kind: 'orphan-fenced', precondition: ORPHAN_OWNER_PRECONDITION }

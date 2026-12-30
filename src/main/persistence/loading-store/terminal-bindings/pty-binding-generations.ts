@@ -1,30 +1,36 @@
-// In-memory generations advance on bind, retirement or rollback, including same-ID respawns; moves/removals do not.
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import type { StoreRuntimeState } from '../store-runtime-state'
+/** In-memory binding generations advance on bind, retirement or rollback, including same-ID respawns; moves/removals do not. */
+export class PtyBindingGenerations {
+  private readonly byHost = new Map<
+    WorkspaceSessionPartitionId,
+    { version: number; byLeaf: Map<string, number> }
+  >()
+  private totalVersion = 0
 
-type GenerationRuntime = Pick<StoreRuntimeState, 'ptyBindingGenerations'>
-
-const generationKey = (hostId: ExecutionHostId, leafId: string) => `${hostId}\0${leafId}`
-
-export function bumpPtyBindingGeneration(
-  runtime: GenerationRuntime,
-  hostId: ExecutionHostId,
-  leafId: string
-): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
+  bump(hostId: WorkspaceSessionPartitionId, leafId: string): void {
+    let host = this.byHost.get(hostId)
+    if (!host) {
+      host = { version: 0, byLeaf: new Map() }
+      this.byHost.set(hostId, host)
+    }
+    host.byLeaf.set(leafId, (host.byLeaf.get(leafId) ?? 0) + 1)
+    host.version += 1
+    this.totalVersion += 1
   }
-  const key = generationKey(hostId, leafId)
-  runtime.ptyBindingGenerations.set(key, (runtime.ptyBindingGenerations.get(key) ?? 0) + 1)
-}
 
-/** Undefined until this process writes the pane binding. */
-export function ptyBindingGenerationOf(
-  runtime: GenerationRuntime,
-  hostId: ExecutionHostId,
-  leafId: string
-): number | undefined {
-  return runtime.ptyBindingGenerations.get(generationKey(hostId, leafId))
+  /** Undefined until this process writes the pane binding. */
+  of(hostId: WorkspaceSessionPartitionId, leafId: string): number | undefined {
+    return this.byHost.get(hostId)?.byLeaf.get(leafId)
+  }
+
+  /** Generations by leaf; undefined when no leaf on `hostId` has been bumped. */
+  forHost(hostId: WorkspaceSessionPartitionId): ReadonlyMap<string, number> | undefined {
+    return this.byHost.get(hostId)?.byLeaf
+  }
+
+  /** Advances on every bump, on `hostId` when given; 0 until the first. */
+  version(hostId?: WorkspaceSessionPartitionId): number {
+    return hostId === undefined ? this.totalVersion : (this.byHost.get(hostId)?.version ?? 0)
+  }
 }

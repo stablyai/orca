@@ -5,7 +5,6 @@ import {
 } from '@/lib/workspace-ports/server-port-forward-support'
 import { isLoopbackBrowserUrl } from '../../../../../shared/browser/navigation/loopback-browser-url'
 import {
-  isLoopbackHttpUrl,
   parseLoopbackUrlWithPort,
   type LocalhostWorktreeLabelRoute
 } from '../../../../../shared/workspace/ports/localhost-worktree-labels'
@@ -36,9 +35,13 @@ export function isRemoteLoopbackHttpLink(
   return (
     ((sourceOwner?.kind === 'ssh' && !sshForwardsPorts(sourceOwner.connectionId)) ||
       (sourceOwner?.kind === 'runtime' &&
-        !serverForwardsWorkspacePorts(sourceOwner.runtimeEnvironmentId, worktreeId))) &&
+        !serverForwardsWorkspacePorts(
+          sourceOwner.runtimeEnvironmentId,
+          worktreeId,
+          sourceOwner.executionHostId
+        ))) &&
     url !== undefined &&
-    isLoopbackHttpUrl(url)
+    isLoopbackBrowserUrl(url)
   )
 }
 
@@ -62,7 +65,12 @@ export function openOwnedSystemHttpLink(
     .then(({ openServerLoopbackInSystemBrowser, openSshLoopbackInSystemBrowser }) =>
       sourceOwner.kind === 'ssh'
         ? openSshLoopbackInSystemBrowser(url, sourceOwner.connectionId)
-        : openServerLoopbackInSystemBrowser(url, sourceOwner.runtimeEnvironmentId, worktreeId)
+        : openServerLoopbackInSystemBrowser(
+            url,
+            sourceOwner.runtimeEnvironmentId,
+            worktreeId,
+            sourceOwner.executionHostId
+          )
     )
     .catch((error: unknown) => console.error('Failed to open the server port:', error))
 }

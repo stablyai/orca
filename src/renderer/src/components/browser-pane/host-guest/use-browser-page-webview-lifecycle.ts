@@ -18,13 +18,14 @@ import type {
 import type { BrowserOverlayViewport } from '../describe-page/browser-annotation-geometry'
 import type { BrowserGuestAnnotationViewportBridge } from '../annotate/use-browser-guest-annotate-tools'
 import { attachBrowserPageWebview } from './lifecycle/attach-browser-page-webview'
-import { webviewRegistry } from './webview-registry'
+import { webviewRegistry } from '@/lib/browser/guest/webview-registry'
 import { setBrowserPageWebviewInputLock } from './lifecycle/browser-page-webview'
 import type {
   BrowserPageRecoveryNavigationValidation,
   BrowserPageUrlSetter,
   BrowserTabPageState
 } from '../describe-page/browser-page-types'
+import { appStoreActions } from '@/store/actions'
 
 export function useBrowserPageWebviewLifecycle({
   browserTabId,
@@ -112,9 +113,9 @@ export function useBrowserPageWebviewLifecycle({
   const initialBrowserUrlRef = useRef(browserTabUrl)
   // Why: CDP viewport emulation doesn't survive renderer process swaps, so reapply the preset from this ref on every dom-ready.
   const viewportPresetIdRef = useRef(viewportPresetId)
-  const addBrowserHistoryEntry = useAppStore((s) => s.addBrowserHistoryEntry)
+  const addBrowserHistoryEntry = appStoreActions.addBrowserHistoryEntry
   const addBrowserHistoryEntryRef = useRef(addBrowserHistoryEntry)
-  const createBrowserTab = useAppStore((s) => s.createBrowserTab)
+  const createBrowserTab = appStoreActions.createBrowserTab
   const isPaintableRef = useRef(isPaintable)
   const {
     tokenRef: annotationViewportBridgeTokenRef,

@@ -1,11 +1,13 @@
 import { realpathSync, statSync, type BigIntStats } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
 import { basename, dirname, resolve } from 'node:path'
-import { subscribeViaWatcherProcess } from '../../ipc/filesystem/watcher-process/parcel-watcher-process'
-import type { WatcherProcessSubscribeOptions } from '../../ipc/filesystem/watcher-process/parcel-watcher-process-protocol'
-import type { WatcherProcessSubscription } from '../../ipc/filesystem/watcher-process/parcel-watcher-process-subscription'
-import { resolveWatcherRootPaths } from '../../ipc/filesystem/watcher-process/root-paths/watcher-event-root-path-rewrite'
-import { watcherDirectoryIdentity } from '../../ipc/filesystem/watcher-process/root-paths/watcher-directory-identity'
+import { subscribeViaWatcherProcess } from '../../filesystem/watcher-process/parcel-watcher-process'
+import { isWatcherSubscribeTimeoutFailure } from '../../filesystem/watcher-process/parcel-watcher-process-failure'
+import type { WatcherProcessSubscribeOptions } from '../../filesystem/watcher-process/parcel-watcher-process-protocol'
+import type { WatcherProcessSubscription } from '../../filesystem/watcher-process/parcel-watcher-process-subscription'
+import { resolveWatcherRootPaths } from '../../filesystem/watcher-process/watcher-event-root-path-rewrite'
+import { watcherDirectoryIdentity } from '../../filesystem/watcher-process/root-paths/watcher-directory-identity'
+import { PluginDevNestedWorktrees } from './plugin-dev-nested-worktrees'
 import { bumpPluginDevRevision, recordPluginDevEdit } from './plugin-dev-revision'
 import { isIgnoredPluginDevPath, pluginDevWatchIgnoreOptions } from './plugin-dev-watcher-ignore'
 
@@ -52,6 +54,7 @@ export class PluginDevWatcher {
   private readonly rootBindings = new Map<string, PluginRootBinding | null>()
   private refreshTimer: ReturnType<typeof setTimeout> | null = null
   private generation = 0
+  private timedOutForCurrentBinding = false
 
   constructor(private readonly subscribePath = subscribeViaWatcherProcess) {}
 
@@ -61,6 +64,7 @@ export class PluginDevWatcher {
     onWatcherError?: PluginDevWatcherError
   ): void {
     this.stopSubscriptions()
+    this.timedOutForCurrentBinding = false
     const requestedRoots = new Set(devPaths.map((path) => resolve(path)))
     for (const path of this.physicalRoots.keys()) {
       if (!requestedRoots.has(path)) {
@@ -170,25 +174,35 @@ export class PluginDevWatcher {
     const retrySetupFailure = parent
       ? readPluginRootBindingSync(path) !== null
       : !!this.rootBindings.get(path)
+    const worktrees = new PluginDevNestedWorktrees(path)
     let subscription: WatcherProcessSubscription | null = null
     let closed = false
     const isActive = (): boolean => generation === this.generation && !closed
     const requestRetry = (recovery?: PluginDevWatcherRecovery): void => {
-      if (isActive()) {
+      if (isActive() && (!this.timedOutForCurrentBinding || recovery === 'root')) {
         onWatcherError?.(true, recovery)
         this.scheduleRefresh(refresh)
       }
     }
-    const fail = (recovery?: PluginDevWatcherRecovery): void => {
+    const fail = (recovery?: PluginDevWatcherRecovery, retry = true): void => {
       if (!isActive()) {
         return
       }
-      requestRetry(recovery)
+      if (!retry) {
+        this.timedOutForCurrentBinding = true
+        onWatcherError?.(false)
+      } else {
+        requestRetry(recovery)
+      }
       closed = true
       if (subscription) {
         this.removeSubscription(subscription)
         releaseSubscription(subscription)
       }
+    }
+    if (!parent) {
+      // Before the watch goes live, so a worktree removed right after is already known.
+      void worktrees.scan()
     }
     void this.subscribePath(
       path,
@@ -196,37 +210,30 @@ export class PluginDevWatcher {
         if (!isActive()) {
           return
         }
-        // Why: a refresh remounts panels, so churn in folders that never ship must not cause one.
-        if (
-          !error &&
-          !parent &&
-          events.length > 0 &&
-          events.every((event) => isIgnoredPluginDevPath(path, event.path))
-        ) {
-          return
-        }
         if (error) {
-          fail()
+          fail(undefined, !isWatcherSubscribeTimeoutFailure(error))
         } else if (events.some((event) => event.type === 'delete' && event.path === path)) {
           fail('root')
         } else if (parent) {
           // Root replacement stops recursive watching without reporting an error.
           requestRetry('root')
         } else {
-          // Open guests of this dev plugin remount on their next entry read.
-          recordPluginDevEdit(
-            path,
-            new Set(events.filter((e) => !isIgnoredPluginDevPath(path, e.path)).map((e) => e.path))
-              .size
-          )
-          this.scheduleRefresh(refresh)
+          // Why: a refresh remounts panels, so churn in folders that never ship must not cause one.
+          const changes = events.filter((event) => !isIgnoredPluginDevPath(path, event.path))
+          void worktrees.pluginEdits(changes).then((edits) => {
+            if (isActive() && edits.size > 0) {
+              // Open guests of this dev plugin remount on their next entry read.
+              recordPluginDevEdit(path, edits.size)
+              this.scheduleRefresh(refresh)
+            }
+          })
         }
       },
       options,
       {
         onInterruption: () => requestRetry('interruption'),
         onOverflow: () => requestRetry('overflow'),
-        onTerminalError: () => fail()
+        onTerminalError: (error) => fail(undefined, !isWatcherSubscribeTimeoutFailure(error))
       }
     )
       .then((created) => {
@@ -240,13 +247,21 @@ export class PluginDevWatcher {
         if (!parent) {
           bumpPluginDevRevision(path)
           this.scheduleRefresh(refresh)
+          // Again: one added while the native watch was starting is not in the first scan.
+          void worktrees.scan()
         }
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (isActive()) {
           closed = true
-          // Missing roots recover through binding checks instead of refresh loops.
-          onWatcherError?.(retrySetupFailure)
+          // Missing roots recover through binding checks; crawl timeouts wait for a root change rather than looping.
+          const timedOut = isWatcherSubscribeTimeoutFailure(error)
+          if (timedOut) {
+            this.timedOutForCurrentBinding = true
+          }
+          if (timedOut || !this.timedOutForCurrentBinding) {
+            onWatcherError?.(timedOut ? false : retrySetupFailure)
+          }
         }
       })
   }

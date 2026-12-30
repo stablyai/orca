@@ -1,7 +1,10 @@
 import type React from 'react'
 import type { Editor } from '@tiptap/react'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
-import { stripMarkdownExtension } from '../../markdown/documents/markdown-doc-links'
+import {
+  getMarkdownDocCompletionTarget,
+  stripMarkdownExtension
+} from '../../markdown/documents/markdown-doc-links'
 
 export type DocLinkMenuState = {
   query: string
@@ -16,8 +19,9 @@ export type DocLinkMenuRow =
   | { kind: 'document'; document: MarkdownDocument }
   | { kind: 'action'; id: string; label: string; run: (editor: Editor) => void }
 
-// Require block start, whitespace or an opening parenthesis before triggers; exclude nested brackets, label separators and newlines.
-const DOC_LINK_TRIGGER_REGEX = /(^|[\s(])\[\[([^[\]|\r\n]*)$/
+// Needs block start, whitespace, `(` or CJK (unspaced) before; stops at brackets, `|` and newlines.
+const DOC_LINK_TRIGGER_REGEX =
+  /(^|[\s(\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\uFF01-\uFF60“”‘’…—])\[\[([^[\]|\r\n]*)$/u
 
 /** Insert the atom directly for one undo step without a transient preview-decoration flicker. */
 export function runDocLinkCommand(
@@ -25,7 +29,10 @@ export function runDocLinkCommand(
   menu: { from: number; to: number },
   document: MarkdownDocument
 ): void {
-  const target = stripMarkdownExtension(document.relativePath)
+  const target = getMarkdownDocCompletionTarget(
+    document,
+    stripMarkdownExtension(document.relativePath)
+  )
   editor
     .chain()
     .focus()
@@ -49,7 +56,8 @@ export function syncDocLinkMenu(
   root: HTMLDivElement | null,
   setDocLinkMenu: React.Dispatch<React.SetStateAction<DocLinkMenuState | null>>
 ): void {
-  if (!root || editor.view.composing || !editor.isEditable) {
+  // Stays open while an IME composes; the composing text is already in the doc.
+  if (!root || !editor.isEditable) {
     setDocLinkMenu(null)
     return
   }

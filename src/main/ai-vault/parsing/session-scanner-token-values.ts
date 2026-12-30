@@ -12,7 +12,11 @@ export function tokenTotal(value: unknown): number {
     return explicitTotal
   }
 
+  // OpenCode nests its cache buckets as tokens.cache.{read,write}.
+  const nestedCache = asRecord(usage.cache)
   const fields: unknown[] = [
+    nestedCache?.read,
+    nestedCache?.write,
     usage.input,
     usage.inputTokens,
     usage.input_tokens,
@@ -43,19 +47,6 @@ export function copilotModelMetricsTotal(metrics: Record<string, unknown>): numb
     total += numberValue(usage?.inputTokens) + numberValue(usage?.outputTokens)
   }
   return total
-}
-
-export function claudeUsageTotal(value: unknown): number {
-  const usage = asRecord(value)
-  if (!usage) {
-    return 0
-  }
-  return (
-    numberValue(usage.input_tokens) +
-    numberValue(usage.output_tokens) +
-    numberValue(usage.cache_read_input_tokens) +
-    numberValue(usage.cache_creation_input_tokens)
-  )
 }
 
 export function normalizeCodexUsage(value: unknown): CodexUsageSnapshot | null {

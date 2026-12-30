@@ -1,0 +1,143 @@
+import { expect, it } from 'vitest'
+import type { Worktree } from '../../../../shared/worktree/types'
+import { createTestStore } from '@/store/testing/app-store-test-fixture'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import { environment } from '@/components/sidebar/worktree-list/listing/host-status-test-fixtures'
+import { createUnreadBadgeCountSelector } from './unread-badge-count-selector'
+import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import type { ActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
+
+// Perf contract (#46026): activity stamps and host health writes arrive several times a second at 100+ agents.
+// Neither may cost the Dock any row reads, at N and 10N worktrees, folders and paired hosts alike, and a stamp
+// must not replace a repo bucket or the folder list, nor copy the stamps already held.
+
+const ROWS_PER_REPO = 10
+
+let flagReads = 0
+
+function counted<T extends object>(row: T, isUnread: boolean): T {
+  Object.defineProperty(row, 'isUnread', {
+    get() {
+      flagReads += 1
+      return isUnread
+    },
+    enumerable: true
+  })
+  return row
+}
+
+function worktree(index: number, isUnread: boolean): Worktree {
+  const repoId = `repo-${Math.floor(index / ROWS_PER_REPO)}`
+  return counted(makeWorktree({ id: `${repoId}::/wt-${index}`, repoId }), isUnread)
+}
+
+function folder(index: number): FolderWorkspace {
+  return counted(
+    {
+      id: `folder-${index}`,
+      projectGroupId: 'group-1',
+      name: `folder-${index}`,
+      folderPath: `/folders/folder-${index}`,
+      linkedTask: null,
+      comment: '',
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 1,
+      createdAt: 1,
+      updatedAt: 1
+    },
+    index % 2 === 0
+  )
+}
+
+type Store = ReturnType<typeof createTestStore>
+
+const stampKeys = (stamps: ActivityStamps): string[] => [...stamps.table.byKey.keys()]
+
+function storeOfSize(size: number): Store {
+  const worktreesByRepo: Record<string, Worktree[]> = {}
+  for (let index = 0; index < size; index += 1) {
+    const row = worktree(index, index % 2 === 0)
+    ;(worktreesByRepo[row.repoId] ??= []).push(row)
+  }
+  const store = createTestStore()
+  const hostCount = Math.max(1, size / 10)
+  store
+    .getState()
+    .setRuntimeEnvironments(
+      Array.from({ length: hostCount }, (_, index) => environment(`env-${index}`, `dev-${index}`))
+    )
+  store.setState({
+    worktreesByRepo,
+    folderWorkspaces: Array.from({ length: size }, (_, index) => folder(index)),
+    hideWorkspacesFromOtherDevices: true
+  })
+  return store
+}
+
+function flagReadsAfter(store: Store, write: () => void): number {
+  const select = createUnreadBadgeCountSelector()
+  select(store.getState())
+  flagReads = 0
+  write()
+  select(store.getState())
+  return flagReads
+}
+
+it.each([100, 1_000])(
+  'a worktree activity stamp keeps its bucket and reads no rows at %i',
+  (size) => {
+    const store = storeOfSize(size)
+    const before = store.getState()
+    expect(flagReadsAfter(store, () => before.bumpWorktreeActivity('repo-0::/wt-1'))).toBe(0)
+    const after = store.getState()
+    expect(after.worktreesByRepo).toBe(before.worktreesByRepo)
+    const row = before.worktreesByRepo['repo-0']![1]!
+    expect(stampKeys(after.worktreeActivityStamps)).toEqual([
+      composeWorktreeHostIdentity(row.hostId, row.id)
+    ])
+  }
+)
+
+it.each([100, 1_000])('a stamp writes into the held stamps without copying them at %i', (size) => {
+  const store = storeOfSize(size)
+  for (let index = 0; index < size; index += 1) {
+    store.getState().bumpWorktreeActivity(`repo-${Math.floor(index / ROWS_PER_REPO)}::/wt-${index}`)
+  }
+  const before = store.getState().worktreeActivityStamps
+  store.getState().bumpWorktreeActivity('repo-0::/wt-1')
+  const after = store.getState().worktreeActivityStamps
+  expect(after).not.toBe(before)
+  expect(after.table).toBe(before.table)
+  expect(after.table.byKey.size).toBe(size)
+})
+
+it.each([100, 1_000])('an unread flip in one repo reads only that repo at %i', (size) => {
+  const store = storeOfSize(size)
+  const select = createUnreadBadgeCountSelector()
+  const count = select(store.getState())
+  flagReads = 0
+  store.setState((s) => ({
+    worktreesByRepo: {
+      ...s.worktreesByRepo,
+      'repo-0': Array.from({ length: ROWS_PER_REPO }, (_, index) => worktree(index, true))
+    }
+  }))
+  expect(select(store.getState())).toBe(count + ROWS_PER_REPO / 2)
+  expect(flagReads).toBe(ROWS_PER_REPO)
+})
+
+it.each([100, 1_000])('a catalog write that keeps every pairing reads no rows at %i', (size) => {
+  const store = storeOfSize(size)
+  const environments = store.getState().runtimeEnvironments
+  expect(
+    flagReadsAfter(store, () =>
+      store
+        .getState()
+        .setRuntimeEnvironments(environments.map((entry) => ({ ...entry, name: `${entry.name}!` })))
+    )
+  ).toBe(0)
+})

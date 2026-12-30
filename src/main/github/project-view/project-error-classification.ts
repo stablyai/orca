@@ -1,10 +1,11 @@
-import type { OptionalProjectItemField } from './project-view-cache'
+import { OPTIONAL_PROJECT_ITEM_FIELDS, type OptionalProjectItemField } from './project-view-cache'
 import type { GitHubProjectViewError } from '../../../shared/github/projects/project-result-types'
 import { githubProjectHost } from '../../../shared/github/projects/project-identity'
 import {
   ghAuthLoginCommand,
   ghAuthRefreshCommand
 } from '../../../shared/github/projects/project-gh-auth-commands'
+import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
 
 export type GhGraphqlError = {
   type?: string
@@ -32,6 +33,31 @@ export function extractGraphqlErrors(stderr: string, stdout: string): GhGraphqlE
   return []
 }
 
+const optionalSchemaMembers: Record<OptionalProjectItemField, readonly string[]> = {
+  parent: ['parent'],
+  subIssuesSummary: ['subIssuesSummary'],
+  linkedPullRequests: ['ProjectV2ItemFieldPullRequestValue'],
+  issueFields: [
+    'ProjectV2ItemIssueFieldValue',
+    'issueFieldValue',
+    'IssueFieldDateValue',
+    'IssueFieldTextValue',
+    'IssueFieldNumberValue',
+    'IssueFieldSingleSelectValue'
+  ]
+}
+
+export function isMissingSchemaMemberError(error: GhGraphqlError): boolean {
+  const code = (error.type ?? error.extensions?.code ?? '').replace(/_/g, '').toUpperCase()
+  return (
+    ['FIELDNOTFOUND', 'UNDEFINEDFIELD', 'FIELDERRORS', 'UNDEFINEDTYPE'].includes(code) ||
+    (code === '' &&
+      /doesn't exist|does not exist|cannot query field|unknown field|undefined field|no such type/i.test(
+        error.message ?? ''
+      ))
+  )
+}
+
 export function unsupportedItemFieldsFromErrors(
   errors: GhGraphqlError[],
   stderr: string
@@ -41,28 +67,19 @@ export function unsupportedItemFieldsFromErrors(
     unsupported.add('parent')
   }
   for (const error of errors) {
-    const code = (error.type ?? error.extensions?.code ?? '').replace(/_/g, '').toUpperCase()
-    const message = error.message ?? ''
-    const missing =
-      /doesn't exist|does not exist|cannot query field|unknown field|undefined field|no such type/i.test(
-        message
-      )
-    if (
-      !['FIELDNOTFOUND', 'UNDEFINEDFIELD', 'FIELDERRORS', 'UNDEFINEDTYPE'].includes(code) &&
-      !(code === '' && missing)
-    ) {
+    if (!isMissingSchemaMemberError(error)) {
       continue
     }
-    for (const field of ['parent', 'subIssuesSummary', 'linkedPullRequests'] as const) {
-      const name = field === 'linkedPullRequests' ? 'ProjectV2ItemFieldPullRequestValue' : field
+    const messageNames = (error.message ?? '').toLowerCase().split(/[^a-z0-9_]+/)
+    for (const field of OPTIONAL_PROJECT_ITEM_FIELDS) {
       if (
-        error.path?.at(-1) === name ||
-        error.extensions?.fieldName === name ||
-        error.extensions?.typeName === name ||
-        message
-          .toLowerCase()
-          .split(/[^a-z0-9_]+/)
-          .includes(name.toLowerCase())
+        optionalSchemaMembers[field].some(
+          (name) =>
+            error.path?.at(-1) === name ||
+            error.extensions?.fieldName === name ||
+            error.extensions?.typeName === name ||
+            messageNames.includes(name.toLowerCase())
+        )
       ) {
         unsupported.add(field)
       }
@@ -162,7 +179,7 @@ export function classifyProjectError(
       .split('\n')
       .map((l) => l.trim())
       .find((l) => l.length > 0) ?? ''
-  const safe = firstLine.length > 200 ? `${firstLine.slice(0, 200)}…` : firstLine
+  const safe = ellipsizeCodeUnits(firstLine, 200)
   return {
     type: 'unknown',
     message: safe ? `GitHub request failed: ${safe}` : 'GitHub request failed.',

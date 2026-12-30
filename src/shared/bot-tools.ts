@@ -3,8 +3,13 @@
 import * as z from 'zod'
 import type { BotToolSignInStatus } from './bot-tool-sign-in'
 import type { BotAgent } from './bot-types'
+import type { ToolInputHostCopyCode } from './host-copy/tool-input-host-copy'
 import { englishTranslate, type CopyTranslate } from './i18n/english-translate'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
+
+/** Only on the owner's own copy: the bot's host refuses a teammate a tool's saved settings and the
+ *  owner's MCP servers. */
+export const maySetUpBotTools = (bot: { shareViewer?: object }): boolean => !bot.shareViewer
 
 export const BOT_TOOL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 const BotToolName = lazyZodSchema(() => z.string().regex(BOT_TOOL_NAME_PATTERN))
@@ -32,7 +37,12 @@ function botToolUrlAuthority(value: string): { userinfo: string; hostPort: strin
 export function botToolUrlOrigin(value: string): string {
   const scheme = /^https?:/i.exec(value)?.[0].toLowerCase() ?? ''
   const hostPort = (botToolUrlAuthority(value)?.hostPort ?? '').toLowerCase()
-  return `${scheme}//${hostPort.replace(scheme === 'https:' ? /:443$/ : /:80$/, '')}`
+  try {
+    // Normalize only the authority: a path `@` (server/@owner/mcp) stays out of the URL parser.
+    return new URL(`${scheme}//${hostPort}`).origin
+  } catch {
+    return `${scheme}//${hostPort.replace(scheme === 'https:' ? /:443$/ : /:80$/, '')}`
+  }
 }
 export const BotToolUrl = lazyZodSchema(() =>
   z
@@ -114,14 +124,13 @@ export const BotToolInputSchema = lazyZodSchema(() =>
   ])
 )
 export type BotToolInput = z.infer<typeof BotToolInputSchema>
-/** Why the editor can't save `input`, in the reader's words (English for main and the CLI). */
+/** Why the editor can't save `input`, as a code each reader words. */
 export function botToolInputError(
   input: BotToolInput,
-  platform: NodeJS.Platform,
-  t: CopyTranslate = englishTranslate
-): string | null {
+  platform: NodeJS.Platform
+): ToolInputHostCopyCode | null {
   if (!BotToolInputSchema.safeParse(input).success) {
-    return t('bots.tools.input.invalid', 'Enter a valid server name and URL or executable.')
+    return 'toolInputInvalid'
   }
   const remote = 'url' in input
   const rows = remote ? input.headers : input.env
@@ -129,7 +138,7 @@ export function botToolInputError(
     remote || platform === 'win32' ? row.key.toLowerCase() : row.key
   )
   if (new Set(names).size !== rows.length) {
-    return t('bots.tools.input.namesRepeat', 'Each header or environment name must be unique.')
+    return 'toolInputNamesRepeat'
   }
   if (
     rows.some(
@@ -139,10 +148,7 @@ export function botToolInputError(
         (remote && /[\r\n]/.test(row.value ?? ''))
     )
   ) {
-    return t(
-      'bots.tools.input.rowInvalid',
-      'Enter a valid name and value for every row, or remove the row.'
-    )
+    return 'toolInputRowInvalid'
   }
   return null
 }
@@ -163,28 +169,70 @@ export type BotToolContext = {
 }
 
 /** What a row says is wrong; a working tool shows nothing. */
-export type BotToolProblem = { kind: 'sign-in' | 'failed' | 'unconfirmed'; detail?: string }
+export type BotToolProblem = {
+  kind: 'sign-in' | 'failed' | 'unconfirmed'
+  detail?: string
+  /** A cause each client words itself; `detail` keeps the host's English for the CLI and older clients. */
+  reason?: 'lost-login'
+}
+
+/** Whether Orca words this problem itself; a reason from a newer host isn't, so its text is the host's. */
+export function botToolProblemOwnWords(problem: BotToolProblem | undefined): boolean {
+  return problem?.reason === 'lost-login'
+}
+
+/** A problem's text: Orca's own words for a cause it knows, else the host's (CLI or server output). */
+export function botToolProblemText(
+  problem: BotToolProblem | undefined,
+  t: CopyTranslate = englishTranslate
+): string | undefined {
+  return botToolProblemOwnWords(problem)
+    ? t('bots.tools.lostLogin', 'Saved sign-in or key is missing')
+    : problem?.detail
+}
+
+/** Changes with a tool's real settings, which `detail` redacts; comparable only within one host run. */
+export type BotToolRevision = { hostRun: string; digest: string }
+
+type ListedToolSettings = Pick<ListedBotOwnTool, 'detail' | 'remote' | 'revision'>
+
+/** Whether two listings show the same settings; an older or restarted host's compare as shown. */
+export function sameBotToolSettings(a: ListedToolSettings, b: ListedToolSettings): boolean {
+  const comparable = a.revision && a.revision.hostRun === b.revision?.hostRun
+  return (
+    a.detail === b.detail &&
+    a.remote === b.remote &&
+    (!comparable || a.revision?.digest === b.revision?.digest)
+  )
+}
 
 export type BotOwnTool = {
   name: string
-  /** The URL, or the command line that starts it. */
+  /** The URL, or the command line that starts it with its credentials redacted. */
   detail: string
   /** Signs in in a browser through its agent's CLI (a remote server); a command never does. */
   remote: boolean
   /** Present only on a tool Orca signs in to itself, whichever agent the bot runs. */
   signIn?: BotToolSignInStatus
+  /** Its saved key is missing or doesn't open on this computer, and its server offers no sign-in. */
+  keyMissing?: true
 }
+
+/** A tool in a list, never in a saved chat card; no `revision` from an older host. */
+export type ListedBotOwnTool = BotOwnTool & { revision?: BotToolRevision }
 
 /** A tool the bot gets from its owner's own config; read-only here. */
 export type BotInheritedTool = { name: string; plugin?: true }
 
 export type BotTools = {
   agent: BotAgent
-  own: BotOwnTool[]
-  /** Read from Claude Code's or Codex's config; another agent's own config isn't read, so none. */
+  own: ListedBotOwnTool[]
+  /** The enabled user servers in the owner's own agent config (and Claude Code's plugins). */
   inherited: BotInheritedTool[]
-  /** Whether its sessions also take the host's MCP server list; absent while the host's switch is off. */
+  /** Whether its sessions also take the host's MCP server list; absent from an older host. */
   hostMcpServers?: boolean
+  /** The workspace key this host uses to scope host MCP servers for this bot; absent from older hosts. */
+  hostMcpWorkspaceKey?: string
 }
 
 export const botToolDetail = (server: BotToolServer): string =>
@@ -211,6 +259,23 @@ const meaningful = (words: readonly string[]): string =>
     .join('-')
     .slice(0, 64)
 
+// Path segments that say nothing about which tool it is.
+const PATH_NOISE = new Set(['index', 'main', 'src', 'dist', 'build', 'bin', 'lib', 'out'])
+
+/** The script's last meaningful path segment; never the user folder under Users/ or home/. */
+function nameFromScriptPath(path: string): string {
+  const parts = path.split(/[\\/]/).filter(Boolean)
+  const home = parts.findIndex((part) => /^(users|home)$/i.test(part))
+  for (let i = parts.length - 1; i >= (home === -1 ? 0 : home + 2); i -= 1) {
+    const part = i === parts.length - 1 ? parts[i].replace(/\.[^.]+$/, '') : parts[i]
+    const name = PATH_NOISE.has(part.toLowerCase()) ? '' : meaningful(part.split(/[-_.]/))
+    if (name) {
+      return name
+    }
+  }
+  return ''
+}
+
 /** A short name from a URL's host or a command's package: mcp.notion.com → notion. */
 export function botToolNameFrom(detail: string): string {
   let name: string
@@ -219,10 +284,14 @@ export function botToolNameFrom(detail: string): string {
   } catch {
     const parts = detail.trim().split(/\s+/)
     const pkg = parts.find((part, index) => index > 0 && !part.startsWith('-')) ?? parts[0] ?? ''
-    // The package's own name, else its scope (@sentry/mcp-server → sentry); never its version.
-    const [scope, base] = pkg.startsWith('@') ? pkg.slice(1).split('/') : [undefined, pkg]
-    const words = (base ?? '').replace(/@[^@]*$/, '').split(/[-_.]/)
-    name = meaningful(words) || meaningful([scope ?? ''])
+    if (!pkg.startsWith('@') && /[\\/]/.test(pkg)) {
+      name = nameFromScriptPath(pkg)
+    } else {
+      // The package's own name, else its scope (@sentry/mcp-server → sentry); never its version.
+      const [scope, base] = pkg.startsWith('@') ? pkg.slice(1).split('/') : [undefined, pkg]
+      const words = (base ?? '').replace(/@[^@]*$/, '').split(/[-_.]/)
+      name = meaningful(words) || meaningful([scope ?? ''])
+    }
   }
   return BOT_TOOL_NAME_PATTERN.test(name) ? name : 'tool'
 }

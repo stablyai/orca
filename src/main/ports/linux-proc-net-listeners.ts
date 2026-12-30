@@ -1,5 +1,8 @@
-import { parseProcAddress } from './local-workspace-port-address'
-import { parseProcNetTcpRows, PROC_NET_TCP_LISTEN_STATE } from './linux-proc-net-tcp-rows'
+import {
+  parseProcNetTcpEndpoint,
+  parseProcNetTcpRows,
+  PROC_NET_TCP_LISTEN_STATE
+} from './linux-proc-net-tcp-rows'
 
 export type ProcNetListener = { host: string; port: number; inode: number }
 
@@ -27,7 +30,7 @@ export function parseProcNetTcp(content: string, ownUid: number | undefined): Pr
     if (row.state !== PROC_NET_TCP_LISTEN_STATE) {
       continue
     }
-    const parsed = parseProcAddress(row.localAddress)
+    const parsed = parseProcNetTcpEndpoint(row.localAddress)
     if (!parsed || row.inode === 0 || isAnotherLoginUsersListener(row.uid, ownUid)) {
       continue
     }

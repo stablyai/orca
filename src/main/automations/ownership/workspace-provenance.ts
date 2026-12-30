@@ -1,14 +1,14 @@
 import { z } from 'zod'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { getAutomationRunRepoId } from '../../../shared/automations/history/automation-run-identity'
-import { buildAutomationWorkspaceProvenance } from '../../../shared/automations/ownership/automation-workspace-provenance'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { getAutomationRunRepoId } from '#shared/automations/history/automation-run-identity'
+import { buildAutomationWorkspaceProvenance } from '#shared/automations/ownership/automation-workspace-provenance'
+import type { Repo } from '#shared/repository/repo-types'
 import type {
   AutomationWorkspaceProvenance,
   AutomationWorkspaceProvenanceRequest
-} from '../../../shared/worktree/types'
-import { ClientAutomationWorkspaceProvenance } from '../../../shared/rpc-contract/workspaces/worktree-params'
+} from '#shared/worktree/types'
+import { ClientAutomationWorkspaceProvenance } from '#shared/rpc-contract/workspaces/worktree-params'
 import {
   beginAutomationDispatchTokenUse,
   finishAutomationDispatchTokenUse,
@@ -16,8 +16,8 @@ import {
 } from './dispatch-tokens'
 
 export type AutomationWorkspaceProvenanceAuthority = {
-  showAutomation: (id: string) => Automation
-  listAutomationRuns: (automationId?: string) => AutomationRun[]
+  show: (id: string) => Automation
+  listRuns: (automationId?: string) => readonly AutomationRun[]
 }
 
 export function invalidAutomationProvenanceRequest(): never {
@@ -57,7 +57,7 @@ export function resolveAutomationWorkspaceProvenance(args: {
 
   let automation: Automation
   try {
-    automation = authority.showAutomation(request.automationId)
+    automation = authority.show(request.automationId)
   } catch (error) {
     // Why: an older desktop sends its own unverifiable token (#34433); store failures still surface.
     if (args.ignoreUnknownAutomation) {
@@ -69,7 +69,7 @@ export function resolveAutomationWorkspaceProvenance(args: {
     invalidAutomationProvenanceRequest()
   }
   const run = authority
-    .listAutomationRuns(request.automationId)
+    .listRuns(request.automationId)
     .find((entry) => entry.id === request.automationRunId)
   const expectedRepoId = run?.runContext?.repoId ?? getAutomationRunRepoId(automation)
 
@@ -99,7 +99,7 @@ export function resolveAutomationWorkspaceProvenance(args: {
 
 /** Label a workspace with another owner's run, never one this host holds; a label grants nothing here. */
 export function resolveClientAutomationWorkspaceProvenance(args: {
-  authority: Pick<AutomationWorkspaceProvenanceAuthority, 'showAutomation'>
+  authority: Pick<AutomationWorkspaceProvenanceAuthority, 'show'>
   provenance: unknown
 }): AutomationWorkspaceProvenance | undefined {
   if (args.provenance === undefined) {
@@ -112,7 +112,7 @@ export function resolveClientAutomationWorkspaceProvenance(args: {
   }
   const provenance = parsed.data
   try {
-    args.authority.showAutomation(provenance.automationId)
+    args.authority.show(provenance.automationId)
     // Why: a host-held automation is proven only by its own dispatch token.
     return undefined
   } catch (error) {

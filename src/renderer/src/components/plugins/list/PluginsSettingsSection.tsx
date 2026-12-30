@@ -7,14 +7,13 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { useTranslate } from '@/i18n/use-translate'
 import { PluginDevelopmentDialog } from '../dialogs/PluginDevelopmentDialog'
 import { PluginInstallDialog } from '../dialogs/PluginInstallDialog'
-import { sourceInstallTrustPrompt } from '../presentation/plugin-install-trust'
+import { sourceInstallTrustPrompt } from '@/store/plugins/installation/plugin-install-trust'
 import { usePluginInstallTrust } from '../state/use-plugin-install-trust'
 import { PluginRemoveDialog } from '../dialogs/PluginRemoveDialog'
 import { PluginRollbackDialog } from '../dialogs/PluginRollbackDialog'
 import { PluginsHeaderActions } from './PluginSettingsMenu'
 import { PluginSettingsOverview } from './PluginSettingsOverview'
 import { RequiredPluginWarnings } from './RequiredPluginWarnings'
-import { PluginsAlphaNotice } from './PluginsAlphaNotice'
 import { getPluginsSectionPresentation } from '../../settings/plugins/plugins-search'
 import { SettingsSection } from '../../settings/section-layout/SettingsSection'
 import { usePluginLogs } from '../state/use-plugin-logs'
@@ -352,12 +351,7 @@ export function PluginsSettingsSection({
   )
   const content = (
     <>
-      {featureEnabled && page.openKey !== null ? null : (
-        <>
-          <PluginsAlphaNotice />
-          <RequiredPluginWarnings />
-        </>
-      )}
+      {featureEnabled && page.openKey !== null ? null : <RequiredPluginWarnings />}
       <PluginSettingsOverview
         featureEnabled={featureEnabled}
         settingsError={settingsError}

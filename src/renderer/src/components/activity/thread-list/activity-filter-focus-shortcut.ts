@@ -1,11 +1,19 @@
+import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import { textInputOwnsComposition } from '../../../../../shared/keybindings/text-input-shortcut-policy'
+import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
+
 export function isActivityFilterFocusShortcut(
-  event: Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'key' | 'metaKey' | 'shiftKey'>,
-  isMac = navigator.userAgent.includes('Mac')
+  event: Pick<
+    KeyboardEvent,
+    'altKey' | 'code' | 'ctrlKey' | 'isComposing' | 'key' | 'metaKey' | 'shiftKey'
+  >,
+  platform: NodeJS.Platform,
+  keybindings: KeybindingOverrides | undefined
 ): boolean {
-  if (event.key.toLowerCase() !== 'f' || event.shiftKey || event.altKey) {
-    return false
-  }
-  return isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
+  return (
+    !textInputOwnsComposition(event) &&
+    keybindingMatchesAction('page.search', event, platform, keybindings)
+  )
 }
 
 export function shouldIgnoreActivityFilterFocusShortcutTarget(
@@ -23,14 +31,17 @@ export function handleActivityFilterFocusShortcut({
   activeElement,
   event,
   input,
-  isMac,
+  keybindings,
+  platform,
   terminalPortalTargets
 }: {
   activeElement: Element | null
   event: Pick<
     KeyboardEvent,
     | 'altKey'
+    | 'code'
     | 'ctrlKey'
+    | 'isComposing'
     | 'key'
     | 'metaKey'
     | 'preventDefault'
@@ -39,13 +50,14 @@ export function handleActivityFilterFocusShortcut({
     | 'stopPropagation'
   >
   input: Pick<HTMLInputElement, 'focus' | 'select'> | null
-  isMac?: boolean
+  keybindings: KeybindingOverrides | undefined
+  platform: NodeJS.Platform
   terminalPortalTargets: (HTMLElement | null)[]
 }): boolean {
   if (shouldIgnoreActivityFilterFocusShortcutTarget(activeElement, terminalPortalTargets)) {
     return false
   }
-  if (!isActivityFilterFocusShortcut(event, isMac)) {
+  if (!isActivityFilterFocusShortcut(event, platform, keybindings)) {
     return false
   }
   if (!input) {

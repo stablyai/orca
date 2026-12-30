@@ -2,7 +2,8 @@ import { clampToSafeSplitIndex } from '../../transport/framing/daemon-stream-dat
 import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-file'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 import { ColdRestoreReplayWriter } from './cold-restore-replay-writer'
-import { HeadlessEmulator } from '../../emulation/headless-emulator'
+import type { HeadlessEmulator } from '../../emulation/headless-emulator'
+import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 
 type CheckpointMetadata = {
   cwd: string | null
@@ -182,6 +183,7 @@ export async function replayTerminalSnapshot(
   opts: { scrollbackRows?: number } = {}
 ): Promise<HeadlessEmulator> {
   const scrollbackRows = opts.scrollbackRows ?? snapshot.scrollbackLines
+  const { HeadlessEmulator } = await loadHeadlessEmulator()
   const emulator = new HeadlessEmulator({
     cols: snapshot.cols,
     rows: snapshot.rows,

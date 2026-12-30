@@ -8,7 +8,7 @@ import { assertJsonTextStructureWithinLimits } from '../../../shared/json-stream
 export const OPENCODE_MODEL_LISTING_ARGS = ['models', '--verbose'] as const
 
 // The default sentinel means no variant override.
-const DEFAULT_VARIANT = 'default'
+export const OPENCODE_DEFAULT_VARIANT = 'default'
 const MODEL_JSON_LIMITS = { structuralTokens: 64 * 1024, nestingDepth: 32 } as const
 
 const modelMetaSchema = lazyZodSchema(() =>
@@ -18,7 +18,7 @@ const modelMetaSchema = lazyZodSchema(() =>
   })
 )
 
-function variantLabel(variant: string): string {
+export function openCodeVariantLabel(variant: string): string {
   return variant
     .split(/[_-]/)
     .map((part) => (part ? part.charAt(0).toUpperCase() + part.slice(1) : part))
@@ -32,7 +32,9 @@ function modelOption(id: string, metadata: unknown): AgentSessionModelOption {
   const providerId = id.slice(0, id.indexOf('/'))
   // This parser serves only OpenCode < 2.0 and its 1.x forks, whose ACP session runs a listed
   // default variant, else the first listed one; the listing keeps the runtime's variant order.
-  const runsVariant = variants.includes(DEFAULT_VARIANT) ? DEFAULT_VARIANT : variants[0]
+  const runsVariant = variants.includes(OPENCODE_DEFAULT_VARIANT)
+    ? OPENCODE_DEFAULT_VARIANT
+    : variants[0]
   return {
     id,
     label: name ? `${providerId}/${name}` : id,
@@ -41,9 +43,9 @@ function modelOption(id: string, metadata: unknown): AgentSessionModelOption {
     declaredDefaultEffort: runsVariant ?? null,
     ...(variants.length > 0
       ? {
-          efforts: [...new Set([...variants, DEFAULT_VARIANT])].map((value) => ({
+          efforts: [...new Set([...variants, OPENCODE_DEFAULT_VARIANT])].map((value) => ({
             value,
-            label: variantLabel(value)
+            label: openCodeVariantLabel(value)
           })),
           defaultEffort: runsVariant
         }

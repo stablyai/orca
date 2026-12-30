@@ -120,6 +120,21 @@ const STATE_KEYS: Record<
   }
 }
 
+/** The bytes of a working agent's Stop key when one write presses it; null when it has none or
+ *  needs paced presses (OpenCode's Esc Esc). */
+export function agentTurnStopWrite(agentId: string | null | undefined): string | null {
+  // Antigravity has no phone smart-key row, but single Esc cancels an active turn.
+  if (agentId === 'antigravity') {
+    return ESC
+  }
+  const agent = resolveNativeChatTranscriptAgent(agentId)
+  const stop =
+    agent === 'claude' || agent === 'codex' || agent === 'opencode'
+      ? STATE_KEYS[agent].working?.find((key) => key.name === 'stop')
+      : undefined
+  return stop?.writes.length === 1 ? (stop.writes[0] ?? null) : null
+}
+
 function questionKeys(
   agent: AgentSmartKeyAgent,
   row: AgentSmartKeyRow
@@ -180,8 +195,13 @@ export function resolveAgentSmartKeys(
   if (phase !== 'needs-you') {
     return withKeys('idle', STATE_KEYS[agent].idle)
   }
-  if (parseNativeChatApprovalEnvelope(row.interactivePrompt, agent)) {
-    return withKeys('permission', STATE_KEYS[agent].permission)
+  const approval = parseNativeChatApprovalEnvelope(row.interactivePrompt, agent)
+  if (approval) {
+    // Why: 2 would answer No or switch Claude to auto mode when the host says there is no Always.
+    return withKeys(
+      'permission',
+      STATE_KEYS[agent].permission?.filter((key) => key.name !== 'always' || !approval.noAlways)
+    )
   }
   return withKeys('question', questionKeys(agent, row))
 }

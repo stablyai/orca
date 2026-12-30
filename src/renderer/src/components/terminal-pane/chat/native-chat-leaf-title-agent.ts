@@ -1,6 +1,6 @@
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { resolveExplicitTerminalTitleAgentType as resolveCommittedTitleAgentType } from '../../../../../shared/agent-status/title/terminal-title-agent-type'
+import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
 
 export type NativeChatLeafTitlePane = {
   id: number
@@ -10,25 +10,21 @@ export type NativeChatLeafTitlePane = {
 export type NativeChatLeafTitleAgentInput = {
   leafId: string | null
   panes: readonly NativeChatLeafTitlePane[]
-  runtimePaneTitlesByPaneId: Readonly<Record<number, string>>
-  tabLabel?: string | null
-  terminalTitle?: string | null
+  paneAgents: Readonly<Record<number, TerminalAgent | null>>
+  tabAgent: TerminalAgent | null
 }
 
 export function resolveNativeChatLeafTitleAgent({
   leafId,
   panes,
-  runtimePaneTitlesByPaneId,
-  tabLabel,
-  terminalTitle
+  paneAgents,
+  tabAgent
 }: NativeChatLeafTitleAgentInput): TuiAgent | null {
   if (!leafId) {
     return null
   }
   const targetPane = panes.find((pane) => pane.leafId === leafId)
-  const paneAgent = targetPane
-    ? resolveCommittedTitleAgentType(runtimePaneTitlesByPaneId[targetPane.id] ?? '')
-    : null
+  const paneAgent = targetPane ? paneAgents[targetPane.id] : null
   if (paneAgent) {
     return isTuiAgent(paneAgent) ? paneAgent : null
   }
@@ -36,8 +32,5 @@ export function resolveNativeChatLeafTitleAgent({
   if (panes.length > 1) {
     return null
   }
-  const agent =
-    resolveCommittedTitleAgentType(tabLabel ?? '') ??
-    resolveCommittedTitleAgentType(terminalTitle ?? '')
-  return isTuiAgent(agent) ? agent : null
+  return isTuiAgent(tabAgent) ? tabAgent : null
 }

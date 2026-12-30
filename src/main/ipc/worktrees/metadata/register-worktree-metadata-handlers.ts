@@ -1,5 +1,5 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
+import { worktreeLineageRevision } from './worktree-lineage-revision'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { DiffCommentBaseMutation } from '../../../../shared/file-review/diff-comment-mutation'
 import { displayNameUpdatePinsLabel } from '../../../../shared/worktree/metadata/display-name-provenance'
@@ -10,8 +10,11 @@ import {
   isWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
-import { notifyWorktreesChanged } from '../worktree-remote'
-import { parseWorktreeId } from '../paths/worktree-logic'
+import { broadcastToFullWindowsOrFallback } from '../../../host/full-window-broadcast-port'
+import type { WorktreeUnreadChange } from '../../../../shared/worktree/metadata/worktree-unread-change'
+import type { WorktreeDiffCommentsChange } from '#shared/worktree/metadata/worktree-diff-comments-change'
+import { notifyWorktreesChanged } from '../../../workspaces/catalog/worktree-change-notifications'
+import { parseWorktreeId } from '../../../workspaces/paths/worktree-logic'
 import {
   writeWorktreeSortOrder,
   type WorktreeSortOrderRequest
@@ -28,10 +31,11 @@ import {
   shouldDropWslMoveProjectUpdate,
   wslMoveProjectRefForWorkspace
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { OWNER_RPC_CALLER_SCOPE } from '../../../runtime/rpc/callers/rpc-caller-scope'
 
 export function registerWorktreeMetadataHandlers(
   context: WorktreeIpcContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { mainWindow, store, runtime } = context
   ipc.handle(
@@ -84,21 +88,55 @@ export function registerWorktreeMetadataHandlers(
         return null
       }
       const meta = store.setWorktreeMeta(target, sanitizedUpdates)
+      if (sanitizedUpdates.isUnread !== undefined) {
+        const change: WorktreeUnreadChange = {
+          worktreeId: args.worktreeId,
+          hostId: target.hostId,
+          isUnread: meta.isUnread
+        }
+        broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:unreadChanged', change)
+      }
+      if (
+        sanitizedUpdates.diffComments !== undefined ||
+        args.updates.deliveredDiffCommentSnapshots !== undefined
+      ) {
+        const change: WorktreeDiffCommentsChange = {
+          worktreeId: args.worktreeId,
+          hostId: target.hostId,
+          diffComments: meta.diffComments ?? []
+        }
+        broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:diffCommentsChanged', change)
+      }
       // Local optimistic state is current; notifying it would re-sort the sidebar (#209).
       if (args.updates.displayName !== undefined) {
         // Remote clients need rename pushes; per-click unread changes must remain event-free.
-        runtime.notifyWorktreesChangedForRemoteClients(getRepoIdFromWorktreeId(args.worktreeId))
+        runtime.parts.events.notifyWorktreesChangedForRemoteClients(
+          getRepoIdFromWorktreeId(args.worktreeId)
+        )
       }
       return meta
     }
   )
 
-  ipc.handle('worktrees:listLineage', async () => {
+  ipc.handle('worktrees:listLineage', async (_event, args?: { sinceRevision?: string }) => {
+    const initialRevision = worktreeLineageRevision(store)
+    if (
+      initialRevision !== null &&
+      typeof args?.sinceRevision === 'string' &&
+      args.sinceRevision === initialRevision
+    ) {
+      return { unchanged: true, revision: initialRevision }
+    }
+    const installationId = await runtime.parts.host.readStoreInstallationId()
+    // Read revision synchronously beside the lineage maps so mid-await mutations never carry a stale token.
+    const revision = worktreeLineageRevision(store)
     return {
       lineage: store.getAllWorktreeLineage(),
       workspaceLineage: store.getAllWorkspaceLineage(),
       crossStoreLineage: store.getAllCrossStoreWorkspaceLineage(),
-      installationId: await runtime.readStoreInstallationId()
+      installationId,
+      // Why: an unread installation id is transient; a revision here would pin it until lineage next changes.
+      ...(revision !== null && installationId !== undefined ? { revision } : {})
     }
   })
 
@@ -117,14 +155,18 @@ export function registerWorktreeMetadataHandlers(
         typeof args.ifParentWorkspace === 'string'
           ? { ifParentWorkspace: args.ifParentWorkspace }
           : {}
-      await runtime.updateManagedWorktreeMeta(args.worktreeId, {
-        lineage:
-          args.noParent === true
-            ? { noParent: true, ...condition }
-            : args.parentWorktreeId
-              ? { parentWorktree: `id:${args.parentWorktreeId}`, ...condition }
-              : undefined
-      })
+      await runtime.parts.workspaces.updateManagedWorktreeMeta(
+        args.worktreeId,
+        {
+          lineage:
+            args.noParent === true
+              ? { noParent: true, ...condition }
+              : args.parentWorktreeId
+                ? { parentWorktree: `id:${args.parentWorktreeId}`, ...condition }
+                : undefined
+        },
+        OWNER_RPC_CALLER_SCOPE
+      )
       // A folder workspace has no repo; the runtime already announced its folder change.
       if (!isWorkspaceKey(args.worktreeId)) {
         notifyWorktreesChanged(mainWindow, parseWorktreeId(args.worktreeId).repoId)

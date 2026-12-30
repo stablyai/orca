@@ -7,6 +7,7 @@ import {
 } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { createNonSecureContextUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
+import { errorMessage } from '../../../../../../../shared/errors/error-message'
 import type { WorkerDockRowView } from './WorkerDockRow'
 import type { WorkerDockStopBlock } from './worker-dock-stop-check'
 import {
@@ -14,10 +15,17 @@ import {
   useNativeChatViewGuard
 } from '../../../pane/ownership/native-chat-view-memory'
 
-/** A strip failure and the retry of the request that failed; no retry when none applies. */
-export type WorkerDockFailure = { message: string; retry?: () => void }
+/** A strip failure and the retry of the request that failed; no retry when none applies.
+ *  `attempt` names the attempt that failed, the same across its Retries, so focus that left with
+ *  one of its lines goes only to that attempt's next line. */
+export type WorkerDockFailure = {
+  message: string
+  retry?: () => void
+  attempt?: WorkerDockAttempt
+}
+/** One owner request and its Retries: the function that runs it, compared only by identity. */
+export type WorkerDockAttempt = () => void
 const NO_PENDING: ReadonlySet<string> = new Set()
-const message = (value: unknown) => (value instanceof Error ? value.message : String(value))
 /** A failure no Retry can change, such as a Stop for a worker that has already settled. */
 class FinalWorkerDockError extends Error {}
 
@@ -39,14 +47,23 @@ export function useWorkerDockOwnerActions(
     null,
     KEPT_PROMPT_VIEWS
   )
-  const [retryOf, setRetryOf] = useState<{ failure: object; retry: () => void } | null>(null)
+  const [failedAttempt, setFailedAttempt] = useState<{
+    failure: object
+    attempt: WorkerDockAttempt
+    retry?: () => void
+  } | null>(null)
   const failure = useMemo<WorkerDockFailure | null>(
     () =>
       kept && {
         message: kept.message,
-        ...(retryOf?.failure === kept ? { retry: retryOf.retry } : {})
+        ...(failedAttempt?.failure === kept
+          ? {
+              attempt: failedAttempt.attempt,
+              ...(failedAttempt.retry ? { retry: failedAttempt.retry } : {})
+            }
+          : {})
       },
-    [kept, retryOf]
+    [kept, failedAttempt]
   )
   const acknowledge = useCallback(
     async (settlements: { dispatchId: string; settlement: string }[]) => {
@@ -70,11 +87,13 @@ export function useWorkerDockOwnerActions(
         setPending((current) => new Set([...current, ...ids]))
         void request()
           .catch((value) => {
-            const failed = { message: message(value) }
+            const failed = { message: errorMessage(value) }
             setKept(failed)
-            setRetryOf(
-              value instanceof FinalWorkerDockError ? null : { failure: failed, retry: attempt }
-            )
+            setFailedAttempt({
+              failure: failed,
+              attempt,
+              ...(value instanceof FinalWorkerDockError ? {} : { retry: attempt })
+            })
           })
           .finally(() =>
             setPending((current) => {

@@ -34,10 +34,10 @@ export type GoogleSetupMode = (typeof GOOGLE_SETUP_MODES)[number]
 
 /** A run's path: one of the modes, or `unchosen` from an owner's start until the path card is
  *  answered. `unchosen` counts as the person clicking. */
-export const GOOGLE_SETUP_RUN_MODES = [...GOOGLE_SETUP_MODES, 'unchosen'] as const
+const GOOGLE_SETUP_RUN_MODES = [...GOOGLE_SETUP_MODES, 'unchosen'] as const
 export type GoogleSetupRunMode = (typeof GOOGLE_SETUP_RUN_MODES)[number]
 
-export const GOOGLE_SETUP_STEP_STATUSES = [
+const GOOGLE_SETUP_STEP_STATUSES = [
   'pending',
   'active',
   // Waiting on the person: a box only they may tick, or a step handed to them.
@@ -61,10 +61,8 @@ export const GoogleSetupStepStateSchema = lazyZodSchema(() =>
     note: Text(500).optional()
   })
 )
-export type GoogleSetupStepState = z.infer<typeof GoogleSetupStepStateSchema>
-
 /** An owner's answer to one card, recorded so the card locks to it on every client. */
-export const GoogleSetupAnswerSchema = lazyZodSchema(() =>
+const GoogleSetupAnswerSchema = lazyZodSchema(() =>
   z.object({
     /** The choice ids, in the card's own words ("gmail", "do-it-for-me", "dana@acme.com"). */
     values: z.array(Text(320)).max(20),
@@ -73,7 +71,6 @@ export const GoogleSetupAnswerSchema = lazyZodSchema(() =>
     typed: z.literal(true).optional()
   })
 )
-export type GoogleSetupAnswer = z.infer<typeof GoogleSetupAnswerSchema>
 
 /** Card ids answers are recorded under: `google-setup/<card>`. */
 export const GOOGLE_SETUP_CARDS = ['path', 'account', 'kind', 'services', 'step'] as const
@@ -96,6 +93,9 @@ export const GoogleSetupRunSchema = lazyZodSchema(() =>
     projectId: Text(120).optional(),
     /** Started over an app already on this computer: only a key saved after the start is this setup's. */
     newApp: z.literal(true).optional(),
+    /** Whose Home Chat the run's cards and turns are in, stamped when it starts; absent (a run an
+     *  older build started), they post nowhere until a person's button claims it. Older builds drop it. */
+    home: z.union([z.literal('owner'), z.object({ accountId: Text(200) })]).optional(),
     /** The browser page the setup runs in; while the person clicks, the bot only reads it. */
     browserPageId: Text(200).optional(),
     answers: z.partialRecord(z.enum(GOOGLE_SETUP_CARDS), GoogleSetupAnswerSchema).default({}),
@@ -105,6 +105,11 @@ export const GoogleSetupRunSchema = lazyZodSchema(() =>
     keyMissed: z.object({ at: z.number(), reason: Text(500).optional() }).optional(),
     /** The newest copy Orca wrote of each card (by `googleSetupCardKey`), so only it acts. */
     cardCopies: z.record(z.string(), z.number().int().nonnegative()).optional(),
+    restarted: z.literal(true).optional(),
+    cardWrites: z
+      .record(z.string(), z.object({ chat: Text(512), copy: z.number().int().nonnegative() }))
+      .optional(),
+    cardChats: z.record(z.string(), Text(512)).optional(),
     startedAt: z.number(),
     updatedAt: z.number(),
     /** Raised on every change, so a card re-reads only when it moved. */
@@ -112,6 +117,23 @@ export const GoogleSetupRunSchema = lazyZodSchema(() =>
   })
 )
 export type GoogleSetupRun = z.infer<typeof GoogleSetupRunSchema>
+
+export function googleSetupAnswerCopy(
+  run: GoogleSetupRun,
+  card: GoogleSetupCard,
+  [action, step]: readonly string[]
+): number {
+  if (card !== 'step') {
+    return run.cardCopies?.[card] ?? 0
+  }
+  const key =
+    step && (action === 'take-over' || action === 'done')
+      ? step === 'connect'
+        ? 'connect'
+        : `step:${step}`
+      : 'progress'
+  return run.cardCopies?.[key] ?? 0
+}
 
 /** Whether the run is still under way: anything that moves it, or offers to stop it, asks this. */
 export function googleSetupRunActive(
@@ -127,6 +149,32 @@ export function currentGoogleSetupStep(run: Pick<GoogleSetupRun, 'steps'>): Goog
       const status = run.steps[step]?.status ?? 'pending'
       return status !== 'done' && status !== 'skipped'
     }) ?? null
+  )
+}
+
+/** Whether the step waits on the person: handed to them, or theirs and under way. */
+export function googleSetupStepIsPersonsTurn(
+  run: GoogleSetupRun | null,
+  step: GoogleSetupStep
+): boolean {
+  const status = run?.steps[step]?.status
+  return (
+    status === 'needs-user' ||
+    (status === 'active' && run !== null && personDoesGoogleSetupStep(run, step))
+  )
+}
+
+/** Whether the owner's turn is picking a path: none is answered, the bot doesn't click, and no
+ *  missed key, step or sign-in waits on them first. The path card is then the waiting card. */
+export function googleSetupAwaitsPath(run: GoogleSetupRun): boolean {
+  return (
+    googleSetupAwaitsKey(run) &&
+    !run.keyMissed &&
+    !run.answers.path &&
+    run.mode !== 'do-it-for-me' &&
+    !GOOGLE_SETUP_STEPS.some(
+      (step) => step !== 'connect' && googleSetupStepIsPersonsTurn(run, step)
+    )
   )
 }
 

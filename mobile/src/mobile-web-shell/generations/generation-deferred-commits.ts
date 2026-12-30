@@ -1,4 +1,4 @@
-import type { StagedGeneration } from './generation-store'
+import type { ActiveGeneration, StagedGeneration } from './generation-store'
 
 // A mounted page reading its host's active build.
 export type GenerationHold = {
@@ -17,10 +17,15 @@ type Reader = GenerationReader & { answered: number | null }
 // The latest round heard for a host, whether it still counts, and the round asked to confirm it.
 type HostRound = { round: number; open: boolean; confirming: number | null }
 
+// Marks an in-flight askAgain() before it returns so synchronous legacy answers recognize the confirming round.
+const CONFIRMING_PENDING = -1
+
 // Stages waiting for their host's pages to stop reading the active build, which commit deletes first.
 export type DeferredCommits = {
   // Release when the page stops reading; its swap reopens it so the waiting stage can commit.
   hold(hostKey: string, reader: GenerationReader): GenerationHold
+  hasReaders(hostKey: string): boolean
+  hasWaiting(hostKey: string, buildId: string): boolean
   // Returns a waiting stage this one replaced in another directory, for the caller to delete.
   defer(staged: StagedGeneration): StagedGeneration | null
   // Commits the waiting stage when no page reads this host's build. A stage that fails is discarded and refused:
@@ -32,8 +37,8 @@ export type DeferredCommits = {
   ): Promise<void>
   // A release once this page may fetch the build, or null when it already waits; a page fetching it first is waited out, so it downloads once.
   claim(hostKey: string, buildId: string): Promise<(() => void) | null>
-  // Forgets the stage waiting for this host, and returns it.
-  drop(hostKey: string): StagedGeneration | null
+  // Forgets the stage waiting for this host, and returns it; pass clearRefused only when resetting or replacing the host build.
+  drop(hostKey: string, clearRefused?: boolean): StagedGeneration | null
 }
 
 export function createDeferredCommits(): DeferredCommits {
@@ -42,13 +47,24 @@ export function createDeferredCommits(): DeferredCommits {
   const refused = new Map<string, string>()
   const waiting = new Map<string, StagedGeneration>()
   const fetching = new Map<string, Promise<void>>()
-  const drop = (hostKey: string): StagedGeneration | null => {
+  const drop = (hostKey: string, clearRefused = false): StagedGeneration | null => {
+    if (clearRefused) {
+      refused.delete(hostKey)
+    }
     const found = waiting.get(hostKey)
     if (found === undefined) {
       return null
     }
     waiting.delete(hostKey)
     return found
+  }
+  const confirmSwap = (hostKey: string, current: HostRound, reader: GenerationReader): void => {
+    current.confirming = CONFIRMING_PENDING
+    const next = reader.askAgain()
+    const after = rounds.get(hostKey)
+    if (after !== undefined && after.confirming === CONFIRMING_PENDING) {
+      after.confirming = next
+    }
   }
   return {
     hold: (hostKey, given) => {
@@ -78,7 +94,8 @@ export function createDeferredCommits(): DeferredCommits {
           }
           if (host?.round !== round) {
             held.forEach((each) => (each.answered = null))
-            const confirming = host?.confirming === round ? round : null
+            const confirming =
+              host?.confirming === round || host?.confirming === CONFIRMING_PENDING ? round : null
             rounds.set(hostKey, { round, open: true, confirming })
           }
           reader.answered = round
@@ -89,7 +106,7 @@ export function createDeferredCommits(): DeferredCommits {
           const current = rounds.get(hostKey)
           // Covered pages answer late, so ask every page once more right before reloading any.
           if (current !== undefined && current.confirming !== round) {
-            current.confirming = reader.askAgain()
+            confirmSwap(hostKey, current, reader)
             return
           }
           const swapping = [...held]
@@ -98,9 +115,26 @@ export function createDeferredCommits(): DeferredCommits {
         }
       }
     },
+    hasReaders: (hostKey) => (readers.get(hostKey)?.size ?? 0) > 0,
+    hasWaiting: (hostKey, buildId) => waiting.get(hostKey)?.buildId === buildId,
     defer: (staged) => {
-      const replaced = drop(staged.hostKey)
-      waiting.set(staged.hostKey, staged)
+      const { hostKey } = staged
+      const replaced = drop(hostKey)
+      waiting.set(hostKey, staged)
+      const held = readers.get(hostKey)
+      const current = rounds.get(hostKey)
+      const [first] = held ?? []
+      // Pages may answer a resume round before the background fetch finishes staging.
+      if (
+        first !== undefined &&
+        held !== undefined &&
+        current?.open === true &&
+        current.confirming !== current.round &&
+        current.confirming !== CONFIRMING_PENDING &&
+        [...held].every((each) => each.answered === current.round)
+      ) {
+        confirmSwap(hostKey, current, first)
+      }
       return replaced?.directory === staged.directory ? null : replaced
     },
     claim: async (hostKey, buildId) => {
@@ -134,4 +168,31 @@ export function createDeferredCommits(): DeferredCommits {
     },
     drop
   }
+}
+
+export function activateStagedGeneration(
+  staged: StagedGeneration,
+  deps: {
+    deferred: DeferredCommits
+    serialize: <T>(operation: () => Promise<T>) => Promise<T>
+    requireIssued: (staged: StagedGeneration) => StagedGeneration
+    canCommitSafely: (hostKey: string, buildId: string) => Promise<boolean>
+    commit: (staged: StagedGeneration) => Promise<ActiveGeneration>
+    deleteDirectory: (uri: string) => Promise<void>
+  }
+): Promise<ActiveGeneration | null> {
+  return deps.serialize(async () => {
+    deps.requireIssued(staged)
+    if (
+      !deps.deferred.hasReaders(staged.hostKey) ||
+      (await deps.canCommitSafely(staged.hostKey, staged.buildId))
+    ) {
+      return deps.commit(staged)
+    }
+    const replaced = deps.deferred.defer(staged)
+    if (replaced !== null) {
+      await deps.deleteDirectory(replaced.directory).catch(() => undefined)
+    }
+    return null
+  })
 }

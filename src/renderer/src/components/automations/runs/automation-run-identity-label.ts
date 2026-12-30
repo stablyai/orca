@@ -1,5 +1,6 @@
 import type { Translate } from '@/i18n/use-translate'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import { layoutLetterFromKeyEvent } from '../../../../../shared/keybindings/layout-letter'
 import { formatAutomationDateTime } from '../automation-page-parts'
 
 /** "Run #N"; records from before run numbers fall back to when they were scheduled. */
@@ -30,6 +31,7 @@ export function getAutomationRunNeighbors<T extends { id: string }>(
 /** K/J step through runs only when focus is not typing into or inside a menu or dialog. */
 export function getAutomationRunStepKey(event: {
   key: string
+  code?: string
   defaultPrevented?: boolean
   altKey: boolean
   ctrlKey: boolean
@@ -38,7 +40,8 @@ export function getAutomationRunStepKey(event: {
   isComposing?: boolean
   target?: EventTarget | null
 }): 'newer' | 'older' | null {
-  const step = event.key === 'k' ? 'newer' : event.key === 'j' ? 'older' : null
+  const letter = layoutLetterFromKeyEvent(event)
+  const step = letter === 'k' ? 'newer' : letter === 'j' ? 'older' : null
   if (
     !step ||
     event.defaultPrevented ||

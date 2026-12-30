@@ -1,6 +1,6 @@
 import { request as httpRequest, type ClientRequest, type IncomingMessage } from 'node:http'
 import { request as httpsRequest } from 'node:https'
-import { MjpegFrameAccumulator } from './mjpeg-frame-parser'
+import { SimulatorFrameAccumulator } from './mjpeg-frame-parser'
 
 const RECONNECT_DELAY_MS = 1_000
 const REQUEST_TIMEOUT_MS = 10_000
@@ -10,6 +10,8 @@ const MIN_FRAME_INTERVAL_MS = Math.floor(1_000 / MAX_FPS)
 export type MjpegFrameStreamCallbacks = {
   onError: (message: string) => void
   onFrame: (frame: Buffer<ArrayBufferLike>) => void
+  /** The response ended cleanly; a reconnect follows, so this is no error. */
+  onEnd?: () => void
 }
 
 function normalizeStreamUrl(streamUrl: string, streamKey?: string): URL {
@@ -41,7 +43,7 @@ function requestForUrl(url: URL, response: (res: IncomingMessage) => void): Clie
 }
 
 export class MjpegFrameStream {
-  private readonly accumulator = new MjpegFrameAccumulator()
+  private readonly accumulator = new SimulatorFrameAccumulator()
   private reconnectTimer: NodeJS.Timeout | null = null
   private request: ClientRequest | null = null
   private stopped = false
@@ -95,7 +97,10 @@ export class MjpegFrameStream {
       }
 
       res.on('data', (chunk: Buffer) => this.handleChunk(chunk))
-      res.on('end', () => this.scheduleReconnect())
+      res.on('end', () => {
+        this.callbacks.onEnd?.()
+        this.scheduleReconnect()
+      })
       res.on('error', (error) => {
         this.callbacks.onError(error.message)
         this.scheduleReconnect()

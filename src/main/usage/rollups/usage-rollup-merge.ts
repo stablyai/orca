@@ -85,9 +85,8 @@ export function mergeUsageSessions<TMetric extends object>(
     }
 
     for (const locationModel of session.locationModelBreakdown) {
-      const existingLocationModel = breakdowns.locationModels.get(
-        usageLocationModelKey(locationModel.locationKey, locationModel.modelKey)
-      )
+      const key = usageLocationModelKey(locationModel.locationKey, locationModel.modelKey)
+      const existingLocationModel = breakdowns.locationModels.get(key)
       if (existingLocationModel) {
         existingLocationModel.eventCount += locationModel.eventCount
         existingLocationModel.inputTokens += locationModel.inputTokens
@@ -99,10 +98,7 @@ export function mergeUsageSessions<TMetric extends object>(
       } else {
         const copy = { ...locationModel }
         existing.locationModelBreakdown.push(copy)
-        breakdowns.locationModels.set(
-          usageLocationModelKey(locationModel.locationKey, locationModel.modelKey),
-          copy
-        )
+        breakdowns.locationModels.set(key, copy)
       }
     }
   }

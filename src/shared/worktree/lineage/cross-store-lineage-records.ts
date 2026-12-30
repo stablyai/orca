@@ -1,5 +1,6 @@
 import { isWorkspaceKey, type WorkspaceKey } from '../../workspace/identity/workspace-scope'
 import type { CrossStoreWorkspaceLineage } from '../lineage-types'
+import { isPlainRecord } from '../../validation/plain-record'
 
 const ORIGINS: readonly unknown[] = ['orchestration', 'cli', 'manual']
 const CONFIDENCES: readonly unknown[] = ['explicit', 'inferred']
@@ -9,10 +10,6 @@ const OPTIONAL_STRING_FIELDS = [
   'coordinatorHandle',
   'createdByTerminalHandle'
 ] as const
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0

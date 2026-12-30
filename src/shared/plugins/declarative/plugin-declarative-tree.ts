@@ -1,4 +1,5 @@
 import { isPluginJsonObject } from '../manifest/plugin-json-object'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import {
   PLUGIN_DECLARATIVE_CATALOG,
   PLUGIN_DECLARATIVE_ICON_SET,
@@ -79,7 +80,7 @@ function readProps(
       continue
     }
     if (!Object.hasOwn(shape, name)) {
-      warn(`${type}: ignored unknown prop "${name.slice(0, 64)}"`)
+      warn(`${type}: ignored unknown prop "${sliceAtCodeUnitLimit(name, 64)}"`)
       continue
     }
     const parsed = shape[name].safeParse(value)
@@ -163,7 +164,10 @@ export function parsePluginDeclarativeTree(raw: unknown): PluginDeclarativeTreeR
       const type = item.type
       const known = isPluginDeclarativeComponentName(type)
       if (!known && (typeof type !== 'string' || !UNKNOWN_COMPONENT_NAME.test(type))) {
-        fail(path, `invalid component name ${JSON.stringify(String(type)).slice(0, 80)}`)
+        fail(
+          path,
+          `invalid component name ${JSON.stringify(sliceAtCodeUnitLimit(String(type), 78))}`
+        )
       }
       if (policy === 'none' || policy === 'text') {
         fail(path, `${parentType} accepts only text`)
@@ -190,7 +194,7 @@ export function parsePluginDeclarativeTree(raw: unknown): PluginDeclarativeTreeR
       }
       for (const field of Object.keys(item)) {
         if (!NODE_KEYS.has(field)) {
-          fail(path, `unknown node field ${field.slice(0, 64)}`)
+          fail(path, `unknown node field ${sliceAtCodeUnitLimit(field, 64)}`)
         }
       }
       const key = item.key
@@ -199,7 +203,10 @@ export function parsePluginDeclarativeTree(raw: unknown): PluginDeclarativeTreeR
           fail(path, 'key must be a short string')
         }
         if (siblingKeys.has(key)) {
-          fail(path, `duplicate key ${JSON.stringify(key.slice(0, 64))} among siblings`)
+          fail(
+            path,
+            `duplicate key ${JSON.stringify(sliceAtCodeUnitLimit(key, 64))} among siblings`
+          )
         }
         siblingKeys.add(key)
       }

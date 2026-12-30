@@ -11,7 +11,7 @@ const CHROMIUM_CROSS_SITE_ANCESTOR_COLUMN = 'has_cross_site_ancestor'
 
 const UNPARTITIONED: SourcePartitionRead = { status: 'unpartitioned' }
 
-function readSqliteFlag(raw: unknown): boolean | null {
+export function readSqliteFlag(raw: unknown): boolean | null {
   if (typeof raw === 'boolean') {
     return raw
   }
@@ -79,29 +79,6 @@ export function readChromiumRowPartition(
   }
 
   return { status: 'partitioned', partitionKey: { topLevelSite, hasCrossSiteAncestor } }
-}
-
-const FIREFOX_PARTITIONED_ATTRIBUTE_COLUMN = 'isPartitionedAttributeSet'
-
-/** Firefox’s Partitioned attribute is distinct from originAttributes storage isolation. */
-export function readFirefoxRowPartition(
-  sourceRow: Record<string, unknown>,
-  sourceColumns: ReadonlySet<string>
-): SourcePartitionRead {
-  if (!sourceColumns.has(FIREFOX_PARTITIONED_ATTRIBUTE_COLUMN)) {
-    return UNPARTITIONED
-  }
-  const partitionedAttribute = readSqliteFlag(sourceRow[FIREFOX_PARTITIONED_ATTRIBUTE_COLUMN])
-  if (partitionedAttribute === false) {
-    return UNPARTITIONED
-  }
-  if (partitionedAttribute === null) {
-    return { status: 'unreadable', reason: 'partitioned-attribute column was not an integer flag' }
-  }
-  return {
-    status: 'unreadable',
-    reason: 'Firefox partitioned-attribute cookie has no cross-site-ancestor bit to read'
-  }
 }
 
 /** Absent partition metadata means unpartitioned; incomplete metadata must be skipped. */

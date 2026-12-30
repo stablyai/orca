@@ -4,12 +4,13 @@
 //   `orca mcp connect`, which bridges its stdio to the relay on Windows;
 // - a command server with saved env runs in the guest, under a wrapper that reads the env from
 //   `orca mcp env` over a pipe and execs the command, so no value sits on argv or in history.
-import type { BotToolServer } from '../../../shared/bot-tools'
-import { mcpEnvWrapperCommand } from '../../../shared/mcp-servers/mcp-env-pairs'
-import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import type { BotToolServer } from '#shared/bot-tools'
+import { mcpEnvWrapperCommand } from '#shared/mcp-servers/mcp-env-pairs'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { join } from 'node:path'
 import { getManagedWslCliDir, getWslCliCommandName } from '../../cli/wsl/wsl-managed-cli'
 import type { McpLaunchEntry } from '../mcp-host-list-launch'
+import { resolveWslDefaultDistro } from '../../wsl/discovery/wsl-default-distro'
 import { settleWslAutomountRoot } from '../../wsl/filesystem/wsl-automount-root'
 import { wslGuestDrivePath } from './terminal-mcp-launch-files'
 
@@ -34,15 +35,26 @@ function managedWslLauncher(): string | null {
   return launchers.get(userDataPath) ?? null
 }
 
-/** Reads where `distro` mounts Windows drives when not yet read since it started; a failed read
- *  leaves the default (`/mnt/`), and the launch goes on. */
-export async function settleWslMountRoot(distro: string | null): Promise<void> {
-  if (distro === null) {
-    return
+/** Names the distro `distro` targets: `distro` itself, or WSL's default distro when null. */
+export async function resolveWslDistroName(distro: string | null): Promise<string | null> {
+  if (distro !== null) {
+    return distro
   }
-  await settleWslAutomountRoot(distro)?.catch((error: unknown) => {
+  const resolved = await resolveWslDefaultDistro().catch(() => null)
+  return typeof resolved === 'string' && resolved.length > 0 ? resolved : null
+}
+
+/** Reads where `distro` mounts Windows drives when not yet read since it started; a failed read
+ *  leaves the default (`/mnt/`), and the launch goes on. Returns the resolved distro name. */
+export async function settleWslMountRoot(distro: string | null): Promise<string | null> {
+  const resolved = await resolveWslDistroName(distro)
+  if (resolved === null) {
+    return null
+  }
+  await settleWslAutomountRoot(resolved)?.catch((error: unknown) => {
     console.warn(`[mcp-servers] ${String(error)}; guest paths assume /mnt/`)
   })
+  return resolved
 }
 
 /** The guest path of this Orca's `orca` launcher for `distro`; null when it has none there. */

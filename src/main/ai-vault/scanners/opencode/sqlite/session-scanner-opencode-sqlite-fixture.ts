@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import SyncDatabase from '../../../../sqlite/sync-database'
+import type { OpenCodeSessionTokens } from '../../../../opencode-usage/opencode-usage-row-queries'
 
 // Mirror the full OpenCode 1.17.x schema so column probes exercise real layouts.
 
@@ -32,12 +33,12 @@ const OPENCODE_SCHEMA = `
   );
 `
 
-export const OPENCODE_FIXTURE_EPOCH_MS = 1_740_000_000_000
+const OPENCODE_FIXTURE_EPOCH_MS = 1_740_000_000_000
 
 /** Strings represent text parts; tool parts mirror OpenCode’s top-level identity and nested run state. */
-export type OpenCodeSqliteFixturePart =
+type OpenCodeSqliteFixturePart =
   | string
-  | { type: 'text' | 'reasoning'; text: string }
+  | { type: 'text' | 'reasoning'; text: string; synthetic?: true }
   | {
       type: 'tool'
       tool: string
@@ -46,15 +47,16 @@ export type OpenCodeSqliteFixturePart =
       error?: string
     }
 
-export type OpenCodeSqliteFixtureTurn = {
+type OpenCodeSqliteFixtureTurn = {
   role: 'user' | 'assistant'
   parts: readonly OpenCodeSqliteFixturePart[]
 }
 
-export type OpenCodeSqliteFixtureSession = {
+type OpenCodeSqliteFixtureSession = {
   id: string
   title?: string
   directory?: string
+  tokens?: OpenCodeSessionTokens
   turns: readonly OpenCodeSqliteFixtureTurn[]
 }
 
@@ -91,24 +93,36 @@ function tableAlreadyThere(db: SyncDatabase): boolean {
 function writeSession(db: SyncDatabase, session: OpenCodeSqliteFixtureSession): void {
   const created = OPENCODE_FIXTURE_EPOCH_MS
   const updated = created + Math.max(1, session.turns.length) * 60_000
+  const tokens = session.tokens ?? {
+    tokens_input: 1,
+    tokens_output: 1,
+    tokens_reasoning: 0,
+    tokens_cache_read: 0,
+    tokens_cache_write: 0
+  }
   db.prepare(
     `INSERT INTO session (id, project_id, parent_id, slug, directory, title, version,
        time_created, time_updated, agent, model, cost, tokens_input, tokens_output,
        tokens_reasoning, tokens_cache_read, tokens_cache_write)
      VALUES (?, 'proj-1', NULL, 'slug-1', ?, ?, '1.0.0', ?, ?, 'build', '{"id":"glm"}',
-       0, 1, 1, 0, 0, 0)
+       0, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET time_updated = excluded.time_updated`
   ).run(
     session.id,
     session.directory ?? '/tmp/opencode',
     session.title ?? 'OpenCode title',
     created,
-    updated
+    updated,
+    tokens.tokens_input,
+    tokens.tokens_output,
+    tokens.tokens_reasoning,
+    tokens.tokens_cache_read,
+    tokens.tokens_cache_write
   )
   appendTurns(db, session, created)
 }
 
-export function appendTurns(
+function appendTurns(
   db: SyncDatabase,
   session: OpenCodeSqliteFixtureSession,
   startMs: number
@@ -152,7 +166,7 @@ function partData(
     return { type: 'text', text: part }
   }
   if (part.type !== 'tool') {
-    return { type: part.type, text: part.text }
+    return part
   }
   const failed = typeof part.error === 'string'
   return {

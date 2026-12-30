@@ -9,7 +9,10 @@ import {
   type PublishSharedToolProcessSessionEnv
 } from './shared-tool-process-session-env'
 import type { ToolRelayFrontCaller } from '../../../daemon/protocol/daemon-tool-relay-front-protocol'
-import { stageProviderRelayFrontCaller } from '../../../provider-relay/provider-relay-front-pins'
+import {
+  providerRelayFrontSpawnToken,
+  stageProviderRelayFrontCaller
+} from '../../../provider-relay/provider-relay-front-pins'
 
 const callers = new Map<string, Readonly<Record<string, string>>>()
 
@@ -77,13 +80,14 @@ export class SharedToolProcessSession {
   static forLaunch(
     spec: { sharedToolProcess?: { publishSessionEnv: PublishSharedToolProcessSessionEnv } },
     sealed: Readonly<Record<string, string>>,
-    agentVersion?: string
+    agentVersion?: string,
+    visualsPrompt?: string
   ): SharedToolProcessSession | null {
     if (!spec.sharedToolProcess) {
       return null
     }
     const token = randomBytes(32).toString('base64url')
-    const { caller, tools } = sharedToolProcessSessionEnv(sealed, token)
+    const { caller, tools } = sharedToolProcessSessionEnv(sealed, token, visualsPrompt)
     const key = hashToken(token)
     callers.set(key, caller)
     return new SharedToolProcessSession(
@@ -104,13 +108,14 @@ export class SharedToolProcessSession {
     spec: { sharedToolProcess?: { publishSessionEnv: PublishSharedToolProcessSessionEnv } },
     sealed: Readonly<Record<string, string>>,
     chatKey: string,
-    agentVersion?: string
+    agentVersion?: string,
+    visualsPrompt?: string
   ): SharedToolProcessSession | null {
     const kept = keptCallers.get(chatKey)
     if (!spec.sharedToolProcess || !kept) {
       return null
     }
-    const { tools } = sharedToolProcessSessionEnv(sealed, kept.token)
+    const { tools } = sharedToolProcessSessionEnv(sealed, kept.token, visualsPrompt)
     const key = hashToken(kept.token)
     callers.set(key, kept.caller)
     const session = new SharedToolProcessSession(
@@ -132,7 +137,8 @@ export class SharedToolProcessSession {
   keepWith(chatKey: string, owner: string): boolean {
     const caller = callers.get(this.key)
     const kept = caller ? { owner, token: this.token, caller: { ...caller } } : null
-    if (this.ended || !kept || !stageProviderRelayFrontCaller(chatKey, kept)) {
+    const launch = { chatKey, spawnToken: providerRelayFrontSpawnToken(this.sealed) }
+    if (this.ended || !kept || !stageProviderRelayFrontCaller(launch, kept)) {
       return false
     }
     // A reattach keeps the chat's kept caller as it is: the agent already holds that token.
@@ -146,10 +152,6 @@ export class SharedToolProcessSession {
     this.pendingKeep = null
     if (!pending || this.ended) {
       return
-    }
-    const earlier = keptCallers.get(pending.chatKey)
-    if (earlier && earlier.token !== pending.kept.token) {
-      callers.delete(hashToken(earlier.token))
     }
     keptCallers.set(pending.chatKey, pending.kept)
     this.keptFor = pending.chatKey

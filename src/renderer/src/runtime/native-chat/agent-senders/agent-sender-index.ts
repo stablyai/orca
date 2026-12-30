@@ -1,8 +1,5 @@
 import type { AppState } from '@/store/types'
-import type {
-  AgentSenderAssociation,
-  AgentSenderPublication
-} from '../../../../../shared/orchestration/mailbox/agent-sender-associations'
+import type { AgentSenderAssociation } from '../../../../../shared/orchestration/mailbox/agent-sender-associations'
 import { structuredAgentSessionOwnerInputs } from '../session-ownership/structured-agent-session-owner'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
@@ -10,13 +7,12 @@ import {
   assembleAgentSenderAliases,
   type AgentSenderAliasState
 } from './agent-sender-alias-projection'
+import { merge, type HostPart } from './agent-sender-host-part'
 import {
-  HostPartDraft,
-  merge,
-  wholeHostRowsFor,
-  type HostPart,
-  type LocatedRows as BaseLocatedRows
-} from './agent-sender-host-part'
+  pruneLatestHostParts,
+  resolveHostPart,
+  type PaneAliases
+} from './agent-sender-whole-host-diff'
 
 /** `paneKey` is this window's name for the pane; `hostPaneKey` is the name its host gave it. */
 export type LocatedAgentSender = AgentSenderAssociation & {
@@ -29,40 +25,37 @@ type Aliases = ReturnType<typeof assembleAgentSenderAliases>
 type Located = LocatedAgentSender | null
 type SenderIndex = {
   parts: ReadonlyMap<string, HostPart>
+  chatTabs: Aliases['chatTabs']
   results: Map<string, Located | undefined>
   /** Whether another host claims a pane, by pane and claiming host. */
   rivals: Map<string, boolean>
 }
-type LocatedRows = BaseLocatedRows & {
-  aliases: Aliases
-  host: string
-}
 
+const IDENTITY_PANE_ALIASES: PaneAliases = Object.freeze({ windowPane: () => undefined })
 const EMPTY: AppState['agentSenderPublicationsByHost'] = Object.freeze({})
-let aliasCache: { inputs: unknown[]; parts: readonly unknown[]; aliases: Aliases } | undefined
-const locatedRows = new WeakMap<AgentSenderPublication, LocatedRows>()
-type BuiltPart = {
-  aliases: Aliases
-  host: string
-  scopes: Record<string, AgentSenderPublication>
-  part: HostPart
-}
-const hostParts = new WeakMap<object, BuiltPart>()
-/** Each host's newest part: the base a later scope change edits instead of rebuilding. */
-const latestParts = new Map<string, BuiltPart>()
+let aliasCache:
+  | { inputs: unknown[]; parts: readonly unknown[]; aliases: Aliases; paneAliases: PaneAliases }
+  | undefined
+const hostPartMaps = new WeakMap<
+  object,
+  { paneAliases: PaneAliases; parts: ReadonlyMap<string, HostPart> }
+>()
 const indexes = new WeakMap<object, { aliases: Aliases; index: SenderIndex }>()
 let joins = 0
 
 type AgentSenderIndexState = AgentSenderAliasState & Pick<AppState, 'agentSenderPublicationsByHost'>
 
-function senderAliases(state: AgentSenderAliasState): Aliases {
+function senderAliases(state: AgentSenderAliasState): {
+  aliases: Aliases
+  paneAliases: PaneAliases
+} {
   const inputs = [
     state.unifiedTabsByWorktree,
     state.tabsByWorktree,
     ...structuredAgentSessionOwnerInputs(state)
   ]
   if (aliasCache?.inputs.every((input, i) => input === inputs[i])) {
-    return aliasCache.aliases
+    return aliasCache
   }
   const parts = agentSenderAliasParts(state)
   if (
@@ -70,132 +63,44 @@ function senderAliases(state: AgentSenderAliasState): Aliases {
     aliasCache.parts.every((part, i) => part === parts[i])
   ) {
     aliasCache.inputs = inputs
-    return aliasCache.aliases
+    return aliasCache
   }
-  aliasCache = { inputs, parts, aliases: assembleAgentSenderAliases(parts) }
-  return aliasCache.aliases
-}
-
-function locate(publication: AgentSenderPublication, host: string, aliases: Aliases): LocatedRows {
-  const cached = locatedRows.get(publication)
-  if (cached?.aliases === aliases && cached.host === host) {
-    return cached
-  }
-  const place = (row: AgentSenderAssociation): LocatedAgentSender[] => {
-    joins++
-    const actual = aliases.windowPane(host, row.paneKey)
-    const paneKey = actual ?? row.paneKey
-    const tab = aliases.chatTabs.get(key(host, paneKey))
-    return actual === null ? [] : [{ ...row, host, paneKey, hostPaneKey: row.paneKey, tab }]
-  }
-  const peer = publication.peerFingerprint
-  const rows: LocatedRows = {
-    aliases,
-    host,
-    associations: publication.associations.flatMap(place),
-    attachments: peer
-      ? publication.attachments.flatMap((row) =>
-          place(row).map((location) => [key(peer, row.homePeerFingerprint), location] as const)
-        )
-      : []
-  }
-  locatedRows.set(publication, rows)
-  return rows
-}
-
-/** The whole-host publication is the baseline; each newer scope replaces its worktree's rows.
- *  A change to scopes alone edits the host's previous part: the replaced scopes leave, and the
- *  baseline rows of worktrees that gained or lost a scope swap in or out. */
-function hostPart(
-  host: string,
-  scopes: Record<string, AgentSenderPublication>,
-  aliases: Aliases
-): HostPart {
-  const cached = hostParts.get(scopes)
-  if (cached?.aliases === aliases && cached.host === host) {
-    return cached.part
-  }
-  const previous = latestParts.get(host)
-  const whole = scopes['*']
-  const part =
-    previous?.aliases === aliases && previous.scopes['*'] === whole
-      ? editedHostPart(host, previous, scopes, aliases)
-      : builtHostPart(host, scopes, aliases)
-  const built = { aliases, host, scopes, part }
-  hostParts.set(scopes, built)
-  latestParts.set(host, built)
-  return part
-}
-
-function builtHostPart(
-  host: string,
-  scopes: Record<string, AgentSenderPublication>,
-  aliases: Aliases
-): HostPart {
-  const draft = new HostPartDraft(undefined, () => joins++)
-  const whole = scopes['*']
-  if (whole) {
-    draft.rows(locate(whole, host, aliases), 1, (row) => !Object.hasOwn(scopes, row.worktreeId))
-    draft.publicationPrincipals(whole, 1)
-  }
-  for (const [id, publication] of Object.entries(scopes)) {
-    if (id !== '*') {
-      draft.rows(locate(publication, host, aliases), 1)
-      draft.publicationPrincipals(publication, 1)
-    }
-  }
-  return draft.finish()
-}
-
-function editedHostPart(
-  host: string,
-  previous: BuiltPart,
-  scopes: Record<string, AgentSenderPublication>,
-  aliases: Aliases
-): HostPart {
-  const draft = new HostPartDraft(previous.part, () => joins++)
-  const whole = scopes['*']
-  const wholeRows = whole && locate(whole, host, aliases)
-  const ids = new Set([...Object.keys(previous.scopes), ...Object.keys(scopes)])
-  ids.delete('*')
-  for (const id of ids) {
-    const before = previous.scopes[id]
-    const after = scopes[id]
-    if (before === after) {
-      continue
-    }
-    if (before) {
-      draft.rows(locate(before, host, aliases), -1)
-      draft.publicationPrincipals(before, -1)
-    } else if (wholeRows) {
-      draft.rows(wholeHostRowsFor(wholeRows, id), -1)
-    }
-    if (after) {
-      draft.rows(locate(after, host, aliases), 1)
-      draft.publicationPrincipals(after, 1)
-    } else if (wholeRows) {
-      draft.rows(wholeHostRowsFor(wholeRows, id), 1)
-    }
-  }
-  return draft.finish()
+  const aliases = assembleAgentSenderAliases(parts)
+  // Chat alias entries map `hostPane -> hostPane` (identity); only mirrored terminal tabs rewrite panes.
+  const hasTerminalMirrors = parts.some((p) => p.chats.length === 0 && p.visible.length > 0)
+  const paneAliases: PaneAliases = hasTerminalMirrors ? aliases : IDENTITY_PANE_ALIASES
+  aliasCache = { inputs, parts, aliases, paneAliases }
+  return aliasCache
 }
 
 function senderIndex(state: AgentSenderIndexState): SenderIndex {
-  const aliases = senderAliases(state)
+  const { aliases, paneAliases } = senderAliases(state)
   const source = state.agentSenderPublicationsByHost ?? EMPTY
   const cached = indexes.get(source)
   if (cached?.aliases === aliases) {
     return cached.index
   }
-  const parts = new Map(
-    Object.entries(source).map(([host, scopes]) => [host, hostPart(host, scopes, aliases)])
-  )
-  for (const host of latestParts.keys()) {
-    if (!parts.has(host)) {
-      latestParts.delete(host)
-    }
+  const cachedParts = hostPartMaps.get(source)
+  let parts: ReadonlyMap<string, HostPart>
+  if (cachedParts?.paneAliases === paneAliases) {
+    parts = cachedParts.parts
+  } else {
+    const onJoin = () => joins++
+    parts = new Map(
+      Object.entries(source).map(([host, scopes]) => [
+        host,
+        resolveHostPart(host, scopes, paneAliases, onJoin)
+      ])
+    )
+    pruneLatestHostParts(parts)
+    hostPartMaps.set(source, { paneAliases, parts })
   }
-  const index: SenderIndex = { parts, results: new Map(), rivals: new Map() }
+  const index: SenderIndex = {
+    parts,
+    chatTabs: aliases.chatTabs,
+    results: new Map(),
+    rivals: new Map()
+  }
   indexes.set(source, { aliases, index })
   return index
 }
@@ -249,7 +154,16 @@ function lookup(index: SenderIndex, host: string, identity: string): Located | u
   const id = key(host, identity)
   if (!index.results.has(id)) {
     const value = claim(index, host, identity)
-    index.results.set(id, value && contested(index, value) ? null : value)
+    let resolved: Located | undefined
+    if (!value) {
+      resolved = value
+    } else if (contested(index, value)) {
+      resolved = null
+    } else {
+      const tab = index.chatTabs.get(key(value.host, value.paneKey))
+      resolved = tab === undefined ? value : { ...value, tab }
+    }
+    index.results.set(id, resolved)
   }
   return index.results.get(id)
 }
@@ -272,7 +186,21 @@ export function readingAgentSenders<T>(read: () => T): [T, ReadonlySet<string>] 
 }
 
 function sameLocation(a: Located | undefined, b: Located | undefined): boolean {
-  return a === b || Boolean(a && b && a.tab === b.tab && JSON.stringify(a) === JSON.stringify(b))
+  return (
+    a === b ||
+    Boolean(
+      a &&
+      b &&
+      a.tab === b.tab &&
+      a.host === b.host &&
+      a.hostPaneKey === b.hostPaneKey &&
+      a.identity === b.identity &&
+      a.paneKey === b.paneKey &&
+      a.worktreeId === b.worktreeId &&
+      a.sessionId === b.sessionId &&
+      a.dispatchActor === b.dispatchActor
+    )
+  )
 }
 
 /** Hosts starting or stopping publication move every sender on them; that is not keyed. */

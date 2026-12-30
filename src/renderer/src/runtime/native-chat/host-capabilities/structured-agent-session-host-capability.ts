@@ -13,7 +13,9 @@ import {
   AGENT_SESSION_QUEUED_MESSAGE_REORDER_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGE_IMAGE_EDIT_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY,
+  AGENT_SESSION_QUEUED_MESSAGE_SEND_FINGERPRINT_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY,
+  AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_RECOVERY_CAPABILITY
 } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
@@ -23,7 +25,10 @@ import {
   readLocalRuntimeCapabilitiesOrUnknown,
   subscribeLocalRuntimeCapabilityObservation
 } from '../../hosts/capabilities/local-runtime-capabilities'
-import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
+import {
+  runtimeEnvironmentSupportsCapabilities,
+  runtimeEnvironmentSupportsCapability
+} from '../../rpc/compatibility/runtime-capability-proof'
 import { subscribeRuntimeHostContactRegained } from '../../hosts/connections/runtime-host-contact-regained'
 import {
   isRuntimeHostContactRevoked,
@@ -67,11 +72,13 @@ export function useStructuredAgentSessionOwnPermissionState(
 }
 
 /** Whether the session's host advertises `capability`. A failed probe stays `unknown` and a remote
- *  host is asked again each time this client regains contact with it. */
+ *  host is asked again each time this client regains contact with it. When `requireCurrentContact`
+ *  is true, remote hosts read the last verified status with 0 probes (cleared only if revoked). */
 export function useStructuredAgentSessionHostCapabilityState(
   target: RuntimeClientTarget | null,
   capability: RuntimeCapability,
-  requireCurrentContact = false
+  requireCurrentContact = false,
+  optional = false
 ): StructuredAgentSessionHostCapabilityState {
   const key = target ? structuredAgentSessionHostKey(target) : null
   const [contact, setContact] = useState(0)
@@ -86,7 +93,7 @@ export function useStructuredAgentSessionHostCapabilityState(
   const current = useRuntimeHostStatusViewSelector(
     requireCurrentContact ? environmentId : null,
     (entry): StructuredAgentSessionHostCapabilityState => {
-      const status = entry?.status
+      const status = isRuntimeHostContactRevoked(entry) ? null : lastVerifiedRuntimeStatus(entry)
       return !status
         ? 'unknown'
         : status.capabilities?.includes(capability)
@@ -108,9 +115,13 @@ export function useStructuredAgentSessionHostCapabilityState(
     const probe: Promise<StructuredAgentSessionHostCapabilityState> =
       environmentId === null
         ? ensureLocalRuntimeCapabilities().then(() => localCapabilityState(capability))
-        : runtimeEnvironmentSupportsCapability(environmentId, capability).then((supported) =>
-            supported ? 'supported' : 'unsupported'
-          )
+        : optional
+          ? runtimeEnvironmentSupportsCapabilities(environmentId, [capability], undefined, [
+              capability
+            ]).then(([supported]) => (supported ? 'supported' : 'unsupported'))
+          : runtimeEnvironmentSupportsCapability(environmentId, capability).then((supported) =>
+              supported ? 'supported' : 'unsupported'
+            )
     void probe
       .catch((): StructuredAgentSessionHostCapabilityState => 'unknown')
       .then((state) => {
@@ -123,12 +134,14 @@ export function useStructuredAgentSessionHostCapabilityState(
     return () => {
       cancelled = true
     }
-  }, [capability, contact, environmentId, key, requireCurrentContact])
+  }, [capability, contact, environmentId, key, optional, requireCurrentContact])
   return requireCurrentContact && environmentId !== null
     ? current
     : answer.key === key
       ? answer.state
-      : 'unknown'
+      : target?.kind === 'local'
+        ? localCapabilityState(capability)
+        : 'unknown'
 }
 
 function localCapabilityState(
@@ -146,9 +159,13 @@ function localCapabilityState(
  *  a failed probe: an older host is handled as it always was. */
 export function useStructuredAgentSessionHostCapability(
   target: RuntimeClientTarget,
-  capability: RuntimeCapability
+  capability: RuntimeCapability,
+  optional = false
 ): boolean {
-  return useStructuredAgentSessionHostCapabilityState(target, capability) === 'supported'
+  return (
+    useStructuredAgentSessionHostCapabilityState(target, capability, false, optional) ===
+    'supported'
+  )
 }
 
 /** Whether the host takes a Stop naming no turn: the only Stop before the provider opens one. */
@@ -167,6 +184,15 @@ export function useStructuredAgentSessionHostRecoversRewindOnSend(
   target: RuntimeClientTarget
 ): boolean {
   return useStructuredAgentSessionHostCapability(target, AGENT_SESSION_REWIND_RECOVERY_CAPABILITY)
+}
+
+/** Whether the host snapshots workspace files per turn and accepts `restoreFiles` on rewind. */
+export function useStructuredAgentSessionHostRewindsFiles(target: RuntimeClientTarget): boolean {
+  return useStructuredAgentSessionHostCapability(
+    target,
+    AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY,
+    true
+  )
 }
 
 /** Whether the host holds mid-turn sends as drafts: only then may a client send `delivery`. The
@@ -236,5 +262,16 @@ export function useStructuredAgentSessionHostEditsQueuedSkills(
   return useStructuredAgentSessionHostCapability(
     target,
     AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY
+  )
+}
+
+/** Whether Send may name the draft text it was pressed on; an older host takes only the card's id. */
+export function useStructuredAgentSessionHostChecksQueuedSendText(
+  target: RuntimeClientTarget
+): boolean {
+  return useStructuredAgentSessionHostCapability(
+    target,
+    AGENT_SESSION_QUEUED_MESSAGE_SEND_FINGERPRINT_RUNTIME_CAPABILITY,
+    true
   )
 }

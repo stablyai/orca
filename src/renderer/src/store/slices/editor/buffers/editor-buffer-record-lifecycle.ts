@@ -9,11 +9,19 @@ import {
 import {
   editorBufferIdForFile,
   editorBufferRouteInputsChanged,
+  mergeEditorBufferRouteState,
   type EditorBufferRouteState
 } from './editor-buffer-identity-cache'
 import { reconcileEditorBufferRecords } from './editor-buffer-reconcile'
 import { reconciledEditorBufferState, showEditorBufferView } from './editor-buffer-reconcile-write'
 import { isEditorBufferRejoinDue, mayRejoinAfterDraftWrite } from './editor-buffer-rejoin'
+import {
+  carryEditorFileAliases,
+  indexEditorFileAlias,
+  rememberEditorFileAliases,
+  usesLocalMacFileIdentity,
+  type EditorFileAliasIndex
+} from '../opening/local-editor-file-alias'
 
 type EditorBufferStoreState = EditorBufferState & EditorBufferRouteState
 
@@ -83,8 +91,26 @@ function reconcileEditorBuffers<TState extends EditorBufferStoreState>(
   if (canSkipEditorBufferReconcile(state, write)) {
     // Why only drafts: this runs per keystroke, and nothing else about the views changed.
     if (checkInvariant && drafts !== state.editorDrafts) {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replace writes already supply a complete state.
-      assertEditorBufferDraftsAgree(replace ? (write as TState) : { ...state, ...write }, drafts)
+      assertEditorBufferDraftsAgree(
+        replace
+          ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replace writes already supply a complete state.
+            (write as TState)
+          : {
+              editorBufferIdOf: Object.prototype.propertyIsEnumerable.call(
+                write,
+                'editorBufferIdOf'
+              )
+                ? write.editorBufferIdOf!
+                : state.editorBufferIdOf,
+              editorBufferViews: Object.prototype.propertyIsEnumerable.call(
+                write,
+                'editorBufferViews'
+              )
+                ? write.editorBufferViews!
+                : state.editorBufferViews
+            },
+        drafts
+      )
     }
     // Why: clearing a draft can make a detached side clean, which rejoins it.
     if (
@@ -104,8 +130,10 @@ function reconcileEditorBuffers<TState extends EditorBufferStoreState>(
     }
     return write
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replace writes already supply a complete state.
-  const routeState: EditorBufferRouteState = replace ? (write as TState) : { ...state, ...write }
+  const routeState: EditorBufferRouteState = replace
+    ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replace writes already supply a complete state.
+      (write as TState)
+    : mergeEditorBufferRouteState(state, write)
   const input = {
     openFiles,
     editorBuffers: records,
@@ -117,9 +145,16 @@ function reconcileEditorBuffers<TState extends EditorBufferStoreState>(
   }
   // Rejoin only on identity passes: clean-then-clear-draft settlement must not adopt another draft between steps.
   const rejoin = Object.hasOwn(write, 'editorBufferIdentityRevision')
+  const aliases: EditorFileAliasIndex | undefined =
+    openFiles !== state.openFiles && usesLocalMacFileIdentity() ? new Map() : undefined
   const result = reconcileEditorBufferRecords(
     input,
-    (file) => editorBufferIdForFile(file, routeState),
+    (file) => {
+      if (aliases) {
+        indexEditorFileAlias(aliases, file)
+      }
+      return editorBufferIdForFile(file, routeState)
+    },
     keepRequest && {
       ...keepRequest,
       drafts: state.editorDrafts ?? NO_DRAFTS,
@@ -133,6 +168,12 @@ function reconcileEditorBuffers<TState extends EditorBufferStoreState>(
   const mirrors = result.viewMirrors
   if (mirrors.size > 0) {
     changed.openFiles = openFiles.map((file) => showEditorBufferView(file, mirrors.get(file.id)))
+  }
+  if (aliases) {
+    rememberEditorFileAliases(changed.openFiles ?? openFiles, aliases)
+  } else if (changed.openFiles && usesLocalMacFileIdentity()) {
+    // Buffer mirrors only change draft/disk state; their file paths and owners still use the same index.
+    carryEditorFileAliases(openFiles, changed.openFiles)
   }
   const next = reconciledEditorBufferState(result, changed.openFiles ?? openFiles)
   if (!rejoin && isEditorBufferRejoinDue(next)) {

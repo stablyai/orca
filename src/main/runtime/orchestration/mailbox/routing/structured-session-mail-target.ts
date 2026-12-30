@@ -6,9 +6,11 @@ import {
   parseOrcaSessionAddress
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
-import type { OrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { dispatchReadsMail } from '../../db/dispatch-mailbox-selection'
 import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
 import type { StructuredPointerTarget } from '../structured-pointer/structured-mailbox-pointer-delivery'
 import {
@@ -20,25 +22,8 @@ import {
   resolveLineageRunningSession,
   type AgentSessionRecordReader
 } from '../../addressing/session-lineage/structured-session-lineage'
-import type { RunRow } from '../../db/orchestration-records'
 import { chatAssigneeSessionId } from '../../workers/lifecycle/chat-assignee'
 import { structuredWorkerCustody } from '../../terminal-authority/structured-sessions/structured-worker-authority'
-
-/** A handle-less coordinator uses its generation-current session id; structured workers resolve by handle. */
-export function handleLessCoordinatorSessionId(
-  run: Pick<
-    RunRow,
-    | 'coordinator_handle'
-    | 'coordinator_orca_session_id'
-    | 'coordinator_orca_session_id_generation'
-    | 'consumer_generation'
-  >
-): OrcaSessionId | null {
-  if (run.coordinator_handle !== null) {
-    return null
-  }
-  return currentRunCoordinatorOrcaSessionId(run)
-}
 
 /** Who holds a mailbox: the chat session its mail reaches; someone else (a terminal, a released worker,
  *  another host, an ended conversation); or a fact needed to decide that cannot be read now. */
@@ -64,14 +49,14 @@ export function structuredSessionMailCustody(
   return reach.kind === 'unverifiable' ? 'unverifiable' : 'elsewhere'
 }
 
-/** Resolve any lineage session to its live reachable target; null means unreachable here. */
-export function structuredSessionMailTarget(
-  sessionId: string,
-  db: OrchestrationDb | null | undefined,
-  store: AgentSessionRecordReader | null = readAgentSessionRecordStore()
-): StructuredPointerTarget | null {
-  const custody = structuredSessionMailCustody(sessionId, db, store)
-  return typeof custody === 'object' ? custody : null
+/** Whether the address is of a kind a chat can own; a terminal's own handle never is. */
+export function chatMayHoldMailbox(mailboxHandle: string): boolean {
+  return (
+    mailboxHandle.startsWith('dispatch:') ||
+    mailboxHandle.startsWith('run:') ||
+    mailboxHandle.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ||
+    isStructuredWorkerHandle(mailboxHandle)
+  )
 }
 
 function withDispatch(custody: StructuredMailboxCustody, dispatchId: string | null) {
@@ -91,9 +76,21 @@ function workerMailCustody(
   // Direct worker mail goes through its active Dispatch, or a session-scoped ledger between Dispatches.
   const active =
     dispatchId === undefined
-      ? (db?.findActiveDispatchForAssignee?.(handle, worker.identity.paneKey)?.id ?? null)
+      ? (db?.dispatchLookup.findActiveDispatchForAssignee(handle, worker.identity.paneKey)?.id ??
+        null)
       : dispatchId
   return { sessionId: worker.running.sessionId, dispatchId: active }
+}
+
+/** Read off the durable row: released workers stay out of the identity registry. */
+function isReleasedStructuredWorker(
+  handle: string,
+  db: OrchestrationDb | null | undefined
+): boolean {
+  return (
+    isStructuredWorkerHandle(handle) &&
+    db?.workerTerminals.getWorkerTerminalResourceByHandle(handle)?.release_state === 'released'
+  )
 }
 
 /** Every structured-owned mailbox: Run, session address, Dispatch and direct worker handle. Only a
@@ -103,15 +100,21 @@ export function structuredMailboxCustody(
   db: OrchestrationDb | null | undefined
 ): StructuredMailboxCustody {
   if (mailboxHandle.startsWith('run:')) {
-    const run = db?.getRun?.(mailboxHandle.slice('run:'.length))
-    const sessionId = run ? handleLessCoordinatorSessionId(run) : null
-    if (sessionId) {
-      return structuredSessionMailCustody(sessionId, db)
+    const run = db?.runs.getRun(mailboxHandle.slice('run:'.length))
+    if (!run) {
+      return 'elsewhere'
     }
     // Coordinators need Run nudges after turns end; no blocking check waiter or Dispatch is required.
-    return run?.coordinator_handle
-      ? workerMailCustody(run.coordinator_handle, db, null)
-      : 'elsewhere'
+    const handle = run.coordinator_handle
+    if (handle) {
+      const custody = workerMailCustody(handle, db, null)
+      if (custody !== 'elsewhere' || !isReleasedStructuredWorker(handle, db)) {
+        return custody
+      }
+    }
+    // No coordinator handle, or orchestration released it: the chat coordinates as its current session.
+    const sessionId = currentRunCoordinatorOrcaSessionId(run)
+    return sessionId ? structuredSessionMailCustody(sessionId, db) : 'elsewhere'
   }
   if (mailboxHandle.startsWith(ORCA_SESSION_ADDRESS_PREFIX)) {
     const sessionId = parseOrcaSessionAddress(mailboxHandle)
@@ -120,9 +123,13 @@ export function structuredMailboxCustody(
   if (!mailboxHandle.startsWith('dispatch:')) {
     return workerMailCustody(mailboxHandle, db)
   }
-  const dispatch = db?.getDispatchContextById?.(mailboxHandle.slice('dispatch:'.length))
-  // A Dispatch's mail follows its Task: none reaches the chat before it took the Task, or after it ended.
-  if (!dispatch?.assignee_handle || dispatch.status !== 'dispatched') {
+  const dispatch = db?.dispatches.getDispatchContextById(mailboxHandle.slice('dispatch:'.length))
+  // A Dispatch's mail follows its Task: none reaches the chat before it took the Task, or after it ended or was stopped.
+  if (
+    !dispatch?.assignee_handle ||
+    dispatch.status !== 'dispatched' ||
+    !dispatchReadsMail(dispatch)
+  ) {
     return 'elsewhere'
   }
   const chat = chatAssigneeSessionId(dispatch.assignee_handle)
@@ -137,18 +144,21 @@ export function structuredSessionOwnedMailboxes(sessionId: string, db: Orchestra
   if (!party) {
     return []
   }
-  const mailboxes = db.runsBoundToCoordinator(party).map((run) => `run:${run.id}`)
+  const mailboxes = db.runs.runsBoundToCoordinator(party).map((run) => `run:${run.id}`)
   // Direct mail can name any session of the lineage (item mail names the live one), not only its root.
   const lineage = resolveLineageRunningSession(readAgentSessionRecordStore(), party.orcaSessionId)
   const members = lineage.lineage.filter(isOrcaSessionId).map(formatOrcaSessionAddress)
   const addresses = new Set<string>([party.address, ...members])
   for (const address of addresses) {
-    if (db.getUnreadDirectMessageTypes(address).length > 0) {
+    if (db.foreignDirectMail.getUnreadDirectMessageTypes(address).length > 0) {
       mailboxes.push(address)
     }
   }
   // Re-derive Dispatch mail through current party identity; a cleared or restarted session has no future idle edge.
-  const dispatch = db.findActiveDispatchForAssignee(party.address, party.paneKey ?? undefined)
+  const dispatch = db.dispatchLookup.findActiveDispatchForAssignee(
+    party.address,
+    party.paneKey ?? undefined
+  )
   if (dispatch) {
     mailboxes.push(`dispatch:${dispatch.id}`)
   }
@@ -166,7 +176,7 @@ export function structuredSessionIdleEdgeMailboxes(
   } catch (error) {
     console.warn('[orchestration] skipped a structured session mail edge: no database', {
       sessionId,
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     })
     return []
   }

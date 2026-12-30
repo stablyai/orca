@@ -1,9 +1,10 @@
+import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
 import { join } from 'node:path'
 import type { Dirent } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import {
   getHistoryRoot,
-  listWslHistoryRoots,
+  listWslHistoryRootsAsync,
   PENDING_DELETE_DIR_NAME
 } from './terminal-history-paths'
 import {
@@ -15,6 +16,7 @@ import { resolveFishHistoryDir, sweepOrphanedFishHistoryFiles } from './fish-his
 import { hashWorktreeId } from './terminal-history-id'
 import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   isSessionFolderOfGoneWorktree,
   createStillGoneCheck,
@@ -88,7 +90,7 @@ async function gcScanEntry(
       return
     }
 
-    if (!liveWorktreeIds.has(meta.worktreeId)) {
+    if (!liveWorktreeIds.has(physicalWorkspaceOf(meta.worktreeId))) {
       if (meta.createdAt) {
         const ageMs = now - new Date(meta.createdAt).getTime()
         if (ageMs < GC_MIN_AGE_MS) {
@@ -165,14 +167,13 @@ async function executeHistoryGc(
       ...sessionFolderOwners,
       liveWorktreeIds,
       goneByWorktreeId: new Map(),
-      mountProofByParentKey: new Map(),
       candidates: []
     }
     const main = await gcScanRoot(getHistoryRoot(), liveWorktreeIds, sessionFolders, signal)
 
     const wslTotals = { totalDirs: 0, orphaned: 0, pruned: 0 }
     const liveFishHistoryDirs = new Set(main.fishHistoryDirs)
-    for (const distroRoot of listWslHistoryRoots()) {
+    for (const distroRoot of await listWslHistoryRootsAsync()) {
       if (signal.aborted) {
         break
       }
@@ -204,7 +205,7 @@ async function executeHistoryGc(
     for (const dir of liveFishHistoryDirs) {
       fishDirs.add(dir)
     }
-    const fishOrphans = sweepOrphanedFishHistoryFiles(
+    const fishOrphans = await sweepOrphanedFishHistoryFiles(
       new Set([...liveWorktreeIds].map(hashWorktreeId)),
       fishDirs,
       GC_MIN_AGE_MS
@@ -219,7 +220,7 @@ async function executeHistoryGc(
 
     console.log(`[pty:history:gc] totalDirs=${totalDirs} orphaned=${orphaned} pruned=${pruned}`)
   } catch (err) {
-    console.warn(`[pty:history:gc] GC failed: ${err instanceof Error ? err.message : String(err)}`)
+    console.warn(`[pty:history:gc] GC failed: ${errorMessage(err)}`)
   }
 }
 
@@ -317,7 +318,7 @@ export function scheduleHistoryGc(getOwners: () => Promise<HistoryGcOwners>): vo
       )
     } catch (err) {
       console.warn(
-        `[pty:history:gc] Failed to enumerate live worktrees for GC: ${err instanceof Error ? err.message : String(err)}`
+        `[pty:history:gc] Failed to enumerate live worktrees for GC: ${errorMessage(err)}`
       )
     } finally {
       historyGcStarting = false

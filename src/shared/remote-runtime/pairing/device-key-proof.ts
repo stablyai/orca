@@ -1,4 +1,5 @@
 import nacl from 'tweetnacl'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 // share-send: a teammate's held message (bot-team-share-seal.ts), never a connection's proof.
 export type DeviceProofPurpose = 'auth' | 'redeem' | 'register' | 'share-send'
@@ -74,10 +75,12 @@ export function sanitizeDeviceLabel(value: unknown, fallback: string): string {
   if (typeof value !== 'string') {
     return fallback
   }
-  const cleaned = value
-    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 64)
+  const cleaned = sliceAtCodeUnitLimit(
+    value
+      .replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, '')
+      .replace(/\s+/g, ' ')
+      .trim(),
+    64
+  )
   return cleaned.length > 0 ? cleaned : fallback
 }

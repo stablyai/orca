@@ -8,10 +8,13 @@ import {
   PROXY_URL_FAILURE_COPY,
   type ProxyUrlFailureCode
 } from '../../../../../../shared/network/network-proxy'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '../../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../../ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../../ui/collapsible'
+import { Collapse } from '../../../ui/collapse'
+import { Collapsible, CollapsibleTrigger } from '../../../ui/collapsible'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { Textarea } from '../../../ui/textarea'
@@ -144,7 +147,7 @@ export function updateHttpProxyBypassRulesDraftState(
 
 type AdvancedNetworkSettingsSectionProps = {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }
 
 export function AdvancedNetworkSettingsSection({
@@ -152,7 +155,7 @@ export function AdvancedNetworkSettingsSection({
   updateSettings
 }: AdvancedNetworkSettingsSectionProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const [proxyConfigOpen, setProxyConfigOpen] = useState(false)
   const proxyRevealRef = useSettingsTargetReveal<HTMLDivElement>(() => setProxyConfigOpen(true))
   const proxyConfigForcedOpen =
@@ -199,7 +202,7 @@ export function AdvancedNetworkSettingsSection({
     )
   }
 
-  const commitHttpProxyUrl = (): void => {
+  const commitHttpProxyUrl = async (): Promise<void> => {
     const normalized = normalizeProxyUrl(httpProxyUrlDraft)
     if (!normalized.ok) {
       setHttpProxyUrlDraftState((current) =>
@@ -211,19 +214,29 @@ export function AdvancedNetworkSettingsSection({
       updateHttpProxyUrlDraftState(current, settings.httpProxyUrl, normalized.value)
     )
     if (normalized.value !== (settings.httpProxyUrl ?? '')) {
-      updateSettings({ httpProxyUrl: normalized.value })
+      await updateSettings({ httpProxyUrl: normalized.value })
     }
   }
 
-  const commitHttpProxyBypassRules = (): void => {
+  const commitHttpProxyBypassRules = async (): Promise<void> => {
     const normalized = normalizeProxyBypassRules(httpProxyBypassRulesDraft)
     setHttpProxyBypassRulesDraftState((current) =>
       updateHttpProxyBypassRulesDraftState(current, settings.httpProxyBypassRules, normalized)
     )
     if (normalized !== (settings.httpProxyBypassRules ?? '')) {
-      updateSettings({ httpProxyBypassRules: normalized })
+      await updateSettings({ httpProxyBypassRules: normalized })
     }
   }
+
+  const saveUrl = httpProxyUrlDraft === (settings.httpProxyUrl ?? '') ? null : commitHttpProxyUrl
+  useSaveOnClose(saveUrl)
+  useSaveBeforeWindowClose(httpProxyUrlDraft, async () => saveUrl?.())
+  const saveBypassRules =
+    httpProxyBypassRulesDraft === (settings.httpProxyBypassRules ?? '')
+      ? null
+      : commitHttpProxyBypassRules
+  useSaveOnClose(saveBypassRules)
+  useSaveBeforeWindowClose(httpProxyBypassRulesDraft, async () => saveBypassRules?.())
 
   return (
     <SearchableSetting
@@ -232,17 +245,7 @@ export function AdvancedNetworkSettingsSection({
         'auto.components.settings.AdvancedNetworkSettingsSection.823e0f15b1',
         'Proxy URL for Orca network requests and local terminal children.'
       )}
-      keywords={[
-        'proxy',
-        'http_proxy',
-        'https_proxy',
-        'no_proxy',
-        'network',
-        'bypass',
-        'localhost',
-        'mirror',
-        'nodejs'
-      ]}
+      keywords={getAdvancedNetworkSearchEntries()[0]?.keywords}
       className="space-y-3 py-3"
     >
       <div className="flex items-center justify-between gap-4">
@@ -253,7 +256,7 @@ export function AdvancedNetworkSettingsSection({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.AdvancedNetworkSettingsSection.1e214e265a',
-              'Leave empty to use system proxy settings and inherited proxy environment variables.'
+              'Leave blank to use system settings and inherited proxy variables.'
             )}
           </p>
         </div>
@@ -281,7 +284,7 @@ export function AdvancedNetworkSettingsSection({
           </Button>
         </CollapsibleTrigger>
         {/* Mounted while closed so a settings jump can find and reveal the proxy fields. */}
-        <CollapsibleContent forceMount className="data-[state=closed]:hidden">
+        <Collapse open={proxyConfigExpanded} keepMounted>
           <div className="mt-2 space-y-4 rounded-md border border-border/60 bg-muted/20 px-3 py-3">
             <div className="space-y-2">
               <Label htmlFor="settings-http-proxy-url">
@@ -296,7 +299,7 @@ export function AdvancedNetworkSettingsSection({
                 onChange={(e) => {
                   updateHttpProxyUrlDraft(e.target.value)
                 }}
-                onBlur={commitHttpProxyUrl}
+                onBlur={() => void commitHttpProxyUrl()}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.currentTarget.blur()
@@ -338,7 +341,7 @@ export function AdvancedNetworkSettingsSection({
                 id="settings-http-proxy-bypass-rules"
                 value={httpProxyBypassRulesDraft}
                 onChange={(e) => updateHttpProxyBypassRulesDraft(e.target.value)}
-                onBlur={commitHttpProxyBypassRules}
+                onBlur={() => void commitHttpProxyBypassRules()}
                 placeholder={t(
                   'auto.components.settings.AdvancedNetworkSettingsSection.3e431564b5',
                   'localhost, 127.0.0.1, *.internal'
@@ -365,7 +368,7 @@ export function AdvancedNetworkSettingsSection({
               />
             </div>
           </div>
-        </CollapsibleContent>
+        </Collapse>
       </Collapsible>
     </SearchableSetting>
   )

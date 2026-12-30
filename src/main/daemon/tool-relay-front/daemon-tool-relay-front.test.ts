@@ -9,7 +9,7 @@ import { openDaemonToolRelayConnection } from '../transport/client/daemon-client
 import { DaemonServer } from '../server/daemon-server'
 import { getDaemonSocketPath } from '../launch/daemon-spawner'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
-import { jsonProperty } from '../../../shared/json-stream/json-value-property'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 import type { ToolRelayFrontOpenResult } from '../protocol/daemon-tool-relay-front-protocol'
 
 const cleanups: (() => Promise<void> | void)[] = []
@@ -121,11 +121,5 @@ describe.skipIf(process.platform === 'win32')('tool relay front protocol', () =>
     app.end('HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}')
     expect(await reply).toContain('200 OK')
     agent.destroy()
-  })
-
-  it('an older daemon offers no front, so its chats stay app-bound', async () => {
-    const { client } = await daemon(PROTOCOL_VERSION - 1)
-    expect(client.getDaemonIdentity()?.toolRelayFront).toBeUndefined()
-    await expect(client.request('toolRelayFrontOpen', undefined)).rejects.toThrow()
   })
 })

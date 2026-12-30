@@ -1,11 +1,12 @@
-import type { InstalledBrowserExtension } from '../../../../shared/browser/extensions/browser-extension-types'
-import { isChromeExtensionId } from '../../../../shared/browser/extensions/browser-extension-url'
+import type { InstalledBrowserExtension } from '#shared/browser/extensions/browser-extension-types'
+import { isChromeExtensionId } from '#shared/browser/extensions/browser-extension-url'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import type {
   BrowserExtensionInstallPromptRequest,
   ChromeWebStoreReply
-} from '../../../../shared/browser/extensions/browser-extension-webstore'
+} from '#shared/browser/extensions/browser-extension-webstore'
 import { summarizeManifestPermissions } from '../permissions/browser-extension-permission-summary'
-import type { BrowserExtensionAccessLists as BrowserExtensionPermissionSummary } from '../../../../shared/browser/extensions/browser-extension-permission-warnings'
+import type { BrowserExtensionAccessLists as BrowserExtensionPermissionSummary } from '#shared/browser/extensions/browser-extension-permission-warnings'
 
 /**
  * The store page's install state machine (Chromium's webstorePrivate semantics): begin validates
@@ -64,7 +65,7 @@ function approvalKey(frame: ChromeWebStoreFrame, extensionId: string): string {
 
 function parseStoreManifest(raw: string): Record<string, unknown> | null {
   try {
-    const parsed: unknown = JSON.parse(raw)
+    const parsed: unknown = parseJsonWithoutByteOrderMark(raw)
     if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return null
     }

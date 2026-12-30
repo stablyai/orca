@@ -68,7 +68,9 @@ export function hasTerminalColorOverrides(
   settings: TerminalColorOverrideSettings,
   slot: TerminalThemeSlot
 ): boolean {
-  return Object.values(terminalColorOverridesForSlot(settings, slot) ?? {}).some(Boolean)
+  return Object.values(terminalColorOverridesForSlot(settings, slot) ?? {}).some(
+    (value) => typeof value === 'string' && value.trim().length > 0
+  )
 }
 
 /** Cleared fields stay undefined in memory until reload; they must not blank the theme's color. */
@@ -76,8 +78,9 @@ export function withTerminalColorOverrides(
   theme: ITheme,
   overrides: TerminalColorOverrides | undefined
 ): ITheme {
-  const painted = Object.entries(overrides ?? {}).filter(
-    ([, value]) => typeof value === 'string' && value.length > 0
+  // Why: the hex field stores pasted text verbatim; a padded " #1e1e2e" breaks the opacity math downstream.
+  const painted = Object.entries(overrides ?? {}).flatMap(([key, value]) =>
+    typeof value === 'string' && value.trim().length > 0 ? [[key, value.trim()]] : []
   )
   return painted.length === 0 ? theme : { ...theme, ...Object.fromEntries(painted) }
 }

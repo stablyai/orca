@@ -1,4 +1,5 @@
 import {
+  getPtyOwnerDeviceThemes,
   getPtyOwnerHostColors,
   resolvePtyOwnerColorQueryColors
 } from './pty-owner-color-query-colors'
@@ -23,7 +24,9 @@ import {
 import {
   formatXColorRgbSpec,
   parseXColorSpec,
-  terminalColorSchemeReport
+  terminalColorSchemeReport,
+  terminalViewColorQueryReplyColors,
+  type TerminalViewAttributes
 } from '../../protocol/queries/terminal-view-attributes'
 
 const MAX_QUERY_CANDIDATE_CHARS = 64
@@ -37,14 +40,36 @@ export class PtyOwnerColorQueryReplies {
   constructor(
     private readonly intent: PtyStartupIngressIntent | undefined,
     private readonly resolveHostColors: () => TerminalOscColorQueryReplyColors | null = getPtyOwnerHostColors,
-    commandMarkers?: TerminalOsc133MarkerSink
+    commandMarkers?: TerminalOsc133MarkerSink,
+    private readonly suppressColorQueryReplies = false
   ) {
-    this.overrides = new TerminalOscColorOverrideTracker(this.ownsAppearance, commandMarkers)
+    this.overrides = new TerminalOscColorOverrideTracker(
+      this.ownsAppearance || intent?.launcherKey !== undefined,
+      commandMarkers
+    )
   }
 
-  /** A launcher-pinned PTY's owner is its only theme responder, so viewers and the host never answer it. */
+  get suppressesReplies(): boolean {
+    return this.suppressColorQueryReplies || this.intent?.suppressColorQueryReplies === true
+  }
+
+  /** A launcher-pinned PTY's owner is its only theme responder, so viewers and the host never answer it, until its
+   *  launching device leaves. */
   get ownsAppearance(): boolean {
-    return this.intent?.launcherColors !== undefined
+    // Read for every chunk of output, so a followed theme is only looked up, not formatted.
+    return !this.suppressesReplies && (this.deviceTheme ?? this.launcherColors) !== undefined
+  }
+
+  private get deviceTheme(): TerminalViewAttributes | undefined {
+    return getPtyOwnerDeviceThemes().get(this.intent?.launcherKey ?? '')
+  }
+
+  private get launcherColors(): TerminalOscColorQueryReplyColors | undefined {
+    if (this.intent?.launcherKey === undefined) {
+      return this.intent?.launcherColors
+    }
+    const theme = this.deviceTheme
+    return theme && terminalViewColorQueryReplyColors(theme)
   }
 
   /** Held torn candidates are bounded; a torn palette query of every slot must still be held, or the viewers would
@@ -52,7 +77,9 @@ export class PtyOwnerColorQueryReplies {
   holdsCandidate(candidate: string): boolean {
     return (
       candidate.length <=
-      (this.ownsAppearance ? MAX_APPEARANCE_QUERY_CANDIDATE_CHARS : MAX_QUERY_CANDIDATE_CHARS)
+      (this.ownsAppearance || this.suppressesReplies
+        ? MAX_APPEARANCE_QUERY_CANDIDATE_CHARS
+        : MAX_QUERY_CANDIDATE_CHARS)
     )
   }
 
@@ -76,11 +103,11 @@ export class PtyOwnerColorQueryReplies {
   answer(query: PtyStartupQuery, deliver: (reply: string) => boolean): string | null {
     switch (query.kind) {
       case 'match': {
-        const replies = this.replies(query.slots)
-        return replies.length > 0 && deliverAll(replies, deliver) ? '' : null
+        const replies = this.suppressesReplies ? null : this.replies(query.slots)
+        return !replies || (replies.length > 0 && deliverAll(replies, deliver)) ? '' : null
       }
       case 'appearance':
-        return deliverAll(this.appearanceReplies(query.entries), deliver)
+        return this.suppressesReplies || deliverAll(this.appearanceReplies(query.entries), deliver)
           ? this.forwardedSets(query)
           : null
       case 'color-scheme':
@@ -112,7 +139,7 @@ export class PtyOwnerColorQueryReplies {
   /** Left to right, as xterm runs them: a SET earlier in the sequence shows in a later query's reply. Each slot
    *  replies under its own OSC number; palette and cursor stay silent without the launcher's palette. */
   private appearanceReplies(entries: readonly TerminalOscAppearanceEntry[]): readonly string[] {
-    const attributes = this.intent?.launcherAttributes
+    const attributes = this.deviceTheme ?? this.intent?.launcherAttributes
     return entries.flatMap((entry) => {
       if (entry.spec !== '?') {
         const target =
@@ -142,7 +169,7 @@ export class PtyOwnerColorQueryReplies {
     return resolvePtyOwnerColorQueryColors(
       this.resolveHostColors(),
       this.intent?.colors,
-      this.intent?.launcherColors
+      this.launcherColors
     )
   }
 }

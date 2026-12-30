@@ -65,8 +65,10 @@ export function assertGitHubFilters(trigger: AutomationConnectorEventTrigger): v
   if (!trigger.subject) {
     throw new Error(`${name} follows one pull request: name it with subject=<owner/repo#n>.`)
   }
-  if (trigger.from?.length || trigger.fromOwner) {
-    throw new Error(`${name} is a pull request's state, which nobody does: leave out from=.`)
+  if (trigger.from?.length || trigger.exceptFrom?.length || trigger.fromOwner) {
+    throw new Error(
+      `${name} is a pull request's state, which nobody does: leave out from= and except=.`
+    )
   }
 }
 
@@ -78,7 +80,13 @@ function assertWorkflowRunFilters(trigger: AutomationConnectorEventTrigger): voi
     )
   }
   assertWorkflowRepoRef(trigger.in[0])
-  if (trigger.subject || trigger.from?.length || trigger.fromOwner || trigger.onOwnerMessage) {
+  if (
+    trigger.subject ||
+    trigger.from?.length ||
+    trigger.exceptFrom?.length ||
+    trigger.fromOwner ||
+    trigger.onOwnerMessage
+  ) {
     throw new Error(
       'github.workflow_finished takes only run= and contains=: the run names its repo, and whoever started it, its result is heard.'
     )

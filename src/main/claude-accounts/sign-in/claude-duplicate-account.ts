@@ -1,5 +1,5 @@
-import type { ClaudeManagedAccountSummary } from '../../../shared/agent-accounts/managed-account-types'
-import { claudeAccountIdentityKey } from '../../../shared/claude-account-identity'
+import type { ClaudeManagedAccountSummary } from '#shared/agent-accounts/managed-account-types'
+import { claudeAccountIdentityKey } from '#shared/claude-account-identity'
 
 export type ClaudeAccountIdentityCandidate = {
   email: string | null

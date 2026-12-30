@@ -69,6 +69,24 @@ export function sendFailureCopy(t: Translate) {
         AGENT_SESSION_FAILURE_COPY.providerSafetyStopped,
         values
       ),
+    providerSafetyStoppedInChat: (values) =>
+      t(
+        'session.failure.providerSafetyStoppedInChat',
+        AGENT_SESSION_FAILURE_COPY.providerSafetyStoppedInChat,
+        values
+      ),
+    providerSafetyStoppedInGroup: (values) =>
+      t(
+        'session.failure.providerSafetyStoppedInGroup',
+        AGENT_SESSION_FAILURE_COPY.providerSafetyStoppedInGroup,
+        values
+      ),
+    permissionCheckUnavailable: (values) =>
+      t(
+        'session.failure.permissionCheckUnavailable',
+        AGENT_SESSION_FAILURE_COPY.permissionCheckUnavailable,
+        values
+      ),
     providerResponseFailed: (values) =>
       t(
         'session.failure.providerResponseFailed',
@@ -192,7 +210,7 @@ export function sendFailureCopy(t: Translate) {
     chatClosed: (values) =>
       t('session.failure.chatClosed', 'The chat closed before this message was sent.', values),
     hostRestarted: (values) =>
-      t('session.failure.hostRestarted', 'Orca restarted before this message was sent.', values),
+      t('session.failure.hostRestarted', 'The app restarted before this message was sent.', values),
     notDelivered: (values) =>
       t('session.failure.notDelivered', 'This message was not delivered.', values),
     notDeliveredSendAgain: (values) =>

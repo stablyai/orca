@@ -1,8 +1,10 @@
 import { useEffect, type RefObject } from 'react'
 import type { Editor } from '@tiptap/react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { autoFocusRichEditor } from './rich-markdown-auto-focus'
 import { matchesPendingEditorFocusRequest } from '../../commands/pending-editor-focus-request'
+import { appStoreActions } from '@/store/actions'
+import { typingFocusTarget } from '@/components/languages/focus-return'
 
 type PendingFocusOptions = {
   editor: Editor | null
@@ -22,13 +24,16 @@ export function useRichMarkdownPendingFocus({
   rootRef,
   cancelAutoFocusRef
 }: PendingFocusOptions): void {
-  const pendingEditorFocusRequest = useAppStore((s) => {
-    const request = s.pendingEditorFocusRequest
-    return matchesPendingEditorFocusRequest(request, { fileId, worktreeId, viewStateId })
-      ? request
-      : null
-  })
-  const consumeEditorFocusRequest = useAppStore((s) => s.consumeEditorFocusRequest)
+  const pendingEditorFocusRequest = useAppStoreKey(
+    'pendingEditorFocusRequest',
+    (pendingEditorFocusRequest) => {
+      const request = pendingEditorFocusRequest
+      return matchesPendingEditorFocusRequest(request, { fileId, worktreeId, viewStateId })
+        ? request
+        : null
+    }
+  )
+  const consumeEditorFocusRequest = appStoreActions.consumeEditorFocusRequest
 
   useEffect(() => {
     if (!pendingEditorFocusRequest) {
@@ -39,6 +44,19 @@ export function useRichMarkdownPendingFocus({
       return
     }
     if (!editor || editor.isDestroyed) {
+      return
+    }
+    // Only typing elsewhere revokes the handoff: an explorer row or menu trigger may take focus after the open.
+    const isTypingElsewhere = (): boolean => {
+      const target = typingFocusTarget()
+      return (
+        target !== null &&
+        target !== pendingEditorFocusRequest.focusedAtOpen?.deref() &&
+        rootRef.current?.contains(target) !== true
+      )
+    }
+    if (isTypingElsewhere()) {
+      consumeEditorFocusRequest(pendingEditorFocusRequest.token)
       return
     }
     let consumed = false
@@ -54,12 +72,10 @@ export function useRichMarkdownPendingFocus({
     }
     editor.on('focus', consumeIfFocused)
     cancelAutoFocusRef.current?.()
-    cancelAutoFocusRef.current = autoFocusRichEditor(
-      editor,
-      rootRef.current,
-      true,
-      () => pendingEditorFocusRequest.expiresAt > Date.now()
-    )
+    cancelAutoFocusRef.current = autoFocusRichEditor(editor, rootRef.current, {
+      force: true,
+      shouldFocus: () => pendingEditorFocusRequest.expiresAt > Date.now() && !isTypingElsewhere()
+    })
     const expiryTimer = window.setTimeout(() => {
       cancelAutoFocusRef.current?.()
       cancelAutoFocusRef.current = null

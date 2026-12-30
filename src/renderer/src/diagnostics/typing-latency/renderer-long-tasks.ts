@@ -1,6 +1,10 @@
 /** Attribute slow echoes to renderer stalls by overlap; inclusive per sample, so overlap totals are never additive across samples. */
 import { summarizeLatencySamples, type LatencyPercentiles } from './diagnostic-summary'
 import type { ExactEchoSample } from './echo-observation'
+import {
+  trackLongFrameWindowContext,
+  type LongFrameWindowContext
+} from './long-frame-window-context'
 
 const LONG_TASK_LIMIT = 500
 const SLOWEST_SAMPLE_LIMIT = 10
@@ -33,7 +37,10 @@ export type RendererLongTask = {
   startTime: number
   durationMs: number
   blockingDurationMs: number | null
+  /** ms from frame start to rendering; equal to durationMs when the frame never rendered. */
+  renderStartMs: number | null
   scripts: RendererLongTaskScript[]
+  windowContext: LongFrameWindowContext
 }
 
 export type RendererLongTaskLog = {
@@ -43,6 +50,8 @@ export type RendererLongTaskLog = {
   /** Samples starting before this time may overlap evicted tasks. */
   incompleteBefore: number
   flush: () => void
+  /** Resolves once queued main-window reads for recorded frames have landed. */
+  settled: () => Promise<void>
   dispose: () => void
 }
 
@@ -55,6 +64,7 @@ type LoafScriptLike = {
 
 type LongTaskEntryLike = PerformanceEntry & {
   blockingDuration?: number
+  renderStart?: number
   scripts?: readonly LoafScriptLike[]
 }
 
@@ -82,22 +92,43 @@ function readScripts(entry: LongTaskEntryLike): RendererLongTaskScript[] {
     }))
 }
 
+function readRenderStartMs(entry: LongTaskEntryLike): number | null {
+  if (typeof entry.renderStart !== 'number') {
+    return null
+  }
+  return Math.round(
+    (entry.renderStart > 0 ? entry.renderStart : entry.startTime + entry.duration) - entry.startTime
+  )
+}
+
 export function observeRendererLongTasks(): RendererLongTaskLog {
   const source = supportedEntryType()
   const tasks: RendererLongTask[] = []
   const history = { droppedTasks: 0, incompleteBefore: 0 }
   if (source === 'unavailable') {
-    return { source, tasks, ...history, flush: () => undefined, dispose: () => undefined }
+    return {
+      source,
+      tasks,
+      ...history,
+      flush: () => undefined,
+      settled: () => Promise.resolve(),
+      dispose: () => undefined
+    }
   }
+  const windowContext = trackLongFrameWindowContext()
   const record = (entries: readonly LongTaskEntryLike[]): void => {
     for (const entry of entries) {
-      tasks.push({
+      const task: RendererLongTask = {
         startTime: entry.startTime,
         durationMs: entry.duration,
         blockingDurationMs:
           typeof entry.blockingDuration === 'number' ? entry.blockingDuration : null,
-        scripts: readScripts(entry)
-      })
+        renderStartMs: readRenderStartMs(entry),
+        scripts: readScripts(entry),
+        windowContext: windowContext.capture(entry.startTime)
+      }
+      tasks.push(task)
+      windowContext.attachMain(task)
       if (tasks.length > LONG_TASK_LIMIT) {
         const evicted = tasks.shift()
         if (evicted) {
@@ -123,9 +154,11 @@ export function observeRendererLongTasks(): RendererLongTaskLog {
       return history.incompleteBefore
     },
     flush,
+    settled: windowContext.settled,
     dispose: () => {
       flush()
       observer.disconnect()
+      windowContext.dispose()
     }
   }
 }
@@ -161,6 +194,8 @@ export type LongTaskOverlapReport = {
   /** Per-sample overlap of [event or handler, paint] with long tasks; samples can share a task. */
   overlapMs: LatencyPercentiles
   slowestExactSamples: SlowEchoSample[]
+  /** Includes frames no echo overlapped, e.g. waits with no input or script. */
+  longestTasks: RendererLongTask[]
 }
 
 export function summarizeLongTaskOverlap(
@@ -214,6 +249,9 @@ export function summarizeLongTaskOverlap(
     exactSamples: samples.length,
     exactSamplesOverlapped: perSampleOverlap.filter((overlap) => overlap > 0).length,
     overlapMs: summarizeLatencySamples(perSampleOverlap),
-    slowestExactSamples: slowest
+    slowestExactSamples: slowest,
+    longestTasks: [...tasks]
+      .sort((a, b) => b.durationMs - a.durationMs)
+      .slice(0, SLOWEST_SAMPLE_LIMIT)
   }
 }

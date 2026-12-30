@@ -1,18 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import {
-  Alert,
-  View,
-  Text,
-  Pressable,
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  ScrollView
-} from 'react-native'
+import { Alert, View, ActivityIndicator, KeyboardAvoidingView, ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { Check } from 'lucide-react-native'
-import { radii, spacing, typography, pressedStyle } from '../../../src/theme/mobile-theme'
+import { Check, CircleAlert } from 'lucide-react-native'
+import {
+  useCanRemove,
+  useRemoveQuestion
+} from '../../../src/account/computers/use-account-computers'
+import { spacing } from '../../../src/theme/mobile-theme'
+import { MobileStateView } from '../../../src/components/feedback/MobileStateView'
 import { NavBarButton } from '../../../src/components/nav-bar/NavBarButton'
 import { themedStyleSheet, useThemedStyles } from '../../../src/theme/themed-styles'
 import { useMobileColors } from '../../../src/theme/use-mobile-color-scheme'
@@ -67,8 +64,9 @@ export default function EditHostScreen() {
   const [address, setAddress] = useState('')
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [confirmRemove, setConfirmRemove] = useState(false)
+  const [confirmRemove, setConfirmRemove] = useRemoveQuestion()
   const hostTitle = useHostDisplay(host).title
+  const removable = useCanRemove(host)
   // Ref blocks re-entry before async setSaving rerenders.
   const savingRef = useRef(false)
   const routeRevision = useRef(0)
@@ -216,13 +214,13 @@ export default function EditHostScreen() {
   }
 
   async function handleRemove() {
-    if (!host) {
+    if (!host || !removable) {
       return
     }
     try {
       await removeHostAndCloseClient(host.id, forgetHostClient, queryClient)
     } catch {
-      setConfirmRemove(true)
+      setConfirmRemove(host)
       Alert.alert(
         t('home.screen.removeComputerFailed', 'Couldn’t remove computer'),
         t('home.screen.tryAgain', 'Please try again.')
@@ -249,15 +247,11 @@ export default function EditHostScreen() {
       />
 
       {loadError ? (
-        <View style={styles.errorState}>
-          <Text style={styles.errorText}>{loadError}</Text>
-          <Pressable
-            style={({ pressed }) => [styles.secondaryButton, pressed && pressedStyle]}
-            onPress={leave}
-          >
-            <Text style={styles.secondaryButtonText}>{t('host.edit.goBack', 'Go back')}</Text>
-          </Pressable>
-        </View>
+        <MobileStateView
+          icon={CircleAlert}
+          title={loadError}
+          action={{ label: t('host.edit.goBack', 'Go back'), onPress: leave }}
+        />
       ) : !host ? (
         <View style={styles.loadingState}>
           <ActivityIndicator color={colors.textSecondary} />
@@ -322,21 +316,23 @@ export default function EditHostScreen() {
               openUpdate={update === 'orca'}
             />
 
-            <SettingsSection>
-              <ListRow
-                key="remove"
-                title={t('host.edit.removeComputer', 'Remove computer')}
-                destructive
-                disabled={saving}
-                onPress={() => setConfirmRemove(true)}
-              />
-            </SettingsSection>
+            {removable ? (
+              <SettingsSection>
+                <ListRow
+                  key="remove"
+                  title={t('host.edit.removeComputer', 'Remove computer')}
+                  destructive
+                  disabled={saving}
+                  onPress={() => setConfirmRemove(host)}
+                />
+              </SettingsSection>
+            ) : null}
           </ScrollView>
         </KeyboardAvoidingView>
       )}
       <TransientToast message={toastMessage} bottomInset={insets.bottom} />
       <ConfirmModal
-        visible={confirmRemove}
+        visible={confirmRemove !== null}
         title={t('home.screen.removeComputerTitle', 'Remove computer')}
         message={t(
           'home.screen.removeComputerMessage',
@@ -348,42 +344,19 @@ export default function EditHostScreen() {
         confirmLabel={t('common.remove', 'Remove')}
         destructive
         onConfirm={() => void handleRemove()}
-        onCancel={() => setConfirmRemove(false)}
+        onCancel={() => setConfirmRemove(null)}
       />
     </View>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet(() => ({
   flex: {
     flex: 1
-  },
-  errorText: {
-    color: colors.statusRed,
-    fontSize: typography.bodySize,
-    marginTop: spacing.md
-  },
-  errorState: {
-    flex: 1,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
-    gap: spacing.md
   },
   loadingState: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center'
-  },
-  secondaryButton: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.control,
-    backgroundColor: colors.sheetGroup
-  },
-  secondaryButtonText: {
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    fontWeight: '500'
   }
 }))

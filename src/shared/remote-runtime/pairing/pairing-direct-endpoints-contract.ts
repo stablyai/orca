@@ -15,5 +15,3 @@ export const PairingGetDirectEndpointsResultSchema = lazyZodSchema(() =>
     endpoints: z.array(z.string().min(1).max(PAIRING_ENDPOINT_MAX_CHARACTERS)).max(64)
   })
 )
-
-export type PairingGetDirectEndpointsResult = z.infer<typeof PairingGetDirectEndpointsResultSchema>

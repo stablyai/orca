@@ -8,6 +8,8 @@ import { BROWSER_TAB_SPLIT_DIRECTIONS } from '../../browser/workspaces/browser-t
 export const BrowserTabCreateParams = lazyZodSchema(() =>
   z.object({
     url: OptionalString,
+    // A directly paired phone requests the host's home page. Older hosts keep the supplied blank URL.
+    useHomePage: z.boolean().optional(),
     worktree: OptionalString,
     page: OptionalString,
     profileId: OptionalString,
@@ -21,7 +23,10 @@ export const BrowserTabCreateParams = lazyZodSchema(() =>
     // Why optional: older hosts drop unknown fields and fall back to a plain tab, which is safe.
     split: z.enum(BROWSER_TAB_SPLIT_DIRECTIONS).optional(),
     // The terminal tab the split is placed beside; absent or stale falls back to the active pane.
-    splitFromTabId: OptionalString
+    splitFromTabId: OptionalString,
+    // Layout owner: the server tab the page joins, else the one a new tab follows. Older hosts drop both.
+    browserTabId: OptionalString,
+    afterTabId: OptionalString
   })
 )
 

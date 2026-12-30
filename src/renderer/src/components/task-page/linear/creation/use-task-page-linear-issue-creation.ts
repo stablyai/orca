@@ -1,23 +1,34 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
 import { observeLinearIssueRead } from '@/store/slices/linear/linear-issue-read-lifecycle'
 import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-copy'
-import type { TaskPageLinearProjectCreationModel } from './use-task-page-linear-project-creation'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { linearCreateIssue } from '@/runtime/linear/runtime-linear-issue-client'
 import { useAppStore } from '@/store/index'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
+import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreationModel) {
+export function useTaskPageLinearIssueCreation(
+  groups: Pick<
+    TaskPageGroups,
+    | 'taskPage'
+    | 'providerStatus'
+    | 'sourceHosts'
+    | 'linearDetail'
+    | 'linearView'
+    | 'linearProject'
+    | 'newLinearIssue'
+  >
+) {
+  const { settings } = groups.taskPage
+  const { providerRuntimeContextKey, providerRuntimeContextKeyRef } = groups.providerStatus
+  const { linearTaskSourceContext } = groups.sourceHosts
+  const { linearSelectionRequest, setSelectedLinearIssue } = groups.linearDetail
+  const { setLinearRefreshNonce } = groups.linearView
+  const { selectedLinearProject } = groups.linearProject
   const {
-    settings,
-    providerRuntimeContextKey,
-    providerRuntimeContextKeyRef,
-    linearTaskSourceContext,
-    setSelectedLinearIssue,
-    setLinearRefreshNonce,
-    selectedLinearProject,
     newLinearIssueTitle,
     newLinearIssueBody,
     newLinearIssueSubmitting,
@@ -31,13 +42,13 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
     completeNewLinearIssueDraft,
     beginNewLinearIssue,
     settleNewLinearIssue
-  } = model
+  } = groups.newLinearIssue
   const publication = useRef<{ release: () => void } | null>(null)
   const sourceSettings = linearTaskSourceContext ?? defaultScopeSource(settings)
   const scope = getLinearSourceScope(sourceSettings)
   const sourceKey = useAppStore(() => getLinearSourceScope(sourceSettings).contextKey)
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- Why: the full source/runtime and stable request explicitly delimit the create lifetime.
-  const lifetime = useMemo(() => ({ live: false }), [sourceKey, model.linearSelectionRequest])
+  const lifetime = useMemo(() => ({ live: false }), [sourceKey, linearSelectionRequest])
   const committed = useRef<{
     lifetime: typeof lifetime
     source: typeof sourceSettings
@@ -58,29 +69,22 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
       lifetime,
       source: sourceSettings,
       scope,
-      selection: model.linearSelectionRequest,
+      selection: linearSelectionRequest,
       select: setSelectedLinearIssue
     }
   })
+  const newLinearIssueTeamMismatch = Boolean(
+    newLinearIssueTargetTeam &&
+    selectedLinearProject &&
+    newLinearIssueProjectId === selectedLinearProject.id &&
+    newLinearIssueTargetTeam.workspaceId !== selectedLinearProject.workspaceId
+  )
   const handleCreateNewLinearIssue = useCallback(async (): Promise<void> => {
     if (!newLinearIssueTargetTeam) {
       return
     }
     const title = newLinearIssueTitle.trim()
-    if (!title || newLinearIssueSubmitting) {
-      return
-    }
-    if (
-      selectedLinearProject &&
-      newLinearIssueProjectId === selectedLinearProject.id &&
-      newLinearIssueTargetTeam.workspaceId !== selectedLinearProject.workspaceId
-    ) {
-      toast.error(
-        translate(
-          'auto.components.TaskPage.1e1b2ad8f2',
-          'Select a team from the project workspace before filing this issue.'
-        )
-      )
+    if (!title || newLinearIssueSubmitting || newLinearIssueTeamMismatch) {
       return
     }
     const origin = committed.current
@@ -110,7 +114,10 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
         assigneeId: newLinearIssueAssigneeId || undefined,
         projectId: newLinearIssueProjectId || null,
         labelIds: newLinearIssueLabelIds.length > 0 ? newLinearIssueLabelIds : undefined
-      })
+      }).catch((error: unknown) => ({
+        ok: false as const,
+        error: extractIpcErrorMessage(error, '')
+      }))
       if (
         !origin.scope.isCurrentRuntime() ||
         submitProviderRuntimeContextKey !== providerRuntimeContextKeyRef.current
@@ -180,7 +187,7 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
     newLinearIssueProjectId,
     newLinearIssueLabelIds,
     providerRuntimeContextKey,
-    selectedLinearProject,
+    newLinearIssueTeamMismatch,
     providerRuntimeContextKeyRef,
     setLinearRefreshNonce,
     captureNewLinearIssueDraft,
@@ -188,7 +195,5 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
     beginNewLinearIssue,
     settleNewLinearIssue
   ])
-  const nextModel = Object.assign(model, { handleCreateNewLinearIssue })
-  return nextModel
+  return { handleCreateNewLinearIssue, newLinearIssueTeamMismatch }
 }
-export type TaskPageLinearIssueCreationModel = ReturnType<typeof useTaskPageLinearIssueCreation>

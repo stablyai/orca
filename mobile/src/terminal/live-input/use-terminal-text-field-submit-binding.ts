@@ -9,15 +9,18 @@ export function useTerminalTextFieldSubmitBinding(
   fieldRef: RefObject<TextInputInstance | null>,
   onSubmit: () => void,
   onKeyChord?: (input: TerminalLiveAccessoryInput) => boolean,
-  onCompositionEnd?: (text: string) => void
+  onCompositionEnd?: (text: string) => void,
+  keepCaretAtEnd?: () => boolean
 ): (node: TextInputInstance | null) => void {
   const onSubmitRef = useRef(onSubmit)
   const onKeyChordRef = useRef(onKeyChord)
   const onCompositionEndRef = useRef(onCompositionEnd)
+  const keepCaretAtEndRef = useRef(keepCaretAtEnd)
   useEffect(() => {
     onSubmitRef.current = onSubmit
     onKeyChordRef.current = onKeyChord
     onCompositionEndRef.current = onCompositionEnd
+    keepCaretAtEndRef.current = keepCaretAtEnd
   })
   const unbindRef = useRef<(() => void) | null>(null)
 
@@ -30,7 +33,8 @@ export function useTerminalTextFieldSubmitBinding(
             node,
             () => onSubmitRef.current(),
             (input) => onKeyChordRef.current?.(input) ?? false,
-            (text) => onCompositionEndRef.current?.(text)
+            (text) => onCompositionEndRef.current?.(text),
+            { keepCaretAtEnd: () => keepCaretAtEndRef.current?.() === true }
           )
         : null
     },

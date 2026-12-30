@@ -121,10 +121,13 @@ export class WorktreeTerminalMutationLock {
       this.markActive(entry, next.kind)
       next.grant()
     }
-    if (entry.activeSpawns === 0 && !entry.activeSleep && entry.queue.length === 0) {
-      if (this.entries.get(key) === entry) {
-        this.entries.delete(key)
-      }
+    if (
+      entry.activeSpawns === 0 &&
+      !entry.activeSleep &&
+      entry.queue.length === 0 &&
+      this.entries.get(key) === entry
+    ) {
+      this.entries.delete(key)
     }
   }
 }

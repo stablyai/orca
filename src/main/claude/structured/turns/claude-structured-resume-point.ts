@@ -67,15 +67,16 @@ function persistClaudeTurnResumePoint(
         }
         // Close and exit still consume this session's completed output after removing its owner.
         session.turnEndLeafUuid = leafUuid
-        if (!isCurrent()) {
+        if (!isCurrent() || !persist) {
           return
         }
-        await persist?.({
+        await persist({
           sessionId,
           providerSessionId: session.providerSessionId,
           leafUuid,
           fence: session.fence
         })
+        notePersistedClaudeHandle(session, leafUuid)
       })
       .catch((error: unknown) => {
         console.warn('[claude-resume-point] turn-end resume point was not persisted:', {
@@ -110,4 +111,18 @@ export function claudeSessionHasTurnWork(
 export async function settledClaudeTurnEndLeaf(session: ClaudeSession): Promise<string | null> {
   await session.resumePointWrite?.settled
   return session.turnEndLeafUuid
+}
+
+export const claudeHandleMatchesPersisted = (
+  session: ClaudeSession,
+  leafUuid: string | null
+): boolean =>
+  session.persistedHandle?.providerSessionId === session.providerSessionId &&
+  session.persistedHandle.leafUuid === leafUuid
+
+export const notePersistedClaudeHandle = (
+  session: ClaudeSession,
+  leafUuid: string | null
+): void => {
+  session.persistedHandle = { providerSessionId: session.providerSessionId, leafUuid }
 }

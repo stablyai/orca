@@ -1,7 +1,8 @@
-// Side-by-side split groups each keep an active tab, but only the focused group's active tab carries
-// the accent underline; the other group's active tab keeps its active fill and text, without the underline.
+// Side-by-side split groups each keep an active pill tab; the focused group draws a bright bordered
+// pill on a full-strength strip, while unfocused groups use a dimmed strip and borderless active pill.
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store/index'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import TabGroupSplitLayout from './TabGroupSplitLayout'
 
@@ -61,9 +62,9 @@ const BLUE_INDICATOR: React.CSSProperties & Record<`--${string}`, string> = {
 }
 
 function Workspace({ style }: { style?: React.CSSProperties }): React.JSX.Element {
-  const layout = useAppStore((state) => state.layoutByWorktree[WT])
+  const layout = useAppStoreEntry('layoutByWorktree', WT)
   // Same source the workspace surface uses: the last focused group, not DOM focus.
-  const focusedGroupId = useAppStore((state) => state.activeGroupIdByWorktree[WT])
+  const focusedGroupId = useAppStoreEntry('activeGroupIdByWorktree', WT)
   return (
     <ConfirmationDialogProvider>
       <div className="relative flex h-[120px] border border-border bg-background" style={style}>

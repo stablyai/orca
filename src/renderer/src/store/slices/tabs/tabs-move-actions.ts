@@ -1,17 +1,22 @@
-import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
+import type { TabsSlice } from './tabs-slice-contract'
 import { collapseWorktreeGroupLayout } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import { buildActiveSurfacePatch } from './tabs-surface'
 import { findGroupAndWorktree, findGroupForTab, findTabAndWorktree } from './tab-group-state'
-import { pickNextActiveTab, pushRecentTabId, sanitizeRecentTabIds } from './tab-selection-history'
+import {
+  pickNextActiveTab,
+  recordRecentTabActivation,
+  sanitizeRecentTabIds
+} from './tab-selection-history'
 import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
 import {
   replaceRecordEntries,
   replaceTabBuckets
 } from '../../record-transitions/keyed-record-transitions'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createTabsMoveActions(
-  set: TabsSliceSet,
-  get: TabsSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TabsSlice, 'moveUnifiedTabToGroup'> {
   return {
     moveUnifiedTabToGroup: (tabId, targetGroupId, opts) => {
@@ -74,7 +79,12 @@ export function createTabsMoveActions(
               activeTabId: opts?.activate ? tabId : group.activeTabId,
               tabOrder: targetOrder,
               recentTabIds: opts?.activate
-                ? pushRecentTabId(sanitizedTargetRecent, tabId)
+                ? recordRecentTabActivation(
+                    group.recentTabIds,
+                    targetOrder,
+                    group.activeTabId,
+                    tabId
+                  )
                 : sanitizedTargetRecent
             }
           }

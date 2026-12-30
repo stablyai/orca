@@ -1,6 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { spawnWorkerThread } from '../../../../worker-threads/worker-thread-spawn'
 import type { OrchestrationDb } from '../orchestration-db'
+import { checkpointWorkerSource } from './orchestration-checkpoint-worker-source'
 
 // Checks often while other connections commit, rarely while none do, so an idle database barely wakes it.
 const CHECKPOINT_BUSY_INTERVAL_MS = 250
@@ -23,124 +24,6 @@ const RECLAIM_MAX_PAGES = 16_384
 // Main checkpoints only if the thread falls this far behind (~40 MiB of 4 KiB pages).
 export const MAIN_CHECKPOINT_BACKSTOP_PAGES = 10_000
 
-// Evaluated source, as the chat journal's checkpoint worker: a passive checkpoint never blocks the writer.
-// Older SQLite runs NOOP as a real checkpoint, and 3.51.0-3.51.2 can corrupt a WAL reset that overlaps
-// one, so those are refused here; the exit hands checkpoints back to main.
-const checkpointWorkerSource = `
-const { statSync } = require('node:fs');
-const { parentPort, workerData } = require('node:worker_threads');
-const { DatabaseSync } = require('node:sqlite');
-const db = new DatabaseSync(workerData.filename);
-if (db.prepare('PRAGMA journal_mode').get().journal_mode !== 'wal') {
-  throw new Error('orchestration database is not in WAL mode');
-}
-const [major, minor, patch] = db.prepare('SELECT sqlite_version() AS v').get().v.split('.').map(Number);
-if (!(major > 3 || (major === 3 && (minor > 51 || (minor === 51 && patch >= 3))))) {
-  throw new Error('SQLite ' + major + '.' + minor + '.' + patch + ' cannot checkpoint off the writer');
-}
-// As the runtime: its commits (reclaim steps) sync at checkpoints, not at each commit.
-db.exec('PRAGMA busy_timeout = 1000; PRAGMA synchronous = NORMAL;');
-const frames = db.prepare('PRAGMA wal_checkpoint(NOOP)');
-const checkpoint = db.prepare('PRAGMA wal_checkpoint(PASSIVE)');
-const version = db.prepare('PRAGMA data_version');
-const freePages = db.prepare('PRAGMA freelist_count');
-frames.get();
-// Asked only at the end of a clean quit: a commit from this connection moves main's data_version, which resets
-// caches that rebuild from all history, so none runs while the app is in use. Short write transactions that never
-// wait, then a truncating checkpoint so the next launch has no large WAL to replay.
-parentPort?.on('message', (message) => {
-  if (message?.type !== 'reclaim') return;
-  const until = Date.now() + workerData.reclaimBudgetMs;
-  let pages = 0;
-  db.exec('PRAGMA busy_timeout = 0');
-  try {
-    do {
-      db.exec('PRAGMA incremental_vacuum(' + workerData.reclaimPages + ')');
-      pages += workerData.reclaimPages;
-    } while (pages < workerData.reclaimMaxPages && Date.now() < until && freePages.get().freelist_count > 0);
-    db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
-  } catch {
-    // A busy writer or a failing step: the next quit tries again.
-  } finally {
-    db.exec('PRAGMA busy_timeout = 1000');
-  }
-  idleSince = null;
-  parentPort.postMessage({ type: 'reclaimed' });
-});
-let failures = 0;
-let interval = workerData.busyMs;
-let seen = version.get().data_version;
-// Commits that landed during a checkpoint leave a tail, and the WAL restarts only once it drains.
-let owed = false;
-// The WAL as the last checkpoint left it; frames since then belong to the same WAL only until a restart.
-let last = null;
-let idleSince = null;
-const run = (before) => {
-  const state = checkpoint.get();
-  const after = frames.get();
-  // A commit already restarted the WAL: nothing is owed.
-  const restarted = after.log < state.log || after.checkpointed < state.checkpointed;
-  // A catch-up asks again only while it makes progress; a reader can pin the tail.
-  // A commit after this sample can still leave a tail in this WAL, so the debt stands until a restart or an empty WAL.
-  owed = !restarted && state.checkpointed > before.checkpointed;
-  last = after;
-};
-const retireIfIdle = (paused, pending) => {
-  if (!paused || owed || pending >= workerData.batchFrames) {
-    idleSince = null;
-    return false;
-  }
-  const now = Date.now();
-  if (idleSince === null) {
-    idleSince = now;
-    return false;
-  }
-  if (now - idleSince < workerData.idleRetireMs) {
-    return false;
-  }
-  let walMtimeMs = -1;
-  let walSize = -1;
-  try {
-    const info = statSync(workerData.filename + '-wal');
-    walMtimeMs = info.mtimeMs;
-    walSize = info.size;
-  } catch {}
-  try { db.close(); } catch {}
-  parentPort?.postMessage({ type: 'idle-exit', walMtimeMs, walSize });
-  process.exit(0);
-};
-const tick = () => {
-  try {
-    // Changes only when another connection commits.
-    const current = version.get().data_version;
-    const paused = current === seen;
-    const state = frames.get();
-    const pending = state.log - state.checkpointed;
-    // Main's commit restarted the WAL since that checkpoint: what waits now is a new batch, not its tail.
-    if (owed && last && (state.log < last.log || state.checkpointed < last.checkpointed)) {
-      owed = false;
-    }
-    if (pending >= workerData.batchFrames || (owed && paused && pending > 0)) {
-      run(state);
-      idleSince = null;
-    } else if (pending === 0) {
-      owed = false;
-      if (retireIfIdle(paused, pending)) return;
-    } else if (retireIfIdle(paused, pending)) {
-      return;
-    }
-    failures = 0;
-    interval = owed ? workerData.catchUpMs : !paused ? workerData.busyMs : Math.min(interval * 2, workerData.idleMs);
-    seen = current;
-  } catch (error) {
-    // Exiting hands checkpoints back to main rather than letting the WAL grow.
-    if (++failures >= 3) throw error;
-  }
-  setTimeout(tick, interval);
-};
-setTimeout(tick, interval);
-`
-
 /**
  * For as long as the database is open, checkpoints the WAL on a worker thread instead of in main's
  * commits: an auto-checkpointing commit fsyncs the whole file, which blocked main for up to 934 ms on
@@ -154,10 +37,15 @@ export type OrchestrationCheckpointThread = {
   stop(): Promise<void>
   /** Resolves once the thread returned what it could within its budget, or exited. */
   reclaimFreePages(): Promise<void>
+  /** Probes the WAL once after a write burst without arming an idle polling timer. */
+  nudge(): void
+  /** Enables the periodic idle WAL watch used by full orchestration maintenance. */
+  enableIdleWatch(): void
 }
 
 export function checkpointOffMainThread(
-  orchestrationDb: OrchestrationDb
+  orchestrationDb: OrchestrationDb,
+  options?: { pollWhenIdle?: boolean }
 ): OrchestrationCheckpointThread {
   const { db } = orchestrationDb
   const main = db
@@ -166,7 +54,12 @@ export function checkpointOffMainThread(
     .find((row) => row.name === 'main')
   const filename = typeof main?.file === 'string' ? main.file : ''
   if (!filename) {
-    return { stop: () => Promise.resolve(), reclaimFreePages: () => Promise.resolve() }
+    return {
+      stop: () => Promise.resolve(),
+      reclaimFreePages: () => Promise.resolve(),
+      nudge: () => {},
+      enableIdleWatch: () => {}
+    }
   }
   const walPath = `${filename}-wal`
   const previous = Number(db.pragma('wal_autocheckpoint', { simple: true }))
@@ -177,6 +70,8 @@ export function checkpointOffMainThread(
   let lastRetiredSize = -1
   let restored = false
   let stopped = false
+  let pollWhenIdle = options?.pollWhenIdle ?? true
+  let probeInFlight = false
 
   const clearWatch = (): void => {
     if (watchTimer !== undefined) {
@@ -199,7 +94,7 @@ export function checkpointOffMainThread(
 
   const scheduleWatch = (): void => {
     clearWatch()
-    if (stopped || restored || worker !== null) {
+    if (!pollWhenIdle || stopped || restored || worker !== null) {
       return
     }
     watchTimer = setTimeout(() => {
@@ -276,26 +171,48 @@ export function checkpointOffMainThread(
   }
 
   const probeWal = async (): Promise<void> => {
-    if (stopped || restored || worker !== null) {
+    if (probeInFlight || stopped || restored || worker !== null) {
       return
     }
-    const info = await stat(walPath).catch(() => null)
-    if (stopped || restored || worker !== null) {
-      return
+    probeInFlight = true
+    try {
+      const info = await stat(walPath).catch(() => null)
+      if (stopped || restored || worker !== null) {
+        return
+      }
+      if (
+        info &&
+        info.size >= WAL_SPAWN_THRESHOLD_BYTES &&
+        (info.mtimeMs !== lastRetiredMtimeMs || info.size !== lastRetiredSize)
+      ) {
+        spawnWorker()
+        return
+      }
+      scheduleWatch()
+    } finally {
+      probeInFlight = false
     }
-    if (
-      info &&
-      info.size >= WAL_SPAWN_THRESHOLD_BYTES &&
-      (info.mtimeMs !== lastRetiredMtimeMs || info.size !== lastRetiredSize)
-    ) {
-      spawnWorker()
-      return
-    }
-    scheduleWatch()
   }
 
   db.pragma(`wal_autocheckpoint = ${MAIN_CHECKPOINT_BACKSTOP_PAGES}`)
-  void probeWal()
+  if (pollWhenIdle) {
+    void probeWal()
+  }
+
+  const nudge = (): void => {
+    if (!stopped && !restored && worker === null && !probeInFlight) {
+      void probeWal()
+    }
+  }
+
+  const enableIdleWatch = (): void => {
+    if (!pollWhenIdle) {
+      pollWhenIdle = true
+      if (!stopped && !restored && worker === null) {
+        void probeWal()
+      }
+    }
+  }
 
   let exited: Promise<void> | undefined
   const stop = (): Promise<void> => {
@@ -333,5 +250,5 @@ export function checkpointOffMainThread(
   }
   // The thread's connection must not outlive this one, which a reopen would then contend with.
   const forget = orchestrationDb.onClose(stop)
-  return { stop, reclaimFreePages }
+  return { stop, reclaimFreePages, nudge, enableIdleWatch }
 }

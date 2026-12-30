@@ -1,7 +1,7 @@
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { hardenExistingSecureFile } from '../../../shared/secure-storage/secure-file'
+import { hardenExistingSecureFile } from '#shared/secure-storage/secure-file'
 import { MOBILE_PAIRING_USERDATA_FILES } from '../../runtime/rpc/server/pairing/mobile-pairing-files'
 
 // Capture after dev redirection but before app.setName changes path casing and loses case-sensitive data.

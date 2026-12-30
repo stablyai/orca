@@ -46,7 +46,7 @@ export class KeptRelayGrants {
   private readonly frontOf = new WeakMap<Socket, number>()
   private readonly frontCounts = new Map<number, { streams: number; open: number }>()
   /** Serving every daemon start's front at startup, asked once per run. */
-  private serving: Promise<void> | null = null
+  private serving: Promise<boolean> | null = null
   /** What each daemon start last handed back, by relay, with how many of its relays hold each token. */
   private readonly adopted = new Map<DaemonClient, AdoptedRelays>()
   /** Owners revoked this run (deleted bots): a serve before the config drops them adopts none. */
@@ -85,10 +85,11 @@ export class KeptRelayGrants {
     owner: string,
     folders: RelayFolders,
     appOrigin: () => Promise<string>,
-    keepFor: ToolRelayKeep | undefined
+    keepFor: ToolRelayKeep | undefined,
+    hostRevocationGeneration?: number
   ): Promise<RelayGrantAnswer> {
     const origin = await appOrigin()
-    const token = this.grants.grant(owner, folders)
+    const token = this.grants.grant(owner, folders, hostRevocationGeneration)
     const front = keepFor === undefined ? null : await this.fronts.current(keepFor)
     if (this.fronts.watchedCount > 1) {
       void this.retireGone()
@@ -97,7 +98,7 @@ export class KeptRelayGrants {
     if (!front || !granted || keepFor === undefined) {
       return { origin, token }
     }
-    stageProviderRelayFrontGrant(keepFor.chatKey, front.daemonInstance, {
+    stageProviderRelayFrontGrant(keepFor, front.daemonInstance, {
       owner,
       token,
       folders: granted.folders
@@ -105,14 +106,38 @@ export class KeptRelayGrants {
     return { origin: front.origin, token, front: front.daemonInstance }
   }
 
+  hostRevocationGeneration(owner: string): number {
+    return this.grants.hostRevocationGeneration(owner)
+  }
+
+  isHostRevoked(owner: string): boolean {
+    return this.grants.isHostRevoked(owner)
+  }
+
   /** Answers every daemon start's front, learning the tokens of the agents each one keeps. */
-  serveFronts(): Promise<void> {
-    this.serving ??= this.fronts.serveAll()
+  serveFronts(): Promise<boolean> {
+    if (!this.serving) {
+      const attempt: Promise<boolean> = this.fronts
+        .serveAll()
+        .catch(() => false)
+        .then((ok) => {
+          if (!ok && this.serving === attempt) {
+            this.serving = null
+          }
+          return ok
+        })
+      this.serving = attempt
+    }
     return this.serving
   }
 
   of(token: string): RelayGrant | undefined {
     return this.grants.of(token)
+  }
+
+  /** Removes host MCP reach from existing tokens for `owner` without minting a new token. */
+  dropHost(owner: string): void {
+    this.grants.dropHost(owner)
   }
 
   /**

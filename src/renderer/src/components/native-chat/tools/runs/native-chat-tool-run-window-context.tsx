@@ -1,5 +1,6 @@
 import { createContext, useMemo } from 'react'
 import type { NativeChatFind } from '../../viewport/find/use-native-chat-find'
+import { nativeChatFindQuery } from '../../viewport/find/native-chat-find-query'
 
 /** What an opened run's own window needs from the chat around it; standalone runs get the defaults. */
 export type NativeChatToolRunWindowFacts = {
@@ -23,7 +24,7 @@ export function NativeChatToolRunWindowProvider({
   find: Pick<NativeChatFind, 'isOpen' | 'query'>
   children: React.ReactNode
 }): React.JSX.Element {
-  const findActive = find.isOpen && find.query !== ''
+  const findActive = isVisible && find.isOpen && nativeChatFindQuery(find.query) !== ''
   const facts = useMemo(() => ({ isVisible, findActive }), [findActive, isVisible])
   return (
     <NativeChatToolRunWindowContext.Provider value={facts}>

@@ -15,6 +15,7 @@ import {
 } from './tui-agent-permission-choice'
 import { reconcileAgentChoiceArgs } from '../choices/agent-choice-reconciliation'
 import { planAgentCliArgsSuffix, type AgentStartupShell } from '../startup/tui-agent-startup-shell'
+import { recordedAgentCommandHead } from '../startup/recorded-agent-command-head'
 
 import type { TuiAgent } from '../catalog/tui-agent'
 
@@ -47,12 +48,11 @@ export function dropRecordedAgentPermissionArgs(
   if (!command) {
     return { ...recorded, agentArgs: lifted.args }
   }
-  const before = planAgentCliArgsSuffix(recorded.agentArgs, shell)
+  const head = recordedAgentCommandHead(command, recorded.agentArgs, shell)
   const after = planAgentCliArgsSuffix(lifted.args, shell)
-  if (!before.ok || !after.ok || !command.endsWith(` ${before.suffix}`)) {
+  if (head === null || !after.ok) {
     return recorded
   }
-  const head = command.slice(0, -before.suffix.length).trimEnd()
   return { agentArgs: lifted.args, agentCommand: after.suffix ? `${head} ${after.suffix}` : head }
 }
 

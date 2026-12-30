@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { isPluginUiLanguage } from '../../../../shared/i18n/ui-language'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   usePluginLanguagePackStore,
   usePluginLanguagePacks
@@ -14,15 +14,16 @@ import {
   dismissMacosTccPromptNotice,
   subscribeToMacosTccPromptNotice
 } from './macos-tcc-prompt-notice-subscription'
+import { appStoreActions } from '@/store/actions'
 
 /**
  * Shows the Full Disk Access hint after macOS raises a consent dialog naming
  * Orca (#9756). Users who never see one never see this.
  */
 export function useMacosTccPromptNotice(): void {
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const uiLanguage = useAppStore((s) => s.settings?.uiLanguage ?? null)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const uiLanguage = useAppStoreKey('settings', (settings) => settings?.uiLanguage ?? null)
   const pluginLanguagePacks = usePluginLanguagePacks()
   const pluginLanguagePacksLoaded = usePluginLanguagePackStore((s) => s.loaded)
   const { i18n } = useTranslation()

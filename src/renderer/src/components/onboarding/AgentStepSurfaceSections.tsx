@@ -12,19 +12,6 @@ import { TerminalLaunchDemo } from './TerminalLaunchDemo'
 
 const emphasis = { em: <span className="font-medium text-foreground" /> }
 
-/** Terminal mode marks which agents could also open in Chat UI. */
-export function chatAvailableDetail(
-  opensAsChat: boolean,
-  t: Translate = translate
-): React.ReactNode {
-  return opensAsChat ? (
-    <>
-      <MessagesSquare />
-      {t('components.onboarding.agentStep.chatAvailable', 'Chat available')}
-    </>
-  ) : undefined
-}
-
 const surfacePillClass =
   'inline-flex h-6 items-center gap-1.5 rounded-full border px-2.5 font-medium text-foreground'
 

@@ -1,10 +1,9 @@
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
   isRemoteRuntimePtyId,
   parseRemoteRuntimePtyId
 } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import '../../../../../../shared/remote-runtime/protocol/protocol-version'
 import { AGENT_STATUS_TURN_END_RUNTIME_CAPABILITY } from '../../../../../../shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import type { HostTurnEndFacts } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 
@@ -17,7 +16,7 @@ function ptyHostStampsTurnEnds(ptyId: string | null | undefined): boolean {
     return true
   }
   const environmentId = parseRemoteRuntimePtyId(ptyId)?.environmentId
-  const entry = environmentId ? readRuntimeStatuses().get(environmentId) : undefined
+  const entry = environmentId ? readRuntimeHostStatusEntry(environmentId) : undefined
   return (
     lastVerifiedRuntimeStatus(entry)?.capabilities?.includes(
       AGENT_STATUS_TURN_END_RUNTIME_CAPABILITY

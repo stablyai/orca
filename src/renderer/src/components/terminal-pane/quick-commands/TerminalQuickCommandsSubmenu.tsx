@@ -31,6 +31,71 @@ type TerminalQuickCommandsSubmenuProps = {
   onRun: (command: TerminalQuickCommand, historyId: string) => void
 }
 
+type TerminalQuickCommandAddMenuItemsProps = {
+  hosts: readonly Pick<TerminalQuickCommandMenuHost, 'hostId' | 'label'>[]
+  hostLoadFailed: boolean
+  hostOwnershipPending: boolean
+  singleHostLabel?: string
+  formatMultiHostLabel?: (hostLabel: string) => string
+  onAdd: (hostId: ExecutionHostId) => void
+  onClose: () => void
+}
+
+export function TerminalQuickCommandAddMenuItems({
+  hosts,
+  hostLoadFailed,
+  hostOwnershipPending,
+  singleHostLabel,
+  formatMultiHostLabel,
+  onAdd,
+  onClose
+}: TerminalQuickCommandAddMenuItemsProps): React.JSX.Element {
+  const t = useTranslate()
+  if (hostOwnershipPending) {
+    return (
+      <DropdownMenuItem disabled>
+        {hostLoadFailed
+          ? t(
+              'auto.components.terminal.pane.TerminalQuickCommandsSubmenu.3ccc7981bb',
+              'Host unavailable'
+            )
+          : t(
+              'auto.components.terminal.pane.TerminalQuickCommandsSubmenu.54f29b7c0d',
+              'Loading host…'
+            )}
+      </DropdownMenuItem>
+    )
+  }
+  return (
+    <>
+      {hosts.map((host) => (
+        <DropdownMenuItem
+          key={host.hostId}
+          onSelect={() => {
+            // Force-close the dropdown before its add dialog mounts above it.
+            onClose()
+            onAdd(host.hostId)
+          }}
+        >
+          <Plus />
+          {hosts.length === 1
+            ? (singleHostLabel ??
+              t(
+                'auto.components.terminal.pane.TerminalContextMenu.0a82b0608c',
+                'Add Quick Command…'
+              ))
+            : (formatMultiHostLabel?.(host.label) ??
+              t(
+                'auto.components.terminal.pane.TerminalContextMenu.15dd899676',
+                'Add to {{value0}}…',
+                { value0: host.label }
+              ))}
+        </DropdownMenuItem>
+      ))}
+    </>
+  )
+}
+
 export function TerminalQuickCommandsSubmenu({
   hosts,
   hostLoadFailed,
@@ -115,42 +180,13 @@ export function TerminalQuickCommandsSubmenu({
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
-        {hostOwnershipPending ? (
-          <DropdownMenuItem disabled className="text-muted-foreground">
-            {hostLoadFailed
-              ? t(
-                  'auto.components.terminal.pane.TerminalQuickCommandsSubmenu.3ccc7981bb',
-                  'Host unavailable'
-                )
-              : t(
-                  'auto.components.terminal.pane.TerminalQuickCommandsSubmenu.54f29b7c0d',
-                  'Loading host…'
-                )}
-          </DropdownMenuItem>
-        ) : (
-          hosts.map((host) => (
-            <DropdownMenuItem
-              key={host.hostId}
-              onSelect={() => {
-                // Force-close the dropdown before its add dialog mounts above it.
-                onClose()
-                onAdd(host.hostId)
-              }}
-            >
-              <Plus />
-              {hosts.length === 1
-                ? t(
-                    'auto.components.terminal.pane.TerminalContextMenu.0a82b0608c',
-                    'Add Quick Command…'
-                  )
-                : t(
-                    'auto.components.terminal.pane.TerminalContextMenu.15dd899676',
-                    'Add to {{value0}}…',
-                    { value0: host.label }
-                  )}
-            </DropdownMenuItem>
-          ))
-        )}
+        <TerminalQuickCommandAddMenuItems
+          hosts={hosts}
+          hostLoadFailed={hostLoadFailed}
+          hostOwnershipPending={hostOwnershipPending}
+          onAdd={onAdd}
+          onClose={onClose}
+        />
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   )

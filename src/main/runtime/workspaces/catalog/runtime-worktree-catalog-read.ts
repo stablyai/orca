@@ -16,11 +16,13 @@ export function runtimeResultForObservation(
   if (known) {
     return known
   }
-  // Runtime never reports a confirmed-empty scan as success; strict failures and true-empty both read `ok:false`.
-  const result =
+  // Runtime never reports a confirmed-empty scan as success; preserve `trueEmpty` so transient failures stay distinct.
+  const result: RuntimeWorktreeScanResult =
     observation.outcome.kind === 'rows'
       ? dropRepeatedWorktreeRows({ ok: true, worktrees: observation.outcome.worktrees })
-      : { ok: false, worktrees: [] }
+      : observation.outcome.kind === 'true-empty'
+        ? { ok: false, worktrees: [], trueEmpty: true }
+        : { ok: false, worktrees: [] }
   resultByObservation.set(observation, result)
   observationByResult.set(result, observation)
   return result

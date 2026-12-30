@@ -1,4 +1,5 @@
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
+import { getGeneralEditorSettingKeywords } from './general-editor-search'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -20,20 +21,20 @@ export function EditorWordWrapSetting({
       id={GENERAL_SETTING_ANCHORS.editorWrap}
       title={t(
         'auto.components.settings.GeneralEditorSettingsSection.75e326278e',
-        'Editor word wrap'
+        'Wrap lines in the editor'
       )}
       description={t(
         'auto.components.settings.GeneralEditorSettingsSection.9b18de6eea',
         'Wrap long lines in file editors instead of requiring horizontal scrolling.'
       )}
-      keywords={['editor', 'code', 'word wrap', 'wrap', 'horizontal scroll', 'long lines']}
-      className="flex items-center justify-between gap-4 py-3"
+      keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.editorWrap)}
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
     >
-      <div className="min-w-0 flex-1 space-y-0.5">
+      <div className="min-w-0 grow basis-44 space-y-0.5">
         <Label>
           {t(
             'auto.components.settings.GeneralEditorSettingsSection.75e326278e',
-            'Editor word wrap'
+            'Wrap lines in the editor'
           )}
         </Label>
         <p className="text-xs text-muted-foreground">
@@ -46,7 +47,7 @@ export function EditorWordWrapSetting({
       <SettingsSegmentedControl
         ariaLabel={t(
           'auto.components.settings.GeneralEditorSettingsSection.75e326278e',
-          'Editor word wrap'
+          'Wrap lines in the editor'
         )}
         value={settings.editorWordWrap === false ? 'off' : 'on'}
         onChange={(option) => updateSettings({ editorWordWrap: option === 'on' })}

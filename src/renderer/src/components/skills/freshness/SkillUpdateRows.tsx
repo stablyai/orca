@@ -16,7 +16,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { SkillUpdateRow, type SkillReplaceToggle, type SkillRowPhase } from './SkillUpdateRow'
-import type { SkillBackupLocation } from './skill-backup-location'
+import type { SkillBackupLocation } from '@/lib/skills/presentation/skill-backup-location'
 
 // Why: what Update changes reads first, then what it leaves for the user.
 const ROW_ORDER: readonly BundledSkillPlanState[] = [

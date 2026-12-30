@@ -26,6 +26,7 @@ export type PtyListedSession = {
   /** Whether this candidate is the established route for its id; absent on older publishers. */
   routed?: boolean
   fencedTermination?: boolean
+  idleFencedTermination?: boolean
   rootProcessId?: number
   /** Recently observed process name; inventory reads never initiate process inspection. */
   foregroundProcess?: string
@@ -38,6 +39,8 @@ export type PtyListedSession = {
   agentOwnership: AgentOwnershipEvidence
   /** Still live, but its host is terminating it after an accepted kill: never adopt or restore it. */
   exiting?: true
+  /** Another live window (or main, by default fallback) delivers this PTY, so the listing window's kill is refused. */
+  heldByOtherWindow?: true
 }
 
 /** Only proven absence authorizes destroying a session without asking. */

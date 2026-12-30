@@ -16,7 +16,7 @@ import { readHostMethodReply } from '../sidebar-feed/host-sidebar-feed-operation
 import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from './host-list-queries'
 import type { HostScreenState } from '../use-host-screen-state'
 
-type HostProjectSections = {
+export type HostProjectSections = {
   sections: ServedProjectSections | null
   // Read only when the desktop's catalog carries no groups (older desktops).
   groups: readonly ProjectGroup[] | null

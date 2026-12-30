@@ -22,6 +22,8 @@ export function buildHostedReviewDropdownItems(
   t: Translate = translate
 ): HostedReviewDropdownItems {
   const { hostedReviewCreation, globalBusy, upstreamLoading, shouldForcePushWithLease } = ctx
+  // Behind-only branches get Pull as their primary action, so name Pull rather than Sync.
+  const behindOnly = ctx.hasUpstream && ctx.ahead === 0 && ctx.behind > 0
   const createReviewCopy = localizedHostedReviewCopy(
     resolveSupportedHostedReviewCopyProvider(hostedReviewCreation?.provider),
     t
@@ -60,10 +62,15 @@ export function buildHostedReviewDropdownItems(
               'auto.components.right.sidebar.source.control.dropdown.items.blockedForcePushFirst',
               'Force Push first'
             )
-          : t(
-              'auto.components.right.sidebar.source.control.dropdown.items.blockedSyncFirst',
-              'Sync first'
-            )
+          : behindOnly
+            ? t(
+                'auto.components.right.sidebar.source.control.dropdown.items.blockedPullFirst',
+                'Pull first'
+              )
+            : t(
+                'auto.components.right.sidebar.source.control.dropdown.items.blockedSyncFirst',
+                'Sync first'
+              )
       case 'auth_required':
         return hostedReviewSignInHint(hostedReviewCreation?.provider, t)
       case 'unsupported_provider':

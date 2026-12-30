@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
 import {
   DEFAULT_TERMINAL_DIVIDER_DARK,
@@ -14,11 +14,11 @@ import { selectTerminalTheme } from '../../../../shared/terminal-themes/terminal
 export function useSplitDividerSetting(): void {
   const systemPrefersDark = useSystemPrefersDark()
   // Why the terminal's variant, not the app mode: it is the one field Settings shows, and the one panes paint.
-  const light = useAppStore((s) =>
-    s.settings ? selectTerminalTheme(s.settings, systemPrefersDark).useLightVariant : false
+  const light = useAppStoreKey('settings', (settings) =>
+    settings ? selectTerminalTheme(settings, systemPrefersDark).useLightVariant : false
   )
-  const color = useAppStore((s) =>
-    light ? s.settings?.terminalDividerColorLight : s.settings?.terminalDividerColorDark
+  const color = useAppStoreKey('settings', (settings) =>
+    light ? settings?.terminalDividerColorLight : settings?.terminalDividerColorDark
   )
   useEffect(() => {
     const style = document.documentElement.style

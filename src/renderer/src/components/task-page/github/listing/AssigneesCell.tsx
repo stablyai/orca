@@ -4,7 +4,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import React, { useMemo, useState, useCallback } from 'react'
 import { useAppStore } from '@/store/index'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
 import { useRepoAssigneesBySlug } from '@/lib/work-items/github/useGitHubSlugMetadata'
@@ -119,10 +119,7 @@ export function GHAssigneesCell({
                 sourceContext?.provider === 'github' ? (sourceContext.repoId ?? repo.id) : repo.id
               const res =
                 target.kind === 'environment'
-                  ? await callRuntimeRpc<{
-                      ok?: boolean
-                      error?: string
-                    }>(
+                  ? await callRuntimeRpc(
                       target,
                       'github.updateIssue',
                       {
@@ -231,7 +228,7 @@ export function GHAssigneesCell({
             {t('auto.components.TaskPage.0eacf48491', 'Loading…')}
           </div>
         ) : metadata.error ? (
-          <div className="px-2 py-2 text-xs text-destructive">{metadata.error}</div>
+          <div className="px-2 py-2 text-xs text-destructive wrap-anywhere">{metadata.error}</div>
         ) : metadata.data.length === 0 ? (
           <div className="px-2 py-2 text-xs text-muted-foreground">
             {t('auto.components.TaskPage.edf4bc4135', 'No assignable users.')}

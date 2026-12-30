@@ -7,7 +7,11 @@ import {
   CODEX_USER_INPUT_METHOD,
   CodexPromptRegistry
 } from './codex-prompt-registry'
-import { codexReadOnlyMcpOff } from './codex-structured-read-only'
+import {
+  codexReadOnlyMcpOff,
+  codexReadOnlyThreadConfig,
+  withCodexReadOnlyMcpOff
+} from './codex-structured-read-only'
 
 const ids = { threadId: 'thread-1', turnId: 'turn-1', itemId: 'item-1' }
 
@@ -51,13 +55,6 @@ describe('a read-only Codex session', () => {
     expect(connection.respond).toHaveBeenCalledWith(7, { decision: 'decline' })
   })
 
-  it('declines a disallowed command in look-around mode', () => {
-    const { connection } = answer(CODEX_COMMAND_APPROVAL_METHOD, {
-      command: "/bin/zsh -lc 'gh pr merge 12'"
-    })
-    expect(connection.respond).toHaveBeenCalledWith(7, { decision: 'decline' })
-  })
-
   it.each([
     "{touch,/tmp/pwned};/bin/sh -c 'git status'",
     "/tmp/evil/bash -c 'git status'",
@@ -88,6 +85,36 @@ describe('a read-only Codex session', () => {
       expect(
         answer(CODEX_COMMAND_APPROVAL_METHOD, { command: 'gh pr view 12' }).connection.respond
       ).toHaveBeenCalledWith(7, { decision: 'accept' })
+    })
+
+    // Codex shlex-joins its PowerShell argv: a path with backslashes is double-quoted (#56562).
+    it.each([
+      String.raw`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -Command 'orca bot chats'`,
+      String.raw`"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -NoProfile -Command 'orca bot chats 2>&1'`,
+      String.raw`"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -NoProfile -Command "orca bot suggest --title 'Review it' --why 'It waits' --ask 'Review it'"`
+    ])('accepts an escalated read in Codex PowerShell wrapper %s', (command) => {
+      expect(
+        answer(CODEX_COMMAND_APPROVAL_METHOD, { command }).connection.respond
+      ).toHaveBeenCalledWith(7, { decision: 'accept' })
+    })
+
+    it.each([
+      String.raw`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command 'orca bot chats'`,
+      String.raw`"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command 'orca bot chats'`,
+      String.raw`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -Command 'gh pr merge 12'`,
+      String.raw`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -Command 'gh pr view @args'`,
+      String.raw`"C:\\repo\\tools\\powershell.exe" -NoProfile -Command 'orca bot chats'`,
+      String.raw`"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -NoProfile -Command 'orca bot chats' -File x.ps1`,
+      String.raw`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -EncodedCommand 'b3JjYQ=='`,
+      String.raw`"C:\\WINDOWS\\system32\\cmd.exe" /c 'orca bot chats'`
+    ])('declines %s', (command) => {
+      expect(
+        answer(CODEX_COMMAND_APPROVAL_METHOD, { command }).connection.respond
+      ).toHaveBeenCalledWith(7, { decision: 'decline' })
+    })
+
+    it('disables login shells in thread config so Codex passes -NoProfile on Windows', () => {
+      expect(codexReadOnlyThreadConfig('look-around')).toMatchObject({ allow_login_shell: false })
     })
   })
 
@@ -160,5 +187,18 @@ describe("a read-only Codex run's MCP servers", () => {
     await expect(codexReadOnlyMcpOff(connection, '/bots/scout')).rejects.toThrow(
       "won't start a read-only run"
     )
+  })
+
+  it('opens a read-only launch with every server off, over any the launch turned on', async () => {
+    const connection = configRead({ type: 'user' })
+    const launch = {
+      cwd: '/bots/scout',
+      readOnly: 'look-around' as const,
+      threadConfig: { a: 1, 'mcp_servers.probe.enabled': true }
+    }
+    await expect(withCodexReadOnlyMcpOff(connection, launch)).resolves.toEqual({
+      ...launch,
+      threadConfig: { a: 1, 'mcp_servers.probe.enabled': false }
+    })
   })
 })

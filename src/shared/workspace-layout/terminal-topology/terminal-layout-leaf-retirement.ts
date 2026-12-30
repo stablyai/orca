@@ -1,23 +1,10 @@
 import type { TerminalLayoutSnapshot, TerminalPaneLayoutNode } from '../terminal-tab-types'
 import { collectLeafIds } from './terminal-pane-layout-tree'
-
-function pruneTerminalPane(
-  node: TerminalPaneLayoutNode | null,
-  retiredLeafIds: ReadonlySet<string>
-): TerminalPaneLayoutNode | null {
-  if (!node) {
-    return null
-  }
-  if (node.type === 'leaf') {
-    return retiredLeafIds.has(node.leafId) ? null : node
-  }
-  const first = pruneTerminalPane(node.first, retiredLeafIds)
-  const second = pruneTerminalPane(node.second, retiredLeafIds)
-  if (first && second) {
-    return { ...node, first, second }
-  }
-  return first ?? second
-}
+import {
+  collectTerminalLayoutPaneLeafIds,
+  ensureLayoutLeaf,
+  removeLayoutLeaves
+} from './terminal-pane-tree'
 
 function omitLeafRecords<T>(
   values: Record<string, T> | undefined,
@@ -32,12 +19,18 @@ function omitLeafRecords<T>(
   return Object.keys(retained).length > 0 ? retained : undefined
 }
 
-/** Drops leaves and their per-leaf records; null when no leaf remains. */
+/** Drops panes and their per-leaf records; null when no pane remains. */
 export function retireLeavesFromTerminalLayout(
   layout: TerminalLayoutSnapshot,
-  retiredLeafIds: ReadonlySet<string>
+  retiredLeafIds: ReadonlySet<string>,
+  equalize = false
 ): TerminalLayoutSnapshot | null {
-  const root = pruneTerminalPane(layout.root, retiredLeafIds)
+  // Why: a pane bound outside the tree still runs a terminal; ending its tab with the last tree pane strands it.
+  const root =
+    removeLayoutLeaves(layout.root, retiredLeafIds, equalize) ??
+    collectTerminalLayoutPaneLeafIds(layout)
+      .filter((leafId) => !retiredLeafIds.has(leafId))
+      .reduce<TerminalPaneLayoutNode | null>(ensureLayoutLeaf, null)
   if (!root) {
     return null
   }
@@ -47,8 +40,11 @@ export function retireLeavesFromTerminalLayout(
     layout.activeLeafId && retainedLeafIdSet.has(layout.activeLeafId)
       ? layout.activeLeafId
       : retainedLeafIds[0]!
+  // A chat pane that retired takes its marker with it.
+  const { chatLeafId, ...rest } = layout
   return {
-    ...layout,
+    ...rest,
+    ...(chatLeafId && retainedLeafIdSet.has(chatLeafId) ? { chatLeafId } : {}),
     root,
     activeLeafId,
     expandedLeafId:
@@ -56,6 +52,9 @@ export function retireLeavesFromTerminalLayout(
         ? layout.expandedLeafId
         : null,
     ptyIdsByLeafId: omitLeafRecords(layout.ptyIdsByLeafId, retiredLeafIds),
+    ...(layout.movedPtyIdsByLeafId
+      ? { movedPtyIdsByLeafId: omitLeafRecords(layout.movedPtyIdsByLeafId, retiredLeafIds) }
+      : {}),
     buffersByLeafId: omitLeafRecords(layout.buffersByLeafId, retiredLeafIds),
     scrollbackRefsByLeafId: omitLeafRecords(layout.scrollbackRefsByLeafId, retiredLeafIds),
     titlesByLeafId: omitLeafRecords(layout.titlesByLeafId, retiredLeafIds)

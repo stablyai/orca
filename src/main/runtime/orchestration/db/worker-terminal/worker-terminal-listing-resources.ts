@@ -4,7 +4,7 @@ import { WORKER_TERMINAL_RESOURCE_COLUMN_LIST } from '../row-column-lists'
 
 /** The row each Dispatch last handed on, newest like formerlyOwnedResourceIdSql; history only, never custody. */
 export function readFormerlyOwnedResources(
-  this: OrchestrationDbConnection,
+  connection: OrchestrationDbConnection,
   dispatchIds: readonly string[]
 ): Map<string, WorkerTerminalResourceRow> {
   if (dispatchIds.length === 0) {
@@ -13,7 +13,7 @@ export function readFormerlyOwnedResources(
   // A chain shares one row, so read the pairs first and each distinct row once, not once per Dispatch.
   // json_each keeps SQL arity constant so SyncDatabase caches one prepared statement across batch sizes.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both selected columns are NOT NULL TEXT keys of the prior-owner index.
-  const pairs = this.db
+  const pairs = connection.db
     .prepare(
       `SELECT p.dispatch_id, p.resource_id FROM worker_terminal_resource_prior_owners p
          JOIN worker_terminal_resources r ON r.id = p.resource_id
@@ -27,7 +27,7 @@ export function readFormerlyOwnedResources(
   }
   // Explicit projection + json_each so SyncDatabase caches this statement permanently.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow.
-  const rows = this.db
+  const rows = connection.db
     .prepare(
       `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
         WHERE id IN (SELECT value FROM json_each(?))`
@@ -46,7 +46,7 @@ export function readFormerlyOwnedResources(
 
 /** Each Dispatch's own terminal row. */
 export function readOwnedResources(
-  this: OrchestrationDbConnection,
+  connection: OrchestrationDbConnection,
   dispatchIds: readonly string[]
 ): Map<string, WorkerTerminalResourceRow> {
   if (dispatchIds.length === 0) {
@@ -54,7 +54,7 @@ export function readOwnedResources(
   }
   // Explicit projection + json_each so SyncDatabase caches this statement permanently.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow.
-  const rows = this.db
+  const rows = connection.db
     .prepare(
       `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
          WHERE owner_dispatch_id IN (SELECT value FROM json_each(?))`
@@ -64,11 +64,11 @@ export function readOwnedResources(
 }
 
 export function getWorkerTerminalListingSnapshot(
-  this: OrchestrationDbConnection,
+  connection: OrchestrationDbConnection,
   runId?: string
 ): { databaseId: number } | null {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MAX(rowid) is INTEGER | NULL.
-  const row = this.db
+  const row = connection.db
     .prepare(
       `SELECT MAX(d.rowid) AS database_id
          FROM dispatch_contexts d
@@ -79,11 +79,11 @@ export function getWorkerTerminalListingSnapshot(
 }
 
 export function getWorkerTerminalOrderingKey(
-  this: OrchestrationDbConnection,
+  connection: OrchestrationDbConnection,
   dispatchId: string
 ): { createdAt: string; dispatchId: string; databaseId: number } | null {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selected columns are NOT NULL dispatch/rowid keys.
-  const row = this.db
+  const row = connection.db
     .prepare(
       `SELECT d.id AS dispatch_id, d.rowid AS database_id,
               COALESCE(w.created_at, d.created_at) AS created_at

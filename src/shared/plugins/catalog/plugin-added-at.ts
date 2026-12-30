@@ -2,11 +2,6 @@
 // derivation (orca-site src/lib/plugins/pluginCatalog.ts and pluginNew.ts) so both show the same
 // plugins with the same ages. Catalogs carry no listing date; it is estimated from release dates.
 
-/** Cards the Newly added row may hold. */
-export const PLUGIN_NEW_LIMIT = 9
-/** Older listings aren't "new"; the row hides once nothing falls inside this window. */
-export const PLUGIN_NEW_WINDOW_DAYS = 30
-
 const HOUR_MS = 3_600_000
 const DAY_MS = 24 * HOUR_MS
 // Why: a date this far ahead of the local clock is wrong data, not skew, and is never shown.
@@ -41,23 +36,6 @@ export function pluginAddedAgeMs(addedAt: string | null | undefined, now: number
     return null
   }
   return Math.max(0, now - time)
-}
-
-/** Newest listings first, within the window. Items without a usable date never appear. */
-export function pickNewPlugins<T>(
-  items: readonly T[],
-  addedAtOf: (item: T) => string | null | undefined,
-  now: number,
-  { limit = PLUGIN_NEW_LIMIT, windowDays = PLUGIN_NEW_WINDOW_DAYS } = {}
-): T[] {
-  return items
-    .flatMap((item) => {
-      const age = pluginAddedAgeMs(addedAtOf(item), now)
-      return age !== null && age <= windowDays * DAY_MS ? [{ item, age }] : []
-    })
-    .sort((a, b) => a.age - b.age)
-    .slice(0, limit)
-    .map(({ item }) => item)
 }
 
 /**

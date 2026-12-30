@@ -8,6 +8,12 @@ export function isPiModelOptionId(value: string): boolean {
   return slash > 0 && slash < value.length - 1
 }
 
+export function piModelOptionIdRefusal(value: string): string | undefined {
+  return isPiModelOptionId(value)
+    ? undefined
+    : `Agent pi needs a provider/id model, such as anthropic/claude-sonnet-4-5; got ${value}.`
+}
+
 // Why: terminal launches need Pi's CLI flags; Pi chats keep applying picks over RPC.
 export const PI_LAUNCH_OPTION_CATALOG: AgentSessionOptionCatalog = {
   supportsWorkerLaunchPreferences: true,

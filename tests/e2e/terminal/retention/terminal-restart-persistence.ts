@@ -73,20 +73,6 @@ export async function bootstrapRestoredLaunch(
   await waitForPaneCount(page, paneCount, 30_000)
 }
 
-export async function setPaneTitleFromTerminalMenu(page: Page, title: string): Promise<void> {
-  const modifiers: ('Alt' | 'Control' | 'Meta' | 'Shift')[] =
-    process.platform === 'win32' ? ['Control'] : []
-  await page
-    .locator('.xterm:visible')
-    .first()
-    .click({ button: 'right', position: { x: 40, y: 40 }, modifiers })
-  await page.getByText('Set Title…', { exact: true }).click()
-  const titleInput = page.locator('.pane-title-input').first()
-  await expect(titleInput).toBeVisible()
-  await titleInput.fill(title)
-  await titleInput.press('Enter')
-}
-
 export async function getTabCustomTitle(
   page: Page,
   worktreeId: string,
