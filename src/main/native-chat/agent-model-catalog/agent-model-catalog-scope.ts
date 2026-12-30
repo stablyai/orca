@@ -11,7 +11,8 @@ import { independentAgentModelCatalog } from '../../../shared/agent-session/opti
 import {
   PendingCatalogEnvironment,
   type AgentModelCatalogLookup,
-  type AgentModelCatalogResolvedProbe
+  type AgentModelCatalogResolvedProbe,
+  type AgentModelCatalogStampScope
 } from './agent-model-catalog-discovery'
 import { sessionWorkspacePath, type AgentModelCatalogRecord } from './agent-model-catalog-workspace'
 import type { AgentSessionUnavailable } from '../../../shared/agent-session/failures/agent-session-availability'
@@ -30,8 +31,7 @@ type OrderedScopeParams = ScopeParams & {
   observe: (
     fingerprint: string,
     stamp: string | undefined,
-    alternate?: string,
-    folder?: string
+    scope?: AgentModelCatalogStampScope
   ) => boolean
 }
 
@@ -50,12 +50,7 @@ async function probeListingInputs(
 ): Promise<{ resolved: AgentModelCatalogResolvedProbe | null | undefined } | null> {
   const observe = (resolved: AgentModelCatalogResolvedProbe | null | undefined): boolean =>
     (params.savedOnly && resolved?.inputStamp === undefined) ||
-    params.observe(
-      fingerprint,
-      resolved?.inputStamp,
-      resolved?.alternateInputStamp,
-      resolved?.stampFolder
-    )
+    params.observe(fingerprint, resolved?.inputStamp, resolved ?? undefined)
   let pending = false
   let resolved = await lookUp(params.savedOnly ? 'saved' : 'snapshot')?.catch((error: unknown) => {
     pending = error instanceof PendingCatalogEnvironment
@@ -103,9 +98,9 @@ export async function resolveAgentModelCatalogScope(
   try {
     const ordered: OrderedScopeParams = {
       ...params,
-      observe: (key, stamp, alternate, folder) => {
+      observe: (key, stamp, scope) => {
         observed = key
-        return inputs.observe(key, stamp, alternate, undefined, folder)
+        return inputs.observe(key, stamp, scope)
       },
       advanceLookup: inputs.recover
     }

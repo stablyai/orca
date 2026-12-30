@@ -132,16 +132,29 @@ it('clears an ordinary failure on a settled incomplete listing', () => {
   expect(store.failure('exact')).toBeNull()
 })
 
-it('shares one listing between waiting readers whose stamps are equivalent', async () => {
+it.each([
+  {
+    order: 'folder first',
+    readers: ['/workspace', undefined],
+    runs: ['/workspace'],
+    answers: [{ models: [{ id: 'folder-model' }] }, { models: [{ id: 'folder-model' }] }]
+  },
+  {
+    order: 'account first',
+    readers: [undefined, '/workspace'],
+    runs: ['', '/workspace'],
+    answers: [{ origin: 'unknown', listingInProgress: true }, { models: [{ id: 'folder-model' }] }]
+  }
+])('gives a folder reader its own list and lets an account reader join it: $order', async (row) => {
   const store = new AgentModelCatalogStore()
   const started = Promise.withResolvers<void>()
   const listed = Promise.withResolvers<void>()
-  let runs = 0
-  const run = async () => {
-    runs += 1
+  const runs: string[] = []
+  const list = async (folder: string) => {
+    runs.push(folder)
     started.resolve()
     await listed.promise
-    return signedIn
+    return { ...signedIn, models: models([folder ? 'folder-model' : 'account-model']) }
   }
   const service = createAgentModelCatalogService({
     store,
@@ -150,30 +163,30 @@ it('shares one listing between waiting readers whose stamps are equivalent', asy
     drivesRecord: () => true,
     resolveAccountHome: async () => ({ variable: 'XDG_DATA_HOME', path: '/account' }),
     probes: {
-      kilo: Object.assign(run, {
+      kilo: Object.assign(async () => list(''), {
         resolve: async (_home: unknown, folder: string) => ({
           identity: folder,
           inputStamp: folder ? 'workspace' : 'account',
           alternateInputStamp: folder ? 'account' : 'workspace',
-          run
+          ...(folder ? {} : { joinsFolderListing: true as const }),
+          run: () => list(folder)
         })
       })
     }
   })
   try {
-    const request = { agent: 'kilo', waitForListing: true }
-    const first = service.read({ ...request, workspacePath: '/workspace' })
+    const [first, second] = row.readers.map((workspacePath) => ({
+      agent: 'kilo',
+      waitForListing: true,
+      workspacePath
+    }))
+    const firstRead = service.read(first)
     await started.promise
-    const second = service.read(request)
-    await service.demandAndRead({ agent: 'kilo' })
+    const secondRead = service.read(second)
+    await service.demandAndRead({ ...second, waitForListing: undefined })
     listed.resolve()
-    for (const answer of await Promise.all([first, second])) {
-      expect(answer).toMatchObject({
-        origin: 'probe',
-        models: [{ id: 'claude-sonnet' }, { id: 'gateway-model' }]
-      })
-    }
-    expect(runs).toBe(1)
+    expect(await Promise.all([firstRead, secondRead])).toMatchObject(row.answers)
+    expect(runs).toEqual(row.runs)
   } finally {
     listed.resolve()
     await service.stop()

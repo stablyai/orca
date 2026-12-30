@@ -69,6 +69,7 @@ export async function acpModelCatalogStampWithConfig(
   inputStamp: string
   alternateInputStamp?: string
   stampFolder?: string
+  joinsFolderListing?: true
   configInput: AcpModelConfigInput
 }> {
   const readsConfig =
@@ -84,17 +85,23 @@ export async function acpModelCatalogStampWithConfig(
       alternateInputStamp = stamp
     }
   )
+  const { env, homePath, workspace } = input
+  const configPaths = (directory: string) =>
+    JSON.stringify(spec.modelConfigFiles?.({ env, homePath, directory }))
+  // No alternate means the command resolves differently in this folder.
+  const followsFolder =
+    workspace !== '' &&
+    ((spec.modelDiscovery.kind === 'command' && !alternateInputStamp) ||
+      configPaths(workspace) !== configPaths(homePath))
   return {
     inputStamp,
     alternateInputStamp,
-    // No alternate means the command resolves differently in this folder.
-    ...(spec.modelDiscovery.kind === 'command' && !alternateInputStamp
-      ? { stampFolder: input.workspace }
-      : {}),
+    ...(followsFolder ? { stampFolder: workspace } : {}),
+    ...(workspace === '' ? { joinsFolderListing: true } : {}),
     configInput: {
-      env: input.env,
-      homePath: input.homePath,
-      directory: input.workspace || input.homePath,
+      env,
+      homePath,
+      directory: workspace || homePath,
       ...(configFiles ? { configFiles } : {})
     }
   }
