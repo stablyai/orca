@@ -24,6 +24,7 @@ import {
   claudeProfileMissing,
   claudeProfileSetupFailed
 } from '../routing/claude-profile-launch-errors'
+import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   isSameClaudeLogin,
   readClaudeFolderLoginAsync,
@@ -199,35 +200,48 @@ export class ClaudeWslProfileRouter {
     purpose: 'launch' | 'push' = 'launch'
   ): Promise<ClaudeRuntimeAuthPreparation> {
     const requireRunning = purpose === 'push' ? requireRunningNow(distro) : undefined
-    await requireRunning?.()
-    const { home, selected, profile } = await this.resolve(distro)
-    const prepared = profile && (await hasMarker(distro, profile))
-    const check =
-      profile && purpose === 'launch' && this.checks.forLaunch(distro, home, profile.accountId)
-    if (profile && !prepared) {
-      const setUp = requireRunning
-        ? this.setUp(distro, home, profile.accountId, requireRunning)
-        : this.setUpForUse(distro, home, profile.accountId)
-      await setUp.catch(async (error: unknown) => {
-        // A stopped distro is reported as that, so the push waits for it to run.
-        await requireRunning?.()
-        console.warn('[claude-profile] WSL account setup failed:', error)
-        throw claudeProfileSetupFailed()
-      })
-    } else if (profile) {
-      // Starting guest Node for each refresh would delay launches.
-      this.setUpInBackground(distro, home, profile.accountId)
-    }
-    if (check && (await withTimeout(check, 2000, 'timeout')) === 'failed') {
-      throw claudeProfileSetupFailed()
-    }
-    // Re-read selection after setup so a concurrent switch cannot be overwritten by a stale pointer.
-    if (this.accountIn(distro)) {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
       await requireRunning?.()
-      const current = await this.routed(distro, home, this.selectedProfile(home, distro))
-      await writePointer(distro, this.pointerIn(home), current?.home ?? '', requireRunning)
+      const { home, selected, profile } = await this.resolve(distro)
+      const prepared = profile && (await hasMarker(distro, profile))
+      const check =
+        profile && purpose === 'launch' && this.checks.forLaunch(distro, home, profile.accountId)
+      let setupError: unknown = null
+      if (profile && !prepared) {
+        const setUp = requireRunning
+          ? this.setUp(distro, home, profile.accountId, requireRunning)
+          : this.setUpForUse(distro, home, profile.accountId)
+        await setUp.catch(async (error: unknown) => {
+          // A stopped distro is reported as that, so the push waits for it to run.
+          await requireRunning?.()
+          console.warn('[claude-profile] WSL account setup failed:', error)
+          setupError = claudeProfileSetupFailed()
+        })
+      } else if (profile) {
+        // Starting guest Node for each refresh would delay launches.
+        this.setUpInBackground(distro, home, profile.accountId)
+      }
+      if (!setupError && check && (await withTimeout(check, 2000, 'timeout')) === 'failed') {
+        setupError = claudeProfileSetupFailed()
+      }
+      if (!setupError && this.accountIn(distro)) {
+        await requireRunning?.()
+        const pointerProfile = await this.routed(distro, home, selected)
+        if (this.selectedProfile(home, distro)?.accountId !== selected?.accountId) {
+          continue
+        }
+        await writePointer(distro, this.pointerIn(home), pointerProfile?.home ?? '', requireRunning)
+      }
+      // A switch during setup or publication supersedes the previous account's result.
+      if (this.selectedProfile(home, distro)?.accountId !== selected?.accountId) {
+        continue
+      }
+      if (setupError) {
+        throw setupError
+      }
+      return this.preparationFor(distro, home, profile, selected?.accountId ?? null)
     }
-    return this.preparationFor(distro, home, profile, selected?.accountId ?? null)
+    throw launchAccountFencedError('the Claude account kept changing while the launch was prepared')
   }
 
   /** Compare pre-routing terminals against the selection; null means no account is selected. */

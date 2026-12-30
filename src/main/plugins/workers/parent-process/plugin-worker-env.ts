@@ -31,6 +31,7 @@ import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-ch
 import { removeChromiumDisabledSessionBus } from '../../../pty/shell-startup/chromium-session-bus-env'
 import { PLUGIN_HOST_STRUCTURED_IPC_ENV } from '../../../../shared/plugins/workers/plugin-host-protocol'
 import {
+  PLUGIN_WORKER_ENDS_GROUP,
   PLUGIN_WORKER_PARENT_WATCHDOG_ENV,
   PLUGIN_WORKER_PARENT_WATCHDOG_FD
 } from '../child-runtime/plugin-worker-parent-watchdog'
@@ -39,23 +40,35 @@ const pluginWorkerStdio = ['ignore', 'pipe', 'pipe', 'ipc'] satisfies SpawnOptio
 
 export function pluginWorkerLaunchOptions(
   env: NodeJS.ProcessEnv,
-  electronFork = process.versions.electron !== undefined,
-  backend = process.type !== 'browser' && isDesktopCoreOwnerBackend(),
-  platform: NodeJS.Platform = process.platform
+  {
+    holdsConnection = false,
+    electronFork = process.versions.electron !== undefined,
+    backend = process.type !== 'browser' && isDesktopCoreOwnerBackend(),
+    platform = process.platform
+  }: {
+    holdsConnection?: boolean
+    electronFork?: boolean
+    backend?: boolean
+    platform?: NodeJS.Platform
+  } = {}
 ): Pick<SpawnOptions, 'env' | 'stdio' | 'detached' | 'windowsHide'> {
   const windows = platform === 'win32'
   // Electron workers can leave libuv's job without detaching a hidden Windows console.
-  if (windows ? !electronFork : !backend) {
+  if (windows ? !electronFork : !backend && !holdsConnection) {
     return windows
       ? { env, stdio: pluginWorkerStdio, windowsHide: true }
       : { env, stdio: pluginWorkerStdio }
   }
   // Overlapped gives the watchdog an async pipe handle so normal worker exit does not cancel a blocking read.
   return {
-    detached: windows,
+    // Its own process group lets Orca end what a connection holder started, even once it is gone.
+    detached: windows || holdsConnection,
     ...(windows ? { windowsHide: true } : {}),
     stdio: [...pluginWorkerStdio, windows ? 'overlapped' : 'pipe'],
-    env: { ...env, [PLUGIN_WORKER_PARENT_WATCHDOG_ENV]: backend ? 'backend' : '1' }
+    env: {
+      ...env,
+      [PLUGIN_WORKER_PARENT_WATCHDOG_ENV]: `${backend ? 'backend' : '1'}${holdsConnection ? PLUGIN_WORKER_ENDS_GROUP : ''}`
+    }
   }
 }
 

@@ -8,6 +8,7 @@ import { installFocusedHostGestureWake } from '@/runtime/rpc/calls/focused-host-
 import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
 import { useAppStore } from '@/store/index'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import type { AppState } from '@/store/types'
 import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
@@ -112,6 +113,28 @@ it('reports a restored workspace as automatic until the user picks it', () => {
   activateAndRevealWorktree('repo::/restored', { executionHostId: hostId })
   activateAndRevealWorktree('repo::/restored', { executionHostId: hostId })
   expect(reports.slice(1)).toEqual([{ environmentId: 'wsl:qarun', automatic: false }])
+})
+
+it('replays same-ID workspace visits on their own hosts', () => {
+  const paired = row('restored')
+  const local = makeWorktree({ ...paired, hostId: 'local' })
+  const state = useAppStore.getState()
+  useAppStore.setState({ worktreesByRepo: { repo: [...state.worktreesByRepo.repo, local] } })
+
+  activateAndRevealWorktree(paired.id, { executionHostId: 'local' })
+  activateAndRevealWorktree(paired.id, { executionHostId: hostId })
+  expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(hostId)
+
+  state.goBackWorktree()
+  expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe('local')
+  state.goForwardWorktree()
+  expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(hostId)
+
+  state.goBackWorktree()
+  useAppStore.setState({ worktreesByRepo: { repo: [local] } })
+  state.goForwardWorktree()
+  expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe('local')
+  expect(useAppStore.getState().worktreeNavHistoryIndex).toBe(0)
 })
 
 it("reports a deletion's successor as automatic, and an unmarked open as the user's", () => {

@@ -23,6 +23,21 @@ describe('pluginWorkerEnv', () => {
     }
   })
 
+  // Else the end of Orca would also end what a plugin moved into a group of its own on purpose.
+  it('lets only a connection holder lead a process group that ends with Orca', () => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+    const launch = (holdsConnection: boolean) =>
+      pluginWorkerLaunchOptions({}, { electronFork: true, backend: true, holdsConnection })
+    expect(launch(false)).toMatchObject({
+      detached: false,
+      env: { ORCA_PLUGIN_WORKER_PARENT_WATCHDOG: 'backend' }
+    })
+    expect(launch(true)).toMatchObject({
+      detached: true,
+      env: { ORCA_PLUGIN_WORKER_PARENT_WATCHDOG: 'backend-group' }
+    })
+  })
+
   it.each([
     ['darwin', 'orca'],
     ['win32', 'orca.exe']
@@ -162,16 +177,28 @@ describe('buildPluginWorkerEnv', () => {
 describe('pluginWorkerLaunchOptions', () => {
   it('sets windowsHide on win32 for Electron and non-Electron forks and keeps it unset elsewhere', () => {
     const env = { PATH: 'C:\\Windows' }
-    const winElectron = pluginWorkerLaunchOptions(env, true, false, 'win32')
+    const winElectron = pluginWorkerLaunchOptions(env, {
+      electronFork: true,
+      backend: false,
+      platform: 'win32'
+    })
     expect(winElectron.windowsHide).toBe(true)
     expect(winElectron.detached).toBe(true)
     expect(winElectron.stdio).toEqual(['ignore', 'pipe', 'pipe', 'ipc', 'overlapped'])
 
-    const winNode = pluginWorkerLaunchOptions(env, false, false, 'win32')
+    const winNode = pluginWorkerLaunchOptions(env, {
+      electronFork: false,
+      backend: false,
+      platform: 'win32'
+    })
     expect(winNode.windowsHide).toBe(true)
     expect(winNode.detached).toBeUndefined()
 
-    expect(pluginWorkerLaunchOptions(env, true, false, 'linux')).not.toHaveProperty('windowsHide')
-    expect(pluginWorkerLaunchOptions(env, true, false, 'darwin')).not.toHaveProperty('windowsHide')
+    expect(
+      pluginWorkerLaunchOptions(env, { electronFork: true, backend: false, platform: 'linux' })
+    ).not.toHaveProperty('windowsHide')
+    expect(
+      pluginWorkerLaunchOptions(env, { electronFork: true, backend: false, platform: 'darwin' })
+    ).not.toHaveProperty('windowsHide')
   })
 })
