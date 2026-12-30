@@ -37,6 +37,7 @@ import { botShareCheckSummary, botShareLines } from './bot-share-copy'
 import type { useHostOrcaSignIn } from './use-host-orca-sign-in'
 import type { PhoneShareLinkState } from './use-phone-bot-share-link'
 import { uniqueEvents, type ShareContext, type ShareList } from './mobile-share-pages'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 export type Phase = { kind: 'idle' } | { kind: 'busy' } | { kind: 'done'; updated: boolean }
 /** "2 of 3", or every name when all are picked. */
@@ -115,7 +116,7 @@ export function ShareOverview(props: {
         <ListRow
           leading={icon(Brain)}
           title={t('bots.share.includeMemory', 'Include memory')}
-          accessory={<LoadingSpinner size={16} color={colors.textMuted} />}
+          accessory={<WaitSpinner color={colors.textMuted} />}
         />
       </SettingsSection>
     )

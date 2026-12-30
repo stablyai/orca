@@ -202,6 +202,8 @@ function createMobileNativeChatRowSlide(deps: {
       return
     }
     stop()
+    // The line slides on from where it was drawn, so its place is read without its own glide.
+    lineGlide.stop()
     const { left, slides, moves } = planOf(marked.parts, box, scroller.getBoundingClientRect())
     if (!moves && left.length === 0) {
       return

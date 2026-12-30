@@ -1,7 +1,7 @@
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import type { NativeChatLiveLine } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-live-line'
-import { splitNativeChatBlocks } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-fold'
-import { nativeChatToolRunHeader } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-header'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { NativeChatLiveLine } from '#shared/native-chat/transcript/row-content/native-chat-live-line'
+import { splitNativeChatBlocks } from '#shared/native-chat/tools/native-chat-tool-fold'
+import { nativeChatToolRunHeader } from '#shared/native-chat/tools/native-chat-tool-run-header'
 
 /** Whether the live line would name the step that the live tool run right above it already names
  *  ("Running a command" under "Running 2 commands"). It then says only how long the turn has run. */
