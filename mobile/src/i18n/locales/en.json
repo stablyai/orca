@@ -9619,6 +9619,7 @@
       "agent": "Agent",
       "project": "Project",
       "unavailable": "Unavailable",
+      "updateNeeded": "Update needed",
       "workspace": "Workspace",
       "instructions": "Instructions",
       "runNow": "Run now",

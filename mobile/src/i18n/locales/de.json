@@ -6915,6 +6915,7 @@
       "schedule": "Zeitplan",
       "project": "Projekt",
       "unavailable": "Nicht verfügbar",
+      "updateNeeded": "Update erforderlich",
       "workspace": "Arbeitsbereich",
       "edit": "Bearbeiten",
       "deleteAutomation": "Automatisierung löschen",

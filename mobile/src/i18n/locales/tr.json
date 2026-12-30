@@ -6844,6 +6844,7 @@
       "agent": "Ajan",
       "project": "Proje",
       "unavailable": "Kullanılamıyor",
+      "updateNeeded": "Güncelleme gerekiyor",
       "workspace": "Çalışma Alanı",
       "edit": "Düzenle",
       "deleteAutomation": "Otomasyonu sil",

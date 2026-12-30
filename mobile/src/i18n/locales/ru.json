@@ -7174,6 +7174,7 @@
       "agent": "Агент",
       "project": "Проект",
       "unavailable": "Недоступно",
+      "updateNeeded": "Требуется обновление",
       "workspace": "Рабочее пространство",
       "edit": "Правка",
       "deleteAutomation": "Удалить автоматизацию",
