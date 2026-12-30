@@ -144,6 +144,7 @@ const PAGE_ASYNC_STORAGE_MODULE = join(
 
 // nodePaths cannot override shared modules’ root Zod resolution. Alias mobile’s package to match tsconfig and salvage/container instances; esbuild picks its ESM module entry.
 const MOBILE_ZOD_PACKAGE = join(mobileDir, 'node_modules', 'zod')
+const MOBILE_REACT_DOM_PACKAGE = join(mobileDir, 'node_modules', 'react-dom')
 
 const ROUTE_MANIFEST_PLUGIN_NAME = 'orca-route-manifest'
 const LUCIDE_PLUGIN_NAME = 'orca-lucide-barrel-provider'
@@ -275,7 +276,10 @@ export function mobileWebAppBuildOptions(routes, catalogKeep = null) {
     alias: {
       // Linked packages can resolve their own React before nodePaths. Hooks and the renderer must share it.
       react: join(mobileDir, 'node_modules', 'react'),
-      'react-dom': join(mobileDir, 'node_modules', 'react-dom'),
+      // An absolute package alias bypasses esbuild's browser export conditions for these subpaths.
+      'react-dom/server': join(MOBILE_REACT_DOM_PACKAGE, 'server.browser.js'),
+      'react-dom/static': join(MOBILE_REACT_DOM_PACKAGE, 'static.browser.js'),
+      'react-dom': MOBILE_REACT_DOM_PACKAGE,
       'react-native': 'react-native-web',
       '@react-native-async-storage/async-storage': PAGE_ASYNC_STORAGE_MODULE,
       zod: MOBILE_ZOD_PACKAGE,
