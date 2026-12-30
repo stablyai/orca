@@ -4,7 +4,9 @@ import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-co
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { BotItemChatCard } from '../bots/items/bot-item-local-cards'
 import {
+  answerLine,
   connectorPromptText,
+  promptCardEnd,
   type ConnectorPromptCards,
   type PromptCardRetirement
 } from '../external-conversations/connector-prompt-cards'
@@ -111,10 +113,6 @@ export async function postTelegramPrompt(
   }
 }
 
-/** The choice and where it was made, apart as on a Lark card, so neither reads as part of the other. */
-const answerLine = (where: string, label?: string): string =>
-  label ? `✓ ${label} · ${where}` : `✓ ${where}`
-
 /** Message ids are only unique within their chat. */
 export const telegramItemCardRef = (chatId: number, messageId: number): string =>
   `${chatId}/${messageId}`
@@ -214,17 +212,11 @@ export async function retireTelegramPrompts(
   why: PromptCardRetirement
 ): Promise<void> {
   for (const entry of prompts) {
-    const how =
-      why.kind === 'closed'
-        ? 'This prompt is no longer pending.'
-        : why.kind === 'answered_here'
-          ? answerLine('Answered here')
-          : answerLine('Answered in Orca', why.answeredWith)
     await client
       .editMessageText({
         chatId: entry.chatId,
         messageId: entry.messageId,
-        text: promptWithStatus(entry.promptText, how),
+        text: promptWithStatus(entry.promptText, promptCardEnd(why)),
         parseMode: 'HTML'
       })
       .catch(() => undefined)
