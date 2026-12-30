@@ -6471,7 +6471,6 @@
       "viewNumber": "Ansicht #{{number}}",
       "viewOrder": "Reihenfolge der Ansicht"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_one": "{{count}} Kommentar",
       "comments_other": "{{count}} Kommentare",
@@ -6504,13 +6503,11 @@
       "cloneTo": "Nach {{host}} klonen",
       "chooseItsFolder": "Ordner auswählen…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Beschreibung",
       "noDescription": "Keine Beschreibung.",
       "title": "Titel"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Alle Repositorys",
       "upstreamSource": "Upstream · {{slug}}",
@@ -7841,7 +7838,6 @@
       "replyToValue": "{{value0}} antworten",
       "create": "Erstellen",
       "removingDefault": "Wenn du {{name}} entfernst, wechselt die Einstellung „Antworten“ zu „Nur bei Erwähnung“.",
-      "loadEarlierMessages": "Frühere Nachrichten laden",
       "memberRemoved": "Mitglied entfernt",
       "composerPlaceholder": "Nachricht an die Gruppe, mit @ einen Bot erwähnen",
       "repliesValue": "Antworten: {{value0}}",
