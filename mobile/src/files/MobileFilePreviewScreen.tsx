@@ -9,10 +9,12 @@ import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { getWorktreeLabel } from '../worktree/row-presentation/worktree-label'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
 import { useMobileFilePreviewLoad } from './preview/use-mobile-file-preview-load'
+import { usePreviewUnlessConnecting } from './preview/use-preview-unless-connecting'
 import { useMobileFilePreviewRetry } from './preview/use-mobile-file-preview-retry'
 import { loadMobileFilePreview } from './preview/mobile-file-preview-request'
 import { MobileFilePreviewDiscardModal } from './preview/MobileFilePreviewDiscardModal'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
+import { RouteOfflineBanner } from '../components/host-connection/RouteOfflineBanner'
 import { MobileFilePreviewBody } from './preview/MobileFilePreviewBody'
 import { usePreviewSourceMode } from './preview/documents/MobilePreviewSourceTabs'
 import { MobileFilePreviewHeader } from './preview/MobileFilePreviewHeader'
@@ -48,6 +50,8 @@ import { dropDocumentEditDraft } from '../drafts/document-edit-draft-rows'
 import { useThemedStyles } from '../theme/themed-styles'
 
 import { MobileChatAttachmentRoute } from './attachments/MobileChatAttachmentRoute'
+import { askableRead } from '../query/askable-reads'
+import { LoadedContent } from '../components/motion/LoadedContent'
 
 type Props = {
   route: MobileFilePreviewRouteState
@@ -81,12 +85,18 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
   // Use the shared route handoff to keep this screen within the bundle asset budget.
   const router = useWorkspaceRouteHandoff()
   const previewParams = route.ok ? route.params : null
-  const { client, state: connState } = useWorkspaceClient(previewParams?.hostId)
-  const [preview, setPreview] = useState<MobileFilePreviewResult>(() =>
+  const { client, state: connState, pairedHostState } = useWorkspaceClient(previewParams?.hostId)
+  const [loadedPreview, setPreview] = useState<MobileFilePreviewResult>(() =>
     route.ok
       ? { status: 'loading', message: t('files.filePreviewScreen.loading', 'Loading preview...') }
       : previewError(route.message)
   )
+  const preview = usePreviewUnlessConnecting(loadedPreview, {
+    hostId: previewParams?.hostId,
+    state: connState,
+    pairedHostState
+  })
+  const [readAt, setReadAt] = useState<number | null>(null)
   const draftSourceKeyRef = useRef<string | null>(null)
   const routePreviewSource = useMemo(
     () => (previewParams ? previewSourceFromRoute(previewParams) : null),
@@ -190,12 +200,12 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
       draftContentRef.current !== savedContentRef.current
     if (!client || connState !== 'connected') {
       if (preserveDirtyDraft) {
-        setSaveError(translate('common.waitingForHost', 'Waiting for host…'))
+        setSaveError(translate('common.waitingForHost', 'Waiting for your computer…'))
         return
       }
       setPreview({
         status: 'waiting',
-        message: translate('common.waitingForHost', 'Waiting for host…'),
+        message: translate('common.waitingForHost', 'Waiting for your computer…'),
         reconnect: true
       })
       return
@@ -208,16 +218,18 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
     }
     setSaveError('')
     try {
-      const result = await loadMobileFilePreview(client, loadSource, undefined, {
-        isCurrent,
-        onTerminalArtifactSourceRefreshed: (source) => {
-          if (isCurrent()) {
-            previewSourceRef.current = source
-            setPreviewSource(source)
-          }
-        },
-        refreshGrant: true
-      })
+      const result = await askableRead(() =>
+        loadMobileFilePreview(client, loadSource, undefined, {
+          isCurrent,
+          onTerminalArtifactSourceRefreshed: (source) => {
+            if (isCurrent()) {
+              previewSourceRef.current = source
+              setPreviewSource(source)
+            }
+          },
+          refreshGrant: true
+        })
+      )
       if (!isCurrent()) {
         return
       }
@@ -239,6 +251,7 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
         acceptLoaded(loadedContent)
         draftSourceKeyRef.current = previewSourceKey
       }
+      setReadAt(Date.now())
       setPreview(result)
     } catch (err) {
       if (!isCurrent()) {
@@ -344,41 +357,52 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
         onSave={() => void save('save')}
         showToast={showToast}
       />
+      <RouteOfflineBanner
+        hasData={preview.status === 'ready' || preview.status === 'empty'}
+        // Media is ready before its bytes are read.
+        asOf={'kind' in preview && preview.kind === 'media' ? null : readAt}
+        resizesOnce
+      />
       <MobileFilePreviewPlaceContext value={handover}>
-        <MobileFilePreviewBody
-          preview={preview}
-          client={client}
-          connected={connState === 'connected'}
-          worktreeId={worktreeId}
-          relativePath={displayPath}
-          title={title || t('files.filePreviewScreen.fileTitle', 'File')}
-          editable={editing}
-          autoFocus={editRequested}
-          previewMode={previewMode}
-          draftContent={draftContent}
-          saveError={saveError}
-          lineColumn={lineColumn}
-          onDraftChange={setDraftContent}
-          onImageError={() =>
-            setPreview({
-              status: 'error',
-              message: t('files.filePreviewScreen.loadFailed', 'Unable to load preview'),
-              reconnect: false
-            })
-          }
-          onRetry={retry}
-          unavailableAction={
-            share && !share.busy && !share.failure
-              ? { label: t('files.fileExplorerRowActions.share', 'Share'), onPress: share.onPress }
-              : null
-          }
-          onTerminalArtifactSourceRefreshed={(source) => {
-            previewSourceRef.current = source
-            setPreviewSource(source)
-          }}
-          linkParams={previewParams}
-          onOpenFileFailed={showToast}
-        />
+        <LoadedContent key={preview.status === 'loading' ? 'waiting' : 'loaded'} fill>
+          <MobileFilePreviewBody
+            preview={preview}
+            client={client}
+            connected={connState === 'connected'}
+            worktreeId={worktreeId}
+            relativePath={displayPath}
+            title={title || t('files.filePreviewScreen.fileTitle', 'File')}
+            editable={editing}
+            autoFocus={editRequested}
+            previewMode={previewMode}
+            draftContent={draftContent}
+            saveError={saveError}
+            lineColumn={lineColumn}
+            onDraftChange={setDraftContent}
+            onImageError={() =>
+              setPreview({
+                status: 'error',
+                message: t('files.filePreviewScreen.loadFailed', 'Unable to load preview'),
+                reconnect: false
+              })
+            }
+            onRetry={retry}
+            unavailableAction={
+              share && !share.busy && !share.failure
+                ? {
+                    label: t('files.fileExplorerRowActions.share', 'Share'),
+                    onPress: share.onPress
+                  }
+                : null
+            }
+            onTerminalArtifactSourceRefreshed={(source) => {
+              previewSourceRef.current = source
+              setPreviewSource(source)
+            }}
+            linkParams={previewParams}
+            onOpenFileFailed={showToast}
+          />
+        </LoadedContent>
       </MobileFilePreviewPlaceContext>
       <MobileFilePreviewEditDraft
         draftKey={editDraftKey}

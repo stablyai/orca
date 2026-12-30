@@ -1,3 +1,4 @@
+import { KEYBOARD_RIDE_LAID } from '../../../../components/motion/keyboard-ride-laid'
 import type { MobileNativeChatItemJump } from './use-mobile-native-chat-item-navigation'
 import { useMobileNativeChatPageItemJump } from './use-mobile-native-chat-page-item-jump'
 import {
@@ -48,8 +49,12 @@ import { useMobileNativeChatScrollHold } from './use-mobile-native-chat-scroll-h
 import { useMobileNativeChatSendPin } from './use-mobile-native-chat-send-pin'
 import { useMobileNativeChatPageListHandle } from './use-mobile-native-chat-page-list-handle'
 import { useMobileNativeChatTopTrip } from './use-mobile-native-chat-top-trip'
+import * as rowSlide from './mobile-native-chat-row-slide'
+import { useMobileNativeChatStepsLeft } from './use-mobile-native-chat-steps-left'
 
 type Row = { item: NativeChatMessage; index: number }
+type RenderRow = ((row: Row) => ReactElement) | null
+type CommitStamp = MobileNativeChatCommitStamp<ReactElement | null, RenderRow>
 type Scroller = MobileNativeChatScrollNode & MobileNativeChatScrollEventTarget
 // RN 0.88 types these handles as native tags; on web they are the DOM nodes this list observes.
 const isScroller = (node: unknown): node is Scroller =>
@@ -71,6 +76,10 @@ type Props = {
   resolveRow?: chatWindow.ResolveRowDisclosure
   // Regrouping changes layout, so preserve the reading place through the update.
   layoutKey: string
+  /** Counts the turns that ended while this chat was shown. */
+  turnEnds?: number
+  /** The steps of a turn that ended under the reader have left the screen. */
+  onStepsLeft?: () => void
   contentContainerStyle: StyleProp<ViewStyle>
   header: ReactElement | null
   footer: ReactElement | null
@@ -104,6 +113,8 @@ export function MobileNativeChatPageList({
   runs,
   resolveRow,
   layoutKey,
+  turnEnds = 0,
+  onStepsLeft,
   contentContainerStyle,
   header,
   footer: liveFooter,
@@ -143,7 +154,8 @@ export function MobileNativeChatPageList({
     renderItem,
     resolveRow,
     layoutKey,
-    rowKeys
+    rowKeys,
+    turnEnds
   }
   const { heldRef, held, touching, growth, resting, hold, unhold } = useMobileNativeChatScrollHold({
     liveSnap,
@@ -247,6 +259,10 @@ export function MobileNativeChatPageList({
     { pinnedTurn, onSendPinned, onSentRowGone, onEndDistance }
   )
 
+  const { easing: busy } = sendPin
+  const slide = rowSlide.useMobileNativeChatRowSlide(scroll, rowsBoxRef, busy, isFollowing)
+  const foldStepsLeft = useMobileNativeChatStepsLeft(onStepsLeft, { latest, rowBox, resting, busy })
+
   const topTrip = useMobileNativeChatTopTrip({
     scroller,
     rowBox,
@@ -294,22 +310,25 @@ export function MobileNativeChatPageList({
       } else if (step.underfilled) {
         askToFill.current?.()
       }
+      foldStepsLeft(s)
     },
-    [isFollowing, redraw, resting, rowBox, stepGate, topTrip]
+    [foldStepsLeft, isFollowing, redraw, resting, rowBox, stepGate, topTrip]
   )
 
   const settleLayout = useCallback(
     (s: Scroller, force = false, fromLayout = false) => {
-      drawAndFetch(s, topTrip.placeAfterLayout(s, force), fromLayout)
-      if (latest.current.drawsLive) {
-        onLaidOut()
-      }
+      slide.layout(() => {
+        drawAndFetch(s, topTrip.placeAfterLayout(s, force), fromLayout)
+        if (latest.current.drawsLive) {
+          onLaidOut()
+        }
+      })
     },
-    [drawAndFetch, onLaidOut, topTrip]
+    [drawAndFetch, onLaidOut, slide, topTrip]
   )
 
   useLayoutEffect(() => {
-    onSettledRef.current = (s: Scroller) => {
+    const settled = (s: Scroller) => {
       const slackReleased = slack.release()
       if ((sendPin.dropRoom(s) || slackReleased) && !topTrip.layout(s)) {
         keepPlace(s, true)
@@ -317,8 +336,10 @@ export function MobileNativeChatPageList({
       if (latest.current.last < latest.current.n) {
         drawAndFetch(s)
       }
+      foldStepsLeft(s)
     }
-  }, [drawAndFetch, keepPlace, sendPin, slack, topTrip])
+    onSettledRef.current = (s) => slide.still(() => settled(s))
+  }, [drawAndFetch, foldStepsLeft, keepPlace, sendPin, slack, slide, topTrip])
 
   useMobileNativeChatPageListHandle(ref, {
     scroller,
@@ -331,6 +352,7 @@ export function MobileNativeChatPageList({
     unhold,
     redraw,
     notePlace,
+    slide,
     cancelTopTrip: topTrip.cancel
   })
 
@@ -346,15 +368,9 @@ export function MobileNativeChatPageList({
   const heldRenderItem = held?.renderItem
   const liveRenderInWindow = heldRenderItem && first >= heldFrom ? null : renderItem
   const drawnBounds = useRef<{ h?: string }>({})
-  const committedListRef = useRef<MobileNativeChatCommitStamp<
-    ReactElement | null,
-    ((row: Row) => ReactElement) | null
-  > | null>(null)
+  const committedListRef = useRef<CommitStamp | null>(null)
   const activeFooter = held ? held.footer : liveFooter
-  const stamp: MobileNativeChatCommitStamp<
-    ReactElement | null,
-    ((row: Row) => ReactElement) | null
-  > = {
+  const stamp: CommitStamp = {
     scope: rowKeys.scope,
     layoutKey,
     rows,
@@ -402,13 +418,19 @@ export function MobileNativeChatPageList({
     if (!s) {
       return
     }
-    return chatWindow.observeMobileNativeChatResize(
+    const settle = () => settleLayout(s)
+    const stop = chatWindow.observeMobileNativeChatResize(
       scroll.current?.getScrollableNode(),
       scroll.current?.getInnerViewNode(),
       roots,
       (width) => chatWindow.syncViewportWidth(scrollMotion.current, width, latest.current, redraw),
-      () => settleLayout(s)
+      settle
     )
+    s.addEventListener(KEYBOARD_RIDE_LAID, settle)
+    return () => {
+      stop?.()
+      s.removeEventListener(KEYBOARD_RIDE_LAID, settle)
+    }
   }, [scroller, roots, settleLayout, redraw])
 
   const scrolled = useCallback(
@@ -485,10 +507,15 @@ export function MobileNativeChatPageList({
       // Let link/file taps land while the composer keyboard is up
       // instead of being swallowed by the dismiss gesture.
       keyboardShouldPersistTaps="handled"
-      onScroll={scrolled}
+      onScroll={(event) => slide.still(() => scrolled(event))}
       scrollEventThrottle={16}
     >
       <MobileNativeChatGrowthHoldContext.Provider value={growth}>
+        <rowSlide.MobileNativeChatTurnEndMark
+          scope={rowKeys.scope}
+          turnEnds={held ? held.turnEnds : turnEnds}
+          mark={slide.mark}
+        />
         {header}
         {rows.length === 0 ? (
           emptyStateView

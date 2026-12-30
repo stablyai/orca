@@ -40,6 +40,7 @@ export type TerminalHostMessage = {
   kittyKeyboardFlags?: unknown
   data?: string
   onParsed?: () => void
+  onShown?: () => void
   ackId?: number
   frame?: { width: number; height: number } | null
   chrome?: unknown
@@ -86,6 +87,7 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
   } else if (msg.type === 'init') {
     holdHostFrame(scope, msg)
     applyTerminalHostSettings(scope, msg.scrollbackRows, msg.wordSeparator)
+    scope.onInitShown = msg.onShown
     init(
       scope,
       msg.cols!,

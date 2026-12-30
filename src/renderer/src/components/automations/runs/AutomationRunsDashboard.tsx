@@ -82,7 +82,7 @@ export function AutomationRunsDashboard({
   onLoadMore: () => void
   now: number
   onOpenRun: (entry: AutomationRunsDashboardEntry) => void
-  worktreeForRun: (entry: AutomationRunsDashboardEntry) => Worktree | null
+  worktreeForRun: (entry: AutomationRunsDashboardEntry) => Pick<Worktree, 'displayName'> | null
 }): React.JSX.Element {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()

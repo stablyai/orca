@@ -974,6 +974,8 @@
     "bulkTabClose": {
       "confirm_one": "Close {{count}} tab",
       "confirm_other": "Close {{count}} tabs",
+      "stops_one": "{{count}} agent hasn't finished. Closing stops it.",
+      "stops_other": "{{count}} agents haven't finished. Closing stops them.",
       "titleOthers_one": "Close {{count}} other tab?",
       "titleOthers_other": "Close {{count}} other tabs?"
     },
@@ -1043,8 +1045,6 @@
     "tabsSheet": {
       "closeFinishedTitle_one": "Close {{count}} finished tab?",
       "closeFinishedTitle_other": "Close {{count}} finished tabs?",
-      "closeFinished_one": "Close {{count}} finished tab",
-      "closeFinished_other": "Close {{count}} finished tabs",
       "panes_one": "{{count}} pane",
       "panes_other": "{{count}} panes"
     }

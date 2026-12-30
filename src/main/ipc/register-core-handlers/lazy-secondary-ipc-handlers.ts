@@ -143,11 +143,7 @@ export function registerLazySecondaryIpcHandlers(
       watchRendererGone: abortWhenRendererGone
     })
   })
-  registerLazyIpcHandleGroup(TERMINAL_RENDER_DESYNC_EVIDENCE_IPC_CHANNELS, async (ipc) => {
-    const { registerTerminalRenderDesyncEvidenceHandler } =
-      await import('../terminal-views/terminal-render-desync-evidence')
-    registerTerminalRenderDesyncEvidenceHandler(ipc)
-  })
+  registerLazyTerminalRenderDesyncEvidenceHandlers()
   registerLazyIpcHandleGroup(BROWSER_SERVER_DOWNLOAD_COPY_IPC_CHANNELS, async (ipc) => {
     const { registerBrowserServerDownloadCopyHandlers } =
       await import('../browser/browser-server-download-copy-ipc')
@@ -157,10 +153,7 @@ export function registerLazySecondaryIpcHandlers(
     const { registerMemoryHandlers } = await import('../memory')
     registerMemoryHandlers(store, ipc)
   })
-  registerLazyIpcHandleGroup(GOOGLE_SETUP_IPC_CHANNELS, async (ipc) => {
-    const { registerGoogleSetupHandlers } = await import('../google-setup')
-    registerGoogleSetupHandlers(ipc)
-  })
+  registerLazyGoogleSetupHandlers()
   registerLazyIpcHandleGroup(SLACK_HAND_OFF_IPC_CHANNELS, async (ipc) => {
     const { registerSlackHandOffHandlers } = await import('../slack-hand-off')
     registerSlackHandOffHandlers(() => runtime.parts.bots.getConnectorCloud(), ipc)
@@ -172,5 +165,20 @@ export function registerLazySecondaryIpcHandlers(
       () => runtime.parts.host.accounts.getCommitMessageAgentEnvironment(),
       ipc
     )
+  })
+}
+
+export function registerLazyTerminalRenderDesyncEvidenceHandlers(): void {
+  registerLazyIpcHandleGroup(TERMINAL_RENDER_DESYNC_EVIDENCE_IPC_CHANNELS, async (ipc) => {
+    const { registerTerminalRenderDesyncEvidenceHandler } =
+      await import('../terminal-views/terminal-render-desync-evidence')
+    registerTerminalRenderDesyncEvidenceHandler(ipc)
+  })
+}
+
+export function registerLazyGoogleSetupHandlers(): void {
+  registerLazyIpcHandleGroup(GOOGLE_SETUP_IPC_CHANNELS, async (ipc) => {
+    const { registerGoogleSetupHandlers } = await import('../google-setup')
+    registerGoogleSetupHandlers(ipc)
   })
 }
