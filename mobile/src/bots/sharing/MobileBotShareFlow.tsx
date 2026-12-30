@@ -43,8 +43,9 @@ import {
   type SharePage
 } from './mobile-share-pages'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
+import { failToast } from '../../components/feedback/fail-toast'
 
-export type ShareFlowProps = {
+type ShareFlowProps = {
   client: RpcClient | null
   bot: { id: string; name: string }
   avatar: MobileBotAvatarSource
@@ -103,7 +104,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
       await clipboard.writeText(url)
       props.showToast(t('bots.share.linkCopied', 'Link copied'))
     } catch {
-      props.showToast(t('bots.share.copyFailed', 'Couldn’t copy the link'))
+      failToast(props.showToast, t('bots.share.copyFailed', 'Couldn’t copy the link'))
     }
   }
 

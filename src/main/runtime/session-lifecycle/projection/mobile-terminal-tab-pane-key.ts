@@ -1,5 +1,5 @@
-import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 
 /** Whether a terminal row carries an identity that can form a pane key without violating `makePaneKey`. */
 export function hasValidMobileTerminalTabIdentity(tab: {

@@ -22,8 +22,6 @@ export type MobileNativeChatMessageProps = {
   turnStatusAbove?: boolean
   /** Between the row's words and its steps. */
   turnStatusWithin?: boolean
-  /** The live turn's line stands in for a bare "Working…" or "Waiting for <agent>…" live line under it, which is not drawn. */
-  turnStatusLive?: boolean
   /** What the turn did, said by its settled line. */
   turnSummary?: MobileNativeChatTurnSummary
   /** Drawn between the reply and its copy and ⋯: the turn's changes. */
@@ -45,6 +43,8 @@ export type MobileNativeChatMessageProps = {
   workRun?: readonly Chat.NativeChatMessage[]
   joinsWorkRun?: boolean
   foldedAway?: boolean
+  /** Shown past its turn's end for a reader still in it, so it stays grouped as they saw it. */
+  keptOpen?: true
   openReasoning?: ReadonlySet<string>
   structuredActivityUi?: boolean
   // Hide the reasoning row while the live activity line discloses the same block.

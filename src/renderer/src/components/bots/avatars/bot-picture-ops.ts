@@ -3,7 +3,7 @@
 // saves were acknowledged at. The owner is a bot (its `botRefKey`) or a dialog's bot not yet made. Every
 // picture setting for a bot (the settings root, the panel header, the settings-wide paste) writes here.
 
-export type BotPictureEvent =
+type BotPictureEvent =
   | { kind: 'choice'; key: string }
   | { kind: 'ack'; key: string; revision: number }
   | { kind: 'failed'; key: string }
@@ -69,7 +69,7 @@ export function beginBotPictureOp(key: string): { end: () => void } {
 }
 
 /** A save of the bot's picture, color or outfit was acknowledged at this revision (absent on an older host: 0). */
-export function noteBotPictureAck(key: string, revision: number | undefined): void {
+function noteBotPictureAck(key: string, revision: number | undefined): void {
   emit({ kind: 'ack', key, revision: revision ?? 0 })
 }
 

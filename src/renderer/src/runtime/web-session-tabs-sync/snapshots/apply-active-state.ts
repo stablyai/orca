@@ -1,7 +1,7 @@
 import type { applyWorktreeRecordUpdates } from './apply-worktree-records'
 import { withWorktreeEntry, sameStringArray } from './state-equality-core'
 import { withWorktreeTabEntry } from './presentation-record-drafts'
-import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   collectLayoutGroupIds,
   appendTabGroupLayout,

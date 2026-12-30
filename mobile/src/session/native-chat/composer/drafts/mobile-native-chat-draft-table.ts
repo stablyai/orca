@@ -8,7 +8,7 @@ import {
 import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
 
 // Picks behave like desktop chips: user edits drop skills the text stops naming and an origin that stops leading.
-export type MobileNativeChatDraft = {
+type MobileNativeChatDraft = {
   text: string
   editGeneration: number
   skillOrigin?: string

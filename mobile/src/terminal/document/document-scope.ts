@@ -38,7 +38,7 @@ import type { TerminalDocumentThemeMessage } from './engine/terminal-theme'
 
 export type ReplayScrollbackChange = { offset: number; rows: number }
 
-export type TerminalDocumentState = {
+type TerminalDocumentState = {
   term: TerminalDocumentTerminal | null
   // Pan is measured in viewport pixels.
   panX: number
@@ -93,6 +93,8 @@ export type TerminalDocumentState = {
     limits: ReplayScrollbackChange[]
   }
   afterDrainCallbacks: (() => void)[]
+  // The latest init's, called once its screen is the one drawn.
+  onInitShown?: () => void
   ready: boolean
   smoothScrollOffsetY: number
   pendingNormalScrollDeltaY: number
@@ -137,6 +139,8 @@ export type TerminalDocumentState = {
   fitRetryToken: number
   hostFrame: { width: number; height: number } | null
   fitPending: string | null
+  // Runs while resized text waits, at full size, for the host's new grid.
+  resizeHoldTimer: ReturnType<typeof setTimeout> | null
   mouseGesture: TerminalMouseGesture | null
   touchDispatch: TerminalTouchDispatch
   touchGesture: TerminalTouchState
@@ -154,9 +158,9 @@ export type TerminalDocumentSelection = {
   appliedColumns?: { start: number; end: number }
 }
 
-export type TerminalDocumentTouchOrigin = { x: number; y: number; identifier: number }
+type TerminalDocumentTouchOrigin = { x: number; y: number; identifier: number }
 
-export type TerminalDocumentTapCandidate = TerminalDocumentTouchOrigin & { t: number }
+type TerminalDocumentTapCandidate = TerminalDocumentTouchOrigin & { t: number }
 
 export type TerminalDocumentModes = {
   bracketedPasteMode: boolean
@@ -169,7 +173,7 @@ export type TerminalDocumentModes = {
   modifyOtherKeys: number
 }
 
-export type TerminalWriteQueueEntry = string | (() => void) | undefined
+type TerminalWriteQueueEntry = string | (() => void) | undefined
 
 // Each document needs fresh state so remounts cannot inherit prior terminal state.
 
@@ -267,6 +271,7 @@ function createTerminalDocumentState(): TerminalDocumentState {
     fitRetryToken: 0,
     hostFrame: null,
     fitPending: null,
+    resizeHoldTimer: null,
     mouseGesture: null,
     touchDispatch: {
       mode: 'idle',

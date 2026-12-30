@@ -13,7 +13,7 @@ export const SignInStatusSchema = z.looseObject({
   problem: z.enum(['unsupported', 'unreachable']).optional().catch(undefined)
 })
 
-export const OwnToolSchema = z.looseObject({
+const OwnToolSchema = z.looseObject({
   name: z.string(),
   detail: z.string(),
   remote: z.boolean(),
@@ -224,11 +224,11 @@ const attemptOperation = <
     })
   )
 
-export const botToolSignInStart = attemptOperation('bots.tools.signIn.start')
-export const botToolSignInWait = attemptOperation('bots.tools.signIn.wait')
-export const botToolSignInFinish = attemptOperation('bots.tools.signIn.finish')
+const botToolSignInStart = attemptOperation('bots.tools.signIn.start')
+const botToolSignInWait = attemptOperation('bots.tools.signIn.wait')
+const botToolSignInFinish = attemptOperation('bots.tools.signIn.finish')
 
-export const botToolSignInCancel = bindDeferredRpcOperation(
+const botToolSignInCancel = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.tools.signIn.cancel',
     method: 'bots.tools.signIn.cancel',
