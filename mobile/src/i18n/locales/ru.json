@@ -6443,7 +6443,6 @@
     "filterPickers": {
       "allTeams": "Все команды",
       "changeStatus": "Изменить статус",
-      "linearIssue": "Задача Linear",
       "loadingStates": "Загрузка статусов…",
       "noStates": "Нет доступных статусов",
       "switchWorkspaceFailed": "Не удалось сменить рабочее пространство",
@@ -6513,9 +6512,12 @@
       "copyTextFailed": "Не удалось скопировать текст",
       "githubMergeConflicts": "GitHub сообщает о конфликтах слияния. Откройте в GitHub, чтобы продолжить.",
       "mergeFailed": "Не удалось выполнить слияние",
-      "updateGitLabItemFailed": "Не удалось обновить элемент GitLab",
       "updateLinearIssueFailed": "Не удалось обновить задачу Linear",
-      "openWorkspace": "Открыть рабочее пространство"
+      "openWorkspace": "Открыть рабочее пространство",
+      "closed": "Закрыто: {{item}}",
+      "reopened": "Снова открыто: {{item}}",
+      "merged": "Слито: {{item}}",
+      "mergeScheduled": "{{item}} будет слит, когда всё будет готово"
     },
     "itemDetailContent": {
       "checks": "Проверки",
@@ -6939,7 +6941,6 @@
       "noSupportedViews": "В этом проекте нет поддерживаемых представлений.",
       "selectProjectFailed": "Не удалось выбрать проект",
       "updateGitHubItemFailed": "Не удалось обновить элемент GitHub",
-      "updateGitHubStatusFailed": "Не удалось обновить статус GitHub",
       "updateItemFailed": "Не удалось обновить элемент",
       "updateStatusFailed": "Не удалось обновить статус"
     },

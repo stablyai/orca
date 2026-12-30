@@ -6289,7 +6289,6 @@
       "teams_one": "{{count}} team",
       "teams_other": "{{count}} teams",
       "changeStatus": "Change Status",
-      "linearIssue": "Linear issue",
       "loadingStates": "Loading states...",
       "noStates": "No states available",
       "statesFailed": "Couldn't load states. Reopen to try again."
@@ -6352,9 +6351,12 @@
       "copyTextFailed": "Failed to copy text",
       "githubMergeConflicts": "GitHub reports merge conflicts. Open in GitHub to continue.",
       "mergeFailed": "Failed to merge",
-      "updateGitLabItemFailed": "Failed to update GitLab item",
       "updateLinearIssueFailed": "Failed to update Linear issue",
-      "openWorkspace": "Open workspace"
+      "openWorkspace": "Open workspace",
+      "closed": "Closed {{item}}",
+      "reopened": "Reopened {{item}}",
+      "merged": "Merged {{item}}",
+      "mergeScheduled": "{{item}} will merge when ready"
     },
     "itemDetailContent": {
       "description": "Description",
@@ -6739,7 +6741,6 @@
       "noSupportedViews": "This project has no supported views.",
       "selectProjectFailed": "Failed to select project",
       "updateGitHubItemFailed": "Failed to update GitHub item",
-      "updateGitHubStatusFailed": "Failed to update GitHub status",
       "updateItemFailed": "Failed to update item",
       "updateStatusFailed": "Failed to update status"
     },

@@ -6112,7 +6112,6 @@
       "allTeams": "所有团队",
       "changeStatus": "更改状态",
       "statesFailed": "无法加载状态，请重新打开后重试",
-      "linearIssue": "Linear 议题",
       "loadingStates": "正在加载状态…",
       "noStates": "无可用状态",
       "switchWorkspaceFailed": "切换工作区失败",
@@ -6185,9 +6184,12 @@
       "copyTextFailed": "复制文本失败",
       "githubMergeConflicts": "GitHub 报告存在合并冲突。请在 GitHub 中打开并继续。",
       "mergeFailed": "合并失败",
-      "updateGitLabItemFailed": "更新 GitLab 条目失败",
       "updateLinearIssueFailed": "更新 Linear 议题失败",
-      "openWorkspace": "打开工作区"
+      "openWorkspace": "打开工作区",
+      "closed": "已关闭 {{item}}",
+      "reopened": "已重新打开 {{item}}",
+      "merged": "已合并 {{item}}",
+      "mergeScheduled": "{{item}} 将在就绪后合并"
     },
     "itemDetailContent": {
       "checks": "检查项",
@@ -6605,7 +6607,6 @@
       "noSupportedViews": "此项目没有受支持的视图。",
       "selectProjectFailed": "选择项目失败",
       "updateGitHubItemFailed": "更新 GitHub 条目失败",
-      "updateGitHubStatusFailed": "更新 GitHub 状态失败",
       "updateItemFailed": "更新条目失败",
       "updateStatusFailed": "更新状态失败"
     },

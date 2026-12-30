@@ -6218,7 +6218,6 @@
       "allTeams": "所有團隊",
       "changeStatus": "更改狀態",
       "statesFailed": "無法載入狀態。請重新開啟以再試一次。",
-      "linearIssue": "Linear 議題",
       "loadingStates": "正在載入狀態…",
       "noStates": "沒有可用的狀態",
       "switchWorkspaceFailed": "無法切換工作區",
@@ -6283,9 +6282,12 @@
       "copyTextFailed": "複製文字失敗",
       "githubMergeConflicts": "GitHub 回報合併衝突。請在 GitHub 中開啟以繼續。",
       "mergeFailed": "合併失敗",
-      "updateGitLabItemFailed": "更新 GitLab 項目失敗",
       "updateLinearIssueFailed": "更新 Linear 議題失敗",
-      "openWorkspace": "開啟工作區"
+      "openWorkspace": "開啟工作區",
+      "closed": "已關閉 {{item}}",
+      "reopened": "已重新開啟 {{item}}",
+      "merged": "已合併 {{item}}",
+      "mergeScheduled": "{{item}} 將在就緒後合併"
     },
     "itemDetailContent": {
       "checks": "檢查項目",
@@ -6605,7 +6607,6 @@
       "noSupportedViews": "此專案沒有支援的檢視。",
       "selectProjectFailed": "選擇專案失敗",
       "updateGitHubItemFailed": "更新 GitHub 項目失敗",
-      "updateGitHubStatusFailed": "更新 GitHub 狀態失敗",
       "updateItemFailed": "更新項目失敗",
       "updateStatusFailed": "更新狀態失敗"
     },

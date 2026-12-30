@@ -6293,7 +6293,6 @@
       "allTeams": "모든 팀",
       "changeStatus": "상태 변경",
       "statesFailed": "상태를 불러오지 못했습니다. 닫았다가 다시 열어 보세요.",
-      "linearIssue": "Linear 이슈",
       "loadingStates": "상태 로드 중…",
       "noStates": "사용 가능한 상태가 없습니다.",
       "switchWorkspaceFailed": "워크스페이스를 전환하지 못했습니다.",
@@ -6358,9 +6357,12 @@
       "copyTextFailed": "텍스트를 복사하지 못했습니다",
       "githubMergeConflicts": "GitHub에서 병합 충돌이 보고되었습니다. 계속하려면 GitHub에서 여세요.",
       "mergeFailed": "병합하지 못했습니다",
-      "updateGitLabItemFailed": "GitLab 항목을 업데이트하지 못했습니다",
       "updateLinearIssueFailed": "Linear 이슈를 업데이트하지 못했습니다",
-      "openWorkspace": "워크스페이스 열기"
+      "openWorkspace": "워크스페이스 열기",
+      "closed": "{{item}} 닫음",
+      "reopened": "{{item}} 다시 엶",
+      "merged": "{{item}} 병합함",
+      "mergeScheduled": "준비되면 {{item}} 병합됨"
     },
     "itemDetailContent": {
       "checks": "체크",
@@ -6680,7 +6682,6 @@
       "noSupportedViews": "이 프로젝트에는 지원되는 보기가 없습니다.",
       "selectProjectFailed": "프로젝트를 선택하지 못했습니다",
       "updateGitHubItemFailed": "GitHub 항목을 업데이트하지 못했습니다",
-      "updateGitHubStatusFailed": "GitHub 상태를 업데이트하지 못했습니다",
       "updateItemFailed": "항목을 업데이트하지 못했습니다",
       "updateStatusFailed": "상태를 업데이트하지 못했습니다"
     },

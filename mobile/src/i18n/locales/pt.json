@@ -6345,7 +6345,6 @@
     "filterPickers": {
       "allTeams": "Todas as equipes",
       "changeStatus": "Alterar status",
-      "linearIssue": "Issue do Linear",
       "loadingStates": "Carregando estados…",
       "noStates": "Nenhum estado disponível",
       "switchWorkspaceFailed": "Falha ao trocar de espaço de trabalho",
@@ -6413,9 +6412,12 @@
       "copyTextFailed": "Falha ao copiar texto",
       "githubMergeConflicts": "O GitHub informa conflitos de merge. Abra no GitHub para continuar.",
       "mergeFailed": "Falha ao fazer merge",
-      "updateGitLabItemFailed": "Falha ao atualizar item do GitLab",
       "updateLinearIssueFailed": "Falha ao atualizar issue do Linear",
-      "openWorkspace": "Abrir espaço de trabalho"
+      "openWorkspace": "Abrir espaço de trabalho",
+      "closed": "{{item}} fechado",
+      "reopened": "{{item}} reaberto",
+      "merged": "{{item}} mergeado",
+      "mergeScheduled": "O merge de {{item}} será feito quando estiver pronto"
     },
     "itemDetailContent": {
       "checks": "Verificações",
@@ -6846,7 +6848,6 @@
       "noSupportedViews": "Este projeto não possui visualizações suportadas.",
       "selectProjectFailed": "Falha ao selecionar projeto",
       "updateGitHubItemFailed": "Falha ao atualizar item do GitHub",
-      "updateGitHubStatusFailed": "Falha ao atualizar status do GitHub",
       "updateItemFailed": "Falha ao atualizar item",
       "updateStatusFailed": "Falha ao atualizar status"
     },

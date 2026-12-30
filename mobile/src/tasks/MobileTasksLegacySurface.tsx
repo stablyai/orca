@@ -6,6 +6,7 @@ import {
 import { TaskItemFailures } from './item-detail/mobile-tasks-item-failures'
 import { RouteOfflineBanner } from '../components/host-connection/RouteOfflineBanner'
 import { TaskErrorBanner } from './screen/task-error-banner'
+import { TaskItemToast } from './item-detail/mobile-tasks-item-detail-page'
 import { mobileTasksListShowsError } from './task-list/mobile-tasks-list-state'
 import type { ConnectionPresentationModel } from './screen-state/use-mobile-tasks-connection-presentation'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -97,8 +98,7 @@ export function MobileTasksLegacySurface({
     setPendingProjectGitHubMerge,
     taskUiReady,
     tasksView,
-    toggleGitHubStatus,
-    toggleGitLabStatus
+    toggleHostedState
   } = screen
   const { githubProjectTable } = projectBoard
   const { mergeProjectGitHubPullRequest, mutateProjectRowIssueOrPr, setProjectRowItem } = projectRow
@@ -214,6 +214,8 @@ export function MobileTasksLegacySurface({
           {renderMobileTasksSearchControl(boardScreen, setBottomBarHeight)}
         </SafeAreaView>
       </MobileTasksItemDetailPush>
+
+      <TaskItemToast model={screen} />
 
       {/* iOS refuses stacked sibling native modals; layer Tasks sheets in one Modal by zIndex. */}
       <BottomDrawerModalHost>
@@ -380,11 +382,7 @@ export function MobileTasksLegacySurface({
               return
             }
             if (pendingHostedStateChange.source === 'task') {
-              if (pendingHostedStateChange.item.provider === 'gitlab') {
-                void toggleGitLabStatus(pendingHostedStateChange.item)
-                return
-              }
-              void toggleGitHubStatus(pendingHostedStateChange.item)
+              void toggleHostedState(pendingHostedStateChange.item)
               return
             }
             void mutateProjectRowIssueOrPr(pendingHostedStateChange.row, {

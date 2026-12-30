@@ -6452,7 +6452,6 @@
       "allTeams": "Todos los equipos",
       "changeStatus": "Cambiar estado",
       "statesFailed": "No se pudieron cargar los estados. Vuelve a abrir para intentarlo de nuevo.",
-      "linearIssue": "Issue de Linear",
       "loadingStates": "Cargando estados…",
       "noStates": "No hay estados disponibles",
       "switchWorkspaceFailed": "No se pudo cambiar de espacio de trabajo",
@@ -6519,9 +6518,12 @@
       "copyTextFailed": "Error al copiar el texto",
       "githubMergeConflicts": "GitHub informa conflictos de fusión. Abre en GitHub para continuar.",
       "mergeFailed": "Error al fusionar",
-      "updateGitLabItemFailed": "Error al actualizar el elemento de GitLab",
       "updateLinearIssueFailed": "Error al actualizar el issue de Linear",
-      "openWorkspace": "Abrir espacio de trabajo"
+      "openWorkspace": "Abrir espacio de trabajo",
+      "closed": "{{item}} cerrado",
+      "reopened": "{{item}} reabierto",
+      "merged": "{{item}} mergeado",
+      "mergeScheduled": "Se hará merge de {{item}} cuando esté listo"
     },
     "itemDetailContent": {
       "checks": "Checks",
@@ -6846,7 +6848,6 @@
       "noSupportedViews": "Este proyecto no tiene vistas compatibles.",
       "selectProjectFailed": "Error al seleccionar el proyecto",
       "updateGitHubItemFailed": "Error al actualizar el elemento de GitHub",
-      "updateGitHubStatusFailed": "Error al actualizar el estado de GitHub",
       "updateItemFailed": "Error al actualizar el elemento",
       "updateStatusFailed": "Error al actualizar el estado"
     },

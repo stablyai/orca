@@ -6294,7 +6294,6 @@
       "allTeams": "Alle Teams",
       "changeStatus": "Status ändern",
       "statesFailed": "Status konnten nicht geladen werden. Zum erneuten Versuch noch einmal öffnen.",
-      "linearIssue": "Linear-Issue",
       "loadingStates": "Statusoptionen werden geladen…",
       "noStates": "Keine Statusoptionen verfügbar",
       "switchWorkspaceFailed": "Arbeitsbereich konnte nicht gewechselt werden.",
@@ -6359,9 +6358,12 @@
       "copyTextFailed": "Text konnte nicht kopiert werden",
       "githubMergeConflicts": "GitHub meldet Merge-Konflikte. Öffne den Vorgang in GitHub, um fortzufahren.",
       "mergeFailed": "Merge fehlgeschlagen",
-      "updateGitLabItemFailed": "GitLab-Eintrag konnte nicht aktualisiert werden",
       "updateLinearIssueFailed": "Linear-Issue konnte nicht aktualisiert werden",
-      "openWorkspace": "Workspace öffnen"
+      "openWorkspace": "Workspace öffnen",
+      "closed": "{{item}} geschlossen",
+      "reopened": "{{item}} wieder geöffnet",
+      "merged": "{{item}} gemergt",
+      "mergeScheduled": "{{item}} wird gemergt, sobald alles bereit ist"
     },
     "itemDetailContent": {
       "checks": "Checks",
@@ -6681,7 +6683,6 @@
       "noSupportedViews": "Dieses Projekt hat keine unterstützten Ansichten.",
       "selectProjectFailed": "Projekt konnte nicht ausgewählt werden",
       "updateGitHubItemFailed": "GitHub-Eintrag konnte nicht aktualisiert werden",
-      "updateGitHubStatusFailed": "GitHub-Status konnte nicht aktualisiert werden",
       "updateItemFailed": "Eintrag konnte nicht aktualisiert werden",
       "updateStatusFailed": "Status konnte nicht aktualisiert werden"
     },

@@ -6452,7 +6452,6 @@
       "allTeams": "Toutes les équipes",
       "changeStatus": "Changer le statut",
       "statesFailed": "Impossible de charger les statuts. Rouvrez pour réessayer.",
-      "linearIssue": "Ticket Linear",
       "loadingStates": "Chargement des statuts…",
       "noStates": "Aucun statut disponible",
       "switchWorkspaceFailed": "Impossible de changer d'espace de travail",
@@ -6519,9 +6518,12 @@
       "copyTextFailed": "Échec de la copie du texte",
       "githubMergeConflicts": "GitHub signale des conflits de merge. Ouvrez dans GitHub pour continuer.",
       "mergeFailed": "Échec du merge",
-      "updateGitLabItemFailed": "Échec de la mise à jour de l'élément GitLab",
       "updateLinearIssueFailed": "Échec de la mise à jour de l'issue Linear",
-      "openWorkspace": "Ouvrir l’espace de travail"
+      "openWorkspace": "Ouvrir l’espace de travail",
+      "closed": "{{item}} fermé",
+      "reopened": "{{item}} rouvert",
+      "merged": "{{item}} fusionné",
+      "mergeScheduled": "{{item}} sera fusionné dès que possible"
     },
     "itemDetailContent": {
       "checks": "Vérifications",
@@ -6846,7 +6848,6 @@
       "noSupportedViews": "Ce projet ne possède aucune vue prise en charge.",
       "selectProjectFailed": "Échec de la sélection du projet",
       "updateGitHubItemFailed": "Échec de la mise à jour de l'élément GitHub",
-      "updateGitHubStatusFailed": "Échec de la mise à jour du statut GitHub",
       "updateItemFailed": "Échec de la mise à jour de l'élément",
       "updateStatusFailed": "Échec de la mise à jour du statut"
     },

@@ -6181,7 +6181,6 @@
       "allTeams": "全チーム",
       "changeStatus": "ステータスを変更",
       "statesFailed": "ステータスを読み込めませんでした。開き直して再試行してください。",
-      "linearIssue": "Linear Issue",
       "loadingStates": "ステータスを読み込み中…",
       "noStates": "利用可能なステータスがありません。",
       "switchWorkspaceFailed": "ワークスペースの切り替えに失敗しました",
@@ -6254,9 +6253,12 @@
       "copyTextFailed": "テキストのコピーに失敗しました",
       "githubMergeConflicts": "GitHub でマージ競合が報告されています。続行するには GitHub で開いてください。",
       "mergeFailed": "マージに失敗しました",
-      "updateGitLabItemFailed": "GitLab 項目の更新に失敗しました",
       "updateLinearIssueFailed": "Linear Issue の更新に失敗しました",
-      "openWorkspace": "ワークスペースを開く"
+      "openWorkspace": "ワークスペースを開く",
+      "closed": "{{item}} を閉じました",
+      "reopened": "{{item}} を再オープンしました",
+      "merged": "{{item}} をマージしました",
+      "mergeScheduled": "{{item}} は準備ができ次第マージされます"
     },
     "itemDetailContent": {
       "checks": "チェック",
@@ -6674,7 +6676,6 @@
       "noSupportedViews": "このプロジェクトにはサポートされているビューがありません。",
       "selectProjectFailed": "プロジェクトの選択に失敗しました",
       "updateGitHubItemFailed": "GitHub 項目の更新に失敗しました",
-      "updateGitHubStatusFailed": "GitHub ステータスの更新に失敗しました",
       "updateItemFailed": "項目の更新に失敗しました",
       "updateStatusFailed": "ステータスの更新に失敗しました"
     },
