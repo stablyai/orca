@@ -57,10 +57,10 @@ export function McpEmptyHost({
   return (
     <div className="space-y-2 rounded-xl border border-dashed border-border px-4 py-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+        <p className="min-w-0 flex-[1_1_12rem] text-sm text-muted-foreground">
           {t('settings.mcpServers.empty.title', 'No MCP servers on {{host}}', { host: hostName })}
         </p>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <Button
             variant="ghost"
             size="icon-sm"
@@ -76,14 +76,17 @@ export function McpEmptyHost({
           {canCopy ? (
             <Button
               size="sm"
+              className="max-w-full min-w-0 shrink"
               disabled={copying}
               onClick={() => onCopyFromLocal(localIds, localName)}
             >
-              {copying
-                ? t('settings.mcpServers.empty.copying', 'Copying…')
-                : t('settings.mcpServers.empty.copyFrom', 'Copy from {{host}}', {
-                    host: localName
-                  })}
+              <span className="truncate">
+                {copying
+                  ? t('settings.mcpServers.empty.copying', 'Copying…')
+                  : t('settings.mcpServers.empty.copyFrom', 'Copy from {{host}}', {
+                      host: localName
+                    })}
+              </span>
             </Button>
           ) : null}
         </div>
