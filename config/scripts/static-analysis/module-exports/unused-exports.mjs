@@ -70,7 +70,7 @@ function listSourceFiles(root, sources) {
 }
 
 function moduleFacts([exports, locals, imports, stars, comments]) {
-  return { exports, locals, imports, stars, comments, reads: null }
+  return { exports, locals, imports, stars, comments, reads: null, targets: new Set() }
 }
 
 function* missingBatches(entries, modules, cache, pendingKeys) {
@@ -167,8 +167,9 @@ async function readFacts(root, files, sources) {
   return modules
 }
 
-/** Every JavaScript and TypeScript file: its exports, its comments, and the files its reads resolve to. */
-async function readModuleGraph(root, sources) {
+/** Every JavaScript and TypeScript file: its exports, its comments, and the files (`targets`) it reads. */
+export async function readModuleGraph(root) {
+  const sources = sourceReader(root)
   const listed = listSourceFiles(root, sources)
   const files = listed.filter((file) => SOURCE.test(file))
   const manifests = listed
@@ -176,8 +177,9 @@ async function readModuleGraph(root, sources) {
     .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
   const resolve = createSourceModuleResolver(new Set(files), manifests)
   const modules = await readFacts(root, files, sources)
-  markReadExports(modules, resolve)
-  return modules
+  const variants = platformVariants(modules)
+  markReadExports(modules, resolve, variants)
+  return { sources, modules, variants }
 }
 
 function platformVariants(modules) {
@@ -188,14 +190,15 @@ function platformVariants(modules) {
       continue
     }
     const base = [plain, plain.replace(/x$/, ''), `${plain}x`].find((name) => modules.has(name))
-    variants.set(base, [...(variants.get(base) ?? []), file])
+    if (base) {
+      variants.set(base, [...(variants.get(base) ?? []), file])
+    }
   }
   return variants
 }
 
 /** `export *` and platform variants pass a read on. */
-function markReadExports(modules, resolve) {
-  const variants = platformVariants(modules)
+function markReadExports(modules, resolve, variants) {
   const read = (file, name) => {
     const target = modules.get(file)
     if (!target || target.reads?.has(name)) {
@@ -213,10 +216,14 @@ function markReadExports(modules, resolve) {
       }
     }
   }
-  for (const [file, { imports }] of modules) {
+  for (const [file, { imports, stars, targets }] of modules) {
+    for (const specifier of stars) {
+      targets.add(resolve(file, specifier))
+    }
     for (const group of imports) {
       const target = resolve(file, group[0])
       if (target && target !== file) {
+        targets.add(target)
         for (let i = 1; i < group.length; i++) {
           read(target, group[i])
         }
@@ -269,9 +276,7 @@ function isReadInOwnFile(text, { name, local }) {
 }
 
 /** Exports in src/ and mobile/ that no file reads, their own included: [{ file, name }]. */
-export async function findUnusedExports(root) {
-  const sources = sourceReader(root)
-  const modules = await readModuleGraph(root, sources)
+export function findUnusedExports({ sources, modules }) {
   const tooling = wordsInTooling(sources, [...modules.keys()])
   const pending = new Map()
   for (const [file, { exports, locals, comments, reads }] of modules) {

@@ -214,7 +214,9 @@ it.each([
     await session.emitSettled(markedRows('SECOND', 1500), 'AFTER_SECOND')
     expect(await session.writeSessionCheckpoint()).toBe('done')
 
-    expect((await savedRows(session.id)).slice(-1500 - kept)).toEqual([
+    const saved = await savedRows(session.id)
+    expect(new Set(saved).size).toBe(saved.length)
+    expect(saved.slice(-1500 - kept)).toEqual([
       ...rowMarks('FIRST', first).slice(-kept),
       ...rowMarks('SECOND', 1500)
     ])

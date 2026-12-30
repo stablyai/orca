@@ -41,12 +41,14 @@ export function ImportHeader({
           </TooltipContent>
         </Tooltip>
       )}
-      <DialogHeader className="min-w-0 flex-1 wrap-anywhere">
-        <DialogTitle size="step" tabIndex={-1} aria-live="polite">
-          {title}
-        </DialogTitle>
-        <DialogDescription size="step">{description}</DialogDescription>
-      </DialogHeader>
+      <div className="scrollbar-sleek max-h-[35dvh] min-w-0 flex-1 overflow-y-auto overscroll-contain wrap-anywhere">
+        <DialogHeader>
+          <DialogTitle size="step" tabIndex={-1} aria-live="polite">
+            {title}
+          </DialogTitle>
+          <DialogDescription size="step">{description}</DialogDescription>
+        </DialogHeader>
+      </div>
       {!busy && (
         <Tooltip>
           <TooltipTrigger asChild>
