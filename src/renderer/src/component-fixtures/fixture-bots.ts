@@ -1,5 +1,5 @@
 import { publishBots } from '@/lib/bot-catalog-snapshot'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 
 /** `bots.roster`'s answer when a fixture gives purposes (by bot id); absent, it stays unanswered. */

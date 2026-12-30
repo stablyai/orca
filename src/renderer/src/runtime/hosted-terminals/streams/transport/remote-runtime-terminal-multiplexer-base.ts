@@ -1,14 +1,14 @@
 import { TerminalEventStreamIds } from '../frames/terminal-event-stream-ids'
-import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
-} from '../../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+} from '#shared/remote-runtime/remote-runtime-client-error-classification'
 import {
   encodeTerminalStreamFrame,
   type TerminalStreamOpcode
-} from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import {
   recordE2eRemoteStreamFrame,
   recordE2eRemoteTransportSubscribe,

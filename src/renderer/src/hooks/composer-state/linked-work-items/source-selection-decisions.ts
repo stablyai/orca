@@ -1,17 +1,13 @@
-import type {
-  GitHubPrStartPoint,
-  GitLabMrStartPoint,
-  GitPushTarget
-} from '../../../../../shared/worktree/types'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
-import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
+import type { GitHubPrStartPoint, GitLabMrStartPoint, GitPushTarget } from '#shared/worktree/types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
+import { getWorkspaceSourceProvider } from '#shared/new-workspace/workspace-source'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { SmartGitHubSubmitResolution } from '@/lib/work-items/github/smart-github-submit'
 import {
   resolveGitHubWorkItemIdentity,
   type GitHubWorkItemIdentity
-} from '../../../../../shared/new-workspace/github-work-item-identity'
+} from '#shared/new-workspace/github-work-item-identity'
 
 export type PendingSmartGitHubSubmitResolution =
   | { kind: 'none' }

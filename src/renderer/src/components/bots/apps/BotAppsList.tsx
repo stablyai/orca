@@ -1,7 +1,7 @@
 // Add apps' list for the view the chips (or "N added") picked, or for a search.
 import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { ComposioBotView } from '../composio/composio-client'
 import {
   BOT_APP_CATEGORIES,

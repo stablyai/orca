@@ -2,7 +2,7 @@ import type {
   LinearConnectionStatus,
   LinearWorkspace,
   LinearViewer
-} from '../../../../../shared/linear/workspace-types'
+} from '#shared/linear/workspace-types'
 import type { LinearSlice } from './linear-slice-contract'
 import { linearStatus } from '@/runtime/linear/runtime-linear-client'
 import {
