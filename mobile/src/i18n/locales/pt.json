@@ -68,7 +68,7 @@
       "companyRule": "Não é possível abrir {{name}}",
       "companyRuleDetail": "Sua empresa não permite abri-lo em um celular.",
       "online": "Online",
-      "updateNeeded": "Falta um computador?\nAtualize o Orca nele."
+      "updateNeeded": "Falta um computador? \nAtualize o Orca nele."
     }
   },
   "accounts": {

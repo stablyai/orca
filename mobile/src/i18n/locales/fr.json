@@ -68,7 +68,7 @@
       "companyRule": "Impossible d’ouvrir {{name}}",
       "companyRuleDetail": "Votre entreprise n’autorise pas son ouverture depuis un téléphone.",
       "online": "En ligne",
-      "updateNeeded": "Ordinateur absent ?\nMettez-y Orca à jour."
+      "updateNeeded": "Ordinateur absent ? \nMettez-y Orca à jour."
     }
   },
   "accounts": {
