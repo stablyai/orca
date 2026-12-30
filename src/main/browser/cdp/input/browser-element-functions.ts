@@ -57,6 +57,8 @@ export const FILL_ELEMENT_FUNCTION = `function (value) {
 }`
 
 export const FOCUS_ELEMENT_FUNCTION = `function () {
+  // Focus would stay where it was and send the next typed text to that field.
+  if (this.matches(':disabled')) return 'it is disabled';
   this.focus();
   return null;
 }`
