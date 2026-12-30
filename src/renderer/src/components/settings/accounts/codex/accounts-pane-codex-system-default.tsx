@@ -1,6 +1,6 @@
 import type { Translate } from '@/i18n/use-translate'
 import { selectCodexProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
-import { AddCliLoginButton, cliLoginIsSaved, NoCliLoginButton } from '../add-cli-login'
+import { AddCliLoginButton, cliLoginIsSaved, NoCliLoginButton } from '../AddCliLogin'
 import { readingNeedsSignIn } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { AccountCard } from '../account-card'
 import { SignInStepsButton } from '../AccountProblem'

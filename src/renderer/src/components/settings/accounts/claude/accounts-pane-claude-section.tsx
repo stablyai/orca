@@ -28,7 +28,7 @@ import {
   claudeSystemDefaultProblem
 } from './ClaudeSignInAgain'
 import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
-import { AddCliLoginButton, cliLoginIsSaved, NoCliLoginButton } from '../add-cli-login'
+import { AddCliLoginButton, cliLoginIsSaved, NoCliLoginButton } from '../AddCliLogin'
 import { getClaudeAccountRuntimeLabel, joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
