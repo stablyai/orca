@@ -62,6 +62,60 @@ export async function timeInput(page, target, send) {
       }
     })
     const range = document.createRange()
+    const overlay = (attr, value) =>
+      document.querySelector(`[data-${attr}="${CSS.escape(value)}"][aria-hidden="false"]`)
+    const workspaceSurface = () => overlay('workspace-surface-id', id)
+    const activeGroup = (state) => {
+      const groups = state.groupsByWorktree[id] ?? []
+      return groups.length === 1
+        ? groups[0]
+        : groups.find((group) => group.id === state.activeGroupIdByWorktree[id])
+    }
+    const activeTab = (state, group) =>
+      state.unifiedTabsByWorktree[id]?.find((tab) => tab.id === group?.activeTabId)
+    let start
+    const watchedPanes = new Map()
+    const watchWorkspaceTerminals = () => {
+      if (!workspaceSurface()) {
+        for (const { rows } of watchedPanes.values()) {
+          rows.clear()
+        }
+      }
+      const state = window.__store.getState()
+      const tab = activeTab(state, activeGroup(state))
+      if (tab?.contentType !== 'terminal') {
+        return
+      }
+      for (const { terminal: target } of terminalPanes(tab.entityId)) {
+        if (watchedPanes.has(target)) {
+          continue
+        }
+        const rows = new Map()
+        const subscription = target.onRender(({ start: firstRow, end: lastRow }) => {
+          const pane = overlay('terminal-overlay-tab-id', tab.entityId)
+          if (
+            start === undefined ||
+            !workspaceSurface() ||
+            !pane?.contains(target.element) ||
+            !target.element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+          ) {
+            rows.clear()
+            return
+          }
+          const active = target.buffer.active
+          for (let row = firstRow; row <= lastRow; row++) {
+            const text = active.getLine(active.viewportY + row)?.translateToString(true)
+            const col = text?.search(/\S/) ?? -1
+            if (col < 0) {
+              rows.delete(row)
+            } else {
+              rows.set(row, col)
+            }
+          }
+        })
+        watchedPanes.set(target, { rows, subscription })
+      }
+    }
     const visible = () => {
       if (key) {
         if (document.activeElement !== focused) {
@@ -101,10 +155,8 @@ export async function timeInput(page, target, send) {
         }
         return false
       }
-      const overlay = (attr, value) =>
-        document.querySelector(`[data-${attr}="${CSS.escape(value)}"][aria-hidden="false"]`)
       const chat = 'structured-agent-session-overlay-tab-id'
-      const surface = overlay(marker ? chat : 'workspace-surface-id', id)
+      const surface = marker ? overlay(chat, id) : workspaceSurface()
       if (!surface) {
         return false
       }
@@ -114,14 +166,12 @@ export async function timeInput(page, target, send) {
         return last?.textContent.includes(marker) && hit(last)
       }
       const state = window.__store.getState()
-      const groups = state.groupsByWorktree[id] ?? []
-      const active = state.activeGroupIdByWorktree[id]
-      const group = groups.length === 1 ? groups[0] : groups.find((g) => g.id === active)
+      const group = activeGroup(state)
       if (!group?.activeTabId) {
         const body = `[data-tab-group-body-id="${CSS.escape(group?.id)}"]`
         return hit(surface.querySelector(`${body} .split-pane-landing`))
       }
-      const tab = state.unifiedTabsByWorktree[id]?.find((t) => t.id === group.activeTabId)
+      const tab = activeTab(state, group)
       if (tab?.contentType === 'terminal') {
         const pane = overlay('terminal-overlay-tab-id', tab.entityId)
         return (
@@ -130,11 +180,8 @@ export async function timeInput(page, target, send) {
             if (!pane.contains(target.element)) {
               return false
             }
-            const active = target.buffer.active
-            for (let row = 0; row < target.rows; row++) {
-              const text = active.getLine(active.viewportY + row)?.translateToString(true)
-              const col = text?.search(/\S/) ?? -1
-              const box = col >= 0 && cellBox(target, col, row)
+            for (const [row, col] of watchedPanes.get(target)?.rows ?? []) {
+              const box = cellBox(target, col, row)
               if (box && hit(target.element, box)) {
                 return true
               }
@@ -147,11 +194,21 @@ export async function timeInput(page, target, send) {
         overlay(chat, group.activeTabId)?.querySelector('[data-native-chat-composer-scope]')
       )
     }
-    if (visible()) {
+    if ((id && !marker && !key && workspaceSurface()) || visible()) {
       render?.dispose()
       throw new Error('Clock target already visible')
     }
-    let start
+    let workspaceObserver
+    if (id && !marker && !key) {
+      // Arm retained panes before input and watch for newly mounted panes before the next frame.
+      watchWorkspaceTerminals()
+      workspaceObserver = new MutationObserver(watchWorkspaceTerminals)
+      workspaceObserver.observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributeFilter: ['aria-hidden']
+      })
+    }
     const { promise: done, resolve } = Promise.withResolvers()
     const event = key ? 'keydown' : 'mousedown'
     const begin = (e) => {
@@ -171,6 +228,10 @@ export async function timeInput(page, target, send) {
     const cancel = () => {
       cancelAnimationFrame(frame)
       render?.dispose()
+      workspaceObserver?.disconnect()
+      for (const { subscription } of watchedPanes.values()) {
+        subscription.dispose()
+      }
       window.removeEventListener(event, begin, true)
       clearTimeout(timer)
       resolve(null)

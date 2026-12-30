@@ -2,13 +2,16 @@ import vm from 'node:vm'
 import { expect, it } from 'vitest'
 import { timeInput } from './fleet-gate-clocks.mjs'
 
-it('clocks a canvas terminal echo only after xterm renders the cell, including a scrolling wrap', async () => {
-  for (const mode of ['ordinary', 'scroll', 'trim']) {
-    const wrap = mode !== 'ordinary'
+it('clocks terminal echoes and workspace switches only after xterm draws the target', async () => {
+  for (const mode of ['ordinary', 'scroll', 'trim', 'switch']) {
+    const switching = mode === 'switch'
+    const wrap = mode === 'scroll' || mode === 'trim'
     const scroll = mode === 'scroll'
     let checkFrame
     let keydown
     let render
+    let shown = false
+    let stopped = false
     let rendered = false
     let hitBeforeRender = false
     let hitAfterRender = false
@@ -25,6 +28,7 @@ it('clocks a canvas terminal echo only after xterm renders the cell, including a
       cursorX: wrap ? 2 : 1,
       viewportY: 4,
       getLine: (line) => ({
+        translateToString: () => (line === 5 ? 'x' : ''),
         getCell: (col) => ({
           getChars: () => (line === (scroll ? 6 : 5) && col === (wrap ? 0 : 1) ? 'x' : '')
         })
@@ -50,6 +54,15 @@ it('clocks a canvas terminal echo only after xterm renders the cell, including a
           target,
           window: {
             __paneManagers: new Map([['tab', { getPanes: () => [{ terminal }] }]]),
+            __store: {
+              getState: () => ({
+                groupsByWorktree: { workspace: [{ activeTabId: 'active' }] },
+                activeGroupIdByWorktree: {},
+                unifiedTabsByWorktree: {
+                  workspace: [{ id: 'active', entityId: 'tab', contentType: 'terminal' }]
+                }
+              })
+            },
             addEventListener: (_, listener) => {
               keydown = listener
             },
@@ -58,12 +71,18 @@ it('clocks a canvas terminal echo only after xterm renders the cell, including a
           document: {
             activeElement: { closest: () => element },
             createRange: () => ({}),
+            querySelector: () => (shown ? element : null),
             elementFromPoint(x, y) {
-              expect([x, y]).toEqual([wrap ? 5 : 15, 15])
+              expect([x, y]).toEqual([wrap || switching ? 5 : 15, 15])
               hitBeforeRender ||= !rendered
               hitAfterRender ||= rendered
               return element
             }
+          },
+          CSS: { escape: (value) => value },
+          MutationObserver: class {
+            observe() {}
+            disconnect() {}
           },
           requestAnimationFrame: (callback) => {
             checkFrame = callback
@@ -73,11 +92,16 @@ it('clocks a canvas terminal echo only after xterm renders the cell, including a
           clearTimeout,
           performance
         })
+        void clock.done.then(() => {
+          stopped = true
+        })
         return { evaluate: async (callback) => callback(clock), dispose() {} }
       }
     }
-    const elapsed = await timeInput(page, { kind: 'terminal', key: 'x' }, () => {
+    const target = switching ? { id: 'workspace' } : { kind: 'terminal', key: 'x' }
+    const elapsed = await timeInput(page, target, async () => {
       keydown({ key: 'x', timeStamp: performance.now() })
+      shown = true
       buffer.cursorX = wrap ? 1 : 2
       if (scroll) {
         buffer.baseY++
@@ -85,6 +109,10 @@ it('clocks a canvas terminal echo only after xterm renders the cell, including a
       }
       checkFrame()
       checkFrame()
+      if (switching) {
+        await Promise.resolve()
+        expect(stopped).toBe(false)
+      }
       rendered = true
       render({ start: 1, end: 1 })
       checkFrame()
