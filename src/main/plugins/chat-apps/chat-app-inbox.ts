@@ -8,6 +8,7 @@ import { pluginConversationId, pluginIdPart } from '#shared/connectors/plugin-ch
 import type { ChatIncoming, ChatSeen } from '#shared/plugins/workers/plugin-chat-protocol'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { deliveryNote, WORDLESS_MENTION_NOTE } from '../../connector-cloud/connector-delivery-notes'
+import { formatInboundPromptWithAttachments } from '../../external-conversations/connector-inbound-attachments'
 import type { ExternalConversationHost } from '../../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
 import type { ConnectorStartInput } from '../../external-conversations/external-conversation-types'
@@ -26,9 +27,13 @@ import {
   quotedAuthorAccess,
   type SenderRole
 } from '../../local-connectors/sender-role'
+import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
+import { saveChatAppFiles, type ChatAppFiles } from './chat-app-files'
+import { readChatAppHistory } from './chat-app-history'
 import type { ChatAppOutbox } from './chat-app-outbox'
 import type { ChatAppQuestions } from './chat-app-questions'
 import type { ChatAppStateStore } from './chat-app-state-store'
+import { readTags, tagNote, withoutAgentTags } from './chat-app-tags'
 import type { ChatAppWorkingPosts } from './chat-app-working-posts'
 
 /** Chats that start at the same time; each may have to start an agent. */
@@ -53,6 +58,8 @@ export type ChatAppInboxDeps = {
   bot: (botId: string) => Bot | undefined
   seam: () => ExternalConversationSeam | null
   host: () => ExternalConversationHost
+  /** Where plugins write the files of messages; nothing stays there. */
+  filesFolder: string
   /** Opens the chats of this computer first, if nobody has yet. */
   journal: () => Promise<DiscardableReplyJournal | null>
   outbox: ChatAppOutbox
@@ -61,7 +68,7 @@ export type ChatAppInboxDeps = {
   now?: () => number
 }
 
-type Heard = Pick<ChatIncoming, 'id' | 'sender' | 'text'>
+type Heard = Pick<ChatIncoming, 'id' | 'sender' | 'text' | 'sentAt'>
 /** A message that somebody may ask, and what the assistant is told with it. */
 type Asked = {
   account: ChatAppInboxAccount
@@ -74,17 +81,25 @@ type Asked = {
   text: string
   isGroup: boolean
   earlier: Heard[]
+  /** In a group: the assistant is in this conversation already. */
+  ongoing: boolean
+  /** The app could not tell what was said before. */
+  isCut?: true
   role: SenderRole
 }
 
 /** `isLinked`: the chat has read the start of its thread already. */
 function aboutWhat({ replyTo, threadStart }: ChatIncoming, isLinked: boolean) {
   const start = isLinked ? undefined : threadStart
-  const quoted = replyTo && replyTo.id !== start?.id ? replyTo : (start ?? replyTo)
+  const isSame = replyTo?.id === start?.id
+  const quoted =
+    isSame && start ? { ...start, files: start.files ?? replyTo?.files } : (replyTo ?? start)
+  const plain = <Q extends { text?: string }>(quote: Q | undefined) =>
+    quote?.text ? { ...quote, text: withoutAgentTags(quote.text) } : quote
   return {
-    quoted,
-    opening: start === quoted ? undefined : start,
-    hasWords: [quoted, start].some((words) => words?.text?.trim())
+    quoted: plain(quoted),
+    opening: isSame || !replyTo ? undefined : plain(start),
+    hasWords: [quoted, start].some((words) => words?.text?.trim() || words?.files?.length)
   }
 }
 
@@ -93,6 +108,8 @@ function aboutWhat({ replyTo, threadStart }: ChatIncoming, isLinked: boolean) {
 export class ChatAppInbox {
   private readonly admission: LocalConnectorAdmission
   private readonly recent = new Map<string, RecentMessages<Heard>>()
+  /** Conversations that got a message on a connection: what came later there is in `recent`. */
+  private readonly current = new WeakMap<PluginChatConnection, Set<string>>()
   private readonly starts = new PrioritySemaphore(MOST_AT_ONCE)
 
   constructor(private readonly deps: ChatAppInboxDeps) {
@@ -155,7 +172,7 @@ export class ChatAppInbox {
       state.take(account.id, chat.id, message.id, null, now())
       return
     }
-    state.met(account.id, sender)
+    state.met(account.id, sender, chat.id)
     const inChain = isGroup && thread === undefined
     const { externalId, known } = this.conversationOf(account.id, message, isGroup)
     const key = { source: 'plugin' as const, externalId }
@@ -172,7 +189,7 @@ export class ChatAppInbox {
       },
       author,
       text,
-      hasContent: Boolean(text || mentioned || hasWords),
+      hasContent: Boolean(text || message.files?.length || mentioned || hasWords),
       mentioned,
       addressedToOther: addressed === 'others',
       botSenderId: account.me,
@@ -199,13 +216,26 @@ export class ChatAppInbox {
     }
     // A chain that goes on has said it all before; whatever else is in the group is not about it.
     const earlier = isGroup && !(ongoing && inChain) ? this.heard(account.id, place) : []
-    const input = this.startInput(
-      { account, bot, message, quoted, opening, text, isGroup, earlier, role: decision.role },
-      key
-    )
+    const asked: Asked = {
+      account,
+      bot,
+      message,
+      quoted,
+      opening,
+      text: readTags(
+        message,
+        account.me,
+        (person) => state.nameIn(account.id, chat.id, person),
+        (person) => state.metIn(account.id, chat.id, person)
+      ).trim(),
+      isGroup,
+      earlier,
+      ongoing,
+      role: decision.role
+    }
     const delivery = [chat.id, message.id].map(pluginIdPart).join('/')
     const mayAnswer = canActOnLocalConversation(bot, 'plugin', account.id, account.owner, sender.id)
-    await this.handOver(seam, { account, bot, message, mayAnswer, delivery, input }, key)
+    await this.handOver(seam, asked, key, delivery, mayAnswer)
     if (isGroup && inChain) {
       this.hear(account.id, place, message)
     } else {
@@ -217,16 +247,15 @@ export class ChatAppInbox {
   /** To the question it answers, else to the chat. */
   private async handOver(
     seam: ExternalConversationSeam,
-    asked: Pick<Asked, 'account' | 'bot' | 'message'> & {
-      mayAnswer: boolean
-      delivery: string
-      input: ConnectorStartInput
-    },
-    key: { source: 'plugin'; externalId: string }
+    asked: Asked,
+    key: { source: 'plugin'; externalId: string },
+    delivery: string,
+    mayAnswer: boolean
   ): Promise<void> {
-    const { account, bot, message, mayAnswer, delivery, input } = asked
+    const { account, bot, message } = asked
     const { questions, working } = this.deps
     const isNew = !seam.receipts.known(key, delivery)
+    const input = this.startInput(asked, key)
     if (isNew && (await questions.answered(seam, key, delivery, input, message, mayAnswer))) {
       return
     }
@@ -234,10 +263,82 @@ export class ChatAppInbox {
     const question = { chat: chat.id, ...(thread ? { thread } : {}), message: id }
     const taken = isNew ? working.begin(account.id, key.externalId, delivery, question) : undefined
     try {
-      await this.deliver(seam, key, bot.id, delivery, input)
+      const [files, earlier] = await Promise.all([
+        this.filesOf(asked),
+        this.earlierOf(asked, key.externalId)
+      ])
+      if (files?.notice && isNew) {
+        void this.deps.outbox.say(account.id, key.externalId, files.notice, { replyTo: message.id })
+      }
+      const whole = this.startInput({ ...asked, ...earlier }, key, files ?? undefined)
+      const live = this.deps.outbox.connectionOf(account.id)
+      await this.deliver(seam, key, bot.id, delivery, whole)
+      if (live) {
+        this.current.set(live, (this.current.get(live) ?? new Set()).add(key.externalId))
+      }
     } finally {
       taken?.()
     }
+  }
+
+  private accessOf(
+    account: ChatAppInboxAccount,
+    bot: Bot,
+    { chat }: ChatIncoming,
+    author: ChatIncoming['sender'] | undefined
+  ): { noAccess?: true } {
+    return author?.id === account.me
+      ? {}
+      : quotedAuthorAccess(bot, 'plugin', account.id, account.owner, chat.id, {
+          id: author?.id,
+          fromBot: author?.bot ?? false
+        })
+  }
+
+  /** From the app, which also knows what was said while Orca was off or before the bot came. */
+  private async earlierOf(asked: Asked, externalId: string): Promise<Partial<Asked>> {
+    const { account, message, isGroup, ongoing, earlier: heard } = asked
+    const { state, outbox } = this.deps
+    const live = outbox.connectionOf(account.id)
+    const isCurrent = live && this.current.get(live)?.has(externalId)
+    if (!isGroup || (ongoing && (!message.thread || isCurrent))) {
+      return {}
+    }
+    const said = await readChatAppHistory(live, message, account.me, { since: ongoing, heard })
+    if (!said) {
+      return said === null && message.thread ? { isCut: true } : {}
+    }
+    for (const { sender } of said) {
+      if (sender.id !== account.me) {
+        state.metIn(account.id, message.chat.id, sender)
+      }
+    }
+    return { earlier: said.map((item) => ({ ...item, text: withoutAgentTags(item.text) })) }
+  }
+
+  /** Those of somebody who may not ask are only named. */
+  private async filesOf(asked: Asked): Promise<ChatAppFiles | null> {
+    const { account, bot, message, quoted, opening } = asked
+    const { chat, thread } = message
+    const placeOf = (id: string) => ({ chat: chat.id, ...(thread ? { thread } : {}), message: id })
+    const others = [quoted, opening].map((other) => ({
+      at: placeOf(other?.id ?? ''),
+      files: other?.files,
+      ...this.accessOf(account, bot, message, other?.sender)
+    }))
+    const all = [{ at: placeOf(message.id), files: message.files }, ...others]
+    if (!all.some(({ files }) => files?.length)) {
+      return null
+    }
+    const { outbox, filesFolder: folder, journal: ensureChat } = this.deps
+    const live = outbox.connectionOf(account.id)
+    const saved =
+      live && (await saveChatAppFiles(live, all, { folder, agent: bot.agent, ensureChat }))
+    if (!saved || outbox.connectionOf(account.id) !== live) {
+      // As in an update of the plugin; the message comes again.
+      throw new Error('the connection ended before the files were there')
+    }
+    return saved
   }
 
   /** `known`: it goes on in a chain, or in a thread that the app opened for one. */
@@ -360,44 +461,46 @@ export class ChatAppInbox {
 
   private startInput(
     asked: Asked,
-    key: { source: 'plugin'; externalId: string }
+    key: { source: 'plugin'; externalId: string },
+    files?: ChatAppFiles
   ): ConnectorStartInput {
-    const { account, bot, message, quoted, opening, text, isGroup, earlier, role } = asked
+    const { account, bot, message, quoted, opening, isGroup, earlier, role } = asked
+    const text = formatInboundPromptWithAttachments([asked.text], files?.lines[0] ?? [])
     const { chat, sender } = message
     const access = (author: ChatIncoming['sender'] | undefined) =>
-      author?.id === account.me
-        ? {}
-        : quotedAuthorAccess(bot, 'plugin', account.id, account.owner, chat.id, {
-            id: author?.id,
-            fromBot: author?.bot ?? false
-          })
-    const quote = quoted?.text?.trim()
-    const first = opening?.text?.trim()
+      this.accessOf(account, bot, message, author)
+    const quote = formatInboundPromptWithAttachments(
+      [sliceAtCodeUnitLimit(quoted?.text?.trim() ?? '', QUOTE_MAX_CHARS)],
+      files?.lines[1] ?? []
+    )
+    const first = formatInboundPromptWithAttachments(
+      [sliceAtCodeUnitLimit(opening?.text?.trim() ?? '', QUOTE_MAX_CHARS)],
+      files?.lines[2] ?? []
+    )
     const before = earlier.filter(
       ({ id }) => (!quote || id !== quoted?.id) && (!first || id !== opening?.id)
     )
     const context: ConnectorContextItem[] = [
-      ...(first
-        ? [{ sender: opening?.sender, text: sliceAtCodeUnitLimit(first, QUOTE_MAX_CHARS) }]
-        : []),
+      ...(first ? [{ sender: opening?.sender, text: first }] : []),
       ...before
-    ].map((heard) =>
-      localConnectorContextItem(
-        {
-          userId: heard.sender?.id ?? '',
-          name: heard.sender?.name,
-          text: heard.text
-        },
-        access(heard.sender).noAccess ? null : 'member'
-      )
+    ].map(({ sender: author, text: words }) =>
+      author?.id === account.me
+        ? { kind: 'bot', ...(author.name ? { name: author.name } : {}), text: words }
+        : localConnectorContextItem(
+            { userId: author?.id ?? '', name: author?.name, text: words },
+            access(author).noAccess ? null : 'member'
+          )
     )
+    if (asked.isCut) {
+      context.push({ kind: 'unreadable' })
+    }
     if (quote) {
       const { name } = quoted?.sender ?? {}
       context.push({
         kind: 'quoted',
         ...(name ? { name } : {}),
         ...access(quoted?.sender),
-        text: sliceAtCodeUnitLimit(quote, QUOTE_MAX_CHARS)
+        text: quote
       })
     }
     const asker: ConnectorAsker = {
@@ -414,15 +517,23 @@ export class ChatAppInbox {
       context
     }
     const mentioned = isGroup && message.addressed === 'me'
-    const note =
+    const people = [sender, quoted?.sender, opening?.sender, ...before.map((item) => item.sender)]
+    // In a chat of two every answer is seen.
+    const tags =
+      isGroup && this.deps.outbox.connectionOf(account.id)?.limits.text.mentions
+        ? tagNote(people, (person) => this.deps.state.nameIn(account.id, chat.id, person))
+        : null
+    const about =
       !text && context.length > 0
-        ? { note: WORDLESS_MENTION_NOTE }
-        : deliveryNote({ mentioned, ...(text ? {} : { bareMention: true }), asker }, [], null)
+        ? WORDLESS_MENTION_NOTE
+        : deliveryNote({ mentioned, ...(text ? {} : { bareMention: true }), asker }, [], null).note
+    const note = [about, tags].filter(Boolean).join('\n\n')
     return {
       agent: bot.agent,
       target: { kind: 'bot', botId: bot.id },
       prompt: text,
-      asker: { ...asker, ...note },
+      asker: { ...asker, ...(note ? { note } : {}) },
+      ...(files ? { images: files.images } : {}),
       reply: { account: localReplyAccount(key)!, bindingId: account.binding }
     }
   }
@@ -431,11 +542,16 @@ export class ChatAppInbox {
     return this.recent.get(account)?.places.get(place) ?? []
   }
 
-  private hear(account: string, place: string, { id, sender, text }: ChatIncoming): void {
+  private hear(account: string, place: string, { id, sender, sentAt, text }: ChatIncoming): void {
     if (text.trim()) {
       const recent = this.recent.get(account) ?? new RecentMessages<Heard>()
       this.recent.set(account, recent)
-      recent.push(place, recent.places.get(place) ?? [], { id, sender, text: text.trim() })
+      recent.push(place, recent.places.get(place) ?? [], {
+        id,
+        sender,
+        sentAt,
+        text: withoutAgentTags(text.trim())
+      })
     }
   }
 }

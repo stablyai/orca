@@ -16,12 +16,16 @@ export const CHAT_WORKER_METHODS = {
   edit: 'chat.edit',
   remove: 'chat.remove',
   busy: 'chat.busy',
+  download: 'chat.download',
+  history: 'chat.history',
   /** Also answers for a connect that failed or was given up: afterwards nothing of it is left. */
   close: 'chat.close'
 } as const
 
 /** The functions of a connection that a plugin may leave out. */
-export const CHAT_OPTIONAL_CALLS = ['edit', 'remove', 'busy'] as const
+export const CHAT_OPTIONAL_CALLS = ['edit', 'remove', 'busy', 'download', 'history'] as const
+/** What a chat app may show besides the simple text. */
+const CHAT_RICH_TEXT = ['tables', 'headings'] as const
 export type ChatOptionalCall = (typeof CHAT_OPTIONAL_CALLS)[number]
 
 /** worker → host: the plugin's `Chat`. Only `orca.chat` may send them, never `orca.host.call`. */
@@ -34,13 +38,20 @@ export const CHAT_HOST_METHODS = {
 
 export const CHAT_CONNECT_TIMEOUT_MS = 60_000
 export const CHAT_CALL_TIMEOUT_MS = 30_000
+export const CHAT_DOWNLOAD_TIMEOUT_MS = 60_000
+export const CHAT_UPLOAD_TIMEOUT_MS = 120_000
 export const CHAT_CLOSE_TIMEOUT_MS = 5_000
 
 const ID_MAX_LENGTH = 512
 const LABEL_MAX_LENGTH = 200
+const FILE_ID_MAX_LENGTH = 4096
+const MOST_FILES = 100
+const MOST_TAGS = 100
 export const OWNER_TEXT_MAX_LENGTH = 1_000
 /** Far above any chat app's own limit. A longer message is refused, never cut: it is an order. */
 export const CHAT_MESSAGE_TEXT_MAX_LENGTH = 256 * 1024
+const HISTORY_TEXT_MAX_LENGTH = 2_000
+const MOST_EARLIER = 100
 const QUOTE_TEXT_MAX_LENGTH = 32 * 1024
 
 /** Refused, not cleaned: two ids that differ only in what Orca took out would become one. */
@@ -75,11 +86,33 @@ const personSchema = lazyZodSchema(() =>
   })
 )
 
+/** The id is often an address with a key in it. */
+const fileSchema = lazyZodSchema(() =>
+  z.object({ id: z.string().min(1).max(FILE_ID_MAX_LENGTH), name: label().optional() })
+)
+export type ChatFile = z.infer<typeof fileSchema>
+const files = () => z.array(fileSchema).max(MOST_FILES).optional()
+
+const tagsSchema = lazyZodSchema(() =>
+  z
+    .array(
+      z.object({
+        offset: z.number().int().nonnegative(),
+        length: z.number().int().positive(),
+        person: id()
+      })
+    )
+    .max(MOST_TAGS)
+)
+/** Where a text names a person, counted like a JavaScript string. */
+export type ChatTag = z.infer<typeof tagsSchema>[number]
+
 const quoteSchema = lazyZodSchema(() =>
   z.object({
     id: id(),
     sender: personSchema.optional(),
-    text: cut(QUOTE_TEXT_MAX_LENGTH).optional()
+    text: cut(QUOTE_TEXT_MAX_LENGTH).optional(),
+    files: files()
   })
 )
 
@@ -95,6 +128,9 @@ const incomingSchema = lazyZodSchema(() =>
     sender: personSchema,
     sentAt: time().optional(),
     text: z.string().max(CHAT_MESSAGE_TEXT_MAX_LENGTH),
+    // Why catch: without them the names in the text are plain words.
+    tags: tagsSchema.optional().catch(undefined),
+    files: files(),
     addressed: word(['me', 'others', 'nobody'], 'nobody'),
     replyTo: quoteSchema.optional(),
     threadStart: quoteSchema.optional()
@@ -170,8 +206,15 @@ const chatConnectedSchema = lazyZodSchema(() =>
     limits: z.object({
       text: z.object({
         max: z.number().int().positive(),
-        countIn: word(['characters', 'bytes'], 'bytes').default('characters')
-      })
+        countIn: word(['characters', 'bytes'], 'bytes').default('characters'),
+        /** Words that a newer plugin knows and this Orca does not are left out. */
+        rich: z
+          .array(z.string())
+          .transform((shown) => CHAT_RICH_TEXT.filter((kind) => shown.includes(kind)))
+          .optional(),
+        mentions: z.boolean().optional()
+      }),
+      files: z.object({ maxBytes: z.number().int().positive() }).optional()
     })
   })
 )
@@ -188,6 +231,18 @@ export function readChatConnected(answer: unknown): ChatConnected {
   )
 }
 
+/** Of a history. One that Orca cannot read is left out: none of them is an order. */
+const historySchema = lazyZodSchema(() =>
+  z.array(z.unknown()).transform((messages) =>
+    messages.slice(-MOST_EARLIER).flatMap((message): ChatIncoming[] => {
+      const { data } = incomingSchema.safeParse(message)
+      return data
+        ? [{ ...data, text: sliceAtCodeUnitLimit(data.text, HISTORY_TEXT_MAX_LENGTH) }]
+        : []
+    })
+  )
+)
+
 const sendResultSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({
@@ -195,7 +250,8 @@ const sendResultSchema = lazyZodSchema(() =>
       // Why catch: the post is out, whatever else is wrong with the answer.
       id: id().optional().catch(undefined),
       thread: id().optional().catch(undefined),
-      sentAt: time().optional().catch(undefined)
+      sentAt: time().optional().catch(undefined),
+      messages: historySchema.optional().catch(undefined)
     }),
     z.object({ kind: z.literal('later'), afterMs: time().optional().catch(undefined) }),
     z.object({
@@ -220,6 +276,8 @@ export type ChatOutgoing = {
   thread?: string
   replyTo?: string
   text: string
+  tags?: ChatTag[]
+  files?: { name: string; path: string }[]
   /** Changed and taken away later; posted without a sound. */
   working?: true
 }

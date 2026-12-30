@@ -1,3 +1,5 @@
+import { rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import type { ConnectorPluginRefusal } from '#shared/connector-bot-plugin-contract'
 import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
 import {
@@ -12,7 +14,7 @@ import {
 } from './chat-app-account-store'
 import { onChatAppPluginsChanged } from './chat-app-plugin-slot'
 import type { ChatAppInboxDeps } from './chat-app-inbox'
-import type { ChatAppOutboxDeps } from './chat-app-outbox'
+import type { ChatAppOutbox, ChatAppOutboxDeps } from './chat-app-outbox'
 import type {
   ChatAppConnectionKeeper,
   ChatAppConnectionKeeperDeps
@@ -28,6 +30,7 @@ export type InstalledChatAppHost = InstalledLocalConnectorHost<ChatAppConnection
   ) => Promise<ConnectorPluginRefusal | null>
   /** Something waits in the shared outbox. */
   repliesFilled: () => void
+  filesTo: ChatAppOutbox['filesTo']
 }
 
 /** Loads the keeper only once an account is saved or being connected, as Telegram and Lark do. */
@@ -37,12 +40,13 @@ export function installChatAppHost(options: {
     ChatAppConnectionKeeperDeps,
     'botExists' | 'botBeingDeleted' | 'listAccounts' | 'onStateChanged'
   > &
-    Omit<ChatAppInboxDeps, 'state' | 'outbox' | 'questions' | 'working'> &
+    Omit<ChatAppInboxDeps, 'state' | 'outbox' | 'questions' | 'working' | 'filesFolder'> &
     Pick<ChatAppOutboxDeps, 'tellOwner'>
 }): InstalledChatAppHost {
   const { userDataPath, deps } = options
   const credentialFilePath = () => chatAppAccountsPath(userDataPath)
   let running: ChatAppConnectionKeeper | null = null
+  let posts: ChatAppOutbox | null = null
   const clearPluginData = async (pluginKey: string, account: string): Promise<void> => {
     const [{ PluginKvStore }, { getPluginsDataDir }] = await Promise.all([
       import('../storage/plugin-storage-store'),
@@ -73,18 +77,23 @@ export function installChatAppHost(options: {
         import('./chat-app-state-store'),
         import('./chat-app-working-posts')
       ])
-      const state = new ChatAppStateStore(chatAppStatePath(userDataPath))
+      const statePath = chatAppStatePath(userDataPath)
+      const state = new ChatAppStateStore(statePath)
+      const filesFolder = join(dirname(statePath), 'incoming')
+      // What a crash left behind.
+      await rm(filesFolder, { recursive: true, force: true }).catch(() => undefined)
       const outbox = new ChatAppOutbox({
         ...deps,
         state,
         drained: (account) => working.clean(account)
       })
+      posts = outbox
       const working = new ChatAppWorkingPosts({ ...deps, state, outbox })
       const questions = new ChatAppQuestions({ ...deps, state, outbox, working })
       return new ChatAppConnectionKeeper({
         ...deps,
         store: new ChatAppAccountStore(credentialFilePath()),
-        inbox: new ChatAppInbox({ ...deps, state, outbox, questions, working }),
+        inbox: new ChatAppInbox({ ...deps, state, outbox, questions, working, filesFolder }),
         outbox,
         clearPluginData
       })
@@ -119,6 +128,7 @@ export function installChatAppHost(options: {
     checkLogin: async (input, listedAs) =>
       (await import('./chat-app-login-check')).checkChatAppLogin(input, listedAs, clearPluginData),
     repliesFilled: () => running?.repliesFilled(),
+    filesTo: (externalId) => posts?.filesTo(externalId) ?? null,
     stop: () => {
       stopRemoving()
       stopWatching()
