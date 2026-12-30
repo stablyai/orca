@@ -36,11 +36,11 @@ import {
 
 const WINDOWS_DRIVE_PATH_PATTERN = /^[a-zA-Z]:[\\/]/
 
-export function isWindowsDrivePath(path: string | null | undefined): boolean {
+function isWindowsDrivePath(path: string | null | undefined): boolean {
   return typeof path === 'string' && WINDOWS_DRIVE_PATH_PATTERN.test(path)
 }
 
-export function windowsGlobalWslDefaultOf(settings: unknown): boolean {
+function windowsGlobalWslDefaultOf(settings: unknown): boolean {
   if (!settings || typeof settings !== 'object' || !('localWindowsRuntimeDefault' in settings)) {
     return false
   }

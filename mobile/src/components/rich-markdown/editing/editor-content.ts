@@ -59,7 +59,7 @@ function ownTaskText(node: Node): string {
 }
 
 /** Keep task controls named from their own live text and unavailable in read-only documents. */
-export function syncTaskCheckboxes(scope: RichMarkdownEditorScope) {
+function syncTaskCheckboxes(scope: RichMarkdownEditorScope) {
   editorElement(scope)
     .querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
     .forEach((input) => {
