@@ -11,7 +11,6 @@ import type {
   TerminalLayoutSnapshot,
   TerminalTab
 } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { AgentMetadata, WorkspaceTabAgentMetadataState } from './workspace-tab-agent-metadata'
@@ -40,7 +39,7 @@ export type SearchableWorkspaceTab = {
   document: PaletteDocument
   agentMetadata: AgentMetadata[]
   /** Confident occupant for the row icon; null when the pane is a plain shell. */
-  occupantAgent: TerminalAgent | null
+  occupantAgent: string | null
   /** Set when this tab comes from the cross-window overview and lives in another window. */
   ownerWindowKey?: string
   isCurrentTab: boolean

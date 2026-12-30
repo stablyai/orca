@@ -70,10 +70,12 @@ vi.mock('electron', () => ({
     }
   }
 }))
-vi.mock('../../../../../../shared/backend/desktop-core-owner-switch', () => ({
+vi.mock('../../../../../../shared/backend/desktop-core-owner-switch', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
 }))
-vi.mock('../../../../../../preload/backend/acquire-backend-port', () => ({
+vi.mock('../../../../../../preload/backend/acquire-backend-port', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   acquireBackendPort: async () => {
     const { port1, port2 } = new MessageChannel()
     peerPorts.push(port1)

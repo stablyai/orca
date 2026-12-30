@@ -12,6 +12,8 @@ export type PtyMainBufferSnapshot = {
   /** Bounds post-restore duplicates; equals seq when the pending delivery queue is empty. */
   pendingDeliveryStartSeq?: number
   source?: 'headless' | 'renderer'
+  /** The pane's own screen, sent because the host's copy did not arrive in time; it repairs nothing. */
+  hostCopyLate?: true
   alternateScreen?: boolean
   /** Authoritative normal buffer paired with an alternate-screen frame. */
   scrollbackAnsi?: string

@@ -151,6 +151,7 @@ export function buildAgentStatusLiveEntry(
       : {}),
     ...(metadata?.structuredHostOwned === true ? { structuredHostOwned: true as const } : {}),
     stateStartedAt,
+    ...(payload.attentionTurnAt !== undefined ? { attentionTurnAt: payload.attentionTurnAt } : {}),
     stateObservedAt,
     ...(turnStartedAt !== undefined ? { turnStartedAt } : {}),
     ...(payload.personSentAt !== undefined ? { personSentAt: payload.personSentAt } : {}),
