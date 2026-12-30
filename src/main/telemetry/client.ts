@@ -266,14 +266,17 @@ function attachAppOpenedFlushPersistence(client: PostHog): void {
     }
     stopObservingAppOpenedFlush?.()
     stopObservingAppOpenedFlush = null
-    const store = shuttingDown ? null : storeRef
+    const store = storeRef
     const telemetry = store?.getSettings().telemetry
     if (!store || !telemetry || telemetry.appOpenedLastLaunchId === launchId) {
       return
     }
     try {
       store.updateSettings({ telemetry: { ...telemetry, appOpenedLastLaunchId: launchId } })
-      void store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false }).catch(() => {})
+      // Shutdown already joins a final profile save after the SDK drains.
+      if (!shuttingDown) {
+        store.parts.flushBarriers.flushTracked()
+      }
     } catch (err) {
       console.warn('[telemetry] failed to persist app_opened launch id', err)
     }
@@ -496,11 +499,6 @@ export async function shutdownTelemetry(): Promise<void> {
   bindAgentHookTelemetrySession(null)
   stopObservingTeamCapabilities?.()
   stopObservingTeamCapabilities = null
-  stopObservingAppOpenedFlush?.()
-  stopObservingAppOpenedFlush = null
-  activeLaunchId = null
-  appOpenedUuid = null
-  appOpenedSkippedForLaunch = false
   const instance = postHogStart.hasSendableHeldCaptures() ? await startPostHogClient() : posthog
   postHogStart.resetStart()
   try {
@@ -509,6 +507,12 @@ export async function shutdownTelemetry(): Promise<void> {
   } catch (err) {
     // Telemetry failure must never prevent quit.
     console.warn('[telemetry] shutdown error (ignored):', err)
+  } finally {
+    stopObservingAppOpenedFlush?.()
+    stopObservingAppOpenedFlush = null
+    activeLaunchId = null
+    appOpenedUuid = null
+    appOpenedSkippedForLaunch = false
   }
 }
 
