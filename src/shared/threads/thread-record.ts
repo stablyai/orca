@@ -24,7 +24,13 @@ export type ThreadChoice = {
 export type ThreadRecord = ThreadIdentity & {
   choice?: ThreadChoice
   /** How it last looked: saved when its tab closes, and when the person chooses for it while it is open. */
-  last?: { title: string; at: number; turn?: number }
+  last?: {
+    title: string
+    at: number
+    turn?: number
+    /** Saved while a turn ran, so its time is only when that began. */
+    midTurn?: true
+  }
 }
 
 export type ThreadRecords = Readonly<Record<string, ThreadRecord>>
@@ -101,7 +107,10 @@ export function lastLook(
 ): ThreadRecord['last'] {
   const last = record?.last
   const turn = threadTurn(row)
-  return last && !row.prompt && !(turn !== undefined && turn > (last.turn ?? last.at))
+  return last &&
+    !last.midTurn &&
+    !row.prompt &&
+    !(turn !== undefined && turn > (last.turn ?? last.at))
     ? last
     : undefined
 }

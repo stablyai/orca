@@ -218,7 +218,7 @@ export class ThreadsPart implements Threads {
     if (thread && !thread.chat && row.executionHost !== 'shared') {
       const closed = this.closedLook(findThreadRecord(this.store.records(), thread), row)
       this.noteSeen(row)
-      this.capture(row)
+      this.capture(row, row.state !== 'done')
       if (!closed) {
         this.openLooks.set(row.paneKey, threadKey(thread))
       }
@@ -369,7 +369,7 @@ export class ThreadsPart implements Threads {
     }
   }
 
-  private capture(row: LastRow): void {
+  private capture(row: LastRow, midTurn = false): void {
     const turn = threadTurn(row)
     const seen = this.lastSeen.get(row.paneKey)
     const identity = threadOfRow(row)
@@ -389,9 +389,13 @@ export class ThreadsPart implements Threads {
       ...identity,
       ...(prior?.choice ? { choice: prior.choice } : {}),
       last: unchanged ?? {
-        title: (title || formatAgentTypeLabel(identity.agent)).slice(0, MAX_TITLE_CHARS),
+        title: (title || prior?.last?.title || formatAgentTypeLabel(identity.agent)).slice(
+          0,
+          MAX_TITLE_CHARS
+        ),
         at: row.stateStartedAt,
-        ...(turn === undefined ? {} : { turn })
+        ...(turn === undefined ? {} : { turn }),
+        ...(midTurn ? { midTurn } : {})
       }
     })
   }
