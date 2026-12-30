@@ -2,7 +2,7 @@ import type { MutableRefObject } from 'react'
 import {
   browserPageAttachFailureReason,
   type BrowserPageAttachFailureReason
-} from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+} from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import * as guestMetadata from './browser-guest-metadata-cache'
 import type { BrowserPageGuestRecovery } from './browser-page-guest-recovery'
 import { webviewRegistry } from './webview-registry'
@@ -11,8 +11,8 @@ import {
   prepareKagiPrivateInitialNavigation
 } from '@/lib/kagi-private-initial-navigation'
 import * as ref from '@/lib/browser/navigation/browser-page-initial-referrer'
-import { normalizeBrowserGuestSrc } from '../../../../../shared/browser/extensions/browser-extension-url'
-import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
+import { normalizeBrowserGuestSrc } from '#shared/browser/extensions/browser-extension-url'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 
 type AttachFailure = {
   webContentsId?: number
