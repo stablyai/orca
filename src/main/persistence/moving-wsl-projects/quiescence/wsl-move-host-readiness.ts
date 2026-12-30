@@ -82,7 +82,8 @@ export async function prepareWslMoveHost(
     step: WslHostFailedStep | undefined
   ): Promise<WslMoveHostReadiness> => {
     const readiness = setupReadiness(reason, setupError, step)
-    if (typeof readiness === 'string' || readiness.setupError === undefined) {
+    const failedItself = setupError === undefined || NO_STOP.has(reason)
+    if (typeof readiness === 'string' || failedItself || NOT_TRIED_AGAIN.has(reason)) {
       return readiness
     }
     // A stop looks like any failed command: `wsl --terminate` ends one with a plain exit code 1.
@@ -128,6 +129,17 @@ export async function prepareWslMoveHost(
     ? 'ready'
     : { failed: 'no_answer', setupError: 'The WSL host connected but did not become ready.' }
 }
+
+/** What a running distro or Orca itself answered: no stop looks like these. */
+const NO_STOP: ReadonlySet<WslHostFailureReason> = new Set([
+  'disk',
+  'leftover_server',
+  'update_waiting',
+  'server_files_missing',
+  'ssh_managed',
+  'already_added',
+  'distro_replaced'
+])
 
 /** Ended by the user or a quit, or only a change by the user can help. */
 const NOT_TRIED_AGAIN: ReadonlySet<WslHostFailureReason> = new Set([
