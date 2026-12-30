@@ -2,19 +2,19 @@ import {
   aiVaultHistoryAgents,
   isAiVaultAgent,
   type AiVaultAgent
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
-import { isPlainRecord } from '../../../../../../shared/validation/plain-record'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /**
  * Names the user gave terminal tabs, remembered per agent session so Session History keeps them
  * after the tab closes and a resume can name its new tab. Kept on this client only.
  */
 export const TERMINAL_SESSION_NAMES_STORAGE_KEY = 'orca.aiVault.terminalSessionNames.v1'
-export const TERMINAL_SESSION_NAMES_MAX_ENTRIES = 500
+const TERMINAL_SESSION_NAMES_MAX_ENTRIES = 500
 const TITLE_MAX_LENGTH = 200
 
-export type TerminalSessionNameEntry = {
+type TerminalSessionNameEntry = {
   title: string
   agent: AiVaultAgent
   /** The tab whose name this is; only that tab's clear forgets it. */

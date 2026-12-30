@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   resolveTerminalPalette,
   touchesTerminalPalette
-} from '../../../shared/terminal-themes/terminal-theme-selection'
+} from '#shared/terminal-themes/terminal-theme-selection'
 import { claudeCodeThemeFromTerminal } from './claude-code-theme'
 import { withClaudeThemeFileLock } from './claude-code-theme-ownership'
 import {

@@ -9,7 +9,7 @@ import { chatRowType } from '../messages/mobile-native-chat-message-styles'
 import { CHAT_CARD_INSET, chatCardLabelType } from './mobile-native-chat-card-layout'
 import { WORD_GAP } from './MobileNativeChatNotificationRow'
 
-export type MobileNativeChatCardRowProps = {
+type MobileNativeChatCardRowProps = {
   /** A logo or a face. */
   icon?: ReactNode
   title: string

@@ -7,13 +7,13 @@ import {
   TERMINAL_KITTY_SHIFT_ENTER_INPUT
 } from '../../../../src/shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
 
-export type TerminalLiveSpecialKeyDecision =
+type TerminalLiveSpecialKeyDecision =
   | { readonly kind: 'ignore' }
   | { readonly kind: 'local-edit' }
   | { readonly kind: 'send-now'; readonly bytes: string }
   | { readonly kind: 'commit-held-then-send'; readonly bytes: string }
 
-export type TerminalLiveSpecialKeyDecisionInput = {
+type TerminalLiveSpecialKeyDecisionInput = {
   readonly key: string
   readonly heldText: string
   readonly sentText: string
@@ -25,12 +25,12 @@ export type TerminalLiveAccessoryLocalEdit = 'backspace' | 'delete'
 
 export type TerminalLiveInputSelection = { readonly start: number; readonly end: number }
 
-export type TerminalLiveAccessoryBytesDecision =
+type TerminalLiveAccessoryBytesDecision =
   | { readonly kind: 'local-edit'; readonly localEdit: TerminalLiveAccessoryLocalEdit }
   | { readonly kind: 'send-now'; readonly bytes: string }
   | { readonly kind: 'commit-held-then-send'; readonly bytes: string }
 
-export type TerminalLiveAccessoryBytesDecisionInput = {
+type TerminalLiveAccessoryBytesDecisionInput = {
   readonly bytes: string
   readonly localEdit?: TerminalLiveAccessoryLocalEdit
   readonly forwardDelete?: boolean

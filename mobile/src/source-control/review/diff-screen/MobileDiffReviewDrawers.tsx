@@ -73,7 +73,7 @@ function ReviewSheetContent({ controller, sheet }: Props & { sheet: ReviewSheet 
           destructive
           onConfirm={() => {
             controller.closeSheet('discard')
-            void controller.runGitMutation('git.discard', sheet.target)
+            void controller.discardFile(sheet.target)
           }}
           onCancel={() => controller.closeSheet('discard')}
         />

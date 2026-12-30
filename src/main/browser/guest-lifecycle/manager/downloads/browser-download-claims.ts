@@ -1,7 +1,7 @@
 import type { ActiveDownload } from './browser-active-download'
 import { BrowserError } from '../../../browser-error'
 import { hasClaimedBrowserDownloadRoute } from '../../../client-hosts/file-transfers/browser-client-download-routing'
-import type { BrowserDownloadFinishedEvent } from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
+import type { BrowserDownloadFinishedEvent } from '#shared/browser/guest-lifecycle/browser-guest-events'
 import type { PopupOwnerContext } from '../../popups/browser-popup-ownership'
 
 export type BrowserDownloadClaim = {

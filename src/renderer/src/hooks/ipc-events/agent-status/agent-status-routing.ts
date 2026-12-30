@@ -1,20 +1,20 @@
-import { isWslHookRelayConnectionId } from '../../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { isWslHookRelayConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import { resolveAgentPaneAuthorityKey } from '@/store/slices/agent-status/pane-authority/agent-pane-authority'
 import type { AppState } from '../../../store/types'
 import {
   resolveWorktreeConnectionFromRoutingIndex,
   type AgentStatusPaneRoutingIndex
 } from './agent-status-pane-routing-index'
-import { titleHasAgentName } from '../../../../../shared/agent-status/title/agent-name-token-match'
+import { titleHasAgentName } from '#shared/agent-status/title/agent-name-token-match'
 import type {
   AgentStatusEntry,
   AgentType,
   ParsedAgentStatusPayload
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { resolveAgentStatusIdentity } from '../../../../../shared/agent-status/identity/agent-status-identity'
-import { sameAgentStatusTerminalOwner } from '../../../../../shared/agent-status/identity/agent-status-terminal-owner'
-import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { resolveAgentStatusIdentity } from '#shared/agent-status/identity/agent-status-identity'
+import { sameAgentStatusTerminalOwner } from '#shared/agent-status/identity/agent-status-terminal-owner'
+import { makePaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { useAppStore } from '../../../store/index'
 
 export function isAgentStatusForRecentlyClosedTab(

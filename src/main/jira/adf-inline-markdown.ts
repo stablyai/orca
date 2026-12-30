@@ -1,4 +1,5 @@
 import type { PhrasingContent } from 'mdast'
+import { jiraInlineCode } from '#shared/jira/jira-table-code'
 import { escapeMarkdownTextLinkDestination } from './adf-media-destination'
 
 function escapeLiteral(value: string, inLink: boolean): string {
@@ -17,7 +18,8 @@ function escapeLiteral(value: string, inLink: boolean): string {
 function escapeBlockMarkers(value: string, lineStart: boolean): string {
   return value
     .replace(
-      /^([ \t]*)([#>+=-]|\d+[.)])/gm,
+      // A literal GFM table delimiter can hide fields beyond the header width.
+      /^([ \t]*)([#>+=-]|\d+[.)]|[|:](?=[ \t:]*-[ \t:|-]*$))/gm,
       (_match, indent: string, marker: string, offset: number) =>
         offset === 0 && !lineStart ? _match : `${indent}${marker.slice(0, -1)}\\${marker.at(-1)}`
     )
@@ -28,16 +30,6 @@ function escapeBlockMarkers(value: string, lineStart: boolean): string {
 
 function escapeDestinationEntities(value: string): string {
   return value.replace(/&(?=(?:[a-zA-Z][a-zA-Z0-9]*|#\d+|#[xX][\da-fA-F]+);)/g, '&amp;')
-}
-
-function inlineCode(value: string): string {
-  let longest = 0
-  for (const match of value.matchAll(/`+/g)) {
-    longest = Math.max(longest, match[0].length)
-  }
-  const fence = '`'.repeat(longest + 1)
-  const padding = /^`|`$|^ .* $/s.test(value) && /[^ ]/.test(value) ? ' ' : ''
-  return `${fence}${padding}${value}${padding}${fence}`
 }
 
 type InlineToken = {
@@ -69,7 +61,7 @@ function inlineTokens(
         tokens.push({ value: node.value })
         break
       case 'inlineCode':
-        tokens.push({ value: inlineCode(inTable ? node.value.replace(/\|/g, '\\|') : node.value) })
+        tokens.push({ value: jiraInlineCode(node.value, inTable) })
         break
       case 'break':
         tokens.push({ value: inTable ? '<br>' : '\n' })

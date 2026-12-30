@@ -2,10 +2,10 @@ import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { createEmptyRateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
-import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '#shared/agent-accounts/claude/claude-sign-in-link'
 import { ClaudeProfileRouter } from '../profiles/routing/claude-profile-router'
 import { ClaudeAccountService } from '../service'
 import { CLAUDE_SIGN_IN_NOT_FINISHED_MESSAGE } from './claude-account-registration'
@@ -65,7 +65,11 @@ it('flags mismatches, isolates refused/failed re-auth, and merges mcpOAuth only 
     env: {}
   })
   const service = new ClaudeAccountService(
-    { getSettings: () => settings, updateSettings: (p) => (settings = { ...settings, ...p }) },
+    {
+      getSettings: () => settings,
+      updateSettingsAndFlush: vi.fn(),
+      updateSettings: (p) => (settings = { ...settings, ...p })
+    },
     {
       evictInactiveClaudeCache: vi.fn(),
       refreshForClaudeAccountChange: vi.fn(async () => createEmptyRateLimitState())

@@ -85,3 +85,12 @@ describe('raw markdown HTML placeholders and emphasis', () => {
     }
   })
 })
+
+it.each([
+  '- see <a href="x"\n     title="t">docs</a>\n- b',
+  '10. see <a href="x"\n    title="t">docs</a>\n11. b'
+])('keeps the indentation of a tag over two lines in a list: %j', (markdown) => {
+  const editor = createEditor(markdown)
+  expect(editor.getMarkdown()).toBe(markdown)
+  editor.destroy()
+})

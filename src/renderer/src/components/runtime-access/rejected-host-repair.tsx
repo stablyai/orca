@@ -3,9 +3,9 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { isDirectUserPairedRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { RuntimeEnvironmentStatus } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { isDirectUserPairedRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { RuntimeRepairDialog } from './RuntimeRepairDialog'
 
 /** The current host status says this computer was refused, not that the host is offline. */
@@ -31,7 +31,7 @@ export function rejectedHostMessage(name: string, t: Translate = translate): str
   )
 }
 
-export type FailedSetupRepair = {
+type FailedSetupRepair = {
   /** rejected: offer Re-pair. repaired: offer Retry again. null: the failure is not a refusal. */
   state: 'rejected' | 'repaired' | null
   message: string | null

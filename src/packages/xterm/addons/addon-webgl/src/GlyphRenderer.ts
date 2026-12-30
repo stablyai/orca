@@ -137,6 +137,8 @@ export class GlyphRenderer extends Disposable {
   private _gapEnd = 0;
   private _uploadedLength = 0;
   #staging = new UploadStaging(0);
+  // Orca: vertex index, room, advance and room if a space of each glyph in the current Indic phrase.
+  private readonly _phrase: number[] = [];
   private readonly _vertices: IVertices = {
     count: 0,
     attributes: new Float32Array(0)
@@ -303,6 +305,39 @@ export class GlyphRenderer extends Disposable {
     this._updateCell(this._vertices.attributes, x, y, code, bg, fg, ext, chars, width, lastBg);
   }
 
+  // Orca: add the glyph that updateCell just placed to the current Indic phrase.
+  public addToPhrase(x: number, y: number, width: number, isSpace: boolean): void {
+    const room = width * this._dimensions.device.cell.width;
+    this._phrase.push((y * this._terminal.cols + x) * Constants.INDICES_PER_CELL, room, $glyph?.advance ?? room, isSpace ? room : 0);
+  }
+
+  // Orca: set the phrase's glyphs side by side. One that needs more than its cells is narrowed
+  // evenly, and one that needs less leaves the rest to its space, or empty at its end if it has none.
+  public fitPhrase(): void {
+    const phrase = this._phrase;
+    const array = this._vertices.attributes;
+    const left = this._dimensions.device.char.left;
+    let room = 0;
+    let advance = 0;
+    let spaces = 0;
+    for (let k = 0; k < phrase.length; k += 4) {
+      room += phrase[k + 1];
+      advance += phrase[k + 2];
+      spaces += phrase[k + 3];
+    }
+    const letterScale = Math.min(1, room / advance);
+    const spaceScale = letterScale + Math.max(0, room - advance) / spaces;
+    let shift = left;
+    for (let k = 0; k < phrase.length; k += 4) {
+      const scale = phrase[k + 3] ? spaceScale : letterScale;
+      // Unscaled letters stay sharp on whole pixels.
+      array[phrase[k]] = (array[phrase[k]] - left) * scale + (scale === 1 ? Math.round(shift) : shift);
+      array[phrase[k] + 2] *= scale;
+      shift += phrase[k + 2] * scale - phrase[k + 1];
+    }
+    phrase.length = 0;
+  }
+
   private _updateCell(array: Float32Array, x: number, y: number, code: number | undefined, bg: number, fg: number, ext: number, chars: string, width: number, lastBg: number): void {
     $i = (y * this._terminal.cols + x) * Constants.INDICES_PER_CELL;
 
@@ -360,8 +395,8 @@ export class GlyphRenderer extends Disposable {
     // a_cellpos only changes on resize
 
     // Reduce scale horizontally for wide glyphs printed in cells that would overlap with the
-    // following cell (ie. the width is not 2).
-    if (this._optionsService.rawOptions.rescaleOverlappingGlyphs) {
+    // following cell (ie. the width is not 2). Orca: fitPhrase narrows Indic glyphs instead.
+    if ($glyph.advance === undefined && this._optionsService.rawOptions.rescaleOverlappingGlyphs) {
       if (allowRescaling(code, width, $glyph.size.x, this._dimensions.device.cell.width, this._dimensions.device.char.left - $glyph.offset.x)) {
         array[$i + 2] = (this._dimensions.device.cell.width - 1) / this._dimensions.device.canvas.width; // - 1 to improve readability
         array[$i] = Math.min(Math.max(array[$i], 0), 1);

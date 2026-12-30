@@ -153,7 +153,7 @@ function MobileSlackMirrorPostBang({
 }
 
 /** Wraps the owner's bubble: a failed post puts a red ! beside it, as messaging apps mark an unsent message. */
-export function MobileSlackMirrorPostMark({
+function MobileSlackMirrorPostMark({
   message,
   children
 }: {

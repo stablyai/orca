@@ -1,5 +1,5 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { BrowserTabSetProfileResult } from '../../../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserTabSetProfileResult } from '#shared/browser/runtime/runtime-browser-contracts'
 
 /**
  * The server owns the page and runs the guest swap, so the switch goes to it; its next page snapshot

@@ -2,7 +2,7 @@ import { AlertCircle, FileCode2, LoaderCircle, Plus, RefreshCw } from 'lucide-re
 import { Button } from '../../../ui/button'
 import { McpConfigFileRow } from './McpConfigFileRow'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { useRepoMcpConfigs } from './use-repo-mcp-configs'
 import type { LoadedMcpConfigInspection } from '../../../../runtime/mcp/configuration/mcp-config-inspection'
 import { useTranslate, type Translate } from '@/i18n/use-translate'

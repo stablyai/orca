@@ -38,10 +38,11 @@ export type ColdRestoreReader = {
     sessionId: string,
     opts?: { ignoreCleanEnd?: boolean; wslDistro?: string }
   ) => Promise<ColdRestoreDetection>
+  historyVersion: (sessionId: string) => Promise<string>
 }
 
 export async function captureWslMoveRestoreHints(
-  reader: ColdRestoreReader,
+  reader: Pick<ColdRestoreReader, 'detectColdRestoreState'>,
   panes: readonly WslMoveRestoreHintPane[],
   distro: string,
   mappedDrives: readonly WslMappedDrive[] = []

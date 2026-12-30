@@ -4,7 +4,7 @@ import {
   HOST_ACCOUNT_SIGN_IN_FAILURE_COPY as FAILURE_EN,
   type HostAccountSignInFailureCode,
   type HostAccountSignInStatus
-} from '../../../../../shared/agent-accounts/host-account-sign-in-types'
+} from '#shared/agent-accounts/host-account-sign-in-types'
 
 const FAILURE_COPY: Record<HostAccountSignInFailureCode, () => string> = {
   ownerSilent: () => translate('accounts.hostSignIn.errors.ownerSilent', FAILURE_EN.ownerSilent),
@@ -24,8 +24,8 @@ export function hostAccountSignInFailureText(
     return FAILURE_COPY[status.errorCode]()
   }
   return (
-    hostCopyCodeText(status.errorCode, translate, status.errorParams) ??
-    status.error ??
+    hostCopyCodeText(status.errorCode, translate, status.errorParams) ||
+    status.error ||
     translate('accounts.hostSignIn.errors.failed', 'Sign-in failed. Try again.')
   )
 }
