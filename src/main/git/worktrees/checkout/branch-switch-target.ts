@@ -2,14 +2,14 @@ import {
   type BranchSwitchTarget,
   type BranchSwitchCreation,
   isBranchNameValid
-} from '../../../../shared/git/branch-switch-target'
+} from '#shared/git/branch-switch-target'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   gitOptionsForWorktree,
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
-import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
-import { getGitCurrentBranchName } from '../../../../shared/git/refs/git-current-branch'
+import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
+import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
 import { HostCopyError, type HostCopyErrorData } from '#shared/host-copy/host-copy-error'
 
 export class BranchSwitchCollisionError extends HostCopyError {

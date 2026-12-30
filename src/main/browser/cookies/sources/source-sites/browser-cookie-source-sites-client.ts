@@ -1,8 +1,8 @@
 import type { FirefoxScan } from '../browser-cookie-detection'
 import type { StagedCookieReplay } from '../../staging/browser-session-cookie-replay'
 import type { Worker } from 'node:worker_threads'
-import type { BrowserCookieSourceSitesResult } from '../../../../../shared/browser/cookies/browser-cookie-source-sites'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { BrowserCookieSourceSitesResult } from '#shared/browser/cookies/browser-cookie-source-sites'
+import { errorMessage } from '#shared/errors/error-message'
 import { spawnWorkerThread } from '../../../../worker-threads/worker-thread-spawn'
 import { WorkerThreadRequestQueue } from '../../../../worker-threads/worker-thread-request-queue'
 import {

@@ -3,14 +3,14 @@ import { open, stat } from 'node:fs/promises'
 import {
   CONNECTOR_SOURCE_NAMES,
   type ConnectorSource
-} from '../../shared/connectors/external-conversation-link'
+} from '#shared/connectors/external-conversation-link'
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import {
   detectImageFileSignature,
   IMAGE_SIGNATURE_BYTES,
   type ImageFileSignature
-} from '../../shared/file-content/image-file-signature'
-import { clipAtWord } from '../../shared/text/surrogate-safe-text-slice'
+} from '#shared/file-content/image-file-signature'
+import { clipAtWord } from '#shared/text/surrogate-safe-text-slice'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { connectorPostAttempts } from '../external-conversations/connector-post-attempts'
 import {

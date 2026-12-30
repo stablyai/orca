@@ -1,25 +1,25 @@
 import { senderDispatchLaunch } from './sender-dispatch-launch'
 import { agentSessionRecordShownName } from '../../../agent-session/records/agent-session-record-shown-name'
-import { readWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
+import { readWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
 import { crewDisplayName } from '../../crew/crew-rules'
-import type { AgentMessageSender } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
+import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
+import { defaultAgentChatLabel } from '#shared/agent-session/conversation-naming/agent-session-chat-label'
 import {
   getAgentRowConversationName,
   type ConversationNameTab
-} from '../../../../../shared/agent-status/presentation/agent-row-conversation-name'
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
-import { structuredChatDisplayName } from '../../../../../shared/agent-session/view/structured-chat-row-name'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { Bot } from '../../../../../shared/bot-types'
+} from '#shared/agent-status/presentation/agent-row-conversation-name'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { structuredChatDisplayName } from '#shared/agent-session/view/structured-chat-row-name'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { Bot } from '#shared/bot-types'
 import { homeBotName } from '../../../../bots/chats/bot-session-tabs'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/workspace-layout/terminal-tab-types'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import type { RemoteDispatchRow } from '../../db/remote-owned/remote-dispatch-records'

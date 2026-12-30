@@ -3,10 +3,7 @@ import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type {
-  LinuxPackageInstallRecovery,
-  UpdateStatus
-} from '../../../shared/updater/update-status-types'
+import type { LinuxPackageInstallRecovery, UpdateStatus } from '#shared/updater/update-status-types'
 import type { LinuxPackageArtifact } from './linux-package-update-recovery'
 import type * as RecoveryModule from './linux-package-update-recovery'
 import type * as RecoveryActionsModule from './updater-package-recovery'

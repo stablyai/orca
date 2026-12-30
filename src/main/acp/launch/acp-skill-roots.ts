@@ -1,7 +1,7 @@
 // ACP has no standard skill delivery; use each agent's per-process configuration.
 
-import { hasReachedAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { readOpenCodeInlineConfig } from '../../opencode/opencode-inline-config'
 import type { NativeChatSkillRoot } from '../../native-chat/native-chat-skill-roots'
 

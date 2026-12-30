@@ -1,6 +1,6 @@
-import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
 import type { CodexSettingsPromotionHomes } from '../../codex/configuration/settings/config-settings-promotion'
-import type { UsageReadingAccount } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsageReadingAccount } from '#shared/agent-usage/rate-limits/rate-limit-types'
 
 export type CodexHomeLaunchOptions = {
   assertHome?: (home: string | null) => void | Promise<void>

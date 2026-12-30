@@ -1,5 +1,5 @@
 import { ptyWorkspaceOf } from '../../terminal/records/pty-audience'
-import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import { notifyRuntimeListeners } from '../../events/runtime-listener-delivery'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 

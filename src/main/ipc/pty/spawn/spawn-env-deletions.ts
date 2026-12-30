@@ -1,6 +1,6 @@
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { withCodexTerminalServerIsolationEnv } from '../../../../shared/agent-launch/startup/codex-terminal-server-isolation'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { withCodexTerminalServerIsolationEnv } from '#shared/agent-launch/startup/codex-terminal-server-isolation'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { getLegacyOpenCodeEnvKeysToDelete } from '../../../opencode/status-hooks/legacy-shared-config-dir'
 import { LEGACY_TERMINAL_SHIM_REMOTE_ENV_KEYS } from '../../../pty/shell-startup/legacy-terminal-shim-dir'
 import { FIGTERM_SESSION_ENV_KEYS } from '../../../pty/shell-startup/figterm-session-env'
@@ -16,7 +16,7 @@ import { deleteRequestedEnvKeys } from '../../../pty/host-env/path'
 import {
   canonicalAgentSessionStampEnvKey,
   stripInheritedAgentSessionEnv
-} from '../../../../shared/agent-launch/startup/parent-agent-session-env'
+} from '#shared/agent-launch/startup/parent-agent-session-env'
 
 /** Carries deletions to provider-owned environments, including persistent older daemons. */
 export function assemblePtySpawnEnvDeletions(input: {
