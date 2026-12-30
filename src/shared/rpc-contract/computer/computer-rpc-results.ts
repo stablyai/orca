@@ -1,4 +1,7 @@
-import type { ComputerUsePermissionSetupResult } from '../../computer/computer-use-permissions-types'
+import type {
+  ComputerUsePermissionSetupResult,
+  ComputerUsePermissionStatusResult
+} from '../../computer/computer-use-permissions-types'
 import type {
   ComputerActionResult,
   ComputerLaunchAppResult,
@@ -20,6 +23,7 @@ export type ComputerRpcResults = {
   'computer.pasteText': ComputerActionResult
   'computer.performSecondaryAction': ComputerActionResult
   'computer.permissions': ComputerUsePermissionSetupResult
+  'computer.permissionsStatus': ComputerUsePermissionStatusResult
   'computer.pressKey': ComputerActionResult
   'computer.scroll': ComputerActionResult
   'computer.setValue': ComputerActionResult

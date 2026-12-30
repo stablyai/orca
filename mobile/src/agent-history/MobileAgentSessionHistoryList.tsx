@@ -1,5 +1,6 @@
 import { memo, useCallback } from 'react'
-import { RefreshControl, SectionList, View } from 'react-native'
+import { SectionList, View } from 'react-native'
+import { RefreshControl } from '../components/list/RefreshControl'
 import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
 import { spacing } from '../theme/mobile-theme'
 import { useMobileColorScheme, useMobileColors } from '../theme/use-mobile-color-scheme'

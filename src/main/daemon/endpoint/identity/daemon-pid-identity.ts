@@ -185,7 +185,7 @@ type ExpectedDaemonProcess = {
   launchTokenPath?: string | null
   requiredLaunchNonce?: string
   expectedLaunchNonce?: string
-  /** How far the report may trail `ps`. Only for callers that never signal the pid. */
+  /** How far the report may trail `ps`. Only for callers that never signal the pid, or that require its nonce. */
   psToleranceMs?: number
 }
 
@@ -193,7 +193,11 @@ export async function inspectDaemonProcessIdentity(
   pid: number,
   expected: ExpectedDaemonProcess
 ): Promise<DaemonProcessIdentity> {
-  const { recorded, requiredLaunchNonce, psToleranceMs = START_TIME_TOLERANCE_MS } = expected
+  const { recorded, requiredLaunchNonce } = expected
+  // A required nonce in argv already names the daemon, so stopping accepts what offering a restart does.
+  const psToleranceMs =
+    expected.psToleranceMs ??
+    (requiredLaunchNonce === undefined ? START_TIME_TOLERANCE_MS : PS_START_TIME_TOLERANCE_MS)
   const probeSignalZero = (): 'alive' | 'exited' | 'denied' => {
     try {
       process.kill(pid, 0)
@@ -314,7 +318,7 @@ export async function readVerifiedDaemonPid(
   let parsedPid: ParsedDaemonPid | null
   try {
     parsedPid = parseDaemonPidFile(
-      readFileSync(getDaemonPidPath(runtimeDir, protocolVersion), 'utf8')
+      await readFile(getDaemonPidPath(runtimeDir, protocolVersion), 'utf8')
     )
   } catch {
     return null

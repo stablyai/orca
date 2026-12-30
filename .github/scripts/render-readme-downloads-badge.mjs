@@ -2,7 +2,10 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
-import { isAgentStateRulesTag } from '../../config/scripts/release/versioning/release-tag-patterns.mjs'
+import {
+  isAgentStateRulesTag,
+  isWslHostsPolicyTag
+} from '../../config/scripts/release/versioning/release-tag-patterns.mjs'
 
 const repository = process.env.GITHUB_REPOSITORY ?? 'stablyai/orca'
 const token = process.env.GITHUB_TOKEN
@@ -71,10 +74,11 @@ async function queryGitHub(query, variables) {
   }
 }
 
-// Why rules releases are excluded: every running app fetches them every few hours, so they
+// Why rules and policy releases are excluded: running apps fetch them every few hours, so they
 // count fetches, not installs.
 function excludedRelease(release) {
-  return release.draft || isAgentStateRulesTag(release.tag_name ?? '')
+  const tag = release.tag_name ?? ''
+  return release.draft || isAgentStateRulesTag(tag) || isWslHostsPolicyTag(tag)
 }
 
 export function countReleaseDownloads(releases) {

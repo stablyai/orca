@@ -2,6 +2,10 @@
 // Read labels synchronously at the raising commit so alerts cannot outlive prompts; edge ids dedupe delivery and address retirement.
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import {
+  chatNotificationRequests,
+  type ThreadNotification
+} from '#shared/notifications/thread-snooze'
+import {
   agentSessionAttentionAssistantMessage,
   agentSessionAttentionKey,
   agentSessionQuestionAttentionKey,
@@ -34,7 +38,7 @@ import {
   buildNotificationOptions,
   notificationNeedsSlackReplyCheck
 } from '../../../notifications/notification-options'
-import type { MobileNotificationDispatchEvent } from '../../push/notifications/runtime-mobile-notification-controller'
+import type { MobileNotificationDispatchEvent } from '#shared/notifications/mobile-notification-events'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import type { Bot } from '../../../../shared/bot-types'
@@ -52,6 +56,7 @@ export type BotGroupRoomOfSession = {
 }
 
 export type StructuredAttentionMobileDeliveryDeps = {
+  isFinishSnoozed?: (paneKey: string, news: ThreadNotification) => boolean
   readNotificationSettings: () => NotificationSettings | undefined
   /** In-memory metadata only: a lookup that could wait would let the alert outlive its prompt. */
   readWorkspaceLabels: (scope: AgentSessionExecutionLocation) => StructuredAttentionWorkspaceLabels
@@ -165,6 +170,26 @@ function tapDestination(
     : { worktreeId: scope.workspaceId, paneKey }
 }
 
+function chatThreadNotification(
+  edge: AgentSessionAttentionEdge,
+  summary: AgentSessionStatusSummary | undefined,
+  news: NonNullable<ReturnType<typeof agentSessionAttentionNews>>,
+  readOrchestration: () => AgentStatusOrchestrationContext | undefined
+): ThreadNotification {
+  const requests = chatNotificationRequests(edge, summary)
+  return {
+    state: news.agentState,
+    outcome: news.outcome,
+    sentAt: summary?.personSentAt,
+    requests,
+    dispatch: requests?.length ? readOrchestration()?.dispatchId : undefined,
+    faultAt:
+      edge.type === 'completion'
+        ? (edge.completion.requestSettledAt ?? edge.completion.completedAt)
+        : undefined
+  }
+}
+
 export function createStructuredAttentionMobileDelivery(
   deps: StructuredAttentionMobileDeliveryDeps
 ): StructuredAttentionMobileDelivery {
@@ -185,6 +210,14 @@ export function createStructuredAttentionMobileDelivery(
       // The host has no window tab id; the phone matches this session-derived key to the chat.
       const paneKey = chatPaneKey(sessionId)
       const readOrchestration = () => deps.readOrchestration(paneKey)
+      if (
+        deps.isFinishSnoozed?.(
+          paneKey,
+          chatThreadNotification(edge, summary, news, readOrchestration)
+        )
+      ) {
+        return
+      }
       const groupRoom = readBotGroupRoomSafe(deps, sessionId)
       const roomWorkspaceId = groupRoom && folderWorkspaceKey(groupRoom.group.folderWorkspaceId)
       if (

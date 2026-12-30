@@ -47,13 +47,16 @@ export function canOfferHttpLinkGroupAction(
   if (owner?.kind === 'unknown') {
     return false
   }
+  // Match openHttpLink: links that open in Orca may use a "This device" SSH host's desktop tab.
+  const allowSshDeviceBrowser = state.settings?.openLinksInApp === true
   if (owner?.kind === 'ssh') {
     return isExpectedSshBrowserRoute(
       state,
       availability,
       route,
       request.workspaceId,
-      owner.connectionId
+      owner.connectionId,
+      allowSshDeviceBrowser
     )
   }
   if (owner?.kind !== 'runtime') {
@@ -65,7 +68,8 @@ export function canOfferHttpLinkGroupAction(
       availability,
       route,
       request.workspaceId,
-      owner.runtimeEnvironmentId
+      owner.runtimeEnvironmentId,
+      allowSshDeviceBrowser
     )
   ) {
     return true

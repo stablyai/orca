@@ -1,11 +1,13 @@
 // Activity marks for agents that run on a paired host (a web client's host, a remote runtime) live on that host,
 // so every device sees the same read / clear / unread. This window sends its per-key changes for those panes to
 // their host and folds the host's changes back in, translating between the host's and this client's pane keys.
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 import { useAppStore } from '@/store'
 import { createHostRetryBackoff } from '@/lib/send-retry-scheduling'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { isIdleStopRefusal } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { AppState } from '@/store/types'
@@ -205,10 +207,13 @@ function flushHost(environmentId: string): void {
           allSent = false
           // A host that answered (an older one without the method, or one refusing the patch) is not asked again;
           // only a send that never reached it is resent, with backoff.
-          if (sentIn !== generation || error instanceof RuntimeRpcCallError) {
+          if (
+            sentIn !== generation ||
+            (error instanceof RuntimeRpcCallError && !isIdleStopRefusal(error))
+          ) {
             if (
               error instanceof RuntimeRpcCallError &&
-              error.code !== 'method_not_found' &&
+              !isMethodMissing(error, HOSTS_BEFORE.v1_4_288) &&
               sentIn === generation
             ) {
               console.warn('[activity-marks] the host refused marks; dropped', error)

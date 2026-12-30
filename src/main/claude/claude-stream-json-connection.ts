@@ -47,6 +47,7 @@ export type ClaudeStreamJsonLaunch = {
   relayChatKey?: string
   /** Whose Claude Code this is, noted on the relay so a reattach knows it. */
   cliOwner?: Promise<AgentCliOwner>
+  directChat?: true
 }
 
 export type ClaudeStreamJsonConnectionHandlers = {
@@ -274,7 +275,14 @@ export async function openClaudeStreamJsonConnection(
     closePromise ??= (async () => {
       closing = true
       resumeReading()
-      const refresh = child.waitForClaudeRefresh?.()
+      const refresh = child.waitForClaudeRefresh?.(
+        launch.directChat || launch.relayChatKey
+          ? () => {
+              void session.interrupt().catch(() => {})
+            }
+          : undefined,
+        'direct'
+      )
       if (refresh) {
         await refresh
       }

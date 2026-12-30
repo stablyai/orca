@@ -130,6 +130,7 @@ export type SessionFileCandidate = {
   agent: AiVaultAgent
   file: FileWithMtime
   codexHome: string | null
+  limitToStatSize?: boolean
   antigravityHistoryPath?: string
   folderWorkspacePathsById?: Readonly<Record<string, string>>
   taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>

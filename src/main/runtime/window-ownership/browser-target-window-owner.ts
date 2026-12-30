@@ -24,19 +24,17 @@ export type BrowserTargetWindowOwnerStore = {
   getFolderWorkspace(folderWorkspaceId: string): unknown
 }
 
+type OwnershipRef = Pick<WindowOwnershipService, 'hasNonMainOwners' | 'onStateChanged' | 'groups'>
+
 export type BrowserTargetWindowOwnerRuntime = {
-  readonly windowOwnership: Pick<
-    WindowOwnershipService,
-    'hasNonMainOwners' | 'onStateChanged' | 'groups'
-  >
   readonly parts: {
     readonly catalog: Pick<WorkspaceLookups, 'resolveWorkspaceIdentity'>
     readonly layout: Pick<WorkspaceLayouts, 'remoteServerLayouts' | 'workspaceLayoutReads'>
     readonly tabs: Pick<SessionTabListsPart, 'findWorkspaceForBrowserPage' | 'findWorkspaceForTab'>
+    readonly window: { readonly windowOwnership: OwnershipRef }
   }
 }
 
-type OwnershipRef = BrowserTargetWindowOwnerRuntime['windowOwnership']
 type NonMainCache = { index: Map<string, WorkspaceIdentity[]> | null }
 const nonMainIndexByOwnership = new WeakMap<OwnershipRef, NonMainCache>()
 
@@ -109,7 +107,7 @@ function matchTwinWorkspace(
       return ws
     }
   }
-  if (!runtime.windowOwnership.groups.hasNonMainClaim(direct)) {
+  if (!runtime.parts.window.windowOwnership.groups.hasNonMainClaim(direct)) {
     return null
   }
   for (const envId of remote.partitions.activePureEnvs) {
@@ -132,7 +130,7 @@ export function resolveBrowserTargetOwnerWindowKey(
   if (!pageId && !tabId && !worktreeId) {
     return null
   }
-  const { windowOwnership } = runtime
+  const { windowOwnership } = runtime.parts.window
   if (!windowOwnership.hasNonMainOwners()) {
     return MAIN_WINDOW_KEY
   }

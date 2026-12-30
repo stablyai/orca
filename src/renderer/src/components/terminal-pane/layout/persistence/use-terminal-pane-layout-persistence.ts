@@ -101,6 +101,14 @@ export function useTerminalPaneLayoutPersistence({
     if (Object.keys(mergedPtyIds).length > 0) {
       layout.ptyIdsByLeafId = mergedPtyIds
     }
+    const movedPtyIds = mergeCapturedLeafState({
+      prior: existing?.movedPtyIdsByLeafId,
+      fresh: {},
+      currentLeafIds
+    })
+    if (Object.keys(movedPtyIds).length > 0) {
+      layout.movedPtyIdsByLeafId = movedPtyIds
+    }
     const paneStarts = useAppStore.getState().terminalPaneStartsByPaneKey
     layout.activeLeafId = resolveTerminalLayoutActiveLeafId({
       root: layout.root,

@@ -8,7 +8,7 @@ import {
   rpcSuccess,
   type FakeRpcClient
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
-import { mountFixture } from '../../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
+import { mountFixture } from '../../test-support/mount-fixture'
 import { openBotChatTab, type BotChatTabScope } from '../bot-chat-tab-open'
 import { useMobileStructuredSessionOpening } from '../use-mobile-structured-session-opening'
 import { useMobileSessionContentCreateActions } from '../use-mobile-session-content-create-actions'

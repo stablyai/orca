@@ -13,10 +13,9 @@ export function claudeExecutionObservations(session: ClaudeSession): Record<stri
     session.reportedModelMutation === session.optionMutationSequence
       ? (session.reportedOptions.model ?? session.appliedOptions?.model)
       : session.appliedOptions?.model
-  const effort = claudeObservedEffort(
-    session.appliedOptions?.effort,
-    session.appliedOptions?.ultracode
-  )
+  const effort = session.options.has('ultracode')
+    ? session.appliedOptions?.effort
+    : claudeObservedEffort(session.appliedOptions?.effort, session.appliedOptions?.ultracode)
   return {
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {})
@@ -35,6 +34,9 @@ export function beginClaudeOptionMutation(session: ClaudeSession, key: string): 
     }
     if (key === 'effort' && session.appliedOptions) {
       const { effort: _old, ...applied } = session.appliedOptions
+      session.appliedOptions = applied
+    } else if (key === 'ultracode' && session.appliedOptions) {
+      const { ultracode: _old, ...applied } = session.appliedOptions
       session.appliedOptions = applied
     }
   }

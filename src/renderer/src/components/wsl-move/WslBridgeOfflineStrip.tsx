@@ -113,7 +113,7 @@ export function WslBridgeOfflineStrip({
               {t('wslMove.offline.openSettings', 'Open WSL hosts settings')}
             </Button>
           ) : null}
-          {step === 'noDrivePath' ? (
+          {step === 'noDrivePath' || step === 'notInstalled' ? (
             <Button type="button" size="xs" variant="outline" onClick={project.onRemove}>
               {t('wslMove.offline.remove', 'Remove from Orca…')}
             </Button>
@@ -149,7 +149,7 @@ export function WslBridgeOfflineDriveProjectStrip({
   onRemove: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { why, openMove } = useOfflineWorkspaceWayOut(repo)
+  const { why, openMove } = useOfflineWorkspaceWayOut(repo, distro)
   const { wayOutHint, wayOutActions, wayBack } = useOfflineWorkspaceHostWayOut(distro, path)
   useNoteWslBridgeOfflineStrip(worktreeId, distro)
   return (

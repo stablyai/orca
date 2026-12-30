@@ -19,9 +19,11 @@ async function refreshJar(target: BrowserCookieRefreshTarget): Promise<JarLookup
   }
   try {
     if (target.environmentId) {
-      const { getPairedRuntimeBrowserClientRouteIdentity } =
+      const { getPairedRuntimeBrowserClientRouteIdentity, nextTabClientRouteIdentity } =
         await import('../../client-hosts/lifecycle/paired-runtime-browser-client-host-state')
-      const routeIdentity = getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
+      const routeIdentity = target.browserPageId
+        ? getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
+        : await nextTabClientRouteIdentity(target.environmentId)
       if (!routeIdentity) {
         return { notHosted: true }
       }

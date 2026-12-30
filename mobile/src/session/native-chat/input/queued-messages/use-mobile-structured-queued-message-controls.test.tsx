@@ -128,7 +128,7 @@ it('sends the paused online queue using host capability, membership and one retr
     submissions: [],
     appendComposerText: undefined,
     onSendError: () => {},
-    mutate: async (method, fingerprintMethod, fields, _show, operationId) => {
+    mutate: async (method, fingerprintMethod, fields: { batch?: unknown }, _show, operationId) => {
       expect(method).toBe('agentSession.queuedMessagesSendAll')
       expect(fingerprintMethod).toBe(method)
       sent.push({ batch: fields.batch, operationId })
@@ -196,7 +196,7 @@ function liveArgs(sent: unknown[]): Args {
     batchWorking: true,
     agentWorking: true,
     chatAgent: 'claude',
-    mutate: async (_method, _fingerprint, fields) => {
+    mutate: async (_method, _fingerprint, fields: { batch?: unknown }) => {
       sent.push(fields.batch)
       return { status: 'rejected' }
     }

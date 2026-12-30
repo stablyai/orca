@@ -18,6 +18,11 @@ import { getActiveCodexAccountIdForRateLimitTarget } from '../../../../accounts/
 import { accountSignedOut } from '../../../../accounts/sign-in/use-accounts-screen-sign-in'
 import { getCodexAccountDisplayDetail } from '../../../../../../src/shared/agent-accounts/codex-account-display-label'
 import { useMobileAccountsSnapshot } from '../../../../accounts/use-mobile-accounts-snapshot'
+import {
+  accountPlace,
+  accountPlaceNames,
+  systemDefaultPlace
+} from '../../../../accounts/account-place'
 import { requestProviderAccountSelect } from '../../../../accounts/provider-account-select'
 import {
   getAccountUsageReadings,
@@ -163,11 +168,13 @@ function MobileChatProviderAccountSheet({
         : snapshot[provider].activeAccountId) ?? SYSTEM_DEFAULT_ID)
     : null
   const readingFor = snapshot ? getAccountUsageReadings(snapshot, provider) : null
+  const placeName = accountPlaceNames(saved)
+  const defaultPlace = snapshot && systemDefaultPlace(snapshot, provider)
   const items = [
     {
       id: SYSTEM_DEFAULT_ID,
       label: t('accounts.screen.default', 'System default'),
-      detail: undefined,
+      detail: (defaultPlace && placeName(defaultPlace)) ?? undefined,
       usage: readingFor?.(null) ?? null
     },
     ...saved.map((account) => {
@@ -182,6 +189,7 @@ function MobileChatProviderAccountSheet({
       const detail = [
         label === account.email ? null : account.email,
         workspace,
+        placeName(accountPlace(account)),
         signedOut ? t('accounts.screen.signedOut', 'Signed out') : null
       ]
       return {

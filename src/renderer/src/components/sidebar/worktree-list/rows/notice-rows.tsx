@@ -144,9 +144,10 @@ export function renderPendingCreationVirtualRow(args: {
       key={args.vItem.key}
       vItem={args.vItem}
       measureVirtualRowElement={args.measureVirtualRowElement}
-      className="absolute left-0 right-0 top-0 px-2 pb-1.5"
+      className="absolute left-0 right-0 top-0 px-1 pb-0.5"
     >
       <PendingWorktreeRow
+        layout="cards"
         creationId={args.row.creationId}
         repoName={args.row.repo?.displayName ?? null}
       />

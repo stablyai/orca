@@ -211,7 +211,7 @@ describe('permission catch-up re-checks writability and submit holds before PTY 
     {
       label: 'competing user input arrives',
       duringCatchUp: async (ctx: Awaited<ReturnType<typeof createSeededRuntime>>) => {
-        ctx.runtime.terminalRunFacts.recordInput('pty-agy', 'driving', 'x')
+        ctx.runtime.parts.records.terminalRunFacts.recordInput('pty-agy', 'driving', 'x')
       },
       expectedHold: 'terminal-input'
     },

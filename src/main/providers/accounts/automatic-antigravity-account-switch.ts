@@ -36,11 +36,10 @@ import {
   agyStopped,
   recordAgySwitchOnlyStops
 } from './automatic-antigravity-switch-commit'
-import {
-  isProvenChargeCut,
-  type AutomaticAccountSwitchResult,
-  type AutomaticAccountSwitchSkip,
-  type HostAutomaticAccountSwitchRequest
+import type {
+  AutomaticAccountSwitchResult,
+  AutomaticAccountSwitchSkip,
+  HostAutomaticAccountSwitchRequest
 } from './automatic-switch-adapter'
 
 export type { HostAutomaticAccountSwitchRequest }
@@ -128,7 +127,7 @@ export async function switchAntigravityAfterLimit(
     )
     const pickCandidate = quotaCuts.createAgyCandidatePicker(
       snapshot.backups,
-      settings.accountCooldowns?.antigravity,
+      settings,
       hostTarget,
       now,
       STALE_THRESHOLD_MS,
@@ -142,9 +141,14 @@ export async function switchAntigravityAfterLimit(
         settings = await recordAgySwitchOnlyStops(stops, selected, deadlineAt, service, deps)
       }
     }
+    const local = run.due.some(
+      ({ source, trigger }) =>
+        source === selected && sameAccountHome(trigger.home, hostHome) && input.isCurrent(trigger)
+    )
     for (const entry of run.due) {
       const entryDeadlineAt = deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS
-      const { trigger, cutId, source, handle, group } = entry
+      const { trigger, cutId, handle, group } = entry
+      const source = trigger.spentHost && !local ? selected : entry.source
       const { cut, home, onward } = trigger
       if (
         source !== snapshot.selectedAccountId ||
@@ -227,7 +231,7 @@ export async function switchAntigravityAfterLimit(
         source,
         group,
         cutId,
-        triggerResetAt,
+        trigger.spentHost ? entryDeadlineAt : triggerResetAt,
         now,
         {
           isCurrent: input.isCurrent,
@@ -235,7 +239,6 @@ export async function switchAntigravityAfterLimit(
           reasons,
           accountCount: snapshot.accountCount,
           triggerHop: onwardState.hop,
-          chargeTrigger: isProvenChargeCut(trigger),
           candidateAccountId: candidate.accountId
         }
       )

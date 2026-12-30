@@ -59,7 +59,7 @@ function createStorage(): RewindCheckpointStorage {
   }
 }
 
-async function setUp() {
+async function setUp(options: { commits?: boolean } = {}) {
   const repo = await mkdtemp(path.join(tmpdir(), 'orca-rewind-warmup-'))
   cleanups.push(() => rm(repo, { recursive: true, force: true, maxRetries: 5 }))
   await git(repo, ['init', '-b', 'main'])
@@ -72,8 +72,10 @@ async function setUp() {
     'echo %f >> .git/hashed; while [ -e .git/hold ]; do sleep 0.1; done; cat'
   ])
   await writeFile(path.join(repo, '.gitattributes'), '*.slow filter=slow\n')
-  await git(repo, ['add', '.'])
-  await git(repo, ['commit', '-m', 'initial'])
+  if (options.commits !== false) {
+    await git(repo, ['add', '.'])
+    await git(repo, ['commit', '-m', 'initial'])
+  }
   await writeFile(path.join(repo, 'big.slow'), 'large\n')
   // Git hashes a file again when it changed in the same second as the index was written.
   await utimes(path.join(repo, 'big.slow'), 1_700_000_000, 1_700_000_000)
@@ -188,6 +190,32 @@ it('recovers file rewind each time new files made a capture run out of time', as
   ).toEqual({ ok: true })
   expect(await readFile(path.join(t.repo, 'notes.txt'), 'utf8')).toBe('before\n')
   expect(await readFile(path.join(t.repo, 'big.slow'), 'utf8')).toBe('large\n')
+})
+
+it('recovers file rewind in a repository without commits', async () => {
+  const t = await setUp({ commits: false })
+  await t.hold()
+  await t.captureUntilTimeout('turn-1')
+  await t.release()
+  expect((await t.keptIndex()).files).toContain('big.slow')
+
+  const hashedBefore = (await t.hashed()).length
+  await t.capture('turn-2')
+  expect(await t.canRestore('turn-2')).toBe(true)
+  expect((await t.hashed()).slice(hashedBefore)).not.toContain('big.slow')
+})
+
+it('does not reuse an index from other Git settings in a repository without commits', async () => {
+  const t = await setUp({ commits: false })
+  await t.hold()
+  await t.captureUntilTimeout('turn-1')
+  await t.release()
+  await t.keptIndex()
+
+  await git(t.repo, ['config', 'filter.slow.clean', 'tr a-z A-Z'])
+  await t.capture('turn-2')
+  const ref = await git(t.repo, ['for-each-ref', '--format=%(refname)', 'refs/orca/checkpoints'])
+  expect(await git(t.repo, ['show', `${ref}:big.slow`])).toBe('LARGE')
 })
 
 it('keeps the finished hashing when a file vanishes during the background pass', async () => {
