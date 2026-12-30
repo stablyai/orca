@@ -67,7 +67,9 @@ export function writerOf(params: { callerSessionId?: string }, context: RpcConte
 export const lostItemOf = ({ runtime }: Pick<RpcContext, 'runtime'>, bot: Bot | null): string =>
   botWorkChoiceTexts(runtime.parts.bots.records.workChoices(bot)).questions.lostItem
 
-/** The item a number (as the CLI shows it) or uid names on this host. */
+const ITEM_UID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
+
+/** The item a number (`7`, `#7` as the app shows it, `item:7` as its link does) or uid names on this host. */
 export async function resolveItem(
   store: BotItemsRemote,
   ref: string,
@@ -75,14 +77,14 @@ export async function resolveItem(
   lostItem = () => botWorkChoiceTexts(BOT_WORK_CHOICE_DEFAULTS).questions.lostItem
 ): Promise<BotItemRecord> {
   const trimmed = ref.trim()
-  const item = /^\d+$/.test(trimmed)
-    ? await store.byNumber(Number(trimmed))
-    : await store.get(trimmed)
+  const number = /^(?:#|item:)?(\d+)$/.exec(trimmed)?.[1]
+  const item = number ? await store.byNumber(Number(number)) : await store.get(trimmed)
   if (!item) {
+    // Only a uid, which a request names before its item is there, can be one that was never made.
     throw new BotItemError(
       'not_found',
-      /^\d+$/.test(trimmed)
-        ? `No item ${trimmed} on this computer. \`orca bot item list --all\` lists them.`
+      number || !ITEM_UID.test(trimmed)
+        ? `No item ${number ?? trimmed} on this computer. \`orca bot item list --all\` lists them.`
         : `Item ${trimmed} was never made: a request named it, but making it failed. ${lostItem()}`
     )
   }
