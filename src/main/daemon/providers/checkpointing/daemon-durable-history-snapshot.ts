@@ -70,6 +70,7 @@ export async function foldDurableHistorySnapshot(opts: {
       : undefined
   const restoreInfo = await opts.historyReader.detectColdRestore(opts.sessionId, {
     ignoreCleanEnd: true,
+    throwIfLocked: true,
     wslDistro: opts.wslDistro,
     ...(continueLogReplay ? { continueLogReplay } : {})
   })
@@ -275,7 +276,7 @@ export function rebaseOnOlderRows(
   }
 }
 
-async function replayPendingRecords(
+export async function replayPendingRecords(
   replay: ColdRestoreReplayWriter,
   records: readonly PendingOutputRecord[]
 ): Promise<boolean> {
