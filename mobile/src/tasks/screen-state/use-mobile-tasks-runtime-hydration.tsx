@@ -41,9 +41,9 @@ export function useMobileTasksRuntimeHydration(
     | 'setGithubProjectTable'
   >,
   openRow: Pick<OpenProjectRow, 'clearProjectRowDetail' | 'closeProjectRow'>,
-  openItem: Pick<OpenTaskItem, 'setActionItem' | 'setDetailPayload'>
+  openItem: Pick<OpenTaskItem, 'setActionItem'>
 ) {
-  const { setActionItem, setDetailPayload } = openItem
+  const { setActionItem } = openItem
   const { clearProjectRowDetail, closeProjectRow } = openRow
   const {
     closeBoardPickers,
@@ -192,7 +192,6 @@ export function useMobileTasksRuntimeHydration(
       setShowFilterSheet(false)
       closeBoardPickers()
       clearProjectRowDetail()
-      setDetailPayload(null)
       setShowCreateTargetPicker(false)
       setLinearStatusPickerItem(null)
       setPendingHostedMerge(null)
@@ -211,7 +210,6 @@ export function useMobileTasksRuntimeHydration(
     setShowFilterSheet(false)
     closeBoardPickers()
     clearProjectRowDetail()
-    setDetailPayload(null)
     setShowCreateTargetPicker(false)
     setLinearStatusPickerItem(null)
     setPendingHostedMerge(null)
@@ -259,7 +257,6 @@ export function useMobileTasksRuntimeHydration(
         setActionItem(null)
         closeProjectRow()
         clearProjectRowDetail()
-        setDetailPayload(null)
         setShowCreateTask(false)
         setShowCreateTargetPicker(false)
         setLinearStatusPickerItem(null)

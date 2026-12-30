@@ -1,15 +1,12 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useLayoutEffect, useRef, useState, type SetStateAction } from 'react'
+import { hostQueryKey } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { ActionableTaskItem, TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { DetailPayload } from '../mobile-tasks-provider-detail-types'
-import {
-  githubTaskKey,
-  sameGitHubTask,
-  taskItemIdentity,
-  taskItemResultKey
-} from './github-task-identity'
-import { groupDetailComments } from './mobile-tasks-item-comments'
+import { TASKS_TARGET } from '../screen-state/task-query-storage'
+import { sameGitHubTask, taskItemIdentity, taskItemResultKey } from './github-task-identity'
 import { withHostedItemState, type HostedItemState } from './mobile-tasks-item-mapping'
 import { useTaskCommentDraft } from './task-draft-rows'
 
@@ -20,21 +17,52 @@ type ShownItem = {
   detailRequestItem: ActionableTaskItem | null
 }
 
+const taskDetailKey = (hostId: string | undefined, item: ActionableTaskItem | null) =>
+  hostQueryKey(hostId ?? '', 'tasks.itemDetail', TASKS_TARGET, {
+    item: item && taskItemResultKey(item)
+  })
+// The item's page reads it, so a reconnect must not.
+const DETAIL_META = { streamBacked: true }
+
+/** An item's details as last read, so its page opens on them. */
+export function useTaskDetail(
+  hostId: string | undefined,
+  item: ActionableTaskItem | null
+): DetailPayload | null {
+  const { data } = useQuery<DetailPayload>({
+    queryKey: taskDetailKey(hostId, item),
+    queryFn: skipToken,
+    meta: DETAIL_META
+  })
+  return data ?? null
+}
+
 /** The one task open on the page: which item, its details and its comment draft. */
 export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | null) {
-  const [loadedDetail, setDetailPayload] = useState<DetailPayload | null>(null)
-  const [detailLoading, setDetailLoading] = useState(false)
+  const queryClient = useQueryClient()
+  const [detailLoading, setLoading] = useState(false)
+  const [detailRefreshing, setRefreshing] = useState(false)
   const [detailError, setDetailError] = useState('')
   const [detailRefreshSeq, setDetailRefreshSeq] = useState(0)
   // Set only by the user's explicit Refresh and consumed by the load it starts; other reloads read ordinarily.
   const detailRefreshRequested = useRef(false)
   const requestDetailRefresh = useCallback(() => {
     detailRefreshRequested.current = true
+    setRefreshing(true)
     setDetailRefreshSeq((current) => current + 1)
   }, [])
-  const detailCommentGroups = useMemo(
-    () => groupDetailComments(loadedDetail?.comments ?? []),
-    [loadedDetail?.comments]
+  const setDetailLoading = useCallback((loading: boolean) => {
+    setLoading(loading)
+    if (!loading) {
+      setRefreshing(false)
+    }
+  }, [])
+  const setItemDetail = useCallback(
+    (
+      item: ActionableTaskItem,
+      update: (kept: DetailPayload | undefined) => DetailPayload | undefined
+    ) => queryClient.setQueryData<DetailPayload>(taskDetailKey(hostId, item), update),
+    [hostId, queryClient]
   )
   const [{ actionItem, detailRequestItem }, setShown] = useState<ShownItem>({
     actionItem: null,
@@ -140,10 +168,7 @@ export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | 
     }
   }, [])
   const [itemCommentDraft, setItemCommentDraft] = useTaskCommentDraft(actionItem)
-  const isOtherItemsDetail =
-    loadedDetail?.provider === 'github' &&
-    (actionItem?.provider !== 'github' ||
-      loadedDetail.targetKey !== githubTaskKey(actionItem.source))
+  const detailPayload = useTaskDetail(hostId, actionItem)
   return {
     actionItem,
     detailRequestItem,
@@ -151,16 +176,16 @@ export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | 
     hydrateActionItem,
     claimPublication,
     claimItemResult,
-    detailPayload: isOtherItemsDetail ? null : loadedDetail,
-    setDetailPayload,
+    detailPayload,
+    setItemDetail,
     detailLoading,
+    detailRefreshing,
     setDetailLoading,
     detailError,
     setDetailError,
     detailRefreshSeq,
     detailRefreshRequested,
     requestDetailRefresh,
-    detailCommentGroups,
     itemCommentDraft,
     setItemCommentDraft
   }
