@@ -31,18 +31,19 @@ type PreparedProfile = {
   extensions: DiscoveredChromiumExtension[]
 }
 
+type PendingPreview = {
+  id: string
+  task: Promise<BrowserImportFolderPreview>
+  historyStarted?: boolean
+}
+
 type FolderSelection = {
   destination: string
   candidates: Map<string, FolderCandidate>
   counts: Map<string, BrowserImportFolderCounts>
   prepared: Map<string, PreparedProfile>
-  pending?: {
-    id: string
-    countsOnly: boolean
-    historyStarted?: boolean
-    queuedReview?: string
-    task: Promise<BrowserImportFolderPreview>
-  }
+  pendingCount?: PendingPreview & { queuedReview?: boolean }
+  pendingReview?: PendingPreview
   release: () => void
 }
 
@@ -120,8 +121,8 @@ async function prepareHistory(
   if (!currentPreview()) {
     return {}
   }
-  const pending = selections.get(owner)?.pending
-  if (pending?.countsOnly) {
+  const pending = selections.get(owner)?.[countsOnly ? 'pendingCount' : 'pendingReview']
+  if (pending) {
     pending.historyStarted = true
   }
   const read = readForeignBrowserHistory(source.path, candidate.format, source.identity, {
@@ -180,9 +181,17 @@ export async function previewImportFolderCounts(
   id: string
 ): Promise<BrowserImportFolderCounts> {
   const selection = selections.get(owner)
-  if (selection?.pending && selection.candidates.has(id)) {
-    // Only the profile list asks for counts. Back cancels a queued review, not the list read.
-    delete selection.pending.queuedReview
+  if (selection?.candidates.has(id)) {
+    // Only the profile list asks for counts. Back cancels work still waiting to read history.
+    if (selection.pendingCount) {
+      delete selection.pendingCount.queuedReview
+    }
+    const review = selection.pendingReview
+    if (review && !review.historyStarted) {
+      delete selection.pendingReview
+    } else if (review?.historyStarted) {
+      void consumePreview(selection, 'pendingReview', review.task)
+    }
   }
   const counts = selection?.counts.get(id)
   if (counts) {
@@ -200,13 +209,14 @@ type PreviewMode = 'counts' | 'review' | 'finish-count' | 'allow-pending'
 
 async function consumePreview(
   selection: FolderSelection,
+  slot: 'pendingCount' | 'pendingReview',
   task: Promise<BrowserImportFolderPreview>
 ): Promise<BrowserImportFolderPreview> {
   try {
     return await task
   } finally {
-    if (selection.pending?.task === task) {
-      delete selection.pending
+    if (selection[slot]?.task === task) {
+      delete selection[slot]
     }
   }
 }
@@ -222,16 +232,21 @@ export async function previewImportFolder(
   if (!selection || !candidate) {
     return expired
   }
-  const pending = selection.pending
-  if (pending?.id === id && (countsOnly || !pending.countsOnly)) {
-    return consumePreview(selection, pending.task)
+  const count = selection.pendingCount
+  const review = selection.pendingReview
+  if (review?.id === id) {
+    return consumePreview(selection, 'pendingReview', review.task)
   }
-  // A selection takes priority over a sibling that has not started its database read.
-  const keepCount = pending?.countsOnly && (pending.id === id || pending.historyStarted)
-  if (keepCount) {
-    delete pending.queuedReview
-  } else if (pending) {
-    delete selection.pending
+  if (count?.id === id && countsOnly) {
+    return consumePreview(selection, 'pendingCount', count.task)
+  }
+  delete selection.pendingReview
+  if (count) {
+    delete count.queuedReview
+    // Let a sibling finish once its worker read has started. Its metadata can finish independently.
+    if (count.id !== id && (countsOnly || !count.historyStarted)) {
+      delete selection.pendingCount
+    }
   }
   const cached = selection.prepared.get(id)
   if (cached && !cached.preview.issue) {
@@ -240,38 +255,38 @@ export async function previewImportFolder(
     if (countsOnly || !needsHistory(cached)) {
       return cached.preview
     }
-    if (mode === 'allow-pending' && keepCount) {
+    if (mode === 'allow-pending' && selection.pendingCount) {
       return { ...cached.preview, pendingHistory: true }
     }
   }
-  if (!countsOnly && keepCount) {
-    pending.queuedReview = id
-    const preview = await pending.task
-    if (pending.queuedReview !== id || selections.get(owner) !== selection) {
+  if (count?.id === id) {
+    count.queuedReview = true
+    const preview = await count.task
+    if (!count.queuedReview || selections.get(owner) !== selection) {
       return expired
     }
-    if (pending.id === id && !preview.historyCount) {
+    if (!preview.historyCount) {
       return preview
     }
-    const shareWarning = pending.id === id && preview.issue
-    return previewImportFolder(owner, id, shareWarning ? 'finish-count' : mode)
+    return previewImportFolder(owner, id, preview.issue ? 'finish-count' : mode)
   }
+  const slot = countsOnly ? 'pendingCount' : 'pendingReview'
   const task: Promise<BrowserImportFolderPreview> = prepareFolderProfile(
     owner,
     selection,
     candidate,
     id,
     mode,
-    () => selections.get(owner) === selection && selection.pending?.task === task
+    () => selections.get(owner) === selection && selection[slot]?.task === task
   )
-  selection.pending = { id, countsOnly, task }
+  selection[slot] = { id, task }
   if (mode === 'allow-pending' && cached && !cached.preview.issue) {
     // Fast cache hits need one reply. A slow copy can show the checklist before Import is ready.
     const delay = Promise.withResolvers<null>()
     const timer = setTimeout(() => delay.resolve(null), 80)
     try {
       if ((await Promise.race([task, delay.promise])) === null) {
-        return selections.get(owner) === selection && selection.pending?.task === task
+        return selections.get(owner) === selection && selection[slot]?.task === task
           ? { ...cached.preview, pendingHistory: true }
           : expired
       }
@@ -279,7 +294,7 @@ export async function previewImportFolder(
       clearTimeout(timer)
     }
   }
-  return consumePreview(selection, task)
+  return consumePreview(selection, slot, task)
 }
 
 async function prepareFolderProfile(
@@ -292,10 +307,9 @@ async function prepareFolderProfile(
 ): Promise<BrowserImportFolderPreview> {
   const cached = selection.prepared.get(id)
   const recount = mode === 'counts' && cached?.history !== undefined
-  if (!recount) {
+  if (cached?.preview.issue && !recount) {
     selection.prepared.delete(id)
   }
-  selection.counts.delete(id)
   try {
     if (!(await isCurrentFolderProfile(candidate)) || !currentPreview()) {
       return expired
@@ -328,14 +342,17 @@ async function prepareFolderProfile(
       extensions: extensions.map(({ id, name }) => ({ id, name })),
       issue
     }
-    if (!issue) {
+    if (issue) {
+      selection.counts.delete(id)
+    } else {
       selection.counts.set(id, { historyCount, extensionCount })
     }
     // Refresh a warning in the list without replacing a reviewed snapshot with just a count.
     if (recount && historyCount) {
       return preview
     }
-    if (!recount && selection.prepared.size >= 3) {
+    selection.prepared.delete(id)
+    if (selection.prepared.size >= 3) {
       const oldest = selection.prepared.keys().next().value
       if (oldest) {
         selection.prepared.delete(oldest)

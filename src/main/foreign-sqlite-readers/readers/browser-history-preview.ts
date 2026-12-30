@@ -69,11 +69,19 @@ function readFolderHistory(
   const key = JSON.stringify([scope?.rendererId, scope?.folderId, dbPath, format, fileIdentity])
   const cached = folderPreviews.get(key)
   folderPreviews.delete(key)
-  if (scope?.purpose === 'import' && cached) {
+  if (
+    scope?.purpose === 'import' &&
+    cached?.result.entries.every((entry) => entry.lastVisitedAt <= startedAt)
+  ) {
     return cached.result
   }
   const result = readBrowserHistorySqlite(dbPath, format, fileIdentity)
-  if (scope?.purpose === 'preview' && result.status === 'ok' && result.entries.length) {
+  if (
+    scope?.purpose === 'preview' &&
+    result.status === 'ok' &&
+    result.entries.length &&
+    !result.clamped
+  ) {
     const oldest = folderPreviews.keys().next().value
     if (folderPreviews.size >= 4 && oldest) {
       folderPreviews.delete(oldest)
