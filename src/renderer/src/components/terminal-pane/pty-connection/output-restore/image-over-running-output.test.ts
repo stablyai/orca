@@ -2,9 +2,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Terminal } from '@xterm/xterm'
 import { createTerminalStructuralReplayCoordinator } from '@/lib/pane-manager/terminal-replay/terminal-structural-replay-coordinator'
 import { openEscapeOf } from '#shared/terminal/output/unread-terminal-output'
+import { createDiscardedPixelSizeQueryResponder } from '../../emulation/terminal-capability-replies'
 import { TerminalIdleCursorReset } from '../../emulation/terminal-idle-cursor-reset'
 import { createPtyOutputProcessor } from '../../pty-transport/output/pty-output-processor'
 import { bindWritePtyOutputToXterm } from '../output/write-pty-output-to-xterm'
+import { RendererOrderedSequence } from '../output/renderer-ordered-sequence'
 import { bindHiddenStartupRendererQueryWrite } from '../output/hidden-startup-renderer-query-write'
 import { bindDeferredColdRestoreAndSnapshot } from '../deferred-cold-restore-and-snapshot'
 import { createRemotePane } from './hidden-output-restore-pane-fixture'
@@ -44,7 +46,11 @@ async function play(output: string, steps: string) {
   terminal.onData(answer)
   Object.assign(session, {
     pane: { id: 1, terminal },
-    deps: { ...session.deps, replayingPanesRef: { current: new Map() } },
+    deps: {
+      ...session.deps,
+      isVisibleRef: { current: true },
+      replayingPanesRef: { current: new Map() }
+    },
     terminalCapabilityRepliesDisposable: { replyPrimaryDeviceAttributesQuery: answer },
     structuralReplayCoordinator: createTerminalStructuralReplayCoordinator(terminal),
     idleCursorReset: new TerminalIdleCursorReset(),
@@ -58,9 +64,16 @@ async function play(output: string, steps: string) {
     isLatencySensitiveForegroundOutput: () => false,
     beforeTerminalOutputWrite: () => {},
     sendDesktopQueryReplyImmediate: answer,
+    respondToDiscardedPixelSizeQueries: createDiscardedPixelSizeQueryResponder(
+      terminal,
+      answer,
+      answer
+    ),
     shouldAnswerPaneOscColorQueries: () => false,
+    requestRemoteProgramRedraw: (why: string) => void signals.push(why),
     writeAbandonedRestoreGap: () => {}
   })
+  session.rendererSequence = new RendererOrderedSequence(session)
   bindDeferredColdRestoreAndSnapshot(session)
   bindWritePtyOutputToXterm(session)
   bindHiddenStartupRendererQueryWrite(session)
@@ -102,6 +115,9 @@ async function play(output: string, steps: string) {
         snapshotSeq: seq,
         ...(action === 'image' ? { pendingEscapeTailAnsi: escape } : {})
       })
+    } else if (action === 'hide' || action === 'show') {
+      session.deps.isVisibleRef.current = action === 'show'
+      session.requestHiddenOutputRestoreIfNeeded()
     } else if (action === 'ask') {
       session.markHiddenOutputRestoreNeeded()
     } else if (action === 'answer') {
@@ -249,6 +265,18 @@ it.each([
     'answers a query whose start came behind the image that shows it',
     'o|n|e\x1b[|c|two',
     'print 1, ask, wait, print 2, image 3, print 3, answer 3, image 4, print 4, print 5',
+    ['onetwo', 'answer']
+  ],
+  [
+    'answers a query in output that a hidden pane drops',
+    'o|ne\x1b[c|two',
+    'print 1, ask, hide, print 2, show, answer 2, pause, answer 2, pause, print 3',
+    ['onetwo', 'answer']
+  ],
+  [
+    'answers a query once when a hidden pane writes its output later',
+    'o|n|e\x1b[c|two',
+    'print 1, ask, answer 1, pause, hide, lose 2, print 3, show, answer 2, pause, answer 2, pause, print 4',
     ['onetwo', 'answer']
   ],
   [

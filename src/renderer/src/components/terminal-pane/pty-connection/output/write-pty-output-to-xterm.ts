@@ -200,9 +200,11 @@ export function bindWritePtyOutputToXterm(session: WritePtyOutputToXtermSession)
           return
         }
         // xterm never parses the dropped chunks, so their pixel-size queries need the scan.
-        for (let index = startIndex; index < chunks.length; index++) {
-          session.respondToDiscardedPixelSizeQueries(chunks[index].data)
-        }
+        const dropped = chunks.slice(startIndex).map(({ data }) => data)
+        session.respondToDiscardedPixelSizeQueries(dropped.join(''), {
+          answersDeviceAttributes: true,
+          ...(firstDrop ? { startSeq: Number.NaN } : {})
+        })
       },
       latencySensitive,
       forceForegroundRefresh:

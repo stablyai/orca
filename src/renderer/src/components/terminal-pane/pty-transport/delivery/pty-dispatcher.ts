@@ -60,6 +60,8 @@ export type PtyDataMeta = {
   isCut?: true
   /** The pane noted its arrival; it comes again after it was held back. */
   isNoted?: true
+  /** Queries in `unstrippedData` that had their answers when it was held back, and are no longer in `data`. */
+  answeredQueries?: 'sizes-and-attributes' | 'all'
   /** An older host's image comes before this, and nothing tells which unfinished escape that image ends in. */
   escapeUnknown?: true
 }

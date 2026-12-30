@@ -1,3 +1,4 @@
+import type { UnreadTerminalOutput } from '#shared/terminal/output/unread-terminal-output'
 import { LEAVE_SEQUENCE } from '#shared/terminal/output/terminal-covered-output-signals'
 import {
   cutOutputFrame,
@@ -56,15 +57,20 @@ export function isBehindSentOutput(
 let lastRead = Promise.resolve()
 
 /** Reads what the image replaces ahead, a little in each turn of the event loop for all viewers that fell behind. */
-export async function takeImageAndReadAhead<T>(
+export function takeImageAndReadAhead<T>(
   { unreadOutput }: TerminalMultiplexStream,
   takeImage: () => Promise<T>
 ): Promise<T> {
-  const image = await takeImage()
-  for (let hasMore = unreadOutput !== null; hasMore;) {
+  // An older app has nothing to read ahead, and its image goes out at the same moment as ever.
+  return unreadOutput ? readAhead(unreadOutput.output, takeImage()) : takeImage()
+}
+
+async function readAhead<T>(output: UnreadTerminalOutput, taken: Promise<T>): Promise<T> {
+  const image = await taken
+  for (let hasMore = true; hasMore;) {
     lastRead = lastRead.then(() => new Promise((resolve) => setImmediate(resolve)))
     await lastRead
-    hasMore = unreadOutput!.output.readAhead()
+    hasMore = output.readAhead()
   }
   return image
 }

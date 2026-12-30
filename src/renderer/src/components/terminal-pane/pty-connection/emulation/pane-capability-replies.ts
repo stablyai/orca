@@ -7,6 +7,7 @@ import { terminalRendersInlineImages } from '@/lib/pane-manager/terminal-renderi
 import { CONPTY_DA1_RESPONSE_WITHOUT_SIXEL } from '#shared/terminal/protocol/queries/conpty-device-attributes'
 import {
   createDiscardedPixelSizeQueryResponder,
+  type DiscardedOutputPlace,
   installTerminalCapabilityReplyHandlers,
   type TerminalCapabilityReplies
 } from '../../emulation/terminal-capability-replies'
@@ -18,7 +19,7 @@ export type PaneCapabilityReplies = {
   canSendDesktopQueryReply: () => boolean
   sendDesktopQueryReplyImmediate: (data: string) => boolean
   terminalCapabilityRepliesDisposable: TerminalCapabilityReplies
-  respondToDiscardedPixelSizeQueries: (data: string) => void
+  respondToDiscardedPixelSizeQueries: (data: string, place?: DiscardedOutputPlace) => void
 }
 
 export function bindDesktopCapabilityReplyGate(
@@ -62,6 +63,7 @@ export function installPaneCapabilityReplies(session: PaneCapabilityRepliesSessi
   })
   session.respondToDiscardedPixelSizeQueries = createDiscardedPixelSizeQueryResponder(
     session.pane.terminal,
-    session.sendDesktopQueryReplyImmediate
+    session.sendDesktopQueryReplyImmediate,
+    () => session.terminalCapabilityRepliesDisposable.replyPrimaryDeviceAttributesQuery()
   )
 }

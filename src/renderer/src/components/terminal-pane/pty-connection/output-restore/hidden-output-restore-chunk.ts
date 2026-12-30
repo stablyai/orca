@@ -6,10 +6,7 @@ import type { RestoredSnapshotReconciliation } from './restored-snapshot-baselin
 import type { PaneCapabilityReplies } from '../emulation/pane-capability-replies'
 import type { PendingHiddenOutputRestoreChunk } from './pending-hidden-output-restore-chunk'
 import type { CoveredOutputOptions } from './pane-unwritten-output'
-import {
-  isPrimaryDeviceAttributesQuerySequence,
-  isTerminalPixelSizeQuerySequence
-} from '../../../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
+import { isAnsweredByPane, withoutAnsweredQueries } from './answered-queries'
 import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { sliceFromCharacter } from '../../pty-transport/delivery/terminal-stream-position'
 import { createAgentStatusOscProcessor } from '#shared/agent-status/transport/agent-status-osc'
@@ -71,10 +68,7 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     if (text || queries.length > 0) {
       flushTerminalOutput(session.pane.terminal)
     }
-    const answeredQueries = queries.filter(
-      (query) =>
-        isTerminalPixelSizeQuerySequence(query) || isPrimaryDeviceAttributesQuerySequence(query)
-    )
+    const answeredQueries = queries.filter(isAnsweredByPane)
     if (answeredQueries.length === 0) {
       return
     }
@@ -152,7 +146,10 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     if (rest === raw || !isRemote) {
       return { data: rest === raw ? data : rest, delivered: chunk }
     }
-    const cleanData = createAgentStatusOscProcessor()(rest).cleanData
+    const cleanData = withoutAnsweredQueries(
+      createAgentStatusOscProcessor()(rest).cleanData,
+      chunk.answeredQueries
+    )
     return {
       data: cleanData,
       delivered: {

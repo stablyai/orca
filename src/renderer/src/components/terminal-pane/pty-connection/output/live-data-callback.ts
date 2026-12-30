@@ -22,6 +22,7 @@ import {
 } from './hidden-startup-renderer-query-write'
 import { registerE2eTerminalPtyDataInjection } from '../instrumentation/e2e-terminal-pty-harness'
 
+import { holdAnswered } from '../output-restore/answered-queries'
 import { settleShownPart } from '../output-restore/hidden-output-restore-drain'
 import { noteOutputLostAgain } from '../output-restore/hidden-output-flood-repaint'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -119,6 +120,11 @@ function cutToOutputAfterNewerImage(
     meta: { ...rest, rawLength, midEscape: undefined, background: meta.background }
   }
 }
+
+const placeOf = (data: string, { seq, rawLength = data.length }: PtyDataMeta = {}) => ({
+  startSeq: seq === undefined ? undefined : seq - rawLength,
+  endSeq: seq
+})
 
 export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
   session.earlyOutput = null
@@ -285,11 +291,17 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         const restoreWasInFlight = session.hiddenRestore.inFlight !== null
         session.markHiddenOutputRestoreAfterGap(ptyId, streamGeneration)
         const isKept = pushedImageEnd !== undefined || session.unwrittenOutput.isRemote
+        let answeredQueries: PtyDataMeta['answeredQueries']
         if (!foreground && hasHiddenGraphicsOutputGap(session.transport, ptyId)) {
+          answeredQueries = 'all'
           salvageDiscardedDeliveryQueries(session, ptyId, data, meta)
           session.unwrittenOutput.noteAnswered(meta?.seq)
         } else if (!isKept || !foreground) {
-          session.respondToDiscardedPixelSizeQueries(data)
+          answeredQueries = 'sizes-and-attributes'
+          session.respondToDiscardedPixelSizeQueries(data, {
+            ...placeOf(data, meta),
+            answersDeviceAttributes: true
+          })
           session.unwrittenOutput.noteAnswered(meta?.seq)
         }
         if (restoreWasInFlight) {
@@ -303,7 +315,8 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
             )
           }
           // A repaint shows its text but not its signals. Without one, doubled lines beat lost ones.
-          session.queueLiveChunkDuringRestore(data, meta)
+          const held = holdAnswered(data, meta, answeredQueries)
+          session.queueLiveChunkDuringRestore(held.data, held.meta)
         }
         return
       }
@@ -347,7 +360,10 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       if (hasHiddenGraphicsOutputGap(session.transport, ptyId)) {
         salvageDiscardedDeliveryQueries(session, ptyId, rendererData, rendererMeta)
       } else {
-        session.respondToDiscardedPixelSizeQueries(rendererData)
+        session.respondToDiscardedPixelSizeQueries(rendererData, {
+          ...placeOf(rendererData, rendererMeta),
+          answersDeviceAttributes: true
+        })
       }
       session.schedulePendingStartupCommandDelivery()
       return
@@ -409,7 +425,10 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         )
         session.requestHiddenOutputRestoreIfNeeded()
       } else {
-        session.respondToDiscardedPixelSizeQueries(orderedRendererData)
+        session.respondToDiscardedPixelSizeQueries(orderedRendererData, {
+          ...placeOf(orderedRendererData, rendererMeta),
+          answersDeviceAttributes: true
+        })
         if (session.hiddenRestore.inFlight) {
           session.hiddenRestore.oweAgain()
           session.hiddenRestore.requireFreshSnapshot()

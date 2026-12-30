@@ -158,15 +158,18 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
           } else {
             // The snapshot covers the queued bytes xterm never parsed; answer their 14t/16t like other dropped chunks.
             const discardedOutput = discardTerminalOutput(session.pane.terminal)
-            for (const discarded of discardedOutput) {
-              session.respondToDiscardedPixelSizeQueries(discarded.data)
-            }
+            const discarded = discardedOutput.map(({ data }) => data).join('')
+            session.respondToDiscardedPixelSizeQueries(discarded, {
+              answersDeviceAttributes: true,
+              startSeq: Number.NaN,
+              endSeq: Number.NaN
+            })
             session.settleCoveredOutput(snapshot.seq, {
               isPaint: true,
               hasColors: true,
               // An image that the host pushed since then paints next, and may be older.
               arrivedSeq: session.pendingReplayData?.arrivedSeq,
-              discarded: discardedOutput.map(({ data }) => data).join('')
+              discarded
             })
           }
           if (
