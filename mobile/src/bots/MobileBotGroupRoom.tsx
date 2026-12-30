@@ -9,7 +9,7 @@ import { MobileBotGroupTranscript } from './MobileBotGroupTranscript'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { Translate } from '../i18n/mobile-i18n'
 import { MobileBotGroupReader, useMobileBotGroupSessions } from './MobileBotGroupReader'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Keyboard, View, type HostInstance } from 'react-native'
 import { ChevronLeft, Ellipsis } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -49,8 +49,7 @@ import { MobileBotGroupPost } from './MobileBotGroupPost'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { ModelPill } from '../session/native-chat/input/session-options/MobileNativeChatSessionOptionRows'
 import { MobileNativeChatComposer } from '../session/native-chat/composer/MobileNativeChatComposer'
-import { liveKeyboardBottomPadStyle } from '../session/native-chat/composer/use-chat-dismiss-zone'
-import { MobileNativeChatComposerMenuHost } from '../session/native-chat/composer/menus/MobileNativeChatComposerMenuHost'
+import { MobileNativeChatRidingColumn } from '../session/native-chat/composer/menus/MobileNativeChatRidingColumn'
 import { structuredAgentSessionHostSupport } from '../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileNativeChatSendErrorBanner } from '../session/native-chat/status/MobileNativeChatSendErrorBanner'
@@ -123,8 +122,9 @@ export function MobileBotGroupRoom({
   const t = useMobileTranslation()
   const router = useRouteHandoff()
   const insets = useSafeAreaInsets()
+  const columnRef = useRef<HostInstance>(null)
   // The page draws under the keyboard, so the composer rises by what it covers, as a chat's does.
-  const keyboardLift = useMobileSessionKeyboardLift(insets.bottom)
+  const keyboardLift = useMobileSessionKeyboardLift(insets.bottom, columnRef)
   const { hostCapabilities } = useHostProtocolGates()
   const support = useMemo(
     () => structuredAgentSessionHostSupport(hostCapabilities ?? []),
@@ -243,12 +243,7 @@ export function MobileBotGroupRoom({
   const workingCount = group?.members.filter((member) => working.has(member.sessionId)).length ?? 0
   const repliesLabel = t('bots.groups.repliesValue', 'Replies: {{value0}}', { value0: audience })
   return (
-    <View
-      style={[
-        styles.screen,
-        liveKeyboardBottomPadStyle(insets.bottom + keyboardLift, insets.bottom, insets.top)
-      ]}
-    >
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
       {readers.map((turn) => (
         <MobileBotGroupReader
           key={turn.sessionId}
@@ -301,7 +296,11 @@ export function MobileBotGroupRoom({
           onNewThread={() => void startThread()}
         />
       ) : null}
-      <MobileNativeChatComposerMenuHost style={styles.grow}>
+      <MobileNativeChatRidingColumn
+        columnRef={columnRef}
+        keyboardLift={keyboardLift}
+        floor={insets.bottom}
+      >
         {data ? (
           <MobileBotGroupTranscript
             client={client}
@@ -396,7 +395,7 @@ export function MobileBotGroupRoom({
             onSend={posting.send}
           />
         </MobileBotGroupDictationScope>
-      </MobileNativeChatComposerMenuHost>
+      </MobileNativeChatRidingColumn>
       <ActionSheetModal
         visible={menu === 'actions'}
         title={group?.name}

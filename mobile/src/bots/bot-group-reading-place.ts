@@ -13,16 +13,14 @@ function createReadingPlace(
   scroller: HTMLElement,
   rows: HTMLElement,
   isFollowing: () => boolean,
-  onWheel: () => void
+  onReaderInput: () => void
 ) {
   let held: { row: Element; top: number } | null = null
   let touching = false
   let movedAt = 0
   const topOf = (row: Element) =>
     row.getBoundingClientRect().top - scroller.getBoundingClientRect().top
-  /** Holds the row across the top of the screen. */
-  const note = () => {
-    const { children } = rows
+  const atTop = ({ children }: Element): Element | undefined => {
     const top = scroller.getBoundingClientRect().top
     let [from, to] = [0, children.length]
     while (from < to) {
@@ -33,7 +31,12 @@ function createReadingPlace(
         from = middle + 1
       }
     }
-    const row = children[from]
+    return children[from]
+  }
+  /** Holds what is across the top of the screen: a post's turn, as the turns above it can grow too. */
+  const note = () => {
+    const post = atTop(rows)
+    const row = post && (atTop(post) ?? post)
     held = row ? { row, top: topOf(row) } : null
   }
   const keep = () => {
@@ -55,10 +58,19 @@ function createReadingPlace(
   const touch = (event: TouchEvent) => {
     touching = event.touches.length > 0
     movedAt = Date.now()
+    if (event.type === 'touchstart') {
+      // A button that goes away under the finger ends its touch without telling the scroller.
+      touchEnds.forEach((type) => event.target?.addEventListener(type, lifted, { once: true }))
+    }
   }
-  const touches = ['touchstart', 'touchend', 'touchcancel'] as const
+  const lifted = () => {
+    touching = false
+  }
+  const touchEnds = ['touchend', 'touchcancel'] as const
+  const touches = ['touchstart', ...touchEnds] as const
+  const inputs = ['wheel', 'keydown'] as const
   scroller.addEventListener('scroll', scrolled, { passive: true })
-  scroller.addEventListener('wheel', onWheel, { passive: true })
+  inputs.forEach((type) => scroller.addEventListener(type, onReaderInput, { passive: true }))
   touches.forEach((type) => scroller.addEventListener(type, touch, { passive: true }))
   // Replies, photos and folds change a row's height without a commit here.
   const resized = new ResizeObserver(keep)
@@ -82,7 +94,7 @@ function createReadingPlace(
     stop: () => {
       resized.disconnect()
       scroller.removeEventListener('scroll', scrolled)
-      scroller.removeEventListener('wheel', onWheel)
+      inputs.forEach((type) => scroller.removeEventListener(type, onReaderInput))
       touches.forEach((type) => scroller.removeEventListener(type, touch))
     }
   }
@@ -94,18 +106,18 @@ export function useBotGroupReadingPlace(
   scrollRef: RefObject<ScrollViewInstance | null>,
   rowsRef: RefObject<HostInstance | null>,
   isFollowing: () => boolean,
-  /** A trackpad or mouse scrolls without a touch. */
-  onWheel: () => void
+  /** A trackpad, mouse or keyboard scrolls without a touch. */
+  onReaderInput: () => void
 ): RefObject<ReturnType<typeof createReadingPlace> | null> {
   const place = useRef<ReturnType<typeof createReadingPlace> | null>(null)
-  const wheeled = useEffectEvent(onWheel)
+  const noteInput = useEffectEvent(onReaderInput)
   useLayoutEffect(() => {
     const scroller: unknown = Platform.OS === 'web' ? scrollRef.current?.getScrollableNode() : null
     const rows: unknown = rowsRef.current
     if (Platform.OS !== 'web' || !isElement(scroller) || !isElement(rows)) {
       return
     }
-    const own = createReadingPlace(scroller, rows, isFollowing, () => wheeled())
+    const own = createReadingPlace(scroller, rows, isFollowing, () => noteInput())
     place.current = own
     return () => {
       own.stop()

@@ -5,6 +5,7 @@ import { MobileNativeChatLeaveTailContext } from '../viewport/mobile-native-chat
 import { useContext, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Activity, ChevronRight } from 'lucide-react-native'
+import { DisclosureChevron } from '../../../../components/list/DisclosureChevron'
 import {
   formatNativeChatDuration,
   nativeChatElapsedSeconds
@@ -180,12 +181,14 @@ export function MobileNativeChatTurnStatus({
         ) : null}
         {failure}
         {duration}
-        <View style={[!inline && !duration && styles.rowEnd, expanded && styles.caretOpen]}>
-          <ChevronRight
-            size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
-            color={colors.textMuted}
-            strokeWidth={2}
-          />
+        <View style={!inline && !duration && styles.rowEnd}>
+          <DisclosureChevron expanded={expanded} collapsedDeg={0} expandedDeg={90}>
+            <ChevronRight
+              size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
+              color={colors.textMuted}
+              strokeWidth={2}
+            />
+          </DisclosureChevron>
         </View>
       </Pressable>
     )
@@ -270,8 +273,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 0
   },
   // With no time beside it, the chevron still holds the row's end.
-  rowEnd: { marginLeft: 'auto' },
-  caretOpen: {
-    transform: [{ rotate: '90deg' }]
-  }
+  rowEnd: { marginLeft: 'auto' }
 }))
