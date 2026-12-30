@@ -218,48 +218,71 @@ export function mutateCsvTextDocument(
   return preserveStructuralAutoDelimiter(document, result, bytes)
 }
 
+// Like cell edits, keep the plain result when quoting cannot make Auto read the same cells back.
 function preserveStructuralAutoDelimiter(
   document: CsvTextDocument,
   result: string,
   bytes: number
 ): string {
   if (
-    bytes >= CSV_PAGED_PREVIEW_BYTES ||
     detectCsvDelimiter(document.filePath, result) === document.delimiter ||
     detectCsvDelimiter(document.filePath, document.source) !== document.delimiter
   ) {
     return result
   }
 
-  const mutated = parseCsvTextDocument(result, document.delimiter, document.filePath)
+  const edited = parseCsvTextDocument(result, document.delimiter, document.filePath)
   const otherDelimiters = [',', ';', '\t'].filter((delimiter) => delimiter !== document.delimiter)
-  const quoteRow = (row: number): string =>
-    serializeCsvRecord(mutated.rows[row]!, document.delimiter, [], [], {
-      atDocumentStart: row === 0 && !mutated.bom,
-      quoteIfContains: otherDelimiters
-    })
-  const rewrite = (shouldQuote: (row: number, record: string) => boolean): string => {
-    const next = [mutated.bom]
-    for (let row = 0; row < mutated.rows.length; row += 1) {
-      const record = mutated.source.slice(mutated.starts[row], mutated.contentEnds[row])
-      next.push(shouldQuote(row, record) ? quoteRow(row) : record)
-      next.push(mutated.source.slice(mutated.contentEnds[row], mutated.ends[row]))
+  const quoteRecords = (limit: number): string => {
+    const parts = [edited.bom]
+    let sampled = 0
+    for (let row = 0; row < edited.rows.length; row += 1) {
+      const record = result.slice(edited.starts[row], edited.contentEnds[row])
+      const quotable = sampled < limit && !isBlankCsvSniffText(record)
+      sampled += quotable ? 1 : 0
+      parts.push(
+        quotable && otherDelimiters.some((delimiter) => record.includes(delimiter))
+          ? serializeCsvRecord(
+              edited.rows[row]!,
+              document.delimiter,
+              [],
+              csvRecordTokens(edited, row),
+              { atDocumentStart: row === 0 && !edited.bom, quoteIfContains: otherDelimiters }
+            )
+          : record,
+        result.slice(edited.contentEnds[row], edited.ends[row])
+      )
     }
-    return next.join('')
+    return parts.join('')
+  }
+  const autoKeepsCells = (candidate: string): boolean => {
+    const detected = detectCsvDelimiter(document.filePath, candidate)
+    if (detected === document.delimiter) {
+      return true
+    }
+    const { rows } = parseCsv(candidate, detected)
+    return (
+      rows.length === edited.rows.length &&
+      rows.every((cells, row) => {
+        const expected = edited.rows[row]!
+        return (
+          cells.length === expected.length &&
+          cells.every((value, column) => value === expected[column])
+        )
+      })
+    )
   }
 
-  let headerQuoted = false
-  const headerOnly = rewrite((_, record) => {
-    if (headerQuoted || isBlankCsvSniffText(record)) {
-      return false
+  // Quoting the header alone is often enough.
+  for (const limit of [1, Infinity]) {
+    const candidate = quoteRecords(limit)
+    // Only extra ASCII quotes count toward the size limit.
+    if (
+      bytes + candidate.length - result.length < CSV_PAGED_PREVIEW_BYTES &&
+      autoKeepsCells(candidate)
+    ) {
+      return candidate
     }
-    headerQuoted = true
-    return true
-  })
-  if (detectCsvDelimiter(document.filePath, headerOnly) === document.delimiter) {
-    return headerOnly
   }
-  const quoted = rewrite(() => true)
-  // Keep the quoted text even when Auto still cannot recover the original delimiter.
-  return quoted
+  return result
 }

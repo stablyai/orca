@@ -166,15 +166,14 @@ describe('CSV text mutations', () => {
     expect(result).toBe('"Tea, green"\n')
     expect(parseCsv(result, detectCsvDelimiter(path, result)).rows).toEqual([['Tea, green']])
   })
-  it('leaves a comma CSV unchanged after deleting an unrelated column', () => {
-    const source = 'Item,Price,Qty\nTea,1.50,1\nCoffee,2.75,2\n'
+  it('keeps quoted cells and blank rows as written when requoting for Auto', () => {
+    const source = '\ufeffItem;Price\r\n"Tea";1,50\r\n\r\n"Coffee";2,75'
     const path = 'prices.csv'
     const result = mutateCsvTextDocument(
       parseCsvTextDocument(source, detectCsvDelimiter(path, source), path),
-      { kind: 'delete-columns', columns: [2] }
+      { kind: 'delete-rows', rows: [0] }
     )
-    expect(result).toBe('Item,Price\nTea,1.50\nCoffee,2.75\n')
-    expect(parseCsv(result, detectCsvDelimiter(path, result)).rows[1]).toEqual(['Tea', '1.50'])
+    expect(result).toBe('\ufeff"Tea";"1,50"\r\n\r\n"Coffee";2,75')
   })
   it('retains other tokens, BOM, mixed record endings and absent final newline', () => {
     const source = '\ufeff"name",note\r\n"Ada","a""b"\nBob,"two\r\nlines"\rEnd,last'
