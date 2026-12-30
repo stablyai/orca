@@ -60,6 +60,7 @@ export class WeComStateStore {
   private closed = false
   // Nothing is written until a load succeeds, so an unreadable file is never overwritten.
   private loaded = false
+  private loadFailure: string | null = null
   private persistTimer: ReturnType<typeof setTimeout> | null = null
   private flushChain: Promise<void> = Promise.resolve()
   private lastWriteError: unknown = null
@@ -80,20 +81,31 @@ export class WeComStateStore {
     }
     const file = await readWeComStateFile(this.filePath)
     if (file.status === 'error') {
+      this.loadFailure = 'unreadable'
+      console.warn('[wecom] state file could not be read; persistence stays disabled')
       return
     }
     if (file.status === 'ok') {
       const snapshot = parseWeComState(file.raw)
-      if (snapshot !== 'corrupt' && snapshot !== 'newer') {
-        snapshot.seenMessages.forEach((m) => this.seenMessages.set(key(m.wecomBotId, m.msgId), m))
-        snapshot.seenPeople.forEach((p) => this.seenPeople.set(key(p.wecomBotId, p.userId), p))
-        snapshot.places.forEach((p) => this.places.set(key(p.wecomBotId, p.externalId), p))
+      if (snapshot === 'corrupt' || snapshot === 'newer') {
+        // Writing a partial in-memory state over the saved one would lose dedupe records.
+        this.loadFailure = snapshot
+        console.warn('[wecom] state snapshot was not readable; persistence stays disabled')
+        return
       }
+      snapshot.seenMessages.forEach((m) => this.seenMessages.set(key(m.wecomBotId, m.msgId), m))
+      snapshot.seenPeople.forEach((p) => this.seenPeople.set(key(p.wecomBotId, p.userId), p))
+      snapshot.places.forEach((p) => this.places.set(key(p.wecomBotId, p.externalId), p))
     }
     this.loaded = true
     if (this.dirty) {
       this.schedulePersist()
     }
+  }
+
+  /** Why persistence is off, if the snapshot could not be read. */
+  get failure(): string | null {
+    return this.loadFailure
   }
 
   /** True the first time this bot sees `msgId`; false for a repeat inside the 7-day window. */
@@ -201,9 +213,9 @@ export class WeComStateStore {
     }
   }
 
-  /** Writes what the debounce still holds, then stops persisting. */
-  close(): void {
-    void this.flush()
+  /** Writes what the debounce still holds, then stops persisting. Callers await this before exit. */
+  async close(): Promise<void> {
+    await this.flush()
     this.closed = true
   }
 

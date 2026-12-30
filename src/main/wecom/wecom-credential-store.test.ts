@@ -1,5 +1,5 @@
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { setSecretStore } from '#shared/secure-storage/secret-store'
@@ -43,7 +43,7 @@ describe('WeComCredentialStore', () => {
   })
 
   const store = () => {
-    const dir = mkdtempSync(join(homedir(), '.cache', 'wecom-store-'))
+    const dir = mkdtempSync(join(tmpdir(), 'orca-wecom-store-'))
     dirs.push(dir)
     return new WeComCredentialStore(join(dir, 'bots.enc'))
   }
@@ -57,7 +57,9 @@ describe('WeComCredentialStore', () => {
     })
     const raw = readFileSync(file.path)
     expect(raw.toString('latin1')).not.toContain('TEST_ONLY_secret')
-    expect((statSync(file.path).mode & 0o777).toString(8)).toBe('600')
+    if (process.platform !== 'win32') {
+      expect((statSync(file.path).mode & 0o777).toString(8)).toBe('600')
+    }
 
     const rotated = await file.saveBot({
       wecomBotId: 'bot_1',

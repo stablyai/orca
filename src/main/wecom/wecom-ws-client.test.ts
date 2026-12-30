@@ -252,6 +252,20 @@ describe('WeComWsClient against FakeWeComServer', () => {
     expect(client.isConnected).toBe(false)
   })
 
+  it('invalidates a callback whose reply acknowledgement timed out', async () => {
+    const server = await startServer()
+    const client = connect(server, BOT_ID, { limits: { ...limits, replyAckTimeoutMs: 30 } })
+    await client.start()
+    server.pauseAcks()
+    const body = { msgtype: 'stream', stream: { id: 's1', content: 'x', finish: false } }
+    await expect(client.reply('cb_late', body)).rejects.toThrow('wecom_ack_timeout')
+    await expect(client.reply('cb_late', body)).rejects.toThrow('wecom_callback_invalid')
+    // The late acknowledgement must not confirm a later frame for this callback.
+    server.answer('cb_late', 0)
+    await expect(client.reply('cb_late', body)).rejects.toThrow('wecom_callback_invalid')
+    expect(server.commands('aibot_respond_msg')).toHaveLength(1)
+  })
+
   it('drops a socket that stops answering pings and connects again', async () => {
     const server = await startServer()
     const states: string[] = []
@@ -263,5 +277,6 @@ describe('WeComWsClient against FakeWeComServer', () => {
       () => states.filter((state) => state === 'reconnecting').length >= 2,
       'two reconnects'
     )
+    expect(states.slice(0, 3)).toEqual(['connecting', 'connected', 'reconnecting'])
   })
 })

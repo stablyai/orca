@@ -30,7 +30,7 @@ export function installOrcadConnector(
         // First: a fenced connector answers a read still out as signed out, which would clear them.
         sharedHosts?.hosts.stop()
         runtime.parts.bots.getConnectorCloud()?.fence()
-        host.stop()
+        await host.stop()
         await sharedHosts?.hosts.flushed()
         // Records of which Slack drawing each bot shows get one bounded last try before exit.
         await runtime.parts.bots.records.slackIcons.shownRecords.finalSave()

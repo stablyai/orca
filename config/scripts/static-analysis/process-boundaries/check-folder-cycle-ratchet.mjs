@@ -26,7 +26,10 @@ const TREES = [
 const IMPORT = /\b(?:from|import|require)\s*\(?\s*(['"])([^'"\n]+)\1/g
 const SHOWN_IMPORTS = 3
 /** Approved exceptions as 'src/main: bots <-> git', names in alphabetical order, each with a comment that says why. */
-const ALLOWED_PAIRS = new Set([])
+// WeCom's installer registers the lazy host in connector-cloud, while its bridge, credential store
+// and installer use that folder's shared reply-outbox and lifecycle helpers: the same two-way shape
+// as the Feishu/Lark and Telegram local connectors, whose pairs already exist at the PR's base.
+const ALLOWED_PAIRS = new Set(['src/main: connector-cloud <-> wecom'])
 
 function isCheckedSource(file) {
   return (

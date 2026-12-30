@@ -4,6 +4,7 @@ import {
   WECOM_CONNECT_ERRORS,
   type ConnectorWeComConnectResult
 } from '#shared/connector-bot-wecom-contract'
+import { BOT_MAX_CONNECTOR_WORKSPACES } from '#shared/bots/core/bot-record-schemas'
 import type { Bot } from '#shared/bot-types'
 import type { WeComBotCredentialInput } from './wecom-credential-store'
 import type { WeComHostService } from './wecom-host-service'
@@ -39,6 +40,25 @@ const failed = (
       }
     : { status: 'unreachable', error: WECOM_CONNECT_ERRORS.unreachable }
 
+/** One BotID's setup at a time, so a second call checks the first one's saved link. */
+const connecting = new Map<string, Promise<unknown>>()
+
+export function serializeWecomConnect<T>(wecomBotId: string, run: () => Promise<T>): Promise<T> {
+  const previous = connecting.get(wecomBotId) ?? Promise.resolve()
+  const result = previous.then(run, run)
+  const chain = result.then(
+    () => undefined,
+    () => undefined
+  )
+  connecting.set(wecomBotId, chain)
+  void chain.then(() => {
+    if (connecting.get(wecomBotId) === chain) {
+      connecting.delete(wecomBotId)
+    }
+  })
+  return result
+}
+
 /** Everything checked before the Secret goes near the socket; null when it may connect. */
 export function wecomConnectRefusal(bots: Bot[], input: WeComConnectInput): string | null {
   if (input.replaceWecomBotId && input.replaceWecomBotId !== input.wecomBotId) {
@@ -46,6 +66,12 @@ export function wecomConnectRefusal(bots: Bot[], input: WeComConnectInput): stri
   }
   if (!bots.some((bot) => bot.id === input.botId)) {
     return WECOM_CONNECT_ERRORS.botNotFound
+  }
+  const linked = (bots.find((bot) => bot.id === input.botId)?.wecomBots ?? []).filter(
+    (link) => link.wecomBotId !== input.wecomBotId
+  )
+  if (linked.length >= BOT_MAX_CONNECTOR_WORKSPACES) {
+    return WECOM_CONNECT_ERRORS.tooManyLinks
   }
   if (
     bots.some(

@@ -58,6 +58,8 @@ export class WeComWsClient {
   private readonly acks = new Map<string, AckWaiter>()
   /** Replies to one callback go out one at a time, each after the ack of the one before. */
   private readonly replyChains = new Map<string, Promise<unknown>>()
+  /** Callbacks whose frame timed out: a late ack must never confirm a later frame. */
+  private readonly invalidCallbacks = new Set<string>()
   private socket: WebSocket | null = null
   private pingTimer: ReturnType<typeof setTimeout> | null = null
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -78,6 +80,7 @@ export class WeComWsClient {
   /** Resolves once WeCom accepted the subscribe, or the client gave up reaching it. */
   start(): Promise<void> {
     this.closed = false
+    this.invalidCallbacks.clear()
     return this.connectLoop(++this.generation, true)
   }
 
@@ -88,10 +91,14 @@ export class WeComWsClient {
     this.rejectAcks(new Error('wecom_closed'))
     this.dropSocket()
     this.ready = false
+    this.invalidCallbacks.clear()
   }
 
   /** Replies to the callback `reqId`; frames for one callback are sent one at a time. */
   reply(reqId: string, body: unknown): Promise<WeComFrame & { errcode: number }> {
+    if (this.invalidCallbacks.has(reqId)) {
+      return Promise.reject(new Error('wecom_callback_invalid'))
+    }
     return this.serialized(reqId, () => this.request(WECOM_MSG_COMMAND, reqId, body))
   }
 
@@ -132,6 +139,9 @@ export class WeComWsClient {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.acks.delete(reqId)
+        if (this.replyChains.has(reqId)) {
+          this.invalidCallbacks.add(reqId)
+        }
         reject(new Error('wecom_ack_timeout'))
       }, this.limits.replyAckTimeoutMs)
       timer.unref?.()
@@ -151,6 +161,9 @@ export class WeComWsClient {
   }
 
   private settleAck(frame: WeComFrame & { errcode: number }): void {
+    if (this.invalidCallbacks.has(frame.headers.req_id)) {
+      return
+    }
     const waiter = this.acks.get(frame.headers.req_id)
     if (!waiter) {
       return
@@ -242,6 +255,10 @@ export class WeComWsClient {
     this.clearTimers()
     this.dropSocket()
     this.ready = false
+    // A lost socket is no longer connected, even while the next handshake keeps failing.
+    if (!isStart && this.everConnected) {
+      this.opts.onState?.('reconnecting')
+    }
     for (let attempt = 0; !this.closed && gen === this.generation; attempt += 1) {
       if (attempt > 0) {
         const kept = await this.wait(WECOM_LIMITS.reconnectBaseMs * 2 ** (attempt - 1), gen)
@@ -258,7 +275,9 @@ export class WeComWsClient {
         }
         continue
       }
-      this.opts.onState?.(this.everConnected ? 'reconnecting' : 'connecting')
+      if (!this.everConnected) {
+        this.opts.onState?.('connecting')
+      }
       const subscribed = await this.subscribe(socket, gen)
       if (!this.isActive(socket, gen) || this.closed) {
         return

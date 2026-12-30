@@ -6,7 +6,6 @@ import type { OutboundFileItem, OutboundFileSendResult } from '../local-connecto
 import type { Bot } from '#shared/bot-types'
 import {
   WECOM_LIMITS,
-  WECOM_TEXT,
   parseWecomConversationExternalId,
   splitWecomText,
   wecomDeliveryId,
@@ -24,6 +23,7 @@ import { asLocalBridge } from '../external-conversations/external-conversation-w
 import type { WeComStateStore } from './wecom-state-store'
 import { buildWecomStartInput, wecomMediaSendBody, wecomSendBody } from './wecom-bridge-delivery'
 import { uploadWecomMedia } from './wecom-outbound-files'
+import { wecomReplyText } from './wecom-reply-copy'
 import { stripWecomThinkTags } from './wecom-think'
 import { drainWecomOutbox, wecomAsyncWindowOpen } from './wecom-reply-drain'
 import { prepareWecomInbound, type WeComMediaFetcher } from './wecom-media'
@@ -58,6 +58,8 @@ export class WeComBridge {
   /** The callback whose stream is open for a conversation, by external id. */
   private readonly openFor = new Map<string, string>()
   private readonly draining = new Map<string, Promise<Set<string>>>()
+  /** A fill arrived while a drain ran; read the journal once more before releasing it. */
+  private readonly drainAgain = new Set<string>()
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly retryAttempts = new Map<string, number>()
   private readonly attempts = new Map<string, number>()
@@ -79,6 +81,7 @@ export class WeComBridge {
         }
         return client.reply(reqId, body)
       },
+      onExpired: (reqId) => this.reqOwners.delete(reqId),
       now: this.now
     })
   }
@@ -146,11 +149,11 @@ export class WeComBridge {
       return
     }
     if (decision.kind === 'paired') {
-      await this.say(wecomBotId, message.reqId, WECOM_TEXT.claimed)
+      await this.say(wecomBotId, message.reqId, wecomReplyText('claimed'))
       return
     }
     if (decision.kind === 'unsupported') {
-      await this.say(wecomBotId, message.reqId, WECOM_TEXT.unsupported)
+      await this.say(wecomBotId, message.reqId, wecomReplyText('unsupported'))
       return
     }
     if (decision.kind === 'notice') {
@@ -188,6 +191,12 @@ export class WeComBridge {
     // must not wait on the platform's acknowledgement to start.
     void this.streams.open(reqId).catch(() => undefined)
     this.startWatching()
+    const previous = this.openFor.get(routed.externalId)
+    if (previous && previous !== reqId) {
+      // Only one stream may represent a conversation; the earlier one must not outlive its callback.
+      await this.streams.finish(previous).catch(() => undefined)
+      this.reqOwners.delete(previous)
+    }
     this.openFor.set(routed.externalId, reqId)
     const key = { source: 'wecom' as const, externalId: routed.externalId }
     try {
@@ -200,7 +209,7 @@ export class WeComBridge {
       })
       // A picture nobody could read gets a clear error; the caption still starts its own turn.
       if (prepared.failed) {
-        await this.end(routed.externalId, WECOM_TEXT.mediaFailed)
+        await this.end(routed.externalId, wecomReplyText('mediaFailed'))
         if (!routed.text.trim()) {
           return
         }
@@ -213,10 +222,10 @@ export class WeComBridge {
         buildWecomStartInput(routed, prepared.text, prepared.images)
       )
       if (delivery.outcome !== 'accepted') {
-        await this.end(routed.externalId, WECOM_TEXT.notStarted)
+        await this.end(routed.externalId, wecomReplyText('notStarted'))
       }
     } catch (error) {
-      await this.end(routed.externalId, WECOM_TEXT.notStarted)
+      await this.end(routed.externalId, wecomReplyText('notStarted'))
       throw error
     }
   }
@@ -227,6 +236,7 @@ export class WeComBridge {
     this.openFor.delete(externalId)
     if (reqId) {
       await this.streams.finish(reqId, text).catch(() => undefined)
+      this.reqOwners.delete(reqId)
     }
   }
 
@@ -255,6 +265,8 @@ export class WeComBridge {
     if (!wecomAsyncWindowOpen(this.deps.stateStore, parsed.wecomBotId, externalId, this.now())) {
       return { sent: 0, failed: 'rejected', failedDetail: 'the proactive message window closed' }
     }
+    // The shared owner queued the words before calling this; they must reach the chat first.
+    await this.drainReplies(parsed.wecomBotId)
     let sent = 0
     for (const item of files) {
       const kind: 'image' | 'file' = item.isImage ? 'image' : 'file'
@@ -262,9 +274,11 @@ export class WeComBridge {
       if (!filename) {
         return { sent, failed: 'unreadable' }
       }
+      let submitted = false
       try {
         const bytes = await readFile(item.path)
         const mediaId = await uploadWecomMedia(client, { kind, filename, bytes })
+        submitted = true
         const ack = await client.send(wecomMediaSendBody(parsed.place, kind, mediaId))
         if (ack.errcode !== 0) {
           console.warn('[wecom] media message refused', ack.errcode)
@@ -276,7 +290,10 @@ export class WeComBridge {
           '[wecom] could not send a file',
           error instanceof Error ? error.message : 'unknown'
         )
-        return { sent, failed: 'rejected', failedDetail: 'the upload or send failed' }
+        // WeCom may have taken the message even though its acknowledgment never arrived.
+        return submitted
+          ? { sent, failed: 'unknown_outcome' }
+          : { sent, failed: 'rejected', failedDetail: 'the upload or send failed' }
       }
     }
     return { sent }
@@ -285,9 +302,24 @@ export class WeComBridge {
   private drainBot(wecomBotId: string): Promise<Set<string>> {
     const running = this.draining.get(wecomBotId)
     if (running) {
+      this.drainAgain.add(wecomBotId)
       return running
     }
-    const run = this.drainOnce(wecomBotId).finally(() => this.draining.delete(wecomBotId))
+    const run = (async () => {
+      try {
+        const delivered = new Set<string>()
+        do {
+          this.drainAgain.delete(wecomBotId)
+          for (const externalId of await this.drainOnce(wecomBotId)) {
+            delivered.add(externalId)
+          }
+        } while (this.drainAgain.has(wecomBotId) && !this.retryTimers.has(wecomBotId))
+        return delivered
+      } finally {
+        this.draining.delete(wecomBotId)
+        this.drainAgain.delete(wecomBotId)
+      }
+    })()
     this.draining.set(wecomBotId, run)
     return run
   }
@@ -316,7 +348,8 @@ export class WeComBridge {
           console.warn('[wecom] giving up on a reply after', tries, 'tries; it stays owed')
         }
       },
-      deliver: (externalId, text) => this.deliverText(wecomBotId, externalId, text),
+      deliver: (externalId, text, answerKey) =>
+        this.deliverText(wecomBotId, externalId, text, `${wecomBotId}\0${answerKey}`),
       now: this.now
     })
     if (!delivered) {
@@ -340,13 +373,13 @@ export class WeComBridge {
   private async deliverText(
     wecomBotId: string,
     externalId: string,
-    text: string
+    text: string,
+    answerKey: string
   ): Promise<boolean> {
     const client = this.deps.getClient(wecomBotId)
     if (!client) {
       throw new Error('wecom_disconnected')
     }
-    const answerKey = `${wecomBotId}\0${externalId}`
     // Proactive messages are new bubbles: a thinking block belongs only to the callback's stream.
     const pieces = splitWecomText(stripWecomThinkTags(text), WECOM_LIMITS.streamContentMaxBytes)
     const taken = this.partsTaken.get(answerKey) ?? 0
@@ -409,7 +442,7 @@ export class WeComBridge {
     const reqId = this.openFor.get(externalId)
     if (event.kind === 'activity') {
       if (reqId) {
-        const line = event.text || WECOM_TEXT.working
+        const line = event.text || wecomReplyText('working')
         const plan = formatPlanSteps(event.steps ?? [])
         this.streams.setThink(reqId, plan ? `${line}\n\n${plan}` : line)
       }

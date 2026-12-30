@@ -133,7 +133,8 @@ const KEPT_TO_AGENT_ITSELF: ReadonlySet<string> = new Set([
   'bots.slack.adoptApp',
   'bots.slack.remove',
   'bots.slack.setPostAs',
-  'bots.lark.connectManual'
+  'bots.lark.connectManual',
+  'bots.wecom.connect'
 ])
 
 /** Rule 1: an agent call names nothing but the shared agent; an agent's token is the agent's own,

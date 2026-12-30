@@ -11,7 +11,7 @@ import { LinearIcon } from '../icons/LinearIcon'
 import { SlackIcon } from '../icons/SlackIcon'
 import { TeamsIcon } from '../icons/TeamsIcon'
 import { TelegramIcon } from '../icons/TelegramIcon'
-import { WeComIcon } from '../icons/WeComIcon'
+import { WeComIcon } from '@/components/icons/WeComIcon'
 import { connectorAskerTagView } from '../../../../shared/connectors/connector-message-asker-view'
 import type { ConnectorMessageAsker } from '../../../../shared/connector-message-asker'
 

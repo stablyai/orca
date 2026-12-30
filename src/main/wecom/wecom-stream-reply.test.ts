@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { WECOM_TEXT, utf8Bytes } from '#shared/connector-bot-wecom-contract'
+import { wecomReplyText } from './wecom-reply-copy'
 import { wecomStreamClip, WeComStreamReply } from './wecom-stream-reply'
 
 const OK = { headers: { req_id: '' }, errcode: 0 }
@@ -96,7 +97,7 @@ describe('WeComStreamReply', () => {
       await vi.advanceTimersByTimeAsync(300_000)
       expect(expired).toHaveBeenCalledWith('cb_1')
       expect(bodies('cb_1').at(-1)?.stream).toMatchObject({ finish: true })
-      expect(bodies('cb_1').at(-1)?.stream.content).toContain(WECOM_TEXT.closing)
+      expect(bodies('cb_1').at(-1)?.stream.content).toContain(wecomReplyText('closing'))
       expect(streams.isOpen('cb_1')).toBe(false)
     } finally {
       vi.useRealTimers()
@@ -108,6 +109,61 @@ describe('WeComStreamReply', () => {
     reply.mockResolvedValueOnce({ headers: { req_id: '' }, errcode: 1 })
     await expect(streams.open('cb_1')).rejects.toThrow('wecom_stream_refused_1')
     expect(streams.isOpen('cb_1')).toBe(false)
+  })
+
+  it('coalesces progress behind an in-flight frame without losing the newest update', async () => {
+    let release: (() => void) | null = null
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const reply = vi.fn(async (_reqId: string, _body: unknown) => {
+      if (reply.mock.calls.length === 2) {
+        await gate
+      }
+      return OK
+    })
+    const streams = new WeComStreamReply({
+      reply,
+      now: Date.now,
+      limits: { streamStopMs: 300_000, streamUpdateMinMs: 5 }
+    })
+    await streams.open('cb_1')
+    streams.setThink('cb_1', 'A')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(reply).toHaveBeenCalledTimes(2)
+    streams.setThink('cb_1', 'B')
+    streams.setThink('cb_1', 'C')
+    expect(reply).toHaveBeenCalledTimes(2)
+    release!()
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(reply.mock.calls.map(([, body]) => body)).toMatchObject([
+      { stream: { content: WECOM_TEXT.holding, finish: false } },
+      { stream: { content: '<think>A</think>', finish: false } },
+      { stream: { content: '<think>C</think>', finish: false } }
+    ])
+  })
+
+  it('closes the slot when a background send fails', async () => {
+    vi.useFakeTimers()
+    try {
+      const reply = vi.fn(async () => {
+        if (reply.mock.calls.length > 1) {
+          throw new Error('wecom_disconnected')
+        }
+        return OK
+      })
+      const streams = new WeComStreamReply({
+        reply,
+        now: () => 0,
+        limits: { streamStopMs: 300_000, streamUpdateMinMs: 0 }
+      })
+      await streams.open('cb_1')
+      streams.setThink('cb_1', 'Working')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(streams.isOpen('cb_1')).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('keeps the newest whole characters when the text is over the frame limit', () => {

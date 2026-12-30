@@ -33,6 +33,8 @@ export class FakeWeComServer {
   /** Every frame the client sent after subscribing, in order. */
   readonly received: WeComFrame[] = []
   private acksPaused = false
+  private sendAcksPaused = false
+  private subscribeRefused = false
   private readonly uploads = new Map<string, Upload>()
   private uploadSeq = 0
   private uploadFinishRefused = false
@@ -53,11 +55,13 @@ export class FakeWeComServer {
         if (frame.cmd === 'aibot_subscribe') {
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake server reads only bot_id from subscribe bodies it scripts itself.
           const body = frame.body as { bot_id?: string } | undefined
-          this.answer(frame.headers.req_id, body?.bot_id === REFUSED_BOT_ID ? REFUSED_ERRCODE : 0)
+          const refused = body?.bot_id === REFUSED_BOT_ID || this.subscribeRefused
+          this.subscribeRefused = false
+          this.answer(frame.headers.req_id, refused ? REFUSED_ERRCODE : 0)
           return
         }
         this.received.push(frame)
-        if (this.acksPaused) {
+        if (this.acksPaused || (this.sendAcksPaused && frame.cmd === 'aibot_send_msg')) {
           return
         }
         const body = fields(frame.body)
@@ -145,6 +149,16 @@ export class FakeWeComServer {
   /** The frames the client sent, optionally of one command. */
   commands(cmd?: string): WeComFrame[] {
     return this.received.filter((frame) => !cmd || frame.cmd === cmd)
+  }
+
+  /** Makes the next subscribe refuse its credentials. */
+  refuseSubscribe(): void {
+    this.subscribeRefused = true
+  }
+
+  /** Lets a media message reach the server but withholds its acknowledgement. */
+  pauseSendAcks(): void {
+    this.sendAcksPaused = true
   }
 
   /** Makes the finish step refuse, to exercise the connector's failure path. */

@@ -139,7 +139,15 @@ export async function prepareWecomInbound(input: {
   agent?: string
 }): Promise<WecomPreparedInbound> {
   if (input.message.media.length === 0) {
-    return { text: input.text, images: [], notice: null, failed: false }
+    return {
+      text: formatInboundPromptWithAttachments(
+        [input.text, input.message.quoteText ?? undefined],
+        []
+      ),
+      images: [],
+      notice: null,
+      failed: false
+    }
   }
   const resolved = await resolveInboundAttachments(
     wecomInboundAdapter(input.fetcher),

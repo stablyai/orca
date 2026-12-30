@@ -23,7 +23,7 @@ export type DrainWecomOutboxParams = {
    * Sends one answer to its conversation; false when WeCom can take no more there today. Throws
    * when the platform refused or the socket went away.
    */
-  deliver: (externalId: string, text: string) => Promise<boolean>
+  deliver: (externalId: string, text: string, answerKey: string) => Promise<boolean>
   now: () => number
 }
 
@@ -74,9 +74,12 @@ export async function drainWecomOutbox(p: DrainWecomOutboxParams): Promise<Set<s
       }
       const text = first.fill ? localReplyText(first.fill, p.botName) : null
       try {
-        if (text ? await p.deliver(externalId, text) : true) {
+        if (text ? await p.deliver(externalId, text, answerKey) : true) {
           await ack(ids)
-          delivered.add(externalId)
+          // A silent outcome owes the conversation no answer; its stream must still be ended.
+          if (text) {
+            delivered.add(externalId)
+          }
         } else {
           // The day passed: WeCom would refuse it, and keeping it would refuse every later answer.
           await ack(ids)

@@ -10,6 +10,7 @@ export const WECOM_BOT_ID_PATTERN = /^[\w-]{1,128}$/
 export const WECOM_CONNECT_ERRORS = {
   botNotFound: 'bot_not_found',
   alreadyLinked: 'wecom_bot_already_linked',
+  tooManyLinks: 'wecom_link_limit',
   invalidCredentials: 'invalid_credentials',
   unreachable: 'unreachable'
 } as const
@@ -50,19 +51,7 @@ export const WECOM_THINK_CLOSE = '</think>'
 
 export const WECOM_TEXT = {
   /** The first frame, sent at once so WeCom keeps the callback open and shows its folded thinking state. */
-  holding: `${WECOM_THINK_OPEN}${WECOM_THINK_CLOSE}`,
-  /** Replaces the holding line while the agent works. */
-  working: 'Working…',
-  /** Ends a stream that ran out of time; the answer follows as a new message. */
-  closing: 'Still working. The answer follows in a new message.',
-  /** The turn did not start. */
-  notStarted: 'That request could not be started. Please try again.',
-  /** A callback kind this connector cannot read yet. */
-  unsupported: 'I cannot read that kind of message here yet. Please send text.',
-  /** An attachment could not be downloaded or decrypted. */
-  mediaFailed: 'I could not read the attachment. Please send it again.',
-  /** The bot has no owner yet: the person Orca's card names pairs by sending `pair <code>`. */
-  claimed: 'You are now the owner of this bot in Orca.'
+  holding: `${WECOM_THINK_OPEN}${WECOM_THINK_CLOSE}`
 } as const
 
 export const WECOM_WS_STATES = [

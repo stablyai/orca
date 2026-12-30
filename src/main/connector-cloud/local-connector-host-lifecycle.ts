@@ -16,7 +16,10 @@ import {
   writeEncryptedCredential
 } from '../credentials/integration-credential-file'
 
-export type LocalConnectorHostService = { start: () => Promise<void>; stop: () => void }
+export type LocalConnectorHostService = {
+  start: () => Promise<void>
+  stop: () => void | Promise<void>
+}
 export type LocalConnectorHostResult<TService> =
   | { status: 'ready'; host: TService }
   | { status: 'idle' }
@@ -34,7 +37,7 @@ export type LocalConnectorHostHandle<TService> = {
 }
 
 export type InstalledLocalConnectorHost<TService> = LocalConnectorHostHandle<TService> & {
-  stop: () => void
+  stop: () => Promise<void>
 }
 
 export type InstallLocalConnectorHostOptions<TService extends LocalConnectorHostService> = {
@@ -114,18 +117,24 @@ export function installLocalConnectorHost<TService extends LocalConnectorHostSer
     return { status: 'failed', reason }
   }
 
-  const stopInstance = (): void => {
+  const stopService = (service: LocalConnectorHostService): Promise<void> =>
+    Promise.resolve(service.stop()).catch(() => undefined)
+
+  const stopInstance = async (): Promise<void> => {
     generation += 1
     activating = null
     const inFlight = starting
     starting = null
-    inFlight?.stop()
     const current = instance
     instance = null
     if (current) {
       options.onInstance(null)
-      current.stop()
     }
+    await Promise.all(
+      [inFlight, current]
+        .filter((service): service is TService => service !== null)
+        .map(stopService)
+    )
   }
 
   const activate = (): Promise<LocalConnectorHostResult<TService>> => {
@@ -150,13 +159,13 @@ export function installLocalConnectorHost<TService extends LocalConnectorHostSer
         try {
           created = await options.createService()
           if (isOff() || gen !== generation) {
-            created.stop()
+            await stopService(created)
             return isOff() ? { status: 'off' } : await activate()
           }
           starting = created
           await created.start()
           if (isOff() || gen !== generation || starting !== created) {
-            created.stop()
+            await stopService(created)
             return isOff() ? { status: 'off' } : await activate()
           }
           const notifyRecovery = hadFailure
@@ -170,7 +179,9 @@ export function installLocalConnectorHost<TService extends LocalConnectorHostSer
           return { status: 'ready', host: created }
         } catch (error: unknown) {
           console.warn(`[${options.tag}] failed to initialize host service`, error)
-          created?.stop()
+          if (created) {
+            await stopService(created)
+          }
           if (isOff() || gen !== generation) {
             return isOff() ? { status: 'off' } : await activate()
           }
@@ -279,7 +290,7 @@ export function installLocalConnectorHost<TService extends LocalConnectorHostSer
     if (!on) {
       lastFailure = null
       hadFailure = false
-      stopInstance()
+      void stopInstance()
     } else {
       void ensureStarted({ ifConfigured: true })
     }
@@ -300,7 +311,7 @@ export function installLocalConnectorHost<TService extends LocalConnectorHostSer
       lastFailure = null
       hadFailure = false
       unwatch?.()
-      stopInstance()
+      return stopInstance()
     }
   }
 }

@@ -7,6 +7,7 @@ import {
   type WeComFrame,
   type WeComNumberLimits
 } from '#shared/connector-bot-wecom-contract'
+import { wecomReplyText } from './wecom-reply-copy'
 import { wecomAnswerFrame, wecomThinkFrame, wecomThinkText } from './wecom-think'
 
 export type WeComAck = WeComFrame & { errcode: number }
@@ -23,6 +24,8 @@ type Slot = {
   pending: string | null
   /** Fires the next throttled update. */
   throttle: ReturnType<typeof setTimeout> | null
+  /** A frame is awaiting its acknowledgement, so progress must coalesce until it lands. */
+  inFlight: boolean
   /** Ends the stream before WeCom's 6-minute limit. */
   expiry: ReturnType<typeof setTimeout>
   /** Ended for good: finished, expired, or refused. Later text goes out as a new message. */
@@ -81,6 +84,7 @@ export class WeComStreamReply {
       shown: '',
       pending: null,
       throttle: null,
+      inFlight: false,
       expiry: setTimeout(() => this.expire(reqId), this.limits.streamStopMs),
       closed: false,
       think: ''
@@ -117,16 +121,7 @@ export class WeComStreamReply {
       return false
     }
     slot.pending = text
-    const wait = this.limits.streamUpdateMinMs - (this.now() - slot.lastSentAt)
-    if (wait <= 0) {
-      void this.push(reqId, slot, text, false)
-    } else if (!slot.throttle) {
-      slot.throttle = setTimeout(() => {
-        slot.throttle = null
-        void this.push(reqId, slot, slot.pending ?? slot.shown, false)
-      }, wait)
-      slot.throttle.unref?.()
-    }
+    this.scheduleUpdate(reqId, slot)
     return true
   }
 
@@ -175,25 +170,62 @@ export class WeComStreamReply {
     void this.push(
       reqId,
       slot,
-      wecomAnswerFrame(slot.think, WECOM_TEXT.closing, this.limits.streamContentMaxBytes),
+      wecomAnswerFrame(slot.think, wecomReplyText('closing'), this.limits.streamContentMaxBytes),
       true
-    )
+    ).catch(() => undefined)
     this.opts.onExpired?.(reqId)
+  }
+
+  /** Only the newest progress waits behind an in-flight frame. */
+  private scheduleUpdate(reqId: string, slot: Slot): void {
+    if (slot.closed || slot.inFlight || slot.throttle || slot.pending === null) {
+      return
+    }
+    const wait = this.limits.streamUpdateMinMs - (this.now() - slot.lastSentAt)
+    const send = (): void => {
+      slot.throttle = null
+      if (slot.closed || slot.inFlight || slot.pending === null) {
+        return
+      }
+      void this.push(reqId, slot, slot.pending, false).catch(() => undefined)
+    }
+    if (wait <= 0) {
+      send()
+    } else {
+      slot.throttle = setTimeout(send, wait)
+      slot.throttle.unref?.()
+    }
   }
 
   private async push(reqId: string, slot: Slot, text: string, finish: boolean): Promise<void> {
     const content = wecomStreamClip(text, this.limits.streamContentMaxBytes)
-    const ack = await this.opts.reply(reqId, {
-      msgtype: 'stream',
-      stream: { id: slot.streamId, content, finish }
-    })
-    if (ack.errcode !== 0) {
-      // Refused (the callback is old, or the limit passed): the text goes out as a new message instead.
-      this.abandon(reqId)
-      throw new Error(`wecom_stream_refused_${ack.errcode}`)
+    const consumed = slot.pending
+    slot.inFlight = true
+    try {
+      const ack = await this.opts.reply(reqId, {
+        msgtype: 'stream',
+        stream: { id: slot.streamId, content, finish }
+      })
+      if (ack.errcode !== 0) {
+        // Refused (the callback is old, or the limit passed): the text goes out as a new message.
+        this.abandon(reqId)
+        throw new Error(`wecom_stream_refused_${ack.errcode}`)
+      }
+      slot.shown = content
+      // A newer update arrived while this frame waited; keep it for the next one.
+      if (slot.pending === consumed) {
+        slot.pending = null
+      }
+      slot.lastSentAt = this.now()
+    } catch (error) {
+      if (!slot.closed) {
+        // A transport failure leaves no usable stream; later text takes the proactive path.
+        this.abandon(reqId)
+      }
+      throw error
+    } finally {
+      slot.inFlight = false
     }
-    slot.shown = content
-    slot.pending = null
-    slot.lastSentAt = this.now()
+    this.scheduleUpdate(reqId, slot)
   }
 }

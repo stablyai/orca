@@ -56,8 +56,8 @@ export type ConnectorHost = {
   refreshLinearLogins: () => void
   /** Phones signed in to this account may open this computer, once the network is ready. */
   startPhoneAccess: () => void
-  /** Stops the host work's timers, for a host that stops without exiting. */
-  stop: () => void
+  /** Stops the host work's timers, and settles its last state write, for a host that stops. */
+  stop: () => Promise<void>
 }
 
 /**
@@ -140,7 +140,7 @@ export function installConnectorHost({
       onHelloAnswered: () => avatars.changed()
     })
   )
-  const stops: (() => void)[] = []
+  const stops: (() => void | Promise<void>)[] = []
   // Only a host with Orca Cloud makes webhooks, as it alone hosts the connector.
   const connector = runtime.parts.bots.getConnectorCloud()
   const phoneAccess = createPhoneAccountAccess(runtime, kind, authConfig, userDataPath, account)
@@ -338,9 +338,9 @@ export function installConnectorHost({
     gitHubInstallations,
     refreshLinearLogins,
     startPhoneAccess: () => phoneAccess?.start(),
-    stop: () => {
+    stop: async () => {
       stopped = true
-      stops.splice(0).forEach((stop) => stop())
+      await Promise.all(stops.splice(0).map((stop) => Promise.resolve(stop())))
     }
   }
 }

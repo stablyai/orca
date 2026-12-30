@@ -61,7 +61,7 @@ export async function forgetDeletedBot(
   await revokeDeletedBotShareDevices(host.botShareDevices, botId)
   void forgetOnTelegram(messaging, botId)?.catch(() => undefined)
   void messaging.larkHost?.forgetBot(botId).catch(() => undefined)
-  void messaging.wecomHost?.forgetBot(botId).catch(() => undefined)
+  void forgetOnWecom(messaging, botId)?.catch(() => undefined)
   void bots.slackIcons.forget(botId).catch(() => undefined)
 }
 
@@ -72,4 +72,17 @@ function forgetOnTelegram(
   return telegramHost
     ? telegramHost.forgetBot(botId)
     : telegramHostLifecycle?.startIfConfigured().then((started) => started?.forgetBot(botId))
+}
+
+/** The connector may be switched off, so its saved files are cleaned without starting a host. */
+function forgetOnWecom({ wecomHost, wecomHostLifecycle }: BotMessagingHosts, botId: string) {
+  if (wecomHost) {
+    return wecomHost.forgetBot(botId)
+  }
+  const credentialFilePath = wecomHostLifecycle?.credentialFilePath()
+  return credentialFilePath
+    ? import('../../../wecom/wecom-forget').then(({ forgetSavedWecomBot }) =>
+        forgetSavedWecomBot(credentialFilePath, botId)
+      )
+    : undefined
 }

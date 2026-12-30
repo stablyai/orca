@@ -27,6 +27,44 @@ export type WeComStateSnapshot = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object'
 
+const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0
+const isAt = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value)
+
+/** A record with an unusable field is dropped, never cast into the typed snapshot. */
+const list = <T>(value: unknown, read: (raw: Record<string, unknown>) => T | null): T[] =>
+  Array.isArray(value)
+    ? value
+        .filter(isRecord)
+        .map(read)
+        .filter((entry): entry is T => entry !== null)
+    : []
+
+const readSeenMessage = (raw: Record<string, unknown>): WeComSeenMessage | null =>
+  isText(raw.wecomBotId) && isText(raw.msgId) && isAt(raw.seenAt)
+    ? { wecomBotId: raw.wecomBotId, msgId: raw.msgId, seenAt: raw.seenAt }
+    : null
+
+const readSeenPerson = (raw: Record<string, unknown>): WeComSeenPerson | null =>
+  isText(raw.wecomBotId) && isText(raw.userId) && isAt(raw.lastSeenAt)
+    ? { wecomBotId: raw.wecomBotId, userId: raw.userId, lastSeenAt: raw.lastSeenAt }
+    : null
+
+const readPlace = (raw: Record<string, unknown>): WeComPlaceRecord | null =>
+  isText(raw.wecomBotId) &&
+  isText(raw.externalId) &&
+  (raw.chatType === 'single' || raw.chatType === 'group') &&
+  isText(raw.target) &&
+  isAt(raw.updatedAt)
+    ? {
+        wecomBotId: raw.wecomBotId,
+        externalId: raw.externalId,
+        chatType: raw.chatType,
+        target: raw.target,
+        updatedAt: raw.updatedAt
+      }
+    : null
+
 export function parseWeComState(raw: string): WeComStateSnapshot | 'corrupt' | 'newer' {
   let parsed: unknown
   try {
@@ -40,16 +78,11 @@ export function parseWeComState(raw: string): WeComStateSnapshot | 'corrupt' | '
   if (parsed.version > WECOM_STATE_VERSION) {
     return 'newer'
   }
-  const list = (value: unknown): Record<string, unknown>[] =>
-    Array.isArray(value) ? value.filter(isRecord) : []
   return {
     version: WECOM_STATE_VERSION,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: state readers validate every field they use.
-    seenMessages: list(parsed.seenMessages) as WeComSeenMessage[],
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: state readers validate every field they use.
-    seenPeople: list(parsed.seenPeople) as WeComSeenPerson[],
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: state readers validate every field they use.
-    places: list(parsed.places) as WeComPlaceRecord[]
+    seenMessages: list(parsed.seenMessages, readSeenMessage),
+    seenPeople: list(parsed.seenPeople, readSeenPerson),
+    places: list(parsed.places, readPlace)
   }
 }
 

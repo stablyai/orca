@@ -2,6 +2,7 @@
 import {
   BOT_WECOM_OFF,
   type ConnectorWeComConnectResult,
+  type ConnectorWeComBotStatus,
   type ConnectorWeComResult,
   type ConnectorWeComState
 } from '#shared/connector-bot-wecom-contract'
@@ -13,6 +14,7 @@ import {
 import {
   connectAndSaveWecomBot,
   retryWecomBot,
+  serializeWecomConnect,
   wecomConnectRefusal
 } from '../../../../../wecom/wecom-setup-service'
 import {
@@ -22,12 +24,18 @@ import {
 import type { WeComHostService } from '../../../../../wecom/wecom-host-service'
 import { wecomConnectorOn } from '../../../../../wecom/wecom-switch'
 import { createLocalConnectorRpc } from '../../../../../connector-cloud/local-connector-host-rpc'
-import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
+import { botShareScopeOf, holdToSharedAgent } from '../../../../../bots/team-share/bot-share-chats'
 import { botShareLocalConnectorAnswer } from '../../../../../bots/team-share/bot-share-connector-views'
 import { defineMethod, type RpcContext } from '../../../core'
 
 const ok = <T>(value: T): ConnectorWeComResult<T> => ({ ok: true, value })
 const fail = <T>(error: string): ConnectorWeComResult<T> => ({ ok: false, error })
+
+/** A teammate sees the shared bot's state but never the code that claims its owner. */
+const withoutPairingCode = (bot: ConnectorWeComBotStatus): ConnectorWeComBotStatus => {
+  const { pairingCode: _pairingCode, ...state } = bot
+  return state
+}
 
 const wecomRpc = createLocalConnectorRpc<RpcContext, WeComHostService, WeComBotCredentialInput>({
   offError: BOT_WECOM_OFF,
@@ -47,10 +55,20 @@ export const BOT_WECOM_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
     params: BotWeComState,
-    handler: ({ botId }, ctx): Promise<ConnectorWeComResult<ConnectorWeComState>> =>
-      wecomRpc.readState(ctx, async (host) => ({ bots: await host.listBotStates(botId) }), {
-        bots: []
-      })
+    handler: ({ botId }, ctx): Promise<ConnectorWeComResult<ConnectorWeComState>> => {
+      const scope = botShareScopeOf(ctx)
+      holdToSharedAgent(ctx, botId)
+      return wecomRpc.readState(
+        ctx,
+        async (host) => ({
+          bots: (await host.listBotStates(scope ? scope.botId : botId)).map((bot) =>
+            // Only the shared agent's owner may finish its pairing.
+            scope ? withoutPairingCode(bot) : bot
+          )
+        }),
+        { bots: [] }
+      )
+    }
   }),
   defineMethod({
     name: 'bots.wecom.connect',
@@ -59,12 +77,14 @@ export const BOT_WECOM_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
     params: BotWeComConnect,
     handler: (params, ctx): Promise<ConnectorWeComResult<ConnectorWeComConnectResult>> =>
-      wecomRpc.withSetupHost(ctx, async (host, recovery) => {
-        // Before the Secret is saved: a failed record update would orphan it, and a Bot ID another
-        // bot holds would silently re-point it.
-        const refusal = wecomConnectRefusal(ctx.runtime.parts.bots.records.list(), params)
-        return refusal ? fail(refusal) : ok(await connectAndSaveWecomBot(host, params, recovery))
-      })
+      serializeWecomConnect(params.wecomBotId, () =>
+        wecomRpc.withSetupHost(ctx, async (host, recovery) => {
+          // Before the Secret is saved: a failed record update would orphan it, and a Bot ID another
+          // bot holds would silently re-point it. The lock keeps the second call's check honest.
+          const refusal = wecomConnectRefusal(ctx.runtime.parts.bots.records.list(), params)
+          return refusal ? fail(refusal) : ok(await connectAndSaveWecomBot(host, params, recovery))
+        })
+      )
   }),
   defineMethod({
     name: 'bots.wecom.retry',

@@ -137,6 +137,19 @@ describe('WeCom inbound media', () => {
     expect(second.text).toContain('/attachments/video-1')
   })
 
+  it('keeps quoted words in a plain text reply', async () => {
+    const message = callback({
+      msgtype: 'text',
+      text: { content: 'what does that mean' },
+      quote: { msgtype: 'text', text: { content: 'quoted passage' } }
+    })
+    const prepared = await prepareWecomInbound({ message, text: message.text ?? '' })
+    expect(prepared.text).toContain('what does that mean')
+    expect(prepared.text).toContain('quoted passage')
+    expect(prepared.images).toEqual([])
+    expect(prepared.failed).toBe(false)
+  })
+
   it('reports a failed download instead of dropping the caption', async () => {
     setAgentSessionAttachmentStore(null)
     const fetcher: WeComMediaFetcher = async () => responseWith(Buffer.alloc(32, 0))

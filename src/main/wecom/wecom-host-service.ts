@@ -1,8 +1,13 @@
 // Host lifecycle coordinator for WeCom 智能机器人 over the long connection: one socket per WeCom bot.
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
+import { BOT_MAX_CONNECTOR_WORKSPACES } from '#shared/bots/core/bot-record-schemas'
 import { botWeComBots, type Bot } from '#shared/bot-types'
-import type { ConnectorWeComBotStatus, WeComWsState } from '#shared/connector-bot-wecom-contract'
+import {
+  WECOM_CONNECT_ERRORS,
+  type ConnectorWeComBotStatus,
+  type WeComWsState
+} from '#shared/connector-bot-wecom-contract'
 import { connectorStateFolder } from '../bots/core/profile-state-root'
 import { createLocalReplyBinding } from '../local-connectors/disconnect-replies'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
@@ -104,18 +109,21 @@ export class WeComHostService {
     if (this.isEnabled()) {
       await this.syncSavedBots()
     }
+    if (this.closed) {
+      return
+    }
     // A headless host has no renderer watching the seam; replies need its events from the start.
     this.bridge.startWatching()
   }
 
-  stop(): void {
+  async stop(): Promise<void> {
     this.started = false
     this.closed = true
     this.wsManager.disconnectAll()
     this.bridge.stopWatching()
     this.cache.clear()
     this.replies.clear()
-    this.stateStore.close()
+    await this.stateStore.close()
   }
 
   /** Wakes the outbox drainer after the shared journal fills WeCom reply rows. */
@@ -149,7 +157,18 @@ export class WeComHostService {
     this.cache.set(wecomBotId, credential)
     this.replies.bind(wecomBotId, credential.installationId)
     const outcome = await this.wsManager.connectBot({ wecomBotId, secret: input.secret })
-    if (outcome.kind === 'connected' && !credential.ownerWeComUserId) {
+    if (outcome.kind !== 'connected') {
+      // A rejected replacement must not leave a working connection offline; never undo a newer setup.
+      if (this.cache.get(wecomBotId) === credential) {
+        if (existing) {
+          this.cache.set(wecomBotId, existing)
+          this.replies.bind(wecomBotId, existing.installationId)
+          await this.wsManager.connectBot({ wecomBotId, secret: existing.secret })
+        } else {
+          this.cache.delete(wecomBotId)
+        }
+      }
+    } else if (!credential.ownerWeComUserId) {
       this.pairingCodes.ensure(wecomBotId)
     }
     return outcome
@@ -158,23 +177,52 @@ export class WeComHostService {
   /** Keeps the accepted values: sealed on disk, and linked on the bot record. */
   async saveBot(input: WeComBotCredentialInput): Promise<WeComBotCredential> {
     const cached = this.cache.get(input.wecomBotId)
+    const previous = await this.credentialStore.getBot(input.wecomBotId)
+    const links = this.deps.getBots().find((bot) => bot.id === input.botId)?.wecomBots ?? []
+    // The record schema drops the whole array above this cap, so refuse before the socket is used.
+    if (
+      links.filter((link) => link.wecomBotId !== input.wecomBotId).length >=
+      BOT_MAX_CONNECTOR_WORKSPACES
+    ) {
+      throw new Error(WECOM_CONNECT_ERRORS.tooManyLinks)
+    }
     const saved = await this.credentialStore.saveBot({
       ...input,
       ...(cached?.installationId ? { installationId: cached.installationId } : {}),
       ...(cached?.ownerWeComUserId ? { ownerWeComUserId: cached.ownerWeComUserId } : {})
     })
     this.cache.set(saved.wecomBotId, saved)
-    await this.deps.updateBot(saved.botId, (existing) => ({
-      wecomBots: [
-        ...(existing.wecomBots ?? []).filter((link) => link.wecomBotId !== saved.wecomBotId),
-        {
-          wecomBotId: saved.wecomBotId,
-          ...(saved.ownerWeComUserId ? { ownerWeComUserId: saved.ownerWeComUserId } : {})
-        }
-      ]
-    }))
+    try {
+      await this.deps.updateBot(saved.botId, (existing) => ({
+        wecomBots: [
+          ...(existing.wecomBots ?? []).filter((link) => link.wecomBotId !== saved.wecomBotId),
+          {
+            wecomBotId: saved.wecomBotId,
+            ...(saved.ownerWeComUserId ? { ownerWeComUserId: saved.ownerWeComUserId } : {})
+          }
+        ]
+      }))
+    } catch (error) {
+      await this.rollbackSave(saved.wecomBotId, previous)
+      throw error
+    }
     this.deps.onStateChanged?.()
     return saved
+  }
+
+  /** A setup whose link never landed leaves no unlinked installation. */
+  private async rollbackSave(
+    wecomBotId: string,
+    previous: WeComBotCredential | null
+  ): Promise<void> {
+    if (!previous) {
+      await this.disconnectBot(wecomBotId, { deleteCredentials: true })
+      return
+    }
+    await this.credentialStore.saveBot(previous).catch(() => undefined)
+    this.cache.set(wecomBotId, previous)
+    this.replies.bind(wecomBotId, previous.installationId)
+    await this.wsManager.connectBot({ wecomBotId, secret: previous.secret }).catch(() => undefined)
   }
 
   async disconnectBot(
@@ -251,8 +299,14 @@ export class WeComHostService {
       this.stateLoaded = true
       await this.stateStore.load()
     }
+    if (this.closed) {
+      return
+    }
     const validBotIds = new Set(this.deps.getBots().map((b) => b.id))
     for (const credential of await this.credentialStore.listBots()) {
+      if (this.closed) {
+        return
+      }
       if (validBotIds.has(credential.botId)) {
         this.cache.set(credential.wecomBotId, credential)
         this.replies.bind(credential.wecomBotId, credential.installationId)
