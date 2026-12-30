@@ -1,19 +1,24 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { useBotSettingsLeaveGuard } from '@/components/bots/settings-view/bot-settings-leave-guard'
-import { signedInOrcaAccount } from '@/lib/signed-in-orca-account'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotHome } from './bot-home-files'
 import {
-  forgetKeptSoulDraft,
-  keepSoulDraftUntilSaved,
-  type KeptSoulDraft,
-  keptSoulDraft,
-  type SoulWrite
-} from './kept-soul-drafts'
-import type { BotHomeFile, BotHomeFileWrite } from './use-bot-home-file'
+  claimSoulEdit,
+  dropSoulEdit,
+  isSoulConflict,
+  leaveSoulEdit,
+  rebaseSoulEdit,
+  saveSoulEdit,
+  soulEditAt,
+  soulEditPlace,
+  subscribeToSoulEdits,
+  typeSoul
+} from './soul-edits'
+import { type BotHomeFile, type BotHomeFileWrite, useStableBotHome } from './use-bot-home-file'
 
 export const SOUL_FILE = 'SOUL.md'
 
@@ -28,89 +33,34 @@ type SoulDraft = {
   takeTheirs: () => void
 }
 
-/** The owner's edit of SOUL.md: saved on close, and asked about when the file moved under it. */
-export function useSoulDraft(file: BotHomeFile & { disk: string }, home: BotHome): SoulDraft {
+/** Shows the signed-in account's edit of SOUL.md, or the disk text without one. */
+export function useSoulDraft(file: BotHomeFile & { disk: string }, listedHome: BotHome): SoulDraft {
   const t = useTranslate()
-  // The account that started the edit; another can be signed in when the page closes.
-  const [account, setAccount] = useState(signedInOrcaAccount)
-  const [kept] = useState(() => keptSoulDraft(home))
-  const [landing] = useState(() => kept?.landing ?? null)
-  // Kept by this editor's own close, which StrictMode runs once on opening too.
-  const keptOnClose = useRef<KeptSoulDraft | null>(null)
-  useEffect(() => {
-    forgetKeptSoulDraft(kept)
-    forgetKeptSoulDraft(keptOnClose.current)
-  }, [kept])
-  // `base` is the disk text the draft started from; disk moving away from it is someone else's write.
-  const [base, setBase] = useState(kept?.base ?? file.disk)
-  const [draft, setDraft] = useState(kept?.draft ?? file.disk)
-  // The text being written, whose arrival on disk is ours, not someone else's.
-  const [saving, setSaving] = useState(landing && kept ? kept.draft : null)
-  // The closed editor's saves still run, so the disk may hold a text of the owner's that this editor never had.
-  const [adopting, setAdopting] = useState(landing !== null)
-  const dirty = draft !== base
-  const diskMoved = !adopting && file.disk !== base && file.disk !== saving
-  const sameEdit = saving === null && file.disk === draft
-  if (diskMoved && (!dirty || sameEdit)) {
-    setBase(file.disk)
-    setDraft(file.disk)
-  }
-  const changedOnDisk = diskMoved && dirty && !sameEdit
+  const home = useStableBotHome(listedHome)
+  const account = useAppStoreKey('orcaProfileAuthStatus', (status) => status?.cloud?.userId ?? null)
+  const place = useMemo(() => soulEditPlace(home, account), [home, account])
+  const edit = useSyncExternalStore(
+    useCallback((changed) => subscribeToSoulEdits(place.own, changed), [place]),
+    () => soulEditAt(place)
+  )
+  const { disk, refresh, write } = file
+  const draft = edit?.draft ?? disk
+  const changedOnDisk = edit !== undefined && isSoulConflict(edit, disk)
+  const saving = edit?.saving ?? null
 
-  // A save made while another is in flight builds on that one's text, and is needed only if the draft differs from it.
-  const unsaved = draft !== (saving ?? base)
-  const lastWrite = useRef(landing)
-  const write = (next: string, expected?: string): Promise<SoulWrite> => {
-    const writeOver = async (over: string, maybe?: string): Promise<SoulWrite> => {
-      const outcome = await file.write(next, over)
-      if (outcome === 'saved') {
-        return { outcome, own: next }
-      }
-      return { outcome, own: over, maybe: outcome === 'failed' && next !== over ? next : maybe }
-    }
-    const running = saving === null ? null : lastWrite.current
-    lastWrite.current =
-      expected === undefined && running
-        ? running.then(({ own, maybe }) => writeOver(own, maybe))
-        : writeOver(expected ?? base)
-    return lastWrite.current
-  }
-  const save = async (next: string, expected?: string): Promise<BotHomeFileWrite> => {
-    setSaving(next)
-    const started = write(next, expected)
-    const { outcome } = await started
-    if (outcome === 'saved') {
-      setBase(next)
-    }
-    if (lastWrite.current === started) {
-      setSaving(null)
-    }
-    return outcome
-  }
-  const { refresh } = file
   useEffect(() => {
-    void landing?.then(({ outcome, own }) => {
-      setBase(own)
-      setAdopting(false)
-      if (lastWrite.current === landing) {
-        setSaving(null)
-      }
-      if (outcome === 'changed-on-disk') {
-        void refresh()
-      }
-    })
-  }, [landing, refresh])
-  // The draft the owner's answer to the leave question settled, before a render could show it.
-  const settledDraft = useRef<string | null>(null)
-  useSaveOnClose(() => {
-    if ((!dirty && saving === null) || settledDraft.current === draft) {
-      return
+    claimSoulEdit(place)
+    // The disk moved to a text of the owner's.
+    if (edit && !edit.saving && disk !== edit.base && !isSoulConflict(edit, disk)) {
+      rebaseSoulEdit(place, disk)
     }
-    const conflict = changedOnDisk && saving === null
-    const landing = conflict ? null : unsaved ? write(draft) : lastWrite.current
-    keptOnClose.current = { draft, base, landing }
-    void keepSoulDraftUntilSaved(home, account, keptOnClose.current)
-  })
+  }, [place, edit, disk])
+  // A save can be the closed editor's, whose own re-read this one doesn't see.
+  useEffect(() => {
+    void saving?.then((outcome) => (outcome === 'changed-on-disk' ? refresh() : undefined))
+  }, [saving, refresh])
+
+  useSaveOnClose(() => void leaveSoulEdit(place, disk, write), place)
   // A conflict stops the first close, so its notice can be answered; the next close goes through.
   const conflictStoppedClose = useRef(false)
   useEffect(() => {
@@ -119,14 +69,9 @@ export function useSoulDraft(file: BotHomeFile & { disk: string }, home: BotHome
     }
   }, [changedOnDisk])
   useSaveBeforeWindowClose(draft, async (automatic) => {
-    if (!dirty && !unsaved) {
-      return true
-    }
-    if (!changedOnDisk || saving !== null) {
-      if (unsaved) {
-        void save(draft)
-      }
-      if ((await lastWrite.current)?.outcome !== 'changed-on-disk') {
+    if (!changedOnDisk || saving) {
+      const outcome = await (changedOnDisk ? saving : saveSoulEdit(place, write))
+      if (outcome !== 'changed-on-disk') {
         return true
       }
     }
@@ -138,10 +83,11 @@ export function useSoulDraft(file: BotHomeFile & { disk: string }, home: BotHome
     conflictStoppedClose.current = true
     return stoppedBefore
   })
-  const takeTheirs = (): void => {
-    setBase(file.disk)
-    setDraft(file.disk)
+  const keepMine = (): Promise<BotHomeFileWrite> => {
+    rebaseSoulEdit(place, disk)
+    return saveSoulEdit(place, write)
   }
+  const takeTheirs = (): void => dropSoulEdit(place)
 
   // Leaving would drop the draft "Keep mine" could keep, so Back and Escape ask first; dismissing stays.
   const confirm = useConfirmationDialog()
@@ -165,12 +111,9 @@ export function useSoulDraft(file: BotHomeFile & { disk: string }, home: BotHome
             signal: gone
           })
           if (mine && !gone.aborted) {
-            const saved = (await save(draft, file.disk)) === 'saved'
-            settledDraft.current = saved ? draft : null
-            return saved
+            return (await keepMine()) === 'saved'
           }
           if (theirs) {
-            settledDraft.current = draft
             takeTheirs()
           }
           return theirs
@@ -180,20 +123,15 @@ export function useSoulDraft(file: BotHomeFile & { disk: string }, home: BotHome
 
   return {
     draft,
-    setDraft: (next) => {
-      if (!dirty) {
-        setAccount(signedInOrcaAccount())
-      }
-      setDraft(next)
-    },
-    state: saving !== null ? 'saving' : dirty ? 'unsaved' : 'saved',
+    setDraft: (next) => typeSoul(place, next, disk),
+    state: saving ? 'saving' : edit ? 'unsaved' : 'saved',
     changedOnDisk,
     saveDraft: () => {
-      if (unsaved && !changedOnDisk) {
-        void save(draft)
+      if (!changedOnDisk) {
+        void saveSoulEdit(place, write)
       }
     },
-    keepMine: () => void save(draft, file.disk),
+    keepMine: () => void keepMine(),
     takeTheirs
   }
 }

@@ -219,6 +219,51 @@ it('keeps text typed after a sign-in from the next account', async () => {
   expect((await openSoul()).soul.current.draft).toBe('mine')
 })
 
+it('changes to the text of the account that signs in while the page is open', async () => {
+  signIn('owner')
+  const page = await openSoul()
+  act(() => page.soul.current.setDraft('mine'))
+  host.disk = 'theirs'
+  await page.refresh()
+
+  signIn('someone else')
+  expect(page.soul.current).toMatchObject({ draft: 'theirs', changedOnDisk: false })
+  act(() => page.soul.current.setDraft('not mine'))
+  signIn('owner')
+  expect(page.soul.current).toMatchObject({ draft: 'mine', changedOnDisk: true })
+  await vi.waitFor(() => expect(host.disk).toBe('not mine'))
+})
+
+it('gives text typed while signed out to the account that signs in', async () => {
+  signIn(null)
+  const page = await openSoul()
+  host.unreachable = true
+  act(() => page.soul.current.setDraft('mine'))
+  signIn('owner')
+  expect(page.soul.current.draft).toBe('mine')
+  act(() => page.soul.current.setDraft('mine, longer'))
+  signIn('someone else')
+  expect(page.soul.current.draft).toBe('start')
+  signIn('owner')
+  expect(page.soul.current.draft).toBe('mine, longer')
+})
+
+it('does not call an undo saved while a failed save may have landed', async () => {
+  const page = await openSoul()
+  host.loseReply = true
+  act(() => page.soul.current.setDraft('one'))
+  await act(async () => page.soul.current.saveDraft())
+  act(() => page.soul.current.setDraft('start'))
+  expect(page.soul.current.state).toBe('unsaved')
+
+  host.unreachable = false
+  host.loseReply = false
+  await page.refresh()
+  expect(page.soul.current).toMatchObject({ draft: 'start', state: 'unsaved' })
+  await page.leave()
+  expect(host.disk).toBe('start')
+})
+
 it('sees no conflict in its own text after two saves failed', async () => {
   const page = await openSoul()
   host.unreachable = true
