@@ -2,7 +2,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
 import { ArrowUp, Folder, FolderGit2, FolderOpen } from 'lucide-react-native'
-import { MobileLoadErrorState, MobileStateView } from '../components/feedback/MobileStateView'
+import {
+  MobileLoadErrorState,
+  MobileStateButton,
+  MobileStateDetails,
+  MobileStateView
+} from '../components/feedback/MobileStateView'
+import { describeLoadError } from '../components/feedback/load-error-description'
 import { LIST_LEADING_INSET, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
@@ -74,11 +80,14 @@ export function HostFolderBrowserPage(props: {
   // Back past a folder still opening drops its answer.
   const navigation = useRef(0)
   useEffect(() => {
+    // The previous client's paths must not be selectable during a new initial read.
+    setStack([])
+    setOpening(null)
+    setFailure(null)
     if (!client) {
       return
     }
     let live = true
-    setFailure(null)
     const read = (path: string) => readHostDirectory(client, path, { markGitRepos })
     read('~').then(
       async (homeDirectory) => {
@@ -101,24 +110,32 @@ export function HostFolderBrowserPage(props: {
     )
     return () => {
       live = false
+      navigation.current += 1
     }
   }, [client, attempt, markGitRepos, openChild, startPath])
 
   const current = stack.at(-1)
   const busy = opening !== null || props.picking === true
-  const back = () => {
+  const attemptedFolder = opening !== null || failure?.folder !== undefined
+  const cancelNavigation = () => {
     navigation.current += 1
     setOpening(null)
     setFailure(null)
+  }
+  const back = () => {
+    cancelNavigation()
+    if (attemptedFolder) {
+      return
+    }
     if (stack.length > 1) {
       setStack(stack.slice(0, -1))
     } else {
       props.onBack()
     }
   }
-  // Android Back walks folder history as the header does; at the first folder the owner's Back takes over.
+  // Back abandons an attempted navigation before walking folder history or leaving the picker.
   useBackClaim(
-    stack.length > 1
+    attemptedFolder || stack.length > 1
       ? () => {
           // Held while picking, so a refusal shows on the folder it names.
           if (!props.picking) {
@@ -134,6 +151,7 @@ export function HostFolderBrowserPage(props: {
       return
     }
     const at = ++navigation.current
+    setFailure(null)
     setOpening(rowKey)
     try {
       const next = await readHostDirectory(client, path, { markGitRepos })
@@ -150,6 +168,13 @@ export function HostFolderBrowserPage(props: {
       }
     }
   }
+  const retry = () => {
+    if (failure?.folder) {
+      void open(failure.folder, failure.mode === 'replace' ? '..' : failure.folder, failure.mode)
+    } else {
+      setAttempt((previous) => previous + 1)
+    }
+  }
   const entries = current ? shownEntries(current) : []
   // Only folders can be picked; a folder full of files would cost a row each.
   const folders = entries.filter((entry) => entry.isDirectory)
@@ -160,7 +185,8 @@ export function HostFolderBrowserPage(props: {
       return
     }
     if (stack.at(-2)?.resolvedPath === parent) {
-      back()
+      cancelNavigation()
+      setStack(stack.slice(0, -1))
     } else {
       void open(parent, '..', 'replace')
     }
@@ -192,18 +218,8 @@ export function HostFolderBrowserPage(props: {
           disabled: props.picking
         }}
       />
-      {failure ? (
-        <MobileLoadErrorState
-          error={failure.error}
-          onRetry={() => {
-            setFailure(null)
-            if (failure.folder) {
-              void open(failure.folder, failure.folder, failure.mode)
-            } else if (!current) {
-              setAttempt(attempt + 1)
-            }
-          }}
-        />
+      {failure && !failure.folder ? (
+        <MobileLoadErrorState error={failure.error} onRetry={retry} />
       ) : !current ? (
         <MobileStateView loading title={t('hostFolders.loadingFolders', 'Loading folders…')} />
       ) : (
@@ -231,6 +247,9 @@ export function HostFolderBrowserPage(props: {
               ) : null
             }
           />
+          {failure?.folder ? (
+            <FolderNavigationError error={failure.error} onRetry={retry} busy={busy} />
+          ) : null}
           {/* Fills the sheet so the button stays at its foot however few folders there are. */}
           <View style={styles.list}>
             {folders.length === 0 ? (
@@ -287,6 +306,36 @@ export function HostFolderBrowserPage(props: {
   )
 }
 
+function FolderNavigationError({
+  error,
+  onRetry,
+  busy
+}: {
+  error: unknown
+  onRetry: () => void
+  busy: boolean
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const { message, details } = describeLoadError(error, t)
+  return (
+    <View style={styles.navigationError}>
+      <View style={styles.navigationErrorRow}>
+        <Text accessibilityRole="alert" style={styles.navigationErrorMessage}>
+          {message}
+        </Text>
+        <MobileStateButton
+          inRow
+          label={t('common.retry', 'Retry')}
+          onPress={onRetry}
+          disabled={busy}
+        />
+      </View>
+      {details ? <MobileStateDetails details={details} /> : null}
+    </View>
+  )
+}
+
 function RowSeparator() {
   const styles = useThemedStyles(stylesSheet)
   return <View style={styles.separator} />
@@ -309,6 +358,20 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginLeft: LIST_LEADING_INSET
   },
   pressed: { opacity: feedback.pressedOpacity },
+  navigationError: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm
+  },
+  navigationErrorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
+  navigationErrorMessage: {
+    flex: 1,
+    fontSize: 13,
+    color: colors.statusRed
+  },
   error: {
     fontSize: 13,
     color: colors.statusRed,
