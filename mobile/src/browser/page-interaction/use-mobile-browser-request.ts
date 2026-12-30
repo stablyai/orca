@@ -8,6 +8,8 @@ import {
 } from '../screencast/mobile-browser-frame-state'
 
 export type BrowserPageParams = { worktree: string; page: string }
+/** Says so, unless quiet, and returns true while the computer is out of reach. */
+export type RefusesBrowserInput = (options?: { quiet?: boolean }) => boolean
 // Centralize current-page guard, busy state and 15s default; caller supplies client/page/send options.
 export type BrowserPageCommandSend<Value = unknown> = (
   client: RpcClient,
@@ -37,6 +39,17 @@ export function useMobileBrowserRequest(args: BrowserRequestArgs) {
     }
   }, [pageId, worktreeId])
 
+  // Nothing is kept for later: after a reconnect it could land on another page or field.
+  const refusesInput = useCallback<RefusesBrowserInput>(
+    (options) => {
+      if (!connected && !options?.quiet) {
+        onToast(translate('session.terminalInput.notSentReconnecting', 'Not sent, reconnecting'))
+      }
+      return !connected
+    },
+    [connected, onToast]
+  )
+
   // Generic reply type preserves reader’s checked value; refused/failed commands stay caller-checked null.
   const sendBrowserRequest = useCallback(
     async function sendBrowserCommand<Value>(
@@ -44,11 +57,7 @@ export function useMobileBrowserRequest(args: BrowserRequestArgs) {
       opts: { showBusy?: boolean; suppressError?: boolean; timeoutMs?: number } = {}
     ): Promise<Value | null> {
       const base = pageParams()
-      if (!client || !base) {
-        return null
-      }
-      if (!connected) {
-        onToast(translate('session.terminalInput.notSentReconnecting', 'Not sent, reconnecting'))
+      if (!client || !base || refusesInput()) {
         return null
       }
       if (opts.showBusy) {
@@ -78,7 +87,7 @@ export function useMobileBrowserRequest(args: BrowserRequestArgs) {
         }
       }
     },
-    [client, connected, onToast, pageParams]
+    [client, pageParams, refusesInput]
   )
-  return { pageParams, sendBrowserRequest }
+  return { pageParams, refusesInput, sendBrowserRequest }
 }

@@ -119,7 +119,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     zoomRef
   } = args
 
-  const { pageParams, sendBrowserRequest } = useMobileBrowserRequest({
+  const { pageParams, refusesInput, sendBrowserRequest } = useMobileBrowserRequest({
     busyRef,
     client,
     connected,
@@ -352,6 +352,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     frameLayers: framePacer.layers,
     pageParams,
     reconnectStream: () => setReconnectRequest((current) => current + 1),
+    refusesInput,
     renderedFrameSource,
     sendBrowserRequest,
     streamStopped

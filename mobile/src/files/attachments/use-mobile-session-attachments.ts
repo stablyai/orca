@@ -128,7 +128,7 @@ export function useMobileSessionAttachments(
   const nativeChatSessionId = resolveMobileNativeChatSessionId(activeSessionTab)
   // Terminal attachments paste immediately; native chat defers composer chips until submit.
   const {
-    attachImage,
+    attachImage: attachTerminalImage,
     cancelPendingInlineAttachment,
     isAttaching,
     isAttachmentBusy,
@@ -159,6 +159,14 @@ export function useMobileSessionAttachments(
     onUploadStart: triggerSelection,
     onError: triggerError
   })
+  const attachImage = useCallback<typeof attachTerminalImage>(
+    async (source, beforePick) => {
+      if (!refusesInputWhileReconnecting()) {
+        await attachTerminalImage(source, beforePick)
+      }
+    },
+    [attachTerminalImage, refusesInputWhileReconnecting]
+  )
   const nativeChatStructuredComposer = useMobileNativeChatStructuredComposer({
     structured: structuredNativeChat,
     sessionCommands: nativeChatController.nativeChatSessionCommands,

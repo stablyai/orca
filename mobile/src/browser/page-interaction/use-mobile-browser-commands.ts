@@ -16,7 +16,11 @@ import {
   browserInsertText,
   browserPointerClick
 } from './mobile-browser-command-operations'
-import type { BrowserPageCommandSend, BrowserPageParams } from './use-mobile-browser-request'
+import type {
+  BrowserPageCommandSend,
+  BrowserPageParams,
+  RefusesBrowserInput
+} from './use-mobile-browser-request'
 import {
   computeBrowserTouchClickRadiusCss,
   mapScreenToBrowserPoint,
@@ -41,6 +45,7 @@ type MobileBrowserCommandArgs = {
   layoutRef: { current: BrowserTouchLayout | null }
   onToast: (message: string, durationMs?: number) => void
   pageParams: () => BrowserPageParams | null
+  refusesInput: RefusesBrowserInput
   sendBrowserRequest: SendBrowserRequest
   setDialog: Dispatch<SetStateAction<BrowserDialogState | null>>
   setError: Dispatch<SetStateAction<string | null>>
@@ -55,6 +60,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
     layoutRef,
     onToast,
     pageParams,
+    refusesInput,
     sendBrowserRequest,
     setDialog,
     setError,
@@ -69,6 +75,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
       frameMetadataRef,
       layoutRef,
       pageParams,
+      refusesInput,
       setError,
       zoomRef
     })
@@ -264,7 +271,12 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
     [onToast, reportTypingFailure, sendBrowserRequest, writeClipboard]
   )
 
-  const pageInput = useMobileBrowserPageInputQueue({ sendText, sendKeypress, mountedRef })
+  const pageInput = useMobileBrowserPageInputQueue({
+    sendText,
+    sendKeypress,
+    refusesInput,
+    mountedRef
+  })
 
   const sendPointerClick = useCallback(
     (point: BrowserPoint, button: 'left' | 'right') => {

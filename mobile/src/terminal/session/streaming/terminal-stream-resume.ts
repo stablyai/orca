@@ -36,14 +36,20 @@ export class TerminalResumeState {
     }
   }
 
+  /** The xterm came back empty under the stream it has, so a wait for first output goes on. */
+  documentReloaded(handle: string): void {
+    this.forget(handle)
+    this.drawn.delete(handle)
+  }
+
   /** The xterm itself is gone or empty, so its next stream is a first load again. */
   documentEmptied(handle?: string): void {
-    this.forget(handle)
     if (handle === undefined) {
+      this.forget()
       this.drawn.clear()
       this.firstOutputs.clear()
     } else {
-      this.drawn.delete(handle)
+      this.documentReloaded(handle)
       this.firstOutputs.delete(handle)
     }
     this.notify()

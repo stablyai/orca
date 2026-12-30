@@ -147,7 +147,7 @@ export function useMobileSessionTerminalWebview(
       }
       if (wasAlreadyReady) {
         // A hidden document that reloaded lost its buffer too.
-        terminalResume.documentEmptied(handle)
+        terminalResume.documentReloaded(handle)
       }
       // Lagging snapshots can clear a new tab’s active handle; its pending marker still authorizes ready subscribe.
       const isIntendedActive =

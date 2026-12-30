@@ -141,7 +141,8 @@ function pageViewport(host: HTMLElement) {
         left: box.left,
         top: box.top,
         ...(hidden ? laidOut : { width, height }),
-        scale: hidden ? 1 : box.width / width,
+        // offsetWidth is rounded, so a difference under a pixel is no transform.
+        scale: hidden || Math.abs(box.width - width) < 1 ? 1 : box.width / width,
         hidden
       }
     },

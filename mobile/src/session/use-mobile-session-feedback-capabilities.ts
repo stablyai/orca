@@ -125,16 +125,22 @@ export function useMobileSessionFeedbackCapabilities(
     [clearToastHideTimer]
   )
   // Input is never kept for later: a key landing after a reconnect could answer a different question.
+  const showNotSent = useCallback(
+    () =>
+      showToast(translate('session.terminalInput.notSentReconnecting', 'Not sent, reconnecting')),
+    [showToast]
+  )
   const refusesInputWhileReconnecting = useCallback(() => {
     if (connStateRef.current === 'connected') {
       return false
     }
-    showToast(translate('session.terminalInput.notSentReconnecting', 'Not sent, reconnecting'))
+    showNotSent()
     return true
-  }, [connStateRef, showToast])
+  }, [connStateRef, showNotSent])
   useEffect(() => {
     onLiveInputSendFailureRef.current = (failure) => {
-      if (failure !== 'input-too-large' && refusesInputWhileReconnecting()) {
+      if (failure === 'not-connected') {
+        showNotSent()
         return
       }
       showToast(
@@ -153,7 +159,7 @@ export function useMobileSessionFeedbackCapabilities(
     return () => {
       onLiveInputSendFailureRef.current = () => {}
     }
-  }, [onLiveInputSendFailureRef, refusesInputWhileReconnecting, showToast])
+  }, [onLiveInputSendFailureRef, showNotSent, showToast])
   return {
     hostFeatures: {
       browserScreencastSupported,

@@ -4,7 +4,7 @@ export type TerminalLiveMirrorSender = (
   payload: string,
   enqueue?: TerminalInputEnqueueOptions
 ) => Promise<boolean>
-export type TerminalLiveInputFailure = 'input-too-large' | 'delivery-unconfirmed'
+export type TerminalLiveInputFailure = 'input-too-large' | 'delivery-unconfirmed' | 'not-connected'
 
 type TerminalLivePendingRequest = {
   readonly resolve: (sent: boolean) => void

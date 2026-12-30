@@ -4,7 +4,7 @@ import type { BrowserScreencastFrameMetadata } from '../screencast/browser-scree
 import { MOBILE_BROWSER_FRAME_MIN_INTERVAL_MS } from '../screencast/browser-screencast-request-parameters'
 import { shouldSurfaceBrowserError } from '../screencast/mobile-browser-frame-state'
 import { browserPointerMove, browserPointerWheel } from './mobile-browser-command-operations'
-import type { BrowserPageParams } from './use-mobile-browser-request'
+import type { BrowserPageParams, RefusesBrowserInput } from './use-mobile-browser-request'
 import {
   accumulateBrowserWheelDelta,
   computeBrowserFrameGeometry,
@@ -29,6 +29,7 @@ type BrowserWheelQueueArgs = {
   frameMetadataRef: { current: BrowserScreencastFrameMetadata | null }
   layoutRef: { current: BrowserTouchLayout | null }
   pageParams: () => BrowserPageParams | null
+  refusesInput: RefusesBrowserInput
   setError: Dispatch<SetStateAction<string | null>>
   zoomRef: { current: BrowserZoomState }
 }
@@ -109,10 +110,11 @@ class WheelGeneration {
 }
 
 export function useMobileBrowserWheelQueue(args: BrowserWheelQueueArgs) {
-  const { client, frameMetadataRef, layoutRef, pageParams, setError, zoomRef } = args
+  const { client, frameMetadataRef, layoutRef, pageParams, refusesInput, setError, zoomRef } = args
   const commandGenerationRef = useRef(0)
   const commandsMountedRef = useRef(false)
   const wheelGenerationRef = useRef<WheelGeneration | null>(null)
+  const refusedGestureRef = useRef<number | null>(null)
   const retireWheels = useCallback(() => {
     wheelGenerationRef.current = null
   }, [])
@@ -237,6 +239,10 @@ export function useMobileBrowserWheelQueue(args: BrowserWheelQueueArgs) {
       if (!commandsMountedRef.current || !client || !base) {
         return
       }
+      if (refusesInput({ quiet: refusedGestureRef.current === gestureId })) {
+        refusedGestureRef.current = gestureId
+        return
+      }
       const geometry = computeBrowserFrameGeometry(layoutRef.current, frameMetadataRef.current)
       const queue = (wheelGenerationRef.current ??= new WheelGeneration())
       const prev = queue.remainder
@@ -255,7 +261,7 @@ export function useMobileBrowserWheelQueue(args: BrowserWheelQueueArgs) {
       queue.enqueue({ ...target, scale, ...delta })
       flushPendingWheelCommand()
     },
-    [client, flushPendingWheelCommand, pageParams]
+    [client, flushPendingWheelCommand, pageParams, refusesInput]
   )
 
   return { commandGenerationRef, commandsMountedRef, sendWheel, retireWheels }

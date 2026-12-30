@@ -196,6 +196,7 @@ export function MobileBrowserPane({
     frameLayers,
     pageParams,
     reconnectStream,
+    refusesInput,
     renderedFrameSource,
     sendBrowserRequest,
     streamStopped
@@ -279,6 +280,7 @@ export function MobileBrowserPane({
       layoutRef,
       onToast,
       pageParams,
+      refusesInput,
       sendBrowserRequest,
       setDialog,
       setError,
