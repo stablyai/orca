@@ -7,6 +7,7 @@ import {
   threadMessageIdentity,
   workerPromptMatch,
   type ThreadNotification,
+  type ThreadNotificationIdentity,
   type ThreadNotificationSnooze
 } from '#shared/notifications/thread-snooze'
 import type {
@@ -331,13 +332,44 @@ export function endThreadSnoozeOnNews(
   return []
 }
 
+export type NewSnooze =
+  | (ThreadNotificationIdentity & { until: number })
+  | Omit<Extract<ThreadNotificationSnooze, { cleared: true }>, 'revision' | 'setAt'>
+
+/** Writes a snooze, or its end, over whatever was saved there. Answers its revision. */
+export function writeThreadSnooze(store: Store, key: string, snooze: NewSnooze, above = 0): number {
+  const now = Date.now()
+  const rows = retainedRows(threadSnoozes(store), now)
+  const last = rows.get(key)
+  const revision = Math.max(now, above + 1, last === undefined ? 0 : revisionOf(last) + 1)
+  rows.set(key, { ...snooze, revision, setAt: now })
+  store.updateUI?.({ threadNotificationSnoozes: Object.fromEntries(rows) })
+  return revision
+}
+
+/** What already stands in the row must not end a snooze that starts now. */
+export function snoozeBaseline(row: ThreadRow): Omit<ThreadNotificationIdentity, 'agent'> {
+  const news = agentRowNews(row)
+  const { provider, promptId, promptAt, promptInteractionId, faultAt, requests } = news
+  const sentAt = news.sentAt ?? promptAt ?? row.stateStartedAt
+  return { sentAt, provider, promptId, promptAt, promptInteractionId, faultAt, requests }
+}
+
 /** Opening or reading a thread that woke ends its Woke mark. */
-export function markThreadsSeen(store: Store, paneKeys: readonly string[]): void {
+export function markThreadsSeen(
+  store: Store,
+  paneKeys: Iterable<string>,
+  readAt?: Readonly<Record<string, number>>
+): void {
   const saved = threadSnoozes(store)
   const now = Date.now()
-  const woke = paneKeys.filter((pane) => {
+  const woke = [...paneKeys].filter((pane) => {
     const row = saved?.[pane]
-    return validRow(row) && !row.seen && (endedSnooze(row).returnedAt ?? Infinity) <= now
+    return (
+      validRow(row) &&
+      !row.seen &&
+      (endedSnooze(row).returnedAt ?? Infinity) <= (readAt ? (readAt[pane] ?? 0) : now)
+    )
   })
   if (woke.length) {
     const rows = retainedRows(saved, now)

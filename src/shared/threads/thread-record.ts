@@ -13,10 +13,12 @@ export type ThreadIdentity = {
 
 /** The person's last choice, on the host's clock. */
 export type ThreadChoice = {
-  state: 'open' | 'done'
+  state: 'open' | 'done' | 'deleted'
   at: number
   /** The newest turn it covers. A later turn ends it. */
   turn?: number
+  /** When it was marked done, where an undo later put that back. */
+  doneAt?: number
   /** Set when the person took Done back, for the thread to list where it came back. */
   returnedAt?: number
 }
@@ -24,7 +26,13 @@ export type ThreadChoice = {
 export type ThreadRecord = ThreadIdentity & {
   choice?: ThreadChoice
   /** How it last looked: saved when its tab closes, and when the person chooses for it while it is open. */
-  last?: { title: string; at: number; turn?: number }
+  last?: {
+    title: string
+    at: number
+    turn?: number
+    /** Saved while a turn ran, so its time is only when that began. */
+    midTurn?: true
+  }
 }
 
 export type ThreadRecords = Readonly<Record<string, ThreadRecord>>
@@ -37,6 +45,16 @@ export function threadKey({ workspace, agent, chat, provider, pane }: ThreadIden
     workspace,
     ...(chat ? ['chat', chat] : ['terminal', agent, provider || pane])
   ])
+}
+
+/** The workspace a thread's id names; undefined for a text that is no id. */
+export function threadWorkspace(id: string): string | undefined {
+  try {
+    const parts: unknown = JSON.parse(id)
+    return Array.isArray(parts) && typeof parts[0] === 'string' ? parts[0] : undefined
+  } catch {
+    return undefined
+  }
 }
 
 type TurnClock = Pick<
@@ -97,22 +115,30 @@ export function findThreadRecord(
 /** Opened again, but nothing was said since: it still looks as it last did. */
 export function lastLook(
   record: ThreadRecord | undefined,
-  row: TurnClock & Pick<AgentStatusEntry, 'prompt'>
+  row: TurnClock & Pick<AgentStatusEntry, 'prompt' | 'personSentAt'>
 ): ThreadRecord['last'] {
   const last = record?.last
-  const turn = threadTurn(row)
-  return last && !row.prompt && !(turn !== undefined && turn > (last.turn ?? last.at))
-    ? last
-    : undefined
+  if (!last || last.midTurn || row.prompt) {
+    return undefined
+  }
+  // After a restart of the server some agents report neither prompt nor turn, only the person's message.
+  const newTurn = (threadTurn(row) ?? 0) > (last.turn ?? last.at)
+  return newTurn || (row.personSentAt ?? 0) > last.at ? undefined : last
 }
 
-/** Saves a record under its final key, in place of the ones its pane had before. */
-export function putThreadRecord(records: ThreadRecords, record: ThreadRecord): ThreadRecords {
-  const kept = Object.entries(records).filter(([, old]) => !sameThread(old, record))
-  kept.sort(([, a], [, b]) => stamp(b) - stamp(a))
+/** Saves a record under its final key, in place of the ones its pane had before. A snoozed one is never dropped. */
+export function putThreadRecord(
+  records: ThreadRecords,
+  record: ThreadRecord,
+  isSnoozed: (record: ThreadRecord) => boolean
+): ThreadRecords {
+  const others = Object.entries(records)
+    .filter(([key, old]) => key !== threadKey(record) && !sameThread(old, record))
+    .sort(([, a], [, b]) => stamp(b) - stamp(a))
   return Object.fromEntries([
     [threadKey(record), record],
-    ...kept.filter(([key]) => key !== threadKey(record)).slice(0, MAX_RECORDS - 1)
+    ...others.slice(0, MAX_RECORDS - 1),
+    ...others.slice(MAX_RECORDS - 1).filter(([, old]) => isSnoozed(old))
   ])
 }
 
@@ -124,7 +150,7 @@ export function closedThreadDoneAt(
 ): number | undefined {
   const held = choiceHolds(choice, last?.turn) ? choice : undefined
   if (held?.state === 'done') {
-    return held.at
+    return held.doneAt ?? held.at
   }
   const settledAt = Math.max(last?.at ?? 0, held?.at ?? 0, returnedAt) + SETTLE_AFTER_MS
   return now >= settledAt ? settledAt : undefined
@@ -152,9 +178,10 @@ function isThreadRecord(value: unknown): boolean {
       choice,
       (saved) =>
         isRecord(saved) &&
-        (saved.state === 'open' || saved.state === 'done') &&
+        ['open', 'done', 'deleted'].some((state) => state === saved.state) &&
         isClock(saved.at) &&
         optional(saved.turn, isClock) &&
+        optional(saved.doneAt, isClock) &&
         optional(saved.returnedAt, isClock)
     ) &&
     optional(
