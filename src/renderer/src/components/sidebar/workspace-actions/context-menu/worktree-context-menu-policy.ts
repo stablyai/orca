@@ -172,7 +172,7 @@ function findSidebarVirtualRowByKey(sidebar: Element, rowKey: string): HTMLEleme
   )
 }
 
-export function shouldContinueDeleteSiblingPositionRestore(args: {
+function shouldContinueDeleteSiblingPositionRestore(args: {
   attempts: number
   stableFrames: number
 }): boolean {
@@ -265,7 +265,7 @@ export function getSharedWorkspaceStatus(
   return rest.every((item) => getWorkspaceStatus(item, statusesFor(item)) === status) ? status : ''
 }
 
-export type WorkspaceStatusAssignmentPlan =
+type WorkspaceStatusAssignmentPlan =
   | { readonly kind: 'board-sync'; readonly worktreeKeys: readonly string[] }
   | { readonly kind: 'local-only'; readonly localWriteIds: readonly string[] }
 

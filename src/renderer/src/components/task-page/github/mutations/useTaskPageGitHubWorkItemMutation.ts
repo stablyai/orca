@@ -31,7 +31,7 @@ import { getPullRequestQueuedMessage } from '@/components/github/pull-request-co
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
-export type UseTaskPageGitHubWorkItemMutationArgs = {
+type UseTaskPageGitHubWorkItemMutationArgs = {
   queryKey: string
   query: ParsedTaskQuery
   viewerLogin: string | null

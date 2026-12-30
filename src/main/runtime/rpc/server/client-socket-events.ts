@@ -1,5 +1,5 @@
 import type { SidebarInputs } from '../../sidebar-inputs/sidebar-inputs-contract'
-import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
 import type { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-desktop-relay'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeEvents } from '../../events/runtime-events-contract'

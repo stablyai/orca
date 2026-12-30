@@ -4,7 +4,7 @@ import { foldDottedI } from '#shared/palette-match/normalized-text'
 import { lowerQuickOpenText } from '#shared/quick-open/quick-open-path-search'
 import { foldWhitespace } from '#shared/text/whitespace-folding'
 
-export type QueryTokenMatch = {
+type QueryTokenMatch = {
   allTokensMatched: boolean
   score: number
 }

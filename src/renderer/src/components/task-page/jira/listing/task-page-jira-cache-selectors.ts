@@ -9,7 +9,7 @@ type JiraIssueCache = Record<string, CacheEntry<JiraIssue>>
 type JiraSearchCache = Record<string, CacheEntry<JiraIssue[]>>
 type CachedJiraIssueCopy = { cacheKey: string; issue: JiraIssue }
 
-export type TaskPageJiraIssueLookupOptions = {
+type TaskPageJiraIssueLookupOptions = {
   sourceContext?: TaskSourceContext | null
   siteId?: string | null
 }
