@@ -109,6 +109,7 @@ export function HostOrcaUpdateSheet(props: {
         {restarting ? (
           <MobileStateView
             loading
+            onRetry={null}
             title={t('host.updates.restarting', 'Restarting Orca on {{host}}…', {
               host: props.hostName
             })}

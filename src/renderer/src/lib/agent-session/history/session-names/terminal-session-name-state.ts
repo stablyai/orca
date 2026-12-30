@@ -19,7 +19,7 @@ export const LOCAL_TAB_NAME_WRITE_GRACE_MS = 30_000
 export type Binding = AgentPaneConversation<AiVaultAgent> & { key: string }
 
 /** What a tab showed during this client's grace window that a pass could not yet act on. */
-export type DeferredObservation = {
+type DeferredObservation = {
   executionHostId: string
   sessionId: string
   agent: AiVaultAgent

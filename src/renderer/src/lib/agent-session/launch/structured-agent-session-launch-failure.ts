@@ -43,7 +43,7 @@ function wslHostChatAvailable(): boolean {
 }
 
 /** Why a host said it can't run a chat in this workspace, and what to do instead. */
-export function structuredChatUnavailableText(reason?: string): string {
+function structuredChatUnavailableText(reason?: string): string {
   return reason === 'wsl'
     ? wslHostChatAvailable()
       ? translate(
