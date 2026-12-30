@@ -23,7 +23,8 @@ export function useTaskPageLinearListProjection(
     setLinearIssueLimit,
     setLinearIssuePage,
     setLinearIssueLoadingTargetPage,
-    appliedLinearSearch
+    appliedLinearSearch,
+    linearListLoadedWhole
   } = groups.linearIssueList
   const { linearMode, linearOrderBy } = groups.linearView
   const {
@@ -72,14 +73,15 @@ export function useTaskPageLinearListProjection(
     linearMode,
     linearTeamSelection
   ])
-  // Linear sends pages by last update, and each page is sorted where it is shown. Sorting them all here
-  // would move new issues onto a page the user has already read. Linked issues arrive in one piece.
+  // Each page is sorted where it is shown; sorting a list that still grows would reshuffle pages already read.
+  const sortsAllPages =
+    linearMode === 'in-orca' || (linearListLoadedWhole && !activeLinearIssueContextLabel)
   const orderedLinearIssues = useMemo(
     () =>
-      linearMode === 'in-orca'
+      sortsAllPages
         ? [...filteredLinearIssues].sort((a, b) => compareLinearIssues(a, b, linearOrderBy))
         : filteredLinearIssues,
-    [filteredLinearIssues, linearMode, linearOrderBy]
+    [filteredLinearIssues, sortsAllPages, linearOrderBy]
   )
   const loadedLinearIssuePages = Math.max(
     1,

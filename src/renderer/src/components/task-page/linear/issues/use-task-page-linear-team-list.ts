@@ -87,12 +87,10 @@ export function useTaskPageLinearTeamList(
     setLinearIssuePage(0)
     setLinearIssueLoadingTargetPage(null)
   }
+  const linearListLoadedWhole =
+    tickedTeamIds !== undefined && typeof allTeamsListExtent === 'number'
   // A lower limit would cut a list that is already loaded in full.
-  if (
-    tickedTeamIds &&
-    typeof allTeamsListExtent === 'number' &&
-    linearIssueLimit !== allTeamsListExtent
-  ) {
+  if (linearListLoadedWhole && linearIssueLimit !== allTeamsListExtent) {
     setLinearIssueLimit(allTeamsListExtent)
   }
   return {
@@ -105,6 +103,7 @@ export function useTaskPageLinearTeamList(
     linearTeamSeedIssues,
     linearTeamPaging: {
       linearTeamKey,
+      linearListLoadedWhole,
       linearIssueLimit,
       setLinearIssueLimit,
       linearIssuePage,
