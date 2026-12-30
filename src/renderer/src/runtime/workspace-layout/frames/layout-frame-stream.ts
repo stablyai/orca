@@ -34,7 +34,7 @@ export type LayoutFrameSource = {
   /** The files of tabs a workspace's frames brought since its last flush; null before its first. */
   arrivingFiles?: (key: string) => readonly string[] | null
   onStatus?: (status: RuntimeLayoutStreamStatus) => void
-  /** False where main never sends `pty:exit` (the Activity window holds no terminal): closed tabs retire at once. */
+  /** False where main never sends `pty:exit` (the Activity window holds no terminal): a closed tab retires once main clears its working agents. */
   receivesTerminalExits?: false
 }
 

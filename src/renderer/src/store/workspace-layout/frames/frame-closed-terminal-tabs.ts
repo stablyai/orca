@@ -73,6 +73,18 @@ type TabOwners = Pick<
 type RetirementStore = {
   getState: () => AppState
   setState: (patch: Partial<AppState>) => void
+  subscribe: (listener: (state: AppState) => void) => () => void
+}
+
+/** A working agent of the tab: main clears it when its terminal exits, a refused stop keeps it. */
+function tabHasWorkingAgent(state: AppState, tabId: string): boolean {
+  for (const paneKey of state.agentStatusByPaneKey.keysForTab(tabId)) {
+    const entry = state.agentStatusByPaneKey.get(paneKey)
+    if (entry && entry.state !== 'done' && !entry.paneSleep) {
+      return true
+    }
+  }
+  return false
 }
 
 /** Drops a closed tab's agent rows and unread markers, as in this window's own close. */
@@ -95,6 +107,33 @@ export function createFrameClosedTerminalTabs(awaitTerminalExit = true) {
   const newlyClosed = new Set<string>()
   /** The terminals each closed tab still ran in the frame before its close. */
   const runningPtyIds = new Map<string, string[]>()
+  /** Without `pty:exit`, closed tabs whose agent still works, retired once main clears its status. */
+  const awaitingStatusClear = new Map<string, TabOwners>()
+  let stopAwaitingStatusClear: (() => void) | null = null
+  const awaitStatusClear = (store: RetirementStore, tabId: string, owners: TabOwners): void => {
+    awaitingStatusClear.set(tabId, owners)
+    if (stopAwaitingStatusClear) {
+      return
+    }
+    let statuses = store.getState().agentStatusByPaneKey
+    stopAwaitingStatusClear = store.subscribe((state) => {
+      if (state.agentStatusByPaneKey === statuses) {
+        return
+      }
+      statuses = state.agentStatusByPaneKey
+      const cleared = [...awaitingStatusClear].filter(([id]) => !tabHasWorkingAgent(state, id))
+      for (const [id] of cleared) {
+        awaitingStatusClear.delete(id)
+      }
+      if (awaitingStatusClear.size === 0) {
+        stopAwaitingStatusClear?.()
+        stopAwaitingStatusClear = null
+      }
+      for (const [id, tabOwners] of cleared) {
+        retireClosedTab(store, id, tabOwners)
+      }
+    })
+  }
   return {
     noteFrame(
       frame: WorkspaceLayoutChangeFrame,
@@ -145,10 +184,16 @@ export function createFrameClosedTerminalTabs(awaitTerminalExit = true) {
       const owners = { tabsByWorktree, unifiedTabsByWorktree, terminalLayoutsByTabId }
       for (const tabId of newlyClosed) {
         const running = new Set(
-          awaitTerminalExit
-            ? runningPtyIds.get(tabId)?.filter((ptyId) => !hasPreHandlerPtyExit(ptyId))
-            : []
+          runningPtyIds.get(tabId)?.filter((ptyId) => !hasPreHandlerPtyExit(ptyId))
         )
+        if (!awaitTerminalExit) {
+          if (running.size > 0 && tabHasWorkingAgent(store.getState(), tabId)) {
+            awaitStatusClear(store, tabId, owners)
+          } else {
+            retireClosedTab(store, tabId, owners)
+          }
+          continue
+        }
         if (running.size === 0) {
           retireClosedTab(store, tabId, owners)
         }
@@ -163,6 +208,11 @@ export function createFrameClosedTerminalTabs(awaitTerminalExit = true) {
       }
       newlyClosed.clear()
       runningPtyIds.clear()
+    },
+    dispose(): void {
+      stopAwaitingStatusClear?.()
+      stopAwaitingStatusClear = null
+      awaitingStatusClear.clear()
     }
   }
 }
