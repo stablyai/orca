@@ -6,11 +6,8 @@ import {
   salvagingArray
 } from '../../../../src/shared/validation/zod-salvage'
 import {
-  assignableUserListSchema,
   detailCheckListSchema,
   detailCommentListSchema,
-  detailFileListSchema,
-  reviewSummaryListSchema,
   signedImageUrls
 } from '../task-provider-entity-reply-schema'
 
@@ -116,7 +113,7 @@ export const taskProjectRefSchema = z.union([
   z.looseObject({ ok: z.literal(false), error: requiredProjectError })
 ])
 
-// Details and refusal message are read unguarded; retain reviewDecision null separately from absent.
+// Details and refusal message are read unguarded.
 export const taskProjectRowDetailSchema = z.union([
   z.looseObject({
     ok: z.literal(true),
@@ -127,44 +124,16 @@ export const taskProjectRowDetailSchema = z.union([
       item: salvagedOptional(
         'item',
         z.looseObject({
-          labels: salvagedOptional('labels', salvagingArray(z.string())),
-          reviewDecision: salvagedOptional('reviewDecision', z.string().nullable()),
-          reviewRequests: salvagedOptional('reviewRequests', assignableUserListSchema),
-          latestReviews: salvagedOptional('latestReviews', reviewSummaryListSchema)
+          labels: salvagedOptional('labels', salvagingArray(z.string()))
         })
       ),
       assignees: salvagedOptional('assignees', salvagingArray(z.string())),
       headSha: projectMessage('headSha'),
-      baseSha: projectMessage('baseSha'),
-      pullRequestId: projectMessage('pullRequestId'),
-      checks: salvagedOptional('checks', detailCheckListSchema),
-      files: salvagedOptional('files', detailFileListSchema)
+      checks: salvagedOptional('checks', detailCheckListSchema)
     })
   }),
   z.looseObject({ ok: z.literal(false), error: requiredProjectError })
 ])
-
-// Labels and refusal messages have fallbacks; validate their shapes without requiring guarded members.
-export const taskProjectLabelListSchema = z.looseObject({
-  ok: optionalOk,
-  labels: salvagedOptional('labels', salvagingArray(z.string())),
-  error: optionalProjectError
-})
-
-export const taskProjectAssignableUserListSchema = z.looseObject({
-  ok: optionalOk,
-  users: salvagedOptional('users', assignableUserListSchema),
-  error: optionalProjectError
-})
-
-export const taskProjectIssueTypeListSchema = z.looseObject({
-  ok: optionalOk,
-  types: salvagedOptional(
-    'types',
-    salvagingArray(z.looseObject({ id: z.string(), name: projectMessage('name') }))
-  ),
-  error: optionalProjectError
-})
 
 // Mutation consumers guard ok/error but assume an envelope; reject null before property access.
 export const taskProjectMutationStatusSchema = z.looseObject({
@@ -185,13 +154,4 @@ export const taskProjectCommentWriteSchema = z.looseObject({
     })
   ),
   error: optionalProjectError
-})
-
-// Consumers accept string and object errors; preserve both so host messages are not replaced by fallback copy.
-export const taskProjectCommentMutationSchema = z.looseObject({
-  ok: optionalOk,
-  error: salvagedOptional(
-    'error',
-    z.union([z.string(), z.looseObject({ message: projectMessage('message') })])
-  )
 })

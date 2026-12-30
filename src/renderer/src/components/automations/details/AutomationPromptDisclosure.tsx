@@ -142,7 +142,7 @@ export function AutomationPromptDisclosure({ prompt }: { prompt: string }): Reac
   return (
     <section className="min-w-0 rounded-lg border border-border/60">
       <div className="flex items-center justify-between gap-3 border-b border-border/60 py-1.5 pr-2 pl-4">
-        <h3 className={`text-muted-foreground ${AUTOMATION_EDITOR_SECTION_LABEL_CLASS}`}>
+        <h3 className={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}>
           {t('auto.components.automations.AutomationEditorDialog.058c23cb3f', 'Prompt')}
         </h3>
         <Tooltip>
