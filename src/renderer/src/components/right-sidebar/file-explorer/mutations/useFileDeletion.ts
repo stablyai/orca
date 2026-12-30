@@ -4,8 +4,11 @@ import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
 import { dirname } from '@/lib/path'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
-import { isPathEqualOrDescendant } from '../navigation/file-explorer-paths'
-import { runBatchDeletion, selectDeletionRoots } from './file-explorer-batch-deletion'
+import {
+  remainingDeletionSelection,
+  runBatchDeletion,
+  selectDeletionRoots
+} from './file-explorer-batch-deletion'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { captureFileExplorerOperationGuard } from '@/lib/files/explorer/file-explorer-operation-owner'
 import {
@@ -310,16 +313,7 @@ export function useFileDeletion({
         if (deletedRoots === null || deletedRoots.length === 0) {
           return
         }
-        setSelectedPaths(
-          new Set(
-            nodes
-              .filter(
-                (node) =>
-                  !deletedRoots.some((deleted) => isPathEqualOrDescendant(node.path, deleted.path))
-              )
-              .map((node) => node.path)
-          )
-        )
+        setSelectedPaths(remainingDeletionSelection(nodes, deletedRoots))
       })().finally(started.end)
     },
     [confirm, isWindows, runDelete, requestDelete, setSelectedPaths]

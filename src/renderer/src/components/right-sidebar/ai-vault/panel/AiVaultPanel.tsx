@@ -319,7 +319,7 @@ export default function AiVaultPanel({
     query,
     agents: effectiveAgents,
     scope,
-    sort,
+    sort: searching && searchSort === 'newest' ? 'updated' : sort,
     activeWorktreePaths,
     activeProjectKey,
     sessionProjectById,
@@ -425,6 +425,7 @@ export default function AiVaultPanel({
       />
       <AiVaultPanelSearch
         search={search}
+        hostOptions={hostScopeOptions}
         noAgents={effectiveAgents.length === 0}
         listed={counts.all > 0}
         listIncomplete={refreshing && !searching}

@@ -106,6 +106,7 @@ export function useBrowserImportSources(props: BrowserDataImportDialogProps) {
     policy: { ...policy, history: true },
     route,
     cookiesOnlyRemote,
+    blockedByPolicy: cookiesOnlyRemote && !policy.cookies,
     sshTargetId,
     remoteHostLabel
   }

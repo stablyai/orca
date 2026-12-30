@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { basename, extname } from 'node:path'
-import { countCookieImportSites } from '#shared/browser/cookies/cookie-import-sites'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import type {
   BrowserDataImportRequest,
   BrowserDataImportResult,
@@ -25,6 +25,7 @@ import {
 } from '../browser-team-policy'
 import { retainLocalGoogleCookieClearTarget } from '../cookies/browser-google-cookie-clear-target'
 import { importCookieFileContent, parseCookieFile } from '../cookies/imports/import-cookie-file'
+import { countImportableCookieSites } from '../cookies/imports/import-validated-cookies'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { retainImportSelection } from './browser-import-selection'
 import { cookieCategoryResult } from './browser-data-import-categories'
@@ -62,7 +63,7 @@ function previewCount(kind: BrowserImportFileKind, text: string): number {
     return csv.rows.filter((row) => row.password && toBrowserPasswordOrigin(row.url)).length
   }
   const cookies = parseCookieFile(text)
-  return cookies.ok ? countCookieImportSites(cookies.validated.map((cookie) => cookie.domain)) : 0
+  return cookies.ok ? countImportableCookieSites(cookies.validated) : 0
 }
 
 // Retain neither the export's contents nor a renderer-supplied path between review and import.
@@ -70,7 +71,8 @@ export async function selectImportFile(
   owner: Electron.WebContents,
   profileId: string,
   path: string,
-  kinds: BrowserImportFileKind[]
+  kinds: BrowserImportFileKind[],
+  signal: AbortSignal
 ): Promise<BrowserImportFileChoice> {
   const name = basename(path).replace(/[\p{Cc}\p{Bidi_Control}]/gu, '')
   const suffix = extname(name).toLowerCase()
@@ -83,12 +85,12 @@ export async function selectImportFile(
   }
   try {
     const { text, digest } = await readExport(path, kind)
+    if (signal.aborted || owner.isDestroyed()) {
+      return { status: 'canceled' }
+    }
     const count = previewCount(kind, text)
     if (!count) {
       return { status: 'invalid', name }
-    }
-    if (owner.isDestroyed()) {
-      return { status: 'canceled' }
     }
     const id = randomUUID()
     const grants = files.get(owner) ?? new Map<string, FileGrant>()
@@ -102,6 +104,9 @@ export async function selectImportFile(
     files.set(owner, grants)
     return { status: 'selected', file: { id, kind, name, count } }
   } catch (error) {
+    if (signal.aborted) {
+      return { status: 'canceled' }
+    }
     return { status: error instanceof NodeFileReadTooLargeError ? 'too-large' : 'unreadable', name }
   }
 }
@@ -131,13 +136,15 @@ export async function importSelectedFile(
     return expired
   }
   const source = await readExport(grant.path, grant.kind).catch(() => null)
+  if (signal?.aborted) {
+    return { ok: false, reason: t('browser.import.canceled', 'Import was canceled.') }
+  }
   const profile = browserSessionRegistry.getProfile(profileId)
   if (
     !source ||
     grant.digest !== source.digest ||
     files.get(owner)?.get(grant.id) !== grant ||
     !profile ||
-    signal?.aborted ||
     !fileKindAvailable(grant.kind, profileId)
   ) {
     return expired
@@ -154,7 +161,9 @@ export async function importSelectedFile(
     grant.release()
     return { ...result, categories: { passwords: { status: 'success', ...imported.summary } } }
   }
-  const imported = await importCookieFileContent(source.text, profile.partition, { signal })
+  const imported = await importCookieFileContent(source.text, profile.partition, { signal }).catch(
+    () => browserCookieImportFailure('importFailed', { browser: result.browserLabel })
+  )
   const receipt = imported.ok
     ? retainLocalGoogleCookieClearTarget(imported, profile, profileId)
     : imported

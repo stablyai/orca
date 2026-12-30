@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { NATIVE_CHAT_AGENTS } from '../../agent-launch/permissions/agent-chat-permission-support'
+import type { UsageRateLimitFailureKind } from '../../agent-usage/rate-limits/rate-limit-types'
 import { launchSourceSchema } from './telemetry-property-schemas'
 
 // Closed enums and bucketed durations only: never include account emails, ids, display names,
@@ -191,7 +192,18 @@ const terminalHolds = {
     'launch_unready',
     'launch_binding'
   ],
-  delivery: ['new_input', 'submit_withheld', 'send_failed']
+  delivery: [
+    'new_input',
+    'submit_withheld',
+    'send_permission',
+    'send_permission_title',
+    'send_permission_hook',
+    'send_permission_screen',
+    'send_plugin_denied',
+    'send_not_writable',
+    'send_after_enter',
+    'send_failed'
+  ]
 } as const
 const terminalHoldReasons = Object.values(terminalHolds).flat()
 export type TerminalHoldReason = (typeof terminalHoldReasons)[number]
@@ -218,6 +230,7 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
         ])
         .optional(),
       result: automaticAccountSwitchContinuedResultSchema,
+      commands_running: z.boolean().optional(),
       recover_ms_bucket: automaticAccountSwitchRecoverMsBucketSchema.optional()
     })
     .strict()
@@ -348,11 +361,49 @@ export const accountSignInResultSchema = lazyZodSchema(() =>
       kind: z.enum(['add', 'sign_in_again']),
       way: z.enum(['browser', 'copy_link', 'device', 'pasted_code']),
       result: z.enum(RES),
+      reason: z
+        .enum([
+          'cli_missing',
+          'cli_unrunnable',
+          'unsupported_cli',
+          'config_blocked',
+          'wsl_setup',
+          'callback_busy',
+          'link_failed',
+          'network',
+          'process_exit',
+          'taken_over',
+          'identity_missing',
+          'storage',
+          'unknown'
+        ])
+        .optional(),
       runtime: z.enum(['local', 'wsl'])
     })
     .strict()
+    .refine(({ result, reason }) => result === 'error' || reason === undefined)
 )
 export type AccountSignInResultProps = z.infer<typeof accountSignInResultSchema>
+
+const ANTIGRAVITY_UNREADABLE_USAGE_OUTCOMES = [
+  'ok',
+  'missing-credentials',
+  'stale-token',
+  'refreshable-credentials-without-token',
+  'delegated-refresh-required',
+  'deferred-by-live-session',
+  'keychain-unavailable',
+  'missing-scope',
+  'no-subscription',
+  'network',
+  'server',
+  'parse',
+  'rate-limited',
+  'cli-unavailable',
+  'usage-unavailable',
+  'usage-not-reported',
+  'unknown'
+] as const satisfies readonly ('ok' | UsageRateLimitFailureKind)[]
 
 export const automaticAccountSwitchEventSchemas = {
   automatic_account_switch_attempt: lazyZodSchema(() =>
@@ -384,9 +435,16 @@ export const automaticAccountSwitchEventSchemas = {
     z.strictObject({
       outcome: z.enum(['saved', 'gave_up', 'exited', 'limit', 'unverified']),
       wait: z.enum(['<1s', '1-10s', '10-30s', '30s+']),
-      moment: z.enum(['starting', 'renewing'])
+      moment: z.enum(['starting', 'renewing']),
+      placement: z.enum(['direct', 'relayed'])
     })
   ),
   account_sign_in_result: accountSignInResultSchema,
-  codex_restart_result: codexRestartResultSchema
+  codex_restart_result: codexRestartResultSchema,
+  antigravity_unreadable_usage_result: lazyZodSchema(() =>
+    z.strictObject({
+      runtime: z.enum(['host', 'wsl']),
+      outcome: z.enum(ANTIGRAVITY_UNREADABLE_USAGE_OUTCOMES)
+    })
+  )
 } as const

@@ -78,11 +78,12 @@ async function readHostChoices(
   client: RpcClient,
   agent: string,
   worktree: string | undefined,
-  selectedModel?: string
+  selectedModel?: string,
+  catalogOnly?: boolean
 ): Promise<HostModelChoices> {
   const [catalog, support] = await Promise.all([
     readHostCatalog(client, agent, worktree, selectedModel),
-    worktree
+    worktree && !catalogOnly
       ? callAgentSession(client, 'agentSession.createSupport', { worktree, agent }).catch(
           () => undefined
         )
@@ -99,10 +100,11 @@ export function useHostTargetModelChoices(
     worktree: string | undefined
     scopeKey: string
     pickedModel?: string
+    catalogOnly?: boolean
     supportsEffortDiscovery?: boolean
   }
 ): HostModelChoices | null {
-  const { agent, worktree, scopeKey: key, pickedModel } = target
+  const { agent, worktree, scopeKey: key, pickedModel, catalogOnly } = target
   const supportsEffortDiscovery =
     target.supportsEffortDiscovery === true && agent !== null && usesModelSpecificAcpEfforts(agent)
   const [answer, setAnswer] = useState<{ key: string; host: HostModelChoices | null } | null>(null)
@@ -130,7 +132,7 @@ export function useHostTargetModelChoices(
     const baseState = { loading: true, attempted: new Set<string>() }
     baseStateRef.current = baseState
     const initialModel = selectedModelRef.current
-    void readHostChoices(client, agent, worktree, initialModel).then(
+    void readHostChoices(client, agent, worktree, initialModel, catalogOnly).then(
       (nextHost) => {
         if (!live) {
           return
@@ -152,7 +154,7 @@ export function useHostTargetModelChoices(
     return () => {
       live = false
     }
-  }, [client, online, agent, worktree, key])
+  }, [client, online, agent, worktree, key, catalogOnly])
   const demandedModel =
     supportsEffortDiscovery &&
     activeModel &&

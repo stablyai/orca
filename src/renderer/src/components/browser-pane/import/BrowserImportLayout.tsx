@@ -81,6 +81,18 @@ export function ImportBody({ children }: { children: React.ReactNode }) {
   )
 }
 
+export function ImportPolicyNotice() {
+  const t = useTranslate()
+  return (
+    <p role="status" className="px-2 text-xs text-muted-foreground">
+      {t(
+        'browser.cookieImport.errors.blockedByTeamPolicy',
+        'Cookie import is turned off by your team.'
+      )}
+    </p>
+  )
+}
+
 export function ImportLabel({ children }: { children: React.ReactNode }) {
   return (
     <h3 className="mt-3.5 mb-0.5 px-2 text-xs leading-5 font-medium text-muted-foreground first:mt-0">
