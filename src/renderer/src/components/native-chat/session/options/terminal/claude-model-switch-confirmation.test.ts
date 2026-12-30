@@ -100,6 +100,7 @@ function renderModelSwitch(ptyId: string) {
     useNativeChatSessionOptionCommand({
       agent: 'claude',
       disabled: false,
+      paneKey: 'tab:leaf',
       resolveTarget: () => ({ ptyId }),
       readTerminalDraft: () => ''
     })
@@ -192,6 +193,7 @@ it.each([
     useNativeChatSessionOptionCommand({
       agent: 'claude',
       disabled: false,
+      paneKey: 'tab:leaf',
       resolveTarget: () => ({ ptyId: 'draft-pty' }),
       readTerminalDraft: () => draft
     })

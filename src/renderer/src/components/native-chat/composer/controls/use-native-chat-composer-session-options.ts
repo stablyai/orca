@@ -24,7 +24,7 @@ type ComposerSessionOptionsArgs = Pick<
 > &
   Pick<
     Parameters<typeof useNativeChatSessionOptionCommand>[0],
-    'disabled' | 'resolveTarget' | 'readTerminalDraft'
+    'disabled' | 'resolveTarget' | 'readTerminalDraft' | 'heldText'
   >
 
 export function useNativeChatComposerSessionOptions({
@@ -38,6 +38,7 @@ export function useNativeChatComposerSessionOptions({
   targetPtyId,
   onSwitchToTerminal,
   paneKey,
+  heldText,
   structuredTransport
 }: ComposerSessionOptionsArgs): {
   /** What a PTY command send needs from the session options. */
@@ -56,6 +57,8 @@ export function useNativeChatComposerSessionOptions({
     onSlashCommand,
     onSubmitted,
     readTerminalDraft,
+    paneKey,
+    heldText,
     resolveTarget
   })
   const pty = useNativeChatSessionOptions({

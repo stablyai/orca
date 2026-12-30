@@ -13,7 +13,11 @@ import {
   sendNativeChatMessage,
   typeNativeChatCommand
 } from '../../terminal/send/native-chat-runtime-send'
-import { parseUnsentTerminalInput } from '#shared/agent-session/view/unsent-terminal-input'
+import {
+  parseUnsentTerminalInput,
+  readUnsentTerminalInput
+} from '#shared/agent-session/view/unsent-terminal-input'
+import { readTerminalInputOnHost, saveTerminalLine } from '../../terminal/send/unsent-terminal-line'
 import { readNativeChatInputLine } from '../../terminal/send/native-chat-paste-landed'
 import { resolveNativeChatInputLineSend } from '../../../drafts/native-chat-launch-draft-send'
 import {
@@ -42,8 +46,12 @@ export function useNativeChatSessionOptionCommand(args: {
   resolveTarget: () => NativeChatResolvedTarget | null
   /** The user's text on the agent's input line: '' when empty, null when unreadable. */
   readTerminalDraft?: ReadTerminalDraft
+  paneKey: string
+  /** What the composer already took from that line. */
+  heldText?: string
 }): { dispatch: NativeChatSessionOptionDispatchCommand; isDispatching: boolean } {
   const { agent, disabled, onSlashCommand, onSubmitted, readTerminalDraft, resolveTarget } = args
+  const { paneKey, heldText } = args
   const mountedRef = useRef(true)
   const activeObserversRef = useRef(new Set<ClaudeModelSwitchConfirmationObserver>())
   const activeSendsRef = useRef(new Set<AbortController>())
@@ -131,6 +139,10 @@ export function useNativeChatSessionOptionCommand(args: {
             throw commandRejected()
           }
         }
+        await keepTerminalLine(target.ptyId, paneKey, heldText, readTerminalDraft)
+        if (sendController.signal.aborted) {
+          throw commandRejected()
+        }
         const accepted =
           agent === 'codex'
             ? await typeNativeChatCommand(target.ptyId, command, sendController.signal, owner)
@@ -164,7 +176,16 @@ export function useNativeChatSessionOptionCommand(args: {
         }
       }
     },
-    [agent, disabled, onSlashCommand, onSubmitted, readTerminalDraft, resolveTarget]
+    [
+      agent,
+      disabled,
+      heldText,
+      onSlashCommand,
+      onSubmitted,
+      paneKey,
+      readTerminalDraft,
+      resolveTarget
+    ]
   )
 
   return { dispatch, isDispatching }
@@ -197,6 +218,24 @@ async function assertNoUnsentTerminalText(
   }
 }
 
+/** The command clears the agent's input line as a message does. A pick asks nothing, so it is
+ *  refused over a picture, a paste or a line nobody can read, and saves words first. */
+async function keepTerminalLine(
+  ptyId: string,
+  paneKey: string,
+  heldText: string | undefined,
+  readTerminalDraft: ReadTerminalDraft | undefined
+): Promise<void> {
+  const shown = readTerminalDraft?.({ detectEmptyFrame: true }) ?? null
+  const input =
+    shown === null
+      ? readUnsentTerminalInput(await readTerminalInputOnHost(ptyId, paneKey))
+      : parseUnsentTerminalInput(shown)
+  if (!input || input.loss || saveTerminalLine(paneKey, input.words, heldText) === null) {
+    throw commandRejected()
+  }
+}
+
 function commandRejected(): Error {
   return new Error(
     translate(
@@ -216,8 +255,7 @@ async function sendNativeChatCommandAsMessage(
   onSubmit?: () => void
 ): Promise<boolean> {
   const input = resolveNativeChatInputLineSend(() => readTerminalDraft?.() ?? null)
-  // A pick asks nothing, so it must not delete a picture or paste left on the line.
-  if (signal.aborted || parseUnsentTerminalInput(readTerminalDraft?.() ?? '').loss) {
+  if (signal.aborted) {
     return false
   }
   const handle = sendNativeChatMessage(ptyId, command, {
