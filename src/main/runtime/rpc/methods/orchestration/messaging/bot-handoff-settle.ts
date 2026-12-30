@@ -99,6 +99,7 @@ function restsNow(db: OrchestrationDb, host: StructuredAgentSessionHost, chat: s
   return (
     (live?.status ?? 'idle') === 'idle' &&
     !live?.awaitsAnswer &&
+    live?.usageLimitContinue?.state !== 'scheduled' &&
     !host.hasChildWorkOpen(chat) &&
     ![...settling].some(({ sessionId }) => sessionId === chat) &&
     !botChatWorking(db, chat, true) &&

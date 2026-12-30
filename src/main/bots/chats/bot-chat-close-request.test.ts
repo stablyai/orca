@@ -372,6 +372,19 @@ describe('orca bot chats close', () => {
     subagents.mockImplementation((id) => id === TASK_CHAT)
     expect(await close([SENDER])).toEqual(kept)
     subagents.mockRestore()
+    // A usage-limit pause that began after its saved chat was read.
+    const readSummary = r.host.readStatusSummary.bind(r.host)
+    const paused = vi.spyOn(r.host, 'readStatusSummary').mockImplementation((id) => {
+      const summary = readSummary(id)
+      return summary && id === TASK_CHAT
+        ? {
+            ...summary,
+            usageLimitContinue: { turnItemId: 'turn-3', state: 'scheduled', resetsAt: 1 }
+          }
+        : summary
+    })
+    expect(await close([SENDER])).toEqual(kept)
+    paused.mockRestore()
     // Between two turns of a goal.
     await goal('active')
     expect(await close([SENDER])).toEqual(kept)
