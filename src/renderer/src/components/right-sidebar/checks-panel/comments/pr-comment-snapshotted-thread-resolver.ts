@@ -7,9 +7,9 @@ import type {
 } from './pr-comments-ai-launch-ack'
 
 /** Host outcome shape; GitLab reports a message, GitHub only reports success. */
-export type SnapshottedThreadResolveOutcome = { ok: boolean; error?: string }
+type SnapshottedThreadResolveOutcome = { ok: boolean; error?: string }
 
-export type SnapshottedThreadResolverDeps = {
+type SnapshottedThreadResolverDeps = {
   provider: HostedReviewInfo['provider']
   githubResolveTarget?: PendingPRCommentAiAckGithubResolveTarget
   gitlabTarget?: PendingPRCommentAiAckGitlabTarget

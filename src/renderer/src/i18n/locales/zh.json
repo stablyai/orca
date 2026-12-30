@@ -26988,11 +26988,8 @@
       "retry": "重试",
       "done": "完成",
       "title": "导入浏览数据",
-      "subtitle": "选择要导入内置浏览器的数据",
-      "fromLabel": "来源",
       "noBrowsers": "此设备上未找到受支持的浏览器",
       "detectingBrowsers": "正在查找已安装的浏览器…",
-      "fromFile": "Cookie 文件…",
       "cancel": "取消",
       "importing": "正在导入…",
       "submit": "导入",
@@ -27030,8 +27027,6 @@
         "writeRejected_other": "无法将 {{count}} 个 Cookie 写入会话。"
       },
       "actionShort": "导入",
-      "completeSubtitle": "{{browser}} 导入摘要",
-      "completeSubtitleGeneric": "请查看下方的导入结果",
       "status": {
         "success": "已导入",
         "warning": "已导入，有警告",
@@ -36335,8 +36330,8 @@
       "itsMe": {
         "title": "连接你的 Microsoft 账户",
         "why": "让你的 bot 在 Teams 中认出你",
-        "which": "请使用你在按下“It’s me”的那家公司的 Teams 中所用的账户登录。它会关联到你的 Orca 账户。",
-        "again": "每个“It’s me”只能用一次，十分钟内有效。请在 Teams 中再按一次。",
+        "which": "请使用你在按下“Link Orca account”的那家公司的 Teams 中所用的账户登录。它会关联到你的 Orca 账户。",
+        "again": "每个“Link Orca account”按钮只能用一次，十分钟内有效。请在 Teams 中再按一次。",
         "goBack": "回到 Teams，再问一次。",
         "done": "你的 Microsoft 账户已连接"
       },
