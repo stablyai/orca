@@ -3,11 +3,8 @@ import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native
 import { Presence } from '../../components/motion/AutoHeight'
 import { RefreshControl } from '../../components/list/RefreshControl'
 import { ArrowDownUp, ArrowUp, ChevronLeft, GitCommitHorizontal } from 'lucide-react-native'
-import {
-  MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
-} from '../../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { spacing, typography, pressedStyle } from '../../theme/mobile-theme'
@@ -112,13 +109,10 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
     forceReconnect,
     reload
   })
-  const retry =
-    retryAction === null
-      ? null
-      : () => {
-          clearError()
-          retryAction()
-        }
+  const retry = () => {
+    clearError()
+    retryAction()
+  }
 
   const runHere = useCallback(
     (action: () => Promise<unknown>) => {
@@ -190,7 +184,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   const listBottom = push ? pushBarHeight : bottomInset
   let body
   if (view.kind === 'waiting') {
-    body = <MobileOfflineState onReconnect={retry} bottomInset={bottomInset} />
+    body = <MobileOfflineState bottomInset={bottomInset} />
   } else if (view.kind === 'error') {
     body = <MobileLoadErrorState error={view.message} onRetry={retry} bottomInset={bottomInset} />
   } else if (view.kind === 'loading') {

@@ -8,7 +8,7 @@ import {
   type StyleProp,
   type TextStyle
 } from 'react-native'
-import { CircleAlert, SearchX, WifiOff, type LucideIcon } from 'lucide-react-native'
+import { CircleAlert, SearchX, type LucideIcon } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { feedback, radii, spacing, type, typography, pressedStyle } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -23,7 +23,7 @@ const { contentSwap } = MOTION_ROLES
 // (44 - 32) / 2: the button's real touch target reaches 44 pt.
 const ACTION_TARGET_PADDING = 6
 
-export type MobileStateAction = { label: string; onPress: () => void }
+export type MobileStateAction = { label: string; onPress: () => void; disabled?: boolean }
 
 type MobileStateViewProps = {
   /** Omitted while loading, which shows a spinner instead. */
@@ -91,11 +91,11 @@ export function MobileStateView({
       {details ? <MobileStateDetails details={details} /> : null}
       {action && secondaryAction ? (
         <View style={styles.actions}>
-          <MobileStateButton label={secondaryAction.label} onPress={secondaryAction.onPress} />
-          <MobileStateButton label={action.label} onPress={action.onPress} />
+          <MobileStateButton {...secondaryAction} />
+          <MobileStateButton {...action} />
         </View>
       ) : action ? (
-        <MobileStateButton label={action.label} onPress={action.onPress} />
+        <MobileStateButton {...action} />
       ) : null}
       {children ? <View style={styles.children}>{children}</View> : null}
     </MotionView>
@@ -109,7 +109,7 @@ export function MobileStateButton({
   disabled,
   inRow = false,
   accessibilityLabel
-}: MobileStateAction & { disabled?: boolean; inRow?: boolean; accessibilityLabel?: string }) {
+}: MobileStateAction & { inRow?: boolean; accessibilityLabel?: string }) {
   const styles = useThemedStyles(stylesSheet)
   const a11y = {
     onPress,
@@ -212,41 +212,6 @@ export function MobileLoadErrorState({
           : onRetry
             ? { label: t('common.retry', 'Retry'), onPress: onRetry }
             : null
-      }
-      bottomInset={bottomInset}
-    />
-  )
-}
-
-/** The host is unreachable and the screen has nothing to show: say so and offer a reconnect. */
-export function MobileOfflineState({
-  hostName,
-  message,
-  onReconnect,
-  bottomInset
-}: {
-  hostName?: string | null
-  /** Replaces the default advice, e.g. with when the stored data around this state was read. */
-  message?: string
-  onReconnect?: (() => void) | null
-  bottomInset?: number
-}) {
-  const t = useMobileTranslation()
-  return (
-    <MobileStateView
-      icon={WifiOff}
-      title={
-        hostName
-          ? t('common.offline.waitingFor', 'Waiting for {{host}}', { host: hostName })
-          : t('common.offline.waiting', 'Waiting for host')
-      }
-      message={
-        message ?? t('common.offline.message', 'Check that the host is awake and Orca is running.')
-      }
-      action={
-        onReconnect
-          ? { label: t('common.offline.reconnect', 'Reconnect'), onPress: onReconnect }
-          : null
       }
       bottomInset={bottomInset}
     />

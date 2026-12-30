@@ -23,7 +23,6 @@
       "antigravityChanged": "agy 登入的帳戶已變更。請在啟動 agy 前重新選擇已儲存的帳戶。",
       "antigravitySwitched": "已切換至 {{account}}。新聊天會立即使用此帳戶。正在執行回合的聊天會在下一則訊息時切換。",
       "antigravitySwitchFailed": "Antigravity 帳戶更新失敗。",
-      "pairingInvalidMessage": "請將這支手機與電腦重新配對，以查看其帳戶。",
       "weeklyWindow": "7 天",
       "signedOut": "已登出",
       "addAccount": "新增帳戶",
@@ -247,17 +246,17 @@
       "doneReordering": "完成調整順序",
       "title": "終端機",
       "predictiveEchoOff": "關閉",
-      "predictiveEchoOffDetail": "等待主機回傳每次按鍵。",
+      "predictiveEchoOffDetail": "電腦回應後才顯示字母。",
       "predictiveEchoAuto": "自動",
-      "predictiveEchoAutoDetail": "在高延遲連線上自動預測輸入。",
+      "predictiveEchoAutoDetail": "僅在連線較慢時。",
       "predictiveEchoAlways": "一律開啟",
-      "predictiveEchoAlwaysDetail": "提示字元確認回顯後一律預測輸入。",
+      "predictiveEchoAlwaysDetail": "在任何連線上，提示字元顯示你的輸入後生效。",
       "predictiveEchoStyleUnderline": "底線",
       "predictiveEchoStyleDim": "淡化",
       "predictiveEchoStyleNone": "無",
       "typingHeading": "輸入",
-      "predictiveEchoFooter": "在主機回應前顯示輸入內容。",
-      "predictiveEcho": "預測性本機回顯",
+      "predictiveEchoFooter": "在電腦回應之前顯示字母。",
+      "predictiveEcho": "立即顯示輸入",
       "predictiveEchoStyle": "預測文字樣式"
     },
     "pairing": {
@@ -1897,8 +1896,7 @@
     },
     "offline": {
       "waitingFor": "正在等待 {{host}}",
-      "waiting": "正在等待主機",
-      "message": "確認主機已喚醒，且 Orca 正在執行。",
+      "waiting": "正在等待你的電腦",
       "reconnect": "重新連線"
     },
     "noMatch": {
@@ -2796,7 +2794,7 @@
       "connected": "已連線",
       "hostDataFailed": "無法讀取主機資料",
       "hostTestFailed": "無法測試",
-      "hosts": "主機",
+      "hosts": "電腦",
       "internet": "網際網路",
       "noConnection": "未連線",
       "noPairedHosts": "尚無主機，請掃描 QR Code 配對",
@@ -2909,7 +2907,7 @@
       "openAiCompatibleLabel": "OpenAI 相容",
       "inUseNeedsUpdate": "另一台裝置已在使用聽寫功能。若要在兩台裝置上都能聽寫，{{update}}。",
       "deleteFailed": "無法刪除模型",
-      "desktopUpdateRequired": "請更新已配對電腦上的 Orca 桌面版，以使用行動版語音設定。",
+      "desktopUpdateRequired": "請更新電腦上的 Orca，以便在此手機上變更語音設定。",
       "downloadFailed": "無法開始下載",
       "loadFailed": "無法載入聽寫模型",
       "modelBusy": "另一台裝置正在使用不同的語音模型聽寫。請等它結束後再試。",
@@ -3451,6 +3449,10 @@
       "chat": "聊天",
       "terminals_other": "{{count}} 個終端機",
       "upToDate": "已是最新",
+      "automatic": "自動更新",
+      "automaticOnNote": "僅在沒有工作執行時重新啟動。",
+      "automaticOffNote": "新版本會顯示在這裡，由你安裝。",
+      "automaticNotSaved": "無法儲存設定",
       "alreadyCurrent": "Orca 已是最新版本",
       "olderThanClient": "版本比此 App 舊",
       "olderThanHost": "版本比 {{host}} 舊",
@@ -4547,7 +4549,6 @@
     "header": {
       "backToChat": "返回對話",
       "moreActions": "更多工作階段操作",
-      "reconnectToDesktop": "重新連線至電腦",
       "showSidebar": "顯示側邊欄",
       "terminalTitle": "終端機",
       "terminalLayout": "終端機版面配置",
@@ -5277,7 +5278,7 @@
       "lastCheckedJustNow": "上次檢查：剛剛",
       "lastCheckedMinutes_one": "上次檢查：{{count}} 分鐘前",
       "lastCheckedMinutes_other": "上次檢查：{{count}} 分鐘前",
-      "neverChecked": "從未",
+      "neverChecked": "從未檢查",
       "upToDate": "已是最新",
       "updateToVersion": "更新至 Orca {{version}}"
     },
@@ -5332,8 +5333,8 @@
     },
     "defaultAgentView": {
       "title": "代理程式預設檢視",
-      "chat": "聊天介面",
-      "tui": "TUI",
+      "chat": "聊天",
+      "tui": "終端機",
       "chatDescription": "閱讀排版清晰的訊息和程式碼。",
       "tuiDescription": "在終端機中操控代理程式。"
     },
@@ -5363,7 +5364,7 @@
     "nativeNotificationDeliverySettings": {
       "loadFailed": "無法載入通知傳送設定。請重新開啟此畫面再試一次。",
       "saveFailed": "無法儲存通知傳送設定，請再試一次。",
-      "updateDesktopHint": "請配對已更新 Orca 的主機，即可在此手機上接收通知。",
+      "updateDesktopHint": "配對裝有最新版 Orca 的電腦，即可在此手機上接收通知。",
       "needsNewerOrca": "在此手機上接收通知需要更新的版本。"
     },
     "notificationDisplayTest": {
@@ -5371,7 +5372,7 @@
       "connectDesktop": "請先連線至電腦，再試一次。",
       "description": "測試推播送達；推播無法使用時，測試本機通知。",
       "desktopUnreachable": "無法連線至電腦，請再試一次。",
-      "loadFailed": "無法載入已配對的電腦。",
+      "loadFailed": "無法載入你的電腦。",
       "pairDesktop": "請先配對電腦，再試一次。",
       "pushServiceFailed": "無法透過 Orca 的推播服務傳送，請再試一次。",
       "hostClockSkew": "{{host}} 的時鐘偏差了 {{seconds}} 秒，因此 Orca 的推播服務拒絕了它。請將時鐘設定為正確時間後再試一次。",
@@ -5388,7 +5389,7 @@
       "disabled": "Orca 中的通知已關閉。請啟用通知後再試。",
       "osDisabled": "系統設定中的通知已關閉。請允許通知後再試。",
       "noToken": "此手機上沒有可用的推播權杖。",
-      "registrationPending": "此電腦的推播註冊尚未就緒。請稍後再試。",
+      "registrationPending": "此電腦的推播尚未就緒，請稍後再試。",
       "liveFallbackScheduled": "{{reason}} 已安排本機測試。請檢查通知。Orca 執行且保持連線時，可接收即時提醒。",
       "needsNewerOrca": "推播通知需要更新的版本。"
     },
@@ -5408,7 +5409,7 @@
       "retryCleanup": "重試清除配對憑證",
       "retryFailed": "仍無法確認是否已清理完成，請稍後再試。",
       "statusCheckFailed": "無法檢查此裝置的清理狀態。為確保安全，請重試。",
-      "title": "配對憑證清理"
+      "title": "舊的配對金鑰可能仍在此手機上"
     },
     "uiLanguageSettingsSection": {
       "pseudoLanguage": "偽語系（en-XA）"
@@ -6293,12 +6294,9 @@
       "mergeMergeRequest": "合併 MR",
       "mergePullRequest": "合併 PR",
       "addCommentFailed": "新增留言失敗",
-      "addLinearCommentFailed": "新增 Linear 留言失敗",
       "copyLinkFailed": "複製連結失敗",
       "copyTextFailed": "複製文字失敗",
       "githubMergeConflicts": "GitHub 回報合併衝突。請在 GitHub 中開啟以繼續。",
-      "linearSubIssueNotFound": "找不到子議題",
-      "loadLinearSubIssueFailed": "載入 Linear 子議題失敗",
       "mergeFailed": "合併失敗",
       "updateGitLabItemFailed": "更新 GitLab 項目失敗",
       "updateLinearIssueFailed": "更新 Linear 議題失敗",
