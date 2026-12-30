@@ -77,7 +77,9 @@ export function LandingDefaultAgentItem({
     const resolved = resolveTerminalAgentTabShortcut({
       activeWorktreeId: worktreeId,
       keybindings: useAppStore.getState().keybindings,
-      matchShortcut: (actionId) => actionId === 'tab.newAgent'
+      matchShortcut: (actionId) => actionId === 'tab.newAgent',
+      // Why: an explicit row selection still launches while the search input has focus.
+      respectTextFocus: false
     })
     const detectionTarget = getDetectionTargetIdentityForWorktree(
       useAppStore.getState(),

@@ -86,14 +86,17 @@ export function resolveTerminalAgentTabShortcut({
   activeWorktreeId,
   keybindings,
   matchShortcut,
-  includeTerminal = false
+  includeTerminal = false,
+  respectTextFocus = true
 }: {
   activeWorktreeId: string
   keybindings: KeybindingOverrides
   matchShortcut: (actionId: KeybindingActionId) => boolean
   includeTerminal?: boolean
+  /** Explicit command selections (landing page rows) still run while a search input has focus. */
+  respectTextFocus?: boolean
 }): TerminalAgentTabShortcut {
-  const textFocusOwnsChord = textFocusOwnsAgentTabShortcut()
+  const textFocusOwnsChord = respectTextFocus && textFocusOwnsAgentTabShortcut()
   const action = resolveAgentTabShortcutAction(
     readAgentTabShortcutActions(activeWorktreeId, keybindings),
     (actionId) =>

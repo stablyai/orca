@@ -4,12 +4,13 @@ import { resolveTerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
 
 const WORKTREE_ID = 'repo1::/path/main'
 
-function resolveBoundAgentTab(): string | null {
+function resolveBoundAgentTab(respectTextFocus = true): string | null {
   return resolveTerminalAgentTabShortcut({
     activeWorktreeId: WORKTREE_ID,
     keybindings: { 'tab.newAgent.claude': ['Mod+Shift+K'] },
     matchShortcut: (actionId) => actionId === 'tab.newAgent.claude',
-    includeTerminal: false
+    includeTerminal: false,
+    respectTextFocus
   }).actionId
 }
 
@@ -53,5 +54,14 @@ describe('agent tab shortcut with text focus', () => {
 
   it('still fires when focus is outside a text field', () => {
     expect(resolveBoundAgentTab()).toBe('tab.newAgent.claude')
+  })
+
+  it('lets explicit command selections run while a search input has focus', () => {
+    const input = document.createElement('input')
+    document.body.append(input)
+    input.focus()
+
+    expect(resolveBoundAgentTab()).toBeNull()
+    expect(resolveBoundAgentTab(false)).toBe('tab.newAgent.claude')
   })
 })
