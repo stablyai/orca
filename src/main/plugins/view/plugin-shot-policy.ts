@@ -29,7 +29,7 @@ export function isPluginShotWindowShown(window: {
 export const PLUGIN_SHOT_ACT_WINDOW_SHOWN_MESSAGE =
   "shot --act needs Orca's window hidden or minimized, so it never clicks under the user"
 
-/** `--act` drives the live panel, and only while nobody can be using the window. */
+/** Both components and HTML actions require a hidden or minimized owner. */
 export function pluginShotActRefusal(
   ui: 'components' | 'html',
   windowShown: boolean,

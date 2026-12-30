@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { app, session as electronSession, type Session, type WebContents } from 'electron'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -103,6 +104,12 @@ export function findApprovedPluginByFrameKey(frameKey: string): ValidDiscoveredP
 
 async function configureSession(frameKey: string): Promise<Session> {
   const sess = electronSession.fromPartition(pluginFramePartition(frameKey))
+  await secureFrameSession(sess, frameKey)
+  keyBySession.set(sess, frameKey)
+  return sess
+}
+
+async function secureFrameSession(sess: Session, frameKey: string): Promise<void> {
   const port = await startPluginFrameRefusingProxy()
   // Why `<-loopback>`: Chromium bypasses proxies for loopback by default, which would let
   // TURN-over-TCP reach local listeners directly.
@@ -127,8 +134,6 @@ async function configureSession(frameKey: string): Promise<Session> {
   }
   applyPluginFrameSessionPolicies(sess, frameKey)
   await sess.closeAllConnections()
-  keyBySession.set(sess, frameKey)
-  return sess
 }
 
 function ensureSession(frameKey: string): Promise<Session> {
@@ -215,6 +220,66 @@ export async function preparePluginFrameGuest(
   })
 }
 
+// Electron retains partition names. Reuse one memory-only partition per plugin and
+// never let two captures share its storage or share the live panel's partition.
+const shotSessions = new Map<string, Session>()
+const activeShots = new Set<string>()
+
+export async function withPluginShotSession<T>(
+  pluginKey: string,
+  panelId: string,
+  url: string,
+  run: (session: Session, frameKey: string) => Promise<T>
+): Promise<T> {
+  const frameKey = pluginFrameKey(pluginKey)
+  if (activeShots.has(frameKey)) {
+    throw new Error('An HTML capture is already running for this plugin.')
+  }
+  activeShots.add(frameKey)
+  try {
+    const partition = pluginFramePartition(frameKey)
+    if (!admitAttach(partition, url)) {
+      throw new Error('The HTML panel changed before capture.')
+    }
+    let session = shotSessions.get(frameKey)
+    if (!session) {
+      session = electronSession.fromPartition(`orca-html-shot-${randomUUID()}`, { cache: false })
+      await secureFrameSession(session, frameKey)
+      shotSessions.set(frameKey, session)
+    }
+    if (session.isPersistent()) {
+      throw new Error('Expected temporary HTML capture storage.')
+    }
+    await clearPartitionStorageAndCacheSettled(session)
+    const plugin = findApprovedPluginByFrameKey(frameKey)
+    const panel = plugin?.manifest.contributes.panels.find((p) => p.id === panelId)
+    if (
+      !plugin ||
+      plugin.pluginKey !== pluginKey ||
+      !panel ||
+      panel.ui === 'components' ||
+      !admitAttach(partition, url) ||
+      withRevision(pluginFrameUrl(frameKey, panel.entry), plugin) !== url
+    ) {
+      throw new Error('The HTML panel is no longer available for capture.')
+    }
+    try {
+      return await run(session, frameKey)
+    } finally {
+      await clearPartitionStorageAndCacheSettled(session)
+    }
+  } finally {
+    activeShots.delete(frameKey)
+  }
+}
+
+function closePluginShotSession(frameKey: string): void {
+  const session = shotSessions.get(frameKey)
+  if (session && activeShots.has(frameKey)) {
+    closePluginFrameGuests(session)
+  }
+}
+
 function admitAttach(partition: string, src: string): boolean {
   const frameKey = pluginFrameAttachKey(readPluginFramePartitionKey(partition), src)
   return (
@@ -283,6 +348,7 @@ async function runFrameStorageClear(
     }
     // Revoke readiness and persist a pending-clear marker before clearing so failed clears block reuse even across restarts.
     readyKeys.delete(frameKey)
+    closePluginShotSession(frameKey)
     dirtyFrameKeys.add(frameKey)
     await markPendingFrameClear(userDataPath, frameKey)
     if (hasDisk) {
@@ -324,6 +390,7 @@ export async function revokeUnapprovedPluginFrames(): Promise<void> {
     // Why re-check: an approval (e.g. a reinstall) can land while the session resolves, and its
     // fresh guest must survive this stale verdict.
     if (sess && !findApprovedPluginByFrameKey(frameKey)) {
+      closePluginShotSession(frameKey)
       closePluginFrameGuests(sess)
     }
   }

@@ -11,7 +11,7 @@ network, and the opaque origin forces authors to inline every asset and shim wor
 
 ## Isolated guests (desktop)
 
-Every plugin frame on desktop is an Electron `<webview>`:
+Interactive plugin frames on desktop use Electron `<webview>` guests:
 
 - **Partition**: `persist:orca-plugin-<key>`, `<key>` = first 16 hex chars of `sha256(publisher.id)`. One
   session, one renderer process and one storage area per plugin.
@@ -71,6 +71,11 @@ Every plugin frame on desktop is an Electron `<webview>`:
 - **Input**: Orca's window shortcuts are forwarded from a focused guest through the browser tab path, minus
   browser-page chords (address bar, find, reload, history, page zoom); a custom editor's save chord still
   rides `editor.keydown`, so it fires once. Editable fields get Orca's Cut/Copy/Paste context menu.
+- **HTML screenshot actions** run in a disposable offscreen window with the approved entry and the
+  same network, navigation and sandbox restrictions. It has no preload or worker bridge. A plugin's
+  memory-only capture partition is cleared before and after use and allows one capture at a time.
+  A failed or cancelled capture never redirects a press to the interactive guest. Ordinary screenshots
+  without `--act` still capture the current view.
 - **Switch (default on)**: rolling back is the constant `PLUGIN_ISOLATED_FRAMES_DEFAULT` in
   `src/main/plugins/panels/guest-isolation/plugin-frame-isolation.ts`. `ORCA_PLUGIN_ISOLATED_FRAMES=0` turns guests off
   for one machine and `=1` on, overriding the

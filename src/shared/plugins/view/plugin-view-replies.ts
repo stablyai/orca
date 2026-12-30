@@ -30,7 +30,7 @@ export type PluginShotResult = {
   pendingRequests?: number
   /** One result per `acts` entry, when acts were asked for. */
   actions?: PluginShotActResult[]
-  /** With acts: the panel's atoms were put back after the capture (false for HTML or a reloaded guest). */
+  /** Whether component atoms were restored. HTML actions use a disposable copy. */
   restored?: boolean
 }
 

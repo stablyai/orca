@@ -20,9 +20,13 @@ export function hardenPluginFrameGuestPreferences(
   }
   // Why not a typed field: Electron derives it from `allowpopups` before this event.
   Object.assign(webPreferences, { disablePopups: true })
-  Object.assign(webPreferences, ORCA_BROWSER_GUEST_WEB_PREFERENCES, {
-    partition,
-    preload,
+  Object.assign(webPreferences, pluginFramePreferences(), { partition, preload })
+}
+
+/** Offscreen captures use the same restrictions without a bridge to the plugin worker. */
+export function pluginFramePreferences(): Electron.WebPreferences {
+  return {
+    ...ORCA_BROWSER_GUEST_WEB_PREFERENCES,
     additionalArguments: [DNS_PREFETCH_DISABLED_ARGUMENT],
     sandbox: true,
     contextIsolation: true,
@@ -40,5 +44,5 @@ export function hardenPluginFrameGuestPreferences(
     disableDialogs: true,
     enableBlinkFeatures: '',
     disableBlinkFeatures: ''
-  } satisfies Electron.WebPreferences)
+  }
 }

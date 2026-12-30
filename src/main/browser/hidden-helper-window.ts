@@ -13,13 +13,23 @@ export function markHiddenHelperContents(contents: Electron.WebContents): void {
   helperContents.add(contents)
 }
 
-export function openHiddenHelperWindow(session: Electron.Session): BrowserWindow {
+export function openHiddenHelperWindow(
+  session: Electron.Session,
+  options: Electron.BrowserWindowConstructorOptions = {}
+): BrowserWindow {
   creatingHelperWindow = true
   try {
     const window = new BrowserWindow({
-      show: false,
       paintWhenInitiallyHidden: false,
-      webPreferences: { session, sandbox: true, contextIsolation: true, nodeIntegration: false }
+      ...options,
+      show: false,
+      webPreferences: {
+        ...options.webPreferences,
+        session,
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false
+      }
     })
     helperContents.add(window.webContents)
     return window

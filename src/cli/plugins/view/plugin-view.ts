@@ -191,7 +191,7 @@ async function scenarioShot(ctx: HandlerContext, scenario: string): Promise<void
   if (stringFlag(ctx, 'act') !== undefined) {
     throw new RuntimeClientError(
       'invalid_argument',
-      '--act drives the live panel and --scenario draws a still frame apart from it; pass one.'
+      'Choose either --act for panel actions or --scenario for a rendered test scenario.'
     )
   }
   const target = stringFlag(ctx, 'plugin')
