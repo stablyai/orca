@@ -105,17 +105,28 @@ const chatDefaultFieldDot = (
   <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-muted-foreground/60" />
 )
 
-/** Each agent the host can run a bot on, as a chat that keeps its setup, and those too old to. */
-function useBotAgentPickerEntries(
-  observed: AgentPickerEntry[],
-  choices: readonly BotAgent[],
-  setup: BotAgentSetup,
-  carried: AgentChatPermissionMode | undefined,
-  withPermission: boolean,
-  hostPermission: BotHostPermissionState,
-  hostLabel: string | null,
+type BotAgentPickerInput = {
+  observed: AgentPickerEntry[]
+  choices: readonly BotAgent[]
+  setup: BotAgentSetup
+  carried: AgentChatPermissionMode | undefined
+  withPermission: boolean
+  hostPermission: BotHostPermissionState
+  hostLabel: string | null
   computerLabel: string | null
-) {
+}
+
+/** Each agent the host can run a bot on, as a chat that keeps its setup, and those too old to. */
+function useBotAgentPickerEntries({
+  observed,
+  choices,
+  setup,
+  carried,
+  withPermission,
+  hostPermission,
+  hostLabel,
+  computerLabel
+}: BotAgentPickerInput) {
   const t = useTranslate()
   const projections = useMemo(() => new WeakMap<AgentPickerEntry, Projection>(), [])
   const badgeLabel = botDefaultPermissionBadgeLabel(t)
@@ -326,16 +337,16 @@ function BotAgentLaunchPickerInner({
     menuOpen,
     catalogAgent ?? (isTuiAgent(value.agent) ? value.agent : undefined)
   )
-  const { entries, draftForEntry } = useBotAgentPickerEntries(
+  const { entries, draftForEntry } = useBotAgentPickerEntries({
     observed,
     choices,
-    value,
+    setup: value,
     carried,
     withPermission,
     hostPermission,
     hostLabel,
     computerLabel
-  )
+  })
   const { model: hintedModel, observeModel } = defaultModelHint ?? {}
   const openEntry = menuOpen ? entries.find((entry) => entry.agent === value.agent) : undefined
   useEffect(() => {
