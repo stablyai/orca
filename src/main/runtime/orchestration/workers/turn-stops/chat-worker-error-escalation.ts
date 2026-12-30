@@ -39,7 +39,10 @@ import {
   isAntigravityNotFoundTurn,
   runAntigravityNotFoundContinue
 } from './chat-worker-not-found-continue'
-import { readChatWorkerUsageLimitAfterSwitch } from './chat-worker-usage-limit-read'
+import {
+  awaitChatWorkerLimitSwitch,
+  readChatWorkerUsageLimitAfterSwitch
+} from './chat-worker-usage-limit-read'
 import { observeWorkerEnd } from '../lifecycle/worker-exit-observation'
 
 type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
@@ -140,6 +143,14 @@ export async function escalateChatWorkerError(
         ? await readChatWorkerUsageLimitAfterSwitch(request.sessionId, request.id)
         : null
     if (limit === 'moved') {
+      return
+    }
+    if (
+      (kind === 'providerResponseFailed' || kind === 'notSignedIn') &&
+      request.kind === 'turn' &&
+      request.outcome === 'failure' &&
+      (await awaitChatWorkerLimitSwitch(request.sessionId, request.id)) === 'moved'
+    ) {
       return
     }
     const resetsAt = failure?.quotaStop?.resetsAt
