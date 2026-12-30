@@ -3,7 +3,7 @@ import { ExternalLink, RefreshCw, ShieldAlert, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import type { AntigravityVerificationTarget } from '../../../../shared/agent-accounts/antigravity/antigravity-account-verification'
+import type { AntigravityVerificationTarget } from '#shared/agent-accounts/antigravity/antigravity-account-verification'
 import { Button } from '../ui/button'
 
 /** Guided account-verification recovery shown when Google requires verification during agy sign-in. */

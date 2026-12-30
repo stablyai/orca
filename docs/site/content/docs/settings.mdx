@@ -65,7 +65,7 @@ If you go back to an Orca version without the settings file, it starts from your
 - **Interface font** — font family for the UI.
 - **Minimize to tray on close** — on Windows and Linux, keep Orca running in the system tray when you close its window. On Linux, if Orca cannot confirm a tray host, it minimizes the window instead.
 - Status bar toggles, including **Resource manager** (CPU/memory/sessions, daemon controls, workspace disk scans; when your projects live on a paired Orca server, it lists that server's processes under the server's name).
-- **Usage percentages** — show provider limits as **% used** or **% remaining** on the status-bar roster. The roster defaults to a shorter **Compact** view unless you already chose one; **Detailed** is still available from the same selector.
+- **Usage percentages** — show provider limits as **Used** or **Remaining** on the status-bar roster. The roster defaults to a shorter **Compact** view unless you already chose one; **Detailed** is still available from the same selector.
 - App Icon — cycle between Classic, Watercolor, and Blue for the icon shown in the Dock and window switcher.
 - **Language** — primary Interface control. Switch between System (follows the OS), English, 中文（简体）, 繁體中文（台灣）, 한국어, 日本語, Español, Français, Português (Brasil), Русский, Türkçe, or Deutsch. Settings search also matches native words for “language” (语言 / 語言 / 언어 / 言語 / Idioma / Langue / Язык / Dil / Sprache) so you can find Language while the UI is still in English.
 
@@ -114,9 +114,9 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 - **Agent CLI updates** — control periodic checks for agent CLI updates separately from Orca updates. This is on by default.
 - **Auto-update** — by default, Orca installs updates for native Claude Code installations on macOS and Linux while Claude is idle, and offers reminders for other agents and installations. Your saved choice and team policy take precedence; you can switch to reminders in Settings.
 - **Per-agent launch defaults** — override an agent's binary path or name, and edit its default **Command** and **Arguments** (and environment). Structured native chats use the same saved command and arguments. These launch settings are edited on the workspace's own host, so a remote or SSH workspace uses the settings from the machine that runs it.
-- **Agent permissions** — choose **Manual**, **Auto**, or **Yolo** for new terminal and structured-chat sessions. **Auto** lets supported agents (Claude, Claude Agent Teams, and Codex) approve routine actions themselves; when you choose it, use **Other agents** to set Manual or Yolo for agents that do not support Auto. Existing chats keep their current mode, and agents with custom launch arguments remain unchanged until you replace those arguments with a preset.
+- **Permissions** — choose **Ask for approval**, **Approve for me**, or **Full access** for new terminal and structured-chat sessions. **Approve for me** lets supported agents (Claude, Claude Agent Teams, and Codex) approve routine actions themselves; when you choose it, use **Agents without Approve for me** to set **Full access** or **Each agent's own settings** for agents that do not support it. Existing chats keep their current mode, and agents with custom launch arguments remain unchanged until you replace those arguments with a preset.
 - **Automatically trust folders for agents** — on by default so coding agents start in repositories you add without stopping at per-agent folder-trust prompts. Turn it off globally here, or choose **Let each agent ask** in a repository's settings before starting an agent in an untrusted repository. See [Codex in Orca](/docs/agents/codex) and [Supported agents](/docs/agents/supported).
-- **Share Codex history across accounts** — on by default. History from Orca-managed accounts also appears in `~/.codex` when you switch back to system default. Accounts migrate to a shared conversation store before their next launch, which can delay the first launch; busy accounts migrate later. Turning sharing off leaves shared history in place, and long conversations started while sharing was on need it enabled to resume. Older SSH or WSL hosts need an update before this setting is available there.
+- **Share Codex history across accounts** — on by default. History from Orca-managed accounts also appears in `~/.codex` when you switch back to the Codex CLI login. Accounts migrate to a shared conversation store before their next launch, which can delay the first launch; busy accounts migrate later. Turning sharing off leaves shared history in place, and long conversations started while sharing was on need it enabled to resume. Older SSH or WSL hosts need an update before this setting is available there.
 - **Separate server per Codex terminal** — **on by default**. Keeps Orca's status and tab-closing correct for Codex tabs; turn it off to use Codex's shared server and its agents overview. Applies to new terminals. A companion **Warn about shared Codex servers** notice appears when a Codex you started yourself shares a server. See [Codex in Orca](/docs/agents/codex).
 - Startup hooks per agent.
 - **Agent status hooks** — show working / waiting / done states in Orca. Toggle takes effect without restarting the app (including the Windows WSL hook relay). CLI: `orca agent hooks on|off|status`.
@@ -202,7 +202,7 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 ## SSH
 
 - SSH worktrees, targets, passphrases, default identity file, and bulk host management. Select several hosts to **Test** or **Remove** them together; hosts removed from the OpenSSH-config list stay removed until you choose **Restore removed hosts…**.
-- Advanced: proxy / jump host; **Reuse SSH connection for faster setup** (system OpenSSH multiplexing; default on); **Reconnect on launch**; per-host **Allow this host's orca CLI to control Orca**.
+- Advanced: proxy / jump host; **Reuse SSH connection for faster setup** (system OpenSSH multiplexing; default on); **Reconnect on launch**; per-host **Browser tab control**.
 - **Orca on your SSH hosts** — Orca installs and runs its own managed server on each SSH host and keeps it up to date; view its version and terminals, **Update**, **Roll back**, **Recover**, or **Stop…** / **Forget…** each one. Every SSH host runs on this managed server — the old Runtime selector is gone, and a host it cannot run on shows the reason and does not connect. See [SSH worktrees → Managed Orca server](/docs/ssh#managed-orca-server).
 - Kerberos hosts: `GSSAPIAuthentication` from OpenSSH config drives system OpenSSH auth (see [SSH worktrees](/docs/ssh)).
 
@@ -218,14 +218,14 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 
 - Full keymap — every binding remappable.
 - **Terminal shortcuts** — choose **Orca first** (default) so Orca app shortcuts such as Toggle Sidebar (`Cmd+B` on macOS, `Ctrl+B` on Windows / Linux) stay active inside terminals, or **Terminal first** so shell and TUI chords such as tmux's `Ctrl+B` prefix take precedence. Some shortcuts, such as copy and pane navigation, stay active under either policy; remap any that a TUI needs.
-- Toggle Sleeping Workspaces ships unbound; assign it here if you want a direct shortcut for the sidebar sleeping-worktree filter.
-- **Toggle Child Workspaces** ships unbound; assign it here to show or hide a parent worktree's nested children, the same as clicking its **N children** chip. It targets the hovered worktree, or the active one when nothing is hovered.
-- **Toggle Workspace Board** ships unbound; assign it here to open or close the Workspace Board with one shortcut. Existing bindings for `workspace.openBoard` continue to work.
+- **Toggle sleeping workspaces** ships unbound; assign it here if you want a direct shortcut for the sidebar sleeping-worktree filter.
+- **Toggle child workspaces** ships unbound; assign it here to show or hide a parent worktree's nested children, the same as clicking its **N children** chip. It targets the hovered worktree, or the active one when nothing is hovered.
+- **Toggle workspace board** ships unbound; assign it here to open or close the Workspace Board with one shortcut. Existing bindings for `workspace.openBoard` continue to work.
 - Close all editor tabs defaults to `Cmd+Option+W` on macOS and `Ctrl+Alt+W` on Windows / Linux.
 - **Tab navigation defaults (new installs):** next/previous tab **across all types** is `Cmd+Shift+]` / `Cmd+Shift+[` (Ctrl on Linux/Windows). Same-type next/previous is `Cmd+Option+]` / `Cmd+Option+[`. Previous recent tab is `Ctrl+Tab`. Existing installs keep customized overrides under `~/.orca/keybindings.json`.
 - **Switch between Chat UI and terminal** defaults to `Cmd+Shift+J` on macOS and `Ctrl+Shift+F11` on Windows / Linux in a supported agent tab. Remap it or remove its binding here. Existing custom shortcuts keep their chords. On Windows / Linux, `Ctrl+Shift+J` also switches when **Search everything** doesn't use it, or from terminal input under the terminal-first policy.
-- **Add Review Note** defaults to `Cmd+Shift+A` (macOS) / `Ctrl+Shift+A` (Windows / Linux); remappable.
-- **Send Review Notes to Agent** ships unbound; assign it here to open the send-notes menu for the active worktree's diff notes without using the mouse.
+- **Add review note** defaults to `Cmd+Shift+A` (macOS) / `Ctrl+Shift+A` (Windows / Linux); remappable.
+- **Send review notes to agent** ships unbound; assign it here to open the send-notes menu for the active worktree's diff notes without using the mouse.
 - **Delete workspace** defaults to `Cmd+Shift+Backspace` on macOS and `Ctrl+Shift+Backspace` on Windows / Linux. Hover the sidebar workspace you mean to delete; Orca still asks for confirmation.
 
 ## Repository
@@ -383,6 +383,7 @@ A missing line means the default.
 | `confirm.closePinnedTab`   | `true`, `false`                                                                     | `true`     |
 | `confirm.closeRunningWork` | `true`, `false`                                                                     | `true`     |
 | `confirm.deleteWorkspace`  | `true`, `false`                                                                     | `true`     |
+| `confirm.deleteThread`     | `true`, `false`                                                                     | `true`     |
 | `confirm.deleteChat`       | `true`, `false`                                                                     | `true`     |
 | `confirm.deleteAutomation` | `true`, `false`                                                                     | `true`     |
 | `confirm.deleteArtifact`   | `true`, `false`                                                                     | `true`     |

@@ -5,7 +5,7 @@ import { basename, dirname, joinGitFilePath } from '@/lib/path'
 import { cn } from '@/lib/class-names'
 import { writeWorkspaceFileDragPaths } from '@/lib/files/drop/workspace-file-drag'
 import { writeWorkspaceFileDragSourceForWorkspace } from '@/lib/files/drop/workspace-file-drag-source'
-import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { GitBranchChangeEntry } from '#shared/git/diff/git-diff-compare-types'
 import { DiffLineCounts } from './diff-line-counts'
 import { reviewNoteCountTitle } from './review-note-count-title'
 import { SourceControlEntryContextMenu } from './entry-context-menu'
@@ -16,7 +16,7 @@ import {
   SOURCE_CONTROL_TREE_INDENT_PX
 } from './row-layout'
 import { STATUS_COLORS } from '../../../../lib/source-control/paths/git-path-decoration'
-import { STATUS_LABELS } from '../../../../../../shared/git/status/git-status-labels'
+import { STATUS_LABELS } from '#shared/git/status/git-status-labels'
 import { useTranslate } from '@/i18n/use-translate'
 
 export const BranchEntryRow = React.memo(function BranchEntryRow({

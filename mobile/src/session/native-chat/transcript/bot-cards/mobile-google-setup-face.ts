@@ -20,7 +20,7 @@ import type { MobileBotCardStepState } from './MobileBotCardParts'
 /** A choice the owner opened again. */
 export type MobileGoogleSetupChanging = 'account' | 'services'
 
-export type MobileGoogleSetupFace =
+type MobileGoogleSetupFace =
   | { kind: 'path' | 'account' | 'services' | 'progress' | 'connected' | 'stopped' }
   /** `blocker`: what the sign-in after it also needs, which can be put right meanwhile. */
   | { kind: 'step'; step: GoogleSetupStep; blocker: GoogleSetupBlocker | null }

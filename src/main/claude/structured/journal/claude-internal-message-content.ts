@@ -1,5 +1,5 @@
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
-import { claudeMessageWithoutSyntheticText } from '../../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
+import { claudeMessageWithoutSyntheticText } from '#shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
 import type { ClaudeJournalTranslator } from './claude-journal-translator-contract'
 
 export { claudeMessageWithoutSyntheticText }

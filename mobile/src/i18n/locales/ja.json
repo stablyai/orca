@@ -140,6 +140,9 @@
       "enterCodeStep": "このコードを入力",
       "waitingForPage": "ページでの操作が終わるのを待っています",
       "signedInAs": "{{email}} としてサインインしました"
+    },
+    "cliLogin": {
+      "name": "{{agent}} CLI ログイン"
     }
   },
   "agentHistory": {
@@ -250,7 +253,6 @@
       "missingCode": "ペアリングコードがありません"
     },
     "pairConfirm": {
-      "backToHome": "ホームに戻る",
       "pairThisComputer": "このコンピュータとペアリングしますか？",
       "onlyYourOwn": "信頼できるコンピュータとのみペアリングしてください。",
       "pairNamedServer": "{{server}} とペアリングしますか？",
@@ -368,9 +370,6 @@
       "openOn": "別のコンピュータで表示中",
       "offlineNamed": "{{device}} はオフラインです",
       "offline": "このページを表示しているコンピュータはオフラインです"
-    },
-    "addressField": {
-      "urlPlaceholder": "URL"
     },
     "bottomBar": {
       "typeOnPage": "ページに入力",
@@ -697,6 +696,10 @@
       "contextCleared": "コンテキストをクリアしました",
       "plan": "プラン",
       "botCreated": "ボットを作成しました",
+      "modelRequiresCliVersion": "{{model}} には {{cli}} {{minVersion}} 以降が必要です。",
+      "modelRequiresNewerCli": "{{model}} には、より新しいバージョンの {{cli}} が必要です。",
+      "cliUpdatedSendAgain": "{{cli}} を更新しました。もう一度送信してください。",
+      "cliUpdatedNewChat": "{{cli}} を更新しました。新しいバージョンを使用するには、新しいチャットを開始してください。",
       "stoppedManually": "手動で停止しました",
       "permissionDenied": "{{agent}} が権限を拒否しました。詳細を表示。",
       "safetyReviewApproved": "{{agent}} がこの操作を承認しました。詳細を表示。",
@@ -711,6 +714,7 @@
       "accountSwitchBothUnknown": "このターンは切り替え前のアカウントで完了します。次のメッセージでは選択したアカウントを使用します。",
       "accountNotMovedToUnknown": "このチャットを選択したアカウントに移せませんでした: {{reason}}",
       "modelFallback": "Claudeがモデルを切り替えました: {{from}} → {{to}}。",
+      "hook": "フック: {{reason}}",
       "signIn": "サインイン",
       "signInHint": "このチャットを実行しているコンピューターでターミナルを開きます",
       "forkedFrom": "分岐元",
@@ -3539,7 +3543,9 @@
         "runningInstancesCheckFailed": "他の実行中の Orca インスタンスを確認できませんでした。Orca は開いたままです。もう一度お試しください。確認が引き続き失敗する場合は、他の Orca インスタンスとバックグラウンドの orca serve サーバーを閉じてから Orca を終了し、終了時にアップデートをインストールさせてください。その後、Orca を再度開いてください。",
         "serveRestartPrepareFailed": "スーパーバイザー管理下のサーバーの再起動を準備できませんでした。Orca は引き続き実行中です。",
         "serveNotSupervised": "この orca serve プロセスはアップデート対応のスーパーバイザーによって起動されていません。このまま実行を続け、サービスマネージャーから Orca を更新してください。",
-        "serveUpdateIncomplete": "サーバーのアップデートが完了しませんでした: {{reason}}"
+        "serveUpdateIncomplete": "サーバーのアップデートが完了しませんでした: {{reason}}",
+        "updateServerUnreachable": "更新サーバーに接続できませんでした。数分後にもう一度お試しください。",
+        "releaseNotReady": "このデバイス向けの新しいリリースはまだ利用できません。後でもう一度確認してください。"
       }
     },
     "updateNotice": {
@@ -4579,7 +4585,7 @@
       "startServiceRestarted": "このチャットの起動中に Orca のバックグラウンドサービスが再起動しました。",
       "startServerLog": "詳細は、そのコンピュータの Orca データフォルダーにあるサーバーログ logs/orcad.trace.ndjson で確認できます。",
       "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
-      "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex の「システムのデフォルト」フォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
+      "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex CLI ログインのフォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
       "conversationOpenElsewhere": "別の Codex ウィンドウ、ターミナル、またはチャットでこの会話が開かれています。そちらを閉じてから、もう一度お試しください。",
       "conversationHeldByOrcaServer": "Orca 自身の Codex サーバーでこの会話がまだ開かれています。他の Codex チャットを閉じて 2 分ほど待ってから、もう一度お試しください。",
       "permissionCheckUnavailable": "{{agent}} はツール権限を確認できませんでした。一部の操作は実行されませんでした。このチャットで続行できます。",
@@ -4608,7 +4614,6 @@
       "requestFailed": "リクエストに失敗しました: {{method}}"
     },
     "header": {
-      "backToWorktrees": "ワークツリー一覧に戻る",
       "backToChat": "チャットに戻る",
       "moreActions": "セッションのその他の操作",
       "reconnectToDesktop": "デスクトップに再接続",
@@ -5093,6 +5098,7 @@
       "waitForWorkerTask": "そのタスクが終わってからもう一度お試しください。"
     },
     "workerAutoClose": {
+      "changeFailed": "自動で閉じる設定を変更できませんでした。もう一度お試しください。",
       "badge": "ワーカー",
       "badgeTooltip": "オーケストレーションワーカー",
       "keepOpen": "閉じない",
@@ -7122,6 +7128,7 @@
       "botPaused": "{{bot}} は一時停止中のため、Orca はこの実行をスキップしました。",
       "earlierRunQueued": "以前のスケジュール実行がまだ開始待ちだったため、Orca はこの実行をスキップしました。",
       "mailSenderNotConfirmed": "新着メールがこのルールに一致しましたが、Orca は Gmail の確認結果から送信者を確認できなかったため、スキップしました。",
+      "chatMoveInProgress": "このチャットは移動中です。メッセージは送信されませんでした。",
       "sessionBusy": "セッションが使用中",
       "precheckDidNotExit": "事前チェックが {{seconds}} 秒以内に終了しませんでした。",
       "newWorkspaceDidNotStart": "新しいワークスペースとその Agent が {{seconds}} 秒以内に開始しませんでした。",
@@ -7535,7 +7542,9 @@
       "workspace": "ワークスペース",
       "project": "プロジェクト",
       "agent": "Agent",
-      "computer": "コンピュータ"
+      "computer": "コンピュータ",
+      "none": "なし",
+      "pullRequest": "PR"
     },
     "options": {
       "groupBy": "グループ化",
@@ -7559,7 +7568,13 @@
       "idle": "アイドル",
       "results": "検索結果",
       "needYouCount_one": "{{count}} 件が確認待ち",
-      "needYouCount_other": "{{count}} 件が確認待ち"
+      "needYouCount_other": "{{count}} 件が確認待ち",
+      "recent": "最近",
+      "noPullRequest": "PR なし",
+      "limited": "制限中",
+      "stopped": "停止",
+      "finished": "終了",
+      "snoozed": "スヌーズ中"
     },
     "swipe": {
       "read": "既読",
@@ -7578,7 +7593,48 @@
       "computer": "コンピュータ",
       "allComputers": "すべてのコンピュータ",
       "show": "表示",
-      "workers": "ワーカー"
+      "workers": "ワーカー",
+      "projects": "プロジェクト",
+      "all": "すべて",
+      "backToFilter": "フィルターに戻る"
+    },
+    "threads": {
+      "woke": "再開",
+      "wokeFrom": "スヌーズから再開",
+      "snoozedUntil": "{{when}} までスヌーズ",
+      "caughtUpBody": "スヌーズしたスレッドは自動でここに戻ります。",
+      "done": "完了",
+      "sessionMissing": "この会話は Agent 履歴に残っていません。",
+      "reopenFailed": "スレッドを再度開けませんでした。",
+      "reopening": "再度開いています…",
+      "snoozeQuarterHour": "15 分",
+      "snoozeTomorrow": "明日",
+      "snoozeNextWeek": "来週",
+      "snooze": "スヌーズ",
+      "markNotDone": "未完了にする",
+      "markDone": "完了にする",
+      "changed": "スレッドが変更されました。もう一度お試しください。",
+      "deleteTitle": "スレッド「{{title}}」を削除しますか？",
+      "delete": "スレッドを削除",
+      "markedDone": "完了にしました",
+      "snoozeHour": "1 時間",
+      "snoozeThreeHours": "3 時間",
+      "snoozeEarly": "確認が必要なときや失敗したときは早めに戻ります。",
+      "notDone": "未完了",
+      "wake": "解除",
+      "wakeNow": "今すぐ解除",
+      "running": "実行中",
+      "stillRunning": "まだ実行中です。停止してからもう一度お試しください。",
+      "closeFailed": "スレッドのタブを閉じられませんでした。",
+      "failed": "スレッドを更新できませんでした。",
+      "undo": "元に戻す",
+      "back": "リストに戻しました",
+      "deleteClosed": "リストからスレッドを削除します。保存済みのセッションとワークスペースのファイルは保持されます。",
+      "deleteOpen": "タブを閉じ、実行中の Agent を停止し、リストからスレッドを削除します。保存済みのセッションとワークスペースのファイルは保持されます。",
+      "pickTime": "時刻を選択",
+      "snoozeTime": "時刻",
+      "pickLater": "現在より後の時刻を選択",
+      "snoozeUntil": "{{when}} までスヌーズ"
     }
   },
   "bots": {
@@ -10596,7 +10652,7 @@
     "codexLoginExited": "Codex のログインはコード {{code}} で終了しました。",
     "codexLoginExitedWithoutCode": "Codex のログインは不明なコードで終了しました。",
     "codexLoginWithoutEmail": "Codex のログインは完了しましたが、Orca はアカウントのメールアドレスを特定できませんでした。",
-    "codexCustomProviderPinned": "Orca は、~/.codex/config.toml がカスタムプロバイダー {{provider}} を固定している間は Codex OAuth アカウントを追加できません。このプロバイダーではシステムの既定のアカウントを使い続けるか、OAuth アカウントを追加する前に model_provider を削除するか、\"openai\" に設定してください。Orca は設定を変更していません。",
+    "codexCustomProviderPinned": "Orca は、~/.codex/config.toml がカスタムプロバイダー {{provider}} を固定している間は Codex OAuth アカウントを追加できません。このプロバイダーではCodex CLI ログインを使い続けるか、OAuth アカウントを追加する前に model_provider を削除するか、\"openai\" に設定してください。Orca は設定を変更していません。",
     "codexSignInTimedOut": "Codex へのサインインに時間がかかりすぎました。もう一度お試しください。",
     "codexSignInClosedEarly": "Codex へのサインインが完了しませんでした",
     "claudeCliNotFound": "Claude Code CLI が見つかりません。Claude Code をインストールし、`claude` が PATH に含まれていることを確認してから（インストール直後の場合は Orca を再起動してください）、もう一度お試しください。",
@@ -10724,7 +10780,8 @@
     "emptyBody": "Agent を開始すると、そのスレッドがここに表示されます。",
     "segments": {
       "workspaces": "ワークスペース"
-    }
+    },
+    "filteredTitle": "このフィルターに一致するスレッドはありません"
   },
   "homeWorkspaces": {
     "groupByComputer": "コンピュータ",
@@ -10789,5 +10846,9 @@
       "update": "更新が必要",
       "waking": "復帰中"
     }
+  },
+  "whatsNew": {
+    "title": "新機能",
+    "page": "{{count}} ページ中 {{number}} ページ目"
   }
 }

@@ -21,6 +21,61 @@ it('leaves prose and non-secret assignments alone', () => {
   expect(redactSecretLike(text)).toBe(text)
 })
 
+it('flags secret-shaped assignments without blocking ordinary issue titles', () => {
+  for (const input of [
+    'password=hunter2',
+    'DB_PASSWORD=s3cr3t99',
+    'password = "hunter2"',
+    "password='hunter2'",
+    'password=`hunter2`',
+    '{"password": "hunter2"}',
+    String.raw`{\"password\": \"hunter2\"}`,
+    'password:hunter2',
+    "password: 'hunter2'",
+    'api_key: "s3cr3tK3y99"',
+    'token=null password=hunter2',
+    'token = abc123',
+    'password="hunter2',
+    'password: "hunter2\nnext line',
+    String.raw`password="ab\"cd1234"`,
+    'password=ABCD-1234',
+    'password:hunter-22',
+    'token=eyJhbGci1.eyJzdWIi2.c2lnbmF0',
+    'config:password=hunter2'
+  ]) {
+    expect(containsSecretLike(input), input).toBe(true)
+  }
+
+  for (const input of [
+    'Reset password: the email never arrives',
+    'Client secret: move it to the vault',
+    'token=null crashes login',
+    'Refresh token: oauth2 flow fails',
+    'Access token: sha256 hash mismatch',
+    'Client secret: base64 padding bug',
+    'Reset password: issue123',
+    'password=\nhunter2',
+    'token=null&retry=1',
+    'token="null" password="undefined." token=`null`',
+    'password=`${DB_PASSWORD2}` token={{TOKEN42}}',
+    'token=<token123> password=$PASSWORD2 token=[redacted-123]',
+    'token=example123 password=placeholder42',
+    'token=invalid_grant password=required',
+    'max_tokens=4096 token=4096',
+    'token=abc12.',
+    'token="SHA256." token=base64url token=ed25519',
+    'token=https://example.com/v2',
+    'https://github.com/acme/app/issues?q=label:token:v2-rollout',
+    'Fix token:ORC-1234 parsing',
+    'design_token=blue500',
+    'password=req.body.p1',
+    'The `token=` parameter is lost in step2',
+    'The `token=` parameter breaks oauth2 with `state`'
+  ]) {
+    expect(containsSecretLike(input), input).toBe(false)
+  }
+})
+
 it('redacts Slack xoxe- refresh tokens', () => {
   expect(redactSecretLike('refresh xoxe-1-made-up-example-token')).toBe('refresh [redacted-secret]')
 })

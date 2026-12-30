@@ -7,7 +7,7 @@ import type {
   TerminalDocumentTerminal
 } from '../document-terminal-shape'
 
-export type QueryReplyTerminal = {
+type QueryReplyTerminal = {
   attachCustomKeyEventHandler: (handler: () => boolean) => void
   textarea?: {
     readOnly: boolean
@@ -25,13 +25,13 @@ export function resumeTerminalDataReplyAuthority(scope: TerminalDocumentScope) {
   scope.terminalDataRepliesEnabled = true
 }
 
-export function forwardTerminalDataReply(scope: TerminalDocumentScope, data: string) {
+function forwardTerminalDataReply(scope: TerminalDocumentScope, data: string) {
   if (scope.terminalDataRepliesEnabled) {
     notify(scope, { type: 'terminal-data', bytes: data })
   }
 }
 
-export function enqueueTerminalDataReplyBoundary(scope: TerminalDocumentScope, gen: number) {
+function enqueueTerminalDataReplyBoundary(scope: TerminalDocumentScope, gen: number) {
   enqueueWriteBoundary(scope, function () {
     if (gen === scope.terminalGeneration) {
       scope.terminalDataRepliesEnabled = true

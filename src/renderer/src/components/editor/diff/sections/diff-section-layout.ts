@@ -1,10 +1,10 @@
-import type { GitDiffResult } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
 import { shouldLoadCombinedDiffOnDemand } from '../../combined-diff/load-sections/combined-diff-on-demand-load'
 import type { DiffSection } from './diff-section-types'
 import {
   countLinesLikeSplit,
   type DiffLineCounts
-} from '../../../../../../shared/source-control/diff/large-diff-render-limit'
+} from '#shared/source-control/diff/large-diff-render-limit'
 
 const DIFF_LINE_HEIGHT = 19
 const DIFF_SECTION_PADDING_HEIGHT = 19
@@ -80,7 +80,7 @@ export function getDiffSectionBodyHeight({
   )
 }
 
-export function getDiffSectionEstimatedHeight({
+function getDiffSectionEstimatedHeight({
   collapsed,
   measuredContentHeight,
   originalContent,

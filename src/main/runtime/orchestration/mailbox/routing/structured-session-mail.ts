@@ -1,12 +1,12 @@
 import {
   isOrchestrationMessage,
   type AgentMessageSource
-} from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/agent-session/journal/agent-session-message-source'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   OPERATOR_CLOSE_EXIT_CAUSE,
   type TerminalExitCause
-} from '../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+} from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { closedChatWorkersForSession } from '../../workers/lifecycle/chat-assignee'

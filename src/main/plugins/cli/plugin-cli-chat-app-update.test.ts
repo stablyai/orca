@@ -6,7 +6,7 @@ import { PLUGIN_CHAT_APPS_SINCE } from '#shared/plugins/manifest/plugin-schema-f
 const KEY = 'samples.chat'
 const PLACE = { kind: 'folder' as const, path: '/chat' }
 
-afterEach(() => vi.unstubAllEnvs())
+afterEach(() => vi.unstubAllGlobals())
 
 // `--all` runs without anybody looking, and new code could read and write in the owner's name.
 it.each([
@@ -14,11 +14,11 @@ it.each([
   ['only brings a theme now', { disabled: false, main: undefined }]
 ])('asks before it replaces a chat app plugin that %s', async (_name, { disabled, main }) => {
   vi.resetModules()
-  vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '1')
+  vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
   const { settlePluginCliCandidate } = await import('./plugin-cli-install')
   const { testPluginManifest } = await import('../plugin-service.test-fixture')
   const base = { id: 'chat', engines: { orca: `>=${PLUGIN_CHAT_APPS_SINCE}` } }
-  const chatApps = [{ id: 'chat', name: 'Chat', chatApi: 1 }]
+  const chatApps = [{ id: 'chat', name: 'Chat', chatApi: 'trial-2' }]
   const installed = {
     pluginKey: KEY,
     rootDir: '/plugins/chat',

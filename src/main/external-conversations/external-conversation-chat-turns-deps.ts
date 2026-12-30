@@ -1,11 +1,11 @@
 // What ChatTurns reads and tells: the chat's status rows, its links and turn records, and the
 // conversation it emits turn events to.
-import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
-import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { ConnectorTurnOrigin } from '../../shared/connectors/connector-cloud-contract'
-import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { PendingPrompt } from '#shared/agent-status/contracts/agent-pending-prompt'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { ConnectorTurnOrigin } from '#shared/connectors/connector-cloud-contract'
+import type { ConnectorWorkLink } from '#shared/connector-work-link-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type { LinkedConversation } from './external-conversation-links'
 import type { ConversationWorkersDeps } from './external-conversation-workers'
 import type { LeaveLines } from './external-conversation-leave-lines'

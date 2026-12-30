@@ -18,8 +18,8 @@ import {
   UNSEEN_SCROLL_PX
 } from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { MessageRow } from '../../native-chat/messages/rows/NativeChatMessageRow'
 import {
   geometryOf,
