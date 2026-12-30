@@ -106,7 +106,7 @@ vi.mock('./agent-list-row-text', async (importOriginal) => {
 
 // The tab's chrome and each row's leaf widgets are outside what this contract counts.
 vi.mock('../home/tabs/MobileHomeTabHeader', () => ({
-  useMobileHomeTabTitle: () => ({ scrollProps: {} }),
+  useMobileHomeTabTitle: () => ({ scrollProps: {}, list: { current: null } }),
   MobileHomeTabHeader: () => null
 }))
 vi.mock('../home/tabs/MobileHomeTabComputer', () => ({

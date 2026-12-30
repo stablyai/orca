@@ -139,7 +139,8 @@ export function MobileAgentSimpleRowContent(props: {
           ) : null}
           {lines.place ? (
             <Text style={styles.where} numberOfLines={1}>
-              {lines.detail ? ` · ${lines.place}` : lines.place}
+              {/* One line trims a plain leading space on the page. */}
+              {lines.detail ? `\u00A0· ${lines.place}` : lines.place}
             </Text>
           ) : null}
           {second}

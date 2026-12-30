@@ -101,6 +101,8 @@ export const appActParamsSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('dismiss-update'), version: versionSchema }),
   z.strictObject({ action: z.literal('check-update') }),
   z.strictObject({ action: z.literal('dismiss-sent-workspace'), id: z.number().int() }),
+  // The page showed `putAside`, so no other screen shows it again.
+  z.strictObject({ action: z.literal('put-aside-shown'), expect: z.string() }),
   z.strictObject({
     action: z.literal('set-appearance'),
     value: z.enum(['system', 'light', 'dark'])

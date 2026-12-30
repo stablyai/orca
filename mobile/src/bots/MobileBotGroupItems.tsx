@@ -424,6 +424,10 @@ export function MobileBotGroupItems({
         onOpenWorker={(worker) => open.worker(worker, visit())}
         onOpenFile={(path, options) => open.file(itemBot, path, visit(), options)}
         onCommentBoxHeight={setBoxHeight}
+        rowOf={(uid) =>
+          BOT_ITEM_GROUP_IDS.flatMap((id) => groups[id]).find((item) => item.uid === uid) ?? null
+        }
+        isNew={isUnseen}
       />
     ) : null
 

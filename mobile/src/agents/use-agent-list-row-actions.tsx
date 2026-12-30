@@ -14,6 +14,7 @@ import { useReopenThread } from './threads/use-reopen-thread'
 import { useThreadActions } from './threads/use-thread-actions'
 import type { AgentActivityChange, AgentListRow } from './agent-list-rows'
 import type { AgentListRowHandlers } from './MobileAgentListRows'
+import { failToast } from '../components/feedback/fail-toast'
 
 /**
  * Tap opens the agent's tab and marks it read; long-press offers it, its workspace, its title and
@@ -71,7 +72,8 @@ export function useAgentListRowActions(
           return
         }
         const desktop = hosts.find((host) => host.id === failure.hostId)?.name
-        showToast(
+        failToast(
+          showToast,
           failure.needsDesktopWindow && desktop
             ? t('agents.activity.needsWindow', 'Couldn’t update. Open Orca on {{desktop}}.', {
                 desktop

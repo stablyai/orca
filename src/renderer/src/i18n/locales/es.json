@@ -28740,6 +28740,8 @@
         "restartGaveUp_other": "No se pudo reiniciar el servidor Orca en {{distro}} después de {{count}} intentos",
         "restartGaveUp_many": "No se pudo reiniciar el servidor Orca en {{distro}} después de {{count}} intentos",
         "distroStoppedMeanwhile": "{{distro}} se detuvo antes de que Orca terminara. Orca solo la vuelve a iniciar cuando tú lo pides.",
+        "removeCommandFailed": "Orca no pudo confirmar que su servidor en {{distro}} se detuvo.",
+        "removeCommandUnanswered": "{{distro}} no respondió a tiempo mientras Orca detenía su servidor.",
         "serviceUnconfirmed": "El servicio WSL no confirmó si la distro está en ejecución.",
         "peerCheckFailed": "Orca no pudo consultar al host WSL si otro Orca en este equipo aún lo usa: {{detail}}",
         "removalUnrecorded": "Orca no pudo registrar qué quedó en ejecución tras esta eliminación: {{detail}}",
@@ -29332,6 +29334,8 @@
       "count": "{{count}} terminales en ejecución"
     },
     "restartedInputNotSent": "El terminal se reinició mientras escribías, así que parte de la entrada puede no haberle llegado. Revisa el nuevo shell antes de volver a escribirla.",
+    "typedTextMayBeLost": "Es posible que parte del texto escrito no haya llegado al terminal.",
+    "orcaReconnecting": "Reconectando…",
     "typingBeforeStartNotSent": "Algunas teclas pulsadas mientras se iniciaba el terminal no se enviaron.",
     "stalledDaemonBanner": {
       "body": "El trabajo en segundo plano en este equipo se ha atascado. Es posible que la escritura y las terminales nuevas no funcionen. Reiniciar el servicio de terminal finaliza sus terminales y comandos en ejecución.",
@@ -36725,7 +36729,7 @@
         "removeTitle": "¿Quitar {{name}} de {{place}}?",
         "removeNote": "Al quitarlo se detiene el trabajo nuevo desde {{service}} y se borran sus credenciales de {{host}}. No elimina la aplicación en {{service}}.",
         "removeConfirm": "Quitar",
-        "howToAsk": "Envía un mensaje directo a <code>{{name}}</code> o menciona a <code>@{{name}}</code> en un grupo para iniciar un hilo. Responde dentro del hilo para continuar.",
+        "howToAsk": "Envía un mensaje directo a <code>{{name}}</code> o menciona a <code>@{{name}}</code> en un grupo. Responde a sus mensajes para continuar.",
         "appSettings": "Configuración de la app de {{service}}",
         "exportDiagnostics": "Exportar diagnóstico",
         "listensLocal": "Escucha mientras {{host}} está despierto.",
@@ -36988,8 +36992,8 @@
         "failedNext": "No se ha perdido nada. Vuelve a intentarlo para continuar desde ahí. Si sigue fallando, desconecta y configura {{name}} de nuevo."
       },
       "prepare": {
-        "seen": "Así lo ve la gente en Teams.",
-        "check": "Comprueba primero el nombre y la imagen. Cambiarlos después requiere otra vez a tu administrador de Teams."
+        "seen": "En Teams, la gente ve este nombre, no esta imagen.",
+        "check": "Comprueba primero el nombre. Cambiarlo después requiere otra vez a tu administrador de Teams."
       },
       "done": {
         "title": "{{name}} está en Teams",
@@ -37095,9 +37099,9 @@
       },
       "update": {
         "button": "Actualizar en Teams",
-        "old": "Teams todavía muestra el nombre o la imagen antiguos de {{name}}.",
+        "old": "Teams todavía muestra el nombre antiguo de {{name}}.",
         "title": "Actualizar {{name}} en Teams",
-        "how": "Teams todavía muestra el nombre y la imagen antiguos. Tu administrador de Teams los actualiza con este archivo.",
+        "how": "Teams todavía muestra el nombre antiguo. Tu administrador de Teams lo actualiza con este archivo.",
         "message": "Actualiza el asistente {{name}} en el centro de administración de Teams: ábrelo en Administrar aplicaciones, elige Cargar archivo y selecciona el archivo adjunto.",
         "addAgain": "Después de la actualización, quita a {{name}} de cada equipo y vuelve a añadirlo. Si no, puede dejar de ver los mensajes anteriores de los hilos."
       },

@@ -68,7 +68,6 @@ function MobileNativeChatMessageImpl({
   turnStatus,
   turnStatusAbove = false,
   turnStatusWithin = false,
-  turnStatusLive = false,
   turnStatusGap = 0,
   turnSummary,
   beforeActions,
@@ -183,7 +182,6 @@ function MobileNativeChatMessageImpl({
         expanded={turnExpanded ?? false}
         fontScale={fontScale}
         onToggleExpanded={turnKey && onToggleTurn ? () => onToggleTurn(turnKey) : undefined}
-        live={turnStatusLive}
         summary={turnSummary}
       />
     </View>

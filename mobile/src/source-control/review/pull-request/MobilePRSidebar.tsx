@@ -57,6 +57,7 @@ import { prTabStylesSheet } from './pr-tab-styles'
 import { mobilePrSidebarStylesSheet } from './mobile-pr-sidebar-styles'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { formatReviewNumber } from './mobile-gitlab-mr-adapter'
+import { LoadedContent } from '../../../components/motion/LoadedContent'
 
 type BranchCompare = { commitsAhead?: number; baseRef: string } | null
 
@@ -163,7 +164,7 @@ export function MobilePrTabBody({
   const container = [styles.container, grouped && styles.containerGrouped]
   if (branch === 'none') {
     return (
-      <View style={container}>
+      <LoadedContent style={container}>
         <ScrollView
           style={styles.scroll}
           // The empty state centres in the room left above the Link row.
@@ -177,14 +178,14 @@ export function MobilePrTabBody({
           <PrTabEmptyState tab={tab} branchCompare={branchCompare} />
         </ScrollView>
         {footer}
-      </View>
+      </LoadedContent>
     )
   }
   if (branch !== 'ready' || state.kind !== 'ready') {
     return null
   }
   return (
-    <View style={container}>
+    <LoadedContent style={container}>
       <ScrollView
         ref={scrollRef}
         style={styles.scroll}
@@ -202,7 +203,7 @@ export function MobilePrTabBody({
         <PrTabSections tab={tab} data={state.data} onOpenFiles={onOpenFiles} />
       </ScrollView>
       {footer}
-    </View>
+    </LoadedContent>
   )
 }
 
