@@ -5248,8 +5248,7 @@
       },
       "errors": {
         "hostChangedInFlight": "O host mudou enquanto {{method}} estava em andamento; atualize para verificar se foi executado.",
-        "linearFilterUpdateRequired": "Este runtime remoto precisa ser atualizado para filtrar issues do Linear.",
-        "remoteDownloadUpdateRequired": "O download remoto de arquivos requer um servidor Orca mais recente. Atualize o servidor headless e tente novamente."
+        "linearFilterUpdateRequired": "Este runtime remoto precisa ser atualizado para filtrar issues do Linear."
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} +{{count}} mais",
@@ -7614,7 +7613,6 @@
             "0acdc17891": "Família de fonte padrão do terminal para novos painéis e atualizações em tempo real.",
             "33031c1465": "tamanho do texto",
             "0fe0073f0c": "Tamanho de fonte padrão do terminal para novos painéis e atualizações em tempo real.",
-            "ask_before_closing_running_terminals_description": "Confirme antes de fechar um terminal com um comando ou agente ativo.",
             "scrollSpeed": {
               "description": "Ajuste a rolagem normal, rápida e em tela cheia do terminal.",
               "dd481aaad2": "Velocidade de Rolagem"
@@ -7631,11 +7629,6 @@
             "wheel": "roda",
             "trackpad": "trackpad",
             "tui": "tui",
-            "a0c44061ee": "confirmar",
-            "close_terminal": "fechar",
-            "running": "em execução",
-            "command": "comando",
-            "agent": "agente",
             "process": "processo",
             "prompt": "prompt",
             "stop": "parar",
@@ -24946,7 +24939,11 @@
         "automaticSwitchOnwardMoved": "{{from}} está desconectado. Alternado para {{to}}",
         "permissionNextMessage": "{{mode}} se aplica a partir da sua próxima mensagem. Interrompa esta resposta para aplicar agora.",
         "permissionOwnNextMessage": "As configurações de {{agent}} se aplicam a partir da sua próxima mensagem. Interrompa esta resposta para aplicá-las agora.",
-        "codexModelRerouted": "O Codex trocou de modelo: {{from}} → {{to}}."
+        "codexModelRerouted": "O Codex trocou de modelo: {{from}} → {{to}}.",
+        "modelRequiresCliVersion": "{{model}} requer {{cli}} {{minVersion}} ou posterior.",
+        "modelRequiresNewerCli": "{{model}} requer uma versão mais recente de {{cli}}.",
+        "cliUpdatedSendAgain": "{{cli}} atualizada. Envie novamente.",
+        "cliUpdatedNewChat": "{{cli}} atualizada. Inicie um novo chat para usar a nova versão."
       },
       "composer": {
         "planMode": "Planejar",
@@ -28928,6 +28925,7 @@
       "redoDeleteKeptChanges": "Ao refazer, '{{name}}' foi mantido porque foi alterado após ser restaurado ao desfazer."
     },
     "agentNotes": {
+      "customCliUnavailable": "Suas notas continuam editáveis. Escolha um agente integrado, se disponível.",
       "targetSelected": "selecionado",
       "targetActive": "ativo",
       "empty": "Nenhuma nota para enviar.",
@@ -29892,6 +29890,9 @@
     },
     "switchSessions": {
       "notChecked": "Não foi possível verificar sessões em execução de {{agent}}. As que ainda estiverem em execução permanecem na conta anterior até você reiniciá-las."
+    },
+    "usage": {
+      "otherAccount": "Outra conta"
     }
   },
   "fileSearch": {
@@ -31169,7 +31170,8 @@
     "compat": {
       "compatible": "O cliente e o servidor do ambiente de execução são compatíveis.",
       "clientTooOld": "Este cliente Orca é antigo demais para o servidor selecionado. Atualize o Orca nesta máquina. Protocolo do cliente: {{clientProtocol}}; o servidor exige o protocolo de cliente {{requiredProtocol}}.",
-      "serverTooOld": "Este app precisa de uma versão mais recente do Orca em {{host}}. Nesse computador, abra orca.dev/download e instale o Orca por cima da versão antiga. Até lá, tudo o que está em execução nele continua em execução."
+      "serverTooOld": "Este app precisa do Orca {{version}} ou mais recente em {{host}}. Nesse computador, abra orca.dev/download, instale o Orca por cima da versão antiga e reinicie-o. Até lá, tudo o que está em execução nele continua em execução.",
+      "serverTooOldOpenUpdates": "Este app precisa do Orca {{version}} ou mais recente em {{host}}. Abra “Atualizações” na barra de status para atualizá-lo ou ver como fazer isso. Até lá, tudo o que está em execução nele continua em execução."
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "Código de pareamento inválido. Era esperada uma URL orca://pair?... ou dados de pareamento sem URL.",
@@ -37694,6 +37696,8 @@
     "usage": {
       "blockedUntilReset": "Bloqueado até o limite ({{window}}) ser redefinido em {{duration}}",
       "blockedUntilResetUnknown": "Bloqueado até o limite ({{window}}) ser redefinido",
+      "limitReached": "Limite ({{limit}}) atingido · {{usage}}",
+      "modelWeekly": "{{model}} semanal",
       "cursorModelsPool": "Modelos do Cursor"
     }
   },
