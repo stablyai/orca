@@ -24,6 +24,24 @@ import {
   type HiddenOutputSnapshotResult
 } from './hidden-output-snapshot-serialize'
 
+/** Only an image can show what the full queue dropped. The next live chunk asks again, or the timer if none comes. */
+function askBusyHostAgain(session: HiddenOutputRestoreRequestSession): boolean {
+  if (
+    !session.hiddenRestoreQueue.lostOutputAfter(undefined) ||
+    !session.hiddenRestoreBudget.mayWaitForBusyHost()
+  ) {
+    return false
+  }
+  session.hiddenRestore.oweAfterMissedSnapshot()
+  session.hiddenRestore.deferRetry()
+  session.hiddenRestore.scheduleRetry(() => {
+    if (!session.disposed && session.hiddenRestore.needed) {
+      session.requestHiddenOutputRestoreIfNeeded()
+    }
+  })
+  return true
+}
+
 export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreRequestSession): void {
   session.requestHiddenOutputRestoreIfNeeded = function (opts?: {
     bypassScheduler?: boolean
@@ -151,19 +169,7 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
           return
         }
         if (snapshotResult.kind === 'retry-worthy') {
-          // Only an image can show what the full queue dropped. The next live chunk asks again, or the timer if none comes.
-          if (
-            snapshotResult.busy &&
-            session.hiddenRestoreQueue.lostOutputAfter(undefined) &&
-            session.hiddenRestoreBudget.mayWaitForBusyHost()
-          ) {
-            session.hiddenRestore.oweAfterMissedSnapshot()
-            session.hiddenRestore.deferRetry()
-            session.hiddenRestore.scheduleRetry(() => {
-              if (!session.disposed && session.hiddenRestore.needed) {
-                session.requestHiddenOutputRestoreIfNeeded()
-              }
-            })
+          if (snapshotResult.busy && askBusyHostAgain(session)) {
             return
           }
           if (session.hiddenRestoreBudget.chargeRefusal(snapshotResult.source)) {
