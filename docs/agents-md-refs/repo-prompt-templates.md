@@ -15,6 +15,8 @@ does not run (`enableIssueAutomation` is off there).
 agent is selected and the user wrote no note, and replaces the usual linked-item
 draft. The note Orca fills in when a review is picked (`PR #7 — title`) does not
 count as the user's. The draft is never submitted for the user.
+Text in the start page's task box, including a picked `#7`, is the user's own
+prompt, so the template is not used there.
 Without a template, the draft is `Review {{artifact_url}}`.
 
 The naming is deliberately provider-neutral. One key covers pull requests and

@@ -131,8 +131,9 @@ export async function prepareWorktreeCreationHooks(
 
   let launchRequest = request
   const { reviewPrompt } = preparation
-  // Declining setup scripts says nothing about a review prompt, which runs nothing.
-  if (reviewPrompt && preparation.executionHostId) {
+  // Declining setup scripts says nothing about a review prompt, which runs nothing. A task typed on
+  // the start page leaves no linked draft, and the template must never replace it.
+  if (reviewPrompt && request.launchDraftPrompt && preparation.executionHostId) {
     const confirmed = await readAndConfirmRuntimeIssueCommand(
       useAppStore.getState,
       request.repoId,
@@ -148,7 +149,7 @@ export async function prepareWorktreeCreationHooks(
     const draft = buildReviewDraftPrompt({ ...reviewPrompt, ...confirmed })
     if (draft) {
       launchRequest = withDraftPrompt(request, draft)
-      if (request.launchDraftPrompt && request.agentLaunchRoute === 'structured-native-chat') {
+      if (request.agentLaunchRoute === 'structured-native-chat') {
         replaceSeededChatDraft(creationId, request.launchDraftPrompt, draft)
       }
     }

@@ -57,3 +57,28 @@ it.each([
   expect(prepared?.launchDraftPrompt).toBe(row.prompt)
   expect(prepared?.issueCommand).toBeUndefined()
 })
+
+it('keeps a task typed on the start page instead of the review template', async () => {
+  const readIssueCommand = vi.fn(async () => ({ status: 'ok', localContent: null, source: 'none' }))
+  vi.stubGlobal('window', { api: { hooks: { readIssueCommand } } })
+  const entry = makeVisiblePendingWorktreeCreation('creation-1')
+  const request: WorktreeCreationRequest = {
+    ...entry.request,
+    quickPrompt: `Only check leaks\n\n${url}`,
+    launchDraftPrompt: undefined,
+    promptDelivery: 'auto-submit',
+    hookPreparation: {
+      executionHostId: 'local',
+      reviewPrompt: { number: 7, artifactUrl: url }
+    }
+  }
+  useAppStore.setState({ pendingWorktreeCreations: { 'creation-1': { ...entry, request } } })
+
+  const prepared = await prepareWorktreeCreationHooks('creation-1', request)
+
+  expect(prepared).toMatchObject({
+    quickPrompt: request.quickPrompt,
+    promptDelivery: 'auto-submit'
+  })
+  expect(prepared?.launchDraftPrompt).toBeUndefined()
+})
