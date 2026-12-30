@@ -10,6 +10,8 @@ import type {
 // A world of our own in the HTML guest, separate from both the page and Electron's preload.
 const SHOT_WORLD = 1001
 const PRESS_TIMEOUT_MS = 2000
+// If the guest event loop itself stalls, even its next frame cannot invalidate a late press.
+const PRESS_FRAME_MS = 1000 / 60
 
 /** Only the query is supplied by the caller. Never evaluate a selector or script from the CLI. */
 function preparePressScript(query: PluginShotQuery, url: string, ticket: string): string {
@@ -42,20 +44,25 @@ function preparePressScript(query: PluginShotQuery, url: string, ticket: string)
       if (!document.hidden) discard()
     }, { signal: events.signal })
     window.addEventListener('pagehide', discard, { signal: events.signal })
-    const press = async () => {
-      await new Promise(resolve => requestAnimationFrame(resolve))
-      if (globalThis[key]?.press !== press) return 'the press was cancelled'
+    const press = (until) => {
       discard()
       const current = find()
       if (current.length !== 1 || current[0] !== target) return 'the target changed'
       if (target.matches(':disabled') || target.closest('[aria-disabled="true"]')) return 'the control is disabled'
       if (target.form && target.type !== 'button') return 'cannot submit or reset a form'
       if (location.href !== ${JSON.stringify(url)}) return 'the panel navigated'
-      if (performance.now() >= expires) return 'the press expired'
+      if (performance.now() >= until) return 'the press expired'
       target.click()
       return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))
     }
-    globalThis[key] = { press, discard }
+    const arm = () => new Promise(resolve => requestAnimationFrame(() => {
+      if (globalThis[key]?.arm !== arm) return resolve('the press was cancelled')
+      const until = Math.min(expires, performance.now() + ${PRESS_FRAME_MS})
+      globalThis[key] = { press: () => press(until), discard }
+      requestAnimationFrame(discard)
+      resolve(true)
+    }))
+    globalThis[key] = { arm, discard }
     return true
   })()`
 }
@@ -91,28 +98,39 @@ async function pressWhileHidden(
   owner.on('restore', cancel)
   owner.on('closed', cancel)
   try {
-    const ready = await withTimeout<unknown>(
-      run(preparePressScript(query, url, ticket)),
-      PRESS_TIMEOUT_MS,
+    // The frame is only a readiness signal. Recheck the owner after it, even if
+    // cancellation has not reached the guest. An unused grant expires next frame.
+    const missing = "'the press expired, was cancelled or the panel navigated'"
+    const guardedRun = async (script: string, timeout: string) => {
+      const remaining = expires - performance.now()
+      if (
+        cancelled ||
+        remaining <= 0 ||
+        owner.isDestroyed() ||
+        guest.isDestroyed() ||
+        guest.getURL() !== url ||
+        windowShown()
+      ) {
+        return 'the press expired or the window became visible'
+      }
+      return withTimeout<unknown>(run(script), remaining, timeout)
+    }
+    const ready = await guardedRun(
+      preparePressScript(query, url, ticket),
       'the panel did not prepare the press'
     )
     if (ready !== true) {
       return ready
     }
-    const remaining = expires - performance.now()
-    if (
-      cancelled ||
-      remaining <= 0 ||
-      owner.isDestroyed() ||
-      guest.isDestroyed() ||
-      guest.getURL() !== url ||
-      windowShown()
-    ) {
-      return 'the press expired or the window became visible'
+    const armed = await guardedRun(
+      `${slot}?.arm?.() ?? ${missing}`,
+      'the panel did not arm the press'
+    )
+    if (armed !== true) {
+      return armed
     }
-    return await withTimeout<unknown>(
-      run(`${slot}?.press() ?? 'the press expired, was cancelled or the panel navigated'`),
-      remaining,
+    return await guardedRun(
+      `${slot}?.press?.() ?? ${missing}`,
       'the panel did not finish drawing; the press may have run'
     )
   } finally {
