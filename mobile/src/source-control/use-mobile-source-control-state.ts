@@ -77,8 +77,9 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
       setWorkflowError(next)
       clearStagingFailure()
     },
-    [clearStagingFailure]
+    [clearStagingFailure, setWorkflowError]
   )
+  const dismissActionError = useCallback(() => setActionError(null), [setActionError])
   const keyboardLift = useMobileSourceControlKeyboardLift()
   const busyActionRef = useRef<string | null>(null)
   const worktreeLabel = getWorktreeLabel(name, worktreeId, t)
@@ -282,6 +283,8 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     showActionSheet,
     setShowActionSheet,
     actionError: workflowError ?? staging.failureText,
+    actionErrorLead: workflowError === null ? staging.failureLead : null,
+    dismissActionError,
     stagingFailure: staging.failure,
     commitFailureRecovery,
     commitFailureRecoveryAction,

@@ -30,6 +30,7 @@ import type {
 } from './antigravity-account-usage-view'
 import { EarlierUsageContext, ProviderUsageWindows } from './ProviderUsageWindows'
 import { UsageStatusNote } from './usage/UsageStatusNote'
+import { WaitSpinner } from '../components/feedback/WaitSpinner'
 
 type ProviderAccountSwitch = {
   /** The host takes a phone's OpenCode, Devin and Antigravity switches. */
@@ -158,11 +159,7 @@ export function AntigravityAccountSection({
       return undefined
     }
     if (usage.kind === 'fetching') {
-      return (
-        <View style={styles.fetchingDetail}>
-          <ActivityIndicator size="small" color={colors.textSecondary} />
-        </View>
-      )
+      return <WaitSpinner style={styles.fetchingDetail} />
     }
     if (usage.kind === 'cached') {
       return <ProviderUsageWindows limits={usage.limits} now={now} />

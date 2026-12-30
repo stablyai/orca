@@ -189,7 +189,6 @@
       "invalidPairingCode": "配對碼無效，請從電腦複製後重新貼上",
       "invalidQrCode": "無效的 Orca QR Code",
       "openSettings": "開啟設定",
-      "pairingFailed": "配對失敗：{{error}}",
       "pasteCodeMessage": "複製電腦上 QR Code 下方顯示的配對碼。",
       "pasteCodePlaceholder": "orca://pair?code=... 或貼上配對碼",
       "pasteCodeTitle": "貼上配對碼",
@@ -258,7 +257,6 @@
       "predictiveEchoStyle": "預測文字樣式"
     },
     "pairing": {
-      "connectTimedOut": "你的電腦在 {{seconds}} 秒內沒有回應。",
       "codeExpired": "此配對碼已過期或已被使用。請在電腦上顯示新的配對碼。",
       "noAnswer": "你的電腦沒有回應。請確認電腦未進入睡眠且已開啟 Orca，然後再試一次。",
       "looking": "正在尋找你的電腦…",
@@ -2745,9 +2743,11 @@
       "connectionLog": "連線記錄",
       "pickComputer": "{{name}} 的連線記錄，選擇電腦",
       "more": "更多操作",
-      "retrySending": "重新傳送",
+      "sendFailed": "無法傳送報告",
+      "copied": "已複製報告",
+      "copyFailed": "無法複製報告",
       "sending": "正在傳送…",
-      "sent": "診斷資訊已傳送",
+      "sent": "報告已傳送給 Orca",
       "stateWithAttempt": "{{state}} · 第 {{attempts}} 次嘗試"
     },
     "mobileWebBundleProbeRow": {
@@ -2784,13 +2784,14 @@
       "openDesktop": "必須在電腦上開啟 Orca，才能接受連線。",
       "pairAfterUpdate": "更新後，可能需要透過 QR Code 重新配對。",
       "reconnectWifi": "試著讓兩部裝置重新連上 WiFi。",
+      "getRelay": "若要使用 Relay，請在電腦上登入 Orca 並重新配對。",
       "restartBothApps": "若持續逾時，請重新啟動兩端的應用程式。",
       "restartDesktop": "試著重新啟動 Orca，行動版連線伺服器會隨之啟動。",
       "restartTailscale": "iOS/Android 可能導致通道卡住而沒有任何提示。請在 Tailscale 應用程式中關閉 Tailscale，再重新開啟。",
-      "restrictedNetwork": "公司或學校的網路可能封鎖 P2P，請試著改用個人熱點。",
+      "restrictedNetwork": "公司或學校的網路可能封鎖直接連線，請試著改用個人熱點。",
       "retryHost": "返回電腦清單，點一下其中一台以重試。",
-      "sameNetwork": "兩部裝置必須連上同一個區域網路（LAN），透過 Tailscale 連線時除外。",
-      "sameSubnet": "乙太網路（Ethernet）和 WiFi 必須位於同一個子網路。",
+      "relayAnywhere": "使用 Orca Relay 時不需要同一個 Wi-Fi，它可從任何地方連線。",
+      "sameNetwork": "沒有 Relay 時，手機和電腦必須在同一個網路，或都連上 Tailscale。",
       "updateTailscale": "請更新 Tailscale 應用程式，近期版本已修正重新連線的錯誤。",
       "vpnRouting": "Tailscale 以外的 VPN 可能將本機網路流量導向遠端伺服器。",
       "wifiSignal": "檢查手機的 WiFi 訊號強度。",
@@ -2817,7 +2818,6 @@
       "pairedCount": "已配對 {{count}} 台",
       "pairedHosts": "已配對的電腦",
       "platform": "平台",
-      "reachable": "可透過 {{endpoint}} 連線",
       "unexpectedResponse": "非預期的回應"
     },
     "webShellUpdateFailureCopy": {
@@ -3216,7 +3216,8 @@
     },
     "emptyState": {
       "connectComputer": "連線至你的電腦",
-      "openSettingsMobile": "在電腦上開啟 Orca，然後前往「設定」→「行動版」。"
+      "openSettingsMobile": "在電腦上開啟 Orca，然後前往「設定」→「行動版」。",
+      "getOrca": "電腦上還沒有 Orca？前往 orca.dev 取得"
     },
     "automationsTab": {
       "connectDesktop": "請連線 {{desktop}}，才能檢視及執行自動化。",
@@ -3415,7 +3416,8 @@
       "save": "儲存",
       "removeComputer": "移除電腦",
       "updateStepsDesktop": "請在電腦上開啟 Orca 並檢查更新。",
-      "updateStepsServerOld": "此伺服器使用的是較舊版本，不支援跨機器更新。請在伺服器本機更新一次，之後即可從這裡更新。"
+      "updateStepsServerOld": "此伺服器使用的是較舊版本，不支援跨機器更新。請在伺服器本機更新一次，之後即可從這裡更新。",
+      "discardMessage": "你對這台電腦名稱或位址的變更尚未儲存。"
     },
     "updates": {
       "cliFailedTitle": "{{product}} 更新失敗",
@@ -3737,7 +3739,9 @@
       "projectUnavailableOnHost": "此主機上無法使用該項目的專案。",
       "searchFailed": "搜尋失敗",
       "selectedAgentDisabled": "所選代理程式已停用。建立前請先選擇已啟用的代理程式。",
-      "jiraLinkFailed": "無法載入此 Jira 連結。請清除欄位內容，然後重新貼上。"
+      "jiraLinkFailed": "無法載入此 Jira 連結。請清除欄位內容，然後重新貼上。",
+      "noBase": "找不到起始分支。請選擇其他分支後重試。",
+      "noGitAccess": "電腦無法登入此專案的 Git 伺服器。"
     },
     "projectTargets": {
       "hostsConfigured": "已設定 {{count}} 台主機"
@@ -3747,7 +3751,7 @@
       "taskUnconfirmed": "Orca 無法確認任務是否已傳送。請先檢查工作區，再決定是否重新傳送。",
       "draftSaveFailed": "無法儲存草稿變更。再次傳送前請先檢查工作區。",
       "draftKept": "重新開啟「新工作區」即可查看草稿。",
-      "promptNeedsUpdate": "請更新該電腦上的 Orca，以便在啟動時傳送任務。",
+      "promptNeedsNewerOrca": "附帶任務直接開始需要較新的版本。",
       "taskNotSent": "任務未傳送。重新開啟「新工作區」即可查看草稿。",
       "newWorkspace": "新工作區",
       "messageBot": "傳訊息給 {{name}}",
@@ -3794,8 +3798,7 @@
       "noProject": "沒有專案",
       "noProjectNeedsNewerOrca": "不選專案直接開始需要較新的版本。",
       "noProjectNeedsUpdate": "請更新 Orca",
-      "startWithoutProject": "不選專案直接開始",
-      "updateForNoProject": "請更新那台電腦上的 Orca，才能不選專案直接開始。"
+      "startWithoutProject": "不選專案直接開始"
     }
   },
   "notifications": {
@@ -6096,6 +6099,12 @@
       "stageSomeFailed": "部分檔案無法暫存。",
       "unstageFailed": "無法取消暫存 {{name}}。",
       "unstageSomeFailed": "部分檔案無法取消暫存。"
+    },
+    "gitErrors": {
+      "busy": "電腦上的 Git 正忙，請稍後再試。",
+      "changesInTheWay": "部分變更阻礙了此操作。請先提交或捨棄這些變更。",
+      "pullFirst": "遠端有較新的提交。請先拉取。",
+      "remoteUnreachable": "電腦無法連線到 Git 遠端。請再試一次。"
     },
     "fileList": {
       "stageAll": "暫存全部",
@@ -10684,7 +10693,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "無法檢查成品分享狀態。請再試一次以檢查這台電腦。",
     "openError": "無法開啟連結",
     "back": "返回成品",
     "phone": "使用手機版面",
