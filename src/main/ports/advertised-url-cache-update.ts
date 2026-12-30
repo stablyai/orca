@@ -27,6 +27,19 @@ export type CachedAdvertisedUrl = AdvertisedUrl & {
   laterBanner?: CachedAdvertisedUrl
 }
 
+type LiveListener = { kind: 'present'; pid: number; host?: string; ptyId?: string }
+
+// A partial lookup can see a listener before the next snapshot includes the port.
+// Keep an existing listener baseline so a later PID change still needs validation.
+function rememberFirstListener(
+  entry: CachedAdvertisedUrl,
+  listener: LiveListener | undefined
+): void {
+  if (listener && entry.baseline?.kind !== 'present') {
+    entry.baseline = listener
+  }
+}
+
 /**
  * A banner can arrive before we know which terminal started the server. Count each
  * terminal's entry against the cache limit, even when they all mention the same port.
@@ -36,7 +49,7 @@ export class AdvertisedUrlCache {
     CacheKey,
     {
       candidates: Map<string, CachedAdvertisedUrl>
-      lastListener?: { kind: 'present'; pid: number; host?: string; ptyId?: string }
+      lastListener?: LiveListener
     }
   >()
   private count = 0
@@ -77,11 +90,9 @@ export class AdvertisedUrlCache {
     const ptyId = listener?.terminalPtyId ?? (previous?.pid === pid ? previous?.ptyId : undefined)
     if (livePid !== undefined && (previous?.pid !== livePid || previous.ptyId !== ptyId)) {
       port.lastListener = { kind: 'present', pid: livePid, host: listener?.host, ptyId }
-      // A partial scan can be the first evidence of a listener. Record it for
-      // banners already waiting on this port without validating any other PTY.
       if (!previous) {
         for (const entry of port.candidates.values()) {
-          entry.baseline ??= port.lastListener
+          rememberFirstListener(entry, port.lastListener)
         }
       }
     }
@@ -101,7 +112,7 @@ export class AdvertisedUrlCache {
       port = { candidates: new Map() }
       this.ports.set(key, port)
     }
-    entry.baseline ??= port.lastListener
+    rememberFirstListener(entry, port.lastListener)
     const { candidates } = port
     // Insertion order breaks ties when several chunks arrive in the same millisecond.
     if (!candidates.delete(entry.ptyId)) {
