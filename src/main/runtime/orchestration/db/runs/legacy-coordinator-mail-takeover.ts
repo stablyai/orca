@@ -1,4 +1,4 @@
-import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { hasRunBindingKey, runCoordinatorKey } from '../../addressing/orchestration-caller-identity'
 import { OrchestrationStore } from '../orchestration-store'
 import { LEGACY_CONTRACT_VERSION } from '../contract-constants'

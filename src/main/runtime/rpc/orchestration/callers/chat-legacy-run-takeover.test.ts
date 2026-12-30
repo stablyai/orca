@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
-import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
+import { ORCHESTRATION_LEGACY_RUN_ID } from '#shared/orchestration/orchestration-rpc-contract'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '#shared/orchestration/orchestration-session-caller-codes'
 import { LEGACY_CONTRACT_VERSION } from '../../../orchestration/db/contract-constants'
 import { adoptLegacyRunIfNeeded } from '../../../orchestration/db/schema/adopt-legacy-run'
 import {

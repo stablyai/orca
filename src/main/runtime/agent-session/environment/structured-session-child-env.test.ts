@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import {
   ORCA_AGENT_SESSION_CALLER_TOKEN_ENV,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
-} from '../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { verifyAgentSessionCallerToken } from './session-caller-token'
 import {
   mergeSessionEnvironment,
