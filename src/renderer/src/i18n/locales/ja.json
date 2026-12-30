@@ -26960,7 +26960,7 @@
       "completeTitle": "インポート完了",
       "retry": "再試行",
       "done": "完了",
-      "title": "ブラウザからインポート",
+      "title": "閲覧データをインポート",
       "subtitle": "内蔵ブラウザに取り込むデータを選択",
       "fromLabel": "インポート元",
       "noBrowsers": "このデバイスに対応ブラウザが見つかりませんでした。",
@@ -27046,12 +27046,35 @@
       "passwordsUndecryptableCsvHint": "{{count}} 件の保存済みパスワードを復号できませんでした。{{browser}} から CSV をエクスポートしてインポートしてください。",
       "passwordsUndecryptableCsvHint_other": "{{count}} 件の保存済みパスワードを復号できませんでした。{{browser}} から CSV をエクスポートしてインポートしてください。",
       "passwordsUnsupportedBrowser": "{{browser}} からパスワードを直接インポートすることはできません。",
+      "unavailable": "このプロファイルにはインポートできるデータがありません。",
       "folder": {
-        "expired": "続けるにはプロファイルフォルダをもう一度選択してください。"
+        "copyAddress": "{{address}} をコピー",
+        "expired": "続けるにはプロファイルフォルダをもう一度選択してください。",
+        "profileFolder": "プロファイルフォルダー",
+        "profilePath": "プロフィール パス"
       },
       "files": {
         "expired": "続行するには、エクスポートしたファイルをもう一度選択してください。"
-      }
+      },
+      "another": "別のブラウザ",
+      "kinds": {
+        "passwords": "パスワード",
+        "cookies": "Cookie",
+        "history": "履歴",
+        "extensions": "拡張機能"
+      },
+      "onComputer": "このコンピュータ上",
+      "moreProfiles": "ほか {{count}} 件",
+      "notListed": "一覧にありませんか？",
+      "anotherDetail": "Zen、Thorium、LibreWolf などのプロファイルフォルダから",
+      "chooseProfile": "{{count}} 件のプロファイルから 1 つ選択してください。",
+      "profiles": "プロファイル",
+      "profileFolderHidden": "フォルダー非表示",
+      "whichProfile": "どちらの「{{name}}」ですか？ 使いたいプロファイルで",
+      "profileMatch": "を開きます。「{{field}}」の末尾は {{folders}} です。",
+      "back": "戻る",
+      "profilesCount_other": "{{count}} 件のプロファイル",
+      "profilesCount_one": "{{count}} 件のプロファイル"
     },
     "passkey": {
       "notice": {
@@ -27598,6 +27621,9 @@
     "richMarkdown": {
       "tooLarge": "ファイルがリッチ編集の上限（{{limit}}）を超えています。代わりにソースモードを表示します。",
       "openAnyway": "このまま開く",
+      "tableCellCheckbox": {
+        "label": "チェックボックスを切り替え"
+      },
       "toolbar": {
         "insert": "挿入",
         "codeBlock": "コードブロック",
@@ -29662,6 +29688,7 @@
   },
   "jira": {
     "savedFilters": {
+      "loading": "読み込み中…",
       "retry": "再試行",
       "find": "保存済みフィルターを検索",
       "noMatch": "一致するフィルターはありません。",
@@ -37233,7 +37260,8 @@
     "workspacePortStopFailed": "プロセスを停止できませんでした。",
     "workspacePortHostMismatch": "このポートは、ワークスペースが実行されているホストとは別のホストで見つかりました。先に再スキャンしてください。",
     "workspacePortSshStopUnsupported": "SSH ホスト上のプロセス停止はまだサポートされていません。",
-    "workspacePortNotOnServer": "このワークスペースはこのサーバーでは実行されていません。"
+    "workspacePortNotOnServer": "このワークスペースはこのサーバーでは実行されていません。",
+    "gitLabJobTraceHeadOmitted": "[以前のログ出力は省略されました: このジョブログは大きすぎるため全体を読み込めません。]"
   },
   "ports": {
     "relayedForwards": {
