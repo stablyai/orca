@@ -1,5 +1,6 @@
 import { watchSavedBrowserTabs } from './backend-saved-browser-tabs'
 import type { SavedBrowserTabs } from '#shared/backend/backend-saved-browser-tabs'
+import { registerBackendDesktopGroups } from './backend-desktop-groups-ipc-registration'
 import { BACKEND_DESKTOP_CORE_CHANNEL } from '#shared/backend/backend-control-lane'
 import {
   BackendDesktopCoreCallSchema,
@@ -40,6 +41,7 @@ type BackendDesktopCoreResult =
 export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDeps): () => void {
   const { registrar, store, runtime, services } = deps
   let stopWatching: (() => void) | undefined
+  const disposeGroups = registerBackendDesktopGroups(deps)
   let disposed = false
 
   registrar.handle(
@@ -53,6 +55,15 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         const { resolveDesktopAuthorizedPath } =
           await import('../filesystem/access/local-file-access-resolution')
         return resolveDesktopAuthorizedPath(req.args.path, store)
+      }
+      if (req.call === 'trustFloatingDirectory') {
+        const { trustFloatingWorkspaceDirectory } =
+          await import('../workspaces/paths/floating-workspace-directory')
+        if (!(await trustFloatingWorkspaceDirectory(store, req.args.path))) {
+          return false
+        }
+        await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+        return true
       }
       if (req.call === 'saveNativeUiState') {
         if (Object.keys(req.args.updates).length > 0) {
@@ -175,6 +186,7 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
     }
     disposed = true
     stopWatching?.()
+    disposeGroups()
     registrar.removeHandler?.(BACKEND_DESKTOP_CORE_CHANNEL)
   }
 }

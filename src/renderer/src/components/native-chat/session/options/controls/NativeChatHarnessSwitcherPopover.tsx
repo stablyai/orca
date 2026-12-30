@@ -38,7 +38,8 @@ import type { NativeChatHarnessSwitchControl } from '../structured/use-native-ch
 import { HarnessPendingSwitchNotice } from './HarnessPendingSwitchNotice'
 import { NativeChatModelCliUpdatePrompt } from './NativeChatModelCliUpdatePrompt'
 import { resolveModelCliUpdatePrompt } from '#shared/native-chat/input/session-options/native-chat-model-cli-update'
-import { useHarnessSwitcherEntries } from './use-harness-switcher-entries'
+import { useHarnessSwitcherEntries, type HarnessChatRow } from './use-harness-switcher-entries'
+import { DynamicAgentIcon } from '@/components/agent/icons/AgentIcon'
 import {
   buildHarnessSwitcherChatEntries,
   harnessSwitcherValue,
@@ -136,6 +137,7 @@ function ClaudeUpdateSettingsButton({
 
 function HarnessSwitcherBody({
   entries,
+  customChats,
   harnessSwitch,
   model,
   options,
@@ -150,6 +152,7 @@ function HarnessSwitcherBody({
   loadingAgents
 }: NativeChatHarnessSwitcherPopoverProps & {
   entries: AgentPickerEntry[]
+  customChats?: HarnessChatRow[]
   loadingAgents?: number
   paneAgent: Agent | undefined
   onPaneChange: (agent: Agent) => void
@@ -351,6 +354,34 @@ function HarnessSwitcherBody({
   return (
     <AgentLaunchPickerDropdown
       entries={chatEntries}
+      choices={customChats?.map((row) => {
+        const label = row.displayName ?? row.agent
+        return {
+          id: `custom:${row.agent}`,
+          label,
+          icon: (
+            <DynamicAgentIcon
+              agent={row.agent}
+              executionHostId={row.executionHostId}
+              label={label}
+              size={14}
+            />
+          ),
+          checked: selectedAgent === row.agent,
+          matches: (query) => {
+            const q = query.trim().toLowerCase()
+            return label.toLowerCase().includes(q) || row.agent.toLowerCase().includes(q)
+          },
+          onSelect: () => {
+            if (writing || harnessSwitch.switching || unavailable) {
+              return
+            }
+            onNotePick()
+            lastSwitch.current = harnessSwitch.switchTo(row.agent, undefined, label)
+            close()
+          }
+        }
+      })}
       agent={isTuiAgent(selectedAgent) ? selectedAgent : null}
       keptAgent={isTuiAgent(activeAgent) ? activeAgent : undefined}
       value={value}
@@ -404,8 +435,8 @@ function ObservedHarnessSwitcherBody(
     onPaneChange: (agent: Agent) => void
   }
 ): React.JSX.Element {
-  const { entries, loadingAgents } = useHarnessSwitcherEntries(props.harnessSwitch, props.paneAgent)
-  return <HarnessSwitcherBody {...props} entries={entries} loadingAgents={loadingAgents} />
+  const inventory = useHarnessSwitcherEntries(props.harnessSwitch, props.paneAgent)
+  return <HarnessSwitcherBody {...props} {...inventory} />
 }
 
 /** The launch picker as the composer's agent and model pick; mounted only while open. */

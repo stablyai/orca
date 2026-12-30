@@ -582,7 +582,7 @@
       "userAgent": {
         "title": "Identidad del navegador",
         "descriptionPageKinds": "Configura el agente de usuario de las páginas renderizadas aquí, incluidas las páginas SSH y remotas configuradas en Este dispositivo. Reinicia para aplicar.",
-        "serverPagesNote": "Las páginas en Servidor (transmitido) usan la identidad de ese servidor; cámbiela allí con orca browser identity set.",
+        "serverPagesNote": "Las páginas en Servidor (transmitido) usan la identidad de ese servidor; cámbiala allí con orca browser identity set.",
         "remoteUnsupported": "Gestiona la identidad del navegador en el host remoto con la CLI de Orca.",
         "loading": "Cargando…",
         "resetRequired": "Los datos de identidad deben restablecerse explícitamente antes de que se puedan cambiar.",
@@ -7116,7 +7116,7 @@
           },
           "UsageRosterPanel": {
             "wslUsageNotShown": "El uso de WSL aún no se muestra",
-            "title": "Usage",
+            "title": "Uso",
             "openDetails": "Abrir detalles de uso",
             "notSignedIn": "Sin iniciar sesión",
             "allAgents": "todos los agentes",
@@ -7124,8 +7124,8 @@
             "loadingUsage": "Cargando uso…",
             "usageUnavailable": "Uso no disponible",
             "noUsageData": "Sin datos de uso",
-            "detailed": "Detailed",
-            "compact": "Compact",
+            "detailed": "Detallado",
+            "compact": "Compacto",
             "notChecked": "Aún sin datos de uso",
             "earlierReading": "Lectura anterior del {{time}}",
             "modelWeeklyLimit": "Límite semanal de {{model}}: {{usage}}",
@@ -7922,7 +7922,7 @@
         },
         "SkillInstallReviewContent": {
           "89e2601162": "Desechar y reemplazar",
-          "a5675fb371": "contenido y lo dejó intacto. Consérvelo o deséchelo explícitamente y reemplácelo con esta versión.",
+          "a5675fb371": "contenido y lo dejó intacto. Consérvalo o deséchalo explícitamente y reemplázalo con esta versión.",
           "37d990b94c": "cambió",
           "2a31912f14": "Orca encontrada",
           "651b7d8a57": "La copia local necesita una decisión",
@@ -8089,7 +8089,7 @@
         },
         "managedInstall": {
           "versionLabel": "Versión",
-          "editedWarning": "Sus ediciones se conservan a menos que decida descartarlas.",
+          "editedWarning": "Tus ediciones se conservan a menos que decidas descartarlas.",
           "finishInstall": "Terminar de instalar",
           "useVersion": "Usa esta versión",
           "reinstall": "Reinstalar",
@@ -8707,7 +8707,7 @@
           "2991a0106c": "Ayuda",
           "4e8f5710d3": "No se pudo reiniciar Orca.",
           "5161eef55d": "Reiniciando Orca...",
-          "f8a2c91d4e": "Milestones",
+          "f8a2c91d4e": "Hitos",
           "b7e4d2a19c": "Onboarding",
           "c4f8e1b72a": "X"
         },
@@ -9353,7 +9353,7 @@
           "6f7a8b9c0d": "Cancelar",
           "7a8b9c0d1e": "Abrir ajustes",
           "8b9c0d1e2f": "Quitar host",
-          "workspacesFailed": "No se pudieron eliminar {{count}} espacios de trabajo de este anfitrión. El anfitrión se conservó para que pueda reintentar.",
+          "workspacesFailed": "No se pudieron eliminar {{count}} espacios de trabajo de este anfitrión. El anfitrión se conservó para que puedas reintentar.",
           "advanced": "Avanzado",
           "alsoForgetLocalHint": "Solo limpia de Orca. Los archivos, espacios de trabajo y ramas remotas permanecen intactos.",
           "wslHostEndsTerminalsUnlessShared": "Quita {{value0}} de Orca. Salvo que otro Orca abierto en este equipo lo esté usando, también cierra sus terminales abiertas y detiene el servidor de Orca en esa distro. Los archivos de la distro no se tocan.",
@@ -10065,7 +10065,7 @@
           "f9f127d664": "Personaliza el ejecutable, los argumentos de inicio y el entorno.",
           "f95b5c79b8": "Instalar",
           "fe4d630c94": "Documentación",
-          "5200dac9da": "Reiniciar",
+          "5200dac9da": "Restablecer",
           "2e45ca29b6": "Comando",
           "1c9a9679ec": "Disponibilidad de {{value0}}",
           "0d9e293a02": "Actualizar",
@@ -11845,7 +11845,7 @@
           "1eac933202": "Se abrió Privacidad y seguridad de macOS. Vuelve a habilitar el dictado después de otorgar acceso.",
           "cd9fe37556": "Permiso de micrófono concedido",
           "6fa734ed95": "Eliminar {{value0}}",
-          "openAiKeyName": "Su clave de transcripción OpenAI",
+          "openAiKeyName": "Tu clave de transcripción OpenAI",
           "dictationModeAuto": "Automático",
           "speechGpuLabel": "Usar GPU",
           "c5ea32143e": "Modelo de voz",
@@ -13927,7 +13927,7 @@
                 "disconnect_all": "Desconectar",
                 "statusConnected": "Conectado",
                 "statusNotConnected": "No conectado",
-                "linearTokenName": "Su token de API Linear",
+                "linearTokenName": "Tu token de API Linear",
                 "connectedSiteSingular": "{{count}} sitio conectado",
                 "connectedSitePlural": "{{count}} sitios conectados",
                 "connectedWorkspaceSingular": "{{count}} espacio de trabajo conectado",
@@ -14301,7 +14301,7 @@
           "c6d1a8f4e2": "Se restablece {{when}}",
           "e6dadc1e2b": "Uso mensual",
           "75e396bf42": "Uso mensual incluido para cuentas de facturación unificada de Grok.",
-          "b36fa2c908": "Ha iniciado sesión. Orca lee la sesión de Grok CLI almacenada en el disco.",
+          "b36fa2c908": "Sesión iniciada. Orca lee la sesión de Grok CLI almacenada en el disco.",
           "f08c41de73": "La sesión expiró: ejecuta grok en el equipo que ejecuta Orca y espera a que se inicie. Si se te solicita, completa el inicio de sesión y luego haz clic en «Actualizar uso». No hace falta ningún mensaje de chat.",
           "0bb18642b7": "Uso",
           "a8f4139350": "Grok no informó ningún porcentaje de uso para esta cuenta."
@@ -16889,7 +16889,7 @@
             "6cefcdfba1": "Puedes cambiarlo más tarde en la configuración de Source Control AI.",
             "c29f9cf266": "Guardar este prompt y no mostrar esta revisión la próxima vez",
             "ea4788705e": "Cancelar",
-            "7ec6abbf2a": "Reiniciar",
+            "7ec6abbf2a": "Restablecer",
             "f4f3c9ca4a": "Plantilla de prompt",
             "b99c33cec5": "Ajustes",
             "15c5d85706": "Agente",
@@ -18131,7 +18131,7 @@
           "b3a99a2d29": "Ventana",
           "86c0f1caa2": "Relleno",
           "06a24f4f2d": "Colores",
-          "c021e9dddd": "paleta temática",
+          "c021e9dddd": "Paleta del tema",
           "ab2a583a97": "Cursor",
           "cc1858e19e": "Fuente",
           "248c812283": "Importar",
@@ -19679,7 +19679,7 @@
                 "624b50cf25": "Bloque de código",
                 "972ef9aeea": "Crea una sección de texto plegable.",
                 "f82c78a2ee": "Sección de texto plegable",
-                "9a7fe896dc": "Comience un párrafo normal.",
+                "9a7fe896dc": "Comienza un párrafo normal.",
                 "58abdb9d41": "Párrafo",
                 "d766f44867": "Crea una lista de verificación.",
                 "d0d2cdfbdb": "Lista de verificación",
@@ -21932,7 +21932,7 @@
           "cancel": "Cancelar",
           "password": "Contraseña",
           "retry": "Ese nombre de usuario o contraseña no funcionó.",
-          "insecure": "Su conexión a este sitio no es privada.",
+          "insecure": "Tu conexión a este sitio no es privada.",
           "description": "{{origin}} solicita un nombre de usuario y contraseña."
         },
         "javaScriptDialog": {
@@ -22027,11 +22027,11 @@
         "6c381858a1": "Filtros guardados",
         "d14121662d": "Aún no hay filtros guardados.",
         "af0dd8c528": "Editar {{value0}}",
-        "bae9bd87bf": "Puede guardar hasta {{value0}} filtros.",
+        "bae9bd87bf": "Puedes guardar hasta {{value0}} filtros.",
         "85506127a5": "Guardar filtro actual",
         "7aef259c28": "Editar filtro de Jira",
         "4f0e55d2e5": "Guardar filtro de Jira",
-        "466c1b12ce": "Asigne un nombre a esta consulta JQL para un acceso rápido.",
+        "466c1b12ce": "Asigna un nombre a esta consulta JQL para un acceso rápido.",
         "e4c2f52972": "Nombre",
         "0ab71bb840": "Ya existe un filtro guardado con este nombre.",
         "42ce360813": "JQL",
@@ -23166,14 +23166,14 @@
           "title": "No se pudo cargar la conversación",
           "subtitle": "No se pudo leer la transcripción. Vuelve a la terminal para seguir trabajando."
         },
-        "pairHost": "Empareje un host para ver el historial de chat del agente.",
+        "pairHost": "Empareja un host para ver el historial de chat del agente.",
         "notAgent": {
           "title": "No hay conversación aquí",
           "subtitle": "Este terminal no está ejecutando un agente de programación reconocido."
         },
         "empty": {
           "title": "Iniciar un chat con {{value0}}",
-          "subtitle": "Pídale a {{value0}} que inspeccione el código, explique el resultado o realice un cambio."
+          "subtitle": "Pídele a {{value0}} que inspeccione el código, explique el resultado o realice un cambio."
         }
       },
       "stop": "Detener el agente",
@@ -28389,7 +28389,7 @@
         "title": "Cambiado a {{account}}",
         "keep": "Mantener como está",
         "listLabel": "Sesiones de Claude que se reiniciarán",
-        "dontAskAgainHint": "Puede desactivar esto en Configuración → Cuentas de proveedores de IA.",
+        "dontAskAgainHint": "Puedes desactivar esto en Configuración → Cuentas de proveedores de IA.",
         "session": "Sesión de Claude",
         "settingKeep": "Nunca reiniciar",
         "settingRestart": "Reiniciar siempre",
@@ -28740,6 +28740,8 @@
         "restartGaveUp_other": "No se pudo reiniciar el servidor Orca en {{distro}} después de {{count}} intentos",
         "restartGaveUp_many": "No se pudo reiniciar el servidor Orca en {{distro}} después de {{count}} intentos",
         "distroStoppedMeanwhile": "{{distro}} se detuvo antes de que Orca terminara. Orca solo la vuelve a iniciar cuando tú lo pides.",
+        "removeCommandFailed": "Orca no pudo confirmar que su servidor en {{distro}} se detuvo.",
+        "removeCommandUnanswered": "{{distro}} no respondió a tiempo mientras Orca detenía su servidor.",
         "serviceUnconfirmed": "El servicio WSL no confirmó si la distro está en ejecución.",
         "peerCheckFailed": "Orca no pudo consultar al host WSL si otro Orca en este equipo aún lo usa: {{detail}}",
         "removalUnrecorded": "Orca no pudo registrar qué quedó en ejecución tras esta eliminación: {{detail}}",
@@ -29332,6 +29334,8 @@
       "count": "{{count}} terminales en ejecución"
     },
     "restartedInputNotSent": "El terminal se reinició mientras escribías, así que parte de la entrada puede no haberle llegado. Revisa el nuevo shell antes de volver a escribirla.",
+    "typedTextMayBeLost": "Es posible que parte del texto escrito no haya llegado al terminal.",
+    "orcaReconnecting": "Reconectando…",
     "typingBeforeStartNotSent": "Algunas teclas pulsadas mientras se iniciaba el terminal no se enviaron.",
     "stalledDaemonBanner": {
       "body": "El trabajo en segundo plano en este equipo se ha atascado. Es posible que la escritura y las terminales nuevas no funcionen. Reiniciar el servicio de terminal finaliza sus terminales y comandos en ejecución.",
@@ -36725,7 +36729,7 @@
         "removeTitle": "¿Quitar {{name}} de {{place}}?",
         "removeNote": "Al quitarlo se detiene el trabajo nuevo desde {{service}} y se borran sus credenciales de {{host}}. No elimina la aplicación en {{service}}.",
         "removeConfirm": "Quitar",
-        "howToAsk": "Envía un mensaje directo a <code>{{name}}</code> o menciona a <code>@{{name}}</code> en un grupo para iniciar un hilo. Responde dentro del hilo para continuar.",
+        "howToAsk": "Envía un mensaje directo a <code>{{name}}</code> o menciona a <code>@{{name}}</code> en un grupo. Responde a sus mensajes para continuar.",
         "appSettings": "Configuración de la app de {{service}}",
         "exportDiagnostics": "Exportar diagnóstico",
         "listensLocal": "Escucha mientras {{host}} está despierto.",
@@ -36988,8 +36992,8 @@
         "failedNext": "No se ha perdido nada. Vuelve a intentarlo para continuar desde ahí. Si sigue fallando, desconecta y configura {{name}} de nuevo."
       },
       "prepare": {
-        "seen": "Así lo ve la gente en Teams.",
-        "check": "Comprueba primero el nombre y la imagen. Cambiarlos después requiere otra vez a tu administrador de Teams."
+        "seen": "En Teams, la gente ve este nombre, no esta imagen.",
+        "check": "Comprueba primero el nombre. Cambiarlo después requiere otra vez a tu administrador de Teams."
       },
       "done": {
         "title": "{{name}} está en Teams",
@@ -37095,9 +37099,9 @@
       },
       "update": {
         "button": "Actualizar en Teams",
-        "old": "Teams todavía muestra el nombre o la imagen antiguos de {{name}}.",
+        "old": "Teams todavía muestra el nombre antiguo de {{name}}.",
         "title": "Actualizar {{name}} en Teams",
-        "how": "Teams todavía muestra el nombre y la imagen antiguos. Tu administrador de Teams los actualiza con este archivo.",
+        "how": "Teams todavía muestra el nombre antiguo. Tu administrador de Teams lo actualiza con este archivo.",
         "message": "Actualiza el asistente {{name}} en el centro de administración de Teams: ábrelo en Administrar aplicaciones, elige Cargar archivo y selecciona el archivo adjunto.",
         "addAgain": "Después de la actualización, quita a {{name}} de cada equipo y vuelve a añadirlo. Si no, puede dejar de ver los mensajes anteriores de los hilos."
       },
