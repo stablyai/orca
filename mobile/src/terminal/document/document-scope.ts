@@ -139,6 +139,8 @@ type TerminalDocumentState = {
   fitRetryToken: number
   hostFrame: { width: number; height: number } | null
   fitPending: string | null
+  // Runs while resized text waits, at full size, for the host's new grid.
+  resizeHoldTimer: ReturnType<typeof setTimeout> | null
   mouseGesture: TerminalMouseGesture | null
   touchDispatch: TerminalTouchDispatch
   touchGesture: TerminalTouchState
@@ -269,6 +271,7 @@ function createTerminalDocumentState(): TerminalDocumentState {
     fitRetryToken: 0,
     hostFrame: null,
     fitPending: null,
+    resizeHoldTimer: null,
     mouseGesture: null,
     touchDispatch: {
       mode: 'idle',

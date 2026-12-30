@@ -203,6 +203,8 @@ export function NativeChatComposerField({
     const effortStep = pressedEffortStep(event.nativeEvent)
     if (
       effortStep !== null &&
+      // With text in the box, Shift+↑/↓ selects it.
+      (textareaRef.current?.value ?? draft) === '' &&
       !event.defaultPrevented &&
       !disabled &&
       !event.nativeEvent.isComposing &&
