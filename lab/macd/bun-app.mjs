@@ -1517,7 +1517,7 @@ async function kept() {
       await m.term('old')
     }
     const old = await on(runtime, `${why}: ${OLD}`)
-    if (!old) {
+    if (!old.pid) {
       continue
     }
     const c = await chat()
