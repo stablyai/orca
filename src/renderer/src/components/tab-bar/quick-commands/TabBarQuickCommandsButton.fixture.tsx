@@ -194,6 +194,22 @@ export const manyCommandsMenuOpen = defineFixture({
   }
 })
 
+export const overflowingLastUsedMenuOpen = defineFixture({
+  width: 560,
+  store: storeWithCommands(MANY_COMMANDS.slice(0, 9), 'cmd-9'),
+  render: () => <TabStripToolbarHarness />,
+  interact: async (frame) => {
+    await openDropdownTrigger(frame, '[data-quick-commands-trigger]')
+    for (let attempt = 0; attempt < 20; attempt++) {
+      if (frame.ownerDocument.querySelector('input[placeholder*="Search"]')) {
+        return
+      }
+      await new Promise((resolve) => setTimeout(resolve, 40))
+    }
+    throw new Error('Quick Commands search input did not appear')
+  }
+})
+
 export const compactWithCommands = defineFixture({
   width: 360,
   store: storeWithCommands(ONE_COMMAND),

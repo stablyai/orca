@@ -6,7 +6,7 @@ import type {
   BrowserExtensionReloadResult,
   BrowserExtensionSummaryListResult,
   InstalledBrowserExtension
-} from '../../../shared/browser/extensions/browser-extension-types'
+} from '#shared/browser/extensions/browser-extension-types'
 import { BrowserError } from '../browser-error'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { getBrowserExtensionInstallStore } from './installation/browser-extension-install-store'

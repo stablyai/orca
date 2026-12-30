@@ -1,8 +1,8 @@
-import { resolveSourceControlDesktopCommitAreaPrimaryActionDecision } from '../../../../../shared/source-control/decisions/source-control-primary-action-decision'
+import { resolveSourceControlDesktopCommitAreaPrimaryActionDecision } from '#shared/source-control/decisions/source-control-primary-action-decision'
 import type {
   DivergedTwinsNextStep,
   SourceControlPrimaryActionDecision
-} from '../../../../../shared/source-control/decisions/source-control-primary-action-decision-types'
+} from '#shared/source-control/decisions/source-control-primary-action-decision-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
