@@ -23,18 +23,6 @@ import { writePiExtensionFile } from '../../../pi/rpc/launch/pi-extension-file'
 import { CMD_EXE_COMMAND_LINE_MAX_CHARS } from '../../../providers/shell-launch/windows/shell-args'
 import type { PtySpawnLaunchOptionsInput } from './spawn-options-assembly'
 
-const inFlightWrites = new Map<string, Promise<string>>()
-
-function ensureDraftExtensionFile(dir: string, file: string, source: string): Promise<string> {
-  const path = join(dir, file)
-  let pending = inFlightWrites.get(path)
-  if (!pending) {
-    pending = writePiExtensionFile(dir, file, source).finally(() => inFlightWrites.delete(path))
-    inFlightWrites.set(path, pending)
-  }
-  return pending
-}
-
 export async function withPiDraftExtension(
   input: PtySpawnLaunchOptionsInput,
   command: string,
@@ -42,9 +30,6 @@ export async function withPiDraftExtension(
   paneShell: AgentStartupShell,
   settings: AgentStatusHooksSettings
 ): Promise<string> {
-  if (!command || input.args.connectionId || input.preAdoptedStablePane) {
-    return command
-  }
   const sequenced = env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
   const inner = sequenced ?? command
   const agent = input.args.launchAgent ?? detectExplicitPiAgentKindFromCommand(inner)
@@ -53,31 +38,23 @@ export async function withPiDraftExtension(
   }
   const key = TUI_AGENT_CONFIG[agent].draftPromptEnvVar
   const wsl = input.codexRuntime === 'wsl'
-  if (
-    !key ||
-    !env[key] ||
-    isAgentStatusHooksEnabledForAgent(agentHookHostSettings(settings, wsl), agent)
-  ) {
+  const hooks = agentHookHostSettings(settings, wsl)
+  if (!key || !env[key] || isAgentStatusHooksEnabledForAgent(hooks, agent)) {
     return command
   }
 
   // Windows setup always evaluates its inner command in PowerShell.
   const shell = sequenced && paneShell === 'cmd' ? 'powershell' : paneShell
-  const rewrite = (path: string): string | null =>
+  const rewrite = (path: string): string =>
     agent === 'omp' && isFreshOmpLaunchCommand(inner)
       ? withFreshOmpExtension(inner, shell, path)
-      : withArgs({ command: inner, shell }, [agent], ['--extension', path])
+      : (withArgs({ command: inner, shell }, [agent], ['--extension', path]) ?? inner)
 
-  let dir: string
-  try {
-    dir = join(getAppEnvironment().getPath('userData'), 'pi-terminal-draft')
-  } catch (error) {
-    console.warn('[pty] Could not prepare draft extension', error)
-    return command
-  }
+  const dir = join(getAppEnvironment().getPath('userData'), 'pi-terminal-draft')
   const file = `${agent}-prefill.ts`
   const hostPath = join(dir, file)
-  if (wsl && (rewrite('/draft') ?? inner) === inner) {
+  // Resolving the default distro can start wsl.exe. Skip it for unsupported commands.
+  if (wsl && input.expectedWslDistro === null && rewrite(hostPath) === inner) {
     return command
   }
   const extensionPath = wsl
@@ -88,28 +65,19 @@ export async function withPiDraftExtension(
     return command
   }
   const updated = rewrite(extensionPath)
+  const platform = wsl ? 'linux' : process.platform
   if (
-    !updated ||
     updated === inner ||
     (shell === 'cmd' && updated.length > CMD_EXE_COMMAND_LINE_MAX_CHARS) ||
-    !inlineAgentDraftFitsPlatform({
-      command: updated,
-      env: { [key]: env[key] },
-      platform: wsl ? 'linux' : process.platform
-    })
+    !inlineAgentDraftFitsPlatform({ command: updated, env: { [key]: env[key] }, platform })
   ) {
     return command
   }
 
-  const written = await ensureDraftExtensionFile(
-    dir,
-    file,
-    getPiPrefillExtensionSource(agent)
-  ).catch((error) => {
+  try {
+    await writePiExtensionFile(dir, file, getPiPrefillExtensionSource(agent))
+  } catch (error) {
     console.warn('[pty] Could not prepare draft extension', error)
-    return null
-  })
-  if (!written) {
     return command
   }
 

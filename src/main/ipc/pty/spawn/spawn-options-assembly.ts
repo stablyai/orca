@@ -165,11 +165,9 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     shell,
     connectionId
   })
+  const hasPiDraft = env.ORCA_PI_PREFILL || env.ORCA_OMP_PREFILL
   const draftCommand =
-    !connectionId &&
-    !input.preAdoptedStablePane &&
-    mcp.command &&
-    (env.ORCA_PI_PREFILL || env.ORCA_OMP_PREFILL)
+    !connectionId && !input.preAdoptedStablePane && mcp.command && hasPiDraft
       ? await withPiDraftExtension(input, mcp.command, env, shell, settings)
       : mcp.command
   const pluginDir = !connectionId ? env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR : undefined
