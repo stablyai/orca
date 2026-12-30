@@ -4,7 +4,23 @@ import {
   projectTerminalTailLines,
   projectTerminalVisibleLines
 } from '../../../daemon/emulation/terminal-screen-projection'
+import type { TerminalCursorContext } from '../../../../shared/terminal/input/terminal-composer-draft'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
+
+/** The rows around the cursor of a screen only its provider holds. */
+export async function readAnsiSnapshotCursor(
+  snapshot: Pick<PtyProviderBufferSnapshot, 'cols' | 'rows' | 'data'>
+): Promise<TerminalCursorContext | null> {
+  const { HeadlessEmulator } = await loadHeadlessEmulator()
+  const { cols, rows, data } = snapshot
+  const emulator = new HeadlessEmulator({ cols, rows, scrollback: 0 })
+  try {
+    await emulator.write(data)
+    return emulator.getCursorLineContext()
+  } finally {
+    emulator.dispose()
+  }
+}
 
 export async function projectAnsiSnapshot(
   snapshot: Pick<PtyProviderBufferSnapshot, 'cols' | 'rows' | 'data' | 'scrollbackAnsi'>,
