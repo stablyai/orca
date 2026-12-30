@@ -27,6 +27,7 @@ it('looks up orphan and teammate PTY pins by saved identity and keeps unpinned s
     'person:worker:repo:/home',
     'saved-tab'
   )
+  expect(teammate.worktreeId).toBe('person:worker:repo:/home')
   const layout = inMemoryLayoutSession()
   layout.write({
     ...layout.read(),
@@ -39,6 +40,20 @@ it('looks up orphan and teammate PTY pins by saved identity and keeps unpinned s
 
   expect(isTerminalTabPinnedInSession(session, orphan)).toBe(true)
   expect(isTerminalTabPinnedInSession(session, teammate)).toBe(true)
+  const teammateOnlySession = {
+    ...session,
+    tabsByWorktree: {
+      'repo:/home': [terminalTab('repo:/home', false)],
+      'person:worker:repo:/home': [terminalTab('person:worker:repo:/home', true)]
+    }
+  }
+  expect(isTerminalTabPinnedInSession(teammateOnlySession, teammate)).toBe(true)
+  expect(
+    isTerminalTabPinnedInSession(teammateOnlySession, {
+      worktreeId: 'repo:/home',
+      tabId: teammate.tabId
+    })
+  ).toBe(false)
   expect(terminalPinLookupIdentity({ worktreeId: 'repo:/home', tabId: 'saved-tab' })).toEqual({
     worktreeId: 'repo:/home',
     tabId: 'saved-tab'
