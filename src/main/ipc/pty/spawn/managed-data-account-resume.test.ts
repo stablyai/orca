@@ -21,6 +21,7 @@ import { disposePtyIpc, installPtyIpc } from '../register-handlers'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { SessionNotFoundError } from '../../../daemon/protocol/daemon-errors'
+import type { DaemonLaunchNoteChange } from '../../../daemon/protocol/daemon-launch-note-protocol'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { hookStatusResumeCommand } from '../../../runtime/terminal/stop/hook-status-resume-records'
 import { captureWorktreeSleepResumeRecords } from '../../../runtime/terminal/stop/worktree-sleep-resume-records'
@@ -39,6 +40,7 @@ let nextSpawnPatch: Partial<PtySpawnResult> | undefined
 let dir: string
 let store: Store
 let started: Record<string, string>[]
+let launchNotes: { id: string; change: DaemonLaunchNoteChange }[]
 let startFromWindow: Handler
 let runtime: OrcaRuntimeService
 
@@ -70,6 +72,7 @@ beforeEach(() => {
   store = createStore()
   store.addRepo(makeRepo({ id: 'r1', path: dir }))
   started = []
+  launchNotes = []
   liveId = undefined
   liveIncarnation = undefined
   nextSpawnPatch = undefined
@@ -110,6 +113,9 @@ beforeEach(() => {
     probePtyLiveness: async (id: string) => id === liveId,
     listProcesses: async () => [],
     hasPty: (id: string) => id === liveId,
+    setLaunchNote: (id: string, change: DaemonLaunchNoteChange) => {
+      launchNotes.push({ id, change })
+    },
     onData: () => () => {},
     onExit: () => () => {},
     onReplay: () => () => {}
@@ -623,4 +629,55 @@ it('holds nothing new on a reattached or adopted runtime start', async () => {
   })
   expect(runtime.parts.records.ptysById.get(first.id)?.launchToken).toBeNull()
   expect(runtime.parts.records.ptysById.get(first.id)?.launchEvidence?.kind).not.toBe('held')
+})
+
+it('arms one daemon launch note for a configured main or window start and none for a refused start', async () => {
+  const reopen = workerReopen()
+  await reopen('note-count')
+  expect(launchNotes).toHaveLength(1)
+  expect(launchNotes[0]?.change).toMatchObject({
+    arm: { launchConfig: { agentArgs: '', agentEnv: { ORCA_DATA_ACCOUNT_ID: A } } }
+  })
+
+  launchNotes = []
+  seed('opencode')
+  const worktreeId = `r1::${dir}`
+  const windowConfig: SleepingAgentLaunchConfig = {
+    agentCommand: 'custom-opencode',
+    agentArgs: '--model window',
+    agentEnv: { RAV_NOTE: 'win', ORCA_DATA_ACCOUNT_ID: A }
+  }
+  const { tabId, leafId, session } = setupSleptPaneForRuntimeWake(worktreeId, windowConfig)
+  await startFromWindow(undefined, {
+    cols: 80,
+    rows: 24,
+    cwd: dir,
+    worktreeId,
+    tabId,
+    leafId,
+    launchAgent: 'opencode',
+    command: 'custom-opencode',
+    launchConfig: windowConfig,
+    launchToken: 'tok-window',
+    env: { ...windowConfig.agentEnv, ORCA_AGENT_LAUNCH_TOKEN: 'tok-window' }
+  })
+  expect(launchNotes).toHaveLength(1)
+  expect(launchNotes[0]?.change).toEqual({
+    arm: { launchToken: 'tok-window', launchConfig: windowConfig }
+  })
+
+  launchNotes = []
+  vi.spyOn(runtime.parts.host, 'openAgentSessionRecordStore').mockRejectedValue(
+    new Error('records unreadable')
+  )
+  const refused = await runtime.parts.launches.createTerminal(worktreeId, {
+    resumeOrigin: 'saved',
+    launchAgent: 'opencode',
+    command: 'custom-opencode',
+    launchConfig: windowConfig,
+    env: windowConfig.agentEnv,
+    resumeProviderSession: session
+  })
+  expect(refused.agentResumeRefused).toBe('unverifiable')
+  expect(launchNotes).toHaveLength(0)
 })

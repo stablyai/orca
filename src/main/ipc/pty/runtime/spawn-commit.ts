@@ -46,7 +46,7 @@ export async function commitRuntimePtySpawn(ctx: RuntimePtySpawnState) {
           ? null
           : admitRendererAgentLaunchAuthority({
               launchToken: args.launchToken,
-              spawnEnv: ctx.spawnOptions.env ?? ctx.env,
+              spawnEnv: ctx.spawnOptions.env,
               launchAgent: args.launchAgent,
               launchConfig: args.launchConfig,
               isReattach: !isFreshSpawn,

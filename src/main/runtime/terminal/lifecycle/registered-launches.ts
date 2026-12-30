@@ -68,7 +68,10 @@ export class RegisteredLaunches {
       pty.launchAgent = launchAgent
       pty.foregroundAgent = null
       recordFreshLaunch(pty, { agent: launchAgent, token: launchToken, config: launchConfig })
-      this.daemonNotes.arm(pty)
+      if (binding.freshSpawn) {
+        // Window starts arm the daemon note here; main starts send theirs when recording the launch.
+        this.daemonNotes.arm(pty)
+      }
     } else if (binding?.freshSpawn && pty.incarnationId === (binding.incarnationId ?? null)) {
       retireLaunch(pty)
       pty.launchAgent = null
