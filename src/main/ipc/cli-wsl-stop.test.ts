@@ -28,7 +28,6 @@ const state = vi.hoisted(() => ({
   forgot: Array<ForgetOpts | undefined>(),
   registry: ((): typeof WslCliRegistry | null => null)()
 }))
-
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('@orca/process-host', async (orig) => ({
   ...(await orig<typeof ProcessHost>()),
@@ -56,13 +55,9 @@ vi.mock('../cli/cli-installer', () => ({
   CliInstaller: class {
     async getStatus() {
       const p = state.launcher
-      return {
-        supported: Boolean(p),
-        launcherPath: p,
-        state: p ? 'installed' : 'unsupported',
-        unsupportedReason: p ? null : 'launcher_missing',
-        detail: p ? 'Installed' : 'The Windows Orca CLI launcher is missing.'
-      }
+      const detail = p ? 'Installed' : 'The Windows Orca CLI launcher is missing.'
+      const [st, unsupportedReason] = p ? ['installed', null] : ['unsupported', 'launcher_missing']
+      return { supported: Boolean(p), launcherPath: p, state: st, unsupportedReason, detail }
     }
   }
 }))
@@ -81,7 +76,6 @@ vi.mock('../cli/wsl/wsl-cli-registration-registry', async (orig) => {
 vi.mock('../persistence/loading-store/user-data-path', () => ({
   getCanonicalUserDataPath: () => '/tmp/orca-cli-test'
 }))
-
 const platform = process.platform
 const isProbe = (s: string) => s.includes('__ORCA_WSL_CAPTURE_BEGIN_')
 const isWrite = (s: string) => s.includes('cat <<') || s.includes('mkdir -p')
@@ -92,25 +86,18 @@ const PENDING = { ...KEEP, pendingVerification: true }
 const INSTALLED = { supported: true, state: 'installed' }
 const STOPPED = { supported: false, state: 'unsupported', unsupportedReason: 'wsl_unreachable' }
 const CH = { st: 'cli:getWslInstallStatus', ins: 'cli:installWsl', rm: 'cli:removeWsl' } as const
-
 function answerBridge(s: string): Run {
   const n = isProbe(s) ? /__ORCA_WSL_CAPTURE_BEGIN_\s+([A-Za-z0-9_]+)__/.exec(s)?.[1] : null
   const env = `/home/qa/.local/bin:/usr/bin\0/home/qa\0/usr/bin/env`
-  return ok(
-    n
-      ? `__ORCA_WSL_CAPTURE_BEGIN_${n}__${env}__ORCA_WSL_CAPTURE_END_${n}__`
-      : s.includes('printf %s "$HOME"')
-        ? '/home/qa'
-        : s.includes('wslpath') || s.includes('case ":$PATH:"')
-          ? 'yes'
-          : s.includes(BRIDGE)
-            ? scripts.buildWslBridgeScript()
-            : s.includes(MISS)
-              ? scripts.buildWslLauncher(LAUNCHER, BRIDGE)
-              : ''
-  )
+  const out =
+    (n && `__ORCA_WSL_CAPTURE_BEGIN_${n}__${env}__ORCA_WSL_CAPTURE_END_${n}__`) ||
+    (s.includes('printf %s "$HOME"') && '/home/qa') ||
+    ((s.includes('wslpath') || s.includes('case ":$PATH:"')) && 'yes') ||
+    (s.includes(BRIDGE) && scripts.buildWslBridgeScript()) ||
+    (s.includes(MISS) && scripts.buildWslLauncher(LAUNCHER, BRIDGE)) ||
+    ''
+  return ok(out)
 }
-
 const stopMidAct = (d: string, clear = true) => (
   distroGate.noteWslDistroMayHaveStopped(d),
   clear ? setTimeout(() => (state.listed = []), 1_000) : undefined
@@ -142,7 +129,6 @@ beforeEach(() => {
   setState({ listed: [], lists: 0, started: [], launcher: LAUNCHER, writes: [], forgot: [] })
 })
 afterEach(() => (setPlatform(platform), stopHold.resetWslStoppedDistroHoldsForTests()))
-
 it('aborts status, install, and remove on mid-act terminate, preserves deleted-distro cleanup, and checks launch signals', async () => {
   const launched: string[] = []
   const stop = onWslDistroLaunchSignal((d) => launched.push(d))
@@ -157,7 +143,6 @@ it('aborts status, install, and remove on mid-act terminate, preserves deleted-d
       expect(state.started).toHaveLength(1)
     }
     expect([launched, state.writes]).toEqual([[], []])
-
     const d = 'NoHostLauncher'
     setState({ launcher: null, started: [] })
     stopHold.holdWslDistroStopped(d)
@@ -178,28 +163,20 @@ it('aborts status, install, and remove on mid-act terminate, preserves deleted-d
   expect(await call(CH.rm, { distro: 'Deleted' })).toMatchObject({ state: 'not_installed' })
   expect([state.forgot.at(-1), state.started.length]).toEqual([{ keepOwnership: false }, 1])
 })
-
 it('completes silent-profile status without an extra final list and handles final-step stops', async () => {
-  for (const [distro, wakeWslDistro] of [
-    ['SilentWake', true],
-    ['SilentPass', false]
-  ] as const) {
+  for (const wakeWslDistro of [true, false]) {
+    const distro = wakeWslDistro ? 'SilentWake' : 'SilentPass'
     let atFinal = -1
+    const miss = () => ((atFinal = state.lists), ok(MISS))
     const ans = (s: string) =>
-      isProbe(s)
-        ? { ...ok(), code: 1 }
-        : s.includes(MISS)
-          ? ((atFinal = state.lists), ok(MISS))
-          : answerBridge(s)
+      isProbe(s) ? { ...ok(), code: 1 } : s.includes(MISS) ? miss() : answerBridge(s)
     setState({ listed: [distro], lists: 0, answer: ans })
-    const res = await call(CH.st, { distro, wakeWslDistro })
-    expect(res).toMatchObject({ supported: true, state: 'not_installed', pathConfigured: null })
+    const notInst = { supported: true, state: 'not_installed', pathConfigured: null }
+    expect(await call(CH.st, { distro, wakeWslDistro })).toMatchObject(notInst)
     expect([atFinal > 0, state.lists]).toEqual([true, atFinal])
   }
-  for (const [distro, clear, exp] of [
-    ['FinStStop', true, STOPPED],
-    ['FinStFalse', false, INSTALLED]
-  ] as const) {
+  for (const clear of [true, false]) {
+    const [distro, exp] = clear ? ['FinStStop', STOPPED] : ['FinStFalse', INSTALLED]
     const finSt = (s: string) => (s.includes(BRIDGE) && stopMidAct(distro, clear), answerBridge(s))
     setState({ listed: [distro], answer: finSt })
     expect(await call(CH.st, { distro, wakeWslDistro: true })).toMatchObject(exp)
@@ -208,17 +185,14 @@ it('completes silent-profile status without an extra final list and handles fina
   setState({ listed: ['FinInStop'], answer: finIn })
   expect(await call(CH.ins, { distro: 'FinInStop' })).toMatchObject(STOPPED)
   expect([state.writes, state.forgot.at(-1)]).toEqual([[], PENDING])
-  const finRm = (s: string) =>
-    s.includes('rm -f')
-      ? (stopMidAct('FinRmStop'), ok())
-      : s.includes(MISS)
-        ? ok(MISS)
-        : answerBridge(s)
+  const finRm = (s: string) => {
+    const rm = s.includes('rm -f') ? (stopMidAct('FinRmStop'), ok()) : null
+    return rm ?? (s.includes(MISS) ? ok(MISS) : answerBridge(s))
+  }
   setState({ forgot: [], listed: ['FinRmStop'], answer: finRm })
   expect(await call(CH.rm, { distro: 'FinRmStop' })).toMatchObject(STOPPED)
   expect([state.writes, state.forgot.at(-1)]).toEqual([[], KEEP])
 })
-
 it('invalidates freshness on interrupted writes (stopped or restarted) and keeps non-host first installs verifiable', async () => {
   for (const [ch, distro, up, want] of [
     [CH.ins, 'IntInStop', false, PENDING],
@@ -227,19 +201,18 @@ it('invalidates freshness on interrupted writes (stopped or restarted) and keeps
     [CH.rm, 'IntRmUp', true, KEEP]
   ] as const) {
     let wrote = false
+    const boom = 'verify boom'
     const ans = (s: string) =>
       isWrite(s) || s.includes('rm -f')
         ? ((wrote = true), !up && stopMidAct(distro), ok())
         : wrote && up
-          ? { code: 0xffffffff, stdout: '', stderr: 'verify boom' }
+          ? { code: 0xffffffff, stdout: '', stderr: boom }
           : ch === CH.ins && s.includes(MISS)
             ? ok(MISS)
             : answerBridge(s)
     setState({ forgot: [], listed: [distro], answer: ans })
     const p = call(ch, { distro })
-    await (up
-      ? expect(p).rejects.toThrow('verify boom')
-      : expect(p).resolves.toMatchObject(STOPPED))
+    await (up ? expect(p).rejects.toThrow(boom) : expect(p).resolves.toMatchObject(STOPPED))
     expect(state.forgot).toEqual([want])
   }
   const reg = state.registry!

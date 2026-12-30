@@ -46,11 +46,11 @@ const REJECTED_RETRY_MS = 10 * 60_000
 type ProbeOutcome =
   | { kind: 'resolved'; environment: WslGuestEnvironment }
   | { kind: 'rejected' }
-  | { kind: 'transient'; hostStopped?: boolean }
+  | { kind: 'transient'; hostStoppedAt?: number }
 
 type SharedProbeResult = {
   environment: WslGuestEnvironment | null
-  hostStopped: boolean
+  hostStoppedAt?: number
   notified?: Set<string>
 }
 
@@ -117,15 +117,21 @@ function parseProbePayload(
 
 const diedSilentlyAt = new Map<string, number>()
 
-function applyProbeHostStopped(distro: string | undefined, notified?: Set<string>): void {
+function applyProbeHostStopped(
+  distro: string | undefined,
+  observedAt: number,
+  notified?: Set<string>
+): void {
   const effective = distro?.trim() || activeWslDefaultUserActDistro()
-  if (effective === UNRESOLVED_WSL_DEFAULT_ACT_DISTRO) {
-    revokeActiveWslUserAct(effective)
-  } else if (effective) {
+  if (!effective) {
+    return
+  }
+  revokeActiveWslUserAct(effective)
+  if (effective !== UNRESOLVED_WSL_DEFAULT_ACT_DISTRO) {
     const key = cacheKey(effective)
     if (!notified?.has(key)) {
       notified?.add(key)
-      recordWslDistroMayHaveStopped(effective, { notify: true })
+      recordWslDistroMayHaveStopped(effective, { notify: true, observedAt })
     }
   }
 }
@@ -161,7 +167,7 @@ async function probeGuestEnvironment(
   const effectiveDistro = namedDistro || activeWslDefaultUserActDistro()
   if (result.code !== 0) {
     if (isWslHostFailureExitCode(result.code) || result.code === null) {
-      return { kind: 'transient', hostStopped: true }
+      return { kind: 'transient', hostStoppedAt: probeStartedAt }
     }
     if (
       namedDistro &&
@@ -235,8 +241,8 @@ export function getWslGuestEnvironment(
   }
 
   const finalize = (result: SharedProbeResult): WslGuestEnvironment | null => {
-    if (result.hostStopped) {
-      applyProbeHostStopped(distro, result.notified)
+    if (result.hostStoppedAt !== undefined) {
+      applyProbeHostStopped(distro, result.hostStoppedAt, result.notified)
     }
     return result.environment
   }
@@ -248,7 +254,7 @@ export function getWslGuestEnvironment(
     return Promise.race([
       existing,
       new Promise<SharedProbeResult>((resolve) => {
-        timer = setTimeout(() => resolve({ environment: null, hostStopped: false }), budgetMs)
+        timer = setTimeout(() => resolve({ environment: null }), budgetMs)
         timer.unref?.()
       })
     ])
@@ -259,12 +265,12 @@ export function getWslGuestEnvironment(
   const probe: Promise<SharedProbeResult> = probeGuestEnvironment(distro, budgetMs, launch)
     .catch((): ProbeOutcome => ({ kind: 'transient' }))
     .then((outcome) => {
-      const hostStopped = outcome.kind === 'transient' && outcome.hostStopped === true
-      const notified = hostStopped ? new Set<string>() : undefined
+      const hostStoppedAt = outcome.kind === 'transient' ? outcome.hostStoppedAt : undefined
+      const notified = hostStoppedAt !== undefined ? new Set<string>() : undefined
       if (inFlight.get(key) !== probe) {
         return {
           environment: outcome.kind === 'resolved' ? outcome.environment : null,
-          hostStopped,
+          hostStoppedAt,
           notified
         }
       }
@@ -273,14 +279,14 @@ export function getWslGuestEnvironment(
         diedSilentlyAt.delete(key)
         retryAfter.delete(key)
         probedWithBudget.delete(key)
-        return { environment: outcome.environment, hostStopped: false }
+        return { environment: outcome.environment }
       }
       retryAfter.set(
         key,
         Date.now() + (outcome.kind === 'transient' ? TRANSIENT_RETRY_MS : REJECTED_RETRY_MS)
       )
       probedWithBudget.set(key, budgetMs)
-      return { environment: null, hostStopped, notified }
+      return { environment: null, hostStoppedAt, notified }
     })
     .finally(() => {
       if (inFlight.get(key) === probe) {
