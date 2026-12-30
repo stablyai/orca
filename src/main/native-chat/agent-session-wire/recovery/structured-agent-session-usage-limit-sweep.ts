@@ -238,7 +238,7 @@ export async function runUsageLimitContinueSweep(args: {
       cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
       continuable(id, { ...cut, chain: 0 })
     )
-    const canTry = cont && !attempt?.unconfirmed && (attempt?.count ?? 0) < 5
+    const canTry = cont && cut && !disp.isUsageLimitAttemptExhausted(cut, attempt)
     if (read && (cont || chainLim)) {
       resetContinue?.observe(id, read, true)
     }

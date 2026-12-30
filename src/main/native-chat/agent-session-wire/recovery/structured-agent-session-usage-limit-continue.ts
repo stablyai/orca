@@ -30,6 +30,7 @@ import {
 import type * as send from './structured-agent-session-usage-limit-send'
 import {
   activeUsageLimitCut,
+  isUsageLimitAttemptExhausted,
   isUsageLimitCutStillBlocked,
   openUsageLimitChats,
   isUsageLimitChatOpen,
@@ -326,6 +327,13 @@ export class StructuredAgentSessionUsageLimitContinue {
     if (verdict === 'held') {
       return 'held'
     }
+    if (cut?.signedOut && this.onwardPending(id, cut)) {
+      const now = this.deps.now()
+      const hold = this.holds.verdict(id, cut, now)
+      return !hold.unknownReset && !hold.awaitingRoom && hold.resetsAt > now
+        ? hold.resetsAt
+        : 'held'
+    }
     const shown = this.readState(id, cut)
     return shown?.state === 'scheduled'
       ? (shown.switchResetAt ?? shown.continueAt ?? shown.resetsAt)
@@ -349,9 +357,16 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.cold,
       this.holds,
       this.attempts,
-      (sessionId, cut) => Boolean(this.switchHoldsEnd(sessionId, cut))
+      (sessionId, cut) =>
+        Boolean(this.switchHoldsEnd(sessionId, cut)) || this.onwardPending(sessionId, cut)
     )
   }
+
+  private onwardPending = (
+    id: string,
+    cut: HostUsageLimitCut
+  ): cut is send.UsageLimitContinueSendCut =>
+    this.eligible(id, cut) && !isUsageLimitAttemptExhausted(cut, this.attempts.get(id))
 
   private eligible = (id: string, cut: HostUsageLimitCut): cut is send.UsageLimitContinueSendCut =>
     this.continuable(id, cut) &&

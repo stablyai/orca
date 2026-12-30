@@ -4,6 +4,7 @@ import type {
   SwitchReset
 } from './structured-agent-session-usage-limit-chain'
 import {
+  attemptIdentity,
   isEligibleSwitchChain,
   switchFreeIdentity,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
@@ -184,13 +185,13 @@ export type UsageLimitContinueAttempt = {
   unconfirmed?: boolean
 }
 
-function isUsageLimitAttemptExhausted(
+export function isUsageLimitAttemptExhausted(
   cut: HostUsageLimitCut,
   attempt: UsageLimitContinueAttempt | undefined
 ): boolean {
   return (
     cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ||
-    (attempt?.identity === switchFreeIdentity(cut) &&
+    (attempt?.identity === attemptIdentity(cut) &&
       (attempt.count >= 5 || attempt.unconfirmed === true))
   )
 }

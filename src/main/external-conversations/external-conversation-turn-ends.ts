@@ -153,14 +153,12 @@ export function replyEndState(
   if (notice === 'moved' || notice === 'superseded') {
     return { stopReason: null }
   }
-  if (notice === 'held' && failure) {
-    return { paused: true as const, failure: { ...failure, usageLimit: undefined } }
-  }
-  if (paused && failure && typeof notice === 'number') {
+  if (failure && (notice === 'held' || (paused && typeof notice === 'number'))) {
+    const usageLimit = notice === 'held' ? undefined : { ...failure.usageLimit, resetsAt: notice }
     return {
       paused: true as const,
-      resumes: true as const,
-      failure: { ...failure, usageLimit: { ...failure.usageLimit, resetsAt: notice } }
+      ...(usageLimit && { resumes: true as const }),
+      failure: { ...failure, category: 'usage_limit' as const, usageLimit }
     }
   }
   return { ...(paused ? { paused: true as const } : {}), ...(failure ? { failure } : {}) }
