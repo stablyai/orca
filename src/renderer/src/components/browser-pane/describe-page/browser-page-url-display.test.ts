@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
 import {
   createBrowserPageExternalOpeners,
   resolveBrowserTabExternalOpen
