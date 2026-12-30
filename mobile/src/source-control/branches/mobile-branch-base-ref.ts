@@ -29,7 +29,7 @@ export async function resolveMobileBranchCompareBaseRef(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string
 ): Promise<string | null> {
-  return (await resolveMobileBranchBaseRefs(client, worktreeId)).compareBaseRef
+  return (await resolveMobileBranchBaseRefs(baseRefReads(client, worktreeId))).compareBaseRef
 }
 
 export type MobileBranchCompareBases = {
@@ -39,9 +39,11 @@ export type MobileBranchCompareBases = {
 }
 
 export type MobileSavedBaseRefs = {
+  // The branch the computer answered for; undefined when it named none.
+  branch?: string
   worktreeBaseRef: string | null
   repoBaseRef: string | null
-  // False when a request was lost or refused, so the bases it would have named are unknown.
+  // False when a request was lost, so the bases it would have named are unknown.
   complete: boolean
 }
 
@@ -67,11 +69,12 @@ export async function readMobileSavedBaseRefs(
     ? repos.value.find((candidate) => candidate.id === repoId)
     : undefined
   return {
+    ...(worktree?.accepted && worktree.value?.branch && { branch: worktree.value.branch }),
     worktreeBaseRef: worktree?.accepted
       ? worktreeBaseRefForBranch(worktree.value?.baseRef, worktree.value?.branch)
       : null,
     repoBaseRef: repo?.worktreeBaseRef?.trim() || null,
-    complete: worktree?.accepted === true && repos?.accepted === true
+    complete: worktreeReply !== null && repoReply !== null
   }
 }
 
@@ -121,22 +124,37 @@ export function resolveMobileBaseRefs(
   }
 }
 
-export async function resolveMobileBranchBaseRefs(
+/** Where a branch's bases are read: from the computer, or from what the screens already share. */
+export type MobileBaseRefReads = {
+  saved: () => Promise<MobileSavedBaseRefs>
+  repoDefault: () => Promise<MobileDefaultBaseRef>
+}
+
+export function baseRefReads(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
-  compare?: MobileBranchCompareTarget,
   worktreeShow?: Promise<RpcResponse>
+): MobileBaseRefReads {
+  return {
+    saved: () => readMobileSavedBaseRefs(client, worktreeId, worktreeShow),
+    repoDefault: () => readMobileDefaultBaseRef(client, worktreeId)
+  }
+}
+
+export async function resolveMobileBranchBaseRefs(
+  reads: MobileBaseRefReads,
+  compare?: MobileBranchCompareTarget
 ): Promise<
   MobileBranchCompareBases & {
     // The host's stopped WSL distro hid the repo default; asking again once it runs may find one.
     defaultBaseRefused: boolean
   }
 > {
-  const saved = await readMobileSavedBaseRefs(client, worktreeId, worktreeShow)
+  const saved = await reads.saved()
   const pinned = saved.worktreeBaseRef ?? saved.repoBaseRef
   const defaultRead =
     mobileDefaultBaseRefNeed(saved, compare) === 'compare'
-      ? await readMobileDefaultBaseRef(client, worktreeId).catch((error: unknown) => {
+      ? await reads.repoDefault().catch((error: unknown) => {
           if (pinned) {
             return null
           }

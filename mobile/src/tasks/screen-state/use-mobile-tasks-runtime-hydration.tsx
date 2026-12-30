@@ -59,6 +59,7 @@ export function useMobileTasksRuntimeHydration(
     hostId,
     resetGitHubItemsState,
     setError,
+    setGithubMissing,
     setGitlabMissing,
     setItems,
     setLinearConnected,
@@ -127,6 +128,7 @@ export function useMobileTasksRuntimeHydration(
     setSelectedRepoIds(new Set(settings.defaultRepoSelection ?? []))
     defaultLinearTeamSelectionRef.current = settings.defaultLinearTeamSelection ?? null
     setVisibleProviders(nextVisibleProviders)
+    setGithubMissing(hydration.ghMissing === true)
     setGitlabMissing(preferredProviders.includes('gitlab') && !hydration.glabInstalled)
     setLinearFilter(normalizeLinearFilter(resume.linearPreset))
     setGithubProjectSettings(settings.githubProjects ?? EMPTY_GITHUB_PROJECT_SETTINGS)

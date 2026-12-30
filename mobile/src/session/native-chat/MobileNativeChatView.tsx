@@ -22,7 +22,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileNativeChatInputLockStatus } from './composer/field/MobileNativeChatInputLockStatus'
 import { stylesSheet } from './mobile-native-chat-view-styles'
-import { MobileNativeChatComposerMenuHost } from './composer/menus/MobileNativeChatComposerMenuHost'
+import { MobileNativeChatRidingColumn } from './composer/menus/MobileNativeChatRidingColumn'
 import { MobileNativeChatEmptyStateView } from './transcript/viewport/MobileNativeChatEmptyStateView'
 import { mobileNativeChatListFooter } from './transcript/viewport/mobile-native-chat-list-footer'
 import { mobileNativeChatListHeader } from './transcript/viewport/mobile-native-chat-list-header'
@@ -37,7 +37,6 @@ import { mobileNativeChatComposerPlaceholder } from './composer/field/use-mobile
 import { MobileNativeChatFloatingControls } from './lower-region/MobileNativeChatFloatingControls'
 import { MobileNativeChatDraftComposer } from './composer/MobileNativeChatDraftComposer'
 import { MobileNativeChatComposerSlot } from './composer/MobileNativeChatComposerSlot'
-import { liveKeyboardBottomPadStyle } from './composer/use-chat-dismiss-zone'
 import { MobileNativeChatPromptCard } from './input/prompts/MobileNativeChatPromptCard'
 import {
   MobileWorkerApprovalReceiptsContext,
@@ -161,8 +160,6 @@ export function MobileNativeChatView({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
-  const bottomPad = keyboardInset > 0 ? keyboardInset + insets.bottom : insets.bottom
-  const rootStyle = [styles.root, liveKeyboardBottomPadStyle(bottomPad, insets.bottom)]
   const { fontScale, pinchGesture } = useMobileNativeChatPinchGesture()
   const { font, lineSpacing } = useNativeChatTextSettings()
 
@@ -278,6 +275,7 @@ export function MobileNativeChatView({
     lineYields: chatHasPrompt,
     receipts,
     scopeKey: sendSurfaceId,
+    readerAway: tail.readerAway,
     showsTurnDiffs: drawsChangedFilesCard
   })
 
@@ -404,10 +402,6 @@ export function MobileNativeChatView({
     </>
   )
 
-  if (readFailedFinally && emptyStateView) {
-    return <View style={rootStyle}>{emptyStateView}</View>
-  }
-
   const body =
     status === 'loading' && messages.length === 0 ? (
       <MobileStateView
@@ -436,6 +430,8 @@ export function MobileNativeChatView({
                       {...{ tail, rowKeys, footer, emptyStateView, onScroll, layoutKey }}
                       {...{ header, hasHeader: hasMore === true, onNearTop: loadEarlierNearTop }}
                       onUnderfilled={underfill.fill}
+                      turnEnds={turns.turnEnds}
+                      onStepsLeft={turns.onStepsLeft}
                       {...{ roots: disclosures.roots, contentContainerStyle: styles.listContent }}
                       {...{ itemJump, pinchGesture, promptCardState }}
                     />
@@ -455,12 +451,27 @@ export function MobileNativeChatView({
   return (
     <MobileNativeChatOpenFileContext value={onOpenFile}>
       <GestureHandlerRootView style={styles.gestureRoot}>
-        <MobileNativeChatComposerMenuHost testID="native-chat-view" style={rootStyle}>
-          {body}
-          <MobileNativeChatLowerRegion scopeKey={sendSurfaceId} composerPresent={!promptOwnsInput}>
-            {lowerContent}
-          </MobileNativeChatLowerRegion>
-        </MobileNativeChatComposerMenuHost>
+        <MobileNativeChatRidingColumn
+          testID="native-chat-view"
+          style={styles.root}
+          keyboardLift={keyboardInset}
+          floor={insets.bottom}
+          isFollowing={tail.pageListProps.isFollowing}
+        >
+          {readFailedFinally && emptyStateView ? (
+            emptyStateView
+          ) : (
+            <>
+              {body}
+              <MobileNativeChatLowerRegion
+                scopeKey={sendSurfaceId}
+                composerPresent={!promptOwnsInput}
+              >
+                {lowerContent}
+              </MobileNativeChatLowerRegion>
+            </>
+          )}
+        </MobileNativeChatRidingColumn>
       </GestureHandlerRootView>
     </MobileNativeChatOpenFileContext>
   )

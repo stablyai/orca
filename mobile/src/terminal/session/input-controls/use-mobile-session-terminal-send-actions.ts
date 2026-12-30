@@ -60,7 +60,7 @@ export function useMobileSessionTerminalSendActions(
   const { sessionTabActionSheetKeyboardHideSubRef, sessionTabActionSheetRequestSeqRef } =
     scope.deferredActions
   const { getSendCompletionGeneration } = scope.nativeChat
-  const { scheduleDelayedAction, showToast } = scope.feedback
+  const { scheduleDelayedAction, showToast, refusesInputWhileReconnecting } = scope.feedback
   const { terminalScrollOnUserInput } = scope.hostSettings
   const hostPlatform = useOptionalHostProtocolGates()?.hostPlatform
   const predictiveSeqRef = useRef(0)
@@ -116,7 +116,8 @@ export function useMobileSessionTerminalSendActions(
       !targetHandle ||
       targetHandle !== activeHandle ||
       !canSend ||
-      !isDeliveryTargetCurrent()
+      !isDeliveryTargetCurrent() ||
+      refusesInputWhileReconnecting()
     ) {
       return false
     }

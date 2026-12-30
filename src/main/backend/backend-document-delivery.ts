@@ -28,6 +28,13 @@ export class BackendDocumentDelivery {
     if (this.signal.aborted) {
       return false
     }
+    // A synchronous video replay must not spend the chat and remote terminal budget.
+    if (
+      frame.t === 'push' &&
+      (frame.c === 'emulator:videoStreamFrame' || frame.c === 'emulator:frameStreamFrame')
+    ) {
+      return this.post(frame)
+    }
     const size = serialize(frame).byteLength
     // An opening snapshot may itself exceed the budget. Let it through on an empty port.
     if (

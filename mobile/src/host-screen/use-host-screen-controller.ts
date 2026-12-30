@@ -25,6 +25,7 @@ import { useHostScreenState } from './use-host-screen-state'
 import { useHostViewSettings } from './view-settings/use-host-view-settings'
 import { summarizeActiveWorkspaceFilters } from '../../../src/shared/workspace-view/workspace-row-filters'
 import { useHostWorktreeActions } from './workspace-actions/use-host-worktree-actions'
+import type { OnRowPatched } from './workspace-actions/use-host-worktree-row-writes'
 import { useHostWorktreeCatalog } from './catalog/use-host-worktree-catalog'
 import { useRetryTooLargeServers } from './catalog/use-retry-too-large-servers'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
@@ -48,6 +49,8 @@ export type HostScreenProps = {
   /** The list is drawn elsewhere: nothing only a list needs is read, and this hears a delete take a row or
    *  give it back. Never changes. */
   onRowTaken?: (row: Worktree, taken: boolean | 'deleted') => void
+  /** That list's rows hear this screen's pins, read marks and statuses, too. */
+  onRowPatched?: OnRowPatched
 }
 
 export function useHostScreenController({
@@ -55,7 +58,8 @@ export function useHostScreenController({
   hostId: hostIdProp,
   hidden = false,
   onHideSidebar,
-  onRowTaken
+  onRowTaken,
+  onRowPatched
 }: HostScreenProps = {}) {
   const t = useMobileTranslation()
   const params = useLocalSearchParams<{ hostId: string; notice?: string }>()
@@ -192,6 +196,7 @@ export function useHostScreenController({
     hostCapabilities,
     hostId,
     leaveHostList: useLeaveHostList(embedded),
+    onRowPatched,
     onRowTaken,
     pathname,
     router,
@@ -226,6 +231,7 @@ export function useHostScreenController({
     !hidden &&
     connState === 'connected' &&
     !hostBots.botsOff &&
+    !hostBots.openedKept &&
     (hostBots.pending ||
       catalog.relayDiscoveryPending ||
       (catalog.initialCatalogPending && !hostBots.localConfirmedEmpty))
@@ -243,6 +249,7 @@ export function useHostScreenController({
     hostCapabilities,
     state,
     bots,
+    botsLive: hostBots.listingsLive,
     botsLoading,
     botsDiscoveryFailed,
     capBots: !embedded && !isWideLayout,
@@ -267,6 +274,7 @@ export function useHostScreenController({
     activeFilterCount,
     showClearProjectFilter,
     bots,
+    botsLoading,
     catalog,
     collapsedGroups,
     feed,
