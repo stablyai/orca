@@ -91,14 +91,16 @@ export function useMobileStructuredThreadGoal<TCommands extends object>(
     [journalItems, support, reported, journalEpoch]
   )
   const relayed = useRouteRelaysCapability(AGENT_SESSION_PHONE_THREAD_GOAL_RUNTIME_CAPABILITY)
-  const changes: MobileStructuredThreadGoal['changes'] = !report
-    ? null
-    : !report.hostChanges
-      ? 'agent'
-      : session.hostSupport?.phoneThreadGoal === true && relayed
-        ? 'host'
-        : null
-  const agentResumes = getNativeChatAgentProfile(session.agent)?.resumesOwnGoal === true
+  const profile = getNativeChatAgentProfile(session.agent)
+  const changes: MobileStructuredThreadGoal['changes'] =
+    !report || profile?.goalReadOnly
+      ? null
+      : !report.hostChanges
+        ? 'agent'
+        : session.hostSupport?.phoneThreadGoal === true && relayed
+          ? 'host'
+          : null
+  const agentResumes = profile?.resumesOwnGoal === true
   const apply = useCallback(
     async (next: AgentSessionThreadGoalChange): Promise<AgentSessionThreadGoalOutcome> => {
       const command = changes === 'agent' ? agentOwnedThreadGoalCommand(next, agentResumes) : null

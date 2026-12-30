@@ -30,6 +30,7 @@ export type StructuredAgentSessionThreadGoal = {
   hostChanges: boolean
   /** An agent-owned goal resumes through the agent's `/goal resume`. */
   agentResumes: boolean
+  readOnly: boolean
   /** A change not accepted has its error shown separately. */
   change: (change: AgentSessionThreadGoalChange) => Promise<AgentSessionThreadGoalOutcome>
 }
@@ -47,7 +48,9 @@ export function useStructuredAgentSessionThreadGoal(args: {
   agent: string
 }): StructuredAgentSessionThreadGoal | null {
   const { journalItems, write, capturePresentation, support, reported, journalEpoch, send } = args
-  const agentResumes = getNativeChatAgentProfile(args.agent)?.resumesOwnGoal === true
+  const profile = getNativeChatAgentProfile(args.agent)
+  const agentResumes = profile?.resumesOwnGoal === true
+  const readOnly = profile?.goalReadOnly === true
   // Kept with the chat tab: a view released mid-change returns still pending.
   const [pending, setPending, readPending] = useNativeChatViewGuard(
     'thread-goal-pending',
@@ -106,5 +109,12 @@ export function useStructuredAgentSessionThreadGoal(args: {
   if (report === null) {
     return null
   }
-  return { goal: report.goal, pending: pending.length > 0, hostChanges, agentResumes, change }
+  return {
+    goal: report.goal,
+    pending: pending.length > 0,
+    hostChanges,
+    agentResumes,
+    readOnly,
+    change
+  }
 }

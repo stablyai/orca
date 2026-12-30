@@ -15,11 +15,13 @@ import { DshSessionLogTail } from './dsh-session-log-tail'
 
 const POLL_MS = 1_000
 const FIRST_POLL_MS = 250
+/** An open goal alone changes only when a reply works on it. */
+const GOAL_POLL_MS = 3_000
 /** How long to look for the work a call has just started. */
 const LOOK_FOR_WORK_MS = 20_000
 const MAX_FAILURES = 5
 
-const WORK_TOOLS = new Set(['subagent', 'subagent_fork', 'workflow'])
+const WORK_TOOLS = new Set(['subagent', 'subagent_fork', 'workflow', 'create_goal', 'update_goal'])
 
 function startsWork(update: unknown): boolean {
   if (!isPlainRecord(update) || update.sessionUpdate !== 'tool_call') {
@@ -136,7 +138,7 @@ class DshSessionLogObserver implements AcpChildSessionObserver {
       return null
     }
     const busy = this.work.running || this.children.size > 0 || this.input.now() < this.lookUntil
-    return busy ? POLL_MS : null
+    return busy ? POLL_MS : this.work.hasGoal ? GOAL_POLL_MS : null
   }
 
   private schedule(soonest = Infinity): void {

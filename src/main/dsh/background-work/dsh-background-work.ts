@@ -39,14 +39,24 @@ const recordSchema = lazyZodSchema(() =>
       seq: z.number(),
       outcome: z.string()
     }),
-    workRecord('tool-workflow/run-end', { runId: z.string(), stopReason: z.string() })
+    workRecord('tool-workflow/run-end', { runId: z.string(), stopReason: z.string() }),
+    workRecord('goal/change', {
+      createdAt: z.number().optional(),
+      goal: z
+        .object({
+          id: z.string().min(1),
+          objective: z.string().trim().min(1),
+          phase: z.enum(['active', 'paused', 'blocked', 'complete'])
+        })
+        .nullish()
+    })
   ])
 )
 
 /** The newest ones; no chat runs more at a time. */
 export const MAX_CHILDREN = 64
 
-const WORK_RECORD = /"type":"(?:job\/|subagent\/catalog"|tool-workflow\/)/
+const WORK_RECORD = /"type":"(?:job\/|subagent\/catalog"|tool-workflow\/|goal\/change")/
 const RUNS_IN_BACKGROUND = /\\"run_in_background\\":\s*true/
 
 /** Cheap enough for every line of a long log. */
@@ -66,6 +76,7 @@ export class DshBackgroundWork {
   private readonly unclaimed = new BoundedMap<string, { label?: string; waited: boolean }>({
     maxEntries: MAX_CHILDREN
   })
+  private goalActive = false
   /** The record being folded is history: it sets the state and is not reported. */
   private silent = false
 
@@ -78,6 +89,10 @@ export class DshBackgroundWork {
 
   get running(): boolean {
     return this.jobs.size > 0 || this.runs.size > 0 || this.unclaimed.size > 0
+  }
+
+  get hasGoal(): boolean {
+    return this.goalActive
   }
 
   apply(value: DshLogRecord): void {
@@ -164,6 +179,25 @@ export class DshBackgroundWork {
       case 'tool-workflow/run-end': {
         const { runId, stopReason } = record.data
         this.runs.end(runId, DSH_END_STATES[stopReason] ?? 'failed')
+        return
+      }
+      case 'goal/change': {
+        const { goal, createdAt = record.time } = record.data
+        this.goalActive = goal?.phase === 'active'
+        this.report({
+          threadGoal: {
+            goal: goal
+              ? {
+                  id: goal.id,
+                  objective: goal.objective,
+                  status: goal.phase,
+                  tokenBudget: null,
+                  tokensUsed: 0,
+                  timeUsedSeconds: Math.max(0, Math.round((record.time - createdAt) / 1000))
+                }
+              : null
+          }
+        })
       }
     }
   }
