@@ -26,7 +26,7 @@ import {
   type LazyChunkRecoveryAttemptOutcome
 } from './lazy-chunk-recovery-reload'
 import { waitForWebServer } from './wait-for-web-server'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { sleep } from '#shared/timers/sleep'
 
 /** React.lazy caches rejected imports permanently; retry transient failures, then request a guarded restart-prepared reload so stale/corrupt chunks can recover before the boundary. */
