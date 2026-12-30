@@ -138,7 +138,7 @@ export function launcherBoxState(args: LauncherBoxArgs): {
     enabled:
       launcherCanSubmit(args) &&
       !attachments.pending &&
-      (!takesText || !attachments.wrongHost) &&
+      (!takesText || !(attachments.wrongHost || attachments.refusal)) &&
       !args.dictation.busy &&
       !args.dictation.failed &&
       (!needsPromptSupport || args.projectCapabilities !== undefined) &&
@@ -235,6 +235,6 @@ export function launcherBoxState(args: LauncherBoxArgs): {
             'newWorkspace.launcher.attachmentHostChanged',
             'These files are on another computer. Switch back or remove and reattach them.'
           )
-        : launcherNotice(args)
+        : (takesText && attachments.refusal) || launcherNotice(args)
   }
 }
