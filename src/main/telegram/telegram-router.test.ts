@@ -73,15 +73,13 @@ describe('TelegramRouter', () => {
     const stateStore = new TelegramStateStore(join(dir, 'state.json'))
     stores.push(stateStore)
     const recentContext = new TelegramRecentContext()
-    const migrations: [string, string][] = []
     const router = new TelegramRouter({
       stateStore,
       recentContext,
       getBot: (id) => bots.find((b) => b.id === id) ?? null,
-      onChatMigrated: (oldId, newId) => migrations.push([oldId, newId]),
       now: () => nowRef.value
     })
-    return { router, stateStore, recentContext, migrations, nowRef }
+    return { router, stateStore, recentContext, nowRef }
   }
 
   it('routes Stop but ignores prompt answers while the paired bot is paused', async () => {
@@ -196,6 +194,40 @@ describe('TelegramRouter', () => {
     await heard(oldId, { text: 'late' })
     await heard(oldId, { migrate_to_chat_id: newId })
     expect(groups()).toEqual([newId])
+  })
+
+  it('takes no message of a moved group for an older one with the same number', async () => {
+    const { router, nowRef } = createRouter([makeBot('bot-scout', 'Scout')])
+    const maya = { id: 500001, is_bot: false, first_name: 'Maya' }
+    const date = Math.floor(nowRef.value / 1000)
+    const cred = { ...SCOUT_CRED, botUsername: 'scout_bot' }
+    const asks = {
+      text: '@scout_bot hi',
+      entities: [{ type: 'mention' as const, offset: 0, length: 10 }]
+    }
+    let id = 0
+    const heard = (chatId: number, messageId: number, more = {}) =>
+      router.routeUpdate(cred, {
+        update_id: ++id,
+        message: {
+          message_id: messageId,
+          chat: { id: chatId, type: chatId === -5555 ? 'group' : 'supergroup', title: 'Launch' },
+          from: maya,
+          date,
+          ...more
+        }
+      })
+    const replyTo = (messageId: number, chatId: number) => ({
+      text: 'yes',
+      reply_to_message: { message_id: messageId, chat: { id: chatId }, from: maya, date }
+    })
+    expect(await heard(-5555, 7, asks)).toMatchObject({ isNewThread: true })
+    expect(await heard(-5555, 8, replyTo(7, -5555))).toMatchObject({ isNewThread: false })
+    await heard(-1005555, 1, { migrate_from_chat_id: -5555 })
+    // Its numbers begin again: 7 is somebody's message to the others now.
+    expect(await heard(-1005555, 9, replyTo(7, -1005555))).toEqual({ kind: 'ignore' })
+    const asksUnder7 = { ...asks, ...replyTo(7, -1005555), text: asks.text }
+    expect(await heard(-1005555, 10, asksUnder7)).toMatchObject({ isNewThread: true })
   })
 
   it('strips the group mention but keeps the same username in inline code', async () => {

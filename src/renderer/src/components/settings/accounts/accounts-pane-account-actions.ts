@@ -182,7 +182,7 @@ export function createCodexAccountActionRunner(
       ).join(', '),
       nextAccountLabel: resolveCodexRestartPromptAccountLabel(next.accounts, nextActiveAccountId),
       resolvePreviousAccountLabel: (launchAccountId) =>
-        resolveCodexRestartPromptAccountLabel(before.accounts, launchAccountId),
+        resolveCodexRestartPromptAccountLabel(before.accounts, launchAccountId, next.accounts),
       // Emails can repeat; use IDs to detect returning to the launch account.
       ...(mixedPrevious ? {} : { previousAccountId: previousActiveAccountId ?? null }),
       nextAccountId: nextActiveAccountId ?? null,
