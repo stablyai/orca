@@ -5,7 +5,7 @@ import {
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
+import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
 import type { MobileLineageStores } from '../worktree/agent-lineage/mobile-workspace-lineage'
 import type { LastVisitedWorktreeOnHost } from '../worktree/row-presentation/host-list-highlight'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -102,15 +102,12 @@ export function useHostBotSections(args: {
   const queryClient = useQueryClient()
   const rowsLive = useMemo(() => rows.some(hasWorktreeAgentState), [rows])
   const live = rowsLive && args.listingsLive
-  const heldRows = useMemo(
-    () =>
-      live
-        ? undefined
-        : new Map(
-            keptBots(queryClient, keptBotRowsFamily, args.hostId)?.map((key, at) => [key, at])
-          ),
-    [live, queryClient, args.hostId]
-  )
+  const heldRows = useMemo(() => {
+    const kept = live ? null : keptBots(queryClient, keptBotRowsFamily, args.hostId)
+    return kept
+      ? { places: new Map(kept.order.map((key, at) => [key, at])), capped: new Set(kept.capped) }
+      : undefined
+  }, [live, queryClient, args.hostId])
   const sections = useMemo(
     () =>
       buildHostBotSections({
@@ -152,16 +149,20 @@ export function useHostBotSections(args: {
     ]
   )
   const drawnRows = useMemo(() => {
-    const drawn = sections.capped?.data ?? sections.sections[0]?.data
-    return live && !searching && drawn
-      ? drawn.flatMap(({ view }) =>
-          (view.botFacts || view.botGroupFacts) && view.sectionListKey ? [view.sectionListKey] : []
-        )
+    const all = sections.sections[0]?.data
+    return live && !searching && all
+      ? { order: botRowKeys(all), capped: botRowKeys(sections.capped?.data ?? all) }
       : null
   }, [sections, live, searching])
   useKeepBots(keptBotRowsFamily, args.hostId, drawnRows)
   usePublishedBotStatuses(args.hostId, listings, sections.sections, paused)
   return sections
+}
+
+function botRowKeys(items: readonly WorkspaceListItem[]): string[] {
+  return items.flatMap(({ view }) =>
+    (view.botFacts || view.botGroupFacts) && view.sectionListKey ? [view.sectionListKey] : []
+  )
 }
 
 /** The list's folds with each bot's the phone's own: folded until opened here, open while searching. */

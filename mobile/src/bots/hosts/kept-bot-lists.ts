@@ -53,10 +53,13 @@ export const keptBotListsFamily: PersistedHostFamily<HostBotListing[]> = {
   }
 }
 
-/** The bots and rooms it last drew, by row: which of a long list were shown, never why. */
-export const keptBotRowsFamily: PersistedHostFamily<string[]> = {
+/** The bots and rooms it last drew, by row: their order, and which a capped list showed, never why. */
+export const keptBotRowsFamily: PersistedHostFamily<{ order: string[]; capped: string[] }> = {
   family: 'bots.lastRows',
-  persist: { version: 1, dataSchema: z.array(z.string()) }
+  persist: {
+    version: 1,
+    dataSchema: z.object({ order: z.array(z.string()), capped: z.array(z.string()) })
+  }
 }
 
 export const keptBotsKey = (family: { family: string }, hostId: string) =>
