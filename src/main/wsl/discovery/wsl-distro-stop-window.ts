@@ -27,15 +27,20 @@ export function wslStopWindowKey(distro: string): string {
 /**
  * `seen`: a running list already omits the distro, so its stop is over, not in progress.
  * `shellExit`: the guest shell reported its own exit just before it, so only the settle applies.
+ * `disappeared`: a confirmed running list no longer includes a distro the previous list named.
  */
 export function recordWslDistroMayHaveStopped(
   distro: string,
-  { seen = false, shellExit = false }: { seen?: boolean; shellExit?: boolean } = {}
+  {
+    seen = false,
+    shellExit = false,
+    disappeared = false
+  }: { seen?: boolean; shellExit?: boolean; disappeared?: boolean } = {}
 ): void {
   const key = wslStopWindowKey(distro)
   const now = performance.now()
   mayHaveStoppedAt.set(key, now)
-  if (!shellExit && !seen) {
+  if ((!shellExit && !seen) || disappeared) {
     suspectedStopAt.set(key, now)
   }
   if (seen) {

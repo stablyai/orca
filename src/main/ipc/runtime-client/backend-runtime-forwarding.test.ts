@@ -369,16 +369,28 @@ describe('backend-to-main WSL stop-note forwarding', () => {
       gate.noteWslDistroMayHaveStopped('BackendStopDistro')
       gate.noteWslDistroMayHaveStopped('BackendShellDistro', { shellExit: true })
       gate.noteWslDistroMayHaveStopped('BackendSeenDistro', { seen: true })
+      gate.noteWslDistroMayHaveStopped('BackendDisappearedDistro', {
+        seen: true,
+        disappeared: true
+      })
       expect(forwarded).toEqual([
         { op: 'wslDistroMayHaveStopped', distro: 'BackendStopDistro' },
         { op: 'wslDistroMayHaveStopped', distro: 'BackendShellDistro', shellExit: true },
-        { op: 'wslDistroMayHaveStopped', distro: 'BackendSeenDistro', seen: true }
+        { op: 'wslDistroMayHaveStopped', distro: 'BackendSeenDistro', seen: true },
+        {
+          op: 'wslDistroMayHaveStopped',
+          distro: 'BackendDisappearedDistro',
+          seen: true,
+          disappeared: true
+        }
       ])
 
       // Main-side desktop host action parses via contract schema and revokes an active user act.
       const parsed = BackendRuntimeCoreIpcHostParamsSchema.parse({
         op: 'wslDistroMayHaveStopped',
-        distro: 'MainRevokedByBackend'
+        distro: 'MainRevokedByBackend',
+        seen: true,
+        disappeared: true
       })
       expect(parsed.op).toBe('wslDistroMayHaveStopped')
       if (parsed.op !== 'send') {
@@ -396,5 +408,19 @@ describe('backend-to-main WSL stop-note forwarding', () => {
     const countAfterDispose = forwarded.length
     gate.noteWslDistroMayHaveStopped('AfterDisposeDistro')
     expect(forwarded).toHaveLength(countAfterDispose)
+
+    // Synchronous throw from notifyHost must be absorbed cleanly without breaking stop listeners.
+    const disposeThrowing = installBackendWslReask({
+      registrar,
+      callHost: async () => false,
+      notifyHost: () => {
+        throw new Error('sync notify boom')
+      }
+    })
+    try {
+      expect(() => gate.noteWslDistroMayHaveStopped('SyncThrowDistro')).not.toThrow()
+    } finally {
+      disposeThrowing()
+    }
   })
 })

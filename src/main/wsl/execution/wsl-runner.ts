@@ -14,11 +14,19 @@ import {
 } from './wsl-guest-environment'
 import { resolveWslExecutablePathAsync } from './wsl-executable-path'
 import { isWslHostFailureExitCode } from './wsl-process-failure'
+import { mayStartWslExec } from '../discovery/wsl-background-exec-gate'
 import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
 import {
   recordWslDistroMayHaveStopped,
   wslDistroMayHaveStoppedAt
 } from '../discovery/wsl-distro-stop-window'
+import {
+  activeWslDefaultUserActDistro,
+  isWslUserActRevokedFor,
+  noteActiveWslUserActLaunched,
+  revokeActiveWslUserAct,
+  UNRESOLVED_WSL_DEFAULT_ACT_DISTRO
+} from '../discovery/wsl-user-act-scope'
 
 /** Shared WSL argv/environment/payload rules; argv goes through buildWslExecArgs. */
 
@@ -214,18 +222,29 @@ function noteWslRunOutcome(
   aborted: boolean,
   runStartedAt: number
 ): void {
-  const trimmed = distro?.trim()
+  const effective = distro?.trim() || activeWslDefaultUserActDistro()
   const hostFailure = isWslHostFailureExitCode(result.code)
-  if (trimmed && (hostFailure || (result.code === null && !result.timedOut && !aborted))) {
-    recordWslDistroMayHaveStopped(trimmed)
+  if (hostFailure || (result.code === null && !result.timedOut && !aborted)) {
+    if (effective === UNRESOLVED_WSL_DEFAULT_ACT_DISTRO) {
+      revokeActiveWslUserAct(effective)
+    } else if (effective) {
+      recordWslDistroMayHaveStopped(effective)
+    }
+    return
   }
-  if (
-    !hostFailure &&
-    result.code !== null &&
-    (!trimmed || wslDistroMayHaveStoppedAt(trimmed) < runStartedAt)
-  ) {
+  if (result.code === null) {
+    return
+  }
+  if (effective === UNRESOLVED_WSL_DEFAULT_ACT_DISTRO) {
+    if (!isWslUserActRevokedFor(undefined)) {
+      noteActiveWslUserActLaunched(effective)
+    }
+    return
+  }
+  if (!effective || wslDistroMayHaveStoppedAt(effective) < runStartedAt) {
     // Any run starts its distro; a background gate must stop holding "stopped" for it.
-    signalWslDistroLaunched(distro)
+    noteActiveWslUserActLaunched(effective, { signaled: true })
+    signalWslDistroLaunched(effective)
   }
 }
 
@@ -259,11 +278,18 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   // Use stable Windows cwd: inherited worktrees can disappear and break all later spawns (#16463). Guest cd stays inside.
   const [program, hostCwd] = lookups.value
 
+  // Enforce the exec gate automatically if an enclosing user act was revoked mid-act.
+  const checkCanStart = (): Promise<boolean> | boolean => {
+    if (spec.canStart) {
+      return spec.canStart()
+    }
+    return isWslUserActRevokedFor(spec.distro) ? mayStartWslExec(spec.distro) : true
+  }
+
   const mayProbe =
     !wantsEnvironment ||
-    !spec.canStart ||
     peekWslGuestEnvironment(spec.distro) !== undefined ||
-    (await spec.canStart())
+    (await checkCanStart())
   if (spec.signal?.aborted || !mayProbe || isTooLate()) {
     return notStartedResult(!wantsEnvironment, !spec.signal?.aborted && isTooLate())
   }
@@ -277,7 +303,7 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
         spec.signal
       )
     : null
-  const mayStart = spec.signal?.aborted || !spec.canStart || (await spec.canStart())
+  const mayStart = spec.signal?.aborted || (await checkCanStart())
   if (spec.signal?.aborted || !mayStart || isTooLate()) {
     return notStartedResult(
       !wantsEnvironment || environment !== null,

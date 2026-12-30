@@ -50,6 +50,7 @@ function distroKey(distro: string): string {
 export async function listConfirmedRunningWslDistros(
   options: { startedAfter?: number } = {}
 ): Promise<string[]> {
+  ensureStopSubscription()
   return listRunningWslDistrosAsync({ requireConfirmed: true, ...options }).catch(() => [])
 }
 
@@ -61,6 +62,7 @@ export type WslRunningDistrosRead =
 export async function readConfirmedRunningWslDistros(
   options: { startedAfter?: number; bypassFailureBackoff?: boolean } = {}
 ): Promise<WslRunningDistrosRead> {
+  ensureStopSubscription()
   try {
     return {
       status: 'confirmed',
@@ -73,11 +75,13 @@ export async function readConfirmedRunningWslDistros(
 
 // `shellExit`: the stop was a guest shell's own reported exit, so only the settle applies.
 // `seen`: a confirmed running list omitted the distro, so the stop is proven (not just possible).
+// `disappeared`: a confirmed running list no longer names a distro the previous list included.
 export type WslDistroGateNote = {
   kind: 'stopped' | 'woken'
   distro: string
   shellExit?: boolean
   seen?: boolean
+  disappeared?: boolean
 }
 const noteListeners = new Set<(note: WslDistroGateNote) => void>()
 
@@ -85,8 +89,13 @@ function ensureStopSubscription(): void {
   unsubscribeObserved ??= onConfirmedRunningWslDistros(recordWslRunningListObserved)
   unsubscribeStops ??= onRunningWslDistrosStopped((stopped) => {
     for (const candidate of stopped) {
-      recordWslDistroMayHaveStopped(candidate, { seen: true })
-      notifyGateNoteListeners({ kind: 'stopped', distro: candidate, seen: true })
+      recordWslDistroMayHaveStopped(candidate, { seen: true, disappeared: true })
+      notifyGateNoteListeners({
+        kind: 'stopped',
+        distro: candidate,
+        seen: true,
+        disappeared: true
+      })
     }
   })
 }
@@ -115,14 +124,15 @@ function notifyGateNoteListeners(note: WslDistroGateNote): void {
  */
 export function noteWslDistroMayHaveStopped(
   distro: string,
-  options: { shellExit?: boolean; seen?: boolean } = {}
+  options: { shellExit?: boolean; seen?: boolean; disappeared?: boolean } = {}
 ): void {
   recordWslDistroMayHaveStopped(distro, options)
   notifyGateNoteListeners({
     kind: 'stopped',
     distro,
     ...(options.shellExit ? { shellExit: true } : {}),
-    ...(options.seen ? { seen: true } : {})
+    ...(options.seen ? { seen: true } : {}),
+    ...(options.disappeared ? { disappeared: true } : {})
   })
 }
 

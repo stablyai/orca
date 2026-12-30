@@ -212,7 +212,8 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'wslDistroMayHaveStopped') {
     noteWslDistroMayHaveStopped(parsed.distro, {
       ...(parsed.shellExit ? { shellExit: true } : {}),
-      ...(parsed.seen ? { seen: true } : {})
+      ...(parsed.seen ? { seen: true } : {}),
+      ...(parsed.disappeared ? { disappeared: true } : {})
     })
     return null
   }

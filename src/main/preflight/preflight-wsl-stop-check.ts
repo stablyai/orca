@@ -8,7 +8,11 @@ import {
   wasWslDistroMayHaveStoppedSince
 } from '../wsl/discovery/wsl-background-distro-gate'
 import { WSL_STOP_CONFIRM_MS } from '../wsl/discovery/wsl-distro-stop-window'
-import { isWslUserActFor } from '../wsl/discovery/wsl-user-act-scope'
+import {
+  activeWslDefaultUserActDistro,
+  isWslUserActFor,
+  UNRESOLVED_WSL_DEFAULT_ACT_DISTRO
+} from '../wsl/discovery/wsl-user-act-scope'
 import type { WslPreflightTarget } from './preflight-wsl-agent-detection'
 
 /** `canStart` for a preflight run: throws the refusal, so it never reads as "not installed". */
@@ -64,7 +68,12 @@ export async function assertWslFailureWasNotStop(
   if (code === 127) {
     return
   }
-  const { distro } = target
+  const activeDefault = activeWslDefaultUserActDistro()
+  const distro =
+    target.distro ??
+    (activeDefault && activeDefault !== UNRESOLVED_WSL_DEFAULT_ACT_DISTRO
+      ? activeDefault
+      : undefined)
   const stopSignDuringRun = distro ? wasWslDistroMayHaveStoppedSince(distro, run.startedAt) : false
   const exited = typeof code === 'number' && !failure.timedOut
   const spoke = Boolean(failure.stdout?.trim() || failure.stderr?.trim())
@@ -78,7 +87,7 @@ export async function assertWslFailureWasNotStop(
   if (distro && notes) {
     noteWslDistroMayHaveStopped(distro)
   }
-  await assertWslDistroRunningForExec(distro, { fresh: true })
+  await assertWslDistroRunningForExec(target.distro, { fresh: true })
   // A user act passes without a list, so it proves nothing.
   if (!distro || isWslUserActFor(distro)) {
     return

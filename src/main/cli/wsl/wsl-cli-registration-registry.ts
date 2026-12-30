@@ -283,15 +283,25 @@ export function recordWslCliRegistrationRemoved(
   ])
 }
 
-/** A deleted distro has nothing left to inspect or reconcile, so every entry for it goes. */
-export function forgetWslCliRegistration(userDataPath: string, distro: string): Promise<void> {
+/**
+ * Clears inspection/reconciliation entries for `distro`. With `keepOwnership`, preserves
+ * `registeredDistros` so an interrupted mutation re-verifies next time without asserting state;
+ * otherwise removes every entry for a deleted distro.
+ */
+export function forgetWslCliRegistration(
+  userDataPath: string,
+  distro: string,
+  options: { keepOwnership?: boolean } = {}
+): Promise<void> {
   const key = normalizeWslDistroKey(distro)
   return updateState(userDataPath, (state) => {
     const { [key]: _inspected, ...inspectionTimes } = state.inspectionTimes
     const { [key]: _reconciled, ...reconciliations } = state.reconciliations
     return {
       ...state,
-      registeredDistros: removeDistro(state.registeredDistros, distro),
+      registeredDistros: options.keepOwnership
+        ? state.registeredDistros
+        : removeDistro(state.registeredDistros, distro),
       inspectionTimes,
       reconciliations
     }

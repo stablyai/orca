@@ -1,7 +1,16 @@
 import {
   recordWslDistroMayHaveStopped,
+  wslDistroMayHaveStoppedAt,
   wslDistroStopSeenAt
 } from '../discovery/wsl-distro-stop-window'
+import {
+  activeWslDefaultUserActDistro,
+  isWslUserActRevokedFor,
+  noteActiveWslUserActLaunched,
+  revokeActiveWslUserAct,
+  UNRESOLVED_WSL_DEFAULT_ACT_DISTRO
+} from '../discovery/wsl-user-act-scope'
+import { isWslHostFailureExitCode } from './wsl-process-failure'
 import { runProcess } from '@orca/process-host'
 import { PROXY_ENVIRONMENT_KEYS } from '../../../shared/network/network-proxy'
 import {
@@ -114,6 +123,7 @@ async function probeGuestEnvironment(
     `printf '%s\\0%s\\0%s\\0${GUEST_PROXY_PRINTF_FORMAT}' "$PATH" "$HOME" "$_orca_env" ${GUEST_PROXY_PRINTF_ARGS}`
   ].join('\n')
   const captured = buildWslCapturedLoginShellCommand(script)
+  const probeStartedAt = performance.now()
   const result = await runProcess({
     program: launch.program,
     args: buildWslExecArgs(distro, ['sh', '-c', captured.command]),
@@ -128,25 +138,45 @@ async function probeGuestEnvironment(
   if (result.timedOut) {
     return { kind: 'transient' }
   }
+  const effectiveDistro = distro?.trim() || activeWslDefaultUserActDistro()
   if (result.code !== 0) {
-    // A killed probe says nothing; the caller's next running check must see past a stopping distro.
-    // Once until a probe works or a list saw the distro stop: a profile that always fails silently is no stop.
-    if (
-      distro &&
-      result.code !== 127 &&
-      !result.stderr.trim() &&
-      wslDistroStopSeenAt(distro) >= (diedSilentlyAt.get(cacheKey(distro)) ?? -Infinity)
-    ) {
-      diedSilentlyAt.set(cacheKey(distro), performance.now())
-      recordWslDistroMayHaveStopped(distro)
+    const definitiveStop = isWslHostFailureExitCode(result.code) || result.code === null
+    if (definitiveStop) {
+      if (effectiveDistro === UNRESOLVED_WSL_DEFAULT_ACT_DISTRO) {
+        revokeActiveWslUserAct(effectiveDistro)
+      } else if (effectiveDistro) {
+        recordWslDistroMayHaveStopped(effectiveDistro)
+      }
+    } else if (effectiveDistro && result.code !== 127 && !result.stderr.trim()) {
+      if (effectiveDistro === UNRESOLVED_WSL_DEFAULT_ACT_DISTRO) {
+        revokeActiveWslUserAct(effectiveDistro)
+      } else if (
+        wslDistroStopSeenAt(effectiveDistro) >=
+        (diedSilentlyAt.get(cacheKey(effectiveDistro)) ?? -Infinity)
+      ) {
+        // A killed probe says nothing; the caller's next running check must see past a stopping distro.
+        // Once until a probe works or a list saw the distro stop: a profile that always fails silently is no stop.
+        diedSilentlyAt.set(cacheKey(effectiveDistro), performance.now())
+        recordWslDistroMayHaveStopped(effectiveDistro)
+      }
     }
     // Only explicit no-usable-env exit 127 gets the longer rejected cooldown; other failures are transient.
     return result.code === 127 ? { kind: 'rejected' } : { kind: 'transient' }
+  }
+  if (effectiveDistro === UNRESOLVED_WSL_DEFAULT_ACT_DISTRO) {
+    if (!isWslUserActRevokedFor(undefined)) {
+      noteActiveWslUserActLaunched(effectiveDistro)
+    }
+  } else if (effectiveDistro && wslDistroMayHaveStoppedAt(effectiveDistro) < probeStartedAt) {
+    noteActiveWslUserActLaunched(effectiveDistro)
   }
   const complete =
     !result.outputTruncated &&
     hasCompleteStdoutFence(result.stdout, captured.beginMarker, captured.endMarker)
   const environment = parseProbePayload(captured.readStdout(result.stdout), complete, Date.now())
+  if (environment && effectiveDistro && effectiveDistro !== UNRESOLVED_WSL_DEFAULT_ACT_DISTRO) {
+    diedSilentlyAt.delete(cacheKey(effectiveDistro))
+  }
   // Malformed output often means truncated/chatty rc lost the fence; retry transiently instead of applying the longer exit-127 cooldown.
   return environment ? { kind: 'resolved', environment } : { kind: 'transient' }
 }

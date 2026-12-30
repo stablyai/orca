@@ -1,25 +1,31 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import type * as ProcessHost from '@orca/process-host'
 import type * as DistroCatalog from '../wsl/discovery/distro-catalog'
+import { wasWslDistroWokenSince } from '../wsl/discovery/wsl-background-distro-gate'
 import { mayStartWslExec, runAsWslExecUserAct } from '../wsl/discovery/wsl-background-exec-gate'
 import { onWslDistroLaunchSignal } from '../wsl/discovery/wsl-distro-launch-signal'
 import { resolveRunningWslDistros } from '../wsl/discovery/wsl-running-distro-cache'
 import { isWslUserActFor } from '../wsl/discovery/wsl-user-act-scope'
+import { runAsWslUserAct } from '../wsl/filesystem/wsl-unc-access-gate'
 import { runWslProcess } from '../wsl/execution/wsl-runner'
 import type { IpcHandleListener } from '../ipc/lazy-ipc-group'
 import { registerPreflightHandlers } from '../ipc/preflight/preflight'
 import { _resetPreflightCache, runPreflightCheck } from './agent-detection'
 import { detectWslCommandsOnPath } from './preflight-wsl-agent-detection'
 
-type Run = { code: number | null; stdout: string; stderr: string }
+type Run = { code: number | null; stdout: string; stderr: string; timedOut?: boolean }
 const wsl = vi.hoisted(() => {
   const state: {
     listed: string[] | 'fails'
+    installed: string[]
+    lxss: { registrations: { id: string; distro: string }[]; defaultId: string } | null
     lists: { count: number; open: number; mostOpen: number }
     started: string[]
-    answer: (script: string) => Run
+    answer: (script: string, signal?: AbortSignal) => Run
   } = {
     listed: [],
+    installed: [],
+    lxss: null,
     lists: { count: 0, open: 0, mostOpen: 0 },
     started: [],
     answer: () => ({ code: 0, stdout: '', stderr: '' })
@@ -30,16 +36,20 @@ const wsl = vi.hoisted(() => {
 // Only wsl.exe is faked: the runner, the PATH probe, the running-list cache and the gate are real.
 vi.mock('@orca/process-host', async (importOriginal) => ({
   ...(await importOriginal<typeof ProcessHost>()),
-  runProcess: async (spec: { args?: readonly string[] }) => {
+  runProcess: async (spec: { args?: readonly string[]; signal?: AbortSignal }) => {
     const script = (spec.args ?? []).join(' ')
     wsl.started.push(script)
     // ast-grep-ignore: test-no-real-time-wait -- fake clock; a run must take time, or a list from before it counts as fresh
     await new Promise((resolve) => setTimeout(resolve, 50))
-    return { signal: null, timedOut: false, ...wsl.answer(script) }
+    return { signal: null, timedOut: false, ...wsl.answer(script, spec.signal) }
   }
+}))
+vi.mock('../wsl/discovery/wsl-distro-registry-id', () => ({
+  readLxssRegistry: async () => wsl.lxss
 }))
 vi.mock('../wsl/discovery/distro-catalog', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroCatalog>()),
+  listWslDistrosAsync: async () => [...wsl.installed],
   listRunningWslDistrosAsync: (
     options: Parameters<typeof DistroCatalog.listRunningWslDistrosAsync>[0]
   ) =>
@@ -96,6 +106,8 @@ afterAll(() => {
 beforeEach(() => {
   Object.defineProperty(process, 'platform', { value: 'win32' })
   wsl.started = []
+  wsl.installed = []
+  wsl.lxss = null
   wsl.lists = { count: 0, open: 0, mostOpen: 0 }
   _resetPreflightCache()
 })
@@ -249,36 +261,65 @@ it('sees a distro started outside Orca when agents are asked for, and starts not
   expect(await settle(ask())).toMatchObject({ value: ['claude'] })
 })
 
-it('records stop and skips launch signal on wsl.exe host failure, but not on normal exit 1', async () => {
+it('records stop on host failure and unasked null kill, but not on normal exit 1, timeout, or abort', async () => {
   const launched: string[] = []
   const stopLaunch = onWslDistroLaunchSignal((d) => launched.push(d))
   try {
-    // Host failure (0xffffffff) during a user act revokes the act and blocks the next step.
-    wsl.listed = ['HostFail']
-    wsl.answer = () => {
-      setTimeout(() => (wsl.listed = []), 1_000)
-      return { code: 0xffffffff, stdout: '', stderr: '' }
+    // Host failure (0xffffffff) and unasked null kill both revoke the act and block the next step.
+    for (const [distro, outcome] of [
+      ['HostFail', { code: 0xffffffff, stdout: '', stderr: '' }],
+      ['UnaskedNull', { code: null, stdout: '', stderr: '' }]
+    ] as const) {
+      wsl.started = []
+      wsl.listed = [distro]
+      wsl.answer = () => {
+        setTimeout(() => (wsl.listed = []), 1_000)
+        return outcome
+      }
+      const failedAct = runAsWslExecUserAct(distro, async () => {
+        await runWslProcess({
+          distro,
+          loginPath: 'none',
+          script: 'printf ok',
+          canStart: () => mayStartWslExec(distro)
+        })
+        expect(isWslUserActFor(distro)).toBe(false)
+        await runWslProcess({
+          distro,
+          loginPath: 'none',
+          script: 'printf second',
+          canStart: () => mayStartWslExec(distro)
+        })
+      })
+      expect(await settle(failedAct)).toMatchObject({
+        reason: { code: 'WSL_DISTRO_STOPPED', distro }
+      })
+      expect(wsl.started).toHaveLength(1)
     }
-    const failedAct = runAsWslExecUserAct('HostFail', async () => {
-      await runWslProcess({
-        distro: 'HostFail',
-        loginPath: 'none',
-        script: 'printf ok',
-        canStart: () => mayStartWslExec('HostFail')
-      })
-      expect(isWslUserActFor('HostFail')).toBe(false)
-      await runWslProcess({
-        distro: 'HostFail',
-        loginPath: 'none',
-        script: 'printf second',
-        canStart: () => mayStartWslExec('HostFail')
-      })
-    })
-    expect(await settle(failedAct)).toMatchObject({
-      reason: { code: 'WSL_DISTRO_STOPPED', distro: 'HostFail' }
-    })
-    expect(wsl.started).toHaveLength(1)
     expect(launched).toEqual([])
+
+    // Timeout and caller-requested AbortSignal cancellation skip launch signal without revoking the act.
+    wsl.started = []
+    wsl.listed = ['TimeoutAndAbort']
+    const controller = new AbortController()
+    await settle(
+      runAsWslExecUserAct('TimeoutAndAbort', async () => {
+        wsl.answer = () => ({ code: null, stdout: '', stderr: '', timedOut: true })
+        await runWslProcess({ distro: 'TimeoutAndAbort', loginPath: 'none', script: 'sleep 10' })
+        expect(isWslUserActFor('TimeoutAndAbort')).toBe(true)
+        wsl.answer = () => {
+          controller.abort()
+          return { code: null, stdout: '', stderr: '' }
+        }
+        await runWslProcess({
+          distro: 'TimeoutAndAbort',
+          loginPath: 'none',
+          script: 'sleep 10',
+          signal: controller.signal
+        })
+        expect(isWslUserActFor('TimeoutAndAbort')).toBe(true)
+      })
+    )
 
     // Normal tool exit 1 with empty output on a running distro must NOT revoke the act or stall.
     wsl.started = []
@@ -307,4 +348,111 @@ it('records stop and skips launch signal on wsl.exe host failure, but not on nor
   } finally {
     stopLaunch()
   }
+})
+
+it('revokes a user act on login-probe host failure or unexpected kill even after prior silent profile exit 1', async () => {
+  for (const [distro, killOutcome] of [
+    ['ProbeHostFailAfterSilent', { code: 0xffffffff, stdout: '', stderr: 'wsl.exe failed' }],
+    ['ProbeNullAfterSilent', { code: null, stdout: '', stderr: '' }]
+  ] as const) {
+    // Action 1: silent profile exit 1 on a still-running distro sets diedSilentlyAt.
+    wsl.started = []
+    wsl.listed = [distro]
+    wsl.answer = (script) =>
+      isPathProbe(script)
+        ? killed
+        : { code: 0, stdout: '__ORCA_AGENT_PATH__claude\t/usr/bin/claude\n', stderr: '' }
+    expect(await settle(detectWslCommandsOnPath({ distro }, ['claude']))).toMatchObject({
+      value: new Set(['claude'])
+    })
+
+    // Action 2 (after transient cooldown): terminate during the login probe must revoke the fresh act.
+    await vi.advanceTimersByTimeAsync(6_000)
+    wsl.started = []
+    const launched: string[] = []
+    const stopLaunch = onWslDistroLaunchSignal((d) => launched.push(d))
+    wsl.answer = () => {
+      setTimeout(() => (wsl.listed = []), 1_000)
+      return killOutcome
+    }
+    try {
+      const result = await settle(
+        runAsWslExecUserAct(distro, () => detectWslCommandsOnPath({ distro }, ['claude']))
+      )
+      expect(result).toMatchObject({ reason: { code: 'WSL_DISTRO_STOPPED', distro } })
+      expect(wsl.started.filter((script) => !isPathProbe(script))).toEqual([])
+      expect(launched).toEqual([])
+    } finally {
+      stopLaunch()
+    }
+  }
+})
+
+it('revokes default-distro preflight for both pinned named default and unresolved default without PTY notes', async () => {
+  const launched: string[] = []
+  const stopLaunch = onWslDistroLaunchSignal((d) => launched.push(d))
+  try {
+    // Pinned named default distro (`wslDefault: true` resolving to PinnedDefault).
+    await vi.advanceTimersByTimeAsync(6_000)
+    wsl.lxss = { registrations: [{ id: '{def}', distro: 'PinnedDefault' }], defaultId: '{def}' }
+    wsl.listed = ['PinnedDefault']
+    wsl.started = []
+    wsl.answer = () => {
+      setTimeout(() => (wsl.listed = []), 1_000)
+      return { code: 0xffffffff, stdout: '', stderr: '' }
+    }
+    const pinnedStartedAt = performance.now()
+    const pinnedResult = await settle(
+      runAsWslExecUserAct(undefined, () => detectWslCommandsOnPath({}, ['claude']))
+    )
+    expect(pinnedResult).toMatchObject({
+      reason: { code: 'WSL_DISTRO_STOPPED', distro: 'PinnedDefault' }
+    })
+    expect(wsl.started.filter((script) => !isPathProbe(script))).toEqual([])
+    expect(wasWslDistroWokenSince('PinnedDefault', pinnedStartedAt)).toBe(false)
+    expect(launched).toEqual([])
+
+    // Unresolved default sentinel (`resolveWslDefaultDistro` returns UNRESOLVED_WSL_DEFAULT).
+    await vi.advanceTimersByTimeAsync(6_000)
+    wsl.lxss = null
+    wsl.installed = []
+    wsl.listed = []
+    wsl.started = []
+    wsl.answer = () => ({ code: 0xffffffff, stdout: '', stderr: '' })
+    const unresolvedStartedAt = performance.now()
+    const unresolvedResult = await settle(
+      runAsWslExecUserAct(undefined, async () => {
+        // Flip default back to a named distro before finally to prove final noteWslDefaultDistroWoken is suppressed.
+        const pending = detectWslCommandsOnPath({}, ['claude'])
+        wsl.lxss = {
+          registrations: [{ id: '{late}', distro: 'LateResolvedDefault' }],
+          defaultId: '{late}'
+        }
+        return pending
+      })
+    )
+    expect(unresolvedResult).toMatchObject({ reason: { code: 'WSL_DISTRO_UNVERIFIABLE' } })
+    expect(wsl.started.filter((script) => !isPathProbe(script))).toEqual([])
+    expect(wasWslDistroWokenSince('LateResolvedDefault', unresolvedStartedAt)).toBe(false)
+    expect(launched).toEqual([])
+  } finally {
+    stopLaunch()
+  }
+})
+
+it('enforces exec gate on unguarded runWslProcess steps after a mid-act host failure', async () => {
+  const distro = 'UnguardedMultiStep'
+  wsl.listed = [distro]
+  wsl.started = []
+  wsl.answer = () => {
+    setTimeout(() => (wsl.listed = []), 1_000)
+    return { code: 0xffffffff, stdout: '', stderr: '' }
+  }
+  const act = runAsWslUserAct(distro, async () => {
+    // Optional step 1 fails with host failure; caller catches and runs mandatory step 2 without canStart.
+    await runWslProcess({ distro, loginPath: 'none', script: 'printf plugin-metadata' })
+    await runWslProcess({ distro, loginPath: 'none', script: 'printf mandatory-scan' })
+  })
+  expect(await settle(act)).toMatchObject({ reason: { code: 'WSL_DISTRO_STOPPED', distro } })
+  expect(wsl.started).toHaveLength(1)
 })

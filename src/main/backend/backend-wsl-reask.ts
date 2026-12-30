@@ -58,9 +58,15 @@ export function installBackendWslReask(options: InstallBackendWslReaskOptions): 
       op: 'wslDistroMayHaveStopped',
       distro: note.distro,
       ...(note.shellExit ? { shellExit: true } : {}),
-      ...(note.seen ? { seen: true } : {})
+      ...(note.seen ? { seen: true } : {}),
+      ...(note.disappeared ? { disappeared: true } : {})
     }
-    void (notifyHost ? notifyHost(params) : callHost(params)).catch(() => {})
+    const send = notifyHost ?? callHost
+    try {
+      void Promise.resolve(send(params)).catch(() => {})
+    } catch {
+      // Ignore synchronous host-notification failures during shutdown or transport teardown.
+    }
   })
 
   registrar.on(BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL, onWindowFocused)

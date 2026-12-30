@@ -25,7 +25,8 @@ import {
   mayStartWslExec,
   runAsWslExecUserAct
 } from '../wsl/discovery/wsl-background-exec-gate'
-import { outsideWslUserAct } from '../wsl/discovery/wsl-user-act-scope'
+import { wslDistroSuspectedStopAt } from '../wsl/discovery/wsl-distro-stop-window'
+import { isWslUserActRevokedFor, outsideWslUserAct } from '../wsl/discovery/wsl-user-act-scope'
 import {
   isWslDistroRefusal,
   WslDistroStoppedError,
@@ -96,6 +97,91 @@ async function stoppedWslCliStatus(
     return notRunningWslCliStatus(error.distro, 'unverifiable')
   }
   return null
+}
+
+async function verifyNotStoppedAfterMidActStop(
+  distro: string | null,
+  startedAt: number
+): Promise<CliInstallStatus | null> {
+  if (
+    !distro ||
+    (!isWslUserActRevokedFor(distro) && wslDistroSuspectedStopAt(distro) < startedAt)
+  ) {
+    return null
+  }
+  const stopped = await outsideWslUserAct(() => blockedWslDistroForExec(distro, { fresh: true }))
+  return stopped ? blockedWslCliStatus(stopped) : null
+}
+
+async function runWslCliMutation(
+  distro: string | null,
+  action: 'install' | 'remove',
+  run: (installer: WslCliInstaller) => Promise<CliInstallStatus>,
+  onSuccess?: (status: CliInstallStatus) => Promise<void>
+): Promise<CliInstallStatus> {
+  return runWslCliRegistrationOperation(distro, () =>
+    runAsWslExecUserAct(
+      distro,
+      async () => {
+        const startedAt = performance.now()
+        let guestAttempted = false
+        let mutated = false
+        let clearRegistration: 'forget' | 'invalidate' | null = null
+        let outcome: CliInstallStatus | null = null
+        try {
+          const status = await run(
+            new WslCliInstaller({
+              distro,
+              canStart: () => {
+                guestAttempted = true
+                return mayStartWslExec(distro)
+              },
+              onMutationStart: () => {
+                mutated = true
+              }
+            })
+          )
+          const stopped = await verifyNotStoppedAfterMidActStop(distro, startedAt)
+          if (stopped) {
+            clearRegistration = mutated ? 'invalidate' : null
+            outcome = stopped
+          } else {
+            await onSuccess?.(status)
+            return status
+          }
+        } catch (error) {
+          if (action === 'remove' && distro && isWslDistroNotFoundFailure(error)) {
+            // Nothing is left inside a deleted distro; only Orca's bookkeeping still names it.
+            clearRegistration = 'forget'
+            outcome = deletedDistroWslCliStatus(distro)
+          } else if (
+            guestAttempted ||
+            isWslDistroRefusal(error) ||
+            (distro && isWslUserActRevokedFor(distro))
+          ) {
+            const stopped = await stoppedWslCliStatus(distro, error)
+            if (stopped) {
+              clearRegistration = mutated ? 'invalidate' : null
+              outcome = stopped
+            } else {
+              throw error
+            }
+          } else {
+            throw error
+          }
+        }
+        if (distro && clearRegistration) {
+          const keepOwnership = clearRegistration === 'invalidate'
+          await persistWslCliRegistration(
+            () => forgetWslCliRegistration(getCanonicalUserDataPath(), distro, { keepOwnership }),
+            action
+          )
+        }
+        return outcome
+      },
+      { requireLaunch: true }
+    )
+  )
 }
 
 async function persistWslCliRegistration(
@@ -192,13 +278,15 @@ export function registerCliHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
       // Keep status reads independent of long repairs; re-polling corrects transient state.
       const distro = resolveWslCliDistro(args)
       const readStatus = async (): Promise<CliInstallStatus> => {
+        const startedAt = performance.now()
         // Opening Settings must not start a stopped distro; its refresh button wakes it.
         const blocked = await blockedWslDistroForExec(distro)
         if (blocked) {
           return blockedWslCliStatus(blocked)
         }
+        let status: CliInstallStatus
         try {
-          return await new WslCliInstaller({
+          status = await new WslCliInstaller({
             distro,
             canStart: () => mayStartWslExec(distro)
           }).getStatus()
@@ -213,8 +301,11 @@ export function registerCliHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
           }
           throw error
         }
+        return (await verifyNotStoppedAfterMidActStop(distro, startedAt)) ?? status
       }
-      return args?.wakeWslDistro ? runAsWslExecUserAct(distro, readStatus) : readStatus()
+      return args?.wakeWslDistro
+        ? runAsWslExecUserAct(distro, readStatus, { requireLaunch: true })
+        : readStatus()
     }
   )
 
@@ -222,29 +313,18 @@ export function registerCliHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
     'cli:installWsl',
     async (_event, args?: { distro?: string | null }): Promise<CliInstallStatus> => {
       const distro = resolveWslCliDistro(args)
-      return runWslCliRegistrationOperation(distro, () =>
-        runAsWslExecUserAct(distro, async () => {
-          let status: CliInstallStatus
-          try {
-            status = await new WslCliInstaller({
-              distro,
-              canStart: () => mayStartWslExec(distro)
-            }).install()
-          } catch (error) {
-            const stopped = await stoppedWslCliStatus(distro, error)
-            if (stopped) {
-              return stopped
-            }
-            throw error
-          }
+      return runWslCliMutation(
+        distro,
+        'install',
+        (installer) => installer.install(),
+        async (status) => {
           if (distro && status.state === 'installed') {
             await persistWslCliRegistration(
               () => recordWslCliRegistrationInstalled(getCanonicalUserDataPath(), distro),
               'install'
             )
           }
-          return status
-        })
+        }
       )
     }
   )
@@ -253,37 +333,18 @@ export function registerCliHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
     'cli:removeWsl',
     async (_event, args?: { distro?: string | null }): Promise<CliInstallStatus> => {
       const distro = resolveWslCliDistro(args)
-      return runWslCliRegistrationOperation(distro, () =>
-        runAsWslExecUserAct(distro, async () => {
-          let status: CliInstallStatus
-          try {
-            status = await new WslCliInstaller({
-              distro,
-              canStart: () => mayStartWslExec(distro)
-            }).remove()
-          } catch (error) {
-            if (distro && isWslDistroNotFoundFailure(error)) {
-              // Nothing is left inside a deleted distro; only Orca's bookkeeping still names it.
-              await persistWslCliRegistration(
-                () => forgetWslCliRegistration(getCanonicalUserDataPath(), distro),
-                'remove'
-              )
-              return deletedDistroWslCliStatus(distro)
-            }
-            const stopped = await stoppedWslCliStatus(distro, error)
-            if (stopped) {
-              return stopped
-            }
-            throw error
-          }
+      return runWslCliMutation(
+        distro,
+        'remove',
+        (installer) => installer.remove(),
+        async (status) => {
           if (distro && status.state === 'not_installed') {
             await persistWslCliRegistration(
               () => recordWslCliRegistrationRemoved(getCanonicalUserDataPath(), distro),
               'remove'
             )
           }
-          return status
-        })
+        }
       )
     }
   )

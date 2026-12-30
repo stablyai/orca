@@ -1,12 +1,17 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import type * as DistroCatalog from './distro-catalog'
 import {
   blockedWslDistroForExec,
   mayStartWslExec,
   runAsWslExecUserAct
 } from './wsl-background-exec-gate'
-import { noteWslDistroMayHaveStopped, wasWslDistroWokenSince } from './wsl-background-distro-gate'
+import {
+  noteWslDistroMayHaveStopped,
+  readConfirmedRunningWslDistros,
+  wasWslDistroWokenSince
+} from './wsl-background-distro-gate'
 import { onWslDistroLaunchSignal } from './wsl-distro-launch-signal'
+import { wslStopConfirmFloor } from './wsl-distro-stop-window'
 import { resolveRunningWslDistros } from './wsl-running-distro-cache'
 import { isWslUserActFor, runAsWslUserAct } from './wsl-user-act-scope'
 import {
@@ -31,8 +36,16 @@ vi.mock('./distro-catalog', async (importOriginal) => ({
 
 const platform = process.platform
 
-beforeEach(() => {
+// One monotonic fake clock across tests: the running-list cache outlives each test.
+beforeAll(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'performance'] })
+})
+
+afterAll(() => {
+  vi.useRealTimers()
+})
+
+beforeEach(() => {
   Object.defineProperty(process, 'platform', { value: 'win32' })
   wsl.lists = 0
   resetWslStoppedDistroHoldsForTests()
@@ -41,7 +54,6 @@ beforeEach(() => {
 afterEach(() => {
   Object.defineProperty(process, 'platform', { value: platform })
   resetWslStoppedDistroHoldsForTests()
-  vi.useRealTimers()
 })
 
 it('refuses a later background step in a distro that stopped unnoticed since the first', async () => {
@@ -68,9 +80,13 @@ it('revokes an active user act on mid-act unasked stop, throws stopped, and supp
       vi.advanceTimersByTime(100)
       noteWslDistroMayHaveStopped(distro)
       expect(isWslUserActFor(distro)).toBe(false)
-      // Nested act on the same distro inherits the outer start and stays revoked.
-      await runAsWslUserAct(distro, async () => {
+      // Nested act on the same distro (including across A -> B -> A) stays revoked without authorizing A inside B.
+      await runAsWslUserAct('OtherDistro', async () => {
         expect(isWslUserActFor(distro)).toBe(false)
+        vi.advanceTimersByTime(10)
+        await runAsWslUserAct(distro, async () => {
+          expect(isWslUserActFor(distro)).toBe(false)
+        })
       })
       wsl.listed = []
       await mayStartWslExec(distro)
@@ -81,7 +97,7 @@ it('revokes an active user act on mid-act unasked stop, throws stopped, and supp
     ])
     expect(settled).toMatchObject({ reason: { code: 'WSL_DISTRO_STOPPED', distro } })
     expect(wasWslDistroWokenSince(distro, startedAt)).toBe(false)
-    expect(launched).toEqual([])
+    expect(launched).not.toContain(distro)
   } finally {
     stopLaunch()
   }
@@ -120,4 +136,36 @@ it('keeps a stopped-distro hold when noteWslDistroWokenForPath sees a mid-act st
   expect(isWslDistroStoppedHeld(distro)).toBe(true)
   await vi.advanceTimersByTimeAsync(6_000)
   expect(isWslDistroStoppedHeld(distro)).toBe(true)
+})
+
+it('revokes an active user act on confirmed running-to-stopped disappearance while keeping confirm floor exact', async () => {
+  const distro = 'DisappearedRunning'
+  wsl.listed = [distro]
+  expect(await readConfirmedRunningWslDistros({ startedAfter: performance.now() })).toEqual({
+    status: 'confirmed',
+    distros: [distro]
+  })
+  const launched: string[] = []
+  const stopLaunch = onWslDistroLaunchSignal((d) => launched.push(d))
+  try {
+    const act = runAsWslExecUserAct(distro, async () => {
+      expect(isWslUserActFor(distro)).toBe(true)
+      vi.advanceTimersByTime(100)
+      // Concurrent running-list probe observes the previously running distro disappear.
+      wsl.listed = []
+      await readConfirmedRunningWslDistros({ startedAfter: performance.now() })
+      expect(isWslUserActFor(distro)).toBe(false)
+      // Disappearance already saw the stop finish, so wslStopConfirmFloor stays -Infinity.
+      expect(wslStopConfirmFloor(distro)).toBe(-Infinity)
+      await mayStartWslExec(distro)
+    })
+    const [settled] = await Promise.all([
+      Promise.allSettled([act]).then(([r]) => r),
+      vi.advanceTimersByTimeAsync(2_000)
+    ])
+    expect(settled).toMatchObject({ reason: { code: 'WSL_DISTRO_STOPPED', distro } })
+    expect(launched).toEqual([])
+  } finally {
+    stopLaunch()
+  }
 })
