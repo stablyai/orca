@@ -4377,7 +4377,12 @@
       "noConflicts": "Нет конфликтов"
     },
     "checkStatus": {
-      "cancelled": "Отменено"
+      "cancelled": "Отменено",
+      "actionRequired": "Требуется действие",
+      "checksNeedAction_one": "{{count}} проверка требует действий",
+      "checksNeedAction_other": "{{count}} проверки требует действий",
+      "checksNeedAction_few": "{{count}} проверки требуют действий",
+      "checksNeedAction_many": "{{count}} проверок требуют действий"
     },
     "gitlabMergeState": {
       "mergedHint": "Этот запрос на слияние уже слит",
@@ -7174,6 +7179,7 @@
       "agent": "Агент",
       "project": "Проект",
       "unavailable": "Недоступно",
+      "updateNeeded": "Требуется обновление",
       "workspace": "Рабочее пространство",
       "edit": "Правка",
       "deleteAutomation": "Удалить автоматизацию",
