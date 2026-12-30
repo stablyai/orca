@@ -2,9 +2,9 @@ import type {
   ProviderRateLimits,
   RateLimitBucket,
   RateLimitWindow
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { stripPoolDirectionSuffix } from '../../../../shared/agent-usage/display/grouped-usage-pool'
-import { selectAntigravitySummaryBuckets } from '../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { stripPoolDirectionSuffix } from '#shared/agent-usage/display/grouped-usage-pool'
+import { selectAntigravitySummaryBuckets } from '#shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import { deriveMostConstrainedWindow } from '../../rate-limit-bucket-summary'
 import { isRecord } from '#shared/validation/record'
 

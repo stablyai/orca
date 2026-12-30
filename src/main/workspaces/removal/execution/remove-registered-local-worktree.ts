@@ -6,12 +6,12 @@ import {
 } from '../worktree-registration-after-trash'
 import { prepareRegisteredLocalWorktreeRemoval } from '../registered-local-worktree-preflight'
 import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { LocalProjectWorktreeGitOptions } from '../../execution-host/project-runtime-git-options'
 import {
   removeMissingWorktreeRegistration,

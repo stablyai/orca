@@ -1,14 +1,14 @@
-import type { AgentSessionConversationCommandResult } from '../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
-import { HOST_COPY } from '../../../../shared/host-copy/host-copy'
+import type { AgentSessionConversationCommandResult } from '#shared/agent-session/conversation-context/agent-session-conversation-command'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
 import {
   agentSessionFailureFact,
   readAgentSessionFailureFact
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
-import type { AgentSessionMutationResult } from '../../../../shared/agent-session/agent-session-wire'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionFailureWordsContext } from '#shared/agent-session/failures/agent-session-failure-words'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
+import type { AgentSessionMutationResult } from '#shared/agent-session/agent-session-wire'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import {
   runStructuredAgentSessionMutation,

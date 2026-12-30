@@ -1,7 +1,7 @@
-import type { RuntimeMobileSessionClientTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { pickNextActiveTabAfterClose } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
-import { findClosedGroupSuccessorId } from '../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
+import type { RuntimeMobileSessionClientTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { pickNextActiveTabAfterClose } from '#shared/workspace-session/workspace-session-terminal-tab-close'
+import { findClosedGroupSuccessorId } from '#shared/workspace-layout/tab-groups/tab-group-layout-tree'
 
 export type ClientSessionTabSelection = {
   activeTabId: string | null
