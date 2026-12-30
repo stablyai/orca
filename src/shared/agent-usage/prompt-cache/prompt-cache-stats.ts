@@ -1,3 +1,5 @@
+import { isRecord } from '../../validation/record'
+
 // Prompt cache hit rates per run, kept per provider because each reports input differently (#50919).
 
 /** Runs that sent fewer prompt tokens stay out of the headline: a tiny prompt says little about the cache. */
@@ -144,10 +146,6 @@ export function hasPromptCacheHeadline(summary: PromptCacheSummary): boolean {
 
 export function hasPromptCacheRuns(summary: PromptCacheSummary): boolean {
   return summary.first.runs + summary.resumed.runs + summary.short.runs + summary.unknownRuns > 0
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function isCount(value: unknown): value is number {

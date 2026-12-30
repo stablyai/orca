@@ -3,6 +3,7 @@ import {
   parsePromptCacheSummary,
   type PromptCacheSummary
 } from './prompt-cache-stats'
+import { isRecord } from '../../validation/record'
 
 export const PROMPT_CACHE_SOURCES = ['automations', 'workers', 'bots'] as const
 export type PromptCacheSource = (typeof PROMPT_CACHE_SOURCES)[number]
@@ -64,9 +65,6 @@ export function mergePromptCacheItems(items: Iterable<PromptCacheItem>): PromptC
   }
   return [...merged.values()]
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
 
 /** Reads a host's breakdown; rows that fail to parse are dropped. */
 export function parsePromptCacheBreakdown(value: unknown): PromptCacheBreakdown {
