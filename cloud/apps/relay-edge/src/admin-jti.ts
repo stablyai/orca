@@ -10,7 +10,7 @@
 // ids have their own map, so that key can never fill the one an erasure needs.
 export const ADMIN_JTI_KEY = 'adminJtis'
 export const LOOKUP_JTI_KEY = 'lookupJtis'
-export const ADMIN_JTI_SLACK_MS = 60_000
+const ADMIN_JTI_SLACK_MS = 60_000
 // Far above any real per-host call rate; past it the object refuses rather than forgets ids.
 export const ADMIN_JTI_MAX = 512
 
@@ -19,7 +19,7 @@ export type AdminReplayGuard = { jti: string; expiresAt: number; lookup?: true }
 export type SeenJtis = Record<string, number>
 // What an admin op answers instead of running (409): a reused jti, or a host whose map is full.
 export type ReplayRefusal = { outcome: 'replay' | 'jti_full' }
-export type JtiAdmission = { outcome: 'fresh' | ReplayRefusal['outcome']; seen: SeenJtis }
+type JtiAdmission = { outcome: 'fresh' | ReplayRefusal['outcome']; seen: SeenJtis }
 
 export function admitJti(
   stored: SeenJtis | undefined,
