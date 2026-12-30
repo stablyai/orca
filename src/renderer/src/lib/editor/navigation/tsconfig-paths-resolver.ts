@@ -192,21 +192,17 @@ function mergeTsconfigConfigs(
   return { baseUrl, hasExplicitBaseUrl, rules: mergedRules }
 }
 
-/** TypeScript resolves own and inherited `paths` from the effective `baseUrl`, wherever it was declared. */
-function applyEffectiveBaseUrl(
+/** Like TypeScript, takes `baseUrl` and the whole `paths` map each from the config itself, else the last one it extends. */
+function inheritTsconfigOptions(
   config: TsconfigPathsConfig,
   extended: readonly TsconfigPathsConfig[]
-): TsconfigPathsConfig[] {
-  const source = [config, ...extended].find((candidate) => candidate.hasExplicitBaseUrl)
-  return [config, ...extended].map((candidate) =>
-    source
-      ? {
-          baseUrl: source.baseUrl,
-          hasExplicitBaseUrl: true,
-          rules: candidate.rules.map((rule) => ({ ...rule, baseUrl: source.baseUrl }))
-        }
-      : candidate
-  )
+): TsconfigPathsConfig {
+  const byPriority = [config, ...extended.toReversed()]
+  const base = byPriority.find((candidate) => candidate.hasExplicitBaseUrl)
+  const rules = byPriority.find((candidate) => candidate.rules.length > 0)?.rules ?? []
+  return base
+    ? { ...base, rules: rules.map((rule) => ({ ...rule, baseUrl: base.baseUrl })) }
+    : { ...config, rules }
 }
 
 /** Resolves a non-relative specifier against parsed `tsconfig.json` `paths` + `baseUrl`. */
@@ -411,16 +407,11 @@ async function loadTsconfigUncached(
       loadAll(parsed.extendsPaths.map((p) => readSubConfig(p, configDirRel))),
       loadAll(parsed.referencePaths.map((p) => readSubConfig(p)))
     ])
-    const [own, ...inherited] = applyEffectiveBaseUrl(parsed.config, extended)
-    const merged = mergeTsconfigConfigs(own, [...inherited, ...referenced])
-    const rootRules = own.rules
+    const own = inheritTsconfigOptions(parsed.config, extended)
+    const merged = mergeTsconfigConfigs(own, referenced)
     // With `references`, the project that owns the importing file is unknown.
-    const rules = merged.rules.map((rule) => ({
-      ...rule,
-      isExclusive:
-        parsed.referencePaths.length === 0 &&
-        (rootRules.length > 0 ? rootRules.includes(rule) : parsed.extendsPaths.length === 1)
-    }))
+    const isExclusive = parsed.referencePaths.length === 0
+    const rules = merged.rules.map((rule) => ({ ...rule, isExclusive }))
     return { config: { ...merged, rules }, cacheable: true }
   }
 

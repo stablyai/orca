@@ -84,6 +84,22 @@ describe('tsconfig-paths-resolver & path security', () => {
         extends: '../../tsconfig.url.json',
         compilerOptions: { baseUrl: '.' }
       }),
+      '/repo/apps/list/tsconfig.json': JSON.stringify({ extends: ['./one.json', './two.json'] }),
+      '/repo/apps/list/one.json': JSON.stringify({
+        compilerOptions: { baseUrl: './one', paths: { '@list/*': ['*'], '@list/a': ['b'] } }
+      }),
+      '/repo/apps/list/two.json': JSON.stringify({
+        compilerOptions: { baseUrl: './two', paths: { '@list/*': ['*'] } }
+      }),
+      '/repo/apps/mixed/tsconfig.json': JSON.stringify({
+        extends: ['../list/two.json', './paths.json', '../list/url.json']
+      }),
+      '/repo/apps/mixed/paths.json': paths({ '@mixed/*': ['./*'] }),
+      '/repo/apps/list/url.json': JSON.stringify({ compilerOptions: { baseUrl: './one' } }),
+      '/repo/apps/list/one/a.ts': '',
+      '/repo/apps/list/one/b.ts': '',
+      '/repo/apps/list/two/a.ts': '',
+      '/repo/apps/mixed/a.ts': '',
       '/repo/src/a.ts': '',
       '/repo/apps/web/src/a.ts': '',
       '/repo/libs/a.ts': '',
@@ -115,6 +131,9 @@ describe('tsconfig-paths-resolver & path security', () => {
     expect(await resolve('apps/api/main.ts', '@base/a')).toBe('libs/a.ts')
     expect(await resolve('apps/own-paths/main.ts', '@own/a')).toBe('libs/a.ts')
     expect(await resolve('apps/own-url/main.ts', '@url/a')).toBe('apps/own-url/libs/a.ts')
+    // Expected values from TypeScript 6.0: the last entry wins for `baseUrl` and for the whole `paths`.
+    expect(await resolve('apps/list/main.ts', '@list/a')).toBe('apps/list/two/a.ts')
+    expect(await resolve('apps/mixed/main.ts', '@mixed/a')).toBe('apps/list/one/a.ts')
     expect(await resolve('src/main.ts', '@/a')).toBe('src/a.ts')
     expect(await resolve('apps/web/src/other.ts', '@/a')).toBe('apps/web/src/a.ts')
   })
