@@ -38,6 +38,8 @@ export type InboundMessage = {
   readonly conversationId?: string
   /** The person our own assistant wrote it for: it asks as them, with no more rights than theirs. */
   readonly writtenFor?: string
+  /** It was looked at before, so a request from a bot is counted already. */
+  readonly again?: true
 }
 
 export const NOTICE_COOLDOWN_MS = 60 * 60 * 1_000
@@ -230,7 +232,7 @@ export class LocalConnectorAdmission {
     ) {
       return IGNORED
     }
-    if (!this.botAsks.take(msg, now)) {
+    if (!msg.again && !this.botAsks.take(msg, now)) {
       return IGNORED
     }
     return this.admit(accountId, place.threadId, role)

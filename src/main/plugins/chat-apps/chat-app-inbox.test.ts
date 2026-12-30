@@ -142,6 +142,7 @@ async function startOrca(claimedBy: typeof OWNER | null = OWNER, connects = true
 }
 
 let installed: InstalledChatAppHost
+let keeperNow: Awaited<ReturnType<typeof startOrca>>['keeper']
 let ids = 0
 const write = (message: Partial<ChatIncoming> = {}) =>
   world.plugin.last.input.listener.received(groupMessage(`m${++ids}`, message))
@@ -295,22 +296,47 @@ it('hands a message to the chat that still works on the last one', async () => {
   expect(taken[1]!.session).toBe(taken[0]!.session)
 })
 
-it('gives two people who ask at once a chat each, as long as they are on the list', async () => {
+it('gives two people who ask at once a chat each', async () => {
   bot = { ...bot, members: [member(MAYA), member(BEN)] }
-  world.plugin.can = ['history']
   await startOrca()
   await Promise.all([
     dm({ chat: { id: 'dm-1', kind: 'direct' }, text: 'from Maya' }),
     dm({ chat: { id: 'dm-2', kind: 'direct' }, text: 'from Ben', sender: BEN })
   ])
   expect(new Set(taken.map(({ session }) => session)).size).toBe(2)
-  // Else somebody who is taken off while their message waits still sets the assistant to work.
-  world.plugin.onHistory = async () => {
-    bot = { ...bot, members: [] }
-    return { kind: 'unknown' }
+})
+
+// Else what the owner took back while a message waited still sets the assistant to work.
+it.each([
+  ['somebody left the list', () => (bot = { ...bot, members: [] }), 'they added can ask'],
+  ['the assistant was paused', () => (bot = { ...bot, paused: true }), 'is paused'],
+  [
+    'somebody joined the direct chat',
+    () => world.plugin.last.input.listener.grew({ id: 'dm', kind: 'group' }, true),
+    null
+  ],
+  ['the account was removed', () => keeperNow.disconnectListed('bot-1', ACCOUNT), null]
+])('starts nothing when %s while a message waited', async (_what, happens, told) => {
+  const { keeper } = await startOrca()
+  keeperNow = keeper
+  await dm({ text: 'hello' })
+  const { promise, resolve } = Promise.withResolvers<void>()
+  onSend = (save) => promise.then(save)
+  const before = dm({ text: 'first', sender: OWNER })
+  await world.passed(100)
+  const waits = dm({ id: 'waits', text: 'second' })
+  await world.passed(100)
+  world.plugin.posts = []
+  await happens()
+  resolve()
+  await Promise.allSettled([before, waits])
+  expect(taken.map(({ text }) => text).join()).not.toContain('second')
+  const said = told ? [{ text: expect.stringContaining(told) }] : []
+  await expect.poll(() => world.plugin.posts).toMatchObject(said)
+  if (told) {
+    await dm({ id: 'waits', text: 'second' })
+    expect(world.plugin.posts).toHaveLength(1)
   }
-  await write()
-  expect(taken).toHaveLength(2)
 })
 
 it('keeps the words of others in memory only, until somebody who may ask asks', async () => {
@@ -491,6 +517,17 @@ it('brings a choice to the assistant that works on meanwhile', async () => {
   await write({ thread: 't1', text: '1', replyTo: { id: 'card' }, files })
   expect(taken).toHaveLength(2)
   expect(world.plugin.posts[2]).toMatchObject({ text: expect.stringContaining('no longer') })
+})
+
+// Another bot may ask six times in a row; the second look must not count it again.
+it('counts a request of another bot once', async () => {
+  const other = { id: 'helper', name: 'Helper', bot: true }
+  bot = { ...bot, members: [member(other)] }
+  await startOrca()
+  for (let nth = 0; nth < 7; nth += 1) {
+    await write({ thread: 't1', sender: other })
+  }
+  expect(taken).toHaveLength(6)
 })
 
 it('takes no choice from somebody who left the list while it waited', async () => {
