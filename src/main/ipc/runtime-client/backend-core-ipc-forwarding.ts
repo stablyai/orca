@@ -1,3 +1,5 @@
+import { BUN_AOT_RUNTIME_PROGRESS_CHANNEL } from '#shared/runtime/bun-aot-runtime-contract'
+import { sendToAllFullWindows } from '../../window/app-window-routing'
 import {
   BrowserWindow,
   ipcMain,
@@ -38,6 +40,7 @@ export { tagAgentStatusSnapshotForSender }
 
 export type BackendCoreIpcForwarder = {
   register(): void
+  refreshBunRuntimeStatus(incarnation: string): void
   dispose(): void
   invoke(
     channel: BackendCoreIpcInvokeChannel,
@@ -77,6 +80,7 @@ export function createBackendCoreIpcForwarder(
     noteAiVaultScanProgress?: (scanKey: string, active: boolean) => void
   }
 ): BackendCoreIpcForwarder {
+  let runtimeStatusOwner: string | null = null
   const threadViews = new WeakMap<WebContents, Promise<unknown>>()
   const activeControllers = new Set<AbortController>()
 
@@ -190,6 +194,9 @@ export function createBackendCoreIpcForwarder(
         ...(channel === 'orcaProfiles:accountDeletionStart' && { errorCode: 'unauthorized_sender' })
       }
     }
+    if (channel === 'app:bunAotRuntime:getStatus') {
+      runtimeStatusOwner = options.getBackendIncarnation() ?? runtimeStatusOwner
+    }
     options.trackSender(event.sender)
     const controller = new AbortController()
     activeControllers.add(controller)
@@ -277,6 +284,24 @@ export function createBackendCoreIpcForwarder(
   return {
     invoke: (channel, event, args) => forwardInvoke(channel, event, args),
     listRepos: (event) => forwardInvoke('repos:list', event, []),
+    refreshBunRuntimeStatus(incarnation) {
+      if (!runtimeStatusOwner || runtimeStatusOwner === incarnation) {
+        return
+      }
+      runtimeStatusOwner = incarnation
+      void backend
+        .callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, {
+          channel: 'app:bunAotRuntime:getStatus',
+          senderId: 0,
+          args: []
+        })
+        .then((status) => {
+          if (options.getBackendIncarnation() === incarnation) {
+            sendToAllFullWindows(BUN_AOT_RUNTIME_PROGRESS_CHANNEL, status)
+          }
+        })
+        .catch((error) => console.warn('[runtime] Could not refresh status', error))
+    },
     register(): void {
       removeHandlers()
       ipcMain.handle(PR_REFRESH_BACKEND_INCARNATION, (event) =>

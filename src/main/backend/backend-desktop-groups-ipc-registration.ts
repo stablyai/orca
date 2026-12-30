@@ -46,9 +46,7 @@ export function registerBackendDesktopGroups({
   runtime: OrcaRuntimeService
 }): () => void {
   registerFloatingWorkspaceReads(store, registrar)
-  registerBunAotRuntimeHandlers(store, registrar, broadcastToAllWindows, {
-    broadcastInitialStatus: true
-  })
+  registerBunAotRuntimeHandlers(store, registrar, broadcastToAllWindows)
   registerLazyIpcGroup(registrar, ['slackHandOff:redeem'], async (ipc) => {
     const { registerSlackHandOffHandlers } = await import('../ipc/slack-hand-off')
     registerSlackHandOffHandlers(() => runtime.parts.bots.getConnectorCloud(), ipc)

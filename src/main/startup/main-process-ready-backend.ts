@@ -387,6 +387,7 @@ export async function initializeBackendOwnedMainProcessReady(
       }
     } else if (next.incarnation) {
       clearClosedMainEffectDelegateState()
+      coreIpcForwarder.refreshBunRuntimeStatus(next.incarnation)
       sendToAllFullWindows(PR_REFRESH_BACKEND_READY, next.incarnation)
       sendToAllFullWindows(AGENT_STATUS_BACKEND_READY, next.incarnation)
     }
