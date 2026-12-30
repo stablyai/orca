@@ -10,12 +10,12 @@ const SECRET_BEARER_TOKEN = 'secret-bearer-token-do-not-leak-0123456789abcdef'
 describe('mobile terminal driver identity boundary', () => {
   it('replaces mobile bearer-token client.id with pairedDeviceId before publishing driver state', async () => {
     const runtime = new OrcaRuntimeService()
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => true,
       kill: () => true,
       getForegroundProcess: async () => 'bash'
     })
-    runtime.registerPty('pty-1', 'wt-1')
+    runtime.parts.registry.registerPty('pty-1', 'wt-1')
     const { records } = runtime.parts
     const handle = records.issuePtyHandle(records.ptysById.get('pty-1')!)
     const dispatcher = new RpcDispatcher({
@@ -24,12 +24,15 @@ describe('mobile terminal driver identity boundary', () => {
     })
 
     const observedDrivers: unknown[] = []
-    const unsubscribe = runtime.subscribeToDriverChanges('pty-1', (driver) => {
+    const unsubscribe = runtime.parts.views.subscribeToDriverChanges('pty-1', (driver) => {
       observedDrivers.push(driver)
     })
 
     try {
-      await runtime.handleMobileSubscribe('pty-1', 'dev-mobile-1', { cols: 80, rows: 24 })
+      await runtime.parts.views.handleMobileSubscribe('pty-1', 'dev-mobile-1', {
+        cols: 80,
+        rows: 24
+      })
       const response = await dispatcher.dispatch(
         {
           id: 'req-1',
@@ -50,15 +53,18 @@ describe('mobile terminal driver identity boundary', () => {
         }
       )
       expect(response.ok).toBe(true)
-      expect(runtime.getDriver('pty-1')).toEqual({ kind: 'mobile', clientId: 'dev-mobile-1' })
+      expect(runtime.parts.views.getDriver('pty-1')).toEqual({
+        kind: 'mobile',
+        clientId: 'dev-mobile-1'
+      })
       expect(JSON.stringify(observedDrivers)).not.toContain(SECRET_BEARER_TOKEN)
       expect(observedDrivers).toContainEqual({ kind: 'mobile', clientId: 'dev-mobile-1' })
 
-      runtime.onClientDisconnected('dev-mobile-1')
-      expect(runtime.getDriver('pty-1')).toEqual({ kind: 'idle' })
+      runtime.parts.views.onClientDisconnected('dev-mobile-1')
+      expect(runtime.parts.views.getDriver('pty-1')).toEqual({ kind: 'idle' })
     } finally {
       unsubscribe()
-      await runtime.onPtyExit('pty-1', 0)
+      await runtime.parts.exits.onPtyExit('pty-1', 0)
     }
   })
 
@@ -72,9 +78,9 @@ describe('mobile terminal driver identity boundary', () => {
         ok: true,
         result: { send: { accepted: true } }
       })
-      expect(phone.runtime.getDriver('pty-1')).toEqual({ kind: 'idle' })
+      expect(phone.runtime.parts.views.getDriver('pty-1')).toEqual({ kind: 'idle' })
     } finally {
-      await phone.runtime.onPtyExit('pty-1', 0)
+      await phone.runtime.parts.exits.onPtyExit('pty-1', 0)
     }
   })
 
@@ -99,7 +105,7 @@ describe('mobile terminal driver identity boundary', () => {
         result: { send: { accepted: false } }
       })
     } finally {
-      await phone.runtime.onPtyExit('pty-1', 0)
+      await phone.runtime.parts.exits.onPtyExit('pty-1', 0)
     }
   })
 })
@@ -113,9 +119,9 @@ async function viewingPhone(disconnectsAfter: (data: string) => boolean = () => 
   const writes: string[] = []
   const disconnect = (): void => {
     socket.abort()
-    runtime.onClientDisconnected('dev-mobile-1')
+    runtime.parts.views.onClientDisconnected('dev-mobile-1')
   }
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (_ptyId, data) => {
       writes.push(data)
       if (disconnectsAfter(data)) {
@@ -126,7 +132,7 @@ async function viewingPhone(disconnectsAfter: (data: string) => boolean = () => 
     kill: () => true,
     getForegroundProcess: async () => 'bash'
   })
-  runtime.registerPty('pty-1', 'wt-1')
+  runtime.parts.registry.registerPty('pty-1', 'wt-1')
   const { records } = runtime.parts
   const terminal = records.issuePtyHandle(records.ptysById.get('pty-1')!)
   const dispatcher = new RpcDispatcher({
@@ -139,7 +145,7 @@ async function viewingPhone(disconnectsAfter: (data: string) => boolean = () => 
     clientKind: 'mobile',
     caller: { kind: 'paired-device', deviceId: 'dev-mobile-1' }
   } as const
-  await runtime.handleMobileSubscribe('pty-1', 'dev-mobile-1', { cols: 80, rows: 24 })
+  await runtime.parts.views.handleMobileSubscribe('pty-1', 'dev-mobile-1', { cols: 80, rows: 24 })
   return {
     runtime,
     writes,

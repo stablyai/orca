@@ -5,6 +5,7 @@ import SyncDatabase from '../../sqlite/sync-database'
 import { readCodexGoneRunRollout } from '../../foreign-sqlite-readers/readers/codex-gone-run-rollout'
 import { basename, join } from 'node:path'
 import { writeCodexHistoryFixture } from '../../native-chat/agent-session-journal/history-import/codex-history-test-fixture'
+import { readGuestCodexMarkdown } from '../scanners/opencode/reader-transport/read-guest-codex-markdown'
 import { handleOpenCodeSqliteRequest } from '../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-dispatch'
 import type { CodexMarkdownReadArgs } from '../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-protocol'
 import { aiVaultSessionAt } from '#shared/ai-vault/session-display/ai-vault-session-test-fixture'
@@ -69,7 +70,7 @@ vi.mock(
         if (guestHome === home) {
           return toWindowsWslUncPath(args.filePath, distro)
         }
-        const result = await handleOpenCodeSqliteRequest({ ...args, id: 1 })
+        const result = await handleOpenCodeSqliteRequest({ ...args, id: 1 }, readGuestCodexMarkdown)
         if (!result.ok) {
           throw new Error(result.error)
         }

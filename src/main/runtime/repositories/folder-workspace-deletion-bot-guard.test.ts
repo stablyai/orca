@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { deleteFolderWorkspaceRow } from './folder-workspace-deletion'
 import type { RuntimeProjectGroupDependencies } from './runtime-project-group-contract'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
+import { withCatalogReads } from '../construction/test-context/catalog-reads-fixture'
 
 function createDeps(args: {
   folderWorkspaceId: string
@@ -31,12 +32,13 @@ function createDeps(args: {
     removeFolderWorkspace
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal test double implementing only the RuntimeStore methods read by deleteFolderWorkspaceRow.
-  const store = rawStore as unknown as RuntimeStore
+  const store = withCatalogReads(rawStore) as unknown as RuntimeStore
 
   const deps: RuntimeProjectGroupDependencies = {
     getStore: () => store,
     resolveRepo: vi.fn(),
     notifyReposChanged: vi.fn(),
+    assertNoLiveChildWorker: vi.fn(),
     resolveFolderConnectionId: () => null,
     teardownFolderWorkspacePtys: vi.fn(async () => undefined),
     acquireFileWatcherRemoval: vi.fn(async () => ({ finish: async () => undefined })),

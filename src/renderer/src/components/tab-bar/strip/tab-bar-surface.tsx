@@ -1,13 +1,12 @@
 import React from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { TabStripScrollIndicator } from './TabStripScrollIndicator'
-import { TabStripTooltipProvider } from './TabStripTooltipProvider'
 import type { useTabStripOverflowNavigation } from './tab-strip-overflow-navigation'
 import type { useTabStripDragScrollHandlers } from './tab-strip-drag-scroll'
 import type { TabBarProps } from '../tab-bar-props'
@@ -177,17 +176,15 @@ export function renderTabBarSurface(
                 strip.stripHasTabs ? 'px-tab-strip-inset' : ''
               }`}
             >
-              <TabStripTooltipProvider>
-                {renderItems(segments)}
-                {clientHostedBrowserRows.length > 0 ? (
-                  <ClientHostedBrowserTabRows
-                    rows={clientHostedBrowserRows}
-                    worktreeId={worktreeId}
-                    groupId={resolvedGroupId}
-                    groupActiveTabId={props.groupActiveTabId ?? null}
-                  />
-                ) : null}
-              </TabStripTooltipProvider>
+              {renderItems(segments)}
+              {clientHostedBrowserRows.length > 0 ? (
+                <ClientHostedBrowserTabRows
+                  rows={clientHostedBrowserRows}
+                  worktreeId={worktreeId}
+                  groupId={resolvedGroupId}
+                  groupActiveTabId={props.groupActiveTabId ?? null}
+                />
+              ) : null}
             </div>
             <TabStripScrollIndicator
               hasOverflow={tabStripOverflowState.hasOverflow}

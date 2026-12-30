@@ -1,71 +1,38 @@
 import { hasBinaryFileExtension } from '../../file-preview/binary-file-extensions'
-import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../agent-session/agent-session-attachments'
+import {
+  chatAttachmentParts,
+  isAbsoluteChatPath,
+  isChatAttachmentStorePath,
+  type ChatAttachmentPart
+} from './chat-attachment-tokens'
 import { getMarkdownFenceRanges } from '../../markdown/markdown-fence-scanner'
+import { isModuleAliasReference } from '../input/composer/module-alias-reference'
 import { indexBacktickRuns } from '../transcript/images/native-chat-sent-image-prompt-markers'
 
 export function isCommittedChatAttachmentCandidate(path: string): boolean {
   return !hasBinaryFileExtension(path) && isChatAttachmentStorePath(path)
 }
 
-/** POSIX, drive-letter or UNC: a path that names a file on whichever host it is read on. */
-export function isAbsoluteChatPath(path: string): boolean {
-  return /^(?:\/|[a-z]:[\\/]|\\\\)/i.test(path)
-}
+export { isAbsoluteChatPath, isChatAttachmentStorePath, type ChatAttachmentPart }
 
-/** An absolute path to a committed file in a chat attachment store, of any kind. */
-export function isChatAttachmentStorePath(path: string): boolean {
-  return (
-    isAbsoluteChatPath(path) &&
-    new RegExp(
-      `(?:^|[\\\\/])${AGENT_SESSION_ATTACHMENTS_DIR_NAME}[\\\\/][0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}[\\\\/][^\\\\/]+$`,
-      'i'
-    ).test(path) &&
-    path.split(/[\\/]/).at(-1) !== '.upload.part'
-  )
-}
-
-export type ChatAttachmentPart = { text: string; path?: string }
-/** Discover exact source tokens independently of their presentation. */
 export function nativeChatTextAttachmentParts(
   text: string,
   structured: boolean,
   acceptPath: (path: string) => boolean = isCommittedChatAttachmentCandidate
 ): ChatAttachmentPart[] {
-  if (!structured) {
-    return [{ text }]
-  }
-  const parts: ChatAttachmentPart[] = []
-  const pattern = /@"(?:\\"|[^"])*"|@'[^']*'|@[^\s]+/g
-  let end = 0
-  for (const match of text.matchAll(pattern)) {
-    const token = match[0]
-    if (token.length > 8192) {
-      continue
-    }
-    const quoted = token[1] === '"' || token[1] === "'"
-    const path = quoted
-      ? token[1] === '"'
-        ? token.slice(2, -1).replace(/\\"/g, '"')
-        : token.slice(2, -1)
-      : token.slice(1)
-    if (!acceptPath(path)) {
-      continue
-    }
-    if (match.index > end) {
-      parts.push({ text: text.slice(end, match.index) })
-    }
-    parts.push({ text: token, path })
-    end = match.index + token.length
-  }
-  if (end < text.length) {
-    parts.push({ text: text.slice(end) })
-  }
-  return parts.length ? parts : [{ text }]
+  return structured ? chatAttachmentParts(text, acceptPath) : [{ text }]
 }
 
 export function chatTextAttachmentName(path: string, pastedText = 'Pasted text'): string {
   const name = path.split(/[\\/]/).at(-1) ?? path
   return /^orca-paste-.*\.txt$/.test(name) ? pastedText : name
+}
+
+/** The uppercased extension (`MD`, `HTML`), or `FILE` when there is none. */
+export function nativeChatFileType(path: string): string {
+  const name = path.split(/[\\/]/).pop() ?? path
+  const dot = name.lastIndexOf('.')
+  return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toUpperCase() : 'FILE'
 }
 
 const EDGE_BLANK_LINES = /^(?:[ \t]*\r?\n)+|(?:\r?\n[ \t]*)+$/g
@@ -125,7 +92,11 @@ function scanAttachmentParts(
       prose = chunks.join('')
     }
   }
-  return nativeChatTextAttachmentParts(prose, true, acceptPath)
+  return chatAttachmentParts(prose, acceptPath).map((part) =>
+    part.path && isModuleAliasReference(part.text) && !isChatAttachmentStorePath(part.path)
+      ? { text: part.text }
+      : part
+  )
 }
 
 export type ChatAttachmentSpan = { start: number; end: number; token: string; path: string }

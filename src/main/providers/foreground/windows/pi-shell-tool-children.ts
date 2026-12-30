@@ -1,5 +1,5 @@
-import type { RecognizedAgentProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
+import type { RecognizedAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import type { WindowsProcessRow } from './process-rows'
 
 type RecognizedWindowsProcessRow = WindowsProcessRow & { recognized: RecognizedAgentProcess }

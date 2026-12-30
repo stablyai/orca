@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { ConversationBots } from './external-conversation-bots'
 import {
@@ -13,6 +13,7 @@ import { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import type { ExternalConversationHost } from './external-conversation-host'
 import { findLink, type ExternalConversationLinkStore } from './external-conversation-links'
 import { ExternalConversationSeam } from './external-conversation-seam'
+import { quietSeamDeps } from './external-conversation-seam-deps.test-fixture'
 import type { ConversationKey } from './external-conversation-types'
 import { deliverLocalMessage } from './local-connector-admission'
 
@@ -145,14 +146,13 @@ describe('botChatFor connector ownership across bots', () => {
       workLinks: async () => []
     }
 
-    const seam = new ExternalConversationSeam({
-      store,
-      receipts: new DeliveryReceipts(() => db),
-      onWorkspaceRemoved: () => () => {},
-      readHookRow: () => null,
-      onAgentPaneChange: () => () => {},
-      chatHost: () => chat
-    })
+    const seam = new ExternalConversationSeam(
+      quietSeamDeps({
+        store,
+        receipts: new DeliveryReceipts(() => db),
+        chatHost: () => chat
+      })
+    )
     cleanups.push(() => {
       seam.dispose('connectors_disabled')
       db.close()

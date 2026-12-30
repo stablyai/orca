@@ -3,8 +3,8 @@ import type {
   AgentJournalPromptIntent,
   AgentJournalPromptOption,
   AgentJournalQuestionItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { boundInlineText } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { boundJournalPromptText } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import {
@@ -18,7 +18,7 @@ import {
   CODEX_USER_INPUT_METHOD,
   type CodexPendingPrompt
 } from './codex-prompt-registry'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   codexJournalPromptIdPart,
   encodeCodexJournalQuestionOptionId
@@ -53,6 +53,9 @@ function codexApprovalOption(
     ...(explicitlyOffered && decision === 'acceptForSession' ? { sessionOnly: true as const } : {})
   }
 }
+
+/** Codex names no tool, so this is what tells that the detail is a command. */
+export const CODEX_COMMAND_TITLE = 'Run a command?'
 
 const PENDING = {
   state: 'pending',
@@ -128,7 +131,7 @@ export function codexApprovalItem(input: {
   return {
     kind: 'approval',
     title:
-      input.method === CODEX_COMMAND_APPROVAL_METHOD ? 'Run a command?' : 'Approve this action?',
+      input.method === CODEX_COMMAND_APPROVAL_METHOD ? CODEX_COMMAND_TITLE : 'Approve this action?',
     detail: boundNullablePromptText(approvalDetail(params) ?? input.detail),
     options: codexApprovalOptions(input.params),
     resolution: { ...PENDING }

@@ -6,7 +6,7 @@ import type { PlanEntry, SessionUpdate } from '../generated/acp-protocol.generat
 import {
   ACP_STANDARD_PLAN_ID,
   acpNamedPlanId
-} from '../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
+} from '#shared/native-chat/input/task-lists/native-chat-task-list-frames'
 
 type StructuredPlanSpec = {
   planId: string

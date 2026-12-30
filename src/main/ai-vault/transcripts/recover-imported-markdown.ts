@@ -126,7 +126,8 @@ export async function recoverImportedMarkdown(
     const cwd = await validateAdoptedOpenCodeSource(
       path,
       { providerSessionId, workspaceCwd },
-      signal
+      signal,
+      agent === 'zcode' ? agent : undefined
     )
     const tail = importedOpenCodeTail()
     for (const { itemId, body } of items.toReversed()) {

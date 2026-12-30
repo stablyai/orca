@@ -240,7 +240,7 @@ export function aiVaultSessionListCacheGeneration(): number {
 
 /** Resolve a row on its owning host before reading any client-supplied transcript path. */
 export async function findLocalHistorySession(
-  source: Omit<AiVaultConversationMarkdownArgs, 'executionHostId'>,
+  source: AiVaultConversationMarkdownArgs,
   fresh = false
 ) {
   const match = (result: AiVaultListResult) => {

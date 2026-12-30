@@ -1,8 +1,8 @@
 import { basename, dirname, isAbsolute } from 'node:path'
-import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { normalizeRuntimePathForLocalPlatform } from '#shared/file-access/cross-platform-path'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { botHomeFolder, botsRootFolder } from '../../../bots/workspaces/bot-home'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 
@@ -62,7 +62,8 @@ export function listedBotHomePaths(store: RuntimeStore, botsRoot?: string | null
   if (!root || parseWslUncPath(root)) {
     return []
   }
-  return (store.getBotsIncludingPending?.() ?? store.getBots?.() ?? [])
+  return store
+    .getBotsIncludingPending()
     .filter((bot) => bot.hostId === LOCAL_EXECUTION_HOST_ID && Boolean(bot.folder))
     .map((bot) => botHomeFolder(bot, root))
 }

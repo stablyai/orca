@@ -2,10 +2,10 @@ import type { ConversationMarkdownTurn } from '#shared/native-chat/transcript/co
 import { importedOpenCodeTail } from './imported-opencode-tail'
 import { readOpenCodeTranscriptPage } from '../../native-chat/transcript-history/opencode/transcript-opencode-sqlite-query'
 import { hasOpenCode2Session } from '../../native-chat/transcript-history/opencode/transcript-opencode2-sqlite'
-import { legacyItemBody } from '../../native-chat/agent-session-journal/history-import/journal-replacement-items'
+import { boundLegacyImportBody } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { LEGACY_IMPORT_BLOCK_LIMITS } from '../../native-chat/agent-session-journal/history-import/journal-transcript-import-limits'
 import { formatConversationMarkdown } from '#shared/native-chat/transcript/conversation-markdown'
-import { columnExists } from '../../opencode-usage/schema-helpers'
+import { columnExists } from '../../sqlite/sqlite-schema-probes'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { withOpenCode2SessionParts } from '../../native-chat/transcript-history/opencode/opencode2-session-parts'
 import { readOpenCodeDatabase } from '../scanners/opencode/sqlite/session-scanner-opencode-sqlite-open'
@@ -221,10 +221,14 @@ function verifyImportedOpenCodeTail(
       return incompleteConversation()
     }
     for (const { message } of page.items.toReversed()) {
-      const body = legacyItemBody(message, LEGACY_IMPORT_BLOCK_LIMITS)
-      if (body.kind !== 'message') {
+      // The importer stores a standalone tool call separately from the message sequence.
+      if (message.blocks.length === 1 && message.blocks[0].type === 'tool-call') {
         continue
       }
+      const body = boundLegacyImportBody(
+        { kind: 'message', role: message.role, blocks: message.blocks },
+        LEGACY_IMPORT_BLOCK_LIMITS
+      )
       tail.add(message.id, body)
       if (--remaining === 0) {
         if (tail.finish().digest !== imported.digest) {

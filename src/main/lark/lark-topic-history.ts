@@ -1,7 +1,8 @@
 // Bounded Feishu/Lark group-topic history reader.
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { botMemberSource } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
-import { localSenderRole } from '../local-connectors/sender-role'
+import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
 import { formatLarkTopicAttachmentLines } from './lark-attachments'
 import { clearLarkChatMembers, larkChatMembersWithin } from './lark-chat-members'
 import { formatLarkListedMessage } from './lark-message-text'
@@ -61,7 +62,13 @@ export function clearLarkTopicHistoryCache(appId?: string): void {
 }
 
 export type LarkTopicHistoryResult =
-  | { status: 'ok'; items: ConnectorContextItem[]; baseTexts?: string[]; senderName?: string }
+  | {
+      status: 'ok'
+      items: ConnectorContextItem[]
+      baseTexts?: string[]
+      senderName?: string
+      rootUnavailable: boolean
+    }
   | { status: 'failed'; error: unknown }
 
 type HistoryDeps = {
@@ -114,6 +121,7 @@ async function fetchHistory(
   const { app, bot, event } = routed
   const extraReadsEnd =
     Date.now() + (deps.timeoutMs ?? TOPIC_HISTORY_TIMEOUT_MS) - EXTRA_READS_MARGIN_MS
+  const remainingExtraReadMs = () => Math.max(0, extraReadsEnd - Date.now())
   const reqOpts = {
     containerId: event.threadId!,
     containerIdType: 'thread' as const,
@@ -126,11 +134,14 @@ async function fetchHistory(
   const oldest = { ...reqOpts, sortType: 'ByCreateTimeAsc' as const, pageSize: 2 }
   const page = await client.listMessages(newest)
   let fetchedRoot: LarkListedMessage | undefined
-  if (wmMs === undefined && page.hasMore) {
-    const asc = await client.listMessages(oldest)
-    fetchedRoot =
-      (event.rootId ? asc.items.find((m) => m.messageId === event.rootId) : undefined) ??
-      asc.items[0]
+  const rootWaitMs = remainingExtraReadMs()
+  if (wmMs === undefined && page.hasMore && rootWaitMs > 0) {
+    const asc = await withTimeout(
+      client.listMessages({ ...oldest, timeoutMs: rootWaitMs }),
+      rootWaitMs,
+      undefined
+    )
+    fetchedRoot = asc?.items.find((m) => m.messageId === event.rootId) ?? asc?.items[0]
   }
 
   const chrono = page.items.toReversed()
@@ -162,6 +173,7 @@ async function fetchHistory(
   let selected: { msg: LarkListedMessage; text: string; baseText: string }[]
   let leadMore = false
   let rootMore = false
+  let rootUnavailable = false
   if (wmMs !== undefined) {
     const eligible = toEntries(beforeCur.filter((m) => (parseMs(m.createTime) ?? -Infinity) > wmMs))
     selected = eligible.slice(-TOPIC_HISTORY_MAX_MESSAGES)
@@ -173,7 +185,8 @@ async function fetchHistory(
     const rootMsg =
       fetchedRoot ??
       (event.rootId ? beforeCur.find((m) => m.messageId === event.rootId) : undefined) ??
-      beforeCur[0]
+      (page.hasMore ? undefined : beforeCur[0])
+    rootUnavailable = page.hasMore && !rootMsg
     const rootEntry = rootMsg ? prepare(rootMsg) : null
     if (!page.hasMore && eligible.length <= TOPIC_HISTORY_MAX_MESSAGES) {
       selected = eligible
@@ -212,7 +225,7 @@ async function fetchHistory(
     )
   ]
   const members = humanIds.some((id) => !names.has(id))
-    ? larkChatMembersWithin(client, event.chatId, extraReadsEnd - Date.now())
+    ? larkChatMembersWithin(client, event.chatId, remainingExtraReadMs())
     : undefined
   // A saved answer already has all its words.
   const cards = await withOriginalLarkCards(
@@ -225,10 +238,10 @@ async function fetchHistory(
       )
       return pages.flatMap((p) => p.items)
     },
-    extraReadsEnd - Date.now()
+    remainingExtraReadMs()
   )
   ;(await members)?.forEach((name, id) => addName(id, name))
-  await addLarkCardNames(names, cards, client, event.chatId, extraReadsEnd - Date.now())
+  await addLarkCardNames(names, cards, client, event.chatId, remainingExtraReadMs())
   const cardById = new Map(cards.map((msg) => [msg.messageId, msg]))
 
   const items: ConnectorContextItem[] = leadMore ? [{ kind: 'more' }] : []
@@ -242,10 +255,13 @@ async function fetchHistory(
       const botName = id ? (deps.resolveLocalBotName?.(id) ?? names.get(id)) : undefined
       items.push({ kind: 'bot', ...(botName && botName !== id ? { name: botName } : {}), text })
     } else {
-      const role = id ? localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, id) : null
+      const mayAsk = Boolean(
+        id &&
+        canIncludeLocalGroupAttachments(bot, 'lark', app.appId, app.ownerOpenId, event.chatId, id)
+      )
       const name = id ? (names.get(id) ?? id) : undefined
       items.push({
-        kind: role ? 'earlier' : 'no_access',
+        kind: mayAsk ? 'earlier' : 'no_access',
         userId: id || 'unknown',
         ...(name ? { name } : {}),
         text
@@ -258,5 +274,11 @@ async function fetchHistory(
     }
   })
 
-  return { status: 'ok', items, baseTexts, senderName: names.get(event.senderOpenId) }
+  return {
+    status: 'ok',
+    items,
+    baseTexts,
+    senderName: names.get(event.senderOpenId),
+    rootUnavailable
+  }
 }

@@ -28,11 +28,12 @@ import {
 } from '../../../shared/repository/creation/repo-create-failure-copy'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { emitRepoAdded } from './repo-added-telemetry'
-import { notifyReposChanged } from './repos-changed-notification'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import { addLocalRepoFromPath } from './local-repo-registration'
 import { restoreOrphanedChats } from '../../runtime/repositories/orphaned-chat-restore'
 import { initializeCreatedGitRepo } from '../../runtime/repositories/repository-git-init'
 import { getDefaultCreateProjectParent } from '../../runtime/repositories/default-create-project-parent'
+import { admitProjectFolder } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { withoutWin32Namespace } from '../../filesystem/win32-namespaced-project-path'
 
 const GIT_AVAILABILITY_TIMEOUT_MS = 1500
@@ -61,7 +62,7 @@ export function registerRepoCreationHandlers(
     async (
       _event,
       args: { path: string; kind?: 'git' | 'folder'; displayName?: string }
-    ): Promise<{ repo: Repo } | { error: string }> => {
+    ): Promise<{ repo: Repo; alreadyExisted: boolean } | { error: string }> => {
       const result = await addLocalRepoFromPath(store, args.path, args.kind, args.displayName)
       if ('error' in result) {
         return result
@@ -75,7 +76,7 @@ export function registerRepoCreationHandlers(
       notifyReposChanged(mainWindow)
       enqueueMetadata([result.repo])
       emitRepoAdded('folder_picker', result.alreadyExisted, result.repo.kind === 'git')
-      return { repo: result.repo }
+      return { repo: result.repo, alreadyExisted: result.alreadyExisted }
     }
   )
 
@@ -87,7 +88,7 @@ export function registerRepoCreationHandlers(
       args: { parentPath: string; name: string; kind: 'git' | 'folder' }
     ): Promise<{ repo: Repo } | RepoCreateFailure> => {
       const name = args.name?.trim() ?? ''
-      const parentPath = await withoutStrayTrailingSpace(
+      let parentPath = await withoutStrayTrailingSpace(
         withoutWin32Namespace(args.parentPath?.trimStart() ?? '')
       )
       // Untrusted IPC kinds must not skip Git initialization yet persist as Git projects.
@@ -108,6 +109,11 @@ export function registerRepoCreationHandlers(
         return repoCreateFailure('parentNotAbsolute')
       }
 
+      try {
+        parentPath = (await admitProjectFolder(store, parentPath, name)).folder
+      } catch (err) {
+        return { error: errorMessage(err) }
+      }
       const targetPath = join(parentPath, name)
       let targetPathKeys = await getSavedProjectPathKeys(targetPath)
       // This creates a folder on this machine, so a remote project at the same path is not it.

@@ -25,7 +25,7 @@ import {
 import { incompleteConversation } from './conversation-markdown-sink'
 
 export async function exportHistoryConversationMarkdown(
-  source: Omit<AiVaultConversationMarkdownArgs, 'executionHostId'>,
+  source: AiVaultConversationMarkdownArgs,
   signal?: AbortSignal
 ): Promise<string> {
   signal?.throwIfAborted()

@@ -3,11 +3,11 @@ import {
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
   projectIdentityOf,
   workspaceIdentityOf
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   pruneRestoredWindowClaims,
   type PersistedOwnershipWindowRecord
-} from '../../../shared/window-ownership/window-claim-restore'
+} from '#shared/window-ownership/window-claim-restore'
 import {
   BOT_1_HOME,
   BOT_2_HOME,

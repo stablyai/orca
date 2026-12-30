@@ -18,7 +18,6 @@ import type {
 import {
   AI_VAULT_AGENTS,
   type AiVaultFirstUserPromptArgs,
-  type AiVaultConversationMarkdownArgs,
   type AiVaultListArgs,
   type AiVaultSubagentListArgs
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
@@ -34,12 +33,13 @@ import {
   type AiVaultScanProgressUpdate
 } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 function isUnknownSessionSearchMethod(error: unknown): boolean {
   if (!error || typeof error !== 'object' || !('code' in error)) {
     return false
   }
-  return error.code === -32601 || error.code === 'method_not_found'
+  return error.code === -32601 || isMethodMissing(error, HOSTS_BEFORE.v1_4_204)
 }
 
 function isNonNegativeInt(value: unknown): value is number {
@@ -164,8 +164,6 @@ export const aiVaultApi = {
     ipcRenderer.invoke('aiVault:setSearchEnabled', executionHostId, enabled),
   clearSearchIndex: (): Promise<void> => ipcRenderer.invoke('aiVault:clearSearchIndex'),
   listSessions: (args?: AiVaultListArgs) => ipcRenderer.invoke('aiVault:listSessions', args),
-  exportConversationMarkdown: (args: AiVaultConversationMarkdownArgs): Promise<string> =>
-    ipcRenderer.invoke('aiVault:exportConversationMarkdown', args),
   resolveSessionTitles: (args: AiVaultSessionTitlesArgs) =>
     ipcRenderer.invoke('aiVault:resolveSessionTitles', args),
   cancelListSessions: (args: { requestToken: string }): Promise<void> =>

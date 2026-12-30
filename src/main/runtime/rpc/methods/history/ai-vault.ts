@@ -53,6 +53,7 @@ import {
   AiVaultPrepareSessionResumeParams,
   AiVaultSessionTitlesParams
 } from '../../../../../shared/rpc-contract/ai-vault/ai-vault-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const AI_VAULT_METHODS = [
   defineMethod({
@@ -84,7 +85,7 @@ export const AI_VAULT_METHODS = [
             query: params.titles === false ? undefined : params.query,
             ensureHost: () =>
               ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-                context.runtime.ensureStructuredAgentSessionHost()
+                context.runtime.parts.chatHost.ensureStructuredAgentSessionHost()
               ),
             transport,
             opensChat: (agent) => clientOpensStructuredChatFromHistory(context, agent)
@@ -131,7 +132,10 @@ export const AI_VAULT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AiVaultSessionTitlesParams,
-    handler: (params, { runtime, signal }) =>
+    handler: (
+      params,
+      { runtime, signal }
+    ): Promise<RpcResultByMethod['aiVault.resolveSessionTitles']> =>
       runtime.resolveAiVaultSessionTitles(params.requests, signal)
   }),
   defineMethod({
@@ -141,9 +145,12 @@ export const AI_VAULT_METHODS = [
     // Transcripts live on the host that ran the agent, which is also where resume launches it.
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AiVaultListSessionsParams,
-    handler: async (params, { runtime, clientKind, clientCapabilities, signal }) => {
+    handler: async (
+      params,
+      { runtime, clientKind, clientCapabilities, signal }
+    ): Promise<RpcResultByMethod['aiVault.listSessions']> => {
       await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-        runtime.ensureStructuredAgentSessionHost()
+        runtime.parts.chatHost.ensureStructuredAgentSessionHost()
       )
       let result
       try {
@@ -188,9 +195,12 @@ export const AI_VAULT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AiVaultPrepareSessionResumeParams,
-    handler: async (params, { runtime }) => {
+    handler: async (
+      params,
+      { runtime }
+    ): Promise<RpcResultByMethod['aiVault.prepareSessionResume']> => {
       if ('sourceChat' in params) {
-        await runtime.ensureStructuredAgentSessionHost()
+        await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
         return prepareStructuredChatCliFork(params, (args) =>
           runtime.prepareAiVaultSessionResume(args)
         )
@@ -211,7 +221,7 @@ export const AI_VAULT_METHODS = [
       if (!isWslUncPath(args.filePath)) {
         const ensureHost = () =>
           ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-            runtime.ensureStructuredAgentSessionHost()
+            runtime.parts.chatHost.ensureStructuredAgentSessionHost()
           )
         await (args.codexHome === null && !args.fork
           ? tryEnsureStructuredAgentSessionHostForResume(ensureHost)
@@ -252,7 +262,7 @@ export const AI_VAULT_METHODS = [
       const hostFailed = hasAppEnvironment()
         ? await ensureAntigravitySlotDeleteOwnership(params, () =>
             ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-              runtime.ensureStructuredAgentSessionHost()
+              runtime.parts.chatHost.ensureStructuredAgentSessionHost()
             )
           )
         : null

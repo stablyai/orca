@@ -1,4 +1,3 @@
-import { dirname } from 'node:path'
 import {
   closeCachedAntigravitySummaryDb,
   queryCachedAntigravitySummaryTitles,
@@ -30,7 +29,8 @@ import {
 } from '../../opencode2/session-scanner-opencode2-sqlite'
 import {
   hasHermesSession,
-  readHermesChatTranscript
+  readHermesChatTranscript,
+  readHermesChatTranscriptWithAliases
 } from '../../../../native-chat/transcript-history/hermes/transcript-hermes-sqlite'
 import {
   captureHermesSqliteSession,
@@ -38,10 +38,12 @@ import {
   parseHermesSqliteSession
 } from '../../hermes/session-scanner-hermes-sqlite'
 import type {
+  CodexMarkdownReadArgs,
   OpenCodeSqliteWorkerRequest,
   OpenCodeSqliteWorkerResponse
 } from './session-scanner-opencode-sqlite-worker-protocol'
 
+import { readSqliteConversationMarkdown } from '../../../transcripts/sqlite-conversation-markdown'
 import { withFullFirstUserPromptCapture } from '../../../prompts/session-scanner-first-user-prompt-capture'
 
 const historyReaders = {
@@ -68,34 +70,20 @@ const historyReaders = {
 }
 
 export async function handleOpenCodeSqliteRequest(
-  request: OpenCodeSqliteWorkerRequest
+  request: OpenCodeSqliteWorkerRequest,
+  readGuestCodex?: (args: CodexMarkdownReadArgs) => Promise<string>
 ): Promise<OpenCodeSqliteWorkerResponse> {
   try {
     if (request.kind === 'codex-conversation-markdown') {
-      const { readCodexConversationMarkdown } =
-        await import('../../../transcripts/codex-conversation-markdown')
-      const { readCodexGoneRunRollout } =
-        await import('../../../../foreign-sqlite-readers/readers/codex-gone-run-rollout')
-      const { filePath, sessionsRoot, sessionId } = request
-      const value = await readCodexConversationMarkdown(filePath, [sessionsRoot], {
-        sessionsRoot,
-        unindexedThreadId: sessionId,
-        read: () =>
-          readCodexGoneRunRollout({
-            codexHomePath: dirname(sessionsRoot),
-            includeArchived: true,
-            threadId: sessionId,
-            sqliteHomeEnv: process.env.CODEX_SQLITE_HOME ?? null
-          })
-      })
-      return { id: request.id, ok: true, value }
+      if (!readGuestCodex) {
+        throw new Error('Codex file exports require the guest process.')
+      }
+      return { id: request.id, ok: true, value: await readGuestCodex(request) }
     }
     if (
       request.kind === 'conversation-markdown' ||
       request.kind === 'imported-conversation-markdown'
     ) {
-      const { readSqliteConversationMarkdown } =
-        await import('../../../transcripts/sqlite-conversation-markdown')
       return { id: request.id, ok: true, value: readSqliteConversationMarkdown(request) }
     }
     if (request.kind === 'fork-coverage') {
@@ -122,7 +110,13 @@ export async function handleOpenCodeSqliteRequest(
       return { id: request.id, ok: true, value }
     }
     if (request.kind === 'hermes-history') {
-      return { id: request.id, ok: true, value: readHermesChatTranscript(request) }
+      return {
+        id: request.id,
+        ok: true,
+        value: request.includeAliases
+          ? readHermesChatTranscriptWithAliases(request)
+          : readHermesChatTranscript(request)
+      }
     }
     if (request.kind === 'hermes-exists') {
       return { id: request.id, ok: true, value: { exists: hasHermesSession(request) } }

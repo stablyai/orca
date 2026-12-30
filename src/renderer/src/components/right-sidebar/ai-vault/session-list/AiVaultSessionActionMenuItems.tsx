@@ -16,8 +16,12 @@ import {
   ConversationMarkdownMenuItem,
   readStructuredConversationMarkdown
 } from '@/components/native-chat/messages/actions/ConversationMarkdownMenuItem'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { getActiveWebEnvironmentOrNull } from '@/web/runtime/client/web-active-environment-ref'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import {
+  AI_VAULT_SINGLE_HOST_LIST_TIMEOUT_MS,
   isAiVaultSessionResumableContent,
   type AiVaultSession
 } from '#shared/ai-vault/contracts/ai-vault-types'
@@ -189,20 +193,30 @@ export function SessionActionMenuItems({
       (session.structuredSession || !isCursorAcpSessionStorePath(session.filePath)) ? (
         <ConversationMarkdownMenuItem
           menuKind={menuKind}
-          read={() => {
+          read={async () => {
+            const target = structuredAgentSessionTargetForHost(session.executionHostId)
             if (session.structuredSession) {
-              return readStructuredConversationMarkdown(
-                structuredAgentSessionTargetForHost(session.executionHostId),
-                session.structuredSession.sessionId
-              )
+              return readStructuredConversationMarkdown(target, session.structuredSession.sessionId)
             }
-            const { agent, sessionId, filePath, executionHostId } = session
-            return window.api.aiVault.exportConversationMarkdown({
-              agent,
-              sessionId,
-              filePath,
-              executionHostId
-            })
+            if (
+              !target ||
+              (isWebClientLocation() &&
+                (target.kind !== 'environment' ||
+                  target.environmentId !== getActiveWebEnvironmentOrNull()?.id))
+            ) {
+              throw new Error('Session History is unavailable for this host.')
+            }
+            const { agent, sessionId, filePath } = session
+            const text = await callRuntimeRpc(
+              target,
+              'aiVault.exportConversationMarkdown',
+              { agent, sessionId, filePath },
+              { timeoutMs: AI_VAULT_SINGLE_HOST_LIST_TIMEOUT_MS, wake: true }
+            )
+            if (typeof text !== 'string') {
+              throw new Error('The host could not export the conversation.')
+            }
+            return text
           }}
         />
       ) : null}

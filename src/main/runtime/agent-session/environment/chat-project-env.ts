@@ -1,12 +1,12 @@
 import { stat } from 'node:fs/promises'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { actsForOwner } from '../../../../shared/bots/access/bot-acts-for'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { actsForOwner } from '#shared/bots/access/bot-acts-for'
 import { lastOrchestrationDbRecovery } from '../../orchestration/db/orchestration-db-file'
 import { loadOrchestrationDbClass } from '../../orchestration/db/orchestration-db-class'
 import {
   isOrcaSessionId,
   type OrcaSessionId
-} from '../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { canonicalOrcaSessionId } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
@@ -14,12 +14,12 @@ import {
   readStructuredAgentSessionRecord,
   resolveStructuredWorkerIdentityForSession
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   getRepoExecutionHostId,
   isNativeLocalLocation
-} from '../../../../shared/execution-host/execution-host'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import { splitWorktreeId } from '#shared/worktree/id'
 import { botOwnerOf } from '../../../bots/workspaces/bot-workspace-place'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { resolveProjectRuntimeContext } from '../../project-context/project-runtime-context-resolver'
