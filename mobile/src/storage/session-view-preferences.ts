@@ -16,7 +16,7 @@ export const DEFAULT_SESSION_VIEW: MobileSessionView = 'terminal'
 let defaultViewWriteBarrier = Promise.resolve()
 const overrideUpdateBarriers = new Map<string, Promise<void>>()
 
-function sessionViewOverridesKey(hostId: string, worktreeId: string): string {
+export function sessionViewOverridesKey(hostId: string, worktreeId: string): string {
   return `${NATIVE_CHAT_TABS_PREFIX}${encodeURIComponent(hostId)}:${encodeURIComponent(worktreeId)}`
 }
 
@@ -116,33 +116,35 @@ async function readSessionViewOverridesStorage(
   } catch {
     return { overrides: new Map(), loaded: false }
   }
+  return { overrides: parseSessionViewOverrides(raw), loaded: true }
+}
+
+export function parseSessionViewOverrides(
+  raw: string | null | undefined
+): Map<string, MobileSessionView> {
   if (!raw) {
-    return { overrides: new Map(), loaded: true }
+    return new Map()
   }
   let parsed: unknown
   try {
     parsed = JSON.parse(raw) as unknown
   } catch {
-    return { overrides: new Map(), loaded: true }
+    return new Map()
   }
   if (Array.isArray(parsed)) {
-    return {
-      overrides: new Map(
-        parsed
-          .filter((id): id is string => typeof id === 'string')
-          .map((id) => [id, 'chat' as const])
-      ),
-      loaded: true
-    }
+    return new Map(
+      parsed.filter((id): id is string => typeof id === 'string').map((id) => [id, 'chat' as const])
+    )
   }
   if (parsed && typeof parsed === 'object') {
-    const entries = Object.entries(parsed as Record<string, unknown>).filter(
-      (entry): entry is [string, MobileSessionView] =>
-        entry[1] === 'terminal' || entry[1] === 'chat'
+    return new Map(
+      Object.entries(parsed as Record<string, unknown>).filter(
+        (entry): entry is [string, MobileSessionView] =>
+          entry[1] === 'terminal' || entry[1] === 'chat'
+      )
     )
-    return { overrides: new Map(entries), loaded: true }
   }
-  return { overrides: new Map(), loaded: true }
+  return new Map()
 }
 
 // Closed tabs never clear their entries, so the oldest choices go first to stay under the page-storage cap.

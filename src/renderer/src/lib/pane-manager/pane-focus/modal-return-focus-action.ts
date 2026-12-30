@@ -11,7 +11,7 @@ export type ModalReturnFocusSurface = {
   terminalLeafId: string | null
 }
 
-export type ModalReturnFocusAction =
+type ModalReturnFocusAction =
   | { kind: 'browser'; pageId: string; target: BrowserFocusTarget }
   | { kind: 'terminal'; tabId: string; leafId: string | null }
   | { kind: 'editor' }

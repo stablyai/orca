@@ -415,7 +415,7 @@ it('holds a teammate’s Slack member lookup to the shared agent’s own Slack w
   }
 })
 
-it('refuses a teammate “It’s me” in Teams, which links the owner’s account, and shows them the company by its name', async () => {
+it('refuses a teammate “Link Orca account” in Teams, which links the owner’s account, and shows them the company by its name', async () => {
   const handled = vi.spyOn(runtime.parts.bots, 'getConnectorCloud').mockReturnValue(null)
   // Called straight, whatever a screen hides.
   expect(await refusalOf('bots.teams.linkMe', { pressed: 'sealed' })).toBe('refused')

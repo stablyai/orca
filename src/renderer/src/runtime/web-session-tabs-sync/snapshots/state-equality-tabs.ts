@@ -12,7 +12,7 @@ import {
 import { sameStringArray } from './state-equality-core'
 import { sameAiVaultSessionTitle } from '#shared/ai-vault/contracts/ai-vault-session-title'
 
-export function terminalTabEqual(a: TerminalTab, b: TerminalTab): boolean {
+function terminalTabEqual(a: TerminalTab, b: TerminalTab): boolean {
   return (
     a.id === b.id &&
     a.ptyId === b.ptyId &&
@@ -111,7 +111,7 @@ export function sameBrowserPages(
   return left.every((page, index) => browserPageEqual(page, right[index]!))
 }
 
-export function browserWorkspaceEqual(a: BrowserWorkspace, b: BrowserWorkspace): boolean {
+function browserWorkspaceEqual(a: BrowserWorkspace, b: BrowserWorkspace): boolean {
   return (
     a.id === b.id &&
     a.worktreeId === b.worktreeId &&
