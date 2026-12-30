@@ -23,6 +23,7 @@ import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-
 import * as wslEnv from '../../../pty/shell-startup/codex-home-wsl-env'
 import { ptySpawnPaneFromIds } from '../../../pty/host-env/spawn-pane-env'
 import { ptyIncarnationById, setPtyOwnership } from '../../../providers/pty/ownership-state'
+import { commitRuntimePtySpawn } from '../../../ipc/pty/runtime/spawn-commit'
 import { prepareRuntimePtySpawn } from '../../../ipc/pty/runtime/spawn-preflight'
 import { createRuntimePtySpawnState } from '../../../ipc/pty/runtime/spawn-state'
 import { OrcaRuntimeService } from '../../orca-runtime'
@@ -72,6 +73,8 @@ beforeEach(async () => {
 afterEach(async () => {
   Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
   ptyIncarnationById.delete(OLD_PTY)
+  ptyIncarnationById.delete('pty-new')
+  ptyIncarnationById.delete('pty-reopened')
   paneAccountRegistryInternals.resetCache()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
@@ -80,7 +83,8 @@ afterEach(async () => {
 
 async function setupPlatformPane(
   platform: 'linux' | 'darwin' | 'win32',
-  disableSharingAfterPrep = false
+  disableSharingAfterPrep = false,
+  beforeCommit?: (ctx: ReturnType<typeof createRuntimePtySpawnState>) => void
 ) {
   if (platform === 'win32') {
     vi.spyOn(recordedOs, 'agentSessionRecordedOnAnotherOs').mockReturnValue(false)
@@ -172,7 +176,21 @@ async function setupPlatformPane(
         getWorkspaceSession: () => session,
         getWorkspaceSessionHostIds: () => ['local'],
         parts: {
-          sessionSnapshots: { setWorkspaceSession: (next) => (session = next) },
+          sessionSnapshots: {
+            setWorkspaceSession: (next) => (session = next),
+            editSleepingAgentSession: (key, edit) => {
+              const previous = session
+              const saved = session.sleepingAgentSessionsByPaneKey?.[key]
+              const next = saved && edit(saved)
+              if (!next) {
+                return null
+              }
+              session = { ...session, sleepingAgentSessionsByPaneKey: { [key]: next } }
+              return () => {
+                session = previous
+              }
+            }
+          },
           ptyBindings: { persistPtyBinding: async () => true }
         },
         getSettings: () => settings,
@@ -248,23 +266,28 @@ async function setupPlatformPane(
     },
     spawn: async (spawnArgs) => {
       launches++
-      const ctx = createRuntimePtySpawnState(spawnDeps, {
-        ...spawnArgs,
-        persistHostSessionBinding: false
-      })
+      const ctx = createRuntimePtySpawnState(
+        { ...spawnDeps, runtime },
+        {
+          ...spawnArgs,
+          persistHostSessionBinding: false
+        }
+      )
       await prepareRuntimePtySpawn(
         ctx,
         codexRestartRuntime.takeRuntimeCodexAccountRestart(ptySpawnPaneFromIds(spawnArgs)?.paneKey)
       )
       spawned.codexHome = ctx.selectedCodexHomePath
       spawned.command = ctx.launchCommand
-      bindPane('pty-new')
-      runtime.parts.registry.registerPty('pty-new', worktreeId, null, {
-        tabId: TAB_ID,
-        leafId: LEAF_ID,
-        incarnationId: 'inc-new'
-      })
-      return { id: 'pty-new' }
+      const id = launches === 1 ? 'pty-new' : 'pty-reopened'
+      bindPane(id)
+      ctx.result = { id, incarnationId: 'inc-new' }
+      ctx.metadataLeafId = LEAF_ID
+      ctx.env = { ...ctx.env, ORCA_PANE_KEY: PANE_KEY }
+      ctx.codexHomeLaunchStartedAt = new Date(2)
+      beforeCommit?.(ctx)
+      await commitRuntimePtySpawn(ctx)
+      return { id }
     }
   })
   Object.defineProperty(process, 'platform', { configurable: true, value: platform })
@@ -286,6 +309,11 @@ async function setupPlatformPane(
       runtime.parts.restoredPanes.paneStarter().forget('pty-new')
       session = slept
     },
+    exit: () => runtime.parts.exits.onPtyExit('pty-new', 1, 'inc-new', { hostExitConfirmed: true }),
+    reopen: async () => {
+      bindPane(null)
+      return runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane, { byLayoutCommand: true })
+    },
     launches: () => launches,
     stoppedAndWaited,
     saved: () => session.sleepingAgentSessionsByPaneKey![PANE_KEY]!,
@@ -306,6 +334,73 @@ async function failFirstStart(env: Awaited<ReturnType<typeof setupPlatformPane>>
   expect(first).toMatchObject({ ok: false, code: CODEX_WINDOWS_RESTART_UNAVAILABLE })
   expect(env.stoppedAndWaited).toEqual([OLD_PTY])
 }
+
+it.each(['before', 'after'] as const)(
+  'reopens on B after exit %s the launch record edit and before a message',
+  async (exit) => {
+    const gate = Promise.withResolvers<void>()
+    const env = await setupPlatformPane(realPlatform === 'win32' ? 'win32' : 'linux', false, () => {
+      void env.runtime.parts.resume.inResumeRecordOrder(() => gate.promise)
+    })
+    expect(await env.applyRestart()).toMatchObject({ ok: true })
+    expect(env.spawned.codexHome).toBe(env.homeB)
+    if (exit === 'before') {
+      await env.exit()
+    }
+    gate.resolve()
+    await env.runtime.parts.resume.readSavedResumeSource('folder:ws', PANE_KEY)
+    if (exit === 'after') {
+      await env.exit()
+    }
+    await env.reopen()
+    expect(env.launches()).toBe(2)
+    expect(env.spawned.codexHome).toBe(env.homeB)
+    expect(env.spawned.command).toContain(THREAD_ID)
+  }
+)
+
+it.each([
+  'reattach',
+  'dropped',
+  'ID only',
+  'pathless record',
+  'unverified',
+  'foreign home',
+  'unchanged',
+  'other thread'
+] as const)('leaves the saved record untouched for a %s resume', async (mode) => {
+  const env = await setupPlatformPane(
+    realPlatform === 'win32' ? 'win32' : 'linux',
+    false,
+    (ctx) => {
+      const launch = ctx.codexResumeLaunch!
+      const provider = launch.providerSession!
+      if (mode === 'reattach') {
+        ctx.result.isReattach = true
+      } else if (mode === 'dropped') {
+        ctx.codexResumeArgvDropped = true
+      } else if (mode === 'ID only') {
+        launch.providerSession = { ...provider, transcriptPath: undefined }
+      } else if (mode === 'pathless record') {
+        delete original.providerSession.transcriptPath
+      } else if (mode === 'unverified') {
+        launch.codexResumeHome = null
+      } else if (mode === 'foreign home') {
+        ctx.isDaemonHostSpawn = true
+        ctx.spawnOptions.env = { CODEX_HOME: join(dataDir, 'foreign') }
+      } else if (mode === 'unchanged') {
+        launch.providerSession = original.providerSession
+        launch.codexResumeHome!.transcriptPath = original.providerSession.transcriptPath
+      } else {
+        launch.providerSession = { ...provider, id: 'another' }
+      }
+    }
+  )
+  const original = env.saved()
+  expect(await env.applyRestart()).toMatchObject({ ok: true })
+  expect(env.launches()).toBe(1)
+  expect(await env.runtime.parts.resume.readSavedResumeSource('folder:ws', PANE_KEY)).toBe(original)
+})
 
 describe('remembering the prepared Codex account after a failed Restart', () => {
   const platforms =
