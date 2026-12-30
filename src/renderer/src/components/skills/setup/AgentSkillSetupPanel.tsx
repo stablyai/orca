@@ -44,7 +44,6 @@ function BundledAgentSkillSetupPanel({
   icon,
   variant = 'card',
   className,
-  actionRowClassName,
   hideHeader = false,
   onBeforeInstall,
   showInstallWhenInstalled = true,
@@ -121,13 +120,7 @@ function BundledAgentSkillSetupPanel({
   }
 
   const actionRow = (
-    <div
-      className={cn(
-        'flex flex-wrap items-center gap-2',
-        isRow ? 'shrink-0' : 'mt-3',
-        actionRowClassName
-      )}
-    >
+    <div className={cn('flex flex-wrap items-center gap-2', isRow ? 'shrink-0' : 'mt-3')}>
       {action.kind !== 'none' &&
       action.kind !== 'unknown' &&
       !unsupported &&
