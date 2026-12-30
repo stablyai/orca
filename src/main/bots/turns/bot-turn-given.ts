@@ -100,6 +100,13 @@ export function startTextBack({
   }
 }
 
+function relaunchedCompaction(
+  kept: BotTurnGiven | null | undefined,
+  startFiles: BotHomeFiles | null
+): Pick<BotTurnGiven, 'compacted'> {
+  return kept?.compacted ? startTextBack({ ...kept, startFiles }) : { compacted: null }
+}
+
 export function runningBotTurn(turnEpoch: number) {
   return { turnEpoch, turnActive: true, untaggedEpoch: turnEpoch }
 }
@@ -158,9 +165,7 @@ export function launchedBotTurnGiven(launch: {
       memory: prior?.memory ?? prior?.lastHad.memory ?? lastKeys?.memory ?? null
     },
     startFiles,
-    ...(kept?.compacted && !delivered
-      ? startTextBack({ ...kept, startFiles })
-      : { compacted: null }),
+    ...relaunchedCompaction(delivered ? null : kept, startFiles),
     launchedHomeKeys,
     topics: resumed ? (prior?.topics ?? null) : null,
     topicsAtStart: null,
