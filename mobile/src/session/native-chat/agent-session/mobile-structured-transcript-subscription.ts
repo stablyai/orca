@@ -1,7 +1,6 @@
 import {
   agentSessionReadInvalidArgument,
-  isFinalAgentSessionReadRefusal,
-  isUnattachedAgentSessionReadRefusal
+  isFinalAgentSessionReadRefusal
 } from '../../../../../src/shared/agent-session/failures/structured-agent-session-read-refusal'
 import { hostConnectionEpoch } from '../../../query/host-status-query'
 import type { AgentSessionSubscribeEvent } from '../../../../../src/shared/agent-session/agent-session-wire'
@@ -154,12 +153,12 @@ export function startMobileTranscriptHold(
       if (!cached || current || !active()) {
         return
       }
+      // agent_session_ownership_unknown is attach or close in progress, not a missing capability.
+      // Only invalid_argument refuses the cache; refusing ownership unknown turns live text off
+      // for the rest of this connection.
       if (isFinalAgentSessionReadRefusal(agentSessionReadFailureRefusal(error))) {
         settled = true
-      } else if (
-        agentSessionReadInvalidArgument(error) ||
-        (cached.subscribeInstallsHost && isUnattachedAgentSessionReadRefusal(error))
-      ) {
+      } else if (agentSessionReadInvalidArgument(error)) {
         settled = true
         refuseHostSubscribeCapabilities(client)
         restart?.()

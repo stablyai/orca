@@ -4,6 +4,7 @@ import {
 } from '../../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { describe, expect, it, vi } from 'vitest'
 import {
+  AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY,
   AGENT_SESSION_TEXT_APPEND_RUNTIME_CAPABILITY,
   AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY
 } from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
@@ -105,12 +106,13 @@ describe('mobile skip-hold-RTT lifecycle', () => {
   })
 })
 
-function reconnect() {
+function reconnect(extraCapabilities: readonly string[] = []) {
   let generation = 1
   const client = createFakeRpcClient({ getGeneration: () => generation })
   const capabilities = [
     AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
-    AGENT_SESSION_TEXT_APPEND_RUNTIME_CAPABILITY
+    AGENT_SESSION_TEXT_APPEND_RUNTIME_CAPABILITY,
+    ...extraCapabilities
   ]
   recordRuntimeStatusProbe(client, { capabilities })
   startMobileTranscriptHold(client, 'sess-1', 'old', () => false).release()
@@ -165,6 +167,29 @@ it('opens immediately while refreshing, then renegotiates a downgrade with a leg
   expect(client.streams[0]?.unsubscribes).toBe(1)
   expect(client.streams[1]?.params).toEqual({ sessionId: 'sess-1' })
   legacy.release()
+})
+
+it('keeps live text when ownership is only unknown during attach or close', async () => {
+  const { client, capabilities, restart, stop, refresh } = reconnect([
+    AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY
+  ])
+  expect(client.streams[0]?.method).toBe('agentSession.subscribe')
+  client.streams[0]!.emit({
+    type: 'error',
+    error: { code: 'agent_session_ownership_unknown' }
+  })
+  expect(restart).not.toHaveBeenCalled()
+  client.requests[0]!.resolve(rpcSuccess('late', { capabilities }))
+  await refresh
+  const cached = cachedHostSubscribeCapabilities(client)
+  expect(cached?.liveTextViewer).toBe(true)
+  expect(cached?.textAppend).toEqual({ textAppend: 1 })
+  expect(restart).not.toHaveBeenCalled()
+  stop()
+  const later = startMobileTranscriptHold(client, 'sess-1', 'later', () => false)
+  expect(later.cached?.liveTextViewer).toBe(true)
+  expect(later.cached?.textAppend).toEqual({ textAppend: 1 })
+  later.release()
 })
 
 it('falls back once on a refused capability even when a late status still advertises it', async () => {
