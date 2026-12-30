@@ -3,14 +3,12 @@ import type * as Monaco from 'monaco-editor'
 type MonarchLanguage = Monaco.languages.IMonarchLanguage
 
 // Monaco colors only a heredoc's opener, so an apostrophe in its body opens a string that runs on past the end.
+// An opener that may be a bit shift or quoted text is left alone.
 function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
-  const delimiter = 'string.heredoc.delimiter'
+  const { root, heredoc, parameterBodyParen } = language.tokenizer
   const text = 'string.heredoc'
-  const start = { token: delimiter, next: '@heredocline.$1.$4' }
-  const end = { token: delimiter, next: '@pop' }
-  const body = { token: text, switchTo: '@heredocbody.$S0' }
-  const first = { token: text, switchTo: '@heredocfirst.$S2.$S3.$S4.$S5' }
-  const second = { token: delimiter, switchTo: '@heredocbody.heredocline.$S4.$S5' }
+  const delimiter = 'string.heredoc.delimiter'
+  const end = { token: text, next: '@pop' }
   return {
     ...language,
     // Shell is case-sensitive, and folding would stop an uppercase delimiter from matching its own state name.
@@ -18,210 +16,43 @@ function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
     tokenizer: {
       ...language.tokenizer,
       root: [
-        // Escaped quotes and brackets open nothing.
-        [/\\[^\w\s]/, ''],
-        // Neither does a bracket in an unquoted regex.
-        [/(=~)(\s+)((?:\\.|[^\s"'$\\])+)/, ['delimiter', 'white', '']],
-        // `<<` is a bit shift in a subscript and in the arithmetic states, not a heredoc.
-        [/[a-zA-Z_]\w*\[[^[\]<]*<<[^\]]*\]/, ''],
-        [/\$\[/, 'variable', '@arithmeticBrackets'],
         [/\((?=\()/, { token: '@brackets', next: '@arithmetic' }],
         [/\$\((?=\()/, 'variable', '@arithmeticExpansion'],
-        ...language.tokenizer.root
+        ...root
       ],
       arithmetic: [
-        [/\(/, { token: '@brackets', next: '@push' }],
-        [/\)/, { token: '@brackets', next: '@pop' }],
-        // `((` can also open two subshells, which may hold comments. `16#ff` is a number.
-        [/^#.*$/, 'comment'],
-        [/(\s+)(#.*)$/, ['white', 'comment']],
-        [/<<|#/, 'delimiter'],
-        { include: '@root' }
+        [/\)(?=\))/, { token: '@brackets', next: '@pop' }],
+        [/\(/, '@brackets'],
+        ...heredoc,
+        ...root
       ],
+      // Monaco ends `$((` at the first `)`; what follows it is still arithmetic.
       arithmeticExpansion: [
-        [/\$\((?!\()/, 'variable', '@parameterBodyParen'],
-        { include: '@command' }
+        [/\)(?!\))/, { token: 'variable', switchTo: '@arithmetic' }],
+        ...parameterBodyParen
       ],
-      arithmeticBrackets: [
-        [/\[/, 'variable', '@push'],
-        [/\]/, 'variable', '@pop'],
-        [/[^[\]]+/, 'variable']
-      ],
-      parameterBodyParen: [
-        [/\((?=\()/, 'variable', '@arithmeticExpansion'],
-        [/\$\((?=\()/, 'variable', '@arithmeticExpansion'],
-        { include: '@heredoc' },
-        { include: '@command' }
-      ],
-      // Monaco ends `$(...)` at the first `)`, even one in quotes or nested brackets.
-      command: [
-        [/\$'/, 'variable', '@parameterBodyQuote'],
-        [/\$\{/, 'variable', '@parameterBodyCurlyBrace'],
-        [/\\./, 'variable'],
-        [/'/, 'string', '@stringBody'],
-        [/"/, 'string', '@dblStringBody'],
-        [/\(/, 'variable', '@push'],
-        [/\)/, 'variable', '@pop'],
-        [/^#.*$/, 'comment'],
-        [/(\s+)(#.*)$/, ['white', 'comment']],
-        [/[#:%*@\-!_]/, 'delimiter'],
-        [/\s+|[^\s#:%*@\-!_()<$"'\\]+|./, 'variable']
-      ],
-      parameterBodyCurlyBrace: [
-        [/\\./, 'variable'],
-        [/\$\{/, 'variable', '@push'],
-        [/"/, 'string', '@dblStringBody'],
-        [/'[^']*'/, 'variable'],
-        [/\}/, 'variable', '@pop'],
-        [/[#:%*@\-!_]/, 'delimiter'],
-        [/[^#:%*@\-!_}$"'\\]+|./, 'variable']
-      ],
-      parameterBodyQuote: [
-        [/\\./, 'variable'],
-        [/[^#:%*@\-!_'\\]+/, 'variable'],
-        [/[#:%*@\-!_]/, 'delimiter'],
-        [/'/, 'variable', '@pop']
-      ],
-      // Monaco's `@popall` here would also drop the heredoc that a string on the opener's line is waiting for.
+      // Monaco's `@popall` here would also drop the heredoc whose opener is on this line.
       stringBody: [
         [/'/, 'string', '@pop'],
         [/[^']+/, 'string']
       ],
-      // Quotes inside `$()`, `${}` or backticks don't end the string around them.
-      dblStringBody: [[/"/, 'string', '@pop'], { include: '@stringText' }],
-      stringText: [
-        [/\$\((?=\()/, 'string', '@stringArithmetic'],
-        [/\\./, 'string'],
-        [/\$\(/, 'string', '@stringCommand'],
-        [/\$\{/, 'string', '@stringParameter'],
-        [/`/, 'string', '@stringBacktick'],
-        [/[^\\$`"'(){}<#\s]+|\s+|./, 'string']
+      dblStringBody: [
+        [/"/, 'string', '@pop'],
+        [/[^"]+/, 'string']
       ],
-      stringParameter: [
-        [/\}/, 'string', '@pop'],
-        [/"/, 'string', '@dblStringBody'],
-        { include: '@stringText' }
-      ],
-      stringBacktick: [
-        [/`/, 'string', '@pop'],
-        [/"/, 'string', '@dblStringBody'],
-        [/'/, 'string', '@stringBody'],
-        { include: '@stringText' }
-      ],
-      stringArithmetic: [
-        [/\(/, 'string', '@push'],
-        [/\)/, 'string', '@pop'],
-        [/"/, 'string', '@dblStringBody'],
-        { include: '@stringText' }
-      ],
-      stringAnsi: [
-        [/\\./, 'string'],
-        [/'/, 'string', '@pop'],
-        [/[^'\\]+/, 'string']
-      ],
-      stringCommand: [
-        [/\((?=\()/, 'string', '@stringArithmetic'],
-        [/\$'/, 'string', '@stringAnsi'],
-        { include: '@heredoc' },
-        [/\(/, 'string', '@push'],
-        [/\)/, 'string', '@pop'],
-        [/"/, 'string', '@dblStringBody'],
-        [/'/, 'string', '@stringBody'],
-        [/^#.*$/, 'string'],
-        [/\s+#.*$/, 'string'],
-        { include: '@stringText' }
-      ],
-      // A delimiter must be a whole word: a partial one never ends.
       heredoc: [
-        [/<<</, 'constants'],
         [
-          /(<<-?)(\s*)(\\?)([\w.][\w.-]*)(?=[\s;&|<>()]|\\?$)/,
-          ['constants', 'white', delimiter, start]
+          /(<<-?)(\s*)(['"]?)([a-zA-Z_][\w-]*)(\3)(?=$|[\s;&|>](?:[^"'`\\()<\]]|(?<=[\s=>])(?:"[^"\\]*"|'[^']*'))*$)/,
+          ['constants', 'white', delimiter, { token: text, next: '@heredocline.$4.$1' }, delimiter]
         ],
-        [
-          /(<<-?)(\s*)(['"])([^'"`)]+)(\3)(?=[\s;&|<>()]|\\?$)/,
-          ['constants', 'white', delimiter, delimiter, start]
-        ]
+        ...heredoc
       ],
-      // The state name holds the operator and delimiter. Comparing all of it ($S0) allows a delimiter with dots.
       // The rest of the opener's line is still code; the body starts on the next one.
-      heredocline: [
-        [/^\t+([^\t].*)$/, { cases: { '$S0==heredocline.<<-.$1': end, '@default': body } }],
-        [/^(.*)$/, { cases: { '$S0==heredocline.$S2.$1': end, '@default': body } }],
-        // A second heredoc, whose body follows the first one's.
-        [
-          /(<<-?)(\s*)(['"]?)([\w-]+)(\3)(?=[\s;&|<>()]|\\?$)/,
-          [
-            'constants',
-            'white',
-            delimiter,
-            {
-              cases: {
-                '$S0==heredocline.$S2.$S3': {
-                  token: delimiter,
-                  switchTo: '@heredoctwo.$S2.$S3.$1.$4'
-                },
-                '@default': delimiter
-              }
-            },
-            delimiter
-          ]
-        ],
-        { include: '@heredoccode' }
-      ],
-      heredoctwo: [
-        [
-          /^\t+([^\t].*)$/,
-          { cases: { '$S0==heredoctwo.<<-.$1.$S4.$S5': second, '@default': first } }
-        ],
-        [/^(.*)$/, { cases: { '$S0==heredoctwo.$S2.$1.$S4.$S5': second, '@default': first } }],
-        { include: '@heredoccode' }
-      ],
-      heredocfirst: [
-        [
-          /^\t+([^\t].*)$/,
-          { cases: { '$S0==heredocfirst.<<-.$1.$S4.$S5': second, '@default': text } }
-        ],
-        [/^(.+)$/, { cases: { '$S0==heredocfirst.$S2.$1.$S4.$S5': second, '@default': text } }]
-      ],
-      heredoccode: [
-        [/\\$/, '', '@heredoccontinuation'],
-        [/<<-?/, 'constants'],
-        { include: '@root' }
-      ],
-      // After a trailing `\` the next line is code too, so its first token must not start the body.
-      heredoccontinuation: [
-        [/^$/, '', '@pop'],
-        [/\\$/, ''],
-        [/#.*$/, 'comment', '@pop'],
-        [/\s+/, 'white', '@pop'],
-        [
-          /[a-zA-Z][\w-]*/,
-          {
-            cases: {
-              '@keywords': { token: 'keyword', next: '@pop' },
-              '@builtins': { token: 'type.identifier', next: '@pop' },
-              '@default': { token: '', next: '@pop' }
-            }
-          }
-        ],
-        [/\$\{/, { token: 'variable', switchTo: '@parameterBodyCurlyBrace' }],
-        [/\$\((?!\()/, { token: 'variable', switchTo: '@parameterBodyParen' }],
-        [/'/, { token: 'string', switchTo: '@stringBody' }],
-        [/"/, { token: 'string', switchTo: '@dblStringBody' }],
-        [/\$\w+/, 'variable', '@pop'],
-        [/\\?./, 'delimiter', '@pop']
-      ],
-      // A closing backtick or `)` may follow the delimiter.
+      heredocline: [[/^/, { token: '', switchTo: '@heredocbody.$S2.$S3' }], ...root],
+      // A closing `)` or backtick may follow the delimiter.
       heredocbody: [
-        [
-          /^\t+([^\t].*?)(?=[`)]|$)/,
-          { cases: { '$S0==heredocbody.heredocline.<<-.$1': end, '@default': text } }
-        ],
-        [
-          /^(.+?)(?=[`)]|$)/,
-          { cases: { '$S0==heredocbody.heredocline.$S3.$1': end, '@default': text } }
-        ],
+        [/^[\w-]+(?=$|[`)])/, { cases: { '$0==$S2': end, '@default': text } }],
+        [/^\t+([\w-]+)(?=$|[`)])/, { cases: { '$S0==heredocbody.$1.<<-': end, '@default': text } }],
         [/.+/, text]
       ]
     }
