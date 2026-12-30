@@ -1,9 +1,9 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   isWslHostRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
-} from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { isWslHostsSettingOn } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 // Store-free on purpose: store slices read these gates, so importing the store here would cycle.
 

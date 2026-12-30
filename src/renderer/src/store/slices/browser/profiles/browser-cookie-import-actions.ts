@@ -1,10 +1,10 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
-import type { RpcResultByMethod } from '../../../../../../shared/rpc-contract/rpc-result-by-method'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { translate } from '@/i18n/i18n'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { BrowserSlice } from '../browser-slice-contract'
-import type { BrowserCookieImportResult } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { BrowserProfileImportFromBrowserResult } from '../../../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
+import type { BrowserProfileImportFromBrowserResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import {
@@ -18,7 +18,7 @@ import {
   clientHostCookieImportTarget,
   pageCookieImportHostId
 } from './browser-page-cookie-import-route'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { clearPairedServerProfileCookies } from './browser-paired-server-cookie-clear'
 import { notifyCookieRefreshSourcesChanged } from '@/lib/browser/cookies/browser-cookie-refresh-events'
 import type { AppStoreGet, AppStoreSet } from '../../../types'

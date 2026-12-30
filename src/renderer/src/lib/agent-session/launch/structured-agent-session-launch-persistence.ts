@@ -1,16 +1,16 @@
-import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/chat-pane-address'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/chat-pane-address'
 import {
   validRecord,
   parseStructuredLaunchSurfaceAddress,
   type StructuredAgentLaunchPersistedRecord
 } from './structured-agent-session-launch-record'
 
-import { parseStructuredLaunchSeedOptions } from '../../../../../shared/native-chat/input/session-options/structured-launch-seed-options'
+import { parseStructuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/structured-launch-seed-options'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 const LAUNCH_STORAGE_KEY = 'orca:structuredAgentLaunches:v1'
 const TOMBSTONE_STORAGE_KEY = 'orca:structuredAgentLaunchCancelledSessions:v1'

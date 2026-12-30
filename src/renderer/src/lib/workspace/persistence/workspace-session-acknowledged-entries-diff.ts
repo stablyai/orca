@@ -1,12 +1,12 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
-import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
-import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
+import { isWorkspaceSessionRecord } from '#shared/workspace-session/workspace-session-host-records'
 import {
   EMPTY_WORKSPACE_SESSION_RECORD_FIELDS,
   type WorkspaceSessionEntriesPatch
-} from '../../../../../shared/workspace-session/workspace-session-entries-patch'
-import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-entries-patch'
+import type { WorkspaceSessionPatch } from '#shared/workspace-session/workspace-session-state-types'
 import type {
   WorkspaceSessionEntriesDiff,
   WorkspaceSessionFieldEntries
