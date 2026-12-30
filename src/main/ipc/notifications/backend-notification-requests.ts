@@ -193,7 +193,8 @@ export function createNotificationRequests(backend: BackendRuntimeControlClient)
                     ...(facts.workspace && { [resolvedNotificationWorkspace]: facts.workspace }),
                     ...(facts.bot && { agentBotSession: true as const }),
                     ...(facts.slack && { agentRepliesInSlack: true as const })
-                  })
+                  }),
+                  facts.phoneSnoozed
                 )
               )
             } catch (error) {

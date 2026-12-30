@@ -1,3 +1,4 @@
+import { withSignInReason } from '../../telemetry/sign-in-failure'
 import { mkdirSync, readFileSync, realpathSync, writeFileSync, type Dirent } from 'node:fs'
 import { readdir, rm } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
@@ -107,15 +108,22 @@ export class CodexManagedHomeLifecycle {
     accountId: string,
     target?: CodexAccountAddTarget
   ): Promise<ManagedCodexHomeLocation> {
-    const wslHome = await this.tryCreateWslHome(accountId, target)
+    const wslHome = await this.tryCreateWslHome(accountId, target).catch((error) => {
+      throw withSignInReason(error, 'wsl_setup')
+    })
     if (wslHome) {
       return wslHome
     }
 
-    const managedHomePath = join(this.paths.getRoot(), accountId, 'home')
-    mkdirSync(managedHomePath, { recursive: true })
-    // Cleanup requires this ownership marker before deleting the home.
-    writeFileSync(join(managedHomePath, '.orca-managed-home'), `${accountId}\n`, 'utf-8')
+    let managedHomePath: string
+    try {
+      managedHomePath = join(this.paths.getRoot(), accountId, 'home')
+      mkdirSync(managedHomePath, { recursive: true })
+      // Cleanup requires this ownership marker before deleting the home.
+      writeFileSync(join(managedHomePath, '.orca-managed-home'), `${accountId}\n`, 'utf-8')
+    } catch (error) {
+      throw withSignInReason(error, 'storage')
+    }
     return {
       managedHomePath: await this.paths.assert(managedHomePath, accountId),
       managedHomeRuntime: 'host',
