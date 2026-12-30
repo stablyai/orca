@@ -18,13 +18,13 @@ import { isRevealOrEditorOpenBlocked } from '@/lib/files/os-open/local-path-open
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { FileOwnerContext } from './file-list'
-import type { ConflictResolution } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
+import type { ConflictResolution } from '#shared/source-control/listing/source-control-entry-actions'
 import { CONFLICT_RESOLUTION_ICONS, getLocalizedConflictResolutionLabel } from './conflict-label'
 import { OpenInContextSubmenu } from '@/components/file-actions/OpenInContextSubmenu'
 import { changedFileOpenLabel, editorChangedFileView } from '@/lib/files/open/changed-file-view'
 import { ChangedFileOpenIcon } from '@/lib/files/open/ChangedFileOpenIcon'
 import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   sourceControlFileOpenActions,
   sourceControlRouting

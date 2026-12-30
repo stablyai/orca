@@ -1,7 +1,7 @@
 import { PanelRight, X } from 'lucide-react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import { TabGroupStripActions } from '../../tab-group/panel/TabGroupStripActions'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 
