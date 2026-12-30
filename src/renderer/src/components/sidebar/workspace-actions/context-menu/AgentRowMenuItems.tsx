@@ -9,11 +9,8 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store/index'
-import { useShallow } from '@/store/shallow'
 import { appStoreActions } from '@/store/actions'
-import { canReopenThread } from '@/components/sidebar/threads/unified/close-archived-pane'
-import { useThreadRunning } from '@/components/sidebar/threads/unified/use-thread-running'
-import { useUnifiedThreads } from '@/components/sidebar/threads/unified/unified-threads-store'
+import { useRowArchive } from '@/components/sidebar/threads/unified/use-row-archive'
 import { useTranslate } from '@/i18n/use-translate'
 import { isAgentRowUnvisited } from '@/components/sidebar/workspace-card/activity/worktree-card-agent-ack-inputs'
 import { CopyTabIdMenuItem } from '@/components/tab-bar/pane-actions/CopyTabIdMenuItem'
@@ -106,32 +103,22 @@ function AgentRowMenuItems({
   )
   // Only rows that can show unread emphasis get the toggle; sub-agent and turnless rows never do.
   const markable = isAgentRowUnvisited(agent, 0)
-  // Workspaces mode can only recover an archived pane if it can reopen.
-  const markDone = useUnifiedThreads(
-    useShallow((state) => {
-      const record = state.records.get(agent.paneKey)
-      return state.actions &&
-        state.threadPanes.has(agent.paneKey) &&
-        record &&
-        canReopenThread(record)
-        ? { archive: state.actions.archive, projection: state.projection }
-        : null
-    })
-  )
-  const running = useThreadRunning(markDone?.projection ?? null, agent.paneKey)
+  const { dismissAs, onArchive } = useRowArchive(agent.paneKey)
+  const running = dismissAs === 'running'
+  const select = (action: () => void) => () => target.thread.run(action)
   return (
     <>
-      <DropdownMenuItem onSelect={() => target.open()}>
+      <DropdownMenuItem onSelect={select(target.open)}>
         <SquareArrowOutUpRight className="size-3.5" />
         {t('components.sidebar.agentRowMenu.open', 'Open')}
       </DropdownMenuItem>
       {markable ? (
         <DropdownMenuItem
-          onSelect={() =>
+          onSelect={select(() =>
             unread
               ? appStoreActions.acknowledgeAgents([agent.paneKey], undefined, 'explicit')
               : appStoreActions.unacknowledgeAgents([agent.paneKey])
-          }
+          )}
         >
           {unread ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
           {unread
@@ -159,11 +146,8 @@ function AgentRowMenuItems({
           }}
         />
       ) : null}
-      {markDone ? (
-        <DropdownMenuItem
-          disabled={running}
-          onSelect={() => markDone.archive(agent.paneKey, { undoToast: true })}
-        >
+      {onArchive ? (
+        <DropdownMenuItem disabled={running} onSelect={select(() => onArchive(agent.paneKey))}>
           <Check className="size-3.5" />
           {t('threads.markDone', 'Mark as done')}
           {running ? (

@@ -348,7 +348,7 @@ describe('handleBotItemAnswerDelivery', () => {
       paired?.answers.map((answer, i) =>
         answer ? botItemAnswerWords(paired.shape, i, answer.data) : null
       )
-    ).toEqual(['Staging', 'Web, Worker, Edge', 'Line 1 Deploy targets → fake'])
+    ).toEqual(['Staging', 'Web, Worker, Edge', 'Line 1\nDeploy targets → fake'])
 
     // Duplicate replay after item moved to working and then closed: idempotent accepted, no second comment.
     store.set(uid, { status: 'done' }, BOT_ACTOR, NOW + 2_000)

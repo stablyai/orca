@@ -1394,7 +1394,6 @@
       "dropFailureReason": {
         "changed": "The file changed while it was uploading. Try again.",
         "disconnected": "The host is disconnected.",
-        "hostUnreachable": "The connection to the host changed or dropped. Try again.",
         "noSpace": "The host is out of disk space.",
         "tooLarge": "Too large to upload to this host."
       },
@@ -1600,6 +1599,9 @@
         "slackChannel_other": "{{count}} Slack channels",
         "slackWorkspace_one": "a Slack workspace",
         "slackWorkspace_other": "{{count}} Slack workspaces",
+        "teamsChannel": "{{count}} Microsoft Teams channels",
+        "teamsChannel_one": "a Microsoft Teams channel",
+        "teamsChannel_other": "{{count}} Microsoft Teams channels",
         "telegramBot_one": "a Telegram bot",
         "telegramBot_other": "{{count}} Telegram bots",
         "telegramGroup_one": "a Telegram group",
@@ -1650,6 +1652,7 @@
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
       "hooksReviewBlocked": "The agent is waiting for someone to review new or changed hooks (\"Hooks need review\"). Open this run and trust them, or remove them. Scheduled runs keep going and succeed once nothing needs review.",
       "legacyTwinHosts": "This automation was saved before Orca tracked which host it runs on, and its project is on more than one host. Open the automation and pick the host it should run on.",
+      "mailSenderNotConfirmed": "A new email matched this rule, but Orca could not confirm its sender from Gmail's checks, so it was skipped.",
       "managedHostServer": "Needs migration to {{host}}",
       "missedGraceWindow": "This run was past its missed-run grace window when Orca next checked.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
@@ -2493,6 +2496,7 @@
         "someMemberAccess": "Someone on Who can ask sent this when it ran.",
         "someoneWrote": "Someone wrote",
         "startError": "Error",
+        "teams": "Microsoft Teams",
         "telegram": "Telegram",
         "thenAt": "Runs once at {{time}}",
         "thenLine": "Then",
@@ -2548,6 +2552,10 @@
             "mentioned": "Mention",
             "message": "Message",
             "reaction": "Reaction"
+          },
+          "teams": {
+            "mentioned": "Mention",
+            "message": "Message"
           },
           "telegram": {
             "message": "Message"
@@ -2937,6 +2945,8 @@
         "toggleBaselineUnknown": "Current value is unknown; use the Toggle action instead.",
         "toggleValueKnown": "This option has a known value; choose On or Off instead.",
         "unknownOption": "Unknown session option: {{id}}",
+        "unreadableTerminalInput": "Changing effort here could erase unsent text in the terminal. Change it in the terminal instead.",
+        "unsentTerminalText": "The terminal has unsent text that this would erase. Send or clear it, then change effort.",
         "valueRequired": "This option requires a value."
       },
       "slackMirror": {
@@ -4297,6 +4307,14 @@
       }
     }
   },
+  "startPage": {
+    "hostUpdate": {
+      "disconnects_one": "Orca restarts there, which may disconnect {{count}} open terminal for a moment.",
+      "disconnects_other": "Orca restarts there, which may disconnect {{count}} open terminals for a moment.",
+      "firstDisconnects_one": "May disconnect {{count}} terminal on {{host}}",
+      "firstDisconnects_other": "May disconnect {{count}} terminals on {{host}}"
+    }
+  },
   "stats": {
     "usageBreakdown": {
       "events_one": "{{count}} event",
@@ -4391,7 +4409,11 @@
   },
   "threads": {
     "optionsActiveFilters_one": "Thread options ({{count}} filter active)",
-    "optionsActiveFilters_other": "Thread options ({{count}} filters active)"
+    "optionsActiveFilters_other": "Thread options ({{count}} filters active)",
+    "snooze": {
+      "forHours_one": "{{count}} hour",
+      "forHours_other": "{{count}} hours"
+    }
   },
   "updates": {
     "failure": {
@@ -4552,12 +4574,22 @@
       "autoMovedNoticeBlockedNamed_other": "{{count}} projects stayed on this computer because Orca can’t move some of their saved data yet: {{names}}. Move projects on the {{distro}} host in Settings says why.",
       "autoMovedNoticeBlocked_one": "{{count}} project stayed on this computer because Orca can’t move some of its saved data yet. Move projects on the {{distro}} host in Settings says why.",
       "autoMovedNoticeBlocked_other": "{{count}} projects stayed on this computer because Orca can’t move some of their saved data yet. Move projects on the {{distro}} host in Settings says why.",
+      "autoMovedNoticeChats_one": "Your open chat is still on this computer. Find it in the sidebar under Moved to WSL hosts.",
+      "autoMovedNoticeChats_other": "Your open chats are still on this computer. Find them in the sidebar under Moved to WSL hosts.",
       "autoMovedNoticeSkippedNamed_one": "{{count}} project stayed on this computer because its folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
       "autoMovedNoticeSkippedNamed_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
       "autoMovedNoticeSkipped_one": "{{count}} project stayed on this computer because its folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
       "autoMovedNoticeSkipped_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
       "autoMovedNoticeUnlisted_one": "{{count}} more project also stayed on this computer. Move projects on the {{distro}} host in Settings says why.",
-      "autoMovedNoticeUnlisted_other": "{{count}} more projects also stayed on this computer. Move projects on the {{distro}} host in Settings says why."
+      "autoMovedNoticeUnlisted_other": "{{count}} more projects also stayed on this computer. Move projects on the {{distro}} host in Settings says why.",
+      "showChats_one": "Show chat",
+      "showChats_other": "Show chats",
+      "unlistedWorkspaces_one": "Git no longer lists this workspace, so the {{distro}} host doesn’t show it: {{names}}. Its folder is still in the distro.",
+      "unlistedWorkspaces_other": "Git no longer lists these workspaces, so the {{distro}} host doesn’t show them: {{names}}. Their folders are still in the distro."
+    },
+    "refusal": {
+      "tooLargeProjects_one": "The saved state of this project is too large to move in one step ({{size}}, limit {{limit}}).",
+      "tooLargeProjects_other": "The saved state of these {{count}} projects is too large to move in one step ({{size}}, limit {{limit}})."
     }
   }
 }

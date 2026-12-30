@@ -1,3 +1,4 @@
+import type { UnifiedSidebarIntro } from './unified-sidebar-intro'
 import type { UnifiedSidebarView } from './unified-sidebar-view'
 import type { SettingsFileState } from './settings-file/settings-file-types'
 import type { SidebarSectionsIntro } from './sidebar-sections-intro'
@@ -68,6 +69,8 @@ import type { WslMoveKeptEditsSetting } from '../wsl-move/wsl-move-kept-edit'
 import type { WslDriveRuntimeAskSetting } from '../wsl-move/wsl-drive-runtime-ask'
 import type { DefaultWorktreeHostSettings } from '../execution-host/default-worktree-host'
 import type { PairingInterfaceSettings } from '../remote-runtime/pairing/pairing-interface-settings'
+import type { CustomAcpAgentsSettings } from '../acp/custom-acp-agents'
+import type { CustomCliAgentsSettings } from '../agent-launch/custom-cli-agents'
 
 type DesktopWindowSettings = {
   /** Windows/Linux: close (X) hides to tray instead of quitting; Linux falls back to minimizing if no tray host is confirmed. */
@@ -137,6 +140,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   UiLanguageSettings &
   ChatDeleteSettings &
   MobilePairingRelaySettings &
+  CustomAcpAgentsSettings &
+  CustomCliAgentsSettings &
   FloatingWorkspaceRolloutSettings &
   WorkspaceBoardRolloutSettings &
   WslDriveLegacyGitSetting & {
@@ -153,8 +158,6 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     /** Experimental, macOS: the terminal host answers for its terminals, so they keep Local Network
      *  access. Unset means no choice, so a later default can still apply. */
     experimentalMacTerminalHostIdentity?: boolean
-    /** Experimental: spinners and pulses run without waking the renderer for each frame. Restart required. */
-    experimentalAnimationOffload?: boolean
     /** Experimental: bots post Slack question cards for qualifying Needs you items. Host-owned; default off. */
     experimentalSlackQuestionCards?: boolean
     /** Experimental: combine pack files in shallow clones too. Host-owned; default off. */
@@ -162,8 +165,13 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     /** Experimental: threads and workspaces share one sidebar list. Unset means no choice, so a
      *  later default can still apply. */
     experimentalUnifiedSidebar?: boolean
+    /** Experimental: braille dots replace the ring on agents at work. On unless switched off;
+     *  read it through newAgentLoaderEnabled. */
+    experimentalNewAgentLoader?: boolean
     /** Absent until a choice is made in the Unified sidebar. */
     unifiedSidebarView?: Partial<UnifiedSidebarView>
+    /** The one-time card that offers the Unified sidebar. */
+    unifiedSidebarIntro?: UnifiedSidebarIntro
   } & WslDriveRuntimeAskSetting &
   WslBridgeRemovalNoticeSetting &
   WslRuntimeRetiredNoticeSetting &

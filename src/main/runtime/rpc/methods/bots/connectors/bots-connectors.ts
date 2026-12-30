@@ -151,8 +151,8 @@ async function readLocalChatConnectors(
       }))
     )
   }
-  if (!covered.has('imessage') && runtime.imessageHost) {
-    const ownerPlace = await runtime.imessageHost.ownerPlace(bot.id).catch(() => null)
+  if (!covered.has('imessage') && runtime.parts.bots.imessageHost) {
+    const ownerPlace = await runtime.parts.bots.imessageHost.ownerPlace(bot.id).catch(() => null)
     if (ownerPlace) {
       services.push({
         source: 'imessage',
@@ -224,7 +224,7 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
                 : 'Orca Cloud could not list them.'
         }
     const googleConnect = await resolveGoogleConnect()
-    const cloudHasTeams = listsTeams(runtime.getConnectorCloud()?.cloudFeatures())
+    const cloudHasTeams = listsTeams(runtime.parts.bots.getConnectorCloud()?.cloudFeatures())
     return {
       bot: bot.name,
       services: botConnectorServices(

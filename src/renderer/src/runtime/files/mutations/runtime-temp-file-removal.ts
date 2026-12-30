@@ -10,6 +10,7 @@ import {
 } from '../../hosts/connections/runtime-host-contact-regained'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
+import { isIdleStopRefusal } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import { getRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
 import { isRuntimeConnectionChangedError } from './runtime-file-mutation-rpc'
 
@@ -58,6 +59,7 @@ export async function removeRuntimeTempFile(
 function hostNotReached(error: unknown): boolean {
   return (
     isRuntimeConnectionChangedError(error) ||
+    isIdleStopRefusal(error) ||
     isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error))
   )
 }
