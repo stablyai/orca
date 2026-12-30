@@ -10969,7 +10969,6 @@
   },
   "runtime": {
     "health": {
-      "asleep": "Em repouso",
       "connecting": "Conectando",
       "disconnected": "Desconectado",
       "error": "Precisa de atenção",

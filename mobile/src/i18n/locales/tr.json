@@ -10757,7 +10757,6 @@
   },
   "runtime": {
     "health": {
-      "asleep": "Uykuda",
       "connecting": "Bağlanıyor",
       "disconnected": "Bağlantı kesildi",
       "error": "Dikkat gerektiriyor",

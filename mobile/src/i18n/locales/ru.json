@@ -11181,7 +11181,6 @@
   },
   "runtime": {
     "health": {
-      "asleep": "Спит",
       "connecting": "Подключение",
       "disconnected": "Отключён",
       "error": "Требует внимания",

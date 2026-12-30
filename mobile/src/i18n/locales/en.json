@@ -10753,7 +10753,6 @@
   },
   "runtime": {
     "health": {
-      "asleep": "Asleep",
       "connecting": "Connecting",
       "disconnected": "Disconnected",
       "error": "Needs attention",

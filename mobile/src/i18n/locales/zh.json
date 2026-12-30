@@ -10753,7 +10753,6 @@
   },
   "runtime": {
     "health": {
-      "asleep": "已休眠",
       "connecting": "连接中",
       "disconnected": "已断开",
       "error": "需要处理",

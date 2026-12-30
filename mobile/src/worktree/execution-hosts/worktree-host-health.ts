@@ -52,10 +52,7 @@ export function getHostHealthBadgeLabel(
     case 'provisioning':
       return t('runtime.health.provisioning', 'Provisioning')
     case 'suspended':
-      // As on the desktop: without a VM, only an idle WSL host is suspended, and it sleeps.
-      return vmState
-        ? t('runtime.health.suspended', 'Suspended')
-        : t('runtime.health.asleep', 'Asleep')
+      return t('runtime.health.suspended', 'Suspended')
     case 'waking':
       return t('runtime.health.waking', 'Waking')
   }

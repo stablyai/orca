@@ -10757,7 +10757,6 @@
   },
   "runtime": {
     "health": {
-      "asleep": "Im Ruhezustand",
       "connecting": "Verbindung wird hergestellt",
       "disconnected": "Getrennt",
       "error": "Aufmerksamkeit erforderlich",
