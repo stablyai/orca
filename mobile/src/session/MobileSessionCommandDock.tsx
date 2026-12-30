@@ -182,11 +182,9 @@ export function MobileSessionCommandDock({
   )
   return (
     <Animated.View
-      // The open keys sit in the dock but take no room from the terminal above it, so opening them
-      // never resizes the terminal; they cover its bottom rows, which lift into view like the keyboard.
       style={[
         dockStyles.dock,
-        { paddingBottom: insets.bottom, marginTop: -overlap },
+        { paddingBottom: insets.bottom },
         phoneDock && { paddingLeft: insets.left, paddingRight: insets.right },
         liftStyle
       ]}
