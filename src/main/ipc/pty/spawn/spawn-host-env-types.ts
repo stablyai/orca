@@ -46,6 +46,8 @@ export type PtySpawnHostEnv = {
 }
 
 export type PtySpawnHostEnvArgs = {
+  savedCodexAccountId?: string
+  savedRestore?: boolean
   launchAgent: TuiAgent | undefined
   command: string | undefined
   resumeProviderSession: AgentProviderSessionMetadata | undefined

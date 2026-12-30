@@ -2,6 +2,7 @@ import type {
   ProviderRateLimits,
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { hasNoClaudePlan } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
@@ -14,6 +15,7 @@ import {
   claudeOAuthUsageDisabledResult,
   isClaudeNonSubscriptionUsage
 } from '../providers/claude/claude-usage-result'
+import { resolveClaudeUsageHomeKey } from '../providers/claude/claude-usage-holds'
 import type { ActiveReadings } from './active-readings'
 import type { CredentialChangeWatcher } from './credential-change-fingerprint'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
@@ -71,6 +73,8 @@ type ClaudeLogin = {
   checkStartedAt?: number
   configDir: string | null
   home: string | undefined
+  /** Where a refusal of this login's usage reads is held. */
+  holdKey: string
   provenance: string
   readingAccount?: UsageReadingAccount
 }
@@ -174,6 +178,7 @@ export class ClaudeUsageAccount {
       fresh.status !== 'ok' &&
       fresh.status !== 'unavailable' &&
       fresh.usageMetadata?.failureKind !== 'missing-credentials' &&
+      !hasNoClaudePlan(fresh) &&
       !isClaudeNonSubscriptionUsage(fresh) &&
       current &&
       !hasKnownProvenanceChange(current, fresh) &&
@@ -225,6 +230,7 @@ export class ClaudeUsageAccount {
           readUserClaudeConfigDir(process.env)
       ),
       home: authPreparation?.configDir,
+      holdKey: resolveClaudeUsageHomeKey(authPreparation),
       provenance: authPreparation?.provenance ?? 'system',
       readingAccount: authPreparation?.readingAccount
     }

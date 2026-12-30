@@ -149,10 +149,16 @@ export function registerAutoUpdaterHandlers({
     markUpdateAvailableEventPending(attemptId)
     void (async () => {
       try {
-        const changelog =
-          isLocalBuildCheck() || isPinnedBuildCheck()
-            ? null
-            : await fetchChangelog(info.version, app.getVersion()).catch(() => null)
+        const isRoutineRelease = !isLocalBuildCheck() && !isPinnedBuildCheck()
+        const [changelog, externallyManaged] = await Promise.all([
+          isRoutineRelease
+            ? fetchChangelog(info.version, app.getVersion()).catch(() => null)
+            : Promise.resolve(null),
+          isExternallyManagedLinuxInstall({
+            version: info.version,
+            isRoutineRelease
+          }).catch(() => false)
+        ])
 
         if (!isActiveUpdateCheckAttempt(attemptId)) {
           return
@@ -164,7 +170,7 @@ export function registerAutoUpdaterHandlers({
         // A concurrent error during the fetch must not leave stale available state.
         offerAvailableVersion(info.version)
         // Dev jumps must not suppress real background checks by persisting lastUpdateCheckAt.
-        if (!isLocalBuildCheck() && !isPinnedBuildCheck()) {
+        if (isRoutineRelease) {
           if (missingManifestFallback || publishingWindowLastGoodCheck) {
             // Keep probing until the newest release finishes publishing.
             scheduleAutomaticUpdateCheck(AUTO_UPDATE_RETRY_INTERVAL_MS)
@@ -182,14 +188,11 @@ export function registerAutoUpdaterHandlers({
             version: info.version,
             changelog,
             // Tell clients this host cannot self-update before offering a download.
-            ...(isExternallyManagedLinuxInstall() ? { externallyManaged: true } : {})
+            ...(externallyManaged ? { externallyManaged: true } : {})
           },
           {
             eligible:
-              !isLocalBuildCheck() &&
-              !isPinnedBuildCheck() &&
-              !missingManifestFallback &&
-              !publishingWindowLastGoodCheck,
+              isRoutineRelease && !missingManifestFallback && !publishingWindowLastGoodCheck,
             backgroundCheck: !wasUserInitiated && !getUserInitiatedCheck()
           }
         )

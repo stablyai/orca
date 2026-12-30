@@ -3,6 +3,7 @@ import { basename } from 'node:path'
 import { retainImportSelection } from './browser-import-selection'
 import type {
   BrowserImportFolderChoice,
+  BrowserImportFolderCounts,
   BrowserImportFolderPreview,
   BrowserImportFolderProfile
 } from '#shared/browser/import/browser-data-import-types'
@@ -33,6 +34,7 @@ type PreparedProfile = {
 type FolderSelection = {
   destination: string
   candidates: Map<string, FolderCandidate>
+  counts: Map<string, BrowserImportFolderCounts>
   prepared: Map<string, PreparedProfile>
   pending?: { id: string; task: Promise<BrowserImportFolderPreview> }
   release: () => void
@@ -76,6 +78,7 @@ export async function selectImportFolder(
   selections.set(owner, {
     destination,
     candidates,
+    counts: new Map(),
     prepared: new Map(),
     release
   })
@@ -150,6 +153,18 @@ async function prepareExtensions(
   return { extensions }
 }
 
+export async function previewImportFolderCounts(
+  owner: Electron.WebContents,
+  id: string
+): Promise<BrowserImportFolderCounts> {
+  const counts = selections.get(owner)?.counts.get(id)
+  if (counts) {
+    return counts
+  }
+  const { historyCount, extensions, issue } = await previewImportFolder(owner, id)
+  return { historyCount, extensionCount: extensions.length, issue }
+}
+
 export async function previewImportFolder(
   owner: Electron.WebContents,
   id: string
@@ -194,6 +209,7 @@ async function prepareFolderProfile(
   currentPreview: () => boolean
 ): Promise<BrowserImportFolderPreview> {
   selection.prepared.delete(id)
+  selection.counts.delete(id)
   try {
     if (!(await isCurrentFolderProfile(candidate)) || !currentPreview()) {
       return expired
@@ -224,6 +240,9 @@ async function prepareFolderProfile(
       historyCount,
       extensions: extensions.map(({ id, name }) => ({ id, name })),
       issue
+    }
+    if (!issue) {
+      selection.counts.set(id, { historyCount, extensionCount })
     }
     selection.prepared.set(id, { preview, name: candidate.name, history, extensions })
     return preview
