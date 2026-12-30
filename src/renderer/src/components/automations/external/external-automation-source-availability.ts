@@ -4,7 +4,7 @@ import { isConnectingSshStatus } from '@/ssh/ssh-connection-recoverability'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export function isSshConnectionBusy(status: SshConnectionStatus | undefined): boolean {
+function isSshConnectionBusy(status: SshConnectionStatus | undefined): boolean {
   return isConnectingSshStatus(status)
 }
 

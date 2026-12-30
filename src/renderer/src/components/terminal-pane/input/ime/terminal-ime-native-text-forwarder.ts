@@ -46,7 +46,7 @@ const MODIFIER_KEYDOWN_KEYS = new Set([
   'Fn'
 ])
 
-export type ImeNativeTextKeyEvent = {
+type ImeNativeTextKeyEvent = {
   type: string
   key: string
   code?: string
@@ -60,7 +60,7 @@ export type ImeNativeTextKeyEvent = {
   getModifierState?: (key: string) => boolean
 }
 
-export type TerminalImeNativeTextForwarder = IDisposable & {
+type TerminalImeNativeTextForwarder = IDisposable & {
   /** Claim the key lifecycle by bypassing xterm; input later forwards the committed text through sendInput. */
   claimKeyEvent: (event: ImeNativeTextKeyEvent) => boolean
 }
