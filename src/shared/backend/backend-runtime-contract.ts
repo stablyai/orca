@@ -221,7 +221,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       op: z.literal('settingsSnapshot'),
       updateUi: z
         .object({
-          releaseChannelOverride: z.enum(RELEASE_CHANNELS).nullish(),
+          releaseChannelOverride: z.enum(RELEASE_CHANNELS).nullish().catch(null),
           lastUpdateCheckAt: z.number().nullable(),
           pendingUpdateNudgeId: z.string().nullish(),
           dismissedUpdateNudgeId: z.string().nullish()
