@@ -2,6 +2,11 @@
 import type { WslMovePreview, WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { classifyWslMoveOutcome } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-outcome'
+import { wslHostNotAtFault } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failing'
+import type { WslMoveOrchestratorPorts } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
+import { WSL_MOVE_WINDOW_UNAVAILABLE } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failures'
+import { wslHostFailureReason } from '../../wsl/host-lifecycle/wsl-host-failure-reason'
+import { confirmedRunning } from '../../wsl/host-lifecycle/wsl-host-setup-distro-checks'
 import {
   noteWslMoveOpenWork,
   noteWslUserMoveFailed,
@@ -55,6 +60,54 @@ export function noteUserMoveResult(
     const ran = started && !(result.outcome === 'refused' && CHECK_TELLS.has(result.code))
     void noteWslUserMoveFailed(distro, ran)
   }
+}
+
+/** The user's own check or move, whose throw is a failure too. `stillWanted`: false once they cancelled. */
+export async function notingUserMove<T extends WslMovePreview | WslMoveResult>(
+  distro: string,
+  started: boolean,
+  run: () => Promise<T>,
+  stillWanted: () => boolean = () => true
+): Promise<T> {
+  let result: T
+  try {
+    result = await run()
+  } catch (error) {
+    if (stillWanted() && (await threwByItself(distro, error))) {
+      // Awaited, so the dialog that shows the error already has the projects back.
+      await noteWslUserMoveFailed(distro, false)
+    }
+    throw error
+  }
+  if (stillWanted()) {
+    noteUserMoveResult(distro, result, started)
+  }
+  return result
+}
+
+type Ports = Pick<WslMoveOrchestratorPorts, 'preview' | 'start'>
+
+/** Retry in the status line, as the dialog's check; Orca's own tries hold only once they keep failing. */
+export function notingUsersPreview(preview: Ports['preview']): Ports['preview'] {
+  return (distro, userAsked, initiator, stillWanted) => {
+    const run = () => preview(distro, userAsked, initiator, stillWanted)
+    return initiator === 'user' ? notingUserMove(distro, false, run, stillWanted) : run()
+  }
+}
+
+export function notingUsersStart(start: Ports['start']): Ports['start'] {
+  return (distro, stillWanted, fromPreview, initiator, prepare) => {
+    const run = () => start(distro, stillWanted, fromPreview, initiator, prepare)
+    return initiator === 'user' ? notingUserMove(distro, true, run) : run()
+  }
+}
+
+/** Not a distro that was stopped or left stopped, which fails every call. */
+async function threwByItself(distro: string, error: unknown): Promise<boolean> {
+  if (error instanceof Error && error.message === WSL_MOVE_WINDOW_UNAVAILABLE) {
+    return true
+  }
+  return !wslHostNotAtFault(wslHostFailureReason(error)) && (await confirmedRunning(distro))
 }
 
 /** Work in the way of the user's move brings the projects back at once, so they can end it. */

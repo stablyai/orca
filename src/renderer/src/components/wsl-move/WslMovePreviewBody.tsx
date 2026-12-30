@@ -168,6 +168,14 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
                 ) : null}
               </div>
               {isOffline ? <p className="text-xs text-muted-foreground">{wayBack}</p> : null}
+              {!isOffline && 'detail' in preview && preview.detail === 'preview-failed' ? (
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    'wslMove.preview.staysUsable',
+                    'You can keep using these projects from Windows in the meantime.'
+                  )}
+                </p>
+              ) : null}
             </div>
           ) : null}
         </Collapse>
