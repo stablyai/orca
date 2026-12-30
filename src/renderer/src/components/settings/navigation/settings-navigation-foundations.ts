@@ -146,6 +146,41 @@ export function scrollSubsectionIntoView(
   container.scrollTo({ top: Math.min(Math.max(0, targetTop - 16), maxScrollTop) })
 }
 
+/** A signal that ends with the user's next input, so a late scroll never fights their own. */
+export function abortOnUserInput(): AbortController {
+  const controller = new AbortController()
+  const { signal } = controller
+  for (const input of ['wheel', 'pointerdown', 'keydown']) {
+    window.addEventListener(input, () => controller.abort(), { capture: true, signal })
+  }
+  return controller
+}
+
+/** Scrolls to a cut-off row again, once the sections opening around it have their full height. */
+export async function rescrollOpenedSettingsTarget(
+  targetId: string,
+  container: HTMLElement | null,
+  signal: AbortSignal
+): Promise<void> {
+  const target = getSettingsScrollTarget(targetId, container)
+  // Why wait: a busy first render starts the opening later than any fixed delay expects.
+  const opening = document.getAnimations().filter(({ effect }) => {
+    const element = effect instanceof KeyframeEffect ? effect.target : null
+    // An endless animation never finishes.
+    const ends = effect?.getComputedTiming().endTime !== Infinity
+    return ends && element !== target && element?.contains(target)
+  })
+  await Promise.allSettled(opening.map((animation) => animation.finished))
+  if (signal.aborted || !target || !container) {
+    return
+  }
+  const targetRect = target.getBoundingClientRect()
+  const containerRect = container.getBoundingClientRect()
+  if (targetRect.top < containerRect.top || targetRect.bottom > containerRect.bottom) {
+    scrollSubsectionIntoView(targetId, container)
+  }
+}
+
 export function scrollActiveSettingsNavItemIntoView(container: HTMLElement | null): void {
   const active = container?.querySelector<HTMLElement>('[data-current="true"]')
   if (!container || !active) {

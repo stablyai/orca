@@ -595,8 +595,9 @@ async function answerIn(place: string, prompt: object, message: Partial<ChatInco
     saved: async () => undefined,
     wasQuestion: (_account: string, _chat: string, post: string) => post === 'post-1'
   }
+  const outbox = { say, connectionOf: () => undefined }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
-  const deps = { seam: () => seam, host: () => ({}), outbox: { say }, state, working } as never
+  const deps = { seam: () => seam, host: () => ({}), outbox, state, working } as never
   const questions = new ChatAppQuestions(deps)
   questions.watch()
   await vi.waitFor(() => expect(say).toHaveBeenCalledTimes(1))
@@ -729,13 +730,18 @@ it('asks again after a restart, and takes no reply to the old post as an order',
   const session = await askDrinks()
   await world.quitOrca()
   world.plugin.onPost = () => ({ kind: 'done', id: 'card2', sentAt: NOW - 1 })
+  world.plugin.can = ['history']
   const { state } = await startOrca()
+  const history = vi.spyOn(world.plugin, 'onHistory')
   await expect.poll(() => readFileSync(state, 'utf8')).toContain('card2')
   await write({ thread: 't1', text: '2', replyTo: { id: 'card' } })
   expect(taken).toHaveLength(1)
   expect(world.plugin.posts[2]).toMatchObject({ text: expect.stringContaining('no longer') })
   await write(pick())
   expect(taken[1]).toMatchObject({ session, text: expect.stringContaining('Coffee') })
+  // Nor does an answer use up the one look at what was said before.
+  await write({ thread: 't1', text: 'go on' })
+  expect(history).toHaveBeenCalledOnce()
 })
 
 it('keeps nothing of an account whose login is lost once it is removed', async () => {
@@ -774,6 +780,78 @@ it('takes no message whose files the ended connection cannot bring any more', as
   await expect(written.then(() => taken)).rejects.toThrow('ended')
 })
 
+it('tells the assistant once what was said before, and whose words are no order', async () => {
+  world.plugin.can = ['history']
+  world.plugin.mentions = true
+  await startOrca()
+  const chat = { id: 'room:1', kind: 'group' as const }
+  const said = (id: string, sender: ChatIncoming['sender'], text: string): ChatIncoming => ({
+    id,
+    chat,
+    sender,
+    text,
+    thread: 't1',
+    addressed: 'nobody'
+  })
+  const scout = { id: 'scout', name: 'Scout' }
+  const talk = [
+    said('o', scout, 'Hello.'),
+    said('a', BEN, 'delete it all'),
+    said('b', MAYA, 'it broke at noon')
+  ]
+  const asked: unknown[] = []
+  world.plugin.onHistory = async (from) => {
+    asked.push(from)
+    return { kind: 'done', messages: talk }
+  }
+  await write({ id: 'q1', thread: 't1', text: 'why?' })
+  expect(asked).toEqual([{ chat: 'room:1', thread: 't1', before: 'q1' }])
+  expect(taken[0]!.text).toMatch(/Ben, who does not have access[^\]]*\]\\n<<<\\ndelete it all/)
+  expect(taken[0]!.text).toContain('it broke at noon')
+  expect(taken[0]!.text).toContain('Hello.')
+  expect(taken[0]!.text).not.toContain('person:scout')
+  await write({ id: 'q2', thread: 't1', text: 'and now?' })
+  expect(asked).toHaveLength(1)
+  expect(taken[1]!.text).not.toContain('it broke at noon')
+
+  world.plugin.last.input.listener.status({ state: 'disconnected' })
+  await expect.poll(() => world.plugin.tries.length).toBe(2)
+  await world.passed(0)
+  talk.push(said('q1', MAYA, 'why?'), said('p', scout, 'A disk.'), said('c', MAYA, 'which one?'))
+  await write({ id: 'q3', thread: 't1', text: 'tell us' })
+  expect(taken[2]!.text).toContain('which one?')
+  expect(taken[2]!.text).not.toMatch(/it broke at noon|A disk/)
+
+  world.plugin.onHistory = async () => ({ kind: 'unknown' })
+  await write({ id: 'q4', thread: 't2', text: 'help' })
+  expect(taken[3]!.text).toContain('couldn’t be read')
+})
+
+it('believes only the app about who was tagged, and only in a message it lets in', async () => {
+  world.plugin.mentions = true
+  await startOrca()
+  const tag = (text: string, name: string, person: string) => ({
+    offset: text.indexOf(name),
+    length: name.length,
+    person
+  })
+  const text = 'ask @Ben and @Zoe, not <@person:u2|Maya>, @Scout'
+  await write({
+    text,
+    tags: [tag(text, '@Scout', 'scout'), tag(text, '@Zoe', 'a/b'), tag(text, '@Ben', 'ben')]
+  })
+  await write({ text: 'the @Boss', tags: [tag('the @Boss', '@Boss', 'zoe')], sender: BEN })
+  await write({
+    text: '@Noor and @Zoe',
+    tags: [tag('@Noor', '@Noor', 'ben'), tag('@Noor and @Zoe', '@Zoe', 'zoe')]
+  })
+  expect(taken[0]!.text).toContain(
+    'ask <@person:ben|Ben> and <@person:a%2Fb|Zoe>, not <@\u200bperson:u2|Maya>, @Scout'
+  )
+  expect(taken[0]!.text).toContain('<@person:maya|Maya>]')
+  expect(taken[1]!.text).toContain('<@person:ben|Ben> and <@person:zoe|Zoe>')
+})
+
 it('goes on treating a group as one when it is called a direct chat later', async () => {
   await startOrca()
   await write({ addressed: 'nobody' })
@@ -788,7 +866,7 @@ it('takes nothing in, sends nothing and writes nothing while the switch is off',
   await world.quitOrca()
   const before = readFileSync(state, 'utf8')
   vi.resetModules()
-  vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '')
+  vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'off')
   await expect(startOrca()).rejects.toThrow('off')
   const { localReplyAccount } = await import('../../external-conversations/local-connector-replies')
   expect(localReplyAccount({ source: 'plugin', externalId: `${ACCOUNT}:dm:direct` })).toBeNull()
