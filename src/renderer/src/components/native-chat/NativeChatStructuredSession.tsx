@@ -150,12 +150,14 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     epoch: controller.epoch,
     focusComposer
   })
+  const forks = useNativeChatPaneFork(activeProps, controller, ownerWorktreeId)
   const paneCommands = useStructuredNativeChatPaneCommands({
     pane: activeProps,
     sessionContext: controller,
     ownerWorktreeId,
     composerRef,
-    rewind: controller.rewind.surface
+    rewind: controller.rewind.surface,
+    sideChat: forks.sideChat
   })
   const prompt = useBotLinkPrompt(props.sessionId, controller.prompts)
   // Unknown prompts leave the composer usable; a send starts a turn whose cancel can resolve them.
@@ -206,7 +208,6 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     surface.find
   )
   useVisibleChatHostAgents(props.target, props.isVisible, props.sessionId)
-  const forks = useNativeChatPaneFork(activeProps, controller, ownerWorktreeId)
   const transport = useNativeChatStructuredComposerTransport({
     props: activeProps,
     controller,

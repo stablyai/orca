@@ -53,6 +53,7 @@ import {
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
 import type { NativeChatRewindSurface } from '../../messages/actions/use-native-chat-rewind-host'
+import type { NativeChatSideChat } from '@/components/native-chat/messages/actions/use-native-chat-side-chat'
 import { useNativeChatStandaloneMenu } from './use-native-chat-standalone-menu'
 import { useNativeChatShownChat } from '../ownership/use-native-chat-shown-chat'
 import type { NativeChatSessionMenuSource } from './use-native-chat-session-context-actions'
@@ -91,6 +92,7 @@ export type NativeChatContextMenuTargetArgs = {
   /** A function resolves per link, for a transcript whose rows come from several workspaces. */
   fileLinkContext?: NativeChatFileLinkContext | null | NativeChatLinkContextResolver
   rewind?: NativeChatRewindSurface
+  sideChat?: NativeChatSideChat
   onFind?: (returnFocusTo: Element | null) => void
 }
 
@@ -143,6 +145,7 @@ export function useNativeChatContextMenu({
   messageListRef,
   fileLinkContext = null,
   rewind,
+  sideChat,
   onFind
 }: UseNativeChatContextMenuArgs): {
   onContextMenuCapture: MouseEventHandler<HTMLElement>
@@ -244,6 +247,7 @@ export function useNativeChatContextMenu({
           rootRef={rootRef}
           composerRef={composerRef}
           enabled={enabled && !(state.open && hasItems)}
+          sideChat={sideChat}
         />
         <DropdownMenuPointAnchor {...state.point} />
         <DropdownMenuContent

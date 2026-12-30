@@ -23281,6 +23281,7 @@
       },
       "dismissDeliveryNotice": "关闭",
       "addSelectionToChat": "添加到聊天",
+      "addSelectionToSideChat": "支线聊天",
       "messageNotSent": "消息未发送",
       "userMessage": {
         "showFull": "显示完整消息",

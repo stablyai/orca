@@ -1,7 +1,11 @@
 import type { RefObject } from 'react'
+import { GitFork } from 'lucide-react'
+import { toast } from 'sonner'
+import { useTranslate } from '@/i18n/use-translate'
 import { copySelectedTextFromUserInput } from '@/lib/clipboard/copy-selected-text-from-user-input'
 import { useAppStore } from '../../../store/index'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
+import type { NativeChatSideChat } from '@/components/native-chat/messages/actions/use-native-chat-side-chat'
 import {
   formatNativeChatQuote,
   readNativeChatQuotableSelection
@@ -36,12 +40,15 @@ export function composerQuoteTarget(
 export function NativeChatSelectionQuote({
   rootRef,
   composerRef,
-  enabled
+  enabled,
+  sideChat
 }: {
   rootRef: RefObject<HTMLElement | null>
   composerRef: RefObject<NativeChatQuoteTarget | null>
   enabled: boolean
+  sideChat?: NativeChatSideChat
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <SelectionAddToChatPopover
       rootRef={rootRef}
@@ -51,6 +58,22 @@ export function NativeChatSelectionQuote({
       }
       onSelectionSettled={copyTranscriptSelectionOnSelect}
       onAdd={(text) => composerRef.current?.appendText(formatNativeChatQuote(text))}
+      secondaryAction={
+        sideChat
+          ? {
+              label: t('components.native-chat.addSelectionToSideChat', 'Side Chat'),
+              icon: <GitFork />,
+              disabledReason: sideChat.notReadyReason,
+              onClick: (text) => {
+                void sideChat.openDraft(formatNativeChatQuote(text)).then((result) => {
+                  if ('refused' in result) {
+                    toast.error(result.refused)
+                  }
+                })
+              }
+            }
+          : undefined
+      }
     />
   )
 }

@@ -4,9 +4,16 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { startStructuredAgentLaunch } from '@/lib/agent-session/launch/structured-agent-session-launch'
-import { captureStructuredLaunchSurfaceAddress } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
+import {
+  captureStructuredLaunchSurfaceAddress,
+  findStructuredLaunchTab
+} from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
+import { appendToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import type { StructuredLaunchSurfaceAddress } from '@/lib/agent-session/launch/structured-agent-session-launch-record'
 import { STRUCTURED_LAUNCH_FORK_UNSUPPORTED_REFUSAL } from '@/lib/agent-session/launch/structured-agent-session-launch-fork-support'
 import { structuredLaunchFailure } from '@/lib/agent-session/launch/structured-agent-session-launch-failure'
@@ -61,8 +68,11 @@ function executionHostIdFor(target: RuntimeClientTarget): ExecutionHostId {
     : toRuntimeExecutionHostId(target.environmentId)
 }
 
-/** A side chat (`/btw`) opens beside its source; its question, if any, is the fork's first message. */
-export type NativeChatSideChatRequest = { question?: string }
+/** A side chat (`/btw`) opens beside its source; its question, if any, is the fork's first message,
+ *  and its draft, if any, waits unsent in the fork's composer. */
+export type NativeChatSideChatRequest =
+  | { question?: string; draft?: never }
+  | { draft: string; question?: never }
 
 /** Whether a side question reached the fork; `unconfirmed` may have. */
 export type NativeChatSideQuestionDelivery = 'sent' | 'failed' | 'unconfirmed'
@@ -79,6 +89,7 @@ export async function launchNativeChatFork(
   request: NativeChatForkRequest & { side?: NativeChatSideChatRequest }
 ): Promise<NativeChatForkOutcome> {
   const question = request.side?.question
+  const draft = request.side?.draft
   let launch: ReturnType<typeof startStructuredAgentLaunch>
   try {
     launch = startStructuredAgentLaunch(request.worktreeId, request.agent, {
@@ -89,11 +100,30 @@ export async function launchNativeChatFork(
       // A side chat is selected once it sits beside its source.
       activate: request.side === undefined,
       surfaceAddress: request.surfaceAddress,
-      ...(question ? { prompt: question, promptKeptByCaller: true as const } : {})
+      ...(question
+        ? { prompt: question, promptKeptByCaller: true as const }
+        : draft
+          ? { prompt: draft, promptDelivery: 'draft' as const }
+          : {})
     })
   } catch (error) {
     reportNativeChatForkFailure(request.agent, error, false)
     return question ? { question: 'failed' } : {}
+  }
+  if (draft && launch.joined) {
+    // Joining an unconfirmed fork skips draft seeding and must keep both the earlier draft and the new selection.
+    const tabId =
+      findStructuredLaunchTab({
+        worktreeId: request.worktreeId,
+        sessionId: launch.sessionId,
+        executionHostId: launch.executionHostId
+      })?.id ?? structuredAgentSessionTabId(launch.sessionId)
+    appendToNativeChatComposerDraft(
+      structuredAgentSessionDraftScopeKey(launch.sessionId),
+      { text: draft, document: promptTextContent(draft) },
+      { workspaceId: request.worktreeId, executionHostId: launch.executionHostId },
+      () => ({ at: 'end', target: tabId, pending: true })
+    )
   }
   const failure = await launch.launchResult.then(
     () => null,
