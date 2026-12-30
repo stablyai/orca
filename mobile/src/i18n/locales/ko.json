@@ -6433,7 +6433,6 @@
       "linearCreatedDescription": "직접 생성한 이슈",
       "mergedState": "병합됨",
       "myIssues": "내 이슈",
-      "noGrouping": "그룹화 없음",
       "openState": "열림",
       "priority": "우선순위",
       "repository": "저장소",
@@ -6519,7 +6518,6 @@
       "workspace": "워크스페이스"
     },
     "reviewerLinear": {
-      "issues": "이슈",
       "unassigned": "할당되지 않음"
     },
     "screenChrome": {
@@ -6703,23 +6701,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "긴급",
-      "closePullRequestTitle": "PR 닫기",
-      "closePrConfirm": "PR #{{number}}을(를) 닫으시겠습니까?",
-      "closePrLabel": "PR 닫기",
-      "reopenPullRequestTitle": "PR 다시 열기",
-      "reopenPrConfirm": "PR #{{number}}을(를) 다시 여시겠습니까?",
-      "reopenPrLabel": "PR 다시 열기",
-      "closeMergeRequestTitle": "MR 닫기",
-      "closeMrConfirm": "MR #{{number}}을(를) 닫으시겠습니까?",
-      "closeMrLabel": "MR 닫기",
-      "reopenMergeRequestTitle": "MR 다시 열기",
-      "reopenMrConfirm": "MR #{{number}}을(를) 다시 여시겠습니까?",
-      "reopenMrLabel": "MR 다시 열기",
-      "closeIssueTitle": "이슈 닫기",
-      "closeIssueConfirm": "이슈 #{{number}}을(를) 닫으시겠습니까?",
-      "reopenIssueTitle": "이슈 다시 열기",
-      "reopenIssueConfirm": "이슈 #{{number}}을(를) 다시 여시겠습니까?",
-      "detailsNotLoaded": "세부 정보가 아직 로드되지 않았습니다."
+      "detailsNotLoaded": "세부 정보가 아직 로드되지 않았습니다.",
+      "closeConfirm": "{{item}}을(를) 닫으시겠습니까?",
+      "reopenConfirm": "{{item}}을(를) 다시 여시겠습니까?"
     },
     "repositories": {
       "count_one": "저장소 {{count}}개",
@@ -6756,10 +6740,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "컴퓨터에 glab을 설치하고 그곳에서 로그인하세요."
+      "gitlabHint": "컴퓨터에 glab을 설치하고 그곳에서 로그인하세요.",
+      "githubHint": "컴퓨터에 gh를 설치하고 그곳에서 로그인하세요."
     },
     "tabs": {
       "forYou": "나에게"
+    },
+    "setUpGitHub": {
+      "title": "{{computer}}에서 GitHub 설정",
+      "steps": "그곳에 GitHub CLI를 설치한 다음 gh auth login을 실행하세요."
     }
   },
   "terminal": {
@@ -7032,7 +7021,6 @@
       "hostUnavailable": "이 호스트에서 자동화를 사용할 수 없습니다. 해당 호스트의 Orca를 업데이트하고 다시 연결하세요.",
       "hostUnreachable": "이 호스트에 연결하지 못했습니다. 다시 연결한 후 새로고침해 현재 상태를 확인하세요.",
       "actionFailed": "호스트에서 이 작업을 완료하지 못했습니다. 새로고침한 후 다시 시도하세요.",
-      "dispatched": "전송됨",
       "skippedPrecheck": "건너뜀 · 사전 검사",
       "skippedHostUnavailable": "건너뜀 · 호스트 사용 불가",
       "skippedSignInNeeded": "건너뜀 · 로그인 필요",
