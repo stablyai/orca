@@ -58,7 +58,6 @@ export function MobileNativeChatFloatingControls({
                 ? t('session.nativeChatFloatingControls.scrollToLatest', 'Scroll to latest')
                 : undefined
             }
-            disabled={!showJumpToTail}
             focusable={showJumpToTail}
             style={({ pressed }) => [styles.fab, pressed && { opacity: feedback.pressedOpacity }]}
             // A 44 pt target around the 38 pt button.

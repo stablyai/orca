@@ -33,6 +33,14 @@ export function shownFolders(expanded: ReadonlySet<string>): { relativePath: str
     .map((relativePath) => ({ relativePath }))
 }
 
+/** When the oldest of the shown listings was read. */
+export function oldestRead(queryClient: QueryClient, listings: readonly QueryKey[]): number | null {
+  const reads = listings
+    .map((key) => queryClient.getQueryState(key)?.dataUpdatedAt ?? 0)
+    .filter((readAt) => readAt > 0)
+  return reads.length > 0 ? Math.min(...reads) : null
+}
+
 export function folderPathOf(key: QueryKey): string | undefined {
   const params: unknown = key[4]
   return typeof params === 'object' &&
@@ -90,8 +98,8 @@ export function folderState(
         entries: [],
         error:
           connState === 'connected'
-            ? t('common.connectingToHost', 'Connecting to host…')
-            : t('common.waitingForHost', 'Waiting for host…')
+            ? t('common.connectingToHost', 'Connecting to your computer…')
+            : t('common.waitingForHost', 'Waiting for your computer…')
       }
   }
 }

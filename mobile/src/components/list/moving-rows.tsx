@@ -176,12 +176,14 @@ type MovingRowsOptions = {
   taps?: boolean
   /** These hold answers: the list takes no tap until they have been seen where they moved to. */
   guarded?: boolean
+  /** The most one row may take, for a card over a composer. */
+  room?: number
 }
 
 /** Keyed rows for a list to draw, with the ones that left still easing shut. */
 export function useMovingRows(
   children: ReactNode,
-  { scope = '', taps = false, guarded = false }: MovingRowsOptions = {}
+  { scope = '', taps = false, guarded = false, room }: MovingRowsOptions = {}
 ): ReactElement[] {
   const reduced = useReduceMotion()
   const list = useTouchedList()
@@ -247,7 +249,12 @@ export function useMovingRows(
     return row
       ? [
           // What left can wait for a finger to lift before it folds, and takes no tap meanwhile.
-          <FoldRow key={id} phase={phase} reduced={reduced} gone={!rows.has(id)}>
+          <FoldRow
+            key={id}
+            {...{ phase, reduced, room }}
+            watched={room !== undefined}
+            gone={!rows.has(id)}
+          >
             <Fragment key={life}>{row}</Fragment>
           </FoldRow>
         ]
@@ -259,6 +266,71 @@ export function MovingRows({ children, ...options }: MovingRowsOptions & { child
   return useMovingRows(children, options)
 }
 
+/** Folds away with its content kept mounted, for a card whose picks or a box whose draft must stay. */
+export function KeptFold({
+  open,
+  children,
+  ...sizes
+}: {
+  open: boolean
+  children: ReactNode
+} & Pick<Parameters<typeof FoldRow>[0], 'room' | 'onOpens'>) {
+  const reduced = useReduceMotion()
+  const [gone, setGone] = useState(!open)
+  useEffect(() => {
+    if (open) {
+      setGone(false)
+      return undefined
+    }
+    const settle = setTimeout(() => setGone(true), foldHoldMs(false))
+    return () => clearTimeout(settle)
+  }, [open])
+  // What it held may go before it has folded.
+  const last = useRef(children)
+  useLayoutEffect(() => {
+    if (open) {
+      last.current = children
+    }
+  })
+  const folded = !open && (gone || reduced)
+  return (
+    <FoldRow phase={open ? 'shown' : 'folding'} reduced={reduced} watched {...sizes}>
+      <View style={folded ? styles.gone : styles.kept}>
+        {folded ? children : (children ?? last.current)}
+      </View>
+    </FoldRow>
+  )
+}
+
+/** `share` of the height inside the padding of the view it draws `probe` in, less `below`: the room of a
+ *  card docked there. */
+export function useDockRoom(share: number, below = 0): { room: number; probe: ReactElement } {
+  const [height, setHeight] = useState(0)
+  return {
+    room: height && height * share - below,
+    probe: (
+      <View style={styles.probe} pointerEvents="none">
+        <View
+          style={styles.probed}
+          onLayout={({ nativeEvent }) => setHeight(nativeEvent.layout.height)}
+        />
+      </View>
+    )
+  }
+}
+
 const styles = StyleSheet.create({
-  list: { flexGrow: 1 }
+  probe: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 0,
+    // Its parent's, which a keyboard ride writes on the element alone.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes CSS keywords through.
+    paddingBottom: 'inherit' as unknown as number
+  },
+  probed: { flex: 1 },
+  list: { flexGrow: 1 },
+  gone: { display: 'none' },
+  kept: { flexShrink: 1, minHeight: 0 }
 })

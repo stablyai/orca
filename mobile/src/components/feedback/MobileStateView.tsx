@@ -236,19 +236,10 @@ export function MobileStateDetails({
 }
 
 /** A failure over content that stays: its plain reason, raw text behind Details. */
-export function MobileErrorLine({
-  error,
-  style,
-  anyLength = false
-}: {
-  error: unknown
-  style: StyleProp<TextStyle>
-  /** Orca's own words may be the error here, and those are never too long to show. */
-  anyLength?: boolean
-}) {
+export function MobileErrorLine({ error, style }: { error: unknown; style: StyleProp<TextStyle> }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { message, details } = describeLoadError(error, t, anyLength ? Infinity : undefined)
+  const { message, details } = describeLoadError(error, t)
   return (
     <>
       <Text style={style} selectable>
