@@ -127,7 +127,7 @@ function placeBotHomeTabsOnce(
   store: StoreApi<AppState>,
   scope: PlacementScope,
   shown: ShownHomeGroups,
-  moveToGroup: (worktreeId: string, tabId: string, groupId: string) => void
+  moveToGroup: (worktreeId: string, tabId: string, groupId: string, thenShow: boolean) => void
 ): void {
   const ownershipSnapshot = getWindowOwnershipSnapshot()
   const thisWindowKey = currentWindowKey()
@@ -205,11 +205,11 @@ function placeBotHomeTabsOnce(
       excludedGroupIds
     )
     if (move?.kind === 'group') {
-      moveToGroup(worktreeId, move.tabId, move.groupId)
+      moveToGroup(worktreeId, move.tabId, move.groupId, focusHomeId !== null)
     } else if (move) {
       store.getState().reorderUnifiedTabs(move.groupId, move.tabOrder, { recordInteraction: false })
     }
-    if (focusHomeId) {
+    if (focusHomeId && move?.kind !== 'group') {
       store.getState().activateTab(focusHomeId, { worktreeId, recordFocus: false })
     }
     if (localHome) {
@@ -222,22 +222,35 @@ function createBotHomeTabPlacer(store: StoreApi<AppState>) {
   let running = false
   let stopped = false
   const shown: ShownHomeGroups = new Map()
-  const pending = new Map<string, string>()
-  const moveToGroup = (worktreeId: string, tabId: string, groupId: string): void => {
+  const pending = new Map<string, { moveKey: string; thenShow: boolean }>()
+  const moveToGroup = (
+    worktreeId: string,
+    tabId: string,
+    groupId: string,
+    thenShow: boolean
+  ): void => {
     const moveKey = `${tabId}\0${groupId}`
-    if (pending.get(worktreeId) === moveKey) {
+    const held = pending.get(worktreeId)
+    if (held?.moveKey === moveKey) {
+      held.thenShow ||= thenShow
       return
     }
-    pending.set(worktreeId, moveKey)
+    const move = { moveKey, thenShow: thenShow || held?.thenShow === true }
+    pending.set(worktreeId, move)
     const settle = (fallback: boolean): void => {
-      if (pending.get(worktreeId) !== moveKey) {
+      if (pending.get(worktreeId) !== move) {
         return
       }
       pending.delete(worktreeId)
-      if (!fallback || stopped) {
-        return
+      if (fallback) {
+        store
+          .getState()
+          .moveUnifiedTabToGroup(tabId, groupId, { index: 0, recordInteraction: false })
       }
-      store.getState().moveUnifiedTabToGroup(tabId, groupId, { index: 0, recordInteraction: false })
+      // Shown any sooner, Home would be selected in the group it is leaving.
+      if (move.thenShow) {
+        store.getState().activateTab(tabId, { worktreeId, recordFocus: false })
+      }
     }
     const sent = sendLayoutApply(
       store.getState(),

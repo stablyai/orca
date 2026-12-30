@@ -73,3 +73,45 @@ it('syncs cross-group Home moves with main so background frames keep Home active
   await drawn.settle()
   expect(activeTab()).toBe('home')
 })
+
+it('shows Home in its new group after closing a focused duplicate that shared its old one', async () => {
+  const worktreeId = folderWorkspaceKey('ws1')
+  const chat = (id: string, entityId: string, groupId: string) =>
+    makeStructuredChatTab({ id, entityId, worktreeId, groupId, executionHostId: 'local' })
+  useAppStore.setState({
+    workspaceSessionReady: true,
+    unifiedTabsByWorktree: {
+      [worktreeId]: [
+        chat('sub', 'sub', 'top'),
+        { ...chat('home', 'home', 'below'), isPinned: true },
+        chat('home-copy', 'home', 'below')
+      ]
+    },
+    groupsByWorktree: {
+      [worktreeId]: [
+        makeTabGroup({ id: 'top', worktreeId, tabOrder: ['sub'], activeTabId: 'sub' }),
+        makeTabGroup({
+          id: 'below',
+          worktreeId,
+          tabOrder: ['home', 'home-copy'],
+          activeTabId: 'home-copy'
+        })
+      ]
+    },
+    layoutByWorktree: {
+      [worktreeId]: {
+        type: 'split',
+        direction: 'vertical',
+        first: { type: 'leaf', groupId: 'top' },
+        second: { type: 'leaf', groupId: 'below' }
+      }
+    },
+    activeGroupIdByWorktree: { [worktreeId]: 'below' }
+  })
+  const drawn = await drawTabsFromMain(useAppStore)
+  cleanups.push(() => drawn.close(), installBotHomeTabPlacement(useAppStore))
+  await drawn.settle()
+  expect(useAppStore.getState().groupsByWorktree[worktreeId]).toMatchObject([
+    { id: 'top', tabOrder: ['home', 'sub'], activeTabId: 'home' }
+  ])
+})
