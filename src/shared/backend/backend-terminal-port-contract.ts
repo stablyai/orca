@@ -1,7 +1,8 @@
+import { isDocumentPushChannel } from './backend-document-ipc'
 import type { BackendPort } from './backend-port-rpc-core'
 import type { BackendDocumentBinding } from './backend-service-constants'
 
-export type BackendStreamFrame = { t: 'pty' | 'tp'; c: string; p?: unknown }
+export type BackendStreamFrame = { t: 'pty' | 'tp' | 'push'; c: string; p?: unknown }
 type Direction = 'toBackend' | 'toRenderer'
 
 const channels = {
@@ -78,8 +79,13 @@ function validFrame(value: object, direction: Direction): value is BackendStream
     !('c' in value) ||
     typeof value.c !== 'string' ||
     value.c.length > 64 ||
-    !channels[direction].has(value.c) ||
-    value.t !== (value.c.startsWith('pty:') ? 'pty' : 'tp')
+    (value.t === 'push'
+      ? direction !== 'toRenderer' ||
+        !isDocumentPushChannel(value.c) ||
+        !('p' in value) ||
+        !Array.isArray(value.p)
+      : !channels[direction].has(value.c) ||
+        value.t !== (value.c.startsWith('pty:') ? 'pty' : 'tp'))
   ) {
     return false
   }

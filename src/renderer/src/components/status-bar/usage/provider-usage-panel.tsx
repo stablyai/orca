@@ -40,6 +40,7 @@ import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status
 import { FullSpentBarContext, UsageBar, UsageValue } from './usage-meter'
 import { isUsageDimmed, STRONG_USAGE_TRACK_CLASS } from './usage-health-tone'
 import { formatUsageReading } from './usage-percentage-label'
+import { UsageLimitLines } from './UsageLimitLines'
 import { UsageReadingTooltip } from './UsageReadingTooltip'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
@@ -127,12 +128,14 @@ export function ProviderPanel({
   className,
   showResetCredits = true,
   usagePercentageDisplay = 'used',
-  embedded = false,
+  compact = false,
+  embedded = compact,
   headerAction,
   refreshButton,
   usageSignInHint
 }: {
   p: ProviderRateLimits | null
+  compact?: boolean
   inverted?: boolean
   className?: string
   showResetCredits?: boolean
@@ -146,7 +149,11 @@ export function ProviderPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const now = useResetCountdownClock(reading ? usageResetTimes(reading) : [], true, !embedded)
+  const now = useResetCountdownClock(
+    reading ? usageResetTimes(reading) : [],
+    true,
+    compact || !embedded
+  )
   const p = reading && usageAfterReset(reading, now)
   const signInRequired = p?.status === 'error' && isCodexUsageSignInRequired(p)
   const windowSections = p && !signInRequired ? getWindowSections(p, t) : []
@@ -235,25 +242,38 @@ export function ProviderPanel({
       : null
 
   return (
-    <div className={`${className ?? 'w-full'} space-y-3 text-xs`}>
-      {!embedded ? (
+    <div className={`${className ?? 'w-full'} ${compact ? 'space-y-2' : 'space-y-3'} text-xs`}>
+      {compact && blocked ? (
+        <UsageLimitLines
+          limits={p}
+          sections={windowSections}
+          blocked={blocked}
+          display={usagePercentageDisplay}
+          now={now}
+        />
+      ) : null}
+      {!embedded || (compact && resetCreditCount !== null) ? (
         <div>
-          <div className="flex items-center justify-between gap-2">
-            <div className={`flex items-center gap-1.5 text-[13px] font-medium ${textClass}`}>
-              <ProviderIcon provider={p.provider} />
-              {name}
-            </div>
-            {headerAction}
-          </div>
-          <div className={`flex items-center gap-1 ${faintClass}`}>
-            {getEarlierReadingLabel(p, t, intlLocale) ??
-              (p.updatedAt ? (
-                <UsageUpdatedAge updatedAt={p.updatedAt} />
-              ) : (
-                t('auto.components.status.bar.tooltip.notYetUpdated', 'Not yet updated')
-              ))}
-            {refreshButton}
-          </div>
+          {embedded ? null : (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <div className={`flex items-center gap-1.5 text-[13px] font-medium ${textClass}`}>
+                  <ProviderIcon provider={p.provider} />
+                  {name}
+                </div>
+                {headerAction}
+              </div>
+              <div className={`flex items-center gap-1 ${faintClass}`}>
+                {getEarlierReadingLabel(p, t, intlLocale) ??
+                  (p.updatedAt ? (
+                    <UsageUpdatedAge updatedAt={p.updatedAt} />
+                  ) : (
+                    t('auto.components.status.bar.tooltip.notYetUpdated', 'Not yet updated')
+                  ))}
+                {refreshButton}
+              </div>
+            </>
+          )}
           {resetCreditCount !== null ? (
             <div className={mutedClass}>
               {resetCreditUnsupported
@@ -274,7 +294,7 @@ export function ProviderPanel({
 
       {embedded ? null : <div className={`border-t ${dividerClass}`} />}
 
-      {windowSections.map((s) => (
+      {(compact ? [] : windowSections).map((s) => (
         <ProviderRateLimitWindowSection
           key={s.label}
           p={p}
