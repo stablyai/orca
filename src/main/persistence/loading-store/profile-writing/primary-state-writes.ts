@@ -1,5 +1,5 @@
 import { noteRequestWrite } from '../../request-write-scope'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { StateSerializationSecretHandlingOperations } from './state-serialization-secret-handling'
 import type {
   PrimaryStateWriteOperationsContext,

@@ -1,4 +1,4 @@
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { syncAgentHookCompletionNotificationsForStoreUpdate } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { registerAgentStatusListeners } from './agent-status-listeners'
 import { useAppStore } from '@/store/index'
