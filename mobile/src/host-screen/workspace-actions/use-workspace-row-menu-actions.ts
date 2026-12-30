@@ -52,7 +52,7 @@ export function useWorkspaceRowMenuActions(args: {
     client,
     connState,
     menuOpen: row !== null,
-    onFailed: state.setActionError
+    setActionError: state.setActionError
   })
   const ownPairingRequest = useServerOwnPairingRequest(row?.worktreeId ?? null)
   if (!row) {

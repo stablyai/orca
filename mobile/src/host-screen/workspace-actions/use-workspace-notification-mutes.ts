@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { translate } from '../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
@@ -25,13 +25,14 @@ export function useWorkspaceNotificationMutes(args: {
   connState: ConnectionState
   /** Read each time a row menu opens, for the label. */
   menuOpen: boolean
-  onFailed: (message: string) => void
+  setActionError: Dispatch<SetStateAction<string>>
 }) {
-  const { client, connState, menuOpen, onFailed } = args
+  const { client, connState, menuOpen, setActionError } = args
   // Kept with the client it was read from, so another host's map is never shown.
   const [read, setRead] = useState<{ client: RpcClient; mutes: Mutes | null } | null>(null)
   const mutes = read && read.client === client ? read.mutes : null
   // Each toggle reads then replaces the whole map, so toggles run one after another.
+  const lastErrorRef = useRef('')
   const queueRef = useRef<Promise<void>>(Promise.resolve())
 
   useEffect(() => {
@@ -55,6 +56,13 @@ export function useWorkspaceNotificationMutes(args: {
     (worktreeId: string, muted: boolean) => {
       if (!client) {
         return
+      }
+      // A retry must not show the previous mute's error again.
+      const previousError = lastErrorRef.current
+      setActionError((shown) => (shown === previousError ? '' : shown))
+      const onFailed = (message: string) => {
+        lastErrorRef.current = message
+        setActionError(message)
       }
       const refused = () =>
         onFailed(
@@ -112,7 +120,7 @@ export function useWorkspaceNotificationMutes(args: {
           )
         )
     },
-    [client, onFailed]
+    [client, setActionError]
   )
 
   return { mutes, setMuted }
