@@ -1,10 +1,10 @@
 // A share link's copy action: the copy icon alone, named for screen readers.
 import { Pressable } from 'react-native'
-import { Check, Copy } from 'lucide-react-native'
 import { useMobileCopyFeedback } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { pressedStyle, spacing } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { CopyIcon } from '../../components/code-presentation/CopyIcon'
 
 export function MobileShareLinkCopyButton(props: {
   url: string
@@ -14,7 +14,6 @@ export function MobileShareLinkCopyButton(props: {
   const t = useMobileTranslation()
   const { copyText, copiedText, copiedLabel, copyAnnouncement } = useMobileCopyFeedback()
   const copied = copiedText === props.url
-  const Icon = copied ? Check : Copy
   return (
     <>
       {copyAnnouncement}
@@ -29,7 +28,7 @@ export function MobileShareLinkCopyButton(props: {
           )
         }
       >
-        <Icon size={17} color={colors.textSecondary} />
+        <CopyIcon copied={copied} size={17} color={colors.textSecondary} />
       </Pressable>
     </>
   )

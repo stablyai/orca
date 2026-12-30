@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import {
   ActivityIndicator,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -13,6 +12,7 @@ import {
 } from 'react-native'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { feedback } from '../../theme/mobile-theme'
+import { ControlSwap, SwapFace } from '../motion/ControlSwap'
 
 /**
  * A button whose press sends something to the host and waits. The pending rule, shared by every
@@ -106,27 +106,22 @@ export function MobilePendingButton({
         </>
       ) : (
         <>
-          {/* Keep the button sized and its Android views mounted as pending toggles opacity (RN #60018). */}
-          {icon ? (
-            <View collapsable={Platform.OS !== 'android'} style={pending && styles.hidden}>
-              {icon}
-            </View>
-          ) : null}
-          {iconOnly ? null : labelContent ? (
-            <View
-              collapsable={Platform.OS !== 'android'}
-              style={[styles.labelContent, pending && styles.hidden]}
-            >
-              {labelContent}
-            </View>
-          ) : (
-            <Text style={[labelStyle, pending && styles.hidden]} numberOfLines={numberOfLines}>
-              {label}
-            </Text>
+          {/* Hidden, not gone: the button keeps its size, and Android its views (RN #60018). */}
+          {icon ? <SwapFace shown={!pending}>{icon}</SwapFace> : null}
+          {iconOnly ? null : (
+            <SwapFace shown={!pending} style={styles.label}>
+              {labelContent ?? (
+                <Text style={labelStyle} numberOfLines={numberOfLines}>
+                  {label}
+                </Text>
+              )}
+            </SwapFace>
           )}
-          {pending ? (
-            <ActivityIndicator size="small" color={spinnerColor} style={styles.spinner} />
-          ) : null}
+          <View pointerEvents="none" style={styles.spinner}>
+            <ControlSwap swapKey={pending ? 'pending' : 'idle'} icon>
+              {pending ? <ActivityIndicator size="small" color={spinnerColor} /> : null}
+            </ControlSwap>
+          </View>
         </>
       )}
     </Pressable>
@@ -137,7 +132,6 @@ const styles = StyleSheet.create({
   pressed: { opacity: feedback.pressedOpacity },
   disabled: { opacity: feedback.disabledOpacity },
   // Shrinks to the button's padding, so a long label wraps instead of spilling out.
-  labelContent: { flexShrink: 1 },
-  hidden: { opacity: 0 },
-  spinner: StyleSheet.absoluteFill
+  label: { flexShrink: 1 },
+  spinner: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' }
 })

@@ -7,6 +7,7 @@ import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { pressedStyle, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { ControlSwap } from '../motion/ControlSwap'
 
 type CopyFeedback = { status: 'copied'; text: string } | { status: 'failed' }
 
@@ -166,10 +167,12 @@ export function MobileSourceCopyButton({
       disabled={text.length === 0}
       onPress={() => void copy()}
     >
-      {/* Copy mirrored, so its back sheet trails to the right. */}
-      <View style={copied ? undefined : MIRRORED}>
-        <Icon {...(chatAction || padded ? chatActionIcon : { size: 14 })} color={iconColor} />
-      </View>
+      <ControlSwap swapKey={copied ? 'copied' : 'copy'} icon>
+        {/* Copy mirrored, so its back sheet trails to the right. */}
+        <View style={copied ? undefined : MIRRORED}>
+          <Icon {...(chatAction || padded ? chatActionIcon : { size: 14 })} color={iconColor} />
+        </View>
+      </ControlSwap>
       {partial ? <Text style={styles.label}>{label}</Text> : null}
     </Pressable>
   )
