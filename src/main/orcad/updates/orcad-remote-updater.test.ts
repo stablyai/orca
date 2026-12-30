@@ -110,21 +110,24 @@ async function makeServer(overrides: Partial<OrcadRemoteUpdaterSetupOptions> = {
 }
 
 describe('terminal admission across an install', () => {
-  it('a move admitted during terminal census prevents restart until both moves end', async () => {
+  it('a working step holds the restart back until it ends, also after its move was released', async () => {
     const server = await makeServer()
     await server.download()
     const starting = await server.admission.admit(undefined)
     const installing = server.updater.install('runtime', INSTALL_PIN)
+    const step = Promise.withResolvers<void>()
+    const working = holdChatMoveInstall('one', () => step.promise)
     try {
-      holdChatMoveInstall('one')
-      holdChatMoveInstall('two')
+      await holdChatMoveInstall('two', async () => {})
+      releaseChatMoveInstall('two')
       releaseChatMoveInstall('one')
       starting.release()
       await expect(installing).rejects.toThrow('remote_update_busy')
       expect(existsSync(server.intentPath)).toBe(false)
       await server.expectOpenToTerminals()
     } finally {
-      releaseChatMoveInstall('two')
+      step.resolve()
+      await working
     }
     await expect(server.updater.install('runtime', INSTALL_PIN)).resolves.toMatchObject({
       accepted: true

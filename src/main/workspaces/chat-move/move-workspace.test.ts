@@ -4,10 +4,12 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
   truncateSync,
+  utimesSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -20,7 +22,7 @@ import {
   makeRepo,
   testState
 } from '../../persistence/persistence-test-harness'
-import { packMoveBundle } from './move-bundle'
+import { clearMoveTrials, packMoveBundle, tryMoveBundle } from './move-bundle'
 import { MoveGit } from './move-git'
 import { readMoveState } from './move-snapshot'
 import { createMoveWorkspace } from './move-workspace'
@@ -188,6 +190,26 @@ it('keeps what someone stages while the index is prepared', async () => {
     reason: 'changed'
   })
   expect(git(staged, 'show', ':edit')).toBe('their version')
+})
+
+it('tries a pack beside a working agent and writes nothing into the project', async () => {
+  const trials = join(dir, 'trials')
+  mkdirSync(join(trials, 'left by a killed Orca'), { recursive: true })
+  await clearMoveTrials(trials)
+  const run = MoveGit.prototype.run
+  let touched = 0
+  vi.spyOn(MoveGit.prototype, 'run').mockImplementation(async function (this: MoveGit, ...args) {
+    const result = await run.apply(this, args)
+    if (args[0].includes('add')) {
+      utimesSync(join(source, '.git', 'index'), 1, ++touched)
+    }
+    return result
+  })
+  const before = [git(source, 'show-ref'), git(source, 'count-objects', '-v')]
+  await tryMoveBundle(source, 'origin', trials, new AbortController().signal)
+  expect(touched).toBe(1)
+  expect([git(source, 'show-ref'), git(source, 'count-objects', '-v')]).toEqual(before)
+  expect(readdirSync(trials)).toEqual([])
 })
 
 it('keeps filtered data off the wire', async () => {

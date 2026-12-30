@@ -26,7 +26,9 @@ export const chatMoveCheckReason = lazyZodSchema(() =>
     'size',
     'git-too-old',
     'invalid',
-    'disk'
+    'disk',
+    'detached',
+    'files'
   ])
 )
 export const chatMoveReason = lazyZodSchema(() =>

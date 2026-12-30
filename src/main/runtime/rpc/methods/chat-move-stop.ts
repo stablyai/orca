@@ -1,3 +1,4 @@
+import { isStructuredAgentSessionCommandTurnId } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { randomUUID } from 'node:crypto'
 import type { ChatMoveCut } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type {
@@ -32,6 +33,10 @@ export async function stopSource(
   const reason = await sourceRefusal(ctx, host, id)
   if (reason) {
     return { reason }
+  }
+  const work = await host.currentWork(id, { signal })
+  if (isStructuredAgentSessionCommandTurnId(work?.activeTurnId() ?? '')) {
+    return { reason: 'command' }
   }
   if (stopped.has(id)) {
     return { reason: 'busy' }

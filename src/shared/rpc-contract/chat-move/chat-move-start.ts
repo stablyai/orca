@@ -71,6 +71,6 @@ export type ChatMoveResult = {
   outcome?: z.infer<typeof outcome>
   identity?: ChatMoveIdentity
   branch?: string
-  plainFiles?: string[]
+  plainFiles?: { count: number; names: string[] }
   modelChanged?: boolean
 }

@@ -4,12 +4,15 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { ChatMoveCreateParams, ChatMovePackParams } from './chat-move-params'
 import { AgentSessionExecutionOptionsSchema } from '../../agent-session/options/protocol/agent-session-execution-options'
 
+const project = lazyZodSchema(() => z.string().min(1).max(4096))
+
 const choices = lazyZodSchema(() =>
   z.strictObject({
     agent: ChatMoveCreateParams.shape.agent,
-    project: z.string().min(1).nullable(),
+    /** What the project's remotes name, its first remote first; empty without a project. */
+    projects: z.array(project).max(100),
     options: AgentSessionExecutionOptionsSchema.optional(),
-    permissionMode: z.string().optional()
+    permissionMode: z.string().max(64).optional()
   })
 )
 
@@ -20,7 +23,8 @@ export const ChatMoveCheckParams = lazyZodSchema(() =>
       to: z.uuid().nullable(),
       trial: z.boolean().optional()
     }),
-    ChatMovePackParams.extend({ installationId: z.uuid(), trial: z.boolean().optional() }),
+    /** `trial` is the project the other computer has: what it holds needs no packing. */
+    ChatMovePackParams.extend({ installationId: z.uuid(), trial: project.optional() }),
     choices.extend({ installationId: z.uuid() })
   ])
 )
@@ -42,6 +46,7 @@ export const ChatMoveCheckReply = lazyZodSchema(() =>
     z.strictObject({
       side: z.literal('target'),
       installationId: z.uuid(),
+      project: project.nullable(),
       repoId: z.string().nullable(),
       folder: z.string().nullable(),
       options: ChatMoveCreateParams.shape.options,
