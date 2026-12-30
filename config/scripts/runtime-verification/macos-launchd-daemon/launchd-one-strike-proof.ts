@@ -16,6 +16,7 @@ import {
   keptDownloadIn,
   MAX_UNFINISHED_CHECKS
 } from '../../../../src/main/bun-runtime/daemon-jit-unfinished-check'
+import { getMainHttpClient, setMainHttpClient } from '../../../../src/main/network/http-client'
 import {
   getMacDaemonBundleRoot,
   releaseMacDaemonCopy
@@ -39,7 +40,6 @@ import {
   publishAsset,
   quitApp,
   report,
-  requests,
   resourcesPath,
   stop
 } from './launchd-proof-app'
@@ -71,6 +71,32 @@ export async function startApp(version: string): Promise<void> {
 const isRefused = (): Promise<boolean> =>
   hasBunAotDisabledAfterFailureMarker(profile.userData, JIT_VERSION, MAC_DAEMON_SWITCH)
 
+/** Real release addresses, which name the version, answered by the stand-in's one file; returns them as asked. */
+function recordReleaseRequests(): { asked: string[]; restore: () => void } {
+  const standIn = process.env.ORCA_DAEMON_JIT_RUNTIME_URL!
+  const client = getMainHttpClient()
+  const asked: string[] = []
+  delete process.env.ORCA_DAEMON_JIT_RUNTIME_URL
+  setMainHttpClient({
+    ...client,
+    fetch: (url, init) => {
+      const [, path] = url.split('/releases/download/')
+      if (!path) {
+        return client.fetch(url, init)
+      }
+      asked.push(path)
+      return client.fetch(`${standIn}${url.endsWith('.sha256') ? '.sha256' : ''}`, init)
+    }
+  })
+  return {
+    asked,
+    restore: () => {
+      process.env.ORCA_DAEMON_JIT_RUNTIME_URL = standIn
+      setMainHttpClient(client)
+    }
+  }
+}
+
 /** Each app start checks a slow helper once, without fetching it again; the last one gives it up. */
 async function proveThreeSlowChecks(): Promise<void> {
   const kept = keptDownloadIn(
@@ -79,6 +105,7 @@ async function proveThreeSlowChecks(): Promise<void> {
   )
   const checks = (): number =>
     existsSync(kept.checksPath) ? Number(readFileSync(kept.checksPath, 'utf8')) : 0
+  const { asked, restore } = recordReleaseRequests()
   const realSetTimeout = globalThis.setTimeout
   // A repeated check waits ten minutes; only that wait is skipped.
   globalThis.setTimeout = Object.assign(
@@ -88,7 +115,6 @@ async function proveThreeSlowChecks(): Promise<void> {
   )
   try {
     await prestageDaemonJitRuntime(JIT_VERSION)
-    const asked = requests.length
     for (let done = 1; done < MAX_UNFINISHED_CHECKS; done++) {
       check(checks() === done && !(await isRefused()), `slow check ${done} does not refuse it`)
       check(existsSync(kept.packedPath), 'its download is kept')
@@ -98,13 +124,20 @@ async function proveThreeSlowChecks(): Promise<void> {
         await delay(250)
       }
     }
-    check(requests.length === asked, 'it was fetched only once')
+    console.log(`[strike] asked for ${asked.join(', ')}`)
+    const file = `v${JIT_VERSION}/orca-daemon-runtime-darwin-${process.arch}.zst`
+    check(
+      asked.filter((path) => path.startsWith(`v${JIT_VERSION}/`)).join() ===
+        `${file}.sha256,${file}`,
+      'its checksum and its file were each asked for once'
+    )
     for (let i = 0; i < 40 && existsSync(kept.packedPath); i++) {
       await delay(250)
     }
     check(!existsSync(kept.packedPath), 'the last slow check deletes the download')
   } finally {
     globalThis.setTimeout = realSetTimeout
+    restore()
   }
 }
 
