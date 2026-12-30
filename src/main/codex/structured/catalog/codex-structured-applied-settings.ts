@@ -143,7 +143,8 @@ export class CodexAppliedSettings {
         mode: interactionMode,
         settings: {
           model: choices.model ?? this.snapshot.model,
-          reasoning_effort: choices.effort ?? this.snapshot.effort ?? null,
+          // An undefined effort is a pick its model lacks; it must not bring back the earlier one.
+          reasoning_effort: ('effort' in choices ? choices.effort : this.snapshot.effort) ?? null,
           developer_instructions: null
         }
       }

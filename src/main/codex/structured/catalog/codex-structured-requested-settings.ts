@@ -42,7 +42,7 @@ export async function installCodexRequestedSettings(
     const installed = await session.appliedSettings?.install(
       session.connection,
       session.threadId,
-      requested,
+      { ...(effort !== undefined ? { effort: undefined } : {}), ...requested },
       timeoutMs,
       input.signal,
       () => {

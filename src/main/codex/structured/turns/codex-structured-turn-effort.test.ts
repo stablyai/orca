@@ -288,19 +288,33 @@ it('installs the model default for work that starts without a turn, and remember
 })
 
 it.each([
-  { chat: 'left Plan', picked: 'default', reported: 'plan', sends: true },
-  { chat: 'was never in Plan', picked: 'default', reported: 'default', sends: false },
-  { chat: 'just picked Plan', picked: 'plan', reported: 'default', sends: false },
+  { chat: 'left Plan', picked: 'default', reported: 'plan', effort: 'high', sends: true },
+  {
+    chat: 'left Plan with an effort its model lacks',
+    picked: 'default',
+    reported: 'plan',
+    effort: 'minimal',
+    sends: true
+  },
+  {
+    chat: 'was never in Plan',
+    picked: 'default',
+    reported: 'default',
+    effort: 'high',
+    sends: false
+  },
+  { chat: 'just picked Plan', picked: 'plan', reported: 'default', effort: 'high', sends: false },
   {
     chat: 'resumed on a Codex that does not name its mode',
     picked: 'default',
     reported: undefined,
+    effort: 'high',
     sends: false
   }
 ] as const)('sends a goal the mode when its chat $chat: $sends', async (chat) => {
-  const { picked, reported, sends } = chat
-  const saved = { model: MODEL, effort: 'high', interactionMode: picked } as const
-  const { host, sent } = await codexHost(row(LEVELS, 'medium'), saved, 'high')
+  const { picked, reported, effort, sends } = chat
+  const saved = { model: MODEL, effort, interactionMode: picked } as const
+  const { host, sent } = await codexHost(row(LEVELS), saved, 'high')
   const appliedSettings = new CodexAppliedSettings()
   const settings = { model: MODEL, effort: 'high' }
   appliedSettings.observe({
@@ -336,10 +350,15 @@ it.each([
     method: 'thread/settings/update',
     params: {
       threadId: 'thread',
-      ...settings,
+      model: MODEL,
+      ...(effort === 'high' ? { effort } : {}),
       collaborationMode: {
         mode: 'default',
-        settings: { model: MODEL, reasoning_effort: 'high', developer_instructions: null }
+        settings: {
+          model: MODEL,
+          reasoning_effort: effort === 'high' ? 'high' : null,
+          developer_instructions: null
+        }
       }
     }
   }
