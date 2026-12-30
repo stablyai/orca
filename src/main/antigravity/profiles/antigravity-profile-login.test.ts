@@ -21,12 +21,19 @@ vi.mock('@orca/process-host', () => ({
   spawnProcess: spawn,
   runProcess: async () => ({
     code: 0,
-    stdout: fail.version ? '' : 'agy 1.5.30',
+    stdout: fail.version ? '' : `agy ${fail.release}`,
     stderr: '',
     timedOut: false
   })
 }))
-const fail = vi.hoisted(() => ({ version: false, held: 0, save: 0, archive: 0, temp: 0 }))
+const fail = vi.hoisted(() => ({
+  version: false,
+  release: '1.6.5',
+  held: 0,
+  save: 0,
+  archive: 0,
+  temp: 0
+}))
 vi.mock('node:fs/promises', async (original) => {
   const real = await original<typeof fs>()
   return {
@@ -83,7 +90,7 @@ beforeEach(async () => {
   userDataDir = join(home, 'data')
   profiles = join(userDataDir, 'antigravity-profiles')
   saved = []
-  Object.assign(fail, { version: false, held: 0, save: 0, archive: 0, temp: 0 })
+  Object.assign(fail, { version: false, release: '1.6.5', held: 0, save: 0, archive: 0, temp: 0 })
   const cfg = join(external, 'config')
   await mkdir(join(external, cli), { recursive: true })
   await mkdir(join(cfg, 'skills', 'demo'), { recursive: true })
@@ -300,6 +307,25 @@ it('reclaims a crashed sign-in and leaves a live reservation alone', async () =>
   await add()
   await expect(stat(stale)).rejects.toMatchObject({ code: 'ENOENT' })
   await active.assertReserved()
+})
+
+it('keeps the saved login and blocks both Add and repair on Mac agy 1.6.4', async () => {
+  const row = await add()
+  const before = await read(folder(row), cli, token)
+  fail.release = '1.6.4'
+  vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' } }))
+  try {
+    for (const account of [undefined, row]) {
+      const result = await direct(profile(account), async () => {
+        throw new Error('unsafe agy started')
+      })
+      expect(result?.error).toContain('Update agy to 1.6.5')
+    }
+    expect(saved).toEqual([row])
+    expect((await read(folder(row), cli, token)) === before).toBe(true)
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 it('distinguishes an unreadable version from an outdated install', async () => {

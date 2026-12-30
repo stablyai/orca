@@ -345,6 +345,31 @@ describe.skipIf(process.platform === 'win32')('saved account probes', () => {
     ).toEqual([b])
   })
 
+  it('reports old agy for an inactive Mac account without probing its login', async () => {
+    const { recorder, b } = await setup()
+    const { RateLimitService } = await import('../../service/rate-limit-service')
+    const selection = await import('../../../antigravity/accounts/agy-account-selection')
+    const program = await import('./antigravity-usage-host-program')
+    vi.spyOn(selection, 'privateAntigravityAccountsEnabled').mockReturnValue(true)
+    vi.spyOn(program, 'prepareHostAntigravityRunner').mockResolvedValue({
+      ...makeRunner(async () => probeResult(''), '1.5.15'),
+      platform: 'darwin'
+    })
+    vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' } }))
+    try {
+      const service = new RateLimitService()
+      service.setAntigravityAccountUsageRecorder(recorder)
+      await service.fetchInactiveAntigravityAccountsOnOpen()
+      expect((await service.getState()).inactiveAntigravityReads).toContainEqual({
+        accountId: b,
+        status: 'old-agy'
+      })
+    } finally {
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    }
+  })
+
   it('preserves network failure classification for a saved account', async () => {
     const { probe } = await setup()
     expect(
