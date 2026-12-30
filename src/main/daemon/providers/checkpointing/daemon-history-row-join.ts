@@ -56,7 +56,24 @@ export function findRepeatedRows(
     }
     found = [start, end]
   }
-  return found
+  return found ?? findWholeOldAtLiveStart(old, live, screenStart)
+}
+
+/** Few or equal rows have no unique row to compare, but live that starts with all of them misses nothing. */
+function findWholeOldAtLiveStart(
+  old: readonly string[],
+  live: readonly string[],
+  screenStart: number
+): [start: number, end: number] | null {
+  const lastText = old.findLastIndex((row) => row.trim() !== '')
+  let end = 0
+  while (end <= lastText && end < live.length && old[end] === live[end]) {
+    end++
+  }
+  return end > 0 &&
+    (end > lastText || (screenStart > 0 && end >= Math.max(screenStart, MIN_DIFFERENT_ROWS)))
+    ? [0, end]
+    : null
 }
 
 function indexUniqueRows(rows: readonly string[]): Map<string, number> {
@@ -126,6 +143,23 @@ function withMissingOutputNote(head: NormalBufferHead, cols: number): NormalBuff
         // One row at any width.
         ansi: `${head.ansi}${NORMAL_BUFFER_SEAM}\r\n${MISSING_OUTPUT_NOTE.slice(0, cols)}`
       }
+}
+
+/** For output replayed right behind the older rows although some in between is missing. */
+export async function writeMissingOutputNote(
+  emulator: DurableHistoryReplayEmulator,
+  replay: ColdRestoreReplayWriter,
+  cols: number
+): Promise<boolean> {
+  if (emulator.countShownNormalBufferRows() === 0) {
+    return true
+  }
+  const inAlternate = emulator.isAlternateScreen
+  if (!(await replay.write(`${inAlternate ? '\x1b[?1049l' : ''}${NORMAL_BUFFER_SEAM}`))) {
+    return false
+  }
+  const note = `${emulator.belowShownNormalBufferRows()}${MISSING_OUTPUT_NOTE.slice(0, cols)}\r\n`
+  return await replay.write(`${note}${inAlternate ? '\x1b[?1049h' : ''}`)
 }
 
 export async function readLiveRows(live: TerminalSnapshot): Promise<string[]> {
