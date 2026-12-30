@@ -1,4 +1,7 @@
-import { removeManagedCommands } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
+import {
+  hookHasManagedCommand,
+  removeManagedCommands
+} from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HookDefinition } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { readHooksJsonWithRaw } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import type { CodexEventLabel, CodexHookTrustWrite } from '../toml/config-toml-trust'
@@ -35,7 +38,8 @@ function removeCodexPluginEnvironmentCommands(definitions: HookDefinition[]): Ho
 export function getRuntimeHooksWithSystemUserHooks(
   runtimeHooks: Record<string, HookDefinition[]> | undefined,
   isManagedCommand: (command: string | undefined) => boolean,
-  runtimeConfigPath: string = getConfigPath()
+  runtimeConfigPath: string = getConfigPath(),
+  preserveStatus = false
 ): {
   hooks: Record<string, HookDefinition[]>
   trustEntries: MirroredRuntimeUserHookTrustEntry[]
@@ -46,21 +50,22 @@ export function getRuntimeHooksWithSystemUserHooks(
   }
 
   const { raw: systemRaw, config: systemConfig } = readHooksJsonWithRaw(systemConfigPath)
-  if (!systemConfig && systemRaw === null) {
+  if (!systemConfig && (systemRaw === null || preserveStatus)) {
     // Preserve last-known runtime hooks when the system source is unreadable.
     return null
   }
-  if (!systemConfig?.hooks) {
+  if (!systemConfig?.hooks && !preserveStatus) {
     return { hooks: {}, trustEntries: [] }
   }
 
   const nextHooks: Record<string, HookDefinition[]> = {}
+  const source = systemConfig?.hooks ?? {}
   const trustedSystemHookSignatures = getTrustedSystemUserHookSignatures(
     systemConfigPath,
-    systemConfig.hooks,
+    source,
     isManagedCommand
   )
-  for (const [eventName, systemDefinitions] of Object.entries(systemConfig.hooks)) {
+  for (const [eventName, systemDefinitions] of Object.entries(source)) {
     if (!Array.isArray(systemDefinitions)) {
       continue
     }
@@ -74,6 +79,26 @@ export function getRuntimeHooksWithSystemUserHooks(
 
     // Rebuild from system hooks so deleted or edited entries cannot survive in the runtime copy.
     nextHooks[eventName] = dedupeHookDefinitions(systemUserDefinitions)
+  }
+
+  // Keep this home's existing status groups in place before computing the user's approval positions.
+  if (preserveStatus) {
+    for (const [event, groups] of Object.entries(runtimeHooks ?? {})) {
+      if (!Array.isArray(groups)) {
+        continue
+      }
+      groups.forEach((group, index) => {
+        if (!Array.isArray(group?.hooks)) {
+          return
+        }
+        const hooks = group.hooks.filter((hook) => hookHasManagedCommand(hook, isManagedCommand))
+        if (hooks.length > 0) {
+          const entries = Array.isArray(nextHooks[event]) ? nextHooks[event] : []
+          entries.splice(index, 0, { ...group, hooks })
+          nextHooks[event] = entries
+        }
+      })
+    }
   }
 
   return {

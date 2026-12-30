@@ -28,19 +28,20 @@ async function installForLaunch(
   agent: AgentHookTarget
 ): Promise<void> {
   try {
-    if (agent === 'claude') {
-      const { getClaudeProfileRouter } =
-        await import('../../claude-accounts/profiles/routing/claude-profile-installed-router')
-      await getClaudeProfileRouter()?.prepareTerminalHooks()
-    }
     const shouldHydrateShellPath = hasAppEnvironment() && getAppEnvironment().isPackaged()
     const { installManagedAgentHooks } = await import('./managed-agent-hook-controls')
-    await installManagedAgentHooks(getSettings(), {
+    const [status] = await installManagedAgentHooks(getSettings(), {
+      probeHelper: agent === 'claude',
       agents: [agent],
       shouldHydrateShellPath,
       onInstallError: recordManagedHookInstallFailure,
       shouldContinue: (candidate) => isAgentStatusHooksEnabledForAgent(getSettings(), candidate)
     })
+    if (agent === 'claude' && status?.state === 'installed') {
+      const { getClaudeProfileRouter } =
+        await import('../../claude-accounts/profiles/routing/claude-profile-installed-router')
+      await getClaudeProfileRouter()?.prepareTerminalHooks()
+    }
   } catch (error) {
     console.warn('[agent-hooks] failed to install managed hooks for agent launch:', error)
   }

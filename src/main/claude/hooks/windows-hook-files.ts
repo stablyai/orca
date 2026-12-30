@@ -21,7 +21,10 @@ import {
 } from '../../agent-hooks/installation/commands/windows-native-hook-executable'
 import { publishBundledWindowsNativeHookExecutable } from '../../agent-hooks/installation/scripts/windows-native-hook-publish'
 import { WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD } from '../../agent-hooks/installation/scripts/claude-background-job-guard'
-import { probeClaudeCliVersion } from '../cli-capabilities/claude-hook-event-versions'
+import {
+  probeClaudeCliVersion,
+  probeRecentClaudeCliVersion
+} from '../cli-capabilities/claude-hook-event-versions'
 import { CLAUDE_HOOK_SETTINGS, getManagedScriptPath } from './hook-settings'
 import {
   isWindowsClaudeHookHelperBlocked,
@@ -76,12 +79,16 @@ function checkWindowsClaudeHookExecutable(entryPath: string): Promise<void> {
   })())
 }
 
-/** Probe Claude's CLI version and, on Windows startup, wait for the one-shot helper check. */
+/** Probe the helper before the first Windows Claude registration, including managed profiles. */
 export async function probeClaudeHookInstall(
   executablePath: string | undefined,
   options?: { probeHelper?: boolean }
 ): Promise<string | null> {
-  const version = executablePath ? probeClaudeCliVersion(executablePath) : null
+  const version = executablePath
+    ? options?.probeHelper
+      ? withTimeout(probeRecentClaudeCliVersion(executablePath), 1_000, null)
+      : probeClaudeCliVersion(executablePath)
+    : null
   if (options?.probeHelper && process.platform === 'win32') {
     const check = checkWindowsClaudeHookExecutable(getManagedScriptPath(CLAUDE_HOOK_SETTINGS))
     const result = await withTimeout<void | 'timeout'>(check, HELPER_CHECK_TIMEOUT_MS, 'timeout')

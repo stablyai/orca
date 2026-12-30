@@ -147,8 +147,9 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           isHooksEnabled,
           launchesCodex,
           mirrorHomes ? configPreparation : undefined,
-          (!launchesCodex && hooksEnabled) ||
-            (!hooksEnabled && (!!birthProof || readAgentHookAdmissionPhase(settings) === 'waiting'))
+          !launchesCodex && hooksEnabled
+            ? 'user-hooks'
+            : !hooksEnabled && (!!birthProof || readAgentHookAdmissionPhase(settings) === 'waiting')
         )
         if (status.state === 'error') {
           console.warn(

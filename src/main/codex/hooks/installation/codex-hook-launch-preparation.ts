@@ -39,7 +39,7 @@ export type CodexLaunchConfigPreparation = {
 
 // Separate hooks-on/off and Codex/terminal runs: their trust outcomes and wait budgets differ.
 function launchPrepKey(
-  lane: 'install' | 'codex-launch' | 'refresh' | 'mirror',
+  lane: 'install' | 'codex-launch' | 'refresh' | 'mirror' | 'user-hooks',
   runtimeHomePath: string
 ): string {
   return `${lane}\0${normalizeRuntimePathForComparison(runtimeHomePath)}`
@@ -203,8 +203,12 @@ export class CodexHookLaunchPreparation {
   }
 
   async mirrorConfigForLaunchPrep(
-    config?: CodexLaunchConfigPreparation
+    config?: CodexLaunchConfigPreparation,
+    userHome?: string
   ): Promise<AgentHookInstallStatus> {
+    if (userHome) {
+      return this.refreshRuntimeUserHooksForLaunchPrep(userHome, skippedLaunchHooks, config, true)
+    }
     const home = config?.pendingMirror()?.runtimeHomePath
     if (config && home) {
       await runExclusivelyForRuntimeAndSystemTrustConfig(home, () =>
@@ -230,39 +234,18 @@ export class CodexHookLaunchPreparation {
     return skippedLaunchHooks()
   }
 
-  private refreshHooksOnlyForLaunchPrep(
-    homePath: string,
-    getStatus: (home: string) => AgentHookInstallStatus
-  ): Promise<AgentHookInstallStatus> {
-    const key = `${launchPrepKey('refresh', homePath)}\0hooks`
-    return dedupeInFlightRun(this.launchPrepInFlight, key, () =>
-      runExclusivelyForRuntimeAndSystemTrustConfig(homePath, () => {
-        this.launchPrepInFlight.delete(key)
-        return this.completedLaunchPrep.reuse(
-          key,
-          homePath,
-          'refresh',
-          () => 'refresh',
-          (done) => refreshCodexRuntimeUserHooksExclusively(homePath, getStatus, done)
-        )
-      })
-    )
-  }
-
   async refreshRuntimeUserHooksForLaunchPrep(
     runtimeHomePath: string,
     getStatus: (home: string) => AgentHookInstallStatus,
-    configPreparation?: CodexLaunchConfigPreparation
+    config?: CodexLaunchConfigPreparation,
+    preserveStatus = false
   ): Promise<AgentHookInstallStatus> {
     const homePath = runtimeHomePath
-    if (!configPreparation) {
-      return this.refreshHooksOnlyForLaunchPrep(homePath, getStatus)
-    }
-    const key = launchPrepKey('refresh', homePath)
-    const config = configPreparation
+    const lane = launchPrepKey(preserveStatus ? 'user-hooks' : 'refresh', homePath)
+    const key = config ? lane : `${lane}\0hooks`
     const run = (): Promise<AgentHookInstallStatus> =>
       runExclusivelyForRuntimeAndSystemTrustConfig(homePath, async () => {
-        if (config.check) {
+        if (config?.check) {
           await config.check()
         } else {
           // Starts after the first read may have newer settings.
@@ -273,10 +256,20 @@ export class CodexHookLaunchPreparation {
           homePath,
           'refresh',
           () => 'refresh',
-          (done) => refreshCodexRuntimeUserHooksExclusively(homePath, getStatus, done, config),
-          { config, mirrorKey: launchPrepKey('mirror', homePath) }
+          (done) =>
+            refreshCodexRuntimeUserHooksExclusively(
+              homePath,
+              getStatus,
+              done,
+              config,
+              preserveStatus
+            ),
+          config ? { config, mirrorKey: launchPrepKey('mirror', homePath) } : undefined
         )
       })
+    if (!config) {
+      return dedupeInFlightRun(this.launchPrepInFlight, key, run)
+    }
     try {
       const status = await (config.check
         ? run()

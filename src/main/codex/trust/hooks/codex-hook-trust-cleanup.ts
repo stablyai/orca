@@ -6,6 +6,7 @@ import {
 import {
   readHookTrustEntries,
   removeHookTrustEntries,
+  type CodexHookPosition,
   type CodexHookTrustWrite,
   type CodexTrustEntry
 } from '../toml/config-toml-trust'
@@ -88,7 +89,8 @@ export function removeSelfComputedMatchingTrustEntries(
 export function removeStaleRuntimeHookTrustEntries(
   tomlPath: string,
   runtimeHooksPath: string,
-  expectedEntries: readonly CodexHookTrustWrite[]
+  expectedEntries: readonly CodexHookTrustWrite[],
+  keepPosition?: (position: CodexHookPosition) => boolean
 ): void {
   const expectedHashes = new Map(
     expectedEntries.map((entry) => [
@@ -101,6 +103,9 @@ export function removeStaleRuntimeHookTrustEntries(
   for (const [key, state] of readHookTrustEntries(tomlPath)) {
     const parsed = parseTrustKey(key)
     if (!parsed || !codexHookSourcePathsEqual(parsed.sourcePath, canonicalRuntimeHooksPath)) {
+      continue
+    }
+    if (keepPosition?.(parsed)) {
       continue
     }
     const expectedHash = expectedHashes.get(normalizeHookTrustKeyForLookup(key))

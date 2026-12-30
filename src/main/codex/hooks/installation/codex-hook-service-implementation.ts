@@ -174,10 +174,17 @@ export class CodexHookService {
     isHooksEnabled: () => boolean,
     launchesCodex: boolean,
     configPreparation?: CodexLaunchConfigPreparation,
-    configOnly = false
+    mirrorOnly: boolean | 'user-hooks' = false
   ): Promise<AgentHookInstallStatus> {
-    if (configOnly) {
-      return this.localLaunchPreparation.mirrorConfigForLaunchPrep(configPreparation)
+    if (mirrorOnly) {
+      // Guest hooks belong to the guest. Never mirror host commands into WSL.
+      const userHome =
+        mirrorOnly === 'user-hooks' &&
+        runtimeHomePath &&
+        !isCodexWslRuntimeHome(runtimeHomePath, target)
+          ? runtimeHomePath
+          : undefined
+      return this.localLaunchPreparation.mirrorConfigForLaunchPrep(configPreparation, userHome)
     }
     if (isHooksEnabled()) {
       // Install hooks into the managed account's launch home, where its Codex reads trust.
