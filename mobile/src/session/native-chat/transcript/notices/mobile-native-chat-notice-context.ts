@@ -1,5 +1,4 @@
 import type { AgentCliUpdateAgent } from '../../../../../../src/shared/agent-launch/installation/agent-cli-update'
-import type { ConnectorMessageAsker } from '../../../../../../src/shared/connector-message-asker'
 import type { ChatAccountSignIn } from '../../../../accounts/sign-in/use-chat-account-sign-in'
 import { createContext } from 'react'
 import type { MobileStructuredInterruptedContinue } from '../../composer/delivery/use-mobile-structured-interrupted-continue'
@@ -9,8 +8,6 @@ import type { MobileNativeChatUsageLimit } from '../../status/use-mobile-native-
 export type MobileNativeChatNoticeView = {
   hostName: string | null
   agentName?: string
-  /** Who last wrote through a chat app, for the place of a message the bot sent there. */
-  connectorAsker?: ConnectorMessageAsker
   /** A group room has no /clear, so some notices say another way out there. */
   view?: 'chat' | 'group'
   continuation?: Pick<

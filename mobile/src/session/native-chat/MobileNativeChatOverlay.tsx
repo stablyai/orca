@@ -208,11 +208,9 @@ export function MobileNativeChatOverlayContent({
   const host = { hostId, client: imageSource?.client ?? null, connState }
   const accounts = useMobileChatAccountSheets(agent, host, usageLimit, onOpenAccounts, onToast)
   const cliUpdate = useMobileChatCliUpdate({ client: imageSource?.client ?? null, connState })
-  const connectorAsker = session.messages.findLast(({ asker }) => asker)?.asker
   const noticeView = useMemo(
     () => ({
       hostName,
-      connectorAsker,
       view: 'chat' as const,
       ...(agent ? { agentName: tuiAgentDisplayName(agent) ?? agent } : {}),
       onRunInTerminal: runInTerminal,
@@ -237,7 +235,6 @@ export function MobileNativeChatOverlayContent({
     }),
     [
       hostName,
-      connectorAsker,
       agent,
       continuation,
       onClearSendError,

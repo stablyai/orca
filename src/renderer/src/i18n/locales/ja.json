@@ -23813,7 +23813,6 @@
       },
       "connectorAsker": {
         "anApp": "アプリ",
-        "captionPlace": "{{place}} 経由",
         "directMessage": "{{source}} DM",
         "earlierMessages": "スレッド内の以前のメッセージ {{count}} 件",
         "earlierMessages_other": "スレッド内の以前のメッセージ {{count}} 件",

@@ -81,12 +81,7 @@ export function structuredAgentSessionStatusBlock(
     type: 'text',
     text:
       uncheckedActions?.text ??
-      (modelFallback
-        ? claudeModelFallbackText(modelFallback)
-        : // The bot's own message draws whole; its row text is one line for older clients.
-          automationResult?.outcome === 'sentHere'
-          ? automationResult.result
-          : body.text),
+      (modelFallback ? claudeModelFallbackText(modelFallback) : body.text),
     ...(presentation !== undefined ? { presentation } : {}),
     ...(body.contextClear !== undefined ? { contextClear: body.contextClear } : {}),
     ...(body.tone !== undefined ? { tone: body.tone } : modelFallback ? { tone: 'notice' } : {}),
