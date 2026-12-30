@@ -13,7 +13,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { ComputerUseAccessButton } from './ComputerUseAccessButton'
 import { AgentCapabilityStatus } from './AgentCapabilityStatusBadges'
 import {
@@ -282,8 +282,18 @@ function AgentCapabilitySetupControls(props: {
     props.installAction?.kind !== 'unsupported' &&
     !bundledSkillInstallNeedsAttention(installState) &&
     props.installAction?.kind !== 'attention'
+  // Without an install target no plan ever answers, so go by the scan.
+  const installedWithoutTarget =
+    props.installAction !== undefined &&
+    !props.skillInstall.ready &&
+    hasSelectedFeatures &&
+    selectedOnboardingFeatureSetupIds(props.featureSetup).every(
+      (id) => props.installStatus[id].installed
+    )
   const noInstallWork =
-    (props.installAction?.kind === 'none' || (props.allReady && !hasSelectedFeatures)) &&
+    (props.installAction?.kind === 'none' ||
+      installedWithoutTarget ||
+      (props.allReady && !hasSelectedFeatures)) &&
     !props.setupBusyLabel
   const showComputerUseAccess =
     noInstallWork &&
@@ -302,7 +312,7 @@ function AgentCapabilitySetupControls(props: {
       />
       {showSetupAction && showComputerUseAccess && installState.kind !== 'installing' ? (
         <ComputerUseAccessButton />
-      ) : showSetupAction && noInstallWork && props.allReady ? (
+      ) : showSetupAction && noInstallWork && (props.allReady || installedWithoutTarget) ? (
         <p className="mt-6 flex items-center gap-1.5 text-sm text-muted-foreground">
           <Check className="size-4" />
           {t('auto.components.skills.skillPlanOpCopy.installed', 'Installed')}

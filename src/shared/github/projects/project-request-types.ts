@@ -29,6 +29,8 @@ export type ProjectWorkItemDetailsBySlugArgs = WakeWslDistroArg & {
   host?: string
   number: number
   type: 'issue' | 'pr'
+  /** Costs one more GitHub request, so only a caller with a merge menu asks for it. */
+  withMergeMethods?: boolean
 }
 
 export type UpdateProjectItemFieldArgs = WakeWslDistroArg & {

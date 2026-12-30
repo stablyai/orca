@@ -19,7 +19,7 @@ export function useBranchStartPointActions(
   >
 ) {
   const { setProjectError, setSelectedProjectGroupId } = groups.initialTargetState
-  const { isProjectGroupTarget } = groups.runtimeTargetSelection
+  const { isProjectGroupTarget, selectedRepo } = groups.runtimeTargetSelection
   const { setNote } = groups.sourceContextState
   const {
     baseBranch,
@@ -178,10 +178,16 @@ export function useBranchStartPointActions(
     (nextRepoId: string): void => {
       setSelectedProjectGroupId(null)
       setProjectError(null)
-      // A group already holds its first project's id, so the same id can still be a new target.
-      handleRepoChange(nextRepoId, { forceResetStartFrom: isProjectGroupTarget })
+      // A group, or a project whose host is gone, holds a repo id that can still be a new target.
+      handleRepoChange(nextRepoId, { forceResetStartFrom: isProjectGroupTarget || !selectedRepo })
     },
-    [handleRepoChange, isProjectGroupTarget, setProjectError, setSelectedProjectGroupId]
+    [
+      handleRepoChange,
+      isProjectGroupTarget,
+      selectedRepo,
+      setProjectError,
+      setSelectedProjectGroupId
+    ]
   )
 
   return {

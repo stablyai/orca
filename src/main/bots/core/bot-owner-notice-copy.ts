@@ -11,6 +11,15 @@ export const BOT_OWNER_NOTICE_COPY = {
   sessionRefused: '"{{automation}}" couldn\'t start.',
   askedYou: '{{bot}} asked you',
   accessAsked: '{{person}} asked to use {{bot}}',
+  answerNotSent: "{{bot}}'s answer didn't reach {{app}}",
+  answerRefused: '{{app}} refused it. The answer is in Orca.',
+  answerLate: '{{app}} is not taking it yet. Orca keeps trying for a day.',
+  answerTooOld: '{{app}} did not take it within a day. The answer is in Orca.',
+  answerMayMiss: "Part of {{bot}}'s answer may be missing in {{app}}",
+  answerUnsure: '{{app}} did not confirm this part:',
+  chatStopped: '{{bot}} stopped in a direct chat in {{app}}',
+  chatClosed:
+    'Somebody joined it, so the bot no longer reads or writes there. To go on together, make a new group with the bot.',
   webhookNeedsLook: "{{bot}}'s webhook needs a look",
   webhookRefusals:
     '"{{automation}}" refused {{refused}} calls in the last 10 minutes. If you don\'t expect them, pause it.',

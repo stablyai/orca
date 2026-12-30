@@ -3,7 +3,6 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import type { AcpHistoryTurnIdentity } from '../history/acp-history-replay'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpAccountBinding } from './acp-account-binding'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentChatPermissionMode } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { ManagedRuntime } from '../../node-runtime/managed-runtime-release'
 import type { AgentCliMinimumVersionPolicy } from '../../agent-launch/preflight/agent-cli-minimum-version'
@@ -132,7 +131,15 @@ export type AcpLaunchAccount = {
 export type AcpKeptLaunch = 'running' | 'only'
 
 export type AcpLaunchSpec = AcpToolFreeStore & {
-  agent: TuiAgent
+  agent: string
+  /** Display name for dynamic/custom ACP agents not listed in TUI_AGENT_DISPLAY_NAMES. */
+  displayName?: string
+  /** Optional HTTPS URL or compact SVG data URL advertised for dynamic/custom ACP agents. */
+  iconUrl?: string
+  /** True when `iconUrl` is a monochrome dark-on-transparent mark that should invert in dark theme. */
+  iconMonochrome?: true
+  /** True for user- or plugin-defined custom ACP connectors. */
+  custom?: true
   command: string
   /** The terminal agent's Command setting may name a different program than this chat server. */
   ignoreAgentCommandSetting?: true

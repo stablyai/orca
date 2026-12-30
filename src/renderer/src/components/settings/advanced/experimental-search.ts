@@ -132,24 +132,6 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ['settings.experimental.macTerminalHostIdentity.kw.terminal', 'terminal']
         ])
       },
-      slackQuestionCards: {
-        title: translate(
-          'settings.experimental.slackQuestionCards.title',
-          'Slack question cards for Bots'
-        ),
-        description: translate(
-          'settings.experimental.slackQuestionCards.description',
-          'Bots ask in Slack with a card when an item needs your answer.'
-        ),
-        keywords: searchKeywords([
-          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
-          ['settings.experimental.slackQuestionCards.kw.slack', 'slack'],
-          ['settings.experimental.slackQuestionCards.kw.question', 'question'],
-          ['settings.experimental.slackQuestionCards.kw.cards', 'cards'],
-          ['settings.experimental.slackQuestionCards.kw.bots', 'bots'],
-          ['settings.experimental.slackQuestionCards.kw.items', 'items']
-        ])
-      },
       shallowCloneRepack: {
         title: translate(
           'settings.experimental.shallowCloneRepack.title',

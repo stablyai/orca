@@ -250,10 +250,17 @@ async function scanLocalRepoWorkspaces(
       // Unasked reads must not boot a stopped distro; the row waits until it runs.
       const wslStopped = (await distroKeptStopped(worktree.path)) !== null
       const companions = await args.repoReads.companionsOf(worktree)
-      const { worktree: worktreeWithActivity, activityUnreadable } =
-        wslStopped || (targetWorktreeIds ? !refreshTargetActivity : persistedActivityIsRecent)
-          ? { worktree: persistedActivityWorktree, activityUnreadable: false }
-          : await readActivityWithCompanions(args.repoReads, route, { repo, worktree, companions })
+      const {
+        worktree: worktreeWithActivity,
+        activityUnreadable,
+        companionActivityUnreadable
+      } = wslStopped || (targetWorktreeIds ? !refreshTargetActivity : persistedActivityIsRecent)
+        ? {
+            worktree: persistedActivityWorktree,
+            activityUnreadable: false,
+            companionActivityUnreadable: false
+          }
+        : await readActivityWithCompanions(args.repoReads, route, { repo, worktree, companions })
       const isInactive = isWorkspaceInactiveForCleanup(worktreeWithActivity, scannedAt)
       if (!targetWorktreeIds && !includeAllWorkspaces && !isInactive) {
         return null
@@ -270,6 +277,7 @@ async function scanLocalRepoWorkspaces(
         lockedByGit,
         wslStopped,
         activityUnreadable,
+        companionActivityUnreadable,
         scannedAt,
         route,
         prCache,

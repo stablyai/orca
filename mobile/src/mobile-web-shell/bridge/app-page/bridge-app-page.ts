@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { salvagedOptional, salvagingArray } from '../../../../../src/shared/validation/zod-salvage'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../src/shared/execution-host/execution-host'
 import { BRIDGE_MAX_HOST_FIELD_CHARS, BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../protocol/bridge-caps'
 import { BridgeAppSettingsSchema } from './bridge-app-settings'
 import { DICTATION_ENGINE_PREFERENCES } from '../native-capabilities/bridge-speech-verbs'
@@ -21,6 +22,34 @@ export const BridgeAppComputerSchema = BridgeInitHostSchema.extend({
 })
 export type BridgeAppComputer = z.infer<typeof BridgeAppComputerSchema>
 
+const sentNameSchema = z.string().max(BRIDGE_MAX_HOST_FIELD_CHARS)
+// A workspace being made, or made, from the app's launcher.
+const sentWorkspaceSchema = z.object({
+  id: z.number().int(),
+  hostId: hostIdSchema,
+  project: sentNameSchema,
+  executionHost: z
+    .union([
+      z.literal(LOCAL_EXECUTION_HOST_ID),
+      z.templateLiteral(['ssh:', z.string()]),
+      z.templateLiteral(['runtime:', z.string()])
+    ])
+    .optional(),
+  computer: sentNameSchema.optional(),
+  task: sentNameSchema.optional(),
+  leaving: z.literal(true).optional(),
+  state: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('creating') }),
+    z.object({
+      kind: z.literal('ready'),
+      worktreeId: sentNameSchema,
+      name: sentNameSchema,
+      warning: sentNameSchema.optional()
+    }),
+    z.object({ kind: z.literal('failed'), message: sentNameSchema, uncertain: z.boolean() })
+  ])
+})
+
 /** The app facts an app page draws from. Sent again on every change, over the document's `init`. */
 export const BridgeAppFactsSchema = z.object({
   /** False while another screen covers this one, which stays mounted under it. */
@@ -35,7 +64,8 @@ export const BridgeAppFactsSchema = z.object({
   /** Goes up each time the app comes back to the foreground, where the user may have changed the phone's settings. */
   returns: z.number().int().nonnegative().catch(0),
   /** Where the user tapped the picture this launch opened with, in the page's px. */
-  launchTap: salvagedOptional('launchTap', z.object({ x: z.number(), y: z.number() })).optional()
+  launchTap: salvagedOptional('launchTap', z.object({ x: z.number(), y: z.number() })).optional(),
+  sentWorkspaces: salvagingArray(sentWorkspaceSchema).optional()
 })
 export type BridgeAppFacts = z.infer<typeof BridgeAppFactsSchema>
 
@@ -67,6 +97,7 @@ export const appActParamsSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('open-update'), version: versionSchema.optional() }),
   z.strictObject({ action: z.literal('dismiss-update'), version: versionSchema }),
   z.strictObject({ action: z.literal('check-update') }),
+  z.strictObject({ action: z.literal('dismiss-sent-workspace'), id: z.number().int() }),
   z.strictObject({
     action: z.literal('set-appearance'),
     value: z.enum(['system', 'light', 'dark'])

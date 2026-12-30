@@ -3,6 +3,7 @@ import { BACKEND_RUNTIME_CONTROL_INVOKE_METHOD } from '../../../shared/backend/b
 import {
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
   WindowOwnershipSnapshotSchema,
+  type BackendWindowRestore,
   type BackendWindowHostAction,
   type BackendWindowHostCoreCall
 } from '../../../shared/backend/backend-window-host-contract'
@@ -45,6 +46,7 @@ export type BackendWindowHostBridgeDeps = Omit<DesktopWindowHostDeps, 'core'> & 
   readonly onWindowUnregistered?: (windowKey: string) => void
 }
 export type BackendWindowHostBridge = {
+  readWindowRestore(): BackendWindowRestore | undefined
   readonly host: DesktopWindowHost
   readonly reader: WindowOwnershipSnapshotReader
   handleAction(action: BackendWindowHostAction, signal?: AbortSignal): Promise<unknown>
@@ -83,6 +85,7 @@ export function createBackendWindowHostBridge(
   const restoreController = createBackendWindowHostRestore({
     invoke,
     isQuitting: deps.isQuitting,
+    readOwners: () => reader.claimsSnapshot().ownerByWorkspace,
     clearStaleReaderIfNeeded: () => {
       if (reader.hasNonMainOwners()) {
         const empty = EMPTY_WINDOW_OWNERSHIP_LOOKUP.snapshot
@@ -270,6 +273,7 @@ export function createBackendWindowHostBridge(
     host,
     reader,
     handleAction,
+    readWindowRestore: restoreController.readWindowRestore,
     restoreStartupWindows: (primaryWindow, windowListReady) =>
       restoreController.restoreStartupWindows(primaryWindow, windowListReady),
     onBackendConnectionChanged: (connected, incarnation) => {

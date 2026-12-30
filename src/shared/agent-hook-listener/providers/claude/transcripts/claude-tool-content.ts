@@ -1,24 +1,24 @@
 import { extractString } from '../../../../text/trimmed-string'
 import { isPlainRecord } from '../../../../validation/plain-record'
+import { isNonEmptyString } from '../../../../validation/non-empty-string'
 
 type ClaudeToolUseContent = Record<string, unknown> &
   ({ type: 'tool_use' } | { id: string; name: string; input: unknown })
 type ClaudeToolResultContent = Record<string, unknown> &
   ({ type: 'tool_result' } | { tool_use_id: string })
 
-function hasText(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0
-}
-
 export function isClaudeToolUseContent(value: unknown): value is ClaudeToolUseContent {
   return (
     isPlainRecord(value) &&
-    (value.type === 'tool_use' || (hasText(value.id) && hasText(value.name) && 'input' in value))
+    (value.type === 'tool_use' ||
+      (isNonEmptyString(value.id) && isNonEmptyString(value.name) && 'input' in value))
   )
 }
 
 export function isClaudeToolResultContent(value: unknown): value is ClaudeToolResultContent {
-  return isPlainRecord(value) && (value.type === 'tool_result' || hasText(value.tool_use_id))
+  return (
+    isPlainRecord(value) && (value.type === 'tool_result' || isNonEmptyString(value.tool_use_id))
+  )
 }
 
 export function claudeToolReferenceName(part: Record<string, unknown> | null): string | null {
