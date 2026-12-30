@@ -350,12 +350,8 @@ function BrowserPasswordsProfile({
       <BrowserPasswordEntryDialog
         browserProfileId={browserProfileId}
         start={form}
-        onDone={(saved) => {
-          setForm(null)
-          if (saved) {
-            void refresh()
-          }
-        }}
+        onDone={() => setForm(null)}
+        onSaved={() => void refresh()}
       />
     </>
   )

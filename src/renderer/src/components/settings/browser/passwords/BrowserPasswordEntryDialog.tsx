@@ -1,5 +1,6 @@
 import { useFieldError } from '@/components/ui/field-error'
 import { useState } from 'react'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { Eye, EyeOff, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -60,21 +61,23 @@ function failureText(
 export function BrowserPasswordEntryDialog({
   browserProfileId,
   start,
-  onDone
+  onDone,
+  onSaved
 }: {
   browserProfileId: string
   start: BrowserPasswordEntryFormStart | null
-  onDone: (saved: boolean) => void
+  onDone: () => void
+  onSaved: () => void
 }): React.JSX.Element {
   const [isDirty, setIsDirty] = useState(false)
   const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => isDirty)
-  const finish = (saved: boolean): void => {
+  const finish = (): void => {
     setIsDirty(false)
-    onDone(saved)
+    onDone()
   }
 
   return (
-    <Dialog open={start !== null} onOpenChange={(open) => !open && finish(false)}>
+    <Dialog open={start !== null} onOpenChange={(open) => !open && finish()}>
       <DialogContent
         surface="security"
         className="sm:max-w-md"
@@ -87,6 +90,7 @@ export function BrowserPasswordEntryDialog({
             browserProfileId={browserProfileId}
             start={start}
             onDone={finish}
+            onSaved={onSaved}
             onDirtyChange={setIsDirty}
           />
         ) : null}
@@ -99,14 +103,17 @@ function BrowserPasswordEntryForm({
   browserProfileId,
   start,
   onDone,
+  onSaved,
   onDirtyChange
 }: {
   browserProfileId: string
   start: BrowserPasswordEntryFormStart
-  onDone: (saved: boolean) => void
+  onDone: () => void
+  onSaved: () => void
   onDirtyChange: (dirty: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const mountedRef = useMountedRef()
   const [draft, setDraft] = useState<BrowserPasswordEntryInput>(
     start.mode === 'edit'
       ? { site: start.site, username: start.username, password: start.password, note: start.note }
@@ -155,9 +162,15 @@ function BrowserPasswordEntryForm({
             note: draft.note
           })
         : await api.addEntry({ browserProfileId, ...draft })
+    if (result.ok) {
+      onSaved()
+    }
+    if (!mountedRef.current) {
+      return
+    }
     setSaving(false)
     if (result.ok) {
-      onDone(true)
+      onDone()
     } else {
       setError(result.reason)
     }
@@ -278,7 +291,7 @@ function BrowserPasswordEntryForm({
         ) : null}
       </div>
       <DialogFooter>
-        <Button type="button" variant="ghost" size="sm" onClick={() => onDone(false)}>
+        <Button type="button" variant="ghost" size="sm" onClick={() => onDone()}>
           {t('settings.browser.passwords.form.cancel', 'Cancel')}
         </Button>
         <Button type="submit" size="sm" disabled={saving}>
