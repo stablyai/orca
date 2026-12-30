@@ -178,7 +178,7 @@ describe('PluginWorkerManager', () => {
         []
       )
     }
-    const chatApps = [{ id: 'chat', name: 'Chat', chatApi: 'trial-1' }]
+    const chatApps = [{ id: 'chat', name: 'Chat', chatApi: 'trial-2' }]
 
     await expect(specOf(false, { chatApps })).rejects.toThrow('chatApps')
     expect(await specOf(false, {})).not.toHaveProperty('holdsConnection')
