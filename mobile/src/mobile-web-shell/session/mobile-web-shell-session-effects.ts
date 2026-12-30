@@ -3,10 +3,8 @@ import { mobileWebBundleStreamBytes } from '../../transport/web-bundle/mobile-we
 import { mobileWebBundleManifestRead } from '../../transport/web-bundle/mobile-web-bundle-operations'
 import {
   shellDownloadedAssets,
-  type MobileWebBundleManifestRead,
   type MobileWebBundleManifestReply
 } from '../../transport/web-bundle/mobile-web-bundle-reply-schemas'
-import type { MobileWebBundleCompatManifest } from '../../transport/web-bundle/mobile-web-bundle-compat'
 import { runRpcOperation } from '../../transport/rpc/rpc-operation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { GenerationStore, StagedGeneration } from '../generations/generation-store'
@@ -22,6 +20,7 @@ import type {
   MobileWebShellSessionEffect,
   MobileWebShellSessionEvent
 } from './mobile-web-shell-session-contract'
+import { cachedGenerationOf, compatOf } from './cached-generation-of'
 import {
   updateFailureCauseOf,
   type MobileWebShellUpdateFailureCause
@@ -31,31 +30,13 @@ import {
   isHostBundleRefreshPending
 } from '../update-recovery/host-bundle-refresh'
 
-function compatOf(manifest: MobileWebBundleManifestRead): MobileWebBundleCompatManifest {
-  return {
-    schemaVersion: manifest.schemaVersion,
-    runtimeProtocolVersion: manifest.runtimeProtocolVersion,
-    minCompatibleRuntimeProtocolVersion: manifest.minCompatibleRuntimeProtocolVersion,
-    pageVersion: manifest.pageVersion,
-    ...(manifest.desktopVersion === undefined ? {} : { desktopVersion: manifest.desktopVersion })
-  }
-}
-
 export async function openCache(
   store: GenerationStore,
   hostKey: string
 ): Promise<CachedGeneration | null> {
   try {
     const active = await store.readActiveGeneration(hostKey)
-    return active === null
-      ? null
-      : {
-          buildId: active.buildId,
-          directory: generationDirectoryPath(active.directory),
-          totalBytes: active.manifest.totalBytes,
-          routes: active.manifest.routes,
-          compat: compatOf(active.manifest)
-        }
+    return active === null ? null : cachedGenerationOf(active)
   } catch {
     // Unreadable is not corrupt: leave cache intact and let connectivity decide download versus offline failure.
     return null

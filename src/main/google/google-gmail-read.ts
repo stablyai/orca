@@ -40,6 +40,7 @@ import {
   type Message
 } from './google-gmail-message'
 import { parseGmailRef } from './google-gmail-ref'
+import { gmailSenderCheck } from './google-gmail-sender-check'
 import { htmlToText } from './google-html-text'
 
 export const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me'
@@ -112,7 +113,7 @@ export async function searchGmail(
   }
 }
 
-const MESSAGE_FRAMING_CHARS = 300
+const MESSAGE_FRAMING_CHARS = 400
 const ATTACHMENT_LINE_CHARS = 250
 const MIN_FIRST_TEXT_CHARS = 2_000
 const HEADER_MAX_CHARS = 2_000
@@ -256,6 +257,9 @@ export async function readGmail(
     }
     views.push({
       ref: `gmail:msg:${message.id}`,
+      ...(isDraft(message) || message.labelIds?.includes('SENT')
+        ? {}
+        : { senderCheck: gmailSenderCheck(message) }),
       ...(isDraft(message) ? { draft: true } : {}),
       ...(isDraft(message) && message.labelIds?.includes('TRASH') ? { draftInTrash: true } : {}),
       from: who.from,
