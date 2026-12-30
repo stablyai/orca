@@ -1,4 +1,4 @@
-import { mkdir, readlink, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, readlink, rmdir, symlink, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, relative } from 'node:path'
 import { lstatIfPresent } from '../../filesystem/merged-directory-link'
@@ -18,15 +18,30 @@ export async function linkTerminalFiles(profile: string, home = homedir()) {
     const source = join(shared, name)
     const destination = join(app, name)
     const current = await lstatIfPresent(destination)
-    if (current) {
-      // Older agy replaces settings.json when it saves a preference. Keep that account's edits.
-      if (current.isFile() && kind !== 'directory' && current.nlink === 1n) {
-        return
-      }
-      if (current.isSymbolicLink() && (await readlink(destination)) === source) {
-        return
-      }
+    // Older agy replaces settings.json when it saves a preference. Keep that account's edits.
+    if (current?.isFile() && kind !== 'directory' && current.nlink === 1n) {
+      return
+    }
+    if (current?.isDirectory() && kind === 'directory') {
+      await rmdir(destination).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOTEMPTY' || error.code === 'EEXIST') {
+          throw new Error(
+            `The account’s ${name} folder contains files. Orca kept it and cannot share it.`
+          )
+        }
+        throw error
+      })
+    } else if (current && !current.isSymbolicLink()) {
       throw new Error('Unexpected Antigravity profile entry.')
+    }
+    const linked = current?.isSymbolicLink()
+    const wanted = kind !== 'existing' || (await lstatIfPresent(source))?.isFile()
+    const keep = linked && wanted && (await readlink(destination)) === source
+    if (linked && !keep) {
+      await unlink(destination)
+    }
+    if (!wanted) {
+      return
     }
     if (kind === 'directory') {
       await mkdir(source, { recursive: true, mode: 0o700 })
@@ -38,10 +53,10 @@ export async function linkTerminalFiles(profile: string, home = homedir()) {
           }
         }
       )
-    } else if (kind === 'existing' && !(await lstatIfPresent(source))?.isFile()) {
-      return
     }
-    await symlink(source, destination)
+    if (!keep) {
+      await symlink(source, destination)
+    }
   }
   for (const name of ['conversations', 'brain']) {
     await link(name, 'directory')

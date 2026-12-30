@@ -298,6 +298,11 @@ function runsOnCallersOrca(
 
 async function printAgyTerminalProfile(args: string[], cwd: string): Promise<void> {
   try {
+    const { agyMaintenanceCommand, checkAgyTerminalVersion } =
+      await import('../main/antigravity/antigravity-cli-version.js')
+    if (agyMaintenanceCommand(args)) {
+      return
+    }
     const { envSelectsAgyAdcAuth, envHasGeminiApiKey } =
       await import('../main/antigravity/chat/antigravity-chat-credential.js')
     if (
@@ -313,8 +318,6 @@ async function printAgyTerminalProfile(args: string[], cwd: string): Promise<voi
       paneKey: process.env.ORCA_PANE_KEY
     })
     if (result) {
-      const { checkAgyTerminalVersion } =
-        await import('../main/antigravity/antigravity-cli-version.js')
       await checkAgyTerminalVersion('agy', [], args, process.env, cwd)
       process.stdout.write(result)
     }

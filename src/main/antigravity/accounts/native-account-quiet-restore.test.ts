@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { expect, it, vi, onTestFinished } from 'vitest'
 import {
   antigravityProfileAppDataDir,
-  antigravityProfileDir
+  antigravityProfileDir,
+  reserveAntigravityProfile
 } from '../profiles/antigravity-profile-paths'
 import {
   ANTIGRAVITY_LEGACY_TOKEN_FILE,
@@ -70,7 +71,7 @@ async function privateAccounts(initial = credential('a')) {
   const app = (id: string) => antigravityProfileAppDataDir(antigravityProfileDir(dir, id))
   const file = (id: string) => join(app(id), ANTIGRAVITY_LEGACY_TOKEN_FILE)
   const row = () => h.getVault().accounts.find((row) => row.id === a)!
-  return { h, a, b, reopen, file, app, row }
+  return { h, a, b, reopen, file, app, row, dir }
 }
 
 privateTest(
@@ -151,9 +152,9 @@ privateTest('a vault edit queued during first use sees the committed folder rene
   expect(row().displayName).toBe('Work')
 })
 
-privateTest(
-  'a first chat gives the keychain brief access without blocking another account',
-  async () => {
+privateTest.each(['chat', 'terminal'] as const)(
+  'a first %s gives the keychain brief access without blocking another account',
+  async (purpose) => {
     const { a, b, reopen, file } = await privateAccounts()
     await reopen().prepareProfile(b)
     const service = reopen(async () => {
@@ -162,7 +163,7 @@ privateTest(
       await service.prepareProfile(b, 'chat')
       throw new AntigravityKeychainAccessError('antigravityKeychainUnanswered', true)
     })
-    await expect(service.prepareProfile(a, 'chat')).rejects.toThrow(/locked/)
+    await expect(service.prepareProfile(a, purpose)).rejects.toThrow(/locked/)
     expect((await service.readSelection()).selectedAccountId).toBeNull()
     await expect(readFile(file(a))).rejects.toMatchObject({ code: 'ENOENT' })
   }
@@ -241,3 +242,46 @@ privateTest(
     expect(await readFile(join(b, 'conversations', 'first.db'), 'utf8')).toBe('turn')
   }
 )
+
+privateTest('recreates shared folders removed between terminal starts', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'agy-home-'))
+  onTestFinished(() => rm(home, { recursive: true, force: true }))
+  const { linkTerminalFiles } = await import('../profiles/agy-terminal-profile')
+  const app = antigravityProfileAppDataDir(home)
+  await mkdir(app)
+  await linkTerminalFiles(home, home)
+  await rename(join(home, '.gemini'), join(home, 'old'))
+  await linkTerminalFiles(home, home)
+  await writeFile(join(app, 'conversations', 'first.db'), 'turn')
+  expect(
+    await readFile(join(home, '.gemini', 'antigravity-cli', 'conversations', 'first.db'), 'utf8')
+  ).toBe('turn')
+  await rename(join(app, 'brain'), join(home, 'old-link'))
+  await mkdir(join(app, 'brain'))
+  const note = join(app, 'brain', 'note')
+  await writeFile(note, 'keep')
+  await expect(linkTerminalFiles(home, home)).rejects.toThrow(/brain/)
+  expect(await readFile(note, 'utf8')).toBe('keep')
+})
+
+privateTest('shares model and trusted folders in the first terminal after Add', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'agy-home-'))
+  onTestFinished(() => rm(home, { recursive: true, force: true }))
+  vi.stubEnv('HOME', home)
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+  const { a, dir, reopen, app } = await privateAccounts()
+  const shared = join(home, '.gemini', 'antigravity-cli')
+  await mkdir(shared, { recursive: true })
+  await writeFile(join(shared, 'settings.json'), '{"model":"previous"}')
+  const staged = await reserveAntigravityProfile(dir, home)
+  const cli = antigravityProfileAppDataDir(staged.dir)
+  await mkdir(join(cli, 'conversations'))
+  await writeFile(join(cli, ANTIGRAVITY_LEGACY_TOKEN_FILE), credential('a'), { mode: 0o600 })
+  await rename(staged.dir, antigravityProfileDir(dir, a))
+  await reopen().prepareProfile(a, 'terminal')
+  const settings = '{"model":"new","trustedWorkspaces":["project"]}'
+  await writeFile(join(shared, 'settings.json'), settings)
+  expect(await readFile(join(app(a), 'settings.json'), 'utf8')).toBe(settings)
+})
