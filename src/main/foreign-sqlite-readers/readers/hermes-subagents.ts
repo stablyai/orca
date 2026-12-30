@@ -7,7 +7,7 @@ import {
 } from '../../ai-vault/scanners/hermes/hermes-state-db-schema'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
-import { tableExists } from '../../opencode-usage/schema-helpers'
+import { tableExists } from '../../sqlite/sqlite-schema-probes'
 import SyncDatabase from '../../sqlite/sync-database'
 import type {
   HermesSubagentMessageDelta,
@@ -22,42 +22,13 @@ import {
   readHermesChildMessages,
   readMaxMessageCursors
 } from './hermes-subagent-messages'
+import {
+  collectHermesSubagents,
+  stringField,
+  type SubagentSessionRow
+} from './hermes-subagent-tree'
 
-const MAX_DEPTH = 8
-const MAX_CHILDREN = 64
 const LOCAL_POLICY_PREFIX = 'gateway.local_policy.v1:'
-
-const SESSION_QUERY_COLUMNS = [
-  'id',
-  'parent_session_id',
-  'started_at',
-  'source',
-  'model_config',
-  'title',
-  'ended_at',
-  'end_reason',
-  'input_tokens',
-  'output_tokens',
-  'cache_read_tokens',
-  'cache_write_tokens',
-  'reasoning_tokens'
-] as const
-
-type SubagentSessionRow = {
-  id: string
-  parent_session_id: string | null
-  started_at: number
-  source: string | null
-  model_config: string | null
-  title: string | null
-  ended_at: number | null
-  end_reason: string | null
-  input_tokens: number | null
-  output_tokens: number | null
-  cache_read_tokens: number | null
-  cache_write_tokens: number | null
-  reasoning_tokens: number | null
-}
 
 type ResumableRow = {
   subagent_id: string
@@ -70,59 +41,9 @@ type DelegationOutcome = {
   error?: string
 }
 
-type LogicalChild = {
-  id: string
-  parentId?: string
-  subagentId?: string
-  segments: SubagentSessionRow[]
-}
-
-function selectColumns(schema: HermesSchema): string {
-  return SESSION_QUERY_COLUMNS.map((col) =>
-    schema.sessions.has(col) ? col : `NULL AS ${col}`
-  ).join(', ')
-}
-
-function readModelConfig(row: SubagentSessionRow): Record<string, unknown> | null {
-  return row.model_config ? parseJsonObject(row.model_config) : null
-}
-
-function stringField(record: Record<string, unknown> | null, key: string): string | undefined {
-  const value = record?.[key]
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
-
 function numberField(record: Record<string, unknown> | null, key: string): number | undefined {
   const value = record?.[key]
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
-}
-
-function isDelegatedChild(row: SubagentSessionRow, parentId: string): boolean {
-  const config = readModelConfig(row)
-  if (config?._branched_from !== undefined && config._branched_from !== null) {
-    return false
-  }
-  if (config?._reset_from !== undefined && config._reset_from !== null) {
-    return false
-  }
-  return row.source === 'subagent' || stringField(config, '_delegate_from') === parentId
-}
-
-function isSubagentContinuation(child: SubagentSessionRow, parent: SubagentSessionRow): boolean {
-  if (parent.end_reason !== 'compression' || child.source === 'tool') {
-    return false
-  }
-  const config = readModelConfig(child)
-  if (
-    stringField(config, '_branched_from') === parent.id ||
-    stringField(config, '_reset_from') === parent.id ||
-    stringField(config, '_delegate_from') === parent.id
-  ) {
-    return false
-  }
-  const parentSubId = stringField(readModelConfig(parent), '_subagent_id')
-  const childSubId = stringField(config, '_subagent_id')
-  return !(parentSubId && childSubId && parentSubId !== childSubId)
 }
 
 function collectParentSessionIds(
@@ -156,110 +77,6 @@ function collectParentSessionIds(
     }
   }
   return ids
-}
-
-function compareSegments(left: SubagentSessionRow, right: SubagentSessionRow): number {
-  return (
-    left.started_at - right.started_at || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
-  )
-}
-
-function collectSubagents(
-  db: SyncDatabase,
-  schema: HermesSchema,
-  rootSessionIds: ReadonlySet<string>
-): LogicalChild[] {
-  const select = selectColumns(schema)
-  // Prioritize live children first, then newest completed children, so old history never crowds out active work.
-  const endedOrder = schema.sessions.has('ended_at')
-    ? 'CASE WHEN ended_at IS NULL THEN 0 ELSE 1 END ASC, '
-    : ''
-  const byParent = db.prepare(
-    `SELECT ${select} FROM sessions WHERE parent_session_id = ? ORDER BY ${endedOrder}started_at DESC, id DESC`
-  )
-  const children: LogicalChild[] = []
-  const byLogicalId = new Map<string, LogicalChild>()
-  const seenSessions = new Set<string>(rootSessionIds)
-
-  const registerLogical = (
-    row: SubagentSessionRow,
-    parentLogicalId?: string
-  ): LogicalChild | null => {
-    const config = readModelConfig(row)
-    const subagentId = stringField(config, '_subagent_id')
-    const logicalId = subagentId ?? row.id
-    const existing = byLogicalId.get(logicalId)
-    if (existing) {
-      existing.segments.push(row)
-      return existing
-    }
-    if (children.length >= MAX_CHILDREN) {
-      return null
-    }
-    const created: LogicalChild = {
-      id: logicalId,
-      ...(parentLogicalId && parentLogicalId !== logicalId ? { parentId: parentLogicalId } : {}),
-      ...(subagentId ? { subagentId } : {}),
-      segments: [row]
-    }
-    byLogicalId.set(logicalId, created)
-    children.push(created)
-    return created
-  }
-
-  const queue: {
-    sessionRow?: SubagentSessionRow
-    sessionId: string
-    owner?: LogicalChild
-    depth: number
-  }[] = [...rootSessionIds].map((sessionId) => ({ sessionId, depth: 0 }))
-
-  while (queue.length > 0) {
-    const current = queue.shift()!
-    if (current.depth >= MAX_DEPTH) {
-      continue
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selectColumns projects SubagentSessionRow.
-    const rows = byParent.all(current.sessionId) as SubagentSessionRow[]
-    for (const row of rows) {
-      if (seenSessions.has(row.id)) {
-        continue
-      }
-      if (current.owner && current.sessionRow && isSubagentContinuation(row, current.sessionRow)) {
-        seenSessions.add(row.id)
-        current.owner.segments.push(row)
-        queue.push({
-          sessionRow: row,
-          sessionId: row.id,
-          owner: current.owner,
-          // Compression rotations stay at the same delegation depth.
-          depth: current.depth
-        })
-        continue
-      }
-      if (!isDelegatedChild(row, current.sessionId)) {
-        continue
-      }
-      const logical = registerLogical(row, current.owner?.id)
-      if (!logical) {
-        continue
-      }
-      seenSessions.add(row.id)
-      queue.push({
-        sessionRow: row,
-        sessionId: row.id,
-        owner: logical,
-        depth: current.depth + 1
-      })
-    }
-  }
-  for (const child of children) {
-    if (child.segments.length > 1) {
-      child.segments.sort(compareSegments)
-    }
-  }
-  children.sort((left, right) => compareSegments(left.segments[0]!, right.segments[0]!))
-  return children
 }
 
 function readResumableRows(
@@ -432,7 +249,13 @@ export function readHermesSubagents(query: HermesSubagentsQuery): HermesSubagent
       return { status: 'unreadable', children: [] }
     }
     const rootIds = collectParentSessionIds(db, schema, query.parentSessionId)
-    const logicalChildren = collectSubagents(db, schema, rootIds)
+    const activeChildIds = new Set(query.activeChildIds ?? [])
+    const { children: logicalChildren, activeTruncated } = collectHermesSubagents(
+      db,
+      schema,
+      rootIds,
+      activeChildIds
+    )
     if (logicalChildren.length === 0) {
       return { status: 'ok', children: [] }
     }
@@ -503,7 +326,11 @@ export function readHermesSubagents(query: HermesSubagentsQuery): HermesSubagent
         hasMoreMessages: drained.hasMoreMessages
       }
     })
-    return { status: 'ok', children: snapshots }
+    return {
+      status: 'ok',
+      children: snapshots,
+      ...(activeTruncated ? { activeTruncated: true } : {})
+    }
   } catch {
     return { status: 'unreadable', children: [] }
   } finally {

@@ -163,6 +163,11 @@
   padding-right: var(--chat-lane-start);
 }
 
+/* Keep room even when the question scrolls into view so the viewport edge stays stable. */
+[data-transcript-controls]:has([data-native-chat-needs-you-island]) .native-chat-transcript-inset {
+  --native-chat-end-room: calc(var(--spacing) * 13 + var(--native-chat-worker-chip-room, 0px));
+}
+
 /* The message rail overlays the physical right edge, so only that side keeps its clearance. */
 @container native-chat-scroll (width >= 512px) {
   .native-chat-transcript-inset {
@@ -190,6 +195,23 @@
       var(--chat-canvas) calc(var(--spacing) * 4)
     );
     pointer-events: none;
+  }
+}
+
+/* The line sits under the last row, also on a page too short to reach the end room above the message box. */
+[data-transcript-controls] {
+  anchor-scope: --native-chat-rows;
+}
+
+[data-native-chat-transcript-column] {
+  anchor-name: --native-chat-rows;
+}
+
+@supports (top: anchor(--native-chat-rows bottom)) {
+  .native-chat-latest-loading {
+    position-anchor: --native-chat-rows;
+    top: calc(anchor(bottom) - 2px);
+    bottom: auto;
   }
 }
 
@@ -390,6 +412,85 @@
   );
   animation: native-chat-scroll-fade linear both;
   animation-timeline: scroll(self);
+}
+
+/* The question card's accents: its icon, edge and faint top glow. */
+.native-chat-needs-you-tone {
+  --needs-you: var(--color-indigo-600);
+  --needs-you-far: var(--color-sky-500);
+  --needs-you-text: var(--color-indigo-600);
+}
+
+.dark .native-chat-needs-you-tone:not([data-native-chat-scheme='light'] *),
+[data-native-chat-scheme='dark'] .native-chat-needs-you-tone {
+  --needs-you: var(--color-indigo-400);
+  --needs-you-far: var(--color-sky-300);
+  --needs-you-text: var(--color-indigo-300);
+}
+
+/* High contrast keeps the plain border. */
+@media not (forced-colors: active) {
+  .native-chat-needs-you-edge {
+    position: relative;
+    isolation: isolate;
+    border-width: 0;
+  }
+
+  .native-chat-needs-you-edge::before,
+  .native-chat-needs-you-edge::after {
+    content: '';
+    position: absolute;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  .native-chat-needs-you-edge::before {
+    inset: 0 0 auto;
+    z-index: -1;
+    height: calc(var(--spacing) * 32);
+    max-height: 100%;
+    background: radial-gradient(
+      70% 100% at 82% 0,
+      color-mix(in srgb, var(--needs-you) 7%, transparent),
+      transparent
+    );
+  }
+
+  .native-chat-needs-you-edge::after {
+    inset: 0;
+    z-index: 10;
+    padding: 1px;
+    background:
+      radial-gradient(
+        95% 170px at 82% 0,
+        color-mix(in srgb, var(--needs-you) 85%, transparent),
+        color-mix(in srgb, var(--needs-you-far) 36%, transparent) 50%,
+        transparent
+      ),
+      linear-gradient(var(--question-card-border), var(--question-card-border));
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+  }
+}
+
+/* A short pane gives the roomier spacing back to the answers. */
+@container (height < 520px) {
+  .native-chat-question-card-label {
+    padding-top: calc(var(--spacing) * 2.5);
+  }
+
+  .native-chat-question-card-question {
+    padding-top: calc(var(--spacing) * 1.5);
+  }
+
+  .native-chat-question-card-options [data-native-chat-question-option] {
+    padding-block: calc(var(--spacing) * 1.75);
+  }
+
+  .native-chat-question-card-footer {
+    padding-bottom: calc(var(--spacing) * 2);
+  }
 }
 
 .native-chat-question-card-scroll {

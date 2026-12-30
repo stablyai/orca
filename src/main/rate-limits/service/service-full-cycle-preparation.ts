@@ -8,6 +8,7 @@ import {
 } from './claude-usage-account'
 import {
   codexUsageProvenance,
+  keepStoppedCodexReading,
   missingWslCodexHomeReading,
   type CodexUsageAccount
 } from './codex-usage-account'
@@ -19,6 +20,7 @@ import { applyOpenCodeGoApiKeyErrorFallback } from './opencode-go-credential-fal
 import * as usageGate from './provider-usage-gate'
 import * as claudeFresh from './service-claude-freshness'
 import * as fetchers from './service-full-cycle-fetchers'
+import type { MuseUsageAccount } from './service-muse-usage-fetch'
 import { withFetchingStatus } from './service-result-policy'
 import type {
   FullFetchOptions,
@@ -34,6 +36,7 @@ export type FullCycleDeps = {
   credentialWatcher: CredentialChangeWatcher
   claude: ClaudeUsageAccount
   codex: CodexUsageAccount
+  muse: MuseUsageAccount
   siblings: SiblingProviders
   networkProxySettings: () => ClaudeUsageProxySettings | undefined
   /** An account or saved key changed while preparing; the full read has to start over. */
@@ -83,11 +86,14 @@ export class FullCyclePreparation {
     const { target: codexTarget, generation: codexGeneration } = codex
     const codexDisabledBeforeProbe = isBlocked('codex')
     const codexHome = codexDisabledBeforeProbe
-      ? { skip: true, homePath: null }
+      ? { skip: true, homePath: null, stoppedReason: undefined }
       : await codex.resolveHome(codexTarget)
     const codexGateAt = !codexDisabledBeforeProbe && codexHome.skip ? Date.now() : null
     if (signal.aborted) {
       return null
+    }
+    if (codexGeneration === codex.generation && !isBlocked('codex')) {
+      keepStoppedCodexReading(this.deps.readings, codexHome.stoppedReason)
     }
     const shouldSkipProbe = (p: 'opencode-go' | 'zcode'): boolean =>
       providerSignals[p].aborted || gate.isConfiguredOnlyPreSkipped(p, gate.getPolicy(p), force)
@@ -147,7 +153,9 @@ export class FullCyclePreparation {
       miniMaxDisabled: isBlocked('minimax'),
       grokDisabled,
       geminiDisabled: isBlocked('gemini'),
-      cursorDisabled: isBlocked('cursor'),
+      cursorDisabled:
+        isBlocked('cursor') ||
+        (!force && shouldSkipAutomatedFetch('cursor', readings.current.cursor)),
       zcodeSkipped,
       mistralVibeSkipped:
         isBlocked('mistral-vibe') ||
