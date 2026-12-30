@@ -24,6 +24,7 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
     inlineCommentFilePath,
     inlineCommentLine,
     inlineCommentSubmitting,
+    inlineCommentTargetStale,
     loading,
     setInlineCommentBody,
     setInlineCommentFilePath,
@@ -34,9 +35,14 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
   const inlineCommentLabel = t('auto.components.GitLabItemDialog.21f8dde18a', 'Inline comment')
   const line = inlineCommentLineNumber(inlineCommentLine)
   const lineField = useFieldError(
-    Boolean(inlineCommentLine.trim()) &&
-      line === null &&
-      t('forms.positiveInteger', 'Enter a whole number greater than zero.'),
+    inlineCommentTargetStale
+      ? t(
+          'auto.components.GitLabItemDialog.inlineTargetChanged',
+          'The diff changed. Enter a line in the current diff to post your draft.'
+        )
+      : Boolean(inlineCommentLine.trim()) &&
+          line === null &&
+          t('forms.positiveInteger', 'Enter a whole number greater than zero.'),
     'mt-1 text-right text-xs text-destructive'
   )
   if (item.type !== 'mr') {
@@ -92,6 +98,7 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
                 size="sm"
                 disabled={
                   inlineCommentSubmitting ||
+                  inlineCommentTargetStale ||
                   !inlineCommentFilePath ||
                   line === null ||
                   !field.canSubmit
