@@ -15533,6 +15533,7 @@
           "reconsent": "Onayınızdan bu yana değişti",
           "instructionalWarning": "Komutları sizin adınıza veya ajanlarınız adına işlem yapabilir",
           "mcpServersWarning": "Ajanlarınıza kendi MCP sunucularını verir; bu sunucular program başlatabilir ve ajanlar adına işlem yapabilir",
+          "chatAppWarning": "Sohbet uygulamanızda siz olarak okuyup yazabilir ve botlarınıza sizin adınıza talimat ve onay verebilir",
           "declarativeWarning": "Yalnızca içerik sağlar. Hiçbir kod çalıştırılmaz.",
           "enable": "Eklentiyi etkinleştir",
           "capability": {
@@ -16894,6 +16895,7 @@
           "panel": "Kenar çubuğu paneli",
           "recipe": "Makine tarifi",
           "mcpServer": "MCP sunucusu",
+          "chatApp": "Sohbet uygulaması",
           "logs": "Günlükler",
           "copyLogs": "Kopyala",
           "noAccessReach": "Kendi dosyaları dışında hiçbir şey"
