@@ -67,7 +67,9 @@ import type { BrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager
 import { attachBackendBrowserRows } from './backend-browser-rows'
 import { answerBrowserHostQuestion } from './backend-browser-host'
 import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/browser-command-contracts'
-import { backendBrowserCommands } from './backend-browser-commands'
+import { setBrowserHostClientProfileResolver } from '../runtime/browser-host/profiles/browser-host-client-profile-metadata'
+import { setManagedBrowserProfileDeleter } from '../runtime/browser-host/profiles/managed-browser-profile-removal'
+import { backendBrowserCommands, backendBrowserServices } from './backend-browser-commands'
 import { setRuntimeBrowserCommandsFactory } from '../runtime/browser/installation/runtime-browser-commands-factory'
 import { prepareDesktopBackendBrowserHost } from './backend-browser-startup'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
@@ -176,15 +178,23 @@ export async function startDesktopBackendRuntimeHost(args: {
   const backendBrowser = prepareDesktopBackendBrowserHost(registerCleanup)
   const liveBrowserPages = new Map<string, BrowserTabLiveRowFields>()
   let browserHost: RuntimeBrowserCommandHost | undefined
-  setRuntimeBrowserCommandsFactory((host) => {
-    browserHost = host
-    return backendBrowserCommands(control, abortSignal, host, liveBrowserPages)
-  })
+  setRuntimeBrowserCommandsFactory(
+    (host) => {
+      browserHost = host
+      return backendBrowserCommands(control, abortSignal, host, liveBrowserPages)
+    },
+    backendBrowserServices(control, abortSignal)
+  )
+  registerCleanup(() => setManagedBrowserProfileDeleter(null))
   await activateBackendRuntime(
     {
       userDataPath: config.paths.userData,
       supervised: true,
       desktopProfile: true,
+      windowRestoresTerminals: config.windowRestoresTerminals,
+      openBrowser: async (url, consoleOrigin) => {
+        await callHost({ op: 'openExternal', url, consoleOrigin })
+      },
       hasSavedTabWindows: config.windowRestore?.records.some((record) => record.kind === 'tab'),
       desktopTerminal: terminalIpcHost.desktopTerminal,
       options: { bind: '127.0.0.1', port: 0, noPairing: true },
@@ -267,6 +277,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   }
   const runtime = activatedRuntime
   const updateBrowserRows = attachBackendBrowserRows(runtime, liveBrowserPages)
+  registerCleanup(() => setBrowserHostClientProfileResolver(null))
   const store = activatedStore
   // Reseed initial or replacement save-delay state so a restarted backend clears stale delay banners.
   void notifyHost({ op: 'profileSaveDelay', delayed: profileSaveDelayed })

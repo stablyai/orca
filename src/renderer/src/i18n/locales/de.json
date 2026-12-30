@@ -8306,13 +8306,6 @@
             "remaining": "{{value0}}% verbleibend",
             "bare": "{{value0}}%"
           },
-          "UsagePercentageDisplayChangeNotice": {
-            "title": "Nutzung zeigt jetzt den Verbrauch in %",
-            "body": "Lieber den verbleibenden Anteil anzeigen? In den Einstellungen ändern.",
-            "dismiss": "Ausblenden",
-            "openSettings": "Einstellungen öffnen",
-            "gotIt": "Verstanden"
-          },
           "UsageRosterPanel": {
             "wslUsageNotShown": "WSL-Nutzung wird noch nicht angezeigt",
             "title": "Nutzung",
@@ -8414,10 +8407,6 @@
             "labelCount_other": "{{count}} Agenten zum Fortsetzen",
             "checkLabelCount_one": "{{count}} Agent zu prüfen",
             "checkLabelCount_other": "{{count}} Agenten zu prüfen"
-          },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "Nutzungsanzeige ist jetzt kompakt",
-            "compactBody": "Eine Hauptkennzahl pro Anbieter. Im Menü „Nutzung“ <detailed>Detailliert</detailed> auswählen, um weitere Limits anzuzeigen."
           },
           "usageUnitLabel": {
             "used": "Verbraucht",
@@ -9823,7 +9812,6 @@
         "SidebarNav": {
           "80611a8b10": "Suchen",
           "0c3395fd32": "Worktrees und Browser-Tabs durchsuchen",
-          "c86d83b5c3": "Neu",
           "1b5c41caee": "Orca Mobile",
           "f323383e9a": "Automatisierungen",
           "e7ad3c540d": "Jira-Aufgaben öffnen",
@@ -9866,7 +9854,6 @@
           "c4f8e1b72a": "X"
         },
         "SidebarToolbar": {
-          "87d0064026": "Arbeitsbereichsübersicht in die untere Leiste verschoben",
           "a30e34eb5c": "Arbeitsbereichsübersicht schließen",
           "49f62c5665": "Arbeitsbereichsübersicht"
         },
@@ -16857,7 +16844,8 @@
           "uncompared": "Orca konnte diese Version nicht mit der genehmigten vergleichen. Prüfe vor dem Update, worauf sie zugreifen kann.",
           "newInVersion": "Neu in dieser Version:",
           "titleMany": "{{value0}} Updates prüfen",
-          "history": "Änderungen auf {{value0}} ansehen"
+          "history": "Änderungen auf {{value0}} ansehen",
+          "chatApp": "Verlangt nichts Neues. Orca fragt vor jedem Update eines Plugins, das eine Chat-App verbindet."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "seinem Herausgeber",
@@ -17100,7 +17088,8 @@
           "failed": "Das Update für {{value0}} konnte nicht durchgeführt werden",
           "morePlugins": "und {{value0}} weitere Plugins",
           "uncompared": "Orca konnte es nicht mit der genehmigten Version vergleichen.",
-          "held": "{{value0}} hat sich nach deiner Prüfung geändert und wartet daher in Einstellungen → Plugins auf deine Prüfung."
+          "held": "{{value0}} hat sich nach deiner Prüfung geändert und wartet daher in Einstellungen → Plugins auf deine Prüfung.",
+          "chatAppTitle": "{{value0}} {{value1}} braucht deine Zustimmung"
         },
         "PluginThemeUseNow": {
           "assignedLight": "{{value0}} als helles Design festgelegt",
@@ -22260,10 +22249,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Agenten verwalten",
           "986f946354": "Leeres Terminal",
           "579c768bde": "Keine Agenten entsprechen der Suche.",
-          "48c6a5a9b4": "Agenten suchen…",
           "9c6b59fe58": "Als Standard festlegen",
           "1b0d6965fa": "Aktueller Standard"
         },
@@ -23224,6 +23211,7 @@
         "close": "Schließen",
         "listLabel": "Agenten",
         "untitled": "Agent ohne Titel",
+        "dismiss": "Verwerfen",
         "dismissAll": "Alle verwerfen",
         "retry": "Wiederholen",
         "stateStopped": "Angehalten",
@@ -23974,6 +23962,7 @@
         "planMode": "Planen",
         "sendShortcutHint": "{{shortcut}} zum Senden",
         "alternateSteerHint": "{{shortcut}} zum Steuern",
+        "escapeAgainToStop": "Zum Stoppen erneut Esc drücken",
         "alternateInterruptHint": "{{shortcut}} zum Unterbrechen & Senden",
         "previewQueue": "Einreihen",
         "previewSteer": "Steuern",
@@ -24049,6 +24038,7 @@
         "noEffortLevels": "Keine Stufen für den Denkaufwand",
         "notSet": "Nicht festgelegt",
         "toggleOption": "{{value0}} umschalten",
+        "answeringModel": "Antwortendes Modell: {{model}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "An den Agenten gesendet — nicht bestätigt",
         "setWhenSessionStarts": "Wird beim Sitzungsstart festgelegt.",
@@ -26373,7 +26363,6 @@
       "handOffToAnotherAgent": "An Agenten übergeben",
       "untitledSession": "Aktuelle Sitzung",
       "agent": "Agent",
-      "selectAgent": "Agenten auswählen",
       "detectingAgents": "Agenten auf dem Host dieses Arbeitsbereichs werden erkannt…",
       "detectionFailed": "Agenten auf dem Host dieses Arbeitsbereichs konnten nicht erkannt werden.",
       "noAgents": "Auf dem Host dieses Arbeitsbereichs wurden keine aktivierten Agenten erkannt.",
@@ -26519,6 +26508,15 @@
         "sendShortcutCopy": "Wähle {{shortcut}} oder {{shiftShortcut}}, um mit Enter neue Zeilen einzufügen.",
         "sendShortcutSearchNewLine": "neue Zeile",
         "sendShortcutSearchShortcut": "Tastenkürzel",
+        "escapeToStopTitle": "Mit Esc stoppen",
+        "escapeToStopCopy": "Wie oft du im Nachrichtenfeld Esc drücken musst, um den Agenten zu stoppen. Die Stopp-Schaltfläche braucht immer nur einen Klick.",
+        "escapeToStopOptionStop": "Einmal drücken",
+        "escapeToStopOptionConfirm": "Zweimal drücken",
+        "escapeToStopOptionIgnore": "Nichts tun",
+        "escapeToStopSearchEscape": "escape",
+        "escapeToStopSearchStop": "stoppen",
+        "escapeToStopSearchTwice": "zweimal drücken",
+        "escapeToStopSearchNothing": "nichts tun",
         "followUpBehaviorCopy": "Nachrichten und Bilder bis zum Ende des Durchgangs zurückhalten. Cmd/Ctrl+Enter kehrt dies für eine Nachricht um. Bei leerem Feld wird die erste wartende Nachricht sofort gesendet.",
         "behaviorTitle": "Verhalten",
         "resumeSearchUpdate": "Aktualisieren",
@@ -27292,10 +27290,6 @@
       "chat": "Chat",
       "terminal": "Terminal",
       "runChatUnavailable": "Der Ausführungschat ist nicht verfügbar. Der Arbeitsbereich wird angezeigt; gespeicherte Ausgaben bleiben in den Ausführungsdetails."
-    },
-    "agentCombobox": {
-      "clearSelection": "Agentenauswahl aufheben",
-      "startInTerminal": "{{value0}} in einem Terminal starten"
     },
     "newWorkspace": {
       "agentOptional": "Agent [optional]",
@@ -28394,13 +28388,6 @@
       "configure": "Konfigurieren"
     }
   },
-  "agentsSidebarIntro": {
-    "migrated": {
-      "title": "Agenten sind leichter zu finden",
-      "description": "Die Agentenansicht hat jetzt einen eigenen Tab in der Seitenleiste. Aktivitäten und Filter bleiben erhalten.",
-      "dismiss": "Verstanden"
-    }
-  },
   "rendererRecovery": {
     "restart": "Orca neu starten",
     "restartDetail": "Wenn ein weiterer Versuch nicht hilft, starte Orca neu. Dabei werden alle Orca-Fenster geschlossen.",
@@ -28809,10 +28796,7 @@
       "failedDescription": "Aktiviere sie in den Einstellungen."
     },
     "attentionDeprecated": {
-      "badge": "Experimentell",
-      "title": "Terminal-Aufmerksamkeit veraltet",
-      "body": "Tab- und Benachrichtigungshinweise funktionieren weiterhin.",
-      "gotIt": "Verstanden"
+      "badge": "Experimentell"
     },
     "inputAriaLabel": "Terminal-Eingabe",
     "close": {
@@ -32150,7 +32134,6 @@
         "actsAsYou": "Orca handelt in Linear von diesem Computer aus in deinem Namen."
       },
       "whoCanAsk": {
-        "outsiders": "Alle anderen in {{workspace}} erhalten eine öffentliche Antwort mit dem Hinweis, dich um Zugriff zu bitten.",
         "needsSetup": "Schließe die Einrichtung ab, um dein Linear-Konto in {{workspace}} zu verknüpfen, und wähle dann hier Personen aus.",
         "noMatchDetail": "Du kannst Mitglieder und Gäste des Linear-Arbeitsbereichs {{workspace}} hinzufügen. Alle anderen erhalten eine öffentliche Antwort mit dem Hinweis, dich um Zugriff zu bitten."
       },
@@ -32200,7 +32183,6 @@
     "github": {
       "whoCanAsk": {
         "search": "Nach GitHub-Benutzernamen suchen",
-        "outsiders": "Alle anderen auf GitHub erhalten eine öffentliche Antwort mit dem Hinweis, dich um Zugriff zu bitten.",
         "needsSetup": "Schließe die Einrichtung ab, um dein GitHub-Konto zu verknüpfen, und wähle dann hier Personen aus.",
         "found": "Personen auf GitHub",
         "noUser": "Kein GitHub-Benutzer namens „{{query}}“",
@@ -33859,9 +33841,9 @@
         "viaOrca": "{{name}} (über Orca)",
         "app": "APP",
         "sample": "Danach ausliefern",
-        "line": "Wenn du in Orca auf einen Slack-Thread antwortest, wird als <picker>{{name}}</picker> gepostet",
         "waitingOn": "Damit der Wechsel zu {{name}} möglich ist, muss {{installer}} ihn in Slack genehmigen.",
-        "waiting": "Für den Wechsel zu {{name}} ist eine Genehmigung in Slack nötig."
+        "waiting": "Für den Wechsel zu {{name}} ist eine Genehmigung in Slack nötig.",
+        "replyAs": "Deine Antworten erscheinen als"
       },
       "mentionLine": "Erwähne <code>@{{name}}</code> in einem Kanal oder einer DM.",
       "reconnect": {
@@ -33928,6 +33910,24 @@
         "check": "Erneut prüfen",
         "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern.",
         "noAnswer": "Dein Slack-Admin hat noch nicht geantwortet."
+      },
+      "link": {
+        "title": "Verknüpfe dein Slack-Konto",
+        "why": "damit deine Bots dich in Slack erkennen",
+        "which": "Melde dich mit dem Konto an, das du in dem Workspace nutzt, in dem du auf „Link Orca account“ gedrückt hast.",
+        "whichIn": "Melde dich mit dem Konto an, das du in {{place}} nutzt.",
+        "to": "Es wird mit deinem Orca-Konto verknüpft.",
+        "toNamed": "Es wird mit deinem Orca-Konto {{email}} verknüpft.",
+        "continue": "Weiter mit Slack",
+        "waiting": "Schließe die Anmeldung bei Slack in deinem Browser ab…",
+        "stopped": "Dieser Link ist nicht mehr gültig.",
+        "again": "Jede Schaltfläche „Link Orca account“ gilt einmal. Frag deinen Bot in Slack noch einmal, um eine neue zu bekommen.",
+        "goBack": "Geh zurück zu Slack und frag noch einmal.",
+        "done": "Dein Slack-Konto ist verknüpft",
+        "toHost": "Es wird mit {{email}} verknüpft, dem Orca-Konto, mit dem {{host}} angemeldet ist."
+      },
+      "owner": {
+        "onComputer": "Verknüpfe Slack auf deinem Computer"
       }
     },
     "whoCanAsk": {
@@ -33938,13 +33938,9 @@
       "owner": "Eigentümer",
       "needsSlack": "Füge {{name}} zuerst zu Slack hinzu, um Personen aus deinem Workspace auszuwählen.",
       "outsiders": "Alle anderen in {{workspace}} erhalten eine private Nachricht mit dem Hinweis, dich um Zugriff zu bitten.",
+      "outsidersPublic": "Alle anderen, die {{name}} erwähnen, erhalten eine öffentliche Antwort mit dem Hinweis, zuerst dich zu fragen.",
       "removePerson": "{{name}} entfernen",
       "showMore": "{{count}} weitere anzeigen",
-      "selectedHeading": "Ausgewählt",
-      "canAsk": "Mit Zugriff",
-      "selected": "{{count}} ausgewählt",
-      "addOne": "1 Person hinzufügen",
-      "addMany": "{{count}} Personen hinzufügen",
       "searchIn": "Personen in {{workspace}} suchen",
       "peopleIn": "Personen in {{workspace}}",
       "noOneNamed": "Niemand namens „{{query}}“ in {{workspace}}",
@@ -33952,22 +33948,14 @@
       "cap": "Hier sind höchstens {{count}} Personen möglich.",
       "saving": "Wird gespeichert…",
       "retry": "Erneut versuchen",
-      "addedCount": "{{count}} von {{max}} hinzugefügt",
       "addFailed": "Hinzufügen von {{names}} fehlgeschlagen.",
-      "removeFailed": "Die hinzugefügten Personen konnten nicht entfernt werden.",
-      "keptOnlyMe": "{{names}} entfernt.",
       "fullBot": "Niemand wurde hinzugefügt: Mit {{names}} würde die Grenze von {{count}} Personen pro Bot überschritten.",
       "fullWorkspace": "Niemand wurde hinzugefügt: Mit {{names}} würde die Grenze von {{count}} Personen für diesen Workspace überschritten.",
       "hostAccount": "Konto von {{host}}",
       "caption": "Wer fragen darf",
       "addPeople": "Personen hinzufügen",
-      "onlyMe": "Nur ich",
-      "removeAll": "Alle entfernen",
-      "removeAllPrompt": "Alle {{count}} entfernen?",
-      "removeAllPrompt_one": "Alle {{count}} entfernen?",
-      "removeAllPrompt_other": "Alle {{count}} entfernen?",
       "showLess": "Weniger anzeigen",
-      "addSelected": "{{count}} hinzufügen"
+      "allAdded": "Sie können bereits fragen"
     },
     "deepLink": {
       "missing": "Diese Unterhaltung ist auf diesem Computer nicht geöffnet.",
@@ -34103,9 +34091,6 @@
       "reachGitHub": "Auf GitHub in deinem Namen kommentieren, Reviews abgeben und pushen",
       "trust": "Füge nur Personen hinzu, denen du an deiner Tastatur vertrauen würdest.",
       "adviceHeading": "Bevor du teilst",
-      "fixOnlyMe": "{{name}} nur für dich behalten",
-      "fixOnlyMeDetail": "Entfernt die Personen, die du hier hinzugefügt hast.",
-      "fixOnlyMeAction": "Nur mir Zugriff lassen",
       "fixGoogle": "Google für {{name}} deaktivieren",
       "fixGoogleDetail": "Für alle, auch für dich, ab seiner nächsten Google-Anfrage.",
       "fixGoogleAction": "Deaktivieren",
@@ -34115,16 +34100,12 @@
       "fixAskDetailCodex": "Codex arbeitet dann schreibgeschützt, bis eine Anfrage genehmigt wird. Wer den Bot gefragt hat, kann weiterhin genehmigen. Bereits offene Unterhaltungen behalten ihre Berechtigung.",
       "fixAskAction": "Wechseln",
       "fixAskDone": "Neue Unterhaltungen starten im Modus „Genehmigung anfordern“.",
-      "undo": "Rückgängig",
       "separateBot": "Ein separater Bot für das Team bekommt eine eigene Berechtigung, einen eigenen Google-Schalter und eigene Werkzeuge. Er läuft weiterhin auf {{computer}} in deinem Namen.",
       "newBot": "Neuer Bot…",
       "reachGoogleEmail": "Deine E-Mails lesen und senden",
       "reachGoogleCalendar": "Deinen Kalender verwenden",
       "reachGoogleUnknown": "Dein Google-Konto, so weit du es bei der Anmeldung erlaubt hast",
-      "fixOnlyMeConfirm": "{{name}} nur für dich behalten?",
-      "fixOnlyMeConfirmDetail": "{{name}} kann von {{people}} nicht mehr gefragt werden. Wenn du wieder Zugriff gibst, wirst du zuerst gefragt.",
       "fixAskConfirm": "Neue Unterhaltungen im Modus „Genehmigung anfordern“ starten?",
-      "fixOnlyMeFailed": "Entfernen von {{names}} fehlgeschlagen. Versuche es erneut.",
       "reachGoogleDrive": "Deine Drive-Dateien verwenden",
       "reachGoogleDocs": "Deine Docs lesen und bearbeiten",
       "reachGoogleSheets": "Deine Sheets lesen und bearbeiten",
@@ -35460,6 +35441,12 @@
       "sessionRefused": "„{{automation}}“ konnte nicht starten.",
       "askedYou": "{{bot}} hat dich gefragt",
       "accessAsked": "{{person}} möchte {{bot}} nutzen",
+      "answerNotSent": "Die Antwort von {{bot}} ist nicht in {{app}} angekommen",
+      "answerRefused": "{{app}} hat sie abgelehnt. Die Antwort steht in Orca.",
+      "answerLate": "{{app}} nimmt sie noch nicht an. Orca versucht es einen Tag lang weiter.",
+      "answerTooOld": "{{app}} hat sie innerhalb eines Tages nicht angenommen. Die Antwort steht in Orca.",
+      "answerMayMiss": "In {{app}} fehlt möglicherweise ein Teil der Antwort von {{bot}}",
+      "answerUnsure": "{{app}} hat diesen Teil nicht bestätigt:",
       "webhookNeedsLook": "Der Webhook von {{bot}} braucht deine Aufmerksamkeit",
       "webhookRefusals": "„{{automation}}“ hat in den letzten 10 Minuten {{refused}} Aufrufe abgelehnt. Wenn du sie nicht erwartest, pausiere die Automatisierung.",
       "webhookHourlyCap": "„{{automation}}“ hat die Grenze von {{limit}} Ausführungen pro Stunde erreicht; weitere Aufrufe warten. Um sie zu stoppen, pausiere die Automatisierung.",
@@ -35631,8 +35618,6 @@
         "deletedRole": "Gelöschte Rolle",
         "roleTag": "Discord-Rolle",
         "roleNote": "Wer auf {{server}} über {{roles}} verfügt, kann {{name}} etwas fragen und die Tools des Bots verwenden. Genehmigungen müssen weiterhin von {{owner}} kommen.",
-        "addOneRole": "1 Rolle hinzufügen",
-        "addSelected": "{{count}} hinzufügen",
         "searchIn": "Auf {{server}} nach Discord-Rollen oder Personen suchen",
         "rolesHeading": "Discord-Rollen",
         "peopleIn": "Auf {{server}} gesehen",
@@ -35785,8 +35770,18 @@
       "removeNote": "Die Anmeldung wird gelöscht, und dort kann niemand mehr {{name}} fragen. Das Plugin bleibt installiert.",
       "removeConfirm": "Entfernen",
       "removeFailed": "{{app}} konnte nicht entfernt werden.",
+      "unreachable": "{{app}} ist gerade nicht erreichbar. Orca versucht es weiter.",
       "through": "Über das Plugin {{plugin}}",
-      "removeAction": "{{app}} entfernen…"
+      "removeAction": "{{app}} entfernen…",
+      "notRunning": "Das Plugin {{plugin}} läuft nicht.",
+      "loginRejected": "{{service}} hat diese Anmeldung nicht akzeptiert.",
+      "otherAccount": "Diese Anmeldung gehört zu einem anderen Konto.",
+      "signedOut": "{{app}} hat {{name}} abgemeldet. Verbinde es erneut, um fortzufahren.",
+      "blocked": "{{app}} lässt {{name}} nicht zu.",
+      "loginLost": "Die gespeicherte Anmeldung fehlt. Verbinde es erneut, um fortzufahren.",
+      "credentialsUnreadable": "Die gespeicherten Anmeldungen der Chat-Apps von Plugins auf {{host}} konnten nicht gelesen werden. Möglicherweise wurden sie von einer anderen Orca-Kopie gespeichert. Wenn du es erneut einrichtest, müssen sie alle neu eingegeben werden, für jeden Agenten auf diesem Computer.",
+      "howToAsk": "Sende eine Direktnachricht an <code>{{handle}}</code> oder erwähne den Bot in einer Gruppe. Antworte auf seine Nachrichten, um fortzufahren.",
+      "says": "{{app}} meldet: {{text}}"
     },
     "lark": {
       "setup": {
@@ -35894,8 +35889,6 @@
         "outsiders": "Alle anderen in {{org}} erhalten den Hinweis, dass nur der Eigentümer oder eingeladene Personen anfragen können.",
         "notYet": "Verbinde {{service}} erneut, um Personen aus {{org}} hinzuzufügen.",
         "groupTag": "Gruppe",
-        "addOneGroup": "1 Gruppe hinzufügen",
-        "addManyGroups": "{{count}} Gruppen hinzufügen",
         "loadFailedWithGroups": "Personen oder Gruppen aus {{service}} konnten nicht geladen werden. Versuche es erneut.",
         "searchInWithGroups": "Gruppen oder Personen in {{org}} suchen",
         "groupsHeading": "{{service}}-Gruppen",
@@ -36071,23 +36064,6 @@
       "titleWithModel": "{{name}} zu {{agent}} · {{model}} wechseln?",
       "action": "Zu {{agent}} wechseln",
       "body": "Der Home-Chat, neue Chats und Automatisierungen verwenden {{agent}}. Gruppen wechseln ebenfalls. Andere Chats und Slack-Threads bleiben unverändert."
-    },
-    "followUpsChangeNotice": {
-      "title": "Neu: Bots lesen Folgenachrichten früher",
-      "details": "Details"
-    },
-    "followUpsChangeDialog": {
-      "title": "Nachrichten an einen beschäftigten Bot",
-      "description": "Was passiert, wenn du einem Bot während der Arbeit schreibst?",
-      "steerTitle": "Beim nächsten Schritt lesen",
-      "steerTag": "Neuer Standard",
-      "steerDescription": "Der Bot reagiert schneller, und Korrekturen kommen früher an. Er kann sein Vorgehen während der Arbeit ändern.",
-      "queueTitle": "Bis zum Abschluss warten",
-      "queueTag": "Bisher",
-      "queueDescription": "Die aktuelle Arbeit läuft ungestört weiter. Deine Nachricht wartet, bis sie an der Reihe ist.",
-      "footnote": "Slack-Nachrichten sind davon ausgenommen. Du kannst dies jederzeit unter Einstellungen › Bots ändern.",
-      "usePrevious": "Bisherige Option verwenden",
-      "keepNew": "Neuen Standard behalten"
     },
     "pins": {
       "saveFailed": "Angeheftete Einträge konnten auf diesem Gerät nicht gespeichert werden.",
@@ -36431,7 +36407,11 @@
     "bots": "Bots",
     "models": "Modelle",
     "searchBotsAndModels": "Bots und Modelle suchen",
-    "countMore": "{{count}} weitere"
+    "countMore": "{{count}} weitere",
+    "showFewer": "Weniger anzeigen",
+    "jumpTo": "Springen zu",
+    "runsOn": "Läuft mit",
+    "botOwnSettings": "Modell und Denkprozess werden in den Einstellungen des jeweiligen Bots festgelegt."
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} steuert einen Browser-Tab",
