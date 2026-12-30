@@ -9,6 +9,7 @@ import {
   taskLinearStatusRead,
   taskPreflightRead
 } from '../../../tasks/screen-state/mobile-task-runtime-operations'
+import { resolveLinearStatusWorkspaceId } from '../../../tasks/screen-state/task-queries'
 import {
   filterAvailableTaskProviders,
   normalizeVisibleTaskProviders,
@@ -21,7 +22,6 @@ import {
 import { jiraConnectionStatusProbe } from '../../../tasks/providers/jira/mobile-jira-operations'
 import { useMobileJiraConnectionState } from '../../../tasks/providers/jira/use-mobile-jira-connection-state'
 import type { NewWorktreeRuntimeSettings } from './new-worktree-agent-selection'
-import { newWorkspaceLinearWorkspaceId } from './new-workspace-linear-scope'
 import { newWorkspaceUiStateRead } from './new-workspace-operations'
 import {
   beginDefaultWorktreeHostRead,
@@ -32,10 +32,10 @@ function readProbeMember(payload: unknown, key: string): unknown {
   return payload == null ? undefined : Object(payload)[key]
 }
 
-function settledValue(
+function settledValue<Value>(
   entry: PromiseSettledResult<RpcResponse>,
-  interpret: (reply: RpcResponse) => RpcAcceptedResult<unknown>
-): unknown {
+  interpret: (reply: RpcResponse) => RpcAcceptedResult<Value>
+): Value | undefined {
   if (entry.status !== 'fulfilled') {
     return undefined
   }
@@ -206,12 +206,9 @@ export function useNewWorkspaceRuntimeContext(
           'installed'
         ) === true
       const linearStatus = settledValue(linearRes, taskLinearStatusRead.interpret)
-      const linearConnected = readProbeMember(linearStatus, 'connected') === true
+      const linearConnected = linearStatus?.connected === true
       const linearWorkspaceId = linearConnected
-        ? newWorkspaceLinearWorkspaceId(
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the status read is validated by taskLinearStatusRead.interpret above.
-            linearStatus as Parameters<typeof newWorkspaceLinearWorkspaceId>[0]
-          )
+        ? resolveLinearStatusWorkspaceId(linearStatus)
         : null
       const visibleProviders = normalizeVisibleTaskProviders(settingsValue?.visibleTaskProviders)
       const availableProviders = filterAvailableTaskProviders(visibleProviders, {
