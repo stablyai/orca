@@ -43,7 +43,8 @@ import {
   ConnectorConnectRedeemRequestSchema,
   ConnectorConnectRedeemSchema,
   ConnectorConnectStartRequestSchema,
-  ConnectorConnectStartSchema
+  ConnectorConnectStartSchema,
+  type ConnectorConnectStart
 } from '../../../cloud/packages/connector-contract/src/connect-messages'
 import type { SlackPerson } from '#shared/rpc-contract/bots-connector-setup-params'
 import { botsCloudAnswer as answer, offAnswer } from './bots-cloud-answer'
@@ -232,9 +233,10 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
         loginKey?: string
         addAccess?: { workspace?: string }
         slackPerson?: SlackPerson
+        beforeSend?: ConnectorCallOptions['beforeSend']
       }
-    ) =>
-      sourceAnswer(source)(
+    ): Promise<BotSlackResult<ConnectorConnectStart>> => {
+      return sourceAnswer(source)(
         await cloud.call(
           `${CONNECTOR_PATHS[source]}/connect`,
           // The contract's own check: a loopback whole or not at all, switchAccount only when set.
@@ -246,9 +248,11 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
             }),
             ...options.slackPerson
           },
-          ConnectorConnectStartSchema
+          ConnectorConnectStartSchema,
+          { beforeSend: options.beforeSend }
         )
-      ),
+      )
+    },
     /** Spends the trip's one-time result and links its account, in one step. */
     redeemConnect: async (source: ConnectorConnectSource, result: string) =>
       sourceAnswer(source)(

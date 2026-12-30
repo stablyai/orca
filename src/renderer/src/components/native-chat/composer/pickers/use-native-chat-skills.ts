@@ -28,7 +28,7 @@ const DISCOVERY_TIMEOUT_MS = 10_000
 // Exceed WSL’s sequential metadata (5s) and walk (10s) budgets so host timeouts win over the local backstop.
 const DISCOVERY_BACKSTOP_TIMEOUT_MS = 18_000
 
-export type NativeChatSkillDiscovery = {
+type NativeChatSkillDiscovery = {
   status: 'idle' | 'loading' | 'ready' | 'error'
   skills: DiscoveredSkill[]
   error: Error | null
