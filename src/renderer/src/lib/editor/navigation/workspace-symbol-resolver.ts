@@ -9,6 +9,7 @@ import { isTestCodePath } from '#shared/git/status/test-code-path'
 import { createParsedLineReader } from './parsed-source-lines'
 import {
   buildDeclarationPattern,
+  buildGoGroupEntryPattern,
   DECLARATION_KEYWORDS,
   mapWithBoundedConcurrency,
   MAX_DECLARATION_RESULTS
@@ -152,11 +153,15 @@ export async function searchWorkspaceSymbols(
     (c) => `[${c.toLowerCase()}${c.toUpperCase()}]`
   )
   // Declarations of longer names could fill the cap too, so ask for the exact name.
-  const searchDeclarations = (pattern: string): Promise<SearchResult | null> =>
+  const searchDeclarations = (
+    pattern: string,
+    includePattern = textSearch.includePattern
+  ): Promise<SearchResult | null> =>
     host
       .searchFiles(
         {
           ...textSearch,
+          includePattern,
           query: pattern,
           useRegex: true,
           caseSensitive: true,
@@ -166,16 +171,16 @@ export async function searchWorkspaceSymbols(
       )
       .catch(() => null)
   const declarationPattern = buildDeclarationPattern(anyCaseName)
-  const canBePythonName = /^[_\p{XID_Start}]\p{XID_Continue}*$/u.test(query)
+  const isIdentifier = /^[_\p{XID_Start}]\p{XID_Continue}*$/u.test(query)
   const declarations = await searchDeclarations(
-    canBePythonName
+    isIdentifier
       ? `${declarationPattern}|${buildPythonAssignmentPattern(anyCaseName)}`
       : declarationPattern
   )
   let declarationFiles = declarations?.files ?? []
   // Assignments like `logger = getLogger()` can fill this cap too and hide keyword declarations.
   if (
-    canBePythonName &&
+    isIdentifier &&
     declarations &&
     declarations.totalMatches >= MAX_DECLARATION_RESULTS &&
     !request.signal?.aborted
@@ -188,7 +193,17 @@ export async function searchWorkspaceSymbols(
     ]
   }
   const laterHits = await findSymbolsInFiles(declarationFiles, query, parsedFiles, request, host)
-  return request.signal?.aborted ? [] : [...firstHits, ...laterHits].sort(compareHits)
+  const hits = [...firstHits, ...laterHits]
+  if (
+    !request.signal?.aborted &&
+    isIdentifier &&
+    mentions.files.some((file) => file.relativePath.endsWith('.go')) &&
+    !hits.some((hit) => hit.name === query)
+  ) {
+    const groups = await searchDeclarations(buildGoGroupEntryPattern(anyCaseName), '*.go')
+    hits.push(...(await findSymbolsInFiles(groups?.files ?? [], query, parsedFiles, request, host)))
+  }
+  return request.signal?.aborted ? [] : hits.sort(compareHits)
 }
 
 function compareHits(a: ScoredSymbolHit, b: ScoredSymbolHit): number {
@@ -233,6 +248,7 @@ async function findSymbolsInFiles(
               `(?=[_\\p{XID_Start}])\\p{XID_Continue}*${escapedQuery}\\p{XID_Continue}*`
             )
           : null,
+        family === 'go' ? buildGoGroupEntryPattern(name) : null,
         buildIndentedVariablePattern(name, family),
         buildDeclarationPattern(name, family)
       ]
@@ -259,8 +275,14 @@ async function findSymbolsInFiles(
           const matchScore = scoreWorkspaceSymbolMatch(declaredName, query)
           const isPythonAssignment =
             grammar.family === 'python' && canMatchPythonAssignment && declaration[1] !== undefined
-          // Repeated assignments like `router = APIRouter()` must not push keyword declarations out of the parse slots.
-          fileScore = Math.max(fileScore, isPythonAssignment ? matchScore / 10 : matchScore)
+          const isGoEntry = grammar.family === 'go' && declaration[1] !== undefined
+          // An indented Go assignment can be an ordinary write. Prefer keyword declarations and Python module bindings.
+          const score = isGoEntry
+            ? matchScore / 20
+            : isPythonAssignment
+              ? matchScore / 10
+              : matchScore
+          fileScore = Math.max(fileScore, score)
         } else if (DECLARATION_LINE_HINT.test(m.lineContent)) {
           fileScore = Math.max(fileScore, 20)
         }
