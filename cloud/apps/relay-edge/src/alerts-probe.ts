@@ -65,7 +65,7 @@ export async function probeUnauthenticatedUpgrade(
 }
 
 // Slower than this (or not {ok:true} with 200) alerts as 'object-probe'.
-export const OBJECT_PROBE_SLOW_MS = 2_000
+const OBJECT_PROBE_SLOW_MS = 2_000
 
 // null when the canary object answered 200 {ok:true} within OBJECT_PROBE_SLOW_MS.
 export async function probeObject(

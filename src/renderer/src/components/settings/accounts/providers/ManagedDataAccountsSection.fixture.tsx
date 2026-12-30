@@ -1,4 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { useManagedDataAccounts } from '../use-managed-data-accounts'
 import { ManagedDataAccountsSection } from './ManagedDataAccountsSection'
 
 const profiles = (labels: string[]) => ({
@@ -11,6 +12,8 @@ const profiles = (labels: string[]) => ({
   activeAccountId: 'work-profile'
 })
 
+const LOCAL = { kind: 'local' } as const
+
 const snapshot = {
   opencode: profiles(['Work profile', 'Weekend backup']),
   devin: { ...profiles(['Work profile', 'Side projects']), activeAccountId: null }
@@ -21,6 +24,23 @@ const paused = {
   toggle: () => {}
 }
 
+function Profiles(): React.JSX.Element {
+  const data = useManagedDataAccounts(LOCAL)
+  return (
+    <div className="space-y-6 bg-background p-6">
+      {(['opencode', 'devin'] as const).map((provider) => (
+        <ManagedDataAccountsSection
+          key={provider}
+          provider={provider}
+          target={LOCAL}
+          data={data}
+          pausedAccounts={paused}
+        />
+      ))}
+    </div>
+  )
+}
+
 export const pausedProfiles = defineFixture({
   width: 720,
   setup: () => {
@@ -29,16 +49,5 @@ export const pausedProfiles = defineFixture({
         ? { id: 'fixture', ok: true, result: snapshot, _meta: { runtimeId: 'local' } }
         : { id: 'fixture', ok: true, result: {}, _meta: { runtimeId: 'local' } }
   },
-  render: () => (
-    <div className="space-y-6 bg-background p-6">
-      {(['opencode', 'devin'] as const).map((provider) => (
-        <ManagedDataAccountsSection
-          key={provider}
-          provider={provider}
-          target={{ kind: 'local' }}
-          pausedAccounts={paused}
-        />
-      ))}
-    </div>
-  )
+  render: () => <Profiles />
 })
