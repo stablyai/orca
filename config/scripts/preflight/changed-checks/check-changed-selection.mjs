@@ -504,6 +504,7 @@ const CLONE_CACHED_RATCHETS = [
   'check-mobile-react-compiler-hazard-ratchet.mjs',
   'check-older-host-reply-ratchet.mjs',
   'check-react-compiler-compat-ratchet.mjs',
+  'check-render-write-ratchet.mjs',
   'check-unused-export-ratchet.mjs',
   'check-whole-hot-map-selector-ratchet.mjs',
   'check-zod-prefer-lazy-ratchet.mjs'
