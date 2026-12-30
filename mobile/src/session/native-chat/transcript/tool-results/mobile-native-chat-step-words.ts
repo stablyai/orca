@@ -11,7 +11,7 @@ export function mobileNativeChatLoadedSkill(name: string, input: unknown): strin
   return typeof input.skill === 'string' && input.skill.trim() ? input.skill.trim() : null
 }
 
-const CHINESE_OR_JAPANESE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u
+const CHINESE_OR_JAPANESE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]/u
 // An English or Korean sentence whose first Chinese or Japanese words are a quoted label.
 const OPENS_WITH_QUOTED_LABEL = /\p{L}[^\p{L}]*(?![(（])[\p{Ps}\p{Pi}"']$/u
 const BRACKET_OR_SENTENCE_END = /[(（)）]|[\u3002\uFF01\uFF1F](?![.!?\uFF01\uFF1F\p{Pe}\p{Pf}"'])/gu
