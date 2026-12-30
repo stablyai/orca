@@ -474,6 +474,7 @@ module.exports = {
     'out/main/grok/**',
     'out/main/hermes/**',
     'out/main/filesystem/asar-transparent-fs.js',
+    'out/main/filesystem/home-path-expansion.js',
     'out/main/filesystem/macos-tree-clone.js',
     'out/main/orca-profiles/profile-index-store.js',
     'out/main/persistence/profile-state/**',
@@ -539,7 +540,13 @@ module.exports = {
     ensureProviderExec = ensureBundledProviderExec
   ) => {
     // The template is the server every SSH host gets, so a dark test template must never ship.
-    assertNotDarkBuild([join(__dirname, '..', 'out', 'main'), mobileWebBundleDir, orcadTemplateDir])
+    const outDir = join(__dirname, '..', 'out')
+    assertNotDarkBuild([
+      join(outDir, 'main'),
+      join(outDir, 'cli'),
+      mobileWebBundleDir,
+      orcadTemplateDir
+    ])
     assertPackagedNativeVariantsInstalled(context.electronPlatformName, context.arch)
     assertBundledRipgrepInstalled()
     assertBundledBunAotRuntimeReady(

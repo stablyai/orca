@@ -434,6 +434,8 @@ function Threads({
             active={list.active}
             snoozed={motionSnoozes}
             archived={list.archived}
+            groupBy={view.threadGroupBy}
+            frontKey={frontKey}
           >
             {renderRows(section.threads, scrollElement)}
           </ThreadListMotion>
@@ -475,6 +477,8 @@ function Threads({
             active={list.active}
             snoozed={motionSnoozes}
             archived={list.archived}
+            groupBy={view.threadGroupBy}
+            frontKey={frontKey}
           >
             {rows.length === 0 ? (
               <p className="py-1.5 pr-4 pl-3 text-[11px] text-muted-foreground">
