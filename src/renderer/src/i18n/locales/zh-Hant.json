@@ -1117,6 +1117,7 @@
         "needJson": "匯入 {{browser}} 的 Cookie 需要 JSON 檔。",
         "another": "選取其他檔案",
         "add": "加入匯出的檔案",
+        "cookiesExpired": "這些 Cookie 已過期。請重新匯出檔案後再試。",
         "expired": "請重新選取匯出的檔案以繼續。"
       },
       "historyShared": "由所有 Orca 瀏覽器設定檔共用",

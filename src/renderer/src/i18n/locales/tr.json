@@ -1118,6 +1118,7 @@
         "needJson": "{{browser}} çerezleri için JSON dosyası gerekiyor.",
         "another": "Başka bir dosya seç",
         "add": "Dışa aktarılan dosya ekle",
+        "cookiesExpired": "Bu çerezlerin süresi doldu. Yeni bir dosya dışa aktarın ve tekrar deneyin.",
         "expired": "Devam etmek için dışa aktarılan dosyayı yeniden seçin."
       },
       "historyShared": "Orca’daki tüm tarayıcı profilleriniz tarafından paylaşılır",

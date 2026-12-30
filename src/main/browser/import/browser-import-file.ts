@@ -177,7 +177,13 @@ export async function importSelectedFile(
     (!imported.summary.writeRejectedCookies || (grant.cookiesExpireAt ?? Infinity) <= Date.now())
   ) {
     grant.release()
-    return expired
+    return {
+      ...expired,
+      reason: t(
+        'browser.import.files.cookiesExpired',
+        'These cookies have expired. Export a new file and try again.'
+      )
+    }
   }
   const receipt = imported.ok
     ? retainLocalGoogleCookieClearTarget(imported, profile, profileId)
