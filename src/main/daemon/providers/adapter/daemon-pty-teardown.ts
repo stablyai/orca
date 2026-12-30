@@ -110,7 +110,6 @@ export class DaemonPtyTeardown {
       },
       { rescheduleDirty: false }
     )
-    await this.parts.historyManager?.saveRefusedMeta()
     // Daemon PTYs survive disconnect; resume producers so warm reattach does not wait for a pause failsafe.
     this.parts.producers.resumeAllPaused()
     this.clearSharedSessionCaches()

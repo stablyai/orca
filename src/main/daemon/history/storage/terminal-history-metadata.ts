@@ -1,6 +1,6 @@
 import { isFileMissing } from '#shared/errors/errno-code'
 import { existsSync, promises as fsPromises, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import type { MovedFolders } from '#shared/wsl-move/moved-folder-path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
@@ -11,7 +11,6 @@ import {
   readTerminalHistoryJson,
   readTerminalHistoryJsonAsync
 } from './terminal-history-file-reader'
-import { isTerminalHistorySessionDirRecoveryProtectedAsync } from './terminal-history-recovery-quarantine'
 import { TERMINAL_HISTORY_META_MAX_BYTES } from './terminal-history-file-limits'
 import {
   PRIVATE_FILE_MODE,
@@ -66,6 +65,14 @@ export function readTerminalHistoryMetaFromDir(
   }
 }
 
+/** Missing or damaged metadata holds nothing to update; a file that can't be read just now does. */
+function nullUnlessLocked(error: unknown): null {
+  if (isFileMissing(error) || isTerminalHistoryContentError(error)) {
+    return null
+  }
+  throw error
+}
+
 export async function readTerminalHistoryMetaAsync(
   basePath: string,
   sessionId: string
@@ -98,14 +105,6 @@ export async function readTerminalHistoryMetaFromDirAsync(
   }
 }
 
-/** Missing or damaged metadata holds nothing to update; a file that can't be read just now does. */
-function nullUnlessLocked(error: unknown): null {
-  if (isFileMissing(error) || isTerminalHistoryContentError(error)) {
-    return null
-  }
-  throw error
-}
-
 /** A new session's meta, stamped with the resize model of the daemon hosting it. */
 export function newTerminalHistoryMeta(
   opts: Pick<SessionMeta, 'cwd' | 'cols' | 'rows'>,
@@ -126,66 +125,25 @@ export function newTerminalHistoryMeta(
 const probedCwdQueueByDir = new Map<string, Promise<void>>()
 const syncMetaWriteVersionByDir = new Map<string, number>()
 const latestSyncMetaByDir = new Map<string, SessionMeta>()
-/** Updates that a locked meta.json refused; the terminal's next save takes them along. */
-const refusedUpdatesByDir = new Map<string, Partial<SessionMeta>>()
 
 export function writeTerminalHistoryMeta(dir: string, meta: SessionMeta): void {
   const metaPath = join(dir, 'meta.json')
   // A write that stops partway (full disk, crash) leaves truncated JSON that reads back unreadable.
   writeFileAtomically(metaPath, JSON.stringify(meta, null, 2), { mode: PRIVATE_FILE_MODE })
-  refusedUpdatesByDir.delete(dir)
   if (probedCwdQueueByDir.has(dir)) {
     syncMetaWriteVersionByDir.set(dir, (syncMetaWriteVersionByDir.get(dir) ?? 0) + 1)
     latestSyncMetaByDir.set(dir, { ...meta })
   }
 }
 
-/** Throws when the file can't be read or written; the update is then kept for the next save. */
+/** Throws when the file can't be read or written. */
 export function updateTerminalHistoryMeta(dir: string, updates: Partial<SessionMeta>): void {
-  keepRefusedTerminalHistoryUpdate(dir, updates)
   const meta = readTerminalHistoryMetaFromDir(dir, nullUnlessLocked)
-  if (meta) {
-    writeTerminalHistoryMeta(dir, { ...meta, ...refusedUpdatesByDir.get(dir) })
-  }
-  refusedUpdatesByDir.delete(dir)
-}
-
-export function keepRefusedTerminalHistoryUpdate(dir: string, updates: Partial<SessionMeta>): void {
-  refusedUpdatesByDir.set(dir, { ...refusedUpdatesByDir.get(dir), ...updates })
-}
-
-/** One try without waiting, so a lock holds up no save. */
-export async function saveRefusedTerminalHistoryMeta(dir: string): Promise<void> {
-  if (!refusedUpdatesByDir.has(dir)) {
+  if (!meta) {
     return
   }
-  await runSerializedMetaOp(dir, () => applySerializedMetaMutation(dir, () => null, 1)).catch(
-    () => {} // Still kept.
-  )
-}
-
-export async function saveAllRefusedTerminalHistoryMeta(basePath: string): Promise<void> {
-  for (const dir of refusedUpdatesByDir.keys()) {
-    // Changing a frozen folder would switch its saving off.
-    if (
-      dirname(dir) === basePath &&
-      !(await isTerminalHistorySessionDirRecoveryProtectedAsync(dir))
-    ) {
-      await saveRefusedTerminalHistoryMeta(dir)
-    }
-  }
-}
-
-export function forgetRefusedTerminalHistoryMeta(dir: string): void {
-  refusedUpdatesByDir.delete(dir)
-}
-
-/** A new shell under the same id must not get the end of the old one. */
-export function forgetRefusedTerminalHistoryEnd(dir: string): void {
-  const { endedAt, exitCode: _exitCode, ...rest } = refusedUpdatesByDir.get(dir) ?? {}
-  if (endedAt) {
-    refusedUpdatesByDir.set(dir, rest)
-  }
+  Object.assign(meta, updates)
+  writeTerminalHistoryMeta(dir, meta)
 }
 
 export function updateTerminalHistoryProbedCwd(dir: string, cwd: string | null): Promise<void> {
@@ -203,6 +161,17 @@ export function updateTerminalHistoryProbedCwd(dir: string, cwd: string | null):
       }
       return { ...meta, lastProbedCwd: cwd }
     })
+  )
+}
+
+/** One try without waiting, so a lock holds up no save. */
+export function clearTerminalHistoryEnd(dir: string): Promise<void> {
+  return runSerializedMetaOp(dir, () =>
+    applySerializedMetaMutation(
+      dir,
+      (meta) => (meta.endedAt === null ? null : { ...meta, endedAt: null, exitCode: null }),
+      1
+    )
   )
 }
 
@@ -238,7 +207,6 @@ export function stampTerminalHistoryResizeModelAsync(
 export function replaceTerminalHistoryMetaAsync(dir: string, meta: SessionMeta): Promise<void> {
   return runSerializedMetaOp(dir, async () => {
     await writeTerminalHistoryMetaAtomicallyAsync(join(dir, 'meta.json'), meta, () => true)
-    refusedUpdatesByDir.delete(dir)
   })
 }
 
@@ -251,20 +219,17 @@ async function applySerializedMetaMutation(
   let overwroteSinceSync = false
   for (let attempt = 0; attempt < 5; attempt++) {
     const versionBeforeRead = syncMetaWriteVersionByDir.get(dir) ?? 0
-    const saved = overwroteSinceSync
+    const meta = overwroteSinceSync
       ? (latestSyncMetaByDir.get(dir) ?? (await readTerminalHistoryMetaFromDirAsync(dir)))
       : await readTerminalHistoryMetaFromDirAsync(dir)
     if ((syncMetaWriteVersionByDir.get(dir) ?? 0) !== versionBeforeRead) {
       continue
     }
-    const refused = refusedUpdatesByDir.get(dir)
-    if (!saved) {
-      refusedUpdatesByDir.delete(dir)
+    if (!meta) {
       return
     }
-    const meta = { ...saved, ...refused }
     const transformed = transform(meta)
-    const nextMeta = transformed ?? (overwroteSinceSync || refused ? meta : null)
+    const nextMeta = transformed ?? (overwroteSinceSync ? meta : null)
     if (!nextMeta) {
       return
     }
@@ -279,9 +244,6 @@ async function applySerializedMetaMutation(
         overwroteSinceSync = true
       }
       continue
-    }
-    if (refused && refusedUpdatesByDir.get(dir) === refused) {
-      refusedUpdatesByDir.delete(dir)
     }
     return
   }
