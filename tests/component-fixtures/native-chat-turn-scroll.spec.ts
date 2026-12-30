@@ -33,7 +33,14 @@ const TURN: Step[] = [
 ]
 
 /** Plays the turn and lists each time a row on screen moved down from one painted frame to the next. */
-async function playTurn(steps: Step[]): Promise<{ frames: number; drops: string[] }> {
+async function playTurn(steps: Step[]): Promise<{
+  comparedFrames: number
+  emptySamples: number
+  unsharedTransitions: number
+  upwardPx: number
+  scrollDelta: number
+  drops: string[]
+}> {
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
   const rows: NativeChatMessage[] = []
   const put = (
@@ -83,22 +90,32 @@ async function playTurn(steps: Step[]): Promise<{ frames: number; drops: string[
   await wait(500)
 
   const scroller = document.querySelector('[data-native-chat-scroll]')!
+  const startScrollTop = scroller.scrollTop
   const drops: string[] = []
-  let before = new Map<string, number>()
-  let tops = before
-  let frames = 0
+  let before: Map<string, number> | null = null
+  let tops: Map<string, number> | null = null
+  let ticks = 0
+  let comparedFrames = 0
+  let emptySamples = 0
+  let unsharedTransitions = 0
+  let upwardPx = 0
   let step = ''
   // Reads in the render step, after the page's own size observers and right before the paint. Read
   // later, a commit not painted yet looks like a jump. Sizes those observers change deliver again.
   const read = () => {
     const box = scroller.getBoundingClientRect()
-    tops = new Map()
+    const next = new Map<string, number>()
     for (const row of scroller.querySelectorAll<HTMLElement>('[data-native-chat-row-key]')) {
+      const key = row.dataset.nativeChatRowKey
+      if (!key) {
+        continue
+      }
       const { top, bottom } = row.getBoundingClientRect()
       if (bottom > box.top && top < box.bottom) {
-        tops.set(row.dataset.nativeChatRowKey!, top)
+        next.set(key, top)
       }
     }
+    tops = next
   }
   const observer = new ResizeObserver(read)
   const probe = document.body.appendChild(document.createElement('div'))
@@ -108,13 +125,45 @@ async function playTurn(steps: Step[]): Promise<{ frames: number; drops: string[
   let recording = true
   const frame = () => {
     // The last read of the frame before is what that frame painted.
-    const fell = Math.max(0, ...[...tops].map(([key, top]) => top - (before.get(key) ?? top)))
-    if (fell > 0.6) {
-      drops.push(`${fell.toFixed(1)} px at ${step}`)
+    if (tops !== null) {
+      if (tops.size === 0) {
+        emptySamples += 1
+      }
+      if (before !== null) {
+        let shared = 0
+        let fell = 0
+        let rose = 0
+        for (const [key, top] of tops) {
+          const previous = before.get(key)
+          if (previous === undefined) {
+            continue
+          }
+          shared += 1
+          const delta = top - previous
+          if (delta > fell) {
+            fell = delta
+          }
+          if (-delta > rose) {
+            rose = -delta
+          }
+        }
+        if (shared === 0) {
+          unsharedTransitions += 1
+        } else {
+          comparedFrames += 1
+          if (fell > 0.6) {
+            drops.push(`${fell.toFixed(1)} px at ${step}`)
+          }
+          if (rose > 0.6) {
+            upwardPx += rose
+          }
+        }
+      }
+      before = tops
+      tops = null
     }
-    before = tops
-    frames += 1
-    probe.style.height = `${1 + (frames % 2)}px`
+    ticks += 1
+    probe.style.height = `${1 + (ticks % 2)}px`
     if (recording) {
       requestAnimationFrame(frame)
     }
@@ -150,7 +199,15 @@ async function playTurn(steps: Step[]): Promise<{ frames: number; drops: string[
   }
   recording = false
   observer.disconnect()
-  return { frames, drops }
+  probe.remove()
+  return {
+    comparedFrames,
+    emptySamples,
+    unsharedTransitions,
+    upwardPx,
+    scrollDelta: scroller.scrollTop - startScrollTop,
+    drops
+  }
 }
 
 // A turn plays in real time, and a cold start compiles the chat first.
@@ -163,8 +220,13 @@ for (const width of [320, 560]) {
     await page.goto(`/fixtures.html?theme=dark&id=${id}`)
     await page.waitForFunction(() => Reflect.has(window, 'showTurn'))
     await page.addStyleTag({ content: `#component-fixture-frame { width: ${width}px !important }` })
-    const { frames, drops } = await page.evaluate(playTurn, TURN)
-    expect(frames).toBeGreaterThan(100)
+    const { comparedFrames, emptySamples, unsharedTransitions, upwardPx, scrollDelta, drops } =
+      await page.evaluate(playTurn, TURN)
+    expect(emptySamples).toBe(0)
+    expect(unsharedTransitions).toBe(0)
+    expect(comparedFrames).toBeGreaterThan(100)
+    expect(upwardPx).toBeGreaterThan(100)
+    expect(scrollDelta).toBeGreaterThan(100)
     expect(drops).toEqual([])
   })
 }

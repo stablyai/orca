@@ -147,7 +147,10 @@ jobs:
             -e '^(tests/windows-titlebar/|\.github/actions/check-windows-titlebar/|\.github/workflows/(pr|release-javascript)\.yml)' <<< "$CHANGED"; then
             echo 'windows_titlebar=true' >> "$GITHUB_OUTPUT"
           fi
-          if grep -Eq '^(src/renderer/src/(components/native-chat|lib/list-interaction)/|src/shared/native-chat/|tests/component-fixtures/)' <<< "$CHANGED"; then
+          if grep -Eq \
+            -e '^src/(renderer/src/components/native-chat|shared/native-chat)/' \
+            -e '^src/renderer/src/lib/list-interaction/virtualized-scrolling/(live-scroll-adjustment|programmatic-scroll-marks)\.ts$' \
+            -e '^tests/component-fixtures/(native-chat-turn-scroll\.spec|playwright\.config)\.ts$' <<< "$CHANGED"; then
             echo 'native_chat=true' >> "$GITHUB_OUTPUT"
           fi
           SCOPE_ARGS=()
@@ -444,7 +447,7 @@ jobs:
           ORCA_BACKGROUND_LAUNCH: '1'
         run: |
           pnpm exec playwright install --only-shell chromium
-          pnpm exec playwright test --config tests/component-fixtures/playwright.config.ts
+          pnpm exec playwright test --config tests/component-fixtures/playwright.config.ts tests/component-fixtures/native-chat-turn-scroll.spec.ts
 
       - wait: process-host-imports
 
