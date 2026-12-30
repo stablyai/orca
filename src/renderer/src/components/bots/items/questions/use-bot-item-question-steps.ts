@@ -11,14 +11,10 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { botItemAskedIntent, useBotItemAnswerSend } from './bot-item-answer-sent'
 import { useBotItemOffline } from '../bot-item-offline-context'
 import { useBotItemSkippedLines } from './use-bot-item-skipped-lines'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type {
-  BotItem,
-  BotItemCommentSkill,
-  BotItemEvent
-} from '../../../../../../shared/bots/items/bot-items'
-import type { BotItemQuestionShape } from '../../../../../../shared/bots/items/bot-item-ask'
-import type { BotItemQuestionStepsSend } from '../../../../../../shared/bots/items/use-bot-item-question-steps'
+import type { Bot } from '#shared/bot-types'
+import type { BotItem, BotItemCommentSkill, BotItemEvent } from '#shared/bots/items/bot-items'
+import type { BotItemQuestionShape } from '#shared/bots/items/bot-item-ask'
+import type { BotItemQuestionStepsSend } from '#shared/bots/items/use-bot-item-question-steps'
 import {
   botItemCommentOverLimit,
   botItemHeldAnswer,
@@ -28,15 +24,15 @@ import {
   type BotItemHeldAnswer,
   type BotItemHeldAnswersLimit,
   type BotItemHeldComment
-} from '../../../../../../shared/bots/items/bot-item-held-answers'
+} from '#shared/bots/items/bot-item-held-answers'
 import {
   botItemAskLine,
   botItemWaitingAsk,
   botItemWaitingLine
-} from '../../../../../../shared/bots/items/bot-item-question-answers'
-import { botItemWaitsOnNoQuestion } from '../../../../../../shared/bots/items/bot-item-reply-target'
-import type { BotItemPendingComment } from '../../../../../../shared/bots/items/bot-item-pending-comments'
-import { botItemSentAnswers } from '../../../../../../shared/bots/items/bot-item-sent-answers'
+} from '#shared/bots/items/bot-item-question-answers'
+import { botItemWaitsOnNoQuestion } from '#shared/bots/items/bot-item-reply-target'
+import type { BotItemPendingComment } from '#shared/bots/items/bot-item-pending-comments'
+import { botItemSentAnswers } from '#shared/bots/items/bot-item-sent-answers'
 import {
   botItemCommentDraftScope,
   useBotItemCommentDraftEmpty,

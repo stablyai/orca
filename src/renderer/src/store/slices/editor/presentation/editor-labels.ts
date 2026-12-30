@@ -1,5 +1,5 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { editorTabFileName } from '../../../../../../shared/workspace-layout/editor-tabs/editor-tab-file-name'
+import { editorTabFileName } from '#shared/workspace-layout/editor-tabs/editor-tab-file-name'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
