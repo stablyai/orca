@@ -63,7 +63,7 @@ describe('a hook server started with its ingress held', () => {
     expect(server.getStatusSnapshot()).toMatchObject([{ paneKey: saved[0].paneKey }])
   })
 
-  it('keeps work replayed from the spool unconfirmed, so a terminal lost with the old host retires it', async () => {
+  it('keeps work replayed from the spool as reported, until its terminal proves lost with the old host', async () => {
     const userDataPath = join(root, 'orca')
     await server.start({ env: 'production', userDataPath })
     expect((await postHookEvent(server, WORKING)).status).toBe(204)
@@ -80,7 +80,7 @@ describe('a hook server started with its ingress held', () => {
     await server.start({ env: 'production', userDataPath, holdIngress: true })
     await server.openHeldIngress()
     expect(server.getStatusSnapshot()).toMatchObject([{ paneKey: PANE, state: 'working' }])
-    expect(server.listUnconfirmedRestoredStatuses()).toMatchObject([{ paneKey: PANE }])
+    expect(server.getStatusSnapshot()[0].restoredUnconfirmed).toBeUndefined()
 
     const retired = await retireRestoredStatusesWithDeadTerminals({
       server,

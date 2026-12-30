@@ -61,10 +61,7 @@ export class LocalHookFollowUp {
   ): EnrichedAgentHookEventPayload | undefined {
     const rowBefore = this.parts.rows.get(event.paneKey)
     const replay = stampReplayedHookTimestamp(event, receivedAt, rowBefore)
-    const enriched = this.apply(replay, normalized.onAccepted, {
-      observedAt: receivedAt,
-      restored: true
-    })
+    const enriched = this.apply(replay, normalized.onAccepted, { observedAt: receivedAt })
     if (enriched) {
       this.parts.stopReplyReads.follow(source, body, rowBefore, enriched, normalized)
     }

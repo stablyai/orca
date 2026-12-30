@@ -131,7 +131,7 @@ export class AgentStatusApplier {
   ): Row | undefined {
     const { onAccepted, origin = 'hook', observedAt, mutationBefore } = application
     const { newRun = false, retireBinding = false, replacesEndedAgent = false } = application
-    const { landHeldStop, restored } = application
+    const { landHeldStop } = application
     const recordedRow = replacesEndedAgent ? undefined : this.parts.rows.get(incoming.paneKey)
     const sender = incoming.agentPresence?.process
     const rootContext = previewHookPresence(
@@ -338,14 +338,7 @@ export class AgentStatusApplier {
     const enriched = this.parts.cliWriters.derive(
       {
         ...this.parts.rowTiming.attach(pairedPayload, now, observedAt, replacesEndedAgent),
-        observation: this.parts.rowTiming.stamp(
-          pairedPayload,
-          rowOrigin,
-          observedAt ?? now,
-          origin
-        ),
-        ...(restored &&
-          pairedPayload.payload.state !== 'done' && { restoredUnconfirmed: true as const })
+        observation: this.parts.rowTiming.stamp(pairedPayload, rowOrigin, observedAt ?? now, origin)
       },
       rowBefore,
       newRun,

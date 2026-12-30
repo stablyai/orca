@@ -7,8 +7,6 @@ export type StatusApplication = {
   onAccepted?: () => void
   origin?: AgentStatusObservationOrigin
   observedAt?: number
-  /** Spooled before this server started: unfinished work it writes stays unconfirmed, like hydrated rows. */
-  restored?: true
   /** The row this change replaces for subscribers, when it isn't the pane's current one. */
   mutationBefore?: EnrichedAgentHookEventPayload
   newRun?: boolean
