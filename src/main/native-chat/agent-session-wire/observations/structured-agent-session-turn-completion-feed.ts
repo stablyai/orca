@@ -2,6 +2,7 @@
 // Completion and prompt events are live-only; late subscribers receive no replay.
 
 import { chatAwaitsPerson, chatTurnRunning } from './chat-turn-running'
+import { structuredAgentSessionAwaitsAnswer } from '#shared/agent-session/view/structured-agent-session-async-questions'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionTurnCompletion } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { AgentChildWorkLivenessCandidate } from '../../../../shared/agent-status/child-work/agent-status-child-work-liveness'
@@ -94,10 +95,17 @@ export class StructuredAgentSessionTurnCompletionFeed {
 
   subscribe(subscriber: StructuredAgentSessionTurnCompletionSubscriber): () => void {
     this.subscribers.add(subscriber)
-    subscriber.readsState?.(async (id) =>
-      this.deps.sessions.has(id) ? this.deps.readStatusState(id) : null
-    )
+    subscriber.readsState?.((id) => this.readUnskippedState(id))
     return () => this.unsubscribe(subscriber.id)
+  }
+
+  private async readUnskippedState(id: string): Promise<StructuredAgentSessionStatusState | null> {
+    const state = this.deps.sessions.has(id) ? await this.deps.readStatusState(id) : null
+    const open = state?.summary.openAsyncQuestion
+    const skippedThrough = open && this.deps.readAsyncQuestionsSkippedThrough?.(id)
+    return state && open && !structuredAgentSessionAwaitsAnswer(open, skippedThrough)
+      ? { ...state, summary: { ...state.summary, openAsyncQuestion: undefined } }
+      : state
   }
 
   unsubscribe(id: string): void {
