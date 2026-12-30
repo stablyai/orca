@@ -36,7 +36,7 @@ export function createAgentCliAutoUpdateFollower(
         agent,
         status === 'failed'
           ? { ok: false, output: state.detail, latestVersion: state.targetVersion }
-          : { ok: true }
+          : { ok: true, version: state.version }
       )
       detachIfIdle()
     }
