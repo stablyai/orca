@@ -54,7 +54,12 @@ export function preferListedQuickOpenTarget(
     return { pathQuery: listedName }
   }
   // `git diff` names the two sides of `src/cart.ts` `a/src/cart.ts` and `b/src/cart.ts`.
-  if (!/^[ab]\//.test(text) || files.includes(parsed.pathQuery)) {
+  // A real folder named `a` or `b`, also a nested one, comes first.
+  const inFolder = `/${parsed.pathQuery}`
+  if (
+    !/^[ab]\//.test(text) ||
+    files.some((file) => file === parsed.pathQuery || file.endsWith(inFolder))
+  ) {
     return parsed
   }
   const undiffed = text.slice(2)
