@@ -26,16 +26,19 @@ export function markTypedApart(
   byWindow: ByWindow,
   windowKey: string,
   tabKey: string,
-  isWindow: (key: string) => boolean
+  isWindow: (key: string) => boolean,
+  folded = false
 ): void {
-  const startedHere = byWindow[windowKey]?.drafts[tabKey]?.startedHere
+  const own = byWindow[windowKey]?.drafts[tabKey]
   for (const [otherKey, { drafts }] of Object.entries(byWindow)) {
     const held = drafts[tabKey]
     if (
       held &&
       otherKey !== windowKey &&
       isWindow(otherKey) &&
-      (startedHere || held.continuedElsewhere)
+      (own?.startedHere ||
+        held.continuedElsewhere ||
+        (folded && own?.dirtyDraftContent !== held.dirtyDraftContent))
     ) {
       drafts[tabKey] = { ...held, startedHere: true }
     }

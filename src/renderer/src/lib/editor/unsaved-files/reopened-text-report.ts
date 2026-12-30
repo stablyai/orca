@@ -46,7 +46,13 @@ export async function settleSavedTexts(saved: ReadonlySet<PersistedOpenFile>): P
   useAppStore.getState().settleRecoveredStrandedEditorDrafts(saved)
   // The server's own sync may start later and would not know what it no longer holds.
   for (const [environmentId, patch] of recoveredDraftPatches(useAppStore.getState(), [...saved])) {
-    await window.api.session.savePureClientDesktopOverlay?.(environmentId, patch).catch(() => {})
+    const savedPatch = window.api.session
+      .savePureClientDesktopOverlay?.(environmentId, patch)
+      .catch(() => {})
+    // Preload retains the patch while offline. Other texts can reopen in the meantime.
+    if (!window.api.session.flushPureClientDesktopOverlay) {
+      await savedPatch
+    }
   }
 }
 

@@ -5,6 +5,8 @@ import type { PureClientDesktopOverlayPatch } from '../workspace-session/pure-cl
 /** A retry or folded edit can leave a removal without the draft that identified its owner. */
 export type BackendDesktopOverlayPatch = PureClientDesktopOverlayPatch & {
   readonly draftsRemovedHere?: readonly string[]
+  /** A skipped edit may have matched a sibling's text before this tab moved. */
+  readonly draftsFolded?: readonly string[]
 }
 
 export const BACKEND_SESSION_IPC_INVOKE_CHANNELS = [

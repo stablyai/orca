@@ -13,7 +13,14 @@ export function registerPureClientOverlayFlush(flush: () => Promise<boolean>): (
  *  False when one did not arrive; the next flush sends it again. */
 export async function flushPureClientDesktopOverlays(): Promise<boolean> {
   sendAtOnceUntil = performance.now() + TAB_MOVE_WINDOW_MS
-  const arrived = await Promise.all([...overlayFlushes].map((flush) => flush()))
+  const pending = [...overlayFlushes].map((flush) => flush())
+  // A closed or unfrozen server can still have writes in this window's queue.
+  const queued =
+    typeof window !== 'undefined' && window.api?.session?.flushPureClientDesktopOverlay?.()
+  if (queued) {
+    pending.push(queued)
+  }
+  const arrived = await Promise.all(pending)
   return !arrived.includes(false)
 }
 

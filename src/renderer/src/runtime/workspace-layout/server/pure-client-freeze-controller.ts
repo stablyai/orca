@@ -58,9 +58,9 @@ export function createPureClientFreezeController(
       return window.api?.session?.savePureClientDesktopOverlay?.(envId, patch)
     }
   })
-  const flushOverlay = (): Promise<boolean> =>
-    frozen ? overlaySync.flush(getState()) : Promise.resolve(true)
-  const stopFlushing = registerPureClientOverlayFlush(flushOverlay)
+  const flushOverlay = (target?: 'queue' | 'store'): Promise<boolean> =>
+    frozen ? overlaySync.flush(getState(), target) : Promise.resolve(true)
+  const stopFlushing = registerPureClientOverlayFlush(() => flushOverlay('queue'))
   const redrawRelisted = redrawRelistedWorkspaces(environmentId, flushOverlay)
   const activateLocalFreeze = (): void => {
     if (closed || !handoverReported || frozen) {

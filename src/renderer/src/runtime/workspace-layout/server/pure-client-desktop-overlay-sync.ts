@@ -68,7 +68,7 @@ export function createPureClientDesktopOverlaySync(
 ): {
   sync: (state: AppState, force?: boolean) => void
   /** False while a text has not reached the process that stores it. */
-  flush: (state: AppState) => Promise<boolean>
+  flush: (state: AppState, target?: 'queue' | 'store') => Promise<boolean>
   dispose: (flushStateBeforeDispose?: AppState) => void
 } {
   const debounceMs = options?.debounceMs ?? DEFAULT_OVERLAY_SYNC_DEBOUNCE_MS
@@ -240,7 +240,7 @@ export function createPureClientDesktopOverlaySync(
     }
   }
 
-  const flush = async (state: AppState): Promise<boolean> => {
+  const flush = async (state: AppState, target: 'queue' | 'store' = 'store'): Promise<boolean> => {
     if (
       pendingState !== null ||
       !shallow(flushedDraftFields, draftFields(state)) ||
@@ -252,7 +252,7 @@ export function createPureClientDesktopOverlaySync(
       flushState(state)
     }
     if (flushQueue) {
-      return flushQueue()
+      return target === 'queue' || flushQueue()
     }
     const sent = arrivals
     const delivered = await sent

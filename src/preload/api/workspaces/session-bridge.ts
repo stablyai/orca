@@ -12,91 +12,86 @@ type SaveOverlay = NonNullable<PreloadApi['session']['savePureClientDesktopOverl
 
 type OverlayChange = [string, BackendDesktopOverlayPatch]
 
-// A tab leaving with its text is a handoff. Edits on its two sides can be independent copies.
-function enqueue(waiting: OverlayChange[], id: string, patch: BackendDesktopOverlayPatch): void {
-  const texts = new Set(Object.keys(patch.draftsSet ?? {}))
-  const ended = new Set(patch.draftsEnded)
-  for (const key of patch.draftsRemove ?? []) {
-    if (!ended.has(key)) {
-      texts.delete(key)
+// Only a complete browser replacement supersedes a whole patch.
+function replacesBrowserPatch(
+  previous: BackendDesktopOverlayPatch,
+  next: BackendDesktopOverlayPatch
+): boolean {
+  if (next.workspacesRemoved || Object.keys(previous).length !== 1) {
+    return false
+  }
+  if (previous.browserAnnotationsRemove) {
+    return previous.browserAnnotationsRemove.every((key) => next.browserAnnotationsSet?.[key])
+  }
+  for (const field of ['browserAnnotationsSet', 'browserTabMetaSet', 'browserPagesSet'] as const) {
+    const values = previous[field]
+    const updates = next[field]
+    if (values && updates) {
+      return Object.keys(values).every((key) => Object.hasOwn(updates, key))
     }
   }
+  return false
+}
+
+// A clean tab repeats startedHere on every edit. A change of origin starts a new run.
+function isBoundary(patch: BackendDesktopOverlayPatch, key: string, startedHere?: true): boolean {
+  const file = patch.draftsSet?.[key]
+  return Boolean(
+    patch.draftsRemove?.includes(key) ||
+    patch.draftsRecovered?.[key] ||
+    patch.draftsEnded?.includes(key) ||
+    patch.draftsRemovedHere?.includes(key) ||
+    patch.workspacesRemoved?.length ||
+    (file &&
+      (file.startedHere !== startedHere ||
+        file.strandedDrafts ||
+        Object.entries(file).some(
+          ([field, value]) => field !== 'startedHere' && typeof value === 'boolean'
+        )))
+  )
+}
+
+// Keep the first edit that establishes ownership and the last one the user sees.
+function foldDraft(waiting: OverlayChange[], id: string, key: string, startedHere?: true): boolean {
+  let latest = -1
   for (let index = waiting.length - 1; index >= 0; index--) {
-    const [server, previous] = waiting[index]!
+    const [server, patch] = waiting[index]!
     if (server !== id) {
       continue
     }
-    const older = { ...previous }
-    for (const [key, recovered] of Object.entries(previous.draftsRecovered ?? {})) {
-      const next = patch.draftsRecovered?.[key]
-      if (next) {
-        patch = {
-          ...patch,
-          draftsRecovered: {
-            ...patch.draftsRecovered,
-            [key]: [...new Set([...recovered, ...next])]
-          }
-        }
-      }
+    if (isBoundary(patch, key, startedHere)) {
+      break
     }
-    for (const field of [
-      'draftsSet',
-      'browserPagesSet',
-      'browserTabMetaSet',
-      'tabSelectionSet',
-      'browserAnnotationsSet',
-      'draftsRecovered'
-    ] as const) {
-      const values = older[field]
-      if (!values || !patch[field]) {
-        continue
-      }
-      const kept = Object.entries(values).filter(([key]) =>
-        field === 'draftsSet' ? !texts.has(key) : !Object.hasOwn(patch[field]!, key)
-      )
-      if (kept.length) {
-        Object.assign(older, { [field]: Object.fromEntries(kept) })
-      } else {
-        delete older[field]
-      }
+    if (!patch.draftsSet?.[key]) {
+      continue
     }
-    for (const key of previous.draftsRemove ?? []) {
-      if (!previous.draftsEnded?.includes(key)) {
-        texts.delete(key)
-        ended.delete(key)
-      }
+    if (latest === -1) {
+      latest = index
+      continue
     }
-    for (const field of [
-      'draftsRemove',
-      'draftsEnded',
-      'draftsRemovedHere',
-      'browserPagesRemove',
-      'browserTabMetaRemove',
-      'browserAnnotationsRemove',
-      'workspacesRemoved'
-    ] as const) {
-      const draft =
-        field === 'draftsRemove' || field === 'draftsEnded' || field === 'draftsRemovedHere'
-      if (!older[field] || (!draft && !patch[field])) {
-        continue
-      }
-      const kept = older[field].filter((key) =>
-        draft ? !ended.has(key) : !patch[field]!.includes(key)
-      )
-      if (kept.length) {
-        Object.assign(older, { [field]: kept })
-      } else {
-        delete older[field]
-      }
-    }
-    if (!older.draftsRemove && !older.browserPagesRemove && !older.browserAnnotationsRemove) {
-      delete older.workspacesGone
-    }
-    if (Object.keys(older).length) {
-      waiting[index] = [id, older]
+    const change = waiting[latest]!
+    const { draftsSet, ...rest } = change[1]
+    const kept = { ...draftsSet }
+    delete kept[key]
+    if (Object.keys(kept).length) {
+      change[1] = { ...rest, draftsSet: kept }
+    } else if (Object.keys(rest).length) {
+      change[1] = rest
     } else {
-      waiting.splice(index, 1)
+      waiting.splice(latest, 1)
     }
+    return true
+  }
+  return false
+}
+
+function enqueue(waiting: OverlayChange[], id: string, patch: BackendDesktopOverlayPatch): void {
+  while (waiting.length) {
+    const [server, previous] = waiting.at(-1)!
+    if (server !== id || !replacesBrowserPatch(previous, patch)) {
+      break
+    }
+    waiting.pop()
   }
   waiting.push([id, patch])
 }
@@ -107,7 +102,7 @@ export function queueOverlayChanges(
   onPageEnd?: (flush: () => void) => void
 ): SaveOverlay & { flush: () => Promise<boolean> } {
   const waiting: OverlayChange[] = []
-  const startedByServer = new Map<string, Set<string>>()
+  const origins = new Map<string, Map<string, 'started' | 'folded'>>()
   let active: OverlayChange | undefined
   let sending = false
   let connected = true
@@ -184,21 +179,33 @@ export function queueOverlayChanges(
     }
   })
   const save: SaveOverlay = (id, patch) => {
-    const started = startedByServer.get(id) ?? new Set<string>()
-    const removedHere = patch.draftsRemove?.filter((key) => started.delete(key))
+    const files = origins.get(id) ?? new Map<string, 'started' | 'folded'>()
+    const removedHere = patch.draftsRemove?.filter((key) => files.get(key) === 'started')
+    const folded = patch.draftsRemove?.filter((key) => files.get(key) === 'folded')
+    for (const key of patch.draftsRemove ?? []) {
+      files.delete(key)
+    }
     for (const [key, draft] of Object.entries(patch.draftsSet ?? {})) {
+      const compacted =
+        !isBoundary(patch, key, draft.startedHere) && foldDraft(waiting, id, key, draft.startedHere)
       if (draft.startedHere) {
-        started.add(key)
+        files.set(key, 'started')
+      } else if (compacted || files.get(key) === 'folded') {
+        files.set(key, 'folded')
       } else {
-        started.delete(key)
+        files.delete(key)
       }
     }
-    if (started.size) {
-      startedByServer.set(id, started)
+    if (files.size) {
+      origins.set(id, files)
     } else {
-      startedByServer.delete(id)
+      origins.delete(id)
     }
-    enqueue(waiting, id, removedHere?.length ? { ...patch, draftsRemovedHere: removedHere } : patch)
+    enqueue(waiting, id, {
+      ...patch,
+      ...(removedHere?.length ? { draftsRemovedHere: removedHere } : {}),
+      ...(folded?.length ? { draftsFolded: folded } : {})
+    })
     const result = (completion ??= Promise.withResolvers<void>())
     void drain()
     return result.promise
