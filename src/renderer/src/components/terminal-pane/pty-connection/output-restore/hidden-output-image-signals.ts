@@ -18,6 +18,13 @@ function endsInsideEscape(text: string): boolean {
   return signals.isInSequence
 }
 
+/** The clipboard writes and the like in output that was queued for the terminal and never got there. */
+export function signalsOfDiscardedOutput(text: string): string {
+  return (new CoveredOutputSignals().read(text).match(OSC_SEQUENCE) ?? [])
+    .filter((signal) => !COLOR_SEQUENCE.test(signal))
+    .join('')
+}
+
 /**
  * The pane never writes output that an image replaced, so the terminal still needs its clipboard writes and the like.
  * Returns the escape that an older host left out of its image, as far as these signals tell.

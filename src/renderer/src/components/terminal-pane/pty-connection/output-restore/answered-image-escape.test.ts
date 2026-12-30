@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createPtyOutputProcessor } from '../../pty-transport/output/pty-output-processor'
+import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { createRemotePane, createSnapshotRequests } from './hidden-output-restore-pane-fixture'
 
 beforeEach(() => {
@@ -41,4 +42,18 @@ it.each([
   await vi.advanceTimersByTimeAsync(100)
   expect(written).toBe(expected)
   expect(getMainBufferSnapshot).toHaveBeenCalledTimes(1)
+})
+
+it('keeps the clipboard write in output that never got to the terminal before an answer painted', async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session } = createRemotePane(getMainBufferSnapshot)
+  let written = ''
+  session.writePtyOutputToXterm = (data) => {
+    written += data
+  }
+  writeTerminalOutput(session.pane.terminal, `one${CLIPBOARD}\x1b[3`, { foreground: false })
+  session.markHiddenOutputRestoreNeeded()
+  answer(0, { seq: 20, pendingEscapeTailAnsi: '\x1b[3' })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(written).toBe(`\x18\x1b^\x1b\\${CLIPBOARD}\x1b[3`)
 })

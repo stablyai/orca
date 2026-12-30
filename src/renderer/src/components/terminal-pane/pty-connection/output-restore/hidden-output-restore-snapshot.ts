@@ -15,6 +15,7 @@ import {
   RESET_AFTER_BYTE_GAP,
   buildKittyKeyboardRestore
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { LEAVE_SEQUENCE } from '#shared/terminal/output/terminal-covered-output-signals'
 import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
 import {
   flushTerminalOutput,
@@ -39,6 +40,7 @@ import {
 } from '../../snapshots/restored-snapshot-coverage'
 import { recordTerminalFreezeBreadcrumb } from '@/lib/pane-manager/render-health/terminal-freeze-breadcrumbs'
 
+import { signalsOfDiscardedOutput } from './hidden-output-image-signals'
 import type { HiddenOutputRestoreSnapshotSession } from './hidden-output-restore-snapshot-session'
 import type { PtyBufferSnapshot } from '../../pty-transport/pty-transport-types'
 
@@ -123,6 +125,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
     const hasSnapshotDimensions = hasPositiveTerminalDimensions(snapshot.cols, snapshot.rows)
     let skippedAltFrame = false
     let newerImageSeq: number | undefined
+    let discardedSignals = ''
     try {
       await session.structuralReplayCoordinator.run(
         async () => {
@@ -154,9 +157,13 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
             flushTerminalOutput(session.pane.terminal)
           } else {
             // The snapshot covers the queued bytes xterm never parsed; answer their 14t/16t like other dropped chunks.
-            for (const discarded of discardTerminalOutput(session.pane.terminal)) {
+            const discardedOutput = discardTerminalOutput(session.pane.terminal)
+            for (const discarded of discardedOutput) {
               session.respondToDiscardedPixelSizeQueries(discarded.data)
             }
+            discardedSignals = signalsOfDiscardedOutput(
+              discardedOutput.map(({ data }) => data).join('')
+            )
           }
           if (
             hasSnapshotDimensions &&
@@ -237,6 +244,16 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
           }
           recordTerminalOutput(session.pane.terminal)
           await waitForTerminalReplayWritesParsed(session.pane.terminal)
+          if (
+            discardedSignals &&
+            !session.disposed &&
+            session.transport.getPtyId() === restorePtyId
+          ) {
+            session.writePtyOutputToXterm(
+              `${LEAVE_SEQUENCE}${discardedSignals}${session.shownImageEscape.tail}`,
+              true
+            )
+          }
           if (session.deps.isVisibleRef.current) {
             presentPaneViewport(session.pane)
             recordTerminalFreezeBreadcrumb('stale-pixel-restore-present', {
