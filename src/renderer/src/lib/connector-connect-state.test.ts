@@ -592,7 +592,7 @@ it('opens only Microsoft’s own page for Teams, and no foreign link ends the si
   await act(() => redeemTeamsLink('o'.repeat(43)))
   expect(result.current).toEqual({ status: 'linked', link: teamsLink })
 
-  // "It's me" says it is connected only after a sign-in of its own, and closing it ends no other.
+  // "Link Orca account" in Teams says it is connected only after a sign-in of its own, and closing it ends no other.
   const itsMe = renderHook(() => useConnectorConnect('local', 'teams', 'its-me'))
   expect(itsMe.result.current).toEqual({ status: 'idle' })
   act(() => cancelConnectorConnect('local', 'teams', 'its-me'))

@@ -54,14 +54,14 @@ function useAccountLinkWords(link: AccountLink, hostEmail: string | undefined): 
       why: t('bots.teams.itsMe.why', 'so your bots know you in Teams'),
       which: t(
         'bots.teams.itsMe.which',
-        'Sign in with the account you use in Teams at the company where you pressed It’s me. It is linked to your Orca account.'
+        'Sign in with the account you use in Teams at the company where you pressed Link Orca account. It is linked to your Orca account.'
       ),
       next: t('bots.teams.setup.continue', 'Continue with Microsoft'),
       waiting: t('bots.teams.setup.waiting', 'Finish signing in to Microsoft in your browser…'),
       stopped: t('bots.teams.problem.signIn', 'The Microsoft sign-in didn’t finish.'),
       again: t(
         'bots.teams.itsMe.again',
-        'Each It’s me works once and for ten minutes. Press it again in Teams.'
+        'Each Link Orca account button works once and for ten minutes. Press it again in Teams.'
       ),
       goBack: t('bots.teams.itsMe.goBack', 'Go back to Teams and ask again.'),
       done: t('bots.teams.itsMe.done', 'Your Microsoft account is connected'),
