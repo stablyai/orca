@@ -67,7 +67,7 @@ function needsChatRevealRefresh(pane: ManagedPaneInternal): boolean {
   if (
     !getActiveDomRenderer(terminal) ||
     pane.webglDisabledAfterContextLoss ||
-    (pane.gpuRenderingEnabled && shouldUseTerminalWebgl(pane))
+    (pane.gpuRenderingEnabled && shouldUseTerminalWebgl(pane, { allowProbe: false }))
   ) {
     return true
   }

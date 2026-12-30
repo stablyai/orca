@@ -1,3 +1,6 @@
+import { uiZoomFactorFromLevel } from '../../../../../shared/app-lifecycle/windows/ui-zoom-level'
+import { watchDevicePixelRatio } from '../../device-pixel-ratio-watch'
+
 export type TerminalWebglAutoDecision = {
   allowWebgl: boolean
   reason:
@@ -18,6 +21,8 @@ let cachedDecision: TerminalWebglAutoDecision | null = null
 let cachedDecisionAt = 0
 let lastWindowsLossInvalidationAt = Number.NEGATIVE_INFINITY
 let pendingWindowsRevalidateAt = 0
+const liveWebglContexts = new Set<object>()
+let stopWindowsDisplayWatcher: (() => void) | null = null
 
 const WINDOWS_LOSS_REVALIDATE_COOLDOWN_MS = 5_000
 const WINDOWS_DECISION_TTL_MS = 30_000
@@ -33,6 +38,56 @@ export function resetTerminalWebglAutoDecision(): void {
   cachedDecisionAt = 0
   lastWindowsLossInvalidationAt = Number.NEGATIVE_INFINITY
   pendingWindowsRevalidateAt = 0
+  stopWindowsDisplayWatcher?.()
+  stopWindowsDisplayWatcher = null
+}
+
+export function noteLiveTerminalWebglContext(context: object, live: boolean): void {
+  if (live) {
+    liveWebglContexts.add(context)
+  } else {
+    liveWebglContexts.delete(context)
+  }
+}
+
+function readWindowsDisplayKey(): string {
+  const scr = window.screen as (Screen & { isExtended?: boolean }) | undefined
+  const scale = Math.round(
+    ((window.devicePixelRatio || 1) /
+      uiZoomFactorFromLevel(window.api?.ui?.getZoomLevel?.() ?? 0)) *
+      100
+  )
+  return `${scr?.width ?? 0}x${scr?.height ?? 0}@${scale}:${scr?.colorDepth ?? 0}:${Boolean(scr?.isExtended)}`
+}
+
+/** Drop a cached Windows "yes" once when display size, scale, depth or topology changes. */
+export function ensureWindowsDisplayChangeWatcher(onDisplayChanged: () => void): void {
+  if (stopWindowsDisplayWatcher || !isWindowsRendererHost() || typeof window === 'undefined') {
+    return
+  }
+  let lastKey = readWindowsDisplayKey()
+  const onChange = (): void => {
+    const nextKey = readWindowsDisplayKey()
+    if (nextKey === lastKey) {
+      return
+    }
+    lastKey = nextKey
+    if (!cachedDecision?.allowWebgl) {
+      return
+    }
+    cachedDecision = null
+    cachedDecisionAt = 0
+    onDisplayChanged()
+  }
+  const screenTarget = window.screen as unknown as EventTarget | undefined
+  screenTarget?.addEventListener?.('change', onChange)
+  const stopDpr = watchDevicePixelRatio(onChange)
+  window.addEventListener('resize', onChange)
+  stopWindowsDisplayWatcher = () => {
+    screenTarget?.removeEventListener?.('change', onChange)
+    stopDpr()
+    window.removeEventListener('resize', onChange)
+  }
 }
 
 /** Renderer-wide throttled invalidation so Windows RDP/GPU switches re-evaluate without loss storms. */
@@ -209,13 +264,34 @@ function resolveWindowsWebglAutoDecision(): TerminalWebglAutoDecision {
   }
 }
 
+function isWindowsDecisionExpired(decision: TerminalWebglAutoDecision, now: number): boolean {
+  // Keep Windows "yes" while any terminal holds a live WebGL context; "no" and idle "yes" still expire.
+  return (
+    (pendingWindowsRevalidateAt > 0 && now >= pendingWindowsRevalidateAt) ||
+    (!(decision.allowWebgl && liveWebglContexts.size > 0) &&
+      now - cachedDecisionAt >= WINDOWS_DECISION_TTL_MS)
+  )
+}
+
+/** Read a valid cached or non-probing auto decision without creating a throwaway WebGL context. */
+export function peekTerminalWebglAutoDecision(now = Date.now()): TerminalWebglAutoDecision | null {
+  if (cachedDecision) {
+    return !isWindowsRendererHost() || !isWindowsDecisionExpired(cachedDecision, now)
+      ? cachedDecision
+      : null
+  }
+  if (!isWindowsRendererHost() && !isLinuxRendererHost()) {
+    return { allowWebgl: true, reason: 'non-linux', renderer: null, vendor: null }
+  }
+  return null
+}
+
 export function getTerminalWebglAutoDecision(now = Date.now()): TerminalWebglAutoDecision {
   if (cachedDecision) {
     const windowsHost = isWindowsRendererHost()
     const pendingWindowsRevalidate =
       windowsHost && pendingWindowsRevalidateAt > 0 && now >= pendingWindowsRevalidateAt
-    const expiredWindowsDecision = windowsHost && now - cachedDecisionAt >= WINDOWS_DECISION_TTL_MS
-    if (!pendingWindowsRevalidate && !expiredWindowsDecision) {
+    if (!windowsHost || !isWindowsDecisionExpired(cachedDecision, now)) {
       return cachedDecision
     }
     if (pendingWindowsRevalidate) {

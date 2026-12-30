@@ -16,9 +16,9 @@ import {
   shouldUseTerminalWebgl
 } from './pane-webgl-renderer'
 import {
-  getTerminalWebglAutoDecision,
   isWindowsRendererHost,
-  noteWindowsWebglContextLoss
+  noteWindowsWebglContextLoss,
+  peekTerminalWebglAutoDecision
 } from './terminal-webgl-auto-policy'
 import { presentPaneViewport } from './pane-viewport-present'
 import { clearDomPrewarmOwnership } from './pane-webgl-prewarm'
@@ -226,7 +226,12 @@ export function canLightResumePaneRendering(
       return true
     }
     if (pane.webglAddon) {
-      return isPaneWebglContextLost(pane)
+      return (
+        isPaneWebglContextLost(pane) ||
+        (pane.terminalGpuAcceleration === 'auto' &&
+          isWindowsRendererHost() &&
+          peekTerminalWebglAutoDecision()?.allowWebgl === false)
+      )
     }
     if (isHiddenDomRendererDetached(pane.terminal)) {
       return true
@@ -235,7 +240,7 @@ export function canLightResumePaneRendering(
       pane.gpuRenderingEnabled &&
       !pane.webglDisabledAfterContextLoss &&
       !pane.webglAttachFailedSinceRecovery &&
-      shouldUseTerminalWebgl(pane)
+      shouldUseTerminalWebgl(pane, { allowProbe: false, unknownFallback: true })
     )
   })
 }
@@ -278,7 +283,7 @@ export function resumePaneRendering(
       pane.webglAddon &&
       pane.terminalGpuAcceleration === 'auto' &&
       isWindowsRendererHost() &&
-      !getTerminalWebglAutoDecision().allowWebgl
+      peekTerminalWebglAutoDecision()?.allowWebgl === false
     ) {
       disposeWebgl(pane, { refreshDimensions: true })
     }

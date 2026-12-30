@@ -153,7 +153,7 @@ export type PaneRenderingDiagnostics = {
   webglContextLossesInWindow?: number
   webglAttachFailedSinceRecovery: boolean
   hasComplexScriptOutput: boolean
-  terminalWebglAutoDecision: TerminalWebglAutoDecision
+  terminalWebglAutoDecision: TerminalWebglAutoDecision | null
   hasWebgl: boolean
 }
 

@@ -100,7 +100,7 @@ function prewarmHiddenPaneRendering(
       if (
         pane.webglAttachmentDeferred &&
         pane.gpuRenderingEnabled &&
-        shouldUseTerminalWebgl(pane)
+        shouldUseTerminalWebgl(pane, { allowProbe: false, unknownFallback: true })
       ) {
         const renderer = getAttachedTerminalRenderer(pane.terminal)
         if (renderer && !temporaryDomRenderers.has(renderer)) {
