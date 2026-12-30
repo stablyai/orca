@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify individual export reads and measure CI and local peaks across revisions
+run-name: Compare changed-file grep with Git across sibling commits
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Unused exports on ${{ matrix.os }} with ${{ matrix.order }}
+    name: History grep on ${{ matrix.os }} with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -24,7 +24,7 @@ jobs:
             order: head-first
           - os: windows-2022
             order: parent-first
-    timeout-minutes: 34
+    timeout-minutes: 15
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -39,430 +39,145 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: fa6db2a257770123f3d89517b7f626814f811ab9
+          ref: b15eceb2973ada372baf59661e0456f626a52cc0
           fetch-depth: 2
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          cache-pnpm-store: 'false'
-          native-runtime: node
-          node-version: '24'
-      - name: Check aliases comments cycles and worker handoff then compare every cached fact and 36 full commands
+
+      - name: Verify every revision against Git and measure a full source search
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = fa6db2a257770123f3d89517b7f626814f811ab9
-          test "$(git rev-parse HEAD~1)" = 595f2ce48276b7149979add508fdee408e1b4576
+          test "$(git rev-parse HEAD)" = b15eceb2973ada372baf59661e0456f626a52cc0
+          test "$(git rev-parse HEAD~1)" = d74a223b45dea251e4e9a5d111774f082561881e
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/scope.sh" <<'PROBE'
-          set -euo pipefail
-          if command -v systemd-run >/dev/null && [[ -S /run/user/$(id -u)/bus && -O /run/user/$(id -u) ]];then
-            export XDG_RUNTIME_DIR=/run/user/$(id -u)
-            if systemctl --user is-active default.target >/dev/null 2>&1;then
-              export METER_SCOPE=user
-              exec systemd-run --user --quiet --scope --collect --property=MemoryAccounting=yes -- python3 "$@"
-            fi
-          fi
-          exec python3 "$@"
-          PROBE
-          cat > "$RUNDIR/meter.py" <<'PROBE'
+          cat > "$RUNDIR/ci_fixture.py" <<'PROBE'
           from pathlib import Path
-          import time,os,resource,ctypes,subprocess as sp,sys,json
-          # Read the unified hierarchy. On a dedicated CI VM the agent's own cgroup is an acceptable fallback.
-          def find_group():
-              for line in Path('/proc/self/cgroup').read_text().splitlines():
-                  if line.startswith('0::'):
-                      parts=Path(line[3:]).parts
-                      if '..' not in parts:
-                          p=Path('/sys/fs/cgroup', *parts[1:])
-                          if (p/'memory.stat').is_file():return p
-              p=Path('/sys/fs/cgroup')
-              assert (p/'memory.stat').is_file()
-              return p
-          group=find_group()
-          swap=group/'memory.swap.current'
-          has_swap=swap.is_file()
-          def anon():
-              data=(group/'memory.stat').read_text()
-              total=sum(int(v.split()[1])for v in data.splitlines()if v.startswith(('anon ','shmem ')))
-              return (total+(int(swap.read_text())if has_swap else 0))/1048576
-          def space(p):
-              a=(p/'stat').read_text().rsplit(')',1)[1].split()
-              # startcode, endcode, startstack and the original argument/environment bounds change on exec.
-              return tuple(a[23:26]+a[45:49])
-          def tree(root):
-              todo={root}
-              seen=set()
-              total=0;roles={};ids=set();stable=True
-              while todo:
-                  pid=todo.pop()
-                  if pid in seen:continue
-                  seen.add(pid)
-                  p=Path('/proc',str(pid))
-                  try:
-                      before=space(p)
-                      v=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines()if l.startswith(('Pss_Anon:','Pss_Shmem:','SwapPss:')))/1024
-                      role=(p/'comm').read_text().strip()
-                      after=space(p)
-                      if before!=after or after in ids:stable=False
-                      ids.add(after)
-                      roles[role]=round(roles.get(role,0)+v,2)
-                      total+=v
-                      for task in (p/'task').iterdir():
-                          try:todo.update(int(n) for n in (task/'children').read_text().split())
-                          except OSError:pass
-                  except (OSError,ValueError,IndexError):stable=False
-              return total,roles,stable
-          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
-          kind,label=sys.argv[1:3]
-          base=anon()
-          pss=peak=peakClient=stablePeak=memorySeconds=0;roles={};high={};unstable=0
-          last=lastTime=0
-          t=time.monotonic()
-          p=sp.Popen(sys.argv[3:])
-          samples=0
-          while p.poll() is None:
-              measured=max(0,anon()-base)
-              peak=max(measured,peak)
-              now=time.monotonic()-t
-              memorySeconds+=(measured+last)/2*(now-lastTime)
-              lastTime=now;last=measured
-              v,parts,valid=tree(p.pid)
-              if v>pss:roles=parts;pss=v
-              if valid:
-                  stablePeak=max(stablePeak,v)
-                  for k,value in parts.items():high[k]=max(high.get(k,0),value)
-                  if parts.get('esbuild'):peakClient=max(peakClient,v-parts['esbuild'])
-              else:unstable+=1
-              samples+=1
-              time.sleep(.035)
-          while True:
-              try:os.wait()
-              except ChildProcessError:break
-          wall=time.monotonic()-t
-          if p.returncode:sys.exit(p.returncode)
-          r=resource.getrusage(resource.RUSAGE_CHILDREN)
-          assert peak>0 and stablePeak>0
-          row=dict(kind=kind,label=label,wall=wall,cpu=r.ru_utime+r.ru_stime,pss=pss,stable=stablePeak,roles=roles,roleHigh=high,buildClient=peakClient,peak=peak,memorySeconds=memorySeconds+last*(wall-lastTime)/2,writes=r.ru_oublock/2048,rss=r.ru_maxrss/1024,baseline=base,samples=samples,unstable=unstable,scope=os.environ.get('METER_SCOPE','runner'))
-          print(row,flush=True)
-          with open(Path(os.environ['RUNDIR'])/'metrics','a')as f:f.write(json.dumps(row)+'\n')
-          PROBE
-          cat > "$RUNDIR/normalize.py" <<'PROBE'
-          import json,base64,hashlib
-          from pathlib import Path
-          from collections import Counter
-          def key(file):
-           return base64.urlsafe_b64encode(hashlib.sha256(file.suffix.encode()+b'\0'+file.read_bytes()).digest()).decode().rstrip('=')
-          def compare(cache,skip,kind):
-           facts={};stats=Counter()
-           for file in (cache/'module-export-facts-v4-shards').glob('*.json'):
-            raw=file.read_bytes()
-            assert hashlib.sha256(raw[65:]).hexdigest()==raw[:64].decode()
-            stats['bytes']+=len(raw)
-            for k,(day,row)in json.loads(raw[65:]):
-             if k in skip:continue
-             if kind=='before':
-              exp,imp,stars,com=row
-              names=[[item[0],item[2]if len(item)==3 else item[0]]for item in exp]
-             else:
-              exp,locals_,imp,stars,offsets=row
-              assert locals_ is None or len(locals_)==len(exp)
-              names=[[e,locals_[i]if locals_ is not None else e]for i,e in enumerate(exp)]
-              assert len(offsets)%2==0
-              com=[offsets[i:i+2]for i in range(0,len(offsets),2)]
-             canonical=json.dumps([names,imp,stars,com],ensure_ascii=True,separators=(',',':'))
-             assert k not in facts
-             facts[k]=hashlib.sha256(canonical.encode()).hexdigest()
-             stats.update(entries=1,exports=len(names),references=len(imp),comments=len(com),stars=len(stars))
-           print('FULL',kind,dict(stats),flush=True)
-           return facts
-          PROBE
-          cat > "$RUNDIR/reads.mjs" <<'PROBE'
-          import fs from 'node:fs'
-          import path from 'node:path'
-          import {fileURLToPath,pathToFileURL} from 'node:url'
-          import assert from 'node:assert/strict'
-          import {createHash} from 'node:crypto'
-          const d=path.dirname(fileURLToPath(import.meta.url))
-          const file=path.resolve('config/scripts/static-analysis/module-exports/unused-exports.mjs')
-          const code=fs.readFileSync(file,'utf8')
-          const url=pathToFileURL(file)
-          const isolated=path.join(d,'instrumented-reads.mjs')
-          const checked=code.replaceAll(/'(\.\.?\/[^']+\.mjs)'/g,(_,p)=>"'"+new URL(p,url).href+"'")
-          assert.ok(checked.includes('function isReadInOwnFile(text, { name, local })'))
-          const injected=checked.replace('function isReadInOwnFile(text, { name, local })','export function fast(text, { name, local })')+
-            '\nexport const seen=[];function isReadInOwnFile(text,item){seen.push([text,item]);return fast(text,item)}\n'
-          function reference(text, { name, local }) {
-            const word = (local ?? name).replace(/\$/g, '\\$&')
-            const mentions = text.match(new RegExp(String.raw`(?<![\w$])${word}(?![\w$])`, 'g')) ?? []
-            return mentions.length > (local === null ? 2 : 1)
-          }
-          try{
-           fs.writeFileSync(isolated,injected)
-           const {findUnusedExports,seen,fast}=await import(pathToFileURL(isolated))
-           let fixed=0
-           for (const word of ["x","$","$_","a$a","a1","_","0","XX","ABAB","a.b","é","éx","\\w",""]){
-            for(const local of [null,word]){
-             for(const before of ['',' ','.','a','$','\n','💬','9','é','_','-']){
-              for(const after of ['',' ','X','9','_','$','-','💬']){
-               for(const count of [1,2,3,4]){
-                const text=[word,word,before+word+after,word].slice(0,count).join(' ')
-                assert.equal(reference(text,{name:word,local}),fast(text,{name:word,local}))
-                fixed++
-               }
-              }
-             }
-            }
-           }
-           if(process.argv[2]==='small'){
-            console.log("PASS",fixed,"boundary cases")
-           }else{
-            const result=await findUnusedExports(process.cwd())
-            assert.ok(result.length>100 && seen.length>13000)
-            function measure(fn){
-             const start=process.cpuUsage()
-             const all=seen.map(([text,item])=>fn(text,item))
-             const used=process.cpuUsage(start)
-             return [all,(used.user+used.system)/1000]
-            }
-            const [prior,left]=measure(reference)
-            const [now,right]=measure(fast)
-            assert.deepEqual(now,prior)
-            console.log('PASS',fixed,'boundary cases and',now.length,'actual references. CPU ms',left,right)
-            console.log(result.length,createHash('sha256').update(JSON.stringify(result)).digest('hex'))
-           }
-          }finally{fs.rmSync(isolated,{force:true})}
-          PROBE
-          cat > "$RUNDIR/timed.mjs" <<'PROBE'
-          import assert from 'node:assert/strict'
-          import {spawnSync} from 'node:child_process'
-          import {pathToFileURL} from 'node:url'
-          import path from 'node:path'
-          const {ratchetTreeEnv}=await import(pathToFileURL(path.resolve('config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs')))
-          const root=process.cwd()
-          const direct=process.argv[3].startsWith('direct')
-          const tree=direct?{}:await ratchetTreeEnv(root,4)
-          assert.equal(Object.keys(tree).some(k=>k.startsWith('ORCA_RATCHET_TREE_SNAPSHOT')),!direct)
-          const command=[path.join(process.env.RUNDIR,'meter.py'),...process.argv.slice(2),process.execPath,'config/scripts/static-analysis/ratchets/source-budget/check-unused-export-ratchet.mjs']
-          const p=spawnSync('bash',[path.join(process.env.RUNDIR,'scope.sh'),...command],{stdio:'inherit',env:{...process.env,...tree},timeout:252000})
-          if(p.error)throw p.error
-          assert.equal(p.status,0)
-          PROBE
-          cat > "$RUNDIR/verify.mjs" <<'PROBE'
-          import path from 'node:path'
-          import {pathToFileURL}from 'node:url'
-          import {createHash}from 'node:crypto'
-          const {findUnusedExports}=await import(pathToFileURL(path.resolve('config/scripts/static-analysis/module-exports/unused-exports.mjs')))
-          const all=await findUnusedExports(process.cwd())
-          console.log(all.length,createHash('sha256').update(JSON.stringify(all)).digest('hex'))
-          PROBE
-          cat > "$RUNDIR/compare.py" <<'PROBE'
-          from pathlib import Path
-          import os,subprocess as sp,sys,json,statistics,hashlib,base64
-          d=Path(os.environ['RUNDIR'])
-          def git(*args):return sp.check_output(['git',*args],encoding='utf8',timeout=35).strip()
-          assert os.environ.get('GITHUB_ACTIONS')=='true'
-          head,parent=git('rev-parse','HEAD'),git('rev-parse','HEAD^')
-          assert not git('status','--porcelain')
-          order=[('before',parent),('after',head)]
-          if os.environ['PAIR']=='head-first':order.reverse()
-          env=os.environ.copy()
-          for k in ['CI','GITHUB_ACTIONS','FORCE_COLOR','ORCA_MODULE_EXPORT_FACTS_CACHE','ORCA_RATCHET_TREE_SNAPSHOT']:
-           env.pop(k,None)
-          env.update(NO_COLOR='1',ORCA_CODE_QUALITY_BASE=parent)
-          cache=Path('.git/orca-cache')
-          from normalize import key,compare
-          changed=[Path(p)for p in git('diff','--name-only',parent,head).splitlines()]
-          assert all('module-exports/'in str(p) for p in changed)
-          sets={}
-          def move(a,b):
-           if a.exists():
-            assert not b.exists()
-            a.rename(b)
-          move(cache,d/'initial')
-          ref={}
-          runs={}
-          edits=0
-          source=Path('src/main/runtime/orca-runtime.ts')
-          original=source.read_bytes()
-          try:
-           for i,phase in enumerate(['first','first','repeat','repeat']+['edit','repeat']*4+['direct','direct']+['ci']*4):
-            runs[phase]=runs.get(phase,0)+1
-            if phase=='edit':edits+=1
-            label=phase+'-'+str(i)
-            for kind,sha in (order if runs[phase]%2 else reversed(order)):
-             git('switch','--detach',sha)
-             assert not git('status','--porcelain') and source.read_bytes()==original
-             if phase=='first':move(d/('cache-'+kind),d/('first-cache-'+kind))
-             move(d/('cache-'+kind),cache)
-             if phase in ('edit','repeat') and edits:source.write_bytes(original+b'\n// edit '+str(edits).encode()+b'\n')
-             try:
-              p=sp.run(['node',d/'timed.mjs',kind,label],stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf8',errors='replace',env={**env,'CI':'true'}if phase in ('node','ci')else env,timeout=417)
-             finally:
-              if phase in ('edit','repeat') and edits:source.write_bytes(original)
-             print(label,kind,p.stdout[-1640:],flush=True)
-             p.check_returncode()
-             lines=[l for l in p.stdout.splitlines()if 'unused-export ratchet OK' in l]
-             assert len(lines)==1 and ref.setdefault('result',lines)==lines,(lines,p.stdout[-315:])
-             if phase=='first':
-              facts=compare(cache,set(map(key,changed)),kind)
-              assert len(facts)>45000
-              assert sets.setdefault('cold',facts)==facts
-              result=sp.check_output(['node',d/('reads.mjs' if kind=='after' else 'verify.mjs')],env=env,text=True,timeout=93).strip()
-              if kind=='after':
-               assert 'boundary cases' in result
-               print(result.splitlines()[0])
-              result=result.splitlines()[-1]
-              assert ref.setdefault('graph',result)==result
-              print('PASS',kind,'full ordered results',result)
-             print('PASS',label,kind,'same diagnostics')
-             move(cache,d/('cache-'+kind))
-             assert not git('status','--porcelain')
-          finally:git('switch','--detach',head)
-          rows=[json.loads(l)for l in (d/'metrics').read_text().splitlines()]
-          assert len(rows)==36,len(rows)
-          for m in rows:print('Metric',json.dumps(m))
-          out=['### Unused exports on the full repository','','The same checked-in source with separate caches, four successive edits and alternating pair order. Direct reads omit the bundled snapshot and CI parses everything. Peak is cgroup anonymous, shared and swapped memory less the starting value.','','| Phase | Version | Count | Wall s | CPU s | Peak MiB | Stable PSS MiB | MiB × s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|---:|']
-          for phase,n in [('first',2),('repeat',6),('edit',4),('direct',2),('ci',4)]:
-           for kind in ['before','after']:
-            items=[m for m in rows if m['label'].startswith(phase)and m['kind']==kind]
-            assert len(items)==n
-            out.append('| '+phase+' | '+kind+' | '+str(n)+' | '+' | '.join(f'{statistics.mean(m[k]for m in items):.3f}'for k in ('wall','cpu','peak','stable','memorySeconds','writes'))+' |')
-          print(*out,sep='\n')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:print(*out,sep='\n',file=f)
-          print('PASS 36 matching commands')
-          PROBE
-          cat > "$RUNDIR/probe.mjs" <<'PROBE'
-
-          import os from 'node:os'
-          import threads from 'node:worker_threads'
-          import path from 'node:path'
-          import {mkdtempSync, mkdirSync, writeFileSync, readdirSync, rmSync, unlinkSync, readFileSync} from 'node:fs'
-          import {createHash} from 'node:crypto'
-          import {syncBuiltinESMExports} from 'node:module'
-          import {spawnSync} from 'node:child_process'
-          import {fileURLToPath,pathToFileURL} from 'node:url'
-          import assert from 'node:assert/strict'
-          const d=path.dirname(fileURLToPath(import.meta.url))
-          const self=fileURLToPath(import.meta.url)
-          const entry='config/scripts/static-analysis/module-exports/unused-exports.mjs'
-          const run=(cmd,args,opts={})=>{
-           const p=spawnSync(cmd,args,{encoding:'utf8',windowsHide:true,timeout:120000,...opts})
-           if(p.status!==0)console.error(p.stderr?.slice(-880),p.stdout?.slice(-225))
-           if(p.error)throw p.error
-           assert.equal(p.status,0)
-           return p.stdout.trim()
-          }
-          if(process.argv[2]==='worker'){
-           const root=process.argv[3],code=process.argv[4],state=process.argv[5]
-           const max=Math.min(os.availableParallelism(),2)
-           os.availableParallelism=()=>max
-           let count=0
-           threads.Worker=class extends threads.Worker{
-            constructor(...args){super(...args);count++}
-           }
-           syncBuiltinESMExports()
-           const {findUnusedExports}=await import(pathToFileURL(code))
-           const out=await findUnusedExports(root)
-           const has=(file,n)=>out.some(x=>x.file===file&&x.name===n)
-           assert.ok(has('src/dead.ts','staleName'))
-           assert.ok(has('src/dead.ts','dollar$Keeper'))
-           assert.ok(!has('src/dead.ts','onlyAlias'))
-           assert.ok(!has('src/dead.ts','documentedExternally'))
-           assert.ok(has('src/dead.ts','readByTool')===false)
-           assert.ok(!has('src/live.ts','usedByStar'))
-           assert.ok(has('src/live.ts','commentIsNotARead'))
-           assert.ok(has('src/live.ts','transitivelyRead')===!['edit','batch','disabled','ci'].includes(state))
-           assert.ok(!has('src/target.ts','localValue'))
-           assert.ok(!has('src/target.native.ts','localValue'))
-           assert.ok(!has('src/forward.ts','usedAlias'))
-           assert.ok(has('src/forward.ts','neverReadAlias'))
-           assert.equal(out.filter(x=>x.file.startsWith("src/n")&&x.file!=="src/namespace.ts").length,513)
-           assert.ok(has("src/isolated.ts","alsoUnused"))
-           assert.ok(!has("src/isolated.ts","doNotDrop"))
-           console.log(JSON.stringify({count,n:out.length,digest:createHash('sha256').update(JSON.stringify(out)).digest('hex'),max}))
-          }else{
-           const git=(...args)=>run('git',args)
-           const local=process.argv[2]==='local'
-           const sha=git('rev-parse','HEAD')
-           const parent=local?sha:git('rev-parse','HEAD^')
-           const folder=mkdtempSync(path.join(d,'fixture-'))
-           const env={...process.env}
-           for(const k of ['CI','GITHUB_ACTIONS','ORCA_MODULE_EXPORT_FACTS_CACHE','ORCA_RATCHET_TREE_SNAPSHOT','GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE'])delete env[k]
-           const save=(rel,source)=>{
-            const dst=path.join(folder,rel)
-            mkdirSync(path.dirname(dst),{recursive:true})
-            writeFileSync(dst,source+'\n')
-           }
-           const launch=(label,phase,code)=>{
-            const e={...env,...(phase==='ci'?{CI:'true'}:phase==='disabled'?{ORCA_MODULE_EXPORT_FACTS_CACHE:'0'}:{})}
-            const data=JSON.parse(run(process.execPath,[self,'worker',folder,code,phase],{env:e}))
-            console.log('CHECK',label,phase,data.n,data.count,data.digest.slice(0,12))
-            if(['first','batch','disabled','ci'].includes(phase))assert.equal(data.count,data.max)
-            if(phase==='edit')assert.equal(data.count,label==='after'?0:1)
-            if(phase==='repeat')assert.equal(data.count,0)
-            return data.digest
-           }
-           const initial=()=>{
-            save('src/dead.ts',"/* 🍊 α */ export const staleName = 1 // staleName\nexport const dollar$Keeper = 2 // dollar$Keeper\nconst foo = 4; export {foo as onlyAlias}; console.log(foo)\nexport const documentedExternally = 8;export const readByTool = 6;")
-            save('config/tool.ts',"const names = 'documentedExternally readByTool'")
-            save('src/live.ts','export const usedByStar=1; export const commentIsNotARead=0 /* commentIsNotARead */; export const transitivelyRead = 1')
-            save('src/stars.ts',"export * from './live'; export * from './cycle'")
-            save('src/cycle.ts',"export * from './stars'")
-            save('src/target.ts','export const localValue=1')
-            save('src/target.native.ts','export const localValue=2')
-            save('src/forward.ts',"export {usedByStar as usedAlias, usedByStar as neverReadAlias} from './live'")
-            save('src/use.ts',"import {usedByStar} from './stars'; import {localValue} from './target';import {usedAlias} from './forward'")
-            save('src/look.ts','export type Type1 = number')
-            save('src/namespace.ts',"import * as lib from './look'; type Ref = lib.Type1")
-            save('src/dynamic.ts',"const {usedByStar} = await import('./live')")
-            save('src/isolated.ts',"export const doNotDrop = 1;export const alsoUnused = 'two'")
-            save('src/reader.ts',"import { doNotDrop } from './isolated'")
-            for(let k=0;k<513;k++)save('src/n'+k+'.ts','export const number'+k+' = '+k)
-           }
-           const ref=new Map()
-           const compare=(label,phase,code)=>{
-            const value=launch(label,phase,code)
-            assert.equal(ref.get(phase)??value,value)
-            ref.set(phase,value)
-           }
-           try{
-            if(!local)assert.equal(git('status','--porcelain'),'')
-            run('git',['init','-q',folder],{env})
-            for(const [label,h] of [['before',parent],['after',sha]]){
-             if(!local)git('switch','--detach',h)
-             initial()
-             const code=local&&label==='before'?path.join(d,'reference',entry):path.resolve(entry)
-             compare(label,'first',code)
-             compare(label,'repeat',code)
-             save('src/reader.ts',"import {doNotDrop} from './isolated';import {transitivelyRead} from './stars'")
-             compare(label,'edit',code)
-             for(let k=0;k<503;k++)save('src/n'+k+'.ts','export const next'+k+' = '+k)
-             for(const stage of ['batch','disabled','ci'])compare(label,stage,code)
-            }
-            assert.equal(ref.get('first'),ref.get('repeat'))
-            assert.notEqual(ref.get('first'),ref.get('edit'))
-            assert.equal(ref.get('batch'),ref.get('disabled'))
-            assert.equal(ref.get('batch'),ref.get('ci'))
-            console.log('PASS cold, cached, one edit, 503 edits, disabled and CI results in the same Git directory')
-           } finally{
-            if(!local)git('switch','--detach',sha)
-            rmSync(folder,{recursive:true,force:true})
-           }
-          }
+          import os,sys,json,time,hashlib,subprocess as sp,tempfile,platform
+          d=Path(__file__).resolve().parent
+          entry=Path('config/scripts/git/history/grep-commits.mjs').resolve()
+          root=Path.cwd()
+          order=os.environ.get('PAIR','head-first')
+          linux=sys.platform=='linux'
+          os.environ.update(GIT_CONFIG_NOSYSTEM='1',GIT_CONFIG_GLOBAL=os.devnull,GIT_TERMINAL_PROMPT='0',GIT_AUTHOR_NAME='Fixture',GIT_AUTHOR_EMAIL='fixture@localhost',GIT_COMMITTER_NAME='Fixture',GIT_COMMITTER_EMAIL='fixture@localhost',GIT_CONFIG_COUNT='2',GIT_CONFIG_KEY_0='grep.threads',GIT_CONFIG_VALUE_0='2',GIT_CONFIG_KEY_1='index.threads',GIT_CONFIG_VALUE_1='2')
+          for k in ('GIT_DIR','GIT_WORK_TREE','GIT_OBJECT_DIRECTORY','GIT_INDEX_FILE','GIT_ALTERNATE_OBJECT_DIRECTORIES'):os.environ.pop(k,None)
+          def git(*args,where=None,data=None,binary=False):
+           b=sp.check_output(['git','-c','pack.threads=2','-c','gc.auto=0',*args],cwd=where,input=data,timeout=65)
+           return b if binary else b.decode().strip()
+          def gitgrep(refs,pattern,paths):
+           return ['git','--literal-pathspecs','grep','-ElaHz','--no-color','--full-name','--no-textconv','-e',pattern,*refs,'--',*paths]
+          def truth(result,refs):
+           by_ref={r:set()for r in refs}
+           for name in result.decode().split('\0'):
+            if not name:continue
+            ref,file=name.split(':',1)
+            by_ref[ref].add(file)
+           return [{'commit':r,'files':sorted(by_ref[r])}for r in refs]
+          def compare(repo,refs,pattern,paths,mode,metric=False):
+           inp=('\r\n'.join(refs)+'\r\n').encode()
+           grouped=[gitgrep(refs,pattern,paths)]if mode=='batch'else [gitgrep([r],pattern,paths)for r in refs] if mode=='separate'else [['node',str(entry),pattern,*paths]]
+           wall0=time.monotonic()
+           costs={'wall':0,'cpu':0,'rss':0}
+           output=[]
+           for cmd in grouped:
+            with tempfile.TemporaryFile(dir=d) as f:
+             p=sp.Popen(cmd,cwd=repo,stdin=sp.PIPE,stdout=f,stderr=None)
+             p.stdin.write(inp if mode=='incremental' else b'');p.stdin.close()
+             if linux:
+              _,status,account=os.wait4(p.pid,0)
+              p.returncode=os.waitstatus_to_exitcode(status)
+              costs['cpu']+=account.ru_utime+account.ru_stime
+              costs['rss']=max(costs['rss'],account.ru_maxrss/1024)
+             else:p.wait(timeout=128)
+             f.seek(0);payload=f.read()
+             assert p.returncode==0 or (mode!='incremental' and p.returncode==1 and not payload),(mode,p.returncode)
+             output.append(payload)
+           costs['wall']=time.monotonic()-wall0
+           raw=b''.join(output)
+           val=[json.loads(i)for i in raw.splitlines()]if mode=='incremental'else truth(raw,refs)
+           if metric:
+            print('METRIC',json.dumps(dict(mode=mode,order=order,refs=len(refs),hits=sum(len(x['files'])for x in val),**{k:round(v,4)for k,v in costs.items()})),flush=True)
+           return val
+          def fixtures(repo):
+           stream=bytearray()
+           def blob(i,raw):
+            stream.extend(f'blob\nmark :{i}\ndata {len(raw)}\n'.encode()+raw+b'\n')
+           blob(1,b'alpha\n');blob(2,b'gamma\n');blob(3,b'\0alpha\n')
+           def change(i,parent,edits):
+            stream.extend(f'commit refs/heads/b{i}\nmark :{i}\ncommitter Fixture <fixture@localhost> {1723456700+i} +0000\ndata 1\nx\n'.encode())
+            if parent:stream.extend(f'from :{parent}\n'.encode())
+            for file,version in edits.items():
+             if sys.platform=='win32' and any(x in file for x in (':','...','\n')):continue
+             escaped='"'+''.join(chr(n)if 32<=n<127 and n not in [34,92]else '\\%03o'%n for n in file.encode())+'"'
+             prefix='D' if not version else 'M 100644 :'+str(version)
+             stream.extend((prefix+' '+escaped+'\n').encode())
+            stream.extend(b'\n')
+           change(10,None,{'src/normal.ts':1,'src/-x':2,'src/rename me':1,'other/a':1,'src/nested/text':2,'src/text01':1,'src/A[b]':2,'src/Ab':1,'src/Q:Q':1,'src/Ü empty':1,'src/日本語':1,'src/...':1,'src/target':1,'src/a\nb':1})
+           change(11,10,{'src/normal.ts':2,'src/-x':3,'src/rename me':None,'other/rename me':1,'other/a':None,'src/text01':None,'src/text02':1,'src/target':None,'src/target/m':1,'src/nested/text':1,'src/A[b]':1,'src/a\nb':None})
+           change(12,11,{'src/nested':1,'src/target':1,'src/Q:Q':None,'src/Ü empty':None,'src/-x':None})
+           change(13,11,{'other/moved':2})
+           change(14,None,{'other/outside':1,'src/normal.ts':2})
+           change(15,10,{f'src/big/long-name-{n:05d}-capture-fixture':1 if n%3==0 else 2 for n in range(620)})
+           stream.extend(b'done\n')
+           git('fast-import','--quiet',where=repo,data=stream)
+           names=[git('rev-parse',f'refs/heads/b{i}',where=repo)for i in [10,11,12,13,13,14,15,10]]
+           for pattern,paths in [('alpha|delta',['src']),('^gamma',['src','other']),('beta',['.']),('alpha',['src/A[b]']),('alpha',['src/target']),('alpha',['src/nested/text']),('alpha',['other','src/text02'])]:
+            a=compare(repo,names,pattern,paths,'batch')
+            b=compare(repo,names,pattern,paths,'incremental')
+            assert a==b,(pattern,paths,[(i,len(x['files']),len(y['files']))for i,(x,y)in enumerate(zip(a,b))if x!=y])
+           for inp,pattern,path in [('foo','alpha','src'),('0'*40,'alpha','src'),(names[0],'[','src'),(names[0],'alpha','../src'),(git('rev-parse',names[0]+':src/normal.ts',where=repo),'alpha','src')]:
+            p=sp.run(['node',str(entry),pattern,path],cwd=repo,input=(inp+'\n').encode(),capture_output=True,timeout=8)
+            assert p.returncode and p.stderr and not p.stdout
+           print('PASS 56 file lists across edits, deletes, moves, unrelated roots, repeated tips, literal paths, UTF-8, blobs with NUL, full rescan and 5 invalid queries',flush=True)
+          def exercise(repo,mode):
+           base=git('rev-parse','HEAD')
+           obj=Path(git('rev-parse','--git-path','objects')).resolve()
+           (repo/'objects/info/alternates').write_text(obj.as_posix()+'\n')
+           n=6 if mode=='local' else 6 if linux else 4
+           if mode=='local':
+            refs=(d/'refs').read_text().splitlines()[:n]
+           else:
+            refs=[]
+            for j in range(n):
+             git('read-tree',base,where=repo)
+             blob=git('hash-object','-w','--stdin',where=repo,data=(f'const flag{j} = '+('false'if j%2 else 'true')+'\n').encode())
+             git('update-index','--add','--cacheinfo','100644,'+blob+',src/dev fixture '+str(j)+'.ts',where=repo)
+             tree=git('write-tree',where=repo)
+             refs.append(git('commit-tree',tree,'-p',base,'-m','sibling',where=repo))
+           pattern=r'onResolve\(|collectBundledElectronImporters|staticAnalysisBase|GitBlameStatusSegment|const flag[0-9]+ = true'
+           paths=['src','config']
+           modes=['separate','batch','incremental']
+           if order=='head-first':modes.reverse()
+           rounds=1
+           reference=None
+           for _ in range(rounds):
+            for name in modes:
+             v=compare(repo,refs,pattern,paths,name,True)
+             if reference is None:reference=v
+             assert v==reference and 0<len(v[0]['files'])<500
+             if mode!='local':
+              for j,item in enumerate(v):assert (f'src/dev fixture {j}.ts'in item['files'])==(j%2==0)
+            modes.reverse()
+           print('PASS every sorted file list matches Git across',len(refs),'revisions',rounds,'rounds',flush=True)
+          print(platform.machine(),git('--version'),entry.name,flush=True)
+          mode=sys.argv[1]if len(sys.argv)>1 else 'ci'
+          with tempfile.TemporaryDirectory(dir=d) as tmp:
+           repo=Path(tmp)/'repo.git'
+           git('init','-q','--bare',str(repo))
+           if mode not in ['local','perf']:fixtures(repo)
+           if mode!='fixture':exercise(repo,mode)
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
-          node "$RUNDIR/probe.mjs" | tee -a "$GITHUB_STEP_SUMMARY"
-          node "$RUNDIR/reads.mjs" small | tee -a "$GITHUB_STEP_SUMMARY"
-          if [[ "$RUNNER_OS" = Linux ]]; then
-            python3 -u "$RUNDIR/compare.py"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python -u "$RUNDIR/ci_fixture.py"
+          else
+            python3 -u "$RUNDIR/ci_fixture.py"
           fi
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 1820s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 680s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
