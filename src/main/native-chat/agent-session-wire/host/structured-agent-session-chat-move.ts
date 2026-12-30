@@ -445,7 +445,13 @@ export async function continueAfterMove(
       id,
       { chatMove: destination },
       clientMessageId
-    )
+    ).catch(async (error: unknown) => {
+      // A newer message took over: it must not stay behind the stop's pause.
+      if (error instanceof RestartContinuationSupersededError) {
+        await release()
+      }
+      throw error
+    })
     return 'done' in started
       ? started.done
       : ((await started.verdict(lifetime.signal)) ?? (await started.settleUnanswered()))

@@ -51,7 +51,7 @@ export const ChatMoveStepReply = lazyZodSchema(() =>
   z.union([
     failure,
     z.strictObject({
-      state: z.enum(['stopped', 'stale', 'locked', 'released', 'moved', 'ended']),
+      state: z.enum(['stopped', 'locked', 'released', 'moved', 'ended']),
       retryFailure: chatMoveReason.optional(),
       cut: ChatMoveCut.optional(),
       outcome: outcome.optional()

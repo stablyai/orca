@@ -44,7 +44,6 @@ export type ChatMoveIdentity = z.infer<typeof ChatMoveIdentity>
 export const ChatMoveLockParams = lazyZodSchema(() =>
   ChatMoveIdentity.extend({
     label: z.string().trim().min(1).max(512),
-    cut: ChatMoveCut.optional(),
     proof: ChatMoveFile.shape.sha256
   })
 )

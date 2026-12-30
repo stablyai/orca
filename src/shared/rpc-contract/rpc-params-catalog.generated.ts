@@ -453,12 +453,6 @@ import {
 } from './browser/browser-screencast-params'
 import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser/browser-tab-create-params'
 import { ChatMoveCheckParams } from './chat-move/chat-move-check'
-import {
-  ChatMoveCreateParams,
-  ChatMoveFinishParams,
-  ChatMoveIdentity,
-  ChatMoveLockParams
-} from './chat-move/chat-move-params'
 import { ChatMoveStartParams, ChatMoveStep } from './chat-move/chat-move-start'
 import { ChatMoveTransferParams } from './chat-move/chat-move-transfer'
 import {
@@ -1907,12 +1901,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.viewport': Viewport,
   'browser.wait': Wait,
   'browser.zoom': PageZoom,
-  'chatMove.cancel': ChatMoveIdentity,
   'chatMove.check': ChatMoveCheckParams,
-  'chatMove.create': ChatMoveCreateParams,
-  'chatMove.decision': ChatMoveIdentity,
-  'chatMove.finish': ChatMoveFinishParams,
-  'chatMove.lock': ChatMoveLockParams,
   'chatMove.start': ChatMoveStartParams,
   'chatMove.step': ChatMoveStep,
   'chatMove.transfer': ChatMoveTransferParams,
