@@ -1,6 +1,7 @@
 import { nativeChatAskDismissKey } from '../../../../../shared/native-chat/input/questions/native-chat-ask-dismiss-key'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { isRuntimeRequestUnsent } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import type { InteractivePromptCard } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { NativeChatQuestionCard } from './NativeChatQuestionCard'
@@ -124,7 +125,7 @@ export function NativeChatInteractiveCard({
           submittingRef.current = true
           setSubmitting(true)
           void cancelAsk()
-            .catch(() => 'unknown' as const)
+            .catch((error: unknown) => (isRuntimeRequestUnsent(error) ? false : 'unknown'))
             .then((delivered) => {
               if (!activeRef.current || attempt !== attemptRef.current) {
                 return
