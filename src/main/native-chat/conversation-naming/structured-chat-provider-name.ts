@@ -18,6 +18,20 @@ const OWN_TITLE_MAX_CHAT_AGE_MS = 24 * 60 * 60 * 1000
 const contextId = (record: Pick<AgentSessionRecord, 'providerContextBoundary'>) =>
   record.providerContextBoundary?.operationId ?? null
 
+const CJK_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+
+/** A provider title may refine a first-message name, but must not turn a CJK prompt into an English-only title. */
+export function providerTitleKeepsScript(
+  firstMessageName: string | undefined,
+  providerTitle: string
+): boolean {
+  return (
+    firstMessageName === undefined ||
+    !CJK_SCRIPT.test(firstMessageName) ||
+    CJK_SCRIPT.test(providerTitle)
+  )
+}
+
 /** A /clear starts a new conversation; a provider switch keeps the old one and its name. */
 function conversationStartedAt(record: AgentSessionRecord): number {
   const boundary = record.providerContextBoundary
@@ -105,7 +119,11 @@ export function createStructuredChatProviderNamer(
   }
 
   return {
-    setProviderName: async (sessionId: string, name: string): Promise<boolean> => {
+    setProviderName: async (
+      sessionId: string,
+      name: string,
+      options?: { explicitRename?: boolean }
+    ): Promise<boolean> => {
       const normalized = normalizeAgentSessionConversationName(name)
       const store = deps.getStore()
       const record = normalized === null ? null : store?.getRecord(sessionId)
@@ -114,6 +132,12 @@ export function createStructuredChatProviderNamer(
       }
       const settings = deps.getSettings()
       if (isDisallowed(settings, record, normalized)) {
+        return false
+      }
+      if (
+        options?.explicitRename !== true &&
+        !providerTitleKeepsScript(record.conversationName, normalized)
+      ) {
         return false
       }
       const context = contextId(record)
@@ -170,6 +194,9 @@ export function createStructuredChatProviderNamer(
       if (title === null || title === conversationName) {
         return
       }
+      if (!providerTitleKeepsScript(conversationName, title)) {
+        return
+      }
       if (!cached) {
         const prompt = clampConversationNameFirstPrompt(
           await deps.readJournalFirstPrompt(sessionId)
@@ -206,7 +233,8 @@ export function createStructuredChatProviderNamer(
         candidate === null ||
         current.conversationName !== undefined ||
         contextId(current) !== context ||
-        isDisallowed(deps.getSettings(), current, candidate)
+        isDisallowed(deps.getSettings(), current, candidate) ||
+        !providerTitleKeepsScript(current.conversationName, candidate)
       ) {
         if (deferred && deferredTitles.get(record.sessionId) === deferred) {
           deferredTitles.delete(record.sessionId)

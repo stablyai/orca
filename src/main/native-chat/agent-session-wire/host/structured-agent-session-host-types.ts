@@ -389,7 +389,11 @@ export type StructuredAgentSessionConversationNaming = {
   setUserName: SetAgentSessionUserName
   /** Applies an automatic provider title unless auto-naming is off, the chat is user-named or a person's bot
    *  Home (its /clear successors included), or a worker owns the name; a bot's other chats take it. */
-  setProviderName: (sessionId: string, name: string) => Promise<boolean>
+  setProviderName: (
+    sessionId: string,
+    name: string,
+    options?: { explicitRename?: boolean }
+  ) => Promise<boolean>
 }
 
 export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverContext & {

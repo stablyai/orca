@@ -51,7 +51,10 @@ export async function adoptCodexThreadNames(
         (!!sourceThreadId &&
           normalizeAgentSessionConversationName(titles.get(sourceThreadId)) === title)
       if (!inherited) {
-        await conversationNaming.setProviderName(sessionId, title)
+        // A changed title after the first read is a rename, not Codex's automatic title.
+        await conversationNaming.setProviderName(sessionId, title, {
+          explicitRename: seen !== undefined
+        })
       }
       await store.updateRecord(sessionId, {
         kind: 'provider-title',
