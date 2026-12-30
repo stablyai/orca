@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import {
+  PTY_A,
+  TAB_ID,
+  WORKTREE_ID,
+  setupMainOwnedWorkspace
+} from '../../../terminal/layout/main-owned-workspace-runtime-fixture'
 import { RpcDispatcher } from '../../dispatcher'
 import { CLIENT_WRITE_METHODS } from '../client-writes/client-write-methods'
+import { SESSION_TAB_CLOSE_METHODS } from '../session-tabs/session-tab-close-methods'
 import { TERMINAL_SEND_METHODS } from './terminal-send-method'
 import { TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS } from './terminal-viewport-methods'
 
@@ -95,6 +102,142 @@ describe('mobile terminal driver identity boundary', () => {
       expect(writes).toEqual(['\x15'])
     } finally {
       await runtime.parts.exits.onPtyExit('pty-1', 0)
+    }
+  })
+
+  it('keeps an unrelated terminal writable after a stale-terminal session.tabs.close refusal', async () => {
+    const runtime = new OrcaRuntimeService()
+    const writes: { ptyId: string; data: string }[] = []
+    const { records } = runtime.parts
+    runtime.parts.ptyHost.setPtyController({
+      write: (ptyId, data) =>
+        !records.terminalRunFacts.refusesInput(ptyId, 'driving') &&
+        writes.push({ ptyId, data }) > 0,
+      kill: () => true,
+      getForegroundProcess: async () => 'bash'
+    })
+    const wt = 'wt-1'
+    const leafA = '11111111-1111-4111-8111-111111111111'
+    const leafB = '22222222-2222-4222-8222-222222222222'
+    runtime.parts.registry.registerPty('pty-a', wt, null, { tabId: 'tab-a', leafId: leafA })
+    runtime.parts.registry.registerPty('pty-b', wt, null, { tabId: 'tab-b', leafId: leafB })
+    await runtime.parts.graph.syncWindowGraph(1, {
+      tabs: [
+        { tabId: 'tab-a', worktreeId: wt, title: 'A', activeLeafId: leafA, layout: null },
+        { tabId: 'tab-b', worktreeId: wt, title: 'B', activeLeafId: leafB, layout: null }
+      ],
+      leaves: [
+        {
+          tabId: 'tab-a',
+          leafId: leafA,
+          worktreeId: wt,
+          paneRuntimeId: 1,
+          ptyId: 'pty-a',
+          paneTitle: 'A'
+        },
+        {
+          tabId: 'tab-b',
+          leafId: leafB,
+          worktreeId: wt,
+          paneRuntimeId: 2,
+          ptyId: 'pty-b',
+          paneTitle: 'B'
+        }
+      ]
+    })
+    runtime.parts.tabs.publishSessionTabs(wt, {
+      worktree: wt,
+      publicationEpoch: 'pub-1',
+      snapshotVersion: 1,
+      activeGroupId: null,
+      activeTabId: `tab-a::${leafA}`,
+      activeTabType: 'terminal',
+      tabs: [
+        {
+          type: 'terminal',
+          id: `tab-a::${leafA}`,
+          parentTabId: 'tab-a',
+          leafId: leafA,
+          ptyId: 'pty-a',
+          title: 'A',
+          isActive: true
+        },
+        {
+          type: 'terminal',
+          id: `tab-b::${leafB}`,
+          parentTabId: 'tab-b',
+          leafId: leafB,
+          ptyId: 'pty-b',
+          title: 'B',
+          isActive: false
+        }
+      ]
+    })
+    const handleB = records.issuePtyHandle(records.ptysById.get('pty-b')!)
+    expect(records.resolveLiveLeafForHandle(handleB)?.ptyId).toBe('pty-b')
+    records.terminalRunFacts.recordInput('pty-b', 'driving', 'hello')
+    const dispatcher = new RpcDispatcher({
+      runtime,
+      methods: [...SESSION_TAB_CLOSE_METHODS, ...TERMINAL_SEND_METHODS]
+    })
+    try {
+      const closed = await dispatcher.dispatch({
+        id: 'close-1',
+        authToken: '',
+        method: 'session.tabs.close',
+        params: {
+          worktree: `id:${wt}`,
+          tabId: `tab-a::${leafA}`,
+          reason: 'user',
+          terminal: handleB,
+          typed: 1
+        }
+      })
+      expect(closed).toMatchObject({
+        ok: true,
+        result: { closed: true, refused: true, refusalReason: 'stale-terminal' }
+      })
+      expect(records.terminalRunFacts.refusesInput('pty-b', 'driving')).toBe(false)
+      const sent = await dispatcher.dispatch({
+        id: 'send-1',
+        authToken: '',
+        method: 'terminal.send',
+        params: { terminal: handleB, text: 'still writable' }
+      })
+      expect(sent).toMatchObject({ ok: true, result: { send: { accepted: true } } })
+      expect(writes).toEqual([{ ptyId: 'pty-b', data: 'still writable' }])
+    } finally {
+      await runtime.parts.exits.onPtyExit('pty-a', 0)
+      await runtime.parts.exits.onPtyExit('pty-b', 0)
+    }
+  })
+
+  it('releases the close hold when a matching pinned terminal close is rejected', async () => {
+    const { runtime, handleOf } = await setupMainOwnedWorkspace({ pinned: true })
+    const { records } = runtime.parts
+    const handleA = handleOf(PTY_A)
+    records.terminalRunFacts.recordInput(PTY_A, 'driving', 'draft')
+    const dispatcher = new RpcDispatcher({
+      runtime,
+      methods: [...SESSION_TAB_CLOSE_METHODS, ...TERMINAL_SEND_METHODS]
+    })
+    try {
+      const pinned = await dispatcher.dispatch({
+        id: 'close-pinned',
+        authToken: '',
+        method: 'session.tabs.close',
+        params: {
+          worktree: `id:${WORKTREE_ID}`,
+          tabId: TAB_ID,
+          reason: 'user',
+          terminal: handleA,
+          typed: 1
+        }
+      })
+      expect(pinned).toMatchObject({ ok: false, error: { message: 'terminal_tab_pinned' } })
+      expect(records.terminalRunFacts.refusesInput(PTY_A, 'driving')).toBe(false)
+    } finally {
+      await runtime.parts.exits.onPtyExit(PTY_A, 0)
     }
   })
 
