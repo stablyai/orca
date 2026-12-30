@@ -23383,8 +23383,7 @@
       },
       "errors": {
         "hostChangedInFlight": "The host changed while {{method}} was in flight; refresh to see whether it ran.",
-        "linearFilterUpdateRequired": "This remote runtime must be updated to filter Linear issues.",
-        "remoteDownloadUpdateRequired": "Remote file download requires a newer Orca server. Update the headless server and try again."
+        "linearFilterUpdateRequired": "This remote runtime must be updated to filter Linear issues."
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} +{{count}} more",

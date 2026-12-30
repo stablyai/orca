@@ -24161,8 +24161,7 @@
       },
       "errors": {
         "hostChangedInFlight": "Хост изменился во время выполнения {{method}}; обновите данные, чтобы проверить, выполнилась ли операция.",
-        "linearFilterUpdateRequired": "Необходимо обновить удалённую среду выполнения для фильтрации задач Linear.",
-        "remoteDownloadUpdateRequired": "Для скачивания удалённых файлов требуется более новый сервер Orca. Обновите автономный сервер и попробуйте снова."
+        "linearFilterUpdateRequired": "Необходимо обновить удалённую среду выполнения для фильтрации задач Linear."
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} +ещё {{count}}",
