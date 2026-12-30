@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type RefObject
+} from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { ContextMenuItem } from '@/components/ui/context-menu'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
@@ -16,6 +24,9 @@ import {
 const SWATCH_STEP_PX = 24
 const EDGE_CLEARANCE_PX = 22
 const TRACK_INSET_PX = 4
+const ENABLED_MENU_ITEM_SELECTOR =
+  '[role="menuitem"]:not([data-disabled]):not([aria-disabled="true"]), [role="menuitemcheckbox"]:not([data-disabled]):not([aria-disabled="true"]), [role="menuitemradio"]:not([data-disabled]):not([aria-disabled="true"])'
+const VERTICAL_ENTRY_KEYS = new Set(['ArrowUp', 'ArrowDown', 'End', 'PageDown'])
 
 const TAB_COLORS = [
   {
@@ -115,6 +126,152 @@ function ColorStripEdgeButton({
   )
 }
 
+function moveVerticallyOutOfRow(row: HTMLElement | null, direction: -1 | 1): void {
+  const menu = row?.closest<HTMLElement>('[role="menu"]')
+  if (!row || !menu) {
+    return
+  }
+  const items = Array.from(menu.querySelectorAll<HTMLElement>(ENABLED_MENU_ITEM_SELECTOR))
+  const firstRowItemIndex = items.findIndex((item) => row.contains(item))
+  if (firstRowItemIndex === -1) {
+    return
+  }
+  let lastRowItemIndex = firstRowItemIndex
+  for (let i = items.length - 1; i > firstRowItemIndex; i -= 1) {
+    if (row.contains(items[i])) {
+      lastRowItemIndex = i
+      break
+    }
+  }
+  const target =
+    direction === -1
+      ? firstRowItemIndex > 0
+        ? items[firstRowItemIndex - 1]
+        : lastRowItemIndex + 1 < items.length
+          ? items.at(-1)
+          : null
+      : lastRowItemIndex + 1 < items.length
+        ? items[lastRowItemIndex + 1]
+        : firstRowItemIndex > 0
+          ? items[0]
+          : null
+  target?.focus()
+}
+
+function moveHorizontallyInRow(
+  track: HTMLElement | null,
+  index: number,
+  key: 'ArrowLeft' | 'ArrowRight'
+): void {
+  if (!track) {
+    return
+  }
+  const isRtl = getComputedStyle(track).direction === 'rtl'
+  const delta = (key === 'ArrowRight' ? 1 : -1) * (isRtl ? -1 : 1)
+  const nextIndex = (index + delta + TAB_COLORS.length) % TAB_COLORS.length
+  const next = track.children.item(nextIndex)
+  if (next instanceof HTMLElement) {
+    next.focus()
+  }
+}
+
+function useTabColorKeyboardNavigation({
+  rowRef,
+  trackRef,
+  selectedColor
+}: {
+  rowRef: RefObject<HTMLDivElement | null>
+  trackRef: RefObject<HTMLDivElement | null>
+  selectedColor: string | null | undefined
+}): {
+  redirectVerticalEntry: (index: number) => boolean
+  onSwatchKeyDown: (index: number, event: ReactKeyboardEvent<HTMLDivElement>) => void
+} {
+  // Radix focuses roving items in a macrotask, so keep this flag until focus or input clears it.
+  const pendingVerticalEntryRef = useRef(false)
+
+  useEffect(() => {
+    const row = rowRef.current
+    const menu = row?.closest<HTMLElement>('[role="menu"]')
+    if (!row || !menu) {
+      return
+    }
+    const onMenuKeyDownCapture = (event: KeyboardEvent): void => {
+      pendingVerticalEntryRef.current =
+        !event.defaultPrevented &&
+        !event.isComposing &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.shiftKey &&
+        VERTICAL_ENTRY_KEYS.has(event.key) &&
+        !(event.target instanceof Node && row.contains(event.target))
+    }
+    const clearPendingVerticalEntry = (): void => {
+      pendingVerticalEntryRef.current = false
+    }
+    const onMenuFocusInCapture = (event: FocusEvent): void => {
+      if (event.target instanceof Node && !row.contains(event.target)) {
+        pendingVerticalEntryRef.current = false
+      }
+    }
+    menu.addEventListener('keydown', onMenuKeyDownCapture, true)
+    menu.addEventListener('pointerdown', clearPendingVerticalEntry, true)
+    menu.addEventListener('pointermove', clearPendingVerticalEntry, true)
+    menu.addEventListener('focusin', onMenuFocusInCapture, true)
+    return () => {
+      menu.removeEventListener('keydown', onMenuKeyDownCapture, true)
+      menu.removeEventListener('pointerdown', clearPendingVerticalEntry, true)
+      menu.removeEventListener('pointermove', clearPendingVerticalEntry, true)
+      menu.removeEventListener('focusin', onMenuFocusInCapture, true)
+    }
+  }, [rowRef])
+
+  const redirectVerticalEntry = (index: number): boolean => {
+    if (!pendingVerticalEntryRef.current) {
+      return false
+    }
+    pendingVerticalEntryRef.current = false
+    const targetIndex = Math.max(
+      0,
+      TAB_COLORS.findIndex((color) => color.value === (selectedColor ?? null))
+    )
+    if (targetIndex === index) {
+      return false
+    }
+    const target = trackRef.current?.children.item(targetIndex)
+    if (target instanceof HTMLElement) {
+      target.focus()
+      return true
+    }
+    return false
+  }
+
+  const onSwatchKeyDown = (index: number, event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    ) {
+      return
+    }
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      event.preventDefault()
+      event.stopPropagation()
+      moveVerticallyOutOfRow(rowRef.current, event.key === 'ArrowUp' ? -1 : 1)
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault()
+      event.stopPropagation()
+      moveHorizontallyInRow(trackRef.current, index, event.key)
+    }
+  }
+
+  return { redirectVerticalEntry, onSwatchKeyDown }
+}
+
 export function TabColorPickerRow({
   selectedColor,
   onSelectColor
@@ -126,6 +283,11 @@ export function TabColorPickerRow({
   const rowRef = useRef<HTMLDivElement>(null)
   const trackRef = useRef<HTMLDivElement>(null)
   const wheelDestinationRef = useRef<number | null>(null)
+  const { redirectVerticalEntry, onSwatchKeyDown } = useTabColorKeyboardNavigation({
+    rowRef,
+    trackRef,
+    selectedColor
+  })
   const [overflow, setOverflow] = useState(EMPTY_TAB_STRIP_OVERFLOW_STATE)
   const [hoveredColor, setHoveredColor] = useState<TabColorEntry | null>(null)
 
@@ -317,11 +479,15 @@ export function TabColorPickerRow({
                   setHoveredColor((current) => (current === color ? null : current))
                 }
                 onFocus={(event) => {
+                  if (redirectVerticalEntry(index)) {
+                    return
+                  }
                   setHoveredColor(color)
                   if (event.currentTarget.matches(':focus-visible')) {
                     revealSwatch(index, false)
                   }
                 }}
+                onKeyDown={(event) => onSwatchKeyDown(index, event)}
                 onBlur={() => setHoveredColor((current) => (current === color ? null : current))}
                 onSelect={() => {
                   onSelectColor(color.value)
