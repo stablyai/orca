@@ -17,16 +17,13 @@ import {
   readAgentAuditUseId
 } from '../browser-passwords/browser-password-agent-audit-record'
 import { apiKeysDirectory } from './api-key-store'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const API_KEY_AUDIT_FILE = 'agent-key-audit.log'
 
 const ACTIONS: readonly ApiKeyAuditAction[] = ['key-http', 'key-env']
 const LAUNCHES: readonly ApiKeyEnvLaunch[] = ['bot-launch', 'keys-run']
 const SHORT_TEXT_MAX = 256
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function oneOf<T extends string>(options: readonly T[], value: unknown): T | null {
   return options.find((option) => option === value) ?? null
@@ -47,7 +44,7 @@ export function readApiKeyAuditRecord(json: string): ApiKeyAuditRecord | null {
   } catch {
     return null
   }
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const caller = readAgentAuditCaller(value.caller)
