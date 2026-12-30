@@ -3,6 +3,10 @@
 import { afterEach, expect, it } from 'vitest'
 import { keepPressOnItem } from './keep-press-on-item'
 
+const MOUSE = 1
+const FINGER = 2
+const PRESSLESS = -1
+
 let release: (() => void) | undefined
 
 afterEach(() => {
@@ -10,67 +14,127 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-function openMenu() {
+type Step = [type: string, target: string, pointerId?: number, buttons?: number]
+
+/** Items the menu picks: on a click, and on a release that did not begin there, as Radix does. */
+function picks(steps: readonly Step[]): string[] {
   document.body.innerHTML =
     '<button id="outside"></button><div id="menu"><p id="header"></p><div role="menuitem" id="mia"></div><div role="menuitem" id="theo"></div></div>'
-  const at = (id: string) => document.getElementById(id)!
   const picked: string[] = []
-  // Radix picks from React's listener, above the menu.
-  document.body.onclick = (event) => {
-    if (event.target instanceof Element && event.target.matches('[role=menuitem]')) {
-      picked.push(event.target.id)
+  const down = new Set<string>()
+  const pick = ({ type, target, defaultPrevented }: Event): void => {
+    if (!(target instanceof Element) || !target.matches('[role=menuitem]')) {
+      return
+    }
+    if (type === 'pointerdown') {
+      down.add(target.id)
+    } else if (type === 'click') {
+      picked.push(target.id)
+    } else if (!defaultPrevented && !down.has(target.id)) {
+      target.dispatchEvent(new PointerEvent('click', { bubbles: true, pointerId: PRESSLESS }))
     }
   }
-  release = keepPressOnItem(at('menu'))
-  const fire = (id: string, type: string) =>
-    at(id).dispatchEvent(new Event(type, { bubbles: true }))
-  return { at, fire, picked }
+  document.body.onpointerdown = pick
+  document.body.onpointerup = pick
+  document.body.onclick = pick
+  release = keepPressOnItem(document.getElementById('menu'))
+  for (const [type, target, pointerId = MOUSE, buttons = 0] of steps) {
+    const init = { bubbles: true, cancelable: true, pointerId, buttons }
+    document
+      .getElementById(target)!
+      .dispatchEvent(
+        type.startsWith('key') ? new KeyboardEvent(type, init) : new PointerEvent(type, init)
+      )
+  }
+  return picked
 }
 
-it.each(['mia', 'header'])('picks nothing when a press on %s ends on another account', (start) => {
-  const { at, fire, picked } = openMenu()
-  fire(start, 'pointerdown')
-  fire('theo', 'pointerup')
-  at('theo').click()
-  expect(picked).toEqual([])
-})
-
-it('picks nothing when a held finger ends over another account', () => {
-  const { at, fire, picked } = openMenu()
-  fire('mia', 'pointerdown')
-  // Touch keeps the release on the pressed row; only the click lands on the other one.
-  fire('mia', 'pointerup')
-  at('theo').click()
-  expect(picked).toEqual([])
-})
-
-it('picks from a drag that began outside, also after a row press released outside', () => {
-  const { at, fire, picked } = openMenu()
-  fire('mia', 'pointerdown')
-  fire('outside', 'pointerup')
-  fire('outside', 'pointerdown')
-  fire('theo', 'pointerup')
-  at('theo').click()
-  expect(picked).toEqual(['theo'])
-})
-
-it.each([
-  ['a right click', 'auxclick'],
-  ['middle-click scrolling', 'pointermove']
-])('picks for an assistive tool after %s on another account', (_press, end) => {
-  const { at, fire, picked } = openMenu()
-  fire('mia', 'pointerdown')
-  fire('mia', 'pointerup')
-  at('mia').dispatchEvent(new PointerEvent(end, { bubbles: true, buttons: 0 }))
-  at('theo').click()
-  expect(picked).toEqual(['theo'])
-})
-
-it('keeps guarding while the button is held and the pointer moves', () => {
-  const { at, fire, picked } = openMenu()
-  fire('mia', 'pointerdown')
-  at('mia').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, buttons: 1 }))
-  fire('theo', 'pointerup')
-  at('theo').click()
-  expect(picked).toEqual([])
+it.each<[name: string, steps: Step[], picked: string[]]>([
+  [
+    'a press on another account',
+    [
+      ['pointerdown', 'mia'],
+      ['pointerup', 'theo']
+    ],
+    []
+  ],
+  [
+    'a press on the header',
+    [
+      ['pointerdown', 'header'],
+      ['pointerup', 'theo']
+    ],
+    []
+  ],
+  [
+    'a finger held on another account',
+    [
+      ['pointerdown', 'mia', FINGER],
+      ['pointerup', 'mia', FINGER],
+      ['click', 'theo', FINGER]
+    ],
+    []
+  ],
+  [
+    'Shift during a press',
+    [
+      ['pointerdown', 'header'],
+      ['keydown', 'menu'],
+      ['pointerup', 'theo']
+    ],
+    []
+  ],
+  [
+    'a mouse move while a finger is held',
+    [
+      ['pointerdown', 'header', FINGER],
+      ['pointermove', 'mia', MOUSE],
+      ['pointerup', 'header', FINGER],
+      ['click', 'theo', FINGER]
+    ],
+    []
+  ],
+  [
+    'a mouse click while a finger is held',
+    [
+      ['pointerdown', 'header', FINGER],
+      ['pointerdown', 'mia'],
+      ['pointerup', 'mia'],
+      ['click', 'mia'],
+      ['pointerup', 'header', FINGER],
+      ['click', 'theo', FINGER]
+    ],
+    ['mia']
+  ],
+  [
+    'a plain click',
+    [
+      ['pointerdown', 'theo'],
+      ['pointerup', 'theo'],
+      ['click', 'theo']
+    ],
+    ['theo']
+  ],
+  [
+    'a drag from outside after an unfinished press',
+    [
+      ['pointerdown', 'mia'],
+      ['pointerup', 'outside'],
+      ['pointerdown', 'outside'],
+      ['pointerup', 'theo']
+    ],
+    ['theo']
+  ],
+  [
+    'an assistive click after a right or middle click',
+    [
+      ['pointerdown', 'mia'],
+      ['pointerup', 'mia'],
+      ['auxclick', 'mia'],
+      ['click', 'theo', PRESSLESS]
+    ],
+    ['theo']
+  ]
+])('picks only what was pressed: %s', (_name, steps, picked) => {
+  expect(picks(steps)).toEqual(picked)
 })
