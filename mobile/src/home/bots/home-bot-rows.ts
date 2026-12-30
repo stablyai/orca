@@ -65,6 +65,7 @@ export type HomeBotRowsInput = {
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
   now: number
   t: Translate
+  intlLocale: string
 }
 
 /** Needs you first, then the most recent; name and key keep equal rows in place. */
@@ -255,7 +256,8 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
         // Only the paired computer's own agents answered its own-work read.
         ownWork: own ? input.ownWorkByHost?.[pairedHostId] : undefined,
         now: input.now,
-        t: input.t
+        t: input.t,
+        intlLocale: input.intlLocale
       })
       rows.push(...built.rows)
       nextTimeChangeAt = Math.min(nextTimeChangeAt, built.nextTimeChangeAt)
