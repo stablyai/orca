@@ -10,6 +10,7 @@ export type BotItemActivityScrollView = {
   scrollTo: (options: { y: number; animated: boolean }) => void
   scrollToEnd: (options: { animated: boolean }) => void
   measureInWindow: (callback: (x: number, y: number, width: number, height: number) => void) => void
+  getScrollableNode: () => unknown
 }
 
 /** A centring scroll on its way: the item it belongs to, where it is headed, and the last place it reached. */
@@ -114,6 +115,17 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
     },
     [pin, recheckEnd]
   )
+  const isFollowing = tail.pageListProps.isFollowing
+  /** Earlier activity was just added above: scrolls down by its height before paint, so what the reader
+   *  sees stays put. The browser does this itself only when the page is scrolled and its anchor stays. */
+  const onEarlierShown = useCallback(() => {
+    const node = scroll.current?.getScrollableNode()
+    if (isFollowing() || !(node instanceof HTMLElement)) {
+      return
+    }
+    offset.current += Math.max(0, node.scrollHeight - contentHeight.current)
+    scroll.current?.scrollTo({ y: offset.current, animated: false })
+  }, [isFollowing])
   const pinOnLayout = tail.pinToTail
   const onLayout = useCallback(
     (event: { nativeEvent: { layout: { height: number } } }) => {
@@ -146,7 +158,7 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
     centring.current = null
     followTail()
   }, [followTail])
-  return { tail, ref, onScroll, onContentSizeChange, onLayout, center, jumpToTail }
+  return { tail, ref, onScroll, onContentSizeChange, onEarlierShown, onLayout, center, jumpToTail }
 }
 
 const EMPTY_ASK_IDS: ReadonlySet<string> = new Set()

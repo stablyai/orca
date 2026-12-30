@@ -353,6 +353,7 @@ export function MobileBotItemPage({
                   earlierFailed={view.earlierFailed}
                   onLoadEarlier={view.loadEarlier}
                   onExpandEarlier={jump.tail.releaseFollow}
+                  onEarlierShown={jump.onEarlierShown}
                 />
               </ItemWaitChatOpener>
             </ScrollView>

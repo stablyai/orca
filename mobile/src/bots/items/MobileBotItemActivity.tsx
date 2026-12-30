@@ -2,7 +2,7 @@
 // agent's question with its question lines), and one muted line per other event between them; comments
 // sent from the box that the host's read doesn't show yet come last, as sent. A reply's quote shows its
 // question: scrolled to the middle and briefly lit, as the desktop's comment box does (a tap has no focus ring).
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
 import {
@@ -55,7 +55,8 @@ export function MobileBotItemActivity({
   hasEarlier = false,
   earlierFailed = false,
   onLoadEarlier,
-  onExpandEarlier
+  onExpandEarlier,
+  onEarlierShown
 }: {
   /** The bot as this phone has it: a teammate's copy names who is looking. */
   viewer: Pick<Bot, 'shareViewer'>
@@ -82,6 +83,8 @@ export function MobileBotItemActivity({
   onLoadEarlier?: () => void
   /** Called when the reader opens collapsed earlier activity so tail-follow stops pulling them down. */
   onExpandEarlier?: () => void
+  /** Earlier entries were just drawn above the ones on screen, so the page can keep the reader's place. */
+  onEarlierShown?: () => void
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -122,6 +125,21 @@ export function MobileBotItemActivity({
   const earlierKeys = new Set(earlier.map((entry) => entry.key))
   const earlierFolded = typeof nextFold === 'object' && earlier.length > 0
   const shownEntries = earlierFolded ? recent : visibleEntries
+  const firstShown = shownEntries[0]?.key
+  const lastFirstShown = useRef(firstShown)
+  useLayoutEffect(() => {
+    const before = lastFirstShown.current
+    lastFirstShown.current = firstShown
+    // A tapped quote scrolls to its question itself.
+    if (
+      before !== undefined &&
+      before !== firstShown &&
+      !pendingReveal &&
+      shownEntries.some((entry) => entry.key === before)
+    ) {
+      onEarlierShown?.()
+    }
+  }, [firstShown, onEarlierShown, pendingReveal, shownEntries])
   const comments = new Set(
     visibleEntries.flatMap((entry) => (entry.kind === 'comment' ? [entry.key] : []))
   )
