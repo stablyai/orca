@@ -22,7 +22,8 @@ export const storedConnectorAsker = lazyZodSchema(() =>
     noAccess: z.array(z.object({ name: text, text: z.string() })).optional(),
     via: z.object({ userId: z.string(), name: z.string() }).optional(),
     app: z.literal(true).optional(),
-    viaAccount: text
+    viaAccount: text,
+    appName: text
   })
 )
 

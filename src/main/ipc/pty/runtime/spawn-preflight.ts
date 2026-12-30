@@ -156,6 +156,8 @@ export async function prepareRuntimePtySpawn(
     })
   }
   const hostEnv = await resolvePtySpawnHostEnv({
+    savedRestore: args.resumeOrigin === 'saved' && !codexAccountRestart,
+    savedCodexAccountId: codexAccountRestart ? undefined : ctx.savedCodexAccountId,
     launchAgent: args.launchAgent,
     command: args.command,
     resumeProviderSession: args.resumeProviderSession,
@@ -186,6 +188,7 @@ export async function prepareRuntimePtySpawn(
   if (hostEnv.codexResumeLaunch.codexResumeHome?.windowsRestartKeptOldAccount === true) {
     markRuntimeWindowsFallbackSpawn(ctx)
   }
+  ctx.codexResumeLaunch = hostEnv.codexResumeLaunch
   ctx.agentResumeUnavailable = hostEnv.codexResumeLaunch.notifyResumeUnavailable
   if (hostEnv.codexResumeLaunch.droppedResumeArgv && args.launchConfig) {
     args.launchConfig = {
@@ -199,6 +202,7 @@ export async function prepareRuntimePtySpawn(
   ctx.codexResumeUnavailable = hostEnv.codexResumeLaunch.notifyResumeUnavailable
   ctx.env = hostEnv.env
   ctx.selectedCodexHomePath = hostEnv.selectedCodexHomePath
+  ctx.codexLaunchAccount = hostEnv.codexLaunchAccount
   ctx.codexResumeHomeSelected = hostEnv.codexResumeHomeSelected
   ctx.skipCodexHomeEnv = hostEnv.skipCodexHomeEnv
   ctx.stripInheritedOrcaCodexHome = hostEnv.stripInheritedOrcaCodexHome

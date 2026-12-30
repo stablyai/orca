@@ -40,7 +40,10 @@ export function finalizeWindowsLocalPtySpawnEnvironment(args: {
       addWslEnvKeys(env, ['KIRO_HOME', ORCA_KIRO_HOME_ENV])
     }
     if (codexHomeWslInfo) {
-      if (plan.launchWslDistro && plan.launchWslDistro !== codexHomeWslInfo.distro) {
+      if (
+        plan.launchWslDistro &&
+        plan.launchWslDistro.toLowerCase() !== codexHomeWslInfo.distro.toLowerCase()
+      ) {
         delete env.CODEX_HOME
         delete env.ORCA_CODEX_HOME
       } else {

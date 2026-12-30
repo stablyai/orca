@@ -27,7 +27,10 @@ import {
   runtimeTargetEnvironmentId
 } from '@/runtime/rpc/targets/runtime-client-target'
 import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
-import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  readRuntimeHostStatusEntry,
+  readRuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { resolveTerminalCreatedShell } from '@/store/terminals/tabs/creation/terminal-created-shell'
 import { worktreeUsesWslPath } from '@/store/terminals/tabs/creation/terminal-workspace-routing'
 import { useAppStore } from '@/store/index'
@@ -62,7 +65,10 @@ async function windowsShellForObservedStore(
   worktreeId: string
 ): Promise<HostCommandTerminalOptions | undefined> {
   // Pin every remote Windows sign-in. The default shell can be PowerShell while the project runtime is WSL.
-  if (!nativeChatSignInRunsInWsl(target, worktreeId) && !remoteWindowsHost(target)) {
+  if (
+    !nativeChatSignInRunsInWsl(useAppStore.getState(), readRuntimeStatuses(), target, worktreeId) &&
+    !remoteWindowsHost(target)
+  ) {
     return undefined
   }
   // A \\wsl$ workspace cannot leave that distro, so its login would not be the Windows store.
@@ -159,7 +165,11 @@ export function kiroSignInHintShell(
   target: RuntimeClientTarget,
   worktreeId: string | null
 ): AgentStartupShell | null {
-  if (worktreeId && (nativeChatSignInRunsInWsl(target, worktreeId) || remoteWindowsHost(target))) {
+  if (
+    worktreeId &&
+    (nativeChatSignInRunsInWsl(useAppStore.getState(), readRuntimeStatuses(), target, worktreeId) ||
+      remoteWindowsHost(target))
+  ) {
     if (worktreeUsesWslPath(useAppStore.getState(), worktreeId)) {
       return signInStartupShell(target, worktreeId, {})
     }
