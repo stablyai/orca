@@ -24,9 +24,11 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { isPlainShell, type PtyLaunchFacts } from '../launch/launch-evidence'
 import { applyWindowLayoutCommand } from '../layout/runtime-layout-apply'
 
 export type AgentResumeRecordsHost = {
+  getPtyRecordForPaneKey(paneKey: string): PtyLaunchFacts | null
   getStore(): RuntimeStore | null
   getTerminalWorktreeIdForPaneKey(paneKey: string): string | null
   getWorkspaceSessionHostIdForWorktree(worktreeId: string): WorkspaceSessionPartitionId
@@ -145,12 +147,16 @@ export class AgentResumeRecords {
     ) {
       const launch = this.host.getLaunchStatementForPaneKey(row.paneKey, row)
       const workspace = this.host.getTerminalWorktreeIdForPaneKey(row.paneKey) ?? row.worktreeId
-      if (launch && workspace) {
+      // A typed resume in a copy's own shell still inherits its environment after quit.
+      if (
+        workspace &&
+        (launch || (launch === null && isPlainShell(this.host.getPtyRecordForPaneKey(row.paneKey))))
+      ) {
         this.store?.parts.terminalConversationCopies?.remember(
           hostWorktreeTarget({ id: workspace, hostId: LOCAL_EXECUTION_HOST_ID }),
           row.agentType,
           row.providerSession.id,
-          launch.agentCopy
+          launch?.agentCopy
         )
       }
     }

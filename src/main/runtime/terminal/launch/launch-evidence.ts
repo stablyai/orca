@@ -13,7 +13,12 @@ import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-no
  *  identity fences an async check; never persisted, so a main restart starts unknown. */
 export type LaunchEvidence =
   | { readonly kind: 'unknown'; readonly token?: string; readonly handedOver?: boolean }
-  | { readonly kind: 'gone'; readonly incarnationId: PtyIncarnationId | null }
+  | {
+      readonly kind: 'gone'
+      readonly incarnationId: PtyIncarnationId | null
+      /** This shell started without a copy's environment. Unknown after a cold reattach. */
+      readonly plainShell?: boolean
+    }
   | {
       readonly kind: 'held'
       readonly incarnationId: PtyIncarnationId | null
@@ -119,7 +124,7 @@ export function recordFreshLaunch(pty: PtyLaunchFacts, launch: Partial<HeldLaunc
           config,
           startedAt: Date.now()
         }
-      : { kind: 'gone', incarnationId: pty.incarnationId }
+      : { kind: 'gone', incarnationId: pty.incarnationId, plainShell: !config?.agentCopy }
 }
 
 /** A finished command or confirmed exit; sticky for this process until a fresh launch. */
@@ -127,7 +132,14 @@ export function retireLaunch(
   pty: PtyLaunchFacts,
   incarnationId: PtyIncarnationId | null = pty.incarnationId
 ): void {
-  pty.launchEvidence = { kind: 'gone', incarnationId }
+  const previous = pty.launchEvidence
+  const plainShell =
+    previous && previous.kind !== 'unknown' && previous.incarnationId === incarnationId
+      ? previous.kind === 'held'
+        ? !previous.config.agentCopy
+        : previous.plainShell
+      : undefined
+  pty.launchEvidence = { kind: 'gone', incarnationId, plainShell }
   pty.launchConfig = null
 }
 
@@ -135,6 +147,15 @@ export function retireLaunch(
 export function isLaunchGone(pty: PtyLaunchFacts): boolean {
   const evidence = pty.launchEvidence
   return evidence?.kind === 'gone' && evidence.incarnationId === pty.incarnationId
+}
+
+export function isPlainShell(pty: PtyLaunchFacts | null): boolean {
+  const evidence = pty?.launchEvidence
+  return (
+    evidence?.kind === 'gone' &&
+    evidence.incarnationId === pty?.incarnationId &&
+    evidence.plainShell === true
+  )
 }
 
 /** Learning the first id of the same process binds its evidence; a new process can't still run its

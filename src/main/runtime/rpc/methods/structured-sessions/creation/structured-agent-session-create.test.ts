@@ -9,6 +9,12 @@ import {
   closeTestStores,
   createSqliteTestStore
 } from '../../../../../persistence/persistence-test-harness'
+import {
+  recordFreshLaunch,
+  reportedLaunchStatement,
+  retireLaunch,
+  type PtyLaunchFacts
+} from '../../../../terminal/launch/launch-evidence'
 import { AgentResumeRecords } from '../../../../terminal/stop/agent-resume-records'
 import { describe, expect, it, vi } from 'vitest'
 import { isAgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
@@ -121,6 +127,27 @@ it.each(['replay', 'resume'])('keeps the turned-off copy on chat %s', async (kin
   expect(prepared.attachParams.agentCopy).toBe('claude.source')
 })
 
+function resumeArgs(store: Store, hostId = () => 'local') {
+  const args = forkArgs()
+  delete args.forkFrom
+  args.resumeFrom = { providerSessionId: 'existing' }
+  args.runtime.parts.host.requireStore = () => store
+  Object.assign(args.runtime.parts.chatHost, {
+    structuredSessionLocations: {
+      resolve: async (worktree: string) => ({
+        workspaceId: worktree.slice(3),
+        executionHostId: hostId()
+      })
+    },
+    resolveStructuredAgentSessionCreateIntent: async () => ({
+      location: { workspaceId: 'wt-1' },
+      provider: 'claude',
+      agent: 'claude'
+    })
+  })
+  return args
+}
+
 it('adopts the recorded terminal copy without a client hint after the pane and host are gone', async () => {
   const root = mkdtempSync(join(tmpdir(), 'copy-adoption-'))
   const dataFile = join(root, 'orca-data.json')
@@ -133,6 +160,7 @@ it('adopts the recorded terminal copy without a client hint after the pane and h
       getTerminalWorktreeIdForPaneKey: () => 'wt-1',
       getWorkspaceSessionHostIdForWorktree: () => 'local',
       getWorkspaceSessionHostIdsForTab: () => ['local'],
+      getPtyRecordForPaneKey: () => null,
       getLaunchStatementForPaneKey: () => ({
         agentCopy: 'claude.source',
         agentArgs: '',
@@ -154,21 +182,8 @@ it('adopts the recorded terminal copy without a client hint after the pane and h
     await store.flushPendingOrThrowAsync()
     await closeTestStores()
     const reopened = createSqliteTestStore(Store, { dataFile })
-    const args = forkArgs()
-    delete args.forkFrom
-    args.resumeFrom = { providerSessionId: 'existing' }
-    args.runtime.parts.host.requireStore = () => reopened
     let executionHostId = 'local'
-    Object.assign(args.runtime.parts.chatHost, {
-      structuredSessionLocations: {
-        resolve: async (worktree: string) => ({ workspaceId: worktree.slice(3), executionHostId })
-      },
-      resolveStructuredAgentSessionCreateIntent: async () => ({
-        location: { workspaceId: 'wt-1' },
-        provider: 'claude',
-        agent: 'claude'
-      })
-    })
+    const args = resumeArgs(reopened, () => executionHostId)
     const resume = async () =>
       (await prepareStructuredAgentSessionCreateForWorktree(args)).attachParams
     expect((await resume()).agentCopy).toBe('claude.source')
@@ -180,6 +195,70 @@ it('adopts the recorded terminal copy without a client hint after the pane and h
     args.worktree = 'id:wt-1'
     args.resumeFrom = { providerSessionId: 'unrelated' }
     expect((await resume()).agentCopy).toBeUndefined()
+  } finally {
+    await closeTestStores()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('drops the conversation copy only when a plain shell takes over after quit', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'copy-shell-'))
+  try {
+    const store = createSqliteTestStore(Store, { dataFile: join(root, 'orca-data.json') })
+    store.updateSettings(settings)
+    const copyPane = 'tab:22222222-2222-4222-8222-222222222222'
+    const plainPane = 'other:33333333-3333-4333-8333-333333333333'
+    const shell: PtyLaunchFacts = { incarnationId: null }
+    const plain: PtyLaunchFacts = { incarnationId: null }
+    recordFreshLaunch(shell, {
+      agent: 'claude',
+      token: 'launch',
+      config: { agentCopy: 'claude.source', agentArgs: '', agentEnv: {} }
+    })
+    recordFreshLaunch(plain)
+    const pty = (key: string) => (key === copyPane ? shell : plain)
+    const records = new AgentResumeRecords({
+      getStore: () => store,
+      getTerminalWorktreeIdForPaneKey: () => 'wt-1',
+      getWorkspaceSessionHostIdForWorktree: () => 'local',
+      getWorkspaceSessionHostIdsForTab: () => ['local'],
+      getPtyRecordForPaneKey: pty,
+      getLaunchStatementForPaneKey: (key, row) => reportedLaunchStatement(pty(key), row, undefined)
+    })
+    const report = (paneKey: string, id: string) =>
+      records.recordStatus({
+        paneKey,
+        agentType: 'claude',
+        state: 'working',
+        prompt: '',
+        connectionId: null,
+        receivedAt: 1,
+        stateStartedAt: 1,
+        providerSession: { key: 'session_id', id }
+      })
+    const args = resumeArgs(store)
+    const resume = async (providerSessionId: string) =>
+      (
+        await prepareStructuredAgentSessionCreateForWorktree({
+          ...args,
+          resumeFrom: { providerSessionId }
+        })
+      ).attachParams.agentCopy
+    report(copyPane, 'first')
+    report(copyPane, 'second')
+    retireLaunch(shell)
+    report(copyPane, 'first')
+    expect(await resume('first')).toBe('claude.source')
+    report(plainPane, 'first')
+    expect(await resume('first')).toBeUndefined()
+    store.updateSettings({ agentCopies: [] })
+    report(copyPane, 'second')
+    await expect(resume('second')).rejects.toMatchObject({
+      refusal: { details: { reason: 'agentCopyMissing' } }
+    })
+    report(plainPane, 'second')
+    expect(await resume('second')).toBeUndefined()
+    await records.inOrder(async () => {})
   } finally {
     await closeTestStores()
     rmSync(root, { recursive: true, force: true })
