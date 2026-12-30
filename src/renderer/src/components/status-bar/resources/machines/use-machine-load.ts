@@ -8,6 +8,8 @@ const POLL_MS = 5_000
 // CPU needs two readings, so the second comes early, but after the host's 1 s reuse of the first.
 const SECOND_READ_MS = 1_500
 const TIMEOUT_MS = 5_000
+// A teammate's machine always refuses; one held by an organization sign-in stops refusing after it.
+const REFUSED_RETRY_MS = 60_000
 
 export type MachineLoad =
   | { status: 'sampled'; cpuPercent: number | null; usedMemory: number; totalMemory: number }
@@ -65,16 +67,18 @@ export function useMachineLoad(environmentId: string | null, active: boolean): M
           return
         }
         if (isRuntimeScopeForbiddenError(error)) {
-          // A teammate's machine never shares its load.
-          setLoad(null)
-          return
-        }
-        misses += 1
-        // One slow answer keeps the shown reading.
-        if (misses > 1 || previous === null) {
           previous = null
           cpuPercent = null
-          setLoad({ status: 'not-responding' })
+          setLoad(null)
+          nextInMs = REFUSED_RETRY_MS
+        } else {
+          misses += 1
+          // One slow answer keeps the shown reading.
+          if (misses > 1 || previous === null) {
+            previous = null
+            cpuPercent = null
+            setLoad({ status: 'not-responding' })
+          }
         }
       }
       timer = window.setTimeout(() => void read(), nextInMs)

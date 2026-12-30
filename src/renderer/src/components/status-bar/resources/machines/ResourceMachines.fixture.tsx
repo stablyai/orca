@@ -1,5 +1,5 @@
-import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { AppState } from '../../../../store/types'
+import { defineFixture } from '@/component-fixtures/component-fixture'
+import type { AppState } from '@/store/types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { ResourceMachines } from './ResourceMachines'

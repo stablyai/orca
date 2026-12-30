@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useSyncExternalStore } from 'react'
 import { ChevronLeft, ChevronRight, Laptop, Server } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
@@ -12,11 +12,16 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { runtimeStatusForOverall } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
+import {
+  isFollowableRelayedWslHost,
+  relayedWslHostOf,
+  subscribeRelayedWslHosts
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
-import { noHostsMatchLabel } from '../../../host-picker/host-picker-copy'
-import { HostListOverflowNote } from '../../../host-picker/HostListOverflowNote'
-import { HostListSearchField } from '../../../host-picker/HostListSearchField'
-import { useBoundedHostRows } from '../../../host-picker/use-bounded-host-rows'
+import { noHostsMatchLabel } from '@/components/host-picker/host-picker-copy'
+import { HostListOverflowNote } from '@/components/host-picker/HostListOverflowNote'
+import { HostListSearchField } from '@/components/host-picker/HostListSearchField'
+import { useBoundedHostRows } from '@/components/host-picker/use-bounded-host-rows'
 import { useMachineLabels, type MachineLabel } from '../../usage/use-usage-host-options'
 import { formatMemoryCompact } from '../popover/resource-memory-format'
 import { RESOURCE_LIST_CLS } from '../popover/resource-usage-metrics'
@@ -29,6 +34,15 @@ const connectionOf = (entry: RuntimeEnvironmentStatus | undefined) =>
   entry?.snapshot?.blockedReason === 'incompatible'
     ? 'update-required'
     : runtimeStatusForOverall(runtimeHostConnectionStateForEntry(entry))
+
+/** What its paired machine lists for a WSL host that nothing has asked yet; null for any other machine. */
+function relayedConnectionOf(hostId: ExecutionHostId): 'update-required' | 'disconnected' | null {
+  const relayed = relayedWslHostOf(hostId)
+  if (relayed?.needsUpdate) {
+    return 'update-required'
+  }
+  return relayed && !isFollowableRelayedWslHost(relayed) ? 'disconnected' : null
+}
 
 /** Every machine's whole-computer CPU and memory; opening one shows its workspaces instead. */
 export function ResourceMachines({
@@ -153,7 +167,10 @@ function MachineRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const remoteConnection = useRuntimeHostStatusSelector(environmentId, connectionOf)
-  const connection = environmentId === null ? 'connected' : remoteConnection
+  const relayedConnection = useSyncExternalStore(subscribeRelayedWslHosts, () =>
+    relayedConnectionOf(hostId)
+  )
+  const connection = environmentId === null ? 'connected' : (relayedConnection ?? remoteConnection)
   // Only a connected machine is asked: a read must never dial or wake one.
   const load = useMachineLoad(environmentId, active && connection === 'connected')
   const problem =
