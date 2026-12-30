@@ -40,19 +40,14 @@ export type HeldTerminalWords = {
   wait: () => void
 }
 /** Saves words typed in a terminal before clear or close; `key` is the tab or conversation id. */
-export function holdTerminalWords(
-  host: string,
-  worktree: string,
-  tabId: string,
-  key = tabId
-): HeldTerminalWords {
+export function holdTerminalWords(host: string, worktree: string, tabId: string, key = tabId) {
   const scope = scopeOf(host, worktree, keptUnsentTabId(key))
   const tabScope = scopeOf(host, worktree, tabId)
   let before = ''
   let kept = ''
   held.add(scope)
   return {
-    keep: async (words) => {
+    keep: async (words: string) => {
       if (words && words !== kept) {
         if (!(await loadMobileNativeChatDrafts(host, worktree).catch(() => false))) {
           return false
@@ -65,14 +60,14 @@ export function holdTerminalWords(
       const text = readMobileNativeChatDraftText(scope)
       return !kept || flushMobileNativeChatDraftSave(scope, text).catch(() => false)
     },
-    stay: (line) => {
+    stay: (line: string | null) => {
       held.delete(scope)
       if (kept && line?.includes(kept)) {
         setMobileNativeChatDraftText(scope, before)
       }
       moveUnsent(scope, tabScope)
     },
-    leave: (sessionId) => {
+    leave: (sessionId?: string) => {
       held.delete(scope)
       moveUnsent(tabScope, scope)
       if (sessionId) {
@@ -143,7 +138,11 @@ export function followMovedTerminalDrafts(
     if (conversationId && hasUnsent(`${prefix}${tab.id}`)) {
       if (!otherTabs || !bucket) {
         pruneExpiredGone(now)
-        otherTabs = new Set(before.map((other) => other.id))
+        // Leave unnamed provisional chats eligible: desktop opens the replacement tab before closing the terminal.
+        otherTabs = new Set(
+          before.map((t) => (t.type === 'agent-session' && !t.conversationId ? '' : t.id))
+        )
+        otherTabs.delete('')
         bucket = gone.get(prefix) ?? new Map()
         gone.delete(prefix)
         gone.set(prefix, bucket)
