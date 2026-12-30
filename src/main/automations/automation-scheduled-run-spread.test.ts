@@ -8,7 +8,11 @@ import {
   restartCatchUpDecision
 } from './dispatch/automation-restart-catch-up'
 import { runOnceDue } from './automation-due-runs'
-import type { AutomationTriggerRunContext } from './automation-trigger-runs'
+import {
+  runForEvent,
+  takingAutomation,
+  type AutomationTriggerRunContext
+} from './automation-trigger-runs'
 
 const HOUR_START = Date.UTC(2026, 11, 2, 15, 0, 0)
 const DTSTART = Date.UTC(2026, 0, 1)
@@ -188,6 +192,26 @@ describe('runOnceDue expiry without a deadline', () => {
     expect(dispatched).toHaveLength(1)
     expect(runs).toHaveLength(1)
     expect(runs[0]).toMatchObject({ trigger: 'scheduled', scheduledFor: expiryAt })
+  })
+
+  it('does not give a reply turn a wait already taken at expiry', async () => {
+    const automation = noByWait(true)
+    automation.on = [{ id: 'inbox', source: 'slack', event: 'message' }]
+    const { ctx, runs } = waitContext(automation)
+    const event = {
+      triggerId: 'inbox',
+      source: 'slack',
+      event: 'message',
+      key: 'next-message',
+      occurredAt: DTSTART + WAIT_EXPIRY_MS
+    } as const
+
+    expect(takingAutomation(ctx.store, automation.id, event)).toBe(automation)
+    await runOnceDue(ctx, automation.id, event.occurredAt)
+
+    expect(takingAutomation(ctx.store, automation.id, event)).toBeNull()
+    expect(await runForEvent(ctx, automation.id, event, { inTurn: null })).toBeNull()
+    expect(runs.map((run) => run.trigger)).toEqual(['scheduled'])
   })
 
   it('catches up an unclaimed pending scheduled run for an enabled once wait across restart', () => {

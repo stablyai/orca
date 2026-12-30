@@ -221,7 +221,8 @@ export async function runForEvent(
   }
   if (gate && 'skip' in gate) {
     return await ctx.inLane(automationId, async () => {
-      const automation = takingAutomation(ctx.store, automationId, event)
+      // A skipped event can still be recorded while the original start awaits a retry.
+      const automation = matchingAutomation(ctx.store, automationId, event)
       const claimed = automation?.once && onceClaimed(ctx.store.listAutomationRuns(automationId))
       return automation && !claimed && !eventRun(ctx.store, automationId, event)
         ? await recordMissedRun({
@@ -249,12 +250,7 @@ async function admitEvent(
   gate: EventStartGate | undefined
 ): Promise<EventAdmission | null> {
   const automation = takingAutomation(ctx.store, automationId, event)
-  // A wait whose run started (or is retrying a failed start) takes nothing more.
-  const existingRuns = automation?.once ? ctx.store.listAutomationRuns(automationId) : null
-  if (
-    !automation ||
-    (existingRuns && (onceClaimed(existingRuns) || onceHasRetryableStartFailure(existingRuns)))
-  ) {
+  if (!automation) {
     return null
   }
   const seen = eventRun(ctx.store, automationId, event)
@@ -292,8 +288,8 @@ async function admitEvent(
   return { run, launch: { automation, target } }
 }
 
-/** The automation, while it takes the event; one from before it existed (a source's late resend) starts nothing. */
-export function takingAutomation(
+/** A source's late resend from before the automation existed starts nothing. */
+function matchingAutomation(
   store: Pick<Store, 'listAutomations'>,
   automationId: string,
   event: AutomationRunEvent
@@ -304,6 +300,20 @@ export function takingAutomation(
     automation.on?.some((trigger) => trigger.id === event.triggerId)
     ? automation
     : null
+}
+
+/** Check both when assembling a connector turn and again in the automation's lane. */
+export function takingAutomation(
+  store: Pick<Store, 'listAutomations' | 'listAutomationRuns'>,
+  automationId: string,
+  event: AutomationRunEvent
+): Automation | null {
+  const automation = matchingAutomation(store, automationId, event)
+  if (!automation?.once) {
+    return automation
+  }
+  const runs = store.listAutomationRuns(automationId)
+  return onceClaimed(runs) || onceHasRetryableStartFailure(runs) ? null : automation
 }
 
 /** The run the source event already reached, if any. */
