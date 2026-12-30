@@ -22249,10 +22249,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Agenten verwalten",
           "986f946354": "Leeres Terminal",
           "579c768bde": "Keine Agenten entsprechen der Suche.",
-          "48c6a5a9b4": "Agenten suchen…",
           "9c6b59fe58": "Als Standard festlegen",
           "1b0d6965fa": "Aktueller Standard"
         },
@@ -23964,6 +23962,7 @@
         "planMode": "Planen",
         "sendShortcutHint": "{{shortcut}} zum Senden",
         "alternateSteerHint": "{{shortcut}} zum Steuern",
+        "escapeAgainToStop": "Zum Stoppen erneut Esc drücken",
         "alternateInterruptHint": "{{shortcut}} zum Unterbrechen & Senden",
         "previewQueue": "Einreihen",
         "previewSteer": "Steuern",
@@ -26364,7 +26363,6 @@
       "handOffToAnotherAgent": "An Agenten übergeben",
       "untitledSession": "Aktuelle Sitzung",
       "agent": "Agent",
-      "selectAgent": "Agenten auswählen",
       "detectingAgents": "Agenten auf dem Host dieses Arbeitsbereichs werden erkannt…",
       "detectionFailed": "Agenten auf dem Host dieses Arbeitsbereichs konnten nicht erkannt werden.",
       "noAgents": "Auf dem Host dieses Arbeitsbereichs wurden keine aktivierten Agenten erkannt.",
@@ -26510,6 +26508,15 @@
         "sendShortcutCopy": "Wähle {{shortcut}} oder {{shiftShortcut}}, um mit Enter neue Zeilen einzufügen.",
         "sendShortcutSearchNewLine": "neue Zeile",
         "sendShortcutSearchShortcut": "Tastenkürzel",
+        "escapeToStopTitle": "Mit Esc stoppen",
+        "escapeToStopCopy": "Wie oft du im Nachrichtenfeld Esc drücken musst, um den Agenten zu stoppen. Die Stopp-Schaltfläche braucht immer nur einen Klick.",
+        "escapeToStopOptionStop": "Einmal drücken",
+        "escapeToStopOptionConfirm": "Zweimal drücken",
+        "escapeToStopOptionIgnore": "Nichts tun",
+        "escapeToStopSearchEscape": "escape",
+        "escapeToStopSearchStop": "stoppen",
+        "escapeToStopSearchTwice": "zweimal drücken",
+        "escapeToStopSearchNothing": "nichts tun",
         "followUpBehaviorCopy": "Nachrichten und Bilder bis zum Ende des Durchgangs zurückhalten. Cmd/Ctrl+Enter kehrt dies für eine Nachricht um. Bei leerem Feld wird die erste wartende Nachricht sofort gesendet.",
         "behaviorTitle": "Verhalten",
         "resumeSearchUpdate": "Aktualisieren",
@@ -27283,10 +27290,6 @@
       "chat": "Chat",
       "terminal": "Terminal",
       "runChatUnavailable": "Der Ausführungschat ist nicht verfügbar. Der Arbeitsbereich wird angezeigt; gespeicherte Ausgaben bleiben in den Ausführungsdetails."
-    },
-    "agentCombobox": {
-      "clearSelection": "Agentenauswahl aufheben",
-      "startInTerminal": "{{value0}} in einem Terminal starten"
     },
     "newWorkspace": {
       "agentOptional": "Agent [optional]",
@@ -35767,6 +35770,7 @@
       "removeNote": "Die Anmeldung wird gelöscht, und dort kann niemand mehr {{name}} fragen. Das Plugin bleibt installiert.",
       "removeConfirm": "Entfernen",
       "removeFailed": "{{app}} konnte nicht entfernt werden.",
+      "unreachable": "{{app}} ist gerade nicht erreichbar. Orca versucht es weiter.",
       "through": "Über das Plugin {{plugin}}",
       "removeAction": "{{app}} entfernen…",
       "notRunning": "Das Plugin {{plugin}} läuft nicht.",
