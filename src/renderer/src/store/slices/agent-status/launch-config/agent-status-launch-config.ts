@@ -1,3 +1,4 @@
+import { savedConversationAccount } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import type { AppState } from '../../../types'
 import type {
   AgentStatusEntry,
@@ -150,7 +151,7 @@ export function invocationLaunchConfig(args: {
 }): SleepingAgentLaunchConfig | undefined {
   const { record, agentType, providerSession } = args
   if (args.statement !== undefined || args.launchAttested === false) {
-    return args.statement ?? undefined
+    return args.statement ?? savedConversationAccount(record, args)
   }
   if (args.registry || !record?.launchConfig || record.agent !== agentType) {
     return args.registry
@@ -196,9 +197,13 @@ export function retirePaneLaunchNote(state: PaneNoteCopies, paneKey: string): Pa
   const record = state.sleepingAgentSessionsByPaneKey?.[paneKey]
   if (record?.launchConfig) {
     const { launchConfig: _note, ...withoutNote } = record
+    const launchConfig = savedConversationAccount(record, {
+      agentType: record.agent,
+      providerSession: record.providerSession
+    })
     patch.sleepingAgentSessionsByPaneKey = {
       ...state.sleepingAgentSessionsByPaneKey,
-      [paneKey]: withoutNote
+      [paneKey]: launchConfig ? { ...withoutNote, launchConfig } : withoutNote
     }
   }
   return patch

@@ -1,3 +1,4 @@
+import { savedConversationAccount } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import {
   isResumableTuiAgent,
@@ -101,7 +102,8 @@ export async function captureWorktreeSleepResumeRecords(args: {
       const { row, agent, providerSession } = target
       const statement = reportedLaunchStatement(launch, row, savedRecord, true)
       launchUnknown ||= statement === undefined
-      const launchConfig = statement ?? undefined
+      const launchConfig =
+        statement === null ? savedConversationAccount(savedRecord, row) : statement
       records.push({
         paneKey,
         tabId,
