@@ -1,6 +1,6 @@
-import { haveSameDisabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { haveSameDisabledTuiAgents } from '#shared/agent-launch/catalog/tui-agent-selection'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import {
   localAgentInventoryContextKey,
@@ -29,7 +29,7 @@ import {
 import { readLocalAgentInventoryOutcome } from './local-agent-inventory-outcome'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 function haveSameCommandOverrides(
   a: Partial<Record<string, string>> | undefined,

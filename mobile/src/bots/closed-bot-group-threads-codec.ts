@@ -11,7 +11,7 @@ import { isPlainRecord } from '../../../src/shared/validation/plain-record'
 
 export type ClosedBotGroupThreadsRecord = Record<string, string[]>
 
-export type ParsedClosedBotGroupThreadsDeviceValue =
+type ParsedClosedBotGroupThreadsDeviceValue =
   | {
       readonly kind: 'ok'
       readonly record: ClosedBotGroupThreadsRecord

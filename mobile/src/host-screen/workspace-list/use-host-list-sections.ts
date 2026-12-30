@@ -73,7 +73,7 @@ type BaseListInputs = HostListSectionsInputs & {
   lastVisited: LastVisitedWorktreeOnHost | null
 }
 
-export type HostListSections = {
+type HostListSections = {
   sections: Section[]
   rawSections: Section[]
   uniqueRepos: WorkspaceSectionRepo[]

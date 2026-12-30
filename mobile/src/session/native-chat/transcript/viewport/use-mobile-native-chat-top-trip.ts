@@ -78,7 +78,7 @@ type Trip = {
   strayed: number
 }
 
-export type MobileNativeChatTopTrip = {
+type MobileNativeChatTopTrip = {
   /** Each layout before paint; true while the trip owns the scroll, so the place keeper stands aside. */
   layout: (s: Scroller) => boolean
   /** Settles the scroll after a layout; true when the chat opened at its tail. */

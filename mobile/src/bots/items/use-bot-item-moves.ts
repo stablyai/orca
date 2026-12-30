@@ -14,7 +14,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { setBotItemsStatus, snoozeBotItems, type BotItemWriteOutcome } from './bot-item-operations'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 
-export type BotItemMoves = {
+type BotItemMoves = {
   /** Resolves true once the host took the change. */
   move: (items: readonly BotItem[], to: BotItemStatus, reason?: string) => Promise<boolean>
   /** Snoozes until `until`, or brings back with null; resolves true once the host took it. */
