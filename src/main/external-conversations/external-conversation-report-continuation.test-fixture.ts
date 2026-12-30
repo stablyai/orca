@@ -1,7 +1,10 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import {
+  agentSessionFailureFact,
+  type AgentSessionFailureFact
+} from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import type {
@@ -84,7 +87,7 @@ export function assistantMessageItem(
 export function accountFailureStatusItem(
   turnItemId: string,
   at: number,
-  signedOut = false
+  failure?: AgentSessionFailureFact
 ): Omit<AgentJournalRenderItem, 'revision' | 'sequence'> {
   return {
     itemId: `limit-${turnItemId}`,
@@ -92,9 +95,8 @@ export function accountFailureStatusItem(
     body: {
       kind: 'status',
       ...agentSessionFailureWords(
-        signedOut
-          ? agentSessionFailureFact('notSignedIn')
-          : agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: RESETS_AT } }),
+        failure ??
+          agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: RESETS_AT } }),
         { surface: 'row' }
       )
     }

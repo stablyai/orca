@@ -1,3 +1,4 @@
+import type { ConnectorClaimCut } from '../native-chat/agent-session-wire/recovery/structured-agent-session-connector-claims'
 import type { AgentJournalSubmission } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import type {
@@ -5,7 +6,6 @@ import type {
   AgentJournalConnectorDelivery
 } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
 import type {
-  JournalConnectorReplyCut,
   JournalConnectorReplyReader,
   JournalConnectorReplyRow
 } from '../../shared/agent-session/journal/journal-connector-reply'
@@ -272,7 +272,7 @@ export class ConnectorReplyRecovery {
   /** A continuation about to be sent for a cut of this chat: claimCut. */
   async claimFor(
     sessionId: string,
-    cut: JournalConnectorReplyCut,
+    cut: ConnectorClaimCut,
     store?: ExternalConversationLinkStore
   ): Promise<AgentJournalConnectorClaim | undefined> {
     const journal = this.deps.journal()

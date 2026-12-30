@@ -332,7 +332,15 @@ export class StructuredAgentSessionUsageLimitContinue {
       : undefined
   }
 
-  disposition = async (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> => {
+  disposition = async (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> =>
+    (await this.readDisposition(id, turnItemId)).disposition
+
+  pendingReplyTurn = async (id: string, turnItemId: string) => {
+    const cut = await this.readDisposition(id, turnItemId)
+    return cut.disposition === 'pending' ? cut.turnItemId : undefined
+  }
+
+  private readDisposition = async (id: string, turnItemId: string) => {
     await this.deps.host.adapter?.usageLimitResetRead?.(id, turnItemId)
     return readUsageLimitCutDispositionForController(
       id,

@@ -131,10 +131,7 @@ export function conversationReplyFill(
 ): ConversationReplyFill {
   return async (turn) => {
     if (turn.stamps.length === 0) {
-      const cut =
-        turn.reportUsageLimit &&
-        turn.outcome === 'failure' &&
-        turn.failure?.category === 'usage_limit'
+      const cut = turn.reportUsageLimit && turn.outcome === 'failure'
       const paused = cut && (await pause?.(turn, []))
       return { covered: new Set(), paused: Boolean(paused), ...(paused || undefined) }
     }
@@ -187,18 +184,17 @@ export function conversationReplyFill(
     if (own.some((row) => retry?.sending(row))) {
       return { covered, paused: false }
     }
-    const signedOutContinue =
-      turn.failure?.category === 'signed_out' &&
-      rows.some((row) => row.cut?.kind === 'usage_limit' && (claimedHere(row) || cutHere(row)))
+    const limited = turn.failure?.category === 'usage_limit'
+    const continuation = own.some((row) => row.cut?.kind === 'usage_limit')
     const paused =
-      turn.outcome === 'failure' && (turn.failure?.category === 'usage_limit' || signedOutContinue)
+      turn.outcome === 'failure' && (limited || continuation)
         ? own.length > 0
           ? await pause?.(turn, own)
           : // Recovery recorded this turn's pause first.
             rows.some((row) => cutHere(row) && row.claimMessageId === undefined) && {}
         : false
     if (paused) {
-      return { covered, paused: true, ...(signedOutContinue ? {} : paused) }
+      return { covered, paused: true, ...(limited ? paused : {}) }
     }
     const directed = new Map<string, boolean>()
     if (turn.bot && turn.outcome === 'success') {

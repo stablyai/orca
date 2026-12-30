@@ -18,9 +18,11 @@ export async function usageLimitContinueMutation(input: {
   stopsCommands?: boolean
 }) {
   const { sessionId, cut } = input
-  // The walk keeps its original turn, but the latest failed turn holds the reply.
-  const turnId = cut.signedOut?.turnItemId ?? cut.turnItemId
-  const claim = await connectorClaimFor(sessionId, { turnId, kind: 'usage_limit' })
+  const claim = await connectorClaimFor(sessionId, {
+    turnId: cut.turnItemId,
+    kind: 'usage_limit',
+    failedTurnId: cut.signedOut?.turnItemId
+  })
   return structuredAgentSessionMessageSendMutation({
     sessionId,
     clientOperationId: usageLimitContinueMessageId(

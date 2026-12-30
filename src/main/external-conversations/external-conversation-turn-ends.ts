@@ -168,22 +168,15 @@ export function replyEndState(
 
 async function replyNotice(
   end: ChatTurnEnd,
-  turn: EndedChatTurn,
+  limitTurnId: string | undefined,
   link: ExternalConversationLink,
   { failure }: ReturnType<typeof turnFailure>,
   filled: FilledTurn
 ) {
   const limit = getStructuredAgentSessionHost()?.usageLimitContinue
-  const signedOutContinue =
-    failure?.category === 'signed_out' &&
-    turn.opener?.body.kind === 'message' &&
-    turn.opener.body.connectorClaim?.cutKind === 'usage_limit'
   const notice = await (
-    link.source === 'slack' &&
-    (failure?.category === 'usage_limit' || signedOutContinue) &&
-    limit &&
-    turn.turnItemId
-      ? limit.noticeAt(end.news.sessionId, turn.turnItemId)
+    link.source === 'slack' && limitTurnId && limit
+      ? limit.noticeAt(end.news.sessionId, limitTurnId)
       : filled.resumesAt?.()
   )?.catch(() => undefined)
   return replyEndState(failure, filled.paused, notice)
@@ -207,12 +200,16 @@ export async function endRepliedTurn(
     return 'told'
   }
   const failure = turnFailure(end, turn)
+  const limitFailure =
+    failure.failure?.category === 'usage_limit' ||
+    (failure.failure &&
+      turn.opener?.body.kind === 'message' &&
+      turn.opener.body.connectorClaim?.cutKind === 'usage_limit')
   const reportUsageLimit =
     !turn.stamps?.length &&
     Boolean(reportCurrentLink) &&
     answersThroughOutbox(link.source) &&
-    end.news.outcome === 'failure' &&
-    failure.failure?.category === 'usage_limit'
+    limitFailure
   if (!fill || (!turn.stamps?.length && !reportUsageLimit)) {
     return 'not-covered'
   }
@@ -265,7 +262,8 @@ export async function endRepliedTurn(
   if (!outboxed) {
     return threw ? 'unsafe' : 'not-covered'
   }
-  const state = await replyNotice(end, turn, link, failure, filled)
+  const limitTurnId = limitFailure ? turn.turnItemId : undefined
+  const state = await replyNotice(end, limitTurnId, link, failure, filled)
   await end.workersChecked()
   const liveLink = reportCurrentLink?.()
   if (

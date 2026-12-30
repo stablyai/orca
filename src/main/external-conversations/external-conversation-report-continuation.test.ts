@@ -1,3 +1,4 @@
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { readJournalConnectorReplies } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
 import { StructuredAgentSessionUsageLimitContinue } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -102,7 +103,13 @@ describe('report turn continuation keeps its connector thread link', () => {
 
   it.each(
     ['antigravity', 'codex', 'claude'].flatMap((provider) =>
-      ['quota', 'signed-out', 'signed-out last'].map((reason) => ({ provider, reason }))
+      [
+        'quota',
+        'signed-out',
+        'signed-out last',
+        'mixed',
+        ...(provider === 'claude' ? ['no-plan'] : [])
+      ].map((reason) => ({ provider, reason }))
     )
   )(
     'keeps the Slack reply when the second $provider account fails ($reason)',
@@ -115,6 +122,7 @@ describe('report turn continuation keeps its connector thread link', () => {
         turnItemId: onward ? 'a' : 'b',
         resetsAt: RESETS_AT,
         chain: onward ? 0 : 1,
+        turnEndedAt: NOW + 1300,
         signedOut: onward
           ? {
               ...(signedOut ? {} : { cause: 'quota' as const }),
@@ -158,14 +166,21 @@ describe('report turn continuation keeps its connector thread link', () => {
         const first = await usageLimitContinue('a', NOW + 1100)
         const b = r.admitMessage(first.envelope.clientOperationId, first.body)
         r.startTurn(b, NOW + 1200)
-        r.setDisposition(await limit.disposition(SESSION_ID, 'b'))
+        const pending = await limit.pendingReplyTurn(SESSION_ID, 'b')
+        expect(pending).toBe(cut.turnItemId)
+        r.setDisposition('pending', pending)
         const ended = r.endTurn({
           turnItemId: 'b',
           opener: b,
           at: NOW + 1300,
           outcome: 'failure',
           usageLimit: !signedOut,
-          signedOut
+          failure:
+            reason === 'no-plan'
+              ? agentSessionFailureFact('providerResponseFailed', { noSubscription: true })
+              : signedOut
+                ? agentSessionFailureFact('notSignedIn')
+                : undefined
         })
         if (last) {
           await ended
@@ -182,7 +197,7 @@ describe('report turn continuation keeps its connector thread link', () => {
         if (onward) {
           await ended
         }
-        const next = await usageLimitContinueMutation({
+        let next = await usageLimitContinueMutation({
           sessionId: SESSION_ID,
           cut,
           at: NOW + 1400,
@@ -194,6 +209,18 @@ describe('report turn continuation keeps its connector thread link', () => {
           null
         ])
         expect(next.body.connectorClaim?.origin.map((s) => s.deliveryId)).toEqual(['d1'])
+        if (reason === 'mixed') {
+          r.admitMessage(next.envelope.clientOperationId, next.body, {
+            rejection:
+              provider === 'antigravity'
+                ? agentSessionFailureFact('modelUnavailable', { modelConfirmedGone: true })
+                : { kind: 'notSignedIn' }
+          })
+          r.simulateRestartAfterCut()
+          await r.recover()
+          next = await usageLimitContinue('a', NOW + 1450)
+          expect(next.body.connectorClaim?.origin.map((s) => s.deliveryId)).toEqual(['d1'])
+        }
         const c = r.admitMessage(next.envelope.clientOperationId, next.body)
         r.startTurn(c, NOW + 1500)
         await r.endTurn({
