@@ -1,5 +1,5 @@
 import { Loader2 } from 'lucide-react'
-import { Button } from '../../../ui/button'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   cancelBotHostSignIn,
@@ -9,7 +9,7 @@ import {
 import {
   BotHostSignInBlocked,
   type BotHostSignInFromHere
-} from '../../../bots/hosts/bot-host-sign-in-from-here'
+} from '@/components/bots/hosts/bot-host-sign-in-from-here'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 /** Signs the host in to Orca from here, or says why that can't start here. */

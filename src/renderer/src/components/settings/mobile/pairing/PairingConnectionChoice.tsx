@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { MobilePairingPathOption } from '../../../mobile/pairing/MobilePairingPathOption'
+import { MobilePairingPathOption } from '@/components/mobile/pairing/MobilePairingPathOption'
 import type { MobilePairingConnectionMode } from '#shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 
 /** Whether the phone reaches the host through Orca Relay or its own network. */
