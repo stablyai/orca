@@ -21,6 +21,7 @@ import {
 import { jiraConnectionStatusProbe } from '../../../tasks/providers/jira/mobile-jira-operations'
 import { useMobileJiraConnectionState } from '../../../tasks/providers/jira/use-mobile-jira-connection-state'
 import type { NewWorktreeRuntimeSettings } from './new-worktree-agent-selection'
+import { newWorkspaceLinearWorkspaceId } from './new-workspace-linear-scope'
 import { newWorkspaceUiStateRead } from './new-workspace-operations'
 import {
   beginDefaultWorktreeHostRead,
@@ -50,6 +51,7 @@ type OwnedRuntimeContext = {
   defaultWorktreeHostAccepted: boolean
   trustedOrcaHooks: PersistedTrustedOrcaHooks
   availableProviders: TaskProvider[]
+  linearWorkspaceId: string | null
 }
 
 export function useNewWorkspaceRuntimeContext(
@@ -67,6 +69,7 @@ export function useNewWorkspaceRuntimeContext(
   trustedOrcaHooks: PersistedTrustedOrcaHooks
   setTrustedOrcaHooks: (trust: PersistedTrustedOrcaHooks) => void
   availableProviders: TaskProvider[]
+  linearWorkspaceId: string | null
   jiraConnection: MobileJiraConnection
 } {
   // The paired desktop owns this preference even when its default project is on a server.
@@ -80,7 +83,8 @@ export function useNewWorkspaceRuntimeContext(
     defaultWorktreeHostId: null,
     defaultWorktreeHostAccepted: false,
     trustedOrcaHooks: {},
-    availableProviders: []
+    availableProviders: [],
+    linearWorkspaceId: null
   }))
   const { owner } = context
   const matchesOwner = owner.hostId === hostId && owner.serverId === serverId
@@ -92,7 +96,8 @@ export function useNewWorkspaceRuntimeContext(
       defaultWorktreeHostId: null,
       defaultWorktreeHostAccepted: false,
       trustedOrcaHooks: {},
-      availableProviders: []
+      availableProviders: [],
+      linearWorkspaceId: null
     })
   }
   const runtimeSettings = matchesOwner ? context.runtimeSettings : null
@@ -100,6 +105,7 @@ export function useNewWorkspaceRuntimeContext(
   const defaultWorktreeHostAccepted = matchesOwner ? context.defaultWorktreeHostAccepted : false
   const trustedOrcaHooks = matchesOwner ? context.trustedOrcaHooks : {}
   const availableProviders = matchesOwner ? context.availableProviders : []
+  const linearWorkspaceId = matchesOwner ? context.linearWorkspaceId : null
   const publish = useCallback(
     (patch: Partial<Omit<OwnedRuntimeContext, 'owner'>>) => {
       setContext((current) => (current.owner === owner ? { ...current, ...patch } : current))
@@ -199,15 +205,20 @@ export function useNewWorkspaceRuntimeContext(
           readProbeMember(settledValue(preflightRes, taskPreflightRead.interpret), 'glab'),
           'installed'
         ) === true
-      const linearConnected =
-        readProbeMember(settledValue(linearRes, taskLinearStatusRead.interpret), 'connected') ===
-        true
+      const linearStatus = settledValue(linearRes, taskLinearStatusRead.interpret)
+      const linearConnected = readProbeMember(linearStatus, 'connected') === true
+      const linearWorkspaceId = linearConnected
+        ? newWorkspaceLinearWorkspaceId(
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the status read is validated by taskLinearStatusRead.interpret above.
+            linearStatus as Parameters<typeof newWorkspaceLinearWorkspaceId>[0]
+          )
+        : null
       const visibleProviders = normalizeVisibleTaskProviders(settingsValue?.visibleTaskProviders)
       const availableProviders = filterAvailableTaskProviders(visibleProviders, {
         gitlabInstalled: glabInstalled,
         linearConnected
       }).filter((provider) => visibleProviders.includes(provider))
-      publish({ availableProviders })
+      publish({ availableProviders, linearWorkspaceId })
       const [jiraRes] = await jiraProbe
       if (!signal.aborted) {
         setJiraConnection(
@@ -236,6 +247,7 @@ export function useNewWorkspaceRuntimeContext(
     trustedOrcaHooks,
     setTrustedOrcaHooks,
     availableProviders,
+    linearWorkspaceId,
     jiraConnection
   }
 }
