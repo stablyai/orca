@@ -264,12 +264,12 @@ export function settleWorkspaceUnreadFlag(
   cause: WorkspaceUnreadSettleCause,
   executionHostId?: ExecutionHostId | null
 ): void {
-  if (hostSettlesWorkspaceUnread(worktreeId, executionHostId)) {
-    return
-  }
   // Why only downward: raising here would override another client's Mark as read with this
   // renderer's local markers; marking already raises the flag together with its marker.
   const state = get()
+  if (hostSettlesWorkspaceUnread(worktreeId, executionHostId, state.runtimeStatusByEnvironmentId)) {
+    return
+  }
   if (cause === 'markers') {
     for (const identity of markerRaiseIdentities(state, worktreeId, executionHostId)) {
       const hostId = getExecutionHostIdFromWorktreeHostIdentity(identity)

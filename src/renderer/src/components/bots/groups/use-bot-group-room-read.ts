@@ -3,8 +3,9 @@ import { useAppStore } from '@/store'
 import { isWorkspaceFlagSet } from '@/store/slices/workspace-attention/workspace-unread-flag-reads'
 import { isOrcaWindowForegroundFocused } from '@/attention/orca-window-foreground-focus'
 import { botHostTarget } from '@/lib/bot-hosts'
-import { groupHostSettlesUnread } from '@/lib/bot-group-unread-owner'
+import { botHostHas } from '@/lib/bot-host-status'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { BOTS_GROUP_READS_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { BotGroup, BotGroupMessage } from '#shared/bots/groups/bot-group'
 import { botGroupNews } from '#shared/bots/groups/bot-group-news'
@@ -27,7 +28,9 @@ export function useBotGroupRoomRead(
         return
       }
       const news: ReturnType<typeof botGroupNews> = JSON.parse(shown)
-      for (const [paneKey, at] of groupHostSettlesUnread(hostId) ? news : []) {
+      for (const [paneKey, at] of botHostHas(hostId, BOTS_GROUP_READS_RUNTIME_CAPABILITY)
+        ? news
+        : []) {
         const read = { paneKeys: [paneKey], read: true, upToTimestamp: at || 1 }
         await callRuntimeRpc(botHostTarget(hostId), 'agentActivity.setRead', read)
       }
