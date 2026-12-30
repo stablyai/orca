@@ -88,6 +88,7 @@ export function historyHoldsSentCommit(
   history: readonly GitHistoryItem[],
   { head, message }: SentCommit
 ): boolean {
-  const end = history.findIndex((item) => item.id === head)
+  // Before the first commit there is no HEAD, so every commit came after it.
+  const end = head === '(initial)' ? history.length : history.findIndex((item) => item.id === head)
   return end > 0 && history.slice(0, end).some((item) => oneLine(item.message) === oneLine(message))
 }
