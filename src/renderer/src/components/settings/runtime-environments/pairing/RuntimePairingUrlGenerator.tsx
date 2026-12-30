@@ -388,7 +388,7 @@ export function RuntimePairingUrlGenerator({
         <RuntimeAccessGrantList
           className={sharedAccessClassName}
           grants={runtimeAccessGrants}
-          currentGrantId={runtimePairingDeviceId}
+          currentGrantId={grantStatus === 'used-up' ? null : runtimePairingDeviceId}
           isLoading={false}
           revokingGrantId={revokingGrantId}
           onRevoke={(grant) => void revokeRuntimeAccess(grant)}
