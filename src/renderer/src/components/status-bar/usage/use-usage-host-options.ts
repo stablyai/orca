@@ -6,7 +6,7 @@ import {
   selectExecutionHostDisplayLabel
 } from '@/runtime/hosts/display/execution-host-display-label'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
-import { getHostSettingOverride } from '../../../../../shared/execution-host/host-setting-overrides'
+import { getHostSettingOverride } from '#shared/execution-host/host-setting-overrides'
 import type { AppState } from '@/store/types'
 import {
   isDisconnectedRuntimeHostState,
@@ -21,7 +21,7 @@ import {
   isUnresolvedOwnerHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 /** Which machine's usage the status bar shows. */
 export type UsageMachineView = {

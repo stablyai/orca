@@ -31,7 +31,7 @@ import {
 } from '@/runtime/hosts/wsl/wsl-host-stopped-status'
 import { useWslStartCardInView } from '@/runtime/hosts/wsl/wsl-start-card-in-view'
 import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
-import { withoutWslHostRefusalLines } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
+import { withoutWslHostRefusalLines } from '#shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
 import { mapPaneTerminalErrors } from '../../../errors/terminal-error-accumulation'
 import type { TerminalPaneController } from '../../../controller/use-terminal-pane-controller'
 

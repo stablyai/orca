@@ -1,5 +1,5 @@
 import type { ProjectSettingsSubpage } from '../repository/project/ProjectSettingsHub'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import {
   matchesCompactTitle,
   matchesCrossFieldWords,
