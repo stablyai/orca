@@ -46,6 +46,16 @@ export class DurableHistoryReplayEmulator extends HeadlessEmulator {
     return { rows, screenStart: Math.min(normal.baseY, rows.length) }
   }
 
+  /** Counts blank rows with a background color, unlike the rows above. */
+  countShownNormalBufferRows(): number {
+    let count = this.terminal.buffer.normal.length
+    const withText = this.readNormalBufferRows().rows.length
+    while (count > withText && !this.hasPaintedBackground(count - 1)) {
+      count--
+    }
+    return count
+  }
+
   /** Serialize every normal-buffer row except those from `start` up to `end`. */
   serializeNormalBufferWithout(start: number, end: number): NormalBufferHead {
     const { rows } = this.readNormalBufferRows()

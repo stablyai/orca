@@ -109,6 +109,13 @@ it('starts over only an unreadable log, and sets the old files aside', async () 
   expect(await readFile(join(session.dir, 'unreadable', 'output.log', 'old'), 'latin1')).toBe(
     oldLog
   )
+
+  await rm(log)
+  await mkdir(log)
+  await session.print('THIRD', 100)
+  for (let save = 0; save < 20; save += 1) {
+    expect(await session.save()).toBe('deferred')
+  }
 })
 
 it('keeps the readable old rows when a log that refuses output is replaced', async () => {

@@ -378,6 +378,7 @@ export class DaemonPtyCheckpointPersistence {
       }
       this.parts.needs.lastFullAt.set(sessionId, Date.now())
       this.parts.needs.dropHeldScreens(sessionId)
+      this.parts.needs.unreadableFiles.delete(sessionId)
       this.parts.needs.live.delete(sessionId)
       this.parts.needs.continuity.delete(sessionId)
       return { checkpoint: 'committed', snapshot }

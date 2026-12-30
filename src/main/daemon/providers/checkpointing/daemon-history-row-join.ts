@@ -92,8 +92,8 @@ export async function joinLiveOnReplay(
       repeated = findRepeatedRows(rows, await readLiveRows(live), screenStart)
     }
   }
-  const rowsWithText = emulator.readNormalBufferRows().rows.length
-  const [start, end] = repeated ?? [rowsWithText, rowsWithText]
+  const shownRows = emulator.countShownNormalBufferRows()
+  const [start, end] = repeated ?? [shownRows, shownRows]
   return {
     ...rebaseOnOlderRows(live, emulator.serializeNormalBufferWithout(start, end)),
     cwd: live.cwd ?? baseCwd ?? null
