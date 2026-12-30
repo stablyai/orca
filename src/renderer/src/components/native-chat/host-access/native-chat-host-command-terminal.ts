@@ -3,6 +3,7 @@ import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memor
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { launchAgentThroughHost } from '@/lib/agent-session/launch/pane/agent-launch-through-host'
 import { persistAgentLaunchTabOrder } from '@/lib/agent-session/launch/pane/launch-agent-tab-order'
 import { createWebRuntimeSessionTerminalOnHost } from '@/runtime/hosted-terminals/creation/web-runtime-terminal-creation'
 import { notifyWebRuntimeTerminalCreateFailure } from '@/runtime/hosted-terminals/creation/web-runtime-terminal-create-failure-notice'
@@ -12,6 +13,7 @@ import { BoundedMap } from '../../../../../shared/collections/bounded-map'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
+  type ExpectedAgentInvocation,
   inspectionShowsSameRunningCommand,
   parseExpectedCommandInvocation
 } from './host-command-invocation-match'
@@ -42,7 +44,7 @@ function hostCommandKey(
 
 async function isCommandTabStillRunning(
   worktreeId: string,
-  command: string,
+  start: TerminalStart,
   entry: { tabId: string; createdAt: number }
 ): Promise<boolean> {
   const store = useAppStore.getState()
@@ -56,7 +58,7 @@ async function isCommandTabStillRunning(
   ) {
     return true
   }
-  const expected = parseExpectedCommandInvocation(command)
+  const expected = typeof start === 'string' ? parseExpectedCommandInvocation(start) : start
   if (!expected) {
     return false
   }
@@ -75,11 +77,14 @@ async function isCommandTabStillRunning(
   return inspectionShowsSameRunningCommand(inspection, expected)
 }
 
+// A folder without a Git repo runs a bare command literally, bypassing the host's agent settings.
+type TerminalStart = string | ExpectedAgentInvocation
+
 export type NativeChatHostCommandTerminal = {
   opening: boolean
   /** `readEnv` runs once the press is admitted and its host is up. */
   open: (
-    command: string,
+    start: TerminalStart,
     readEnv?: () => Promise<Record<string, string> | undefined>
   ) => Promise<boolean>
 }
@@ -96,7 +101,7 @@ export function useNativeChatHostCommandTerminal(input: {
   // replaced a released one must not open a second terminal.
   const [opening, setOpening, readOpening] = useNativeChatViewGuard('host-command-terminal', false)
   const open = useCallback(
-    (command: string, readEnv?: () => Promise<Record<string, string> | undefined>) => {
+    (start: TerminalStart, readEnv?: () => Promise<Record<string, string> | undefined>) => {
       if (!worktreeId || readOpening()) {
         return Promise.resolve(false)
       }
@@ -106,6 +111,7 @@ export function useNativeChatHostCommandTerminal(input: {
         if (environmentId && !(await startStoppedWslHostForUserAct(environmentId))) {
           return false
         }
+        const command = typeof start === 'string' ? start : start.agent
         const env = await readEnv?.()
         const key = hostCommandKey(environmentId, worktreeId, command, env)
         if (inFlightCommandKeys.has(key)) {
@@ -115,7 +121,7 @@ export function useNativeChatHostCommandTerminal(input: {
         inFlightCommandKeys.add(key)
         const existing = openCommandTabs.get(key)
         if (existing) {
-          if (await isCommandTabStillRunning(worktreeId, command, existing)) {
+          if (await isCommandTabStillRunning(worktreeId, start, existing)) {
             const store = useAppStore.getState()
             if (store.tabsByWorktree[worktreeId]?.some((t) => t.id === existing.tabId)) {
               store.setActiveTab(existing.tabId)
@@ -131,8 +137,9 @@ export function useNativeChatHostCommandTerminal(input: {
               worktreeId,
               environmentId,
               targetGroupId: groupId,
-              command,
-              ...(env && { env }),
+              ...(typeof start === 'string'
+                ? { command, env }
+                : { agent: start.agent, launchAgent: start.agent, codexChatRecovery: true }),
               viewMode: 'terminal',
               activate: true
             },
@@ -145,6 +152,16 @@ export function useNativeChatHostCommandTerminal(input: {
           if (outcome.mirroredTabId) {
             openCommandTabs.set(key, { tabId: outcome.mirroredTabId, createdAt: Date.now() })
           }
+        } else if (typeof start !== 'string') {
+          const { tabId } = launchAgentThroughHost({
+            agent: start.agent,
+            codexChatRecovery: true,
+            worktreeId,
+            groupId,
+            prompt: '',
+            viewMode: 'terminal'
+          })
+          openCommandTabs.set(key, { tabId, createdAt: Date.now() })
         } else {
           const store = useAppStore.getState()
           const tab = store.createTab(worktreeId, groupId, undefined, {

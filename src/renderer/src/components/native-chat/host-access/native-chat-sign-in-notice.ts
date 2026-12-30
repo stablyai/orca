@@ -97,7 +97,22 @@ export function nativeChatSetupAction(
   kind: string | undefined,
   setup: NativeChatHostSetup | null | undefined,
   t: Translate = translate
-): { label: string; primary: true; disabled: boolean; onClick: () => void } | undefined {
+):
+  | { label: string; busyLabel?: string; primary: true; disabled: boolean; onClick: () => void }
+  | undefined {
+  const terminal = setup?.codexTerminal
+  if (kind === 'codexClientUnsupported' && terminal) {
+    return {
+      label: t('components.native-chat.install.openCodexTerminal', 'Open Codex in terminal'),
+      busyLabel: t(
+        'components.native-chat.install.openingCodexTerminal',
+        'Opening Codex terminal…'
+      ),
+      primary: true,
+      disabled: terminal.opening,
+      onClick: () => void terminal.open({ agent: 'codex' })
+    }
+  }
   const signIn = setup?.signIn
   if (signIn && !signIn.signedIn && isNativeChatSignInFailureKind(kind, signIn)) {
     return {

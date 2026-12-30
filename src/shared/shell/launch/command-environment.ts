@@ -33,6 +33,33 @@ export function extractLeadingEnvAssignments(tokens: string[]): {
   }
 }
 
+const ENV_EMPTY_FLAGS = new Set(['-i', '--ignore-environment', '-'])
+
+/** Skip recognized env options and assignments, stopping at the program it runs. */
+export function envCommandPosition(tokens: readonly string[], offset: number): number {
+  let index = offset
+  while (index < tokens.length) {
+    const token = tokens[index]
+    if (token === '--') {
+      index += 1
+      break
+    }
+    if (ENV_EMPTY_FLAGS.has(token)) {
+      index += 1
+    } else if (ENV_VALUE_FLAGS.has(token)) {
+      index += 2
+    } else if (/^(?:-[uCP].+|--(?:unset|chdir)=)/.test(token)) {
+      index += 1
+    } else if (token.startsWith('-')) {
+      // Split-string options need another parse before their executable is known.
+      return tokens.length
+    } else {
+      break
+    }
+  }
+  return tokens.length - extractLeadingEnvAssignments(tokens.slice(index)).rest.length
+}
+
 export function mergeCommandEnvironment(
   base: Record<string, string | undefined> | undefined,
   overrides: Record<string, string> | undefined,

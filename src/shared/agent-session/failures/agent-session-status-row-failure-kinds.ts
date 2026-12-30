@@ -4,6 +4,7 @@ import type { AgentSessionFailureKind } from './agent-session-failure'
 export const STATUS_ROW_ONLY_FAILURE_KINDS = [
   'providerUnavailable',
   'providerSafetyStopped',
+  'codexClientUnsupported',
   'providerResponseFailed',
   'permissionCheckUnavailable',
   'compactionFailed',

@@ -98,7 +98,8 @@ export function structuredAgentSessionTurnFailureDetail(
       continue
     }
     if (fact) {
-      if (fact.kind === 'notSignedIn') {
+      // Keep provider access diagnostics in Chat, out of bot and automation run details.
+      if (fact.kind === 'notSignedIn' || fact.kind === 'codexClientUnsupported') {
         return undefined
       }
       const detail = agentSessionFailureDetailText(fact)
@@ -120,7 +121,9 @@ export function structuredAgentSessionTurnFailureDetail(
 export function structuredAgentSessionFailureDetail(failure: unknown): string | undefined {
   const fact = readAgentSessionFailureFact(failure)
   const text =
-    fact?.kind === 'providerRetrying' || fact?.kind === 'notSignedIn'
+    fact?.kind === 'providerRetrying' ||
+    fact?.kind === 'notSignedIn' ||
+    fact?.kind === 'codexClientUnsupported'
       ? undefined
       : agentSessionFailureDetailText(fact)
   return text ? providerDetailLine(text) : undefined

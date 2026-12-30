@@ -33,6 +33,8 @@ export const AGENT_SESSION_THEME_PARAMS_RUNTIME_CAPABILITY =
 // Strict older launch schemas cannot accept a section's transient trust owner.
 export const AGENT_SESSION_TRUST_WORKTREE_RUNTIME_CAPABILITY =
   'agent-session.trust-worktree.v1' as const
+export const CODEX_CHAT_RECOVERY_RUNTIME_CAPABILITY =
+  'agent-session.codex-chat-recovery.v1' as const
 // Older find schemas reject the field, and their counts must match the client's highlights.
 export const AGENT_SESSION_FIND_SEARCH_VARIANTS_RUNTIME_CAPABILITY =
   'agent-session.find-search-variants.v1' as const
@@ -223,6 +225,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_KEYBOARD_RUNTIME_CAPABILITY,
     AGENT_SESSION_THEME_PARAMS_RUNTIME_CAPABILITY,
     AGENT_SESSION_TRUST_WORKTREE_RUNTIME_CAPABILITY,
+    CODEX_CHAT_RECOVERY_RUNTIME_CAPABILITY,
     STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
     AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY,
     STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY,

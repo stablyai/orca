@@ -174,6 +174,9 @@ export function permissionOptionInventory(agent: TuiAgent): PermissionOptionInve
   })
   const carriers = new Set(EXTRA_CARRIERS[agent])
   const values = new Set(EXTRA_VALUES[agent])
+  if (['claude', 'claude-agent-teams', 'grok', 'codex'].includes(agent)) {
+    MODEL_VALUES.forEach((name) => values.add(name))
+  }
   const switches = new Set(EXTRA_SWITCHES[agent])
   for (const { token, next } of recipes) {
     if (!token.startsWith('-')) {
@@ -232,11 +235,7 @@ export function analyzeAgentChoiceWords(
     if (policy) {
       carrierIndices.push(index)
     }
-    const knownValue =
-      inventory.values.has(name) ||
-      required.includes(name) ||
-      (['claude', 'claude-agent-teams', 'grok', 'codex'].includes(agent) &&
-        MODEL_VALUES.includes(name))
+    const knownValue = inventory.values.has(name) || required.includes(name)
     const known = knownValue || inventory.carriers.has(name) || inventory.switches.has(name)
     roles[index] = uncertain || !known ? 'uncertain' : `option:${name}`
     if (!uncertain && known) {

@@ -1,4 +1,5 @@
 import {
+  CODEX_CHAT_RECOVERY_RUNTIME_CAPABILITY,
   AGENT_SESSION_KEYBOARD_RUNTIME_CAPABILITY,
   AGENT_SESSION_THEME_PARAMS_RUNTIME_CAPABILITY
 } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
@@ -8,14 +9,16 @@ import { runtimeEnvironmentSupportsCapability } from '../../../rpc/compatibility
 import { peekRuntimeEnvironmentCapability } from '../../../rpc/compatibility/runtime-compatibility-cache'
 import { isRuntimeCompatBlockError } from '../../../rpc/compatibility/runtime-protocol-compat'
 
-type TerminalOptions = { terminalKittyKeyboardProtocol?: true } & ReturnType<
-  typeof terminalCreateThemeParams
->
+type TerminalOptions = {
+  terminalKittyKeyboardProtocol?: true
+  codexChatRecovery?: true
+} & ReturnType<typeof terminalCreateThemeParams>
 
 /** Older launch schemas reject unknown fields; send each option only where the host advertises it. */
 export function createAgentSessionTerminalOptions(
   kittyKeyboard: boolean | undefined,
-  colors: TerminalOscColorQueryReplyColors | undefined
+  colors: TerminalOscColorQueryReplyColors | undefined,
+  codexChatRecovery = false
 ) {
   // Snapshot the palette with the colors: the host drops attributes that disagree with them.
   const theme = terminalCreateThemeParams(colors)
@@ -42,7 +45,11 @@ export function createAgentSessionTerminalOptions(
             AGENT_SESSION_THEME_PARAMS_RUNTIME_CAPABILITY
           ))
       )
+      const recoverCodex = await hostSupports(codexChatRecovery, () =>
+        runtimeEnvironmentSupportsCapability(environmentId, CODEX_CHAT_RECOVERY_RUNTIME_CAPABILITY)
+      )
       return {
+        ...(recoverCodex ? { codexChatRecovery: true as const } : {}),
         ...(keyboardSupported ? { terminalKittyKeyboardProtocol: true as const } : {}),
         ...(themeSupported ? theme : {})
       }

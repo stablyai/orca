@@ -90,6 +90,7 @@ export class RuntimeAgentSessionCreation {
           request.placement?.tabId ?? null,
           request.placement?.leafId ?? null,
           request.viewMode ?? null,
+          ...(request.codexChatRecovery ? ['codex-chat-recovery'] : []),
           ...(request.terminalKittyKeyboardProtocol === true ? ['kitty-keyboard'] : [])
         ])
       )
@@ -156,6 +157,7 @@ export class RuntimeAgentSessionCreation {
             request.placement?.tabId ?? null,
             request.placement?.leafId ?? null,
             request.viewMode ?? null,
+            ...(request.codexChatRecovery ? ['codex-chat-recovery'] : []),
             ...(request.terminalKittyKeyboardProtocol === true ? ['kitty-keyboard'] : [])
           ])
         )
@@ -190,6 +192,7 @@ export class RuntimeAgentSessionCreation {
           wslUserAct: true,
           // No requested surface: the host-planned launch uses unknown.
           startupAgent: request.agent,
+          ...(request.codexChatRecovery ? { codexChatRecovery: true } : {}),
           ...(request.prompt ? { startupPrompt: request.prompt } : {}),
           startupPromptDelivery: request.promptDelivery,
           suppressStartupUpdatePrompt: request.promptDelivery === 'auto-submit',

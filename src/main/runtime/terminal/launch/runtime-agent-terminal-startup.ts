@@ -1,3 +1,4 @@
+import { basename } from 'node:path'
 import type { RuntimeAccountController } from '../../agent-session/environment/runtime-account-controller'
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
@@ -22,7 +23,10 @@ import {
   nameLocalTypedLineShell
 } from './agent-launch-typed-line-shell'
 import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
-import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
+import {
+  resolveAgentStartupPlanInputs,
+  type AgentStartupPlanInputs
+} from '#shared/agent-launch/startup/agent-startup-plan-inputs'
 import { withAntigravityAgentViewOnStart } from '../../../antigravity/orca-home/antigravity-cli-settings'
 import { agentStartedTelemetry } from '../../../agent-launch/agent-started-telemetry'
 import { terminalShellOverrideRefusal } from './terminal-shell-override-host-support'
@@ -37,7 +41,21 @@ import {
   isQoderLaunchAgent,
   resolveQoderTerminalCommand
 } from './qoder-terminal-command-resolution'
-import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import {
+  buildShellCommandFromArgv,
+  resolveStartupShell,
+  tokenizeStartupCommand
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import {
+  analyzeAgentChoiceWords,
+  permissionOptionInventory
+} from '#shared/agent-launch/permissions/agent-permission-args'
+import { envCommandPosition } from '#shared/shell/launch/command-environment'
+import { CODEX_NATIVE_BASENAME } from '../../../codex/structured/launch/codex-cli-static-wrappers'
+import { pathEnvRelativeTo } from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { hasControlByte } from '#shared/shell/launch/startup-command-submission'
+import { resolveStructuredAgentCommandAsync } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
+import { resolveHostAgentBaseEnvironment } from '../../agent-session/environment/structured-agent-shell-environment'
 import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
 import { resolveWslHostAgentLaunchInputs } from './wsl-host-agent-terminal-launch'
 
@@ -162,6 +180,115 @@ export function withHostAccountLaunchEnv(
   }
 }
 
+/** Only cross a known launcher boundary. A later `-- codex` can be data, e.g. in sh -c. */
+function codexRecoveryArgStart(tokens: readonly string[]): number | null {
+  let index = basename(tokens[0] ?? '') === 'env' ? envCommandPosition(tokens, 1) : 0
+  const program = basename(tokens[index] ?? '')
+  if (program === 'node' || program === 'nodejs') {
+    index++
+    // Node's -C is --conditions, not a directory.
+    while (tokens[index] === '-C' || tokens[index] === '--conditions') {
+      index += 2
+    }
+    if (tokens[index] === '--') {
+      index++
+    }
+    const script = tokens[index]
+    return script && !script.startsWith('-') && basename(script) === 'codex.js' ? index + 1 : null
+  }
+  if (program === 'npx') {
+    index++
+    if (tokens[index] === '-y' || tokens[index] === '--yes') {
+      index++
+    }
+    if (tokens[index] === '--') {
+      index++
+    }
+    return tokens[index] === '@openai/codex' || tokens[index] === 'codex' ? index + 1 : null
+  }
+  if (program === 'mise' && tokens[index + 1] === 'exec' && tokens[index + 2] === '--') {
+    index += 3
+  } else if (['sh', 'bash', 'zsh', 'dash'].includes(program)) {
+    index++
+  }
+  const executable = tokens[index]
+  return executable &&
+    !executable.startsWith('-') &&
+    CODEX_NATIVE_BASENAME.test(basename(executable))
+    ? index + 1
+    : null
+}
+
+/** Spell a bare directory ~ as ~/ for the host resolver before parsing loses quotes and escapes. */
+function codexRecoveryCommand(command: string): string {
+  const parsed = tokenizeStartupCommand(command, 'posix')
+  if (!parsed.ok || !parsed.tokens.includes('~')) {
+    return command
+  }
+  const first = codexRecoveryArgStart(parsed.tokens)
+  if (first === null) {
+    return command
+  }
+  const args = parsed.tokens.slice(first)
+  const inventory = permissionOptionInventory('codex')
+  const { roles } = analyzeAgentChoiceWords('codex', args, inventory)
+  let result = ''
+  let from = 0
+  for (const [index, role] of roles.entries()) {
+    if (role !== 'value:-C' && role !== 'value:--cd') {
+      continue
+    }
+    // Don't guess if the flag itself follows an option still expecting a value.
+    if (inventory.values.has(args[index - 2] ?? '')) {
+      continue
+    }
+    const { start, end } = parsed.spans[first + index]!
+    if (command.slice(start, end) === '~') {
+      result += `${command.slice(from, end)}/`
+      from = end
+    }
+  }
+  return result + command.slice(from)
+}
+
+/** Resolve Chat's program and argv before shell quoting. The shell would traverse symlinks before `..`. */
+async function resolveCodexChatRecoveryInputs(
+  inputs: AgentStartupPlanInputs,
+  settings: ReturnType<RuntimeStore['getSettings']>,
+  cwd: string,
+  signal?: AbortSignal
+): Promise<AgentStartupPlanInputs> {
+  const configured = settings.agentCmdOverrides?.codex?.trim()
+  // A paired host owns its local PTY. Never substitute this machine's paths for an SSH or WSL guest.
+  if (
+    inputs.isRemote ||
+    inputs.platform !== process.platform ||
+    inputs.platform === 'win32' ||
+    !configured
+  ) {
+    return inputs
+  }
+  const env = { ...(await resolveHostAgentBaseEnvironment(settings)), ...inputs.agentEnv }
+  const homePath = env.HOME ?? env.USERPROFILE
+  const { command, prefixArgs } = await resolveStructuredAgentCommandAsync(
+    'codex',
+    {
+      agentCmdOverrides: { codex: codexRecoveryCommand(configured) },
+      agentDefaultEnv: settings.agentDefaultEnv
+    },
+    {
+      ...(homePath ? { homePath } : {}),
+      pathEnv: pathEnvRelativeTo(env.PATH ?? env.Path, cwd),
+      signal
+    }
+  )
+  const codex = buildShellCommandFromArgv([command, ...prefixArgs], 'posix')
+  if (hasControlByte(codex)) {
+    throw new AgentLaunchUnbuildableError('Codex command contains terminal control characters.')
+  }
+  return { ...inputs, cmdOverrides: { ...inputs.cmdOverrides, codex } }
+}
+
 async function buildRuntimeAgentTerminalStartupOptions(
   workspace: TerminalWorkspaceLaunchScope,
   opts: TerminalCreateOptions,
@@ -200,6 +327,14 @@ async function buildRuntimeAgentTerminalStartupOptions(
     cwd: resolveTerminalStartupCwd(workspace.path, opts.cwd) ?? workspace.path,
     hostIdentity: host.hostIdentity,
     signal: opts.signal
+  }
+  if (opts.codexChatRecovery && opts.startupAgent === 'codex' && !scope.prompt) {
+    scope.inputs = await resolveCodexChatRecoveryInputs(
+      scope.inputs,
+      settings,
+      scope.cwd,
+      opts.signal
+    )
   }
   // TEMPORARY (createAgentSession parity, removed with force-line): a draft skips the carry rule.
   const { plan: startupPlan, promptCarried } =

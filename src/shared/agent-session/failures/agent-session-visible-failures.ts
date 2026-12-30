@@ -37,6 +37,7 @@ export function agentSessionVisibleFailureFacts(
 }
 
 const SETUP_FAILURE_KINDS: ReadonlySet<string> = new Set([
+  'codexClientUnsupported',
   'notSignedIn',
   'claudeAccountFolderMissing',
   'cliMissing',

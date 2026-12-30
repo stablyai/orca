@@ -29,10 +29,6 @@ export function readCodexTurnStatus(payload: unknown): string | null {
   return nonEmptyString(asPlainRecord(root.turn)?.status) ?? nonEmptyString(root.status)
 }
 
-export function readCodexTurnErrorMessage(payload: unknown): string | null {
-  return nonEmptyString(asPlainRecord(asPlainRecord(asPlainRecord(payload)?.turn)?.error)?.message)
-}
-
 export function readCodexTurnDurationMs(payload: unknown): number | null {
   const root = asPlainRecord(payload)
   if (!root) {
