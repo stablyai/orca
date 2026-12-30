@@ -26,7 +26,6 @@ import { getProviderUsageErrorMessage } from '#shared/agent-usage/status-copy/us
 import { ProviderExtraUsageSection } from '../usage/provider-extra-usage-section'
 import { PrepaidBalanceDetails } from '../usage/PrepaidBalanceDetails'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
-import { usePressedRowRelease } from './use-pressed-row-release'
 
 const AccountListTime = createContext(0)
 const AccountExpiry = createContext(0)
@@ -79,7 +78,6 @@ export function AccountUsageList({
     [resets]
   )
   const countdown = useResetCountdownClock(boundaries)
-  const pressedRowRelease = usePressedRowRelease()
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -99,7 +97,6 @@ export function AccountUsageList({
         <AccountListTime value={listTime}>
           <div
             ref={ref}
-            {...pressedRowRelease}
             className="@container/accounts relative max-h-[min(400px,50vh)] min-h-0 overflow-y-auto pb-1 scrollbar-sleek"
           >
             {children}

@@ -8,7 +8,6 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { AccountUsageList } from './AccountUsageList'
-import { usePressedRowRelease } from './use-pressed-row-release'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 
 export function AccountSwitchList({
@@ -20,7 +19,6 @@ export function AccountSwitchList({
 }): React.JSX.Element {
   const t = useTranslate()
   const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
-  const pressedRowRelease = usePressedRowRelease()
   return (
     <div className="pb-1">
       <DropdownMenuLabel>
@@ -35,10 +33,7 @@ export function AccountSwitchList({
           </span>
         </span>
       </DropdownMenuLabel>
-      <div
-        {...pressedRowRelease}
-        className="@container/accounts max-h-[min(300px,40vh)] overflow-y-auto scrollbar-sleek"
-      >
+      <div className="@container/accounts max-h-[min(300px,40vh)] overflow-y-auto scrollbar-sleek">
         {children}
       </div>
     </div>
