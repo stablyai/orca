@@ -49,6 +49,7 @@ export type PtySpawnHostEnvArgs = {
   signal?: AbortSignal
   connectionId?: string | null
   savedCodexAccountId?: string
+  savedRestore?: boolean
   launchAgent: TuiAgent | undefined
   command: string | undefined
   resumeProviderSession: AgentProviderSessionMetadata | undefined

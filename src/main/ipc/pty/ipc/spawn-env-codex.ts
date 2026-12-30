@@ -14,6 +14,7 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
   })
   const hostEnv = await resolvePtySpawnHostEnv({
     connectionId: args.connectionId,
+    savedRestore: args.resumeOrigin === 'saved' && !args.replacesPtyId,
     savedCodexAccountId: ctx.savedCodexAccountId,
     launchAgent: args.launchAgent,
     command: args.command,
