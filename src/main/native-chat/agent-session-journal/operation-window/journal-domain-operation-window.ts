@@ -225,10 +225,14 @@ export function readJournalDomainOperationWindow(
     .prepare(`SELECT MIN(sequence) AS sequence FROM journal_items INDEXED BY journal_items_visible_position
     WHERE session_id=? AND epoch=? AND hidden=0`)
     .get(...scope.prefix)?.sequence
+  const cursor = journalDomainContextHead(scope.db, scope)
+  // Journal sequences can hold multiple items. Measure the range without rescanning filtered rows.
+  scope.work.windowSequences =
+    start === null ? 0 : Math.max(0, (end ?? cursor.sequence + 1) - Math.max(1, start))
   return {
     snapshot: {
       sessionId: scope.sessionId,
-      cursor: journalDomainContextHead(scope.db, scope),
+      cursor,
       items,
       submissions: readWindowSubmissions(scope, kept)
     },

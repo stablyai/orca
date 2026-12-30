@@ -120,7 +120,8 @@ export function reportSlowReaderReply(reply: JournalSqlReaderReply, operationKin
       }
       recordLongJournalReadSnapshot(owner, reply.snapshotMs, operationKind, {
         'journal_read.caller': result.caller ?? 'other',
-        'journal_read.rows_examined': result.examined,
+        'journal_read.reader_rows': result.readerRows,
+        'journal_read.window_sequences': result.windowSequences,
         'journal_read.rows_returned': items.length + submissions.length,
         'journal_read.oldest_unsettled_ms': oldest
       })

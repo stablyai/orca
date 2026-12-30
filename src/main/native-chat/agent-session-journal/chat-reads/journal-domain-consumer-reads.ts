@@ -76,7 +76,8 @@ export type JournalConsumerReadResult =
   | {
       kind: 'operation-window'
       window: JournalOperationWindow
-      examined: number
+      readerRows: number
+      windowSequences: number
       caller: JournalOperationWindowAnchors['caller']
     }
   | { kind: 'turn-attribution'; attributions: JournalTurnAttribution[] }
@@ -139,7 +140,8 @@ export function readJournalDomainConsumer(
       return {
         kind: operation.kind,
         window: readJournalDomainOperationWindow(scope, operation.anchors),
-        examined: scope.work.rows,
+        readerRows: scope.work.rows,
+        windowSequences: scope.work.windowSequences ?? 0,
         caller: operation.anchors.caller
       }
     case 'prompt-item':
