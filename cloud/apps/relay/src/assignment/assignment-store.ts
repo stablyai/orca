@@ -45,10 +45,6 @@ import {
 } from './migrations/cell-drain-attempts.js'
 import { beginCellDrainSend } from './migrations/cell-drain-send.js'
 import { supersedeRegisteredCellEvacuations } from './migrations/cell-evacuation-supersession.js'
-import {
-  completeEvacuationFromDeadSource,
-  type DeadSourceCompletionResult
-} from './migrations/dead-source-completion.js'
 import { completeEvacuation, completeReadyEvacuations } from './migrations/evacuation-completion.js'
 import { abortExpiredEvacuations } from './migrations/evacuation-expiry.js'
 import {
@@ -81,7 +77,6 @@ import {
 } from './regional-rehome/regional-rehome-completion.js'
 import {
   applyRegionalRehomeControl,
-  disableRegionalRehomeControl,
   inspectRegionalRehomeControl,
   type RegionalRehomeControl,
   regionRehomeSwitch
@@ -622,17 +617,6 @@ export class RelayAssignmentStore {
     return markMigrationTargetRegistered(this.context, identity, input)
   }
 
-  completeEvacuationFromDeadSource(
-    identity: AssignmentIdentity,
-    input: {
-      assignmentEpoch: number
-      sourceCellId: string
-      targetCellId: string
-    }
-  ): Promise<DeadSourceCompletionResult> {
-    return completeEvacuationFromDeadSource(this.context, identity, input)
-  }
-
   supersedeRegisteredEvacuation(
     identity: AssignmentIdentity,
     input: RegisteredEvacuationSupersessionInput,
@@ -678,10 +662,6 @@ export class RelayAssignmentStore {
     drainGraceMs: number
   }): Promise<RegionalRehomeControl> {
     return applyRegionalRehomeControl(this.context, input)
-  }
-
-  disableRegionalRehomeControl(): Promise<boolean> {
-    return disableRegionalRehomeControl(this.context)
   }
 
   regionalRehomeFleetSafety(): Promise<RegionalRehomeFleetSafety> {
