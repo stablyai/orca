@@ -62,9 +62,12 @@ function applyMarkdownAction(value: string, start: number, end: number, action: 
       const code = selected || 'code'
       // Why: a backtick inside one line would close a single-backtick span early; multiline keeps
       // one backtick so a longer run at a line start can't become a fence that swallows later text.
-      const run = code.includes('\n')
-        ? 0
-        : Math.max(0, ...(code.match(/`+/g) ?? []).map((r) => r.length))
+      let run = 0
+      if (!code.includes('\n')) {
+        for (const [ticks] of code.matchAll(/`+/g)) {
+          run = Math.max(run, ticks.length)
+        }
+      }
       const fence = '`'.repeat(run + 1)
       const pad = run > 0 && (code.startsWith('`') || code.endsWith('`')) ? ' ' : ''
       const open = fence + pad
