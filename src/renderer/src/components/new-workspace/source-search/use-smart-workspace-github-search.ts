@@ -215,7 +215,7 @@ export function useSmartWorkspaceGithubSearch({
             .slice(0, RESULT_LIMIT)
           setFailed(lookupFailed)
           setGithubItems(found)
-          // Without `#`, a number nobody has may be part of a title, such as "[APP-2488] Add export".
+          // `#2488` names an item, but a bare 2488 may come from a title like "[APP-2488] Add export".
           const number = debouncedQuery.trim()
           if (found.length === 0 && !lookupFailed && /^\d+$/.test(number)) {
             await searchAcrossRepos(githubTitleType ? `is:${githubTitleType} ${number}` : number)

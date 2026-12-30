@@ -63,7 +63,7 @@ export type SmartWorkspaceNameFieldProps = {
   findsSources?: boolean
   /** Hides the other type, also while results of a broader search are still held. */
   githubItemType?: 'issue' | 'pr'
-  /** The type to search titles for when no item has the typed number. */
+  /** Limits the title search that runs when no item has the typed number. */
   githubTitleType?: 'issue' | 'pr'
   textOnly?: boolean
   branchesEnabled?: boolean
