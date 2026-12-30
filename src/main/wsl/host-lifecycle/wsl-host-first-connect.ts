@@ -20,7 +20,9 @@ import {
   WslDistroVersion1Error,
   wslUnsupportedDistroFixMessage
 } from '../discovery/wsl-distro-unsupported'
+import { confirmWslDistroRunsPastDeath } from '../orcad/wsl-orcad-background-death-check'
 import { WslOrcadUnrecordedInstanceError } from '../orcad/wsl-orcad-instance-adoption'
+import { isSshCommandExitError, isSshExecTimeout } from '../../ssh/remote-exec/remote-exec-command'
 import { failedStepOf } from './wsl-host-failure-note'
 import { askAgainAfterSleep, wslHostFailureReason, wslHostHangOf } from './wsl-host-failure-reason'
 import { wslHostAddRefusal } from './wsl-host-add-admission'
@@ -58,6 +60,33 @@ export function wslHostAddNotStartedRefusal(
     : null
 }
 
+/**
+ * A distro stopped under a command of the user's Add fails it like any other command: ask WSL, so
+ * the user never reads the raw command there. Null for another error or a distro that still runs.
+ */
+export async function wslHostAddStoppedUnderRefusal(
+  error: unknown,
+  distro: string
+): Promise<WslHostAddRefusal | null> {
+  const isCommand = (node: object): boolean => isSshCommandExitError(node) || isSshExecTimeout(node)
+  if (!sshFailureChain(error).some(isCommand)) {
+    return null
+  }
+  const state = await confirmWslDistroRunsPastDeath(distro, performance.now(), {
+    retryUnverifiable: true
+  }).catch(() => 'unverifiable' as const)
+  if (state === 'running') {
+    return null
+  }
+  console.warn(`[wsl] Adding ${distro} failed (distro ${state}):`, errorMessage(error))
+  return wslHostAddNotStartedRefusal(
+    state === 'stopped'
+      ? new WslDistroStoppedInSetUpError(distro)
+      : new WslDistroUnverifiableConnectError(distro),
+    distro
+  )
+}
+
 export async function abandonWslHostAdd(connector: AddConnector, distro: string): Promise<void> {
   await connector.disconnect(distro).catch(() => {})
   await connector.releaseHolder(distro).catch(() => {})
@@ -81,6 +110,7 @@ export async function connectForWslHostAdd(
     // Before the abandon, which lets the distro stop.
     const stillWanted = (): boolean => lateRefusal() === null
     void noteWslHostSetupError(distro, error, { adding: true, stillWanted })
+    const stoppedUnder = options.noBoot ? null : await wslHostAddStoppedUnderRefusal(error, distro)
     await abandonWslHostAdd(connector, distro)
     const notStarted = wslHostAddNotStartedRefusal(error, distro)
     if (notStarted) {
@@ -134,9 +164,14 @@ export async function connectForWslHostAdd(
         failureDetail: errorMessage(error)
       }
     }
+    const kind = connectFailureKind(error)
+    // An unreadable list says less than a distro that answered that it can't run Orca.
+    if (stoppedUnder && (stoppedUnder.kind === 'distro-stopped' || kind === 'failed')) {
+      return stoppedUnder
+    }
     return {
       ok: false,
-      kind: connectFailureKind(error),
+      kind,
       message: wslUnsupportedDistroFixMessage(error) ?? errorMessage(error),
       failureReason: wslHostFailureReason(error),
       ...failedStepOf(error),
