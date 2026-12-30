@@ -101,11 +101,11 @@ export function MobileHomeAutomationsTab(props: {
     options: [
       ...hostPickerOptions(t, [...props.hosts]).map((option) => ({
         ...option,
-        value: 'desktop:' + option.value
+        value: `desktop:${option.value}`
       })),
       ...relay.options
     ],
-    selected: server ?? 'desktop:' + hostId,
+    selected: server ?? `desktop:${hostId}`,
     onPick: (value) => {
       if (value.startsWith('desktop:')) {
         setSelection(null)
