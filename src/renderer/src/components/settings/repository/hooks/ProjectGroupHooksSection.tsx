@@ -154,10 +154,6 @@ function GroupHooksEditor({
         }
       } else {
         confirmedInspection.current = previous
-        if (pendingSave.current !== save) {
-          // The save already queued behind this one takes its change along.
-          failedChange.current = unsaved
-        }
         if (ownsInspection()) {
           setInspection({ ...previous })
         }
@@ -171,6 +167,10 @@ function GroupHooksEditor({
           } catch {
             confirmedInspection.current = { ...previous, status: 'error' }
           }
+        }
+        if (pendingSave.current !== save) {
+          // The save already queued behind this one takes its change along.
+          failedChange.current = unsaved
         }
         toast.error(t('sessionHistory.settings.saveError', 'Could not save. Try again.'))
       }
