@@ -9,7 +9,7 @@ import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { openBotItemInHome } from '@/components/bots/items/opening/bot-item-open'
-import { useBotNeedsYouItems } from '@/components/bots/items/use-bot-needs-you-items'
+import { useBotNeedsYouItems } from '@/components/bots/hosts/use-bot-needs-you-items'
 import { BotItemMarkdown } from '@/components/bots/items/BotItemMarkdown'
 import {
   BotItemAnswerLine,
@@ -83,7 +83,7 @@ function FreeAnswerField({
       value={value}
       onChange={onChange}
       dictation={dictation}
-      showSend
+      multi={false}
       sendDisabled={disabled}
       onSend={onSend}
       onSendToBox={onSend}
