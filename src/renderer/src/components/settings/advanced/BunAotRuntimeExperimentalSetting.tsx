@@ -29,7 +29,7 @@ export function BunAotRuntimeExperimentalSetting({
   const [dialogOpen, setDialogOpen] = useState(false)
   const [dialogMode, setDialogMode] = useState<'enable' | 'disable'>('enable')
   const [relaunching, setRelaunching] = useState(false)
-  const installing = useRef(false)
+  const installing = useRef<symbol | null>(null)
 
   useEffect(() => {
     if (!runtimeApi) {
@@ -84,17 +84,20 @@ export function BunAotRuntimeExperimentalSetting({
   const startDownload = async (persistOptIn: boolean): Promise<void> => {
     setDialogMode('enable')
     setDialogOpen(true)
-    installing.current = true
-    const next = await runtimeApi
-      .install()
-      .catch(() => null)
-      .finally(() => {
-        installing.current = false
-      })
+    const attempt = Symbol('install')
+    installing.current = attempt
+    const next = await runtimeApi.install().catch(() => null)
+    const latest = installing.current === attempt
+    if (latest) {
+      installing.current = null
+    }
     if (!next) {
       return
     }
     setStatus(next)
+    if (latest && next.state === 'not-installed' && !next.killSwitched) {
+      setDialogOpen(false)
+    }
     if (persistOptIn && next.state === 'ready' && !next.killSwitched) {
       await updateSettings({
         experimentalBunAotRuntime: true,
