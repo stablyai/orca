@@ -273,23 +273,23 @@ export async function discoverWorkspaceCleanupRepo(
     candidates.forEach((c) => args.onCandidateScanned?.(c))
     return { result: { scannedAt, candidates, errors: [] } }
   }
-  const mergedWorktrees =
-    repoIsFolder && includeAllWorkspaces
-      ? listWorkspaceCleanupFolderWorkspaces(store, repo, repoOwnerCount)
-      : gitWorktrees.map((wt) => {
-          const id = composeWorktreeId(repo.id, wt.path)
-          const meta = store.getWorktreeMeta(id)
-          const owned =
-            readWorktreeMetaForHost(store, id, route.hostId) ??
-            (isWorktreeMetaOwnedByRepo(repo, meta, repoOwnerCount) ? meta : undefined)
-          return mergeWorktree(repo.id, wt, owned, repo.displayName)
-        })
+  const mergedWorktrees = repoIsFolder
+    ? listWorkspaceCleanupFolderWorkspaces(store, repo, repoOwnerCount)
+    : gitWorktrees.map((wt) => {
+        const id = composeWorktreeId(repo.id, wt.path)
+        const meta = store.getWorktreeMeta(id)
+        const owned =
+          readWorktreeMetaForHost(store, id, route.hostId) ??
+          (isWorktreeMetaOwnedByRepo(repo, meta, repoOwnerCount) ? meta : undefined)
+        return mergeWorktree(repo.id, wt, owned, repo.displayName)
+      })
   const candidateWorktrees = targetWorktreeIds
     ? mergedWorktrees.filter((wt) => targetWorktreeIds.has(wt.id))
     : await args.listing.withoutCompanionCheckouts(
         mergedWorktrees.filter((worktree) =>
           shouldScanBroadWorkspaceCleanupWorktree({
             includeAllWorkspaces,
+            repo,
             repoIsFolder,
             worktree,
             scannedAt

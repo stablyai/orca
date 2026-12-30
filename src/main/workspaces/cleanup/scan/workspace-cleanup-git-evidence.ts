@@ -63,6 +63,9 @@ export type WorkspaceCleanupGitEvidence = {
   incompleteLinkRead?: boolean
   blockers: WorkspaceCleanupBlocker[]
   blockersByRepo?: Record<string, WorkspaceCleanupBlocker[]>
+  unmergedRepos?: string[]
+  extraRootFiles?: WorktreeAtRiskLocalFiles | null
+  unreadableActivityRepos?: string[]
 }
 
 /** Unique changed paths; null when the status read was capped, since the total is then unknown. */

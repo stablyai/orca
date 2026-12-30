@@ -24890,7 +24890,8 @@
           "botWorkspaceSharedBlocker": "ボットが必要としています",
           "botStorageUnverifiedBlocker": "ボットの状態が未確認",
           "openPrBlocker": "オープンなプルリクエスト",
-          "wslStoppedBlocker": "WSL ディストリビューションを利用できません"
+          "wslStoppedBlocker": "WSL ディストリビューションを利用できません",
+          "extraRootFilesBlocker": "ワークスペースのルートに追加ファイルがあります"
         },
         "confirm": {
           "title_other": "{{count}} 件のワークスペースを削除しますか？",
@@ -25708,7 +25709,9 @@
           "botWorkActive": "ボットの作業がまだ進行中",
           "botWorkspaceShared": "ボットがまだ必要としています",
           "botStorageUnverified": "ボットの状態を確認できませんでした",
-          "openPr": "PR がまだオープン"
+          "openPr": "PR がまだオープン",
+          "extraRootFiles": "ワークスペースのルートに追加ファイルがあります",
+          "unmergedChanges": "未マージの変更"
         },
         "trigger": {
           "startup": "起動時",

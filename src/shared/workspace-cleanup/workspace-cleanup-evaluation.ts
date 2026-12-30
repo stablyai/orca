@@ -37,6 +37,8 @@ export type WorkspaceCleanupKeepCause =
   | 'terminal-unknown'
   | 'unsaved-editor-changes'
   | 'uncommitted-changes'
+  | 'extra-root-files'
+  | 'unmerged-changes'
   | 'unpushed-commits'
   | 'ignored-files'
   | 'git-unknown'
@@ -91,6 +93,7 @@ const PROTECTIONS: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupKeepCause]
   ['terminal-liveness-unknown', 'terminal-unknown'],
   ['dirty-editor-buffer', 'unsaved-editor-changes'],
   ['dirty-files', 'uncommitted-changes'],
+  ['extra-root-files', 'extra-root-files'],
   ['unpushed-commits', 'unpushed-commits'],
   ['ignored-files', 'ignored-files'],
   ['unknown-base', 'git-unknown'],
@@ -179,6 +182,34 @@ function protectionCause(
   return input.git.clean && !input.git.atRiskLocalFiles?.trackedEdits ? null : 'uncommitted-changes'
 }
 
+function unmergedMemberProtectionCause(
+  input: WorkspaceCleanupEvaluationInput,
+  policy: ResolvedWorkspaceCleanupPolicy
+): WorkspaceCleanupKeepCause | null {
+  const unmerged = input.git.unmergedRepos
+  if (!unmerged?.length) {
+    return null
+  }
+  const blockersByRepo = input.git.blockersByRepo
+  const memberBlockers = new Set<WorkspaceCleanupBlocker>()
+  if (blockersByRepo) {
+    for (const repo of unmerged) {
+      for (const blocker of blockersByRepo[repo] ?? []) {
+        memberBlockers.add(blocker)
+      }
+    }
+  }
+  for (const [blocker, cause] of PROTECTIONS) {
+    if (blocker === 'ignored-files' && policy.rules.keepWhen !== 'any-local-files') {
+      continue
+    }
+    if (memberBlockers.has(blocker)) {
+      return blocker === 'wsl-stopped' && input.git.stoppedWslDistro ? 'wsl-stopped' : cause
+    }
+  }
+  return null
+}
+
 /** The one decision every cleanup entry point shares: what the runner does with a workspace now. */
 export function evaluateWorkspaceCleanup(
   input: WorkspaceCleanupEvaluationInput,
@@ -203,6 +234,13 @@ export function evaluateWorkspaceCleanup(
     (match): match is { reason: WorkspaceCleanupRuleReason } => 'reason' in match
   )
   if (!matched) {
+    if (policy.rules.merged.enabled && (input.git.unmergedRepos?.length ?? 0) > 0) {
+      return {
+        action: 'keep',
+        cause: unmergedMemberProtectionCause(input, policy) ?? 'unmerged-changes',
+        reason: 'merged'
+      }
+    }
     const waiting = closestWaiting(matches)
     if (waiting) {
       return { action: 'keep', cause: 'waiting', waiting }

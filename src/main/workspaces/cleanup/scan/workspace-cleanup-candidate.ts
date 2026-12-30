@@ -34,9 +34,11 @@ import {
 import { hasOpenCachedGitHubPR } from './workspace-cleanup-merge-evidence'
 import {
   withCompanionGitEvidence,
+  withFolderTaskMembersGitEvidence,
   type CleanupCompanion,
   type CleanupRepoReads
 } from './workspace-cleanup-companion-evidence'
+import { isCleanableFolderTaskWorkspace } from './workspace-cleanup-folder-task'
 import type { LocalProjectWorktreeGitOptions } from '../../execution-host/project-runtime-git-options'
 
 const UNREADABLE_GIT_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
@@ -53,6 +55,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
   wslStopped?: boolean
   activityUnreadable?: boolean
   companionActivityUnreadable?: boolean
+  unreadableActivityRepos?: readonly string[]
   scannedAt: number
   route: WorkspaceCleanupGitRoute
   prCache: PRCacheView<PRInfo>
@@ -79,11 +82,12 @@ export async function buildWorkspaceCleanupCandidate(args: {
   const blockers: WorkspaceCleanupBlocker[] = []
   const reasons = getWorkspaceCleanupWorkspaceReasons(worktree, scannedAt, args.findAutomationRun)
   const repoIsFolder = isFolderRepo(repo)
+  const cleanableFolderTask = isCleanableFolderTaskWorkspace(repo, worktree)
 
   if (worktree.isMainWorktree) {
     blockers.push('main-worktree')
   }
-  if (repoIsFolder) {
+  if (repoIsFolder && !cleanableFolderTask) {
     blockers.push('folder-repo')
   }
   if (args.lockedByGit) {
@@ -102,6 +106,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
   const localContext = buildWorkspaceCleanupLocalContext(worktree)
   const shouldReadGit = shouldReadWorkspaceCleanupGitEvidence({
     repoIsFolder,
+    cleanableFolderTask,
     blockers,
     worktree,
     skipGit,
@@ -112,21 +117,28 @@ export async function buildWorkspaceCleanupCandidate(args: {
   const { repoRefs, reuse } = args.repoReads.forRepo(repo)
   const gitEvidence = !shouldReadGit
     ? createEmptyWorkspaceCleanupGitEvidence()
-    : await withCompanionGitEvidence(
-        () =>
-          readWorkspaceCleanupGitEvidence(
-            worktree,
-            repo,
-            route,
-            prCache,
-            repoRefs,
-            signal,
-            coordinatorBranch,
-            reuse ? (parts) => reuse.read(worktree, coordinatorBranch, parts) : undefined,
-            args.localGitOptions
-          ),
-        { ...args, coordinatorBranch }
-      )
+    : cleanableFolderTask
+      ? await withFolderTaskMembersGitEvidence({
+          ...args,
+          coordinatorBranch,
+          taskFolderRoot: worktree.taskFolderRoot!,
+          allMembers: worktree.taskFolderMembers ?? []
+        })
+      : await withCompanionGitEvidence(
+          () =>
+            readWorkspaceCleanupGitEvidence(
+              worktree,
+              repo,
+              route,
+              prCache,
+              repoRefs,
+              signal,
+              coordinatorBranch,
+              reuse ? (parts) => reuse.read(worktree, coordinatorBranch, parts) : undefined,
+              args.localGitOptions
+            ),
+          { ...args, coordinatorBranch }
+        )
   const stoppedWslDistro = args.wslStopped
     ? await confirmedStoppedDistro(worktree.path)
     : gitEvidence.stoppedWslDistro
@@ -159,7 +171,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
     blockers: uniqueWorkspaceCleanupBlockers(blockers),
     lastActivityAt: worktree.lastActivityAt,
     ...(worktree.createdAt !== undefined ? { createdAt: worktree.createdAt } : {}),
-    ...(activityUnreadable && !worktree.isMainWorktree && !repoIsFolder
+    ...(activityUnreadable && !worktree.isMainWorktree && (!repoIsFolder || cleanableFolderTask)
       ? { activityUnreadable: true }
       : {}),
     localContext,
@@ -175,7 +187,12 @@ export async function buildWorkspaceCleanupCandidate(args: {
       atRiskLocalFiles: gitEvidence.atRiskLocalFiles,
       ...(gitEvidence.missingCheckout ? { missingCheckout: true } : {}),
       ...(stoppedWslDistro ? { stoppedWslDistro } : {}),
-      ...(gitEvidence.blockersByRepo ? { blockersByRepo: gitEvidence.blockersByRepo } : {})
+      ...(gitEvidence.blockersByRepo ? { blockersByRepo: gitEvidence.blockersByRepo } : {}),
+      ...(gitEvidence.unmergedRepos ? { unmergedRepos: gitEvidence.unmergedRepos } : {}),
+      ...(gitEvidence.extraRootFiles ? { extraRootFiles: gitEvidence.extraRootFiles } : {}),
+      ...(args.unreadableActivityRepos?.length
+        ? { unreadableActivityRepos: [...args.unreadableActivityRepos] }
+        : {})
     },
     fingerprint: ''
   }
@@ -284,13 +301,18 @@ function getWorkspaceCleanupWorkspaceReasons(
 
 function shouldReadWorkspaceCleanupGitEvidence(args: {
   repoIsFolder: boolean
+  cleanableFolderTask: boolean
   blockers: WorkspaceCleanupBlocker[]
   worktree: Worktree
   skipGit: boolean
   forceGitCheck: boolean
 }): boolean {
-  const { repoIsFolder, blockers, worktree, skipGit, forceGitCheck } = args
-  if ((skipGit && !forceGitCheck) || repoIsFolder || worktree.isMainWorktree) {
+  const { repoIsFolder, cleanableFolderTask, blockers, worktree, skipGit, forceGitCheck } = args
+  if (
+    (skipGit && !forceGitCheck) ||
+    (repoIsFolder && !cleanableFolderTask) ||
+    worktree.isMainWorktree
+  ) {
     return false
   }
   // Pinned rows remain removable: defer broad-scan Git work, but require forced confirmation-time evidence.

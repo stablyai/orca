@@ -35,6 +35,7 @@ import {
   type BotItemsCleanupHolds
 } from './scan/workspace-cleanup-bot-holds'
 import { readLocalWorktreeMeta } from './scan/workspace-cleanup-bot-ownership'
+import { listFolderTaskMemberWorktreeIds } from './scan/workspace-cleanup-folder-task'
 import { readWorkspaceCleanupPRVerifiedAt } from './scan/workspace-cleanup-pr-backfill'
 import {
   buildHeldFileWorktreeIds,
@@ -180,14 +181,58 @@ export async function collectBotCleanupPreGitContext(args: {
     ...store.getBots(),
     ...loadedBotGroupHomeFolderIds(runtime).map((folderWorkspaceId) => ({ folderWorkspaceId }))
   ]
-  const orchestrationSnapshot = anyRuleEnabled
+  const memberIdsBySummary = new Map<string, string[]>()
+  const allWorktreeIds = new Set<string>()
+  for (const summary of summaries) {
+    allWorktreeIds.add(summary.worktreeId)
+    const memberIds = listFolderTaskMemberWorktreeIds(
+      readLocalWorktreeMeta(store, summary.worktreeId)?.taskFolderMembers
+    )
+    if (memberIds.length > 0) {
+      memberIdsBySummary.set(summary.worktreeId, memberIds)
+      for (const id of memberIds) {
+        allWorktreeIds.add(id)
+      }
+    }
+  }
+  const rawOrchestrationSnapshot = anyRuleEnabled
     ? await readBotOrchestrationSnapshotOffThread({
         getOrchestrationDb: () => runtime.parts.orchestration.getExistingOrchestrationDb(),
-        worktreeIds: summaries.map((summary) => summary.worktreeId),
+        worktreeIds: [...allWorktreeIds],
         readBots,
         signal: args.signal
       })
     : { status: 'absent' as const }
+  let orchestrationSnapshot: BotOrchestrationSnapshot = rawOrchestrationSnapshot
+  if (rawOrchestrationSnapshot.status === 'ok' && memberIdsBySummary.size > 0) {
+    const merged = new Map(rawOrchestrationSnapshot.byWorktreeId)
+    for (const [summaryId, memberIds] of memberIdsBySummary) {
+      for (const memberId of memberIds) {
+        const memberEvidence = rawOrchestrationSnapshot.byWorktreeId.get(memberId)
+        if (!memberEvidence) {
+          continue
+        }
+        const existing = merged.get(summaryId)
+        merged.set(
+          summaryId,
+          existing
+            ? {
+                ...existing,
+                hasActiveOrRetainedWorker:
+                  existing.hasActiveOrRetainedWorker || memberEvidence.hasActiveOrRetainedWorker,
+                hasBotDispatch: existing.hasBotDispatch || memberEvidence.hasBotDispatch,
+                botOwnedDispatch: existing.botOwnedDispatch || memberEvidence.botOwnedDispatch,
+                hasRemoteCoordinatorDispatch:
+                  existing.hasRemoteCoordinatorDispatch ||
+                  memberEvidence.hasRemoteCoordinatorDispatch,
+                dispatchIds: [...new Set([...existing.dispatchIds, ...memberEvidence.dispatchIds])]
+              }
+            : memberEvidence
+        )
+      }
+    }
+    orchestrationSnapshot = { status: 'ok', byWorktreeId: merged }
+  }
   // Read after the await so a bot or automation created during the orchestration read is seen.
   const bots = readBots()
   const botHomeKeys = new Set<string>(bots.map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)))
@@ -250,7 +295,11 @@ export async function collectBotCleanupPostGitContext(args: {
   const heldFileWorktreeIds = new Set<string>()
   if (botItemsHolds.status === 'ok') {
     for (const summary of summaries) {
-      if (botItemsHolds.heldWorktreePaths.has(summary.path)) {
+      const members = readLocalWorktreeMeta(store, summary.worktreeId)?.taskFolderMembers
+      if (
+        botItemsHolds.heldWorktreePaths.has(summary.path) ||
+        members?.some((member) => botItemsHolds.heldWorktreePaths.has(member.checkoutPath))
+      ) {
         heldFileWorktreeIds.add(summary.worktreeId)
       }
     }

@@ -73,6 +73,7 @@ export type WorkspaceCleanupBlocker =
   | 'wsl-stopped'
   | 'git-status-error'
   | 'dirty-files'
+  | 'extra-root-files'
   | 'ignored-files'
   | 'unpushed-commits'
   | 'unknown-base'
@@ -133,6 +134,12 @@ export type WorkspaceCleanupCandidate = {
     stoppedWslDistro?: string
     /** Multi-repo workspaces only, keyed by repo folder: approving one repo's risk does not cover another's. */
     blockersByRepo?: Record<string, WorkspaceCleanupBlocker[]>
+    /** Member repo folders still unmerged when another member in this multi-repo workspace is merged. */
+    unmergedRepos?: string[]
+    /** Stray files or folders in a multi-repo workspace root outside its tracked checkouts. */
+    extraRootFiles?: WorktreeAtRiskLocalFiles | null
+    /** Member repo folders whose activity timestamps could not be read. */
+    unreadableActivityRepos?: string[]
   }
   fingerprint: string
 }
@@ -238,6 +245,7 @@ export function needsWorkspaceCleanupRemovalApproval(
 ): boolean {
   return (
     shouldForceWorkspaceCleanupRemoval(candidate) ||
+    candidate.blockers.includes('extra-root-files') ||
     candidate.blockers.includes('ignored-files') ||
     candidate.blockers.includes('dirty-editor-buffer')
   )

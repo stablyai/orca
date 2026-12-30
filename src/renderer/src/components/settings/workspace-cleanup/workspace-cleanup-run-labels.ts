@@ -88,6 +88,13 @@ export function formatCleanupKeepCause(
         'components.settings.workspaceCleanup.keep.uncommittedChanges',
         'Uncommitted changes'
       )
+    case 'extra-root-files':
+      return t(
+        'components.settings.workspaceCleanup.keep.extraRootFiles',
+        'Extra files in workspace root'
+      )
+    case 'unmerged-changes':
+      return t('components.settings.workspaceCleanup.keep.unmergedChanges', 'Unmerged changes')
     case 'unpushed-commits':
       return t('components.settings.workspaceCleanup.keep.unpushedCommits', 'Unpushed commits')
     case 'ignored-files':

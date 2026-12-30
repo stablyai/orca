@@ -36,7 +36,9 @@ import {
   readWorkspaceCleanupPRVerifiedAt
 } from './scan/workspace-cleanup-pr-backfill'
 import type { BotCleanupPreGitContext } from './workspace-cleanup-bot-evidence-collection'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { readLocalWorktreeMeta } from './scan/workspace-cleanup-bot-ownership'
+import { isCleanableFolderTaskWorkspace } from './scan/workspace-cleanup-folder-task'
 import {
   hasStaleUnlinkedClosedPR,
   toWorktreeReviewView
@@ -64,14 +66,39 @@ function summaryActivityAt(summary: RuntimeWorktreePsSummary): number {
   })
 }
 
+function isNonCleanableFolderSummary(
+  summary: RuntimeWorktreePsSummary,
+  repo: Repo | undefined,
+  store: RuntimeStore | undefined
+): boolean {
+  if (!repo || !isFolderRepo(repo)) {
+    return false
+  }
+  if (summary.isMainWorktree || !store) {
+    return true
+  }
+  const meta = readLocalWorktreeMeta(store, summary.worktreeId)
+  return !isCleanableFolderTaskWorkspace(repo, {
+    isMainWorktree: summary.isMainWorktree,
+    taskFolderRoot: meta?.taskFolderRoot,
+    taskFolderMembers: meta?.taskFolderMembers
+  })
+}
+
 /** Git evidence costs a status and merge proof per checkout; skip it where no enabled rule can fire. */
 export function needsCleanupGitEvidence(
   summary: RuntimeWorktreePsSummary,
   rules: WorkspaceCleanupRules,
   now: number,
-  potentialBot: boolean
+  potentialBot: boolean,
+  repo?: Repo,
+  store?: RuntimeStore
 ): boolean {
-  if (summary.isMainWorktree || summary.isPinned) {
+  if (
+    summary.isMainWorktree ||
+    summary.isPinned ||
+    isNonCleanableFolderSummary(summary, repo, store)
+  ) {
     return false
   }
   // These reasons come only from the scan's Git and run/worker evidence.
@@ -91,11 +118,16 @@ export function needsCleanupGitEvidence(
 }
 
 export function cleanupInputWithoutGit(
-  summary: RuntimeWorktreePsSummary
+  summary: RuntimeWorktreePsSummary,
+  repo?: Repo,
+  store?: RuntimeStore
 ): WorkspaceCleanupEvaluationInput {
   const blockers: WorkspaceCleanupBlocker[] = []
   if (summary.isMainWorktree) {
     blockers.push('main-worktree')
+  }
+  if (isNonCleanableFolderSummary(summary, repo, store)) {
+    blockers.push('folder-repo')
   }
   if (summary.isPinned) {
     blockers.push('pinned')

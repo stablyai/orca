@@ -26209,7 +26209,8 @@
           "botWorkspaceSharedBlocker": "Bir bot için gerekli",
           "botStorageUnverifiedBlocker": "Bot durumu doğrulanmadı",
           "openPrBlocker": "Açık pull request",
-          "wslStoppedBlocker": "WSL dağıtımı kullanılamıyor"
+          "wslStoppedBlocker": "WSL dağıtımı kullanılamıyor",
+          "extraRootFilesBlocker": "Çalışma alanı kök dizininde fazladan dosyalar var"
         },
         "confirm": {
           "title_one": "{{count}} çalışma alanı silinsin mi?",
@@ -27006,7 +27007,9 @@
           "botWorkActive": "Botun işi hâlâ sürüyor",
           "botWorkspaceShared": "Bir botun hâlâ ihtiyacı var",
           "botStorageUnverified": "Bot durumu doğrulanamadı",
-          "openPr": "Pull request hâlâ açık"
+          "openPr": "Pull request hâlâ açık",
+          "extraRootFiles": "Çalışma alanı kök dizininde fazladan dosyalar var",
+          "unmergedChanges": "Merge edilmemiş değişiklikler"
         },
         "trigger": {
           "startup": "Başlangıçta",

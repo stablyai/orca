@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import type { Project } from '#shared/project/project-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   hasEnabledWorkspaceCleanupRule,
@@ -53,10 +54,12 @@ const EVALUATE_TIMEOUT_MS = 10 * 60 * 1000
 /** A project's own cleanup rules; absent follows the rules of the host that owns the project. */
 export function RepositoryWorkspaceCleanupSection({
   repo,
+  project,
   updateRepo,
   forceVisible
 }: {
   repo: Repo
+  project?: Project | null
   updateRepo: (
     repoId: string,
     updates: { workspaceCleanupPolicy: RepoWorkspaceCleanupPolicy | null }
@@ -127,12 +130,14 @@ export function RepositoryWorkspaceCleanupSection({
     onUnsupported: () => setUnsupportedOwner(ownerKey)
   })
 
-  // Cleanup never removes folder projects or unmigrated SSH hosts, and a paired browser reads its
-  // own settings rather than the global rules of the host it pairs with.
+  // Cleanup never removes plain non-Git folder projects or unmigrated SSH hosts, and a paired
+  // browser reads its own settings rather than the global rules of the host it pairs with.
+  const plainFolderProject =
+    isFolderRepo(repo) && !project?.members?.some((member) => member.kind === 'git')
   if (
     !owner ||
     hostRules.state !== 'ready' ||
-    isFolderRepo(repo) ||
+    plainFolderProject ||
     isWebClientLocation() ||
     !(forceVisible || matchesSettingsSearch(searchQuery, entry))
   ) {

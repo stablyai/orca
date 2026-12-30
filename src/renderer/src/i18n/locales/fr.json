@@ -25962,7 +25962,8 @@
           "botWorkspaceSharedBlocker": "Nécessaire à un bot",
           "botStorageUnverifiedBlocker": "État du bot non vérifié",
           "openPrBlocker": "Pull request ouverte",
-          "wslStoppedBlocker": "Distribution WSL indisponible"
+          "wslStoppedBlocker": "Distribution WSL indisponible",
+          "extraRootFilesBlocker": "Fichiers supplémentaires à la racine de l'espace de travail"
         },
         "confirm": {
           "title_one": "Supprimer {{count}} espace de travail ?",
@@ -26890,7 +26891,9 @@
           "botWorkActive": "Travail du bot toujours en cours",
           "botWorkspaceShared": "Encore nécessaire à un bot",
           "botStorageUnverified": "Impossible de vérifier l’état du bot",
-          "openPr": "Pull request encore ouverte"
+          "openPr": "Pull request encore ouverte",
+          "extraRootFiles": "Fichiers supplémentaires à la racine de l'espace de travail",
+          "unmergedChanges": "Modifications non fusionnées"
         },
         "trigger": {
           "startup": "Au démarrage",

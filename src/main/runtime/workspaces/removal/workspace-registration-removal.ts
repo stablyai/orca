@@ -73,6 +73,8 @@ export async function removeOrphanOrFolderWorktree({
   allowUnverifiedPtyStop = false,
   keepCompanionChanges,
   archive,
+  beforePtyStop,
+  afterPtyStop,
   beforeCallerStop
 }: {
   runtime: WorkspaceRegistrationRemovalRuntime
@@ -87,6 +89,10 @@ export async function removeOrphanOrFolderWorktree({
   keepCompanionChanges?: boolean
   /** Same opt-in as worktree removal: archive runs only when the caller asked for hooks. */
   archive: { runHooks: boolean; allowFailedArchiveHook: boolean }
+  /** Cleanup can veto right before PTY teardown. */
+  beforePtyStop?: () => Promise<void>
+  /** Cleanup's last veto after PTY teardown and before files are removed. */
+  afterPtyStop?: () => Promise<void>
   /** Replies to a caller inside the target after every refusal, just before the PTY teardown. */
   beforeCallerStop?: BeforeCallerStop
 }): Promise<(RemoveWorktreeResult & { warning?: string }) | undefined> {
@@ -220,6 +226,7 @@ export async function removeOrphanOrFolderWorktree({
     folderConnectionId ?? undefined
   )
   try {
+    await beforePtyStop?.()
     await beforeCallerStop?.(accepted)
     await teardownFolderWorkspacePtys(
       {
@@ -230,6 +237,7 @@ export async function removeOrphanOrFolderWorktree({
       removalTarget.id,
       folderConnectionId
     )
+    await afterPtyStop?.()
     if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
       cancelLocalNaming(existingMeta.taskFolderRoot)
       await cleanupCompanionMembersForWorktree({

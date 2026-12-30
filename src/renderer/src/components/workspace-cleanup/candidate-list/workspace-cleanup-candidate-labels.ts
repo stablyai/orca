@@ -90,6 +90,11 @@ export function getWorkspaceCleanupBlockerLabel(blocker: WorkspaceCleanupBlocker
         'auto.components.workspace.cleanup.candidateRow.dirtyFilesBlocker',
         'Changed files'
       )
+    case 'extra-root-files':
+      return translate(
+        'components.workspace.cleanup.candidateRow.extraRootFilesBlocker',
+        'Extra files in workspace root'
+      )
     case 'ignored-files':
       return translate(
         'components.workspace.cleanup.candidateRow.ignoredFilesBlocker',

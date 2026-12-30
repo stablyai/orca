@@ -10,12 +10,21 @@ import {
   resolveWorkspaceCleanupPolicy,
   WORKSPACE_CLEANUP_RULE_KEYS
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { isCleanableFolderProject } from './scan/workspace-cleanup-folder-task'
 
 /** Repos whose checkouts this process owns; a host served by its own orcad is that server's to clean. */
 export function listWorkspaceCleanupOwnedRepos(store: RuntimeStore): Map<string, Repo> {
+  const allRepos = store.getRepos()
+  const ownerCountById = new Map<string, number>()
+  for (const row of allRepos) {
+    ownerCountById.set(row.id, (ownerCountById.get(row.id) ?? 0) + 1)
+  }
   const repos = new Map<string, Repo>()
   for (const repo of runtimeVisibleRepos(store)) {
-    if (isRepoOnCatalogHost(repo) && !isFolderRepo(repo)) {
+    if (
+      isRepoOnCatalogHost(repo) &&
+      (!isFolderRepo(repo) || isCleanableFolderProject(store, repo, ownerCountById.get(repo.id)))
+    ) {
       repos.set(repo.id, repo)
     }
   }

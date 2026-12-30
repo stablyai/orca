@@ -27139,7 +27139,8 @@
           "botWorkActiveBlocker": "Bot сейчас работает",
           "botWorkspaceSharedBlocker": "Нужно для работы Bot",
           "openPrBlocker": "Открытый пул-реквест",
-          "wslStoppedBlocker": "Дистрибутив WSL недоступен"
+          "wslStoppedBlocker": "Дистрибутив WSL недоступен",
+          "extraRootFilesBlocker": "Лишние файлы в корне рабочего пространства"
         },
         "confirm": {
           "title_one": "Удалить {{count}} рабочее пространство?",
@@ -27964,7 +27965,9 @@
           "botStorageUnverified": "Не удалось проверить состояние Bot",
           "botWorkActive": "Bot ещё работает",
           "botWorkspaceShared": "Пространство ещё нужно для работы Bot",
-          "openPr": "Пул-реквест ещё открыт"
+          "openPr": "Пул-реквест ещё открыт",
+          "extraRootFiles": "Лишние файлы в корне рабочего пространства",
+          "unmergedChanges": "Неслитые изменения"
         },
         "trigger": {
           "startup": "При запуске",

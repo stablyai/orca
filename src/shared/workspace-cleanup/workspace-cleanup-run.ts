@@ -40,6 +40,10 @@ export type WorkspaceCleanupRowDetails = {
   prNumber?: number
   /** Ignored files the main checkout lacks; `samplePaths` holds at most a few names. */
   ignoredFiles?: { count: number; samplePaths: string[]; complete: boolean }
+  /** Member repositories in a multi-repo workspace blocking removal for this row's keep cause. */
+  blockingRepos?: string[]
+  /** Stray files or folders in a multi-repo workspace root outside its tracked checkouts. */
+  extraRootFiles?: { count: number; samplePaths: string[]; complete: boolean }
 }
 
 export type WorkspaceCleanupRunRow = WorkspaceCleanupWorkspaceRef &

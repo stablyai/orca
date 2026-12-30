@@ -11,6 +11,10 @@ import { isShellProcess } from '../../../shared/agent-status/process/shell-proce
 import { recognizeAgentProcess } from '../../../shared/agent-status/process/agent-process-recognition'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
 import { isTerminalLeafId, makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
+import { movedPtyWorkspace } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
+import { parsePtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { summaryHostId } from './workspace-cleanup-folder-membership'
 import type { WorkspaceCleanupBlocker } from '../../../shared/workspace-cleanup/workspace-cleanup'
@@ -65,13 +69,17 @@ function classifyInspection(
 async function listWorktreePtyIds(
   runtime: WorkspaceCleanupTerminalRuntime,
   provider: IPtyProvider,
-  worktreeId: string
+  worktreeId: string,
+  extraPaths?: readonly string[]
 ): Promise<Map<string, string | null>> {
   const [listed, sessions] = await Promise.all([
     runtime.parts.queries.listTerminals(`id:${worktreeId}`, TERMINAL_LIST_LIMIT, {
       requireFreshPtyLiveness: true
     }),
-    provider.listProcesses({ deadlineMs: Date.now() + PROVIDER_LIST_DEADLINE_MS, worktreeId })
+    provider.listProcesses({
+      deadlineMs: Date.now() + PROVIDER_LIST_DEADLINE_MS,
+      ...(extraPaths?.length ? { includeUnrouted: true } : { worktreeId })
+    })
   ])
   if (listed.truncated) {
     throw new Error('terminal_list_truncated')
@@ -90,8 +98,25 @@ async function listWorktreePtyIds(
     }
   }
   // Removal's teardown also stops provider sessions the graph never bound; inspect what it would stop.
-  for (const session of sessions.filter(worktreePtyOwnership(worktreeId))) {
-    if (!ptyIds.has(session.id)) {
+  const owned = worktreePtyOwnership(worktreeId)
+  const matchesUnroutedPath = (session: (typeof sessions)[number]): boolean => {
+    if (
+      !extraPaths?.length ||
+      session.worktreeId !== undefined ||
+      movedPtyWorkspace(session.id) ||
+      parsePtySessionId(session.id).worktreeId !== null ||
+      !session.cwd
+    ) {
+      return false
+    }
+    const cwd =
+      session.wslDistro && session.cwd.startsWith('/')
+        ? toWindowsWslPath(session.cwd, session.wslDistro)
+        : session.cwd
+    return extraPaths.some((dir) => isPathInsideOrEqual(dir, cwd))
+  }
+  for (const session of sessions) {
+    if ((owned(session) || matchesUnroutedPath(session)) && !ptyIds.has(session.id)) {
       ptyIds.set(session.id, null)
     }
   }
@@ -109,7 +134,8 @@ type WorkspaceCleanupTerminalInspection = {
 async function inspectWorkspaceCleanupTerminals(
   runtime: WorkspaceCleanupTerminalRuntime,
   worktreeId: string,
-  paneAgentStates?: WorkspaceCleanupPaneAgentStates
+  paneAgentStates?: WorkspaceCleanupPaneAgentStates,
+  extraPaths?: readonly string[]
 ): Promise<WorkspaceCleanupTerminalInspection> {
   const provider = runtime.parts.host.getLocalProvider()
   if (!provider) {
@@ -117,7 +143,7 @@ async function inspectWorkspaceCleanupTerminals(
   }
   let ptyIds: Map<string, string | null>
   try {
-    ptyIds = await listWorktreePtyIds(runtime, provider, worktreeId)
+    ptyIds = await listWorktreePtyIds(runtime, provider, worktreeId, extraPaths)
   } catch {
     return { activity: 'unknown', agentPaneKeys: [] }
   }
@@ -168,9 +194,11 @@ function resolveWorkspaceCleanupTerminalActivity(
 export async function readWorkspaceCleanupTerminalActivity(
   runtime: WorkspaceCleanupTerminalRuntime,
   worktreeId: string,
-  paneAgentStates: WorkspaceCleanupPaneAgentStates
+  paneAgentStates: WorkspaceCleanupPaneAgentStates,
+  extraPaths?: readonly string[]
 ): Promise<WorkspaceCleanupTerminalActivity> {
-  return (await inspectWorkspaceCleanupTerminals(runtime, worktreeId, paneAgentStates)).activity
+  return (await inspectWorkspaceCleanupTerminals(runtime, worktreeId, paneAgentStates, extraPaths))
+    .activity
 }
 
 export const TERMINAL_ACTIVITY_BLOCKER: Readonly<
@@ -189,9 +217,15 @@ export type WorkspaceCleanupRemovalEvidence = {
 export async function readWorkspaceCleanupRemovalEvidence(
   runtime: WorkspaceCleanupTerminalRuntime,
   overview: Pick<WorkspaceOverviewPart, 'getWorktreePs'>,
-  worktreeId: string
+  worktreeId: string,
+  extraPaths?: readonly string[]
 ): Promise<WorkspaceCleanupRemovalEvidence | null> {
-  const inspection = await inspectWorkspaceCleanupTerminals(runtime, worktreeId)
+  const inspection = await inspectWorkspaceCleanupTerminals(
+    runtime,
+    worktreeId,
+    undefined,
+    extraPaths
+  )
   // Read after the inspections, closest to the answer. Scoped to one worktree, so the default page holds
   // its row on every host; cleanup removes this host's.
   const ps = await overview.getWorktreePs(undefined, true, false, worktreeId).catch((error) => {

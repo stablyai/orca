@@ -26208,7 +26208,8 @@
           "botWorkspaceSharedBlocker": "Bot 需要使用",
           "botStorageUnverifiedBlocker": "Bot 狀態未驗證",
           "openPrBlocker": "開啟中的 PR",
-          "wslStoppedBlocker": "WSL 發行版無法使用"
+          "wslStoppedBlocker": "WSL 發行版無法使用",
+          "extraRootFilesBlocker": "工作區根目錄有額外檔案"
         },
         "confirm": {
           "title_other": "刪除 {{count}} 個工作區？",
@@ -26959,7 +26960,9 @@
           "botWorkActive": "Bot 工作仍在進行中",
           "botWorkspaceShared": "Bot 仍需要使用",
           "botStorageUnverified": "無法驗證 bot 狀態",
-          "openPr": "PR 仍為開啟狀態"
+          "openPr": "PR 仍為開啟狀態",
+          "extraRootFiles": "工作區根目錄有額外檔案",
+          "unmergedChanges": "未合併的變更"
         },
         "trigger": {
           "startup": "啟動時",

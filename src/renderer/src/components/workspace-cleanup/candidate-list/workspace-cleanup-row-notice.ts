@@ -90,6 +90,9 @@ function getLocalFileParts(candidate: WorkspaceCleanupCandidate, t: Translate): 
   if (blockers.includes('dirty-editor-buffer')) {
     parts.push(getWorkspaceCleanupBlockerLabel('dirty-editor-buffer'))
   }
+  if (blockers.includes('extra-root-files')) {
+    parts.push(getWorkspaceCleanupBlockerLabel('extra-root-files'))
+  }
   if (blockers.includes('ignored-files')) {
     parts.push(formatWorkspaceCleanupIgnoredFilesLabel(git.atRiskLocalFiles, t))
   }

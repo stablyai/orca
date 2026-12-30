@@ -199,7 +199,9 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
           summary,
           policies.get(summary.repoId)!.rules,
           now,
-          preGit.potentialBotIds.has(summary.worktreeId)
+          preGit.potentialBotIds.has(summary.worktreeId),
+          repos.get(summary.repoId),
+          store
         )
       )
       .map((summary) => summary.worktreeId)
@@ -243,7 +245,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         ? candidate
         : scanned.has(summary.worktreeId)
           ? unscannedCleanupInput(summary, refused)
-          : cleanupInputWithoutGit(summary)
+          : cleanupInputWithoutGit(summary, repo, store)
       const session = sessionOf(summary.worktreeId)
       const hostInput = withCleanupHostBlockers(baseInput, summary, session)
       const folderSiblings = membership.siblingsOf(summary)
