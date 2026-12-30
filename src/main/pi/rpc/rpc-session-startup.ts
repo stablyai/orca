@@ -5,6 +5,7 @@ import {
   providerDiagnostic,
   withProviderDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
+import { StructuredAgentSessionModelEvidence } from '../../native-chat/agent-session-wire/options/structured-agent-session-model-evidence'
 import type { AgentSessionOptionsResult } from '../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type { AgentSessionSlashCommand } from '../../../shared/agent-session/agent-session-wire'
 import { AgentSessionAcquisitionRefusal } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
@@ -21,6 +22,7 @@ import {
   readPiRpcCommands,
   readPiRpcSessionOptions
 } from './options/rpc-options'
+import type { PiRpcModel } from './options/rpc-model-schema'
 import { piRpcStateSchema, type PiRpcState } from './rpc-protocol'
 import type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
 import { catchUpPiSession } from './history/rpc-history-catch-up'
@@ -33,6 +35,7 @@ const PICKED_MODEL_TIMEOUT_MS = 2_000
 
 export class PiRpcSessionStartup {
   commands?: AgentSessionSlashCommand[]
+  readonly modelEvidence = new StructuredAgentSessionModelEvidence()
   /** Continue capture only from a claim reconciled to Pi's current leaf. */
   historyAnchor?: PiHistoryAnchor
 
@@ -154,17 +157,41 @@ export class PiRpcSessionStartup {
     await this.readCommands()
   }
 
+  /** Pi's reply names the model it switched to; one that names none still outdates the last report. */
+  reportModelSwitch(
+    generation: string,
+    model: PiRpcModel | undefined,
+    withdraw: () => boolean
+  ): void {
+    const shown = this.modelEvidence.value
+    if (model) {
+      this.modelEvidence.report(piModelOptionId(model.provider, model.id))
+    } else {
+      withdraw()
+    }
+    if (
+      this.modelEvidence.value !== shown &&
+      !this.failedCause() &&
+      !this.connection.closed &&
+      this.isCurrent()
+    ) {
+      this.reportOptions(generation, {})
+    }
+  }
+
   reportOptions(
     generation: string,
     reportedOptions: AgentSessionOptionsResult['current'],
     catalogListing?: ReturnType<typeof withLiveCatalogListing>['catalogListing']
   ): void {
+    this.modelEvidence.report(reportedOptions.model)
     this.deps.onLifecycle({
       type: 'options-reported',
       sessionId: this.input.identity.sessionId,
       fence: this.input.fence,
       acquisitionGeneration: generation,
       reportedOptions,
+      reportedModel: this.modelEvidence.value,
       ...(catalogListing ? { catalogListing } : {})
     })
   }

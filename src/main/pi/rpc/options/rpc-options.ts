@@ -167,8 +167,8 @@ export async function applyPiRpcSessionOption(
   options: {
     timeoutMs?: number | null
     signal?: AbortSignal
-    /** Pi announces no model switch; its set_model reply is the model now in force. */
-    modelApplied?: (model: PiRpcModel) => void
+    /** Pi announces no model switch; its set_model reply is the model now in force, when it reads. */
+    modelApplied?: (model: PiRpcModel | undefined) => void
   } = {},
   proof?: PiRpcOptionProof
 ): Promise<Readonly<Record<string, string>>> {
@@ -199,9 +199,8 @@ export async function applyPiRpcSessionOption(
   try {
     await waitForPromiseWithSignal(
       rpc.request(command, params, { timeoutMs: options.timeoutMs }).then((reply) => {
-        const model = key === 'model' ? modelSchema.safeParse(reply) : undefined
-        if (model?.success) {
-          options.modelApplied?.(model.data)
+        if (key === 'model') {
+          options.modelApplied?.(modelSchema.safeParse(reply).data)
         }
       }),
       options.signal

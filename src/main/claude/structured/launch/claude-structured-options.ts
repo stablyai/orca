@@ -161,19 +161,48 @@ export function noteClaudeModelPick(
   })
 }
 
+/** Tells the host at once that an accepted switch outdated the model it shows. */
+export function claudeModelSwitchReport(
+  sessions: ReadonlyMap<string, ClaudeSession>,
+  sessionId: string,
+  emit: (session: ClaudeSession, event: ClaudeStructuredSessionEvent) => void
+): () => void {
+  const session = sessions.get(sessionId)
+  return () => {
+    if (
+      !session ||
+      sessions.get(sessionId) !== session ||
+      session.connection.closed ||
+      session.closeFinalization
+    ) {
+      return
+    }
+    emit(session, {
+      type: 'options-reported',
+      sessionId,
+      fence: session.fence,
+      acquisitionGeneration: session.acquisitionGeneration,
+      reportedOptions: {},
+      reportedModel: session.modelEvidence.value
+    })
+  }
+}
+
 /** A client's write to a live session. */
 export function setClaudeStructuredSessionOption(
   session: ClaudeSession,
   input: { key: string; value: string },
-  timeoutMs: number | undefined
+  timeoutMs: number | undefined,
+  onModelSwitched?: () => void
 ): Promise<Readonly<Record<string, string>>> {
-  return setClaudeStructuredOption(session, input, timeoutMs)
+  return setClaudeStructuredOption(session, input, timeoutMs, onModelSwitched)
 }
 
 export async function setClaudeStructuredOption(
   session: ClaudeSession,
   input: { key: string; value: string },
-  timeoutMs: number | undefined
+  timeoutMs: number | undefined,
+  onModelSwitched?: () => void
 ): Promise<Readonly<Record<string, string>>> {
   const fastMode =
     input.key === 'fastMode'
@@ -219,6 +248,7 @@ export async function setClaudeStructuredOption(
     throw new AgentSessionOptionRejectedError('claude fast mode must be encoded as true or false')
   }
   const mutationSequence = beginClaudeInputWrite(session, input.key, input.value)
+  const switched = input.key === 'model' ? session.modelEvidence.beginSwitch() : null
   // Read with the fence bump, so a write that lands after an earlier one's bookkeeping compares against it.
   const held = session.options.get(input.key)
   if (ultracode === true || (input.key === 'effort' && input.value === 'ultracode')) {
@@ -243,6 +273,9 @@ export async function setClaudeStructuredOption(
       delete session.modelCommand
       if (session.commandedModel?.model !== input.value) {
         delete session.commandedModel
+      }
+      if (switched?.(input.value)) {
+        onModelSwitched?.()
       }
     }
   } catch (error) {

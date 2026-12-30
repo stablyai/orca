@@ -98,6 +98,8 @@ export function syncClaudeBackgroundCompaction(input: {
 }
 
 export type ClaudeDispatchDeps = {
+  /** Claude accepted a model switch that outdates its last report. */
+  onModelSwitched?: () => void
   requestTimeoutMs?: number
   logger?: StructuredAgentSessionLogger
   backgroundCompaction?: () => boolean

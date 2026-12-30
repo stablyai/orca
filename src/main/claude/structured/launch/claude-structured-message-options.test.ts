@@ -14,6 +14,8 @@ const ROOT = { session_id: SESSION, parent_tool_use_id: null }
 function openHarness(overrides: Partial<ClaudeStreamJsonConnection> = {}) {
   let handlers: ClaudeStreamJsonConnectionHandlers = {}
   const sent: Record<string, unknown>[] = []
+  const reported: string[] = []
+  const getSettings = vi.fn(async (): Promise<Record<string, unknown>> => ({}))
   const setModel = vi.fn(async (_model?: string) => {})
   const setPermissionMode = vi.fn(async (_mode: string) => {})
   const applyFlagSettings = vi.fn(async (_settings: Record<string, unknown>) => {})
@@ -28,6 +30,11 @@ function openHarness(overrides: Partial<ClaudeStreamJsonConnection> = {}) {
   let tick = 10_000
   const adapter = new ClaudeStructuredSessionAdapter({
     now: () => tick,
+    onEvent: (event) => {
+      if (event.type === 'options-reported' && event.reportedModel) {
+        reported.push(event.reportedModel)
+      }
+    },
     resolveLaunch: async () => ({
       pathToClaudeCodeExecutable: '/usr/local/bin/claude',
       options: { ...CLAUDE_STRUCTURED_BASE_OPTIONS, sessionId: SESSION },
@@ -69,7 +76,7 @@ function openHarness(overrides: Partial<ClaudeStreamJsonConnection> = {}) {
           models: [],
           account: {}
         }),
-        getSettings: async () => ({}),
+        getSettings,
         getContextUsage: async () => ({
           categories: [],
           totalTokens: 0,
@@ -189,6 +196,8 @@ function openHarness(overrides: Partial<ClaudeStreamJsonConnection> = {}) {
   return {
     adapter,
     sent,
+    reported,
+    getSettings,
     setModel,
     setPermissionMode,
     applyFlagSettings,
@@ -274,4 +283,68 @@ it('checks MCP skills against the latest root plugin list when a SessionStart ho
   await h.adapter.refreshCommands('chat-1')
 
   expect(refresh.mock.lastCall?.[0].launch?.plugins).toEqual([{ name: 'kit', path: '/later' }])
+})
+
+it('withdraws the reported model once Claude accepts a switch, until Claude names one again', async () => {
+  const h = openHarness()
+  await h.startSession()
+  const send = async (id: string, executionOptions: { model: string; effort?: string }) => {
+    h.reported.length = 0
+    return h.adapter.dispatch({
+      sessionId: 'chat-1',
+      clientMessageId: id,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: id }] },
+      fence: 1,
+      executionOptions
+    })
+  }
+  const settle = () => new Promise<void>((resolve) => setImmediate(resolve))
+  const init = (model: string) =>
+    h.emit(20_000, { type: 'system', subtype: 'init', model, permissionMode: 'default' })
+  h.finishTurn(await h.startFirstTurn())
+  await settle()
+  expect(h.reported.at(0)).toBe('claude-sonnet-4-6')
+
+  h.setModel.mockRejectedValueOnce(new Error('refused'))
+  expect((await send('refused', { model: 'opus' })).state).toBe('rejected')
+  expect(h.reported).toEqual([])
+
+  h.applyFlagSettings.mockImplementationOnce(async () => {
+    h.reported.push('effort write')
+    throw new Error('effort refused')
+  })
+  expect((await send('late failure', { model: 'opus', effort: 'high' })).state).toBe('rejected')
+  expect(h.reported).toEqual(['default', 'effort write'])
+
+  expect((await send('unchanged', { model: 'opus' })).state).toBe('admitted')
+  expect(h.reported).toEqual([])
+  init('claude-sonnet-4-6')
+  expect(h.reported).toEqual(['claude-sonnet-4-6'])
+
+  h.emit(20_010, {
+    type: 'system',
+    subtype: 'model_refusal_fallback',
+    fallback_model: 'claude-haiku-4-5',
+    original_model: 'claude-sonnet-4-6'
+  })
+  expect(h.reported.at(-1)).toBe('claude-haiku-4-5')
+  h.finishTurn(String(h.sent.at(-1)?.uuid))
+  await settle()
+  expect(h.reported.at(-1)).toBe('claude-haiku-4-5')
+
+  const pick = async (value: string) => {
+    h.reported.length = 0
+    await h.adapter.setOption({ sessionId: 'chat-1', fence: 1, key: 'model', value })
+    return h.reported
+  }
+  expect(await pick('claude-haiku-4-5')).toEqual([])
+  expect(await pick('sonnet')).toEqual(['default'])
+  // The settings read after an effort write proves the model before Claude's frame names it.
+  h.getSettings.mockResolvedValueOnce({ applied: { model: 'claude-sonnet-4-6', effort: 'high' } })
+  await h.adapter.setOption({ sessionId: 'chat-1', fence: 1, key: 'effort', value: 'high' })
+  await settle()
+  init('claude-sonnet-4-6')
+  expect(h.reported).toEqual(['default', 'claude-sonnet-4-6'])
+  h.setModel.mockImplementationOnce(async () => void h.adapter.closeSession('chat-1'))
+  expect(await pick('opus')).toEqual([])
 })

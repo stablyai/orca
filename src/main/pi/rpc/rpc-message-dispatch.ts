@@ -12,7 +12,6 @@ import type {
   StructuredAgentSessionAdapter
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
-import { applyPiRpcSessionOption } from './options/rpc-options'
 import { PiRpcPromptError, preparePiRpcPrompt, type PiRpcPrompt } from './prompts/rpc-prompt'
 import { piExitedBeforeDispatch } from './prompts/rpc-prompt-delivery'
 import type { PiRpcSession, PiRpcSessionDeps } from './rpc-session'
@@ -59,17 +58,7 @@ export async function dispatchPiRpcMessage(
         continue
       }
       try {
-        await applyPiRpcSessionOption(
-          session.connection,
-          session.selected,
-          key,
-          value,
-          {
-            signal: input.signal,
-            modelApplied: (model) => session.turns.usage.modelInForce(model)
-          },
-          session.optionProof
-        )
+        await session.applyOption(key, value, input.signal)
       } catch (error) {
         input.signal?.throwIfAborted()
         if (session.rootExited || session.connection.closed) {
