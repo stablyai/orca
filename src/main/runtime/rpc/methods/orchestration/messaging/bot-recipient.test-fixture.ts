@@ -1,6 +1,8 @@
 import { journalSubmission } from '../../../../../bots/chats/bot-journal-submission.test-fixture'
 // Shared by the bot mail tests: two bots on one host, their sessions and journals, and a send as one
 // of their chats. Each test file mocks the modules below with these factories.
+import type { AutomationBotTarget } from '#shared/automation-bot-target'
+import { captureAutomationRunMessage } from '../../../../../automations/automation-run-message-capture'
 import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import type { BotHomeOf } from '../../../../../../shared/bots/chats/bot-home-of'
 import type { BotConversationActsFor } from '../../../../orchestration/db/bot-requests/bot-conversation-acts-for-store'
@@ -240,6 +242,7 @@ export function serveLiveChats(): void {
     [RANGER_THREAD, DOCS_CHAT, WORKER].map((id) => [id, botChat('Chat', id).record])
   )
   const host = {
+    readStatusSummary: () => null,
     deps: {
       store: {
         getConversation: (id: string) => records.get(id) ?? null,
@@ -276,3 +279,26 @@ export function memoryBotItemsRemote(items: BotItemsStore): BotItemsRemote {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one async wrapper per op of the real store, as the DB worker answers them.
   return remote as unknown as BotItemsRemote
 }
+
+const savedDigest = {
+  id: 'auto-1',
+  name: 'Digest',
+  prompt: 'Read the guide',
+  enabled: true,
+  nextRunAt: 1,
+  updatedAt: 1,
+  dtstart: 1,
+  rrule: 'FREQ=DAILY',
+  workspaceId: 'folder:ranger'
+}
+
+/** A run of an automation saved with `bot`, as its message in the chat records it. */
+export const runOf = (bot: AutomationBotTarget) => ({
+  memorySource: 'Digest',
+  automationRun: captureAutomationRunMessage(
+    { ...savedDigest, bot },
+    { id: 'run-1', trigger: 'scheduled', scheduledFor: 1 },
+    savedDigest.prompt,
+    null
+  )
+})

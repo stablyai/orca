@@ -160,6 +160,22 @@ export class StructuredAgentSessionHost {
 
   private now = (): number => this.deps.now?.() ?? Date.now()
 
+  closeForMove = async (id: string) => {
+    if (
+      this.runtimeState.hasDeliveryWork(id) ||
+      this.startingSessionIds().includes(id) ||
+      this.clientDelivery.childWorkOpen(id) ||
+      this.sessions.get(id)?.child ||
+      this.deps.adapter.holdsDispatch?.(id)
+    ) {
+      return false
+    }
+    const work = await this.currentWork(id)
+    if (work?.working() || work?.actionablePromptIds().length) {
+      return false
+    }
+    return !this.sessions.has(id) || this.lifetime.closeConversation(id)
+  }
   hasSession = (sessionId: string): boolean => this.sessions.has(sessionId)
   firstStartFellBackToAsk = (sessionId: string): boolean =>
     firstStartFellBackToAsk(this.sessions.get(sessionId) ?? null)
