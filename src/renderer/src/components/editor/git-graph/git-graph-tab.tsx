@@ -66,7 +66,7 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
     setWidth: commitGraphWidth,
     onDraftWidthChange: setDraftGraphWidth
   })
-  const columns = `160px ${draftGraphWidth}px minmax(200px,1fr) 120px 128px`
+  const columns = `${draftGraphWidth}px minmax(520px,1fr) 120px 128px`
   const getScrollOffset = useCallback(
     () => getGitGraphViewport(controller, 'scrollOffset'),
     [controller]
@@ -154,10 +154,9 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
             style={{
               height: GIT_GRAPH_HEADER_HEIGHT,
               gridTemplateColumns: columns,
-              minWidth: draftGraphWidth + 632
+              minWidth: draftGraphWidth + 792
             }}
           >
-            <span>{t('gitGraph.branchTag', 'Branch / Tag')}</span>
             <div ref={graphHeader} className="relative flex h-full items-center">
               <span>{t('gitGraph.graph', 'Graph')}</span>
               <div
@@ -190,13 +189,15 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
                 }}
               />
             </div>
-            <span>{t('gitGraph.message', 'Message')}</span>
+            <span>
+              {t('gitGraph.branchTag', 'Branch / Tag')} · {t('gitGraph.message', 'Message')}
+            </span>
             <span>{t('gitGraph.author', 'Author')}</span>
             <span>{t('gitGraph.date', 'Date')}</span>
           </div>
           <div
             className="relative min-w-max"
-            style={{ height: virtualHeight, minWidth: draftGraphWidth + 632 }}
+            style={{ height: virtualHeight, minWidth: draftGraphWidth + 792 }}
           >
             {virtualRows.map((virtualRow) => {
               const viewModel = rows[virtualRow.index]!

@@ -61,7 +61,11 @@ export const GitGraphRow = React.memo(function GitGraphRow({
           data-current={isSelected}
           onClick={() => onSelect(item.id)}
         >
-          <div className="flex min-w-0 gap-1 overflow-hidden pr-2">
+          <div className="min-w-0 overflow-hidden">
+            <GitHistoryGraphSvg viewModel={viewModel} visibleWidth={draftGraphWidth} />
+          </div>
+          {/* Refs lead the subject so a branch name is not cut to fit a fixed column. */}
+          <div className="flex min-w-0 items-center gap-1.5 pr-3">
             {item.references && item.references.length > 0 ? (
               <GitGraphRefs
                 controller={actionsController}
@@ -73,18 +77,15 @@ export const GitGraphRow = React.memo(function GitGraphRow({
                 currentRefId={currentRefId}
               />
             ) : null}
+            <button
+              className="min-w-32 flex-1 truncate text-left"
+              title={item.message}
+              onClick={() => onSelect(item.id)}
+              onDoubleClick={() => void onOpenCommitDiff(item)}
+            >
+              {item.subject}
+            </button>
           </div>
-          <div className="min-w-0 overflow-hidden">
-            <GitHistoryGraphSvg viewModel={viewModel} visibleWidth={draftGraphWidth} />
-          </div>
-          <button
-            className="min-w-0 truncate pr-3 text-left"
-            title={item.message}
-            onClick={() => onSelect(item.id)}
-            onDoubleClick={() => void onOpenCommitDiff(item)}
-          >
-            {item.subject}
-          </button>
           <span className="truncate pr-2 text-muted-foreground">{item.author}</span>
           <span
             className="truncate text-2xs text-muted-foreground"
