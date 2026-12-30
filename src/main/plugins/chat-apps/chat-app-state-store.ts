@@ -29,12 +29,24 @@ const planSchema = lazyZodSchema(() =>
     ),
     /** Opened by the app for this answer, in a chat of two. */
     thread: z.string().optional(),
-    lateTold: z.literal(true).optional()
+    lateTold: z.literal(true).optional(),
+    /** The question or its thread is gone. */
+    alone: z.literal(true).optional()
   })
 )
 /** What is left to send of an answer, first post first. `tried`: it was on its way, and nobody knows
  *  whether it arrived. */
 export type ChatAppPlan = z.infer<typeof planSchema>
+const workingSchema = lazyZodSchema(() =>
+  z.object({
+    statusRef: z.object({ chat: z.string(), thread: z.string().optional(), message: z.string() }),
+    deliveryIds: z.array(z.string()),
+    conversation: z.string(),
+    isSign: z.literal(true).optional()
+  })
+)
+/** A "working" post that is still to be taken away, or a sign on a question, and what it is for. */
+export type ChatAppShown = z.infer<typeof workingSchema>
 const accountSchema = lazyZodSchema(() =>
   z.object({
     seen: z.array(z.tuple([z.string(), z.number()])),
@@ -44,6 +56,7 @@ const accountSchema = lazyZodSchema(() =>
     threads: z.array(z.tuple([z.string(), z.string()])).default([]),
     plans: z.array(z.tuple([z.string(), planSchema])).default([]),
     questions: z.array(z.tuple([z.string(), z.literal(true)])).default([]),
+    working: z.array(z.tuple([z.string(), workingSchema])).default([]),
     datesPosts: z.boolean().optional(),
     since: z.number().optional(),
     last: z
@@ -71,6 +84,7 @@ class AccountState {
   readonly plans: Map<string, ChatAppPlan>
   /** Posts that showed a question: a reply to a closed one must not become an order. */
   readonly questions: Map<string, true>
+  readonly working: Map<string, ChatAppShown>
   /** Whether the app says when a post was sent. */
   datesPosts: boolean | undefined
   /** When the first message that Orca took was written, by the clock of the app. */
@@ -86,6 +100,7 @@ class AccountState {
     this.threads = new Map(saved?.threads)
     this.plans = new Map(saved?.plans)
     this.questions = new Map(saved?.questions)
+    this.working = new Map(saved?.working)
     this.datesPosts = saved?.datesPosts
     this.since = saved?.since
     this.last = new Map(saved?.last)
@@ -100,6 +115,7 @@ class AccountState {
       threads: [...this.threads],
       plans: [...this.plans],
       questions: [...this.questions],
+      working: [...this.working],
       datesPosts: this.datesPosts,
       since: this.since,
       last: [...this.last]
@@ -274,6 +290,23 @@ export class ChatAppStateStore {
       keep(plans, answer, plan, MAX_PLANS)
     } else {
       plans.delete(answer)
+    }
+    this.file.changed()
+  }
+
+  shown(account: string): ChatAppShown[] {
+    return [...(this.accounts.get(account)?.working.values() ?? [])]
+  }
+
+  /** One without a question is to be taken away. */
+  setShown(account: string, shown: ChatAppShown, isOver?: true): void {
+    // Never `of`: the account may be gone by now.
+    const working = this.accounts.get(account)?.working
+    const key = messageKey(shown.statusRef.chat, shown.statusRef.message)
+    if (working && !isOver) {
+      keep(working, key, shown, MAX_PLANS)
+    } else {
+      working?.delete(key)
     }
     this.file.changed()
   }
