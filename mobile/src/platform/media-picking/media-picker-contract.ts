@@ -1,4 +1,7 @@
-import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../../src/shared/clipboard/clipboard-image'
+import {
+  CLIPBOARD_IMAGE_MAX_SOURCE_BYTES,
+  CLIPBOARD_IMAGE_TOO_LARGE_ERROR
+} from '../../../../src/shared/clipboard/clipboard-image'
 
 // Keep contracts/errors free of Expo imports so a page-side instanceof cannot pull native picker code into the bundle.
 
@@ -82,4 +85,18 @@ export type MediaPicker = {
   pickFiles: () => AsyncIterable<PickedMobileFile>
   /** Absent where the shell can't keep picked files for chunked reads (native screens, older shells). */
   pickStagedFiles?: () => Promise<readonly StagedMobileFile[]>
+}
+
+// Only picker reads use this error for source bytes. Fitting can also reject image dimensions.
+export async function* pickLibraryWithVideos(
+  picker: MediaPicker
+): AsyncGenerator<PickedMobileImage> {
+  try {
+    yield* picker.pickImages('libraryWithVideos')
+  } catch (error) {
+    if (error instanceof Error && error.message === CLIPBOARD_IMAGE_TOO_LARGE_ERROR) {
+      throw new MobileFileTooLargeError(null)
+    }
+    throw error
+  }
 }

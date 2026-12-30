@@ -169,29 +169,28 @@ export async function uploadMobileNativeChatImages<S>(
       await uploadFile({ ...pickedImage, fileName: pickedImage.fileName })
       continue
     }
-    if (slots() < 1) {
-      if (!uploadFile) {
+    let hold: ImageSlotHold | null = null
+    try {
+      const available = slots()
+      if (available < 1) {
         throw new MobileImageCountError()
       }
-      // A later video in this pick can still use the file path.
-      skippedPhoto = true
-      continue
-    }
-    const fitted =
-      fitImages !== undefined
-        ? await fitImages(pickedImage, slots(), canContinue)
-        : [fitImage ? await fitImage(pickedImage) : pickedImage]
-    if (canContinue?.() === false || fitted.length === 0) {
-      break
-    }
-    if (fitted.length > slots()) {
-      throw new MobileImageCountError()
-    }
-    const hold = reserveImageSlots ? reserveImageSlots(fitted.length) : null
-    if (reserveImageSlots && hold === null) {
-      throw new MobileImageCountError()
-    }
-    try {
+      const fitted =
+        fitImages !== undefined
+          ? await fitImages(pickedImage, available, canContinue)
+          : [fitImage ? await fitImage(pickedImage) : pickedImage]
+      if (canContinue?.() === false || fitted.length === 0) {
+        break
+      }
+      if (fitted.length > slots()) {
+        throw new MobileImageCountError()
+      }
+      if (reserveImageSlots) {
+        hold = reserveImageSlots(fitted.length)
+        if (!hold) {
+          throw new MobileImageCountError()
+        }
+      }
       for (const image of fitted) {
         if (canContinue?.() === false) {
           return uploaded
@@ -223,6 +222,12 @@ export async function uploadMobileNativeChatImages<S>(
           buffered += 1
         }
       }
+    } catch (error) {
+      if (!uploadFile || !(error instanceof MobileImageCountError)) {
+        throw error
+      }
+      // Later videos can still attach even when this photo needs too many tiles.
+      skippedPhoto = true
     } finally {
       hold?.releaseUnconfirmed()
     }

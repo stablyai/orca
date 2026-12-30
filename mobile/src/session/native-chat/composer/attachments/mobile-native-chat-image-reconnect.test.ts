@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { MobileImageCountError } from '../../../../files/attachments/mobile-agent-image-fit'
+import {
+  fitMobileAgentImages,
+  MobileImageCountError
+} from '../../../../files/attachments/mobile-agent-image-fit'
 import { LogicalClientSuspendedError } from '../../../../transport/connection/logical-client-suspended-error'
 import { markRpcDeliveryUnknown } from '../../../../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcResponse } from '../../../../transport/rpc/rpc-wire-types'
@@ -52,24 +55,37 @@ function upload(host: ReturnType<typeof flakyHost>, waitForReconnect: () => Prom
   return { run, uploaded }
 }
 
-it('keeps a selected video after a photo hits the draft image limit', async () => {
-  const files: string[] = []
-  const run = uploadMobileNativeChatImages('library', {
-    client: flakyHost([]).client,
-    attachmentSessionId: 'session',
-    getConnectionId: async () => null,
-    remainingImageSlots: () => 0,
-    pickImages: () => [
-      { base64: 'AAAA', hasMore: true },
-      { base64: 'BBBB', fileName: 'recording.mov', mime: 'video/quicktime' }
-    ],
-    uploadFile: async (file) => {
-      files.push(file.fileName)
+it.each([0, 1])('keeps a video when a tall screenshot cannot fit in %i slots', async (slots) => {
+  vi.stubGlobal(
+    'Image',
+    class {
+      naturalWidth = 1000
+      naturalHeight = 4000
+      async decode() {}
     }
-  })
+  )
+  try {
+    const files: string[] = []
+    const run = uploadMobileNativeChatImages('library', {
+      client: flakyHost([]).client,
+      attachmentSessionId: 'session',
+      getConnectionId: async () => null,
+      remainingImageSlots: () => slots,
+      fitImages: fitMobileAgentImages,
+      pickImages: () => [
+        { base64: 'AAAA', hasMore: true },
+        { base64: 'BBBB', fileName: 'recording.mov', mime: 'video/quicktime' }
+      ],
+      uploadFile: async (file) => {
+        files.push(file.fileName)
+      }
+    })
 
-  await expect(run).rejects.toBeInstanceOf(MobileImageCountError)
-  expect(files).toEqual(['recording.mov'])
+    await expect(run).rejects.toBeInstanceOf(MobileImageCountError)
+    expect(files).toEqual(['recording.mov'])
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 describe('a pick that crosses a network switch', () => {

@@ -18,6 +18,8 @@ import type { ConnectionState } from '../../../../transport/connection/connectio
 import { useMediaPicker } from '../../../../platform/media-picking/media-picker'
 import {
   ImageLibraryPermissionError,
+  MobileFileTooLargeError,
+  pickLibraryWithVideos,
   type MobileImageSource
 } from '../../../../platform/media-picking/media-picker-contract'
 import {
@@ -151,10 +153,12 @@ export function useMobileNativeChatImageUpload(args: {
               client,
               NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS
             )) && destination.active,
-          pickImages: (from) =>
-            typeof from === 'string'
-              ? picker.pickImages(attachVideo ? 'libraryWithVideos' : from)
-              : readMobilePastedImages(from, clipboard),
+          pickImages: (from) => {
+            if (typeof from !== 'string') {
+              return readMobilePastedImages(from, clipboard)
+            }
+            return attachVideo ? pickLibraryWithVideos(picker) : picker.pickImages(from)
+          },
           // Reservations include this pick's own buffered and in-flight tiles as well as overlapping picks.
           remainingImageSlots: availableSlots,
           reserveImageSlots: (count) => {
@@ -257,11 +261,13 @@ export function useMobileNativeChatImageUpload(args: {
           )
           return
         }
+        if (uploadError instanceof MobileFileTooLargeError) {
+          showToast(mobileFileLimitMessage(uploadError.fileName), 1500)
+          return
+        }
         if (message === CLIPBOARD_IMAGE_TOO_LARGE_ERROR) {
           showToast(
-            attachVideo
-              ? mobileFileLimitMessage(null)
-              : translate('chat.useImageUpload.imageTooLarge', 'Image too large to attach'),
+            translate('chat.useImageUpload.imageTooLarge', 'Image too large to attach'),
             1500
           )
           return

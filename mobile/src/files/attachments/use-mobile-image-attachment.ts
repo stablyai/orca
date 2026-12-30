@@ -9,6 +9,7 @@ import { useMediaPicker } from '../../platform/media-picking/media-picker'
 import {
   ImageLibraryPermissionError,
   MobileFileTooLargeError,
+  pickLibraryWithVideos,
   type MobileImageSource
 } from '../../platform/media-picking/media-picker-contract'
 import {
@@ -137,7 +138,8 @@ export function useMobileImageAttachment({
           terminal: activeHandle,
           deviceToken: deviceTokenRef.current,
           getConnectionId: getActiveWorktreeConnectionId,
-          pickImages: (from) => picker.pickImages(from === 'library' ? 'libraryWithVideos' : from),
+          pickImages: (from) =>
+            from === 'library' ? pickLibraryWithVideos(picker) : picker.pickImages(from),
           onUploadStart: () => {
             setPhase('uploading')
             onUploadStart()
@@ -159,15 +161,14 @@ export function useMobileImageAttachment({
             ? translate('session.useImageAttachment.disconnected', 'Attach failed (disconnected)')
             : rootError instanceof ImageLibraryPermissionError
               ? translate('session.useImageAttachment.permissionDenied', 'Photo permission denied')
-              : rootError instanceof MobileFileTooLargeError ||
-                  errorMessage(rootError) === CLIPBOARD_IMAGE_TOO_LARGE_ERROR
-                ? source === 'library' || rootError instanceof MobileFileTooLargeError
-                  ? mobileFileLimitMessage(null)
-                  : translate(
+              : rootError instanceof MobileFileTooLargeError
+                ? mobileFileLimitMessage(rootError.fileName)
+                : errorMessage(rootError) === CLIPBOARD_IMAGE_TOO_LARGE_ERROR
+                  ? translate(
                       'session.useImageAttachment.imageTooLarge',
                       'Image too large to attach'
                     )
-                : translate('session.useImageAttachment.attachFailed', 'Attach failed')
+                  : translate('session.useImageAttachment.attachFailed', 'Attach failed')
         showToast(
           attachedCount > 0 ? `${formatAttachedCountSummary(attachedCount)} · ${reason}` : reason,
           attachedCount > 0 ? 2500 : 1500
