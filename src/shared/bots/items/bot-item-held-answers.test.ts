@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import type { BotItemQuestionShape } from './bot-item-ask'
 import {
   botItemHeldAnswer,
+  botItemHeldAnswerStored,
   botItemHeldAnswersAfterDelivery,
   botItemHeldAnswersComment,
   readBotItemHeldAnswers,
@@ -37,6 +38,15 @@ it('stores held answers with their images and skills, and sends them as one comm
   expect(comment.skills).toEqual([review, lint])
   expect(comment.answers).toEqual(['[Image #1] [Image #2] these', null, '[Image #3]'])
   expect(comment.rideAlongText).toBe('also [Image #1]')
+})
+
+it('finds a held answer still stored only when its words, images and skills all match', () => {
+  const stored = botItemHeldAnswer('[Image #1] go', ['/a.png'], [review])
+  expect(botItemHeldAnswerStored([null, stored], stored)).toBe(true)
+  expect(botItemHeldAnswerStored([botItemHeldAnswer('go')], stored)).toBe(false)
+  expect(botItemHeldAnswerStored([{ ...stored, images: ['/b.png'] }], stored)).toBe(false)
+  expect(botItemHeldAnswerStored([{ ...stored, skills: [lint] }], stored)).toBe(false)
+  expect(botItemHeldAnswerStored([], stored)).toBe(false)
 })
 
 it('reads and sends answers an older build held as "Question → words" text', () => {

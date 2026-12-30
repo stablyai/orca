@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  botItemLineNeedsItemPage,
   botItemPickedReplies,
   botItemPicksText,
   botItemQuestionLine,
@@ -50,6 +51,20 @@ describe('multi-select label codec', () => {
     expect([...split.labels]).toEqual(['A', 'B'])
     expect(split.other).toBe('extra note')
     expect(botItemPicksText(replies, split.labels, split.other)).toBe(combined)
+  })
+
+  it('sends only a multi-question line without options to the item page', () => {
+    const single = { body: '', decisions: [{ question: 'Why?', replies: [] }] }
+    const multi = {
+      body: '',
+      decisions: [
+        { question: 'Which?', replies: [{ label: 'A', recommended: false }] },
+        { question: 'Why?', replies: [] }
+      ]
+    }
+    expect(botItemLineNeedsItemPage(single, 0)).toBe(false)
+    expect(botItemLineNeedsItemPage(multi, 0)).toBe(false)
+    expect(botItemLineNeedsItemPage(multi, 1)).toBe(true)
   })
 
   it('handles exact comma labels, prefix backtracking, and duplicates', () => {

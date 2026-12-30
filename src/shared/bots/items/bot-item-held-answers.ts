@@ -51,6 +51,25 @@ export function botItemHeldAnswerIsReply(
   return answer?.words === label && answer.images.length + answer.skills.length === 0
 }
 
+/** Whether `answer` is still one of the ask's held answers, attachments and skills too. */
+export function botItemHeldAnswerStored(
+  held: readonly (BotItemHeldAnswer | null)[],
+  answer: BotItemHeldAnswer
+): boolean {
+  return held.some(
+    (pick) =>
+      pick !== null &&
+      pick.words === answer.words &&
+      pick.images.length === answer.images.length &&
+      pick.images.every((path, index) => path === answer.images[index]) &&
+      pick.skills.length === answer.skills.length &&
+      pick.skills.every(
+        (skill, index) =>
+          skill.path === answer.skills[index]?.path && skill.name === answer.skills[index]?.name
+      )
+  )
+}
+
 const heldLines = botItemQuestionLineRecords<BotItemHeldAnswer>({
   format: 2,
   line: () =>

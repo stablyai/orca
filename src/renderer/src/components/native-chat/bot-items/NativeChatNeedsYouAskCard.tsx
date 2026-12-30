@@ -24,6 +24,11 @@ import {
 import { BotItemQuickReplyOtherField } from '@/components/bots/items/questions/BotItemQuickReplyOtherField'
 import { useBotItemOtherDictation } from '@/components/bots/items/questions/use-bot-item-other-dictation'
 import { useBotItemQuestionSteps } from '@/components/bots/items/questions/use-bot-item-question-steps'
+import { botItemProseAnswerSend } from '@/components/bots/items/questions/bot-item-answer-sent'
+import {
+  BotItemOfflineContext,
+  useBotItemOffline
+} from '@/components/bots/items/bot-item-offline-context'
 import type { BotItemQuickReplyActions } from '@/components/bots/items/questions/use-bot-item-question-steps'
 import { botItemHeldAnswersLimitNotice } from '@/components/bots/items/questions/bot-item-held-answers'
 import {
@@ -36,6 +41,7 @@ import type { Bot } from '#shared/bot-types'
 import type { BotItem } from '#shared/bots/items/bot-items'
 import {
   botItemQuestionShape,
+  botItemLineNeedsItemPage,
   botItemQuickReplyText,
   botItemSplitMultiAnswer,
   type BotItemDecision,
@@ -54,6 +60,7 @@ import {
   botItemWaitingAsk
 } from '#shared/bots/items/bot-item-question-answers'
 import { botItemAnswer } from '#shared/bots/items/bot-item-answer-lines'
+import { botItemHeldAnswerStored } from '#shared/bots/items/bot-item-held-answers'
 import { NativeChatCardFrame } from '../NativeChatCardFrame'
 
 const NO_CHECKS: ReadonlySet<string> = new Set()
@@ -208,7 +215,7 @@ function NeedsYouAskBody({
   view: BotItemViewRead
 }): React.JSX.Element {
   const t = useTranslate()
-  const offline = useBotHostOffline(bot.hostId)
+  const offline = useBotItemOffline()
   const live = view.item ?? item
   const event = useMemo(() => botItemQuestionEvent(item, question), [item, question])
   const shape = useMemo(() => botItemQuestionShape(event.data), [event])
@@ -235,7 +242,7 @@ function NeedsYouAskBody({
   const sendLatest = useLatestHandler(((text, paths = [], ...rest) => {
     pending.send(text, paths, live.lastEventId, ...rest)
   }) satisfies Parameters<typeof useBotItemQuestionSteps>[3])
-  const { steps, sent, quick, fromBox } = useBotItemQuestionSteps(
+  const { steps, sent, quick } = useBotItemQuestionSteps(
     bot,
     live,
     events,
@@ -288,11 +295,21 @@ function NeedsYouAskBody({
         typed.setDraft(shownIndex, text)
       }
     },
-    restore: () => false,
-    type: (words) => {
-      if (shownIndex !== undefined) {
-        typed.setDraft(shownIndex, words ?? '')
+    restore: (answer) => {
+      if (botItemHeldAnswerStored(steps?.picks ?? [], answer)) {
+        openBotItemInHome(item.uid, item.owner.botId)
       }
+      return false
+    },
+    type: (words) => {
+      if (shownIndex === undefined) {
+        return
+      }
+      if (botItemLineNeedsItemPage(shape, shownIndex)) {
+        openBotItemInHome(item.uid, item.owner.botId)
+        return
+      }
+      typed.setDraft(shownIndex, words ?? '')
     },
     steps,
     sent,
@@ -303,11 +320,9 @@ function NeedsYouAskBody({
     if (!words || blocked) {
       return
     }
-    const over = fromBox(words, [], null)
+    const over = botItemProseAnswerSend(sendLatest, question, shape, words)
     if (over) {
-      if ('kind' in over) {
-        toast.error(botItemHeldAnswersLimitNotice(t, over))
-      }
+      toast.error(botItemHeldAnswersLimitNotice(t, over))
       return
     }
     typed.dropLine(0)
@@ -424,6 +439,7 @@ function NeedsYouAskCard({
   question: BotItemQuestion
 }): React.JSX.Element | null {
   const view = useBotItemView(bot, item.uid, item)
+  const offline = useBotHostOffline(bot.hostId)
   const live = view.item
   if (
     view.deleted ||
@@ -431,7 +447,11 @@ function NeedsYouAskCard({
   ) {
     return null
   }
-  return <NeedsYouAskBody bot={bot} item={item} question={question} view={view} />
+  return (
+    <BotItemOfflineContext.Provider value={offline}>
+      <NeedsYouAskBody bot={bot} item={item} question={question} view={view} />
+    </BotItemOfflineContext.Provider>
+  )
 }
 
 export function NativeChatNeedsYouAskCard(): React.JSX.Element | null {
