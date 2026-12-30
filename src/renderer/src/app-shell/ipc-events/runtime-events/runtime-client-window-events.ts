@@ -1,6 +1,7 @@
 import { announceHeldTerminal } from '@/lib/provider-accounts/restart-typing-hold'
 import { hostAgentAvailabilityChanged } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
 import { emitAutomationsChangedWindowEvent } from '@/components/automations/events/automations-changed-window-event'
+import { refreshPairedHostGitStatus } from '@/components/right-sidebar/source-control/sync/git-status-push-signal-refresh'
 import { emitWorkspaceCleanupRunFinishedWindowEvent } from '@/runtime/workspace-cleanup/workspace-cleanup-run-finished-window-event'
 import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
@@ -51,6 +52,10 @@ export function emitRuntimeClientWindowEvent(
   }
   if (event.type === 'activityMarksChanged') {
     noteRemoteActivityMarksChanged(environmentId)
+    return true
+  }
+  if (event.type === 'gitStatusChanged') {
+    refreshPairedHostGitStatus(toRuntimeExecutionHostId(environmentId), event)
     return true
   }
   if (event.type === 'terminalAgentAttention') {
