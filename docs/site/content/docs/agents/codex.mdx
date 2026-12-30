@@ -60,7 +60,7 @@ In affected homes, `codex agents` and daemon-backed resume or continuation are u
 On Codex 0.157 and later, each Codex tab in an Orca terminal runs its own background server by default. That keeps agent status accurate for each tab and prevents closing one Codex tab from dropping the others. It applies to new terminals; terminals already open when you update keep their previous behavior until you reopen them.
 
 - The trade-off: with per-tab servers, Codex's shared-server features (background runs, `codex agents`, and sessions opened from the Codex desktop app or an IDE) do not see sessions started in Orca.
-- To share Codex's server instead, turn off **Settings → Agents → Run each Codex terminal on its own server** before opening new terminals, or set `ORCA_CODEX_ISOLATE=0` (for example `export ORCA_CODEX_ISOLATE=0` in your shell startup file). Codex's agents overview is available again on the shared server.
+- To share Codex's server instead, turn off **Settings → Agents → Separate server per Codex terminal** before opening new terminals, or set `ORCA_CODEX_ISOLATE=0` (for example `export ORCA_CODEX_ISOLATE=0` in your shell startup file). Codex's agents overview is available again on the shared server.
 - When a Codex you started yourself joins the shared server, Orca shows a notice at the top of that tab. Its **Fix** turns sharing off, and on a tab opened before the update it offers to open a new terminal instead.
 
 ## Nested Task subagents

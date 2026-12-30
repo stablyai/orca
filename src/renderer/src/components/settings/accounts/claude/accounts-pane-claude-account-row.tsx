@@ -77,7 +77,7 @@ export function renderClaudeAccountRow(
     t,
     intlLocale
   })
-  // The host refuses a login it can't sign in, so neither Switch nor Reapply is offered.
+  // The host refuses a login it can't sign in, so Switch is unavailable.
   const selectAccount = needsSignIn
     ? undefined
     : () => {
@@ -105,7 +105,7 @@ export function renderClaudeAccountRow(
             onCancel={clearRenameTarget}
             onSave={(displayName) => {
               clearRenameTarget()
-              void renameAccount(
+              return renameAccount(
                 renameTargetFor('claude', account, accountRuntimeView),
                 displayName
               )
@@ -156,11 +156,6 @@ export function renderClaudeAccountRow(
       menu={
         <AccountRowMoreMenu
           accountLabel={copy.menuLabel}
-          reapply={
-            isActive && selectAccount
-              ? { disabled: isBusy || isEditing, onSelect: selectAccount }
-              : undefined
-          }
           rename={{
             disabled: isRemoving,
             pending: isRenaming,

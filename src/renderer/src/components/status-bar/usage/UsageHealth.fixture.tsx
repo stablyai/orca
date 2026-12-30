@@ -402,31 +402,3 @@ export const rosterFableOnlyRefreshError = rosterFixture(
 
 export const rosterFableOnlyLow = rosterFixture(PRESETS.fableOnlyLow, 'used', 'compact')
 export const rosterFableOnlyLowDetailed = rosterFixture(PRESETS.fableOnlyLow, 'used', 'verbose')
-
-// Why: native title tooltips never paint in a screenshot, so print each Fable title under the roster.
-function revealFableTitles(frame: HTMLElement): void {
-  const doc = frame.ownerDocument
-  const titles = [
-    ...doc.querySelectorAll<HTMLElement>(
-      '[data-usage-scoped-only],[data-usage-scoped-urgent],[data-usage-window][title]'
-    )
-  ]
-    .map((element) => element.title)
-    .filter(Boolean)
-  doc.querySelector('[data-fixture-titles]')?.remove()
-  const note = doc.createElement('pre')
-  note.setAttribute('data-fixture-titles', '')
-  note.style.cssText =
-    'position:fixed;left:12px;bottom:12px;padding:6px 8px;border:1px dashed currentColor;font:12px ui-monospace,monospace;z-index:99999;background:var(--background);color:var(--foreground)'
-  note.textContent = `title: ${titles.join('\ntitle: ') || '(none)'}`
-  doc.body.appendChild(note)
-}
-
-export const rosterFableTitleUsed = defineFixture({
-  ...rosterFixture(PRESETS.fableOnly, 'used', 'compact'),
-  interact: revealFableTitles
-})
-export const rosterFableTitleLeft = defineFixture({
-  ...rosterFixture(PRESETS.fable, 'remaining', 'verbose'),
-  interact: revealFableTitles
-})

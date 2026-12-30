@@ -19,7 +19,7 @@ import {
 } from '../engine/predictive-echo'
 import { init, resize, write } from '../engine/terminal-init'
 import { applyTerminalFontStyle, applyTextScale } from '../viewport/text-scaling'
-import { afterQueuedWrites, resetWriteQueue } from '../engine/write-queue'
+import { afterQueuedWrites, enqueueReplayUpdate, resetWriteQueue } from '../engine/write-queue'
 
 export type TerminalHostMessage = {
   active?: boolean
@@ -57,6 +57,17 @@ function hostFrameOf(msg: TerminalHostMessage) {
 
 function holdHostFrame(scope: TerminalDocumentScope, msg: TerminalHostMessage) {
   scope.hostFrame = hostFrameOf(msg) ?? scope.hostFrame
+}
+
+// Keep the grid stable while parsing a linked snapshot and any updates queued behind it.
+function afterLinkReplay(scope: TerminalDocumentScope, apply: () => void) {
+  const pending = scope.linkReplay?.pending
+  if (!scope.ready || !pending) {
+    apply()
+    return
+  }
+  enqueueReplayUpdate(scope, pending, apply)
+  scope.term?._core?._writeBuffer?.flushSyncAttempt?.()
 }
 
 export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage) {
@@ -104,14 +115,11 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
   } else if (msg.type === 'set-font-style') {
     resetDocumentPredictiveEcho(scope)
     applyTerminalFontStyle(scope, msg.fontStyle, msg.fontFaceCss)
-  } else if (msg.type === 'resize') {
+  } else if (msg.type === 'resize' || msg.type === 'reflow') {
     resetDocumentPredictiveEcho(scope)
     holdHostFrame(scope, msg)
-    resize(scope, msg.cols!, msg.rows!)
-  } else if (msg.type === 'reflow') {
-    resetDocumentPredictiveEcho(scope)
-    holdHostFrame(scope, msg)
-    reflow(scope, msg.cols!, msg.rows!)
+    const update = msg.type === 'resize' ? resize : reflow
+    afterLinkReplay(scope, () => update(scope, msg.cols!, msg.rows!))
   } else if (msg.type === 'write') {
     write(scope, msg.data!)
     if (msg.onParsed) {
@@ -133,6 +141,7 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
     setDocumentPredictiveInitReplaying(scope, false)
     resetDocumentPredictiveEcho(scope)
     scope.pendingReplayScrollAnchorRows = null
+    const updates = scope.linkReplay?.pending
     scope.terminalGeneration++
     resetWriteQueue(scope)
     resumeTerminalDataReplyAuthority(scope)
@@ -144,10 +153,8 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
     scope.trackedMouseTrackingMode = 'none'
     scope.sgrMouseMode = false
     scope.sgrMousePixelsMode = false
-    scope.initialOscLinks = []
-    scope.initialOscLinkRowOffset = 0
-    scope.initialOscLinkEvictionReady = false
     if (scope.term) {
+      updates?.forEach((apply) => apply())
       scope.term.clear()
       scope.term.reset()
     }
@@ -157,6 +164,8 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
       notify(scope, { type: 'selection-evicted' })
       cancelSelect(scope)
     }
+  } else if (msg.type === 'stop-scroll') {
+    suspendSurfaceTouchGestures(scope)
   } else if (msg.type === 'reset-zoom') {
     applyFitScale(scope, 'reset-zoom-msg')
   } else if (msg.type === 'set-interaction-active') {

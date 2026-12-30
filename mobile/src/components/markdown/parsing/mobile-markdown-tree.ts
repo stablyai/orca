@@ -30,6 +30,8 @@ import {
 } from './markdown-linkify-prose-boundary'
 import { mobileMarkdownUnknownTags, splitTagLines, showTags } from './mobile-markdown-unknown-tags'
 import { mobileMarkdownGitHubStrikethrough } from './mobile-markdown-strikethrough'
+import { mobileMarkdownCodexFileCitations } from './mobile-markdown-codex-file-citations'
+import { mobileMarkdownBotLabels } from './mobile-markdown-mentions'
 import { mobileMarkdownWindowsPaths } from './mobile-markdown-windows-paths'
 import { withLastBlockClosed, type MarkdownRead } from './mobile-markdown-forming-tail'
 
@@ -39,11 +41,16 @@ const markdown = new MarkdownIt({ html: true, linkify: true })
   .disable('footnote_inline')
   .use(cjkFriendly)
   .use(mobileMarkdownMath)
+  .use(mobileMarkdownBotLabels)
   .use(mobileMarkdownWindowsPaths)
+  .use(mobileMarkdownCodexFileCitations)
   .use(mobileMarkdownUnknownTags)
   .use(mobileMarkdownGitHubStrikethrough)
 // Every href parses as a link, file: included; routeMarkdownHref decides what a tap opens.
 markdown.validateLink = () => true
+const decodeLinkText = markdown.normalizeLinkText
+// A bare web address reads as typed: decoded, `%20` is a space and `%0A` breaks the line.
+markdown.normalizeLinkText = (url) => (/^https?:/i.test(url) ? url : decodeLinkText(url))
 configureProseLinkify(markdown)
 
 const LINE_BREAK_TAG = /^<br\s*\/?>$/i
@@ -114,7 +121,11 @@ function phrasing(
       } else if (token.type === 'strong_open') {
         nodes.push({ type: 'strong', children: inner.nodes })
       } else if (token.type === 'em_open') {
-        nodes.push({ type: 'emphasis', children: inner.nodes })
+        nodes.push({
+          type: 'emphasis',
+          children: inner.nodes,
+          data: { starred: token.markup === '*' }
+        })
       } else if (token.type === 's_open') {
         nodes.push({ type: 'delete', children: inner.nodes })
       } else {
@@ -140,7 +151,7 @@ function summaryPhrasing(html: string, env: MathEnv): PhrasingContent[] {
 /** markdown-it's flat token stream as the mdast tree the renderer draws. */
 function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
   const root: Root = { type: 'root', children: [] }
-  const lines = source.split('\n')
+  const lines = source.includes('\r') ? source.split(/\r\n?|\n/) : source.split('\n')
   const stack: Parent[] = [root]
   let table: Table | undefined
   const open = (node: Parent & RootContent): void => {
