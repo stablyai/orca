@@ -12,6 +12,7 @@ export function observeBrowserPageHistoryRestore(
       guest.off('did-start-navigation', started)
       guest.off('did-navigate', committed)
       guest.off('did-fail-load', failed)
+      guest.off('dom-ready', ready)
       guest.off('did-finish-load', finished)
       guest.off('did-stop-loading', stopped)
       guest.off('destroyed', dispose)
@@ -46,12 +47,13 @@ export function observeBrowserPageHistoryRestore(
         outcome = 'failed'
       }
     }
-    const finished = (): void => {
+    const ready = (): void => {
       if (isCurrent() && outcome === 'committed') {
         page.history = null
         dispose()
       }
     }
+    const finished = ready
     const stopped = (): void => {
       if (isCurrent()) {
         outcome = 'pending'
@@ -60,6 +62,8 @@ export function observeBrowserPageHistoryRestore(
     guest.on('did-start-navigation', started)
     guest.on('did-navigate', committed)
     guest.on('did-fail-load', failed)
+    // DOMContentLoaded is the new readiness boundary: a pending subresource must not hold validation.
+    guest.on('dom-ready', ready)
     guest.on('did-finish-load', finished)
     guest.on('did-stop-loading', stopped)
     guest.once('destroyed', dispose)

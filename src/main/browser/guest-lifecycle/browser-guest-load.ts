@@ -1,15 +1,36 @@
 import { BrowserError } from '../browser-error'
 import { browserNavigationError } from './browser-navigation-error'
 
+// CDP, not executeJavaScript: Electron holds executeJavaScript until the page stops loading.
+async function readDocumentReadyState(guest: Electron.WebContents): Promise<unknown> {
+  const debuggerSession = guest.debugger
+  if (!debuggerSession || !debuggerSession.isAttached()) {
+    return undefined
+  }
+  try {
+    const response = await debuggerSession.sendCommand('Runtime.evaluate', {
+      expression: 'document.readyState',
+      returnByValue: true
+    })
+    const result =
+      response && typeof response === 'object' && 'result' in response ? response.result : undefined
+    return result && typeof result === 'object' && 'value' in result ? result.value : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export function waitForBrowserGuestLoad(
   guest: Electron.WebContents,
   start?: () => Promise<void>
 ): Promise<void> {
   return new Promise((resolve, reject) => {
+    let committed = false
     const finish = (error?: Error): void => {
       clearTimeout(timer)
       guest.off('did-finish-load', loaded)
-      guest.off('dom-ready', loaded)
+      guest.off('dom-ready', documentReady)
+      guest.off('did-navigate', navigated)
       guest.off('did-fail-load', failed)
       guest.off('did-stop-loading', loaded)
       guest.off('destroyed', destroyed)
@@ -20,6 +41,16 @@ export function waitForBrowserGuestLoad(
       }
     }
     const loaded = (): void => finish()
+    // DOMContentLoaded is not enough while a new main-frame response is pending: the old document is
+    // still the one a probe would read. Only a main-frame commit makes the readable document the new one.
+    const documentReady = (): void => {
+      if (committed) {
+        loaded()
+      }
+    }
+    const navigated = (): void => {
+      committed = true
+    }
     const destroyed = (): void => finish(new Error('The browser page closed while loading'))
     const failed = (
       _event: Electron.Event,
@@ -45,11 +76,17 @@ export function waitForBrowserGuestLoad(
       30_000
     )
     guest.on('did-finish-load', loaded)
-    // The main document is readable at DOMContentLoaded even if an image or other subresource
-    // never finishes; commands should not wait for that resource.
-    guest.on('dom-ready', loaded)
+    guest.on('dom-ready', documentReady)
+    guest.on('did-navigate', navigated)
     guest.on('did-fail-load', failed)
     guest.once('destroyed', destroyed)
+    const waitingForResponse = (): boolean => {
+      try {
+        return guest.isWaitingForResponse() === true
+      } catch {
+        return false
+      }
+    }
     if (start) {
       void start().then(loaded, (error: unknown) => {
         if (error && typeof error === 'object' && 'errno' in error && error.errno === -3) {
@@ -65,16 +102,19 @@ export function waitForBrowserGuestLoad(
       })
     } else if (guest.isLoadingMainFrame()) {
       // isLoadingMainFrame stays true after did-finish-load until did-stop-loading, later in the same task.
-      // A document that already reached DOMContentLoaded is usable while a subresource is still pending.
       guest.on('did-stop-loading', loaded)
-      void guest
-        .executeJavaScript('document.readyState')
-        .then((state) => {
-          if (state === 'interactive' || state === 'complete') {
-            loaded()
-          }
-        })
-        .catch(() => {})
+      if (waitingForResponse()) {
+        // The requested navigation has not committed yet; documentReady() runs after its commit.
+        return
+      }
+      // The current main document already committed. Probe through CDP, which does not wait for
+      // DOMContentLoaded or for a main-frame image that never finishes.
+      committed = true
+      void readDocumentReadyState(guest).then((state) => {
+        if (committed && (state === 'interactive' || state === 'complete')) {
+          loaded()
+        }
+      })
     } else {
       loaded()
     }
