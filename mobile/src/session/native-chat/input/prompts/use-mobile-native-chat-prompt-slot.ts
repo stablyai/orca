@@ -112,6 +112,13 @@ export function useMobileNativeChatPromptSlot(
   const onCard =
     promptOwnsInput && (!collapsed || workerApproval.card !== null) && !chat.onDismissSendError
   return {
+    /** Names the card or strip shown now. */
+    promptCardKey: [
+      promptShown ? active?.id : null,
+      collapsed ? 'strip' : null,
+      workerApproval.card?.key,
+      workerApproval.strip ? 'worker strip' : null
+    ].join('\0'),
     collapsed,
     chatHasPrompt,
     promptShown,

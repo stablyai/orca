@@ -36,7 +36,11 @@ export function useMobileNativeChatWorkerApprovalSlot(
   return slot.card
     ? {
         ...slot,
-        card: <MobileNativeChatPromptCardSlot>{slot.card}</MobileNativeChatPromptCardSlot>
+        card: (
+          <MobileNativeChatPromptCardSlot key={slot.card.key}>
+            {slot.card}
+          </MobileNativeChatPromptCardSlot>
+        )
       }
     : slot
 }

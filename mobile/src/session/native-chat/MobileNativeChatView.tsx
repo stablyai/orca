@@ -55,6 +55,7 @@ import { MobileNativeChatDeliveryContext } from './transcript/notices/mobile-nat
 import { useMobileNativeChatRefusedSends } from './transcript/notices/use-mobile-native-chat-refused-sends'
 import { MobileNativeChatOpenFileContext } from './links/mobile-native-chat-open-file-context'
 import { MobileNativeChatChangedFilesCardContext } from './transcript/tool-results/mobile-native-chat-changed-files-card-context'
+import { MobileNativeChatDockMotion } from './lower-region/MobileNativeChatDockMotion'
 import { MobileNativeChatLowerRegion } from './lower-region/MobileNativeChatLowerRegion'
 import { MobileNativeChatQueueAbovePromptContext } from './lower-region/mobile-native-chat-lower-region-context'
 import { MobileNativeChatPromptStrip } from './input/prompts/MobileNativeChatPromptStrip'
@@ -156,7 +157,12 @@ export function MobileNativeChatView({
   workerApprovals,
   promptKey,
   onRespondPermission,
-  composerTray: { content: trayContent, composerInputRef: inputRef, ...tray } = NO_COMPOSER_TRAY,
+  composerTray: {
+    content: trayContent,
+    queueKey,
+    composerInputRef: inputRef,
+    ...tray
+  } = NO_COMPOSER_TRAY,
   onOpenFile,
   keyboardInset = 0
 }: Props): React.JSX.Element {
@@ -179,6 +185,7 @@ export function MobileNativeChatView({
 
   const hasAttachments = Boolean(attachments?.length || structured?.files.length || isAttaching)
   const {
+    promptCardKey,
     collapsed,
     chatHasPrompt,
     promptShown,
@@ -349,6 +356,8 @@ export function MobileNativeChatView({
     waitingRows: turns.waitingRows,
     renderRow: renderItem
   })
+  const offlineKeys = offlineQueue.sends.map(({ id, sending }) => (sending ? '' : id))
+  const dockKey = [promptCardKey, queueKey, ...offlineKeys].join('\0')
   const emptyAgent = pickedTargetSelection?.agent ?? agent
   const emptyState = mobileNativeChatEmptyState(status, emptyAgent, t, error, sessionLive, clearing)
 
@@ -476,6 +485,11 @@ export function MobileNativeChatView({
           ) : (
             <>
               {body}
+              <MobileNativeChatDockMotion
+                scope={sendSurfaceId}
+                dock={dockKey}
+                markRows={tail.markRows}
+              />
               <MobileNativeChatLowerRegion
                 scopeKey={sendSurfaceId}
                 composerPresent={!promptOwnsInput}
