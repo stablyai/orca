@@ -220,15 +220,24 @@ function makeHookRpcCtx(
   return { rpcCtx, acquire, allListeners }
 }
 
+const pairedLinuxEntry = (serverKey = PUB_KEY_FINGERPRINT) => ({
+  environmentId: 'env-linux',
+  serverName: 'Linux',
+  serverKey,
+  access: null,
+  supported: true
+})
+
 function makeLinuxRelayRpc(
   inst: string,
   devexBot: ReturnType<typeof phoneBotSchema.parse>,
   readRelays: () => Promise<MobileRelayHost[]>
 ) {
+  const isMac = (o?: SendRequestOptions) => o?.envelope?.executionHost === 'runtime:env-mac'
   const rpc = makeRpc({
     'mobileRelay.hosts.list': async () => ({ hosts: await readRelays() }),
-    'status.get': (_params, options) =>
-      options?.envelope?.executionHost === 'runtime:env-mac'
+    'status.get': (_p, o) =>
+      isMac(o)
         ? {
             machineName: 'Brennan Mac',
             capabilities: [BOTS_MOBILE_RUNTIME_CAPABILITY],
@@ -238,15 +247,15 @@ function makeLinuxRelayRpc(
             capabilities: [MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY],
             hostDescriptor: { installationId: inst }
           },
-    'pairedServerAsks.servers': () => ({ servers: [] }),
-    'bots.list': (_params, options) => {
-      if (options?.envelope?.executionHost !== 'runtime:env-mac') {
+    'pairedServerAsks.servers': (_p, o) => ({ servers: isMac(o) ? [pairedLinuxEntry()] : [] }),
+    'bots.list': (_p, o) => {
+      if (!isMac(o)) {
         throw new Error('unexpected non-relayed bots.list')
       }
       return { botsEnabled: true, bots: [devexBot] }
     },
-    'bots.roster': (_params, options) => {
-      if (options?.envelope?.executionHost !== 'runtime:env-mac') {
+    'bots.roster': (_p, o) => {
+      if (!isMac(o)) {
         throw new Error('unexpected non-relayed bots.roster')
       }
       return { bots: [{ id: 'bot-devex', specialty: 'Desktop devex' }] }
@@ -277,17 +286,7 @@ const makeMacPairRpc = (
       capabilities: [BOTS_MOBILE_RUNTIME_CAPABILITY],
       hostDescriptor: { installationId: inst }
     }),
-    'pairedServerAsks.servers': () => ({
-      servers: [
-        {
-          environmentId: 'env-linux',
-          serverName: 'Linux',
-          serverKey,
-          access: null,
-          supported: true
-        }
-      ]
-    }),
+    'pairedServerAsks.servers': () => ({ servers: [pairedLinuxEntry(serverKey)] }),
     'bots.list': () => ({ botsEnabled: true, bots }),
     'bots.roster': () => ({ bots: [{ id: 'bot-devex', specialty: 'Desktop devex' }] })
   })
@@ -780,7 +779,7 @@ describe('paired-server-host-query and mobile plumbing', () => {
       ['host-linux', 'connected'],
       ['host-mac', 'connected']
     ])
-    const allClients: ReturnType<RpcClientContextValue['getAllClients']> = [
+    let allClients: ReturnType<RpcClientContextValue['getAllClients']> = [
       { hostId: 'host-linux', client: linux.client, pairedPeerFingerprint: PUB_KEY_FINGERPRINT },
       { hostId: 'host-mac', client: mac.client }
     ]
@@ -851,13 +850,24 @@ describe('paired-server-host-query and mobile plumbing', () => {
     await reconnectRpc(linux.client)
     expect(botScopes('bot-devex')).toEqual(liveClient)
 
-    // 4) Disconnecting Mac client before the pending reconnect must NOT resurrect inst-mac.
+    // 4) Disconnecting and removing Mac client before the pending reconnect must NOT resurrect inst-mac
+    //    even with reciprocal relay pairing, and must not issue bots reads while the relay list is pending.
     await runAndFlush(() => releaseRelay3([MAC_ONLINE_RELAY, WIN_OFFLINE_RELAY]))
     expect(botScopes('bot-devex')).toEqual(liveServer)
     hostStates.set('host-mac', 'disconnected')
+    allClients = [
+      { hostId: 'host-linux', client: linux.client, pairedPeerFingerprint: PUB_KEY_FINGERPRINT }
+    ]
+    const linuxBefore = linux.methods.length
+    const macBefore = mac.methods.length
     const releaseRelay4 = holdNextRelayList()
     await reconnectRpc(linux.client)
     expect(botScopes('bot-devex')).toEqual(offlineServer)
+    expect(
+      [...linux.methods.slice(linuxBefore), ...mac.methods.slice(macBefore)].filter(
+        (m) => m === 'bots.list' || m === 'bots.roster'
+      )
+    ).toEqual([])
     await runAndFlush(() => releaseRelay4([MAC_OFFLINE_RELAY, WIN_OFFLINE_RELAY]))
     expect(botScopes('bot-devex')).toEqual(offlineServer)
 

@@ -105,15 +105,18 @@ export function useMobileCrossHostMentions(p: {
       let imm = false
       const live = () => alive && seq === run
       if (!meta.partial) {
-        st.clients = meta.clients
-        st.clientsFp = meta.peerFp
+        st.clients = env === null ? meta.clients.filter((c) => c.exec === L) : []
+        st.clientsFp = env === null ? meta.peerFp : null
+      } else if (st.clientsFp !== meta.peerFp) {
+        st.clients = []
+        st.clientsFp = null
       }
       const incoming = meta.partial ? new Set(srcs.map((s) => s.hostKey)) : null
       const clientSources =
         meta.partial && st.clientsFp === meta.peerFp
           ? st.clients.flatMap((c) => {
               if (c.exec !== L) {
-                return [c]
+                return []
               }
               const up = meta.peers.get(`${c.pairedHostId}\0${botClientId(c.rpcClient)}`)
               return up === undefined ? [] : [up === !c.offline ? c : { ...c, offline: !up }]
@@ -159,6 +162,10 @@ export function useMobileCrossHostMentions(p: {
         clients.find(
           (e) => e.hostId === pairedHostId && (!dk || botClientId(e.client) === botClientId(dk))
         )?.pairedPeerFingerprint ?? null
+      if (st.clientsFp !== peerFp) {
+        st.clients = []
+        st.clientsFp = null
+      }
       const up = (id: string) => rpcCtx?.getState(id) === 'connected'
       const others = clients
         .filter((e) => e.hostId !== pairedHostId)
