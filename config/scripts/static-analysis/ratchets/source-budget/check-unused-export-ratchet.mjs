@@ -1,18 +1,10 @@
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import {
-  readChangedSources,
-  resolveComparisonBase
-} from '../../../git/pr-diff-base/changed-sources.mjs'
-import { dropReverts } from '../../../git/pr-diff-base/revert-history.mjs'
-import { isGrowthEnforced } from '../../../preflight/changed-checks/growth-rule-scope.mjs'
-import { findNewOwnFileExports } from '../../module-exports/new-own-file-exports.mjs'
+import { checkNewOwnFileExports } from '../../module-exports/new-own-file-exports.mjs'
 import { findUnreadExports, readModuleGraph } from '../../module-exports/unused-exports.mjs'
 import { findUnusedFiles } from '../../module-exports/unused-files.mjs'
 import { runCountRatchet, runEntryRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
-
-const SOURCE = /\.[cm]?[jt]sx?$/
 
 const RATCHET = {
   name: 'unused-export',
@@ -50,42 +42,6 @@ const FILE_RATCHET = {
     '- Only tests need it: give it a test name, such as thing.test-fixture.ts, or move it to tests/.',
     '- Something starts it by path (a page, a worker, a generator): add it to ENTRIES in module-exports/unused-files.mjs.'
   ]
-}
-
-/** Pull requests opened from here on fail; older ones and local runs only get the warning. */
-const OWN_FILE_RULE_FROM = '2026-12-31T00:00:00Z'
-
-/** Changed files now and at the base; null when git cannot tell what the base is. */
-function readChanges(root) {
-  try {
-    const base = resolveComparisonBase(root)
-    return { base, changes: readChangedSources(root, base, (file) => SOURCE.test(file)) }
-  } catch {
-    return null
-  }
-}
-
-/** Compares with the base, so exports that were already there need no list. Returns 1 when it fails. */
-function checkNewOwnFileExports(root, ownFile) {
-  const changed = readChanges(root)
-  if (!changed) {
-    console.log('new own-file exports skipped: git has no base to compare with.')
-    return 0
-  }
-  const enforced = isGrowthEnforced(OWN_FILE_RULE_FROM)
-  const added = findNewOwnFileExports(changed.changes, ownFile)
-  let failures = 0
-  for (const finding of dropReverts(root, changed.base, added, { mayFetch: enforced })) {
-    const { file, name, line, isRevert } = finding
-    const fails = enforced && isRevert === false
-    const message = `${file}:${line} ${name} is only used here: drop \`export\`, or say above it why it is exported ("Exported for …").`
-    console.error(`::${fails ? 'error' : 'warning'} file=${file},line=${line}::${message}`)
-    if (!fails) {
-      console.error(`warning: ${message}`)
-    }
-    failures += Number(fails)
-  }
-  return failures > 0 ? 1 : 0
 }
 
 function importedBy(importers) {

@@ -1,58 +1,85 @@
+import {
+  readChangedSources,
+  resolveComparisonBase
+} from '../../git/pr-diff-base/changed-sources.mjs'
+import { dropReverts } from '../../git/pr-diff-base/revert-history.mjs'
+import { isGrowthEnforced } from '../../preflight/changed-checks/growth-rule-scope.mjs'
 import { readModuleExportFacts } from './module-export-facts.mjs'
 
+/** Pull requests opened from here on fail; older ones and local runs only get the warning. */
+const ENFORCED_FROM = '2026-12-31T00:00:00Z'
+const SOURCE = /\.[cm]?tsx?$/
+// The character after the name is part of the match, so a longer name never looks the same.
+const DECLARATION =
+  /^export (?:declare |abstract |async )*(?:function|const|class|type|interface|enum) ([A-Za-z_$][\w$]*)(?:[^\w$]|$)/
+const COMMENT_LINE = /^\s*(?:\/\/|\/?\*)/
 const EXPLAINS_EXPORT = /\bexported\b|\bexport (?:for|so)\b/i
 
-/** The comment right above an export, however many lines it has. */
-function commentAbove(text, comments, start) {
-  let from = start
-  for (const comment of comments.toReversed()) {
-    if (comment.end <= from && text.slice(comment.end, from).trim() === '') {
-      from = comment.start
-    }
-  }
-  return text.slice(from, start)
+function isExplained(lines, index) {
+  const above = lines.slice(0, index)
+  const start = above.findLastIndex((line) => !COMMENT_LINE.test(line)) + 1
+  return EXPLAINS_EXPORT.test(above.slice(start).join('\n'))
 }
 
-/** The export statement up to its name and the character after it, which no longer name shares. */
-function textThroughName(source, start, name) {
-  const word = new RegExp(String.raw`(?<![\w$])${name.replace(/\$/g, '\\$&')}(?![\w$])`, 'g')
-  word.lastIndex = start
-  return source.slice(start, (word.exec(source)?.index ?? start) + name.length + 1)
-}
+const passesOnExports = ({ exports, stars }) =>
+  stars.length > 0 || exports.some(({ local }) => local === null)
 
-/**
- * Exports in `ownFile`, the ones that only their own file reads, that no changed file had at the base.
- * So code may move between changed files. `changes` holds each changed file's text now and at the base.
- */
-export function findNewOwnFileExports(changes, ownFile) {
-  const exportedBefore = new Set()
-  for (const { basePath, baseSource } of changes) {
-    if (baseSource !== null) {
-      readModuleExportFacts(basePath, baseSource).exports.forEach(({ name }) =>
-        exportedBefore.add(name)
-      )
-    }
-  }
-  return changes.flatMap(({ file, source, basePath, baseSource }) => {
-    const names = new Set(
-      ownFile
-        .filter((entry) => entry.file === file && !exportedBefore.has(entry.name))
-        .map(({ name }) => name)
-    )
-    // A base file that git could not read would make every export look new.
-    if (names.size === 0 || source === null || (basePath && baseSource === null)) {
+/** New `export` declarations in changed files, for names in `ownFile`: those that only their own file reads. */
+function findNewOwnFileExports(changes, ownFile) {
+  const before = new Map(
+    changes
+      .filter(({ baseSource }) => baseSource !== null)
+      .map(({ basePath, baseSource }) => [basePath, readModuleExportFacts(basePath, baseSource)])
+  )
+  // Whichever changed file had the name: code may move between them.
+  const exportedBefore = new Set(
+    [...before.values()].flatMap(({ exports }) => exports.map(({ name }) => name))
+  )
+  const own = new Set(ownFile.map(({ file, name }) => `${file}\0${name}`))
+  return changes.flatMap(({ file, source, basePath }) => {
+    const isBaseUnreadable = basePath && !before.has(basePath)
+    if (source === null || isBaseUnreadable) {
       return []
     }
-    const { exports, comments } = readModuleExportFacts(file, source)
-    return [...names].flatMap((name) => {
-      const { start } = exports.find((entry) => entry.name === name)
-      if (EXPLAINS_EXPORT.test(commentAbove(source, comments, start))) {
+    const facts = [before.get(basePath), readModuleExportFacts(file, source)]
+    if (facts.some((fact) => fact && passesOnExports(fact))) {
+      return []
+    }
+    const lines = source.split(/\r?\n/)
+    const seen = new Set()
+    return lines.flatMap((text, index) => {
+      const [declaration, name] = DECLARATION.exec(text) ?? []
+      // An overloaded function repeats its name; the first signature carries the comment.
+      if (!name || seen.has(name) || exportedBefore.has(name) || !own.has(`${file}\0${name}`)) {
         return []
       }
-      const line = source.slice(0, start).split('\n').length
-      return [
-        { file, name, line, restores: [{ file, text: textThroughName(source, start, name) }] }
-      ]
+      seen.add(name)
+      const restores = [{ file, text: declaration }]
+      return isExplained(lines, index) ? [] : [{ file, name, line: index + 1, restores }]
     })
   })
+}
+
+/** Reports them and returns 1 when that fails the run. Trouble with git or a file never does. */
+export function checkNewOwnFileExports(root, ownFile) {
+  try {
+    const base = resolveComparisonBase(root)
+    const enforced = isGrowthEnforced(ENFORCED_FROM)
+    const changes = readChangedSources(root, base, (file) => SOURCE.test(file))
+    const added = dropReverts(root, base, findNewOwnFileExports(changes, ownFile), {
+      mayFetch: enforced
+    })
+    for (const { file, name, line, isRevert } of added) {
+      const level = enforced && isRevert === false ? 'error' : 'warning'
+      const message = `${file}:${line} ${name} is only used here: drop \`export\`, or say above it why it is exported ("Exported for …").`
+      console.error(`::${level} file=${file},line=${line}::${message}`)
+      if (level === 'warning') {
+        console.error(`warning: ${message}`)
+      }
+    }
+    return enforced && added.some(({ isRevert }) => isRevert === false) ? 1 : 0
+  } catch (error) {
+    console.error(`warning: new own-file exports not checked: ${String(error).split('\n')[0]}`)
+    return 0
+  }
 }
