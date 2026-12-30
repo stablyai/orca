@@ -34,7 +34,10 @@ import {
   nativeChatNoticeLook,
   type NativeChatNoticeTone
 } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
-import { useNativeChatOrcaStopView } from './native-chat-orca-stop-context'
+import {
+  useNativeChatOrcaStopView,
+  type NativeChatOrcaStopView
+} from './native-chat-orca-stop-context'
 import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-chat-usage-limit-dock-state'
 import { NativeChatInterruptedContinueButton } from '../../usage/NativeChatInterruptedContinue'
 import { nativeChatOrcaStopRowText } from '../../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
@@ -88,6 +91,16 @@ function planMarkdown(content: string, rowKey?: string): React.JSX.Element {
       linkifyFilePaths
     />
   )
+}
+
+/** A move says elsewhere why the reply stopped; only a Continue without a "Moved from" line needs
+ *  the row. */
+function saidByMove(
+  { orcaStop }: NativeChatTextBlock,
+  continueOffered: boolean,
+  { offeredAfterMove }: NativeChatOrcaStopView
+): boolean {
+  return orcaStop?.cause === 'move' && (!continueOffered || offeredAfterMove === true)
 }
 
 export function NativeChatNoticeRow({
@@ -309,8 +322,7 @@ export function NativeChatNoticeRow({
   const named = orcaStop !== undefined && (machine !== null || orcaStop.cause === 'move')
   const continueOffered =
     orcaStop?.turnItemId !== undefined && orcaStop.turnItemId === orcaStopView.offeredTurnItemId
-  // A move says elsewhere why the reply stopped; only its Continue needs the row.
-  if (orcaStop?.cause === 'move' && (!continueOffered || orcaStopView.offeredAfterMove)) {
+  if (saidByMove(block, continueOffered, orcaStopView)) {
     return null
   }
   const failure = readWholeAgentSessionFailureFact(block.failure)
