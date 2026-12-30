@@ -76,7 +76,7 @@ async function ask(
   const say = vi.fn(
     async (_account: string, _place: string, text: string, { buttons }: { buttons?: unknown }) => ({
       ...(await sent(buttons)),
-      text,
+      post: text,
       sentTo: 't1'
     })
   )
@@ -88,6 +88,7 @@ async function ask(
   const state = {
     ready: async () => undefined,
     datesAll: () => true,
+    chatNow: (_account: string, chat: string) => chat,
     asked: () => undefined,
     saved: async () => undefined,
     wasQuestion: () => true
