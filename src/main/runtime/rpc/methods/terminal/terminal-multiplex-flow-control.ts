@@ -1,4 +1,8 @@
 import { TERMINAL_MULTIPLEX_RECOVERY_SCROLLBACK_ROWS } from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+import {
+  TerminalStreamOpcode,
+  encodeTerminalStreamText
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import { drainTerminalMultiplexRoundRobin } from '../../terminal/terminal-multiplex-round-robin'
 import {
   sendSnapshotFrames,
@@ -16,9 +20,45 @@ import {
 } from './terminal-multiplex-ack-window'
 import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
 import {
-  markYieldedQueriesDiscardedInFrames,
+  markYieldedQueriesDiscarded,
   replaySnapshotCoveredQueries
 } from './terminal-multiplex-yielded-queries'
+
+function discardOutputCoveredBySnapshot(
+  stream: TerminalMultiplexStream,
+  snapshotSeq: number
+): void {
+  const retained: TerminalOutputFrameChunk[] = []
+  let bytes = 0
+  let coveredThrough: number | undefined
+  for (const frame of stream.ackPendingOutput) {
+    let chunk = frame
+    if (frame.seq !== undefined) {
+      if (frame.seq <= snapshotSeq) {
+        coveredThrough = Math.max(coveredThrough ?? frame.seq, frame.seq)
+        continue
+      }
+      // A batch can straddle the image. Only plain text maps UTF-16 positions to a suffix.
+      const remaining = frame.seq - snapshotSeq
+      if (frame.opcode !== TerminalStreamOpcode.OutputSpan && remaining < frame.displayLength) {
+        const text = Buffer.from(frame.bytes).toString('utf8')
+        chunk = {
+          ...frame,
+          bytes: encodeTerminalStreamText(text.slice(-remaining)),
+          displayLength: remaining
+        }
+        coveredThrough = snapshotSeq
+      }
+    }
+    retained.push(chunk)
+    bytes += chunk.bytes.byteLength
+  }
+  if (coveredThrough !== undefined) {
+    markYieldedQueriesDiscarded(stream, coveredThrough)
+  }
+  stream.ackPendingOutput = retained
+  stream.ackPendingOutputBytes = bytes
+}
 
 export function installMultiplexFlowControl(state: TerminalMultiplexConnection): void {
   const { runtime, streams } = state
@@ -58,6 +98,8 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       // Overflow still queues, so batched covered output reaches the cutoff below instead of settling queries the viewer drops.
       stream.outputBatcher.flush()
       const displayMode = runtime.parts.views.getMobileDisplayMode(stream.ptyId)
+      const pendingEscapeTailAnsi =
+        typeof serialized.seq === 'number' ? serialized.pendingEscapeTailAnsi : undefined
       const publication = sendSnapshotFrames(
         (opcode, payload) =>
           isMultiplexStreamAttached(state, stream) &&
@@ -69,6 +111,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
           displayMode,
           reason: 'ack-pending-overflow',
           seq: serialized.seq,
+          pendingEscapeTailAnsi,
           source: serialized.source,
           kittyKeyboardFlags: serialized.kittyKeyboardFlags,
           alternateScreen: serialized.alternateScreen,
@@ -92,21 +135,12 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
         throw new Error('Remote terminal recovery snapshot stream detached.')
       }
       if (typeof serialized.seq === 'number') {
-        const snapshotSeq = serialized.seq
-        const isCovered = (chunk: TerminalOutputFrameChunk): boolean =>
-          typeof chunk.seq === 'number' && chunk.seq <= snapshotSeq
-        markYieldedQueriesDiscardedInFrames(stream, stream.ackPendingOutput.filter(isCovered))
-        const retained = stream.ackPendingOutput.filter((chunk) => !isCovered(chunk))
-        stream.ackPendingOutput = retained
-        stream.ackPendingOutputBytes = retained.reduce(
-          (total, chunk) => total + chunk.bytes.byteLength,
-          0
-        )
+        discardOutputCoveredBySnapshot(stream, serialized.seq)
         releaseAckPendingHoldbackIfDrained(state, stream)
       }
       stream.ackPendingOutputOverflowed = stream.ackRecoveryImageOutdated
       stream.ackRecoveryHistoryOwed = !carriesHistory
-      replaySnapshotCoveredQueries(state, stream, [], serialized.seq)
+      replaySnapshotCoveredQueries(state, stream, [], serialized.seq, pendingEscapeTailAnsi)
     } catch (error) {
       if (!isMultiplexStreamAttached(state, stream) || stream.exitDrainTimer) {
         return
