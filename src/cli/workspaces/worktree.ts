@@ -1,4 +1,3 @@
-import { normalizePRCheckHeadSha } from '#shared/github/checks/pr-check-head'
 import { withFolderSetupSupportWarning } from './folder-setup-support-warning'
 import { resolveCliSetupCreateFields } from './worktree-setup-approval'
 import {
@@ -104,22 +103,6 @@ function getCheckoutPrNumber(
   return linkedPR
 }
 
-async function resolvePrCheckout(client: HandlerContext['client'], repo: string, prNumber: number) {
-  const { result } = await client.call('worktree.resolvePrBase', { repo, prNumber })
-  if ('error' in result) {
-    throw new RuntimeClientError('runtime_error', result.error)
-  }
-  const { baseBranch, branchNameOverride, compareBaseRef, pushTarget, headSha } = result
-  // Never silently fall back to a default branch or approve setup against a moving ref.
-  if (!normalizePRCheckHeadSha(headSha) || headSha !== baseBranch || !branchNameOverride?.trim()) {
-    throw new RuntimeClientError(
-      'invalid_runtime_response',
-      `The host did not return a pinned head and branch for PR #${prNumber}. Update Orca on the host and retry.`
-    )
-  }
-  return { baseBranch, branchNameOverride, compareBaseRef, pushTarget }
-}
-
 export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   'worktree ps': runWorktreePs,
   'worktree list': async ({ flags, client, json }) => {
@@ -209,10 +192,6 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     if (linkedItems) {
       await assertReferenceWritesSupported(client)
     }
-    const startPoint =
-      checkoutPr === undefined
-        ? { baseBranch, branchNameOverride }
-        : await resolvePrCheckout(client, repoTarget.repo, checkoutPr)
     const create = {
       // Older hosts drop `repoHostId` and keep refusing an id on several hosts, as before.
       ...repoTarget,
@@ -220,7 +199,8 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       name,
       displayName: name,
       displayNameKind: 'user',
-      ...startPoint,
+      // The host fingerprints the request before looking up the mutable PR head.
+      ...(checkoutPr === undefined ? { baseBranch, branchNameOverride } : { checkoutPr: true }),
       ...reviewLinks,
       ...linearIssueLink,
       ...(linkedItems ? { linkedItems } : {}),
@@ -228,7 +208,12 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       activate,
       // CLI activation targets its runtime's desktop, never unrelated paired viewers.
       ...(activate ? { navigation: 'host' as const } : {}),
-      ...(await resolveCliSetupCreateFields(client, repoTarget, flags, startPoint.baseBranch)),
+      ...(await resolveCliSetupCreateFields(
+        client,
+        repoTarget,
+        flags,
+        checkoutPr === undefined ? baseBranch : { prNumber: checkoutPr }
+      )),
       ...(await resolveCreateParentFields(client, {
         explicitParent,
         inferredParent: envParentWorkspace,

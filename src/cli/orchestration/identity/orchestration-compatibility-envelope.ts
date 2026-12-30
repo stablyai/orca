@@ -55,6 +55,7 @@ const NAMES_ANY_CALLER: ReadonlySet<string> = new Set([
   'terminal.create',
   'terminal.split',
   'worktree.create',
+  'worktree.resolvePrBase',
   'worktree.rm',
   'bots.update',
   'settings.update'

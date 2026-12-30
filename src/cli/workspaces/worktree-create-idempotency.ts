@@ -12,7 +12,7 @@ import { readRetryRequestFlag } from '../orchestration/recovery/retry-request-fl
 import type { RuntimeClient } from '../runtime/client'
 import { isRequestUnsent } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
-import { readStatusCapabilities, withMemberSelectionCheck } from './worktree-create-capabilities'
+import { readStatusCapabilities, withWorktreeCreateChecks } from './worktree-create-capabilities'
 import { callNamingParentEnvironment } from './worktree-parent-environment'
 import { withSetupDecisionRecovery } from './worktree-setup-decision-recovery'
 
@@ -107,7 +107,12 @@ export async function createWorktreeIdempotently(args: {
       args.client,
       'worktree.create',
       payload,
-      withMemberSelectionCheck(args.create, payload, callOptions, args.retryRequestId)
+      withWorktreeCreateChecks(
+        args.create,
+        payload,
+        callOptions,
+        args.retryRequestId ? { requestId: args.retryRequestId } : undefined
+      )
     ).catch((error: unknown) => {
       if (!dispatched) {
         throw error

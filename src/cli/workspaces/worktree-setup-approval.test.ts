@@ -11,7 +11,7 @@ describe('resolveCliSetupCreateFields', () => {
       { call: vi.fn() },
       { repo: 'id:repo-1' },
       flags,
-      'a'.repeat(40)
+      { prNumber: 123 }
     )
     expect(fields).toEqual({ runHooks: false, setupDecision: 'skip' })
   })

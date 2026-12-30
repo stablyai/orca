@@ -24,6 +24,7 @@ import type { RpcContext } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import {
   buildManagedWorktreeCreateArgs,
+  resolveWorktreePrCheckout,
   worktreeCreateRepoSelector
 } from '../workspaces/worktree-create-args'
 import {
@@ -75,9 +76,14 @@ export function agentLaunchWorkspaceFactory(
       let promptRodeLaunchCommand = false
       let startupTerminalCreation: RuntimeTerminalCreate | undefined
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: already validated by `AgentLaunch`; the executor only removed the reserved agent fields, so the rest of the payload is the parsed shape.
-      const params = create as WorktreeCreateParams
+      const requested = create as WorktreeCreateParams
       const { runtime } = context
-      const repo = await runtime.showRepo(worktreeCreateRepoSelector(params)).catch(refusal.rethrow)
+      const repo = await runtime
+        .showRepo(worktreeCreateRepoSelector(requested))
+        .catch(refusal.rethrow)
+      const params = requested.checkoutPr
+        ? await resolveWorktreePrCheckout(requested, context, repo.id).catch(refusal.rethrow)
+        : requested
       const automationProvenance =
         resolveAutomationWorkspaceProvenance({
           authority: runtime.parts.commands.automations,
