@@ -2,25 +2,19 @@ import type { VirtualizedScrollAnchor } from './useVirtualizedScrollAnchor'
 
 type Anchor = NonNullable<VirtualizedScrollAnchor>
 
-/** Rows that stayed put: the longest run of surviving rows still in their previous relative order. */
-function findUnmovedKeys(
-  previousIndexByKey: ReadonlyMap<string, number>,
-  nextIndexByKey: ReadonlyMap<string, number>
-): ReadonlySet<string> {
-  const survivors = [...previousIndexByKey]
-    .filter(([key]) => nextIndexByKey.has(key))
-    .sort((a, b) => a[1] - b[1])
-    .map(([key]) => key)
-  const nextIndexes = survivors.map((key) => nextIndexByKey.get(key)!)
+type SurvivingRow = { key: string; previous: number; next: number }
+
+/** The longest run of rows still in their previous relative order. */
+function findLongestOrderedRun(rows: readonly SurvivingRow[]): ReadonlySet<string> {
   // Patience sorting: tails[n] ends the lowest-ending ordered run of length n + 1.
   const tails: number[] = []
   const predecessors: number[] = []
-  nextIndexes.forEach((nextIndex, position) => {
+  rows.forEach((row, position) => {
     let low = 0
     let high = tails.length
     while (low < high) {
       const middle = (low + high) >>> 1
-      if (nextIndexes[tails[middle]] < nextIndex) {
+      if (rows[tails[middle]].next < row.next) {
         low = middle + 1
       } else {
         high = middle
@@ -29,11 +23,11 @@ function findUnmovedKeys(
     predecessors.push(low > 0 ? tails[low - 1] : -1)
     tails[low] = position
   })
-  const unmoved = new Set<string>()
+  const run = new Set<string>()
   for (let position = tails.at(-1) ?? -1; position !== -1; position = predecessors[position]) {
-    unmoved.add(survivors[position])
+    run.add(rows[position].key)
   }
-  return unmoved
+  return run
 }
 
 /** When the anchor row itself was re-ranked, anchor to the next visible row that stayed put. */
@@ -42,12 +36,28 @@ export function reanchorAfterReorder(
   previousIndexByKey: ReadonlyMap<string, number>,
   nextIndexByKey: ReadonlyMap<string, number>
 ): Anchor {
+  const survivors: SurvivingRow[] = []
+  for (const [key, previous] of previousIndexByKey) {
+    const next = nextIndexByKey.get(key)
+    if (next !== undefined) {
+      survivors.push({ key, previous, next })
+    }
+  }
+  survivors.sort((a, b) => a.previous - b.previous)
+  const anchorRow = survivors.find((row) => row.key === anchor.key)
   // A removed anchor row already falls back to its neighbors.
-  if (!previousIndexByKey.has(anchor.key) || !nextIndexByKey.has(anchor.key)) {
+  if (!anchorRow) {
     return anchor
   }
-  const unmoved = findUnmovedKeys(previousIndexByKey, nextIndexByKey)
+  const unmoved = findLongestOrderedRun(survivors)
   if (unmoved.has(anchor.key)) {
+    return anchor
+  }
+  // When neighbors swap, either one could be the row that moved; keep the anchor on such ties.
+  const inOrderWithAnchor = survivors.filter(
+    (row) => row !== anchorRow && row.previous < anchorRow.previous === row.next < anchorRow.next
+  )
+  if (findLongestOrderedRun(inOrderWithAnchor).size + 1 >= unmoved.size) {
     return anchor
   }
   const { fallbackKeys = [], fallbackOffsets = [] } = anchor
