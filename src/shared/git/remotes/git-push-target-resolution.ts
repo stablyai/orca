@@ -15,6 +15,7 @@ import { getGitCurrentBranchName } from '../refs/git-current-branch'
 type ResolvedGitPushTarget = {
   remote: string
   refspec: string
+  preserveUpstream?: boolean
 }
 
 export type GitPushTargetResolution =
@@ -143,7 +144,18 @@ export async function resolveConfiguredGitPushTarget(
         verifyRemoteHead: true
       })
     ) {
-      return { kind: 'target', remote, refspec: `HEAD:refs/heads/${branchRef}` }
+      // Why: A fork push should keep tracking the branch it pulls from.
+      const preserveUpstream =
+        branchRef === branch &&
+        pushRemote.isExplicitPushRemote &&
+        pushRemote.branchRemote !== null &&
+        pushRemote.branchRemote !== remote
+      return {
+        kind: 'target',
+        remote,
+        refspec: `HEAD:refs/heads/${branchRef}`,
+        ...(preserveUpstream ? { preserveUpstream } : {})
+      }
     }
     return await resolveOriginFallbackOrReject(runGit, { branch, remote, branchRef, baseRef })
   } catch (error) {

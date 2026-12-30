@@ -154,6 +154,20 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
     }
   }
 
+  it('pushes to the configured fork and preserves the pull upstream', async () => {
+    const { repoPath, git, cfg, commit, remoteBranchTip } = createMultiRemoteRepo()
+    git('switch', '--quiet', '--track', '-c', 'feature', 'origin/feature')
+    cfg({ 'branch.feature.pushRemote': 'contributor' })
+    const originTip = remoteBranchTip('origin', 'feature')
+    const featureTip = commit('local feature commit')
+
+    await gitPush(repoPath, false)
+
+    expect(remoteBranchTip('contributor', 'feature')).toBe(featureTip)
+    expect(remoteBranchTip('origin', 'feature')).toBe(originTip)
+    expect(git('rev-parse', '--abbrev-ref', '@{u}').trim()).toBe('origin/feature')
+  })
+
   it.each(PUSH_MODES)(
     '$name on a branch cut from upstream/main publishes to origin and leaves upstream/main intact',
     async ({ forceWithLease }) => {
@@ -169,6 +183,7 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
       expect(remoteBranchTip('upstream', 'main')).toBe(upstreamMainTip)
       expect(remoteBranchTip('upstream', 'feat')).toBeNull()
       expect(remoteBranchTip('origin', 'feat')).toBe(featTip)
+      expect(git('rev-parse', '--abbrev-ref', '@{u}').trim()).toBe('origin/feat')
     }
   )
 
