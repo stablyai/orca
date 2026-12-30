@@ -121,10 +121,20 @@ function cutToOutputAfterNewerImage(
   }
 }
 
-const placeOf = (data: string, { seq, rawLength = data.length }: PtyDataMeta = {}) => ({
-  startSeq: seq === undefined ? undefined : seq - rawLength,
-  endSeq: seq
-})
+function answerDropped(
+  session: LiveDataCallbackSession,
+  data: string,
+  meta: PtyDataMeta | undefined
+): void {
+  const { seq, rawLength = data.length } = meta ?? {}
+  const unanswered = session.unwrittenOutput.takeUnanswered({ data, ...meta }, true)
+  const startSeq = seq === undefined ? undefined : seq - rawLength
+  session.respondToDiscardedPixelSizeQueries(unanswered, {
+    answersDeviceAttributes: true,
+    startSeq: unanswered === data ? startSeq : Number.NaN,
+    endSeq: seq
+  })
+}
 
 export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
   session.earlyOutput = null
@@ -294,15 +304,11 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         let answeredQueries: PtyDataMeta['answeredQueries']
         if (!foreground && hasHiddenGraphicsOutputGap(session.transport, ptyId)) {
           answeredQueries = 'all'
-          salvageDiscardedDeliveryQueries(session, ptyId, data, meta)
-          session.unwrittenOutput.noteAnswered(meta?.seq)
+          const unanswered = session.unwrittenOutput.takeUnanswered({ data, ...meta }, true)
+          salvageDiscardedDeliveryQueries(session, ptyId, unanswered, meta)
         } else if (!isKept || !foreground) {
           answeredQueries = 'sizes-and-attributes'
-          session.respondToDiscardedPixelSizeQueries(data, {
-            ...placeOf(data, meta),
-            answersDeviceAttributes: true
-          })
-          session.unwrittenOutput.noteAnswered(meta?.seq)
+          answerDropped(session, data, meta)
         }
         if (restoreWasInFlight) {
           session.hiddenRestore.requireFreshSnapshot()
@@ -360,10 +366,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       if (hasHiddenGraphicsOutputGap(session.transport, ptyId)) {
         salvageDiscardedDeliveryQueries(session, ptyId, rendererData, rendererMeta)
       } else {
-        session.respondToDiscardedPixelSizeQueries(rendererData, {
-          ...placeOf(rendererData, rendererMeta),
-          answersDeviceAttributes: true
-        })
+        answerDropped(session, rendererData, rendererMeta)
       }
       session.schedulePendingStartupCommandDelivery()
       return
@@ -425,10 +428,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         )
         session.requestHiddenOutputRestoreIfNeeded()
       } else {
-        session.respondToDiscardedPixelSizeQueries(orderedRendererData, {
-          ...placeOf(orderedRendererData, rendererMeta),
-          answersDeviceAttributes: true
-        })
+        answerDropped(session, orderedRendererData, rendererMeta)
         if (session.hiddenRestore.inFlight) {
           session.hiddenRestore.oweAgain()
           session.hiddenRestore.requireFreshSnapshot()

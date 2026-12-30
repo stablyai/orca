@@ -93,6 +93,48 @@ describe('snapshot-covered terminal queries', () => {
     expect(session.hiddenRestoreQueue.chunks).toHaveLength(0)
   })
 
+  it.each([
+    [
+      'only the rest of a dropped block that an image cut',
+      ['a\x1b[cb\x1b[c'],
+      4,
+      [0],
+      true,
+      'b\x1b[c',
+      0
+    ],
+    [
+      'output that still waits before what was dropped',
+      ['a\x1b[c', 'b\x1b[c'],
+      0,
+      [1],
+      true,
+      'b\x1b[c',
+      1
+    ],
+    ['a query over two dropped blocks', ['a\x1b[', 'cb'], 0, [0, 1], false, 'a\x1b[cb', 1],
+    [
+      'a query that the second block completed, not again',
+      ['a\x1b[', 'cb'],
+      0,
+      [0, 1],
+      true,
+      'a\x1b[cb',
+      0
+    ]
+  ])('answers %s', (_what, blocks, shownSeq, dropped, joins, answeredText, answeredLater) => {
+    const { session, arrive } = createRestoreSession()
+    const ends = blocks.map((_block, index) => blocks.slice(0, index + 1).join('').length)
+    blocks.forEach((data, index) => arrive(data, ends[index]))
+    session.unwrittenOutput.takeCovered(shownSeq, {})
+    const taken = dropped.map((index) =>
+      session.unwrittenOutput.takeUnanswered({ data: blocks[index], seq: ends[index] }, joins)
+    )
+    expect(taken.join('')).toBe(answeredText)
+    const { queries } = session.unwrittenOutput.takeCovered(ends.at(-1), {})
+    expect(queries).toHaveLength(answeredLater)
+  })
+
   it('answers a split DA1 covered by a snapshot without repainting covered text', async () => {
     const { session, queue, replies, writes, settle } = createRestoreSession()
     queue('old display\x1b[', 99)

@@ -75,7 +75,8 @@ export class PaneUnwrittenOutput {
   )
   private ptyId: string | null = null
   private generation = 0
-  private answeredSeq = 0
+  /** Output whose queries had their answers, while some before it may still wait for them. */
+  private answered: { startSeq: number; seq: number; joins: boolean }[] = []
   private writtenSeq = Infinity
   /** What the last text in place of output ends in; the reader before the pane cuts a long one. */
   private standInEscape = ''
@@ -109,7 +110,7 @@ export class PaneUnwrittenOutput {
   private restart(): void {
     this.numbering += 1
     this.arrivedSeq = -1
-    this.answeredSeq = 0
+    this.answered = []
     this.writtenSeq = Infinity
     this.nextImageEnd = null
   }
@@ -148,6 +149,9 @@ export class PaneUnwrittenOutput {
   /** The terminal got the output up to `seq`, or never will. */
   settle(seq: number | undefined): void {
     this.output.settle(this.reader, Math.min(seq ?? 0, this.arrivedSeq))
+    if (this.answered.length > 0) {
+      this.answered = this.answered.filter((range) => range.seq > this.reader.settledSeq)
+    }
   }
 
   /** The terminal never gets the block up to `seq`. `waits` when it has yet to get some before that. */
@@ -159,20 +163,32 @@ export class PaneUnwrittenOutput {
     }
   }
 
-  /** The queries up to `seq` had their answers. */
-  noteAnswered(seq: number | undefined): void {
-    this.answeredSeq = Math.max(this.answeredSeq, seq ?? 0)
-  }
-
-  /** The part of a discarded chunk whose queries had no answers yet. They get them now. */
-  takeUnanswered({ data, seq, rawLength, unstrippedData = data }: DiscardedOutput): string {
+  /**
+   * The part of a discarded chunk whose queries had no answers yet. They get them now; `joins` when that
+   * includes one that began in the chunk before.
+   */
+  takeUnanswered(
+    { data, seq, rawLength, unstrippedData = data }: DiscardedOutput,
+    joins = false
+  ): string {
     if (seq === undefined) {
       return data
     }
-    const answered = Math.max(this.answeredSeq, this.reader.settledSeq)
-    this.noteAnswered(seq)
-    const start = answered - (seq - (rawLength ?? unstrippedData.length))
-    return start > 0 ? sliceFromCharacter(unstrippedData, start) : data
+    const startSeq = seq - (rawLength ?? unstrippedData.length)
+    let from = Math.max(startSeq, this.reader.settledSeq)
+    for (const range of this.answered) {
+      if (range.startSeq <= from) {
+        from = Math.max(from, range.seq)
+      }
+    }
+    const before = this.answered.find((range) => joins && range.joins && range.seq === from)
+    if (before) {
+      before.seq = seq
+    } else if (from < seq) {
+      this.answered.push({ startSeq: from, seq, joins })
+      this.answered.sort((left, right) => left.startSeq - right.startSeq)
+    }
+    return from > startSeq ? sliceFromCharacter(unstrippedData, from - startSeq) : data
   }
 
   /** What an image that ends at `seq` does not show of the output up to there. It is settled from now on. */
@@ -217,8 +233,14 @@ export class PaneUnwrittenOutput {
       return
     }
     const scan = this.output.readFor(this.reader)
-    let covered = scan.readTo(Math.min(this.answeredSeq, endSeq))
-    const answeredChars = scan.text.length
+    let covered = ''
+    const settledChars = scan.text.length
+    const answered = this.answered.map((range) => {
+      covered += scan.readTo(Math.min(range.startSeq, endSeq))
+      const from = scan.text.length
+      covered += scan.readTo(Math.min(range.seq, endSeq))
+      return { from, to: scan.text.length }
+    })
     covered += scan.readTo(endSeq)
     if (this.isRemote) {
       signals.push(...oscSignals(covered, hasColors))
@@ -228,7 +250,15 @@ export class PaneUnwrittenOutput {
       0,
       EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
     ).queries
-    queries.push(...found.filter((query) => query.endSeq > answeredChars).map(({ data }) => data))
+    for (const query of found) {
+      const isSettled = query.endSeq <= settledChars
+      if (
+        !isSettled &&
+        !answered.some(({ from, to }) => from <= query.startSeq && query.endSeq <= to)
+      ) {
+        queries.push(query.data)
+      }
+    }
     this.settle(endSeq)
   }
 
