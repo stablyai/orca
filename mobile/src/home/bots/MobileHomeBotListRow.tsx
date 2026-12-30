@@ -14,6 +14,7 @@ import { BOT_LANE, type BotFaceState } from '../../bots/avatars/BotFace'
 import { useHomeBotRowLimit } from './MobileHomeBotRow'
 import { pinPlaceLabel, pinRowProps, type PinnableProps } from './use-home-bot-pins'
 import { LineageRail } from '../list-style/LineageRail'
+import { LAUNCH_TARGET_PREFIX } from '../tabs/home-skeleton-test-id'
 
 /** Where a folder's line runs down its tile's middle. */
 export const BOT_RAIL_CENTER = spacing.lg + BOT_LANE / 2
@@ -32,6 +33,7 @@ export type HomeBotAskLine = {
 /**
  * A bot or room in the Bots tab, shaped like the Sessions rows: its face with the Feed strip's state,
  * the name, and one muted line (what it asks, else what it last did) with the time on the right.
+ * The row opens the bot; while it asks, its face opens the ask.
  */
 function HomeBotListRowComponent(props: {
   row: HomeBotRow
@@ -55,21 +57,21 @@ function HomeBotListRowComponent(props: {
   // Asks it can't word stay off this list's lines: it says what it last did, not a count.
   const said = ask?.text ?? limitText ?? homeBotPreview(row, t, intlLocale)
   // A shared agent runs on its owner's computer, so its line names none.
-  const line =
-    (props.nameComputer || row.offline) && row.kind !== 'shared'
-      ? [row.hostLabel, said].filter(Boolean).join(' · ')
-      : said
+  const computer =
+    (props.nameComputer || row.offline) && row.kind !== 'shared' ? row.hostLabel : null
+  const line = [computer, said].filter(Boolean).join(' · ')
   const more = ask && ask.more > 0 ? `+${ask.more}` : null
   const age = ask?.age ?? row.age
   const asleep = state === 'asleep'
   const pending = row.pending === true && line === ''
+  const pin = pinRowProps(row.key, props, t)
   return (
     <View style={styles.cell}>
       {props.nested ? (
         <LineageRail depth={1} fades={props.nested === 'last'} center={BOT_RAIL_CENTER} />
       ) : null}
       <Pressable
-        {...pinRowProps(row.key, props, t)}
+        {...pin}
         accessibilityRole="button"
         accessibilityLabel={[
           row.title,
@@ -81,7 +83,7 @@ function HomeBotListRowComponent(props: {
         ]
           .filter(Boolean)
           .join(', ')}
-        onPress={ask ? ask.onPress : () => props.onOpen(row, previewPaneKey)}
+        onPress={() => props.onOpen(row, previewPaneKey)}
         style={({ pressed }) => [
           styles.row,
           props.nested && { paddingLeft: NESTED_INSET },
@@ -117,6 +119,20 @@ function HomeBotListRowComponent(props: {
           </View>
         </View>
       </Pressable>
+      {/* Beside the row, not inside it: a screen reader reads a button's contents as one. */}
+      {ask ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={[row.title, computer, t('agents.sections.needsYou', 'Needs you')]
+            .filter(Boolean)
+            .join(', ')}
+          // Its own id: the launch picture tells buttons apart by the name they start with.
+          testID={`${LAUNCH_TARGET_PREFIX}ask:${row.key}`}
+          onPress={ask.onPress}
+          onLongPress={pin.onLongPress}
+          style={({ pressed }) => [styles.face, pressed && styles.pressed]}
+        />
+      ) : null}
     </View>
   )
 }
@@ -136,6 +152,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minHeight: 62
   },
   pressed: { backgroundColor: colors.translucentFill },
+  face: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    width: spacing.lg + BOT_LANE + spacing.xs
+  },
   text: { flex: 1, minWidth: 0 },
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   // 400 at rest, 500 when it asks or finished unread, as the Sessions rows.
