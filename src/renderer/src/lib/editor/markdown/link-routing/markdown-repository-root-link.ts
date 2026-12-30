@@ -1,7 +1,8 @@
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import {
   repositoryRootHref,
-  resolveMarkdownLinkTarget
+  resolveMarkdownLinkTarget,
+  type MarkdownLinkTarget
 } from '@/lib/editor/markdown/markdown-internal-links'
 import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
@@ -19,7 +20,8 @@ export async function preferRepositoryRootHref(
     worktreeId: string | null
     worktreeRoot: string | null
   },
-  getState: () => ServedSshRuntimeChannelState
+  getState: () => ServedSshRuntimeChannelState,
+  onLookup?: (target: Extract<MarkdownLinkTarget, { absolutePath: string }>) => void
 ): Promise<string> {
   const { sourceFilePath, sourceOwner: owner, worktreeId, worktreeRoot } = source
   const rootHref = repositoryRootHref(href, sourceFilePath, worktreeRoot)
@@ -44,6 +46,7 @@ export async function preferRepositoryRootHref(
   if (!host) {
     return href
   }
+  onLookup?.(target)
   const exists = await runtimePathExists(
     {
       target: runtimeTargetForOwnerEnvironment(host.runtimeEnvironmentId),
