@@ -33,6 +33,12 @@ import {
   streamBinaryWithRetries,
   throwIfAborted
 } from './bun-aot-runtime-stream'
+import {
+  isUnfinishedCheck,
+  keepDownload,
+  takeKeptDownload,
+  type KeptDownload
+} from './daemon-jit-unfinished-check'
 
 const MIB = 1024 * 1024
 /** About twice today's sizes (37 MB packed, 92 MB unpacked); `free` leaves room for the user after both are on disk. */
@@ -75,6 +81,12 @@ function asDownloadError(
     isFull ? 'no_space' : code,
     error instanceof Error ? error.message : String(error)
   )
+}
+
+async function sha256Of(path: string, signal: AbortSignal): Promise<string> {
+  const hash = createHash('sha256')
+  await pipeline(createReadStream(path), hash, { signal })
+  return hash.digest('hex')
 }
 
 async function unpack(
@@ -171,9 +183,13 @@ export async function selfCheckDaemonJitRuntime(
       signal
     )
     throwIfAborted(signal)
-    return result.code === 0 && !result.timedOut
-      ? result.stdout.trim()
-      : `exit ${String(result.code)}${result.timedOut ? ' after a timeout' : ''}`
+    if (result.timedOut) {
+      throw new BunAotDownloadError(
+        'self_check_timeout',
+        `The daemon runtime gave no answer within ${String(SELF_CHECK_TIMEOUT_MS)} ms.`
+      )
+    }
+    return result.code === 0 ? result.stdout.trim() : `exit ${String(result.code)}`
   }
   let answer: string
   try {
@@ -186,6 +202,9 @@ export async function selfCheckDaemonJitRuntime(
     }
   } catch (error) {
     throwIfAborted(signal)
+    if (isUnfinishedCheck(error)) {
+      throw error
+    }
     answer = error instanceof Error ? error.message : String(error)
   }
   if (answer !== expected) {
@@ -212,11 +231,13 @@ export async function withDownloadedDaemonJit(
     limits?: PackedDownloadLimits
     /** Moves the verified packed file here instead of deleting it. */
     keepPackedAt?: string
+    /** Where the packed file waits for the next app start if its check runs out of time. */
+    kept?: KeptDownload
   },
   attempt: string,
   publish: (unpackedPath: string, signal: AbortSignal, unpackedSha256: string) => Promise<void>
 ): Promise<{ downloadedBytes: number }> {
-  const { url, retryDelayMs, limits = DAEMON_LIMITS } = options
+  const { url, retryDelayMs, limits = DAEMON_LIMITS, kept } = options
   const packedPath = `${attempt}.zst.download.tmp`
   const unpackedPath = `${attempt}.download.tmp`
   const refusal = new AbortController()
@@ -228,24 +249,29 @@ export async function withDownloadedDaemonJit(
       throw new BunAotDownloadError('no_space', 'Not enough free disk space for the runtime.')
     }
     // First, so a release missing its checksum never costs the large download.
-    const [packedLine = '', unpackedLine = ''] = (
-      await fetchChecksumText(`${url}.sha256`, signal, retryDelayMs)
-    ).split('\n')
+    const keptChecksums = kept ? await takeKeptDownload(kept, packedPath) : null
+    const checksums =
+      keptChecksums ?? (await fetchChecksumText(`${url}.sha256`, signal, retryDelayMs))
+    const [packedLine = '', unpackedLine = ''] = checksums.split('\n')
     const packedSha = parseSha256Line(packedLine)
     const unpackedSha = parseSha256Line(unpackedLine)
-    const { downloadedBytes, actualSha } = await streamBinaryWithRetries({
+    const download = {
       url,
       tmpPath: packedPath,
       signal,
       readIdleTimeoutMs: DEFAULT_READ_IDLE_TIMEOUT_MS,
       retryDelayMs,
-      onProgress: (bytes, total) => {
+      onProgress: (bytes: number, total: number | null) => {
         tooLarge ||= Math.max(bytes, total ?? 0) > limits.packed
         if (tooLarge || !options.isWanted()) {
           refusal.abort()
         }
       }
-    })
+    }
+    const { downloadedBytes, actualSha } =
+      keptChecksums === null
+        ? await streamBinaryWithRetries(download)
+        : { downloadedBytes: 0, actualSha: await sha256Of(packedPath, signal) }
     if (packedSha !== actualSha) {
       throw new BunAotDownloadError(
         'checksum_mismatch',
@@ -255,10 +281,19 @@ export async function withDownloadedDaemonJit(
     if (unpackedSha !== (await unpack(packedPath, unpackedPath, limits.unpacked, signal))) {
       throw new BunAotDownloadError('checksum_mismatch', 'The unpacked file does not match.')
     }
-    await (options.keepPackedAt
-      ? rename(packedPath, options.keepPackedAt)
-      : rm(packedPath, { force: true }))
-    await publish(unpackedPath, signal, unpackedSha)
+    if (options.keepPackedAt) {
+      await rename(packedPath, options.keepPackedAt)
+    } else if (!kept) {
+      await rm(packedPath, { force: true })
+    }
+    try {
+      await publish(unpackedPath, signal, unpackedSha)
+    } catch (error) {
+      if (kept && isUnfinishedCheck(error)) {
+        await keepDownload(kept, packedPath, checksums).catch(() => {})
+      }
+      throw error
+    }
     return { downloadedBytes }
   } catch (error) {
     if (tooLarge) {

@@ -23200,6 +23200,7 @@
         "close": "Kapat",
         "listLabel": "Ajanlar",
         "untitled": "Başlıksız ajan",
+        "dismiss": "Kaldır",
         "dismissAll": "Tümünü kaldır",
         "retry": "Yeniden dene",
         "stateStopped": "Durdu",
@@ -34403,6 +34404,12 @@
       "sessionRefused": "\"{{automation}}\" başlatılamadı.",
       "askedYou": "{{bot}} size bir soru sordu",
       "accessAsked": "{{person}}, {{bot}} kullanmak istedi",
+      "answerNotSent": "{{bot}} yanıtı {{app}} uygulamasına ulaşmadı",
+      "answerRefused": "{{app}} yanıtı reddetti. Yanıt Orca’da.",
+      "answerLate": "{{app}} yanıtı henüz kabul etmiyor. Orca bir gün boyunca denemeye devam eder.",
+      "answerTooOld": "{{app}} yanıtı bir gün içinde kabul etmedi. Yanıt Orca’da.",
+      "answerMayMiss": "{{bot}} yanıtının bir bölümü {{app}} uygulamasında eksik olabilir",
+      "answerUnsure": "{{app}} şu bölümü onaylamadı:",
       "webhookNeedsLook": "{{bot}} webhook’unun kontrol edilmesi gerekiyor",
       "webhookRefusals": "\"{{automation}}\" son 10 dakikada {{refused}} çağrıyı reddetti. Beklemiyorsanız duraklatın.",
       "webhookHourlyCap": "\"{{automation}}\" saatte {{limit}} çalıştırma sınırına ulaştı; diğer çağrılar bekliyor. Durdurmak için duraklatın.",
@@ -35650,7 +35657,16 @@
       "removeConfirm": "Kaldır",
       "removeFailed": "{{app}} kaldırılamadı.",
       "through": "{{plugin}} eklentisi üzerinden",
-      "removeAction": "{{app}} uygulamasını kaldır…"
+      "removeAction": "{{app}} uygulamasını kaldır…",
+      "notRunning": "{{plugin}} eklentisi çalışmıyor.",
+      "loginRejected": "{{service}} bu oturum bilgilerini kabul etmedi.",
+      "otherAccount": "Bu oturum bilgileri başka bir hesaba ait.",
+      "signedOut": "{{app}}, {{name}} oturumunu kapattı. Devam etmek için yeniden bağlan.",
+      "blocked": "{{app}}, {{name}} erişimine izin vermiyor.",
+      "loginLost": "Kayıtlı oturum bilgileri artık yok. Devam etmek için yeniden bağlan.",
+      "credentialsUnreadable": "{{host}} üzerindeki eklenti sohbet uygulamalarının kayıtlı oturum bilgileri okunamadı. Başka bir Orca kopyası kaydetmiş olabilir. Yeniden kurarsan, bu bilgisayardaki her ajan için hepsinin yeniden girilmesi gerekir.",
+      "howToAsk": "<code>{{handle}}</code> botuna doğrudan mesaj gönderin veya bir grupta etiketleyin. Devam etmek için mesajlarını yanıtlayın.",
+      "says": "{{app}} diyor ki: {{text}}"
     },
     "lark": {
       "setup": {
@@ -36295,7 +36311,11 @@
     "bots": "Botlar",
     "models": "Modeller",
     "searchBotsAndModels": "Bot ve model ara",
-    "countMore": "{{count}} tane daha"
+    "countMore": "{{count}} tane daha",
+    "showFewer": "Daha az göster",
+    "jumpTo": "Şuraya git",
+    "runsOn": "Şununla çalışır",
+    "botOwnSettings": "Model ve akıl yürütme her botun ayarlarından belirlenir."
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} bir tarayıcı sekmesini kontrol ediyor",
