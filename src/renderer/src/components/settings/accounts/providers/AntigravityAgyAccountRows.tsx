@@ -7,7 +7,7 @@ import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-lin
 import { Button } from '../../../ui/button'
 import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
 import { AccountCard, AccountCardPlaceholder, AccountCardTag } from '../account-card'
-import { SignInAgainButton } from '../account-problem'
+import { SignInAgainButton } from '../AccountProblem'
 import type { AccountsPanePaused } from '../accounts-pane-types'
 import { SavedAccountList } from '../provider-account-list'
 import { AgyFailedListFocus } from './agy-failed-list-focus'

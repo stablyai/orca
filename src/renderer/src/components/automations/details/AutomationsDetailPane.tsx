@@ -1,13 +1,13 @@
 import type { AutomationPageBack } from '../AutomationsPageFrame'
 import React from 'react'
-import type { Automation } from '../../../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import type {
   ExternalAutomationAction,
   ExternalAutomationJob,
   ExternalAutomationManager
-} from '../../../../../shared/automations/external/external-automation'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/automations/external/external-automation'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { Worktree } from '#shared/worktree/types'
 import { AutomationDetail } from './AutomationDetail'
 import {
   AutomationDetailActions,

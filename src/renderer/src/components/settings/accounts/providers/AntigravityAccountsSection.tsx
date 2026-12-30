@@ -11,17 +11,17 @@ import {
 } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
-import { ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
+import { ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/account-runtime-capabilities'
 import {
   handleRunningAntigravityTerminalsAfterSelect,
   readAntigravityRunningSessionsPolicy
 } from '@/lib/provider-accounts/antigravity-account-switch-sessions'
 import { AccountProvider, ProviderDirectory, useAccountFilter } from '../account-provider'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   AntigravityAccountSummary,
   AntigravityAccountTarget
-} from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+} from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import { antigravityAddDisabledReason } from './antigravity-add-disabled-reason'
 import { AntigravityAccountSignIn, useSignInRefresh } from './AntigravityAccountSignIn'
 import { AntigravityAddAccountMenu } from './AntigravityAddAccountMenu'
@@ -30,7 +30,7 @@ import { AntigravityChatAuthMethodRow } from '../../../provider-accounts/Antigra
 import { useAntigravityChatAuth } from '../../../provider-accounts/use-antigravity-chat-auth'
 import { useAntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
 import { ChatUnavailableOnWindowsNote } from '../../../agent/launch-settings/AgentChatChoiceControls'
-import { structuredChatUnavailableOnPlatform } from '../../../../../../shared/agent-session/capabilities/structured-chat-platform-support'
+import { structuredChatUnavailableOnPlatform } from '#shared/agent-session/capabilities/structured-chat-platform-support'
 import { useOnLaterChange } from '@/runtime/provider-accounts/sign-in/use-on-later-change'
 import { useAntigravityAccountRun } from './use-antigravity-account-run'
 import {
@@ -40,7 +40,7 @@ import {
 import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import type { AccountsPanePaused } from '../accounts-pane-types'
-import { SignInAgainButton } from '../account-problem'
+import { SignInAgainButton } from '../AccountProblem'
 import { AccountRowActionButton } from '../provider-account-list'
 import { joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { runAntigravityAccountRename } from './antigravity-account-rename-runner'

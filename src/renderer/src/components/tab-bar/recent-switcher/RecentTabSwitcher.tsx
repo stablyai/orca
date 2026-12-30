@@ -3,7 +3,7 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '../../../store/index'
 import { activateCyclableTab } from '../../../lib/workspace/tabs/ipc-tab-switch'
 import { getShortcutPlatform } from '../../../lib/keyboard/shortcut-platform'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   activateFloatingWorkspaceCyclableTab,
   isFloatingWorkspacePanelFocused
@@ -11,9 +11,9 @@ import {
 import {
   isRecentTabSwitcherCommitRelease,
   matchesRecentTabSwitcherChord
-} from '../../../../../shared/keybindings/window-shortcut-policy'
-import type { WindowWorkspaceRef } from '../../../../../shared/window-ownership/window-claims'
-import type { OtherWindowTabOverview } from '../../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/keybindings/window-shortcut-policy'
+import type { WindowWorkspaceRef } from '#shared/window-ownership/window-claims'
+import type { OtherWindowTabOverview } from '#shared/window-ownership/window-ownership-contracts'
 import {
   focusWindowByKey,
   isCurrentTabWindowWorkspace,

@@ -1,13 +1,10 @@
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import { toast } from 'sonner'
-import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
-import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import { getTaskSourceCacheScope } from '#shared/work-items/task-source-context'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import { githubTaskIdentity } from '@/lib/work-items/github/github-task-target'
 import { repoMatchesHostIdentity } from '../../repos/repo-host-identity'

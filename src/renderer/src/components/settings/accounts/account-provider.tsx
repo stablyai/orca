@@ -11,7 +11,9 @@ import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows
 import { isConfirmedSignedOut } from '../../status-bar/usage/usage-roster-row-state'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { AccountSignInTransition } from './sign-in/AccountSignInTransition'
+import { returnFocusToProvider } from './account-card-focus'
 import { AccountUsageSummary } from './account-card-usage'
+import type { KnownLimitsProvider } from './account-usage-empty'
 import { ProviderName, useAccountFilter } from './account-filter'
 import { PROVIDER_ROW_REVEAL_CLASS } from './account-row-reveal'
 import { AccountActionPlace, accountActionPlace } from './account-action-telemetry'
@@ -48,13 +50,36 @@ export function readingShowsLogin(limits: ProviderRateLimits | null | undefined)
   )
 }
 
-/** The narrowest rows give the buttons a line under the name; they stay in view there, so it is never blank. */
+/** What a closed row shows of its account: usage or its empty meters, and a name for wide rows only. */
+function closedRowDisplay({
+  open,
+  signInAgain,
+  limits,
+  unreadProvider,
+  namesNoAccount
+}: {
+  open: boolean
+  signInAgain: boolean
+  limits: ProviderRateLimits | null | undefined
+  unreadProvider: KnownLimitsProvider | undefined
+  namesNoAccount: boolean
+}): { usage: boolean; wideOnly: boolean } {
+  // A usage read found nobody signed in, as in WSL, where only that read can tell.
+  const signedOut = !signInAgain && Boolean(limits && isConfirmedSignedOut(limits))
+  return {
+    usage: !open && !signInAgain && Boolean(limits || unreadProvider),
+    wideOnly: namesNoAccount || signedOut
+  }
+}
+
+/** The narrowest rows give the buttons a line under the name; they stay in view there, so it is never blank.
+ *  The row's own button reaches down behind that line, and a sign-in button comes first on it. */
 const PROVIDER_ACTIONS_OWN_LINE_CLASS =
-  '@max-[340px]/providers:static @max-[340px]/providers:h-auto @max-[340px]/providers:has-[>span:not(:empty)]:min-h-8 @max-[340px]/providers:has-[>span:not(:empty)]:pb-2 @max-[340px]/providers:[&>span]:pointer-events-auto! @max-[340px]/providers:[&>span]:opacity-100!'
+  '@max-[340px]/providers:[--own-line:1] @max-[340px]/providers:pointer-events-none @max-[340px]/providers:inset-x-0 @max-[340px]/providers:top-auto @max-[340px]/providers:bottom-0 @max-[340px]/providers:h-auto @max-[340px]/providers:[&_button]:pointer-events-auto @max-[340px]/providers:[&>div>*]:order-first @max-[340px]/providers:has-[>span:not(:empty)]:min-h-8 @max-[340px]/providers:has-[>span:not(:empty)]:pb-2 @max-[340px]/providers:[&>span]:pointer-events-auto! @max-[340px]/providers:[&>span]:opacity-100!'
 
 /** "Sign in again" is a long word in many languages, so its line comes sooner. */
 const PROVIDER_SIGN_IN_OWN_LINE_CLASS =
-  '@max-[460px]/providers:static @max-[460px]/providers:h-auto @max-[460px]/providers:flex-wrap @max-[460px]/providers:pb-2 @max-[460px]/providers:[&>span]:pointer-events-auto! @max-[460px]/providers:[&>span]:opacity-100!'
+  '@max-[460px]/providers:[--own-line:1] @max-[460px]/providers:pointer-events-none @max-[460px]/providers:inset-x-0 @max-[460px]/providers:top-auto @max-[460px]/providers:bottom-0 @max-[460px]/providers:h-auto @max-[460px]/providers:[&_button]:pointer-events-auto @max-[460px]/providers:[&>div>*]:order-first @max-[460px]/providers:flex-wrap @max-[460px]/providers:pb-2 @max-[460px]/providers:[&>span]:pointer-events-auto! @max-[460px]/providers:[&>span]:opacity-100!'
 
 export function AccountProvider({
   id,
@@ -65,6 +90,7 @@ export function AccountProvider({
   count,
   matchedCount,
   limits,
+  unreadProvider,
   usageOnly = false,
   configured = !usageOnly,
   matches,
@@ -87,6 +113,8 @@ export function AccountProvider({
   count?: number
   matchedCount?: number
   limits?: ProviderRateLimits | null
+  /** Set while a signed-in account is in use: whose empty meters the closed row shows without `limits`. */
+  unreadProvider?: KnownLimitsProvider
   usageOnly?: boolean
   configured?: boolean
   matches?: boolean
@@ -123,7 +151,13 @@ export function AccountProvider({
   const listed = !setup || directory.all || open
   const panelId = `${id}-details`
   const summary = usageOnly ? t('accounts.directory.usageOnly', 'Usage only') : current
-  const usage = !open && !signInAgain && limits
+  const { usage, wideOnly } = closedRowDisplay({
+    open,
+    signInAgain: Boolean(signInAgain),
+    limits,
+    unreadProvider,
+    namesNoAccount: usageOnly || shortSignIn
+  })
   const provider = AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.find((entry) => id === `accounts-${entry}`)
   const matchCount =
     query && matchedCount !== undefined && count !== undefined ? (
@@ -136,11 +170,12 @@ export function AccountProvider({
       </span>
     ) : null
   const header = (
-    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 @min-[670px]/providers:grid-cols-[minmax(0,1fr)_minmax(12rem,max-content)_1.75rem]">
+    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 pb-[var(--provider-actions-line,0px)] @min-[670px]/providers:grid-cols-[minmax(0,1fr)_minmax(12rem,max-content)_1.75rem]">
       <ProviderRowName
         title={title}
         matches={matchCount}
         summary={open ? null : summary}
+        wideOnly={wideOnly}
         summaryRef={summaryRef}
         hint={currentHint}
         hintShown={hintShown}
@@ -148,7 +183,7 @@ export function AccountProvider({
       />
       {usage && (
         <span className="col-span-2 row-start-2 flex min-w-0 justify-end font-normal text-muted-foreground @max-[340px]/providers:justify-start @min-[670px]/providers:col-span-1 @min-[670px]/providers:col-start-2 @min-[670px]/providers:row-start-1">
-          <AccountUsageSummary limits={limits} />
+          <AccountUsageSummary limits={limits ?? null} provider={unreadProvider} />
         </span>
       )}
       <span className="col-start-2 row-start-1 flex w-7 justify-end justify-self-end pr-1.5 @min-[670px]/providers:col-start-3">
@@ -184,7 +219,7 @@ export function AccountProvider({
                     variant="full-bleed-row"
                     aria-controls={panelId}
                     aria-description={open ? undefined : currentHint}
-                    // The name inside this button can't take focus itself; narrow rows hide it.
+                    // The name inside this button can't take focus itself; narrow rows can hide it.
                     onFocus={(event) =>
                       setHintShown(
                         Boolean(currentHint && summaryRef.current?.offsetWidth) &&
@@ -226,7 +261,15 @@ export function AccountProvider({
                   {headerAction ?? directory.add(id)}
                 </span>
                 <AccountActionPlace value={accountActionPlace(provider, 'provider_row')}>
-                  {!open && signInAgain}
+                  {!open && signInAgain ? (
+                    <div
+                      className="contents"
+                      // A sign-in button stops the click, so this sees it on the way in.
+                      onClickCapture={(event) => returnFocusToProvider(event.currentTarget)}
+                    >
+                      {signInAgain}
+                    </div>
+                  ) : null}
                 </AccountActionPlace>
               </div>
             </div>

@@ -1,11 +1,11 @@
-import type { ClaudeRateLimitAccountsState } from '../../../../../../shared/agent-accounts/managed-account-types'
-import { getManagedAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
+import type { ClaudeRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
+import { getManagedAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
 import type { Translate } from '@/i18n/use-translate'
 import {
   formatClaudeMismatchedLogin,
   getClaudeAccountOrganizationLabel
 } from '@/lib/provider-accounts/claude-account-label'
-import type { AccountProblem } from '../account-problem'
+import type { AccountProblem } from '../AccountProblem'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import {
   formatLastSignedIn,

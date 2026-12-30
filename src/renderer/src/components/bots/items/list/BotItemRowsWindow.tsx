@@ -9,7 +9,7 @@
 // and leaves Tab and the keys to the panel, as a plain list does.
 import { Fragment, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import type { BotItem } from '../../../../../../shared/bots/items/bot-items'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import { botItemsDocumentHidden, type BotItemsViewport } from './bot-items-viewport'
 import {
   DEFAULT_ROW_SIZES,

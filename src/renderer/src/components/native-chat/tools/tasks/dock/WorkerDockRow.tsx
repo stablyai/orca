@@ -1,12 +1,12 @@
 import { useTranslate } from '@/i18n/use-translate'
-import type { AgentSessionCommandDetailTuple } from '../../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
+import type { AgentSessionCommandDetailTuple } from '#shared/agent-session/background-tasks/agent-session-command-details'
 import { memo, useId, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { WorkerDockRowAction } from './WorkerDockRowAction'
 import { WorkerDockRowDetail } from './WorkerDockRowDetail'
 import { WorkerDockWorkflowTree } from './WorkerDockWorkflowTree'
-import type { WorkflowRunView } from '../../../../../../../shared/agent-status/presentation/workflow-run-view'
+import type { WorkflowRunView } from '#shared/agent-status/presentation/workflow-run-view'
 import type { WorkerDockExpandedDetail } from './worker-dock-open'
 import { WorkerDockRowHoverCard, type WorkerDockRowDetails } from './WorkerDockRowHoverCard'
 import { WorkerDockRowLine, WorkerDockWorkflowProgress } from './WorkerDockRowLine'
@@ -27,8 +27,8 @@ import {
 } from '../../../messages/events/NativeChatEventRow'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { ActivityRowButton } from '@/components/bots/work/ActivityRowButton'
-import type { WorkerDockEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
-import { workerDockActivityBadge } from '../../../../../../../shared/orchestration/workers/worker-activity-badge'
+import type { WorkerDockEntry } from '#shared/orchestration/dock/worker-dock'
+import { workerDockActivityBadge } from '#shared/orchestration/workers/worker-activity-badge'
 
 export type WorkerDockRowView = WorkerDockEntry & {
   retired?: boolean
