@@ -1,3 +1,4 @@
+import type { ChildWorkFilter } from '../../observations/structured-agent-session-open-child-work'
 import type { LiveTextReaders } from '../../journal-ingress/structured-agent-session-event-sink'
 import type { UsageLimitDeliveryHooks } from '../../recovery/structured-agent-session-host-background'
 import { readForkMarker } from '../history/agent-session-fork-marker'
@@ -190,9 +191,12 @@ export class StructuredAgentSessionClientDelivery {
 
   readCommandDetail = (id: string, child: string) => this.statusFeed.readCommandDetail(id, child)
 
-  childWorkOpen = (id: string, filter?: 'non-agent') =>
+  childWorkOpen = (id: string, filter?: ChildWorkFilter) =>
     this.statusFeed.childWorkOpen(id, filter) ||
-    (!filter && !!this.backgroundWork.taskAnswers?.(id)?.owedTo)
+    (filter !== 'non-agent' &&
+      filter !== 'commands' &&
+      !!this.backgroundWork.taskAnswers?.(id)?.owedTo &&
+      (filter !== 'blocks-limit-switch' || this.statusFeed.childWorkOpen(id, 'commands')))
 
   captureChildWorkStops = (id: string, handleIds: readonly string[]): CapturedChildWorkStops =>
     this.statusFeed.captureChildWorkStops(id, handleIds)

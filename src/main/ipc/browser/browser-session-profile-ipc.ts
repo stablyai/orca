@@ -1,3 +1,4 @@
+import type { BrowserImportProfile } from '#shared/browser/import/browser-data-import-types'
 import { retainLocalGoogleCookieClearTarget } from '../../browser/cookies/browser-google-cookie-clear-target'
 import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { registerGoogleCookieClearHandlers } from './browser-google-cookie-clear-ipc'
@@ -266,18 +267,19 @@ function sshRouteTargetId(args: { sshTargetId?: unknown }): string | null {
 type DetectedBrowserPickerEntry = {
   family: string
   label: string
-  profiles: { name: string; directory: string; account?: string }[]
+  profiles: BrowserImportProfile[]
   selectedProfile: string
 }
 
 // Return picker metadata only; keep cookie paths and keychain identifiers in main.
 async function detectedBrowserPickerEntries(
-  family?: 'firefox'
+  family?: 'firefox',
+  options?: { requireCookies: boolean }
 ): Promise<DetectedBrowserPickerEntry[]> {
   const browsers =
     family === 'firefox'
-      ? [await detectAvailableFirefox()].filter((browser) => browser !== null)
-      : await detectInstalledBrowsers()
+      ? [await detectAvailableFirefox(options)].filter((browser) => browser !== null)
+      : await detectInstalledBrowsers(options)
   return browsers.map((browser) => ({
     family: browser.family,
     label: browser.label,

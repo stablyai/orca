@@ -32,13 +32,14 @@ export type ReattachedBotRunDeliveryTarget = {
 /** Rebuilds delivery target and thread-post route from the persisted automation, run and thread links. */
 export function resolveReattachedBotRunDeliveryTarget(
   automation: Pick<Automation, 'bot'>,
-  run: Pick<AutomationRun, 'trigger' | 'event'>,
+  run: Pick<AutomationRun, 'trigger' | 'event' | 'resultsTo'>,
   bot: Pick<Bot, 'id'>,
   sessionId: string,
   linkStore?: ExternalConversationLinkStore
 ): ReattachedBotRunDeliveryTarget {
   const runsIn = automation.bot?.runsIn ?? 'new'
-  const saved = automation.bot?.resultsTo ?? 'chat'
+  // An edit since then is for later runs.
+  const saved = run.resultsTo ?? automation.bot?.resultsTo ?? 'chat'
   if (saved !== 'thread') {
     return { runsIn, resultsTo: saved, ownsConversation: runsIn === 'new' }
   }

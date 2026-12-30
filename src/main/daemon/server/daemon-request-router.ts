@@ -220,7 +220,10 @@ export class DaemonRequestRouter {
         return this.options.host.takePendingOutput(
           request.payload.sessionId,
           request.payload.includeSnapshot === true,
-          { teardownSnapshot: request.payload.teardownSnapshot === true }
+          {
+            teardownSnapshot: request.payload.teardownSnapshot === true,
+            overflowTail: request.payload.overflowTail === true
+          }
         )
       case 'ping':
       case 'systemResolverHealth':

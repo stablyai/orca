@@ -8,7 +8,7 @@ import type {
 } from '../../agent-session/journal/agent-session-journal-types'
 import type { BotCreateParams } from '../../rpc-contract/bots-params'
 import { isBotMascotId, mascotAvatar } from '../../bot-avatar'
-import { BOT_AGENTS, type Bot, type BotAgent, BotNameSchema } from '../../bot-types'
+import { BotAgentSchema, type Bot, type BotAgent, BotNameSchema } from '../../bot-types'
 import { tuiAgentDisplayName } from '../../agent-launch/catalog/tui-agent-display-names'
 import { BotLaunchSchema, type BotLaunch } from '../chats/bot-launch'
 import {
@@ -74,7 +74,7 @@ export const BotProposalSchema = lazyZodSchema(() =>
     /** Workspaces it is made for: its first turn offers to take them over. */
     worktrees: z.array(HandedWorkspaceSchema).max(HANDED_WORKSPACES_MAX).optional(),
     /** The agent a bot's card asks for (`--agent`); absent, the card makes it on its proposer's. */
-    agent: z.enum(BOT_AGENTS).optional(),
+    agent: BotAgentSchema.optional(),
     launch: BotLaunchSchema.optional(),
     destination: BotOfferDestinationSchema.optional()
   })

@@ -17,7 +17,10 @@ import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layou
 import type { ReopenedText } from '../../../shared/workspace-session/recovered-text'
 import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 
-import type { BrowserHistoryEdit } from '#shared/workspace-session/browser-history-edit'
+import type {
+  BrowserHistoryEdit,
+  BrowserHistoryRequest
+} from '#shared/workspace-session/browser-history-edit'
 
 export type WorkspaceSessionApi = {
   session: {
@@ -50,7 +53,7 @@ export type WorkspaceSessionApi = {
       view?: WindowViewRecord
     ) => Promise<WorkspaceSessionEntriesPatchResult>
     /** Absent in the web client, which has one window per saved session. */
-    editBrowserHistory?: (edit: BrowserHistoryEdit) => Promise<void>
+    editBrowserHistory?: (edit: BrowserHistoryRequest) => Promise<void>
     onBrowserHistoryEdited?: (callback: (edit: BrowserHistoryEdit) => void) => () => void
     /** Commits a terminal tab or split-pane close into main's membership. */
     closeTerminalSurface: (args: {

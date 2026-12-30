@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
+import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { useBotOthersWorkScope } from '@/lib/bot-own-work'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotChatTreeChat } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
@@ -174,7 +174,9 @@ export function useGroupItemOwnerCheck(
   uid: string | null,
   bot: Bot | null,
   missing: boolean,
-  onMoved: (owner: GroupItemOwner) => void
+  onMoved: (owner: GroupItemOwner) => void,
+  /** Stable; decides a moved item's result, 'present' without it. */
+  settleMoved?: (owner: BotRef) => Promise<OwnerCheckResult>
 ): (() => Promise<OwnerCheckResult>) | null {
   const hostId = bot?.hostId
   const botId = bot?.id
@@ -200,7 +202,7 @@ export function useGroupItemOwnerCheck(
         newest: true
       }
     )
-      .then(({ item }): OwnerCheckResult => {
+      .then(({ item }): OwnerCheckResult | Promise<OwnerCheckResult> => {
         if (pending.current === request && item.owner.botId !== botId) {
           onMoved({
             uid,
@@ -208,6 +210,7 @@ export function useGroupItemOwnerCheck(
             botId: item.owner.botId,
             replaced: botRefKey({ hostId, id: botId })
           })
+          return settleMoved?.({ hostId, id: item.owner.botId }) ?? 'present'
         }
         return 'present'
       })
@@ -219,7 +222,7 @@ export function useGroupItemOwnerCheck(
       })
     pending.current = request
     return request
-  }, [botId, hostId, uid, onMoved])
+  }, [botId, hostId, uid, onMoved, settleMoved])
   useEffect(() => {
     if (missing) {
       void check()

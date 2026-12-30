@@ -4,9 +4,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   claudeKeychainService,
   readActiveClaudeKeychainCredentialsStrict,
-  snapshotClaudeKeychainCredentials,
-  writeActiveClaudeKeychainCredentials
+  snapshotClaudeKeychainCredentials
 } from './keychain'
+import { writeActiveClaudeKeychainCredentials } from './keychain-mutations'
 
 const { execFile, writeLarge } = vi.hoisted(() => ({ execFile: vi.fn(), writeLarge: vi.fn() }))
 vi.mock('node:child_process', async (importOriginal) => ({

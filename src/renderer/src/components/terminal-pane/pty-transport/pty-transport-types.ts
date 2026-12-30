@@ -144,8 +144,9 @@ export type PtyConnectResult = TerminalLaunchResult & {
 
 export type PtyCallbacks = {
   onLaunchResult?: (result: TerminalAttachmentLaunchResult) => void
-  /** Called before an adopted PTY can publish buffered/live bytes. */
-  onReattachDetermined?: () => void
+  /** Called before an adopted PTY can publish buffered/live bytes. `replayEnd`: a retry adopted it,
+   *  so no `connect` caller settles the reattach; it ends with this promise. */
+  onReattachDetermined?: (replayEnd?: Promise<void>) => void
   onConnect?: () => void
   /** Recovered streams contain only new bytes; fetch retained history or idle/exited panes may stay blank. */
   onStreamRecovered?: () => void
@@ -284,8 +285,9 @@ export type PtyTransport = {
   /**
    * The host the pane met stopped is running again: reopen a pane whose connect or attach was
    * refused and left it idle (no retry armed), the way it opened. False when there is none to reopen.
+   * With `refusal`, only a pane that showed exactly that error.
    */
-  reopenAfterHostReturned?: () => boolean
+  reopenAfterHostReturned?: (refusal?: string) => boolean
   /** The pane was shown, or Reconnect clicked: wake a terminal its host slept, as a key typed into it does. */
   wakeForUse?: (askedToReconnect?: boolean) => void
   /** True while the transport has a retry armed or parked; pane-level remounts must defer to it. */
@@ -296,8 +298,8 @@ export type PtyTransport = {
   isHoldingInput?: () => boolean
   /** Input sent now goes out, even while a reattach still waits for its snapshot to be connected. */
   takesInput?: () => boolean
-  /** The user dismissed the error surface; the next occurrence of the same message must surface again. */
-  notifyErrorSurfaceDismissed?: () => void
+  /** The error surface (or only `message`) is gone; the next occurrence of the same message must surface again. */
+  notifyErrorSurfaceDismissed?: (message?: string) => void
   getPtyId: () => string | null
   /** The process behind the PTY id, once its host named it; a reattach can change either one. */
   getPtyIncarnationId?: () => string | null
