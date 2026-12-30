@@ -11,6 +11,16 @@ import type { ClosedThread } from '#shared/threads/thread-wire'
 import type { ThreadSnoozeState } from '../push/notifications/thread-notification-snoozes'
 import { returnFields } from './open-thread-states'
 
+/** At least as loose as any host compares paths; the summary lookup decides. */
+export const loosePath = (workspace: string): string =>
+  workspace
+    .normalize('NFC')
+    .replaceAll('\\', '/')
+    .toLowerCase()
+    .replace('//wsl$/', '//wsl.localhost/')
+    .replace('::/private/', '::/')
+    .replace(/\/+$/, '')
+
 export function canReopen({ chat, provider, agent }: ThreadIdentity): boolean {
   return Boolean(chat || (provider && isAiVaultAgent(agent)))
 }
