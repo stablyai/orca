@@ -109,16 +109,13 @@ async function drive(
         return await local(ctx, step, active)
       }
       const hold = step.action === 'stop' || (step.action === 'finish' && step.retry)
-      const retain = (fn: () => void) => {
-        close = fn
-      }
       return await readMove(
         env,
         'chatMove.step',
         step,
         ChatMoveStepReply,
         active,
-        hold ? retain : undefined
+        hold ? (stop) => (close = stop) : undefined
       )
     } catch (error) {
       return { reason: error instanceof MoveGitError ? error.reason : 'invalid' }
@@ -164,12 +161,7 @@ async function drive(
   }
   async function recover(identity: ChatMoveIdentity) {
     let reply = await call(to, { action: 'decision', ...identity })
-    if (
-      'answer' in reply &&
-      reply.answer === 'absent' &&
-      action !== 'resolve' &&
-      isDeepStrictEqual(reply.identity, identity)
-    ) {
+    if ('answer' in reply && reply.answer === 'absent' && action !== 'resolve') {
       reply = await call(to, { action: 'cancel', ...identity })
     }
     return settle(identity, reply, action === 'retry')
@@ -188,12 +180,8 @@ async function drive(
       if ('reason' in found) {
         return uncertain(found.reason)
       }
-      if (
-        !('identity' in found) ||
-        found.identity.sessionId !== sessionId ||
-        found.identity.installationId !== (from ? remote : here) ||
-        found.identity.targetInstallationId !== (to ? remote : here)
-      ) {
+      // The source checked the rest: a lock names the one computer it goes to.
+      if (!('identity' in found) || found.identity.targetInstallationId !== (to ? remote : here)) {
         return uncertain('wrong-host')
       }
       locked = found.identity

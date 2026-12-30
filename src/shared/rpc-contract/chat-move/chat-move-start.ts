@@ -46,9 +46,7 @@ export const ChatMoveStep = lazyZodSchema(() =>
 )
 export type ChatMoveStep = z.infer<typeof ChatMoveStep>
 
-const outcome = lazyZodSchema(() =>
-  z.enum(['continued', 'released', 'superseded', 'pending', 'unknown', 'refused', 'manual'])
-)
+const outcome = lazyZodSchema(() => z.enum(['pending', 'released', 'manual']))
 const failure = lazyZodSchema(() => z.strictObject({ reason: chatMoveReason }))
 export const ChatMoveStepReply = lazyZodSchema(() =>
   z.union([

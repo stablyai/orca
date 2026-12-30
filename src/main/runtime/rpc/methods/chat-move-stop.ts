@@ -19,6 +19,17 @@ export type Held = {
 }
 export const stopped = new Map<string, Held>()
 
+/** The move is over once the chat is saved and can be written to; its agent may take minutes to start. */
+export function goOn(
+  host: Host,
+  id: string,
+  cut: ChatMoveCut | undefined,
+  where: 'here' | 'there'
+) {
+  void host.continueAfterMove(id, cut ?? null, where)
+  return cut ? ('pending' as const) : ('released' as const)
+}
+
 export async function stopSource(
   ctx: RpcContext,
   host: Host,
@@ -27,9 +38,6 @@ export async function stopSource(
   prior?: ChatMoveCut
 ): Promise<ChatMoveStepReply> {
   const { sessionId: id, targetSessionId } = params
-  if (stopped.has(id)) {
-    return { reason: 'busy' }
-  }
   const reason = await sourceRefusal(ctx, host, id)
   if (reason) {
     return { reason }
@@ -66,17 +74,13 @@ export async function stopSource(
       if (host.deps.store.chatMove(id)) {
         return { state: 'locked' }
       }
-      const { outcome } = await host.continueAfterMove(id, held.cut ?? null, 'here')
-      return { state: 'ended', outcome }
+      return { state: 'ended', outcome: goOn(host, id, held.cut, 'here') }
     } finally {
       stopped.delete(id)
       owner.close()
     }
   }
-  const refusal = await stop.catch(async (error: unknown) => {
-    await held.end().catch(() => undefined)
-    throw error
-  })
+  const refusal = await stop
   if (refusal) {
     await held.end()
     return { reason: refusal }
