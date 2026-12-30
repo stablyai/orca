@@ -1,6 +1,12 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { mergeGitConfigEnvProtocol } from '#shared/git/commands/git-credential-prompt-env'
 import type { Project, ProjectHostSetup } from '../../../shared/project/project-types'
+import {
+  mergeSecretDeclarations
+} from '../../credentials/project-secrets/project-runtime-secret-env'
 import { ProjectSecretResolver } from '../../credentials/project-secrets/project-secret-resolver'
 import {
   mergeProjectEnvDefaults,
@@ -260,5 +266,74 @@ describe('resolveProjectRuntimeContext', () => {
       npm_token: 'plain',
       App_Mode: 'project'
     })
+  })
+
+  it('treats omitted required flags in project and orca.yaml secrets as required', async () => {
+    expect(mergeSecretDeclarations([{ name: 'DEPLOY_KEY' }], undefined)).toEqual([
+      { name: 'DEPLOY_KEY', required: true }
+    ])
+    expect(
+      mergeSecretDeclarations([{ name: 'DEPLOY_KEY', required: false }], [{ name: 'DEPLOY_KEY' }])
+    ).toEqual([{ name: 'DEPLOY_KEY', required: true }])
+    expect(
+      mergeSecretDeclarations([{ name: 'DEPLOY_KEY' }], [{ name: 'DEPLOY_KEY', required: false }])
+    ).toEqual([{ name: 'DEPLOY_KEY', required: true }])
+    expect(
+      mergeSecretDeclarations(
+        [{ name: 'DEPLOY_KEY', required: false }],
+        [{ name: 'DEPLOY_KEY', required: false }]
+      )
+    ).toEqual([{ name: 'DEPLOY_KEY', required: false }])
+    expect(mergeSecretDeclarations([{ name: 'DEPLOY_KEY', required: false }], undefined)).toEqual([
+      { name: 'DEPLOY_KEY', required: false }
+    ])
+
+    const projectWithOmittedRequired: Project = {
+      ...sampleProject,
+      config: {
+        secretDeclarations: [{ name: 'DEPLOY_KEY' }]
+      }
+    }
+    const chatCtx = await resolveProjectRuntimeContext({
+      store: { ...makeStore(), getProjects: () => [projectWithOmittedRequired] },
+      projectId: sampleProject.id,
+      principal: { kind: 'chat' },
+      resolveSecrets: makeSecretResolver()
+    })
+    expect(chatCtx.missingRequiredSecrets).toEqual(['DEPLOY_KEY'])
+
+    const repoDir = mkdtempSync(join(tmpdir(), 'orca-secret-merge-'))
+    try {
+      writeFileSync(join(repoDir, 'orca.yaml'), 'secrets:\n  - DEPLOY_KEY\n', 'utf8')
+      const projectDowngradingYaml: Project = {
+        ...sampleProject,
+        config: {
+          secretDeclarations: [{ name: 'DEPLOY_KEY', required: false }]
+        }
+      }
+      const terminalCtx = await resolveProjectRuntimeContext({
+        store: {
+          ...makeStore(),
+          getRepo: (repoId) =>
+            repoId === 'repo-api'
+              ? {
+                  id: 'repo-api',
+                  path: repoDir,
+                  displayName: 'api',
+                  badgeColor: '#3b82f6',
+                  addedAt: 1
+                }
+              : undefined,
+          getProjects: () => [projectDowngradingYaml]
+        },
+        projectId: sampleProject.id,
+        repoId: 'repo-api',
+        principal: { kind: 'user-terminal' },
+        resolveSecrets: makeSecretResolver()
+      })
+      expect(terminalCtx.missingRequiredSecrets).toEqual(['DEPLOY_KEY'])
+    } finally {
+      rmSync(repoDir, { recursive: true, force: true })
+    }
   })
 })

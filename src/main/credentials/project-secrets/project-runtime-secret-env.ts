@@ -59,7 +59,7 @@ export function mergeSecretDeclarations(
     byName.set(decl.name, {
       ...existing,
       ...decl,
-      required: Boolean(existing?.required || decl.required)
+      required: (existing !== undefined && existing.required !== false) || decl.required !== false
     })
   }
   return [...byName.values()]
