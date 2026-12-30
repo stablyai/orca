@@ -358,7 +358,7 @@ export default function PendingNativeChatCreation({
   )
 }
 
-function HeldMessageRow({
+const HeldMessageRow = React.memo(function HeldMessageRow({
   creationId,
   text,
   images,
@@ -403,4 +403,4 @@ function HeldMessageRow({
       onRefolded={() => {}}
     />
   )
-}
+})
