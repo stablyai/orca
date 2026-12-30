@@ -18,6 +18,7 @@ import {
   type RecoverySurface
 } from '../surfaces/web-session-terminal-orphan-recovery-surface'
 import { runInTerminalRecoveryRpcLane } from '../scheduling/web-session-terminal-orphan-recovery-rpc-lane'
+import { groupedBy } from '#shared/collections/grouped-by'
 import { hostScopeCensusIsComplete } from '../../../../../../shared/execution-host/runtime-listing-host-scope'
 
 type RuntimeCall = (args: {
@@ -52,7 +53,7 @@ function partitionCandidates(
       open.push(surface)
     }
   }
-  const byHandle = Map.groupBy(open, (surface) => surface.handle)
+  const byHandle = groupedBy(open, (surface) => surface.handle)
   const sharingHandle: RecoverySurface[] = []
   const failedBefore: RecoverySurface[] = []
   const toList: RecoverySurface[] = []
