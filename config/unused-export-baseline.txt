@@ -18,7 +18,6 @@ agent-session-record-store-test-harness.ts ensureTestStructuredAgentSessionHost
 agy-non-google-auth.ts agyAdminSettingsUsesGateway
 agy-non-google-auth.ts agySettingsUseNonGoogleAuth
 agy-non-google-auth.ts agyUserConfigUsesGateway
-antigravity-profile-login.ts disconnectedAntigravityAccount
 ast-editor-queries.ts findDocumentHighlightsInText
 automatic-switch-onward.ts automaticSwitchStopMarker
 backend-window-graph-ipc-channels.ts BackendWindowGraphIpcInvokeChannel

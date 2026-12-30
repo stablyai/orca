@@ -123,6 +123,10 @@ posix('routes user paths and a configured forwarding wrapper', async () => {
   const { put, route } = await fixture()
   await put('agy', 'test "$1" = --version && echo "agy 1.6.5"')
   await put('mywrap', 'exec "$@"')
+  const command = "bash -lc 'agy --continue'"
+  const options = { command }
+  expect(await routeTerminalAgy(options, {}, 'antigravity')).toBe('unrouted')
+  expect(options.command).toBe(command)
   for (const command of ['~/.local/bin/agy', '$HOME/.local/bin/agy', 'mywrap agy', 'cd sub; agy']) {
     expect(await route(`${command} --resume abc`, 'antigravity')).toMatch(
       /--app_data_dir .*private.* --resume abc$/
