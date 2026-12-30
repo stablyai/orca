@@ -145,27 +145,48 @@ export function projectQueuedMessageCards(
     submitted.length === 0 ? submitted : submitted.filter((row) => row.dispatchState !== 'rejected')
   )
   const sorted = [...queuedMessages].sort((left, right) => left.position - right.position)
+  const waits = (message: AgentSessionQueuedMessage): boolean =>
+    message.state === 'waiting' && !message.paused && !handedOff.has(message.messageId)
   // Only the queue's next card may interrupt; cards not drawn here (mail, Orca's own sends) count.
-  const leading = sorted.find(
-    (message) => message.state === 'waiting' && !message.paused && !handedOff.has(message.messageId)
-  )?.messageId
+  const leading = sorted.find(waits)?.messageId
+  const statesSwitch = (message: AgentSessionQueuedMessage): boolean =>
+    !queuedMessageIsWaitingAgentMail(message) &&
+    queuedMessageShowsAsCard(message, session.queuePaused === true)
+  const switches = ({ targetAgent }: AgentSessionQueuedMessage): boolean =>
+    targetAgent !== undefined &&
+    session.chatAgent !== undefined &&
+    targetAgent !== session.chatAgent
+  const next = sorted.findIndex((message) => message.messageId === session.nextWhileMonitoring)
+  const held = sorted[next]
+  // Mail and Orca's own sends show no switch, so the first switching card behind a held one states the wait.
+  const behindHeldSwitch =
+    held && switches(held) && !statesSwitch(held)
+      ? sorted
+          .slice(next + 1)
+          .find((message) => waits(message) && switches(message) && statesSwitch(message))
+          ?.messageId
+      : undefined
   const ordered = sorted
     .filter((message) => !session.steersInTranscript || !queuedMessageSteersIn(message, session))
     // Orca's own sends and automation runs are not the person's, so they wait unseen; one on hold needs the person, so it shows.
     .filter((message) => queuedMessageShowsAsCard(message, session.queuePaused === true))
   // Establish semantic membership before handoff filtering, including during catch-up.
   let agent = session.chatAgent
+  // The agent as of the last card that states its switch.
+  let statedAgent = session.chatAgent
   const cards = ordered.map((message) => {
     const resumeEligible = message.state === 'waiting' && !message.paused
     const target = message.targetAgent
-    const switching =
-      target !== undefined && session.chatAgent !== undefined && target !== session.chatAgent
+    const switching = switches(message)
     // Returned and paused cards do not advance the queue's agent.
     const priorAgent = resumeEligible ? agent : session.chatAgent
+    const isMail = queuedMessageIsWaitingAgentMail(message)
+    const unstated = resumeEligible && !isMail && target !== statedAgent
     const switchesTo =
-      target && priorAgent !== undefined && target !== priorAgent ? target : undefined
+      target && priorAgent !== undefined && (target !== priorAgent || unstated) ? target : undefined
     if (target && resumeEligible) {
       agent = target
+      statedAgent = isMail ? statedAgent : target
     }
     const hold: QueuedMessageCardHold =
       message.state === 'returned'
@@ -176,7 +197,9 @@ export function projectQueuedMessageCards(
             ? 'queue-paused'
             : 'turn'
     const taskWait =
-      hold === 'turn' && switching && session.nextWhileMonitoring === message.messageId
+      hold === 'turn' &&
+      switching &&
+      (session.nextWhileMonitoring === message.messageId || behindHeldSwitch === message.messageId)
     const from = readAgentMessageSource(message.body.from)
     const rawOwner = message.itemOwner ?? message.body.itemOwner
     const itemOwner = rawOwner ? normalizeBotItemOwner(rawOwner.botId, rawOwner.name) : null
