@@ -178,7 +178,7 @@ export function restoreSlackPause(
         r.conversation.source === 'slack' &&
         !r.claimMessageId &&
         r.cut?.turnId === turn &&
-        r.cutFailure?.category === 'usage_limit'
+        r.cut.kind === 'usage_limit'
     )
     const host = getStructuredAgentSessionHost()
     if (!host || !owed.length) {
@@ -189,8 +189,12 @@ export function restoreSlackPause(
       return
     }
     for (const { link, workspace } of findLinksForSession(store, id)) {
-      const failure = owed.find((r) => r.conversation.externalId === link.externalId)?.cutFailure
-      if (link.source === 'slack' && failure) {
+      const row = owed.find((r) => r.conversation.externalId === link.externalId)
+      if (link.source === 'slack' && row) {
+        const failure =
+          typeof at === 'number' || !row.cutFailure
+            ? { ...row.cutFailure, category: 'usage_limit' as const }
+            : row.cutFailure
         tell({
           kind: 'turn-ended',
           ...conversationPane(link, workspace.worktreeId),
