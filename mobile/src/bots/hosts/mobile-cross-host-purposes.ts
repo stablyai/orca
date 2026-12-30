@@ -196,8 +196,11 @@ export async function resolveCrossHostTopology(args: TopoArgs, ctx: TopoCtx, w: 
   let [hosts, live] = [feed?.getAllSnapshot() ?? null, feed?.getAllSnapshot() !== null]
   if (!live && feed) {
     const last = feed.getLastReadSnapshot()
-    const early = up && last?.length && env === null
-    void (early && onE(paired.buildRelayedServerTargets(id, dk, last, false, caps)))
+    const early =
+      up && last?.length && env === null
+        ? paired.buildRelayedServerTargets(id, dk, last, false, caps)
+        : []
+    void (early.length > 0 && onE(early))
     const res = up ? await lim.run(() => feed.readAll().catch(() => null), { wanted: w }) : null
     live = Array.isArray(res)
     hosts = Array.isArray(res) ? res : (feed.getLastReadSnapshot() ?? last)

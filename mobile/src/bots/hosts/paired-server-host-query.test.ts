@@ -13,6 +13,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/e
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { HostCatalogEntry, HostProfile } from '../../host-catalog/host-profile'
+import { loadHostCatalog } from '../../host-catalog/host-store'
 import type { Translate } from '../../i18n/mobile-i18n'
 import {
   createFakeRpcClient,
@@ -24,11 +25,12 @@ import {
   type RpcClientContextValue
 } from '../../transport/connection/rpc-client-context-contract'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
 import { relayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-feed'
 import * as hbs from '../core/host-bot-store'
 const { forgetHostBots, publishHostBots, readListedHostBotsForSource } = hbs
 import { phoneBotSchema } from '../core/host-bots-operations'
-import { hostBotsKey } from '../core/host-bots-read'
+import { botClientId, hostBotsKey } from '../core/host-bots-read'
 import {
   fingerprintPublicKeyB64,
   loadPublicHostCatalog,
@@ -49,19 +51,21 @@ const PUB_KEY_B64 = 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc='
 const PUB_KEY_FINGERPRINT = 'S7Bvjk46dxXSAdVz0KpCN2LlXavWGiwCJ4-lbMbSlOA'
 const t: Translate = (_k, fb) => fb
 
-function makeRpc(handlers: Record<string, (params: unknown) => unknown>) {
+function makeRpc(
+  handlers: Record<string, (params: unknown, options?: SendRequestOptions) => unknown>
+) {
   const methods: string[] = []
   const client = createFakeRpcClient({
     getLastConnectedAt: () => 1_700_000_000_000,
     getGeneration: () => 1
   })
-  client.sendRequest = async (method, params) => {
+  client.sendRequest = async (method, params, options) => {
     methods.push(method)
     const fn = handlers[method]
     if (!fn) {
       throw new Error(`unexpected rpc: ${method}`)
     }
-    return rpcSuccess(method, fn(params))
+    return rpcSuccess(method, await fn(params, options))
   }
   return { client, methods }
 }
@@ -116,6 +120,7 @@ describe('paired-server-host-query and mobile plumbing', () => {
     mobilePairedServerHostStore.prune(new Set())
     forgetHostBots(hostBotsKey('host-mac'))
     forgetHostBots(hostBotsKey('host-linux', 'runtime:env-mac'))
+    forgetHostBots(hostBotsKey('host-linux', 'runtime:env-win'))
   })
 
   it('projects only public host catalog fields without leaking deviceToken or profile', async () => {
@@ -355,6 +360,7 @@ describe('paired-server-host-query and mobile plumbing', () => {
       makeTestBot({ id: 'bot-paused', name: 'Paused', paused: true })
     )
     const siblingBot = phoneBotSchema.parse(makeTestBot({ id: 'bot-shared', name: 'Mac Shared' }))
+    const winBot = phoneBotSchema.parse(makeTestBot({ id: 'bot-win', name: 'Win Bot' }))
     const linuxOfflineRelay: MobileRelayHost = {
       hostId: 'runtime:env-mac',
       label: 'Brennan Mac',
@@ -362,15 +368,54 @@ describe('paired-server-host-query and mobile plumbing', () => {
       relay: 'unavailable',
       installationId: 'inst-mac'
     }
+    const winOfflineRelay: MobileRelayHost = {
+      hostId: 'runtime:env-win',
+      label: 'Windows',
+      health: 'disconnected',
+      relay: 'unavailable',
+      installationId: 'inst-win'
+    }
+    let linuxRelays: MobileRelayHost[] = [linuxOfflineRelay, winOfflineRelay]
+    let nextRelayListPromise: (() => Promise<MobileRelayHost[]>) | null = null
     const makeLinux = (inst: string) => {
       const rpc = makeRpc({
-        'mobileRelay.hosts.list': () => ({ hosts: [linuxOfflineRelay] }),
-        'status.get': () => ({
-          capabilities: [MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY],
-          hostDescriptor: { installationId: inst }
-        }),
-        'pairedServerAsks.servers': () => ({ servers: [] })
+        'mobileRelay.hosts.list': async () => {
+          const pending = nextRelayListPromise
+          nextRelayListPromise = null
+          return { hosts: pending ? await pending() : linuxRelays }
+        },
+        'status.get': (_params, options) =>
+          options?.envelope?.executionHost === 'runtime:env-mac'
+            ? {
+                machineName: 'Brennan Mac',
+                capabilities: [BOTS_MOBILE_RUNTIME_CAPABILITY],
+                hostDescriptor: { installationId: 'inst-mac' }
+              }
+            : {
+                capabilities: [MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY],
+                hostDescriptor: { installationId: inst }
+              },
+        'pairedServerAsks.servers': () => ({ servers: [] }),
+        'bots.list': (_params, options) => {
+          if (options?.envelope?.executionHost !== 'runtime:env-mac') {
+            throw new Error('unexpected non-relayed bots.list')
+          }
+          return { botsEnabled: true, bots: [devexBot] }
+        },
+        'bots.roster': (_params, options) => {
+          if (options?.envelope?.executionHost !== 'runtime:env-mac') {
+            throw new Error('unexpected non-relayed bots.roster')
+          }
+          return { bots: [{ id: 'bot-devex', specialty: 'Desktop devex' }] }
+        }
       })
+      let linuxState: 'connected' | 'disconnected' = 'connected'
+      const rawPush = rpc.client.pushState
+      rpc.client.getState = () => linuxState
+      rpc.client.pushState = (next) => {
+        linuxState = next === 'connected' ? 'connected' : 'disconnected'
+        rawPush(next)
+      }
       seedConnectionHostStatus(rpc.client, {
         capabilities: [MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY],
         hostDescriptor: { installationId: inst }
@@ -424,6 +469,10 @@ describe('paired-server-host-query and mobile plumbing', () => {
     ]
     const acquire = vi.fn(() => null)
     const allListeners = new Set<() => void>()
+    const hostStates = new Map<string, 'connected' | 'disconnected'>([
+      ['host-linux', 'connected'],
+      ['host-mac', 'connected']
+    ])
     const rpcCtx: RpcClientContextValue = {
       acquire,
       release: () => {},
@@ -433,9 +482,9 @@ describe('paired-server-host-query and mobile plumbing', () => {
       refreshHostClient: () => {},
       forgetHostClient: () => {},
       disconnectHostClient: () => {},
-      getState: () => 'connected',
+      getState: (hostId: string) => hostStates.get(hostId) ?? 'connected',
       hasPendingAcquisition: () => false,
-      getKnownState: () => 'connected',
+      getKnownState: (hostId: string) => hostStates.get(hostId) ?? 'connected',
       isUserDisconnected: () => false,
       getExistingClient: () => null,
       getClientId: () => null,
@@ -544,6 +593,132 @@ describe('paired-server-host-query and mobile plumbing', () => {
       'bots.list',
       'bots.roster'
     ])
+
+    const botScopes = (id: string) =>
+      latest.bots
+        .filter((b) => b.id === id)
+        .map(({ client, server, hostOffline }) => ({ client, server, hostOffline }))
+    const holdCatalog = () => {
+      let release!: () => void
+      vi.mocked(loadHostCatalog).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            release = () => resolve(catalogRows)
+          })
+      )
+      return () => release()
+    }
+
+    // Deferred refresh with cached relay bots: live client stays unique before and after catalog settles,
+    // while unrelated offline relay rows remain visible.
+    await act(async () => {
+      publishHostBots(
+        hostBotsKey('host-linux', 'runtime:env-mac'),
+        { bots: [devexBot], hideBotCreated: false },
+        botClientId(linux1.client),
+        'inst-mac',
+        'prior'
+      )
+      publishHostBots(
+        hostBotsKey('host-linux', 'runtime:env-win'),
+        { bots: [winBot], hideBotCreated: false },
+        botClientId(linux1.client),
+        'inst-win',
+        'prior'
+      )
+    })
+    let releaseCatalog = holdCatalog()
+    await act(async () => {
+      allListeners.forEach((fn) => fn())
+    })
+    await flush()
+    expect(botScopes('bot-devex')).toEqual([
+      { client: 'inst-mac', server: undefined, hostOffline: false }
+    ])
+    expect(botScopes('bot-win')).toEqual([
+      { client: undefined, server: 'env-win', hostOffline: true }
+    ])
+    await act(async () => {
+      releaseCatalog()
+    })
+    await flush()
+    expect(botScopes('bot-devex')).toEqual([
+      { client: 'inst-mac', server: undefined, hostOffline: false }
+    ])
+    expect(botScopes('bot-win')).toEqual([
+      { client: undefined, server: 'env-win', hostOffline: true }
+    ])
+
+    // Disconnecting the client restores the offline-only server fallback without exposing a duplicate.
+    hostStates.set('host-mac', 'disconnected')
+    releaseCatalog = holdCatalog()
+    await act(async () => {
+      allListeners.forEach((fn) => fn())
+    })
+    await flush()
+    expect(botScopes('bot-devex')).toEqual([
+      { client: undefined, server: 'env-mac', hostOffline: true }
+    ])
+    await act(async () => {
+      releaseCatalog()
+    })
+    await flush()
+    expect(botScopes('bot-devex')).toEqual([
+      { client: undefined, server: 'env-mac', hostOffline: true }
+    ])
+
+    // Reconnecting the client restores live client priority.
+    hostStates.set('host-mac', 'connected')
+    await act(async () => {
+      allListeners.forEach((fn) => fn())
+    })
+    await flush()
+    expect(botScopes('bot-devex')).toEqual([
+      { client: 'inst-mac', server: undefined, hostOffline: false }
+    ])
+
+    // Early callback #1 (while relay feed re-reads after reconnect) keeps live client unique,
+    // and server recovery online takes server priority before and after catalog settles.
+    let releaseRelayList!: (hosts: MobileRelayHost[]) => void
+    nextRelayListPromise = () =>
+      new Promise((resolve) => {
+        releaseRelayList = resolve
+      })
+    releaseCatalog = holdCatalog()
+    await act(async () => {
+      linux1.client.pushState('disconnected')
+      linux1.client.pushState('connected')
+    })
+    await flush()
+    expect(relayHostsFeed(linux1.client).getAllSnapshot()).toBeNull()
+    expect(botScopes('bot-devex')).toEqual([
+      { client: 'inst-mac', server: undefined, hostOffline: false }
+    ])
+    expect(botScopes('bot-win')).toEqual([
+      { client: undefined, server: 'env-win', hostOffline: true }
+    ])
+
+    const linuxOnlineRelay: MobileRelayHost = {
+      ...linuxOfflineRelay,
+      health: 'available',
+      relay: 'ready'
+    }
+    linuxRelays = [linuxOnlineRelay, winOfflineRelay]
+    await act(async () => {
+      releaseRelayList(linuxRelays)
+    })
+    await flush()
+    expect(botScopes('bot-devex')).toEqual([
+      { client: undefined, server: 'env-mac', hostOffline: false }
+    ])
+    await act(async () => {
+      releaseCatalog()
+    })
+    await flush()
+    expect(botScopes('bot-devex')).toEqual([
+      { client: undefined, server: 'env-mac', hostOffline: false }
+    ])
+    linuxRelays = [linuxOfflineRelay]
 
     // Reconnect with a different Linux client/fingerprint drops old Mac match, then matches a reconnected Mac client.
     const linux2 = makeLinux('inst-linux')

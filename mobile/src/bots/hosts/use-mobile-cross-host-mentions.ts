@@ -21,7 +21,7 @@ import {
 import { subscribeHostBots } from '../core/host-bot-store'
 import { botClientId } from '../core/host-bots-read'
 import * as h from './mobile-cross-host-purposes'
-import type { HostTarget } from './paired-server-host-query'
+import { mergeCrossHostMentionSources, type HostTarget } from './paired-server-host-query'
 
 type Feed = RelayHostsFeed | null
 export function useMobileCrossHostMentions(p: {
@@ -85,16 +85,38 @@ export function useMobileCrossHostMentions(p: {
     const caps = () => refs.current.gates?.hostCapabilities ?? dkCaps() ?? []
     const feedOf = () =>
       dk && (env !== null || relaysToServers(dk, caps())) ? relayHostsFeed(dk) : null
-    const reconcile = (srcs: readonly HostTarget[], feed: Feed, run: number, partial = false) => {
+    const reconcile = (
+      srcs: readonly HostTarget[],
+      feed: Feed,
+      run: number,
+      partial?: { activeInstallId: string | null; livePeers: ReadonlySet<string> }
+    ) => {
       let imm = false
       const live = () => alive && seq === run
-      if (partial) {
-        srcs.forEach((s) => st.byKey.set(s.hostKey, s))
-      } else {
-        st.byKey = new Map(srcs.map((s) => [s.hostKey, s]))
-        st.staged.forEach((_v, k) => void (!st.byKey.has(k) && ((imm = true), st.staged.delete(k))))
-      }
-      for (const s of srcs) {
+      const incoming = partial ? new Set(srcs.map((s) => s.hostKey)) : null
+      const next = partial
+        ? mergeCrossHostMentionSources({
+            activeHostKey: hostKey,
+            activeInstallationId: partial.activeInstallId,
+            serverSources: srcs,
+            clientSources: [...st.byKey.values()].flatMap((c) => {
+              if (!c.client) {
+                return []
+              }
+              const up =
+                c.exec === L
+                  ? partial.livePeers.has(`${c.pairedHostId}\0${botClientId(c.rpcClient)}`)
+                  : !c.offline
+              return [up === !c.offline ? c : { ...c, offline: !up }]
+            })
+          })
+        : srcs
+      st.byKey = new Map(next.map((s) => [s.hostKey, s]))
+      st.staged.forEach((_v, k) => void (!st.byKey.has(k) && ((imm = true), st.staged.delete(k))))
+      for (const s of next) {
+        if (incoming && !incoming.has(s.hostKey)) {
+          continue
+        }
         const r = h.syncCachedHost(st.staged, s, feed, refs.current.t)
         imm = imm || r.changed
         if (!r.fetch || started.has(r.jobId)) {
@@ -128,9 +150,15 @@ export function useMobileCrossHostMentions(p: {
         .filter((e) => e.hostId !== pairedHostId)
         .map((e) => ({ ...e, connected: up(e.hostId) }))
       const inst = refs.current.gates?.hostInstallationId ?? null
+      const activeInstallId =
+        inst ?? connectionHostStatus(client)?.status.hostDescriptor?.installationId ?? null
+      const livePeers = new Set(
+        others.filter((o) => o.connected).map((o) => `${o.hostId}\0${botClientId(o.client)}`)
+      )
       const args = [client, dk, hostKey, pairedHostId, env, inst, peerFp] as const
       const ctx = [feed, caps(), others, readerRef.current] as const
-      const onE = (tList: readonly HostTarget[]) => reconcile(tList, feed, run, true)
+      const onE = (tList: readonly HostTarget[]) =>
+        void (tList.length > 0 && reconcile(tList, feed, run, { activeInstallId, livePeers }))
       const sources = await h.resolveCrossHostTopology(args, ctx, wanted, onE)
       void (sources && wanted() && reconcile(sources, feed, run))
     }

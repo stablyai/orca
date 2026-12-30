@@ -237,6 +237,30 @@ export function buildPairingTargets(
   return [...byKey.values()]
 }
 
+export function mergeCrossHostMentionSources(p: {
+  activeHostKey: string
+  activeInstallationId: string | null
+  serverSources: readonly HostTarget[]
+  clientSources: readonly HostTarget[]
+}): HostTarget[] {
+  const liveClientInstalls = new Set(
+    p.clientSources.flatMap((c) =>
+      !c.offline && c.installationId?.trim() ? [c.installationId] : []
+    )
+  )
+  const serverSources = liveClientInstalls.size
+    ? p.serverSources.filter(
+        (s) => !(s.offline && s.installationId?.trim() && liveClientInstalls.has(s.installationId))
+      )
+    : p.serverSources
+  return resolveCrossHostMentionSources({
+    activeHostKey: p.activeHostKey,
+    activeInstallationId: p.activeInstallationId,
+    serverSources,
+    clientSources: p.clientSources
+  })
+}
+
 export function resolveMobileCrossHostSources(p: {
   hostKey: string
   pairedHostId: string
@@ -299,25 +323,10 @@ export function resolveMobileCrossHostSources(p: {
           : c.hostLabel
     })
   }
-  const liveClientInstalls = p.activeEnvId
-    ? null
-    : new Set(
-        clientSources.flatMap((c) =>
-          !c.offline && c.installationId?.trim() ? [c.installationId] : []
-        )
-      )
-  const serverSources = !liveClientInstalls
-    ? []
-    : liveClientInstalls.size
-      ? p.serverTargets.filter(
-          (s) =>
-            !(s.offline && s.installationId?.trim() && liveClientInstalls.has(s.installationId))
-        )
-      : p.serverTargets
-  return resolveCrossHostMentionSources({
+  return mergeCrossHostMentionSources({
     activeHostKey: p.hostKey,
     activeInstallationId: p.activeInstallId,
-    serverSources,
+    serverSources: p.activeEnvId ? [] : p.serverTargets,
     clientSources
   })
 }
