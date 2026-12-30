@@ -21,11 +21,20 @@ export function formatTokens(value: number, intlLocale: string = getIntlLocale()
   return `${(billionTenths / 10).toFixed(1)}B`
 }
 
-export function formatCost(value: number | null): string {
+export function formatUsd(value: number, fractionDigits: number, intlLocale: string): string {
+  return value.toLocaleString(intlLocale, {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits
+  })
+}
+
+export function formatCost(value: number | null, intlLocale: string): string {
   if (value === null) {
     return 'n/a'
   }
-  return value < 0.01 ? `$${value.toFixed(4)}` : `$${value.toFixed(2)}`
+  return formatUsd(value, value < 0.01 ? 4 : 2, intlLocale)
 }
 
 export function formatUpdatedAt(
