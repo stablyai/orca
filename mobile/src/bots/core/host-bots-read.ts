@@ -74,6 +74,8 @@ export type HostBotsRead =
       connectorStatus?: ConnectorCloudStatus
       /** Its Orca Cloud answers an event in that event's thread, for an automation's results. */
       threadReplies?: boolean
+      /** Whether its Orca account has Microsoft Teams, where the host knows. */
+      teams?: boolean
     }
   | { kind: 'no-capability' }
   | { kind: 'unreadable' }
@@ -288,6 +290,8 @@ export async function readHostBots(
       read.listedRuntimeId = status?.runtimeId
       read.listedInstallationId = verifiedInstall
       read.listedEpoch = listedEpoch
+    }
+    if (options?.signal || relay?.bindPeer) {
       read.listedPeer = typeof peer === 'string' ? peer : undefined
     }
     publishHostBots(key, read, source, verifiedInstall, listedEpoch)

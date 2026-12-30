@@ -102,12 +102,14 @@ async function readBotChatBase(host: BotChatTreeHost, bot: Bot) {
 export async function openEmptyBotChat(
   host: BotChatTreeHost & ReusableBotChatOptions,
   bot: Bot,
-  reusable: (chatId: string) => boolean = () => true
+  reusable: (chatId: string, newChatId?: string) => boolean,
+  { tabGroupId, newChatId }: { tabGroupId?: string; newChatId?: string }
 ): Promise<string | null> {
   const { store, inputs, build } = await readBotChatBase(host, bot)
-  const tabbed = new Set((await host.chatTabs(inputs.workspaceId)).map((tab) => tab.sessionId))
+  const tabs = await host.chatTabs(inputs.workspaceId, newChatId ? undefined : tabGroupId)
+  const tabbed = new Set(tabs.map((tab) => tab.sessionId))
   const chats = orderedBaseChats(build.chats.values())
-  return findReusableEmptyBotChat(chats, tabbed, store, bot, reusable, host)
+  return findReusableEmptyBotChat(chats, tabbed, store, bot, reusable, host, newChatId)
 }
 
 export async function readBotChatTree(
@@ -249,7 +251,9 @@ export async function readBotChatTreeParts(
     ? {
         ...built,
         chats: built.chats.map((chat) =>
-          chat.origin === 'home' && !chat.closed ? { ...chat, live: 'needs-you' as const } : chat
+          chat.origin === 'home' && !chat.closed
+            ? { ...chat, live: 'needs-you' as const, waitsOnBackground: undefined }
+            : chat
         )
       }
     : built
@@ -299,16 +303,16 @@ export function runtimeBotChatTreeHost(
         await import('../../runtime/rpc/methods/orchestration/worker/session-workers-method')
       return readDispatchWorkers(runtime, dispatchIds, { lostTerminalsEnded: true })
     },
-    backgroundRuns: runtime.lookAround,
+    backgroundRuns: runtime.parts.bots.lookAround,
     unreadForTree: () => botChatUnreadForTree(runtime.parts.events),
-    ...(runtime.botChatTreeIndex ? { index: runtime.botChatTreeIndex } : {}),
-    workerCache: runtime.botChatTreeWorkers,
+    ...(runtime.parts.bots.botChatTreeIndex ? { index: runtime.parts.bots.botChatTreeIndex } : {}),
+    workerCache: runtime.parts.bots.botChatTreeWorkers,
     pairedServerCards: (botId) =>
       hasPairedServerCards(runtime.parts.orchestration.getOrchestrationDb(), botId),
     homeOfChat: (bot, chatId) => botHomeOfChat(runtime, bot, chatId),
     chatDeleted: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false,
-    ...botNewChatOptions(() => runtime.requireStore().getSettings()),
+    ...botNewChatOptions(() => runtime.parts.host.requireStore().getSettings()),
     fellBackToAsk: (chatId) =>
       getStructuredAgentSessionHost()?.firstStartFellBackToAsk(chatId) ?? false
   }
@@ -319,13 +323,16 @@ export function runtimeBotChatTreeHost(
 export function runtimeBotChatTreeIndex(runtime: OrcaRuntimeService): BotChatTreeIndex {
   const activity = runtimeBotActivityHost(runtime)
   return createBotChatTreeIndex({
-    bots: () => runtime.bots.list(),
+    bots: () => runtime.parts.bots.records.list(),
     records: readAgentSessionRecordStore,
     db: () => runtime.parts.orchestration.getOrchestrationDb(),
-    backgroundRuns: runtime.lookAround,
+    backgroundRuns: runtime.parts.bots.lookAround,
     inputs: (bot) => readBotChatInputs(activity, bot),
-    changed: (scope) => runtime.notifyBotsChanged(scope),
+    changed: (scope) => runtime.parts.bots.notifyBotsChanged(scope),
     // Full checks wait for a host with nothing working.
-    idle: () => !(runtime.getAgentStatusSnapshotFn?.() ?? []).some((row) => row.state === 'working')
+    idle: () =>
+      !(runtime.parts.host.getAgentStatusSnapshotFn?.() ?? []).some(
+        (row) => row.state === 'working'
+      )
   })
 }

@@ -247,6 +247,7 @@ export function useMobileNativeChatTranscriptRows({
         const receipt = receipts?.has(message.id) === true
         return {
           message,
+          turnKey: turnKeys[index],
           // An answered receipt stays drawn when its turn folds.
           hidden:
             ((fold.foldedRows.has(index) || undrawnRows.has(index)) && !receipt) ||

@@ -34,13 +34,13 @@ export function noteServeSupervisorStart(): void {
   startedFrom = fileIdentity(process.execPath)
 }
 
-export type ReplacedAppRestartDeps = Pick<
+type ReplacedAppRestartDeps = Pick<
   SupervisorRelocationDeps,
   'env' | 'execPath' | 'argv' | 'appRoot' | 'pid' | 'execve' | 'log'
 > & { execArgv: string[]; startedFrom: string | null }
 
 /** Returns only when it did not restart. */
-export function restartServeSupervisorIfReplaced(deps: ReplacedAppRestartDeps): void {
+function restartServeSupervisorIfReplaced(deps: ReplacedAppRestartDeps): void {
   const installed = fileIdentity(deps.execPath)
   // Re-exec resets the identity to the installed app, preventing a loop.
   if (!deps.startedFrom || !installed || installed === deps.startedFrom) {

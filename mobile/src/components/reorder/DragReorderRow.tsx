@@ -30,6 +30,8 @@ const ROW_SPRING = { dampingRatio: 1, duration: 250 } as const
 const LONG_PRESS_ACTIVATION_MS = 200
 // Must be >= 10pt so iOS RNGH cancels its long-press timer before failing on vertical scrolls.
 const DRAG_FAIL_OFFSET_Y = 10
+// Under a native scroller's own slop, so the list under a grip never starts scrolling first.
+const GRIP_START_OFFSET_Y = 3
 const LIFT_MS = 150
 
 // Built per call: a module-level easing would run before a test's Reanimated mock can serve it.
@@ -115,64 +117,70 @@ export function DragReorderRow({
   // 0 rests, 1 is picked up: the lift eases in and out instead of snapping.
   const lift = useSharedValue(0)
   const panEnabled = ready && movable && !disabled
-  const pan = useMemo(
-    () =>
-      Gesture.Pan()
-        .enabled(panEnabled)
-        .activateAfterLongPress(LONG_PRESS_ACTIVATION_MS)
-        .failOffsetY([-DRAG_FAIL_OFFSET_Y, DRAG_FAIL_OFFSET_Y])
-        .shouldCancelWhenOutside(false)
-        .onStart((event) => {
-          initialPositions.value = { ...positions.value }
-          dragStartTop.value = layout.value.tops[rowKey] ?? 0
-          dragStartScrollY.value = scrollOffsetY.value
-          dragTranslationY.value = 0
-          dragPointerAbsY.value = event.absoluteY
-          activeTop.value = dragStartTop.value
-          activeKey.value = rowKey
-          runOnJS(onDragActiveChange)(true)
-          runOnJS(triggerMediumImpact)()
-        })
-        .onUpdate((event) => {
-          if (activeKey.value !== rowKey) {
-            return
-          }
-          dragTranslationY.value = event.translationY
-          dragPointerAbsY.value = event.absoluteY
-          updateDragPosition(rowKey)
-        })
-        .onFinalize((_event, success) => {
-          if (activeKey.value !== rowKey) {
-            return
-          }
-          activeKey.value = null
-          if (success) {
-            const orderedKeys = orderedKeysFromDragReorderPositions(positions.value)
-            runOnJS(triggerEdgeBump)()
-            runOnJS(onCommit)(orderedKeys, rowKey, true)
-          } else {
-            positions.value = initialPositions.value
-          }
-          runOnJS(onDragActiveChange)(false)
-        }),
-    [
-      panEnabled,
-      initialPositions,
-      positions,
-      dragStartTop,
-      layout,
-      rowKey,
-      dragStartScrollY,
-      scrollOffsetY,
-      dragTranslationY,
-      dragPointerAbsY,
-      activeTop,
-      activeKey,
-      onDragActiveChange,
-      updateDragPosition,
-      onCommit
-    ]
-  )
+  // Lifting from the whole row puts the one gesture there; the grip then only shows and moves by actions.
+  // Only the plain row carries the row gesture; a settings row keeps it on the grip.
+  const rowLifts = liftFromRow && movable && presentation === 'plain'
+  const pan = useMemo(() => {
+    const gesture = Gesture.Pan().enabled(panEnabled).shouldCancelWhenOutside(false)
+    // A grip is only for dragging, so it follows the finger at once; a row must first tell a drag from a scroll.
+    return (
+      rowLifts
+        ? gesture
+            .activateAfterLongPress(LONG_PRESS_ACTIVATION_MS)
+            .failOffsetY([-DRAG_FAIL_OFFSET_Y, DRAG_FAIL_OFFSET_Y])
+        : gesture.activeOffsetY([-GRIP_START_OFFSET_Y, GRIP_START_OFFSET_Y])
+    )
+      .onStart((event) => {
+        initialPositions.value = { ...positions.value }
+        dragStartTop.value = layout.value.tops[rowKey] ?? 0
+        dragStartScrollY.value = scrollOffsetY.value
+        dragTranslationY.value = 0
+        dragPointerAbsY.value = event.absoluteY
+        activeTop.value = dragStartTop.value
+        activeKey.value = rowKey
+        runOnJS(onDragActiveChange)(true)
+        runOnJS(triggerMediumImpact)()
+      })
+      .onUpdate((event) => {
+        if (activeKey.value !== rowKey) {
+          return
+        }
+        dragTranslationY.value = event.translationY
+        dragPointerAbsY.value = event.absoluteY
+        updateDragPosition(rowKey)
+      })
+      .onFinalize((_event, success) => {
+        if (activeKey.value !== rowKey) {
+          return
+        }
+        activeKey.value = null
+        if (success) {
+          const orderedKeys = orderedKeysFromDragReorderPositions(positions.value)
+          runOnJS(triggerEdgeBump)()
+          runOnJS(onCommit)(orderedKeys, rowKey, true)
+        } else {
+          positions.value = initialPositions.value
+        }
+        runOnJS(onDragActiveChange)(false)
+      })
+  }, [
+    panEnabled,
+    rowLifts,
+    initialPositions,
+    positions,
+    dragStartTop,
+    layout,
+    rowKey,
+    dragStartScrollY,
+    scrollOffsetY,
+    dragTranslationY,
+    dragPointerAbsY,
+    activeTop,
+    activeKey,
+    onDragActiveChange,
+    updateDragPosition,
+    onCommit
+  ])
 
   const rowTop = useSharedValue(0)
   useAnimatedReaction(
@@ -277,9 +285,6 @@ export function DragReorderRow({
       <GripVertical size={18} color={colors.textMuted} />
     </Animated.View>
   )
-  // Lifting from the whole row puts the one gesture there; the grip then only shows and moves by actions.
-  // Only the plain row carries the row gesture; a settings row keeps it on the grip.
-  const rowLifts = liftFromRow && movable && presentation === 'plain'
   const handle = !movable ? null : rowLifts ? (
     grip
   ) : (

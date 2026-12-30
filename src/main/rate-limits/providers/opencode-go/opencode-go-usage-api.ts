@@ -1,5 +1,5 @@
 import { ensureElectronProxyFromEnvironment } from '../../../network/proxy-settings'
-import { getRateLimitHttpClient } from '../../rate-limit-http-client'
+import { getMainHttpClient } from '../../../network/http-client'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { delayUnlessAborted } from '../../../../shared/concurrency/abort-aware-delay'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
@@ -93,7 +93,7 @@ async function fetchUsageResponse(
 ): Promise<Response> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await getRateLimitHttpClient().fetch(OPENCODE_GO_USAGE_API_URL, {
+      return await getMainHttpClient().fetch(OPENCODE_GO_USAGE_API_URL, {
         method: 'GET',
         headers: {
           Authorization: `Bearer ${apiKey}`,

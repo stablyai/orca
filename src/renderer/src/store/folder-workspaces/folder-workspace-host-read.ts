@@ -1,7 +1,7 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { callHostRoute } from '@/runtime/rpc/calls/host-route-call'
 import { hostRouteForAuthority } from '@/runtime/rpc/targets/runtime-client-target'
-import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 
 // Why a read: an empty folder update would bump updatedAt and schedule a catalog save.
 export async function readFolderFromHost(
@@ -26,7 +26,7 @@ export async function readFolderFromHost(
       )
     ).folderWorkspace
   } catch (error) {
-    if (!hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+    if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_285)) {
       throw error
     }
   }

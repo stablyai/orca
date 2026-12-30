@@ -1,5 +1,5 @@
 import type { AppState } from '@/store/types'
-import type { WslHostStatus } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { hasLeftoverServerFiles } from './wsl-host-set-aside'
 
 /** The distro of a WSL host whose last status says it stopped; null for any other host. */

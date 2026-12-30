@@ -1,10 +1,13 @@
 import { normalizeMobileSessionTabSelection } from '../layout/mobile-session-tab-selection'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import { normalizeCompatibleAgentTitleForOwner } from '../../../../shared/agent-status/title/agent-title-owner'
+import { normalizeCompatibleAgentTitleForOwner } from '#shared/agent-status/title/agent-title-owner'
 import { getLatestPtyTitle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import { placeTabBeforeSavedSibling } from '../../terminal/launch/awaited-agent-tab-placement'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type {
+  RuntimeMobileSessionSnapshotTab,
+  RuntimeMobileSessionTerminalTab
+} from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import {
   buildMaterializedHeadlessParentLayout,
   getHeadlessMobileSessionGroupId
@@ -14,7 +17,7 @@ import {
   mergeMobileSessionSnapshotTabs,
   mergeMobileSessionTabGroups
 } from '../../session-lifecycle/projection/mobile-session-tab-merge'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
 export type PtyBackedSessionPublicationHost = {
   isSurfaceAllowed(worktreeId: string, tabId: string, leafId: string, ptyId: string): boolean
@@ -26,87 +29,103 @@ export type PtyBackedSessionPublicationHost = {
   notifyTabsChanged(worktreeId: string): void
 }
 
+type PanePublishOptions = {
+  tabId: string
+  leafId: string
+  title: string | null
+  activate: boolean
+  selectIfNoActiveTab?: boolean
+  startupCwd?: string
+  viewMode?: 'terminal' | 'chat'
+  split?: { splitFromLeafId: string; direction: 'horizontal' | 'vertical'; equalize?: boolean }
+  notify?: boolean
+}
+
 export class PtyBackedSessionPublication {
   constructor(private readonly host: PtyBackedSessionPublicationHost) {}
 
-  /**
-   * Publishes a PTY-backed terminal tab snapshot to the synced mobile session,
-   * normalizing Pi-compatible titles based on launch or foreground ownership.
-   */
-  publish(
-    worktreeId: string,
-    pty: RuntimePtyWorktreeRecord,
-    args: {
-      tabId: string
-      leafId: string
-      title: string | null
-      activate: boolean
-      selectIfNoActiveTab?: boolean
-      startupCwd?: string
-      viewMode?: 'terminal' | 'chat'
-      split?: { splitFromLeafId: string; direction: 'horizontal' | 'vertical'; equalize?: boolean }
-      notify?: boolean
-    }
-  ): void {
+  /** Adds or replaces a terminal's pane in the synced mobile session. */
+  publish(worktreeId: string, pty: RuntimePtyWorktreeRecord, args: PanePublishOptions): void {
     if (!this.host.isSurfaceAllowed(worktreeId, args.tabId, args.leafId, pty.ptyId)) {
       return
     }
     const existing = this.host.getSnapshot(worktreeId)
-    const ownerAgent = pty.launchAgent ?? pty.foregroundAgent
-    const title = normalizeCompatibleAgentTitleForOwner(
-      args.title ?? getLatestPtyTitle(this.host.getDisplayRecord(pty)) ?? 'Terminal',
-      ownerAgent,
+    const title = this.resolveTitle(pty, args.title)
+    const existingPane = findPane(existing, args.tabId, (pane) => pane.leafId === args.leafId)
+    const pane = this.buildPane({ existing, existingPane, pty, title, args })
+    const tabs = placePane(existing?.tabs ?? [], pane, Boolean(args.split))
+    const next = this.buildSnapshot({
+      worktreeId,
+      existing,
+      pane,
+      tabs,
+      selectIfNoActiveTab: args.selectIfNoActiveTab !== false
+    })
+    if (!existingPane && !args.split) {
+      placeTabBeforeSavedSibling(
+        next.tabGroups,
+        this.host.getWorkspaceSession(worktreeId)?.tabGroups?.[worktreeId],
+        args.tabId
+      )
+    }
+    if (pane.isActive) {
+      activateTabInItsGroup(next, args.tabId)
+    }
+    this.host.storeSnapshot(worktreeId, normalizeMobileSessionTabSelection(next))
+    if (args.notify !== false) {
+      this.host.notifyTabsChanged(worktreeId)
+    }
+  }
+
+  /** Pi-compatible titles follow the agent that was launched or runs in the foreground. */
+  private resolveTitle(pty: RuntimePtyWorktreeRecord, title: string | null): string {
+    return normalizeCompatibleAgentTitleForOwner(
+      title ?? getLatestPtyTitle(this.host.getDisplayRecord(pty)) ?? 'Terminal',
+      pty.launchAgent ?? pty.foregroundAgent,
       { ownerIsLaunch: Boolean(pty.launchAgent) }
     )
-    const existingTab = existing?.tabs.find(
-      (candidate): candidate is RuntimeMobileSessionTerminalTab =>
-        candidate.type === 'terminal' &&
-        candidate.parentTabId === args.tabId &&
-        candidate.leafId === args.leafId
-    )
+  }
+
+  private buildPane({
+    existing,
+    existingPane,
+    pty,
+    title,
+    args
+  }: {
+    existing: RuntimeMobileSessionTabsSnapshot | undefined
+    existingPane: RuntimeMobileSessionTerminalTab | undefined
+    pty: RuntimePtyWorktreeRecord
+    title: string
+    args: PanePublishOptions
+  }): RuntimeMobileSessionTerminalTab {
+    const { tabId, leafId, split } = args
     // Splits inherit parent layout from a sibling surface, not this new leaf's empty surface.
-    const baseLayout = args.split
-      ? (existing?.tabs.find(
-          (candidate): candidate is RuntimeMobileSessionTerminalTab =>
-            candidate.type === 'terminal' &&
-            candidate.parentTabId === args.tabId &&
-            candidate.leafId === args.split!.splitFromLeafId
-        )?.parentLayout ?? existingTab?.parentLayout)
-      : existingTab?.parentLayout
+    const splitFrom =
+      split && findPane(existing, tabId, (pane) => pane.leafId === split.splitFromLeafId)
     const parentLayout = buildMaterializedHeadlessParentLayout(
-      args.leafId,
+      leafId,
       pty.ptyId,
-      baseLayout,
-      args.split
+      splitFrom?.parentLayout ?? existingPane?.parentLayout,
+      split
     )
     // Rescue/split publication must preserve explicit tab mode before renderer graph catch-up.
     const viewMode =
       args.viewMode ??
-      existingTab?.viewMode ??
-      existing?.tabs.find(
-        (candidate): candidate is RuntimeMobileSessionTerminalTab =>
-          candidate.type === 'terminal' &&
-          candidate.parentTabId === args.tabId &&
-          candidate.viewMode !== undefined
-      )?.viewMode
+      existingPane?.viewMode ??
+      findPane(existing, tabId, (pane) => pane.viewMode !== undefined)?.viewMode
     // Republished tabs retain manual names, null included; new split leaves inherit them.
     const rowCustomTitle = (
-      existingTab ??
-      existing?.tabs.find(
-        (candidate): candidate is RuntimeMobileSessionTerminalTab =>
-          candidate.type === 'terminal' &&
-          candidate.parentTabId === args.tabId &&
-          candidate.customTitle !== undefined
-      )
+      existingPane ?? findPane(existing, tabId, (pane) => pane.customTitle !== undefined)
     )?.customTitle
     // A restart has no earlier row, so the name comes from the saved tab.
     const customTitle =
       rowCustomTitle !== undefined ? rowCustomTitle : this.host.getManualTitle(pty) || undefined
-    const tab: RuntimeMobileSessionTerminalTab = {
+    return {
       type: 'terminal',
-      id: `${args.tabId}::${args.leafId}`,
-      parentTabId: args.tabId,
-      leafId: args.leafId,
+      id: `${tabId}::${leafId}`,
+      parentTabId: tabId,
+      leafId,
       ptyId: pty.ptyId,
       incarnationId: pty.incarnationId,
       title,
@@ -115,43 +134,35 @@ export class PtyBackedSessionPublication {
       ...(args.startupCwd ? { startupCwd: args.startupCwd } : {}),
       ...(viewMode ? { viewMode } : {}),
       parentLayout,
-      isActive:
-        args.activate ||
-        (args.selectIfNoActiveTab !== false &&
-          existing?.activeTabId == null &&
-          !existing?.tabGroups?.find((group) => group.id === existing.activeGroupId)?.activeTabId)
+      isActive: args.activate || (args.selectIfNoActiveTab !== false && !hasActiveTab(existing))
     }
-    const existingTabs = (existing?.tabs ?? []).filter(
-      (candidate) =>
-        !(
-          candidate.type === 'terminal' &&
-          candidate.parentTabId === args.tabId &&
-          candidate.leafId === args.leafId
-        )
-    )
-    const tabs = mergeMobileSessionSnapshotTabs(
-      existingTabs.map((candidate) => ({
-        ...candidate,
-        // Update every sibling's parentLayout; clients pick one sibling to render, so stale trees can reverse split direction.
-        ...(args.split && candidate.type === 'terminal' && candidate.parentTabId === args.tabId
-          ? { parentLayout }
-          : {}),
-        isActive: tab.isActive ? false : candidate.isActive
-      })),
-      [tab]
-    )
+  }
+
+  private buildSnapshot({
+    worktreeId,
+    existing,
+    pane,
+    tabs,
+    selectIfNoActiveTab
+  }: {
+    worktreeId: string
+    existing: RuntimeMobileSessionTabsSnapshot | undefined
+    pane: RuntimeMobileSessionTerminalTab
+    tabs: RuntimeMobileSessionSnapshotTab[]
+    selectIfNoActiveTab: boolean
+  }): RuntimeMobileSessionTabsSnapshot {
     const activeTab =
-      (tab.isActive ? tab : tabs.find((candidate) => candidate.id === existing?.activeTabId)) ??
-      tabs.find((candidate) => candidate.isActive) ??
-      (args.selectIfNoActiveTab !== false ? tabs[0] : null) ??
+      (pane.isActive ? pane : tabs.find((tab) => tab.id === existing?.activeTabId)) ??
+      tabs.find((tab) => tab.isActive) ??
+      (selectIfNoActiveTab ? tabs[0] : null) ??
       null
-    const next: RuntimeMobileSessionTabsSnapshot = {
+    return {
       worktree: worktreeId,
       publicationEpoch:
         existing?.publicationEpoch ?? `headless:pty-backed:${Date.now().toString(36)}`,
       snapshotVersion: (existing?.snapshotVersion ?? 0) + 1,
       activeGroupId: existing?.activeGroupId ?? getHeadlessMobileSessionGroupId(worktreeId),
-      activeTabId: tab.isActive ? tab.id : (existing?.activeTabId ?? activeTab?.id ?? null),
+      activeTabId: pane.isActive ? pane.id : (existing?.activeTabId ?? activeTab?.id ?? null),
       activeTabType: activeTab?.type ?? null,
       tabGroups: appendChatTabOrder(
         mergeMobileSessionTabGroups(
@@ -167,23 +178,53 @@ export class PtyBackedSessionPublication {
       ...(existing?.tabGroupLayout ? { tabGroupLayout: existing.tabGroupLayout } : {}),
       tabs
     }
-    if (!existingTab && !args.split) {
-      placeTabBeforeSavedSibling(
-        next.tabGroups,
-        this.host.getWorkspaceSession(worktreeId)?.tabGroups?.[worktreeId],
-        args.tabId
-      )
-    }
-    if (tab.isActive) {
-      const group = next.tabGroups?.find((candidate) => candidate.tabOrder.includes(args.tabId))
-      if (group) {
-        group.activeTabId = args.tabId
-        next.activeGroupId = group.id
-      }
-    }
-    this.host.storeSnapshot(worktreeId, normalizeMobileSessionTabSelection(next))
-    if (args.notify !== false) {
-      this.host.notifyTabsChanged(worktreeId)
-    }
+  }
+}
+
+function findPane(
+  snapshot: RuntimeMobileSessionTabsSnapshot | undefined,
+  tabId: string,
+  matches: (pane: RuntimeMobileSessionTerminalTab) => boolean
+): RuntimeMobileSessionTerminalTab | undefined {
+  return snapshot?.tabs.find(
+    (tab): tab is RuntimeMobileSessionTerminalTab =>
+      tab.type === 'terminal' && tab.parentTabId === tabId && matches(tab)
+  )
+}
+
+function hasActiveTab(snapshot: RuntimeMobileSessionTabsSnapshot | undefined): boolean {
+  return (
+    snapshot?.activeTabId != null ||
+    Boolean(snapshot?.tabGroups?.find((group) => group.id === snapshot.activeGroupId)?.activeTabId)
+  )
+}
+
+/** Moves the pane to the end. An earlier row with the same id, or the same tab and PTY, stays and wins. */
+function placePane(
+  tabs: readonly RuntimeMobileSessionSnapshotTab[],
+  pane: RuntimeMobileSessionTerminalTab,
+  isSplit: boolean
+): RuntimeMobileSessionSnapshotTab[] {
+  const isPaneOfSameTab = (
+    tab: RuntimeMobileSessionSnapshotTab
+  ): tab is RuntimeMobileSessionTerminalTab =>
+    tab.type === 'terminal' && tab.parentTabId === pane.parentTabId
+  const others = tabs.filter((tab) => !(isPaneOfSameTab(tab) && tab.leafId === pane.leafId))
+  return mergeMobileSessionSnapshotTabs(
+    others.map((tab) => ({
+      ...tab,
+      // Update every sibling's parentLayout; clients pick one sibling to render, so stale trees can reverse split direction.
+      ...(isSplit && isPaneOfSameTab(tab) ? { parentLayout: pane.parentLayout } : {}),
+      isActive: pane.isActive ? false : tab.isActive
+    })),
+    [pane]
+  )
+}
+
+function activateTabInItsGroup(snapshot: RuntimeMobileSessionTabsSnapshot, tabId: string): void {
+  const group = snapshot.tabGroups?.find((candidate) => candidate.tabOrder.includes(tabId))
+  if (group) {
+    group.activeTabId = tabId
+    snapshot.activeGroupId = group.id
   }
 }

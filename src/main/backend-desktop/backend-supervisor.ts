@@ -60,7 +60,7 @@ export class BackendSupervisor {
   private readonly idleRetired = new WeakSet<UtilityProcess>()
   private readonly opened = new Map<string, Promise<string>>()
   readonly rendererSenders = new DesktopRuntimeSenderLifecycle(
-    { cleanupSubscriptionsForConnection: () => {} },
+    { cleanupForConnection: () => {} },
     (connectionId, senderId) => {
       if (this.opened.delete(connectionId)) {
         const control = this.control

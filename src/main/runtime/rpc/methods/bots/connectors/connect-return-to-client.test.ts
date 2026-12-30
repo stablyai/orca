@@ -36,10 +36,14 @@ fake.forced.set(LINEAR_START, {
 const context = {
   caller: { kind: 'mobile' },
   runtime: {
-    bots: { assertEnabled: () => {} },
-    notifyConnectorStatusChanged: () => {},
-    getConnectorCloud: () =>
-      new ConnectorAccountTransport(fake.origin, fake.mintFor('ada'), fake.fetch)
+    parts: {
+      bots: {
+        notifyConnectorStatusChanged: () => {},
+        getConnectorCloud: () =>
+          new ConnectorAccountTransport(fake.origin, fake.mintFor('ada'), fake.fetch),
+        records: { assertEnabled: () => {} }
+      }
+    }
   }
 } as unknown as RpcContext
 
@@ -55,7 +59,7 @@ async function call<Name extends Method['name']>(
   )!
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `method` parses these params itself, as the server does before its handler runs.
   const handler = method.handler as (parsed: unknown, context: RpcContext) => Promise<never>
-  return handler(method.params.parse(params), context)
+  return handler(method.params?.parse(params), context)
 }
 
 afterEach(async () => {
@@ -142,6 +146,33 @@ it('sends a second start only once a slow first one is answered, so the newest r
     ok: true,
     value: LINKED
   })
+})
+
+it('ends a named trip only while no newer one took its place', async () => {
+  const start = async () => {
+    const started = await call('bots.connect.start', {
+      source: 'github',
+      switchAccount: false,
+      returnTo: 'client'
+    })
+    return started.ok ? started.value.tripId : ''
+  }
+  const redeem = () => call('bots.connect.redeem', { source: 'github', result: RESULT })
+  fake.forced.set(REDEEM, { status: 200, body: LINKED })
+  const older = await start()
+  await start()
+  await call('bots.connect.cancel', { source: 'github', tripId: older })
+  const other = await call('bots.connect.start', {
+    source: 'linear',
+    switchAccount: false,
+    returnTo: 'client'
+  })
+  const linear = other.ok ? other.value.tripId : ''
+  await call('bots.connect.cancel', { source: 'github', tripId: linear })
+  expect(await redeem()).toEqual({ ok: true, value: LINKED })
+
+  await call('bots.connect.cancel', { source: 'github', tripId: await start() })
+  expect(await redeem()).toEqual({ ok: false, error: 'expired' })
 })
 
 it.each(['loopback', 'client'] as const)(

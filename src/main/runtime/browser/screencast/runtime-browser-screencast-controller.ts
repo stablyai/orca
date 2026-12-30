@@ -154,7 +154,7 @@ export class RuntimeBrowserScreencastController {
     let activeBrowserPageId: string | null = null
     let activePageStream: BrowserScreencastSubscriber | null = null
     let ended = false
-    const startup = new AbortController()
+    let cancelledBeforeStart = false
     let readyEmitted = false
     let resolveActiveDone!: () => void
     const activeDone = new Promise<void>((resolve) => {
@@ -172,7 +172,7 @@ export class RuntimeBrowserScreencastController {
     }
     const cancel = (emitEnd = false): void => {
       if (!screencast) {
-        startup.abort()
+        cancelledBeforeStart = true
         return
       }
       end(emitEnd)
@@ -195,14 +195,13 @@ export class RuntimeBrowserScreencastController {
     options.signal?.addEventListener('abort', abortScreencast, { once: true })
     try {
       screencast = await this.deps.getCommands().browserScreencast(params, {
-        signal: startup.signal,
         sendBinary: sendBinaryAfterReady,
         registerBinaryMessageHandler: options.registerBinaryMessageHandler,
         emit: options.emit,
         pairedDeviceId: options.pairedDeviceId,
         isBotShare: options.isBotShare
       })
-      if (startup.signal.aborted || !isCurrentOwner() || options.signal?.aborted) {
+      if (cancelledBeforeStart || !isCurrentOwner() || options.signal?.aborted) {
         end(false)
         await screencast.session.done
         return

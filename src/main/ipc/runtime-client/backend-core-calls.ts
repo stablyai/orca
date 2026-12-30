@@ -4,8 +4,6 @@ import {
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
 } from '#shared/backend/backend-control-lane'
 import {
-  UpdateBlockersSchema,
-  type UpdateBlockers,
   ApproveUncHostResultSchema,
   AuthorizeLocalPathResultSchema,
   BrowserStartupStateResultSchema,
@@ -16,8 +14,8 @@ import {
   type ApproveUncHostResult,
   type AuthorizeLocalPathResult,
   type BackendDesktopCoreCall,
-  type BrowserStartupStateResult,
   type TerminalRestoreStep,
+  type BrowserStartupStateResult,
   type GetSshTargetResult,
   type ListLocalSshTargetIdsResult,
   type MainOwnedUiUpdates,
@@ -38,7 +36,6 @@ export type BackendDesktopCoreClient = {
   prepareRestart(): Promise<void>
   restoreTerminals(step: TerminalRestoreStep, signal: AbortSignal): Promise<void>
   flushDiagnostics(signal: AbortSignal): Promise<Record<string, unknown> | null>
-  getUpdateBlockers(): Promise<UpdateBlockers>
   settleCloudSessions(): Promise<void>
   permitShellNetworkPaths(paths: readonly string[]): Promise<PermitShellNetworkPathsResult>
   getSshTarget(connectionId: string): Promise<GetSshTargetResult>
@@ -114,9 +111,7 @@ export function createBackendDesktopCoreCalls(
         console.warn('[orchestration] backend lost during terminal restoration', step, error)
       }
     },
-    async getUpdateBlockers() {
-      return UpdateBlockersSchema.parse(await invoke({ call: 'getUpdateBlockers' }))
-    },
+
     async settleCloudSessions() {
       if ((await invoke({ call: 'settleCloudSessions' })) !== true) {
         throw new Error('Backend did not confirm session saves.')
@@ -173,6 +168,7 @@ export function createBackendDesktopCoreCalls(
       }
       return parsed.data
     },
+
     async canStopAllSessions() {
       return (await invoke({ call: 'canStopAllSessions' })) === true
     },

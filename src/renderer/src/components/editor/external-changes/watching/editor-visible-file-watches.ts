@@ -97,9 +97,9 @@ export class VisibleFileWatches {
     }
   }
 
-  reacquire(previousBackendAlive = false): void {
+  reacquire(): void {
     const r = [...this.held].filter(([, h]) => !h.snapshotOnly && !h.stopHostWatch)
-    r.forEach(([k, h]) => this.release(k, h, previousBackendAlive))
+    r.forEach(([k, h]) => this.release(k, h, false))
     r.map(([k]) => [k, this.desired.get(k)] as const).forEach(([k, t]) => t && this.acquire(k, t))
   }
 

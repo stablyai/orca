@@ -1,6 +1,6 @@
 /** The reason in main's raw failure text, without the internal command that failed. */
 import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 const FAILED_COMMAND = /Command "[\s\S]*" failed \(exit [^)]*\):\s*/
 const WSL_ERROR_CODE = /^([\s\S]*?)\s*Error code:\s*(\S+)\s*$/

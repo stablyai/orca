@@ -2,7 +2,6 @@ import { ChevronDown, ChevronRight, Eye, EyeOff, Pin, PinOff, Trash2 } from 'luc
 import { memo } from 'react'
 import { Pressable, Text, View, type AccessibilityActionEvent } from 'react-native'
 import type { PRState } from '../../../../src/shared/github/pull-requests/pull-request-types'
-import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { AgentAgedPressable, AgentRelativeTime } from '../../agents/presentation/AgentRelativeTime'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'
@@ -10,6 +9,7 @@ import { FailedLabel } from '../../components/feedback/FailedLabel'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { LIST_LEADING_SLOT } from '../../components/list/ListRow'
 import { SwipeRowActions, type SwipeRowAction } from '../../components/list/SwipeRowActions'
+import { isFolderWorkspaceRemoval } from '../../host-screen/workspace-actions/workspace-delete-loss'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
@@ -30,7 +30,7 @@ import type {
   Worktree,
   WorktreeRowView
 } from '../../worktree/workspace-list/workspace-list-types'
-import { workspaceActivityAt } from './simple-workspace-fold'
+import { workspaceActivityAt } from '../../worktree/workspace-list/workspace-activity'
 import { LINEAGE_STEP, LineageRail } from './LineageRail'
 
 const MAX_FACES = 3
@@ -53,7 +53,7 @@ function deleteSwipe(
   if (item.isMainWorktree === true) {
     return null
   }
-  const isFolder = folderIdOfSelector(item.worktreeId) !== undefined
+  const isFolder = isFolderWorkspaceRemoval(item)
   return {
     label: isFolder ? t('common.remove', 'Remove') : t('common.delete', 'Delete'),
     accessibilityLabel: isFolder
@@ -145,6 +145,20 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   const project = props.hideProject ? null : item.repo
   const where = [project, props.computer, host].filter(Boolean).join(' · ')
   const health = view.hostContextHealthLabel
+  const place = (
+    <>
+      {session ? (
+        <Text style={[styles.where, styles.session]} numberOfLines={1}>
+          {session}
+        </Text>
+      ) : null}
+      {where ? (
+        <Text style={[styles.where, styles.whereRest]} numberOfLines={1}>
+          {session ? ` · ${where}` : where}
+        </Text>
+      ) : null}
+    </>
+  )
   const depth = Math.min(Math.max(0, view.lineageDepth ?? 0), MAX_LINEAGE_STEPS)
   const childCount = view.lineageChildCount ?? 0
   const childLabel =
@@ -306,21 +320,24 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
               </View>
               {session || where || health || at !== null ? (
                 <View style={styles.whereLine}>
-                  {session ? (
-                    <Text style={[styles.where, styles.session]} numberOfLines={1}>
-                      {session}
-                    </Text>
-                  ) : null}
-                  {where ? (
-                    <Text style={[styles.where, styles.whereRest]} numberOfLines={1}>
-                      {session ? ` · ${where}` : where}
-                    </Text>
-                  ) : null}
                   {health ? (
-                    <Text style={[styles.where, styles.health]}>
-                      {session || where ? ` · ${health}` : health}
-                    </Text>
-                  ) : null}
+                    <View style={styles.trouble}>
+                      {place}
+                      <Text
+                        style={[
+                          styles.where,
+                          styles.health,
+                          session || where ? styles.healthAfterName : undefined
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {/* On the web a one-line text drops a plain leading space. */}
+                        {session || where ? `\u00a0· ${health}` : health}
+                      </Text>
+                    </View>
+                  ) : (
+                    place
+                  )}
                   {/* Under the agent marks, so the right edge scans for recency. */}
                   {at !== null ? <AgentRelativeTime at={at} style={styles.when} /> : null}
                 </View>
@@ -418,8 +435,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // The chat's name gives way early so the time after it always shows.
   session: { flexShrink: 1, maxWidth: '70%' },
   whereRest: { flexShrink: 1, minWidth: 0 },
-  // A host's trouble word stays readable while its name truncates.
-  health: { flexShrink: 0, color: colors.statusAmber },
+  // Takes what the time leaves, so a long trouble word can't push the time out.
+  trouble: { flex: 1, flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
+  // The names before a host's trouble word truncate first, then the word itself.
+  health: { flexShrink: 0, maxWidth: '100%', color: colors.statusAmber },
+  healthAfterName: { maxWidth: '80%' },
   when: {
     ...type.meta,
     marginLeft: 'auto',

@@ -5,8 +5,10 @@ import type {
 } from './crash-reporting'
 import {
   QUOTED_FORWARD_SLASH_WSL_PATH_SOURCE,
+  redactStackFramePaths,
   UNQUOTED_FORWARD_SLASH_WSL_PATH_SOURCE
 } from '../observability/server-path-redaction'
+import { holdsSecretKey, replaceSecretKeys } from '../observability/secret-key-shapes'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 const MAX_STRING_DETAIL_LENGTH = 240
@@ -14,6 +16,8 @@ const MAX_STACK_DETAIL_LENGTH = 4_000
 const MAX_BREADCRUMB_NAME_LENGTH = 80
 const MAX_BREADCRUMBS = 30
 
+const BEARER_PATTERN = /\bBearer\s+[A-Za-z0-9._~+/-]{20,}/gi
+// Looser than the shared key list, which runs first.
 const SECRET_PATTERNS = [
   /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g,
   /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g,
@@ -21,8 +25,7 @@ const SECRET_PATTERNS = [
   /\bsk-[A-Za-z0-9_-]{20,}\b/g,
   /\bxox[baprse]-[A-Za-z0-9-]{10,}/g,
   /(?<![A-Za-z0-9])xapp-\d-[A-Za-z0-9-]{10,}/g,
-  /(?<![A-Za-z0-9])(?:AKIA|ASIA)[0-9A-Z]{16}(?![A-Za-z0-9])/g,
-  /\bBearer\s+[A-Za-z0-9._~+/-]{20,}/gi
+  /(?<![A-Za-z0-9_-])(?:xai-|lin_api_)[A-Za-z0-9]{40,}(?![A-Za-z0-9_-])/g
 ]
 // Run before the assignment rule, which would take only the BEGIN line of `private_key: <key>` and leave the body.
 const PRIVATE_KEY_PATTERNS = [
@@ -46,7 +49,7 @@ const SECRET_ASSIGNMENT_PATTERN = new RegExp(
   'gi'
 )
 
-// Quoted paths retain spaces; unquoted paths stop at whitespace to preserve prose.
+// Quoted paths retain spaces; unquoted paths outside stack frames stop at whitespace to preserve prose.
 const PATH_PATTERNS = [
   // Redact file:// URLs before generic path rules; quoted first so spaces stay intact.
   /(["'`])file:\/\/(?:(?!\1)[^<>\n\r])+\1/gi,
@@ -73,10 +76,49 @@ const LATE_PATH_PATTERNS = [
   /\[redacted-path\](?:\\ [^\s"'`<>)]*)+/g
 ]
 
-/** Whether text holds a token, key or credentialed URL these patterns would redact. */
+// A spaced colon often introduces prose in issue titles. Only accept a quoted value there.
+const SECRET_ASSIGNMENT_CANDIDATE = new RegExp(
+  String.raw`(\\?["'\x60])?\b(?<!\blabel:["']?)${SECRET_KEY}(?<!\bdesign[ _-]token)\1[ \t]*` +
+    String.raw`(?:[:=][ \t]*(\\?["'\x60])(?![ \t])((?:(?!\2)(?:\\.|[^\\\r\n]))*)\2` +
+    // An unclosed quote takes one word, so a quoted name such as `token=` does not take the prose after it.
+    String.raw`|(?:=[ \t]*|[:=][ \t]*\\?["'\x60]|(:))([^\s&;,)"'\x60]+))`,
+  'gi'
+)
+const ASSIGNMENT_PLACEHOLDER =
+  /^(?:example|placeholder|(?:\[redacted.*\]|<.*>|\$\{.*\}|\$[a-z_]\w*|\{\{.*\}\})$)/i
+const ALGORITHM_OR_ENCODING =
+  /^(?:oauth2|sha(?:1|256|384|512)|base64(?:url)?|utf-?8|pkcs(?:8|12)|ed25519|x25519|secp256k1|aes(?:128|256)|[rhep]s256)$/i
+const CODE_REFERENCE =
+  /^(?:req|request|ctx|process|props|state|this|self|config|env)(?:\.[a-z_$][\w$]*)+$/i
+const ISSUE_KEY = /^[A-Z][A-Z0-9]{0,9}-\d{1,6}$/
+
+function hasSecretAssignment(value: string): boolean {
+  for (const [, , , quoted, bareColon, bare] of value.matchAll(SECRET_ASSIGNMENT_CANDIDATE)) {
+    const normalized = (quoted ?? bare).trim().replace(/(?<![.,;:)])[.,;:)]+$/, '')
+    if (
+      normalized.length >= 6 &&
+      /[A-Za-z]/.test(normalized) &&
+      /\d/.test(normalized) &&
+      !/^https?:\/\//i.test(normalized) &&
+      !ASSIGNMENT_PLACEHOLDER.test(normalized) &&
+      !ALGORITHM_OR_ENCODING.test(normalized) &&
+      !CODE_REFERENCE.test(normalized) &&
+      !(bareColon && ISSUE_KEY.test(normalized))
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+/** Whether text holds a token, key, credentialed URL or secret-shaped assignment. */
 export function containsSecretLike(value: string): boolean {
-  return [...SECRET_PATTERNS, ...PRIVATE_KEY_PATTERNS, CREDENTIAL_URL_PATTERN].some((pattern) =>
-    new RegExp(pattern.source, pattern.flags.replace('g', '')).test(value)
+  return (
+    holdsSecretKey(value) ||
+    hasSecretAssignment(value) ||
+    [BEARER_PATTERN, ...SECRET_PATTERNS, ...PRIVATE_KEY_PATTERNS, CREDENTIAL_URL_PATTERN].some(
+      (pattern) => new RegExp(pattern.source, pattern.flags.replace('g', '')).test(value)
+    )
   )
 }
 
@@ -91,6 +133,11 @@ export function redactSecretLike(value: string): string {
   redacted = redacted.replace(
     SECRET_ASSIGNMENT_PATTERN,
     (_match, key: string) => `${key}=[redacted]`
+  )
+  // After assignments and Bearer values, which a marker inside would cut short.
+  redacted = replaceSecretKeys(
+    redacted.replace(BEARER_PATTERN, '[redacted-secret]'),
+    () => '[redacted-secret]'
   )
   for (const pattern of SECRET_PATTERNS) {
     redacted = redacted.replace(pattern, '[redacted-secret]')
@@ -107,6 +154,7 @@ export function sanitizeCrashReportString(
   for (const pattern of PRIVATE_KEY_PATTERNS) {
     sanitized = sanitized.replace(pattern, '[redacted-secret]')
   }
+  sanitized = redactStackFramePaths(sanitized, '[redacted-path]')
   for (const pattern of PATH_PATTERNS) {
     sanitized = sanitized.replace(pattern, '[redacted-path]')
   }

@@ -3,7 +3,7 @@ import { spawnProcess } from '@orca/process-host'
 import {
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import {
   spawnManagedProviderProcess,
   type ManagedProviderProcess,
@@ -176,7 +176,7 @@ export class JsonlRpcAgentConnection {
     return awaitProviderChildSpawn(this.managed.child)
   }
   get closed(): boolean {
-    return this.peer.closed
+    return this.peer.closed || this.peer.drainingRelay
   }
   get requestIdPrefix(): string {
     return this.peer.requestIdPrefix

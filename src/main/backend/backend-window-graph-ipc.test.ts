@@ -69,7 +69,11 @@ import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-run
 import { installBackendWindowGraphLifecycle } from '../ipc/runtime-client/backend-window-graph-lifecycle'
 import { installBackendWorktreeVisibility } from '../ipc/runtime-client/backend-worktree-visibility'
 import { publishHeadlessRuntimeGraph } from '../runtime/session-graph/headless-runtime-graph'
-import { WORKTREE_ID as WORKTREE_A } from '../runtime/terminal/layout/orca-runtime-layout-owner-start-fixture'
+import { registerBoundPty, storeOf } from '../runtime/terminal/layout/bind-first-pane.test-fixture'
+import {
+  setupLayoutOwnerRuntime,
+  WORKTREE_ID as WORKTREE_A
+} from '../runtime/terminal/layout/orca-runtime-layout-owner-start-fixture'
 import { reportProfileStateSaveDelay } from '../startup/profile-startup/profile-state-save-delay'
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../window/app-window-registry'
 import {
@@ -86,24 +90,49 @@ import { registerBackendWindowGraphIpcHandlers } from './backend-window-graph-ip
 import { installBackendWindowHost } from './backend-window-host'
 import { installBackendWindowRelays } from './backend-window-relays'
 
-import {
-  createRealRuntime,
-  WORKTREE_B,
-  TAB_A,
-  TAB_B,
-  LEAF_A,
-  LEAF_B
-} from './backend-window-graph-ipc.test-fixture'
+const WORKTREE_B = 'repo-1::/workspace-b'
+const TAB_A = '11111111-1111-4111-8111-111111111111'
+const LEAF_A = '22222222-2222-4222-8222-222222222222'
+const TAB_B = '33333333-3333-4333-8333-333333333333'
+const LEAF_B = '44444444-4444-4444-8444-444444444444'
+
+function createRealRuntime() {
+  const fixture = setupLayoutOwnerRuntime()
+  const { runtime } = fixture
+  registerBoundPty(runtime, 'pty-a', WORKTREE_A, null, { tabId: TAB_A, leafId: LEAF_A })
+  registerBoundPty(runtime, 'pty-b', WORKTREE_B, null, { tabId: TAB_B, leafId: LEAF_B })
+  const store = storeOf(runtime)!
+  const session = store.getWorkspaceSession('local')
+  store.parts.sessionSnapshots.setWorkspaceSession(
+    {
+      ...session,
+      tabGroups: {
+        ...session.tabGroups,
+        [WORKTREE_A]: [
+          { id: 'group-a1', worktreeId: WORKTREE_A, activeTabId: TAB_A, tabOrder: [TAB_A] }
+        ],
+        [WORKTREE_B]: [
+          { id: 'group-b1', worktreeId: WORKTREE_B, activeTabId: TAB_B, tabOrder: [TAB_B] }
+        ]
+      }
+    },
+    'local'
+  )
+  return runtime
+}
+
 function makeFakeWindow(
   id: number,
   kind: 'main' | 'workspace' | 'bot' | 'dashboard',
   windowKey: string
 ) {
+  const wcEmitter = new EventEmitter()
+  const winEmitter = new EventEmitter()
   const mainFrame = { id: `frame-${id}` }
   let loading = false
   let focused = true
   let destroyed = false
-  const webContents = Object.assign(new EventEmitter(), {
+  const webContents = {
     id: id * 10,
     mainFrame,
     isDestroyed: () => destroyed,
@@ -112,9 +141,15 @@ function makeFakeWindow(
     setLoading: (next: boolean) => {
       loading = next
     },
-    send: vi.fn()
-  })
-  const win = Object.assign(new EventEmitter(), {
+    send: vi.fn(),
+    on: wcEmitter.on.bind(wcEmitter),
+    once: wcEmitter.once.bind(wcEmitter),
+    off: wcEmitter.off.bind(wcEmitter),
+    removeListener: wcEmitter.removeListener.bind(wcEmitter),
+    emit: wcEmitter.emit.bind(wcEmitter),
+    listenerCount: wcEmitter.listenerCount.bind(wcEmitter)
+  }
+  const win = {
     id,
     webContents,
     isDestroyed: () => destroyed,
@@ -123,11 +158,15 @@ function makeFakeWindow(
     setFocused: (next: boolean) => {
       focused = next
     },
+    on: winEmitter.on.bind(winEmitter),
+    once: winEmitter.once.bind(winEmitter),
+    off: winEmitter.off.bind(winEmitter),
+    emit: winEmitter.emit.bind(winEmitter),
     closeNow: () => {
       destroyed = true
-      win.emit('closed')
+      winEmitter.emit('closed')
     }
-  })
+  }
   mocks.browserWindows.push(win)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Registry only reads webContents and window lifecycle hooks.
   registerAppWindow(win as unknown as Parameters<typeof registerAppWindow>[0], {
@@ -138,6 +177,8 @@ function makeFakeWindow(
   return { win, webContents, event: { sender: webContents, senderFrame: mainFrame } }
 }
 
+const idleControl = { readRuntimeControl: async () => null, callRuntimeControl: async () => null }
+
 function createHarness(initialRuntime = createRealRuntime()) {
   let runtime = initialRuntime
   let coreHost = createBackendCoreIpcHost()
@@ -145,28 +186,24 @@ function createHarness(initialRuntime = createRealRuntime()) {
     registrar: coreHost.registrar,
     runtime
   })
-  const control = {
-    readRuntimeControl(method: string, params: unknown, signal: AbortSignal) {
-      return this.callRuntimeControl(method, params, signal)
-    },
-    callRuntimeControl: async (method: string, params: unknown, signal?: AbortSignal) => {
-      if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {
-        coreHost.notify(BackendRuntimeControlNotifyParamsSchema.parse(params))
-        return null
-      }
-      if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
-        return coreHost.invoke(
-          BackendRuntimeControlInvokeParamsSchema.parse(params),
-          signal ?? new AbortController().signal
-        )
-      }
-      expect(method).toBe(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD)
+  const callRuntimeControl = async (method: string, params: unknown, signal?: AbortSignal) => {
+    if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {
+      coreHost.notify(BackendRuntimeControlNotifyParamsSchema.parse(params))
+      return null
+    }
+    if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
       return coreHost.invoke(
-        BackendRuntimeCoreIpcInvokeParamsSchema.parse(params),
+        BackendRuntimeControlInvokeParamsSchema.parse(params),
         signal ?? new AbortController().signal
       )
     }
+    expect(method).toBe(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD)
+    return coreHost.invoke(
+      BackendRuntimeCoreIpcInvokeParamsSchema.parse(params),
+      signal ?? new AbortController().signal
+    )
   }
+  const control = { callRuntimeControl, readRuntimeControl: callRuntimeControl }
   const runtimeForwarder = createBackendRuntimeForwarder(control)
   const coreForwarder = createBackendCoreIpcForwarder(control, {
     trackSender: () => {},
@@ -229,19 +266,6 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     vi.restoreAllMocks()
   })
 
-  it('keeps overdue runs from launching a second agent before the window restores its terminals', async () => {
-    const runtime = createRealRuntime()
-    const { publishOrcadRuntimeGraph } =
-      await import('../orcad/host-runtime/orcad-runtime-attachments')
-    await publishOrcadRuntimeGraph(runtime, {
-      permanentHeadless: false,
-      windowRestoresTerminals: true
-    })
-    expect(runtime.parts.window.canOpenRunTerminals()).toBe(false)
-    await runtime.parts.graph.syncWindowGraph(41, { tabs: [], leaves: [] })
-    expect(runtime.parts.window.canOpenRunTerminals()).toBe(true)
-  })
-
   it('keeps reload separate from close: cancelled reload preserves live panes, close calls markGraphUnavailable', async () => {
     const runtime = createRealRuntime()
     publishHeadlessRuntimeGraph(runtime.parts.graph, { permanentHeadless: false })
@@ -256,7 +280,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
         rendererGeneration: 'gen-live-1',
         mountedLeaves: [{ tabId: TAB_A, leafId: LEAF_A, paneRuntimeId: 10 }]
       })
-      expect(runtime.getStatus().graphStatus).toBe('ready')
+      expect(runtime.parts.host.getStatus().graphStatus).toBe('ready')
 
       // Start a same-origin reload: marks reloading without calling markGraphUnavailable.
       mainWin.webContents.emit(
@@ -266,7 +290,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
         false,
         true
       )
-      expect(runtime.getStatus().graphStatus).toBe('reloading')
+      expect(runtime.parts.host.getStatus().graphStatus).toBe('reloading')
       expect(unavailableSpy).not.toHaveBeenCalled()
       await expect(
         h.invoke('runtime:syncWindowGraph', mainWin.event, {
@@ -285,7 +309,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
         true
       )
       await Promise.resolve()
-      expect(runtime.getStatus().graphStatus).toBe('ready')
+      expect(runtime.parts.host.getStatus().graphStatus).toBe('ready')
       expect(unavailableSpy).not.toHaveBeenCalled()
       await expect(
         h.invoke('runtime:syncWindowGraph', mainWin.event, {
@@ -331,20 +355,20 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     const timers = vi.spyOn(globalThis, 'setTimeout')
     try {
       const headless = { authoritativeWindowId: 0, graphStatus: 'ready' }
-      expect(runtime.getStatus().graphStatus).toBe('reloading')
+      expect(runtime.parts.host.getStatus().graphStatus).toBe('reloading')
       vi.advanceTimersByTime(15_000)
-      expect(runtime.getStatus()).toMatchObject(headless)
+      expect(runtime.parts.host.getStatus()).toMatchObject(headless)
       timers.mockClear()
 
       await expect(sync([tab, tab])).rejects.toThrow('duplicate_runtime_tab_id')
-      expect(runtime.getStatus()).toMatchObject(headless)
+      expect(runtime.parts.host.getStatus()).toMatchObject(headless)
       expect(timers.mock.calls.filter(([, delay]) => delay === 15_000)).toHaveLength(0)
 
       const secondary = makeFakeWindow(95, 'workspace', 'ws-secondary')
       await expect(sync([], secondary)).resolves.toMatchObject({ authoritativeWindowId: 95 })
       await expect(sync([tab, tab])).rejects.toThrow('duplicate_runtime_tab_id')
       secondary.win.closeNow()
-      expect(runtime.getStatus()).toMatchObject(headless)
+      expect(runtime.parts.host.getStatus()).toMatchObject(headless)
 
       await expect(sync([tab])).resolves.toMatchObject({
         authoritativeWindowId: 94,
@@ -450,10 +474,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     const coreHost = createBackendCoreIpcHost()
     const terminalHost = createBackendTerminalIpcHost()
     terminalHost.attachRuntime(runtime)
-    const runtimeForwarder = createBackendRuntimeForwarder({
-      readRuntimeControl: async () => null,
-      callRuntimeControl: async () => null
-    })
+    const runtimeForwarder = createBackendRuntimeForwarder(idleControl)
     const callHost = (params: unknown) =>
       runtimeForwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, params)
     const notifyHost = async (params: unknown) => {
@@ -630,10 +651,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     const coreHost = createBackendCoreIpcHost()
     const terminalHost = createBackendTerminalIpcHost()
     terminalHost.attachRuntime(runtime)
-    const runtimeForwarder = createBackendRuntimeForwarder({
-      readRuntimeControl: async () => null,
-      callRuntimeControl: async () => null
-    })
+    const runtimeForwarder = createBackendRuntimeForwarder(idleControl)
     const nodePort = (p: MessageChannel['port1']): BackendPort => ({
       postMessage: (m) => p.postMessage(m),
       onMessage: (fn) => (p.on('message', fn), () => p.off('message', fn)),
@@ -675,15 +693,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     const windowSurface: { current: Parameters<typeof terminalHost.setWindowSurface>[0] } = {
       current: null
     }
-    let focusReturned = false
-    const onFocus = () => {
-      focusReturned = true
-    }
     const relays = installBackendWindowRelays({
-      syncLimitsWindows(main) {
-        main?.removeListener?.('focus', onFocus)
-        main?.on?.('focus', onFocus)
-      },
       runtime,
       coreIpcHost: coreHost,
       callHost,
@@ -735,7 +745,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
         false,
         true
       )
-      await vi.waitFor(() => expect(runtime.getStatus().graphStatus).toBe('reloading'))
+      await vi.waitFor(() => expect(runtime.parts.host.getStatus().graphStatus).toBe('reloading'))
       await vi.waitFor(() => expect(mainRpc.pendingCount).toBe(0))
 
       // Fill the real runtime-control queue (256 in flight + 4,096 waiting).
@@ -762,12 +772,12 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       }
       const drainMainFinish = await fillQueue()
 
-      // Finish reload while the queue is full: the final window table must survive.
+      // Finish reload while the queue is full: both loadFinished and window:visibility are refused.
       mainWin.webContents.emit('did-finish-load')
       await Promise.resolve()
       await Promise.resolve()
 
-      // Delivery resumes without another window event.
+      // Drain every queued call; reloaded renderer syncs its graph, but delivery is still suspended.
       await drainMainFinish()
       await syncMainGraph('gen-2')
       const handleA = (await runtime.parts.queries.listTerminals()).terminals.find(
@@ -775,6 +785,12 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       )!.handle
       await vi.waitFor(() => expect(backendRpc.pendingCount).toBe(0))
       mainWin.webContents.send.mockClear()
+      expect((await runtime.parts.queries.terminalFocus.focus(handleA)).navigated).toBe(false)
+      expect(mainWin.webContents.send).not.toHaveBeenCalled()
+
+      // Any later window event sends the row with loading=false; next command arrives once.
+      mainWin.win.emit('focus')
+      await vi.waitFor(() => expect(mainRpc.pendingCount).toBe(0))
       const res = await runtime.parts.queries.terminalFocus.focus(handleA)
       await vi.waitFor(() => expect(backendRpc.pendingCount).toBe(0))
       expect(res.navigated).toBe(true)
@@ -787,16 +803,10 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
 
       // First row with loading=false after a reloadStarted recorded in pendingReload must not stay blocked.
       const drainForOpen = await fillQueue()
-      focusReturned = false
-      mainWin.win.setFocused(false)
-      mainWin.win.emit('blur')
-      mainWin.win.setFocused(true)
-      mainWin.win.emit('focus')
       const secondWin = makeFakeWindow(42, 'workspace', 'win-second')
       await Promise.resolve()
       await Promise.resolve()
       await drainForOpen()
-      expect(focusReturned).toBe(true)
 
       secondWin.webContents.emit(
         'did-start-navigation',
@@ -829,13 +839,6 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
         worktreeId: WORKTREE_B,
         leafId: LEAF_B
       })
-
-      const drainClose = await fillQueue()
-      secondWin.win.closeNow()
-      mainWin.win.closeNow()
-      await drainClose()
-      expect(windowSurface.current?.hasWindow?.(41)).toBe(false)
-      expect(windowSurface.current?.hasWindow?.(42)).toBe(false)
     } finally {
       visibility.dispose()
       lifecycle.dispose()

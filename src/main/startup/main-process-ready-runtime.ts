@@ -163,7 +163,6 @@ function getMaintenanceActiveWorktreeIds(): readonly (string | undefined)[] {
 
 function desktopCoreNative(store: Store): DesktopCoreNative {
   return {
-    loadPluginStartupHost: () => import('./plugin-startup/desktop-plugin-startup'),
     isQuitting: () => state.isQuitting,
     isNativeUpdateInstallUnderWay,
     isServeMode: () => state.isServeMode,

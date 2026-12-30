@@ -1,11 +1,11 @@
-import type { HostedReviewCreationEligibility } from '../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { GitUpstreamStatus } from '../../../../../shared/git/status/git-status-types'
-import type { PRState } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { HostedReviewCreationEligibility } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
+import type { PRState } from '#shared/github/pull-requests/pull-request-types'
 import type {
   DivergedTwinsNextStep,
   SourceControlPrimaryActionKind,
   SourceControlRemoteOpKind
-} from '../../../../../shared/source-control/decisions/source-control-primary-action-decision-types'
+} from '#shared/source-control/decisions/source-control-primary-action-decision-types'
 
 // Exclude dropdown-only compound kinds so primary dispatch remains exhaustive over actions it can emit.
 export type PrimaryActionKind = SourceControlPrimaryActionKind
@@ -43,6 +43,7 @@ export type PrimaryActionInputs = {
   branchCommitsAhead?: number
   // Detached HEAD may look unpublished but has no branch ref to publish.
   hasCurrentBranch?: boolean
+  hasCommits?: boolean
   // Require a persisted/configured review target without upstream so Push cannot fall through to origin publishing.
   canPushLinkedReviewWithoutUpstream?: boolean
   isPrIntentInFlight?: boolean
