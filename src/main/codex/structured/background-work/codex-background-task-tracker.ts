@@ -213,12 +213,13 @@ export class CodexBackgroundTaskTracker {
     return ended.map(({ itemId }) => itemId)
   }
 
-  /** Restates commands that learn their process from Codex's list; callers must then publish. */
+  /** Applies what Codex's list proves: commands' processes and stop support; callers then publish. */
   adoptListed(terminals: readonly CodexBackgroundTerminal[]): void {
-    const adopted = this.commands.adoptListed(terminals)
-    if (adopted.length === 0) {
+    // Empty can also mean the thread is gone, which proves nothing about stops.
+    if (terminals.length === 0) {
       return
     }
+    const adopted = this.commands.adoptListed(terminals)
     // This list is the answer the stop probe would ask for, and an idle chat sends no frame to ask on.
     this.beginTerminalStopProbe()
     if (this.terminalStops === 'probing') {

@@ -198,6 +198,7 @@ describe('Codex commands that outlive their turn', () => {
     tracker.observe(turnCompleted('turn-1'))
     tracker.observe(started('reused', { command: 'sleep 900' }, 'turn-2'))
     tracker.observe(started('other', { command: 'sleep 901', processId: '13' }, 'turn-2'))
+    tracker.beginTerminalStopProbe()
     tracker.observe(turnCompleted('turn-2'))
     const list = () => ({
       data: [
@@ -208,8 +209,8 @@ describe('Codex commands that outlive their turn', () => {
     })
 
     await settlerFor(tracker, [list])()
-    tracker.beginTerminalStopProbe()
-    tracker.settleTerminalStopProbe('supported')
+    // The probe times out, but the list already proved this Codex can stop terminals.
+    tracker.settleTerminalStopProbe('unknown')
 
     expect(
       tracker.backgroundProcesses(['codex-command:primary:reused', 'codex-command:primary:other'])
