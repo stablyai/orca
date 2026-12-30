@@ -17,7 +17,12 @@ const LABEL = 'Sent on Telegram:\n'
 const MAX_CONTEXT_POSTS = 5
 const RECORD_WAIT_MS = 1_000
 
-export type DmPostWrite = { externalId: string; messageId: number; done: Promise<void> }
+export type DmPostWrite = {
+  externalId: string
+  messageId: number
+  done: Promise<void>
+  quoted?: boolean
+}
 const identity = (id: string) => ({
   provider: 'orca' as const,
   clientMessageId: `telegram-post:${id}`
@@ -35,7 +40,8 @@ export async function noteDmPost(
   telegramBotId: string,
   client: TelegramBotApiClient,
   sent: TelegramMessage,
-  threadId?: number
+  threadId?: number,
+  installationId?: string
 ): Promise<void> {
   const chatId = sent.chat.id
   if (sent.is_topic_message && !threadId) {
@@ -51,6 +57,13 @@ export async function noteDmPost(
   if (!sessionId || !text) {
     return
   }
+  // Resaving the same bot replaces the client but keeps its installation.
+  const isCurrent = () => {
+    const current = deps.getClient(telegramBotId)
+    return installationId
+      ? current && deps.getInstallationId?.(telegramBotId) === installationId
+      : current === client
+  }
   const record = async () => {
     const chat = await deps.host().chat?.ensure()
     if (!chat) {
@@ -58,11 +71,7 @@ export async function noteDmPost(
     }
     const { journal } = await chat.conversation(sessionId)
     const fence = chat.deps.store.getConversation(sessionId)?.currentFence
-    if (
-      fence === undefined ||
-      dmSession(deps, externalId, botId) !== sessionId ||
-      deps.getClient(telegramBotId) !== client
-    ) {
+    if (fence === undefined || dmSession(deps, externalId, botId) !== sessionId || !isCurrent()) {
       return
     }
     const id = `${externalId}:${sent.message_id}`
@@ -75,12 +84,12 @@ export async function noteDmPost(
       },
       { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
     )
-    if (deps.getClient(telegramBotId) === client) {
+    if (!write.quoted && isCurrent()) {
       deps.stateStore.rememberDmPost(telegramBotId, id)
     }
   }
   const done = record().catch(() => console.warn('[telegram] could not record a sent DM'))
-  const write = { externalId, messageId: sent.message_id, done }
+  const write: DmPostWrite = { externalId, messageId: sent.message_id, done }
   writes.add(write)
   // A reply can race the journal after the caller has received Telegram's success.
   void withTimeout(done, 30_000, undefined).then(() => writes.delete(write))
@@ -104,7 +113,11 @@ export async function pendingDmPosts(
     externalId,
     message.message_id
   )
-  if (!pending.length) {
+  const quoted = routed.context.some((item) => item.kind === 'quoted')
+    ? getRealReply(message)?.message_id
+    : undefined
+  const quotedWrite = earlier.find((w) => w.messageId === quoted)
+  if (!pending.length && !quotedWrite) {
     return null
   }
   const sessionId = dmSession(deps, externalId, routed.bot.id)
@@ -112,15 +125,19 @@ export async function pendingDmPosts(
   if (!sessionId || !chat) {
     return null
   }
-  const quoted = routed.context.some((item) => item.kind === 'quoted')
-    ? getRealReply(message)?.message_id
-    : undefined
   const quotedId = `${externalId}:${quoted}`
-  const ids = pending.filter((id) => id === quotedId)
+  const ids = quotedWrite || pending.includes(quotedId) ? [quotedId] : []
+  const acknowledge = () => {
+    // A quoted post can finish recording on either side of delivery acceptance.
+    if (quotedWrite) {
+      quotedWrite.quoted = true
+    }
+    deps.stateStore.forgetDmPosts(botRef.telegramBotId, ids)
+  }
   const unquoted = pending.filter((id) => id !== quotedId)
   const context: ConnectorContextItem[] = []
   if (!unquoted.length) {
-    return { ids, context }
+    return { acknowledge, context }
   }
   const reads = await chat.journalReads(sessionId)
   let floor = 0
@@ -152,5 +169,5 @@ export async function pendingDmPosts(
   if (unquoted.length) {
     context.unshift({ kind: 'more' })
   }
-  return { ids, context }
+  return { acknowledge, context }
 }

@@ -200,9 +200,7 @@ export class TelegramBridge {
         await this.ackReactions.clear(telegramBotId, [deliveryId])
         return
       }
-      if (posts) {
-        this.deps.stateStore.forgetDmPosts(telegramBotId, posts.ids)
-      }
+      posts?.acknowledge()
       this.ackReactions.setConversation(telegramBotId, deliveryId, externalId)
       if (!existing || !(await this.turnUi.joinSlot(existing, deliveryId))) {
         slot ??= await openSlot()
