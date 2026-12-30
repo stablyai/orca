@@ -70,7 +70,7 @@ function matchesActivityScope(entry: ActivityInboxEntry, scope: ActivityScopeFil
 }
 
 /** Bots have no project; a shared bot's host is not in the Hosts list, so it is never hidden. */
-function botHostInScope(hostId: ExecutionHostId, scope: ActivityScopeFilter): boolean {
+export function botHostInScope(hostId: ExecutionHostId, scope: ActivityScopeFilter): boolean {
   return !scope.visibleHostIds || scope.visibleHostIds.includes(hostId) || isSharedBotHost(hostId)
 }
 

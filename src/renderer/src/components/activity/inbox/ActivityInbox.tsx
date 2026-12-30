@@ -43,7 +43,7 @@ import { ActivityInboxEmpty } from './ActivityInboxEmpty'
 import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
-import { filterActivityInboxEntries } from './activity-inbox-filters'
+import { botHostInScope, filterActivityInboxEntries } from './activity-inbox-filters'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
 import {
@@ -309,7 +309,10 @@ export default function ActivityInbox({
   })
 
   // A bot whose items are still being read may hold the only rows: say nothing rather than "all caught up".
-  const itemsPending = sources.bots.some(({ bot }) => !itemsByBot.get(botRefKey(bot))?.items)
+  // A bot outside the Hosts scope lists no rows, so its unfinished read can't hold the list back.
+  const itemsPending = sources.bots.some(
+    ({ bot }) => botHostInScope(bot.hostId, scope) && !itemsByBot.get(botRefKey(bot))?.items
+  )
   const hasRows = entries.length > 0
   const headerActions = actionsTarget
     ? createPortal(
