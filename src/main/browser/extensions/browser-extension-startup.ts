@@ -2,8 +2,8 @@ import { linkBrowserExtensionsToRouteSession } from './profile-sessions/browser-
 import { browserExtensionSourceProfileId } from './profile-sessions/browser-extension-route-profiles'
 import { app, ipcMain, webContents } from 'electron'
 import { isHiddenHelperContents } from '../hidden-helper-window'
-import { BROWSER_EXTENSIONS_CHANGED_CHANNEL } from '../../../shared/browser/extensions/browser-extension-types'
-import { BROWSER_EXTENSION_WEB_STORE_CHANNEL } from '../../../shared/browser/extensions/browser-extension-webstore'
+import { BROWSER_EXTENSIONS_CHANGED_CHANNEL } from '#shared/browser/extensions/browser-extension-types'
+import { BROWSER_EXTENSION_WEB_STORE_CHANNEL } from '#shared/browser/extensions/browser-extension-webstore'
 import {
   installBrowserExtensionApiHost,
   getBrowserExtensionProfileIdForSession

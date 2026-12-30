@@ -1,8 +1,8 @@
-import { isAiVaultTitleAgent } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { KeyedChangeJournal } from '../../../../../../shared/collections/keyed-change-journal'
-import { structuralValuesEqualIgnoringUndefined as equal } from '../../../../../../shared/collections/structural-value-equality'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { isAiVaultTitleAgent } from '#shared/ai-vault/contracts/ai-vault-session-title'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { KeyedChangeJournal } from '#shared/collections/keyed-change-journal'
+import { structuralValuesEqualIgnoringUndefined as equal } from '#shared/collections/structural-value-equality'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AgentStatusChange } from '../contracts/agent-status-contract'
 
 const EMPTY_KEYS: readonly string[] = []

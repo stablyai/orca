@@ -6,7 +6,7 @@ import {
   readLinkedLinearIssuesWithLimit,
   filterLinearIssuesForInOrcaWorkspace
 } from '@/components/task-page/linear/issues/task-page-linear-in-orca-issues'
-import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import { translate } from '@/i18n/i18n'
 
 function isCurrentLinearRequest(
