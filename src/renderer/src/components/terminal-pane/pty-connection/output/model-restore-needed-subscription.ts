@@ -11,6 +11,7 @@ import {
   replayHiddenOutputTail,
   type HiddenOutputTailReplaySession
 } from '../output-restore/hidden-output-tail-replay'
+import { noteOutputLostAgain } from '../output-restore/hidden-output-flood-repaint'
 import { retainsHiddenGraphics } from './hidden-graphics-delivery'
 import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
 
@@ -28,6 +29,7 @@ export type ModelRestoreNeededSubscriptionSession = HiddenOutputTailReplaySessio
     | 'writePtyOutputToXterm'
     | 'markHiddenOutputRestoreAfterGap'
     | 'agentCompletionCoordinator'
+    | 'hiddenRestoreBudget'
   >
 
 export function bindModelRestoreNeededSubscription(
@@ -85,6 +87,7 @@ export function bindModelRestoreNeededSubscription(
     session.transport.resetCrossChunkParserState?.()
     // Why gated (rc.7.perf loop): on a visible pane these markers come from our own restore starving ACKs; re-arming per marker kept the fetch loop alive all flood, so defer to one post-flood repaint.
     if (session.isForegroundRestoreBackpressureContext()) {
+      noteOutputLostAgain(session)
       unhideCoverage.handleUnhideRestoreBackpressure(session, event, previousDropEpisode)
       return
     }

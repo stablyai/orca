@@ -67,18 +67,29 @@ export function openDispatchIds(db: OrchestrationDb): string[] {
     .flatMap((row) => (typeof row.id === 'string' ? [row.id] : []))
 }
 
-/** A chat worker Orca did not continue: reported as the restart left it, never as an idle finish. */
-async function reportCutChat(
-  deps: RestartWorkerStopReportDeps,
-  chats: NonNullable<RestartWorkerStopReportDeps['chats']>,
-  dispatchId: string,
-  sessionId: string,
-  root: string,
-  offered: ReadonlyMap<string, StructuredAgentSessionRestartCut>,
+type CutChatReport = {
+  deps: RestartWorkerStopReportDeps
+  chats: NonNullable<RestartWorkerStopReportDeps['chats']>
+  dispatchId: string
+  sessionId: string
+  root: string
+  offered: ReadonlyMap<string, StructuredAgentSessionRestartCut>
   /** The worker's generation before the offers were read. */
-  seen: number | undefined,
+  seen: number | undefined
   remote: boolean
-): Promise<void> {
+}
+
+/** A chat worker Orca did not continue: reported as the restart left it, never as an idle finish. */
+async function reportCutChat({
+  deps,
+  chats,
+  dispatchId,
+  sessionId,
+  root,
+  offered,
+  seen,
+  remote
+}: CutChatReport): Promise<void> {
   if (await chats.startRetryResult?.(sessionId)) {
     return
   }
@@ -367,7 +378,16 @@ export async function reportWorkerStopsAcrossRestart(
         try {
           const chat = cut ?? (await chats.releasedChat?.(rootId))
           if (chat) {
-            await reportCutChat(deps, chats, id, chat, rootId, offered, generation, remote)
+            await reportCutChat({
+              deps,
+              chats,
+              dispatchId: id,
+              sessionId: chat,
+              root: rootId,
+              offered,
+              seen: generation,
+              remote
+            })
           }
         } finally {
           release?.()
