@@ -49,9 +49,12 @@ export function useChecksPanelReviewLinkActions(
   ])
   const reviewLinkScopeKeyRef = useRef(reviewLinkScopeKey)
   const reviewLinkActionGenerationRef = useRef(0)
+  // Saving a link re-renders the panel, and the refresh from an older render drops its results.
+  const refreshLinkedGitHubPullRequestRef = useRef(refreshLinkedGitHubPullRequest)
   useLayoutEffect(() => {
     reviewLinkScopeKeyRef.current = reviewLinkScopeKey
-  }, [reviewLinkScopeKey])
+    refreshLinkedGitHubPullRequestRef.current = refreshLinkedGitHubPullRequest
+  }, [refreshLinkedGitHubPullRequest, reviewLinkScopeKey])
 
   const unlinkGitHubPullRequest = useUnlinkGitHubPullRequest({
     activeReview,
@@ -116,17 +119,11 @@ export function useChecksPanelReviewLinkActions(
           ) {
             return
           }
-          await refreshLinkedGitHubPullRequest(linkedPRNumber)
+          await refreshLinkedGitHubPullRequestRef.current(linkedPRNumber)
         }
       })
     },
-    [
-      activeWorktree,
-      activeWorktreeId,
-      openModal,
-      refreshLinkedGitHubPullRequest,
-      reviewLinkScopeKey
-    ]
+    [activeWorktree, activeWorktreeId, openModal, reviewLinkScopeKey]
   )
 
   const handleLinkAnotherReview = useCallback(() => {
