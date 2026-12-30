@@ -165,13 +165,8 @@ it('returns a room message after a reload under its own id, until its words chan
   const disk = memory()
   await start(disk)
   disk.refuseWrites = true
-  appendToNativeChatComposerDraft(
-    room,
-    { text: 'Ship it', images: [], messageId: 'm1' },
-    undefined,
-    undefined,
-    true
-  )
+  edit(room, { text: 'Ship it', messageId: 'm1' }, 'immediate')
+  persistence.journalUnconfirmed()
   localStorage.setItem(journal, priorRun())
   disk.refuseWrites = false
   await start(disk)

@@ -10,7 +10,6 @@ import { replayedPaneEdits } from './native-chat-pane-draft-edits'
 import type { UnconfirmedDraftChange } from './native-chat-composer-draft-memory'
 import * as launches from './native-chat-launch-draft-checkpoint'
 import {
-  additionMetadata,
   hasReturnedDraftPrefix,
   parseLaunchAddition,
   withIndependentNativeChatComposerDraft,
@@ -104,7 +103,6 @@ function parseEntry(entry: unknown, pane: boolean): JournalEntry[] {
             text: parsed.text,
             images: parsed.images,
             targetSelection: parsed.targetSelection,
-            messageId: parsed.messageId,
             document: parsed.document,
             ...(parsed.skillOrigin ? { skillOrigin: parsed.skillOrigin } : {}),
             pastedTextFiles: parsed.pastedTextFiles,
@@ -189,10 +187,7 @@ export function replayNativeChatComposerDraftJournal(
       continue
     }
     const from = base ?? { text: '', images: [], savedAt: 0 }
-    const next = {
-      ...recoverAddition(from, addition, priorCopies),
-      ...additionMetadata(from, addition)
-    }
+    const next = recoverAddition(from, addition, priorCopies)
     drafts.set(scopeKey, { ...from, ...next, owner: from.owner ?? destinationOwner, savedAt: at })
     changed.add(scopeKey)
   }

@@ -93,7 +93,6 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const historyPhase = structuredChatHistoryPhase(provisionalLaunch, controller)
   const hostOutage = useNativeChatHostOutage(props.target)
   const hostNotice = useNativeChatHostOutageNotice(hostOutage)
-  const hostSendGate = useNativeChatHostSendGate(props.target, activeAgent, hostOutage)
   const { composerError, reportComposerError } = useNativeChatComposerError(
     controller.commandRefusalCauses,
     props.sessionId,
@@ -111,6 +110,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     hostExecution.startingMcpServers,
     agentLabel
   )
+  const hostSendGate = useNativeChatHostSendGate(props.target, activeAgent, hostOutage)
   const hostHeld = hostSendGate.sendBlockedReason !== null
   const submits = useSubmitReveal(controller, provisionalLaunch.retry, hostHeld, focusComposer)
   const { steerHead, editNewest } = submits.queuedMessages

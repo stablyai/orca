@@ -28,8 +28,10 @@ import type { NativeChatStructuredComposerTransport } from '../../native-chat/co
 import { useNativeChatHostOutageTexts } from '../../native-chat/host-access/use-native-chat-host-send-gate'
 import {
   appendToNativeChatComposerDraft,
-  readNativeChatComposerDraft
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { journalUnconfirmed } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { botErrorText } from '../core/bot-presentation'
 import type { BotGroupSession } from './BotGroupSessionReader'
@@ -51,7 +53,6 @@ const NO_OPTIONS: NativeChatStructuredComposerTransport['optionsSurface'] = {
 export function useBotGroupComposerTransport(props: {
   roomId: string
   threadId: string | undefined
-  draftScope: string
   group: BotGroup | undefined
   /** The room's members on its host, whom a quoted reply addresses. */
   bots: readonly Bot[]
@@ -60,7 +61,8 @@ export function useBotGroupComposerTransport(props: {
   onError: (error: string | null) => void
   onSubmitted?: () => void
 }) {
-  const { roomId, threadId, draftScope, group, bots, chosen, onSent, onError, onSubmitted } = props
+  const { roomId, threadId, group, bots, chosen, onSent, onError, onSubmitted } = props
+  const draftScope = `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`
   const t = useTranslate()
   const followUps = useAppStoreKey('settings', (settings) =>
     settings ? (settings.botFollowUps ?? 'steer') : undefined
@@ -120,11 +122,17 @@ export function useBotGroupComposerTransport(props: {
     images: readonly string[],
     draft?: ReturnType<typeof readNativeChatComposerDraft>
   ): Promise<BotGroupMessage | null> => {
-    // Its id comes back with the text: the room may already hold the post.
     const handBack = (): void => {
-      if (draft) {
-        const returned = { ...draft, messageId }
-        appendToNativeChatComposerDraft(draftScope, returned, draft.owner, undefined, true)
+      if (!draft) {
+        return
+      }
+      const typed = readNativeChatComposerDraft(draftScope)
+      if (typed.text || typed.images.length > 0) {
+        appendToNativeChatComposerDraft(draftScope, draft, draft.owner, undefined, true)
+      } else {
+        // The room may already hold the post, so its id comes back with the text.
+        updateNativeChatComposerDraft(draftScope, { ...draft, messageId }, 'immediate')
+        journalUnconfirmed()
       }
     }
     try {
@@ -206,7 +214,7 @@ export function useBotGroupComposerTransport(props: {
 
   const transport: NativeChatStructuredComposerTransport = {
     runtime: runtimeEnvironmentId ? 'remote' : 'local',
-    sessionId: uploadSessionId ?? `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`,
+    sessionId: uploadSessionId ?? draftScope,
     runtimeEnvironmentId,
     ...(runtimeEnvironmentId !== null && !hostTakesAttachments
       ? { sessionPending: true, sessionPendingNotice: attachmentBlockedNotice }

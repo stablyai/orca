@@ -34,7 +34,6 @@ export type NativeChatComposerDraftAddition = {
   readonly launchSource?: string
   readonly transferId?: string
   readonly targetSelection?: NativeChatComposerDraft['targetSelection']
-  readonly messageId?: string
   readonly text?: string
   readonly document?: JSONContent
   readonly skillOrigin?: string
@@ -53,8 +52,7 @@ export function additionMetadata(
   addition: NativeChatComposerDraftAddition
 ) {
   if (!addition.transferId) {
-    // Joined to other words, it is no longer the post its id names.
-    return { messageId: base.text || base.images.length ? undefined : addition.messageId }
+    return {}
   }
   return {
     launchReceipt: addition.transferId,
