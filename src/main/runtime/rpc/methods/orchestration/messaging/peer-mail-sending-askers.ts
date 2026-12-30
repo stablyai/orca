@@ -3,6 +3,7 @@ import {
   sessionCallerOf,
   type OrchestrationEntryCaller
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { turnsWorkIsFor } from '../../../../../bots/turns/bot-turn-for'
 import { requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
 import type { BotRequestRecord } from '../../../../../bots/requests/bot-request-view'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
@@ -13,7 +14,8 @@ import { askedInConversation } from './bot-request-record'
 import { mayNameSession } from './session-recipient'
 
 type PeerMailSending = {
-  askers?: BotRequestAsker[]
+  /** Whom the sending turn acts for, and whom it is for; empty for mail that can reach no bot. */
+  sendingFor: { askers?: BotRequestAsker[]; isFor?: BotRequestAsker[] }
   /** Keeps the conversation a question or handoff was sent from, as a local bot request does, so
    *  its answer goes back there. Called before delivery: the answer can come first. Returns how to
    *  forget it when nothing was delivered. */
@@ -37,17 +39,20 @@ export async function peerMailSendingAskers(
     mail.chat !== undefined ||
     mail.item !== undefined
   if (!mayReachBot) {
-    return { recordAsk: NOTHING_RECORDED }
+    return { sendingFor: {}, recordAsk: NOTHING_RECORDED }
   }
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const acting = await callerActsIn(runtime, orchestrationCaller, caller)
   if (!acting) {
-    return { recordAsk: NOTHING_RECORDED }
+    return { sendingFor: {}, recordAsk: NOTHING_RECORDED }
   }
-  const askers = requestAskersOf(acting.turn)
+  const sendingFor = {
+    askers: requestAskersOf(acting.turn),
+    isFor: turnsWorkIsFor(acting.turn)
+  }
   const asked = askedInConversation(runtime, acting)
   return {
-    askers,
+    sendingFor,
     recordAsk: (messageId, type, peerConversation) => {
       // A retried send has the same id; the earlier try may have been delivered.
       if (
@@ -65,7 +70,7 @@ export async function peerMailSendingAskers(
         toBotName: mail.to,
         purpose: type,
         depth: 1,
-        askers,
+        ...sendingFor,
         request: acting.turn.request,
         conversation: acting.conversation,
         peerConversation,

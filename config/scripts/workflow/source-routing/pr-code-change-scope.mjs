@@ -102,6 +102,8 @@ const MOBILE_WEB_APP_PREFIXES = [
   'mobile/modules/orca-mobile-web-shell/',
   // Chat visuals on both mobile surfaces share these CSP, shell and image-loading modules.
   'src/shared/native-chat/visuals/',
+  // The page build reads these tables by path.
+  'src/shared/agent-usage/status-copy/rate-limit-user-facing-error-catalog',
   // The web shell's session ids.
   'src/shared/text/base64-url.ts'
 ]
@@ -173,7 +175,7 @@ const CROSS_VERSION_WIRE_PREFIXES = [
   'src/main/claude/model-catalog/claude-model-catalog-probe.ts',
   'src/main/runtime/agent-session/records/agent-session-journal-chat-reads',
   'src/main/runtime/agent-session/records/agent-session-record-',
-  'src/main/runtime/agent-session/records/agent-session-recovery-capsule',
+  'src/main/runtime/agent-session/records/recovery/agent-session-recovery-capsule',
   'src/main/runtime/rpc/dispatcher',
   // Run on every request the suites dispatch, whatever its method.
   'src/main/runtime/rpc/core.ts',

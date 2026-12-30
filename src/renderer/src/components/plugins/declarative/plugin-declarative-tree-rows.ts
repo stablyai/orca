@@ -1,4 +1,4 @@
-import type { PluginDeclarativeTreeItem } from '../../../../../shared/plugins/declarative/plugin-declarative-data-props'
+import type { PluginDeclarativeTreeItem } from '#shared/plugins/declarative/plugin-declarative-data-props'
 
 /** One drawn line of a Tree: an item, or the loading line under an expanded lazy item. */
 export type PluginDeclarativeTreeRow =

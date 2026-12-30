@@ -184,6 +184,52 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'a=(); (b); c+=(); { d; }'
   ],
   [
+    'arithmetic with grouping and a substitution',
+    'linux',
+    [
+      '((',
+      'x = 1',
+      '+ 2',
+      '))',
+      'echo $((',
+      '(',
+      'x',
+      '+ 1',
+      ')',
+      '* $(',
+      'a',
+      'b',
+      ')',
+      '))',
+      'ls'
+    ],
+    '(( x = 1 + 2 )); echo $(( ( x + 1 ) * $( a; b; ) )); ls'
+  ],
+  [
+    'nested subshells that only start like arithmetic',
+    'linux',
+    [
+      '((',
+      'a',
+      ')',
+      'b',
+      ')',
+      'echo $((a',
+      'b',
+      ')',
+      'c',
+      ')',
+      'cat <((a',
+      'b))',
+      '((',
+      'case x in x) a;;',
+      'esac',
+      'b',
+      '))'
+    ],
+    '(( a; ); b; ); echo $((a; b; ); c; ); cat <((a; b)); (( case x in x) a;; esac; b; ))'
+  ],
+  [
     'PowerShell method call before an expression',
     'win32',
     ['[Console]::Clear()', '(Get-Date).Year', '{ls}.Invoke()', '(a)'],

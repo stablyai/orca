@@ -142,7 +142,9 @@ try {
       child.stderr.on('data', (chunk) => {
         stderr += chunk.toString('utf8')
       })
+      let stopRequested = false
       const stopTimer = setTimeout(() => {
+        stopRequested = true
         try {
           child.kill('SIGTERM')
         } catch {}
@@ -154,7 +156,14 @@ try {
         finish(new Error(`daemon-entry --record-order timed out: ${stderr}`))
       }, 15_000)
       child.once('error', finish)
-      child.once('exit', () => finish(null))
+      child.once('exit', (code, signal) => {
+        const stopped = stopRequested && (code === 0 || signal === 'SIGTERM')
+        finish(
+          stopped && existsSync(liveOrder)
+            ? null
+            : new Error(`daemon-entry --record-order failed (${signal ?? code}): ${stderr}`)
+        )
+      })
     })
     assertSucceeded(
       outFile,

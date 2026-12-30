@@ -55,11 +55,9 @@ function askerOf(overrides: Partial<ConnectorAsker> = {}): ConnectorAsker {
 function makeFixture(
   botId = 'b1',
   link: ExternalConversationLink = THREAD_LINK,
-  options: { withSlackOrigin?: boolean; slackIntentsEnabled?: boolean } = {}
+  options: { withSlackOrigin?: boolean } = {}
 ) {
-  const store = BotItemsStore.open(':memory:', {
-    slackIntentsEnabled: options.slackIntentsEnabled ?? true
-  })
+  const store = BotItemsStore.open(':memory:')
   stores.push(store)
   const slackOrigin =
     options.withSlackOrigin === false
@@ -119,7 +117,6 @@ function makeFixture(
     ]
   }
   const deps: BotItemAskPressDeps = {
-    enabled: true,
     linkOfChat: async (linkBotId, chatId) =>
       linkBotId === botId && chatId === 'chat-1' ? link : null,
     viewRows: async (uids) => store.viewRows(uids),

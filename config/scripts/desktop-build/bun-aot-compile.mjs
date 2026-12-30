@@ -83,7 +83,14 @@ export function runBunAotBuild(bunExecutable, config, cwd, invoke) {
 }
 
 if (typeof Bun !== 'undefined' && import.meta.main) {
-  const config = JSON.parse(await Bun.stdin.text())
+  const { subsetMainLocales, ...config } = JSON.parse(await Bun.stdin.text())
+  if (subsetMainLocales) {
+    const { createBunAotMainLocaleSubsetPlugin } = await import('./bun-aot-main-locale-subset.mjs')
+    config.plugins = [
+      ...(config.plugins ?? []),
+      await createBunAotMainLocaleSubsetPlugin(process.cwd())
+    ]
+  }
   const result = await Bun.build(config)
   for (const log of result.logs) {
     console.error(log)

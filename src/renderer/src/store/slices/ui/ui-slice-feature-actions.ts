@@ -37,7 +37,6 @@ export function createUiFeatureActions(set: AppStoreSet, get: AppStoreGet): Part
     chatUiLaunchTipVariant: null,
     setChatUiLaunchTipVariant: (variant) => set({ chatUiLaunchTipVariant: variant }),
     featureInteractions: {},
-    workspaceBoardUsedBeforeLaunch: null,
     recordFeatureInteraction: (id) => {
       let tourProgression: ReturnType<typeof getContextualTourProgressionForFeatureInteraction> =
         null

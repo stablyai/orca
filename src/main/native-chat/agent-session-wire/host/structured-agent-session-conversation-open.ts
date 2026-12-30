@@ -134,6 +134,15 @@ export async function openStructuredAgentSessionConversationJournal(
     expectedRuntimeFence: fence
   })
   const identity = journalIdentityFor(record, params)
+  if (record.chatMove) {
+    const journal = await openAgentSessionJournal({
+      identity,
+      database: deps.journalDatabase,
+      signal: options.signal,
+      locked: true
+    })
+    return { session: { journal, params, child: null } }
+  }
   const { store } = deps
   // An agent the terminal host kept running is not gone: its turn, sends and queue go on once it
   // reattaches, so nothing of the last run is recovered or settled here.

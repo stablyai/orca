@@ -11,6 +11,7 @@ export type EnvironmentDoctorCommandResult = {
   stdout: string
   stderr: string
   timedOut: boolean
+  renewalDue?: boolean
 }
 
 export type EnvironmentDoctorRunOptions = {

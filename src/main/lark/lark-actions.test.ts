@@ -31,6 +31,7 @@ const TEST_BOT = {
 
 function makeFakeRig(overrides: Record<string, unknown> = {}) {
   invalidateLarkDirectory(APP_ID)
+  clearLarkChatMembers()
   const stateStore = new LarkStateStore(':memory:')
   stateStore.recordSeenPerson(APP_ID, 'ou_nora', 'Nora')
   stateStore.upsertThread({
@@ -140,7 +141,8 @@ function makeFakeRig(overrides: Record<string, unknown> = {}) {
   const context = {
     bot: TEST_BOT,
     runtime: { parts: { bots: { larkHost: host } } },
-    wakingTarget: null
+    wakingTarget: null,
+    readIsFor: async () => ({ kind: 'owner' })
   } as unknown as LocalActionContext
   return { client, host, context, stateStore }
 }
@@ -648,7 +650,12 @@ describe('Feishu / Lark local actions', () => {
       { kind: 'chat', appId: APP_ID, chatId: CHAT_ID },
       'Ops Group',
       { filePath, text: 'Here is the report', postId: 'upload-503' },
-      { bot, runtime: { parts: { bots: {} } }, wakingTarget: null }
+      {
+        bot,
+        runtime: { parts: { bots: {} } },
+        wakingTarget: null,
+        readIsFor: async () => ({ kind: 'owner' })
+      }
     )
 
     expect(client.lastErrors()).toMatchObject([{ path: '/open-apis/im/v1/files', httpStatus: 503 }])

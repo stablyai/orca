@@ -3,7 +3,7 @@ import type {
   PluginDeclarativeChild,
   PluginDeclarativeNode,
   PluginDeclarativeTone
-} from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
+} from '#shared/plugins/declarative/plugin-declarative-catalog'
 import { PluginDeclarativeView } from './PluginDeclarativeView'
 import type { PluginDeclarativeEmit } from './PluginDeclarativeControls'
 
