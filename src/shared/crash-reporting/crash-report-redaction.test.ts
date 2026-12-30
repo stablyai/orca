@@ -24,7 +24,10 @@ it('leaves prose and non-secret assignments alone', () => {
 it('flags secret-shaped assignments without blocking ordinary issue titles', () => {
   for (const input of [
     'password=hunter2',
+    'password=synthetic-secret',
+    'DB_PASSWORD=synthetic-secret',
     'DB_PASSWORD=s3cr3t99',
+    'password = "synthetic-secret"',
     'password = "hunter2"',
     "password='hunter2'",
     'password=`hunter2`',
@@ -48,6 +51,7 @@ it('flags secret-shaped assignments without blocking ordinary issue titles', () 
 
   for (const input of [
     'Reset password: the email never arrives',
+    'Reset password: "use a long passphrase"',
     'Client secret: move it to the vault',
     'token=null crashes login',
     'Refresh token: oauth2 flow fails',
