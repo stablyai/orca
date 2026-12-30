@@ -6,6 +6,7 @@ import {
   APP,
   chatAppTestWorld,
   emptyInbox,
+  emptyOutbox,
   FakePlugin,
   noConversations,
   SCOUT
@@ -107,6 +108,11 @@ describe('ChatAppConnectionKeeper', () => {
     wakeUp()
     await world.passed(3 * 60 * 60_000)
     expect(minutes).toEqual([0, 1, 6, 21, 81, 141])
+    // An update may have repaired it.
+    world.plugin.update()
+    await world.passed(0)
+    expect(minutes).toEqual([0, 1, 6, 21, 81, 141, 180])
+    await world.passed(1_000)
     world.plugin.onConnect = () => undefined
     await keeper.retry(account)
     await world.passed(0)
@@ -304,8 +310,10 @@ describe('ChatAppConnectionKeeper', () => {
       store: new ChatAppAccountStore(join(world.folder, 'accounts.enc')),
       botExists: () => true,
       botBeingDeleted: () => false,
+      bot: () => undefined,
       listAccounts: async () => undefined,
       inbox: emptyInbox,
+      outbox: emptyOutbox,
       clearPluginData: () => undefined
     })
     const started = keeper.start()
