@@ -6,7 +6,7 @@ import { attachCliErrorData } from './worktree-setup-decision-recovery'
 
 // The runtime omits the typed selector from not-found errors; add it and its grammar at the CLI boundary.
 
-export const WORKTREE_SELECTOR_FORMS = [
+const WORKTREE_SELECTOR_FORMS = [
   'id:<repo-id>::<absolute-path>',
   'folder:<folder-id>',
   'path:<absolute-path>',
@@ -18,7 +18,7 @@ export const WORKTREE_SELECTOR_FORMS = [
   'active'
 ] as const
 
-export type WorktreeSelectorRecovery = {
+type WorktreeSelectorRecovery = {
   selector: string
   validSelectorForms: readonly string[]
   suggestions: readonly string[]

@@ -7,7 +7,7 @@ import { structuredLaunchStates } from './structured-agent-session-launch-state-
 import { structuredAgentSessionLaunchHasRetainedInput } from './structured-agent-session-launch-input'
 
 /** Whether a chat for this pair is being created here: its own first create, or an adoption. */
-export function getStructuredAgentLaunchStatus(
+function getStructuredAgentLaunchStatus(
   worktreeId: string,
   agent: string
 ): StructuredAgentLaunchStatus {

@@ -1,4 +1,5 @@
-import { BACKEND_SAVED_SERVERS_ENABLED } from '#shared/backend/backend-ssh-ipc-channels'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import * as overlay from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
 import { installBrowserInitializationPresentationLifetime } from '@/runtime/web-session-tabs-sync/tab-projection/browser-initialization-presentation'
 import { installAppBrowserClientHostReclaim } from '@/runtime/browser/client-hosting/app-browser-client-host-reclaim'
 import { followSharedHostsInRepoCatalog } from '@/store/repos/shared-host-repo-catalog'
@@ -178,6 +179,7 @@ export function installAppLifetimeIpcEvents(): () => void {
       observeJiraImageHostStatus(snapshot)
     }
     let generation = 0
+    let lost = false
     const readStatuses = async (recover = false): Promise<void> => {
       const owner = generation
       if (recover) {
@@ -193,6 +195,7 @@ export function installAppLifetimeIpcEvents(): () => void {
         }
       } catch (error) {
         if (owner === generation) {
+          lost = true
           console.error('Failed to read runtime status snapshots:', error)
         }
       }
@@ -201,10 +204,14 @@ export function installAppLifetimeIpcEvents(): () => void {
       generation++
     })
     void readStatuses()
-    if (BACKEND_SAVED_SERVERS_ENABLED && window.api.ssh.onBackendConnectionChanged) {
-      let lost = false
+    if (window.api.ssh.onBackendConnectionChanged) {
       unsubs.push(
+        subscribeAppStoreKeys(
+          ['openFiles', 'editorDrafts', 'strandedEditorDrafts'],
+          overlay.scheduleRecoveringTexts
+        ),
         window.api.ssh.onBackendConnectionChanged((connected) => {
+          overlay.onOverlayBackendConnection(connected, useAppStore.getState)
           if (!connected) {
             lost = true
             generation++

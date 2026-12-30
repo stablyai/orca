@@ -45,6 +45,7 @@ import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useNow } from '../../../../hooks/use-now'
+import { failToast } from '../../../../components/feedback/fail-toast'
 
 const SYSTEM_DEFAULT_ID = ''
 
@@ -216,7 +217,7 @@ function MobileChatProviderAccountSheet({
       (e: unknown) => {
         const title = t('accounts.screen.switchFailed', 'Could not switch account')
         const message = hostRpcErrorText(e, t)
-        onToast(message ? `${title}. ${message}` : title)
+        failToast(onToast, message ? `${title}. ${message}` : title)
       }
     )
   }
