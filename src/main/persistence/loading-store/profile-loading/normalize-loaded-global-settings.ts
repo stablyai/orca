@@ -44,6 +44,8 @@ import { ONE_SHOT_MIGRATION_MARKERS } from './new-profile-cohort-seeds'
 import { isTaskViewPresetId } from '../../../../shared/work-items/task-preset-query'
 import { normalizeAllowedUncHosts } from '../../../../shared/file-access/unc-host'
 import { normalizePausedAccounts } from '../../../../shared/settings/paused-accounts'
+import { normalizeCustomAcpAgents } from '#shared/acp/custom-acp-agents'
+import { normalizeCustomCliAgents } from '#shared/agent-launch/custom-cli-agents'
 import { normalizeWorkspaceDirHistory } from '../../../../shared/worktree/paths/orca-workspace-layout'
 
 export function normalizeLoadedGlobalSettings(
@@ -56,7 +58,6 @@ export function normalizeLoadedGlobalSettings(
     migratedExternalVisibility,
     migratedTerminalScrollback,
     migratedTerminalFontWeight,
-    migratedTerminalAttentionNotice,
     migratedTerminalTuiScrollSensitivity,
     migratedSourceControlAi,
     migratedOptionAsAlt,
@@ -68,7 +69,6 @@ export function normalizeLoadedGlobalSettings(
   } = terminal
   const {
     migratedPortugueseUiLanguage,
-    migratedExperimentalActivity,
     migratedAutoRenameBranchFromWork,
     migratedPluginSystemEnabled,
     migratedNestedWorkerMaxDepth,
@@ -145,7 +145,6 @@ export function normalizeLoadedGlobalSettings(
     ...migratedTerminalCursorStyle,
     terminalLineHeight: migratedTerminalLineHeight,
     ...migratedTerminalFontWeight,
-    ...migratedTerminalAttentionNotice,
     // False was always explicit; the old true default may be reset once.
     terminalRightClickToPaste: terminalRightClickToPasteDefaultedForPlatform
       ? (parsed.settings?.terminalRightClickToPaste ?? defaults.settings.terminalRightClickToPaste)
@@ -160,11 +159,6 @@ export function normalizeLoadedGlobalSettings(
       parsed.settings?.terminalRemotePredictiveEchoStyle
     ),
     ...migratedTerminalTuiScrollSensitivity.settings,
-    experimentalActivity: migratedExperimentalActivity,
-    experimentalActivityDefaultedOffForAllUsers: true,
-    agentsSidebarMigratedFromExperimental:
-      parsed.settings?.agentsSidebarMigratedFromExperimental === true ||
-      migratedExperimentalActivity,
     experimentalAgentDashboardEverEnabled:
       parsed.settings?.experimentalAgentDashboardEverEnabled === true ||
       parsed.settings?.experimentalAgentDashboardPopout === true ||
@@ -226,6 +220,8 @@ export function normalizeLoadedGlobalSettings(
       parsed.settings?.terminalShortcutPolicy
     ),
     disabledTuiAgents: migratedDisabledTuiAgents,
+    customAcpAgents: normalizeCustomAcpAgents(parsed.settings?.customAcpAgents),
+    customCliAgents: normalizeCustomCliAgents(parsed.settings?.customCliAgents),
     ...migratedAgentYoloDefaults,
     ...migratedAgentPermission,
     claudeAgentTeamsDefaultDisabledMigrated: true,

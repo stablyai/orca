@@ -1,10 +1,20 @@
 // Real Git: scanning, evaluating, and unregistering prunable worktrees whose directories were removed outside Orca.
 import { execFile } from 'node:child_process'
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, unlink, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  unlink,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import type { Repo } from '#shared/repository/repo-types'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
@@ -83,14 +93,15 @@ function createRemovalContext(repo: Repo): WorktreeIpcContext {
       getProfileStorageDirectory: () => scratchDir
     },
     runtime: {
-      clearOptimisticReconcileToken: noop,
       parts: {
         browser: { releaseRemovedWorktreeHostSessions: noop },
         commands: {
           acquireFileWatcherRemoval: () => Promise.resolve({ finish: () => resolved }),
           closeFileWatchersForRemoval: () => resolved
         },
+        ptyHost: { getPtyLivenessVerdict: () => null },
         stops: { stopTerminalsForWorktree: () => Promise.resolve({ stopped: 0 }) },
+        workspaces: { clearOptimisticReconcileToken: noop },
         workspaceRemoval: { publishWorktreeRemovalChange: noop }
       }
     },
@@ -103,6 +114,7 @@ beforeEach(async () => {
   scratchDir = await realpath(await mkdtemp(join(tmpdir(), 'orca-cleanup-prunable-')))
 })
 afterEach(async () => {
+  vi.restoreAllMocks()
   await Promise.all(
     restoreChmodPaths
       .splice(0)
@@ -235,6 +247,35 @@ it('judges a multi-repo workspace by every repo and lists its companion only onc
 
   await git(['worktree', 'remove', join(scratchDir, 'beta', 'web')], web.path)
   expect(await scan()).toEqual([alpha, own, ['beta/api', ['unchanged'], [], []]])
+})
+
+it('dates a multi-repo workspace by its most recently used checkout', async () => {
+  const { api, store } = await createMultiRepoWorkspaces(['alpha'])
+  const now = Date.now() + 40 * 24 * 60 * 60 * 1000
+  vi.spyOn(Date, 'now').mockReturnValue(now)
+  const lastUse = async () => {
+    const { candidates } = await scanWorkspaceCleanup(store, {
+      worktreeIds: [`web::${join(scratchDir, 'alpha', 'web')}`],
+      refreshActivity: true
+    })
+    return candidates.map(({ reasons, lastActivityAt, activityUnreadable }) => [
+      reasons.includes('inactive'),
+      lastActivityAt === now,
+      activityUnreadable
+    ])
+  }
+  expect(await lastUse()).toEqual([[true, false, undefined]])
+
+  // Its project can be a plain folder by now; the checkout's cut-off reflog still counts.
+  api.kind = 'folder'
+  const reflog = join(api.path, '.git', 'worktrees', 'api', 'logs', 'HEAD')
+  const savedReflog = await readFile(reflog, 'utf8')
+  await writeFile(reflog, `${savedReflog}${'a'.repeat(40)} `)
+  expect(await lastUse()).toEqual([[true, false, true]])
+  await writeFile(reflog, savedReflog)
+
+  await utimes(join(api.path, '.git', 'worktrees', 'api', 'HEAD'), now / 1000, now / 1000)
+  expect(await lastUse()).toEqual([[false, true, undefined]])
 })
 
 it('keeps a companion checkout hidden while its workspace repo cannot be read', async () => {

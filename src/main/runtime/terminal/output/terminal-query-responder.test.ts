@@ -57,7 +57,7 @@ function createResponderRuntime(opts: { rendererBuffer?: RendererBufferStub } = 
   const runtime = new OrcaRuntimeService(store)
   const replies: { ptyId: string; data: string }[] = []
   const inputKinds: TerminalInputKind[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (ptyId, data, inputKind) => {
       replies.push({ ptyId, data })
       inputKinds.push(inputKind)

@@ -33,7 +33,7 @@ export async function assertRestartKeptConversation(
     const offersResume = !isBotGroupMemberSession(sessionId)
     if (
       !(await sentByPerson(next, journal, offersResume)) ||
-      !(await journal.reads.hasProviderTurn(lost.handle.nativeId))
+      !(await journal.reads.hasProviderTurn(lost.handle.nativeId, lost.mintedAtFence))
     ) {
       return
     }

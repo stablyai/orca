@@ -115,7 +115,6 @@ function createContext(repo: Repo, mainWindow: BrowserWindow): WorktreeRemovalCo
       getProfileStorageDirectory: () => scratchDir
     },
     runtime: {
-      clearOptimisticReconcileToken: () => {},
       parts: {
         browser: { releaseRemovedWorktreeHostSessions: () => {} },
         commands: {
@@ -123,6 +122,7 @@ function createContext(repo: Repo, mainWindow: BrowserWindow): WorktreeRemovalCo
           closeFileWatchersForRemoval: async () => {}
         },
         stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) },
+        workspaces: { clearOptimisticReconcileToken: () => {} },
         workspaceRemoval: {
           publishWorktreeRemovalChange: (repoId: string) =>
             notifyWorktreesChanged(mainWindow, repoId)

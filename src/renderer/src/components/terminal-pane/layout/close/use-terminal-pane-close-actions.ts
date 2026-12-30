@@ -97,7 +97,7 @@ export function useTerminalPaneCloseActions({
       } else {
         syncPanePtyLayoutBinding(paneId, null)
       }
-      manager.closePane(paneId, reason === 'user')
+      manager.closePane(paneId, { closedByUser: reason === 'user' })
     },
     [
       clearSessionRestoredBannerForPane,
@@ -207,7 +207,10 @@ export function useTerminalPaneCloseActions({
         RUNNING_CLOSE_PROBE_TIMEOUT_MS
       )
       // Reuse tab-close admission so unanswered-host behavior cannot drift between split and tab closes.
-      void probePtyRunningWork([ptyId], { timeoutMs: RUNNING_CLOSE_PROBE_TIMEOUT_MS })
+      void probePtyRunningWork([ptyId], {
+        timeoutMs: RUNNING_CLOSE_PROBE_TIMEOUT_MS,
+        leaveStoppedHost: true
+      })
         .then((probes) => {
           clearTimeout(probeTimeout)
           decide(() => {

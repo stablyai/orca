@@ -197,6 +197,32 @@ describe('isFilePathCodeSpan', () => {
   })
 })
 
+it('preserves line-like Markdown heading fragments in relative links and file URIs', () => {
+  // Why: `#l2-cache` was read as line 2, so the link opened the wrong place instead of the heading.
+  expect(
+    ['cpu.md#l2-cache', 'file:///repo/docs/cpu.md#l2-cache'].map((href) => {
+      const route = routeMarkdownHref(href)
+      if (route.kind !== 'file') {
+        throw new Error(`Expected file route for ${href}`)
+      }
+      return {
+        pathText: route.pathText,
+        anchor: route.anchor,
+        ...splitFilePathLineSuffix(route.pathText)
+      }
+    })
+  ).toEqual([
+    { pathText: 'cpu.md', path: 'cpu.md', anchor: 'l2-cache', line: null, column: null },
+    {
+      pathText: 'file:///repo/docs/cpu.md#l2-cache',
+      path: '/repo/docs/cpu.md',
+      anchor: 'l2-cache',
+      line: null,
+      column: null
+    }
+  ])
+})
+
 it('preserves a literal citation filename through streaming repair and file location parsing', () => {
   const tree = parseMobileMarkdownTree(
     ':codex-file-citation{path="/tmp/研究/report[Q1.pdf:12" purpose="source"} **Ready',

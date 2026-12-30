@@ -106,16 +106,15 @@ function resolveIssueTitle(
   if (worktree.linkedIssue == null || !repo || !sources.issueCache) {
     return ''
   }
-  const key = getIssueCacheKey(
-    repo.path,
-    repo.id,
-    worktree.linkedIssue,
-    undefined,
-    repo.connectionId,
-    repo.executionHostId,
-    false,
-    getWorktreeGitHubIssueRepository(worktree)
-  )
+  const key = getIssueCacheKey({
+    repoPath: repo.path,
+    repoId: repo.id,
+    issueNumber: worktree.linkedIssue,
+    connectionId: repo.connectionId,
+    executionHostId: repo.executionHostId,
+    hasRepoOwner: false,
+    ownerRepo: getWorktreeGitHubIssueRepository(worktree)
+  })
   return sources.issueCache[key]?.data?.title ?? ''
 }
 

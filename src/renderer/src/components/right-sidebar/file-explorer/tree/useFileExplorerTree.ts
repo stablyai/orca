@@ -30,6 +30,7 @@ import {
 } from './use-file-explorer-shown-listings'
 import { useFileExplorerStatPath } from './use-file-explorer-stat-path'
 import {
+  fileExplorerWorktreeSnapshotKey,
   foldersToRecheck,
   keepFileExplorerTree,
   type FileExplorerTreeOwner
@@ -200,12 +201,20 @@ export function useFileExplorerTree(
       if (!worktreePath) {
         return
       }
+      // A late import can still refresh a hidden tree, but not one reset for another workspace.
+      const owner = treeOwnerRef.current
+      if (
+        owner &&
+        owner.workspaceKey !== fileExplorerWorktreeSnapshotKey(activeWorktreeId, worktreePath)
+      ) {
+        return
+      }
       await loadDir(dirPath, fileExplorerDirDepth(worktreePath, dirPath), {
         force: true,
         wakeWslDistro: options?.wakeWslDistro
       })
     },
-    [worktreePath, loadDir]
+    [activeWorktreeId, worktreePath, loadDir]
   )
 
   const loadMoreDir = useFileExplorerLoadMoreDir({

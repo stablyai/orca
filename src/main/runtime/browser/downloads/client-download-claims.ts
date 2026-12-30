@@ -315,7 +315,7 @@ export function releasePageClaims(pageId: string, generation?: number): void {
     const { browserPageId, pageHostGeneration } = entry.start
     if (
       !entry.committing &&
-      needsConfirmation(entry.claim) &&
+      (needsConfirmation(entry.claim) || 'openSink' in entry.claim) &&
       browserPageId === pageId &&
       (generation === undefined || generation === pageHostGeneration)
     ) {

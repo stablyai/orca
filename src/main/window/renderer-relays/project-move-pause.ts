@@ -10,7 +10,7 @@ import {
   type ProjectMovePauseWindow
 } from './project-move-pause-window'
 
-type SleepRuntime = {
+type SleepsWorkspaces = {
   sleepWorkspaces: (request: WorkspaceSleepRequest) => Promise<WorkspaceSleepOutcome[]>
 }
 
@@ -47,7 +47,7 @@ export class ProjectMovePauseError extends Error {
  */
 export async function pauseWorkspacesForProjectMove(
   windowsOf: ProjectMovePauseWindowsOf,
-  runtime: SleepRuntime,
+  workspaces: SleepsWorkspaces,
   worktreeIds: readonly string[]
 ): Promise<WorkspaceSleepOutcome[]> {
   const ids = [...new Set(worktreeIds)]
@@ -82,7 +82,7 @@ export async function pauseWorkspacesForProjectMove(
       return prepared.targets.filter((target) => ownedIds.has(target.worktreeId))
     })
     assertSameWindows()
-    outcomes = await runtime.sleepWorkspaces({
+    outcomes = await workspaces.sleepWorkspaces({
       targets: targets.flat(),
       markChatsAsleep: false,
       projectMovePauseId: requestId

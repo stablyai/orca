@@ -29,7 +29,7 @@ export function reviewSetsSourceControlBaseRef(input: {
     : input.review.state === 'open' || input.review.state === 'draft'
 }
 
-export function resolveSourceControlBaseRef(input: {
+function resolveSourceControlBaseRef(input: {
   worktreeBaseRef?: string | null
   review?: SourceControlReviewBase | null
   repoBaseRef?: string | null
@@ -147,7 +147,13 @@ function resolveHostedReviewCompareBaseRef(
       return rewritten
     }
   }
-  return null
+  // Last resort, so a remote-qualified default still names the remote: default probes return bare main/master.
+  return candidates.some(isBareBranchName) ? `refs/heads/${branch}` : null
+}
+
+function isBareBranchName(candidate: string | null | undefined): boolean {
+  const trimmed = candidate?.trim()
+  return trimmed ? !trimmed.includes('/') && !isFullGitCommitOid(trimmed) : false
 }
 
 function rewriteCompareBaseBranchFromCandidate(
@@ -169,6 +175,10 @@ function rewriteCompareBaseBranchFromCandidate(
   const headsRefPrefix = 'refs/heads/'
   if (trimmed.startsWith(headsRefPrefix)) {
     return `${headsRefPrefix}${branch}`
+  }
+  // Tags and other refs/* namespaces have no branch slot to rewrite.
+  if (trimmed.startsWith('refs/')) {
+    return null
   }
   const slashIndex = trimmed.indexOf('/')
   return slashIndex > 0 ? `${trimmed.slice(0, slashIndex)}/${branch}` : null

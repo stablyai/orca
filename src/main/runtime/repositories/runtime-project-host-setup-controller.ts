@@ -1,3 +1,4 @@
+import type { ProjectRemovalCaller } from '../../persistence/tracking-repos/project-removal-caller'
 import type {
   Project,
   ProjectHostSetup,
@@ -230,7 +231,10 @@ export class RuntimeProjectHostSetupController {
     return result
   }
 
-  deleteSetup(args: ProjectHostSetupDeleteArgs): ProjectHostSetupDeleteResult {
+  deleteSetup(
+    args: ProjectHostSetupDeleteArgs,
+    caller?: ProjectRemovalCaller
+  ): ProjectHostSetupDeleteResult {
     const store = this.deps.getStore()
     if (!store) {
       throw new Error('runtime_unavailable')
@@ -244,7 +248,7 @@ export class RuntimeProjectHostSetupController {
       }
       releaseWorktreeCreatePreparationsForRepo(store, repo)
     }
-    const result = store.deleteProjectHostSetup(args)
+    const result = store.deleteProjectHostSetup(args, caller)
     if (!result) {
       throw new Error(`Project host setup not found: ${args.setupId}`)
     }

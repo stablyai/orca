@@ -74,7 +74,10 @@ type WslMainLaunchStore = WslMappedDriveLaunchStore &
  */
 export async function loadWslMappedDriveStartup(
   userDataPath: string,
-  main?: Omit<MainWslBridgeOfflineLaunch, 'hostSetupFailed'>
+  main?: Omit<MainWslBridgeOfflineLaunch, 'hostSetupFailed'> & {
+    /** Holds for moves an older build stopped, which it kept no hold for. */
+    noteStoppedMoves: () => Promise<void>
+  }
 ): Promise<(store: WslMainLaunchStore) => Promise<void>> {
   if (process.platform !== 'win32') {
     return async () => undefined
@@ -93,12 +96,18 @@ export async function loadWslMappedDriveStartup(
   return async (store) => {
     // This install's offline answer first, before any project is covered.
     if (main && store.getSettings) {
-      const hostSetupFailed = loadWslHostSetupFailures(userDataPath, () =>
+      const holdBridge = loadWslHostSetupFailures(userDataPath, () =>
         wslBridgeHoldProjectRoots(store)
       )
       await resolveMainWslBridgeOffline(
         { getSettings: () => store.getSettings?.() ?? {} },
-        { ...main, hostSetupFailed }
+        {
+          ...main,
+          hostSetupFailed: async () => {
+            await main.noteStoppedMoves()
+            return await holdBridge()
+          }
+        }
       )
     }
     // The same saved rows bound the bridge's offline state, in main and in a backend core alike.

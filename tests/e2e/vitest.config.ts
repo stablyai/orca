@@ -1,3 +1,4 @@
+import '../../config/scripts/test-runtime/environment/remove-live-orca-env.mjs'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({

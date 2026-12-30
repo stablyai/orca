@@ -57,7 +57,7 @@ const OfferDestinationAgents = lazyZodSchema(() =>
 
 async function resolveOfferServer(runtime: OrcaRuntimeService, selector: string) {
   try {
-    return await runtime.resolveOrchestrationWorkerServer(selector)
+    return await runtime.parts.orchestration.resolveOrchestrationWorkerServer(selector)
   } catch (error) {
     if (error instanceof RuntimeEnvironmentStoreError && error.code === 'invalid_argument') {
       throw new InvalidArgumentError(error.message)
@@ -121,7 +121,7 @@ async function readBotOfferDestination(
 ): Promise<{ destination: BotOfferDestination; nameTaken: boolean }> {
   const read = async <T>(method: string, schema: z.ZodType<T>, params?: unknown): Promise<T> => {
     const result = schema.safeParse(
-      await runtime.callOrchestrationWorkerServer(
+      await runtime.parts.orchestration.callOrchestrationWorkerServer(
         server.environmentId,
         method,
         params,
@@ -210,19 +210,22 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
   callers: { phone: 'refused', teammate: 'refused' },
   params: BotCreateOfferRequest,
   handler: async ({ callerSessionId, on, ...proposal }, { runtime, pairedDeviceId }) => {
-    runtime.bots.assertEnabled()
+    runtime.parts.bots.records.assertEnabled()
     // A session id names a chat only on its own host.
-    const bot = pairedDeviceId === undefined ? botOfSession(runtime.bots, callerSessionId) : null
+    const bot =
+      pairedDeviceId === undefined
+        ? botOfSession(runtime.parts.bots.records, callerSessionId)
+        : null
     if (!bot) {
       throw new InvalidArgumentError("Run this from a bot's chat.")
     }
-    if (runtime.lookAround.botOfLook(callerSessionId)) {
+    if (runtime.parts.bots.lookAround.botOfLook(callerSessionId)) {
       throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
     }
     const wanted = proposal.name.toLowerCase()
     if (
       on === undefined &&
-      runtime.bots.list().some((entry) => entry.name.toLowerCase() === wanted)
+      runtime.parts.bots.records.list().some((entry) => entry.name.toLowerCase() === wanted)
     ) {
       return {
         offered: false,

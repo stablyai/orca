@@ -73,11 +73,17 @@ export type DirectorPath = (typeof DIRECTOR_PATHS)[number]
 // records of an assign (host-relay/director-placement.ts) and the Worker's of a resolve for a host not held
 // here (director.ts). Each such request is also recorded with its status ('assign:503',
 // 'assign:200', 'resolve:503'), so they are left out of the path's request count.
-export const DIRECTOR_NON_STATUS_LABELS = ['assign:elsewhere', 'assign:take_back', 'resolve:unassigned']
+export const DIRECTOR_NON_STATUS_LABELS = [
+  'assign:elsewhere',
+  'assign:take_back',
+  'resolve:unassigned'
+]
 
 function positive(value: string | undefined, fallback: number): number {
   const parsed = Number(value)
-  return value !== undefined && value !== '' && Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback
+  return value !== undefined && value !== '' && Number.isFinite(parsed) && parsed >= 0
+    ? parsed
+    : fallback
 }
 
 export function thresholds(env: AlertsEnv): Thresholds {
@@ -152,7 +158,11 @@ export const ADMIN_SUCCESS_LABELS = [
 
 export type Counts = Record<string, number>
 // `prior` is the previous window; rules that compare against it never count as breaching "before".
-export type Rule = { id: string; describe: (now: Counts) => string; breach: (c: Counts, t: Thresholds, prior?: Counts) => boolean }
+export type Rule = {
+  id: string
+  describe: (now: Counts) => string
+  breach: (c: Counts, t: Thresholds, prior?: Counts) => boolean
+}
 
 const quoted = (labels: string[]) => labels.map((l) => `'${l}'`).join(', ')
 
@@ -166,7 +176,9 @@ ${DIRECTOR_PATHS.flatMap((path) => [
   `sumIf(_sample_interval, blob1 = 'director' AND blob2 = '${path}:401') AS director_${path}_401,`,
   `sumIf(_sample_interval, blob1 = 'director' AND startsWith(blob2, '${path}:4')) AS director_${path}_4xx,`,
   `sumIf(_sample_interval, blob1 = 'director' AND startsWith(blob2, '${path}:5')) AS director_${path}_5xx,`
-]).map((line) => `  ${line}`).join('\n')}
+])
+  .map((line) => `  ${line}`)
+  .join('\n')}
   sumIf(_sample_interval, blob1 = 'director' AND startsWith(blob2, 'config:')) AS director_config_invalid,
   sumIf(_sample_interval, blob1 = 'front_door_director' AND startsWith(blob2, 'config:')) AS front_door_director_config_invalid,
   sumIf(_sample_interval, blob1 = 'director' AND blob2 = 'assign:elsewhere') AS director_assign_elsewhere,
@@ -208,19 +220,46 @@ const hellos = (c: Counts) => c.phone_open + c.control_active
 const directorRequests = (c: Counts, path: DirectorPath) => c[`director_${path}`] ?? 0
 // An assign for a host held elsewhere and a resolve for a host not held here are answered 503 too;
 // each has its own count rule, so neither is counted as a failure here.
-const directorNot5xx: Partial<Record<DirectorPath, string>> = { assign: 'director_assign_elsewhere', resolve: 'director_resolve_unassigned' }
+const directorNot5xx: Partial<Record<DirectorPath, string>> = {
+  assign: 'director_assign_elsewhere',
+  resolve: 'director_resolve_unassigned'
+}
 const director5xx = (c: Counts, path: DirectorPath) => {
   const own = directorNot5xx[path]
   return Math.max(0, (c[`director_${path}_5xx`] ?? 0) - (own ? (c[own] ?? 0) : 0))
 }
 const director401 = (c: Counts, path: DirectorPath) => c[`director_${path}_401`] ?? 0
-const directorOther4xx = (c: Counts, path: DirectorPath) => Math.max(0, (c[`director_${path}_4xx`] ?? 0) - director401(c, path))
+const directorOther4xx = (c: Counts, path: DirectorPath) =>
+  Math.max(0, (c[`director_${path}_4xx`] ?? 0) - director401(c, path))
 
 type DirectorKind = '5xx' | '401' | '4xx'
-const DIRECTOR_KINDS: Record<DirectorKind, { failing: (c: Counts, path: DirectorPath) => number; minimum: (t: Thresholds) => number; share: (t: Thresholds, path: DirectorPath) => number; what: string }> = {
-  '5xx': { failing: director5xx, minimum: () => DIRECTOR_5XX_MIN, share: (t) => t.director5xxPct, what: '5xx' },
-  '401': { failing: director401, minimum: () => DIRECTOR_401_MIN, share: (t, path) => t.director401Pct[path], what: '401' },
-  '4xx': { failing: directorOther4xx, minimum: (t) => t.director4xxMin, share: (t) => t.director4xxPct, what: '4xx other than 401' }
+const DIRECTOR_KINDS: Record<
+  DirectorKind,
+  {
+    failing: (c: Counts, path: DirectorPath) => number
+    minimum: (t: Thresholds) => number
+    share: (t: Thresholds, path: DirectorPath) => number
+    what: string
+  }
+> = {
+  '5xx': {
+    failing: director5xx,
+    minimum: () => DIRECTOR_5XX_MIN,
+    share: (t) => t.director5xxPct,
+    what: '5xx'
+  },
+  '401': {
+    failing: director401,
+    minimum: () => DIRECTOR_401_MIN,
+    share: (t, path) => t.director401Pct[path],
+    what: '401'
+  },
+  '4xx': {
+    failing: directorOther4xx,
+    minimum: (t) => t.director4xxMin,
+    share: (t) => t.director4xxPct,
+    what: '4xx other than 401'
+  }
 }
 
 function directorShareRule(path: DirectorPath, kind: DirectorKind): Rule {
@@ -231,11 +270,13 @@ function directorShareRule(path: DirectorPath, kind: DirectorKind): Rule {
       directorRequests(c, path) >= t.directorMinVolume &&
       failing(c, path) >= minimum(t) &&
       pct(failing(c, path), directorRequests(c, path)) > share(t, path),
-    describe: (c) => `director /v1/${path} ${what} ${failing(c, path)} = ${pct(failing(c, path), directorRequests(c, path)).toFixed(1)}% of ${directorRequests(c, path)} requests in ${WINDOW_MIN} min`
+    describe: (c) =>
+      `director /v1/${path} ${what} ${failing(c, path)} = ${pct(failing(c, path), directorRequests(c, path)).toFixed(1)}% of ${directorRequests(c, path)} requests in ${WINDOW_MIN} min`
   }
 }
 
-const configProblems = (c: Counts) => (c.director_config_invalid ?? 0) + (c.front_door_director_config_invalid ?? 0)
+const configProblems = (c: Counts) =>
+  (c.director_config_invalid ?? 0) + (c.front_door_director_config_invalid ?? 0)
 
 const DIRECTOR_RULES: Rule[] = [
   {
@@ -263,7 +304,8 @@ const DIRECTOR_RULES: Rule[] = [
     // told to retry and keeps reaching a director that will not place it.
     id: 'director-assign-elsewhere',
     breach: (c, t) => (c.director_assign_elsewhere ?? 0) >= t.directorElsewhereMin,
-    describe: (c) => `${c.director_assign_elsewhere ?? 0} assigns for hosts held elsewhere in ${WINDOW_MIN} min`
+    describe: (c) =>
+      `${c.director_assign_elsewhere ?? 0} assigns for hosts held elsewhere in ${WINDOW_MIN} min`
   },
   {
     // A resolve for a host this edge does not hold (never placed, moved away, mid-move; director.ts):
@@ -271,7 +313,8 @@ const DIRECTOR_RULES: Rule[] = [
     // floor is generous; a flood means phones are polling for hosts the edge will not answer.
     id: 'director-resolve-unassigned',
     breach: (c, t) => (c.director_resolve_unassigned ?? 0) >= t.directorUnassignedMin,
-    describe: (c) => `${c.director_resolve_unassigned ?? 0} resolves for hosts not held here in ${WINDOW_MIN} min`
+    describe: (c) =>
+      `${c.director_resolve_unassigned ?? 0} resolves for hosts not held here in ${WINDOW_MIN} min`
   },
   // A routed path (DIRECTOR_ROUTED_PATHS) that had traffic went silent while the edge's own traffic
   // carries on: its routing (DNS, the front door, a route rule) broke or moved without the list.
@@ -283,7 +326,8 @@ const DIRECTOR_RULES: Rule[] = [
       directorRequests(prior, path) >= t.directorMinVolume &&
       directorRequests(c, path) === 0 &&
       hellos(c) >= t.minVolume,
-    describe: (c) => `no director /v1/${path} requests in ${WINDOW_MIN} min while the edge saw ${hellos(c)} hellos`
+    describe: (c) =>
+      `no director /v1/${path} requests in ${WINDOW_MIN} min while the edge saw ${hellos(c)} hellos`
   }))
 ]
 
@@ -292,12 +336,14 @@ export const RULES: Rule[] = [
     // 4401 disables phone credentials; a spike means the edge is wrongly refusing good clients.
     id: 'auth-refusals',
     breach: (c, t) => hellos(c) >= t.minVolume && pct(c.refuse_4401, hellos(c)) > 0.5,
-    describe: (c) => `4401 refusals ${c.refuse_4401} = ${pct(c.refuse_4401, hellos(c)).toFixed(2)}% of hellos`
+    describe: (c) =>
+      `4401 refusals ${c.refuse_4401} = ${pct(c.refuse_4401, hellos(c)).toFixed(2)}% of hellos`
   },
   {
     id: 'busy-refusals',
     breach: (c, t) => hellos(c) >= t.minVolume && pct(c.refuse_busy, hellos(c)) > 5,
-    describe: (c) => `4429/4503 refusals ${c.refuse_busy} = ${pct(c.refuse_busy, hellos(c)).toFixed(1)}% of hellos`
+    describe: (c) =>
+      `4429/4503 refusals ${c.refuse_busy} = ${pct(c.refuse_busy, hellos(c)).toFixed(1)}% of hellos`
   },
   {
     // Desktops refused for a stale assignment epoch. They retry every few seconds on the epoch they
@@ -310,20 +356,28 @@ export const RULES: Rule[] = [
   {
     id: 'database',
     breach: (c) => c.db_ops >= 20 && (pct(c.db_failures, c.db_ops) > 1 || c.db_p95_ms > 300),
-    describe: (c) => `database failures ${pct(c.db_failures, c.db_ops).toFixed(1)}% of ${c.db_ops} ops, p95 ${Math.round(c.db_p95_ms)} ms`
+    describe: (c) =>
+      `database failures ${pct(c.db_failures, c.db_ops).toFixed(1)}% of ${c.db_ops} ops, p95 ${Math.round(c.db_p95_ms)} ms`
   },
   {
     // Mass drop: control closes jump to 3x the previous window.
     id: 'mass-drop',
-    breach: (c, t, prior) => prior !== undefined && c.control_close >= t.minVolume && c.control_close > 3 * Math.max(1, prior.control_close),
-    describe: (c) => `control closes ${c.control_close} in ${WINDOW_MIN} min, over 3x the previous window`
+    breach: (c, t, prior) =>
+      prior !== undefined &&
+      c.control_close >= t.minVolume &&
+      c.control_close > 3 * Math.max(1, prior.control_close),
+    describe: (c) =>
+      `control closes ${c.control_close} in ${WINDOW_MIN} min, over 3x the previous window`
   },
   {
     // Mass drop with no close events (object reset or eviction drops sockets silently): the
     // desktops come back, so control hellos jump. Floor keeps a small cohort's noise quiet.
     id: 'reconnect-surge',
-    breach: (c, t, prior) => prior !== undefined && (c.reconnects ?? 0) >= Math.max(3 * (prior.reconnects ?? 0), t.surgeMin),
-    describe: (c) => `control hellos ${c.reconnects ?? 0} in ${WINDOW_MIN} min, at least 3x the previous window`
+    breach: (c, t, prior) =>
+      prior !== undefined &&
+      (c.reconnects ?? 0) >= Math.max(3 * (prior.reconnects ?? 0), t.surgeMin),
+    describe: (c) =>
+      `control hellos ${c.reconnects ?? 0} in ${WINDOW_MIN} min, at least 3x the previous window`
   },
   {
     // The director's calls failing (bad signature, stale or conflicting pushes, errors).
@@ -335,15 +389,19 @@ export const RULES: Rule[] = [
     // Below the share rules' volume a handful of 4401s is still worth a look.
     id: 'auth-refusals-low-volume',
     breach: (c, t) => hellos(c) < t.minVolume && c.refuse_4401 >= LOW_VOLUME_4401_MIN,
-    describe: (c) => `4401 refusals ${c.refuse_4401} in ${WINDOW_MIN} min at low volume (${hellos(c)} hellos)`
+    describe: (c) =>
+      `4401 refusals ${c.refuse_4401} in ${WINDOW_MIN} min at low volume (${hellos(c)} hellos)`
   },
   {
     // Controls kept past their token's expiry because relay keys are unavailable (host-relay/control-liveness.ts):
     // the hold hides the outage from the 4401 rules until it runs out. Unjudged refreshes keep it
     // firing for the whole outage once new holds stop (each token is held once).
     id: 'auth-keys-unavailable',
-    breach: (c) => (c.auth_held ?? 0) >= AUTH_HELD_MIN || (c.refresh_keys_unavailable ?? 0) >= KEYS_UNAVAILABLE_REFRESH_MIN,
-    describe: (c) => `${c.auth_held ?? 0} controls held past expiry for unavailable relay keys, ${c.refresh_keys_unavailable ?? 0} unjudged refreshes in ${WINDOW_MIN} min`
+    breach: (c) =>
+      (c.auth_held ?? 0) >= AUTH_HELD_MIN ||
+      (c.refresh_keys_unavailable ?? 0) >= KEYS_UNAVAILABLE_REFRESH_MIN,
+    describe: (c) =>
+      `${c.auth_held ?? 0} controls held past expiry for unavailable relay keys, ${c.refresh_keys_unavailable ?? 0} unjudged refreshes in ${WINDOW_MIN} min`
   },
   {
     // Dead man: traffic stopped (the edge or its metrics went silent) after a window that had some.
@@ -355,8 +413,11 @@ export const RULES: Rule[] = [
     // Worker / Durable Object invocations that ended in an error (Cloudflare GraphQL; absent when
     // CF_GRAPHQL_TOKEN is unset, and then never breaching).
     id: 'cloudflare-errors',
-    breach: (c, t) => (c.cf_errors ?? 0) > t.cfErrorsMin && pct(c.cf_errors ?? 0, c.cf_invocations ?? 0) > t.cfErrorsPct,
-    describe: (c) => `Worker/Durable Object errors ${c.cf_errors} = ${pct(c.cf_errors ?? 0, c.cf_invocations ?? 0).toFixed(1)}% of ${c.cf_invocations} invocations in ${WINDOW_MIN} min`
+    breach: (c, t) =>
+      (c.cf_errors ?? 0) > t.cfErrorsMin &&
+      pct(c.cf_errors ?? 0, c.cf_invocations ?? 0) > t.cfErrorsPct,
+    describe: (c) =>
+      `Worker/Durable Object errors ${c.cf_errors} = ${pct(c.cf_errors ?? 0, c.cf_invocations ?? 0).toFixed(1)}% of ${c.cf_invocations} invocations in ${WINDOW_MIN} min`
   },
   ...DIRECTOR_RULES
 ]

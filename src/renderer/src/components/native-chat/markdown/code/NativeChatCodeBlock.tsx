@@ -74,7 +74,8 @@ export function NativeChatCodeBlock({
       {language ? (
         <div
           className={cn(
-            'flex items-center justify-between gap-2 px-3',
+            // Not the message's words, so a copied or quoted selection leaves them out.
+            'flex select-none items-center justify-between gap-2 px-3',
             htmlDocument ? 'h-8.5' : 'h-7.5'
           )}
         >

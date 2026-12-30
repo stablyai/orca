@@ -2,24 +2,34 @@
 import { useContext } from 'react'
 import type React from 'react'
 import { cn } from '@/lib/class-names'
-import { SyntaxColorSchemeContext } from '@/lib/syntax-highlighting/syntax-color-scheme'
 import { useTranslate } from '@/i18n/use-translate'
 import { isPlanApprovalSubject } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import type { ChatApproval } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatInSubagentSheet } from '../subagents/native-chat-subagent-sheet-context'
+import {
+  repeatsApprovalChangeFile,
+  type NativeChatApprovalChange as Change
+} from '#shared/native-chat/input/native-chat-approval-change'
+import { NativeChatApprovalChange } from './NativeChatApprovalChange'
 import { NativeChatApprovalDetail } from './NativeChatApprovalDetail'
 import { NativeChatUrlTarget } from './NativeChatUrlRequest'
 
 /** A quiet card's clamped detail; `text` is null when the card draws its detail in full. */
-type ApprovalQuietDetail = { text: string | null; otherArguments: string | null; open: boolean }
+type ApprovalQuietDetail = {
+  text: string | null
+  otherArguments: string | null
+  open: boolean
+  change: Change | null
+}
 
 type ElementRef = React.RefObject<HTMLDivElement | null>
 
 /** What an approval is about, between its title and its choices. */
 export function NativeChatApprovalContext({
   approval,
+  change,
   countdown,
   neededPath,
   newerSubject,
@@ -32,6 +42,8 @@ export function NativeChatApprovalContext({
   children
 }: {
   approval: ChatApproval
+  /** The change its request previews. */
+  change: Change | null
   countdown: string | undefined
   neededPath: string | null
   /** The subject comes from a newer Orca, so only the card's cancel answers it. */
@@ -79,7 +91,7 @@ export function NativeChatApprovalContext({
       )}
     >
       {countdown ? <p className="tabular-nums">{countdown}</p> : null}
-      {approval.description ? (
+      {approval.description && !repeatsApprovalChangeFile(approval.description, change) ? (
         <p className="whitespace-pre-wrap break-words">{approval.description}</p>
       ) : null}
       {neededPath ? (
@@ -134,16 +146,13 @@ export function NativeChatApprovalRequest({
   const t = useTranslate()
   return isPlanApprovalSubject(approval.subject) ? (
     <div data-native-chat-approval-plan="true">
-      {/* The security surface follows the app's scheme, so its syntax colors do too. */}
-      <SyntaxColorSchemeContext.Provider value={null}>
-        <NativeChatMarkdown
-          content={approval.subject.text}
-          variant="document"
-          className="text-sm text-chat-foreground"
-          renderCodeBlock={NativeChatCodeBlock}
-          linkifyFilePaths
-        />
-      </SyntaxColorSchemeContext.Provider>
+      <NativeChatMarkdown
+        content={approval.subject.text}
+        variant="document"
+        className="text-sm text-chat-foreground"
+        renderCodeBlock={NativeChatCodeBlock}
+        linkifyFilePaths
+      />
       {approval.subject.filePath ? (
         <p className="mt-2 break-all">
           <span className="font-medium text-foreground">
@@ -155,8 +164,12 @@ export function NativeChatApprovalRequest({
     </div>
   ) : url !== null ? (
     <NativeChatUrlTarget url={url} />
+  ) : quietDetail.change !== null && !quietDetail.open ? (
+    <div className={cn(roomy && 'rounded-lg bg-foreground/5 px-3 py-2.5')}>
+      <NativeChatApprovalChange change={quietDetail.change} />
+    </div>
   ) : quietDetail.text !== null ? (
-    <div className={cn('space-y-1', roomy && 'rounded-md bg-foreground/5 px-3 py-2.5')}>
+    <div className={cn('space-y-1', roomy && 'rounded-lg bg-foreground/5 px-3 py-2.5')}>
       <div
         ref={quietDetailRef}
         data-native-chat-approval-detail="true"

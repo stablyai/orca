@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { ensureLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
@@ -192,9 +193,13 @@ export async function loadProjectLaunchContext(
     // An unknown capability keeps the existing launch path.
   }
   return supported
-    ? callRuntimeRpc<ProjectLaunchContext>(target, 'preflight.detectAgents', {
-        project: { repo: `id:${repoId}` }
-      })
+    ? callRuntimeRpc<Extract<RpcResultByMethod['preflight.detectAgents'], { agents: unknown }>>(
+        target,
+        'preflight.detectAgents',
+        {
+          project: { repo: `id:${repoId}` }
+        }
+      )
     : undefined
 }
 

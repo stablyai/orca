@@ -1,7 +1,9 @@
 import { adoptSavedWorkspaceUnread } from '@/store/slices/workspace-attention/saved-workspace-unread'
+import { adoptSavedWorkspaceDiffComments } from '@/store/slices/diff-comments/saved-workspace-diff-comments'
 import { applyLocalWorktreeMetadataSet } from './worktree-metadata-set-events'
 import { applyWorktreeHeadIdentities } from '@/store/slices/worktrees/listing/worktree-head-identity-apply'
 import type { WorktreeChangeRefreshQueue } from './worktree-change-refresh-queue'
+import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { adoptFromEndpoint } from '@/store/host-catalog/endpoint-catalog-adoption'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -72,6 +74,12 @@ export function registerProjectCatalogIpcBridge(
     )
   )
 
+  unsubs.push(
+    window.api.sparsePresets.onChanged(({ repoId }) => {
+      void appStoreActions.refreshLocalSparsePresets(repoId)
+    })
+  )
+
   if (window.api.worktrees.onMetadataSet) {
     unsubs.push(window.api.worktrees.onMetadataSet(applyLocalWorktreeMetadataSet))
   }
@@ -80,6 +88,14 @@ export function registerProjectCatalogIpcBridge(
     unsubs.push(
       window.api.worktrees.onUnreadChanged((change) =>
         adoptSavedWorkspaceUnread(useAppStore.setState, change)
+      )
+    )
+  }
+
+  if (window.api.worktrees.onDiffCommentsChanged) {
+    unsubs.push(
+      window.api.worktrees.onDiffCommentsChanged((change) =>
+        adoptSavedWorkspaceDiffComments(useAppStore.setState, change)
       )
     )
   }

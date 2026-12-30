@@ -1,4 +1,6 @@
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import type { ZcodeAppServerConnection } from '../../app-server/zcode-app-server-connection-types'
+import { ZcodeAppServerRequestError } from '../../app-server/zcode-app-server-errors'
 import {
   asJsonRecord as asRecord,
   readNonEmptyString as readString
@@ -18,6 +20,13 @@ const ZCODE_MODE_BY_PERMISSION: Record<string, string> = {
   ask: 'build',
   'accept-edits': 'edit',
   'full-access': 'yolo'
+}
+
+const ZCODE_MODE_RANK: Partial<Record<string, number>> = {
+  build: 0,
+  auto: 0,
+  edit: 1,
+  yolo: 2
 }
 
 export function permissionModeOfZcodeMode(mode: string | null | undefined): string | undefined {
@@ -62,23 +71,25 @@ export class ZcodeCollaborationModes {
   private planEnabled = false
   private legacyPlanMode = false
   private pendingPlanSync = false
-  private v4Unsupported = false
+  private modeWriteUncertain = false
 
   adopt(mode: unknown, planEnabled?: unknown): void {
-    if (typeof mode !== 'string' || !mode) {
+    const hasMode = typeof mode === 'string' && mode.length > 0
+    const hasPlan = typeof planEnabled === 'boolean'
+    if (!hasMode && !hasPlan) {
       return
     }
-    if (mode === 'plan' && typeof planEnabled !== 'boolean') {
-      this.legacyPlanMode = true
-    } else if (typeof planEnabled === 'boolean') {
+    if (hasPlan) {
       this.legacyPlanMode = false
+    } else if (mode === 'plan') {
+      this.legacyPlanMode = true
     }
-    const nextPlan =
-      typeof planEnabled === 'boolean'
-        ? planEnabled
-        : mode === 'plan' || (this.planEnabled && !this.legacyPlanMode)
-    if (mode !== 'plan') {
+    const nextPlan = hasPlan
+      ? planEnabled
+      : mode === 'plan' || (this.planEnabled && !this.legacyPlanMode)
+    if (hasMode && mode !== 'plan') {
       this.currentMode = mode
+      this.modeWriteUncertain = false
       if (mode === 'auto') {
         if (!nextPlan || !this.nonPlanModePinned) {
           this.nonPlanMode = 'build'
@@ -128,28 +139,46 @@ export class ZcodeCollaborationModes {
   }
 
   get needsPlanSync(): boolean {
-    return !this.v4Unsupported && (this.pendingPlanSync || this.planEnabled)
+    return !this.legacyPlanMode && (this.pendingPlanSync || this.planEnabled)
   }
 
-  clearPlanSync(): void {
-    this.pendingPlanSync = false
-  }
-
-  markV4Unsupported(): void {
-    this.v4Unsupported = true
-    this.pendingPlanSync = false
+  clearPlanSync(sentPlan: boolean): void {
+    if (sentPlan === this.planEnabled) {
+      this.pendingPlanSync = false
+    }
   }
 
   get permissionMode(): string | undefined {
-    return permissionModeOfZcodeMode(this.planEnabled ? this.nonPlanMode : this.currentMode)
+    const mode =
+      this.planEnabled &&
+      (this.nonPlanModePinned || permissionModeOfZcodeMode(this.currentMode) !== undefined)
+        ? this.nonPlanMode
+        : this.currentMode
+    return permissionModeOfZcodeMode(mode)
   }
 
-  /** Provider-enforced permission mode; excludes legacy-Plan picks deferred until leaving Plan. */
+  /** Provider-enforced permission mode; excludes deferred legacy-Plan picks and unconfirmed writes. */
   get effectivePermissionMode(): string | undefined {
-    if (this.planEnabled && this.legacyPlanMode && this.nonPlanModePinned) {
-      return permissionModeOfZcodeMode(this.currentMode)
+    const current = permissionModeOfZcodeMode(this.currentMode)
+    if (!current || (this.planEnabled && this.legacyPlanMode && this.nonPlanModePinned)) {
+      return current
     }
     return this.permissionMode
+  }
+
+  private markModeWriteUncertain(attemptedMode?: string): void {
+    this.currentMode = null
+    this.nonPlanModePinned = false
+    this.modeWriteUncertain = true
+    const attemptedRank = attemptedMode ? ZCODE_MODE_RANK[attemptedMode] : undefined
+    const nonPlanRank = ZCODE_MODE_RANK[this.nonPlanMode]
+    if (
+      attemptedMode &&
+      attemptedRank !== undefined &&
+      (nonPlanRank === undefined || attemptedRank < nonPlanRank)
+    ) {
+      this.nonPlanMode = attemptedMode
+    }
   }
 
   async write(
@@ -166,17 +195,27 @@ export class ZcodeCollaborationModes {
         throw new Error(`ZCode has no collaboration mode for permission "${value}"`)
       }
       // Legacy ZCode (<4.2) has no decoupled planEnabled; setMode(edit|yolo) would exit Plan.
-      if (this.planEnabled && this.legacyPlanMode) {
+      if (this.planEnabled && this.legacyPlanMode && !this.modeWriteUncertain) {
         this.nonPlanMode = mappedPermission
         this.nonPlanModePinned = true
         this.pendingPlanSync = true
         return { permissionMode: value }
       }
-      const result = await connection.request(
-        'session/setMode',
-        { sessionId, mode: mappedPermission },
-        { timeoutMs, signal }
-      )
+      throwIfSignalAborted(signal)
+      let result: unknown
+      try {
+        result = await connection.request(
+          'session/setMode',
+          { sessionId, mode: mappedPermission },
+          { timeoutMs, signal }
+        )
+      } catch (error) {
+        // Only an explicit JSON-RPC error proves ZCode kept the previous permission mode.
+        if (!(error instanceof ZcodeAppServerRequestError)) {
+          this.markModeWriteUncertain(mappedPermission)
+        }
+        throw error
+      }
       const reported = readModeFromSetModeResult(result)
       if (reported.mode && reported.mode !== mappedPermission) {
         this.nonPlanModePinned = false
@@ -188,6 +227,7 @@ export class ZcodeCollaborationModes {
       this.currentMode = mappedPermission
       this.nonPlanMode = mappedPermission
       this.nonPlanModePinned = this.planEnabled
+      this.modeWriteUncertain = false
       if (this.planEnabled) {
         this.pendingPlanSync = true
       }
@@ -196,20 +236,25 @@ export class ZcodeCollaborationModes {
 
     const nextPlan = value === 'plan'
     const targetMode = nextPlan ? 'plan' : this.nonPlanMode
-    const result = await connection.request(
-      'session/setMode',
-      { sessionId, mode: targetMode },
-      { timeoutMs, signal }
-    )
+    throwIfSignalAborted(signal)
+    let result: unknown
+    try {
+      result = await connection.request(
+        'session/setMode',
+        { sessionId, mode: targetMode },
+        { timeoutMs, signal }
+      )
+    } catch (error) {
+      if (!nextPlan && !(error instanceof ZcodeAppServerRequestError)) {
+        this.markModeWriteUncertain()
+      }
+      throw error
+    }
     const reported = readModeFromSetModeResult(result)
     if (nextPlan) {
       // ZCode 4.2+ session/setMode preserves the prior planEnabled until v4/command sendText runs;
       // preserve legacyPlanMode when older ZCode reports mode: 'plan' without a planEnabled boolean.
-      if (reported.mode === 'plan' && typeof reported.planEnabled !== 'boolean') {
-        this.legacyPlanMode = true
-      } else if (typeof reported.planEnabled === 'boolean') {
-        this.legacyPlanMode = false
-      }
+      this.legacyPlanMode = reported.mode === 'plan' && reported.planEnabled === undefined
       this.planEnabled = true
       this.pendingPlanSync = true
       return { interactionMode: value }
@@ -232,6 +277,7 @@ export class ZcodeCollaborationModes {
     this.currentMode = targetMode
     this.nonPlanMode = targetMode
     this.planEnabled = false
+    this.modeWriteUncertain = false
     return { interactionMode: value }
   }
 }

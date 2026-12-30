@@ -7,10 +7,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   nativeChatEnterAction,
   nativeChatSendShortcut
-} from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
+} from '#shared/native-chat/input/composer/native-chat-send-shortcut'
 import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
-import { APPROVAL_DECLINE_WORDS_MAX_LENGTH } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-decline'
-import { replacesComposerMidDraft } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
+import { APPROVAL_DECLINE_WORDS_MAX_LENGTH } from '#shared/agent-session/requests/prompts/agent-session-approval-decline'
+import {
+  replacesComposerMidDraft,
+  tookOverPastDraft
+} from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
 import type { NativeChatApprovalDeclineWords } from './use-native-chat-approval-decline-words'
 
 /** An approval card's footer: a reply field across the card, above the answers.
@@ -42,7 +45,7 @@ export function NativeChatApprovalReplyFooter({
       const { target } = event
       const modified = event.ctrlKey || event.metaKey || event.altKey || event.isComposing
       const inField = target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement
-      if (/^\S$/.test(event.key) && !modified && !inField) {
+      if (/^\S$/.test(event.key) && !modified && !inField && !tookOverPastDraft(card)) {
         focusAtEnd(inputRef.current)
       }
     }
@@ -91,7 +94,7 @@ export function NativeChatApprovalReplyFooter({
           }
         }}
         placeholder={words.placeholder}
-        className="scrollbar-sleek block max-h-[calc(6lh+var(--spacing)*5+2px)] w-full resize-none overflow-y-auto rounded-md border border-foreground/20 bg-background px-3 py-2.5 dark:bg-background/60 text-sm text-foreground outline-none transition-colors [field-sizing:content] placeholder:text-muted-foreground hover:border-foreground/30 focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default disabled:opacity-50"
+        className="scrollbar-sleek block max-h-[calc(6lh+var(--spacing)*5+2px)] w-full resize-none overflow-y-auto rounded-lg border border-foreground/20 bg-background px-3 py-2.5 dark:bg-background/60 text-sm text-foreground outline-none transition-colors [field-sizing:content] placeholder:text-muted-foreground hover:border-foreground/30 focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default disabled:opacity-50"
       />
       <div
         className={cn(

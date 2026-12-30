@@ -26,13 +26,14 @@ type BrowserScreencastFramePacerDeps = {
 }
 
 export type BrowserScreencastFramePacer = {
-  queueFrame: (frame: PendingScreencastFrame) => void
+  queueFrame: (frame: PendingScreencastFrame, intervalMs?: number) => void
   /** Fast pre-decode duplicate check on raw CDP base64 + un-enriched metadata. */
   isDuplicateRawLiveFrame: (
     rawBase64: string,
     rawMetadata: BrowserScreencastFrameMetadata
   ) => boolean
   invalidateRawDuplicateCache: () => void
+  prepareBudgetUpdate: (restarting: boolean) => PendingScreencastFrame | null
   ackFrame: (sessionId: number | undefined) => void
   paceDuplicateAck: (sessionId: number | undefined) => void
   waitForCleanMark: (mark: number, signal?: AbortSignal) => Promise<boolean>
@@ -50,7 +51,9 @@ export function createBrowserScreencastFramePacer(
   let lastFrameSentAt: number | null = null
   let lastDuplicateAckAt: number | null = null
   let pendingFrame: PendingScreencastFrame | null = null
+  let lastStill: PendingScreencastFrame | null = null
   let pendingFrameTimer: ReturnType<typeof setTimeout> | null = null
+  let pendingIntervalMs = 0
   const pendingDuplicateAcks: number[] = []
   let pendingDuplicateAckTimer: ReturnType<typeof setTimeout> | null = null
   let cleanMark: number | undefined
@@ -66,6 +69,7 @@ export function createBrowserScreencastFramePacer(
   )
 
   const invalidateRawDuplicateCache = (): void => {
+    lastStill = null
     dupState.lastEmittedRawBase64 = null
     dupState.lastEmittedRawMeta = null
   }
@@ -182,7 +186,8 @@ export function createBrowserScreencastFramePacer(
         format: options.format,
         metadata: frame.metadata,
         image: frame.image
-      })
+      }),
+      frame.sharpStill ? frame.image.byteLength : undefined
     )
     if (accepted !== false) {
       dupState.lastEmittedImage = frame.image
@@ -190,9 +195,9 @@ export function createBrowserScreencastFramePacer(
       if (frame.rawBase64 !== undefined && frame.rawMetadata !== undefined) {
         dupState.lastEmittedRawBase64 = frame.rawBase64
         dupState.lastEmittedRawMeta = frame.rawMetadata
-      } else {
-        dupState.lastEmittedRawBase64 = null
-        dupState.lastEmittedRawMeta = null
+      } else if (!frame.sharpStill) {
+        // Keep matching duplicate repaints against the live image a still replaces.
+        invalidateRawDuplicateCache()
       }
       return 'emitted'
     }
@@ -229,7 +234,10 @@ export function createBrowserScreencastFramePacer(
     }, BACKPRESSURE_RETRY_MS)
   }
 
-  const queueFrame = (rawFrame: PendingScreencastFrame): void => {
+  const queueFrame = (
+    rawFrame: PendingScreencastFrame,
+    intervalMs = options.minFrameIntervalMs
+  ): void => {
     if (isClosed() || isStopping()) {
       return
     }
@@ -244,13 +252,10 @@ export function createBrowserScreencastFramePacer(
         ...(cleanMark === undefined ? {} : { cleanMark })
       }
     }
+    lastStill = frame.sharpStill ? frame : null
     const now = Date.now()
     const elapsed = lastFrameSentAt === null ? 0 : now - lastFrameSentAt
-    if (
-      options.minFrameIntervalMs <= 0 ||
-      lastFrameSentAt === null ||
-      elapsed >= options.minFrameIntervalMs
-    ) {
+    if (intervalMs <= 0 || lastFrameSentAt === null || elapsed >= intervalMs) {
       // Preserve any pending duplicate ACK pacing when this frame is itself a duplicate.
       const pending = pendingFrame
       pendingFrame = null
@@ -264,14 +269,16 @@ export function createBrowserScreencastFramePacer(
     }
 
     // Retain the newest throttled frame: a static page may never emit another.
-    clearPendingDuplicateAck(true)
-    if (pendingFrame?.sessionId !== frame.sessionId) {
-      ackScreencastFrame(pendingFrame?.sessionId)
-    }
+    // Replaced frames also consume a credit each, even within the same CDP session.
+    paceDuplicateAck(pendingFrame?.sessionId)
     pendingFrame = frame
     if (pendingFrameTimer) {
-      return
+      if (pendingIntervalMs <= intervalMs) {
+        return
+      }
+      clearTimeout(pendingFrameTimer)
     }
+    pendingIntervalMs = intervalMs
     pendingFrameTimer = setTimeout(
       () => {
         pendingFrameTimer = null
@@ -282,7 +289,7 @@ export function createBrowserScreencastFramePacer(
         }
         dispatchFrame(latest)
       },
-      Math.max(0, options.minFrameIntervalMs - elapsed)
+      Math.max(0, intervalMs - elapsed)
     )
   }
 
@@ -290,6 +297,15 @@ export function createBrowserScreencastFramePacer(
     queueFrame,
     isDuplicateRawLiveFrame,
     invalidateRawDuplicateCache,
+    prepareBudgetUpdate: (restarting) => {
+      const fallback = lastStill
+      // Keep the last scroll position if only the still limit or pacing changed.
+      if (restarting || pendingFrame?.sharpStill) {
+        clearPendingFrameTimer(true)
+      }
+      invalidateRawDuplicateCache()
+      return fallback
+    },
     ackFrame: ackScreencastFrame,
     paceDuplicateAck,
     waitForCleanMark: cleanMarkWaiters.wait,

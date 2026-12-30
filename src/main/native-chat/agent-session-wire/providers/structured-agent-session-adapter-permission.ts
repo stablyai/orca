@@ -40,4 +40,6 @@ export type StructuredAgentSessionAdapterPermission = {
   }): Promise<boolean>
   /** True when the live owner actually implements `settlePermissionTransition` (routers expose the wrapper unconditionally). */
   settlesPermissionTransition?(sessionId: string): boolean
+  /** True when the live child cannot confirm it is idle enough to replace for a permission change. */
+  permissionReplacementUnverifiable?(sessionId: string): boolean
 }

@@ -1,12 +1,13 @@
+import { Pencil } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { focusAtEnd } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { NativeChatDictationButton } from '../../../native-chat/composer/controls/NativeChatDictationButton'
-import { NativeChatAnswerOptionBadge } from '../../../native-chat/prompts/NativeChatAnswerOptionBadge'
 import {
-  QUICK_REPLY_REST,
+  MULTI_REPLY_ROW,
+  MultiReplyNumber,
   QUICK_REPLY_ROW,
   QUICK_REPLY_SLOT,
   QuickReplyKey
@@ -18,10 +19,10 @@ export function BotItemQuickReplyOtherField({
   rowRef,
   fieldRef,
   keyLabel,
+  multi,
   value,
   onChange,
   dictation: { dictation, showButton, recordSelection },
-  showSend,
   sendDisabled,
   onSend,
   onSendToBox
@@ -29,11 +30,11 @@ export function BotItemQuickReplyOtherField({
   rowRef: React.RefObject<HTMLDivElement | null>
   fieldRef: React.RefObject<HTMLTextAreaElement | null>
   keyLabel: string
+  /** A pick-several question is sent as a whole, so its field has no Send of its own. */
+  multi: boolean
   value: string
   onChange: (words: string) => void
   dictation: ReturnType<typeof useBotItemOtherDictation>
-  /** Offers its own Send once there are words; a pick-several question is sent as a whole. */
-  showSend: boolean
   sendDisabled: boolean
   onSend: () => void
   onSendToBox: () => void
@@ -44,8 +45,10 @@ export function BotItemQuickReplyOtherField({
       ref={rowRef}
       className={cn(
         QUICK_REPLY_ROW,
-        QUICK_REPLY_REST,
-        'cursor-text items-start py-[7.5px] focus-within:ring-2 focus-within:ring-ring/50'
+        'cursor-text items-start py-[7.5px] hover:bg-foreground/5',
+        multi
+          ? [MULTI_REPLY_ROW, 'focus-within:ring-1']
+          : 'focus-within:bg-foreground/5 focus-within:ring-2 focus-within:ring-ring/50'
       )}
       onPointerDown={(event) => {
         if (
@@ -58,7 +61,11 @@ export function BotItemQuickReplyOtherField({
       }}
     >
       <span className={QUICK_REPLY_SLOT}>
-        <NativeChatAnswerOptionBadge label={keyLabel} />
+        {multi ? (
+          <Pencil aria-hidden className="size-4 text-muted-foreground" />
+        ) : (
+          <QuickReplyKey label={keyLabel} />
+        )}
       </span>
       <ImeTextarea
         ref={fieldRef}
@@ -71,7 +78,12 @@ export function BotItemQuickReplyOtherField({
           'Shift+Enter answers in the comment box, to attach files'
         )}
         placeholder={t('bots.items.ask.other', 'Other…')}
-        className="scrollbar-sleek max-h-[6lh] min-h-[1lh] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground"
+        className={cn(
+          'scrollbar-sleek max-h-[6lh] min-h-[1lh] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent text-foreground outline-none [field-sizing:content]',
+          multi
+            ? 'placeholder:text-[color-mix(in_srgb,var(--foreground)_60%,var(--muted-foreground))]'
+            : 'placeholder:text-muted-foreground'
+        )}
         onSelect={(event) => recordSelection(event.currentTarget)}
         onChange={(event) => {
           const input = event.currentTarget
@@ -117,7 +129,7 @@ export function BotItemQuickReplyOtherField({
           />
         </span>
       ) : null}
-      {showSend && value.trim() ? (
+      {!multi && value.trim() ? (
         <span className={QUICK_REPLY_SLOT}>
           <button
             type="button"
@@ -130,6 +142,7 @@ export function BotItemQuickReplyOtherField({
           </button>
         </span>
       ) : null}
+      {multi ? <MultiReplyNumber label={keyLabel} /> : null}
     </div>
   )
 }

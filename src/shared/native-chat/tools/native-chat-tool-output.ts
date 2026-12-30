@@ -9,7 +9,8 @@ import {
 } from '../../terminal/protocol/escape/ansi-escape-sequences'
 import { formatBytes } from '../../text/format-bytes'
 import type { NativeChatToolResultBlock } from '../native-chat-types'
-import { MAX_TOOL_DETAIL_LENGTH } from './native-chat-tool-summary'
+import { sliceTailAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { MAX_TOOL_DETAIL_LENGTH, truncateToolDetail } from './native-chat-tool-summary'
 
 export const NATIVE_CHAT_TOOL_OUTPUT_COPY = {
   partial: 'Showing {{shown}} of {{total}}.'
@@ -29,11 +30,18 @@ const MAX_PROGRESS_LINE = 300
 // What changes between two frames: numbers with their units, rates, times, bars, spinners and padding.
 const FRAME_PROGRESS =
   /\d[\d.]*(?:,\d[\d.]*)*(?:[kKMGT]?i?B(?:\/s)?|[kKMGT])?|B\/s|s\/it|it\/s|[\s.:?#*/\\-]|\p{S}/gu
+// Plain numbers can be results. `curl` draws its meter with numbers alone, but in seven columns or more.
+const ONLY_NUMBERS =
+  /^\s*[-+\p{Sc}\p{Ps}"']*\d[\d.,:;\p{Pd}\p{Pe}"']*(?:\s+[-+\p{Sc}\p{Ps}"']*\d[\d.,:;\p{Pd}\p{Pe}"']*){0,5}\s*$/u
 
 /** `next` says the same as `frame` but for its progress, so a terminal would only show `next`. */
 function isRedrawnBy(frame: string, next: string): boolean {
   // Longer by more than a few digits: other text was printed right after the frame.
-  if (frame.length > MAX_PROGRESS_LINE || frame.length > next.length + 3) {
+  if (
+    frame.length > MAX_PROGRESS_LINE ||
+    frame.length > next.length + 3 ||
+    ONLY_NUMBERS.test(frame)
+  ) {
     return false
   }
   const label = frame.replace(FRAME_PROGRESS, '')
@@ -63,11 +71,20 @@ function withoutRedrawnFrames(output: string): string {
   })
 }
 
-/** CSI and short escapes only: an output cap can cut an OSC/DCS string, which would then hide text up to a later terminator. */
+// Printable ASCII only, so a `…` cut marker inside a link address is never swallowed.
+const SAFE_OSC8_SEQUENCE =
+  // oxlint-disable-next-line no-control-regex -- OSC 8 wrappers use terminal control bytes.
+  /(?:\u001b\]|\u009d)8;[\u0020-\u007e]{0,2048}(?:\u0007|\u001b\\|\u009c)/g
+
+/** CSI, short escapes and one-line OSC 8 links only: an output cap can cut any other OSC/DCS string, which would then hide text up to a later terminator. */
 function withoutEscapes(output: string): string {
-  return ANSI_INTRODUCER_PATTERN.test(output)
-    ? output.replace(CSI_SEQUENCE_PATTERN, '').replace(ESCAPE_SEQUENCE_PATTERN, '')
-    : output
+  if (!ANSI_INTRODUCER_PATTERN.test(output)) {
+    return output
+  }
+  return output
+    .replace(SAFE_OSC8_SEQUENCE, '')
+    .replace(CSI_SEQUENCE_PATTERN, '')
+    .replace(ESCAPE_SEQUENCE_PATTERN, '')
 }
 
 export function nativeChatToolOutputText(output: string): string {
@@ -84,6 +101,21 @@ export function nativeChatToolFullPayload(
     return body.output ?? null
   }
   return body?.kind === 'diff' ? body.patch : null
+}
+
+/** The line that stands where a shortened output's rest is missing. */
+export const NATIVE_CHAT_CUT_OUTPUT = /\n… \(\d+ bytes\)$/
+
+/** What a command's closed-up output shows: its end, or its start where only that is here. */
+export function nativeChatCommandOutputPreview(output: string): { text: string; atEnd: boolean } {
+  const atEnd = !NATIVE_CHAT_CUT_OUTPUT.test(output)
+  return {
+    atEnd,
+    text:
+      atEnd && output.length > MAX_TOOL_DETAIL_LENGTH
+        ? `…${sliceTailAtCodeUnitLimit(output, MAX_TOOL_DETAIL_LENGTH)}`
+        : truncateToolDetail(output)
+  }
 }
 
 /** Host-held output always offers "Show full output"; inline output only while it is cut. */

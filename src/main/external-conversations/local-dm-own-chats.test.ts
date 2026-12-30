@@ -54,6 +54,7 @@ import {
 } from './external-conversation-links'
 import { conversationReplyFill } from './external-conversation-reply-fill'
 import { ExternalConversationSeam } from './external-conversation-seam'
+import { quietSeamDeps } from './external-conversation-seam-deps.test-fixture'
 import { LocalTurnReplyQueue } from './local-turn-reply-queue'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import '../telegram/telegram-host-service'
@@ -270,15 +271,14 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     journal: () => replyJournal,
     onSaved: onFilled
   })
-  const seam = new ExternalConversationSeam({
-    store,
-    receipts: new DeliveryReceipts(() => orchDb),
-    onWorkspaceRemoved: () => () => {},
-    readHookRow: () => null,
-    onAgentPaneChange: () => () => {},
-    replyFill: () => conversationReplyFill(() => replyJournal, onFilled),
-    enqueueLocalTurnReply: (event) => localTurnReplies.enqueue(event)
-  })
+  const seam = new ExternalConversationSeam(
+    quietSeamDeps({
+      store,
+      receipts: new DeliveryReceipts(() => orchDb),
+      replyFill: () => conversationReplyFill(() => replyJournal, onFilled),
+      enqueueLocalTurnReply: (event) => localTurnReplies.enqueue(event)
+    })
+  )
 
   const completeTurn = (sessionId: string, openerItemId: string, assistantText: string) => {
     const state = ensureSession(sessionId)

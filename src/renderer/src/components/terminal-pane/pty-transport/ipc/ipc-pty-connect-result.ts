@@ -21,6 +21,7 @@ export function projectIpcPtyConnectResult(
       snapshotCols: spawnResult.snapshotCols,
       snapshotRows: spawnResult.snapshotRows,
       ...(spawnResult.snapshotSeq !== undefined ? { snapshotSeq: spawnResult.snapshotSeq } : {}),
+      ...(spawnResult.earlyOutput ? { earlyOutput: spawnResult.earlyOutput } : {}),
       ...(spawnResult.snapshotKittyKeyboardFlags !== undefined
         ? { snapshotKittyKeyboardFlags: spawnResult.snapshotKittyKeyboardFlags }
         : {}),

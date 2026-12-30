@@ -11,6 +11,7 @@ it.each([
     [],
     '@juno Compare: price taste'
   ],
+  ['its otherwise empty quote', '&nbsp; <!-- private -->', [], '&nbsp;'],
   ['its picture', '[Image #1]', ['menu.png'], 'menu.png'],
   ['no more than 500 letters', 'a'.repeat(900), [], 'a'.repeat(500)],
   ['no part of a sign', `${'a'.repeat(498)}👨‍👩‍👧‍👦`, [], 'a'.repeat(498)],

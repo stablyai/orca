@@ -117,6 +117,11 @@ rl.on('line', (line) => {
         fn();
       };
       const flushHeld = () => { while (heldAllowAllReplyIds.length > 0) { const h = heldAllowAllReplyIds.shift(); sendApprovalDone(() => reply(h.id, { commandId: h.commandId, status: 'accepted', applyOutcome: 'completed', effectiveMode: { mode: 'allowAll', source: 'approvalReconfigure', lastCommandId: h.commandId } })); } };
+      if (scenario === 'refuses-mode-changes' && msg.params.mode === 'promptUnmatched' && process.env.FAKE_MUSE_HOLD_REFUSED_APPROVAL === '1') {
+        send({ method: 'item/completed', params: { sessionId: 'muse-s1', item: { itemId: 'approval-mode-' + msg.id, kind: 'systemNotice', text: 'approval-mode:' + msg.params.mode } } });
+        heldAllowAllReplyIds.push({ id: msg.id, commandId: msg.params?.commandId, refuse: true });
+        return;
+      }
       if (scenario === 'refuses-mode-changes' && msg.params.mode === 'promptUnmatched' && process.env.FAKE_MUSE_LATE_ALLOW_ALL_AFTER_ERROR !== '1') flushHeld();
       if (scenario === 'refuses-mode-changes' && msg.params.mode !== 'allowAll') { sendApprovalDone(() => replyError(msg.id, -32030, 'Mode change refused')); if (msg.params.mode === 'promptUnmatched' && process.env.FAKE_MUSE_LATE_ALLOW_ALL_AFTER_ERROR === '1') flushHeld(); return; }
       send({ method: 'item/completed', params: { sessionId: 'muse-s1', item: { itemId: 'approval-mode-' + msg.id, kind: 'systemNotice', text: 'approval-mode:' + msg.params.mode } } });
@@ -133,12 +138,28 @@ rl.on('line', (line) => {
       return;
     }
     case 'subagent/list':
+      if (process.env.FAKE_MUSE_FAIL_SUBAGENT_LIST === '1') {
+        replyError(msg.id, -32030, 'Subagent list unavailable');
+        return;
+      }
+      if (process.env.FAKE_MUSE_HOLD_SUBAGENT_LIST === '1') {
+        heldAllowAllReplyIds.push({ id: msg.id, subagentList: true });
+        return;
+      }
       reply(msg.id, { subagents: [] });
       return;
     case 'skill/list':
       while (heldAllowAllReplyIds.length > 0) {
         const h = heldAllowAllReplyIds.shift();
+        if (h.subagentList) {
+          reply(h.id, { subagents: [] });
+          continue;
+        }
         inFlightApprovalCalls -= 1;
+        if (h.refuse) {
+          replyError(h.id, -32030, 'Mode change refused');
+          continue;
+        }
         reply(h.id, { commandId: h.commandId, status: 'accepted', applyOutcome: 'completed', effectiveMode: { mode: 'allowAll', source: 'approvalReconfigure', lastCommandId: h.commandId } });
       }
       reply(msg.id, {
@@ -367,6 +388,17 @@ rl.on('line', (line) => {
         replyError(msg.id, -32030, 'Turn already finished');
         return;
       }
+      send({
+        method: 'item/completed',
+        params: {
+          sessionId: 'muse-s1',
+          item: {
+            itemId: 'steer-echo-' + msg.id,
+            kind: 'systemNotice',
+            text: 'steer-expected:' + msg.params.expectedTurnId
+          }
+        }
+      });
       reply(msg.id, { commandId: msg.params?.commandId, status: 'accepted', turnId: msg.params.expectedTurnId });
       return;
     case 'turn/interrupt':

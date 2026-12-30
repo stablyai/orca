@@ -48,10 +48,10 @@ it('resolves the identity selector reference.list reports for a folder-project s
       setWorktreeMeta: (target, updates) => (rows[target.id] = { ...rows[target.id], ...updates })
     })
   )
-  const { worktree } = await runtime.listWorkspaceReferences(`id:${SESSION_ID}`)
+  const { worktree } = await runtime.parts.catalog.listWorkspaceReferences(`id:${SESSION_ID}`)
   expect(worktree.identity?.key).toBe('wt2:local:uuid-1')
 
-  await runtime.updateManagedWorktreeMeta(
+  await runtime.parts.workspaces.updateManagedWorktreeMeta(
     'identity:wt2:local:uuid-1',
     { comment: 'note' },
     OWNER_RPC_CALLER_SCOPE
@@ -77,7 +77,7 @@ it('reads model settings from the registered task folder of only the selected in
       getWorktreeMeta: (key) => rows[key]
     })
   )
-  expect((await runtime.showManagedWorktree(`id:${id}`)).path).toBe('/tasks/one')
+  expect((await runtime.parts.catalog.showManagedWorktree(`id:${id}`)).path).toBe('/tasks/one')
   expect(await runtime.parts.chats.modelCatalogWorkspaceFolder.resolve(`id:${id}`)).toBe(
     '/tasks/one'
   )

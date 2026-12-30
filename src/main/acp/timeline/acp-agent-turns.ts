@@ -124,7 +124,8 @@ export class AcpAgentTurns {
       const { events, tasks } = this.tools.background(turn, join, {
         at: ending.at,
         unverifiable: true,
-        include: filter
+        include: (call) =>
+          filter(call) || (this.dialect.inTurnBackgroundExecute === true && call.execute === true)
       })
       return [
         ...wakeSettled,
@@ -145,13 +146,11 @@ export class AcpAgentTurns {
     const wakeSettled = this.settleWakePinned(turn, ending.at, join, wakeTurn)
     this.backgroundTasks.touchWakePinned(ending.at)
     const liveInTurn = nextTurn !== undefined && this.dialect.inTurnBackgroundExecute === true
-    const { events, tasks } = this.tools.background(
-      turn,
-      join,
-      liveInTurn
-        ? { liveInTurn: true, liveExecuteOnly: true, ownerTurn: nextTurn, at: ending.at }
-        : { at: ending.at }
-    )
+    const { events, tasks } = this.tools.background(turn, join, {
+      at: ending.at,
+      detaches: this.dialect.canOutliveTurn,
+      ...(liveInTurn ? { liveInTurn: true, liveExecuteOnly: true, ownerTurn: nextTurn } : {})
+    })
     const tracked = this.dialect.detachedCallsReportNoEnd
       ? tasks.map((task) => ({ ...task, wakePinned: true as const }))
       : tasks
