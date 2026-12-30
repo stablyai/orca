@@ -25,7 +25,7 @@ import { structuredChatNamingDeps } from '../naming/structured-chat-naming-runti
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { chatWorkerTurnStopReporter } from '../../orchestration/workers/turn-stops/chat-worker-turn-stops'
 import {
-  isStructuredWorkerChat,
+  structuredWorkerChatLookup,
   structuredChatHasActiveDispatch,
   structuredWorkerOpenTaskTitle,
   structuredWorkerOwesWork
@@ -132,7 +132,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
     installs = true
     const logger = createStructuredAgentSessionLogger()
     const workerChats: Required<Pick<StructuredHostDeps, 'isWorkerChat'>> = {
-      isWorkerChat: (chat) => isStructuredWorkerChat(context.getExistingOrchestrationDb(), chat)
+      isWorkerChat: structuredWorkerChatLookup(context.openedDb, context.getExistingOrchestrationDb)
     }
     const nameChat = createStructuredChatNamingHandler(
       structuredChatNamingDeps(

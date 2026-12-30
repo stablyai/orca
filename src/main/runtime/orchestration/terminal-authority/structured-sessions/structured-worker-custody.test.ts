@@ -3,8 +3,8 @@ import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecy
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import {
-  isStructuredWorkerChat,
   noteWorkerDispatchWritten,
+  structuredWorkerChatLookup,
   structuredWorkerOwesWork
 } from './structured-worker-custody'
 import { structuredWorkerProcessIncarnation } from './structured-worker-incarnation'
@@ -111,9 +111,13 @@ describe('structuredWorkerOwesWork', () => {
   // A chat first read as ordinary would keep offering a copy that shows its worker instructions.
   it('knows a chat as a worker once a later Dispatch names it', () => {
     const opened = worker([null])
+    const isWorkerChat = structuredWorkerChatLookup(
+      () => opened,
+      () => null
+    )
     const later = { ...RECORD, sessionId: 'later-worker-chat' }
-    expect(isStructuredWorkerChat(opened, RECORD)).toBe(true)
-    expect(isStructuredWorkerChat(opened, later)).toBe(false)
+    expect(isWorkerChat(RECORD)).toBe(true)
+    expect(isWorkerChat(later)).toBe(false)
 
     opened.db
       .prepare(
@@ -121,8 +125,46 @@ describe('structuredWorkerOwesWork', () => {
       )
       .run(structuredWorkerProcessIncarnation(later.sessionId))
     noteWorkerDispatchWritten(opened, 'dispatch_0')
-    expect(isStructuredWorkerChat(opened, later)).toBe(true)
+    expect(isWorkerChat(later)).toBe(true)
     // A released worker's chat still holds its instructions.
-    expect(isStructuredWorkerChat(opened, RECORD)).toBe(true)
+    expect(isWorkerChat(RECORD)).toBe(true)
+  })
+
+  // Publishing the chats of a host without the database looked for its file once per chat.
+  it.each([100, 1000])('looks for the database once for a publication of %i chats', (count) => {
+    let looked = 0
+    const lookUp = structuredWorkerChatLookup(
+      () => null,
+      () => {
+        looked += 1
+        return null
+      }
+    )
+    const chats = Array.from({ length: count }, (_, index) => ({
+      ...RECORD,
+      sessionId: `ordinary-${index}`
+    }))
+    expect(chats.some(lookUp)).toBe(false)
+    expect(looked).toBe(1)
+  })
+
+  it('reads the workers of an opened database once for 1000 chats, without looking for it', () => {
+    const opened = worker([null])
+    const lookUp = structuredWorkerChatLookup(
+      () => opened,
+      () => {
+        throw new Error('looked for an open database')
+      }
+    )
+    let statements = 0
+    const prepare = opened.db.prepare.bind(opened.db)
+    opened.db.prepare = (sql) => {
+      statements += 1
+      return prepare(sql)
+    }
+    for (let index = 0; index < 1000; index += 1) {
+      lookUp({ ...RECORD, sessionId: `ordinary-${index}` })
+    }
+    expect(statements).toBe(1)
   })
 })

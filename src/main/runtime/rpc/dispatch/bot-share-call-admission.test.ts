@@ -15,7 +15,10 @@ import {
   RespondParams
 } from '../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  getStructuredAgentSessionHost,
+  setStructuredAgentSessionHost
+} from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { OrcaRuntimeService } from '../../orca-runtime'
@@ -352,7 +355,7 @@ async function call(method: string, params: unknown) {
   )
 }
 
-const Session = z.object({ sessionId: z.string() })
+const Session = z.object({ sessionId: z.string(), noTerminalCopy: z.boolean().optional() })
 const StatusEvent = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('snapshot'),
@@ -364,7 +367,8 @@ const StatusEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('removed'), sessionIds: z.array(z.string()) })
 ])
 
-async function streamStatus(): Promise<string[]> {
+/** `marked` also notes the chats no terminal may copy. */
+async function streamStatus(marked = false): Promise<string[]> {
   const streamed: string[] = []
   await dispatcher.dispatchStreamingObjects(
     { id: 'r1', authToken: '', method: 'agentSession.subscribeStatus', params: undefined },
@@ -379,7 +383,9 @@ async function streamStatus(): Promise<string[]> {
                 ...event.namingActiveSessionIds.map((sessionId) => `naming:${sessionId}`)
               ]
             : event.type === 'status'
-              ? [`status:${event.session.sessionId}`]
+              ? [
+                  `status:${event.session.sessionId}${marked && event.session.noTerminalCopy ? ' no-copy' : ''}`
+                ]
               : event.sessionIds.map((sessionId) => `removed:${sessionId}`))
         )
       }
@@ -603,6 +609,28 @@ describe('the share guard', () => {
     const live = frames.flatMap((kind) => theirs.map((id) => `${kind}:${id}`))
     // A replayed removal hides another bot's closed chat but still clears a deleted chat's row.
     expect(await streamStatus()).toEqual([`removed:${ids.deletedChat}`, ...live])
+  })
+
+  // Kept from the bot's days, the mark would hide an ordinary chat's copy until it next replied.
+  it('sends a chat again when only the bots changed what it may do', async () => {
+    const chat = SESSIONS.find((session) => session.bot === SHARED)!.id
+    let botHome = true
+    const host = getStructuredAgentSessionHost()!
+    Object.assign(host.deps, { isBotHome: () => botHome })
+    Object.assign(host, {
+      subscribeStatus: ({ emit }: { emit: (event: unknown) => void }) => {
+        emit({ type: 'status', session: { sessionId: chat, agent: 'claude' } })
+        return () => {}
+      }
+    })
+    const streamed = await streamStatus(true)
+    expect(streamed).toEqual([`status:${chat} no-copy`])
+
+    botHome = false
+    runtime.parts.events.emitClientEvent({ type: 'botsChanged', kinds: ['items'] })
+    expect(streamed).toHaveLength(1)
+    runtime.parts.events.emitClientEvent({ type: 'botsChanged', kinds: ['bot'] })
+    expect(streamed).toEqual([`status:${chat} no-copy`, `status:${chat}`])
   })
 
   it('answers a teammate’s status with its protocol and capabilities, nothing of this computer', async () => {

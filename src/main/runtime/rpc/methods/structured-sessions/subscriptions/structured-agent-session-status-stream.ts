@@ -105,23 +105,33 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
         ? scopedRemovals(scoped, (sessionId) => Boolean(host.deps.store.getConversation(sessionId)))
         : null
       const mobile = ctx.clientKind === 'mobile'
+      const membershipOf = (sessionId: string) => ({
+        forBot: runsForBot(ctx.runtime.parts.bots.records, sessionId, host),
+        noCopy: refusesTerminalCopy(sessionId, host)
+      })
+      const published = new Map<
+        string,
+        { session: AgentSessionStatusSummary; membership: ReturnType<typeof membershipOf> }
+      >()
       const project = (session: AgentSessionStatusSummary): AgentSessionStatusSummary => {
         const base = mobile ? projectMobileStatusSummary(session) : session
-        const forBot = runsForBot(ctx.runtime.parts.bots.records, session.sessionId, host)
-        const noCopy = refusesTerminalCopy(session.sessionId, host)
-        return forBot || noCopy
-          ? {
-              ...base,
-              ...(forBot ? { keepRunningOnClose: true as const } : {}),
-              ...(noCopy ? { noTerminalCopy: true as const } : {})
-            }
-          : base
+        const membership = membershipOf(session.sessionId)
+        published.set(session.sessionId, { session, membership })
+        return {
+          ...base,
+          ...(membership.forBot ? { keepRunningOnClose: true as const } : {}),
+          noTerminalCopy: membership.noCopy
+        }
       }
       const stopStatus = host.subscribeStatus({
         id: subscriptionId,
         readsAgent: (agent) => clientReadsStructuredSessionAgent(ctx, agent),
         emit: (event) => {
+          if (event.type === 'removed') {
+            event.sessionIds.forEach((sessionId) => published.delete(sessionId))
+          }
           if (event.type === 'snapshot') {
+            published.clear()
             const visible = event.sessions.filter(
               (session) =>
                 clientReadsStructuredSessionAgent(ctx, session.agent) && listed(session.sessionId)
@@ -171,8 +181,27 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
           }
         }
       })
+      // A bot can leave a chat, or take one, while the chat itself reports nothing new.
+      const stopRoster = ctx.runtime.parts.events.clientEvents.on(
+        (event) => {
+          if (event.type !== 'botsChanged' || event.kinds?.includes('bot') === false) {
+            return
+          }
+          for (const { session, membership } of published.values()) {
+            const now = membershipOf(session.sessionId)
+            if (
+              listed(session.sessionId) &&
+              (now.forBot !== membership.forBot || now.noCopy !== membership.noCopy)
+            ) {
+              emit({ type: 'status', session: project(session) })
+            }
+          }
+        },
+        { consumesTerminalSideEffects: false }
+      )
       dispose = () => {
         stopStatus()
+        stopRoster()
         teammate?.dispose()
       }
       if (stream.isClosed()) {

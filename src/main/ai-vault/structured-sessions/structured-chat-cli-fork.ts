@@ -93,6 +93,8 @@ export async function prepareStructuredChatCliFork(
     ) {
       throw new HostCopyError('chatCopyNotOnHost')
     }
+    // A chat can become a bot's or worker's while its copy is prepared.
+    assertTerminalCopyAllowed(record.sessionId)
   }
   const agent = record.provider
   // The terminal resumes where the chat runs, as its launch does: the pinned folder first.
@@ -114,6 +116,7 @@ export async function prepareStructuredChatCliFork(
     if (!copy || (agent === 'omp' && !copy.filePath)) {
       throw new Error('The agent did not return a saved conversation copy.')
     }
+    requireCurrent()
     return {
       ...result,
       cliForkSource: {
@@ -182,6 +185,7 @@ export async function prepareStructuredChatCliFork(
       throw new Error('The prepared conversation is unavailable in the selected account.')
     }
   }
+  requireCurrent()
   return {
     ...result,
     cliForkSource: {

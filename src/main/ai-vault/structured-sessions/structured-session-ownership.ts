@@ -215,7 +215,7 @@ function ownedRow(rowAgent: string, ownership: StructuredProviderSessionOwnershi
     sessionId: ownership.sessionId,
     workspaceId: ownership.workspaceId,
     ...(ownership.chatAgent ? { agent: ownership.chatAgent } : {}),
-    ...(refusesTerminalCopy(ownership.sessionId) ? { noTerminalCopy: true as const } : {})
+    noTerminalCopy: refusesTerminalCopy(ownership.sessionId)
   }
   const account = {
     accountHome: projectedAccountHome(ownership),

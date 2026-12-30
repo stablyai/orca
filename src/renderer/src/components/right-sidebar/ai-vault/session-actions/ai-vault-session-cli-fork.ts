@@ -1,5 +1,6 @@
 import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import { confirmNativeChatCliForkQueuedPrompts } from '@/components/tab-bar/session-actions/native-chat-cli-fork-queued'
+import { isKnownBotOrWorkerChat } from '@/components/tab-bar/session-actions/native-chat-cli-fork-refusal'
 import { claimNativeChatCliFork } from '@/components/tab-bar/session-actions/native-chat-cli-fork-pending'
 import { translate } from '@/i18n/i18n'
 import {
@@ -40,7 +41,11 @@ export function aiVaultSessionCliForkWorktreeId(
 ): string | null {
   if (
     !session.structuredSession ||
-    session.structuredSession.noTerminalCopy ||
+    (session.structuredSession.noTerminalCopy ??
+      isKnownBotOrWorkerChat(
+        session.structuredSession.workspaceId,
+        session.structuredSession.sessionId
+      )) ||
     resume.disabled ||
     !resume.worktreeId
   ) {

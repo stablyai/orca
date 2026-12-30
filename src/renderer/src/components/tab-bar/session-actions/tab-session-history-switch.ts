@@ -175,7 +175,12 @@ export function resolveTabSessionHistorySubject(
       ...args,
       nativeChat: args.nativeChat
     })
-    return identity && !chatRefusesTerminalCopy(identity.executionHostScope, identity.sessionId)
+    return identity &&
+      !chatRefusesTerminalCopy(
+        identity.executionHostScope,
+        identity.workspaceId,
+        identity.sessionId
+      )
       ? {
           kind: 'chat',
           workspaceId: identity.workspaceId,

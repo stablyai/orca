@@ -4,6 +4,8 @@ import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialo
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
+import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import type { AppState } from '@/store/types'
 import {
   selectFolderWorkspaces,
@@ -70,12 +72,18 @@ export function NativeChatResumeInCliButton({
   const confirm = useContext(ConfirmationDialogContext)
   const tab = { id: tabId, worktreeId }
   const { sessionId, agent: nativeAgent } = nativeChat
+  const bots = useBots()
+  // A workspace can stop or start being a bot's home while its chat stays open.
+  const isBotHome = useBotsEnabled() && findBotByWorkspace(bots, worktreeId) !== null
   const selectExecutionHost = useMemo(
-    () => createExecutionHostSelector(tabId, worktreeId, sessionId, nativeAgent),
-    [tabId, worktreeId, sessionId, nativeAgent]
+    () =>
+      isBotHome
+        ? () => null
+        : createExecutionHostSelector(tabId, worktreeId, sessionId, nativeAgent),
+    [isBotHome, tabId, worktreeId, sessionId, nativeAgent]
   )
   const executionHostScope = useAppStore(selectExecutionHost)
-  const refused = useChatRefusesTerminalCopy(executionHostScope, nativeChat.sessionId)
+  const refused = useChatRefusesTerminalCopy(executionHostScope, worktreeId, nativeChat.sessionId)
   const pending = useNativeChatCliForkPending(
     executionHostScope ? { executionHostScope, sessionId: nativeChat.sessionId } : null
   )

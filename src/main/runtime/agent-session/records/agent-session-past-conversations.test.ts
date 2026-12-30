@@ -1,8 +1,10 @@
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeSync } from 'node:fs'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { prepareStructuredChatCliFork } from '../../../ai-vault/structured-sessions/structured-chat-cli-fork'
 import { historyRowOwnershipLookup } from '../../../ai-vault/structured-sessions/history-row-ownership-lookup'
 import {
   assertLegacyAiVaultResumeAllowed,
@@ -380,6 +382,53 @@ describe('past conversations of a chat', () => {
       })
     expect(copy('b-1')).toThrow('This chat cannot be copied to a new CLI.')
     expect(copy('m-1')).not.toThrow()
+  })
+
+  it('refuses a copy when its chat becomes a worker while the copy is prepared', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-copy-'))
+    try {
+      await mkdir(join(home, 'projects', '-w'), { recursive: true })
+      await writeFile(join(home, 'projects', '-w', 'm-1.jsonl'), '{"sessionId":"m-1","cwd":"/w"}\n')
+      const store = await storeOf(
+        releasedChat('chat-mine', 'claude', ['m-1'], {
+          accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: home }
+        })
+      )
+      let worker = false
+      let workerFrom: 'reading' | 'preparing' | null = null
+      attachStoreHost(
+        store,
+        { isWorkerChat: () => worker, resolveWorkspacePath: async () => '/w' },
+        {
+          savedContent: async () => {
+            worker = workerFrom === 'reading'
+            return 'content'
+          }
+        }
+      )
+      const { workspaceId } = store.getRecord('chat-mine')!.location
+      const prepared: (string | undefined)[] = []
+      const copy = () =>
+        prepareStructuredChatCliFork(
+          { sourceChat: { sessionId: 'chat-mine', workspaceId }, fork: true },
+          async (args) => {
+            prepared.push(args.sessionId)
+            worker = workerFrom === 'preparing'
+            return { useRealCodexHome: false }
+          }
+        )
+      await expect(copy()).resolves.toMatchObject({ cliForkSource: { sessionId: 'm-1' } })
+
+      workerFrom = 'reading'
+      await expect(copy()).rejects.toThrow('This chat cannot be copied to a new CLI.')
+      expect(prepared).toEqual(['m-1'])
+
+      worker = false
+      workerFrom = 'preparing'
+      await expect(copy()).rejects.toThrow('This chat cannot be copied to a new CLI.')
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
   })
 
   it('gives a shared conversation to its active chat, and hides it only with its last chat', async () => {

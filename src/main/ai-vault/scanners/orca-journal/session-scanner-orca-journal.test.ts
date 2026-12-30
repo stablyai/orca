@@ -211,7 +211,8 @@ describe('Orca journal session scanner & search indexing', () => {
     expect(projected.sessions).toHaveLength(1)
     expect(projected.sessions[0]?.structuredSession).toEqual({
       sessionId: record.sessionId,
-      workspaceId: 'ws-custom'
+      workspaceId: 'ws-custom',
+      noTerminalCopy: false
     })
 
     const rawResponse: AiVaultSearchResponse = {
