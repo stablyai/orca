@@ -29,6 +29,8 @@ export type SleptScreen = {
   seq: number
 }
 
+export type RefusedScreen = { snapshot: TerminalSnapshot; seq: number }
+
 export function sleptScreenOf(payload: ColdRestorePayload): SleptScreen {
   return {
     segments: sleptScreenSeedSegments(payload.scrollback, payload.rows, payload.shellPositionAnsi),
@@ -62,6 +64,26 @@ export function sleptScreenOfFiles(
     cwd: files?.cwd ?? null,
     seq: kept?.seq ?? savedSeq
   }
+}
+
+/** The files, then a refused save that did not include them. */
+export async function sleptScreenOfRefusedSave(
+  files: ColdRestoreInfo | null,
+  kept: KeptOutput | null,
+  refused: RefusedScreen,
+  sessionId: string,
+  resizeModel: string | null | undefined
+): Promise<SleptScreen> {
+  const older = sleptScreenOfFiles(files, kept, refused)
+  const joined =
+    older &&
+    (await foldOnSleptScreen(
+      older,
+      { records: [], overflowed: true, ...refused },
+      sessionId,
+      resizeModel
+    ))
+  return sleptScreenAfter(joined ?? refused.snapshot, refused.seq)
 }
 
 /** What an unwritten save held, for the next one: its output has already left the daemon. */

@@ -7,6 +7,7 @@ import {
   foldOnSleptScreen,
   sleptScreenAfter,
   sleptScreenOfFiles,
+  sleptScreenOfRefusedSave,
   type SleptScreen
 } from './daemon-slept-screen-fold'
 import type { CheckpointNeeds } from './daemon-checkpoint-needs'
@@ -267,14 +268,9 @@ export class DaemonPtyCheckpointPersistence {
             resizeModel: this.parts.historyManager.hostingResizeModel()
           })
         : take.snapshot
-      const held =
-        this.parts.needs.sleptScreens.get(sessionId) ??
-        (wasUnsaved
-          ? sleptScreenOfFiles(files, this.parts.historyManager.keptOutput(sessionId), {
-              seq: take.seq,
-              snapshot: take.snapshot
-            })
-          : undefined)
+      const held = wasUnsaved
+        ? await this.heldScreen(sessionId, files, { seq: take.seq, snapshot: take.snapshot })
+        : this.parts.needs.sleptScreens.get(sessionId)
       let durable: TerminalSnapshot | null
       try {
         durable =
@@ -333,9 +329,10 @@ export class DaemonPtyCheckpointPersistence {
         tryOnce: opts.tryOnce
       })
       if (checkpoint === 'not-written') {
-        // Without the files' rows in it, the next save has to join the files and the live screen.
         if (!held && !take.overflowed && durable !== live) {
           this.parts.needs.sleptScreens.set(sessionId, sleptScreenAfter(durable, take.seq))
+        } else if (!held) {
+          this.parts.needs.refusedScreens.set(sessionId, { snapshot: durable, seq: take.seq })
         }
         this.parts.needs.full.add(sessionId)
         // Most locks are gone by the next save; only a disk that keeps refusing gets the usual pause.
@@ -364,7 +361,7 @@ export class DaemonPtyCheckpointPersistence {
         return { checkpoint, snapshot: take.snapshot }
       }
       this.parts.needs.lastFullAt.set(sessionId, Date.now())
-      this.parts.needs.sleptScreens.delete(sessionId)
+      this.parts.needs.dropHeldScreens(sessionId)
       this.parts.needs.live.delete(sessionId)
       this.parts.needs.continuity.delete(sessionId)
       return { checkpoint: 'committed', snapshot }
@@ -382,7 +379,7 @@ export class DaemonPtyCheckpointPersistence {
     }
     if (!history?.hasUnsavedOutput(sessionId)) {
       // A new shell on the same tab starts from the files, not from what an old save held.
-      this.parts.needs.sleptScreens.delete(sessionId)
+      this.parts.needs.dropHeldScreens(sessionId)
     }
     return this.parts.needs.sleptScreens.has(sessionId)
   }
@@ -398,6 +395,29 @@ export class DaemonPtyCheckpointPersistence {
       withoutBatchSeq: kept?.followsLog ? kept.seq : undefined,
       wslDistro: this.parts.sessions.wslDistros.get(sessionId)
     })
+  }
+
+  private async heldScreen(
+    sessionId: string,
+    files: ColdRestoreInfo | null,
+    take: { seq: number; snapshot: TerminalSnapshot }
+  ): Promise<SleptScreen | undefined> {
+    const { sleptScreens, refusedScreens } = this.parts.needs
+    const slept = sleptScreens.get(sessionId)
+    if (slept) {
+      return slept
+    }
+    const kept = this.parts.historyManager?.keptOutput(sessionId) ?? null
+    const refused = refusedScreens.get(sessionId)
+    return refused
+      ? await sleptScreenOfRefusedSave(
+          files,
+          kept,
+          refused,
+          sessionId,
+          this.parts.historyManager?.hostingResizeModel()
+        )
+      : sleptScreenOfFiles(files, kept, take)
   }
 
   private async foldHeldScreen(

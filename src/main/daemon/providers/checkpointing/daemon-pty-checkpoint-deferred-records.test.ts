@@ -184,24 +184,36 @@ it('keeps the older rows when output the disk refused no longer fits the log', a
   ])
 })
 
-it('saves output again after the disk refused a full save', async () => {
-  const session = await spawnCoolingDownSession()
-  const realWrite = fsPromises.writeFile
-  const write = vi.spyOn(fsPromises, 'writeFile').mockImplementation(async (path, ...rest) => {
-    if (String(path).endsWith('checkpoint.json.tmp')) {
-      throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' })
-    }
-    await realWrite(path, ...rest)
-  })
+it.each([
+  { output: 'some output', cols: 80, padding: '', first: 1500, kept: 1500 },
+  {
+    output: 'more than the terminal host keeps',
+    cols: 900,
+    padding: 'x'.repeat(870),
+    first: 3000,
+    kept: 1000
+  }
+])(
+  'saves $output again after the disk refused a full save',
+  async ({ cols, padding, first, kept }) => {
+    const session = await spawnCoolingDownSession(cols)
+    const realWrite = fsPromises.writeFile
+    const write = vi.spyOn(fsPromises, 'writeFile').mockImplementation(async (path, ...rest) => {
+      if (String(path).endsWith('checkpoint.json.tmp')) {
+        throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' })
+      }
+      await realWrite(path, ...rest)
+    })
 
-  await session.emitSettled(markedRows('FIRST', 1500), 'AFTER_FIRST')
-  await harness.adapter.getBufferSnapshot(session.id, { scrollbackRows: 5000 })
-  write.mockRestore()
-  await session.emitSettled(markedRows('SECOND', 1500), 'AFTER_SECOND')
-  expect(await session.writeSessionCheckpoint()).toBe('done')
+    await session.emitSettled(markedRows('FIRST', first, padding), 'AFTER_FIRST')
+    await harness.adapter.getBufferSnapshot(session.id, { scrollbackRows: 5000 })
+    write.mockRestore()
+    await session.emitSettled(markedRows('SECOND', 1500), 'AFTER_SECOND')
+    expect(await session.writeSessionCheckpoint()).toBe('done')
 
-  expect(await savedRows(session.id)).toEqual([
-    ...rowMarks('FIRST', 1500),
-    ...rowMarks('SECOND', 1500)
-  ])
-})
+    expect((await savedRows(session.id)).slice(-1500 - kept)).toEqual([
+      ...rowMarks('FIRST', first).slice(-kept),
+      ...rowMarks('SECOND', 1500)
+    ])
+  }
+)
