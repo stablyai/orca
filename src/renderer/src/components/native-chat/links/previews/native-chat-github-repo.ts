@@ -16,25 +16,22 @@ import type { AppState } from '@/store/types'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { FILE_LINK_CONTEXT_INPUT_KEYS } from '../actions/native-chat-file-link-context'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
-import {
-  authorityKey,
-  parseHostAuthorityKey
-} from '../../../../../../shared/execution-host/host-authority'
+import { authorityKey, parseHostAuthorityKey } from '#shared/execution-host/host-authority'
 import { githubPreviewRepoAuthorityKey } from './native-chat-github-route-repo'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   isUnresolvedOwnerHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   githubHostFromIdentityKey,
   githubRepoIdentityKey,
   repoUpstreamIdentityKey
-} from '../../../../../../shared/github/repositories/repository-identity-key'
+} from '#shared/github/repositories/repository-identity-key'
 import {
   githubReferenceRepo,
   type GitHubRepoReference
-} from '../../../../../../shared/github/markdown/github-reference-links'
+} from '#shared/github/markdown/github-reference-links'
 
 export type NativeChatGitHubRepo = {
   repo: Repo

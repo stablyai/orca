@@ -1,5 +1,5 @@
-import type { GitExecutableBitChange } from '../../../../../../shared/git/status/git-status-types'
-import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
+import type { GitExecutableBitChange } from '#shared/git/status/git-status-types'
+import { pathSpellingMatcher } from '#shared/git/status/git-path-decoration'
 import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useMemo, useRef } from 'react'
 import type { ArtifactRequestSource } from '@/components/artifacts/artifact-publish-flow'

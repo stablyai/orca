@@ -20,7 +20,7 @@ import {
   type SshTarget,
   type SshTargetAddResult,
   type SshTargetCreateInput
-} from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 
 import { isDuplicateSshTarget, type SshTargetIdentity } from './ssh-target-duplicate'
 

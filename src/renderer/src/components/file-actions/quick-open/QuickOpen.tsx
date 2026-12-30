@@ -20,8 +20,8 @@ import {
 import {
   parseQuickOpenQueryTarget,
   isQuickOpenAbsolutePath
-} from '../../../../../shared/quick-open/quick-open-query-target'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/quick-open/quick-open-query-target'
+import { errorMessage } from '#shared/errors/error-message'
 import { openQuickOpenFile } from './quick-open-file-navigation'
 import { findQuickOpenMatches, type QuickOpenMatch } from './quick-open-matches'
 import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
