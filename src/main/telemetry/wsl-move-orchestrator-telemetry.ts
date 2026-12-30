@@ -18,8 +18,10 @@ import {
   wslMoveExportReasonProps,
   wslMoveLargestPartProps,
   wslMoveLeftOutReasonProps,
+  wslMovePathConflictProps,
   wslMovePauseReasonProps,
-  wslMoveRefusalReason
+  wslMoveRefusalReason,
+  wslMoveUnverifiableReasonProps
 } from './wsl-move-telemetry'
 
 type Props = EventProps<'wsl_move_orchestrator'>
@@ -139,7 +141,10 @@ export function wslMoveOrchestratorEventProps(
         }
       : {}),
     ...(event?.kind === 'host-failed' ? { host_failure: event.reason } : {}),
-    ...(cause && 'refused' in cause ? wslMoveLeftOutReasonProps(cause.refused) : {}),
+    ...(cause && 'blockers' in cause ? wslMoveUnverifiableReasonProps(cause.blockers) : {}),
+    ...(cause && 'refused' in cause
+      ? { ...wslMovePathConflictProps(cause.refused), ...wslMoveLeftOutReasonProps(cause.refused) }
+      : {}),
     park_reason: record.state.kind === 'parked' ? parkReason(record.state.reason) : 'none',
     attempt_bucket: attemptBucket(record.attempts)
   }

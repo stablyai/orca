@@ -34,6 +34,7 @@ import {
   type NativeChatRole
 } from '../../native-chat-types'
 import { isNativeChatOrcaCard } from '../../native-chat-orca-card'
+import type { NativeChatMcpAppRef } from '../../mcp-apps/native-chat-mcp-app'
 
 /** Each surface supplies its own row-content results so folding sees exactly the prose it renders. */
 export type NativeChatTurnFoldRow = {
@@ -68,7 +69,9 @@ export type NativeChatTurnFoldRow = {
   failedHook: boolean
 }
 
-const rowFacts = new WeakMap<NativeChatMessage, NativeChatTurnFoldRow>()
+type TurnFoldRowFacts = NativeChatTurnFoldRow & { mcpApps?: readonly NativeChatMcpAppRef[] }
+
+const rowFacts = new WeakMap<NativeChatMessage, TurnFoldRowFacts>()
 
 /** Hosts store a failed hook as a red row carrying the hook's frame; the turn itself completed. */
 function isFailedHookBlock(block: NativeChatBlock): boolean {
@@ -90,19 +93,26 @@ export function nativeChatTurnFoldRow(
   message: NativeChatMessage,
   turnKey: string | undefined,
   receipt: NativeChatResolvedPrompt | undefined,
-  botAnswer = false
+  botAnswer = false,
+  /** Whether this surface draws an MCP App now; one it doesn't draw leaves its call to fold like any other. */
+  showsMcpApp?: (app: NativeChatMcpAppRef) => boolean
 ): NativeChatTurnFoldRow {
   let facts = rowFacts.get(message)
   if (!facts) {
     facts = deriveTurnFoldRow(message, undefined, false)
     rowFacts.set(message, facts)
   }
-  const botReply = botAnswer && facts.replyEnd !== undefined ? message : undefined
+  // An MCP App on screen is the call's result the person works in, so it stays out of the fold.
+  const showsApp = showsMcpApp !== undefined && facts.mcpApps?.some(showsMcpApp) === true
+  const replyEnd = showsApp ? undefined : facts.replyEnd
+  const botReply = botAnswer && replyEnd !== undefined ? message : undefined
   const quietMarker =
     botReply !== undefined &&
     (facts.quietMarker ??= isQuietBotResult(deriveNativeChatRowContent(message.blocks).markdown))
   return {
     ...facts,
+    outlivesTurn: facts.outlivesTurn || showsApp,
+    replyEnd,
     turnKey,
     // An opener keys its own turn, so another key means the message joined a running one.
     steersTurn:
@@ -121,8 +131,11 @@ function deriveTurnFoldRow(
   message: NativeChatMessage,
   turnKey: string | undefined,
   hasReceipt: boolean
-): NativeChatTurnFoldRow {
+): TurnFoldRowFacts {
   const content = deriveNativeChatRowContent(message.blocks)
+  const mcpApps = message.blocks.flatMap((block) =>
+    isToolCallBlock(block) && block.mcpApp ? [block.mcpApp] : []
+  )
   const facts = {
     goalCheckAnswer: message.goalCheckAnswer === true,
     turnKey,
@@ -131,15 +144,13 @@ function deriveTurnFoldRow(
     draws:
       hasReceipt || isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks),
     // Use raw roster blocks: empty rosters render no block, making their plain-text twin the sole spawn record.
-    // An MCP App is the call's result the person works in, so it stays out too.
     outlivesTurn:
       isNativeChatOrcaCard(message) ||
       message.blocks.some(
         (block) =>
           isSubagentGroupBlock(block) ||
           isBackgroundTaskBlock(block) ||
-          isStoppedBeforeStartBlock(block) ||
-          (isToolCallBlock(block) && block.mcpApp !== undefined)
+          isStoppedBeforeStartBlock(block)
       ),
     // A row about Orca's own stop is stored red for clients that predate it; it reports no failure.
     reportsFailure: message.blocks.some(
@@ -191,7 +202,11 @@ function deriveTurnFoldRow(
     content.hasText &&
     !facts.outlivesTurn &&
     !facts.explainsTurn
-  return { ...facts, replyEnd: speaks ? (content.tools.length > 0 ? 'work' : 'words') : undefined }
+  return {
+    ...facts,
+    replyEnd: speaks ? (content.tools.length > 0 ? 'work' : 'words') : undefined,
+    ...(mcpApps.length > 0 && { mcpApps })
+  }
 }
 
 export type NativeChatTurnFold = {
