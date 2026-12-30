@@ -36,14 +36,14 @@ rule:
                 - pattern: '$V < $B ? -1 : $V > $B ? 1 : 0'
                 - pattern: '$V === $B ? 0 : $V < $B ? -1 : 1'
             - inside:
-                stopBy: end
+                stopBy: { any: [{ kind: function_declaration }, { kind: arrow_function }] }
                 has: { field: parameters, regex: '^\(\s*\w+: string,\s*\w+: string,?\s*\)$' }
         - all:
             - any:
                 - pattern: Math.min($MAX, Math.max($MIN, $V))
                 - pattern: Math.min(Math.max($V, $MIN), $MAX)
             - inside:
-                stopBy: end
+                stopBy: { any: [{ kind: function_declaration }, { kind: arrow_function }] }
                 has: { field: parameters, regex: '^\(\s*\w+: number(,\s*\w+: number){2},?\s*\)$' }
     # The whole body of a function that takes the value itself; a type of its own is a different check.
     - any:
@@ -56,12 +56,18 @@ rule:
             inside:
               kind: statement_block
               not: { has: { nthChild: 2 } }
-              inside: { kind: function_declaration, matches: helper-signature }
+              any:
+                - inside: { kind: function_declaration, matches: helper-signature }
+                - inside: { kind: arrow_function, matches: helper-constant }
     # A plain boolean can answer a question of its own, like isAutoMergeEnabled.
     - not:
         all:
           - regex: typeof
-          - inside: { stopBy: end, has: { field: return_type, regex: '^: boolean$' } }
+          - inside:
+              {
+                stopBy: { any: [{ kind: function_declaration }, { kind: arrow_function }] },
+                has: { field: return_type, regex: '^: boolean$' }
+              }
 constraints:
   V: { kind: identifier }
   MIN: { regex: '^[a-z]\w*$' }
@@ -117,14 +123,14 @@ rule:
                 - pattern: '$V < $B ? -1 : $V > $B ? 1 : 0'
                 - pattern: '$V === $B ? 0 : $V < $B ? -1 : 1'
             - inside:
-                stopBy: end
+                stopBy: { any: [{ kind: function_declaration }, { kind: arrow_function }] }
                 has: { field: parameters, regex: '^\(\s*\w+: string,\s*\w+: string,?\s*\)$' }
         - all:
             - any:
                 - pattern: Math.min($MAX, Math.max($MIN, $V))
                 - pattern: Math.min(Math.max($V, $MIN), $MAX)
             - inside:
-                stopBy: end
+                stopBy: { any: [{ kind: function_declaration }, { kind: arrow_function }] }
                 has: { field: parameters, regex: '^\(\s*\w+: number(,\s*\w+: number){2},?\s*\)$' }
     # The whole body of a function that takes the value itself; a type of its own is a different check.
     - any:
@@ -137,12 +143,18 @@ rule:
             inside:
               kind: statement_block
               not: { has: { nthChild: 2 } }
-              inside: { kind: function_declaration, matches: helper-signature }
+              any:
+                - inside: { kind: function_declaration, matches: helper-signature }
+                - inside: { kind: arrow_function, matches: helper-constant }
     # A plain boolean can answer a question of its own, like isAutoMergeEnabled.
     - not:
         all:
           - regex: typeof
-          - inside: { stopBy: end, has: { field: return_type, regex: '^: boolean$' } }
+          - inside:
+              {
+                stopBy: { any: [{ kind: function_declaration }, { kind: arrow_function }] },
+                has: { field: return_type, regex: '^: boolean$' }
+              }
 constraints:
   V: { kind: identifier }
   MIN: { regex: '^[a-z]\w*$' }

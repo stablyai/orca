@@ -6,6 +6,7 @@ valid:
   - 'const width = Math.min(max, Math.max(min, value))'
   - 'const clampRow = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, Math.round(value)))'
   - 'function compareRanks(a: number, b: number): number { return a === b ? 0 : a < b ? -1 : 1 }'
+  - 'function select(a: string, b: string) { function compareRanks(a: number, b: number): number { return a === b ? 0 : a < b ? -1 : 1 } return compareRanks(Number(a), Number(b)) }'
   - 'const clampPercent = (value: number): number => Math.min(100, Math.max(0, value))'
   - 'ranks.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))'
   - "function isAutoMergeEnabled(value: unknown): boolean { return typeof value === 'object' && value !== null }"
@@ -20,6 +21,7 @@ invalid:
   - 'function compareIds(a: string, b: string): number { return a < b ? -1 : a > b ? 1 : 0 }'
   - 'export const compareIds = (a: string, b: string): number => (a === b ? 0 : a < b ? -1 : 1)'
   - 'function clamp(value: number, min: number, max: number): number { return Math.min(max, Math.max(min, value)) }'
+  - 'const clamp = (value: number, min: number, max: number): number => { return Math.min(max, Math.max(min, value)) }'
   - 'const clamp = (value: number, min: number, max: number): number => Math.min(Math.max(value, min), max)'
 ---
 id: no-local-shared-helper-added-tsx
@@ -30,6 +32,7 @@ valid:
   - 'const width = Math.min(max, Math.max(min, value))'
   - 'const clampRow = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, Math.round(value)))'
   - 'function compareRanks(a: number, b: number): number { return a === b ? 0 : a < b ? -1 : 1 }'
+  - 'function select(a: string, b: string) { function compareRanks(a: number, b: number): number { return a === b ? 0 : a < b ? -1 : 1 } return compareRanks(Number(a), Number(b)) }'
   - 'const clampPercent = (value: number): number => Math.min(100, Math.max(0, value))'
   - 'ranks.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))'
   - "function isAutoMergeEnabled(value: unknown): boolean { return typeof value === 'object' && value !== null }"
@@ -44,4 +47,5 @@ invalid:
   - 'function compareIds(a: string, b: string): number { return a < b ? -1 : a > b ? 1 : 0 }'
   - 'export const compareIds = (a: string, b: string): number => (a === b ? 0 : a < b ? -1 : 1)'
   - 'function clamp(value: number, min: number, max: number): number { return Math.min(max, Math.max(min, value)) }'
+  - 'const clamp = (value: number, min: number, max: number): number => { return Math.min(max, Math.max(min, value)) }'
   - 'const clamp = (value: number, min: number, max: number): number => Math.min(Math.max(value, min), max)'
