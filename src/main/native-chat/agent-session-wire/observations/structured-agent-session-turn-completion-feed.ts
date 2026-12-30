@@ -213,8 +213,12 @@ export class StructuredAgentSessionTurnCompletionFeed {
                   () => this.deps.readAsyncQuestionsSkippedThrough?.(sessionId)
                 )
               : null,
-          broadcastPromptAware: (event, heard) =>
-            this.subscribers.broadcast(event, 'prompt-aware', heard, next.prompts.size === 1),
+          broadcastPromptAware: (event, heard, replyId) => {
+            if (replyId) {
+              next.announcedReplyId = replyId
+            }
+            this.subscribers.broadcast(event, 'prompt-aware', heard, next.prompts.size === 1)
+          },
           broadcastRaisedTogether: (event) => this.subscribers.broadcast(event, 'raised-together')
         })
       }
@@ -266,7 +270,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
       raised,
       prompts,
       ...(settled && !settled.held && baseline.settled
-        ? { owed: { ...settled, mark: baseline.settled } }
+        ? { owed: { ...settled, mark: baseline.settled, replyId: state.lastAssistantItemId } }
         : {})
     })
   }

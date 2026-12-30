@@ -6,7 +6,7 @@ import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
 import { TextInputModal } from '../components/sheets/TextInputModal'
 
-export type AutomationSheet =
+type AutomationSheet =
   | {
       kind: 'picker'
       title: string

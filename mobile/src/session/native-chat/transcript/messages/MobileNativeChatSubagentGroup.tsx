@@ -92,7 +92,10 @@ function SubagentRow({
   const result =
     state === 'working'
       ? null
-      : mobileNativeChatFirstSentence(subagentMessageText(agent.lastMessage ?? '') ?? '')
+      : subagentMessageText(agent.lastMessage ?? '', mobileNativeChatFirstSentence).replace(
+          /\s+/g,
+          ' '
+        )
   const workStartedAt = subagentWorkStartedAt(agent)
   // Token and activity updates change the sheet without changing this row's status.
   const value = useMemo(() => {

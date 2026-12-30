@@ -3,7 +3,7 @@ import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
 
 /** Separate live answers, unverifiable probes, refusals and retired pairings: nullable store status conflates them.
  * Loss of contact never proves exit; only refusal/retirement positively withdraw prior facts (docs/agents-md-refs/ssh-execution-boundary.md). */
-export type RuntimeHostContact =
+type RuntimeHostContact =
   | { verdict: 'live'; status: RuntimeStatus }
   | {
       verdict: 'unverifiable'
