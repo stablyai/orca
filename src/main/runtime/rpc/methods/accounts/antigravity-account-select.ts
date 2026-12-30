@@ -4,8 +4,8 @@ import type { z } from 'zod'
 import type { AgentUsageLimitsPart } from '../../../agent-session/agent-usage-limits-part'
 import type { RuntimeAccountController } from '../../../agent-session/environment/runtime-account-controller'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import type { AntigravityAccountSelectParams } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
-import type { AntigravityAccountSelectResult } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import type { AntigravityAccountSelectParams } from '#shared/rpc-contract/accounts/antigravity-accounts-params'
+import type { AntigravityAccountSelectResult } from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import { getAntigravityAccountService } from '../../../../antigravity/accounts/native-account-host'
 import { antigravityChatSignIn } from '../../../../antigravity/chat/antigravity-chat-account'
 import { antigravitySignInHoldsNativeLogin } from '../../../../antigravity/chat/antigravity-chat-sign-in'
@@ -24,8 +24,8 @@ import type {
   AntigravityAccountSwitchDetails,
   AntigravitySelectionGuard
 } from '../../../../antigravity/credentials/native-account-selection-commit'
-import { dismissAutomaticAccountSwitchCuts } from '../../../../../shared/settings/host-owned-settings'
-import { HostCopyError } from '../../../../../shared/host-copy/host-copy-error'
+import { dismissAutomaticAccountSwitchCuts } from '#shared/settings/host-owned-settings'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
 type SelectionRuntime = { getUsageRateLimits: RuntimeAccountController['usageRateLimits'] } & Pick<
   AgentUsageLimitsPart,
   'onAntigravityAccountSwitched'

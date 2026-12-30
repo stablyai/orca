@@ -1,5 +1,5 @@
-import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { getSystemSshBuildArgsFromOperationOptions } from '../system-ssh-args'
 import { spawnSystemSshCommand } from '../system-ssh-command'
 import {

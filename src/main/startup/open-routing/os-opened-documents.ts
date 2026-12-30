@@ -1,12 +1,12 @@
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { FileDocument } from '../../../shared/file-listing/file-document'
+import type { FileDocument } from '#shared/file-listing/file-document'
 import { ensureDefaultFloatingWorkspacePath } from '../../workspaces/paths/floating-workspace-directory'
 import {
   fileDocumentFromFilePath,
   isMarkdownDocumentName
-} from '../../../shared/file-listing/markdown-document-paths'
+} from '#shared/file-listing/markdown-document-paths'
 
 export function isOsOpenedDocumentName(name: string): boolean {
   const extension = path.extname(name).toLowerCase()

@@ -13,7 +13,7 @@ import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 import {
   deleteCachedZcodeTeamScope,
@@ -25,7 +25,7 @@ import {
   type ZcodeTeamScope
 } from './zcode-team-plan'
 import { mapZcodeQuotaLimits } from './zcode-usage-mapping'
-import { asPlainRecord } from '../../../../shared/validation/plain-record'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 const API_TIMEOUT_MS = 15_000
 

@@ -1,14 +1,11 @@
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { SHARE_SELF } from '../../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { SHARE_SELF } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { defineMethod } from '../../core'
-import {
-  RENEW_PHONE_PASS_METHOD,
-  RenewPhonePassParamsSchema
-} from '../../../../../shared/phone-pass-contract'
+import { RENEW_PHONE_PASS_METHOD, RenewPhonePassParamsSchema } from '#shared/phone-pass-contract'
 import {
   DECLARE_ORCA_ACCOUNT_METHOD,
   DeclareOrcaAccountParamsSchema
-} from '../../../../../shared/remote-runtime/pairing/paired-desktop-account-contract'
+} from '#shared/remote-runtime/pairing/paired-desktop-account-contract'
 import {
   pairedCreatorInstanceOfTerminal,
   pairedCreatorOfTerminal
@@ -16,45 +13,45 @@ import {
 import {
   DELEGATED_MOBILE_DEVICE_SYNC_METHOD,
   DelegatedMobileDeviceSyncParamsSchema
-} from '../../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
+} from '#shared/remote-runtime/pairing/delegated-mobile-device-contract'
 import {
   DELEGATED_PHONE_SERVER_OFFER_METHOD,
   DelegatedPhoneServerOfferParamsSchema
-} from '../../../../../shared/remote-runtime/pairing/delegated-phone-server-offer-contract'
+} from '#shared/remote-runtime/pairing/delegated-phone-server-offer-contract'
 import {
   PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD,
   PAIRED_DESKTOP_LIST_MOBILE_METHOD,
   PAIRED_DESKTOP_REVOKE_MOBILE_METHOD,
   PairedDesktopCreateMobileOfferParamsSchema,
   PairedDesktopRevokeMobileParamsSchema
-} from '../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
+} from '#shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 import {
   ORCAD_DECLARE_CLIENT_METHOD,
   ORCAD_PEER_DESKTOPS_METHOD,
   OrcadDeclareClientParamsSchema,
   OrcadPeerDesktopsParamsSchema
-} from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-peer-desktops-contract'
-import { RegisterDeviceKeyParamsSchema } from '../../../../../shared/remote-runtime/pairing/device-key-registration-contract'
-import { REGISTER_DEVICE_KEY_METHOD } from '../../../../../shared/remote-runtime/pairing/device-key-capability'
-import { EXCHANGE_PAIRING_TICKET_METHOD } from '../../../../../shared/remote-runtime/pairing/ticket-exchange-capability'
-import { ExchangePairingTicketParamsSchema } from '../../../../../shared/remote-runtime/pairing/ticket-exchange-contract'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-peer-desktops-contract'
+import { RegisterDeviceKeyParamsSchema } from '#shared/remote-runtime/pairing/device-key-registration-contract'
+import { REGISTER_DEVICE_KEY_METHOD } from '#shared/remote-runtime/pairing/device-key-capability'
+import { EXCHANGE_PAIRING_TICKET_METHOD } from '#shared/remote-runtime/pairing/ticket-exchange-capability'
+import { ExchangePairingTicketParamsSchema } from '#shared/remote-runtime/pairing/ticket-exchange-contract'
 import {
   PairingGetEndpointsParamsSchema,
   PairingProvisionRelayParamsSchema
-} from '../../../../../shared/remote-runtime/relay/mobile-relay-credential-contract'
+} from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import {
   PAIRING_GET_DIRECT_ENDPOINTS_METHOD,
   PairingGetDirectEndpointsParamsSchema
-} from '../../../../../shared/remote-runtime/pairing/pairing-direct-endpoints-contract'
+} from '#shared/remote-runtime/pairing/pairing-direct-endpoints-contract'
 import {
   PAIRING_CREATE_OFFER_METHOD,
   PairingCreateOfferParamsSchema
-} from '../../../../../shared/remote-runtime/pairing/pairing-create-offer-contract'
+} from '#shared/remote-runtime/pairing/pairing-create-offer-contract'
 import {
   PAIRING_LIST_DEVICES_METHOD,
   PAIRING_REVOKE_DEVICE_METHOD,
   PairingRevokeDeviceParamsSchema
-} from '../../../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
+} from '#shared/remote-runtime/pairing/pairing-device-admin-contract'
 import { MEMBER_OWN } from '../../callers/rpc-method-callers'
 
 export const PAIRING_METHODS = [

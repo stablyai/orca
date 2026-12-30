@@ -1,4 +1,4 @@
-import { PhysicalExitTracker } from '../../../shared/process-observation/physical-exit-tracker'
+import { PhysicalExitTracker } from '#shared/process-observation/physical-exit-tracker'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import {
   IdlePtyTeardownRefusal,

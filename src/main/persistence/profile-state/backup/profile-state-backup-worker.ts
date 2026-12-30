@@ -9,7 +9,7 @@ import {
   resolveWorkerThreadEntryPath
 } from '../../../worker-threads/worker-thread-entry-path'
 import { type ProfileStateBackupJob, writeProfileStateBackup } from './profile-state-backup-job'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const WORKER_FILENAME = 'profile-state-backup-worker-entry.js'
 const BACKUP_TIMEOUT_MS = 10 * 60_000
