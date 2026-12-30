@@ -17,7 +17,6 @@ import { isAgentSessionProviderSwitchReleased } from '../../../../../shared/agen
 import { isStructuredAgentId } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { isNativeChatDocumentPickedSkill } from './native-chat-prompt-skill-offset'
 import { isPlainRecord } from '../../../../../shared/validation/plain-record'
-import { BotGroupReplyMode } from '#shared/bots/groups/bot-group-record-schema'
 
 export type NativeChatComposerDraftImage = {
   id: string
@@ -45,10 +44,6 @@ export type NativeChatComposerDraft = {
   readonly skillOrigin?: string
   readonly images: readonly NativeChatComposerDraftImage[]
   readonly targetSelection?: NativeChatComposerTargetSelection
-  /** Of a room post that got no answer, for exactly this content: sent again, it posts once. */
-  readonly messageId?: string
-  /** Whom the room asked when that post was sent, for one that names nobody. */
-  readonly replyMode?: BotGroupReplyMode
 }
 
 /** The workspace whose chat the draft was written in; its removal deletes the draft. */
@@ -287,7 +282,6 @@ export function parseStoredNativeChatComposerDraft(
   const targetSelection = isAgentSessionProviderSwitchReleased()
     ? parseTargetSelection(value.targetSelection)
     : undefined
-  const replyMode = BotGroupReplyMode.safeParse(value.replyMode).data
   return {
     text,
     ...(pastedTextFiles ? { pastedTextFiles } : {}),
@@ -304,9 +298,7 @@ export function parseStoredNativeChatComposerDraft(
     ...(typeof value.launchReceipt === 'string' && value.launchReceipt.startsWith('launch-move-')
       ? { launchReceipt: value.launchReceipt }
       : {}),
-    ...(targetSelection ? { targetSelection } : {}),
-    ...(typeof value.messageId === 'string' ? { messageId: value.messageId } : {}),
-    ...(replyMode ? { replyMode } : {})
+    ...(targetSelection ? { targetSelection } : {})
   }
 }
 
@@ -341,8 +333,6 @@ export type NativeChatComposerDraftChange = {
   images?: readonly NativeChatComposerDraftImage[]
   /** Present, even as undefined, to replace the picked agent. */
   targetSelection?: NativeChatComposerTargetSelection
-  messageId?: string
-  replyMode?: BotGroupReplyMode
   /** Text shown but never saved while the draft still holds exactly it. */
   unsavedText?: string
   /** A new draft's owner when its chat may no longer be open to name it: the one it was begun in. */
