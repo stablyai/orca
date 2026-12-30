@@ -22,6 +22,7 @@ import { AttentionDot } from '../needs-you/AttentionDot'
 import { BotWhoCanAskPicker } from './BotWhoCanAskPicker'
 import { WhoCanAskPeopleRows } from './BotWhoCanAskInsetList'
 import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
+import { useBotConnectorPaged } from '@/lib/bots/settings/bot-connector-page'
 import { OrcaCloudSignInLine } from '../connectors/orca-cloud-sign-in'
 import { accessRequestPerson } from '../../../../../shared/bots/access/bot-access-request'
 import { requestLine, useBotWhoCanAsk } from './use-bot-who-can-ask'
@@ -158,6 +159,7 @@ export function BotWhoCanAskList({
 }): React.JSX.Element {
   const t = useTranslate()
   const compact = compactCaption !== undefined
+  const paged = useBotConnectorPaged()
   const list = useBotWhoCanAsk(bot, service)
   const {
     owner,
@@ -293,7 +295,10 @@ export function BotWhoCanAskList({
           />
         )}
         {rows ? (
-          <SettingsInsetGroup>
+          // On its own page the card is the group, so the rows fill it.
+          <SettingsInsetGroup
+            className={paged ? '-mx-3 *:rounded-none *:bg-transparent' : undefined}
+          >
             <WhoCanAskPeopleRows
               bot={bot}
               service={service}
