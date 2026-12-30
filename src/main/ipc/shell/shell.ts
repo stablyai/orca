@@ -1,9 +1,12 @@
 import { translateMain } from '../../i18n/main-i18n'
-import { BrowserWindow, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { showSingleFlightOpenDialog } from '../dialogs/single-flight-open-dialog'
 import { readFile, stat } from 'node:fs/promises'
 import { basename, extname, posix, win32 } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { isHtmlFilePath } from '#shared/file-links/html-file-url'
+import { escapeLiteralPercent } from '#shared/file-links/file-uri-path'
 import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
@@ -21,6 +24,8 @@ import {
   launchExternalEditor,
   resolveExternalEditorLaunchSpec
 } from '../../external-editors/external-editor-launch'
+import { isWindowsGuiExecutable } from '../../external-editors/windows-gui-executable'
+import { openWithXdg } from '../../system-default-open-path'
 import { resolveRemoteSshEditorLaunchSpec } from '../../external-editors/remote-ssh-editor-launch'
 import { resolveOpenInEditorCommand } from '../../external-editors/open-in-editor-command'
 import {
@@ -101,6 +106,34 @@ async function openInExternalEditor(
   }
 }
 
+async function openHtmlFragmentInSystemBrowser(url: URL): Promise<boolean> {
+  // Electron's Linux openExternal resolves even when xdg-open exits with an error.
+  if (process.platform === 'linux') {
+    return (await openWithXdg(url)) === ''
+  }
+  if (process.platform !== 'win32') {
+    await shell.openExternal(url.href)
+    return true
+  }
+  // Windows shell.openExternal converts file URLs to filesystem paths and loses their hash.
+  const { path: browser } = await app.getApplicationInfoForProtocol('https://')
+  if (
+    !/^[a-z]:[\\/]/i.test(browser) ||
+    win32.normalize(browser).toLowerCase() === win32.normalize(process.execPath).toLowerCase() ||
+    !(await isWindowsGuiExecutable(browser))
+  ) {
+    return false
+  }
+  // Use the user-selected browser's GUI executable directly, with a single URL argument.
+  await launchExternalEditor({
+    kind: 'executable',
+    spawnCmd: browser,
+    spawnArgs: [url.href],
+    hideWindowsConsole: false
+  })
+  return true
+}
+
 /**
  * Open a linked file with the OS default app unless that would run it. Launchable binaries and
  * bundles are revealed; launchable text (scripts) opens only in a known editor and is
@@ -112,7 +145,8 @@ async function openWithSystemDefault(
   pathValue: string,
   ownerHostId: unknown,
   textInEditor: boolean,
-  location?: RuntimeFileOpenPosition
+  location?: RuntimeFileOpenPosition,
+  htmlHash?: unknown
 ): Promise<ShellOpenFileResult> {
   // Why owned resolution: a WSL host's file opens in place, through its share or its Windows drive.
   const target = await resolveOwnedPathTarget(pathValue, ownerHostId, core)
@@ -131,6 +165,21 @@ async function openWithSystemDefault(
     }
     if (action !== 'open') {
       return (await openInFileManager(core, pathValue, ownerHostId)).ok ? 'revealed' : 'failed'
+    }
+    if (htmlHash !== undefined) {
+      if (
+        typeof htmlHash !== 'string' ||
+        !htmlHash.startsWith('#') ||
+        target.isDirectory ||
+        !isHtmlFilePath(target.path) ||
+        /\p{Cc}/u.test(decodeURIComponent(escapeLiteralPercent(htmlHash)))
+      ) {
+        return 'failed'
+      }
+      // The inspected path stays a filesystem path until the OS browser handoff.
+      const url = pathToFileURL(target.path)
+      url.hash = htmlHash
+      return (await openHtmlFragmentInSystemBrowser(url)) ? 'opened' : 'failed'
     }
     const errorMessage = await openPathInDefaultApp(target.path, location)
     return errorMessage.length === 0 ? 'opened' : 'failed'
@@ -192,9 +241,11 @@ export function registerShellHandlers(
       _event,
       filePath: string,
       ownerHostId: unknown,
-      location?: RuntimeFileOpenPosition
+      location?: RuntimeFileOpenPosition,
+      htmlHash?: unknown
     ): Promise<boolean> =>
-      (await openWithSystemDefault(core, filePath, ownerHostId, false, location)) !== 'failed'
+      (await openWithSystemDefault(core, filePath, ownerHostId, false, location, htmlHash)) !==
+      'failed'
   )
 
   ipc.handle(
