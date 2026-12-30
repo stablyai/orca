@@ -1,9 +1,6 @@
 import { useContext, useRef } from 'react'
-import {
-  parseUnsentTerminalInput,
-  readUnsentTerminalInput,
-  type UnsentTerminalLoss
-} from '#shared/agent-session/view/unsent-terminal-input'
+import { agreeToClearTerminalLine } from '#shared/agent-session/view/agree-to-clear-terminal-line'
+import { parseUnsentTerminalInput } from '#shared/agent-session/view/unsent-terminal-input'
 import type { ReadTerminalDraft } from '@/components/terminal-pane/chat/terminal-composer-draft-read'
 import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { discardUnsentTitle } from '@/lib/agent-session/resume/unsent-terminal-loss-text'
@@ -32,35 +29,6 @@ type Asked = {
   draft: string
   retry: PtyRetry | undefined
   shown: string | null
-}
-
-/** Settles a line the pane's own screen can't: asks before a picture or paste goes, about exactly
- *  what the host reads, and again when anyone typed since. Null keeps the line. */
-export async function agreeToClearTerminalLine(
-  read: () => ReturnType<typeof readTerminalInputOnHost>,
-  ask: (loss: UnsentTerminalLoss) => Promise<boolean>
-): Promise<{ words: string } | 'unreadable' | null> {
-  let before = await read()
-  for (;;) {
-    const input = readUnsentTerminalInput(before)
-    if (!input) {
-      return 'unreadable'
-    }
-    if (!input.loss) {
-      return { words: input.words }
-    }
-    if (!(await ask(input.loss))) {
-      return null
-    }
-    const after = await read()
-    if (
-      readUnsentTerminalInput(after)?.draft === input.draft &&
-      after?.composer?.typed === before?.composer?.typed
-    ) {
-      return { words: input.words }
-    }
-    before = after
-  }
 }
 
 /** A send empties the agent's input line first, so what a person left there is asked about, or saved
