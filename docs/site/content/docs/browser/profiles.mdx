@@ -41,6 +41,8 @@ To make a profile the default for new tabs across desktop, headless `orca serve`
 
 In project settings, choose **Browser profile** to use a profile for that project's new tabs. The project choice overrides the app-wide profile scope and host default; an explicit `orca browser tab create --profile` overrides all of them. Choose **Browser setting** to inherit the app-wide scope again. Phone-created and headless `orca serve` tabs do not apply this project choice.
 
+To restore inheritance from the shell, run `orca repo set --repo name:acme-web --browser-profile inherit` with your project name. Choosing `--browser-profile default` explicitly selects the Default profile. Open a new tab to check the result.
+
 ## Isolation
 
 Each profile has its own storage partition — cookies, local storage, cache. Profiles don't leak into each other.
