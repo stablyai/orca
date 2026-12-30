@@ -163,6 +163,7 @@ export function PrDescription({ tab, data }: { tab: MobilePrTab; data: PrSidebar
               }}
               accessibilityRole="button"
               hitSlop={8}
+              style={({ pressed }) => pressed && pressedStyle}
             >
               <Text style={styles.showMore}>
                 {expanded

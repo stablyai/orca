@@ -8,9 +8,9 @@ import {
   wslGatedReadFile
 } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { basename, dirname } from 'node:path'
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { rovoTranscriptPathForMetadata } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { rovoTranscriptPathForMetadata } from '#shared/ai-vault/session-display/ai-vault-session-log-resource'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { withOmpSubagentTranscriptCount } from './omp/session-scanner-omp-subagent-transcripts'
 import type {
   FileWithMtime,
@@ -28,7 +28,7 @@ import {
 } from '../parsing/session-scanner-accumulator'
 import { addSessionContent } from '../parsing/session-scanner-messages'
 import { arrayValue, firstString, asRecord } from '../parsing/session-record-fields'
-import { extractString } from '../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../parsing/session-json-object'
 import { readJsonObjectIfExists } from '../discovery/session-json-file'
 import {

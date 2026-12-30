@@ -15,12 +15,12 @@ import { installBackendHeavyWorkerHost } from '../host/backend-heavy-worker-host
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
 import type { BackendDocumentOperation } from './backend-document-peers'
-import type { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
+import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_PUBLIC_USAGE_METHOD,
   UsageCallParams,
   type BackendBootstrap
-} from '../../shared/backend/backend-service-contract'
+} from '#shared/backend/backend-service-contract'
 import {
   BACKEND_BROWSER_HOST,
   BACKEND_BROWSER_ROWS,
@@ -38,13 +38,13 @@ import {
   BackendRuntimeTerminalNotifyParamsSchema,
   type BackendRuntimeCoreIpcHostParams,
   type BackendCoreIpcHostSendChannel
-} from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 import {
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   BackendRuntimeControlInvokeParamsSchema,
   BackendRuntimeControlNotifyParamsSchema
-} from '../../shared/backend/backend-control-lane'
+} from '#shared/backend/backend-control-lane'
 import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { setTeammateViewHost } from '../runtime/environments/teammate-view/teammate-view-channel'

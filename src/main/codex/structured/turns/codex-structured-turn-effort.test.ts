@@ -5,12 +5,12 @@ import {
   pickAgentSessionOption,
   recordAgentSessionRanOptions
 } from '../../../runtime/agent-session/records/agent-session-record-options'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import {
   compileCodexMessageOptions,
   structuredMessageSteeringOptionsDiffer
-} from '../../../../shared/agent-session/options/codex-message-compiler'
+} from '#shared/agent-session/options/codex-message-compiler'
 import { CodexAppliedSettings } from '../catalog/codex-structured-applied-settings'
 import { installCodexRequestedSettings } from '../catalog/codex-structured-requested-settings'
 import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
