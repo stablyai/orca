@@ -35,10 +35,7 @@ type ComposerRunTargetProps = Pick<
   | 'onManageHosts'
 > & {
   /** The start page's chips: its messages go under all of them, and × leaves the project. */
-  startPage?: Pick<
-    StartPageComposerProps,
-    'noProject' | 'projectChips' | 'draftScopeKey' | 'showOnlySelectedProject'
-  >
+  startPage?: Pick<StartPageComposerProps, 'noProject' | 'projectChips' | 'draftScopeKey'>
   projectHostSetupOptions: NewWorkspaceComposerCardProps['projectHostSetupOptions']
   ephemeralVmRecipes: EphemeralVmRecipeOption[]
   handleProjectHostSetupChange: (setupId: string) => void
@@ -179,7 +176,6 @@ export function NewWorkspaceComposerProjectSection(
         disabled={disabled}
         scope={startPage.draftScopeKey}
         projects={startPage.projectChips}
-        pinnedProject={startPage.showOnlySelectedProject ? selectedProjectOption : null}
         chatSelected={noProject?.selected === true}
         onChat={noProject?.onSelect}
         onNewChat={noProject?.onNewChat}

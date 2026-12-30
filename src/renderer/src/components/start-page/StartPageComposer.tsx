@@ -341,8 +341,8 @@ export function StartPageComposer({
       <h1
         className={cn(
           'text-center text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground transition-[opacity,translate] duration-150 motion-reduce:transition-opacity md:text-[1.75rem]',
-          // Without the project row, the dictation pill rises past pb-7; lift the headline clear of it.
-          contact || props.projectLocked ? 'pb-7 [[data-dictation-open]_&]:-translate-y-6' : 'pb-8',
+          // Lift the headline clear of the dictation pill.
+          'pb-7 [[data-dictation-open]_&]:-translate-y-6',
           // A one-line menu would cut the headline in half.
           source?.menu && 'opacity-0'
         )}
@@ -351,7 +351,6 @@ export function StartPageComposer({
           ? t('startPage.chatWith', 'Chat with {{name}}', { name: contact.name })
           : t('startPage.title', 'What should we work on?')}
       </h1>
-      {contact || props.projectLocked ? null : projectSection}
       <div
         ref={box}
         data-start-page-box=""
@@ -467,7 +466,8 @@ export function StartPageComposer({
             data-host-update={hostUpdateMark(hostUpdate)}
             className="flex min-w-0 flex-wrap items-center gap-1"
           >
-            {contact ? null : props.projectLocked ? projectSection : runTargetSection}
+            {!contact && projectSection}
+            {!contact && !props.projectLocked && runTargetSection}
             {contact
               ? null
               : placement?.({
