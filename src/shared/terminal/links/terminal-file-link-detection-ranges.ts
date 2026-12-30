@@ -154,11 +154,17 @@ export function terminalFileLinkRangesOverlap(
   return previous !== undefined && previous[1] > range.startIndex
 }
 
+// Why: bare roots and dots (`/`, `~/`, `C:\`, `../`) always exist, so they would link everywhere they are printed.
+const NAMED_RELATIVE_FOLDER_PATTERN = /^(?!~?[\\/]|[A-Za-z]:)[.\\/]*[^.\\/].*[\\/]$/s
+
 export function toParsedTerminalFileLink(
   range: DetectedTerminalFileLinkRange
 ): ParsedTerminalFileLink | null {
   const lineHash = splitPathLineHash(range.text)
-  const parsed = parseExplicitFileLinkTarget(lineHash?.pathText ?? range.text)
+  const target = lineHash?.pathText ?? range.text
+  const parsed = parseExplicitFileLinkTarget(target, {
+    allowRelativeDirectoryPath: lineHash?.line == null && NAMED_RELATIVE_FOLDER_PATTERN.test(target)
+  })
   if (!parsed) {
     return null
   }
