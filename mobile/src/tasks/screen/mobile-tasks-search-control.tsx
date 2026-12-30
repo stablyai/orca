@@ -1,4 +1,5 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { ProjectBoard } from '../project-board/use-project-board'
 import { Plus, ListFilter } from 'lucide-react-native'
 import { scopeGitHubTaskSearch } from '../../../../src/shared/work-items/task-github-search'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
@@ -26,7 +27,7 @@ function searchPlaceholder(model: ConnectionPresentationModel): string {
 
 // Filter, search and New issue sit at the bottom; the list pads by the height it covers.
 export function renderMobileTasksSearchControl(
-  model: ConnectionPresentationModel,
+  model: ConnectionPresentationModel & ProjectBoard,
   onCoveredHeightChange: (height: number) => void
 ) {
   const {
@@ -140,18 +141,13 @@ export function renderMobileTasksSearchControl(
   )
 }
 
-// Project Clear means unfiltered, a tab goes back to all it lists, and Linear persists an empty resume.
-export function clearMobileTasksSearch(model: ConnectionPresentationModel) {
+// Project Clear means unfiltered.
+export function clearMobileTasksSearch(model: ConnectionPresentationModel & ProjectBoard) {
   const {
-    baseQuery,
     githubProjectTable,
     isGithubProjectSearch,
-    persistTaskResumeState,
-    provider,
     setAppliedGithubProjectSearch,
-    setAppliedQuery,
-    setGithubProjectSearch,
-    setQuery
+    setGithubProjectSearch
   } = model
   if (isGithubProjectSearch) {
     const viewFilter = githubProjectTable?.selectedView.filter ?? ''
@@ -160,6 +156,12 @@ export function clearMobileTasksSearch(model: ConnectionPresentationModel) {
     setAppliedGithubProjectSearch(viewFilter ? '' : undefined)
     return
   }
+  clearMobileTasksListSearch(model)
+}
+
+// A tab goes back to all it lists, and Linear persists an empty resume.
+export function clearMobileTasksListSearch(model: ConnectionPresentationModel) {
+  const { baseQuery, persistTaskResumeState, provider, setAppliedQuery, setQuery } = model
   if (provider === 'github') {
     setQuery(baseQuery)
     setAppliedQuery(baseQuery)

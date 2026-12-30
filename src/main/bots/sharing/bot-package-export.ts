@@ -63,6 +63,7 @@ export function botPackageFor(
     selection.eventSuggestions,
     (entry) => entry.automationId
   )
+  const tools = picked(shareable.tools, selection.tools, (entry) => entry.name)
   return BotPackageV1Schema.parse({
     schemaVersion: BOT_PACKAGE_SCHEMA_VERSION,
     name: bot.name,
@@ -74,8 +75,10 @@ export function botPackageFor(
       pickedSkillNames(selection.skills, shareable.skills, selection.outsideSkills),
       (entry) => entry.name
     ).map(({ name }) => ({ name })),
-    tools: picked(shareable.tools, selection.tools, (entry) => entry.name),
-    connectors: deriveConnectors(bot, { schedules, eventSuggestions }).map((kind) => ({ kind })),
+    tools,
+    connectors: deriveConnectors(bot, { schedules, eventSuggestions, tools }).map((kind) => ({
+      kind
+    })),
     schedules: schedules.map(strip),
     eventSuggestions: eventSuggestions.map(strip),
     memory: picked(shareable.memory, selection.memory ?? [], (entry) => entry.topic).map(
