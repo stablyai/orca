@@ -10,7 +10,7 @@ import type { useNewWorkspaceRuntimeContext } from '../runtime/use-new-workspace
 import type { useNewWorkspaceSetupScript } from '../runtime/use-new-workspace-setup-script'
 import { useLauncherFrame } from '../../launcher/launcher-frame'
 import type { useLauncherDraft } from '../../launcher/use-launcher-draft'
-import { forgetRestoredSource } from '../../launcher/launcher-restored-source'
+import { closeLauncherSource, holdLauncherSource } from '../../launcher/launcher-restored-source'
 import type { LauncherSend } from '../../launcher/launcher-sent-drafts'
 import {
   dismissFailedSends,
@@ -20,6 +20,7 @@ import {
   type WorkspaceSend,
   type WorkspaceSendResult
 } from '../../sent/sent-workspaces'
+import type { JiraIssueKeyCasing } from '../../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { MobileWorkspaceRepo, NewWorktreeModalProps } from '../forms/new-worktree-modal-types'
 import { formHostRepos, type resolveFormHost } from './new-workspace-form-host'
 import type { useNewWorkspaceAddProject } from './use-new-workspace-add-project'
@@ -32,8 +33,10 @@ export function useNewWorkspaceComposerState(args: {
   existingWorktrees: NewWorktreeModalProps['existingWorktrees']
   group: unknown
   folderLaunch: NewWorktreeModalProps['folderLaunch']
+  draftKey: string
   /** From a create that failed after its launcher closed. */
   restoredSource: ComposerSourceState | null
+  jiraIssueKeyCasing: JiraIssueKeyCasing | undefined
   lockAutoSelection: () => void
   onError: (error: string) => void
 }) {
@@ -48,12 +51,15 @@ export function useNewWorkspaceComposerState(args: {
     client,
     selectedRepoId: selectedRepo?.id ?? null,
     worktreeBranches: selectedRepoWorktreeBranches,
+    jiraIssueKeyCasing: args.jiraIssueKeyCasing,
     onError: args.onError
   })
   const { movable } = composer
   const onShown = source?.onShown
   useEffect(() => onShown?.(movable), [movable, onShown])
-  const { restoredSource } = args
+  const { draftKey, restoredSource } = args
+  const { isEmpty } = composer
+  useLayoutEffect(() => (isEmpty ? undefined : holdLauncherSource(draftKey)), [draftKey, isEmpty])
   const restore = useRef(composer.restore)
   useLayoutEffect(() => {
     restore.current = composer.restore
@@ -168,13 +174,13 @@ export function useModalLifecycle(
   function leave() {
     if (!dismissed.current) {
       dismissed.current = true
-      forgetRestoredSource(draft.task.key)
+      closeLauncherSource(draft.task.key)
       props.onClose('cancel')
     }
   }
   function onClose() {
     if (!dismissed.current) {
-      forgetRestoredSource(draft.task.key)
+      closeLauncherSource(draft.task.key)
       props.onClose('started')
     }
   }
@@ -193,7 +199,7 @@ export function useModalLifecycle(
     }
     leave()
   }
-  // Closes at once: a card shows the workspace being made, and the draft keeps its text until then.
+  // Closes at once: a tray shows the workspace being made, and the draft keeps its text until then.
   const send = props.closesOnSend
     ? (
         withPrompt: boolean,

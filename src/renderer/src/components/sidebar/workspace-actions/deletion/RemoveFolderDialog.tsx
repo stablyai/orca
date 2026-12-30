@@ -33,6 +33,7 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { appStoreActions } from '@/store/actions'
+import { useCancelledDialogFocus } from '@/components/dismiss/use-cancelled-dialog-focus'
 import {
   wslMoveOpenChatsClose,
   wslMoveRemoveLeavesHistory
@@ -48,6 +49,7 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   const activeModal = useAppStoreKey('activeModal')
   const modalData = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
+  const { markCancelled, focusProps } = useCancelledDialogFocus()
   const removeProject = appStoreActions.removeProject
 
   const isOpen = activeModal === 'confirm-remove-folder'
@@ -218,15 +220,21 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   const handleOpenChange = useCallback(
     (open: boolean) => {
       if (!open) {
+        markCancelled()
         closeModal()
       }
     },
-    [closeModal]
+    [closeModal, markCancelled]
   )
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-      <DialogContent surface="security" className="max-w-sm sm:max-w-sm" showCloseButton={false}>
+      <DialogContent
+        surface="security"
+        className="max-w-sm sm:max-w-sm"
+        showCloseButton={false}
+        {...focusProps}
+      >
         <DialogHeader>
           <DialogTitle className="text-sm">
             {folderWorkspaceId

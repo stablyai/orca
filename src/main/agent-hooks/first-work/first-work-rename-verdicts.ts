@@ -1,9 +1,9 @@
-import type { BranchNameWorkContext } from '../../../shared/source-control/ai/naming/branch-name-from-work'
+import type { BranchNameWorkContext } from '#shared/source-control/ai/naming/branch-name-from-work'
 import type {
   BranchAutoRenameDeferredReason,
   BranchAutoRenameIneligibleReason,
   BranchAutoRenameOutcome
-} from '../../../shared/worktree/branch-auto-rename-attempt'
+} from '#shared/worktree/branch-auto-rename-attempt'
 import type { AgentGenerationFailureOutput } from '../../text-generation/failures/agent-failure-output'
 import type { FirstWorkAttempt, FirstWorkRenameVerdict } from './first-work-rename-attempts'
 import type { GenerationTargetPreparation } from './first-work-generation-target'

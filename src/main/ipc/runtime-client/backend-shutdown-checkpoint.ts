@@ -140,7 +140,10 @@ export function createBackendShutdownCheckpointService(
 export async function drainBackendShutdownCheckpoint(
   awaitPending: (() => Promise<ShutdownCheckpointResult>) | null,
   deadlineMs: number,
-  backend?: Pick<BackendSupervisor, 'getConnectionState' | 'callRuntimeControl'> | null
+  backend?: Pick<
+    BackendSupervisor,
+    'getConnectionState' | 'callRuntimeControl' | 'readRuntimeControl'
+  > | null
 ): Promise<void> {
   if (!awaitPending) {
     return

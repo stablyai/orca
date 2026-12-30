@@ -38,7 +38,7 @@ function mayClip(text: string, fontScale: number): boolean {
   return rows > 3
 }
 
-export type MobileNativeChatNoticeCardProps = {
+type MobileNativeChatNoticeCardProps = {
   icon: LucideIcon
   tone: MobileNativeChatStatusTone
   /** Settled or resolved: a neutral tile and quieter words. */

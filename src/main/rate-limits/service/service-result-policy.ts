@@ -1,17 +1,17 @@
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { isUnattributedAntigravityReading } from '#shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
-import { withoutResetWindows } from '../../../shared/agent-usage/rate-limits/without-reset-windows'
-import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
-import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
+import { withoutResetWindows } from '#shared/agent-usage/rate-limits/without-reset-windows'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
+import { isSameUsageSlot } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import { hasNoClaudePlan, usageSignedOutAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import {
   isCodexUsageSignInRequired,
   isCodexUsageUnavailable
-} from '../../../shared/agent-accounts/codex/codex-auth-errors'
+} from '#shared/agent-accounts/codex/codex-auth-errors'
 import {
   isClaudeUsageWaitingForClaude,
   isCodexUsageWaitingForCodex
-} from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
+} from '#shared/agent-usage/status-copy/usage-waiting-for-cli'
 import {
   isWslDistroNotRunningRefusal,
   wslNotRunningRefusalDistro
@@ -106,11 +106,12 @@ function mergeWithPrevious(
     }
   }
 
-  // Unavailability, a signed-out or API-key Claude setup, and a rejected or usage-less Codex login clear prior windows.
+  // Unavailability, a signed-out, plan-less or API-key Claude setup, and a rejected or usage-less Codex login clear prior windows.
   const stoppedDistro = isWslDistroNotRunningRefusal(fresh.error)
   if (
     (fresh.status === 'unavailable' && !stoppedDistro) ||
-    (fresh.provider === 'claude' && fresh.usageMetadata?.failureKind === 'missing-credentials') ||
+    (fresh.provider === 'claude' &&
+      (fresh.usageMetadata?.failureKind === 'missing-credentials' || hasNoClaudePlan(fresh))) ||
     isCodexUsageSignInRequired(fresh) ||
     isCodexUsageUnavailable(fresh) ||
     isClaudeNonSubscriptionUsage(fresh)

@@ -1,5 +1,5 @@
 // Waking-conversation guard for Feishu / Lark local chat writes (post and attach).
-import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
+import type { ConnectorActionResponse } from '#shared/connector-action-contract'
 import { USE_REPLY_REFUSAL, type LocalActionContext } from '../local-connectors/chat-actions'
 import { parseLarkConversationExternalId, parseLarkOwnerOpenIdContainer } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'

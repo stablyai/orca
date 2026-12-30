@@ -8,6 +8,8 @@ import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/
 import { BACKEND_RUNTIME_CONTROL_INVOKE_METHOD } from '#shared/backend/backend-control-lane'
 import { BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL } from '#shared/backend/backend-telemetry-ipc-channels'
 import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import { installBackendBrowserRows } from '../backend-desktop/backend-browser-rows'
+import { sweepOrphanedAgentBrowserSessionsIfPresent } from '../browser/agent-browser/helper-process/sweep-orphaned-sessions'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
@@ -21,10 +23,18 @@ import {
   registerLazyPetWindowHandlers,
   registerLazyWorkspaceSpaceWindowHandlers
 } from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
+import { quitAttemptCoordinator } from '../window/quit-attempt-coordinator'
+import { deferredMacQuitCancelled, updateInstallAborted } from '../updater/updater-service-slot'
+import {
+  backendLossRecovery,
+  createBackendProfileRecovery
+} from './profile-startup/backend-profile-recovery'
+import { isQuittingOrUpdating } from './quit/installed-bundle-restart'
 import { registerRendererShutdownCheckpointHandler } from '../ipc/renderer-shutdown-checkpoint'
 import { registerSettingsGetSyncHandler } from '../ipc/settings/settings-get-sync-handler'
 import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
 import {
+  relaunchBackendProfile,
   forwardSystemPowerSignalsToBackend,
   forwardWslSignalsToBackend,
   setDesktopSettingsSnapshotHandler
@@ -143,10 +153,13 @@ export async function initializeBackendOwnedMainProcessReady(
   updateGpuAccelerationAboutPanel()
   const profile = ensureActiveOrcaProfile()
   state.activeOrcaProfile = profile
-  void startBackendTeamCapabilities(getProfileUserDataPath(), profile.profile)
   // The backend can serve paired layout writes before the primary window opens.
   const windowListReady = appWindowList.initialize(profile.profileDirectory)
-  await Promise.all([initializeBrowserClientHostId(profile.profileDirectory), windowListReady])
+  await Promise.all([
+    startBackendTeamCapabilities(getProfileUserDataPath(), profile.profile),
+    initializeBrowserClientHostId(profile.profileDirectory),
+    windowListReady
+  ])
   if (quitTeardownStartGate.hasStarted()) {
     return
   }
@@ -168,7 +181,9 @@ export async function initializeBackendOwnedMainProcessReady(
   let readWindowRestore:
     | ReturnType<typeof createBackendWindowHostBridge>['readWindowRestore']
     | undefined
+  const recovery = createBackendProfileRecovery(relaunchBackendProfile)
   const backend = new BackendSupervisor(null, {
+    deferRestart: recovery.deferRestart,
     role: 'runtime',
     readWindowRestore: () => readWindowRestore?.(),
     onRuntimeControl: (method, params, signal) =>
@@ -203,6 +218,10 @@ export async function initializeBackendOwnedMainProcessReady(
     nativeSettings,
     backend
   })
+  const browserRows = installBackendBrowserRows(backend)
+  void sweepOrphanedAgentBrowserSessionsIfPresent(app.getPath('userData'), async () =>
+    (await import('../backend-desktop/backend-browser-command-host')).ensureDesktopBrowserBridge()
+  )
   const jiraImages = createBackendJiraImageReader({
     callRuntimeControl: backend.callRuntimeControl,
     getIncarnation: () => backend.getConnectionState().incarnation
@@ -236,7 +255,10 @@ export async function initializeBackendOwnedMainProcessReady(
   const notifications = registerBackendNotifications(nativeSettings, backend)
   const backendTrayAndQuit = installBackendTrayAndQuit({ backend, nativeSettings, hangWatchdog })
   const disposeSettingsGetSync = registerSettingsGetSyncHandler(() => nativeSettings.getSettings())
-  const disposeShutdownCheckpoint = registerRendererShutdownCheckpointHandler(backendCheckpoints)
+  const disposeShutdownCheckpoint = registerRendererShutdownCheckpointHandler(
+    backendCheckpoints,
+    () => recovery.deferRestart() || backend.getConnectionState().phase === 'stopped'
+  )
   state.awaitPendingBackendShutdownCheckpoint = async () => {
     const [checkpoint] = await Promise.all([
       backendCheckpoints.awaitPending(),
@@ -258,7 +280,7 @@ export async function initializeBackendOwnedMainProcessReady(
     nativeSettings,
     canonicalUserDataPath,
     onQuit: () => app.quit(),
-    onBeforeRelaunch: () => nativeUiWrites.preparePlainRestart(),
+    onBeforeRelaunch: (reason) => nativeUiWrites.preparePlainRestart(undefined, reason),
     registerFirstSettingsSnapshot: (hydrateKeybindings) => {
       setDesktopSettingsSnapshotHandler((next) => {
         nativeSettings.applySettings(next)
@@ -313,6 +335,7 @@ export async function initializeBackendOwnedMainProcessReady(
     nativeUiWrites.onConnectionChanged(connected)
     notifications.connectionChanged(connected)
     backendBrowser.onBackendConnectionChanged(connected)
+    browserRows.connectionChanged(connected)
     visibility.connectionChanged(connected, forwarder.onCatalogConnectionChanged(connected))
     windowGraphLifecycle.connectionChanged(connected)
     windowHostBridge.onBackendConnectionChanged(connected, incarnation)
@@ -325,7 +348,23 @@ export async function initializeBackendOwnedMainProcessReady(
     markDesktopCoreOwnerBackendReady()
   }
   publishConnection(initialConnection.connected, initialConnection.incarnation)
+  const resumeAfterVeto = (): void => {
+    if (!isQuittingOrUpdating()) {
+      recovery.onQuitAborted(backend)
+    }
+  }
+  const unregisterQuit = quitAttemptCoordinator.registerParticipant({
+    onQuitAttemptAborted: resumeAfterVeto
+  })
+  const unsubscribeInstall = updateInstallAborted.subscribe(resumeAfterVeto)
+  const unsubscribeMacQuit = deferredMacQuitCancelled.subscribe(resumeAfterVeto)
   const unsubscribeBackendState = backend.onConnectionStateChanged((next) => {
+    if (next.phase === 'reconnecting' || next.phase === 'unavailable') {
+      const reason = backendLossRecovery(getProfileUserDataPath(), profile.profile.id)
+      if (recovery.onLoss(backend, reason, isQuittingOrUpdating())) {
+        return
+      }
+    }
     publishConnection(next.connected, next.incarnation)
     if (next.connected) {
       markDesktopCoreOwnerBackendReady()
@@ -354,6 +393,7 @@ export async function initializeBackendOwnedMainProcessReady(
       backendUnavailable: backend.getConnectionState().unavailable
     })
     setDesktopSettingsSnapshotHandler(null)
+    browserRows.dispose()
     mainTrackDisposed = true
     setMainTelemetryForwarder(null)
     profileOwnerSync.dispose()
@@ -370,6 +410,9 @@ export async function initializeBackendOwnedMainProcessReady(
     disposeSettingsGetSync()
     disposeShutdownCheckpoint()
     jiraImages.clear()
+    unregisterQuit()
+    unsubscribeInstall()
+    unsubscribeMacQuit()
     unsubscribeBackendState()
     windowGraphLifecycle.dispose()
     visibility.dispose()

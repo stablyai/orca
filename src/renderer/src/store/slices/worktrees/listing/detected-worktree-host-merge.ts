@@ -1,10 +1,7 @@
-import { structuralValuesEqual } from '../../../../../../shared/collections/structural-value-equality'
-import type { ProjectHostSetup } from '../../../../../../shared/project/project-types'
-import type {
-  DetectedWorktree,
-  DetectedWorktreeListResult
-} from '../../../../../../shared/worktree/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { DetectedWorktree, DetectedWorktreeListResult } from '#shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { sanitizeHostedReviewLinksForBranchClears } from '../metadata/hosted-review-link-mutation'
 import { replaceKeptWorktreeIdsOfHost } from './kept-worktree-ids-by-host'
 import {

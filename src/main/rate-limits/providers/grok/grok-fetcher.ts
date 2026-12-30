@@ -1,8 +1,8 @@
-import { getMainHttpClient } from '../../../network/http-client'
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import {
@@ -182,7 +182,7 @@ async function fetchBillingData(
   session: GrokAuthSession,
   signal?: AbortSignal
 ): Promise<GrokBillingFetchOutcome> {
-  const res = await getMainHttpClient().fetch(url, {
+  const res = await getRateLimitHttpClient().fetch(url, {
     headers: grokRequestHeaders(session),
     signal: abortSignalWithTimeout(signal, API_TIMEOUT_MS)
   })

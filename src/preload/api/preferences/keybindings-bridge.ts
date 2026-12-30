@@ -1,6 +1,6 @@
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
-import type { KeybindingActionId, KeybindingFileSnapshot } from '../../../shared/keybindings/types'
+import type { KeybindingActionId, KeybindingFileSnapshot } from '#shared/keybindings/types'
 import type { PreloadApi } from '../../api-types'
 
 export const keybindingsApi = {

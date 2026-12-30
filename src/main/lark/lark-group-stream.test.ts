@@ -669,6 +669,27 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
     )
   })
 
+  it('says in the group why a request never reached the assistant', async () => {
+    const g = await group({
+      messagesById: { om_answer: messageBy('om_answer', APP_SCOUT, 'app', 'Yes.') }
+    })
+    await g.ask('om_first')
+    vi.spyOn(g.fake.seam, 'send').mockResolvedValue({
+      outcome: 'refused',
+      reason: 'agent_not_reachable'
+    })
+    await g.say({ id: 'om_lost', text: 'sure?', rootId: 'om_first', parentId: 'om_answer' })
+    await vi.waitFor(() =>
+      expect(g.posted()).toContainEqual(
+        expect.objectContaining({
+          to: 'om_lost',
+          thread: false,
+          words: expect.stringContaining('reach the agent in Orca')
+        })
+      )
+    )
+  })
+
   it('sends a file under the request it is for, not one that waits', async () => {
     const g = await group()
     await g.ask('om_menu')

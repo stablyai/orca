@@ -1,6 +1,7 @@
 import { realpathSync } from 'node:fs'
 import { readFile, readdir } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
+import ts from 'typescript-api'
 import { collectKeyLiterals } from '../../localization/source-extraction/verify-localization-extraction.mjs'
 import { sha256Hex } from './mobile-web-bundle-manifest.mjs'
 
@@ -48,7 +49,7 @@ export function scopeLocaleCatalog(catalog, keep, prefix = '') {
   for (const [key, value] of Object.entries(catalog)) {
     const path = prefix ? `${prefix}.${key}` : key
     if (typeof value === 'string') {
-      if (keep(path)) {
+      if (keep(path, value)) {
         scoped[key] = value
       }
     } else if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
@@ -74,6 +75,66 @@ export function localeCatalogScopePlugin(catalogDir, keep) {
         }
         const catalog = JSON.parse(await readFile(path, 'utf8'))
         return { contents: JSON.stringify(scopeLocaleCatalog(catalog, keep)), loader: 'json' }
+      })
+    }
+  }
+}
+
+// Tables whose callers pass a key's own English as its fallback, so the page need not carry it twice.
+const FALLBACK_TABLES = [
+  ['src/shared/automations/history/automation-run-failure-copy.ts', 'automations.runFailures.'],
+  ['src/shared/agent-session/failures/agent-session-failure-copy.ts', 'session.failure.'],
+  ['src/shared/bots/access/bot-access-copy.ts', 'bots.access.'],
+  ['src/shared/bots/core/bot-failure-copy.ts', 'bots.failures.'],
+  // Rows of { key, fallback }.
+  ['src/shared/agent-usage/status-copy/rate-limit-user-facing-error-catalog-a.ts'],
+  ['src/shared/agent-usage/status-copy/rate-limit-user-facing-error-catalog-b.ts'],
+  ['src/shared/agent-usage/status-copy/rate-limit-user-facing-error-catalog-c.ts']
+]
+
+/** Each key's literal English in a copy table: `prefix` + property name, or a row's `key` and `fallback`. */
+export function fallbackTableEnglish(sourceText, prefix) {
+  const english = new Map()
+  const visit = (node) => {
+    if (ts.isObjectLiteralExpression(node)) {
+      const own = new Map()
+      for (const property of node.properties) {
+        if (ts.isPropertyAssignment(property) && ts.isStringLiteralLike(property.initializer)) {
+          own.set(property.name.text, property.initializer.text)
+        }
+      }
+      if (prefix === undefined) {
+        if (own.has('key') && own.has('fallback')) {
+          english.set(own.get('key'), own.get('fallback'))
+        }
+      } else {
+        own.forEach((value, name) => english.set(`${prefix}${name}`, value))
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(ts.createSourceFile('copy.ts', sourceText, ts.ScriptTarget.Latest))
+  return english
+}
+
+/** Loads the English runtime subset without the entries its copy tables already say word for word. */
+export function englishRuntimeScopePlugin(mobileDir) {
+  return {
+    name: 'orca-english-runtime-scope',
+    setup(build) {
+      build.onLoad({ filter: /[\\/]i18n[\\/]en-runtime-required\.json$/ }, async ({ path }) => {
+        const said = new Map()
+        for (const [file, prefix] of FALLBACK_TABLES) {
+          const text = await readFile(join(mobileDir, '..', file), 'utf8')
+          const table = fallbackTableEnglish(text, prefix)
+          if (table.size === 0) {
+            throw new Error(`orca-english-runtime-scope: no English copy found in ${file}`)
+          }
+          table.forEach((value, key) => said.set(key, value))
+        }
+        const catalog = JSON.parse(await readFile(path, 'utf8'))
+        const scoped = scopeLocaleCatalog(catalog, (key, value) => said.get(key) !== value)
+        return { contents: JSON.stringify(scoped), loader: 'json' }
       })
     }
   }

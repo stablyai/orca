@@ -63,7 +63,7 @@ export function updateTouchVelocity(scope: TerminalDocumentScope, deltaY: number
       : scope.touchGesture.velY * 0.55 + instantVelocity * 0.45
 }
 
-export function getDistance(a: Touch, b: Touch) {
+function getDistance(a: Touch, b: Touch) {
   const dx = a.clientX - b.clientX,
     dy = a.clientY - b.clientY
   return Math.sqrt(dx * dx + dy * dy)

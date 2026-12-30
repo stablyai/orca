@@ -1,5 +1,9 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm'
-import { findGoPackageQualifier, type GoPackageQualifier } from './go-package-qualifier'
+import {
+  findGoLocalDeclaration,
+  findGoPackageQualifier,
+  type GoPackageQualifier
+} from './go-package-qualifier'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
 import {
   findNameBindings,
@@ -162,6 +166,17 @@ export async function scanSameFileDefinitions(
           : null
       if (localBinding) {
         return { sites: [], importStatementsText: null, localBinding: nodeToSite(localBinding) }
+      }
+      if (grammarId === 'go' && !moduleScopeOnly) {
+        const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
+        const local = user && findGoLocalDeclaration(user)
+        if (local) {
+          // Hover shows the line of a listed `var` or `const`, but has none for a parameter.
+          const isListed = captures.definitionNodes.some((node) => node.id === local.id)
+          return isListed
+            ? { sites: [nodeToSite(local)], importStatementsText: null }
+            : { sites: [], importStatementsText: null, localBinding: nodeToSite(local) }
+        }
       }
       // `app::Color c;` and `Color::Red` name a type, never the method in `app::Theme::Color() {}`.
       const isCppType =

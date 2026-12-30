@@ -3,6 +3,7 @@ import type {
   ConversationEvent,
   ConversationSnapshot
 } from '../external-conversations/external-conversation-events'
+import { connectorRefusalSentence } from '#shared/connectors/connector-failure-copy'
 import { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
 import type { BotItemChatCard } from '../bots/items/bot-item-local-cards'
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
@@ -11,6 +12,7 @@ import { dispatchLarkActivityPatch } from './lark-activity-patch'
 import {
   addLarkPickupReaction,
   notifyLarkDispatchFailed,
+  replyLarkNote,
   resolveLarkDeliveryTarget
 } from './lark-bridge-delivery'
 import type { LarkBridgeDeps } from './lark-bridge-types'
@@ -268,6 +270,16 @@ export class LarkBridge {
     }
     await refused()
     await this.ackReactions.clear(appId, [messageId])
+    // Said to a person who asked it; an answer to another app could start a loop.
+    const addressed = !routed.isGroup || routed.mentionedBot || routed.quotedBot
+    const asked = addressed && routed.event.senderType === 'user' && !routed.via
+    const sentence =
+      asked &&
+      delivery.outcome === 'refused' &&
+      connectorRefusalSentence(delivery, process.platform)
+    if (sentence && this.deps.getClient(appId) === client) {
+      await replyLarkNote(client, messageId, sentence, `refused:${messageId}`)
+    }
   }
 
   async putItemCard(externalId: string, card: BotItemChatCard, ref?: string) {

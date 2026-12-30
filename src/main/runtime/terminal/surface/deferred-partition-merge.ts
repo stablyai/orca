@@ -138,16 +138,16 @@ export function makeDeferredPartitionLoad(
         currentRefs.subsumedByKey.size === 0
           ? null
           : collectSubsumed(EMPTY_SUBSUMED, currentRefs.subsumedByKey)
-      const merged = mergePartitionSlice(
-        merge.baseLoaded,
-        slice,
-        merge.session,
+      const merged = mergePartitionSlice({
+        previous: merge.baseLoaded,
+        part: slice,
+        session: merge.session,
         keys,
-        [...merge.removedRows],
-        [...merge.removedLeaves],
-        merge.moved ? currentRefs.rank : null,
+        removedRows: [...merge.removedRows],
+        removedLeaves: [...merge.removedLeaves],
+        rank: merge.moved ? currentRefs.rank : null,
         allSubsumed
-      )
+      })
       const deltaKeys =
         merge.viewDeltaKeys && merge.viewDeltaKeys.size > 0
           ? [...new Set([...keys, ...merge.viewDeltaKeys])]

@@ -1,14 +1,14 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   materializeNodeRuntimeArchive,
   nodeRuntimeArchiveCachePath
 } from '../../node-runtime/pinned-runtime-materializer'
 import { wslHostsGateOpen } from '../host-lifecycle/wsl-host-gate'
-import { isWslHostsSettingOn } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { readLxssRegistry } from '../discovery/wsl-distro-registry-id'
 import { registeredUserWslDistros } from '../discovery/wsl-registered-distro-fallback'
 

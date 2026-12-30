@@ -1,4 +1,4 @@
-import { getOrcaUninstallStepStates } from '../../../../../../shared/uninstall/orca-uninstall-steps'
+import { getOrcaUninstallStepStates } from '#shared/uninstall/orca-uninstall-steps'
 import {
   ORCA_UNINSTALL_STEPS,
   type OrcaUninstallAgentEntry,
@@ -6,7 +6,7 @@ import {
   type OrcaUninstallHostEntry,
   type OrcaUninstallPlan,
   type OrcaUninstallRunStepArgs
-} from '../../../../../../shared/uninstall/orca-uninstall-types'
+} from '#shared/uninstall/orca-uninstall-types'
 
 export function isOrcaUninstallProblem(state: OrcaUninstallEntryState): boolean {
   return state === 'error' || state === 'needs-user'

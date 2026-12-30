@@ -16,7 +16,7 @@ export function automationRunStatusLabel(status: string, t: Translate): string {
   const runStatusLabels: Record<string, string> = {
     pending: t('automations.mobile.pending', 'Pending'),
     dispatching: t('automations.mobile.starting', 'Starting'),
-    dispatched: t('automations.mobile.dispatched', 'Dispatched'),
+    dispatched: t('automations.mobile.inProgress', 'In progress'),
     completed: t('automations.mobile.completed', 'Completed'),
     skipped_precheck: t('automations.mobile.skippedPrecheck', 'Skipped · precheck'),
     skipped_missed: t('automations.mobile.skipped', 'Skipped'),
@@ -245,6 +245,8 @@ const COPY: Record<
     t('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
   mailSenderNotConfirmed: (_params, t) =>
     t('automations.runFailures.mailSenderNotConfirmed', EN.mailSenderNotConfirmed),
+  chatMoveInProgress: (_params, t) =>
+    t('automations.runFailures.chatMoveInProgress', EN.chatMoveInProgress),
   sessionBusy: (_params, t) => t('automations.runFailures.sessionBusy', EN.sessionBusy),
   precheckDidNotExit: (params, t) =>
     withSeconds(params, (seconds) =>

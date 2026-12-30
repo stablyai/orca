@@ -58,7 +58,6 @@ export function MobileAutomationsScreen() {
     hostCapabilities,
     authority
   })
-  const selected = automationServer.server
   const selectedClient = authority === 'paired' ? client : automationServer.client
   const router = useRouteHandoff()
   const insets = useSafeAreaInsets()
@@ -81,7 +80,7 @@ export function MobileAutomationsScreen() {
     <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       {/* A selected server is named in its update notices; its computer updates it. */}
       <HostUpdateServerContext.Provider
-        value={authority === 'paired' ? undefined : selected?.label}
+        value={authority === 'paired' ? undefined : automationServer.name}
       >
         <AutomationManager
           key={`${hostId}:${authority}`}

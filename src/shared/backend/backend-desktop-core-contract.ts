@@ -6,7 +6,7 @@ import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types
 import type { SshTarget } from '../remote-runtime/ssh/ssh-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
-export const MAX_BACKEND_DESKTOP_CORE_ATTACHMENT_BYTES = Math.max(
+const MAX_BACKEND_DESKTOP_CORE_ATTACHMENT_BYTES = Math.max(
   CLIPBOARD_IMAGE_MAX_SOURCE_BYTES,
   CLIPBOARD_TEXT_READ_MAX_BYTES
 )
@@ -65,6 +65,9 @@ const isSshTargetRecord = (value: unknown): value is SshTarget =>
   typeof value.id === 'string' &&
   value.id.length > 0
 
+const terminalRestoreSteps = ['prepare', 'beforeReconnect', 'afterReconnect'] as const
+export type TerminalRestoreStep = (typeof terminalRestoreSteps)[number]
+
 export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
   z.discriminatedUnion('call', [
     z.object({
@@ -82,8 +85,15 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       call: z.literal('saveNativeUiState'),
       args: z.object({ updates: MainOwnedUiUpdatesSchema })
     }),
-    z.object({ call: z.literal('prepareRestart') }),
+    z.object({
+      call: z.literal('prepareRestart'),
+      reason: z.literal('windows-administrator').optional()
+    }),
     z.object({ call: z.literal('settleCloudSessions') }),
+    z.object({
+      call: z.literal('restoreTerminals'),
+      args: z.object({ step: z.enum(terminalRestoreSteps) })
+    }),
     z.object({
       call: z.literal('permitShellNetworkPaths'),
       args: z.object({ paths: z.array(z.string()).max(PATH_EXISTENCE_BATCH_MAX) })

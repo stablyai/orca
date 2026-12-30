@@ -25,7 +25,10 @@ type HiddenOutputRestoreAbandonSession = PaneSessionBase &
   PaneStreamAdmission &
   Pick<
     ConnectPanePtySession,
-    'canUseHiddenOutputSnapshot' | 'hiddenStartupRendererQueryPending' | 'hiddenRendererStateDirty'
+    | 'canUseHiddenOutputSnapshot'
+    | 'hiddenStartupRendererQueryPending'
+    | 'hiddenRendererStateDirty'
+    | 'repaintHiddenOutputOnceQuiet'
   >
 
 export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAbandonSession): void {
@@ -86,6 +89,10 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
         session.writeAbandonedRestoreGap()
       } else {
         session.writeRestoreUnavailableWarning()
+      }
+      // A slow answer is only thrown away while output waits for it, so a quiet terminal can still be repaired.
+      if (!session.hiddenRestoreBudget.endLastAsk() && opts.snapshotPending) {
+        session.repaintHiddenOutputOnceQuiet({ afterLastOutput: true })
       }
     }
     // The planned repaint stays: it wipes the line if a later request succeeds.

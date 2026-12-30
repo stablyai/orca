@@ -13,7 +13,7 @@ import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/command
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { parseMuseSettingsText } from './hook-config-json'
 import { managedMuseAccountConfigHomes } from './muse-managed-account-env'
-import { resolveXdgAppConfigDirectory } from '../../shared/agent-launch/environment/xdg-app-config-directory'
+import { resolveXdgAppConfigDirectory } from '#shared/agent-launch/environment/xdg-app-config-directory'
 
 const MUSE_SCRIPT_BASE = 'muse-hook'
 

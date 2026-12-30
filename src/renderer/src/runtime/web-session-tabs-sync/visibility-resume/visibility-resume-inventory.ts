@@ -1,4 +1,4 @@
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { recordReceivedWebSessionTabsRemoval } from '../tracking/tracking'
 import { sessionTabsFreshnessKey } from '../state'
 import { buildMissingWebSessionTabsRemovals } from '../tracking/session-tabs-inventory-absence'

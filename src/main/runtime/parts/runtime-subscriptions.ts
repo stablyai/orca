@@ -45,6 +45,7 @@ export function startRuntimeSubscriptions(parts: RuntimeParts): void {
     () => parts.bots.getConnectorCloud()?.cloudFeatures() ?? null
   )
   followAgentChanges(parts)
+  parts.threads.start()
   publishHostChanges(parts)
   connectWindowOwnership(parts, () => BotHosts.localBotGroupsForOwnership(parts.host.service))
   parts.window.windowOwnership.setBotHomeTabGuard(createBotHomeTabGuard(() => parts.bots.records))

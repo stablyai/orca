@@ -1,7 +1,9 @@
 import type { MobileSessionTabReconciliationScope } from './mobile-session-tab-reconciliation-scope'
 import { useEffect, useLayoutEffect, useRef, useCallback, useMemo, useState } from 'react'
-import { startRuntimeCapabilityProbe } from '../../transport/connection/runtime-capability-probe'
-import { readRuntimeStatusProbe } from '../../transport/connection/runtime-status-probe'
+import {
+  readRuntimeStatusProbe,
+  startRuntimeStatusProbe
+} from '../../transport/connection/runtime-status-probe'
 import { supportsMobileQuickCommands } from '../../terminal/quick-commands/quick-commands'
 import { terminalQuickCommandAgentPromptMaxLength } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
 import { MOBILE_AI_VAULT_CAPABILITY } from '../../agent-history/agent-history-capability'
@@ -25,7 +27,7 @@ import {
 
 export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconciliationScope) {
   const { hostId, worktreeId } = scope.route
-  const { client, connState } = scope.connection
+  const { client, clientId, connState } = scope.connection
   const {
     sessionTabsRef,
     setSessionTabs,
@@ -241,25 +243,43 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
   const hostQueryReplyInputSupportedRef = useRef(false)
   const hostProgramStatusSupportedRef = useRef(false)
 
+  // A reconnect keeps the active editor. Another session or pairing starts fresh.
+  useLayoutEffect(
+    () => () => setShowQuickCommands(false),
+    [client, clientId, hostId, worktreeId, setShowQuickCommands]
+  )
+
+  const featuresClientRef = useRef<typeof client>(null)
   useEffect(() => {
-    if (!client || connState !== 'connected') {
+    // Another client may reach an older host; the same one keeps its features through a drop, and its next answer corrects them.
+    if (featuresClientRef.current !== client || connState === 'auth-failed') {
       setBrowserScreencastSupported(null)
       setBrowserHostSupport(NO_MOBILE_BROWSER_HOST_SUPPORT)
       setAgentSessionHistorySupported(null)
       setAgentSessionHostSupport(null)
       setQuickCommandsSupported(null)
       setQuickCommandAgentPromptMaxLength(null)
+    }
+    featuresClientRef.current = client
+    if (connState === 'auth-failed') {
       setShowQuickCommands(false)
-      hostQueryReplyInputSupportedRef.current = false
-      hostProgramStatusSupportedRef.current = false
+    }
+    hostQueryReplyInputSupportedRef.current = false
+    hostProgramStatusSupportedRef.current = false
+    if (!client || connState !== 'connected') {
       return
     }
-    const applyCapabilities = (capabilities: readonly string[]) => {
+    const applyCapabilities = (reported: readonly string[] | null) => {
+      const capabilities = reported ?? []
       setBrowserScreencastSupported(capabilities.includes('browser.screencast.v1'))
       setBrowserHostSupport(mobileBrowserHostSupport(capabilities))
       setAgentSessionHistorySupported(capabilities.includes(MOBILE_AI_VAULT_CAPABILITY))
       setAgentSessionHostSupport(structuredAgentSessionHostSupport(capabilities))
-      setQuickCommandsSupported(supportsMobileQuickCommands(capabilities))
+      const quickCommands = supportsMobileQuickCommands(capabilities)
+      setQuickCommandsSupported(quickCommands)
+      if (reported && !quickCommands) {
+        setShowQuickCommands(false)
+      }
       setQuickCommandAgentPromptMaxLength(terminalQuickCommandAgentPromptMaxLength(capabilities))
       // Older hosts discard inputKind, turning forwarded xterm replies into floor-stealing shell input.
       hostQueryReplyInputSupportedRef.current = capabilities.includes(
@@ -273,20 +293,11 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
     const cachedCapabilities = readRuntimeStatusProbe(client)?.capabilities
     if (cachedCapabilities) {
       applyCapabilities(cachedCapabilities)
-    } else {
-      // A client swap may reach an older host without disconnecting the route; clear capabilities before showing host-specific actions.
-      setBrowserScreencastSupported(null)
-      setBrowserHostSupport(NO_MOBILE_BROWSER_HOST_SUPPORT)
-      setAgentSessionHistorySupported(null)
-      setAgentSessionHostSupport(null)
-      setQuickCommandsSupported(null)
-      setQuickCommandAgentPromptMaxLength(null)
-      setShowQuickCommands(false)
-      hostQueryReplyInputSupportedRef.current = false
-      hostProgramStatusSupportedRef.current = false
     }
     // Retry status after cutover/timeouts even when connection state never changes or features can remain hidden forever.
-    return startRuntimeCapabilityProbe(client, applyCapabilities)
+    return startRuntimeStatusProbe(client, (status) =>
+      applyCapabilities(status ? (status.capabilities ?? []) : null)
+    )
   }, [client, connState])
   return {
     readLastSessionTabs,

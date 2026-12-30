@@ -15,12 +15,12 @@ export type FeatureWallSetupStep = {
   readonly description: string
 }
 
-export const FEATURE_WALL_SETUP_PARALLEL_WORK_STEP_IDS = [
+const FEATURE_WALL_SETUP_PARALLEL_WORK_STEP_IDS = [
   'two-worktrees',
   'browser'
 ] as const satisfies readonly FeatureWallSetupStepId[]
 
-export type FeatureWallSetupSectionId = 'parallel-work' | 'setup'
+type FeatureWallSetupSectionId = 'parallel-work' | 'setup'
 
 export const FEATURE_WALL_SETUP_STEPS: readonly FeatureWallSetupStep[] = [
   {

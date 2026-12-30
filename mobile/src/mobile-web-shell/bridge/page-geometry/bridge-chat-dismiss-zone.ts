@@ -7,7 +7,7 @@ export const LIVE_KEYBOARD_TRANSITION_CSS_VAR = '--orca-live-kb-transition-durat
 
 const coord = z.number().finite().min(0).max(BRIDGE_MAX_SAFE_AREA_INSET)
 /** The focused composer's height, and the part of the transcript a keyboard drag may start in. */
-export const BridgeChatDismissZoneSchema = z
+const BridgeChatDismissZoneSchema = z
   .object({ composerHeight: coord, startBottom: coord, startLeft: coord, startRight: coord })
   .refine((v) => v.composerHeight > 0 && v.startBottom > 0 && v.startRight > v.startLeft)
 export type BridgeChatDismissZone = z.infer<typeof BridgeChatDismissZoneSchema>
@@ -67,7 +67,13 @@ export const isInteractiveKeyboardDragActive = (): boolean =>
   Reflect.get(globalThis, '__orcaInteractiveKeyboardDrag') === true
 
 const dragSettledListeners = new Set<() => void>()
+/** Columns riding the keyboard; each entry lands its column at once. */
+const rides = new Set<() => void>()
+export const isKeyboardMovingColumn = (): boolean =>
+  isInteractiveKeyboardDragActive() || rides.size > 0
 let committedInset: number | null = null
+/** Where the last drag left the page, until the column it moved has taken it. */
+let draggedInset: number | null = null
 let pendingSettle: readonly [number, boolean] | null = null
 let settleFrame: number | null = null
 let settleDeadline: ReturnType<typeof setTimeout> | null = null
@@ -96,10 +102,26 @@ const finalizeDrag = (): void => {
   style?.removeProperty(LIVE_KEYBOARD_TRANSITION_CSS_VAR)
   style?.removeProperty(LIVE_KEYBOARD_INSET_CSS_VAR)
   Reflect.set(globalThis, '__orcaInteractiveKeyboardDrag', false)
+  draggedInset = committedInset
   dragSettledListeners.forEach((notify) => notify())
 }
-export function finishInteractiveKeyboardDrag(target: number | null, unchanged = false): void {
+export function takeDraggedKeyboardInset(): number | null {
+  const inset = draggedInset
+  draggedInset = null
+  return inset
+}
+/** Until the returned release, a column is on its way; a finger that takes the keyboard first calls `land`. */
+export function startKeyboardRide(land: () => void): () => void {
+  rides.add(land)
+  return () => {
+    if (rides.delete(land) && !isKeyboardMovingColumn()) {
+      dragSettledListeners.forEach((notify) => notify())
+    }
+  }
+}
+function finishInteractiveKeyboardDrag(target: number | null, unchanged = false): void {
   if (target !== null && target < 0) {
+    rides.forEach((land) => land())
     pendingSettle = null
     stopSettleDeadline()
     return stopSettleFrame()
@@ -183,7 +205,7 @@ export const hasChatDismissZonePublisher = (): boolean => activePublisher !== nu
 export function publishChatDismissZonePublisher(publisher: Publisher | null): void {
   activePublisher = publisher
   if (publisher === null) {
-    committedInset = pendingSettle = null
+    committedInset = draggedInset = pendingSettle = null
     stopSettleFrame()
     stopSettleDeadline()
     Reflect.deleteProperty(globalThis, '__orcaInteractiveKeyboardDragEnd')
