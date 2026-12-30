@@ -28,7 +28,7 @@ function isGroupClaimOf(claim: WindowClaim, workspace: TabWindowWorkspace): bool
 }
 
 /** Window keys of the tab windows holding groups of this workspace, in window-number order. */
-export function tabWindowKeysOfWorkspace(
+function tabWindowKeysOfWorkspace(
   snapshot: WindowOwnershipSnapshot,
   workspace: TabWindowWorkspace
 ): string[] {
