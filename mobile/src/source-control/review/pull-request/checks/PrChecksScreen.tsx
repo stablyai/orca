@@ -23,6 +23,7 @@ import type { PRCheckDetail } from '../../../../../../src/shared/github/checks/c
 import { isBrokenCheck } from '../../../../../../src/shared/source-control/checks/pr-checks-fix-prompt'
 import { sortChecksBySeverity } from '../../../../../../src/shared/source-control/checks/pr-check-severity-order'
 import { buildPrFixChecksPrompt } from '../../agent-launch/pr-ai-triage-prompt'
+import { AutoHeight } from '../../../../components/motion/AutoHeight'
 import { DisclosureChevron } from '../../../../components/list/DisclosureChevron'
 import {
   ListGroup,
@@ -237,21 +238,26 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
                   title={t('pullRequest.checksSection.passed', '{{count}} passed', {
                     count: passed.length
                   })}
-                  subtitle={showPassed ? undefined : foldedNames(passed, t)}
+                  subtitle={foldedNames(passed, t)}
                   leading={<CircleCheck size={20} color={colors.statusGreen} strokeWidth={2} />}
                   accessory={
                     <DisclosureChevron expanded={showPassed} collapsedDeg={0} expandedDeg={180}>
                       <ChevronDown size={16} color={colors.textMuted} strokeWidth={2.2} />
                     </DisclosureChevron>
                   }
+                  expanded={showPassed}
                   onPress={() => setShowPassed((value) => !value)}
                 />
-                {showPassed
-                  ? passed.map((check) => (
-                      <CheckRow key={prCheckKey(check)} check={check} tone="passed" />
-                    ))
-                  : null}
               </ListGroup>
+              <AutoHeight open={showPassed}>
+                <ListGroup style={styles.plain} separatorInset={LIST_LEADING_INSET}>
+                  {/* Draws the hairline under the row above. */}
+                  <View key="top" />
+                  {passed.map((check) => (
+                    <CheckRow key={prCheckKey(check)} check={check} tone="passed" />
+                  ))}
+                </ListGroup>
+              </AutoHeight>
             </View>
           ) : null}
           {other.length > 0 ? (

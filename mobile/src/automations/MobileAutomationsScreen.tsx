@@ -86,29 +86,26 @@ export function MobileAutomationsScreen() {
           key={`${hostId}:${authority}`}
           hostId={hostId}
           client={selectedClient}
+          hostName={hostLabel ?? ''}
+          serverDown={automationServer.down}
           reopened={reopened}
           startInEditor={creating}
           startOnAutomation={opening}
           startOnRun={(opening && firstParam(params.run)) || undefined}
           leaveGuard={leaveGuard}
           startOnRuns={runs}
-          rooted={
-            rooted && hostId
-              ? {
-                  leave: () => router.back(),
-                  // Pushed, not navigated: navigating to this same screen would only update its params.
-                  openRuns: (automation) =>
-                    router.push(
-                      hostStackRouteHref(
-                        automationsPageRoute(hostId, {
-                          runs: true,
-                          automation,
-                          ...(authority === 'paired' ? {} : { server: authority })
-                        })
-                      )
-                    )
-                }
-              : undefined
+          leave={rooted ? () => router.back() : undefined}
+          onOpenRuns={(automation) =>
+            // Pushed, not navigated: navigating to this same screen would only update its params.
+            router.push(
+              hostStackRouteHref(
+                automationsPageRoute(hostId, {
+                  runs: true,
+                  automation,
+                  ...(authority === 'paired' ? {} : { server: authority })
+                })
+              )
+            )
           }
           executionHost={
             authority === 'paired' ? undefined : (normalizeExecutionHostId(authority) ?? undefined)

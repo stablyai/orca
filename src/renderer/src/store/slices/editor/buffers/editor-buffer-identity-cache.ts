@@ -10,7 +10,7 @@ export type EditorBufferRouteState = WorktreeOperationRouteState & {
 }
 
 /** Every state field a file's identity can read; a change by reference re-resolves identities. */
-export const EDITOR_BUFFER_ROUTE_INPUT_KEYS = [
+const EDITOR_BUFFER_ROUTE_INPUT_KEYS = [
   'repos',
   'worktreesByRepo',
   'detectedWorktreesByRepo',

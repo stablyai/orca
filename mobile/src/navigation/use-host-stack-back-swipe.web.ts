@@ -16,7 +16,7 @@ import {
 
 // A committed release the stack hasn't popped for by then (Back went elsewhere) settles back instead.
 const POP_WAIT_MS = 300
-// Let go this close to the edge, the screens just drop back: no settle, so no half-second tap shield.
+// Let go this close to the edge, the screens just drop back with no settle.
 const SETTLE_MIN_PROGRESS = 0.02
 // The shell's edge strip, where a touch may become its swipe; matches MobileWebShellBackEdgeSwipe.
 const EDGE_STRIP_PX = 20
@@ -96,7 +96,7 @@ export function useHostStackBackSwipe(args: {
       latest.current.topKey === topKey &&
       release.current === null &&
       !readReduceMotion() &&
-      client.backSwipePopsStack()
+      client.backSwipePopsStack(topKey)
     const start = (dx = 0): Drag | null => {
       const { nodes, topKey, underKey } = latest.current
       const moving = topKey === undefined ? undefined : nodes.get(topKey)
