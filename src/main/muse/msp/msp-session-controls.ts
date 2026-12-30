@@ -17,7 +17,7 @@ import type { StructuredAgentSessionLogger } from '../../native-chat/agent-sessi
 import type { MspConnection } from './msp-connection'
 import { buildMuseReportedOptions, mapMuseModelCatalogEntry } from './msp-options'
 import { MuseMspPrompts } from './msp-prompts'
-import type { MspModelCatalogEntry } from './msp-protocol'
+import { MspRpcError, type MspModelCatalogEntry } from './msp-protocol'
 import { createMuseMspTimelineLane, fillMuseViewGap } from './msp-session-lifecycle'
 import { MuseMspSubagents } from './msp-subagents'
 import { MuseMspTimeline } from './msp-timeline'
@@ -33,6 +33,7 @@ export async function compactMuseMspSession(ctx: {
   const { connection, lane, mspSessionId, command, onActiveChange } = ctx
   onActiveChange(command)
   lane.beginCommand(command)
+  let written = false
   try {
     await connection.command(
       'session/compact',
@@ -42,12 +43,17 @@ export async function compactMuseMspSession(ctx: {
           ? { instructions: command.instructions.trim() }
           : {})
       },
-      { timeoutMs: 60_000 }
+      {
+        timeoutMs: 60_000,
+        onWrite: () => {
+          written = true
+        }
+      }
     )
     lane.apply([
       {
+        // Omit turn so decideTurnEnd closes the host's open command turn rather than a provider key.
         type: 'turn.end',
-        turn: command.turnId,
         at: Date.now(),
         state: 'completed',
         outcome: 'success'
@@ -58,6 +64,9 @@ export async function compactMuseMspSession(ctx: {
   } catch (error) {
     onActiveChange(null)
     lane.forgetCommand(command.turnId)
+    if (written && !(error instanceof MspRpcError)) {
+      throw error
+    }
     const detail = errorMessage(error)
     return {
       state: 'rejected',
