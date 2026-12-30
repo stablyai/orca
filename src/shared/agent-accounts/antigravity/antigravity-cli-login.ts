@@ -3,12 +3,7 @@ import type { ProviderRateLimits } from '../../agent-usage/rate-limits/rate-limi
 /** Stands for the computer's own login where rows need an id; the host is sent null. */
 export const ANTIGRAVITY_CLI_LOGIN_ID = 'antigravity-system-default'
 
-type Login = {
-  email?: string | null
-  subject?: string | null
-  authMethod?: string
-  unread?: true
-}
+type Login = { email?: string | null; accountId?: string; unread?: true }
 
 export type AntigravityCliLogin<L extends Login = Login> = {
   /** Null while the computer is signed out; undefined when its login couldn't be read. */
@@ -20,7 +15,6 @@ export type AntigravityCliLogin<L extends Login = Login> = {
 
 export function antigravityCliLogin<L extends Login>(
   state: {
-    accounts: readonly (Login & { id: string })[]
     selectedAccountId: string | null
     systemDefault?: L | null
     signedOutAccountIds?: readonly string[]
@@ -30,23 +24,12 @@ export function antigravityCliLogin<L extends Login>(
   if (state?.signedOutAccountIds === undefined) {
     return null
   }
-  const { systemDefault: login, selectedAccountId, accounts } = state
+  const { systemDefault: login, selectedAccountId } = state
   const active = selectedAccountId === null
   if (login === null && !active) {
     return null
   }
-  const known = login && !login.unread && (login.subject || login.email)
-  const email = login?.email?.toLowerCase()
-  const savedId = known
-    ? (accounts.find(
-        (account) =>
-          // One address can hold a personal and a business sign-in.
-          account.authMethod === login.authMethod &&
-          (login.subject && account.subject
-            ? account.subject === login.subject
-            : Boolean(email) && account.email?.toLowerCase() === email)
-      )?.id ?? null)
-    : undefined
+  const savedId = login && !login.unread ? (login.accountId ?? null) : undefined
   return { login, active, savedId }
 }
 
@@ -58,7 +41,12 @@ export function antigravityCliLoginUsage<R extends Pick<ProviderRateLimits, 'usa
   savedReading: (accountId: string) => R | null | undefined
 ): R | null {
   if (cli.active) {
-    return live ?? null
+    // Right after a switch the live reading can still be the previous account's.
+    const owner = live?.usageMetadata?.account
+    const other = owner?.id
+      ? owner.id !== cli.savedId
+      : Boolean(owner?.email && cli.login?.email && owner.email !== cli.login.email)
+    return live && !other ? live : null
   }
   const own =
     lastRead && lastRead.usageMetadata?.account?.email === cli.login?.email ? lastRead : null

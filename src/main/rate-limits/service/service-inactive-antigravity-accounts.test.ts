@@ -285,25 +285,26 @@ describe.skipIf(skipInactiveAccountPass)(
       const harness = createHarness([makeAccount('active')], null, null, '/unused')
       const read = vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValue(okRead(18))
       const account = { id: null, email: 'computer@example.com' }
-      // An hour left, then nine minutes, expired, and unknown: agy isn't started, the reading stays.
-      for (const time of ['12:00', '12:51', '14:00', '15:00']) {
+      // An hour left, asleep during the pass, nine minutes, unknown: only the first starts agy.
+      for (const [time, key = 'expiry'] of [['12:00'], ['12:06'], ['12:51'], ['15:00', 'other']]) {
         vi.setSystemTime(Date.parse(`2026-12-08T${time}:00Z`))
-        const key = time === '15:00' ? 'unknown' : 'expiry'
+        vi.mocked(prepareHostAntigravityRunner).mockImplementation(async () => {
+          vi.advanceTimersByTime(time === '12:06' ? 50 * 60_000 : 0)
+          return dummyRunner
+        })
         harness.setActiveCredential(fakeCred('computer').replace('expiry', key))
         await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
         const { antigravityCliLogin: own } = await harness.rateLimits.getState()
         expect(own).toMatchObject({ updatedAt: START, usageMetadata: { account } })
         expect(read).toHaveBeenCalledTimes(1)
       }
-      expect(harness.getWriteCount()).toBe(0)
       // Choosing the computer's login doesn't put a saved account with the same login in use.
       harness.setActiveCredential(fakeCred('active'))
       harness.getVault().selectedAccountId = null
-      const { login, accounts } = await harness.recorder.readSnapshot({
-        runtime: 'host',
-        wslDistro: null
-      })
-      expect([login?.accountId, accounts[0].active]).toEqual(['active', false])
+      const target = { runtime: 'host', wslDistro: null } as const
+      const { login, accounts } = await harness.recorder.readSnapshot(target)
+      const result = [login?.accountId, accounts[0].active, harness.getWriteCount()]
+      expect(result).toEqual(['active', false, 0])
     })
 
     it('keeps a legacy login address through rotation so signing in again reuses its row', async () => {

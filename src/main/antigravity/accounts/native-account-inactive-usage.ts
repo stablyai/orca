@@ -36,6 +36,8 @@ export type InactiveAntigravityCandidatesSnapshot = {
     credentials: string
     storedReadingUpdatedAt: number | null
     storedReading?: ProviderRateLimits | null
+    /** Later than this agy could renew its token, so the read no longer starts. */
+    readBefore?: number
   }[]
 }
 
@@ -50,7 +52,7 @@ export type InactiveAntigravityUsageRecordInput = {
   now?: number
 }
 
-// agy renews a token with under five minutes left; the rest covers the wait before the read starts.
+// agy renews a token with under five minutes left; the rest is for the read itself.
 const CLI_LOGIN_MIN_TOKEN_LEFT_MS = 10 * 60_000
 
 /** The computer's own login beside the account in use, unless a saved account already shows its usage,
@@ -62,15 +64,18 @@ async function unsavedCliLogin(
 ): Promise<InactiveAntigravityCandidatesSnapshot['accounts']> {
   const none = { ...vault, selectedAccountId: null }
   const { login } = await resolvePromptFreeLogin(deps, none, false, signal)
-  return login?.kind === 'credential' &&
-    login.accountId === null &&
-    (login.credential.accessTokenExpiresAt ?? 0) - Date.now() >= CLI_LOGIN_MIN_TOKEN_LEFT_MS
+  if (login?.kind !== 'credential' || login.accountId !== null) {
+    return []
+  }
+  const readBefore = (login.credential.accessTokenExpiresAt ?? 0) - CLI_LOGIN_MIN_TOKEN_LEFT_MS
+  return Date.now() < readBefore
     ? [
         {
           id: ANTIGRAVITY_CLI_LOGIN_ID,
           email: login.email,
           credentials: login.credential.contents,
-          storedReadingUpdatedAt: null
+          storedReadingUpdatedAt: null,
+          readBefore
         }
       ]
     : []

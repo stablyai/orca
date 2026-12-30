@@ -276,6 +276,11 @@ async function runInactiveAntigravityPass(
       ) {
         continue
       }
+      // The computer may have slept since the pass began.
+      if (account.readBefore !== undefined && Date.now() >= account.readBefore) {
+        reads.set([account.id], null)
+        continue
+      }
       staggerNext = true
       // Why: a switch check already reading this account owns that read and saves its result.
       let renewed = false

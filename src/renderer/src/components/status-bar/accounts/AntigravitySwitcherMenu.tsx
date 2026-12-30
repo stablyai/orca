@@ -366,7 +366,7 @@ function AntigravitySwitcherForOwner({
   const chatBilling = antigravityChatBillingSource(antigravity.usageMetadata?.chatBilledMethod, t)
   const accountLabel =
     chatBilling?.name ??
-    (cliRow?.active ? cliRow : liveReadingRow)?.inlineLabel ??
+    (cliRow?.active && cliRow.cachedUsage ? cliRow : liveReadingRow)?.inlineLabel ??
     antigravity.usageMetadata?.account?.email ??
     activeRow?.inlineLabel ??
     state?.currentAccount?.email ??
@@ -374,7 +374,10 @@ function AntigravitySwitcherForOwner({
 
   const renderRowUsage = (row: AntigravitySwitcherRow): React.ReactNode => {
     const showsLiveReading =
-      row.active && (row === cliRow || liveAccountId === null || liveAccountId === row.id)
+      row.active &&
+      (row === cliRow
+        ? row.cachedUsage !== null
+        : liveAccountId === null || liveAccountId === row.id)
     // Chats billing Google Cloud leave the live reading without windows; the account keeps its own.
     if (showsLiveReading && !(antigravity.usageMetadata?.chatBilledMethod && row.cachedUsage)) {
       if (antigravity.status === 'fetching' && !hasUsageData(antigravity)) {
@@ -386,6 +389,9 @@ function AntigravitySwitcherForOwner({
     }
     if (row.cachedUsage) {
       return <AccountUsageGauge limits={row.cachedUsage} isFetching={false} />
+    }
+    if (row === cliRow && row.active) {
+      return <InlineUsageSkeleton />
     }
     const unread = unreadStatusFor(row.id)
     return unread === null ? null : <AntigravityUnreadUsage status={unread} />
