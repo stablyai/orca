@@ -5,7 +5,7 @@ import { withoutByteOrderMark } from '../../../../../shared/text/byte-order-mark
 const DIFF_TIMEOUT_MS = 50
 const RANGE_DIFF_TIMEOUT_MS = 10
 /** Above this, splitting and comparing the lines alone can take longer than a frame. */
-const MAX_RANGE_DIFF_LINES = 25_000
+const MAX_RANGE_DIFF_LINES = 20_000
 
 export const UNCOMMITTED_LINE = -1
 
