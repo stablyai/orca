@@ -41,24 +41,17 @@ const UNSETTLED_SCOPE_OUTCOMES = new Set<AiVaultSearchHostOutcome['outcome']>([
   'unreachable'
 ])
 
-const NO_HOST_OPTIONS: readonly AiVaultHostScopeOption[] = []
-
 // Name hosts lacking the project only when that explains otherwise empty results.
 function describeSkippedHosts(
   hosts: readonly AiVaultSearchHostOutcome[],
-  hostOptions: readonly AiVaultHostScopeOption[] = NO_HOST_OPTIONS,
-  t: Translate = translate
+  hostOptions: readonly AiVaultHostScopeOption[],
+  t: Translate
 ): string | null {
-  if (hosts.length === 0) {
+  if (hosts.every((entry) => entry.outcome === 'searched')) {
     return null
   }
   const anyResolved = hosts.some((entry) => !UNSETTLED_SCOPE_OUTCOMES.has(entry.outcome))
-  const optionLabels = new Map(
-    hostOptions.map((option) => [
-      canonicalExecutionHostId(option.id) ?? option.id,
-      aiVaultHostScopeLabel(option, t)
-    ])
-  )
+  const options = new Map(hostOptions.map((option) => [option.id, option]))
   const skipped = hosts.flatMap((entry) => {
     if (entry.outcome === 'scope-unknown' && anyResolved) {
       return []
@@ -67,9 +60,9 @@ function describeSkippedHosts(
     if (!reason) {
       return []
     }
-    const hostId = canonicalExecutionHostId(entry.executionHostId)
-    const label =
-      (hostId ? optionLabels.get(hostId) : undefined) ?? getTranslatedExecutionHostLabel(hostId, t)
+    const id = canonicalExecutionHostId(entry.executionHostId)
+    const option = id && options.get(id)
+    const label = option ? aiVaultHostScopeLabel(option, t) : getTranslatedExecutionHostLabel(id, t)
     return [`${label} (${reason})`]
   })
   return skipped.length > 0
@@ -81,14 +74,14 @@ function describeSkippedHosts(
 
 export function AiVaultPanelSearch({
   search,
-  hostOptions = NO_HOST_OPTIONS,
+  hostOptions,
   noAgents,
   listed,
   listIncomplete,
   children
 }: {
   search: ReturnType<typeof useAiVaultPanelSearch>
-  hostOptions?: readonly AiVaultHostScopeOption[]
+  hostOptions: readonly AiVaultHostScopeOption[]
   noAgents: boolean
   listed: boolean
   /** Only listed sessions are matched, and the list is still refreshing. */
@@ -191,7 +184,9 @@ export function AiVaultPanelSearch({
     message = t('sessionSearch.panel.noMatchesToShow', 'No matching sessions to show.')
   }
   const skippedHosts =
-    response?.kind === 'results' ? describeSkippedHosts(response.hosts ?? [], hostOptions, t) : null
+    response?.kind === 'results' && response.hosts
+      ? describeSkippedHosts(response.hosts, hostOptions, t)
+      : null
   return (
     <>
       {(message || skippedHosts) && (
@@ -200,7 +195,7 @@ export function AiVaultPanelSearch({
           role="status"
         >
           {message && <p>{message}</p>}
-          {skippedHosts && <p>{skippedHosts}</p>}
+          {skippedHosts && <p className="wrap-anywhere">{skippedHosts}</p>}
           {needsLocalConsent ? (
             <>
               {saveError && (
