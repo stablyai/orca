@@ -1,4 +1,5 @@
 import type React from 'react'
+import { useEffect, useRef } from 'react'
 import { Check, LoaderCircle, Pencil, X } from 'lucide-react'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { useTranslate } from '@/i18n/use-translate'
@@ -29,6 +30,17 @@ export function ChecksPanelReviewTitle({
   onSave: () => void
   onCancel: () => void
 }): React.JSX.Element {
+  const titleRef = useRef<HTMLButtonElement>(null)
+  const wasEditingRef = useRef(false)
+
+  // Closing the editor removes the focused field, so Tab would start over from the top.
+  useEffect(() => {
+    if (wasEditingRef.current && !editing && document.activeElement === document.body) {
+      titleRef.current?.focus()
+    }
+    wasEditingRef.current = editing
+  }, [editing])
+
   const t = useTranslate()
   return editable ? (
     editing ? (
@@ -65,6 +77,7 @@ export function ChecksPanelReviewTitle({
       </div>
     ) : (
       <button
+        ref={titleRef}
         type="button"
         className="group/title flex w-[calc(100%+0.5rem)] items-start gap-1.5 cursor-pointer -mx-1 px-1 py-0.5 rounded text-left hover:bg-accent/40 transition-colors outline-none focus-visible:ring-1 focus-visible:ring-ring"
         onClick={onStartEdit}
