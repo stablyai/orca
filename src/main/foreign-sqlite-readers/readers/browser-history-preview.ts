@@ -1,6 +1,6 @@
 import { closeSync, fstatSync, lstatSync, openSync } from 'node:fs'
 import type { BrowserHistorySqliteReadResult } from '../browser-history-result'
-import { historyFileSignature } from '../browser-history-source'
+import { historyFileSettleCutoff, historyFileSignature } from '../browser-history-source'
 import type { BrowserHistoryRequest } from '../foreign-sqlite-reader-protocol'
 import { readBrowserHistorySqlite } from './browser-history'
 import { SELECTED_FILE_FLAGS } from './browser-history-snapshot'
@@ -39,8 +39,7 @@ function readableStamp(path: string, settledBefore: bigint, requireEmpty = false
 
 function settledStamp(path: string): string | null {
   try {
-    // Coarse file timestamps can hide writes in the current tick.
-    const settledBefore = BigInt(Date.now() - 3000)
+    const settledBefore = historyFileSettleCutoff()
     const database = readableStamp(path, settledBefore)
     if (!database || database === 'missing') {
       return null
@@ -101,7 +100,7 @@ export function readHistoryForImport(
     return readBrowserHistorySqlite(dbPath, format, fileIdentity)
   }
   if (fileIdentity) {
-    return scope.folderId
+    return scope.folderId && !fileIdentity.nonce
       ? readFolderHistory(request, startedAt)
       : readBrowserHistorySqlite(dbPath, format, fileIdentity)
   }
