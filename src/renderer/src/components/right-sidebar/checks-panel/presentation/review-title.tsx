@@ -42,21 +42,25 @@ export function ChecksPanelReviewTitle({
   }, [editing])
 
   const t = useTranslate()
+  const saveLabel = t('auto.components.right.sidebar.ChecksPanel.2ab7fd4b6d', 'Save')
+  const cancelLabel = t('auto.components.right.sidebar.ChecksPanel.058039787c', 'Cancel')
   return editable ? (
     editing ? (
-      <div className="flex items-center gap-1">
+      <div className="flex min-w-0 items-center gap-1">
         <ImeInput
           ref={inputRef}
           aria-label={t('auto.components.right.sidebar.SourceControl.7d6a8f0082', 'Title')}
-          className="flex-1 text-[12px] bg-background border border-border rounded px-2 py-1 text-foreground outline-none focus:ring-1 focus:ring-ring"
+          className="min-w-0 flex-1 text-[12px] bg-background border border-border rounded px-2 py-1 text-foreground outline-none focus:ring-1 focus:ring-ring"
           value={draft}
           onChange={(e) => onDraftChange(e.target.value)}
           onKeyDown={onKeyDown}
           disabled={saving}
         />
         <button
-          className="cursor-pointer rounded p-1 text-status-success transition-colors hover:bg-accent disabled:cursor-default disabled:opacity-50"
-          title={t('auto.components.right.sidebar.ChecksPanel.2ab7fd4b6d', 'Save')}
+          type="button"
+          className="shrink-0 cursor-pointer rounded p-1 text-status-success transition-colors hover:bg-accent disabled:cursor-default disabled:opacity-50"
+          title={saveLabel}
+          aria-label={saveLabel}
           onClick={onSave}
           disabled={saving}
         >
@@ -67,8 +71,10 @@ export function ChecksPanelReviewTitle({
           )}
         </button>
         <button
-          className="cursor-pointer rounded p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-default disabled:opacity-50"
-          title={t('auto.components.right.sidebar.ChecksPanel.058039787c', 'Cancel')}
+          type="button"
+          className="shrink-0 cursor-pointer rounded p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-default disabled:opacity-50"
+          title={cancelLabel}
+          aria-label={cancelLabel}
           onClick={onCancel}
           disabled={saving}
         >
