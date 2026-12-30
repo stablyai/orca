@@ -294,7 +294,7 @@ export function createRemoteRuntimePtyTransport(
     clientId,
     inputBlocked
   )
-  const typingDelivery = new TypingDelivery(
+  const typingDelivery = new TypingDelivery({
     bound,
     openings,
     streamLink,
@@ -304,11 +304,11 @@ export function createRemoteRuntimePtyTransport(
     sequencedInput,
     unconfirmedSends,
     clientId,
-    inputBlocked,
-    handleRemoteTerminalError
-  )
-  const typing = new PaneTyping(
-    currentRuntimeEnvironmentId,
+    isBlocked: inputBlocked,
+    onError: handleRemoteTerminalError
+  })
+  const typing = new PaneTyping({
+    environmentId: currentRuntimeEnvironmentId,
     opts,
     bound,
     openings,
@@ -316,9 +316,9 @@ export function createRemoteRuntimePtyTransport(
     recovery,
     claimGatedInput,
     sequencedInput,
-    typingDelivery,
-    inputBlocked
-  )
+    delivery: typingDelivery,
+    isBlocked: inputBlocked
+  })
   let savedOriginOptions: Promise<{ resumeOrigin?: 'saved' }> | undefined
   const creation = new TerminalCreation(
     runtimeEnvironmentId,

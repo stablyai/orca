@@ -89,18 +89,31 @@ export function mergeOwnedRecord<T>(
   return merged
 }
 
-export function mergeOwnedWorkspaceMaps(
-  stored: WorkspaceSessionState,
-  incoming: WorkspaceSessionPatch,
-  next: WorkspaceSessionPatch,
-  ownsWorkspace: (key: string) => boolean,
-  ownsTab: (tabId: string) => boolean,
-  requireOwn: boolean,
-  onForeignRejected?: () => void,
-  splitShare?: SplitWorkspaceShareContext,
-  canDropWorkspace?: (key: string) => boolean,
+type OwnedWorkspaceMapsMerge = {
+  stored: WorkspaceSessionState
+  incoming: WorkspaceSessionPatch
+  next: WorkspaceSessionPatch
+  ownsWorkspace: (key: string) => boolean
+  ownsTab: (tabId: string) => boolean
+  requireOwn: boolean
+  onForeignRejected?: () => void
+  splitShare?: SplitWorkspaceShareContext
+  canDropWorkspace?: (key: string) => boolean
   canDropTab?: (tabId: string) => boolean
-): void {
+}
+
+export function mergeOwnedWorkspaceMaps({
+  stored,
+  incoming,
+  next,
+  ownsWorkspace,
+  ownsTab,
+  requireOwn,
+  onForeignRejected,
+  splitShare,
+  canDropWorkspace,
+  canDropTab
+}: OwnedWorkspaceMapsMerge): void {
   const makeLazyBrowserPredicate = (pred: (key: string) => boolean): ((key: string) => boolean) => {
     let cached: ((key: string) => boolean) | null = null
     return (key: string): boolean => {
