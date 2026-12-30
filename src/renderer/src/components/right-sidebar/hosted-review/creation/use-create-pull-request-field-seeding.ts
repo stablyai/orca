@@ -1,7 +1,7 @@
 import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { cancelRuntimeGeneratePullRequestFields } from '@/runtime/source-control/git/runtime-git-generation-client'
-import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { SourceControlAiPrCreationDefaults } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+import type { HostedReviewCreationEligibility } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { SourceControlAiPrCreationDefaults } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 import type {
   PullRequestFieldName,
   PullRequestFieldRevisions
@@ -11,7 +11,7 @@ import {
   readCreateReviewDraft
 } from '../../source-control/panel/worktree-operation-store'
 import { withLaterPullRequestFieldEdits } from '@/store/slices/hosted-review/generation/pull-request-generation'
-import { resolveCreateReviewSeedText } from '../../../../../../shared/source-control/hosted-review/hosted-review-create-seed'
+import { resolveCreateReviewSeedText } from '#shared/source-control/hosted-review/hosted-review-create-seed'
 import {
   createInitialPullRequestFieldRevisions,
   type GenerationSeed,

@@ -3,7 +3,7 @@ import { Puzzle } from 'lucide-react'
 import {
   resolvePluginPanelPathIcon,
   type ResolvedPluginPanelPathIcon
-} from '../../../../../shared/plugins/contributions/plugin-panel-path-icon'
+} from '#shared/plugins/contributions/plugin-panel-path-icon'
 import type { ActivePluginPanel } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import type { ActivityBarItem } from '../activity-bar/activity-bar-buttons'
 import {
