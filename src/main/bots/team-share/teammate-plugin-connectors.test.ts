@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
-import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
+import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
