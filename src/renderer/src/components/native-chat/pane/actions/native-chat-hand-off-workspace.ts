@@ -1,5 +1,5 @@
+import { getAgentDetectionTargetKeyForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
-import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useAppStore } from '@/store'
 import type { AgentSessionContinuationRequest } from '#shared/agent-session/conversation-context/agent-session-continuation'
@@ -20,10 +20,11 @@ export function nativeChatHandOffWorkspace(
   const state = useAppStore.getState()
   const hostId = getKnownExecutionHostIdForWorktree(state, worktreeId)
   const moved = findNativeChatMovedCheckout(state, tabId, worktreeId, hostId)
-  // A nested workspace can hold a chat that never moved. The launch gets no host to tell twins apart.
+  // A nested workspace can hold a chat that never moved. The launch finds no host by id
+  // for a hidden workspace or one that two hosts have.
   return moved &&
     !isPathInsideOrEqual(worktreePath, moved.path) &&
-    !isTwinWorkspace(state, moved.id)
+    getAgentDetectionTargetKeyForWorktree(state, moved.id)
     ? { worktreeId: moved.id, workspacePath: moved.path, initialCwd: moved.path }
     : { worktreeId, workspacePath: worktreePath, initialCwd: worktreePath, groupId }
 }
