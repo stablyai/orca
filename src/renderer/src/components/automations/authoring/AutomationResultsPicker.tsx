@@ -31,6 +31,7 @@ import {
   mayBeChannel,
   typedIssueKey
 } from './automation-results-choices'
+import { botTargetChatTitle } from './automation-bot-runs-in-chat'
 import { AutomationListPicker, type PickerRow, type PickerSection } from './AutomationListPicker'
 import { botTargetError } from './automation-validation'
 import { useBotResultPlaces } from './use-bot-result-places'
@@ -60,7 +61,7 @@ function appsInSeveral(places: readonly BotResultPlace[]): ReadonlySet<string> {
 
 /** The places that are one row each, whatever chat apps the bot is in. */
 function plainRows({
-  target: { resultsTo },
+  target: { chat, resultsTo },
   name,
   threadReady,
   linear,
@@ -82,7 +83,9 @@ function plainRows({
     {
       id: 'chat',
       icon: <MessageSquare className={ICON} />,
-      title: t('automations.botTarget.chat', "{{name}}'s Chat", { name }),
+      title: chat
+        ? botTargetChatTitle(chat)
+        : t('automations.botTarget.chat', "{{name}}'s Chat", { name }),
       onPick: () => pick('chat')
     }
   ]
