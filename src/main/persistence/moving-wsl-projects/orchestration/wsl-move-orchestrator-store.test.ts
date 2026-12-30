@@ -147,6 +147,28 @@ describe('WSL move orchestrator sidecar', () => {
     expect(stateOf(start(), 'Ubuntu')).toEqual(state)
   })
 
+  it('keeps that a distro given up had its one more try, across a restart', async () => {
+    const givenUp = {
+      ...declined('Ubuntu'),
+      state: { kind: 'parked', reason: 'attempts-exhausted' },
+      attempts: 3
+    } as const
+    createWslMoveOrchestratorStore(userDataPath).save(
+      new Map([[wslMoveJournalKey('Ubuntu'), givenUp]])
+    )
+    for (const starts of [1, 0]) {
+      const run = start()
+      vi.mocked(ports.start).mockResolvedValue({
+        outcome: 'refused',
+        code: 'wsl_move_pause_failed',
+        paused: true
+      })
+      await run.trigger('Ubuntu', 'connect')
+      expect(ports.start).toHaveBeenCalledTimes(starts)
+      run.dispose()
+    }
+  })
+
   it('keeps what the user has to save before a refused move can go, across a restart', async () => {
     const first = start()
     vi.mocked(ports.preview).mockResolvedValue({

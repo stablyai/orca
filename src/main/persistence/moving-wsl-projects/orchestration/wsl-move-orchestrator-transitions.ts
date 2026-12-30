@@ -79,7 +79,8 @@ export function mayStartWslMove(
       return parkedMayStart(
         state,
         record.appVersion !== appVersion,
-        record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS
+        record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
+        record.oneMoreTryUsed === true
       )
     case 'distro-gone':
     case 'distro-replaced':
@@ -246,7 +247,7 @@ function outcomeRecord(
         record,
         { kind: 'done', migrationId: outcome.migrationId },
         now,
-        { attempts: 0, appVersion }
+        { attempts: 0, oneMoreTryUsed: undefined, appVersion }
       )
   }
 }

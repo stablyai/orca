@@ -386,7 +386,9 @@ export async function runWslMoveOrchestratorStep(
     const current = context.current()
     if (current?.state.kind === 'moving') {
       // The driver's own check comes after the re-take's automations went back on: kept on.
-      const back = withWslMoveOrchestratorState(current, asked.state, now())
+      const back = withWslMoveOrchestratorState(current, asked.state, now(), {
+        oneMoreTryUsed: asked.oneMoreTryUsed
+      })
       const { retakeAutomations: _turnedOn, ...settled } = back
       commit(prepared ? settled : back, undefined, prepared)
     }

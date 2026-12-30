@@ -213,6 +213,7 @@ export function applyWslMoveUserAction(
   // replaced distro's host keeps the answer until a move really starts: it may find nothing to move.
   return withWslMoveOrchestratorState(record, { kind: 'pending' }, now, {
     attempts: 0,
+    oneMoreTryUsed: undefined,
     appVersion,
     answer:
       record.state.kind === 'distro-replaced'

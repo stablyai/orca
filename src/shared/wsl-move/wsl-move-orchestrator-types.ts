@@ -123,6 +123,11 @@ export type WslMoveOrchestratorRecord = {
   state: WslMoveOrchestratorState
   /** Failed automatic attempts since the last success or user Retry. */
   attempts: number
+  /**
+   * The one more try of a distro given up (`attempts-exhausted`) is used, or never due: this build
+   * gave it up. Missing on such a park: an older build's. A finished move or Retry clears it.
+   */
+  oneMoreTryUsed?: true
   /** Failures that paused nothing since the last finished move, whatever states lay between. */
   /** `hostSetup`: every one of them was a host that could not be set up. */
   failing?: { tries: number; since: number; last: number; hostSetup?: true }
