@@ -3,8 +3,9 @@ import type { ScrollableList } from './list-place'
 // The react-native-web VirtualizedList inside a FlatList or SectionList; a ScrollView has none.
 type VirtualRows = {
   _frames: Readonly<Record<string, unknown>>
-  _onScroll: (event: object) => void
+  _scrollMetrics: { offset: number; velocity: number; contentLength: number }
   _updateCellsToRender: () => void
+  _hiPriInProgress?: boolean
   forceUpdate: (then: () => void) => void
 }
 
@@ -22,9 +23,7 @@ function virtualRows(list: ScrollableList): VirtualRows | undefined {
   }
   const rows = _wrapperListRef?._listRef ?? _listRef
   // Private names, so a react-native-web that renamed one gets the plain scroll.
-  return typeof rows?._onScroll === 'function' && typeof rows._updateCellsToRender === 'function'
-    ? rows
-    : undefined
+  return rows?._scrollMetrics && typeof rows._updateCellsToRender === 'function' ? rows : undefined
 }
 
 export function readListPlace(list: ScrollableList): ListPlace {
@@ -47,17 +46,16 @@ export function showListPlace(list: ScrollableList, { y, frames }: ListPlace): v
   }
   // The rows first, in one step with the scroll: the browser's own scroll event draws them blank frames later.
   rows._frames = frames
-  rows._onScroll({
-    nativeEvent: {
-      contentOffset: { x: 0, y },
-      contentSize: {
-        width: node.scrollWidth,
-        height: Math.max(node.scrollHeight, y + node.offsetHeight)
-      },
-      layoutMeasurement: { width: node.offsetWidth, height: node.offsetHeight }
-    },
-    timeStamp: Date.now()
-  })
-  rows._updateCellsToRender()
+  rows._scrollMetrics = {
+    ...rows._scrollMetrics,
+    offset: y,
+    velocity: 0,
+    contentLength: Math.max(node.scrollHeight, y + node.offsetHeight)
+  }
+  // One pass draws what is in sight. The list may have queued it just now, and unflagged it adds a batch in the same frame.
+  if (!rows._hiPriInProgress) {
+    rows._hiPriInProgress = true
+    rows._updateCellsToRender()
+  }
   rows.forceUpdate(scroll)
 }
