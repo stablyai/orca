@@ -14,14 +14,24 @@ import { browserRuntimeMethodName } from '../runtime/browser/commands/browser-ru
 import type { RuntimeBrowserCommands } from '../runtime/browser/commands/browser-commands'
 import { runWithBrowserRpcCall } from '../runtime/rpc/callers/active-call'
 
+import { AsyncLocalStorage } from 'node:async_hooks'
+import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
+import type { BrowserHostSnapshot } from '../backend/backend-browser-host'
+
+export const desktopBrowserCall = new AsyncLocalStorage<{
+  snapshot: BrowserHostSnapshot
+  control: BackendPortRpc
+}>()
+
 export async function handleBrowserCommand(
   params: unknown,
   signal: AbortSignal,
   connection: AbortSignal,
-  load: () => Promise<RuntimeBrowserCommands>
+  load: () => Promise<RuntimeBrowserCommands>,
+  control?: BackendPortRpc
 ): Promise<BrowserCommandReply> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the backend process owns the other end of this port.
-  const { command, args, caller } = params as BrowserCommandRequest
+  const { command, args, caller, snapshot } = params as BrowserCommandRequest
   if (!isBrowserCommandName(command) || !Array.isArray(args)) {
     throw new Error('Invalid browser command')
   }
@@ -34,11 +44,14 @@ export async function handleBrowserCommand(
       kind === 'stream' ||
       kind === 'watch' ||
       kind === 'host' ||
-      kind === 'options' ||
-      kind === 'caller' ||
+      command === 'browserOpenUrlOnClient' ||
       command.startsWith('browserGrab')
     ) {
       browserHostUnavailable()
+    }
+    if (kind === 'options') {
+      const options = args[1]
+      args[1] = { ...(options && typeof options === 'object' ? options : {}), signal }
     }
     if (kind === 'signal') {
       args[1] = signal
@@ -46,9 +59,13 @@ export async function handleBrowserCommand(
     const commands = await load()
     signal.throwIfAborted()
     assertTeamAllowsBrowserRpc(method, caller?.caller)
-    const value: unknown = await runWithBrowserRpcCall(caller, connection, () =>
-      runWithRequestedPageUrl(args[0], () => Reflect.apply(commands[command], commands, args))
-    )
+    const run = () =>
+      runWithBrowserRpcCall(caller, connection, () =>
+        runWithRequestedPageUrl(args[0], () => Reflect.apply(commands[command], commands, args))
+      )
+    const value: unknown = await (control && snapshot
+      ? desktopBrowserCall.run({ control, snapshot }, run)
+      : run())
     return { ok: true, value }
   } catch (error) {
     if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
