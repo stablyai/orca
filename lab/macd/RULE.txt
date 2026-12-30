@@ -292,6 +292,13 @@ BOTH    Added before any run, asked for by the coordinator: a silent service tog
           Expected from reading the code, before any run: v1.4.327 can't restart here at all, because the frozen service holds the only free launchd slot and the start path never
           releases it; #93937 adds a "service changed" step in front, because its one question doesn't know the older service. If so, both heads fail rule 2 as they are.
 
+          BOTH, rule for the shared build of #93937 and #94528. Changed by the coordinator before any judged run, while the two recorded runs (52728479038) were still going and unread.
+          Reason: the reading above says Restart is already broken in this rare state in v1.4.327. Repairing it changes how Restart releases a launchd slot, so it becomes its own PR
+          after both; these two PRs only must not make it worse. Applies if the recorded runs confirm that reading.
+          Judged, v1.4.327 as the control in the same job: the same questions in number and order, except that a question or message may name the kept older service (#94528);
+          the same outcome (restarted, or the same failure); nothing has ended that v1.4.327 leaves alive; the older service, its shell and its chat run on, same PIDs.
+          Rules 1 to 6 above stay as they are for the follow-up PR.
+
 KEPT    Added before any run, asked for by the coordinator. No pass or fail: "Restart terminals" said success while an old service went on. Published v1.4.327, whose old service
           is v1.4.326's with one chat and one terminal, or a chat only. Its address files removed, or left in place as the control; on Bun and on Node.
           "call" is what the button runs: pty.management.restart() and, for each further question, restart(nonce). "button" is the real one in Settings, Manage Sessions.
