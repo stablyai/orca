@@ -17,10 +17,10 @@ const MAX_HOST_KEY_LENGTH = 128
 const [RETRY_MS, BASE32] = [[100, 300, 1000], 'abcdefghijklmnopqrstuvwxyz234567']
 type Err = { error: unknown }
 type Op = 'latch' | 'unlatch'
-type OpE = { p: Promise<void>; op: Op; nm?: string }
+type OpE = { p: Promise<void>; op: Op }
 type Src<T> = { fp: string | null; v: T }
 type Tmr = ReturnType<typeof setTimeout> | null
-type B = [string, string, string, string]
+type B = [string, string, string, string[]]
 
 let configured: { userDataPath: string | null; store: NodeE2EEV2HostLatchStore } | null = null
 
@@ -57,7 +57,6 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
   const [leg, l2, fsp] = [empL(), empL(), fs.promises]
   const mrk: Src<ReturnType<typeof empM>> = { fp: null, v: empM() }
   const [ops, fail, rq] = [new Map<string, OpE>(), new Map<string, Op>(), new Map<string, number>()]
-  const [own, rec] = [new Map<string, string>(), new Set<string>()]
   const stopT = () => void (timer && (clearTimeout(timer), (timer = null)))
   const clr = (k: string, f = 1) => void (f && fail.delete(k), rq.delete(k) && !rq.size && stopT())
   const sync = <T>(s: Src<T>, p: string, d: boolean, emp: () => T, rd: (p: string) => T | Err) => {
@@ -92,27 +91,22 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
     const arm = () => void (!timer && (timer = setTimeout(fn, RETRY_MS[3 - left])).unref?.())
     void (!disposed && left > 0 && (rq.set(k, left), arm()))
   }
-  const live = (k: string) => ops.get(k)?.op === 'latch' || fail.get(k) === 'latch'
+  const open = (k: string) => !ops.has(k) && !fail.has(k)
   const step = async (d: string): Promise<void> => {
     const bk: Record<string, B> = Object.create(null)
-    let [s, rm, keys] = [new Set(rec), Array<string>(), ((again = false), rec.clear(), 0)]
+    let keys = ((again = false), 0)
     for (const n of await ls(d)) {
-      const p = v2Split(n)
-      const [[k, g], c, o] = [p ?? ['', ''], p && bk[p[0]], p && ops.get(p[0])]
-      const isM = Boolean(p && n === (o && o.op === 'unlatch' ? '' : ((o && o.nm) ?? own.get(k))))
-      const win = Boolean(c && (dc(g, c[2]) > 0 || (g === c[2] && n > c[1])))
-      const lose = win ? (c && c[1] !== c[3] ? c[1] : '') : !isM ? n : ''
-      void (p && !c && ((bk[k] = [k, n, g, isM ? n : '']), ++keys))
-      void (c && (lose && rm.push(lose), win && ([c[1], c[2]] = [n, g]), isM && (c[3] = n)))
+      const [k, g] = v2Split(n) ?? ['', '']
+      const c = k ? (bk[k] ?? ((bk[k] = [k, n, g, []]), ++keys, bk[k])) : null
+      void (c && (c[3].push(n), (dc(g, c[2]) || dc(n, c[1])) > 0 && ([c[1], c[2]] = [n, g])))
     }
-    const cmp = (a: B, b: B) => +s.has(a[0]) - +s.has(b[0]) || dc(a[2], b[2]) || dc(a[1], b[1])
-    const [cap, open] = [keys - MAX_LATCHED_HOSTS, (e: B) => !live(e[0])]
-    const ev = cap > 0 ? Object.values(bk).filter(open).sort(cmp).slice(0, cap) : []
-    ev.forEach(([k, n, , m]) => (rm.push(n), m && m !== n && rm.push(m), delete bk[k]))
-    own.forEach((m, k) => void (bk[k]?.[3] !== m && !ops.has(k) && !rec.has(k) && own.delete(k)))
-    const rmL = (await ul(d, rm), (k: string) => !live(k) && (!leg.v.has(k) || mrk.v[1].has(k)))
+    const [cmp, ok] = [(a: B, b: B) => dc(a[2], b[2]) || dc(a[1], b[1]), (e: B) => open(e[0])]
+    const cap = keys - MAX_LATCHED_HOSTS
+    const ev = cap > 0 ? Object.values(bk).filter(ok).sort(cmp).slice(0, cap) : []
+    const rm = ev.flatMap((e) => e[3])
+    const rmL = (await ul(d, rm), (k: string) => open(k) && (!leg.v.has(k) || mrk.v[1].has(k)))
     ev.forEach(([k]) => void (mrk.v[0].delete(k), rmL(k) && latched?.delete(k)))
-    return (([cnt, writes, mrk.v[2]] = [keys - ev.length, 0, false]), again ? step(d) : undefined)
+    return (([cnt, writes] = [keys - ev.length, 0]), again ? step(d) : undefined)
   }
   const dt = (e?: unknown) => void (e && warn('trim', e), (tp = null))
   const trim = () => void (dir && (tp ? (again = true) : (tp = step(dir).then(() => dt(), dt))))
@@ -123,7 +117,7 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
     const r = hit ?? (await okFp(got ? parseLegacy(got.buffer) : new Set<string>()))
     return (void (got && ([l2.fp, l2.v] = [fp, r])), r.has(k))
   }
-  const save = async (d: string, f: string, k: string, op: Op, e: OpE) => {
+  const save = async (d: string, f: string, k: string, op: Op) => {
     const [enc, o] = [b32Enc(k), { recursive: true, mode: 0o700 }]
     const mk = (p: string, c?: (x: unknown) => unknown) =>
       fsp.mkdir(d, o).then(() => fsp.open(p, 'wx', 0o600).then((h) => h.close(), c))
@@ -134,24 +128,20 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
     }
     const s = (await ul(d, [`${enc}.off`]), (lastSeq = Math.max(Date.now(), ++lastSeq)))
     const nm = `${enc}.${s.toString(16).padStart(14, '0')}-${crypto.randomBytes(4).toString('hex')}.v2`
-    return ((e.nm = nm), await mk(join(d, nm)), nm)
+    return (await mk(join(d, nm)), true)
   }
-  const capO = () => own.size > 512 && own.delete(own.keys().next().value ?? '')
-  const keep = (k: string, n: string) => void (own.delete(k), own.set(k, n), rec.add(k), capO())
   const enqueue = (k: string, op: Op, left = RETRY_MS.length): void => {
     const e: OpE = { p: Promise.resolve(), op }
-    const ok = (r: boolean | string) => {
+    const ok = (r: boolean) => {
       const [cur, add, v2, t] = [ops.get(k) === e, op === 'latch', ...mrk.v]
       const had = add ? v2.has(k) : v2.delete(k)
       void (cur && clr(k), add ? (v2.add(k), t.delete(k)) : r && t.add(k))
-      void (add && cur && typeof r === 'string' && keep(k, r))
       void (cnt !== null && (cnt = Math.max(0, cnt + (add ? +!had : -+had))))
       void (add && r && (tp || (cnt ?? 512) >= MAX_LATCHED_HOSTS || ++writes >= 32) && trim())
     }
     const err = (x: unknown) =>
       void (warn('save', x), ops.get(k) === e && (fail.set(k, op), retry(k, left)))
-    const run = () => (filePath && dir ? save(dir, filePath, k, op, e) : false)
-    void (op === 'unlatch' && (own.delete(k), rec.delete(k)))
+    const run = () => (filePath && dir ? save(dir, filePath, k, op) : false)
     const p = (clr(k, 0), ops.get(k)?.p ?? Promise.resolve()).then(run).then(ok, err)
     ops.set(k, ((e.p = p.finally(() => void (ops.get(k) === e && ops.delete(k)))), e))
   }
@@ -166,7 +156,7 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
     // Why re-read: the other process (desktop or CLI) may have latched the host since.
     hydrate: async () => {
       load()
-      void (!disposed && (mrk.v[0].size > MAX_LATCHED_HOSTS || mrk.v[2]) && trim())
+      void (!disposed && mrk.v[0].size > MAX_LATCHED_HOSTS && trim())
     },
     // Why never null: the file read is synchronous, so the answer is always known.
     isLatched: (hostPublicKeyB64) => (latched ?? load()).has(hostPublicKeyB64),
@@ -176,7 +166,6 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
       for (void (stop && ((disposed = true), stopT(), rq.clear())); ops.size || tp;) {
         await Promise.allSettled([...Array.from(ops.values(), (e) => e.p), tp])
       }
-      void (stop && (own.clear(), rec.clear()))
     }
   }
 }
@@ -187,12 +176,12 @@ const fpOf = (s: fs.BigIntStats, isDir: boolean, p: string): string | Err =>
 const empL = (): Src<Set<string>> => ({ fp: null, v: new Set() })
 const readMarkers = (dir: string) =>
   tryE<ReturnType<typeof empM>>(() => {
-    const [v, t, d] = [new Set<string>(), new Set<string>(), [0]]
+    const [v, t] = empM()
     for (const n of fs.readdirSync(dir).slice(0, 4096)) {
       const [p, o] = [v2Split(n), n.endsWith('.off') ? b32Dec(n.slice(0, -4)) : null]
-      void (p ? ((d[0] |= +v.has(p[0])), v.add(p[0])) : o && t.add(o))
+      void (p ? v.add(p[0]) : o && t.add(o))
     }
-    return [v, t, Boolean(d[0])]
+    return [v, t]
   }, empM())
 function v2Split(n: string): [string, string] | null {
   const b = n.endsWith('.v2') ? n.slice(0, -3) : ''
@@ -233,7 +222,7 @@ function tryE<T>(fn: () => T | Err, miss?: T): T | Err {
     return miss !== undefined && code(e) === 'ENOENT' ? miss : { error: e }
   }
 }
-const empM = (): [Set<string>, Set<string>, boolean] => [new Set(), new Set(), false]
+const empM = (): [Set<string>, Set<string>] => [new Set(), new Set()]
 const [BI, dc] = [{ bigint: true }, (a: string, b: string) => +(a > b) - +(a < b)] as const
 const ls = async (d: string) => (await fs.promises.readdir(d).catch(noEnt)) ?? []
 async function ul(d: string, ns: string[]) {
