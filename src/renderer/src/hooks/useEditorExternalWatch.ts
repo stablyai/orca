@@ -39,6 +39,7 @@ import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-o
 import { VisibleFileWatches } from '../components/editor/external-changes/watching/editor-visible-file-watches'
 import { parentDirForWatchPath } from '@/lib/files/explorer/file-explorer-watch-path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { followEditorPathMovesOfOtherWindows } from '@/lib/editor/file-operations/editor-path-move-in-other-windows'
 
 /** Consumers on the raw IPC bus never see a catch-up this window makes up itself. */
 function announceLocalCatchUp(payload: FsChangedPayload): void {
@@ -160,7 +161,7 @@ export function useEditorExternalWatch(): void {
     symlinkedFolders.routeHandOversTo((payload) => handleFsChanged(payload, null))
     const fileWatches = new VisibleFileWatches(reconcileFileWatch)
     fileWatchesRef.current = fileWatches
-    const restoreWatches = (previousBackendAlive: boolean): void => {
+    const unsubscribeBackendReady = window.api?.agentStatus?.onBackendReady?.(() => {
       reacquireLocalWatchRoots(
         heldWatchRoots,
         (worktreePath, error) =>
@@ -189,14 +190,10 @@ export function useEditorExternalWatch(): void {
           }
         }
       )
-      fileWatches.reacquire(previousBackendAlive)
-    }
-    const unsubscribeBackendReady = window.api?.agentStatus?.onBackendReady?.(() =>
-      restoreWatches(false)
-    )
-    const unsubscribePort = window.api?.fs?.onPortReplaced?.(() => restoreWatches(true))
+      fileWatches.reacquire()
+    })
+
     return () => {
-      unsubscribePort?.()
       unsubscribeBackendReady?.()
       unsubscribe()
       fileWatches.dispose()
@@ -334,6 +331,7 @@ export function useEditorExternalWatch(): void {
 /** Headless host so the watch chunk loads only once a watch target can exist. */
 export function EditorExternalWatch(): null {
   useEditorExternalWatch()
+  useEffect(() => followEditorPathMovesOfOtherWindows(verifyLatchedEditorMoveDestinations), [])
   return null
 }
 

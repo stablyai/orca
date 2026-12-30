@@ -1,4 +1,5 @@
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { recoverUnsentSlashDraft } from './recover-unsent-slash-draft'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
 import {
@@ -130,15 +131,18 @@ export function useNativeChatPtyComposerSend(args: {
       }
       let pendingId: string | undefined
       let pendingHandle: NativeChatSendHandle | null = null
+      let writeRefused = false
       const delivery = backendChatDelivery(target.ptyId, () =>
         Boolean(pendingId && args.optimisticSendOutcome)
       )
+      // Observed writes report a refusal; a slash send has no pending row, so its outcome must.
       const sendOptions =
-        (args.agent === 'claude' && classification === 'chat') || (delivery && route === 'message')
+        args.agent === 'claude' || classification !== 'chat' || delivery
           ? {
               ...launchSendOptions,
               ...delivery,
               onWriteRejected: () => {
+                writeRefused = true
                 // A retry can still be uncertain if only Enter failed. Let its outcome settle it once.
                 if (pendingId && !(retry && pendingHandle?.outcome)) {
                   args.optimisticSendOutcome?.reject(pendingId)
@@ -150,9 +154,7 @@ export function useNativeChatPtyComposerSend(args: {
                 }
               }
             }
-          : delivery
-            ? { ...launchSendOptions, ...delivery }
-            : launchSendOptions
+          : launchSendOptions
       // Why: slash-like text must not silently drop its attached images.
       if (route === 'command') {
         pendingHandle =
@@ -201,13 +203,27 @@ export function useNativeChatPtyComposerSend(args: {
       })
       args.onSubmitted?.()
       if (!retry) {
-        // A shown message returns as "not sent → Edit" with its quote; without one, nothing returns
-        // the text, so a rejected write at least puts the reply back.
-        if (settleNativeChatReplySend(args.draftScopeKey, reply?.id) && reply && !pendingId) {
-          const takenAt = nativeChatReplyCustody(args.draftScopeKey)
+        // A shown message returns as "not sent → Edit" with its quote; without one, an unsent
+        // message puts the reply back, and an unsent slash send its whole draft too.
+        const unshownReply =
+          settleNativeChatReplySend(args.draftScopeKey, reply?.id) && !pendingId ? reply : null
+        const takenAt = nativeChatReplyCustody(args.draftScopeKey)
+        const restoreReply = (): void => {
+          if (unshownReply) {
+            restoreNativeChatReplyTarget(args.draftScopeKey, unshownReply, takenAt)
+          }
+        }
+        if (classification !== 'chat' && pendingHandle) {
+          recoverUnsentSlashDraft(
+            args.draftScopeKey,
+            pendingHandle,
+            () => writeRefused,
+            restoreReply
+          )
+        } else {
           void pendingHandle?.outcome?.then((outcome) => {
             if (outcome === 'not-submitted') {
-              restoreNativeChatReplyTarget(args.draftScopeKey, reply, takenAt)
+              restoreReply()
             }
           })
         }

@@ -1,3 +1,4 @@
+import { BackendWindowRestoreSchema } from './backend-window-host-contract'
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 export {
@@ -92,10 +93,14 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
       }),
       appPath: z.string().min(1),
       isPackaged: z.boolean(),
+      windowRestoresTerminals: z.boolean().optional(),
       desktopPid: z.number().int().positive().optional(),
       agentHookEndpointNamespace: z.string().min(1).max(256).optional(),
+      orcaRootTrace: z.enum(['absent', 'present', 'unknown']).optional(),
       // Shared by all runtime children of one desktop process.
+      windowRestore: BackendWindowRestoreSchema.optional(),
       desktopLaunchId: z.string().uuid().optional(),
+      backendRestarted: z.boolean().optional(),
       preferredSystemLanguages: z.array(z.string().max(64)).max(32).optional(),
       // Runtime role: main's resolved WSL hosts gate, so the backend core never re-reads the disk.
       wslHostsGate: z

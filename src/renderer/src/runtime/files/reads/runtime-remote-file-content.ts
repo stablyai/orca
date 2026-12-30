@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeFileReadResult } from '../../../../../shared/file-content/runtime-file-read'
 import { BINARY_PROBE_BYTES } from '../../../../../shared/file-preview/binary-buffer'
 import { remoteFileRequest } from '../../../../../shared/file-access/remote-file-locator'
@@ -33,7 +34,7 @@ export async function readRemoteFileContent(
   const { method, params } = remoteFileRequest(remote.worktree, remote, 'read')
   let result: RuntimeFileReadResult | null
   try {
-    result = await callRuntimeRpc<RuntimeFileReadResult>(remote.target, method, params, {
+    result = await callRuntimeRpc<RpcResultByMethod[typeof method]>(remote.target, method, params, {
       timeoutMs: 15_000,
       expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
     })

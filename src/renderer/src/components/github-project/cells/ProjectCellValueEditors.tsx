@@ -52,9 +52,10 @@ export function ProjectTextCell({
       </button>
     )
   }
-  const commit = (): void => {
+  const commit = (input: HTMLInputElement): void => {
     setEditing(false)
-    if (draft !== value) {
+    // A number input reads '2-3' as '', which would clear the field on GitHub.
+    if (draft !== value && !input.validity.badInput) {
       onCommit(draft)
     }
   }
@@ -65,11 +66,11 @@ export function ProjectTextCell({
       type={numeric ? 'number' : 'text'}
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
-      onBlur={commit}
+      onBlur={(event) => commit(event.currentTarget)}
       onKeyDown={(event) => {
         if (event.key === 'Enter') {
           event.preventDefault()
-          commit()
+          commit(event.currentTarget)
         } else if (event.key === 'Escape') {
           event.preventDefault()
           setEditing(false)
@@ -102,8 +103,12 @@ export function ProjectDateCell({
       aria-label={label}
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
-      onBlur={() => {
-        if (draft !== value) {
+      onBlur={(event) => {
+        // A half-typed or impossible date (02/31) reads as '', which would clear the field on GitHub.
+        if (event.currentTarget.validity.badInput) {
+          event.currentTarget.value = value
+          setDraft(value)
+        } else if (draft !== value) {
           onCommit(draft)
         }
       }}

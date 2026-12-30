@@ -1,10 +1,12 @@
 // Telegram adapter over shared LocalTurnUi: typing refresh, liveness check, status message, Stop, and orphan sweep.
+import { randomBytes } from 'node:crypto'
 import type { Bot } from '#shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { WORKING_TEXT } from '../local-connectors/plan-steps'
 import { LocalTurnUi, type ActiveTurnSlot } from '../local-connectors/turn-ui'
 import type { TelegramConversationTarget } from './telegram-addressing'
 import { TelegramApiError } from './telegram-api-types'
@@ -12,7 +14,7 @@ import type { TelegramBotApiClient } from './telegram-bot-api'
 import { buildStopKeyboard, telegramReplyAccount } from './telegram-bridge-delivery'
 import { handleTelegramTurnEndReply } from './telegram-reply-drain'
 import type { TelegramStateStore } from './telegram-state-store'
-import { editTelegramStatus, TELEGRAM_WORKING_TEXT } from './telegram-turn-status'
+import { editTelegramStatus } from './telegram-turn-status'
 
 const TYPING_REFRESH_MS = 4_500
 const MAX_UNBOUND_SLOT_TTL_MS = 10 * 60_000
@@ -109,7 +111,7 @@ export function createTelegramTurnUi(p: {
       const msg = await client
         .sendMessage({
           chatId: target.chatId,
-          text: TELEGRAM_WORKING_TEXT,
+          text: WORKING_TEXT,
           messageThreadId: target.threadId,
           replyToMessageId,
           replyMarkup: buildStopKeyboard(s.stopToken),
@@ -121,7 +123,7 @@ export function createTelegramTurnUi(p: {
       }
       const ref = { chatId: target.chatId, messageId: msg.message_id }
       s.statusRef = ref
-      s.meta.shownText = TELEGRAM_WORKING_TEXT
+      s.meta.shownText = WORKING_TEXT
       if (s.active) {
         await stateStore.addMessageToThread(s.accountId, s.externalId, msg.message_id)
       }
@@ -244,6 +246,23 @@ type TurnEndedEvent = Extract<ConversationEvent, { kind: 'turn-ended' }>
 function endedDeliveries({ answers, adopted, answerDeliveryId }: TurnEndedEvent) {
   const known = answers ?? (adopted ? [] : undefined)
   return known && [...new Set(answerDeliveryId ? [...known, answerDeliveryId] : known)]
+}
+
+/** A status kept only while its reply is retried gets a new Stop, shown with its next update: the
+ *  old one was the ended turn's. One that a waiting message shares goes on covering that message. */
+export function renewEndedTelegramStop(ui: TelegramTurnUi, event: TurnEndedEvent): void {
+  const ended = endedDeliveries(event)
+  for (const slot of ui.turns.get(event.conversation.externalId) ?? []) {
+    if (
+      slot.turnId === event.turnId &&
+      slot.deliveryIds.every((id) => !ended || ended.includes(id))
+    ) {
+      ui.stops.delete(`t:${slot.stopToken}`)
+      slot.stopToken = randomBytes(4).toString('hex')
+      ui.stops.set(`t:${slot.stopToken}`, slot)
+      slot.meta.shownText = undefined
+    }
+  }
 }
 
 /** Handles turn-ended fallback delivery, drain, and slot/ack cleanup for one Telegram conversation. */

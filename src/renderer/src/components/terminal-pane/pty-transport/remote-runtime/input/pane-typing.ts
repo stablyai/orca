@@ -35,17 +35,36 @@ type PaneTypingOptions = Pick<
   | 'onTypingDiscardedBeforeBind'
 >
 
+type PaneTypingDeps = {
+  environmentId: string
+  opts: PaneTypingOptions
+  bound: Pick<
+    BoundTerminal,
+    'handle' | 'connected' | 'connecting' | 'ended' | 'destroyed' | 'endpoint'
+  >
+  openings: Pick<PaneOpenings, 'epoch' | 'isCurrent'>
+  streamLink: Pick<StreamLink, 'current' | 'isReady' | 'acceptsInput'>
+  recovery: Pick<RemoteRuntimePtyRecoveryState, 'currentPhase' | 'isActive'>
+  claimGatedInput: Pick<ClaimGatedInput, 'moveTypingTo'>
+  sequencedInput: Pick<
+    SequencedInput,
+    'sendTyping' | 'resume' | 'discard' | 'discardAtReplacement' | 'reportLostToReplacement'
+  >
+  delivery: Pick<TypingDelivery, 'isOpen' | 'hasUndelivered' | 'write' | 'writeAccepted'>
+  isBlocked: () => boolean
+}
+
 /** Where the pane's typing enters. It goes out at once, waits out an outage, or is dropped, and the older input always goes first. */
 export class PaneTyping {
   private readonly hold = createRemoteRuntimeRecoveryInputHold({
     holdBeforeFirstConnect: true,
     // A closed pane has nobody left to tell.
     onTypingDiscardedBeforeBind: () => {
-      if (!this.bound.destroyed) {
-        this.opts.onTypingDiscardedBeforeBind?.()
+      if (!this.deps.bound.destroyed) {
+        this.deps.opts.onTypingDiscardedBeforeBind?.()
       }
     },
-    onTypingDiscardedAtReplacement: () => this.sequencedInput.reportLostToReplacement()
+    onTypingDiscardedAtReplacement: () => this.deps.sequencedInput.reportLostToReplacement()
   })
   private readonly batch = createRemoteRuntimePtyTextBatcher(
     BATCH_FLUSH_MS,
@@ -59,8 +78,8 @@ export class PaneTyping {
       sendLeadingEdge: () =>
         // A hold replaying through sendNow must not re-enter its own queue.
         !this.hold.isHolding() &&
-        this.bound.handle !== null &&
-        this.streamLink.current(this.bound.handle)?.acknowledgesInput() === true
+        this.deps.bound.handle !== null &&
+        this.deps.streamLink.current(this.deps.bound.handle)?.acknowledgesInput() === true
     }
   )
   private readonly outageGrace = createRemoteRuntimeDisconnectedInputGrace()
@@ -69,27 +88,7 @@ export class PaneTyping {
   // The attach or wake connect whose pre-bind typing settles the moment it binds, before held keys release.
   private bindExpectation: { expectation: RestoredInputExpectation; wake: boolean } | null = null
 
-  constructor(
-    private readonly environmentId: string,
-    private readonly opts: PaneTypingOptions,
-    private readonly bound: Pick<
-      BoundTerminal,
-      'handle' | 'connected' | 'connecting' | 'ended' | 'destroyed' | 'endpoint'
-    >,
-    private readonly openings: Pick<PaneOpenings, 'epoch' | 'isCurrent'>,
-    private readonly streamLink: Pick<StreamLink, 'current' | 'isReady' | 'acceptsInput'>,
-    private readonly recovery: Pick<RemoteRuntimePtyRecoveryState, 'currentPhase' | 'isActive'>,
-    private readonly claimGatedInput: Pick<ClaimGatedInput, 'moveTypingTo'>,
-    private readonly sequencedInput: Pick<
-      SequencedInput,
-      'sendTyping' | 'resume' | 'discard' | 'discardAtReplacement' | 'reportLostToReplacement'
-    >,
-    private readonly delivery: Pick<
-      TypingDelivery,
-      'isOpen' | 'hasUndelivered' | 'write' | 'writeAccepted'
-    >,
-    private readonly isBlocked: () => boolean
-  ) {}
+  constructor(private readonly deps: PaneTypingDeps) {}
 
   send(data: string, inputKind: TerminalInputKind): boolean {
     if (!this.releaseThenShouldHold(inputKind)) {
@@ -107,9 +106,9 @@ export class PaneTyping {
   }
 
   sendReply(data: string, flagQueryReply: boolean): boolean {
-    const targetHandle = this.bound.handle
-    const targetEpoch = this.openings.epoch
-    if (!this.delivery.isOpen) {
+    const targetHandle = this.deps.bound.handle
+    const targetEpoch = this.deps.openings.epoch
+    if (!this.deps.delivery.isOpen) {
       return false
     }
     if (!data) {
@@ -119,9 +118,9 @@ export class PaneTyping {
     if (this.batch.hasPendingValidation()) {
       this.batch.enqueueAfterValidation(() => {
         if (
-          !this.openings.isCurrent(targetEpoch) ||
-          this.bound.handle !== targetHandle ||
-          !this.delivery.isOpen
+          !this.deps.openings.isCurrent(targetEpoch) ||
+          this.deps.bound.handle !== targetHandle ||
+          !this.deps.delivery.isOpen
         ) {
           return
         }
@@ -129,7 +128,7 @@ export class PaneTyping {
         if (pending) {
           this.writeBatched(pending)
         }
-        this.delivery.write(data, true, flagQueryReply)
+        this.deps.delivery.write(data, true, flagQueryReply)
       })
       return true
     }
@@ -137,7 +136,7 @@ export class PaneTyping {
     if (pending && !this.writeBatched(pending)) {
       return false
     }
-    return this.delivery.write(data, true, flagQueryReply)
+    return this.deps.delivery.write(data, true, flagQueryReply)
   }
 
   sendAccepted(
@@ -157,37 +156,39 @@ export class PaneTyping {
 
   // Hold typing for the known terminal during binding/recovery and through bounded disconnected grace (#25784).
   isHolding(): boolean {
-    if (this.bound.destroyed || this.bound.ended) {
+    if (this.deps.bound.destroyed || this.deps.bound.ended) {
       return false
     }
-    if (this.bound.handle === null) {
+    if (this.deps.bound.handle === null) {
       return this.hold.isHoldingBeforeBind()
     }
-    if (this.recovery.currentPhase === 'disconnected') {
+    if (this.deps.recovery.currentPhase === 'disconnected') {
       return !this.discardExpired()
     }
     return (
       this.releasing?.waitingForValidation === true ||
-      (this.recovery.isActive && !this.streamLink.acceptsInput()) ||
-      (this.bound.connecting && !this.bound.connected) ||
+      (this.deps.recovery.isActive && !this.deps.streamLink.acceptsInput()) ||
+      (this.deps.bound.connecting && !this.deps.bound.connected) ||
       this.hold.isHolding()
     )
   }
 
   hasUndelivered(): boolean {
     return (
-      this.batch.hasPendingInput() || this.hold.hasPendingInput() || this.delivery.hasUndelivered
+      this.batch.hasPendingInput() ||
+      this.hold.hasPendingInput() ||
+      this.deps.delivery.hasUndelivered
     )
   }
 
   /** Sends what waited, once the terminal takes input; safe to call at any time. */
   release(): void {
-    const boundHandle = this.bound.handle
-    if (this.bound.destroyed || this.bound.ended || !boundHandle) {
+    const boundHandle = this.deps.bound.handle
+    if (this.deps.bound.destroyed || this.deps.bound.ended || !boundHandle) {
       this.discard()
       return
     }
-    const stream = this.streamLink.current(boundHandle)
+    const stream = this.deps.streamLink.current(boundHandle)
     if (!this.takesInputNow() || !stream) {
       return
     }
@@ -195,7 +196,7 @@ export class PaneTyping {
       return
     }
     if (!this.hold.isHolding()) {
-      this.sequencedInput.resume(stream, boundHandle)
+      this.deps.sequencedInput.resume(stream, boundHandle)
       return
     }
     this.releasing = { stream, waitingForValidation: this.batch.hasPendingValidation() }
@@ -208,7 +209,7 @@ export class PaneTyping {
 
   /** Recovery begins: input that never reached a stream waits for the next one. */
   holdUnsent(): void {
-    this.claimGatedInput.moveTypingTo((text) => this.holdUnsentText(text))
+    this.deps.claimGatedInput.moveTypingTo((text) => this.holdUnsentText(text))
     this.batch.flush()
   }
 
@@ -217,9 +218,9 @@ export class PaneTyping {
     this.releasing = null
     this.hold.discard(replaced)
     if (replaced) {
-      this.sequencedInput.discardAtReplacement()
+      this.deps.sequencedInput.discardAtReplacement()
     } else {
-      this.sequencedInput.discard()
+      this.deps.sequencedInput.discard()
     }
   }
 
@@ -235,14 +236,15 @@ export class PaneTyping {
   /** Like `followWake`, for a pane that was bound: what it already sent is not sent again. */
   followRebind(from: string, to: RemoteRuntimeInputEndpoint): void {
     this.releasing = null
-    this.sequencedInput.discard()
+    this.deps.sequencedInput.discard()
     this.hold.retarget(from, to)
   }
 
   // Why: the pane's own gate, re-read now; startup work (an agent resume) must not run behind typed keys.
   keepsThroughWake(): boolean {
     return (
-      this.opts.bufferInputUntilConnect === true && this.opts.releasePreconnectInput?.() !== false
+      this.deps.opts.bufferInputUntilConnect === true &&
+      this.deps.opts.releasePreconnectInput?.() !== false
     )
   }
 
@@ -252,10 +254,10 @@ export class PaneTyping {
     const newTerminal =
       !sessionId &&
       this.isFirstConnect &&
-      this.opts.keepTypeAheadForNewTerminal?.('connect') === true
+      this.deps.opts.keepTypeAheadForNewTerminal?.('connect') === true
     // Why: a slept pane the server names no terminal for still wakes into its own; typing goes to that terminal.
     const wake =
-      !sessionId && this.opts.keepTypeAheadThroughWake?.() === true && this.keepsThroughWake()
+      !sessionId && this.deps.opts.keepTypeAheadThroughWake?.() === true && this.keepsThroughWake()
     this.isFirstConnect = false
     const expectation =
       newTerminal || wake
@@ -268,19 +270,19 @@ export class PaneTyping {
   /** `createdFresh`: an adopted or cold-restored terminal is not the one typed into. */
   settleConnect(expectation: RestoredInputExpectation, createdFresh: boolean): void {
     const boundHandle =
-      this.bound.handle !== null && !this.bound.destroyed ? this.bound.handle : null
+      this.deps.bound.handle !== null && !this.deps.bound.destroyed ? this.deps.bound.handle : null
     this.hold.settleExpectation(
       expectation,
       boundHandle !== null,
       // Startup work, or replayed history, that appeared since mount must not run behind typing.
       boundHandle &&
         createdFresh &&
-        this.opts.releasePreconnectInput?.() !== false &&
-        this.opts.keepTypeAheadForNewTerminal?.('bind') === true
-        ? this.bound.endpoint(boundHandle)
+        this.deps.opts.releasePreconnectInput?.() !== false &&
+        this.deps.opts.keepTypeAheadForNewTerminal?.('bind') === true
+        ? this.deps.bound.endpoint(boundHandle)
         : null
     )
-    if (this.bound.handle && this.hold.isHolding()) {
+    if (this.deps.bound.handle && this.hold.isHolding()) {
       this.release()
     }
   }
@@ -288,7 +290,7 @@ export class PaneTyping {
   // Why: like the local attach, keys typed before it reach the terminal this pane names, never another.
   expectForAttach(ptyId: string): void {
     const expectation = this.hold.expect(
-      this.opts.bufferInputUntilConnect && this.opts.releasePreconnectInput?.() !== false
+      this.deps.opts.bufferInputUntilConnect && this.deps.opts.releasePreconnectInput?.() !== false
         ? this.restoredEndpoint(ptyId)
         : null
     )
@@ -326,7 +328,7 @@ export class PaneTyping {
     this.batch.flush()
     this.batch.clear()
     // Why: the flush journals its keys, and no ack can reach a pane that has left.
-    this.sequencedInput.discard()
+    this.deps.sequencedInput.discard()
   }
 
   noteDisconnected(): void {
@@ -355,7 +357,7 @@ export class PaneTyping {
   }
 
   private sendNow(data: string): boolean {
-    if (!this.delivery.isOpen) {
+    if (!this.deps.delivery.isOpen) {
       return false
     }
     if (!data) {
@@ -369,18 +371,18 @@ export class PaneTyping {
     data: string,
     options: AcceptedInputOptions | undefined
   ): Promise<boolean> {
-    return this.delivery.writeAccepted(data, this.batch, options?.signal)
+    return this.deps.delivery.writeAccepted(data, this.batch, options?.signal)
   }
 
   private writeBatched(text: string): boolean {
-    const { handle } = this.bound
+    const { handle } = this.deps.bound
     // Why: input held before these keys goes first.
     const mustWait =
       this.releasing?.waitingForValidation ||
-      (this.hold.isHolding() && handle && !this.streamLink.current(handle))
-    return mustWait && this.delivery.isOpen
+      (this.hold.isHolding() && handle && !this.deps.streamLink.current(handle))
+    return mustWait && this.deps.delivery.isOpen
       ? this.hold.enqueue(this.holdEndpoint(), text, 'driving')
-      : this.delivery.write(text)
+      : this.deps.delivery.write(text)
   }
 
   // Why: these bytes never reached a stream, so holding them for the reattach cannot duplicate them.
@@ -396,10 +398,15 @@ export class PaneTyping {
     inputKind: TerminalInputKind,
     options: AcceptedInputOptions | undefined
   ): Promise<boolean> {
+    const targetHandle = this.deps.bound.handle
     return new Promise<boolean>((resolve) => {
       let ran = false
       this.batch.enqueueAfterValidation(() => {
         ran = true
+        if (options?.sameTerminalOnly && this.deps.bound.handle !== targetHandle) {
+          resolve(false)
+          return
+        }
         this.batch.flush()
         resolve(
           this.isHolding()
@@ -428,7 +435,7 @@ export class PaneTyping {
     release: HeldInputRelease,
     boundHandle: string
   ): Promise<void> {
-    const targetEpoch = this.openings.epoch
+    const targetEpoch = this.deps.openings.epoch
     do {
       await this.batch.drain()
     } while (this.releasing === release && this.batch.hasPendingValidation())
@@ -437,9 +444,9 @@ export class PaneTyping {
     }
     release.waitingForValidation = false
     if (
-      this.openings.isCurrent(targetEpoch) &&
-      this.bound.handle === boundHandle &&
-      this.streamLink.current(boundHandle) === release.stream
+      this.deps.openings.isCurrent(targetEpoch) &&
+      this.deps.bound.handle === boundHandle &&
+      this.deps.streamLink.current(boundHandle) === release.stream
     ) {
       this.releaseValidated(release.stream, boundHandle)
     } else {
@@ -450,9 +457,9 @@ export class PaneTyping {
   private releaseValidated(stream: RemoteRuntimeMultiplexedTerminal, boundHandle: string): void {
     const release = this.releasing
     if (
-      this.bound.destroyed ||
-      this.bound.ended ||
-      this.bound.handle !== boundHandle ||
+      this.deps.bound.destroyed ||
+      this.deps.bound.ended ||
+      this.deps.bound.handle !== boundHandle ||
       !this.takesInputNow()
     ) {
       this.releasing = null
@@ -464,23 +471,25 @@ export class PaneTyping {
       this.hold.enqueue(this.holdEndpoint(), pending, 'driving')
     }
     // Why first: journaled bytes were typed before anything in the hold.
-    this.sequencedInput.resume(stream, boundHandle)
-    const active = this.hold.release(this.bound.endpoint(boundHandle), {
+    this.deps.sequencedInput.resume(stream, boundHandle)
+    const active = this.hold.release(this.deps.bound.endpoint(boundHandle), {
       isCurrent: () =>
-        this.bound.connected && this.bound.handle === boundHandle && !this.isBlocked(),
+        this.deps.bound.connected &&
+        this.deps.bound.handle === boundHandle &&
+        !this.deps.isBlocked(),
       // Why: the 1 Mi-code-unit hold fits the 16 MiB ceiling; one journal batch survives a mid-send outage.
       sendInput: (data) => {
-        const current = this.streamLink.current(boundHandle)
+        const current = this.deps.streamLink.current(boundHandle)
         if (!current?.acknowledgesInput()) {
           return this.sendNow(data)
         }
-        this.sequencedInput.sendTyping(current, boundHandle, data)
+        this.deps.sequencedInput.sendTyping(current, boundHandle, data)
         return true
       },
       sendInputImmediate: (data) => this.sendReply(data, true),
       sendInputAccepted: (data, _inputKind, options) => this.sendAcceptedNow(data, options),
       continuesAfterFailedWrite: () =>
-        this.streamLink.current(boundHandle)?.acknowledgesInput() === true
+        this.deps.streamLink.current(boundHandle)?.acknowledgesInput() === true
     })
     const settle = (): void => {
       if (this.releasing === release) {
@@ -494,11 +503,11 @@ export class PaneTyping {
     }
   }
 
-  private takesInputNow(): boolean {
+  takesInputNow(): boolean {
     return (
-      this.bound.connected &&
-      !this.isBlocked() &&
-      (this.streamLink.isReady || this.streamLink.acceptsInput())
+      this.deps.bound.connected &&
+      !this.deps.isBlocked() &&
+      (this.deps.streamLink.isReady || this.deps.streamLink.acceptsInput())
     )
   }
 
@@ -512,15 +521,15 @@ export class PaneTyping {
 
   // Unbound restored-screen typing stays scoped to its expected terminal until connect settles, never a replacement (#10065).
   private holdEndpoint(): RemoteRuntimeInputEndpoint | null {
-    return this.bound.handle && !this.hold.isHoldingBeforeBind()
-      ? this.bound.endpoint(this.bound.handle)
+    return this.deps.bound.handle && !this.hold.isHoldingBeforeBind()
+      ? this.deps.bound.endpoint(this.deps.bound.handle)
       : null
   }
 
   // Why: only a connect naming this transport's own remote id restores a terminal typing may reach.
   private restoredEndpoint(ptyId: string | undefined): RemoteRuntimeInputEndpoint | null {
     const restoredHandle = ptyId ? getRemoteRuntimeTerminalHandle(ptyId) : null
-    return restoredHandle && toRemoteRuntimePtyId(restoredHandle, this.environmentId) === ptyId
+    return restoredHandle && toRemoteRuntimePtyId(restoredHandle, this.deps.environmentId) === ptyId
       ? { handle: restoredHandle, incarnationId: null }
       : null
   }
