@@ -2,7 +2,7 @@
 export class McpAppConfirmationRequired extends Error {
   constructor(
     readonly tool: string,
-    readonly confirmationId?: string
+    readonly target?: string
   ) {
     super(`Confirm ${tool} before the app runs it.`)
     this.name = 'McpAppConfirmationRequired'

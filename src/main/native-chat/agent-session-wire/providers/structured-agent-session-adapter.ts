@@ -1,4 +1,7 @@
-import type { McpAppToolResult } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import type {
+  AgentJournalMcpApp,
+  McpAppToolResult
+} from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type * as McpOpt from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import type { PrepareStructuredRewind } from './structured-agent-session-rewind-contract'
@@ -176,13 +179,9 @@ export type StructuredAgentSessionMcpApps = {
       server: string
       tool: string
       arguments: Record<string, unknown>
-      confirmed?: boolean
-      itemId?: string
-      supportsAliasConfirmation?: boolean
-      confirmationId?: string
-    },
-    /** Read the originating tool from the host's captured row, never from app arguments. */
-    readSourceTool?: () => Promise<Record<string, unknown> | undefined>
+      confirmed?: true | { target: string }
+      source?: { app: AgentJournalMcpApp; itemId: string; confirmationOwner: string | null }
+    }
   ): Promise<McpAppToolResult>
   readResource(sessionId: string, read: { server: string; uri: string }): Promise<unknown>
 }
