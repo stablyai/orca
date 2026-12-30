@@ -11,6 +11,7 @@ import {
   STRANDED_WORKER_MAIL_BOUNCE_MS,
   StrandedWorkerMailMonitor
 } from '../../../../orchestration/workers/reports/unread-worker-mail-bounce'
+import { selectOrchestrationPointerBatch } from '../../../../orchestration/mailbox/terminal-pointer/mailbox-pointer-eligibility'
 import { storePeerMailForAgent } from '../federation/peer-mail-agent-store'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { continueAllUnreadWorkerMail } from './settled-worker-follow-through'
@@ -136,6 +137,72 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       expect(last).toMatchObject({ count: 1 })
       expect(last).not.toHaveProperty('next')
     }
+  })
+
+  it('announces mail a full check held back once more, though it was announced before', async () => {
+    const { db, runtime, ctx } = harness.setup(false)
+    const panes: Record<string, string> = {
+      term_coord: harness.coordinatorPaneKey,
+      term_worker: 'tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      term_peer: 'tab_peer:cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    }
+    vi.mocked(runtime.parts.records.getTerminalPaneKey).mockImplementation(
+      (handle) => panes[handle] ?? null
+    )
+    const run = db.runs.createRun({
+      objective: 'long reports',
+      coordinatorHandle: 'term_coord',
+      coordinatorPaneKey: harness.coordinatorPaneKey
+    })
+    const task = db.tasks.createTask({ spec: 'work', runId: run.id })
+    const worker = createRootDispatch(db, task.id, 'term_worker', panes.term_worker)
+    const body = 'x'.repeat(15_000)
+    const announce = (mailboxHandle: string) => {
+      const { messages } = selectOrchestrationPointerBatch({
+        db,
+        mailboxHandle,
+        waiters: undefined,
+        reservedTypes: undefined
+      })
+      const ids = messages.map(({ id }) => id)
+      db.inbox.markAsDelivered(ids, mailboxHandle)
+      return messages.map(({ subject }) => subject)
+    }
+    const read = (terminal: string) => harness.call('orchestration.check', { terminal }, ctx)
+
+    for (const [mailbox, terminal, runId] of [
+      [`run:${run.id}`, 'term_coord', run.id],
+      [`dispatch:${worker.id}`, 'term_worker', run.id],
+      ['term_peer', 'term_peer', undefined]
+    ] as const) {
+      for (const subject of ['first', 'second', 'in a card']) {
+        db.messages.insertMessage({ from: 'term_x', to: mailbox, subject, body, runId })
+      }
+      expect([announce(mailbox), announce(mailbox)]).toEqual([['first'], ['second']])
+      const card = db.inbox.getUnreadMessages(mailbox).at(-1)!
+      db.structuredMailSends.reserveStructuredMailSend({
+        mailbox_handle: mailbox,
+        message_id: card.id,
+        session_id: 'session',
+        operation_id: 'operation',
+        minted_at_ms: 1
+      })
+      // No check took anything yet, so nothing is announced again.
+      expect(announce(mailbox)).toEqual([])
+      expect(await read(terminal)).toMatchObject({ messages: [{ subject: 'first' }] })
+      expect([announce(mailbox), announce(mailbox)]).toEqual([['second'], []])
+      expect(await read(terminal)).toMatchObject({ messages: [{ subject: 'second' }] })
+      expect(announce(mailbox)).toEqual([])
+    }
+
+    // The coordinator's own mail that its Run's mail left no room for.
+    db.messages.insertMessage({ from: 'term_x', to: 'term_coord', subject: 'own', body })
+    expect(announce('term_coord')).toEqual(['own'])
+    db.structuredMailSends.releaseStructuredMailSend(
+      db.structuredMailSends.getStructuredMailSends(`run:${run.id}`)[0]!
+    )
+    expect(await read('term_coord')).toMatchObject({ messages: [{ subject: 'in a card' }] })
+    expect([announce('term_coord'), announce('term_coord')]).toEqual([['own'], []])
   })
 
   it('refuses not-read/unreachable targets, allows relayed peer replies, and queues transient holds', async () => {

@@ -95,12 +95,7 @@ function selectMailboxDelivery(
     // Cross-audience outstanding delivery: only fence it if this turn has matching mail to take.
     incompatibleOutstandingId = existing.id
   }
-  const selection = params.selectMessageIds
-    ? params.selectMessageIds(limit, params.wakeTypes)
-    : {
-        messageIds: selectUnfilteredMailboxMessageIds(db, params, limit),
-        hasMore: undefined
-      }
+  const selection = db.mailboxDeliveries.selectWaitingMessageIds(params, limit)
   if (selection.messageIds.length === 0) {
     return undefined
   }
@@ -171,6 +166,18 @@ export class MailboxDeliveryStore extends OrchestrationStore {
     )
   }
 
+  selectWaitingMessageIds(
+    params: MailboxDeliveryParams,
+    limit: number
+  ): { messageIds: string[]; hasMore: boolean | undefined } {
+    return params.selectMessageIds
+      ? params.selectMessageIds(limit, params.wakeTypes)
+      : {
+          messageIds: selectUnfilteredMailboxMessageIds(this.orchestration, params, limit),
+          hasMore: undefined
+        }
+  }
+
   getOrCreateMailboxDelivery(params: MailboxDeliveryParams): MailboxDeliveryBatch | undefined {
     this.db.exec('BEGIN IMMEDIATE')
     try {
@@ -197,8 +204,7 @@ export class MailboxDeliveryStore extends OrchestrationStore {
       requireMailboxConsumer(this.orchestration, params)
       const claim = selectMailboxDelivery(this.orchestration, params)
       const batch =
-        claim &&
-        finalizeMailboxDelivery(this.orchestration, { ...params, claim, messages: claim.messages })
+        claim && this.finalizeMailboxDelivery({ ...params, claim, messages: claim.messages })
       if (batch) {
         params.recordTaken?.(batch)
       }
@@ -296,6 +302,15 @@ export class MailboxDeliveryStore extends OrchestrationStore {
       taker: MailTaker
     }
   ): MailboxDeliveryBatch | undefined {
-    return finalizeMailboxDelivery(this.orchestration, params)
+    const batch = finalizeMailboxDelivery(this.orchestration, params)
+    if (batch && batch.messages.length > 0) {
+      // What this read leaves waiting needs a notice of its own, even if an earlier one counted it.
+      const { messageIds } = this.selectWaitingMessageIds(
+        { ...params, wakeTypes: undefined },
+        ORCHESTRATION_DELIVERY_BATCH_LIMIT
+      )
+      this.orchestration.inbox.markUnheldAsUndelivered(messageIds)
+    }
+    return batch
   }
 }

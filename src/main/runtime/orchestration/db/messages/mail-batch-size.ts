@@ -54,6 +54,11 @@ function payloadGrowthBytes(payload: string | null): number {
   }
 }
 
+/** The room a check that hands over `messages` has left for what it adds to them. */
+export function mailBytesLeft(messages: readonly MailText[]): number {
+  return messages.reduce((left, message) => left - printedBytes(message), MAIL_BATCH_BYTES)
+}
+
 /** The part of `waiting` that one read hands over beside `taken`: most urgent first, then oldest. A
  *  message longer than a whole batch still goes, alone. A check that waits for `wakeTypes` gets one of
  *  those before older mail fills the batch. */

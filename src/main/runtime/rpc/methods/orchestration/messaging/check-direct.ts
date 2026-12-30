@@ -89,6 +89,7 @@ export async function checkDirectMailbox(args: {
     return consumeUnread && messages.length
       ? args.reconciliation.takeDirect({
           selected: messages,
+          waiting,
           revalidate: args.revalidateConsumer,
           respond,
           record: args.recordMutationReceipt

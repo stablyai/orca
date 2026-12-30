@@ -77,10 +77,12 @@ export async function withOwnDirectMail(args: {
   }
   const selected = fitMailBatch(waiting, run.messages)
   if (selected.length === 0) {
+    db.inbox.markUnheldAsUndelivered(waiting.map((message) => message.id))
     return { ...run, next: MORE_MAIL }
   }
   return args.reconciliation.takeDirect({
     selected,
+    waiting,
     revalidate: args.revalidate,
     record: args.record,
     respond: (taken) => {
