@@ -143,7 +143,7 @@ export async function escalateChatWorkerError(
       return
     }
     const resetsAt = failure?.quotaStop?.resetsAt
-    if (resetsAt && resetsAt <= 8.64e15 && limit?.resetsAt === undefined) {
+    if (!limit?.switchHeld && resetsAt && resetsAt <= 8.64e15 && limit?.resetsAt === undefined) {
       limit = { continues: false, ...limit, resetsAt }
     }
     const baseRequestError = buildChatWorkerRequestError(request, { ...error, text, detail }, limit)

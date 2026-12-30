@@ -17,7 +17,7 @@ const RESET = NOW + 60 * 60_000
 const name = 'late'
 const turn = { provider: 'orca' as const, clientMessageId: name }
 
-async function setupQuietSwitchRig() {
+async function setupQuietSwitchRig(now = () => NOW + 1000) {
   let home = { variable: 'CLAUDE_CONFIG_DIR', path: '/A' }
   const selectOther = () => {
     home = { ...home, path: '/B' }
@@ -39,7 +39,7 @@ async function setupQuietSwitchRig() {
     restartable: true,
     attach: { accountHome: home },
     acquiredAccountHome: () => home,
-    now: () => NOW + 1000,
+    now,
     usageLimitAutoContinue: {
       accountWitness: () => home.path,
       isAccountSwitchingEnabled: () => true,
@@ -211,3 +211,55 @@ it('follows the selected account when its old agent retires during attribution',
     await ctx.rig.dispose()
   }
 })
+
+it.each(['send', 'timeout'] as const)(
+  'rechecks a provider hold before reporting a move (%s)',
+  async (mode) => {
+    let now = NOW + 1000
+    const ctx = await setupQuietSwitchRig(() => now)
+    const { rig } = ctx
+    try {
+      let held = true
+      let checks = 0
+      rig.host.deps.adapter.holdsDispatch = () => {
+        if (rig.host.deps.usageLimitAutoContinue?.accountWitness?.('claude') === '/B') {
+          checks++
+        }
+        return held
+      }
+      const turnId = await ctx.failWithUsageLimit()
+      const limit = rig.host.usageLimitContinue
+      const decision = limit.awaitLimitSwitch(SESSION, turnId)
+      await eventually(async () => {
+        await limit.tick()
+        expect(checks).toBeGreaterThan(1)
+      })
+      expect(rig.dispatch).not.toHaveBeenCalled()
+      if (mode === 'timeout') {
+        for (let n = 0; n < 6; n++) {
+          now += 10_000
+          await rig.store.renewLeases([
+            {
+              sessionId: SESSION,
+              fence: ctx.fence,
+              now,
+              childProbe: { outcome: 'identity-matched', matchedOn: ['held-child'] }
+            }
+          ])
+        }
+        await limit.tick()
+        expect(await decision).toBe('held')
+        expect(rig.dispatch).not.toHaveBeenCalled()
+      }
+      held = false
+      await limit.tick()
+      if (mode !== 'timeout') {
+        expect(await decision).toBe('moved')
+      }
+      await ctx.settleContinuations()
+      expect(rig.dispatch).toHaveBeenCalledTimes(1)
+    } finally {
+      await rig.dispose()
+    }
+  }
+)

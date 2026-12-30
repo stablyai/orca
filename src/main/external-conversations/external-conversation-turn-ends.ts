@@ -148,10 +148,13 @@ export type RepliedTurnEnd = 'told' | 'not-covered' | 'unsafe'
 export function replyEndState(
   failure: EndedTurnReplies['failure'],
   paused: boolean,
-  notice: number | 'moved' | 'superseded' | undefined
+  notice: number | 'moved' | 'superseded' | 'held' | undefined
 ) {
   if (notice === 'moved' || notice === 'superseded') {
     return { stopReason: null }
+  }
+  if (notice === 'held' && failure) {
+    return { paused: true as const, failure: { ...failure, usageLimit: undefined } }
   }
   if (paused && failure && typeof notice === 'number') {
     return {
