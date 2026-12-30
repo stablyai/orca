@@ -23,7 +23,9 @@ export function useMobileNativeChatWorkspaceCatalog(
     client,
     worktreeId,
     agent,
-    supported: scope.agentSessionHostSupport?.discoverWorkspaceSkills === true,
+    supported: scope.agentSessionHostSupport
+      ? scope.agentSessionHostSupport.discoverWorkspaceSkills === true
+      : null,
     compact: scope.agentSessionHostSupport?.discoverCompactSkills === true
   })
   return { ...files, ...skills }

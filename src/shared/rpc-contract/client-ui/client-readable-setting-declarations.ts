@@ -1,6 +1,7 @@
 import type * as z from 'zod'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { SettingsUpdate } from './client-settings-params'
+import { nativeChatPickerMostUsedCount } from '../../native-chat/settings/native-chat-appearance-settings'
 import { normalizeNewTabMenuLayout } from '../../new-tab-menu/new-tab-menu-layout'
 import { normalizePRAutoRefreshCadence } from '../../source-control/hosted-review/review-refresh-policy'
 import { normalizeSourceControlGroupOrder } from '../../source-control/listing/source-control-group-order'
@@ -88,6 +89,11 @@ export const CLIENT_READABLE_SETTINGS = {
     ...ON_UNLESS_OFF,
     leftOutOfUpdateReply: true,
     windowMustSendBoolean: true
+  },
+  // One switch for this computer's menu, its phones and its paired browsers.
+  nativeChatPickerMostUsed: OFF_UNLESS_ON,
+  nativeChatPickerMostUsedCount: {
+    read: (saved) => nativeChatPickerMostUsedCount({ nativeChatPickerMostUsedCount: saved })
   },
   nativeChatLinkBareGitHubReferences: {
     ...ON_UNLESS_OFF,

@@ -62,18 +62,18 @@ export function useMobileNativeChatOrcaCommands(input: {
     [accountUsage, baseCatalog, editing, forkOffered]
   )
 
-  const notice = (message: string): true => {
+  const notice = (message: string): 'refused' => {
     structured?.onCommandNotice?.(message)
-    return true
+    return 'refused'
   }
   const name = (token: string): string => token.replace(/^\//, '').toLowerCase()
   const isPickedSkill = (token: string): boolean =>
     readMobileNativeChatSkillOrigin(sendSurfaceId) === token
 
-  /** True when the draft was an Orca command; the draft clears only when it ran. */
-  const consume = (draft: string): boolean => {
+  /** Whether the draft was an Orca command; the draft clears only when it ran. */
+  const consume = (draft: string): 'ran' | 'refused' | null => {
     if (editing || !catalog) {
-      return false
+      return null
     }
     const match = /^(\/\S+)(?:\s+([\s\S]*))?$/.exec(draft.trim())
     if (!match) {
@@ -85,10 +85,10 @@ export function useMobileNativeChatOrcaCommands(input: {
       ) {
         return notice(mobileDesktopOnlyCommandNotice(translate))
       }
-      return false
+      return null
     }
     if (isPickedSkill(match[1]!)) {
-      return false
+      return null
     }
     const command = name(match[1]!)
     const rest = match[2]?.trim() ?? ''
@@ -98,7 +98,7 @@ export function useMobileNativeChatOrcaCommands(input: {
     if (command === 'usage' && accountUsage && !rest) {
       setUsageOpenFor(accountUsage)
       clearDraft()
-      return true
+      return 'ran'
     }
     if (command === 'fork' && fork && forkOffered) {
       // A message after /fork has nowhere to go yet; dropping it silently would lose it.
@@ -115,9 +115,9 @@ export function useMobileNativeChatOrcaCommands(input: {
         return notice(forkNotice(outcome, agent))
       }
       clearDraft()
-      return true
+      return 'ran'
     }
-    return false
+    return null
   }
 
   return {
@@ -127,7 +127,7 @@ export function useMobileNativeChatOrcaCommands(input: {
     /** A picked desktop-only row inserts nothing and says why, as Send does. */
     refusesPick: (token: string): boolean =>
       isMobileDesktopOnlyCommand(name(token), catalog) &&
-      notice(mobileDesktopOnlyCommandNotice(translate)),
+      notice(mobileDesktopOnlyCommandNotice(translate)) === 'refused',
     usageSheet: accountUsage ? (
       <MobileNativeChatAccountUsageSheet
         agent={agent}

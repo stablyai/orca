@@ -191,7 +191,15 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     [captureSendOrigin, workingEpoch]
   )
 
-  const workspaceCatalog = useMobileNativeChatWorkspaceCatalog(args, activeChatAgent)
+  const { pairedHostClient } = args
+  const { scanNativeChatSkills, ...workspaceCatalog } = useMobileNativeChatWorkspaceCatalog(
+    args,
+    activeChatAgent
+  )
+  const nativeChatMostUsedSource = useMemo(
+    () => ({ client: pairedHostClient, workspaceId: worktreeId, scanSkills: scanNativeChatSkills }),
+    [pairedHostClient, scanNativeChatSkills, worktreeId]
+  )
 
   const recordSessionOptionCommandRef = useRef<(command: string) => void>(() => {})
 
@@ -266,6 +274,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
 
   return {
     reportQueuedEditError: onSendError,
+    nativeChatMostUsedSource,
     chatComposerScopeKey: scopeKey,
     sessionViewReady,
     isTabChatView,

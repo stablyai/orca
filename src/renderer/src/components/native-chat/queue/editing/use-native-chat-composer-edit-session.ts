@@ -1,3 +1,5 @@
+import { rememberCountedNativeChatToken } from '#shared/native-chat/input/composer/native-chat-picker-use-lookup'
+import type { NativeChatPickerUseRecording } from '../../composer/pickers/native-chat-picker-use-recording'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import type { NativeChatSendClassification } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 import { captureNativeChatEditDraftDestination } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
@@ -45,7 +47,8 @@ export function useNativeChatComposerEditSession({
   sendHeld,
   submission,
   peekSendClassification,
-  completeItem
+  completeItem,
+  captureTypedUse
 }: {
   editSession: NativeChatComposerProps['editSession']
   root: RefObject<HTMLDivElement | null>
@@ -55,7 +58,7 @@ export function useNativeChatComposerEditSession({
   draftScopeKey: string
   agent: AgentType
   structuredTransport: NativeChatStructuredComposerTransport | undefined
-  sendStructured: (text: string) => void
+  sendStructured: (text: string) => Promise<boolean>
   ptyCommandRouting: Parameters<typeof useNativeChatPickerCommandDispatch>[0] & {
     textareaRef: RefObject<NativeChatComposerInput | null>
   }
@@ -71,6 +74,7 @@ export function useNativeChatComposerEditSession({
   }
   peekSendClassification: (draft: string) => NativeChatSendClassification
   completeItem: (item: NativeChatPickerItem) => void
+  captureTypedUse: NativeChatPickerUseRecording['captureTypedUse']
 }) {
   const sessionCommands = structuredTransport?.sessionCommands
   const hostSetsGoals = structuredTransport?.threadGoal !== undefined
@@ -153,10 +157,14 @@ export function useNativeChatComposerEditSession({
         return
       }
       if (!disabled && !sendHeld && editSession.canSave) {
+        const { text } = readNativeChatComposerDraft(draftScopeKey)
+        captureTypedUse(text).record()
+        // A refused save leaves the text here or moves it to the chat; neither counts it again.
+        rememberCountedNativeChatToken(draftScopeKey, text)
         editSession.save()
       }
     },
-    [disabled, editSession, sendHeld, sendOrQueue]
+    [captureTypedUse, disabled, draftScopeKey, editSession, sendHeld, sendOrQueue]
   )
   const submit = useLatestHandler(() => send())
   // Notes may send with the draft only when Enter would deliver it as a message, never run it as a command.
@@ -194,7 +202,7 @@ export function useNativeChatComposerEditSession({
     [completeItem, refuseEditCommand]
   )
 
-  const { textareaRef } = ptyCommandRouting
+  const { textareaRef, capturePick } = ptyCommandRouting
   const dispatchPtyPickerCommand = useNativeChatPickerCommandDispatch(ptyCommandRouting)
   const dispatchPickerCommand = useCallback(
     (command: Parameters<typeof dispatchPtyPickerCommand>[0]) => {
@@ -202,12 +210,24 @@ export function useNativeChatComposerEditSession({
       if (textAfterPickedCommand(textareaRef.current, command).trim()) {
         completeItem(command)
       } else if (structuredTransport) {
-        sendStructured(`/${command.name}`)
+        const use = capturePick(command)
+        void sendStructured(`/${command.name}`).then((accepted) => {
+          if (accepted) {
+            use.record()
+          }
+        })
       } else {
         dispatchPtyPickerCommand(command)
       }
     },
-    [textareaRef, completeItem, structuredTransport, sendStructured, dispatchPtyPickerCommand]
+    [
+      textareaRef,
+      capturePick,
+      completeItem,
+      structuredTransport,
+      sendStructured,
+      dispatchPtyPickerCommand
+    ]
   )
   const fieldOverrides = editSession
     ? {

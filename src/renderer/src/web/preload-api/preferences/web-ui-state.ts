@@ -106,7 +106,8 @@ export function mergeHostWebUIState(
     threadRecords: local.threadRecords,
     wslMovedSectionCollapsed: local.wslMovedSectionCollapsed,
     hiddenWslMovedProjectKeys: local.hiddenWslMovedProjectKeys,
-    usageMachine: local.usageMachine
+    usageMachine: local.usageMachine,
+    chatPickerUses: local.chatPickerUses
   } satisfies Record<PairingLocalUiField, unknown> & Partial<PersistedUIState>
   return {
     ...mergeWebUIState(local, incoming),

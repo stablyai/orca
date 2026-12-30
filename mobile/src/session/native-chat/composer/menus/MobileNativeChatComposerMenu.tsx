@@ -55,11 +55,18 @@ export function isMentionBotRow(row: ComposerMenuRow): row is MentionBotRow {
   )
 }
 
-type HeadingGroup = 'command' | 'skill' | 'file' | 'member' | 'recent' | 'bots'
+type HeadingGroup = 'top' | 'command' | 'skill' | 'file' | 'member' | 'recent' | 'bots'
 
-function headingGroupOf(row: ComposerMenuRow | undefined): HeadingGroup | null {
+function headingGroupOf(
+  row: ComposerMenuRow | undefined,
+  index: number,
+  topCount: number
+): HeadingGroup | null {
   if (!row) {
     return null
+  }
+  if (index < topCount) {
+    return 'top'
   }
   switch (row.kind) {
     case 'command':
@@ -76,6 +83,8 @@ function headingGroupOf(row: ComposerMenuRow | undefined): HeadingGroup | null {
 
 function headingLabel(group: HeadingGroup, t: ReturnType<typeof useMobileTranslation>): string {
   switch (group) {
+    case 'top':
+      return t('components.native-chat.composer.top', 'Top')
     case 'command':
       return t('components.native-chat.composer.commands', 'Commands')
     case 'skill':
@@ -97,6 +106,7 @@ export function MobileNativeChatComposerSuggestions({
 }: {
   anchorRef: RefObject<HostInstance | null>
   rows: readonly ComposerMenuRow[]
+  topCount: number
   onPick: (row: ComposerMenuRow) => void
   onOpenBotChats?: (row: Extract<ComposerMenuRow, { kind: 'bot' }>) => void
   nestedScrollEnabled?: boolean
@@ -119,10 +129,11 @@ function headingForRow(
   list: readonly ComposerMenuRow[],
   row: ComposerMenuRow,
   index: number,
+  topCount: number,
   t: ReturnType<typeof useMobileTranslation>
 ): string | undefined {
-  const group = headingGroupOf(row)
-  return group !== null && headingGroupOf(list[index - 1]) !== group
+  const group = headingGroupOf(row, index, topCount)
+  return group !== null && headingGroupOf(list[index - 1], index - 1, topCount) !== group
     ? headingLabel(group, t)
     : undefined
 }
@@ -140,11 +151,14 @@ function boundNestedMenuRows(rows: readonly ComposerMenuRow[]): ComposerMenuRow[
 
 export function MobileNativeChatComposerMenu({
   rows,
+  topCount,
   onPick,
   onOpenBotChats,
   nestedScrollEnabled
 }: {
   rows: readonly ComposerMenuRow[]
+  /** How many leading `rows` are the Top section. */
+  topCount: number
   onPick: (row: ComposerMenuRow) => void
   onOpenBotChats?: (row: Extract<ComposerMenuRow, { kind: 'bot' }>) => void
   nestedScrollEnabled?: boolean
@@ -170,8 +184,8 @@ export function MobileNativeChatComposerMenu({
   )
   const renderItem = useCallback(
     ({ item, index }: { item: ComposerMenuRow; index: number }) =>
-      renderMenuRow(item, headingForRow(rows, item, index, t)),
-    [renderMenuRow, rows, t]
+      renderMenuRow(item, headingForRow(rows, item, index, topCount, t)),
+    [renderMenuRow, rows, t, topCount]
   )
   return (
     <View testID="native-chat-composer-menu-card" style={styles.card}>
@@ -179,7 +193,7 @@ export function MobileNativeChatComposerMenu({
         // Inside a vertical ScrollView (queued-message editor), keep a bounded plain ScrollView so RN never nests a VirtualizedList.
         <ScrollView keyboardShouldPersistTaps="always" nestedScrollEnabled style={styles.scroll}>
           {nestedRows.map((row, index) =>
-            renderMenuRow(row, headingForRow(nestedRows, row, index, t))
+            renderMenuRow(row, headingForRow(nestedRows, row, index, topCount, t))
           )}
         </ScrollView>
       ) : (

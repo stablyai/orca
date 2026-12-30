@@ -71,6 +71,7 @@ export function useNativeChatComposerMentions(
   draft: string,
   picker: {
     autocomplete: ComposerAutocomplete
+    hasTopSection: boolean
     completeMention: (path: string, token?: NativeChatMentionToken, from?: number) => void
   },
   {
@@ -267,7 +268,8 @@ export function useNativeChatComposerMentions(
     mentionFiles.files,
     draft,
     caret,
-    setActiveSuggestion
+    setActiveSuggestion,
+    picker.hasTopSection
   )
   // While a bot's chats show, the focused editor names their highlighted option, not a bot's.
   const shown = drillPicker?.shown

@@ -115,6 +115,9 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           delete localUpdates.worktreeVisibilityDefaults
           delete localUpdates.workspaceDir
           delete localUpdates.nestWorkspaces
+          // The computer does the counting, so only its answer changes these.
+          delete localUpdates.nativeChatPickerMostUsed
+          delete localUpdates.nativeChatPickerMostUsedCount
         }
         const next = mergeSettings(stored, localUpdates, {
           preserveAutoRenameBranchFromWorkUpdate: 'autoRenameBranchFromWork' in sanitizedUpdates
@@ -139,7 +142,8 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
         writeStoredSettings(next, activeRuntimeEnvironmentId)
         return settingsForActiveVisibilityOwner(next)
       },
-      updatePRBotAuthorOverride: (args) => updateRuntimePRBotAuthorOverride(args),
+      updatePRBotAuthorOverride: async (args) =>
+        settingsForActiveVisibilityOwner(await updateRuntimePRBotAuthorOverride(args)),
       listFonts: () => Promise.resolve([]),
       onChanged: (listener) => {
         settingsListeners.add(listener)

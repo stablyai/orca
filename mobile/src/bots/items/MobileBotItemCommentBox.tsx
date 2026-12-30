@@ -27,7 +27,10 @@ import { useMobileNativeChatComposerMenu } from '../../session/native-chat/compo
 import { useMobileNativeChatMentionBots } from '../../session/native-chat/composer/menus/use-mobile-native-chat-mention-bots'
 import { shownDictationPreview } from '../../session/native-chat/composer/menus/mobile-native-chat-bot-mention-display'
 import { useMobileNativeChatWorkspaceCatalog } from '../../session/native-chat/composer/attachments/use-mobile-native-chat-workspace-catalog'
-import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
+import {
+  useRouteCapability,
+  useWorkspaceClient
+} from '../../worktree/execution-hosts/use-workspace-client'
 import { ComposerSendButton } from '../../components/composer-input/ComposerSendButton'
 import { InputFocusBackdrop } from '../../components/composer-input/InputFocusBackdrop'
 import { MobileNativeChatComposerAttachButton } from '../../session/native-chat/composer/attachments/MobileNativeChatComposerAttachButton'
@@ -171,7 +174,18 @@ export function MobileBotItemCommentBox({
     selfBotId: bot.id
   })
   const hidden = useMobileNativeChatHiddenCharacters(key, text)
+  const { pairedHostClient } = useWorkspaceClient(hostId)
+  const mostUsedSource = useMemo(
+    () => ({
+      client: pairedHostClient,
+      workspaceId: worktreeId,
+      scanSkills: catalog.scanNativeChatSkills
+    }),
+    [catalog.scanNativeChatSkills, pairedHostClient, worktreeId]
+  )
   const menu = useMobileNativeChatComposerMenu({
+    mostUsedSource,
+    draftScope: key,
     value: text,
     onChangeText: setText,
     stripFieldEdit: hidden.stripEdit,
@@ -241,6 +255,7 @@ export function MobileBotItemCommentBox({
         )
         return
       }
+      const use = menu.captureTypedUse(text)
       const limit = onSend(
         text.trim(),
         photos.images.map((image) => image.path),
@@ -249,8 +264,10 @@ export function MobileBotItemCommentBox({
       )
       // Refused, the comment stays in the box, saying why.
       if (limit) {
+        use.refuse()
         return refuse(botItemHeldAnswersLimitNotice(t, limit))
       }
+      use.record()
       triggerSelection()
       pickedSkills.delete(key)
       setText('')
@@ -285,6 +302,7 @@ export function MobileBotItemCommentBox({
       <MobileNativeChatComposerSuggestions
         anchorRef={boxRef}
         rows={menu.rows}
+        topCount={menu.topCount}
         onPick={menu.pick}
         onOpenBotChats={menu.openBotChats}
       />

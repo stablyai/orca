@@ -1,5 +1,6 @@
 import type { BotItemPendingComment } from '../../../../src/shared/bots/items/bot-item-pending-comments'
 import { botItemRefusedReplyText } from '../../../../src/shared/bots/items/bot-item-refused-reply'
+import { rememberReturnedNativeChatToken } from '../../../../src/shared/native-chat/input/composer/native-chat-picker-use-lookup'
 import {
   putBackBotItemReplyTarget,
   sessionBotItemReplyTargets
@@ -17,6 +18,12 @@ export function phoneBotItemReturnText(key: string, draftKey: string) {
     if (words.trim() && !botItemCommentDrafts.get(draftKey)?.trim()) {
       putBackBotItemReplyTarget(sessionBotItemReplyTargets, key)
     }
+    const before = botItemCommentDrafts.get(draftKey) ?? ''
     returnBotItemCommentDraft(draftKey, words)
+    // Sending the comment counted its command or skill; sending it again must not.
+    rememberReturnedNativeChatToken(draftKey, words, {
+      before,
+      after: botItemCommentDrafts.get(draftKey) ?? ''
+    })
   }
 }

@@ -1,3 +1,4 @@
+import { nativeChatPickerMostUsedCount } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import { normalizeAgentLaunchChoices } from '../../../../../shared/agent-launch/choices/agent-launch-choices'
 import {
   hasLegacyMatchTerminalSidebar,
@@ -199,6 +200,30 @@ export function runtimeChatPermissionSetting(
   return isAgentChatPermissionMode(settings.nativeChatPermissionMode)
     ? { nativeChatPermissionMode: settings.nativeChatPermissionMode }
     : {}
+}
+
+/** The computer does the counting, so paired browsers share its switch and row number. */
+export function runtimeChatPickerMostUsedSettings(
+  settings: Partial<GlobalSettings>
+): Partial<GlobalSettings> {
+  return {
+    ...(typeof settings.nativeChatPickerMostUsed === 'boolean'
+      ? { nativeChatPickerMostUsed: settings.nativeChatPickerMostUsed }
+      : {}),
+    ...(typeof settings.nativeChatPickerMostUsedCount === 'number'
+      ? { nativeChatPickerMostUsedCount: settings.nativeChatPickerMostUsedCount }
+      : {})
+  }
+}
+
+/** What a computer reports; an older one reports neither, so it must not keep the last computer's. */
+export function hostChatPickerMostUsedSettings(
+  settings: Pick<GlobalSettings, 'nativeChatPickerMostUsed' | 'nativeChatPickerMostUsedCount'>
+): Partial<GlobalSettings> {
+  return {
+    nativeChatPickerMostUsed: settings.nativeChatPickerMostUsed === true,
+    nativeChatPickerMostUsedCount: nativeChatPickerMostUsedCount(settings)
+  }
 }
 
 export function isStoredSettingsObject(raw: string | null): boolean {

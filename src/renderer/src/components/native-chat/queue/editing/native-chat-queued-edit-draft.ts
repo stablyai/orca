@@ -7,6 +7,10 @@ import {
 } from '@/store/native-chat/replies/native-chat-reply-target'
 import { withNativeChatReplyContext } from '@/store/native-chat/replies/native-chat-reply-quote'
 import { nativeChatQuotedPromptDocument } from './native-chat-queued-edit-quote'
+import {
+  moveCountedNativeChatToken,
+  rememberCountedNativeChatToken
+} from '#shared/native-chat/input/composer/native-chat-picker-use-lookup'
 import type { AgentJournalMessageItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { withoutImageReference } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
 import {
@@ -89,6 +93,8 @@ export function createNativeChatQueuedEditDraft(
     images: kept.map(({ id, block }) => ({ id, path: block.path ?? block.url ?? '' }))
   }
   openNativeChatEditDraft(scopeKey, initial)
+  // Its first send counted the name it starts with.
+  rememberCountedNativeChatToken(scopeKey, text)
   return {
     scopeKey,
     destination,
@@ -180,12 +186,19 @@ export function handBackNativeChatQueuedEdit(
   }
   releaseNativeChatReplyScope(edit.scopeKey)
   const pending = nativeChatPendingAttachmentSnapshot(edit.scopeKey)
+  const before = readNativeChatComposerDraft(edit.destination).text
   appendToNativeChatComposerDraft(edit.destination, {
     text,
     document,
     images,
     pastedTextFiles: draft.pastedTextFiles
   })
+  if (text !== '') {
+    moveCountedNativeChatToken(edit.scopeKey, edit.destination, {
+      before,
+      after: readNativeChatComposerDraft(edit.destination).text
+    })
+  }
   redirectNativeChatEditDraft(edit.scopeKey, edit.destination)
   moveNativeChatPendingAttachments(edit.scopeKey, edit.destination)
   for (const token of draft.text.split(NATIVE_CHAT_PASTED_TEXT_TOKEN)) {

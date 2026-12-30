@@ -3,6 +3,7 @@ import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-se
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import { appendReturnedDraftText } from '../../../../../../src/shared/native-chat/input/drafts/returned-draft-text'
+import { rememberReturnedNativeChatToken } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-use-lookup'
 import { isNativeChatPickedSkillDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
 import {
   returnMobileNativeChatDraftAttachments,
@@ -232,6 +233,23 @@ function retireTabText(scope: string): boolean {
   return changed
 }
 
+/** Returns the text of a send with an unknown outcome: that send counted its command or skill.
+ *  `question` is the draft `giveBack` writes to, which the box may not be showing. */
+export function returnCountedMobileNativeChatText(
+  destination: MobileNativeChatDraftDestination,
+  sent: string,
+  giveBack: () => void,
+  question: MobileNativeChatDraftQuestion = null
+): void {
+  const { active, scope } = destination
+  const read = () => readMobileNativeChatDraft(scope, question)?.text ?? ''
+  const before = read()
+  giveBack()
+  if (active) {
+    rememberReturnedNativeChatToken(scope, sent, { before, after: read() })
+  }
+}
+
 /** Puts an unconfirmed saved send back, chips included, then forgets it; true when it went to the box, not the queue. */
 export function returnMobileNativeChatInFlightSend(id: string): boolean {
   const entry = readMobileNativeChatInFlightSend(id)
@@ -251,8 +269,10 @@ export function returnMobileNativeChatInFlightSend(id: string): boolean {
     restoredFiles(files),
     text
   )
-  setMobileNativeChatDraftText(destination, (current) =>
-    appendReturnedDraftText(current, returnedText, { preserveConversationCommands: command })
+  returnCountedMobileNativeChatText(destination, text, () =>
+    setMobileNativeChatDraftText(destination, (current) =>
+      appendReturnedDraftText(current, returnedText, { preserveConversationCommands: command })
+    )
   )
   restoreMobileNativeChatPickedSkills(destination, skills)
   settleMobileNativeChatInFlightSend(id)

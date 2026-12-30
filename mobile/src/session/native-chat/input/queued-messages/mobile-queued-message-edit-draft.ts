@@ -24,6 +24,7 @@ import {
   queuedEditTextForKeptImages,
   type QueuedMessageImageBlock
 } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
+import { moveCountedNativeChatToken } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-use-lookup'
 import { appendReturnedDraftText } from '../../../../../../src/shared/native-chat/input/drafts/returned-draft-text'
 import {
   setMobileNativeChatDraftText,
@@ -123,9 +124,15 @@ export function closeMobileQueuedEditDraft(
         )
       : ''
     if (dirty && edit.destination) {
-      setMobileNativeChatDraftText(edit.destination, (before) =>
-        appendReturnedDraftText(before, text)
-      )
+      const { scope } = edit.destination
+      let before = ''
+      let after = ''
+      setMobileNativeChatDraftText(edit.destination, (current) => {
+        before = current
+        after = appendReturnedDraftText(current, text)
+        return after
+      })
+      moveCountedNativeChatToken(edit.scopeKey, scope, { before, after })
     } else if (dirty) {
       edit.handBackText?.(text)
     }
