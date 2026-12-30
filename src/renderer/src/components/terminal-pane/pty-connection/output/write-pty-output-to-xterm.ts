@@ -230,9 +230,7 @@ export function bindWritePtyOutputToXterm(session: WritePtyOutputToXtermSession)
     if (!ptyId) {
       return data
     }
-    if (data && typeof delivered.seq === 'number') {
-      session.shownImageEscape.noteContinued()
-    }
+    const imageEscape = session.shownImageEscape.continueWith(data, delivered)
     // Remote-runtime seq counts frames, not chars, so it cannot locate a delivery in the stream.
     const delivery = streamDeliveryOf(data, delivered, {
       seqCountsChars: !isRemoteRuntimePtyId(ptyId)
@@ -241,7 +239,7 @@ export function bindWritePtyOutputToXterm(session: WritePtyOutputToXtermSession)
     if (admitted !== null) {
       session.skippedQueryCarry = null
       return delivered.standInAfterImages === undefined
-        ? admitted
+        ? imageEscape + admitted
         : session.shownImageEscape.placeStandIn(admitted, delivered.standInAfterImages)
     }
     // A skipped delivery still answers its queries, including one split from the previous skip.

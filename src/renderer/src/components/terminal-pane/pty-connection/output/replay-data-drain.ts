@@ -193,7 +193,7 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
       if (pendingEscapeTailAnsi) {
         await session.writeReplayDataAsync(pendingEscapeTailAnsi)
       }
-      session.shownImageEscape.notePainted(pendingEscapeTailAnsi, payload.generation)
+      session.shownImageEscape.notePushedPainted(pendingEscapeTailAnsi, payload.generation)
       if (!isCurrentPayload()) {
         continue
       }
