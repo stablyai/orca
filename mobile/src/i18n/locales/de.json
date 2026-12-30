@@ -2447,6 +2447,10 @@
       "tryAgain": "Erneut versuchen",
       "home": "Startseite"
     },
+    "rowBoundary": {
+      "item": "Dieser Eintrag kann nicht angezeigt werden",
+      "message": "Diese Nachricht kann nicht angezeigt werden"
+    },
     "pullDownMenu": {
       "close": "Menü schließen"
     },
@@ -2802,8 +2806,8 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "Bericht kopieren",
-      "noEvents": "Noch keine Verbindungsereignisse. Sie erscheinen, wenn die App versucht, diesen Host zu erreichen.",
-      "noHosts": "Keine gekoppelten Hosts.",
+      "noEvents": "Noch keine Verbindungsereignisse. Sie erscheinen, wenn die App versucht, sich mit diesem Computer zu verbinden.",
+      "noHosts": "Noch keine Computer gekoppelt.",
       "status": {
         "connecting": "Verbindung wird hergestellt",
         "handshaking": "Verbindung wird abgesichert",
@@ -2832,8 +2836,8 @@
       "elapsedMilliseconds": "{{elapsedMs}} ms",
       "fetchBundle": "Mobiles Webpaket abrufen",
       "fetching": "Paket wird abgerufen…",
-      "host": "Host",
-      "unknownHost": "Unbekannter Host"
+      "host": "Computer",
+      "unknownHost": "Unbekannter Computer"
     },
     "mobileWebShellUpdateFailureRow": {
       "title": "Arbeitsbereichsaktualisierungen"
@@ -2850,7 +2854,7 @@
       "vpnIssue": "Ein anderes VPN ist aktiv",
       "firewallIssue": "Port {{port}} ist blockiert",
       "linuxFirewall": "Linux: sudo ufw allow {{port}}",
-      "keepTailscaleOn": "Host-Adressen wie 100.x.x.x oder *.ts.net nutzen Tailscale – Tailscale eingeschaltet lassen.",
+      "keepTailscaleOn": "Adressen wie 100.x.x.x oder *.ts.net nutzen Tailscale. Lass es eingeschaltet.",
       "macosFirewall": "macOS: Systemeinstellungen → Netzwerk → Firewall – Orca zulassen.",
       "notificationNetwork": "Mobilfunk oder ein anderes WLAN ausprobieren. Treffen Benachrichtigungen nach dem Wechsel ein, verzögert das ursprüngliche Netzwerk möglicherweise die Zustellung.",
       "openDesktop": "Orca muss auf dem Computer geöffnet sein, um Verbindungen anzunehmen.",
@@ -2860,7 +2864,7 @@
       "restartDesktop": "Orca neu starten – der Server für die mobile App startet mit Orca.",
       "restartTailscale": "Unter iOS/Android kann der Tunnel unbemerkt hängen bleiben: Tailscale in der Tailscale-App aus- und wieder einschalten.",
       "restrictedNetwork": "Firmen- und Schulnetzwerke können P2P blockieren – einen persönlichen Hotspot ausprobieren.",
-      "retryHost": "Zur Host-Liste zurückkehren und den Host antippen, um es erneut zu versuchen.",
+      "retryHost": "Geh zurück zu deinen Computern und tippe einen an, um es erneut zu versuchen.",
       "sameNetwork": "Beide Geräte müssen sich im selben LAN befinden (außer bei einer Verbindung über Tailscale).",
       "sameSubnet": "Ethernet und WLAN müssen dasselbe Subnetz nutzen.",
       "updateTailscale": "Die Tailscale-App aktualisieren – neuere Versionen beheben Fehler beim Wiederverbinden.",
@@ -2880,14 +2884,14 @@
     },
     "useTroubleshootDiagnostics": {
       "connected": "Verbunden",
-      "hostDataFailed": "Host-Daten konnten nicht gelesen werden",
+      "hostDataFailed": "Die Daten deiner Computer konnten nicht gelesen werden",
       "hostTestFailed": "Test nicht möglich",
       "hosts": "Computer",
       "internet": "Internet",
       "noConnection": "Keine Verbindung",
       "noPairedHosts": "Keine – zum Koppeln einen QR-Code scannen",
       "pairedCount": "{{count}} gekoppelt",
-      "pairedHosts": "Gekoppelte Hosts",
+      "pairedHosts": "Gekoppelte Computer",
       "platform": "Plattform",
       "reachable": "Unter {{endpoint}} erreichbar",
       "unexpectedResponse": "Unerwartete Antwort"
@@ -6159,7 +6163,19 @@
       "commits_other": "{{count}} Commits",
       "conflictsMayRemain": "Nicht alle Dateien werden aufgelistet, daher können noch Konflikte bestehen. Auf dem Computer prüfen.",
       "pausedToResolve": "{{operation}} · {{count}} zu lösen",
-      "continueOnComputerShort": "Zum Abschließen auf dem Computer fortfahren."
+      "continueOnComputerShort": "Zum Abschließen auf dem Computer fortfahren.",
+      "fetching": "Fetch läuft…",
+      "pulling": "Pull läuft…",
+      "pushing": "Push läuft…",
+      "syncing": "Wird synchronisiert…",
+      "switchingTo": "Wechsel zu {{branch}}"
+    },
+    "staging": {
+      "branchChanged": "Der Branch hat sich auf deinem Computer geändert.",
+      "stageFailed": "{{name}} konnte nicht vorgemerkt werden.",
+      "stageSomeFailed": "Einige Dateien konnten nicht vorgemerkt werden.",
+      "unstageFailed": "Vormerkung für {{name}} konnte nicht aufgehoben werden.",
+      "unstageSomeFailed": "Bei einigen Dateien konnte die Vormerkung nicht aufgehoben werden."
     },
     "fileList": {
       "stageAll": "Alle vormerken",
@@ -6467,7 +6483,6 @@
       "viewNumber": "Ansicht #{{number}}",
       "viewOrder": "Reihenfolge der Ansicht"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_one": "{{count}} Kommentar",
       "comments_other": "{{count}} Kommentare",
@@ -6500,13 +6515,11 @@
       "cloneTo": "Nach {{host}} klonen",
       "chooseItsFolder": "Ordner auswählen…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Beschreibung",
       "noDescription": "Keine Beschreibung.",
       "title": "Titel"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Alle Repositorys",
       "upstreamSource": "Upstream · {{slug}}",
@@ -7837,7 +7850,6 @@
       "replyToValue": "{{value0}} antworten",
       "create": "Erstellen",
       "removingDefault": "Wenn du {{name}} entfernst, wechselt die Einstellung „Antworten“ zu „Nur bei Erwähnung“.",
-      "loadEarlierMessages": "Frühere Nachrichten laden",
       "memberRemoved": "Mitglied entfernt",
       "composerPlaceholder": "Nachricht an die Gruppe, mit @ einen Bot erwähnen",
       "repliesValue": "Antworten: {{value0}}",
