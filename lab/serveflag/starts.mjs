@@ -175,6 +175,14 @@ if (!WINDOWS) {
 if (process.platform === 'linux') {
   await attempt('update', async () => {
     const data = folder('update')
+    // The supervisor updates only a server tarball, known by its command and a VERSION naming the slot.
+    mkdirSync(join(build.root, 'bin'), { recursive: true })
+    writeFileSync(join(build.root, 'bin', 'orca-ide'), '')
+    const versionFile = join(build.root, 'VERSION')
+    writeFileSync(
+      versionFile,
+      readFileSync(versionFile, 'utf8').replace(/^orcad\s.*$/m, `orcad ${build.version}`)
+    )
     // Another build's bytes, because an update needs another version; the PR's supervisor starts it.
     const { log } = await startServe(build, data, ['--supervise'])
     const first = serverOf(build)
