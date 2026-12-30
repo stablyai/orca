@@ -4,7 +4,7 @@ import {
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { windowOwns } from '../person/person-workspace-target'
 import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '#shared/workspace-layout/layout-cache-oracle-diff'
-import { isMainLayoutCacheOracleEnabled } from '../../terminal/surface/layout-cache-oracle-gate'
+import { isMainLayoutCacheOracleEnabled } from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import { verifyTitleSurfacesCache } from '../../terminal/surface/terminal-surface-oracle'
 import { verifyScopedSessionTitleAuthority } from '../../terminal/surface/graph-sync-cache-oracle'
 import type { MobileSessionSnapshotsByWorktree } from './mobile-session-snapshots-by-worktree'

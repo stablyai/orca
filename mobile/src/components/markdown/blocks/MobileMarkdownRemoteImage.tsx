@@ -18,38 +18,46 @@ const knownSizes = new BoundedMap<string, Size>({ maxEntries: 256 })
  *  never wider than the text. Table thumbnails zoom, failed images stay links. */
 export function MobileMarkdownRemoteImage({
   uri,
+  href = uri,
   alt,
   width
 }: {
   uri: string
+  /** What a tap opens, and what loads once a signed `uri` has expired. */
+  href?: string
   alt: string
   width?: number
 }) {
   const inTable = useContext(MarkdownTableContext)
   const [expanded, setExpanded] = useState(false)
   const markdownStyles = useThemedStyles(stylesSheet)
-  const [size, setSize] = useState<Size | 'failed' | null>(() => knownSizes.get(uri) ?? null)
+  const [size, setSize] = useState<Size | 'failed' | null>(() => knownSizes.get(href) ?? null)
+  const [refusedUri, setRefusedUri] = useState<string | null>(null)
+  const source = refusedUri === uri ? href : uri
   const onOpenLink = useContext(MarkdownLinkHandlerContext)
   useEffect(() => {
     let live = true
     Image.getSize(
-      uri,
+      source,
       (width, height) => {
-        knownSizes.set(uri, { width, height })
+        knownSizes.set(href, { width, height })
         if (live) {
           setSize({ width, height })
         }
       },
-      () => live && setSize('failed')
+      () => live && (source === href ? setSize('failed') : setRefusedUri(source))
     )
     return () => {
       live = false
     }
-  }, [uri])
+  }, [source, href])
   if (size === 'failed') {
     return (
-      <Text style={[markdownStyles.paragraph, markdownStyles.link]} onPress={() => onOpenLink(uri)}>
-        {alt || uri}
+      <Text
+        style={[markdownStyles.paragraph, markdownStyles.link]}
+        onPress={() => onOpenLink(href)}
+      >
+        {alt || href}
       </Text>
     )
   }
@@ -64,12 +72,12 @@ export function MobileMarkdownRemoteImage({
           pressed && pressedStyle
         ]}
         disabled={!size}
-        onPress={() => (inTable ? setExpanded(true) : onOpenLink(uri))}
+        onPress={() => (inTable ? setExpanded(true) : onOpenLink(href))}
       >
-        <ImageFadeIn uri={uri} aspectRatio={size ? size.width / size.height : undefined} />
+        <ImageFadeIn uri={source} aspectRatio={size ? size.width / size.height : undefined} />
       </Pressable>
       {expanded && (
-        <MobileImageViewer uri={uri} label={alt || uri} onClose={() => setExpanded(false)} />
+        <MobileImageViewer uri={source} label={alt || href} onClose={() => setExpanded(false)} />
       )}
     </>
   )

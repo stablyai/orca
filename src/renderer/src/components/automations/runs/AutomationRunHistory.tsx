@@ -17,6 +17,7 @@ import type { AutomationActionNotice } from '../hosts/automation-row-action-disp
 import type { AutomationHostRecoveryAction } from '../hosts/automation-host-status-descriptors'
 import {
   getAutomationRunHistoryArrowTarget,
+  getFocusedAutomationRunId,
   isAutomationRunHistoryArrowKey,
   shouldHandleAutomationRunHistoryKey
 } from './automation-run-history-keyboard-navigation'
@@ -192,9 +193,14 @@ export function AutomationRunHistory({
       }
 
       if (isAutomationRunHistoryArrowKey(event.key)) {
+        // Tab moves focus without selecting, so start from the focused row when there is one.
+        const focusedRunId = getFocusedAutomationRunId(event.target, containerRef.current)
         const targetRun = getAutomationRunHistoryArrowTarget({
           runs: input.runs,
-          selectedRunId: input.selectedRun?.id ?? null,
+          selectedRunId:
+            focusedRunId && input.runs.some((run) => run.id === focusedRunId)
+              ? focusedRunId
+              : (input.selectedRun?.id ?? null),
           key: event.key
         })
         if (targetRun) {
@@ -202,13 +208,15 @@ export function AutomationRunHistory({
           setSelectedRunState({ automationId: input.automationId, runId: targetRun.id })
           // Enter follows focused controls; defer focus until scrolling mounts the selected row.
           pendingFocusRunIdRef.current = targetRun.id
+          // An already selected target changes no index, so the selection effect would not scroll to it.
+          virtualizer.scrollToIndex(input.runs.indexOf(targetRun), { align: 'auto' })
         }
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [])
+  }, [virtualizer])
 
   React.useEffect(() => {
     if (selectedIndex >= 0) {

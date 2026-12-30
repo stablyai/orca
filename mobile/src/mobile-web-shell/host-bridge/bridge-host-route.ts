@@ -44,6 +44,16 @@ export type BridgeHostRoute = {
   readonly publishColorScheme: (next: BridgeColorScheme, deliverable: boolean) => void
   readonly uiLocale: () => BridgeUiLocale | undefined
   readonly publishUiLocale: (next: BridgeUiLocale, deliverable: boolean) => void
+  /** What `init` says of the view the page is shown in. */
+  readonly shown: () => {
+    safeAreaInsets: BridgeSafeAreaInsets
+    keyboardInset: number
+    pageGeometry: BridgePageGeometry
+    foldDivision: BridgeFoldDivision | null
+    terminalKeyRail: BridgeTerminalKeyRail
+    colorScheme: BridgeColorScheme
+    uiLocale: BridgeUiLocale | undefined
+  }
 }
 
 // Parse against the page’s route schema before init; interpolated host ids with query/hash/whitespace/dot segments could otherwise leave a blank page asking forever.
@@ -72,6 +82,15 @@ export function createBridgeHostRoute(args: {
   let uiLocale = args.uiLocale
   return {
     current: () => route,
+    shown: () => ({
+      safeAreaInsets: insets,
+      keyboardInset: keyboard,
+      pageGeometry: geometry,
+      foldDivision: fold,
+      terminalKeyRail: rail,
+      colorScheme: scheme,
+      uiLocale
+    }),
     openIssue: () => (parsed.success ? 'unknown' : (parsed.error.issues[0]?.message ?? 'unknown')),
     publish: (next, deliverable) => {
       const update = readBridgeRouteUpdate({ held: route, next, deliverable })

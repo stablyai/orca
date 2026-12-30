@@ -169,9 +169,8 @@ export async function fetchKimiRateLimits(options?: {
   }
   const authProvenance = `${home.runtime}:${home.wslDistro ?? ''}`
   if (home.path === null) {
-    return result('error', `WSL Kimi home unavailable for ${home.wslDistro ?? 'default distro'}`, {
-      authProvenance
-    })
+    const unavailable = `WSL Kimi home unavailable for ${home.wslDistro ?? 'default distro'}`
+    return result('error', home.stoppedReason ?? unavailable, { authProvenance })
   }
   const readResult = await readCredentials(home.path, signal)
   if (signal?.aborted) {

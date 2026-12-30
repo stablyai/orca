@@ -290,8 +290,10 @@ export function resolveRemoteOperationErrorMessage(
   }
 
   // Prefer git fatal/remote detail over generic connection messages for auth/protected-branch failures.
-  if (isPushLikeOperation(operation)) {
-    return remoteAccessFailedMessage(operation, extractPublishFailureDetail(message))
+  const gitDetail = extractPublishFailureDetail(message)
+  const gitExplainsPull = gitDetail && operation === 'sync' && !options?.isSyncPushStage
+  if (isPushLikeOperation(operation) && !gitExplainsPull) {
+    return remoteAccessFailedMessage(operation, gitDetail)
   }
 
   const normalizedDetail = translateNormalizedRemoteError(message)
@@ -300,8 +302,7 @@ export function resolveRemoteOperationErrorMessage(
   }
 
   if (operation) {
-    const detail = extractPublishFailureDetail(message) ?? truncateDetail(message)
-    return operationFailedWithDetail(operation, detail)
+    return operationFailedWithDetail(operation, gitDetail ?? truncateDetail(message))
   }
 
   return message

@@ -1,15 +1,25 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { PROTECTED_SECRET_SLOT } from '../../../main/credentials/protected-secret-persistence'
+import { projectClientReadableSettings } from '../../../main/runtime/client/settings/client-readable-settings'
 import { getDefaultSettings } from '../../orca-profiles/constants'
 import { SETTINGS_KEYS_NAMING_A_PATH } from '../../wsl-move/wsl-move-ui-dispositions'
+import type { GlobalSettings } from '../global-settings-types'
+import { projectHostOwnedSettings } from '../host-owned-settings'
 import {
   fromSettingsFileValue,
   isValidPortableSetting,
   PORTABLE_SETTING_KEYS,
+  portableSettingName,
   toSettingsFileValue
 } from './portable-settings'
 
 const portable: readonly string[] = PORTABLE_SETTING_KEYS
+const DOCUMENTED_IN_WORDS = new Set([
+  'terminalFontFamily',
+  'terminalFontWeight',
+  'terminalWordSeparator'
+])
 
 describe('portable settings', () => {
   it('excludes secrets, paths, commands, accounts and permissions', () => {
@@ -47,6 +57,33 @@ describe('portable settings', () => {
         (key) => defaults[key] !== undefined && !isValidPortableSetting(key, defaults[key])
       )
     ).toEqual([])
+  })
+
+  it('has a settings.mdx row for each setting, stating its default', () => {
+    const guide = new URL('../../../../docs/site/content/docs/settings.mdx', import.meta.url)
+    const rows = [...readFileSync(guide, 'utf8').matchAll(/^\| `(\w+\.\w+)` .*\| +(.+?) +\|$/gm)]
+    expect(rows.map(([, name]) => name).toSorted()).toEqual(
+      PORTABLE_SETTING_KEYS.map(portableSettingName).toSorted()
+    )
+
+    const documented = new Map(rows.map(([, name, value]) => [name, value]))
+    const defaults = getDefaultSettings('/home/u')
+    const whenMissing: Partial<GlobalSettings> = {
+      ...projectHostOwnedSettings({}),
+      ...projectClientReadableSettings({})
+    }
+    const wrong = PORTABLE_SETTING_KEYS.filter((key) => {
+      const value = toSettingsFileValue(
+        key,
+        defaults[key] === undefined ? whenMissing[key] : defaults[key]
+      )
+      return (
+        value !== undefined &&
+        !DOCUMENTED_IN_WORDS.has(key) &&
+        documented.get(portableSettingName(key)) !== `\`${JSON.stringify(value)}\``
+      )
+    })
+    expect(wrong).toEqual([])
   })
 
   it('rejects values that would break the app', () => {

@@ -34,6 +34,10 @@ import { workspaceRename } from './workspace-rename-mutation'
 
 type OpenTarget = Pick<Worktree, 'worktreeId' | 'hostId' | 'displayName' | 'repo'>
 
+// The host answers before the sleep runs and reports no failure here. Its terminals get 12 s; after
+// that the row shows what the host reports, even while a slow chat is still stopping.
+const SLEPT_ROW_MAX_MS = 15_000
+
 export function useHostWorktreeActions(args: {
   client: RpcClient | null
   connState: ConnectionState
@@ -42,6 +46,7 @@ export function useHostWorktreeActions(args: {
   forgetHostClient: ReturnType<typeof useForgetHostClient>
   hostCapabilities: readonly string[]
   hostId: string | undefined
+  leaveHostList: () => void
   onRowTaken?: (row: Worktree, taken: boolean | 'deleted') => void
   pathname: string
   router: ReturnType<typeof useRouter>
@@ -55,6 +60,7 @@ export function useHostWorktreeActions(args: {
     forgetHostClient,
     hostCapabilities,
     hostId,
+    leaveHostList,
     onRowTaken,
     pathname,
     router,
@@ -84,9 +90,9 @@ export function useHostWorktreeActions(args: {
   // A removed host leaves unconditionally; this is the user's own leave, which a recording session holds first.
   const leaveHost = useCallback(() => {
     if (!holdSessionLeave()) {
-      leaveHostRoute(router)
+      leaveHostList()
     }
-  }, [router])
+  }, [leaveHostList])
 
   const openNativeLauncher = useNativeLauncher(router)
   const openLauncherOn = useCallback(
@@ -153,6 +159,23 @@ export function useHostWorktreeActions(args: {
     [isRowPinned, onRowTaken, worktrees, pinnedIds, setWorktreePin]
   )
 
+  const sleptRowExpiries = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+  const clearSleptRow = useCallback(
+    (identity: string) => {
+      clearTimeout(sleptRowExpiries.current.get(identity))
+      sleptRowExpiries.current.delete(identity)
+      setSleptIds((prev) => {
+        if (!prev.has(identity)) {
+          return prev
+        }
+        const next = new Set(prev)
+        next.delete(identity)
+        return next
+      })
+    },
+    [setSleptIds]
+  )
+
   const putWorktreeToSleep = useCallback(
     (item: Worktree) => {
       // Slept at the row's owner, as desktop does; the paired desktop would sleep its own same-id row.
@@ -161,6 +184,11 @@ export function useHostWorktreeActions(args: {
         return
       }
       const identity = getWorktreeRowIdentity(item)
+      clearTimeout(sleptRowExpiries.current.get(identity))
+      sleptRowExpiries.current.set(
+        identity,
+        setTimeout(() => clearSleptRow(identity), SLEPT_ROW_MAX_MS)
+      )
       setSleptIds((prev) => new Set(prev).add(identity))
       void worktreeSleep
         .request(rowClient, { worktree: `id:${item.worktreeId}` })
@@ -169,15 +197,11 @@ export function useHostWorktreeActions(args: {
         .then((accepted) => {
           // A refused sleep must not leave the row drawn asleep.
           if (!accepted) {
-            setSleptIds((prev) => {
-              const next = new Set(prev)
-              next.delete(identity)
-              return next
-            })
+            clearSleptRow(identity)
           }
         })
     },
-    [clientForRow, setSleptIds]
+    [clearSleptRow, clientForRow, setSleptIds]
   )
 
   const workspaceRenameWrite = useHostMutation(workspaceRename, { hostId: hostId ?? '', client })
@@ -274,6 +298,7 @@ export function useHostWorktreeActions(args: {
       const target = `/h/${encodeURIComponent(hostId ?? '')}/session/${encodeURIComponent(item.worktreeId)}?name=${encodeURIComponent(item.displayName || item.repo)}${executionHost}${paneKey ? `&paneKey=${encodeURIComponent(paneKey)}` : ''}&${BRIDGE_OPEN_INTENT_ROUTE_PARAM}=1`
       navigateFromHostList(target, Boolean(paneKey), () => {
         onArrive?.()
+        clearSleptRow(getWorktreeRowIdentity(item))
         // Record this phone’s visit before navigation; a session opened in another page cannot publish its stored write back here.
         if (!ORCA_SIDEBAR_INPUTS_IS_MAIN) {
           setOptimisticActiveWorktreeIdentity(getWorktreeRowIdentity(item))
@@ -293,6 +318,7 @@ export function useHostWorktreeActions(args: {
       })
     },
     [
+      clearSleptRow,
       client,
       clientForRow,
       connState,
