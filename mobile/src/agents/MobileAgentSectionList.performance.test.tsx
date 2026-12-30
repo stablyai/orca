@@ -3,6 +3,7 @@
 // row fails the 50 and 75 counts; handing rows `now` again fails the tick count.
 // A spoken age frozen at mount fails the label check.
 import { createElement, type ReactElement, type ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as RowText from './agent-list-row-text'
@@ -74,17 +75,21 @@ vi.mock('react-native', async () => {
 })
 
 vi.mock('lucide-react-native', () => ({
+  AlarmClock: 'AlarmClock',
+  AlarmClockOff: 'AlarmClockOff',
   Bell: 'Bell',
   Check: 'Check',
   CheckCheck: 'CheckCheck',
   ChevronDown: 'ChevronDown',
   ChevronRight: 'ChevronRight',
   ChevronsUpDown: 'ChevronsUpDown',
+  Clock: 'Clock',
   Ellipsis: 'Ellipsis',
   Eye: 'Eye',
   EyeOff: 'EyeOff',
   SquareTerminal: 'SquareTerminal',
   Trash2: 'Trash2',
+  Undo2: 'Undo2',
   WifiOff: 'WifiOff',
   X: 'X'
 }))
@@ -115,6 +120,11 @@ vi.mock('../components/list/SwipeRowActions', () => ({
   SwipeRowActions: (props: { children: (guard: (fn: () => void) => () => void) => ReactNode }) =>
     props.children((fn) => fn)
 }))
+vi.mock('../components/list/SwipeFullActions', () => ({
+  SwipeFullActions: (props: { children: (guard: (fn: () => void) => () => void) => ReactNode }) =>
+    props.children((fn) => fn)
+}))
+vi.mock('../components/list/swiped-row', () => ({ closeSwipedRow: () => {} }))
 vi.mock('../components/motion/css-transition', () => ({
   MotionView: 'View',
   cssTransition: () => ({})
@@ -145,7 +155,14 @@ const handlers: AgentListRowHandlers = {
   onOpen: () => {},
   onLongPress: () => {},
   onSetRead: () => {},
-  onClear: () => {}
+  onClear: () => {},
+  thread: {
+    onDone: () => {},
+    onReopen: () => {},
+    onSnooze: () => {},
+    onWake: () => {},
+    onDelete: () => {}
+  }
 }
 
 function homeData(now: number): MobileHomeData {
@@ -163,16 +180,21 @@ function homeData(now: number): MobileHomeData {
   } as unknown as MobileHomeData
 }
 
+const queryClient = new QueryClient()
 const tab = (data: MobileHomeData, active = true) =>
   createElement(
-    AgentSpinnerActiveContext,
-    { value: active },
-    createElement(MobileHomeAgentsTab, {
-      data,
-      handlers,
-      active,
-      onBarHeightChange: () => {}
-    })
+    QueryClientProvider,
+    { client: queryClient },
+    createElement(
+      AgentSpinnerActiveContext,
+      { value: active },
+      createElement(MobileHomeAgentsTab, {
+        data,
+        handlers,
+        active,
+        onBarHeightChange: () => {}
+      })
+    )
   )
 
 function root() {
@@ -223,4 +245,6 @@ it('hands the list 50 rows and 25 with news, at least 25 more per tap, and redra
   expect(vi.getTimerCount()).toBe(1)
   act(() => renderer?.update(tab(homeData(LARGE_LIST_NOW + 60_000), false)))
   expect(vi.getTimerCount()).toBe(0)
+  // Leaving Home redraws no row either.
+  expect(vi.mocked(agentListPreview).mock.calls.length - rowRenders).toBe(0)
 })

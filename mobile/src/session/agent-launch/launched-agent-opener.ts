@@ -25,7 +25,7 @@ type SessionIdentity = Readonly<{
   expectedPeerFingerprint?: string
 }>
 
-export type LaunchedAgentOpenPlan =
+type LaunchedAgentOpenPlan =
   | { kind: 'set-params'; params: Readonly<Record<string, string>> }
   | { kind: 'dismiss-to'; href: string }
   | { kind: 'shell'; href: string }
@@ -53,7 +53,7 @@ export function showsSession(entry: StackEntry, session: SessionIdentity): boole
 }
 
 // A session is (host, workspace, execution host); the pane is a request delivered to the entry that already shows it, never a second entry.
-export function planLaunchedAgentOpen(args: {
+function planLaunchedAgentOpen(args: {
   /** This document's stack, bottom first. */
   stack: readonly StackEntry[]
   /** Index of the screen offering the link. */

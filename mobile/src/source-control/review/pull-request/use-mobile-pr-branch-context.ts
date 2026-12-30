@@ -12,7 +12,7 @@ import {
   branchContextStatusRead
 } from '../diff-loading/mobile-diff-review-operations'
 
-export type MobilePrBranchContext = {
+type MobilePrBranchContext = {
   branch: string | null
   headSha: string | null
   status: MobileGitStatusResult | null
@@ -24,7 +24,7 @@ export type MobilePrBranchContext = {
 }
 
 // Use the same status.head then branchCompare head fallback as review so both surfaces identify check runs consistently.
-export function deriveMobilePrBranchContext(
+function deriveMobilePrBranchContext(
   status: MobileGitStatusResult | null,
   branchCompare: MobileGitBranchCompareResult | null
 ): { branch: string | null; headSha: string | null; status: MobileGitStatusResult | null } {
@@ -143,7 +143,7 @@ export function useMobilePrBranchContext(input: {
   return context
 }
 
-export async function loadMobilePrRepoContext(
+async function loadMobilePrRepoContext(
   client: RpcClient,
   worktreeId: string
 ): Promise<Pick<MobilePrBranchContext, 'provider' | 'isGithubRepo' | 'isSupportedRepo'>> {
@@ -156,7 +156,7 @@ export async function loadMobilePrRepoContext(
   }
 }
 
-export async function loadMobilePrBranchIdentity(
+async function loadMobilePrBranchIdentity(
   client: RpcClient,
   worktreeId: string
 ): Promise<Pick<MobilePrBranchContext, 'branch' | 'headSha' | 'status'>> {

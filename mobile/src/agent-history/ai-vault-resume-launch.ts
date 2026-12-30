@@ -37,7 +37,7 @@ export function readMobileAiVaultResumeHost(statusResult: unknown) {
   }
 }
 
-export type MobileAiVaultResumeLaunch = {
+type MobileAiVaultResumeLaunch = {
   command: string
   env?: Record<string, string>
   envToDelete?: string[]

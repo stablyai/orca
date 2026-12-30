@@ -9,7 +9,7 @@ import type { NativeChatBlock, NativeChatMessage } from '../../native-chat-types
 
 /** `lead`: the agent's words with calls already folded under them, which may head a run but
  *  never join one. */
-export type NativeChatWorkRunMember = 'lead' | 'tool' | 'thought'
+type NativeChatWorkRunMember = 'lead' | 'tool' | 'thought'
 
 const memberFacts = new WeakMap<NativeChatMessage, NativeChatWorkRunMember | null>()
 
@@ -118,7 +118,7 @@ export function nativeChatWorkRunSpans(
   return spans
 }
 
-export type NativeChatWorkRunEntries = {
+type NativeChatWorkRunEntries = {
   /** Every member's tool blocks, in order: the run's one block list. */
   blocks: NativeChatBlock[]
   /** Thoughts drawn just before a block, keyed by that block. */
