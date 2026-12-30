@@ -212,7 +212,7 @@ export function createAutomationHostCache(
         record.attempt = 0
         record.error = null
         if (input.orphanCount !== undefined && input.orphanCount !== null) {
-          // The count is the authority's: an evicted orphan entry must not take the newest one along, or an older one brings that entry back without end.
+          // Why: the count is the authority's; an older one left on a sibling would revive the evicted orphan entry.
           for (const entry of records.values()) {
             if (entry.authorityKey === record.authorityKey) {
               entry.orphanCount = input.orphanCount
