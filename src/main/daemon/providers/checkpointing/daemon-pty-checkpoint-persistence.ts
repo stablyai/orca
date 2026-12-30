@@ -275,7 +275,7 @@ export class DaemonPtyCheckpointPersistence {
           })
         : take.snapshot
       const held = wasUnsaved
-        ? await this.held.screenFor(sessionId, read.files, {
+        ? await this.held.screenFor(sessionId, read, {
             seq: take.seq,
             snapshot: take.snapshot
           })
@@ -328,12 +328,13 @@ export class DaemonPtyCheckpointPersistence {
       if (opts.keepLogUnlessDurable && !take.overflowed && durable === take.snapshot) {
         return await this.keepHistoryLog(sessionId, { ...take, snapshot: take.snapshot })
       }
+      const joined = await this.held.foldBehindReadableFiles(sessionId, read, durable, take.seq)
       const probedCwd =
         this.probedShellCwds.get(sessionId) ??
-        (!durable.cwd && !this.parts.sessions.wslDistros.has(sessionId)
+        (!joined.cwd && !this.parts.sessions.wslDistros.has(sessionId)
           ? await readDaemonLiveSleepCwd(this.parts.client, sessionId)
           : null)
-      const snapshot = probedCwd ? { ...durable, cwd: probedCwd } : durable
+      const snapshot = probedCwd ? { ...joined, cwd: probedCwd } : joined
       const checkpoint = await this.parts.historyManager.checkpoint(sessionId, snapshot, {
         pendingOutputSeq: take.seq,
         tryOnce: opts.tryOnce,

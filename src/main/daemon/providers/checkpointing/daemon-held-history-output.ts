@@ -29,6 +29,9 @@ type HeldHistoryOutputParts = {
   sessions: Pick<DaemonPtySessions, 'wslDistros'>
 }
 
+/** `files` are only what could still be read when the save starts them over. */
+export type HistoryFilesRead = { files: ColdRestoreInfo | null; startsOver: boolean }
+
 /** Output a refused save left out of the files, and what the next save builds on. */
 export class DaemonHeldHistoryOutput {
   constructor(private readonly parts: HeldHistoryOutputParts) {}
@@ -58,11 +61,8 @@ export class DaemonHeldHistoryOutput {
     return saves > MAX_REFUSED_SAVES
   }
 
-  /** Null while the files may still become readable; after that the next save starts them over. */
-  async readFilesOrGiveUp(
-    sessionId: string,
-    periodic: boolean
-  ): Promise<{ files: ColdRestoreInfo | null; startsOver: boolean } | null> {
+  /** Null while the files may still become readable; then what can be read, for a save that starts them over. */
+  async readFilesOrGiveUp(sessionId: string, periodic: boolean): Promise<HistoryFilesRead | null> {
     const { unreadableFiles } = this.parts.needs
     try {
       const files = await this.readFiles(sessionId)
@@ -88,15 +88,18 @@ export class DaemonHeldHistoryOutput {
       return null
     }
     console.warn('[history] saved files stayed unreadable; starting them over:', sessionId)
-    return { files: null, startsOver: true }
+    return { files: await this.readFiles(sessionId, false), startsOver: true }
   }
 
-  private async readFiles(sessionId: string): Promise<ColdRestoreInfo | null> {
+  private async readFiles(
+    sessionId: string,
+    throwIfLocked = true
+  ): Promise<ColdRestoreInfo | null> {
     if (!this.parts.historyReader) {
       return null
     }
     if (this.owesSave(sessionId)) {
-      if (await this.parts.historyReader.isSessionFolderMissing(sessionId)) {
+      if (throwIfLocked && (await this.parts.historyReader.isSessionFolderMissing(sessionId))) {
         throw new TerminalHistoryLockedError()
       }
       return null
@@ -104,7 +107,7 @@ export class DaemonHeldHistoryOutput {
     const kept = this.parts.historyManager?.keptOutput(sessionId)
     return await this.parts.historyReader.detectColdRestore(sessionId, {
       ignoreCleanEnd: true,
-      throwIfLocked: true,
+      throwIfLocked,
       withoutBatchSeq: kept?.followsLog
         ? kept.seq
         : this.parts.needs.refusedScreens.get(sessionId)?.withoutBatchSeq,
@@ -114,9 +117,10 @@ export class DaemonHeldHistoryOutput {
 
   async screenFor(
     sessionId: string,
-    files: ColdRestoreInfo | null,
+    read: HistoryFilesRead,
     take: { seq: number; snapshot: TerminalSnapshot }
   ): Promise<SleptScreen | undefined> {
+    const files = read.startsOver ? null : read.files
     const { sleptScreens, refusedScreens } = this.parts.needs
     const slept = sleptScreens.get(sessionId)
     if (slept) {
@@ -175,6 +179,25 @@ export class DaemonHeldHistoryOutput {
           isFirstTake: false,
           resizeModel
         })
+  }
+
+  /** Puts what a save that starts the files over could still read in front of it. */
+  async foldBehindReadableFiles(
+    sessionId: string,
+    { files, startsOver }: HistoryFilesRead,
+    snapshot: TerminalSnapshot,
+    seq: number
+  ): Promise<TerminalSnapshot> {
+    const older = startsOver ? sleptScreenOfFiles(files, null, { seq, snapshot }) : undefined
+    const joined =
+      older &&
+      (await foldOnSleptScreen(
+        older,
+        { records: [], overflowed: true, snapshot, seq },
+        sessionId,
+        this.parts.historyManager?.hostingResizeModel()
+      ))
+    return joined ?? snapshot
   }
 
   holdRefusedSave(

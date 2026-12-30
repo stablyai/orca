@@ -39,6 +39,7 @@ import type {
   HistoryCheckpointOptions
 } from './terminal-history-manager-options'
 import { tightenTerminalHistorySessionDirMode } from './terminal-history-session-files'
+import { setUnreadableTerminalHistoryAside } from './terminal-history-unreadable-files'
 
 // Bound replay work and disk use; a full log requests a checkpoint before accepting more output.
 const LOG_MAX_BYTES = 5 * 1024 * 1024
@@ -251,15 +252,16 @@ export class TerminalHistorySessionWriter {
         error: error instanceof Error ? error : new Error(String(error))
       }
     }
-    if (!meta && (opts?.startsOver || (await isMissing(join(this.dir, 'meta.json'))))) {
+    const { cols, rows } = snapshot
+    await this.publishCheckpoint(data, {
+      tryOnce: this.outputUnsaved || opts?.tryOnce === true,
+      startsOver: opts?.startsOver === true,
       // Nothing restores a checkpoint without metadata.
-      const { cols, rows } = snapshot
-      await replaceTerminalHistoryMetaAsync(
-        this.dir,
-        newTerminalHistoryMeta({ cwd: effectiveCwd ?? '', cols, rows }, null)
-      )
-    }
-    await this.publishCheckpoint(data, this.outputUnsaved || opts?.tryOnce === true)
+      newMeta:
+        !meta && (opts?.startsOver || (await isMissing(join(this.dir, 'meta.json'))))
+          ? newTerminalHistoryMeta({ cwd: effectiveCwd ?? '', cols, rows }, null)
+          : null
+    })
     this.logTorn = false
     this.logGeneration = generation
     this.logBytes = 0
@@ -296,9 +298,13 @@ export class TerminalHistorySessionWriter {
   }
 
   /** The rename is the one step that replaces the old text; anything failing before it changes nothing. */
-  private async publishCheckpoint(data: string, tryOnce: boolean): Promise<void> {
+  private async publishCheckpoint(
+    data: string,
+    opts: { tryOnce: boolean; startsOver: boolean; newMeta: SessionMeta | null }
+  ): Promise<void> {
     const tmpPath = `${this.checkpointPath}.tmp`
     let copiesDir: string | null = null
+    let putBack: (() => Promise<void>) | null = null
     try {
       // Create temporary files privately before publishing the checkpoint.
       await fsPromises.writeFile(tmpPath, data, { mode: PRIVATE_FILE_MODE })
@@ -307,11 +313,23 @@ export class TerminalHistorySessionWriter {
       if (this.damaged) {
         copiesDir = await copyDamagedTerminalHistoryAside(this.damaged, this.dir)
       }
+      if (opts.startsOver) {
+        putBack = await setUnreadableTerminalHistoryAside(this.dir, [
+          'output.log',
+          ...(opts.newMeta ? ['meta.json'] : []),
+          // Last, so a crash in between leaves what can still be read.
+          'checkpoint.json'
+        ])
+      }
+      if (opts.newMeta) {
+        await replaceTerminalHistoryMetaAsync(this.dir, opts.newMeta)
+      }
       // A transient AV lock here would otherwise disable the session's history until it exits.
       await renameFileWithWindowsRetryAsync(tmpPath, this.checkpointPath, undefined, {
-        attempts: tryOnce ? 1 : undefined
+        attempts: opts.tryOnce ? 1 : undefined
       })
     } catch (error) {
+      await putBack?.()
       if (this.damaged) {
         // A partial file or unneeded copies would keep a full disk full.
         await fsPromises.rm(tmpPath, { force: true }).catch(() => {})

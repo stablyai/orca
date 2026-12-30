@@ -1,6 +1,6 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
 import { promises as fsPromises } from 'node:fs'
-import { mkdir, rename, rm, rmdir } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { HistoryReader } from '../../history/restoration/history-reader'
@@ -46,7 +46,7 @@ async function startSavedSession(): Promise<{
     },
     savedRows: async () => {
       const saved = await new HistoryReader(harness.options.historyPath).detectColdRestore(id)
-      return saved?.snapshotAnsi.match(/[A-Z]+-\d+-/g) ?? []
+      return saved?.snapshotAnsi.replaceAll('\x1b[H', '\n').match(/[A-Z]+-\d+-/g) ?? []
     }
   }
 }
@@ -59,11 +59,15 @@ it('joins the old files again when they return after saves that could neither re
     // A folder in its place can be neither read nor replaced.
     await mkdir(file)
   }
+  const refused = vi
+    .spyOn(fsPromises, 'mkdir')
+    .mockRejectedValue(Object.assign(new Error('EACCES'), { code: 'EACCES' }))
   await session.print('SECOND', 1500)
   await harness.adapter.getBufferSnapshot('held', { scrollbackRows: 5000 })
   for (let save = 0; save < 140; save += 1) {
     expect(await session.save()).toBe('deferred')
   }
+  refused.mockRestore()
 
   for (const file of files) {
     await rmdir(file)
@@ -77,6 +81,34 @@ it('joins the old files again when they return after saves that could neither re
     ...rowMarks('SECOND', 1500),
     ...rowMarks('THIRD', 1500)
   ])
+})
+
+it('starts over only an unreadable log, and sets the old files aside', async () => {
+  const session = await startSavedSession()
+  await harness.adapter['parts'].checkpoints.takeSnapshotAndCheckpoint('held', { teardown: false })
+  await session.print('LOGGED', 500)
+  expect(await session.save()).toBe('done')
+  const log = join(session.dir, 'output.log')
+  const oldLog = await readFile(log, 'latin1')
+  // A folder in its place can be neither read nor added to.
+  await rename(log, `${log}.away`)
+  await mkdir(log)
+  await rename(`${log}.away`, join(log, 'old'))
+  await session.print('SECOND', 1500)
+  let saves = 1
+  while ((await session.save()) === 'deferred' && saves < 150) {
+    saves += 1
+  }
+
+  expect(saves).toBeGreaterThan(120)
+  expect(saves).toBeLessThan(150)
+  expect(await session.savedRows()).toEqual([
+    ...rowMarks('FIRST', 1500),
+    ...rowMarks('SECOND', 1500)
+  ])
+  expect(await readFile(join(session.dir, 'unreadable', 'output.log', 'old'), 'latin1')).toBe(
+    oldLog
+  )
 })
 
 it('keeps the readable old rows when a log that refuses output is replaced', async () => {
