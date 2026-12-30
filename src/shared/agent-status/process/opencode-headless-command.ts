@@ -1,5 +1,5 @@
 import {
-  ENV_VALUE_FLAGS,
+  envCommandPosition,
   extractLeadingEnvAssignments
 } from '../../shell/launch/command-environment'
 import { getCommandTokenPathBasename } from '../../shell/command-resolution/command-token-scanner'
@@ -20,32 +20,6 @@ const RUN_VALUE_FLAGS = new Set([
   '-f',
   '--title'
 ])
-
-const ENV_EMPTY_FLAGS = new Set(['-i', '--ignore-environment', '-'])
-
-function envCommandPosition(tokens: readonly string[], offset: number): number {
-  let index = offset
-  while (index < tokens.length) {
-    const token = tokens[index]
-    if (token === '--') {
-      index += 1
-      break
-    }
-    if (ENV_EMPTY_FLAGS.has(token)) {
-      index += 1
-    } else if (ENV_VALUE_FLAGS.has(token)) {
-      index += 2
-    } else if (/^(?:-[uCP].+|--(?:unset|chdir)=)/.test(token)) {
-      index += 1
-    } else if (token.startsWith('-')) {
-      // Split-string options need another parse before their executable is known.
-      return tokens.length
-    } else {
-      break
-    }
-  }
-  return tokens.length - extractLeadingEnvAssignments(tokens.slice(index)).rest.length
-}
 
 function openCodeCommandPosition(tokens: readonly string[], shell: AgentStartupShell): number {
   if (shell !== 'posix') {

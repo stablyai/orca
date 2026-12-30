@@ -16,6 +16,7 @@ describe.skipIf(process.platform === 'win32')('Codex terminal host paths', () =>
     onTestFinished(() => rmSync(home, { recursive: true, force: true }))
     mkdirSync(join(home, 'bin'))
     writeFileSync(join(home, 'bin', 'wrapper'), '#!/bin/sh\nprintf "%s\\n" "$@"\n', { mode: 0o700 })
+    symlinkSync('wrapper', join(home, 'bin', 'codex'))
     const workspace = {
       id: 'ws',
       path: home,
@@ -57,6 +58,44 @@ describe.skipIf(process.platform === 'win32')('Codex terminal host paths', () =>
       true
     )
     expect(run(launch.command!)).toBe(`--add-dir\n${home}/O'Neil Files\n--profile\nteam one\n`)
+  })
+
+  it('expands only bare home operands of Codex directory options during recovery', async () => {
+    const { home, plan, run } = fixture()
+    const launch = await plan(
+      String.raw`~/bin/codex -C ~ --cd "~" -C '~' --cd \~ --cd ~ --profile ~ -- -C ~`,
+      true
+    )
+    expect(run(launch.command!)).toBe(
+      `-C\n${home}\n--cd\n~\n-C\n~\n--cd\n~\n--cd\n${home}\n--profile\n~\n--\n-C\n~\n`
+    )
+    for (const [flag, dir] of [
+      ['--yolo', '-C'],
+      ['--not-so-yolo', '--cd']
+    ]) {
+      const alias = await plan(`~/bin/codex ${flag} ${dir} ~ --`, true)
+      expect(run(alias.command!)).toBe(`${flag}\n${dir}\n${home}\n--\n`)
+    }
+    for (const prefix of ['--profile', '--effort', 'exec']) {
+      const value = await plan(`~/bin/codex ${prefix} "-C" ~ --`, true)
+      expect(run(value.command!)).toBe(`${prefix}\n-C\n~\n--\n`)
+    }
+  })
+
+  it('distinguishes Codex directory options from wrapper arguments', async () => {
+    const { home, plan, run } = fixture()
+    symlinkSync('wrapper', join(home, 'bin', 'node'))
+    for (const prefix of ['/usr/bin/env -u FOO', '/usr/bin/env --', '/bin/sh']) {
+      const script = await plan(`${prefix} ~/bin/codex --cd ~`, true)
+      expect(run(script.command!)).toBe(`--cd\n${home}\n`)
+    }
+    const node = await plan('~/bin/node -C ~ codex.js -C ~', true)
+    expect(run(node.command!)).toBe(`-C\n~\ncodex.js\n-C\n${home}\n`)
+    const opaque = await plan('~/bin/wrapper -C ~', true)
+    expect(run(opaque.command!)).toBe('-C\n~\n')
+    writeFileSync(join(home, 'probe'), 'exec ./bin/codex --profile "$@"\n')
+    const shell = await plan("/bin/sh -c '. ./probe' -C ~", true)
+    expect(run(shell.command!)).toBe('--profile\n~\n')
   })
 
   it('uses the host home for an empty HOME even when USERPROFILE is set', async () => {
