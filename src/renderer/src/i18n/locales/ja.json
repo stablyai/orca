@@ -26958,9 +26958,9 @@
       "menuItem": "ブラウザのデータをインポート…",
       "fileImported_other": "ファイルから {{count}} 件の Cookie をインポートしました。",
       "category": {
-        "passwords": "保存済みのパスワード",
+        "passwords": "パスワード",
         "cookies": "Cookie",
-        "history": "閲覧履歴",
+        "history": "履歴",
         "extensions": "拡張機能"
       },
       "completeTitle": "インポート完了",
@@ -26971,7 +26971,6 @@
       "fromLabel": "インポート元",
       "noBrowsers": "このデバイスに対応ブラウザが見つかりませんでした。",
       "detectingBrowsers": "インストール済みのブラウザを検索中…",
-      "chromiumOnly": "Chromium 系ブラウザのみ",
       "fromFile": "Cookie ファイル…",
       "cancel": "キャンセル",
       "importing": "インポート中…",
@@ -26997,7 +26996,6 @@
       "actionShort": "インポート",
       "completeSubtitle": "{{browser}} のインポート概要",
       "completeSubtitleGeneric": "以下のインポート結果を確認してください",
-      "localProfilesOnly": "ローカルプロファイルのみ",
       "status": {
         "success": "インポート済み",
         "warning": "警告付きでインポート済み",
@@ -27041,7 +27039,12 @@
         "manifestV2Unsupported": "Manifest V2 の拡張機能はサポートが終了しています",
         "onlyChromeWebStore": "Chrome ウェブストアの拡張機能のみインポートできます",
         "turnedOff": "設定でブラウザ拡張機能がオフになっています。",
-        "alreadyDisabled": "インストール済みです。「拡張機能」で有効にしてください。"
+        "alreadyDisabled": "インストール済みです。「拡張機能」で有効にしてください。",
+        "fromStore": "Chrome ウェブストアから",
+        "approval": "承認後に Chrome ウェブストアからインストールします",
+        "list": "インストールする拡張機能",
+        "available_other": "{{count}} 件利用可能",
+        "available_one": "{{count}} 件利用可能"
       },
       "historyNotFound": "{{browser}} に閲覧履歴が見つかりませんでした。",
       "historyPermissionDenied": "macOS によって {{browser}} の履歴へのアクセスが拒否されました。システム設定で Orca にフルディスクアクセスを許可してください。",
@@ -27090,6 +27093,7 @@
       },
       "files": {
         "failed": "ファイルをインポートできませんでした。形式を確認して再試行してください。",
+        "from": "{{file}} から",
         "invalid": "{{file}} にパスワードや Cookie がありません。",
         "large": "エクスポートファイルが大きすぎます。小さいファイルを選択してください。",
         "unavailable": "このコンピュータではこのファイルをインポートできません。",
@@ -27104,6 +27108,8 @@
         "have": "エクスポート済みですか？",
         "expired": "続行するには、エクスポートしたファイルをもう一度選択してください。"
       },
+      "historyShared": "Orca のすべてのブラウザプロファイルで共有されます",
+      "cookieDescription": "サイトへのログイン情報と設定",
       "another": "別のブラウザ",
       "kinds": {
         "passwords": "パスワード",

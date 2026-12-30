@@ -934,7 +934,7 @@
       "fileImported_one": "已從檔案匯入 {{count}} 個 Cookie。",
       "fileImported_other": "已從檔案匯入 {{count}} 個 Cookie。",
       "category": {
-        "passwords": "已儲存的密碼",
+        "passwords": "密碼",
         "cookies": "Cookie",
         "history": "瀏覽記錄",
         "extensions": "擴充功能"
@@ -947,7 +947,6 @@
       "fromLabel": "來源",
       "noBrowsers": "這部裝置上找不到支援的瀏覽器。",
       "detectingBrowsers": "正在尋找已安裝的瀏覽器…",
-      "chromiumOnly": "僅限以 Chromium 為基礎的瀏覽器",
       "fromFile": "Cookie 檔案…",
       "cancel": "取消",
       "importing": "正在匯入…",
@@ -976,7 +975,6 @@
       "actionShort": "匯入",
       "completeSubtitle": "{{browser}} 匯入摘要",
       "completeSubtitleGeneric": "請查看下方的匯入結果",
-      "localProfilesOnly": "僅適用於本機設定檔",
       "status": {
         "success": "已匯入",
         "warning": "已匯入，但有警告",
@@ -1006,7 +1004,12 @@
         "manifestV2Unsupported": "已不再支援 Manifest V2 擴充功能",
         "onlyChromeWebStore": "僅能匯入 Chrome Web Store 的擴充功能",
         "turnedOff": "瀏覽器擴充功能已在「設定」中關閉。",
-        "alreadyDisabled": "已安裝。請在「擴充功能」中啟用。"
+        "alreadyDisabled": "已安裝。請在「擴充功能」中啟用。",
+        "fromStore": "來自 Chrome 線上應用程式商店",
+        "approval": "經你核准後從 Chrome 線上應用程式商店安裝",
+        "list": "要安裝的擴充功能",
+        "available_other": "有 {{count}} 個可用",
+        "available_one": "有 {{count}} 個可用"
       },
       "historyNotFound": "在 {{browser}} 中找不到瀏覽紀錄。",
       "historyPermissionDenied": "macOS 拒絕存取 {{browser}} 的瀏覽紀錄。請在「系統設定」中授予 Orca「完全取用磁碟」權限。",
@@ -1074,6 +1077,7 @@
       },
       "files": {
         "failed": "無法匯入此檔案。請檢查格式後再試一次。",
+        "from": "來自 {{file}}",
         "invalid": "{{file}} 中沒有密碼或 Cookie。",
         "large": "匯出的檔案太大。請選擇較小的檔案。",
         "unavailable": "這台電腦無法匯入此檔案。",
@@ -1088,6 +1092,8 @@
         "have": "已有匯出的檔案嗎？",
         "expired": "請重新選取匯出的檔案以繼續。"
       },
+      "historyShared": "由所有 Orca 瀏覽器設定檔共用",
+      "cookieDescription": "網站登入資訊與偏好設定",
       "another": "其他瀏覽器",
       "kinds": {
         "passwords": "密碼",
