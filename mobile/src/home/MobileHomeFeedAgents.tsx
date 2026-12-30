@@ -28,6 +28,11 @@ import { useOpenFeedAsk } from './use-open-feed-ask'
 // Enough to see what's running without pushing Computers off the first screen; Sessions has the rest.
 export const FEED_WORKING_SHOWN = 3
 const noToggle = () => {}
+const askHost = (line: FeedAskRow) =>
+  line.kind === 'agent' ? line.ask.row.hostId : line.bot.pairedHostId
+// A plain chat is known by its workspace.
+const askTitle = (line: FeedAskRow) =>
+  line.kind === 'agent' ? line.ask.row.entry.workspaceName : line.bot.title
 
 /**
  * Feed's agents: one row per thing waiting on you, each saying what (a chat's ask, an item's question,
@@ -108,21 +113,25 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
     }
   })
   const askRow = (line: FeedAskRow) => {
-    const silentAt =
-      silentSince[line.kind === 'agent' ? line.ask.row.hostId : line.bot.pairedHostId]
+    const hostId = askHost(line)
+    const silentAt = silentSince[hostId]
+    const sharesTitle = shownLines.some(
+      (other) => askTitle(other) === askTitle(line) && askHost(other) !== hostId
+    )
+    const computer = sharesTitle ? (hostById.get(hostId) ?? null) : null
     const silent = silentAt !== undefined
     const age = silent
       ? t('components.hostOfflineBanner.asOf', 'As of {{time}}', { time: readTime(silentAt) })
       : formatTimeAgo(line.at, props.now, t)
     if (line.kind === 'agent') {
-      // A plain chat is known by its workspace.
       const { row: agent } = line.ask
       const { agentType } = agent.entry.agent
       return (
         <MobileHomeFeedAskRow
           key={line.key}
           leading={agentType ? <MobileAgentIcon agentId={agentType} size={16} /> : null}
-          title={agent.entry.workspaceName}
+          title={askTitle(line)}
+          computer={computer}
           ask={feedAskText(line.ask, t)}
           more={0}
           age={age}
@@ -145,7 +154,8 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
             circular
           />
         }
-        title={bot.title}
+        title={askTitle(line)}
+        computer={computer}
         ask={feedAskText(line.first, t)}
         more={line.more}
         age={age}

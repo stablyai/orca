@@ -10,6 +10,7 @@ import { MobileNoMatchState, MobileStateView } from '../../components/feedback/M
 import { ListMoves } from '../../components/motion/ListMoves'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NAV_BAR_BUTTON_SIZE, NAV_BAR_ICON_SIZE } from '../../components/nav-bar/NavBarButton'
+import { useSecondTabTap } from '../../components/nav-bar/second-tab-tap'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useBackClaim } from '../../navigation/use-back-claim'
@@ -153,6 +154,7 @@ export function useNeedsYouFullList(tab: NeedsYouTab, opts: NeedsYouOpts) {
         }
       : null
   )
+  useSecondTabTap(isOpen ? closeFullList : null)
   const page = isOpen ? <NeedsYouFullPage tab={tab} opts={opts} onClose={closeFullList} /> : null
   const wrap = (main: ReactNode) => (
     <OptionPager

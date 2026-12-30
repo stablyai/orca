@@ -235,6 +235,7 @@ const MobileHomeHostRow = memo(function MobileHomeHostRow(props: MobileHomeHostR
   // Old pairings pile up here, so clearing one out is a swipe.
   return (
     <SwipeRowActions
+      inMenu
       trailing={[
         {
           label: t('common.remove', 'Remove'),

@@ -11,6 +11,8 @@ import {
 // As the rows in the section above it, so nothing opens between them.
 export const SECTION_MOVE_MS = MOTION_ROLES.listChange.ms
 export const SECTION_FADE_MS = 180
+// Further than this a slide would run over the rows between, so the section fades in where it now is.
+const SECTION_GLIDE_MAX = 120
 
 const MOVE = { duration: SECTION_MOVE_MS, easing: cubicBezierCss(SHEET_CURVE) }
 const FADE = { duration: SECTION_FADE_MS, easing: EASE_OUT_CSS }
@@ -39,13 +41,16 @@ export function GlidingSection(props: {
     if (!node || !list) {
       return
     }
-    if (latest.current.fades) {
+    const fadeIn = () => {
       const fade = runPageMotion(node, {
         from: { opacity: 0 },
         to: { opacity: 1 },
         timing: FADE,
         onSettled: () => fade.stop()
       })
+    }
+    if (latest.current.fades) {
+      fadeIn()
     }
     let top = node.offsetTop
     // A list that keeps someone's place scrolls by as much as the sections moved, so they don't.
@@ -62,6 +67,11 @@ export function GlidingSection(props: {
       top = next
       noteScroll()
       if (moved === 0 || !latest.current.glides || list.offsetHeight === 0) {
+        return
+      }
+      if (Math.abs(moved) > SECTION_GLIDE_MAX) {
+        gliding?.cancel()
+        fadeIn()
         return
       }
       const { m42 } = new DOMMatrixReadOnly(getComputedStyle(node).transform)
