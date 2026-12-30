@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type RefObject } from 'react'
 import { Animated as ScrollAnimated, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MessagesSquare } from 'lucide-react-native'
@@ -20,6 +20,9 @@ import {
 } from '../chat-tree/MobileBotChatTree'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import type { PhoneBotChatTree } from '../chat-tree/use-phone-bot-chat-tree'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../components/list/SearchScroll'
+import type { ScrollableList } from '../../components/list/list-place'
 
 /** Between the tab and the room its page keeps for the home indicator. */
 const TAB_GAP = spacing.sm
@@ -41,7 +44,8 @@ export function MobileBotChatsTab({
   online,
   hostName,
   client,
-  scrollProps
+  scrollProps,
+  list
 }: {
   bot: { id: string; name: string }
   hostKey: string
@@ -50,7 +54,9 @@ export function MobileBotChatsTab({
   online: boolean
   hostName: string
   client: RpcClient | null
-  scrollProps?: NavBarScrollProps
+  scrollProps: NavBarScrollProps
+  /** The list `scrollProps` holds. */
+  list: RefObject<ScrollableList | null>
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -94,7 +100,7 @@ export function MobileBotChatsTab({
           flexGrow: 1,
           paddingBottom: (searchable ? barHeight : 0) + spacing.sm
         }}
-        keyboardDismissMode="on-drag"
+        {...dragDismissesKeyboard()}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
@@ -123,6 +129,7 @@ export function MobileBotChatsTab({
           actions={treeActions}
         />
       </ScrollAnimated.ScrollView>
+      <SearchScroll query={searchable ? query : ''} list={list} />
       {searchable ? (
         <BottomSearchBar
           value={query}

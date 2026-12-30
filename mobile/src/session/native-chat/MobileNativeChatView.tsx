@@ -63,6 +63,7 @@ import { useMobileNativeChatPromptSlot } from './input/prompts/use-mobile-native
 import { MobileNativeChatOfflineQueue } from './input/queued-messages/MobileNativeChatOfflineQueue'
 import { useMobileNativeChatOfflineQueue } from './composer/delivery/use-mobile-native-chat-offline-sends'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { useSystemTextScale } from '../../theme/use-system-text-scale'
 
 export type { MobileNativeChatInputLockReason } from './mobile-native-chat-view-props'
 
@@ -339,7 +340,7 @@ export function MobileNativeChatView({
   const headerHasMore = hasMore && !(underfill.stopped && olderPages === 'idle')
   const header = mobileNativeChatListHeader(headerHasMore, olderPages, loadEarlier, styles, t)
   // Changing text size, face or spacing relays out every row, so preserve the page’s reading anchor.
-  const layoutKey = `${fontScale}:${font}:${lineSpacing}`
+  const layoutKey = `${useSystemTextScale()}:${fontScale}:${font}:${lineSpacing}`
   // Kept stable, or an unchanged footer would lay the held list out again.
   const readMark = useMemo(
     () => (attentionRead ? <MobileNativeChatReadMark read={attentionRead} /> : null),

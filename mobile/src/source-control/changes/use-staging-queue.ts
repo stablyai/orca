@@ -3,9 +3,11 @@ import { hashKey, useQueryClient, type QueryClient } from '@tanstack/react-query
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { triggerSelection } from '../../platform/haptics/haptics'
+import { useClientState } from '../../query/host-mutation'
 import type { HostQueryTarget } from '../../query/host-query-key'
+import { isOfflineRefusal, useRefusalExpiry } from '../../query/offline-refusal'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { StagingQueue, stagingFailureText } from './staging-queue'
+import { StagingQueue, stagingFailureLead } from './staging-queue'
 import { stagingMove, type StageableFile, type StagingSide } from './staging-moves'
 
 const queues = new WeakMap<QueryClient, Map<string, StagingQueue>>()
@@ -33,6 +35,11 @@ export function useStagingQueue(hostId: string, client: RpcClient | null, worktr
     [exec, hostId, queryClient, worktreeId]
   )
   const { moves, failure } = useSyncExternalStore(queue.subscribe, queue.read, queue.read)
+  useRefusalExpiry(
+    failure !== null && isOfflineRefusal(failure.reason),
+    useClientState(client) === 'connected',
+    queue.clearFailure
+  )
   const move = useCallback(
     (files: readonly StageableFile[], to: StagingSide, branch: string | undefined) => {
       if (files.length === 0) {
@@ -46,10 +53,14 @@ export function useStagingQueue(hostId: string, client: RpcClient | null, worktr
     },
     [client, queue]
   )
+  const failureLead =
+    failure && !isOfflineRefusal(failure.reason) ? stagingFailureLead(failure, t) : null
   return {
     moves,
     failure,
-    failureText: useMemo(() => (failure ? stagingFailureText(failure, t) : null), [failure, t]),
+    failureLead,
+    /** The lead, then Git's own words. */
+    failureText: [failureLead, failure?.reason].filter(Boolean).join('\n') || null,
     move,
     settled: queue.settled,
     clearFailure: queue.clearFailure

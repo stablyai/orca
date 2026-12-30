@@ -270,6 +270,8 @@ const BridgeHostMessageSchema = z.union([
     keyboardMotionMs: salvagedOptional('keyboardMotionMs', BridgeKeyboardMotionMsSchema).optional(),
     // Older pages strip this key; salvage an unknown future scheme so it cannot invalidate the whole init.
     colorScheme: salvagedOptional('colorScheme', BridgeColorSchemeSchema).optional(),
+    /** The phone's text size, for a page whose WebView does not zoom its own text; absent reads as 1. */
+    fontScale: salvagedOptional('fontScale', z.number().positive()).optional(),
     /** The fold splitting the page on a partially folded device; absent reads as none. Salvaged so a
      *  value this page cannot read drops the field, not `init`. */
     pageGeometry: salvagedOptional('pageGeometry', BridgePageGeometrySchema).optional(),
