@@ -213,7 +213,7 @@ it('keeps turnBusy across async settling, clear(), close, reset(), throws, idle 
   let throwKeep = false
   const [noop, nil, yes, no] = [() => {}, () => null, () => true, () => false]
   let currentLink = link
-  let opener: ReturnType<typeof openerItem> | null = openerItem('report-1')
+  let command = false
   let reported = true
   const chats = new ChatTurns({
     setTimer: () => ({ cancel: noop }),
@@ -233,7 +233,8 @@ it('keeps turnBusy across async settling, clear(), close, reset(), throws, idle 
     runningTurnReported: () => reported,
     workLinks: async () => [],
     promptsAudience: yes,
-    turnOpener: () => opener,
+    turnOpener: () => openerItem('report-1'),
+    runsCommand: () => command,
     asyncQuestionOpener: nil,
     keepAdoptedTurn: () => {
       if (throwKeep) {
@@ -358,30 +359,21 @@ it('keeps turnBusy across async settling, clear(), close, reset(), throws, idle 
   await settledAdopted
   expect(order).toEqual(['leave', 'emit'])
 
-  // A `/compact` typed in Orca ends untold: the chat is not busy after it, even one so quick that
-  // its opener was never read, and the next turn ends as itself.
+  // A `/compact` typed in Orca ends untold: the chat is busy while it runs, not after it, and the
+  // next turn ends as itself.
   reported = false
   settled.length = 0
-  const command = openerItem('compact-1')
-  if (command.body.kind === 'message') {
-    command.body.command = { name: 'compact' }
-  }
-  for (const read of [command, null]) {
-    opener = null
-    row = { state: 'working', stateStartedAt: ENDED + 1_000 }
-    chats.observe(paneKey)
-    opener = read
-    row = { state: 'working', stateStartedAt: ENDED + 1_100 }
-    chats.observe(paneKey)
-    chats.joined(paneKey, sessionId)
-    void (read && chats.adopt(paneKey))
-    opener = null
-    row = { state: 'done', stateStartedAt: ENDED + 200 }
-    chats.observe(paneKey)
-    expect([chats.turnOf(paneKey), chats.turnBusy(paneKey)]).toEqual([null, false])
-  }
-  expect(settled).toEqual([link.externalId, link.externalId])
-  opener = openerItem('typed-1')
+  command = true
+  row = { state: 'working', stateStartedAt: ENDED + 1_000 }
+  chats.observe(paneKey)
+  chats.joined(paneKey, sessionId)
+  chats.adopt(paneKey)
+  expect(chats.turnBusy(paneKey)).toBe(true)
+  command = false
+  row = { state: 'done', stateStartedAt: ENDED + 1_200 }
+  chats.observe(paneKey)
+  expect([chats.turnOf(paneKey), chats.turnBusy(paneKey)]).toEqual([null, false])
+  expect(settled).toEqual([link.externalId])
   row = { state: 'working', stateStartedAt: ENDED + 2_000 }
   chats.observe(paneKey)
   endWith(async () => ({}), ENDED + 2_500)

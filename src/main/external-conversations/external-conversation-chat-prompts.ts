@@ -276,6 +276,8 @@ export function chatPromptFacts(chats: ConversationChatHost | undefined) {
       null,
     turnOpener: (sessionId: string) =>
       currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener ?? null,
+    runsCommand: (sessionId: string) =>
+      currentChat(chats)?.readStatusSummary?.(sessionId)?.commandOnly === true,
     asyncQuestionOpener: (sessionId: string) =>
       currentChat(chats)?.publishedWork(sessionId)?.asyncQuestionOpener ?? null,
     turnStartedAt: (sessionId: string) => {
