@@ -9,6 +9,7 @@ import { useMobileNativeChatDisclosure } from './viewport/mobile-native-chat-dis
 import { scaledType } from './messages/mobile-native-chat-message-styles'
 import { stylesSheet } from './mobile-automation-run-row-styles'
 import { useThemedStyles } from '../../../theme/themed-styles'
+import { useSystemTextScale } from '../../../theme/use-system-text-scale'
 
 const FOLDED_LINES = 4
 
@@ -39,6 +40,7 @@ export function MobileAutomationRunInstructions({
   const [overflows, setOverflows] = useState(false)
   // The details' size: part of the row, not a chat reply.
   const prose = scaledType(typography.metaSize, fontScale)
+  const foldedHeight = FOLDED_LINES * prose.lineHeight * useSystemTextScale()
   return (
     <View>
       {whole ? (
@@ -56,9 +58,7 @@ export function MobileAutomationRunInstructions({
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
             style={[styles.quoteText, prose, styles.measure]}
-            onLayout={(event) =>
-              setOverflows(event.nativeEvent.layout.height > FOLDED_LINES * prose.lineHeight + 1)
-            }
+            onLayout={(event) => setOverflows(event.nativeEvent.layout.height > foldedHeight + 1)}
           >
             {instructions}
           </Text>
