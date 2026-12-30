@@ -68,7 +68,7 @@
       "companyRule": "{{name}} lässt sich nicht öffnen",
       "companyRuleDetail": "Deine Firma erlaubt nicht, ihn von einem Telefon aus zu öffnen.",
       "online": "Online",
-      "updateNeeded": "Einige Computer brauchen ein Orca-Update, um hier zu erscheinen."
+      "updateNeeded": "Computer fehlt? \nOrca dort aktualisieren."
     }
   },
   "accounts": {
@@ -8673,9 +8673,6 @@
       "reachGoogleUnknown": "Dein Google-Konto, so weit du es bei der Anmeldung erlaubt hast",
       "trust": "Füge nur Personen hinzu, denen du an deiner Tastatur vertrauen würdest.",
       "adviceHeading": "Bevor du teilst",
-      "fixOnlyMe": "{{name}} nur für dich behalten",
-      "fixOnlyMeDetail": "Entfernt die Personen, die du hier hinzugefügt hast.",
-      "fixOnlyMeAction": "Nur mich behalten",
       "fixGoogle": "Google für {{name}} deaktivieren",
       "fixGoogleDetail": "Für alle, auch für dich, ab seiner nächsten Google-Anfrage.",
       "fixGoogleAction": "Deaktivieren",
@@ -8684,10 +8681,7 @@
       "fixAskDetail": "{{name}} fragt bei mehr Arbeitsschritten vorher nach. Wer den Bot gefragt hat, kann weiterhin genehmigen. Bereits offene Unterhaltungen behalten ihre Berechtigung.",
       "fixAskDetailCodex": "Codex arbeitet dann schreibgeschützt, bis eine Anfrage genehmigt wird. Wer den Bot gefragt hat, kann weiterhin genehmigen. Bereits offene Unterhaltungen behalten ihre Berechtigung.",
       "fixAskAction": "Wechseln",
-      "fixOnlyMeConfirm": "{{name}} nur für dich behalten?",
-      "fixOnlyMeConfirmDetail": "{{name}} kann von {{people}} nicht mehr gefragt werden. Wenn du wieder Zugriff gibst, wirst du zuerst gefragt.",
       "fixAskConfirm": "Neue Unterhaltungen im Modus „Genehmigung anfordern“ starten?",
-      "fixOnlyMeFailed": "Entfernen von {{names}} fehlgeschlagen. Versuche es erneut.",
       "fixAskDone": "Neue Unterhaltungen starten im Modus „Genehmigung anfordern“.",
       "undo": "Rückgängig",
       "separateBot": "Ein separater Bot für das Team bekommt eine eigene Berechtigung, einen eigenen Google-Schalter und eigene Werkzeuge. Er läuft weiterhin auf {{computer}} in deinem Namen.",
@@ -9684,14 +9678,12 @@
       "retry": "Erneut versuchen",
       "searching": "Suche läuft…",
       "cancel": "Abbrechen",
-      "selectedHeading": "Ausgewählt",
       "incomplete": "Nicht alle sind aufgeführt. Suche nach Namen, um jemanden zu finden.",
       "searchIn": "Personen in {{workspace}} suchen",
       "peopleIn": "Personen in {{workspace}}",
       "noOneNamed": "Niemand namens „{{query}}“ in {{workspace}}",
       "needsSlack": "Füge {{name}} zuerst zu Slack hinzu, um Personen aus deinem Workspace auszuwählen.",
       "noMatchDetail": "Mitglieder, Gäste und Personen aus anderen Organisationen im Slack von {{workspace}} können hinzugefügt werden. Alle anderen erhalten einen privaten Hinweis, dich zu fragen.",
-      "add": "Hinzufügen",
       "allAdded": "Sie können bereits fragen",
       "noneYet": "Derzeit niemand mehr hinzuzufügen",
       "needsUpdate": "Um Personen aus {{services}} hinzuzufügen"
@@ -9845,7 +9837,6 @@
         "updatePermissions": "Slack-Berechtigungen aktualisieren…"
       },
       "mentionLinePlain": "Erwähne @{{name}} in einem Kanal oder einer DM.",
-      "replies": "Antworten",
       "postAs": {
         "title": "Posten als",
         "changeOn": "Auf {{host}} ändern",
@@ -9855,7 +9846,8 @@
         "linePlain": "Wenn du aus Orca auf einen Slack-Thread antwortest, wird die Antwort als {{name}} gepostet.",
         "approve": "In Slack genehmigen",
         "waitingOn": "Für den Wechsel zu {{name}} muss {{installer}} in Slack zustimmen.",
-        "waiting": "Der Wechsel zu {{name}} muss in Slack genehmigt werden."
+        "waiting": "Der Wechsel zu {{name}} muss in Slack genehmigt werden.",
+        "replyAs": "Deine Antworten erscheinen als"
       },
       "token": {
         "open": "Konfigurations-Token abrufen",
@@ -9900,6 +9892,9 @@
         "check": "Erneut prüfen",
         "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern.",
         "noAnswer": "Dein Slack-Admin hat noch nicht geantwortet."
+      },
+      "owner": {
+        "yours": "Dein Slack-Konto ist nicht verknüpft. Verknüpfe es auf deinem Computer."
       }
     },
     "cloudSignIn": {

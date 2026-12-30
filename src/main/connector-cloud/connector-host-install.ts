@@ -115,8 +115,10 @@ export function installConnectorHost({
         return folder ? [folder] : []
       }),
     botExists: (botId) => store.getBots().some((entry) => entry.id === botId),
-    newerAgentBotIds: () =>
-      new Set(splitBotsByOlderBuildSupport(store.getBots()).newer.map((bot) => bot.id)),
+    newerAgentBotIds: () => {
+      const { newer, overLimits } = splitBotsByOlderBuildSupport(store.getBots())
+      return new Set([...newer, ...overLimits].map((bot) => bot.id))
+    },
     bot: (botId) => store.getBots().find((entry) => entry.id === botId),
     notifyOwner: (bot, automation, notice) =>
       notifyBotCouldNotFinish(runtimeBotOwnerNotice(runtime), bot, automation, notice),
