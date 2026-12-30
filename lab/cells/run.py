@@ -81,6 +81,8 @@ def turns(runtime, arms):
                     if i >= WARM:
                         got[arm].append({k: [round(q, 3) for q in v] for k, v in x['out'].items()})
                 assert len({h for j, h in hashes if j == i}) == 1, (runtime, i, 'the builds show different text', hashes)
+            want = set(ONLY[runtime].split(',')) - {''} if ONLY else set()
+            assert all(p and (not want or set(p) == want) for q in got.values() for p in q), (runtime, 'rows missing', want)
             return got
         finally:
             for s in S.values():

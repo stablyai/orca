@@ -5,33 +5,36 @@
   "n": [1, 2, 3, 4, 5, 6, 7, 8],
   "macn": [1, 2, 3, 4, 5, 6, 7, 8],
   "from": "52475677712",
-  "max": { "linux": 5, "mac": 2, "windows": 2 },
+  "max": {
+    "linux": 5,
+    "mac": 2,
+    "windows": 2
+  },
   "rounds": "rule",
   "memory": 0,
   "arms": "base,same,fix",
   "onlyBy": {
     "macos-15": {
-      "bun": "snapshot logs\nsnapshot marks\nrestore tui\nsnapshot linkrow\nrestore linkrow\nresize logs\nopen",
-      "node": "snapshot seq\nparse marks\nsnapshot marks\nparse wide\nsnapshot wide\nrestore wide\nparse tui\nsnapshot tui\nsnapshot linkrow\nrestore linkrow",
-      "nodeFast": "parse marks\nsnapshot marks\nparse wide\nsnapshot wide\nrestore wide\nparse tui\nsnapshot tui\nrestore tui\nparse linkrow\nsnapshot linkrow\nresize logs",
-      "page": "read marks\nparse linkrow\nread linkrow\nresize logs"
+      "bun": "snapshot logs,snapshot marks,restore tui,snapshot linkrow,restore linkrow,resize logs,open",
+      "node": "snapshot seq,parse marks,snapshot marks,parse wide,snapshot wide,restore wide,parse tui,snapshot tui,snapshot linkrow,restore linkrow",
+      "nodeFast": "parse marks,snapshot marks,parse wide,snapshot wide,restore wide,parse tui,snapshot tui,restore tui,parse linkrow,snapshot linkrow,resize logs",
+      "page": "read marks,parse linkrow,read linkrow,resize logs"
     },
     "windows-2025": {
-      "bun": "parse linkrow",
-      "node": "snapshot seq\nsnapshot logs\nparse marks\nparse wide\nsnapshot wide\nrestore wide\nsnapshot tui\nsnapshot linkrow",
-      "nodeFast": "parse seq\nsnapshot logs\nparse marks\nsnapshot marks\nparse wide\nsnapshot wide\nparse tui\nsnapshot tui\nrestore tui\nparse linkrow\nsnapshot linkrow",
-      "page": "parse marks\nparse linkrow"
+      "node": "snapshot seq,snapshot logs,parse marks,parse wide,snapshot wide,restore wide,snapshot tui,snapshot linkrow",
+      "nodeFast": "parse seq,snapshot logs,parse marks,snapshot marks,parse wide,snapshot wide,parse tui,snapshot tui,restore tui,parse linkrow,snapshot linkrow",
+      "page": "parse marks,parse linkrow"
     },
     "ubuntu-24.04": {
-      "bun": "parse seq\nparse logs\nsnapshot logs\nparse wide\nparse linkrow\nsnapshot linkrow\nrestore linkrow\nresize logs",
-      "node": "snapshot seq\nparse logs\nsnapshot logs\nrestore logs\nparse marks\nparse wide\nsnapshot wide\nrestore wide\nparse tui\nsnapshot tui\nsnapshot linkrow\nrestore linkrow",
-      "nodeFast": "snapshot marks\nparse wide\nsnapshot wide\nrestore wide\nparse tui\nparse linkrow\nsnapshot linkrow",
-      "page": "parse marks\nread marks\nread tui\nparse linkrow"
+      "bun": "parse seq,parse logs,snapshot logs,parse wide,parse linkrow,snapshot linkrow,restore linkrow,resize logs",
+      "node": "snapshot seq,parse logs,snapshot logs,restore logs,parse marks,parse wide,snapshot wide,restore wide,parse tui,snapshot tui,snapshot linkrow,restore linkrow",
+      "nodeFast": "snapshot marks,parse wide,snapshot wide,restore wide,parse tui,parse linkrow,snapshot linkrow",
+      "page": "parse marks,read marks,read tui,parse linkrow"
     },
     "ubuntu-24.04-arm": {
-      "bun": "parse seq\nsnapshot logs\nparse linkrow\nrestore linkrow\nresize logs",
-      "node": "snapshot logs\nsnapshot marks\nsnapshot wide\nrestore wide\nparse tui\nsnapshot tui\nsnapshot linkrow",
-      "nodeFast": "snapshot seq\nsnapshot marks\nparse wide\nsnapshot wide\nrestore wide\nparse tui\nsnapshot tui\nparse linkrow\nsnapshot linkrow"
+      "bun": "parse seq,snapshot logs,parse linkrow,restore linkrow,resize logs",
+      "node": "snapshot logs,snapshot marks,snapshot wide,restore wide,parse tui,snapshot tui,snapshot linkrow",
+      "nodeFast": "snapshot seq,snapshot marks,parse wide,snapshot wide,restore wide,parse tui,snapshot tui,parse linkrow,snapshot linkrow"
     }
   }
 }

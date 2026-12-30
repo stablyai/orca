@@ -2,13 +2,15 @@
 #   judge.py bench <platform> <jobs> <result.json>...   | server <arch> <jobs> <rounds> <file.jsonl>...   | window <jobs> <dir>...
 #   parts <platform> <jobs> <result.json>...   main plus one part of the PR each; reported, never judged
 #   --second: second stage, interval of 99% for WORSE. --todo <file>: writes the rows that need the second stage.
+#   --want <file>: first stage's --todo list; every row of its programs that ran must be there (completeness only, no verdict).
 #   With --control only identical builds are compared and printed; --shape prints only whether everything is there.
 import json, math, os, re, statistics as st, sys
 
 CONTROL, SHAPE = '--control' in sys.argv, '--shape' in sys.argv
 SECOND = '--second' in sys.argv
 TO = sys.argv[sys.argv.index('--todo') + 1] if '--todo' in sys.argv else None
-A = [a for a in sys.argv[1:] if not a.startswith('--') and a != TO]
+WANT = sys.argv[sys.argv.index('--want') + 1] if '--want' in sys.argv else None
+A = [a for a in sys.argv[1:] if not a.startswith('--') and a not in (TO, WANT)]
 T1 = {1: 6.314, 2: 2.92, 3: 2.353, 4: 2.132, 5: 2.015, 6: 1.943, 7: 1.895, 15: 1.753}
 T2 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 15: 2.131}
 T3 = {3: 5.841, 5: 4.032, 7: 3.499, 15: 2.947}
@@ -90,6 +92,11 @@ def bench():
     for n, (c, m) in enumerate(zip(cpu, mem)):
         bad += [f'job {n} {t} {r} {a}' for t, r in shape for a in want if len(c.get((t, r, a), [])) != 12]
         bad += [f'job {n} memory {t} {k} {a}' for t, k, _ in mem[0] for a in want if (t, k, a) not in m]
+    if SECOND and not WANT:
+        bad.append('second stage without --want')
+    rows = {(t, op) for t, op, _ in json.load(open(WANT)) if any(t == q for q, _ in shape)} if WANT else None
+    for n, c in enumerate(cpu):
+        bad += [f'job {n} {t} {r} {a}: wrong rows' for (t, r, a), ps in c.items() if any(not p or rows and set(p) != {op for q, op in rows if q == t} for p in ps)]
     complete(bad)
     seen, clock = [], 1 if 'windows' in platform else 0
     for t in [t for t in ('bun', 'node', 'nodeFast', 'page') if any(q == t for q, _ in shape)]:

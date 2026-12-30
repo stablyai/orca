@@ -1,0 +1,4 @@
+COMPLETE
+windows-2025 bun parse linkrow (91.2 ms)     PR  -0.22% [-1.49, +1.05] limit +2  control -0.05  passed
+{'passed': 1}
+=> windows-2025: passed
