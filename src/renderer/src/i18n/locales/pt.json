@@ -2081,7 +2081,7 @@
       "completeTitle": "Importação concluída",
       "retry": "Tentar novamente",
       "done": "Concluir",
-      "title": "Importar do seu navegador",
+      "title": "Importar dados de navegação",
       "subtitle": "Escolha os dados que deseja importar para o navegador integrado",
       "fromLabel": "Origem",
       "noBrowsers": "Nenhum navegador compatível foi encontrado neste dispositivo.",
@@ -2191,12 +2191,37 @@
       "passwordsUndecryptableCsvHint_many": "{{count}} senhas salvas não puderam ser descriptografadas. Exporte um CSV de {{browser}} para importá-las.",
       "passwordsUndecryptableCsvHint_other": "{{count}} senhas salvas não puderam ser descriptografadas. Exporte um CSV de {{browser}} para importá-las.",
       "passwordsUnsupportedBrowser": "Não é possível importar senhas diretamente de {{browser}}.",
+      "unavailable": "Não há dados disponíveis para importar deste perfil.",
       "folder": {
-        "expired": "Escolha a pasta do perfil de novo para continuar."
+        "copyAddress": "Copiar {{address}}",
+        "expired": "Escolha a pasta do perfil de novo para continuar.",
+        "profileFolder": "Pasta do perfil",
+        "profilePath": "Caminho do perfil"
       },
       "files": {
         "expired": "Escolha novamente o arquivo exportado para continuar."
-      }
+      },
+      "another": "Outro navegador",
+      "kinds": {
+        "passwords": "senhas",
+        "cookies": "cookies",
+        "history": "histórico",
+        "extensions": "extensões"
+      },
+      "onComputer": "Neste computador",
+      "moreProfiles": "mais {{count}}",
+      "notListed": "Não aparece na lista?",
+      "anotherDetail": "Zen, Thorium, LibreWolf e outros, a partir da pasta do perfil",
+      "chooseProfile": "Escolha um dos {{count}} perfis.",
+      "profiles": "Perfis",
+      "profileFolderHidden": "Pasta não exibida",
+      "whichProfile": "Qual perfil “{{name}}”? Abra",
+      "profileMatch": "no perfil desejado. O campo “{{field}}” termina em {{folders}}.",
+      "back": "Voltar",
+      "profilesCount_other": "{{count}} perfis",
+      "profilesCount_one": "{{count}} perfil",
+      "profilesCount_many": "{{count}} perfis",
+      "profilesCount_zero": "{{count}} perfis"
     },
     "passkey": {
       "notice": {

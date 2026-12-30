@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import type { StructuredAttentionState } from '#shared/agent-session/view/agent-session-attention'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import {
@@ -9,11 +10,53 @@ import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-ru
 import type { NotificationDispatchRequest } from '#shared/notifications/notification-settings-types'
 import { isOwnerWorkPane } from '../bots/team-share/work-person'
 import type { BackendCoreIpcHost } from './backend-core-ipc-host'
-import { createNotificationChatFacts } from '../notifications/notification-chat-facts'
+import {
+  createNotificationChatFacts,
+  isQuietBotReply
+} from '../notifications/notification-chat-facts'
 import { notificationNeedsSlackReplyCheck } from '../notifications/notification-options'
 import { resolveNotificationWorkspace } from '../notifications/notification-workspace'
 import type { Store } from '../persistence/loading-store/store'
+import { translateMain } from '../i18n/main-i18n'
+import type { RuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+
+export function createBackendNoticeSurface(
+  notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>,
+  readAway: (signal: AbortSignal) => Promise<unknown>
+): Pick<
+  RuntimeDesktopSurface,
+  'showNotification' | 'removeNotifications' | 'requestDesktopAway' | 'translateNotification'
+> {
+  return {
+    translateNotification: translateMain,
+    showNotification(notice) {
+      // Plugin requests have no owner notice id and still require a synchronous result.
+      if (!notice.id) {
+        return false
+      }
+      void notifyHost({ op: 'desktopNotice', notice: { ...notice, id: notice.id } })
+      return true
+    },
+    removeNotifications(paneKey, ids) {
+      void notifyHost({ op: 'removeNotices', paneKey, ids })
+    },
+    async requestDesktopAway(signal) {
+      const deadline = AbortSignal.any([signal, AbortSignal.timeout(5 * 60_000)])
+      let retryMs = 250
+      while (!deadline.aborted) {
+        const attempt = AbortSignal.any([deadline, AbortSignal.timeout(5000)])
+        const result = await readAway(attempt).catch(() => undefined)
+        if (!attempt.aborted && typeof result === 'boolean') {
+          return result
+        }
+        await delay(retryMs, undefined, { signal: deadline, ref: false }).catch(() => {})
+        retryMs = Math.min(retryMs * 2, 5000)
+      }
+      return undefined
+    }
+  }
+}
 
 type Events = OrcaRuntimeService['parts']['events']
 export type NotificationPhone = {
@@ -47,15 +90,21 @@ export function installBackendNotifications(
         )
       }
       const session = request.structuredOrigin?.sessionId
+      const owner =
+        !!request.executionHost ||
+        !request.paneKey ||
+        isOwnerWorkPane(runtime, request.paneKey, request.worktreeId)
+      const bot =
+        request.source === 'agent-task-complete' &&
+        !request.agentBotSession &&
+        chat.isBotSession(request)
       return {
-        owner:
-          !!request.executionHost ||
-          !request.paneKey ||
-          isOwnerWorkPane(runtime, request.paneKey, request.worktreeId),
-        bot:
-          request.source === 'agent-task-complete' &&
-          !request.agentBotSession &&
-          chat.isBotSession(request),
+        owner,
+        bot,
+        phoneSnoozed:
+          owner &&
+          !isQuietBotReply(request, bot || !!request.agentBotSession) &&
+          chat.isPhoneFinishSnoozed(request),
         slack:
           !!session && notificationNeedsSlackReplyCheck(request) && chat.repliesInSlack(session),
         workspace: resolveNotificationWorkspace(request, runtime.parts.catalog)

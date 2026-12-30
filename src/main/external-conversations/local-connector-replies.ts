@@ -1,3 +1,4 @@
+import { localItemCards } from '../bots/items/bot-item-local-cards'
 import { createHash } from 'node:crypto'
 import { chatPaneKeySessionId } from '../../shared/agent-session/view/chat-pane-address'
 import {
@@ -310,6 +311,7 @@ export async function drainLocalReplies(
       if (await deliver(group[0], ids)) {
         await journal.sent(ids.map((deliveryId) => ({ account, deliveryId })))
         afterSent?.(group[0], ids)
+        localItemCards()?.replySent(account, group[0].conversation.externalId)
         localPostsSettled(ids, null)
       }
     } catch (error) {

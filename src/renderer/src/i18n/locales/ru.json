@@ -1045,7 +1045,7 @@
       "completeTitle": "Импорт завершён",
       "retry": "Повторить",
       "done": "Готово",
-      "title": "Импорт из вашего браузера",
+      "title": "Импорт данных браузера",
       "subtitle": "Выберите, какие данные перенести во встроенный браузер",
       "fromLabel": "Источник",
       "noBrowsers": "На этом устройстве нет поддерживаемых браузеров.",
@@ -1164,12 +1164,37 @@
       "passwordsUndecryptableCsvHint_other": "Не удалось расшифровать {{count}} сохранённого пароля. Экспортируйте CSV из {{browser}}, чтобы выполнить импорт.",
       "passwordsUnsupportedBrowser": "Пароли нельзя импортировать напрямую из {{browser}}.",
       "detectFailed": "Не удалось выполнить поиск установленных браузеров.",
+      "unavailable": "В этом профиле нет доступных для импорта данных.",
       "folder": {
-        "expired": "Чтобы продолжить, выберите папку профиля ещё раз."
+        "copyAddress": "Скопировать {{address}}",
+        "expired": "Чтобы продолжить, выберите папку профиля ещё раз.",
+        "profileFolder": "Папка профиля",
+        "profilePath": "Путь к профилю"
       },
       "files": {
         "expired": "Выберите экспортированный файл ещё раз, чтобы продолжить."
-      }
+      },
+      "another": "Другой браузер",
+      "kinds": {
+        "passwords": "пароли",
+        "cookies": "файлы cookie",
+        "history": "история",
+        "extensions": "расширения"
+      },
+      "onComputer": "На этом компьютере",
+      "moreProfiles": "ещё {{count}}",
+      "notListed": "Нет в списке?",
+      "anotherDetail": "Zen, Thorium, LibreWolf и другие браузеры из папки профиля",
+      "chooseProfile": "Выберите один из профилей (всего {{count}}).",
+      "profiles": "Профили",
+      "profileFolderHidden": "Папка не показана",
+      "whichProfile": "Какой профиль «{{name}}»? Откройте",
+      "profileMatch": "в нужном профиле. Значение поля «{{field}}» заканчивается на {{folders}}.",
+      "back": "Назад",
+      "profilesCount_other": "{{count}} профиля",
+      "profilesCount_one": "{{count}} профиль",
+      "profilesCount_few": "{{count}} профиля",
+      "profilesCount_many": "{{count}} профилей"
     },
     "signInImport": {
       "title": "Импортировать вход на {{site}} из {{browser}}?",
