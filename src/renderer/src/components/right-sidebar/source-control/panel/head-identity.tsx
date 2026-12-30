@@ -2,7 +2,7 @@ import React from 'react'
 import { GitCommitHorizontal } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
+import type { WorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
 
 export function HeadIdentity({
   display

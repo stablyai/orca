@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 type Children = { workspaces: boolean; chats: boolean; available: boolean }
 const rows = new Map<string, Children>()

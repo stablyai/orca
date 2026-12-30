@@ -7,7 +7,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { folderWorkspaceRemove, worktreeRemove } from '../host-screen-operations'
 
-export type WorktreeRemoveHooks = {
+type WorktreeRemoveHooks = {
   runHooks: boolean
   allowFailedArchiveHook?: true
 }

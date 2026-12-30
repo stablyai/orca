@@ -1,15 +1,15 @@
 import { useAppStore } from '@/store'
 import { applySleepingMailWorktrees } from '@/attention/sleeping-mail-worktrees'
 import { clearHeldBrowserPagePrompts } from '@/components/browser-pane/page-prompts/browser-page-prompt-held-state'
-import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type {
   HostedReviewInfo,
   HostedReviewState
-} from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
-import type { Worktree } from '../../../../shared/worktree/types'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { Worktree } from '#shared/worktree/types'
 import * as agentExpansion from './workspace-card/activity/worktree-card-agents-expansion-state'
 import { getWorktreeReviewCacheKeys } from './workspace-card/review/worktree-card-pr-derivation'
 

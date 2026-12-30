@@ -1,16 +1,10 @@
 /** Prefer captured ownership, refuse qualified non-executable rows, and use unfenced fallback only when metadata was never captured, preserving mixed-version clients. */
 
-import type {
-  Automation,
-  AutomationUpdateInput
-} from '../../../../../shared/automations/automation-definition'
-import type {
-  AutomationRun,
-  AutomationRunsPage
-} from '../../../../../shared/automations/history/automation-run'
-import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
-import type { AutomationDestination } from '../../../../../shared/automations/ownership/automation-owner-precondition'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { Automation, AutomationUpdateInput } from '#shared/automations/automation-definition'
+import type { AutomationRun, AutomationRunsPage } from '#shared/automations/history/automation-run'
+import type { AutomationAuthorityRef } from '#shared/automations/ownership/automation-owner-ref'
+import type { AutomationDestination } from '#shared/automations/ownership/automation-owner-precondition'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   automationActionAvailability,
   capturedAutomationOwner,

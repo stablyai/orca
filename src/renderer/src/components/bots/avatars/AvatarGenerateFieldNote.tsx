@@ -20,7 +20,7 @@ import type {
   AvatarGenerationFailure,
   AvatarImageAgent,
   AvatarImageAgentStatus
-} from '../../../../../shared/avatar-generation/avatar-generation-contract'
+} from '#shared/avatar-generation/avatar-generation-contract'
 
 export function openAvatarAgentSignInSettings(agent: AvatarImageAgent): void {
   const host = ownBotHost().target

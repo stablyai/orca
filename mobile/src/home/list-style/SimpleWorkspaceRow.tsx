@@ -1,7 +1,6 @@
 import { ChevronDown, ChevronRight, Eye, EyeOff, Pin, PinOff, Trash2 } from 'lucide-react-native'
 import { memo } from 'react'
 import { Pressable, Text, View, type AccessibilityActionEvent } from 'react-native'
-import type { PRState } from '../../../../src/shared/github/pull-requests/pull-request-types'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { AgentAgedPressable, AgentRelativeTime } from '../../agents/presentation/AgentRelativeTime'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'
@@ -13,8 +12,7 @@ import { isFolderWorkspaceRemoval } from '../../host-screen/workspace-actions/wo
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
-import { prStateBadge } from '../../source-control/review/pull-request/checks/pr-checks-presentation'
-import { PrStateIcon } from '../../source-control/review/status/PrStateIcon'
+import { spokenPullRequest } from '../../source-control/review/pull-request/checks/pr-checks-presentation'
 import { spacing, type, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -23,7 +21,7 @@ import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presen
 import { emptyChatAgents } from '../../worktree/row-presentation/worktree-host-row-identity'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import { WorktreeUnsavedName } from '../../worktree/row-presentation/WorktreeUnsavedName'
-import { prStateColor } from '../../worktree/row-presentation/WorktreeMetaGlyphs'
+import { RowPullRequest } from '../../worktree/row-presentation/RowPullRequest'
 import { isWorktreeActive } from '../../worktree/workspace-list/workspace-row-filtering'
 import type {
   WorkspaceListItem,
@@ -37,7 +35,7 @@ const MAX_FACES = 3
 // Deeper lineage steps stop growing.
 const MAX_LINEAGE_STEPS = 2
 
-export type SimpleRowSwipe = {
+type SimpleRowSwipe = {
   onToggleRead: (item: Worktree) => void
   onTogglePin: (item: Worktree) => void
   pinned: boolean
@@ -177,11 +175,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   const spokenBase = [
     name,
     item.unread ? t('agents.list.unread', 'Unread') : null,
-    item.linkedPR
-      ? t('homeWorkspaces.simple.pullRequest', 'Pull request {{state}}', {
-          state: isPRState(prState) ? prStateBadge(prState, t).label : prState
-        })
-      : null,
+    item.linkedPR ? spokenPullRequest(item.linkedPR, t) : null,
     failed ? t('agents.sections.failed', 'Failed') : null,
     where,
     health
@@ -285,12 +279,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                   {name}
                 </Text>
                 {item.linkedPR ? (
-                  <View style={styles.pr}>
-                    <PrStateIcon state={prState} size={14} color={prStateColor(prState, colors)} />
-                    <Text style={[styles.prNumber, { color: prStateColor(prState, colors) }]}>
-                      {item.linkedPR.number}
-                    </Text>
-                  </View>
+                  <RowPullRequest number={item.linkedPR.number} state={prState} />
                 ) : null}
                 <View style={styles.spacer} />
                 {failed ? (
@@ -428,8 +417,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   faceStacked: { marginLeft: -3 },
   more: { ...type.meta, marginLeft: 4, color: colors.textMuted },
-  pr: { flexDirection: 'row', alignItems: 'center', gap: 1, flexShrink: 0 },
-  prNumber: { ...type.meta, fontWeight: '500' },
   where: { ...type.rowSubtitle, color: colors.textMuted },
   whereLine: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
   // The chat's name gives way early so the time after it always shows.
@@ -461,9 +448,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   childrenText: { ...type.rowSubtitle, flexShrink: 1, color: colors.textMuted },
   childrenNeedYou: { color: colors.agentQuestionText }
 }))
-
-const isPRState = (state: string): state is PRState =>
-  state === 'open' || state === 'merged' || state === 'draft' || state === 'closed'
 
 // Green is news: a workspace whose agents finished since you last opened it. Once read (its flag
 // cleared on arrival, or by Read), a live workspace settles to the idle dot.

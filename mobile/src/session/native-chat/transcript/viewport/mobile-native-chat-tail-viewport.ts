@@ -3,7 +3,7 @@ import { createListenerSet } from '../../../../../../src/shared/collections/list
 
 /** What part of a list's end is on screen: how far the view's bottom sits above the content's end,
  *  and the view's height. Null until the list first scrolls. */
-export type MobileNativeChatTailWindow = { fromEnd: number; height: number }
+type MobileNativeChatTailWindow = { fromEnd: number; height: number }
 
 /** The list's view of its own end, for rows drawn after the transcript (its footer) that are not
  *  windowed with it and must know when they are off screen. Content growth and a resized view move

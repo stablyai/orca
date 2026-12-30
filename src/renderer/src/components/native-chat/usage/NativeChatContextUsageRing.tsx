@@ -8,7 +8,7 @@ import {
   formatContextTokenCount,
   keyContextUsageRows,
   type NativeChatContextUsageSummary
-} from '../../../../../shared/native-chat/native-chat-context-usage-summary'
+} from '#shared/native-chat/native-chat-context-usage-summary'
 
 const RING_SIZE = 16
 const RING_STROKE = 2

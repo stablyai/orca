@@ -1,4 +1,4 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { transitionLaunchDrafts } from '@/store/native-chat/drafts/native-chat-launch-draft-transition'
 import {
   buildLocalFolderUpgradeRenameState,
