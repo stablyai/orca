@@ -1,6 +1,7 @@
 import type { TaskPageGroups } from '../../task-page-groups'
 import { useState } from 'react'
 import { Check, Star } from 'lucide-react'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { composedCommandFilter } from '@/components/ui/command-composed-filter'
 import { Button } from '@/components/ui/button'
@@ -61,7 +62,7 @@ export function TaskPageJiraFavouriteFilters({
           variant="outline"
           size="toolbar"
           className="max-w-44"
-          title={active?.name}
+          title={active?.name ?? t('jira.favourites.label', 'Jira favourites')}
           aria-label={
             active
               ? t('jira.favourites.activeLabel', 'Jira favourites: {{name}}', {
@@ -71,7 +72,12 @@ export function TaskPageJiraFavouriteFilters({
           }
         >
           <Star />
-          <span className="truncate @max-[40rem]/rail-page:hidden">
+          <span
+            className={cn(
+              'truncate @max-[48rem]/rail-page:hidden',
+              !active && '@max-[60rem]/rail-page:hidden'
+            )}
+          >
             {active ? active.name : t('jira.favourites.label', 'Jira favourites')}
           </span>
         </Button>
