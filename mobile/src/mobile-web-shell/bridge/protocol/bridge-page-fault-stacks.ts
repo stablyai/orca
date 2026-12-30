@@ -9,7 +9,12 @@ export const pageFaultStackSchema = z
   .optional()
   .catch(undefined)
 
-export type PageFaultStacks = { stack?: string; componentStack?: string }
+export type PageFaultStacks = {
+  stack?: string
+  componentStack?: string
+  /** One row failed behind its own boundary; the page still runs. */
+  contained?: true
+}
 
 function frames(stack: unknown): string | undefined {
   // Frames only, by script name: the page's URL names its host.

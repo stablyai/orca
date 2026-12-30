@@ -28,7 +28,7 @@ const pairedRepairLane = createSessionTabsAuthorityRepairLane({
 // Why: a drop from a resumed subscription coalesces into a timer an older one scheduled.
 const latestArgsByKey = new Map<string, RetiredEpochCensusArgs>()
 
-export type RetiredEpochCensusArgs = {
+type RetiredEpochCensusArgs = {
   environmentId: string
   expectedEnvironmentPairingRevision?: number
   isCurrent: () => boolean

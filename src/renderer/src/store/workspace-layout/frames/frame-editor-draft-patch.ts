@@ -45,14 +45,14 @@ export function arrivingEditorFiles(
   )
 }
 
-export type FrameEditorDraftPatch = Partial<
+type FrameEditorDraftPatch = Partial<
   Pick<
     AppState,
     'editorDrafts' | 'editorBuffers' | 'frameEditorDraftsByFileId' | 'strandedEditorDrafts'
   >
 >
 
-export type FrameEditorDraftResult = {
+type FrameEditorDraftResult = {
   readonly files: OpenFile[]
   readonly patch: FrameEditorDraftPatch
 }
