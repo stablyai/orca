@@ -231,6 +231,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // A long list opens part way down, so its title and search stay over it.
   header: HEADER_STAYS
     ? {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RN Web renders CSS sticky; this branch never reaches native.
         position: 'sticky' as ViewStyle['position'],
         top: 0,
         zIndex: 1,

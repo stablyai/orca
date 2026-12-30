@@ -11,22 +11,21 @@ import { groupFieldStylesSheet } from '../components/composer-input/composer-inp
 import { triggerError } from '../platform/haptics/haptics'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
-import { translate } from '../i18n/mobile-i18n'
+import { translate, type Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { SettingsNote } from '../settings/settings-screen-frame'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import type { MobileNewTabAgentOption } from '../session/agent-launch/mobile-new-tab-agent-options'
 import type { MobileAutomationRow } from './automation-reply-schema'
 import { automationShowRead } from './automation-operations'
 import { automationOwnedBy } from './use-automation-runs'
+import { useAutomationAgents } from './use-automation-agents'
 import type { HeldAutomationTargets } from './use-automation-targets'
 import {
   automationSetupKey,
   workspaceMatchesSetup,
-  loadAutomationAgents,
   loadAutomationTargets,
   type AutomationTargets
 } from './automation-target-inventory'
@@ -117,27 +116,27 @@ export function AutomationEditor(props: {
   const [error, setError] = useState<string | null>(null)
   const [inventoryLimit, setInventoryLimit] = useState(200)
   const [reload, setReload] = useState(0)
-  const [agentReload, setAgentReload] = useState(0)
   const locked = props.busy || !props.connected
   const disabled = locked || !targets
   const setup = targets?.setups.find((entry) => automationSetupKey(entry) === draft.setupId)
   const workspaces =
     targets?.workspaces.filter((workspace) => setup && workspaceMatchesSetup(workspace, setup)) ??
     []
-  const agentWorkspace = (draft.workspaceMode === 'existing' && draft.workspaceId) || undefined
-  // What the agents are read for, so a project read again doesn't read them again.
-  const agentScope = setup
-    ? JSON.stringify([automationSetupKey(setup), agentWorkspace, agentReload])
-    : null
-  const [agentRead, setAgentRead] = useState<{
-    scope: string
-    options: MobileNewTabAgentOption[]
-    // Kept untranslated: its line follows the language and its kind is read from it.
-    failure?: { error: unknown }
-  } | null>(null)
-  const found = agentRead?.scope === agentScope ? agentRead : null
-  const agents = found?.options ?? NO_AGENTS
-  const agentsLoading = setup ? found === null : targets === null
+  const agentRead = useAutomationAgents({
+    client: props.client,
+    connected: props.connected,
+    setup,
+    workspaceId: (draft.workspaceMode === 'existing' && draft.workspaceId) || undefined,
+    onRead: (options) => {
+      const agentId = options[0]?.agent ?? null
+      // The default agent is part of the untouched form, not an edit to ask about.
+      original.current.agentId ??= agentId
+      const chosen = options.find((option) => option.agent === chosenAgent.current)?.agent
+      setDraft((form) => (form.agentId ? form : { ...form, agentId: chosen ?? agentId }))
+    }
+  })
+  const { agents } = agentRead
+  const agentsLoading = targets === null || agentRead.loading
 
   useEffect(() => {
     if (!props.connected) {
@@ -176,36 +175,6 @@ export function AutomationEditor(props: {
   }, [props.client, props.connected, reload, inventoryLimit])
 
   useEffect(() => {
-    if (!setup || !agentScope || !props.connected) {
-      return
-    }
-    let active = true
-    const generation = props.client.getGeneration?.()
-    void loadAutomationAgents(props.client, setup, agentWorkspace)
-      .then((options) => {
-        if (!active || generation !== props.client.getGeneration?.()) {
-          return
-        }
-        setAgentRead({ scope: agentScope, options })
-        const agentId = options[0]?.agent ?? null
-        // The default agent is part of the untouched form, not an edit to ask about.
-        original.current.agentId ??= agentId
-        const chosen = options.find((option) => option.agent === chosenAgent.current)?.agent
-        setDraft((current) =>
-          current.agentId ? current : { ...current, agentId: chosen ?? agentId }
-        )
-      })
-      .catch((failure: unknown) => {
-        if (active && generation === props.client.getGeneration?.()) {
-          setAgentRead({ scope: agentScope, options: NO_AGENTS, failure: { error: failure } })
-        }
-      })
-    return () => {
-      active = false
-    }
-  }, [props.client, props.connected, agentScope])
-
-  useEffect(() => {
     props.onDraftChange(draft)
   }, [draft, props.onDraftChange])
 
@@ -224,10 +193,7 @@ export function AutomationEditor(props: {
     settled &&
     targets !== null &&
     !agentsLoading &&
-    draft.name.trim() !== '' &&
-    draft.prompt.trim() !== '' &&
-    draft.agentId !== null &&
-    (draft.workspaceMode !== 'existing' || draft.workspaceId !== '') &&
+    filledIn(draft) &&
     (row !== undefined || setup !== undefined)
   function submit() {
     const validation = validateAutomationDraft(draft, current)
@@ -259,25 +225,21 @@ export function AutomationEditor(props: {
       }
     />
   )
-  const agentError = found?.failure ? automationErrorMessage(found.failure.error, t) : null
+  const agentError = agentRead.failure ? automationErrorMessage(agentRead.failure.error, t) : null
   const noAgents = !agentsLoading && !agentError && setup && agents.length === 0 && !row
   // A failed save lands in the page's notes, which the sheet covers.
   const note = error ?? agentError ?? props.saveError
   // Refreshing can't help a host too old to check agents; the notice offers the update instead.
-  const hostOutdated = !error && isAgentVerificationRefusal(found?.failure?.error)
+  const hostOutdated = !error && isAgentVerificationRefusal(agentRead.failure?.error)
   const main = (
     <View>
       <SheetHeader
         title={
-          section === 'prompt'
-            ? t('automations.mobile.instructions', 'Instructions')
-            : section === 'where'
-              ? t('automations.mobile.where', 'Where')
-              : section === 'when'
-                ? t('automations.mobile.schedule', 'Schedule')
-                : row
-                  ? t('automations.mobile.editAutomation', 'Edit automation')
-                  : t('automations.mobile.newAutomation', 'New automation')
+          section
+            ? sectionTitle(section, t)
+            : row
+              ? t('automations.mobile.editAutomation', 'Edit automation')
+              : t('automations.mobile.newAutomation', 'New automation')
         }
         subtitle={section ? current?.name : undefined}
         leading={{
@@ -313,9 +275,7 @@ export function AutomationEditor(props: {
               accent
               disabled={props.busy || !props.connected}
               onPress={() =>
-                error && !settled
-                  ? setReload((value) => value + 1)
-                  : setAgentReload((value) => value + 1)
+                error && !settled ? setReload((value) => value + 1) : agentRead.retry()
               }
             />
           </ListGroup>
@@ -435,7 +395,23 @@ export function AutomationEditor(props: {
   )
 }
 
-const NO_AGENTS: MobileNewTabAgentOption[] = []
+function filledIn(draft: AutomationDraft): boolean {
+  return (
+    draft.name.trim() !== '' &&
+    draft.prompt.trim() !== '' &&
+    draft.agentId !== null &&
+    (draft.workspaceMode !== 'existing' || draft.workspaceId !== '')
+  )
+}
+
+function sectionTitle(section: AutomationEditorSection, t: Translate): string {
+  if (section === 'prompt') {
+    return t('automations.mobile.instructions', 'Instructions')
+  }
+  return section === 'where'
+    ? t('automations.mobile.where', 'Where')
+    : t('automations.mobile.schedule', 'Schedule')
+}
 
 const stylesSheet = themedStyleSheet(() => ({
   content: { gap: spacing.sm, paddingBottom: spacing.xl },
