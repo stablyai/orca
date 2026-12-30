@@ -1,6 +1,6 @@
 import { hasAsyncQuestionDraft } from './native-chat-async-question-draft'
-import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
-import { nativeChatAskDismissKey } from '../../../../../shared/native-chat/input/questions/native-chat-ask-dismiss-key'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
+import { nativeChatAskDismissKey } from '#shared/native-chat/input/questions/native-chat-ask-dismiss-key'
 import { useNativeChatPaneLifetimeEffect } from '../pane/ownership/native-chat-pane-lifetime'
 import {
   useCallback,
