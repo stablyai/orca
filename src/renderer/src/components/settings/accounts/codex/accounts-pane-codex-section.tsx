@@ -8,7 +8,7 @@ import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { renderCodexAccountRow } from './accounts-pane-codex-account-row'
 import { AccountProvider, useAccountFilter } from '../account-provider'
 import { AccountRosterStatus } from '../account-roster-status'
-import { managedProviderSummary } from '../managed-provider-summary'
+import { codexNeedsSetup, managedProviderSummary } from '../managed-provider-summary'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import { getCodexAccountRuntimeLabel } from '../scope/accounts-pane-runtime'
 import { getObservedCodexAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
@@ -35,6 +35,7 @@ function CodexAccounts({
   const name = 'Codex'
   const { query, match } = useAccountFilter(name)
   const summary = managedProviderSummary(model, 'codex', t)
+  const setup = codexNeedsSetup(model)
   const searchText = (account: AccountsPaneSectionModel['visibleCodexAccounts'][number]) => {
     const plan = getObservedCodexAccountPlan(
       model.codexAccountUsage,
@@ -78,9 +79,10 @@ function CodexAccounts({
       id="accounts-codex"
       name={name}
       count={summary.count}
-      current={summary.current}
-      limits={summary.limits}
-      matches={showSystem}
+      configured={!setup}
+      current={setup ? undefined : summary.current}
+      limits={setup ? null : summary.limits}
+      matches={setup ? match() : showSystem}
       matchedCount={
         query
           ? visibleCodexAccounts.filter((account) => match(searchText(account))).length
@@ -100,7 +102,7 @@ function CodexAccounts({
         )}
         className="@container"
       >
-        {activeCodexAuthWarning ? (
+        {!setup && activeCodexAuthWarning ? (
           <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
             <span>
@@ -154,6 +156,13 @@ function CodexAccounts({
         ) : null}
         {!summary.loaded ? (
           <AccountRosterStatus model={model} />
+        ) : setup ? (
+          <AccountCardPlaceholder>
+            {t(
+              'auto.components.settings.Settings.21f09426ea',
+              'Orca uses your existing logins. Add accounts here to switch between them.'
+            )}
+          </AccountCardPlaceholder>
         ) : (
           <>
             <SavedAccountList

@@ -12,6 +12,7 @@ import type { useAutomaticAccountSwitching } from './providers/AutomaticAccountS
 import { AccountSwitchingBehavior, ProviderSettings } from './account-switching-behavior'
 import { AccountQuery } from './account-filter'
 import { ProviderDirectory } from './account-provider'
+import { codexNeedsSetup } from './managed-provider-summary'
 import { AccountRowActionButton } from './provider-account-list'
 import { appStoreActions } from '@/store/actions'
 import { CodexLoginLinkNotice } from './codex/CodexLoginLinkNotice'
@@ -70,9 +71,11 @@ export function AccountDirectory({
   const body = useRef<HTMLDivElement>(null)
   const narrow = useIsNarrowerThan(root, 576)
   const initial =
-    model.visibleCodexAccounts.length || !model.visibleClaudeAccounts.length
-      ? 'accounts-codex'
-      : 'accounts-claude'
+    !model.visibleCodexAccounts.length && model.visibleClaudeAccounts.length
+      ? 'accounts-claude'
+      : codexNeedsSetup(model)
+        ? null
+        : 'accounts-codex'
   const crowded =
     narrow && Math.max(model.visibleCodexAccounts.length, model.visibleClaudeAccounts.length) > 4
   const expanded = selection === undefined ? (crowded ? null : initial) : selection

@@ -7,6 +7,42 @@ import {
 } from '../../provider-accounts/provider-account-visibility'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 
+export function codexNeedsSetup(model: AccountsPaneSectionModel): boolean {
+  const identity = model.systemCodexIdentity
+  // Unreadable and malformed auth files also report 'none', but still have hasAuth set.
+  if (
+    !model.codexAccountsLoaded ||
+    model.rosterFailed ||
+    model.accountRuntime.runtime !== 'host' ||
+    model.codexAccounts.accounts.length ||
+    !model.systemCodexMissingSignIn ||
+    identity?.hasAuth !== false ||
+    identity.email ||
+    identity.providerAccountId ||
+    identity.workspaceLabel ||
+    model.codexConfigSyncWarning
+  ) {
+    return false
+  }
+  const usage = getObservedAccountUsage(model.codexAccountUsage, {
+    accountId: null,
+    runtime: 'host',
+    wslDistro: null
+  })
+  // Missing auth returns unavailable. Keep real errors and any retained successful reading.
+  const metadata = usage?.usageMetadata
+  return (
+    usage?.status !== 'ok' &&
+    usage?.status !== 'error' &&
+    !metadata?.readingAccount &&
+    !metadata?.lastSuccessfulSource &&
+    !metadata?.apiKeyBilling &&
+    (!metadata?.failureKind ||
+      metadata.failureKind === 'missing-credentials' ||
+      metadata.failureKind === 'cli-unavailable')
+  )
+}
+
 export function managedProviderSummary(
   model: AccountsPaneSectionModel,
   provider: 'codex' | 'claude',
