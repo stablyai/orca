@@ -9,7 +9,10 @@ import { isActiveTeamSessionUnreadable } from '../orca-profiles/cloud-auth/activ
 import { z } from 'zod'
 import { BotShareIdSchema } from '#shared/bots/sharing/bot-team-shares'
 import type { SharedBotHostsState } from '#shared/bots/shared-with-me/shared-bot-hosts'
-import { retireStateOfEndedSharedHosts } from '../runtime/environments/saved-runtime-environments'
+import {
+  closeSharedHosts,
+  retireStateOfEndedSharedHosts
+} from '../runtime/environments/saved-runtime-environments'
 import { translateMain } from '../i18n/main-i18n'
 import { setSharedBotAnswerTranslator } from '../bots/shared-with-me/shared-bot-host-answers'
 import type { SharedBotHosts } from '../bots/shared-with-me/shared-bot-hosts'
@@ -21,7 +24,7 @@ import {
 import { setSharedHostsOwner } from '../bots/shared-with-me/runtime-environment-shared-hosts'
 import { removeOldSharedBotHomes } from '../bots/shared-with-me/shared-bot-home-cleanup'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
+import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
 
 const ShareArgs = lazyZodSchema(() => z.object({ shareId: BotShareIdSchema }))
 const SendAgainArgs = lazyZodSchema(() =>
@@ -62,7 +65,10 @@ export function registerSharedBotHostsHandlers(args: {
   const hosts = createSharedBotHosts({
     userDataPath: args.userDataPath,
     cloud: getCloud,
-    account: () => getCloud()?.signedInAccount() ?? null,
+    account: backendLifetime
+      ? () => getCloud()?.knownAccount() ?? null
+      : () => getCloud()?.signedInAccount() ?? null,
+    onlyAccount: backendLifetime ? true : undefined,
     ownAgents: () => ({
       bots: store.getBots(),
       hostKey: runtime.parts.host.botShareDevices?.getE2EEPublicKey() ?? null
@@ -121,6 +127,22 @@ export function registerSharedBotHostsHandlers(args: {
     return outcome !== null
   })
   setSharedHostsOwner(hosts, backendLifetime)
+  if (backendLifetime) {
+    const close = () =>
+      closeSharedHosts(new Set(hosts.store.list().map((entry) => entry.environmentId)))
+    getCloud()?.onAccountSwitched(() => {
+      if (!backendLifetime.aborted) {
+        close()
+        void hosts.ready().then(() => send(hosts.state()))
+      }
+    })
+    const unsubscribe = onTeamSharingSwitched((on) => {
+      if (!on) {
+        close()
+      }
+    })
+    backendLifetime.addEventListener('abort', unsubscribe, { once: true })
+  }
   // Started after it, so no refresh rewrites a share while its old home is removed.
   const stopFollowing = followSharedBotHosts(hosts, {
     cloud: getCloud,
