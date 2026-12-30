@@ -687,6 +687,10 @@ describe('whom a turn is for, in its reads and its posts', () => {
     }
     expect(await whom([DANA], { opens: requestMail, asks: [OWNER] })).toEqual(DANA)
     const notOwner = { kind: 'unknown', notOwner: true }
+    const external = { kind: 'external', source: 'a2a', clientId: 'fixture-client' }
+    for (const asks of [[external], [OWNER, external]]) {
+      expect.soft(await whom(asks, { opens: requestMail, asks })).toEqual(notOwner)
+    }
     expect(await whom([DANA], { opens: requestMail, asks: [SOL] })).toEqual(notOwner)
     expect(await whom([DANA], { opens: requestMail, asks: [NOBODY] })).toEqual(notOwner)
     expect(await whom([NOBODY], { opens: requestMail, asks: [NOBODY] })).toEqual(NOBODY)
