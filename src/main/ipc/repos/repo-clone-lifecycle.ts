@@ -1,10 +1,11 @@
-import type { BrowserWindow } from 'electron'
+import type { BrowserWindow, IpcMainInvokeEvent } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import { keepAddedProject } from '../../workspaces/catalog/project-add-claims'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/repository/appearance/repo-badge-color'
 import { getGitCloneFailureMessage } from '../../../shared/git/remotes/git-clone-failure-message'
 import { gitSpawnAfterWindowsEnvironmentReady } from '../../git/command-runner/git-spawn'
@@ -91,7 +92,7 @@ export function registerRepoCloneHandlers(
     checkCloneTarget(args, findLocalSaved, LOCAL_EXECUTION_HOST_ID)
   )
 
-  ipc.handle('repos:clone', async (event, requested: RepoCloneArgs): Promise<Repo> => {
+  const cloneRepo = async (event: IpcMainInvokeEvent, requested: RepoCloneArgs): Promise<Repo> => {
     const args = { ...requested, url: cloneUrlFromForgePage(requested.url) }
     const { clonePath, saved } = await admitClonePath(
       store,
@@ -299,5 +300,9 @@ export function registerRepoCloneHandlers(
     }
     enqueueMetadata([repo])
     return repo
-  })
+  }
+
+  ipc.handle('repos:clone', (event, requested: RepoCloneArgs) =>
+    keepAddedProject(store, () => cloneRepo(event, requested))
+  )
 }
