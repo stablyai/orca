@@ -1,9 +1,9 @@
 {
-  "note": "only the agent row again, status read from the earliest moment",
+  "note": "rebased fix with one shared pause; thread blocks, key delay and output that fits",
   "run": "trial",
-  "packages": "52720631393",
-  "main": "0c4f7be0ec56579ec287891aab3153171f4f34d2",
-  "fix": "60913468b28eef1830df90994fd2032c3b878e19",
+  "packages": "",
+  "main": "fc5a6e16a1a2c2538b85278fecf8e9cb22f877c2",
+  "fix": "e93004a862eb566a006806045ea5be06d7c8a3ac",
   "os": ["ubuntu-24.04", "windows-2025"],
   "counted": [
     {
@@ -35,35 +35,34 @@
   "rows": [
     {
       "os": "ubuntu-24.04",
-      "rows": "agent agent2"
+      "rows": "typed switch several quit again agent agent2"
     },
     {
       "os": "windows-2025",
-      "rows": "agent agent2"
+      "rows": "typed switch several quit again agent agent2"
     }
   ],
-  "try": 3,
-  "trial_done": [
+  "try": 4,
+  "trial": [
     {
       "os": "ubuntu-24.04",
-      "sessions": "7111 main:1:nolook copy:1:nolook fix:1:nolook main:20:nolook copy:20:nolook fix:20:nolook; 7112 copy:20:nolook fix:20:nolook main:20:nolook copy:1:nolook fix:1:nolook main:1:nolook same:1:nolook same:20:nolook; 7113 fix:1:nolook main:1:nolook copy:1:nolook fix:20:nolook main:20:nolook copy:20:nolook",
-      "expect": 20
+      "sessions": "7411 main:1:nolook copy:1:nolook fix:1:nolook copy:20:nolook fix:20:nolook main:20:nolook fix:20:nolook:fit copy:20:nolook:fit main:20:nolook:fit; 7412 fix:20:nolook main:20:nolook copy:20:nolook main:20:nolook:fit fix:20:nolook:fit copy:20:nolook:fit copy:1:nolook fix:1:nolook main:1:nolook; 7413 copy:20:nolook:fit main:20:nolook:fit fix:20:nolook:fit fix:1:nolook main:1:nolook copy:1:nolook main:20:nolook copy:20:nolook fix:20:nolook",
+      "expect": 27
     },
     {
       "os": "ubuntu-24.04",
-      "sessions": "7121 fix:1:nolook copy:1:nolook main:1:nolook fix:20:nolook copy:20:nolook main:20:nolook; 7122 main:20:nolook fix:20:nolook copy:20:nolook main:1:nolook fix:1:nolook copy:1:nolook same:1:nolook same:20:nolook; 7123 copy:1:nolook main:1:nolook fix:1:nolook copy:20:nolook main:20:nolook fix:20:nolook",
-      "expect": 20
+      "sessions": "7421 copy:1:nolook fix:1:nolook main:1:nolook fix:20:nolook main:20:nolook copy:20:nolook main:20:nolook:fit fix:20:nolook:fit copy:20:nolook:fit; 7422 main:20:nolook copy:20:nolook fix:20:nolook copy:20:nolook:fit main:20:nolook:fit fix:20:nolook:fit fix:1:nolook main:1:nolook copy:1:nolook; 7423 fix:20:nolook:fit copy:20:nolook:fit main:20:nolook:fit main:1:nolook copy:1:nolook fix:1:nolook copy:20:nolook fix:20:nolook main:20:nolook",
+      "expect": 27
     },
     {
       "os": "windows-2025",
-      "sessions": "7131 main:1:nolook copy:1:nolook fix:1:nolook main:20:nolook copy:20:nolook fix:20:nolook; 7132 copy:20:nolook fix:20:nolook main:20:nolook copy:1:nolook fix:1:nolook main:1:nolook same:1:nolook same:20:nolook; 7133 fix:1:nolook main:1:nolook copy:1:nolook fix:20:nolook main:20:nolook copy:20:nolook",
-      "expect": 20
+      "sessions": "7431 fix:1:nolook main:1:nolook copy:1:nolook main:20:nolook copy:20:nolook fix:20:nolook copy:20:nolook:fit main:20:nolook:fit fix:20:nolook:fit; 7432 copy:20:nolook fix:20:nolook main:20:nolook fix:20:nolook:fit copy:20:nolook:fit main:20:nolook:fit main:1:nolook copy:1:nolook fix:1:nolook; 7433 main:20:nolook:fit fix:20:nolook:fit copy:20:nolook:fit copy:1:nolook fix:1:nolook main:1:nolook fix:20:nolook main:20:nolook copy:20:nolook",
+      "expect": 27
     },
     {
       "os": "windows-2025",
-      "sessions": "7141 fix:1:nolook copy:1:nolook main:1:nolook fix:20:nolook copy:20:nolook main:20:nolook; 7142 main:20:nolook fix:20:nolook copy:20:nolook main:1:nolook fix:1:nolook copy:1:nolook same:1:nolook same:20:nolook; 7143 copy:1:nolook main:1:nolook fix:1:nolook copy:20:nolook main:20:nolook fix:20:nolook",
-      "expect": 20
+      "sessions": "7441 main:1:nolook copy:1:nolook fix:1:nolook copy:20:nolook fix:20:nolook main:20:nolook fix:20:nolook:fit copy:20:nolook:fit main:20:nolook:fit; 7442 fix:20:nolook main:20:nolook copy:20:nolook main:20:nolook:fit fix:20:nolook:fit copy:20:nolook:fit copy:1:nolook fix:1:nolook main:1:nolook; 7443 copy:20:nolook:fit main:20:nolook:fit fix:20:nolook:fit fix:1:nolook main:1:nolook copy:1:nolook main:20:nolook copy:20:nolook fix:20:nolook",
+      "expect": 27
     }
-  ],
-  "trial": []
+  ]
 }

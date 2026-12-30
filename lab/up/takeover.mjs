@@ -1,4 +1,4 @@
-// LAB ONLY. node takeover.mjs <round> <main|copy|fix|same>:<terminals>[:nolook] ...  See "Output kept through a takeover" in RULE.md.
+// LAB ONLY. node takeover.mjs <round> <main|copy|fix|same>:<terminals>[:nolook[:fit]] ...  See "Output kept through a takeover" in RULE.md.
 import * as fs from 'node:fs'
 import { join } from 'node:path'
 import * as L from './lib.mjs'
@@ -33,17 +33,20 @@ const mib = (pid) => {
   return Math.round(v * 10) / 10
 }
 async function session(spec) {
-  const [side, size, nolook] = spec.split(':'),
+  const [side, size, nolook, fit] = spec.split(':'),
+    // 40,000 lines are 1.4 MB: the service keeps all of it, in main too.
+    burst = fit ? 40000 : 90000,
     build = side === 'fix' ? 'fix' : 'main'
   const from = `1.4.327-lab.${build}`,
     to = side === 'same' ? from : `${from}2`
-  const id = [round, side, size, nolook].filter(Boolean).join('-'),
+  const id = [round, side, size, nolook, fit].filter(Boolean).join('-'),
     r = {
       id,
       round: +round,
       side,
       size: +size,
       look: !nolook,
+      fit: Boolean(fit),
       os: `${process.platform}-${process.arch}`
     }
   const o = new L.Orca(L.newProfile(id)),
@@ -64,7 +67,7 @@ async function session(spec) {
       T.push(await make(o, `t${i}`))
     }
     for (const t of T) {
-      await send(o, t, cmd(node, join(L.HERE, 'spill.cjs'), o.x, t.name))
+      await send(o, t, cmd(node, join(L.HERE, 'spill.cjs'), o.x, t.name, '-', burst))
     }
     await until('all started', () => T.every((t) => count(f(t, 'at'))), 90000, 500)
     // The one on screen is the newest, so it isn't first merely because it is the oldest.
@@ -75,7 +78,7 @@ async function session(spec) {
     need(!(await o.quit()).forced, 'the app did not quit')
     const t0 = Date.now()
     fs.writeFileSync(join(o.x, 'go'), '')
-    await until('all wrote', () => T.every((t) => count(f(t, 'at')) >= 90000), 400000, 500)
+    await until('all wrote', () => T.every((t) => count(f(t, 'at')) >= burst), 400000, 500)
     r.writeMs = Date.now() - t0
     await sleep(10000)
     r.closedBefore = mib(r.old.pid)
@@ -133,6 +136,14 @@ async function session(spec) {
       40
     ).catch(() => {})
     r.clicked = clicked && clicked - o.openedAt
+    // What the user feels while the hidden ones still restore: a key every 100 ms, from the press until the program has it.
+    r.keys = []
+    for (const until = Date.now() + 5000; Date.now() < until;) {
+      const at = Date.now()
+      await o.page.keyboard.press('k')
+      r.keys.push([at])
+      await sleep(Math.max(0, 100 - (Date.now() - at)))
+    }
     // Whether older lines still come after the screen is right.
     r.buffer = []
     for (let i = 0; i < 6; i++) {
@@ -183,6 +194,25 @@ async function session(spec) {
       .map((p) => ({ ...p, asked: mark(p.asked), at: mark(p.at) }))
     r.screen = screen.slice(0, 80).map((s) => [mark(s[0]), ...s.slice(1)])
     r.wrote = wrote.slice(0, 1)
+    // From a line's writing to its showing, for the first 10 s of the open window.
+    r.shownAfter = wrote
+      .filter(([, at]) => at > o.openedAt + r.drawnMs && at < o.openedAt + r.drawnMs + 10000)
+      .map(([n, at]) => [
+        mark(at),
+        (screen.find((s) => s[0] >= at && s[2] >= n)?.[0] ?? Number.NaN) - at
+      ])
+    const got = text(f(V, 'keyat'))
+      .split('\n')
+      .flatMap((l) => [...(l.split(' ')[1] ?? '')].map((c) => [c, +l.split(' ')[0]]))
+      .filter(([c]) => c === 'k')
+    r.keysLost = r.keys.length - got.length
+    r.keys = r.keys.map(([at], i) => [mark(at), (got[i]?.[1] ?? Number.NaN) - at])
+    r.blocks = seen.blocks
+      .filter((b) => b[0] < o.openedAt + 60000)
+      .map(([at, ms]) => [mark(at), ms])
+    r.windowBlocks = (await o.page.evaluate(() => globalThis.__blocks ?? []))
+      .filter((b) => b[0] < o.openedAt + 60000)
+      .map(([at, ms]) => [mark(at), ms])
     r.shown = V.tabId
     r.startup = [...o.log.slice(logAt).matchAll(/^\[startup\] (\S+) t=(\d+)(.*)$/gm)].map((m) => [
       m[1],

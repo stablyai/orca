@@ -4,7 +4,15 @@
 export const watchApp = (app) =>
   app.evaluate(({ ipcMain, webContents, app: a }) => {
     const now = () => Math.round(performance.timeOrigin + performance.now())
-    const seen = (globalThis.__reopen = { installed: now(), calls: [], pane: [] })
+    const seen = (globalThis.__reopen = { installed: now(), calls: [], pane: [], blocks: [] })
+    let beat = now()
+    setInterval(() => {
+      const t = now()
+      if (t - beat > 25) {
+        seen.blocks.push([beat, t - beat])
+      }
+      beat = t
+    }, 5)
     const WANTED =
       /"type":"(exportHandoverState|importHandoverState|completeHandoverRetirement|rebindEndpoint|takePendingOutput|getSnapshot|createOrAttach)"/
     const { statSync } = process.getBuiltinModule('node:fs')
@@ -125,7 +133,16 @@ export const PAGE = () => {
     return
   }
   const log = (globalThis.__screen = [])
-  let was = ''
+  let was = '',
+    beat = performance.now()
+  globalThis.__blocks = []
+  setInterval(() => {
+    const t = performance.now()
+    if (t - beat > 25) {
+      globalThis.__blocks.push([Math.round(performance.timeOrigin + beat), Math.round(t - beat)])
+    }
+    beat = t
+  }, 5)
   setInterval(() => {
     const rows = [...document.querySelectorAll('.terminal-pane-root .xterm-rows')].find((e) =>
       e.checkVisibility()

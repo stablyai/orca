@@ -5,7 +5,7 @@ const trial = +(/^--trial=(\d+)$/.exec(process.argv[2])?.[1] ?? 0)
 const all = process.argv.slice(trial ? 3 : 2).flatMap((d) =>
   fs
     .readdirSync(d, { recursive: true })
-    .filter((f) => /\d+-(main|copy|fix|same)-\d+(-nolook)?\.json$/.test(f))
+    .filter((f) => /\d+-(main|copy|fix|same)-\d+(-nolook)?(-fit)?\.json$/.test(f))
     .map((f) => JSON.parse(fs.readFileSync(join(d, f), 'utf8')))
 )
 const med = (a) => {
@@ -171,6 +171,44 @@ export const judgeStates = (fix, main, limit) => {
     throw new Error(`the judge is wrong in case ${off}: ${cases[off]}`)
   }
 }
+/** What the user feels between the first drawing and the moment every terminal has its data. */
+const felt = (r) => {
+  const { allMs } = judged(r) ?? {},
+    within = (l) =>
+      (l ?? []).filter(([at, v]) => v !== null && at >= r.drawnMs && at <= allMs).map(([, v]) => v),
+    max = (l) => (l.length ? Math.max(...l) : 0),
+    keys = within(r.keys),
+    lines = within(r.shownAfter)
+  // A block that began before the drawing counts as far as it lies after it.
+  const blocks = (l) =>
+    max(
+      (l ?? [])
+        .filter(([at, ms]) => at + ms > r.drawnMs && at < allMs)
+        .map(([at, ms]) => Math.min(ms, at + ms - r.drawnMs))
+    )
+  return {
+    'app blocked at most': blocks(r.blocks),
+    'window blocked at most': blocks(r.windowBlocks),
+    'key median': keys.length ? med(keys) : Number.NaN,
+    'key at most': max(keys),
+    'line shown after, median': lines.length ? med(lines) : Number.NaN,
+    'line shown after, at most': max(lines),
+    keys: keys.length,
+    'keys lost': r.keysLost
+  }
+}
+/** What came back, and how long that took per MiB from the first terminal asked for to the last fed. */
+const restored = (r) => {
+  const rows = r.lines.reduce((n, l) => n + l.kept, 0),
+    mib = (rows * 36) / 1048576,
+    ms = judged(r).allMs - split(r)['first terminal asked at']
+  return {
+    rows,
+    'MiB of text': +mib.toFixed(2),
+    'restoring ms': ms,
+    'ms per MiB': Math.round(ms / mib)
+  }
+}
 const flagged = (r) => (r.held ?? []).filter((h) => h.overflowed === true).length
 const bad = (r) =>
   r.lines.filter(
@@ -186,13 +224,17 @@ const bad = (r) =>
 const lacks = (r) =>
   r.done
     ? [
-        r.look !== false && flagged(r) !== r.size && `flag of ${r.size - flagged(r)} terminal(s)`,
+        !r.fit &&
+          r.look !== false &&
+          flagged(r) !== r.size &&
+          `flag of ${r.size - flagged(r)} terminal(s)`,
         r.look !== false &&
           r.held?.length !== r.size &&
           `one session per terminal (${r.held?.length})`,
         r.lines?.length !== r.size && 'lines of every terminal',
         !(r.side === 'same' || judged(r)?.allMs) && 'the times of a reopening',
-        r.lines?.some((l) => !(l.kept > 0) || !(l.written >= 90000)) && 'line counts',
+        r.lines?.some((l) => !(l.kept > 0) || !(l.written >= (r.fit ? 40000 : 90000))) &&
+          'line counts',
         ...['drawnMs', 'closedBefore', 'openAfterTakeover', 'closedAfter'].map(
           (k) => !(r[k] > 0) && k
         ),
@@ -201,11 +243,15 @@ const lacks = (r) =>
       ].filter(Boolean)
     : ['its end']
 for (const os of [...new Set(all.map((r) => r.os))].sort()) {
-  for (const size of [1, 20]) {
-    console.log(`\n== ${os}, ${size} terminal(s)`)
+  for (const [size, fit] of [
+    [1, false],
+    [20, false],
+    [20, true]
+  ]) {
+    console.log(`\n== ${os}, ${size} terminal(s)${fit ? ', output that fits' : ''}`)
     const of = (side) =>
       all
-        .filter((r) => r.os === os && r.size === size && r.side === side)
+        .filter((r) => r.os === os && r.size === size && Boolean(r.fit) === fit && r.side === side)
         .sort((a, b) => a.round - b.round)
     const whole = (side, look = true) =>
       of(side).filter((r) => !lacks(r).length && (r.look !== false) === look)
@@ -251,6 +297,25 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
         )
       }
     }
+    for (const [what, f] of [
+      ['FELT', felt],
+      ['RESTORED', restored]
+    ]) {
+      for (const side of ['main', 'copy', 'fix']) {
+        const list = of(side)
+          .filter((r) => r.keys && !lacks(r).length)
+          .map(f)
+        if (list.length) {
+          console.log(
+            `${what} ${side}, median [worst]: ${Object.keys(list[0])
+              .map(
+                (k) => `${k} ${med(list.map((x) => x[k]))} [${Math.max(...list.map((x) => x[k]))}]`
+              )
+              .join(', ')}`
+          )
+        }
+      }
+    }
     // Counted times come from sessions without the look where there are any.
     const plain = whole('fix', false).length === 0
     for (const other of ['fix', 'copy']) {
@@ -263,6 +328,12 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
           console.log(`${other} - main, ${k}: median ${med(d)} (${d.join(' ')})`)
         }
         const [verdict, why] = judgeReopening(pairs, LIMIT.drawnMs[size])
+        if (fit) {
+          const i = interval(pairs.map(([a, b]) => a.allMs - b.allMs))
+          console.log(
+            `NOT SLOWER ${other}, output that fits: ${!i ? 'UNDECIDED, fewer than 6 pairs' : i[0] > 0 ? 'FAIL' : 'not shown slower'}, all terminals ${i?.join(' to ')}`
+          )
+        }
         console.log(`REOPENING ${other}, limit ${LIMIT.drawnMs[size]}: ${verdict}, ${why}`)
       }
     }

@@ -1,7 +1,8 @@
-// spill.cjs <dir> <name> [title]: one line, then on <dir>/go 90,000 lines at once (3.2 MB), then 20 lines a second until <dir>/stop.
+// spill.cjs <dir> <name> [title|-] [lines]: one line, then on <dir>/go 90,000 lines at once (3.2 MB), then 20 lines a second until <dir>/stop.
 const fs = require('node:fs'),
   { join } = require('node:path')
-const [dir, name, title] = process.argv.slice(2)
+const [dir, name, title, burstLines] = process.argv.slice(2),
+  BURST = +(burstLines ?? 90000)
 // Each terminal has its own letters, so a line in the wrong one is noticed.
 const letters = 'abcdefghijklmnopqrstuvwxyz',
   turn = +/\d+$/.exec(name)[0] % 26,
@@ -21,11 +22,12 @@ fs.writeFileSync(join(dir, `${name}.spillpid`), String(process.pid))
 process.stdin.setRawMode?.(true)
 process.stdin.on('data', (d) => {
   fs.appendFileSync(join(dir, `${name}.keys`), d)
+  fs.appendFileSync(join(dir, `${name}.keyat`), `${Date.now()} ${d}\n`)
   if (d.includes('q') && !fs.existsSync(join(dir, `${name}.key`))) {
     fs.writeFileSync(join(dir, `${name}.key`), String(Date.now()))
   }
 })
-if (title) {
+if (title && title !== '-') {
   process.stdout.write(`\x1b]0;${title}\x07`)
 }
 process.stdout.write(line())
@@ -48,10 +50,10 @@ const steady = () => {
 }
 const burst = () => {
   let s = ''
-  for (let i = 0; i < 400 && n < 90000; i++) {
+  for (let i = 0; i < 400 && n < BURST; i++) {
     s += line()
   }
-  process.stdout.write(s, () => (n < 90000 ? setImmediate(burst) : steady()))
+  process.stdout.write(s, () => (n < BURST ? setImmediate(burst) : steady()))
 }
 const wait = setInterval(() => {
   if (fs.existsSync(join(dir, 'go'))) {

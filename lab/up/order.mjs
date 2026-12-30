@@ -125,6 +125,14 @@ async function row(name) {
       await sleep(3000)
       wrong(text(f(T[3], 'keys')) === TYPED, `typed ${j(text(f(T[3], 'keys')))}`)
       wrong(!T.some((t) => t !== T[3] && text(f(t, 'keys'))), 'keys in another terminal')
+    } else if (name === 'several') {
+      // One after another, faster than each is restored.
+      await drawn(V)
+      for (const t of T.slice(0, 12)) {
+        await tab(t)
+        await sleep(300)
+      }
+      await drawn(T[11])
     } else if (name === 'quit' || name === 'again') {
       await drawn(V)
       o.main ??= await o.app.evaluate(() => process.pid)
@@ -192,6 +200,9 @@ async function row(name) {
       wrong(side !== 'fix' || l.kept >= 4900, `${t.name} kept ${l.kept}`)
     }
     wrong(!T.some((t) => !alive(t.pid)), 'a shell is gone')
+    // A restore that ran out of its 5 s shows the short screen instead of the history.
+    r.late = o.log.split('snapshot overlay deadline exceeded').length - 1
+    wrong(side !== 'fix' || !r.late, `${r.late} restores ran out of time`)
     const left = join(o.ud, 'daemon')
     r.files = fs.readdirSync(left, { recursive: true }).filter((x) => /ho-bundle/.test(String(x)))
     wrong(!r.files.length, `handover files left ${r.files}`)
@@ -226,7 +237,8 @@ async function row(name) {
         quit: r.quitMs,
         before: r.before,
         seen: r.seen,
-        files: r.files
+        files: r.files,
+        late: r.late
       },
       3000
     )

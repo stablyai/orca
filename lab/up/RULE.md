@@ -424,3 +424,17 @@ Run 52720631393 (main 0c4f7be0ec5, fix 60913468b28), trial on Linux and Windows 
 failed on main and the fix alike, with the same values: it expected "working" to have stayed as it was before the quit, but a silent agent had dropped to idle by then and its title says working
 again after the reopening. It also read the status only after the tabs were back. Changed before its second run: the status is read through the handle known from before, from the first moment on; an
 agent whose title says idle must never be anything else, one whose title says working may be either, and both must end as running agents. The other rows aren't run again.
+
+Next trial, written before any of its sessions. main is fc5a6e16a1a, the fix e93004a862e, one commit on top. New in the fix: terminals opened one after another share one pause, at most 1 s in every 5,
+because a restore has 5 s in all and then shows only the short screen; and histories deeper than 5,000 rows never pause, because main saves those one at a time (PR 94718).
+
+Limits are unchanged. If only the guard for all terminals fails, nothing is tuned towards it and no counted run starts; the lead decides from the numbers. Reported next to it, judged by no limit:
+
+- Rows that came back in each build, and the time per MiB of their text from the first terminal asked for to the last fed. main drops history, so it has less to do.
+- Until every terminal is fed: the longest time the app's own thread and the window's thread were held (a 5 ms timer; anything above 25 ms), the time from the press of a key, one every 100 ms, until
+  the program has it, and from the writing of a line until it shows (looked at every 20 ms).
+
+New case, 20 terminals of 40,000 lines (1.4 MB) each, which main's service keeps whole too. There the fix must not be slower: it fails if the whole interval of all terminals lies above 0. An
+interval that includes 0 says only that no slowdown was shown, so it is given with its width.
+
+New row, several: twelve hidden terminals are opened one after another, 300 ms apart, right after the first drawing. In all rows on the fix the app's log must hold no restore that ran out of its 5 s.
