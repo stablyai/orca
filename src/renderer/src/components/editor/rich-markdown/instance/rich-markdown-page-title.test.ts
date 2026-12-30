@@ -266,7 +266,7 @@ describe('RichMarkdownPageTitle and starter templates', () => {
     }
   })
 
-  it('groups IME title promotion with composed input even when compositionend fires >500ms later', () => {
+  it('groups IME title promotion with composed input even when compositionend fires >500ms later', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(1_000)
     const { editor } = createPageEditor(true)
@@ -278,6 +278,8 @@ describe('RichMarkdownPageTitle and starter templates', () => {
 
       vi.advanceTimersByTime(2_000)
       editor.view.dom.dispatchEvent(new Event('compositionend'))
+      await Promise.resolve()
+      await Promise.resolve()
       expect(editor.state.doc.firstChild?.type.name).toBe('heading')
       expect(editor.state.doc.firstChild?.attrs.level).toBe(1)
       expect(editor.getMarkdown()).toBe('# 日本語タイトル')
@@ -290,6 +292,37 @@ describe('RichMarkdownPageTitle and starter templates', () => {
     } finally {
       editor.destroy()
       vi.useRealTimers()
+    }
+  })
+
+  it('defers IME title promotion until ProseMirror flushes pending DOM mutations at compositionend', async () => {
+    const { editor } = createPageEditor(true)
+    try {
+      editor.view.dom.dispatchEvent(new Event('compositionstart'))
+      editor.view.dispatch(editor.state.tr.insertText('にほん', 1, 1).setMeta('composition', 1))
+      expect(editor.state.doc.firstChild?.type.name).toBe('paragraph')
+      expect(undoDepth(editor.state)).toBe(1)
+
+      const textNode = editor.view.dom.querySelector('p')?.firstChild
+      expect(textNode).toBeTruthy()
+      textNode!.nodeValue = '日本語'
+      editor.view.dom.dispatchEvent(new Event('compositionend'))
+
+      expect(editor.view.dom.querySelector('p')?.textContent).toBe('日本語')
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+
+      expect(editor.state.doc.firstChild?.type.name).toBe('heading')
+      expect(editor.state.doc.firstChild?.attrs.level).toBe(1)
+      expect(editor.getMarkdown()).toBe('# 日本語')
+      expect(undoDepth(editor.state)).toBe(1)
+
+      expect(editor.commands.undo()).toBe(true)
+      expect(editor.state.doc.firstChild?.type.name).toBe('paragraph')
+      expect(editor.getMarkdown()).toBe('')
+    } finally {
+      editor.destroy()
     }
   })
 
@@ -315,12 +348,22 @@ describe('RichMarkdownPageTitle and starter templates', () => {
     }
   })
 
-  it('keeps YAML frontmatter ahead of a typed H1 when building workspace template source', () => {
+  it('keeps YAML frontmatter ahead of a typed H1 and deduplicates matching plain-text template H1s', () => {
     const raw = '---\nowner: eng\n---\n\n## Proposal\n\nDetails\n'
     expect(buildWorkspaceTemplateDocumentSource('# Architecture', raw)).toBe(
       '---\nowner: eng\n---\n\n# Architecture\n\n## Proposal\n\nDetails\n'
     )
     expect(buildWorkspaceTemplateDocumentSource('', raw)).toBe(raw)
+
+    const withExpandedTitle = '---\nowner: eng\n---\n\n# Q3 Launch\n\n## Goals\n'
+    expect(buildWorkspaceTemplateDocumentSource('# **Q3** Launch', withExpandedTitle)).toBe(
+      '---\nowner: eng\n---\n\n# **Q3** Launch\n\n## Goals\n'
+    )
+
+    const withDifferentTitle = '---\nowner: eng\n---\n\n# Other Title\n\n## Goals\n'
+    expect(buildWorkspaceTemplateDocumentSource('# **Q3** Launch', withDifferentTitle)).toBe(
+      '---\nowner: eng\n---\n\n# **Q3** Launch\n\n# Other Title\n\n## Goals\n'
+    )
   })
 
   it('parses and caches pale hover preview documents through the live Markdown parser for all four starters', () => {
