@@ -95,7 +95,7 @@ export function pushLiveOutput(
   state.firstImage = null
   const escapeTail = image.signals.openSequence || image.escapeTail
   if (image.hasLateOutput) {
-    const text = image.signals.readText(chunk.data.slice(0, SPLIT_TEXT_CHARS), true)
+    const text = image.signals.readSplitText(chunk.data.slice(0, SPLIT_TEXT_CHARS))
     if (text || escapeTail) {
       state.outputBatcher.push(`${escapeTail ? CANCEL : ''}${text}${escapeTail}`)
     }
