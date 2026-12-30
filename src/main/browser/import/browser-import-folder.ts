@@ -251,8 +251,8 @@ async function prepareFolderProfile(
         historyCount: 0,
         issue: 'unreadable' as const
       })),
-      cached && !cached.preview.issue
-        ? { extensions: cached.extensions, issue: undefined }
+      cached && !countsOnly && needsHistory(cached)
+        ? { extensions: cached.extensions, issue: cached.preview.issue }
         : prepareExtensions(candidate).catch(() => ({
             extensions: [],
             issue: 'unreadable' as const
