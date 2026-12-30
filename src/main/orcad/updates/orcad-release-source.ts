@@ -2,7 +2,10 @@ import {
   isPrereleaseAppVersion,
   isValidAppVersion
 } from '#shared/app-lifecycle/identity/app-version'
-import { readFetchResponseBytesWithinLimit } from '#shared/network/fetch-response-body'
+import {
+  FetchResponseBodyTooLargeError,
+  readFetchResponseBytesWithinLimit
+} from '#shared/network/fetch-response-body'
 import { MAIN_RELEASE_REPO, normalizeTagToVersion } from '#shared/updater/release-channel'
 import { updaterFailureText } from '#shared/updater/updater-failure-copy'
 import { GITHUB_RELEASE_STORAGE_HOSTS } from '../../updater/releases/github-release-storage-hosts'
@@ -289,10 +292,14 @@ export async function resolveOrcadReleaseTarget(options: {
     await response.body?.cancel().catch(() => undefined)
     throw new Error(`Failed to fetch ${CHECKSUMS_FILENAME} (HTTP ${response.status}).`)
   }
-  const text = new TextDecoder().decode(
-    await readFetchResponseBytesWithinLimit(response, MAX_CHECKSUMS_BYTES)
+  const bytes = await readFetchResponseBytesWithinLimit(response, MAX_CHECKSUMS_BYTES).catch(
+    (error: unknown) => {
+      options.signal?.throwIfAborted()
+      throw error instanceof FetchResponseBodyTooLargeError ? error : releaseConnectionLost(error)
+    }
   )
   options.signal?.throwIfAborted()
+  const text = new TextDecoder().decode(bytes)
   const expectedSha256 = parseOrcadSha256Sums(text, assetName)
   if (!expectedSha256) {
     return { available: false, reason: 'asset-missing' }
