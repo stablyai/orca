@@ -105,6 +105,7 @@ function TerminalSearch({
   const t = useTranslate()
   // Null until this pane is searched.
   const [results, setResults] = useState<ISearchResultChangeEvent | null>(null)
+  const paneSearched = results !== null
   const hasSearchedRef = useRef(false)
   const statusId = useId()
   const ref = useReservePaneTopSpace(isOpen)
@@ -191,8 +192,12 @@ function TerminalSearch({
     }
     const optionsChanged =
       previousSearch.caseSensitive !== caseSensitive || previousSearch.regex !== regex
-    if (previousSearch.isOpen && previousSearch.query === requestQuery && !optionsChanged) {
-      // Only the pane changed; searching now would replace its selection and scroll it.
+    if (
+      (previousSearch.isOpen || !paneSearched) &&
+      previousSearch.query === requestQuery &&
+      !optionsChanged
+    ) {
+      // A query kept from another pane must not replace this pane's selection or scroll it.
       return
     }
     if (searchAddon) {
@@ -206,7 +211,16 @@ function TerminalSearch({
         searchOptions(true)
       )
     }
-  }, [requestQuery, searchAddon, isOpen, caseSensitive, regex, searchStateRef, searchOptions])
+  }, [
+    requestQuery,
+    searchAddon,
+    isOpen,
+    caseSensitive,
+    regex,
+    searchStateRef,
+    searchOptions,
+    paneSearched
+  ])
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
