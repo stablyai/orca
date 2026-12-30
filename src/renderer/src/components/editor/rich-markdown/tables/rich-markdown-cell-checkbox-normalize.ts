@@ -103,7 +103,7 @@ function collectRanges(
   const ranges: Range[] = []
   let remainingMaps = trs.reduce((sum, tr) => sum + tr.mapping.maps.length, 0)
   let simple = true
-  let inserts = 0
+  let leadingInserts = 0
   for (let i = 0; i < trs.length; i += 1) {
     const tr = trs[i]
     remainingMaps -= tr.mapping.maps.length
@@ -111,20 +111,42 @@ function collectRanges(
       continue
     }
     if (simple) {
-      simple = tr.steps.every((s) => {
-        if (
-          !(s instanceof ReplaceStep) ||
-          s.slice.openStart ||
-          s.slice.openEnd ||
-          s.to - s.from > 1
-        ) {
+      simple = tr.steps.every((s, stepIndex) => {
+        if (!(s instanceof ReplaceStep) || s.slice.openStart || s.slice.openEnd) {
           return false
         }
-        const n = s.slice.content.childCount
-        const c = n === 1 ? s.slice.content.child(0) : null
-        return (
-          n === 0 || (c !== null && c.isInline && c.type !== checkboxType && (inserts += 1) <= 1)
-        )
+        const preDoc = tr.docs[stepIndex]
+        if (!preDoc) {
+          return false
+        }
+        const $from = preDoc.resolve(s.from)
+        const $to = s.to === s.from ? $from : preDoc.resolve(s.to)
+        if (!$from.sameParent($to) || !$from.parent.inlineContent) {
+          return false
+        }
+        const { content } = s.slice
+        for (let c = 0; c < content.childCount; c += 1) {
+          const child = content.child(c)
+          if (!child.isInline || !child.isLeaf || child.type === checkboxType) {
+            return false
+          }
+        }
+        if (content.childCount > 0) {
+          if (leadingInserts > 0) {
+            return false
+          }
+          if (
+            s.to === s.from &&
+            $from.parentOffset === 0 &&
+            $from.parent.firstChild?.type === checkboxType
+          ) {
+            if (content.childCount > 1) {
+              return false
+            }
+            leadingInserts = 1
+          }
+        }
+        return true
       })
     }
     const trRanges = collectTransactionChangedRanges(tr)
