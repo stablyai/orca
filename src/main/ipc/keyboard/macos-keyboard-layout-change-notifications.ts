@@ -7,7 +7,7 @@ import {
   invalidateMacKeyboardLayoutSnapshot,
   setMacKeyboardLayoutSnapshotCaching,
   waitForMacKeyboardLayoutSnapshotIdle
-} from './macos-keyboard-layout-snapshot'
+} from '../../keyboard/macos-keyboard-layout-snapshot'
 import { readMacKeyboardType } from './macos-keyboard-type'
 
 const INPUT_SOURCE_CHANGED_NOTIFICATION =

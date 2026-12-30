@@ -25,7 +25,8 @@ import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { shortUsageLabel, sortUsageRosterProviders, usedSections } from './usage-headline-sections'
 import { soonestResetLabel } from './usage-reset-caption'
-import { formatScopedUsageTitle } from './usage-percentage-label'
+import { formatUsageReading, formatUsageRowReading } from './usage-percentage-label'
+import { UsageReadingTooltip } from './UsageReadingTooltip'
 import { UsageHeaderRefreshButton, UsageOptionsMenu } from './UsageOptionsMenu'
 import type { UsageMachineView } from './use-usage-host-options'
 import { UsageMachineSwitcher } from './UsageMachineSwitcher'
@@ -185,9 +186,11 @@ export function UsageRow({
           // Why the huge shrink: the window name gives way before the provider name truncates.
           <span className="ml-auto flex shrink-9999 items-center gap-2 whitespace-nowrap">
             {action}
-            <span className={pulseClass}>
-              <UsageRosterRowSummary p={p} display={display} now={now} />
-            </span>
+            <UsageReadingTooltip read={() => formatUsageRowReading(p, display, now, t)}>
+              <span className={pulseClass}>
+                <UsageRosterRowSummary p={p} display={display} now={now} />
+              </span>
+            </UsageReadingTooltip>
           </span>
         )}
       </div>
@@ -201,7 +204,6 @@ export function UsageRow({
           {sections.map((section) => {
             const label = shortUsageLabel(p, section, false, t, poolContext)
             const blocker = blocked?.get(section.window)
-            const title = formatScopedUsageTitle(p, { ...section, label }, display, t)
             const reason = formatBlockedUsageReason(p, blocker, now, t)
             return (
               <DetailMetric
@@ -209,7 +211,7 @@ export function UsageRow({
                 section={section}
                 label={label}
                 display={display}
-                title={title && reason ? `${title}. ${reason}` : (reason ?? title)}
+                read={() => formatUsageReading(p, section, display, t, reason)}
                 blocked={blocker !== undefined}
               />
             )

@@ -365,12 +365,17 @@ describe('Removing the accounts of a chat app', () => {
   })
 
   it('does not bring a removed account back from a page that was left open', async () => {
-    const { bots, call, connect, disconnect, file } = await startApp()
+    const { bots, call, connect, disconnect, file, host } = await startApp()
     await connect('first')
     const { pluginAccounts } = bots[0]!
     const accountId = pluginAccounts![0]!.id
     await disconnect(accountId)
-    await vi.waitFor(() => expect(existsSync(file)).toBe(false))
+    // Not the file: it is gone a moment before Orca has let go of the account.
+    await vi.waitFor(async () =>
+      expect(await host().ensureStarted()).toSatisfy(
+        (started) => started.status === 'ready' && started.host.list().length === 0
+      )
+    )
     const again = {
       pluginKey: 'samples.my-app',
       app: 'my-app',
