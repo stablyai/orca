@@ -26,6 +26,7 @@ export class HiddenOutputRestoreProgress {
     ptyId: string | null
     fetchingSince: number | null
   } | null = null
+  private overdueTask: Promise<void> | null = null
   // The bookkeeping belongs to one PTY even when reattach reuses the pane object.
   private owner: string | null = null
   private legacyHostPtyId: string | null = null
@@ -125,16 +126,19 @@ export class HiddenOutputRestoreProgress {
       return 'running'
     }
     this.running.fetchingSince = Date.now()
+    this.overdueTask = this.running.task
     return 'overdue'
   }
 
-  settle(task: Promise<void>): void {
+  /** Returns whether it was given up as overdue, so that its late answer was dropped. */
+  settle(task: Promise<void>): boolean {
     if (this.task === task) {
       this.task = null
     }
     if (this.running?.task === task) {
       this.running = null
     }
+    return this.overdueTask === task
   }
 
   beginSnapshot(): void {

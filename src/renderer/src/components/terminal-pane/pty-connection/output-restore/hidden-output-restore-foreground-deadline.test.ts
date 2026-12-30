@@ -138,8 +138,8 @@ function createSnapshotRequests() {
         answers.push(resolve)
       })
   )
-  const answer = (request: number): void => {
-    answers[request]?.({ data: 'frame', cols: 80, rows: 24, seq: 100 })
+  const answer = (request: number, frame = { data: 'frame', seq: 100 }): void => {
+    answers[request]?.({ ...frame, cols: 80, rows: 24 })
   }
   return { getMainBufferSnapshot, answer }
 }
@@ -264,21 +264,50 @@ it.each([
   expect(getMainBufferSnapshot).toHaveBeenCalledTimes(repaints)
 })
 
-it('asks for no second repaint while an abandoned one is on its way, and still ends on the newest screen', async () => {
+it.each([
+  ['in time', 5_000],
+  ['late', 20_000],
+  ['after the loss was disclosed', 40_000]
+])(
+  'asks for one repaint at a time and ends on the newest screen, answered %s',
+  async (_name, answeredAt) => {
+    const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+    const { session, writes } = createRemotePane(getMainBufferSnapshot)
+    session.requestRemoteProgramRedraw = vi.fn()
+    session.markHiddenOutputRestoreNeeded()
+    session.dataCallback('live', { seq: 104, rawLength: 4 })
+    // The deadline shows the waiting output and leaves the repaint for later.
+    await vi.advanceTimersByTimeAsync(answeredAt)
+    expect(writes).toContain('live')
+    expect(getMainBufferSnapshot).toHaveBeenCalledTimes(1)
+
+    answer(0, { data: 'old screen', seq: 100 })
+    await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+    expect(getMainBufferSnapshot).toHaveBeenCalledTimes(2)
+    answer(1, { data: 'newest screen', seq: 104 })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(writes).not.toContain('old screen')
+    expect(writes.at(-1)).toBe('newest screen')
+    expect(session.hiddenRestore.needed).toBe(false)
+  }
+)
+
+it('repaints again when output was dropped while a repaint was being drawn', async () => {
   const { getMainBufferSnapshot, answer } = createSnapshotRequests()
   const { session, writes } = createRemotePane(getMainBufferSnapshot)
+  const drawn = Promise.withResolvers<void>()
+  session.structuralReplayCoordinator.run = async (replay) => {
+    await replay()
+    await drawn.promise
+  }
   session.markHiddenOutputRestoreNeeded()
-  session.dataCallback('live', { seq: 104, rawLength: 4 })
-  // The deadline shows the waiting output and leaves the repaint for later.
-  await vi.advanceTimersByTimeAsync(5_000)
-  expect(writes).toContain('live')
-  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(1)
-
-  answer(0)
+  answer(0, { data: 'old screen', seq: 100 })
+  await vi.advanceTimersByTimeAsync(1_000)
+  session.noteHiddenOutputRestoreFloodBackpressure()
   await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
-  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(2)
-  answer(1)
+  drawn.resolve()
   await vi.advanceTimersByTimeAsync(100)
-  expect(writes.at(-1)).toBe('frame')
-  expect(session.hiddenRestore.needed).toBe(false)
+  answer(1, { data: 'newest screen', seq: 104 })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes.filter((text) => text.endsWith('screen'))).toEqual(['old screen', 'newest screen'])
 })
