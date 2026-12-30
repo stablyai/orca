@@ -9,7 +9,7 @@ rows() { cat /proc/net/tcp /proc/net/tcp6 | awk -v h="$(printf '%04X' "$1")" '{s
 setport() { local f; for f in "$U/orca-runtime.json" "$S/.orcad-readiness"; do [ -e "$f" ] && sed -i -E 's/(127[.]0[.]0[.]1:)[0-9]+/\1'"$1"'/g' "$f"; done
   echo "ENDPOINT NOW $(grep -oHE '127[.]0[.]0[.]1:[0-9]+' "$U/orca-runtime.json" "$S/.orcad-readiness" 2>/dev/null | sed 's|.*/||' | sort | uniq -c | tr -s ' \n' ' ;')"; }
 # the guard asks its probe only when the marker names another start of the distro
-marker() { local m n; m=$(head -n 1 "$S/.orcad-pid-boot" 2>/dev/null | grep -oE '[0-9]+$'); n=$(readlink /proc/self/ns/pid | tr -dc 0-9); echo "MARKER of $([ -z "$m" ] && echo nobody || { [ "$m" = "$n" ] && echo 'this distro start, the probe is NOT asked' || echo 'another distro start, the probe is asked'; })"; }
+marker() { local m n; m=$(head -n 1 "$S/.orcad-pid-boot" 2>/dev/null | grep -oE '[0-9]+[^0-9]*$' | tr -dc 0-9); n=$(readlink /proc/self/ns/pid | tr -dc 0-9); echo "MARKER of $([ -z "$m" ] && echo nobody || { [ "$m" = "$n" ] && echo 'this distro start, the probe is NOT asked' || echo 'another distro start, the probe is asked'; })"; }
 L=launch.sh
 launch() { # <label>
   local t=$(ms) out rc; out=$(env -i HOME="$HOME" USER=u LOGNAME=u SHELL=/bin/bash PATH=/usr/local/bin:/usr/bin:/bin WSL_DISTRO_NAME=qamove1m timeout 90 sh ~/$L 2>&1); rc=$?
