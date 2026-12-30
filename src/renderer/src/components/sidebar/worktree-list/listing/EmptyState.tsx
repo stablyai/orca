@@ -11,6 +11,7 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { everyUserProjectHidden } from '../../../../../../shared/project/catalog/hidden-projects'
 import type { ProjectWindowScope } from '../../../../../../shared/sidebar-list/project-window-scope'
+import { useReposInSpace } from '../../spaces/space-scope'
 import { watchHeldRename } from '../navigation/watch-pending-sidebar-rename'
 import { selectHasListedWorkspaces } from './sidebar-empty-state-gate'
 
@@ -26,6 +27,7 @@ export function SidebarWorktreeListEmptyState({
   const t = useTranslate()
   const discoveryCompleted = useAppStoreKey('startupWorktreeRefreshCompleted')
   const repos = useAppStoreKey('repos')
+  const listedRepos = useReposInSpace(repos)
   const hasListedWorkspaces = useAppStoreFields(
     ['startupWorktreeRefreshCompleted', 'hasAppliedWorktreeListing', 'folderWorkspaces'],
     selectHasListedWorkspaces
@@ -47,9 +49,10 @@ export function SidebarWorktreeListEmptyState({
     [projectScope, repos]
   )
   const everyProjectHidden = useMemo(
-    () => !projectWindowScope && everyUserProjectHidden(repos),
-    [projectWindowScope, repos]
+    () => !projectWindowScope && everyUserProjectHidden(listedRepos),
+    [projectWindowScope, listedRepos]
   )
+  const emptySpace = !projectWindowScope && repos.length > 0 && listedRepos.length === 0
   if (projectWindowScope?.kind === 'pending' || projectWindowScope?.kind === 'tab') {
     return (
       <div
@@ -74,7 +77,12 @@ export function SidebarWorktreeListEmptyState({
                 ? t('sidebar.projectWindow.emptyWorkspaces', 'No workspaces in {{project}}', {
                     project: scopedRepo.displayName
                   })
-                : t('auto.components.sidebar.WorktreeList.b7acbf038b', 'No workspaces found')}
+                : emptySpace
+                  ? t(
+                      'sidebar.spaces.empty',
+                      'No projects in this Space. To move one here, open its menu in another Space.'
+                    )
+                  : t('auto.components.sidebar.WorktreeList.b7acbf038b', 'No workspaces found')}
             </span>
           )}
           {everyProjectHidden && (
@@ -85,7 +93,7 @@ export function SidebarWorktreeListEmptyState({
               )}
             </span>
           )}
-          {hasFilters ? (
+          {hasFilters && !emptySpace ? (
             hasListedWorkspaces ? (
               <Button
                 variant="secondary"

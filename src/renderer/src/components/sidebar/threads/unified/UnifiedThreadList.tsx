@@ -44,6 +44,7 @@ import { SidebarWorktreeListDialogs } from '../../worktree-list/rows/ProjectGrou
 import { useProjectGroupDialogs } from '../../worktree-list/rows/use-project-group-dialogs'
 import { useRepoHeaderProjectActions } from '../../worktree-list/viewport/use-repo-header-project-actions'
 import { SidebarLoadingStatus } from '../../SidebarLoadingStatus'
+import { useReposInSpace } from '../../spaces/space-scope'
 import { finishCustomSnooze } from '../snooze/custom-snooze-request'
 import { CustomSnoozeDialogHost } from '../snooze/CustomSnoozeDialog'
 import { useAdvanceAfterSnooze } from '../snooze/use-advance-after-snooze'
@@ -177,6 +178,7 @@ function Threads({
   const [snoozedScroller, setSnoozedScroller] = useState<HTMLDivElement | null>(null)
   const [doneScroller, setDoneScroller] = useState<HTMLDivElement | null>(null)
   const list = useListedThreads(view.threadGroupBy, view.projectName)
+  const emptySpace = useReposInSpace(list.repos).length === 0 && list.repos.length > 0
   const { repos, projectGroups, repoMap, repoOf, namesHomeHosts, currentWorkspace, offlinePlaces } =
     list
   const { rows, build, folded, frontKey, toggleMore } = useThreadListRows(list, view)
@@ -482,7 +484,15 @@ function Threads({
           >
             {rows.length === 0 ? (
               <p className="py-1.5 pr-4 pl-3 text-[11px] text-muted-foreground">
-                {t('threads.none', 'No threads yet. Start an agent in a workspace to see it here.')}
+                {emptySpace
+                  ? t(
+                      'sidebar.spaces.empty',
+                      'No projects in this Space. To move one here, open its menu in another Space.'
+                    )
+                  : t(
+                      'threads.none',
+                      'No threads yet. Start an agent in a workspace to see it here.'
+                    )}
               </p>
             ) : null}
             {renderRows(listed, scroller)}

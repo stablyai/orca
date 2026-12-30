@@ -30,6 +30,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
+import { useReposHiddenOutsideSpace } from '../../spaces/space-scope'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 
 type UseVisibleWorkspaceKanbanWorktreeIdsParams = {
@@ -45,7 +46,7 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
   repoMap
 }: UseVisibleWorkspaceKanbanWorktreeIdsParams): ReadonlySet<string> {
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
-  const repos = useAppStoreKey('repos')
+  const repos = useReposHiddenOutsideSpace(useAppStoreKey('repos'))
   const showSleepingWorkspaces = useAppStoreKey('showSleepingWorkspaces')
   const rawHidePoppedOutWorkspaces = useAppStoreKey('hidePoppedOutWorkspaces')
   const hidePoppedOutWorkspaces = rawHidePoppedOutWorkspaces && canHidePoppedOut()

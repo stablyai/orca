@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { appStoreActions } from '@/store/actions'
 import type { CmdJProjectSearchResult } from '@/components/cmd-j/palette-project-results'
+import { showSpaceOfProject } from '@/components/sidebar/spaces/space-switching'
 import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-palette-local-state'
 
 export function useWorktreeJumpProjectTargetAction({
@@ -35,6 +36,9 @@ export function useWorktreeJumpProjectTargetAction({
     (result: CmdJProjectSearchResult) => {
       // Why switch: picking a project row explicitly asks to see it in the workspace list.
       appStoreActions.setSidebarBody('workspaces')
+      if (result.kind === 'project') {
+        showSpaceOfProject(result.repo.id)
+      }
       revealSidebarRow(result.rowKey, { behavior: 'smooth', highlight: true })
       recordFeatureInteraction('cmd-j')
       dismissForSelection()

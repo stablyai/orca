@@ -44,6 +44,7 @@ import {
 import { useEmptyProjectPlaceholderRepoIds } from '../../worktree-list/listing/use-empty-project-placeholders'
 import { isSharedThreadHome } from '../../worktree-list/listing/no-project-rows'
 import { useListedThreadHomes } from '../../worktree-list/listing/use-no-project-rows'
+import { useIsListedInSpace, useReposHiddenOutsideSpace } from '../../spaces/space-scope'
 import type { SidebarThread } from '../thread-record'
 import { useKeptWorkspace } from '../use-kept-workspace'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
@@ -263,13 +264,15 @@ export function useListedThreads(
   const repoOf = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])
   const hostIds = useAppStoreKey('visibleWorkspaceHostIds')
   const savedRepoIds = useAppStoreKey('filterRepoIds')
+  const spaceRepos = useReposHiddenOutsideSpace(repos)
+  const isListedInSpace = useIsListedInSpace()
   const filterRepoIds = useMemo(
     () =>
       withoutHiddenFilterRepoIds(
         resolveActivityScopeRepoIds(savedRepoIds, repoMap),
-        indexHiddenProjects(repos, LOCAL_EXECUTION_HOST_ID)
+        indexHiddenProjects(spaceRepos, LOCAL_EXECUTION_HOST_ID)
       ),
-    [savedRepoIds, repoMap, repos]
+    [savedRepoIds, repoMap, spaceRepos]
   )
   const activeId = useAppStoreFields(
     ['activeWorkspaceKey', 'activeWorktreeId'],
@@ -289,10 +292,11 @@ export function useListedThreads(
       hideCliCreatedWorkspaces: false
     }
     return (thread: Pick<SidebarThread, 'worktree' | 'repo'>) =>
+      isListedInSpace(thread) &&
       isKept(thread) &&
       !isRepoHiddenFromProjects(thread.repo) &&
       threadMatchesActivityScope(thread, scope)
-  }, [hostIds, filterRepoIds, isKept])
+  }, [hostIds, filterRepoIds, isKept, isListedInSpace])
   const copies = useRelayedWslCopies()
   const openWorkspaces = useMemo(
     () =>
@@ -469,8 +473,9 @@ export function useListedThreads(
     [activeWorkspaces, workspaces]
   )
   const visibleRepos = useMemo(
-    () => filterReposForVisibleHosts(repos, hostIds && new Set(hostIds), LOCAL_EXECUTION_HOST_ID),
-    [repos, hostIds]
+    () =>
+      filterReposForVisibleHosts(spaceRepos, hostIds && new Set(hostIds), LOCAL_EXECUTION_HOST_ID),
+    [spaceRepos, hostIds]
   )
   const emptyRepoIds = useShallow((ids: Set<string>) => ids)(
     useEmptyProjectPlaceholderRepoIds({
@@ -504,6 +509,7 @@ export function useListedThreads(
     hostIds,
     projectFilter: filterRepoIds.length > 0,
     repos,
+    spaceRepos,
     projectGroups,
     repoMap,
     repoOf

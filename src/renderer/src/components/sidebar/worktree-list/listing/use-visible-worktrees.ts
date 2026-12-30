@@ -12,6 +12,7 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import { createLiveAgentWorktreeIdsSelector } from '@/lib/workspace/activity/worktree-activity-state'
+import { useReposHiddenOutsideSpace } from '../../spaces/space-scope'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -113,7 +114,7 @@ export function useVisibleSidebarWorktrees(args: {
   const botListedWorktreeIdentities = useBotHiddenWorktreeIdentities()
   const everyRelayedWslCopy = useRelayedWslCopies()
   const relayedWslCopies = ignoreRelayedWslCopies ? undefined : everyRelayedWslCopy
-  const repos = useAppStoreKey('repos')
+  const repos = useReposHiddenOutsideSpace(useAppStoreKey('repos'))
   const agentStatusEpoch = useAppStoreKey('agentStatusEpoch', (agentStatusEpoch) =>
     !showSleepingWorkspaces ? agentStatusEpoch : 0
   )

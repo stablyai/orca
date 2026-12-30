@@ -31,7 +31,8 @@ export function useThreadListRows(
   const t = useTranslate()
   const { active, snoozed, archived, workspaces, shownWorkspaces, repoMap, present } = list
   const { offlineCopies } = list
-  const { hostIds, projectFilter, records, folded, repos, projectGroups, emptyRepoIds } = list
+  const { hostIds, projectFilter, records, folded, spaceRepos: repos, projectGroups } = list
+  const { emptyRepoIds } = list
   const { threadGroupBy } = view
   const lanes = useThreadListLanes(threadGroupBy, repoMap, active, shownWorkspaces)
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())

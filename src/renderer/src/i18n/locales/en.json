@@ -480,6 +480,26 @@
         "failed": "Could not save the new sidebar. Try again.",
         "laterTitle": "Try Threads view anytime"
       }
+    },
+    "spaces": {
+      "edit": "Edit Space",
+      "new": "New Space",
+      "description": "The sidebar shows the projects of one Space at a time.",
+      "name": "Space name",
+      "create": "Create Space",
+      "moveTo": "Move to Space",
+      "newEllipsis": "New Space…",
+      "deleteTitle": "Delete {{name}}?",
+      "deleteDescription": "Its projects move to {{space}}. Nothing is removed from disk.",
+      "delete": "Delete Space",
+      "editEllipsis": "Edit Space…",
+      "label": "Spaces",
+      "moved": "{{name}} moved to {{space}}",
+      "defaultName": "Main",
+      "saveFailed": "Could not save Spaces on this device.",
+      "waiting": "{{name}}: an agent needs you",
+      "empty": "No projects in this Space. To move one here, open its menu in another Space.",
+      "moveProjectTo": "Move Project to Space"
     }
   },
   "app": {
