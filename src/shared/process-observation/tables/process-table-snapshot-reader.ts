@@ -164,8 +164,9 @@ export async function getProcessTableSnapshot(): Promise<ProcessTableRow[]> {
   return (await processTableReader.getSnapshot()).lenient()
 }
 
-export async function getFreshProcessTableSnapshot(): Promise<ProcessTableRow[]> {
-  return (await processTableReader.getFreshSnapshot()).lenient()
+export async function getFreshProcessTableSnapshot(strict = false): Promise<ProcessTableRow[]> {
+  const capture = await processTableReader.getFreshSnapshot()
+  return strict ? capture.strict() : capture.lenient()
 }
 
 /** Evidence needs current observations, unlike identity probes that wait up to 15s. Idle command= costs ~1.15s/1,948 processes;

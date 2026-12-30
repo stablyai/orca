@@ -95,6 +95,7 @@ export async function exportSessionHandoverRecord(
   session: {
     readonly isAlive: boolean
     readonly isTerminating: boolean
+    prepareShellLifecycleHandover(): HandoverSessionRecord['shellLifecycle']
     readonly shellState: string
     readonly sessionId: string
     readonly incarnationId: string
@@ -119,21 +120,24 @@ export async function exportSessionHandoverRecord(
   }
   await outputPlane.flushParsedWrites()
   const output = outputPlane.exportHandoverState()
-  return output
-    ? buildHandoverSessionRecord({
-        sessionId: session.sessionId,
-        incarnationId: session.incarnationId,
-        terminalHandle: session.terminalHandle,
-        ...openCodeTerminalProfile(session),
-        launchAgent: session.launchAgent,
-        launchNote: session.launchNote.forHandover,
-        wslDistro: session.wslDistro,
-        ownerBackend: session.ownerBackend,
-        appliedSize: outputPlane.getAppliedSize(),
-        output,
-        meta
-      })
-    : null
+  if (!output) {
+    return null
+  }
+  const record = buildHandoverSessionRecord({
+    sessionId: session.sessionId,
+    incarnationId: session.incarnationId,
+    terminalHandle: session.terminalHandle,
+    ...openCodeTerminalProfile(session),
+    launchAgent: session.launchAgent,
+    launchNote: session.launchNote.forHandover,
+    wslDistro: session.wslDistro,
+    ownerBackend: session.ownerBackend,
+    appliedSize: outputPlane.getAppliedSize(),
+    output,
+    meta
+  })
+  const shellLifecycle = session.prepareShellLifecycleHandover()
+  return shellLifecycle ? { ...record, shellLifecycle } : record
 }
 
 export function detachSessionResourcesForHandover(ctx: {

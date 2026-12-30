@@ -2,16 +2,20 @@ import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { PtyProcessInspectionOptions } from '../../../providers/pty/process-inspection'
 
-/** Foreground reads go to the exact owner and never borrow the current daemon's default route. */
+/** Foreground and lifecycle reads go to the exact owner and never borrow the current daemon's default route. */
 export class DaemonPtyTargetInspection {
   constructor(
     private readonly adapters: () => readonly DaemonPtyAdapter[],
     private readonly routes: Map<string, DaemonPtyAdapter>,
-    private readonly incarnationFor: (id: string) => string | undefined
+    private readonly incarnationFor: (id: string) => string | undefined,
+    private readonly verifiedOwnerFor: (id: string) => IPtyProvider | undefined
   ) {}
 
-  private exactOwner(id: string, remember = true): DaemonPtyAdapter {
+  private exactOwner(id: string, remember = true, requireVerified = false): DaemonPtyAdapter {
     const established = this.routes.get(id)
+    if (requireVerified && (!established || this.verifiedOwnerFor(id) !== established)) {
+      throw new Error('terminal_gone')
+    }
     const candidates = established
       ? [established]
       : this.adapters().filter((adapter) => adapter.hasPty(id))
@@ -43,13 +47,17 @@ export class DaemonPtyTargetInspection {
   }
 
   async inspectProcess(id: string, options: PtyProcessInspectionOptions | undefined) {
-    if (options?.foregroundOnly !== true) {
+    if (options?.foregroundOnly !== true && options?.includeShellLifecycle !== true) {
       return this.firstOwner(id).inspectProcess(id, options)
     }
-    const adapter = this.exactOwner(id)
+    const lifecycle = options?.includeShellLifecycle === true
+    const adapter = this.exactOwner(id, !lifecycle, lifecycle)
     const incarnation = this.incarnationFor(id)
     const result = await adapter.inspectProcess(id, options)
-    if (this.exactOwner(id) !== adapter || this.incarnationFor(id) !== incarnation) {
+    if (
+      this.exactOwner(id, !lifecycle, lifecycle) !== adapter ||
+      this.incarnationFor(id) !== incarnation
+    ) {
       throw new Error('terminal_handle_stale')
     }
     return result

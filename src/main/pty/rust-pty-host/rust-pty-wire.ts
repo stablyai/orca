@@ -1,3 +1,4 @@
+import type { RustPtyHandle } from './rust-pty-handle'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import { isRecord } from '#shared/validation/record'
 export { resolveBundledConptyDllPath } from './rust-pty-conpty-path'
@@ -22,6 +23,30 @@ export type RustPtyInspectResult = {
   hasChildren?: boolean | null
   tty?: string | null
   jobPids?: number[] | null
+}
+
+function resumeGapPtyIds(value: unknown): number[] {
+  if (!isRecord(value) || value.resumed !== true || !isRecord(value.droppedBytesByPty)) {
+    return []
+  }
+  return Object.entries(value.droppedBytesByPty).flatMap(([id, dropped]) => {
+    const ptyId = Number(id)
+    return Number.isSafeInteger(ptyId) && ptyId > 0 && typeof dropped === 'number' && dropped > 0
+      ? [ptyId]
+      : []
+  })
+}
+
+// Handle late resume metadata before replay even when its request Promise has expired.
+export function notifyRustPtyResumeOutputGaps(
+  message: Record<string, unknown>,
+  handles: ReadonlyMap<number, RustPtyHandle>,
+  onGap?: (ptyId: number) => void
+): void {
+  for (const ptyId of resumeGapPtyIds(message.ok === true ? message.payload : undefined)) {
+    handles.get(ptyId)?.deliverBufferedEvent({ type: 'outputGap' })
+    onGap?.(ptyId)
+  }
 }
 
 export function invokeListenerSafely<T>(listeners: Iterable<(arg: T) => void>, arg: T): void {
@@ -88,6 +113,7 @@ export function encodeWriteCommandFrame(ptyId: number, data: string | Buffer): B
 
 export type BufferedPtyEvent =
   | { type: 'data'; fgPgid: number; data: Buffer }
+  | { type: 'outputGap' }
   | { type: 'inputClosed'; reason: string }
   | { type: 'exit'; exitCode: number; signal?: number }
 

@@ -54,6 +54,7 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'no-pairing',
   'no-screenshot',
   'screen',
+  'shell-lifecycle',
   'parent-current',
   'pending-questions',
   'provision',

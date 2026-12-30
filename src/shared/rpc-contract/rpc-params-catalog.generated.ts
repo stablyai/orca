@@ -1220,6 +1220,7 @@ import {
   TerminalReveal,
   TerminalSend,
   TerminalSetPaneTitle,
+  TerminalShow,
   TerminalViewClaudeAgent,
   TerminalWait
 } from './terminal/terminal-handle-params'
@@ -2672,7 +2673,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminal.setDisplayMode': TerminalSetDisplayMode,
   'terminal.setPaneTitle': TerminalSetPaneTitle,
   'terminal.setViewerColors': TerminalSetViewerColors,
-  'terminal.show': TerminalHandle,
+  'terminal.show': TerminalShow,
   'terminal.sleep': TerminalCloseAll,
   'terminal.split': TerminalSplit,
   'terminal.stop': TerminalCloseAll,

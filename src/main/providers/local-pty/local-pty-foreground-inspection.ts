@@ -2,6 +2,8 @@ import type { PtyChildProcessVerdict } from '../../../shared/terminal/pty/lifecy
 import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
 import { getCheapProcessTableSnapshot } from '../../../shared/process-observation/tables/cheap-process-table-snapshot-reader'
 import {
+  getFreshProcessTableSnapshot,
+  withEvidenceBudget,
   getProcessTableSnapshot,
   getStrictProcessTableSnapshotWithAge
 } from '../../../shared/process-observation/tables/process-table-snapshot-reader'
@@ -306,4 +308,16 @@ export async function confirmLocalPtyShellForeground(id: string): Promise<boolea
       : {}
   )
   return ptyProcesses.get(id) === proc && confirmed
+}
+
+export async function inspectLifecycleChildren(pid: number): Promise<PtyChildProcessVerdict> {
+  try {
+    return inspectSpawnFileChildProcessesFromRows(
+      await withEvidenceBudget(getFreshProcessTableSnapshot(true)),
+      pid,
+      'bash'
+    )
+  } catch {
+    return 'unverifiable'
+  }
 }

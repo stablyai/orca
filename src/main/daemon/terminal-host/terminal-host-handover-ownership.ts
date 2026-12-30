@@ -1,0 +1,62 @@
+import type { Session } from '../sessions/session'
+import type { TerminalHostHandoverAccess } from './terminal-host-handover'
+import { getActiveRustPtyHostClient } from '../../pty/rust-pty-host/pty-backend'
+
+export type PreparedExport = {
+  sessions: Session[]
+  pendingRecord?: ReturnType<Session['exportHandoverRecord']>
+}
+export const preparedSessions = new WeakMap<Map<string, Session>, PreparedExport>()
+
+export async function exportPreparedRecord(
+  access: TerminalHostHandoverAccess,
+  prepared: PreparedExport,
+  session: Session
+) {
+  if (preparedSessions.get(access.sessions) !== prepared) {
+    return { record: null, cancelled: true }
+  }
+  prepared.pendingRecord = session.exportHandoverRecord()
+  try {
+    const record = await prepared.pendingRecord
+    return { record, cancelled: preparedSessions.get(access.sessions) !== prepared }
+  } finally {
+    prepared.pendingRecord = undefined
+  }
+}
+
+export function invalidateLifecycleOnGap(sessions: Session[]) {
+  return (ptyId: number) => {
+    for (const session of sessions) {
+      session.invalidateShellLifecycleOutputGap(ptyId)
+    }
+  }
+}
+
+export async function abortTerminalHostHandover(
+  rustClient: ReturnType<typeof getActiveRustPtyHostClient>,
+  access: TerminalHostHandoverAccess
+): Promise<boolean> {
+  if (!rustClient?.isDetachedHost || rustClient !== getActiveRustPtyHostClient()) {
+    return false
+  }
+  const prepared = preparedSessions.get(access.sessions)
+  const sessions = prepared?.sessions ?? []
+  await rustClient.abortHandover(5000, invalidateLifecycleOnGap(sessions))
+  preparedSessions.delete(access.sessions)
+  // The in-flight record can prepare its lease after the output flush. The exporter reports errors.
+  await prepared?.pendingRecord?.catch(() => {})
+  await Promise.all(sessions.map((s) => s.abortShellLifecycleHandover()))
+  return true
+}
+
+export function detachTerminalHostSessionsForHandover(access: TerminalHostHandoverAccess): void {
+  for (const session of preparedSessions.get(access.sessions)?.sessions ?? []) {
+    session.commitShellLifecycleHandover()
+  }
+  preparedSessions.delete(access.sessions)
+  for (const session of access.sessions.values()) {
+    session.detachForHandover()
+  }
+  access.sessions.clear()
+}

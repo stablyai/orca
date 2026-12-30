@@ -76,9 +76,7 @@ export class RustPtyHandle implements pty.IPty {
     this.transport = params.transport
   }
 
-  getUtf8Carry(): Buffer {
-    return this.decoder.peekCarry()
-  }
+  getUtf8Carry = (): Buffer => this.decoder.peekCarry()
 
   detachLocally(): void {
     if (this.disposed) {
@@ -271,6 +269,8 @@ export class RustPtyHandle implements pty.IPty {
   deliverBufferedEvent(event: BufferedPtyEvent): void {
     if (event.type === 'data') {
       this.handleData(event.fgPgid, event.data)
+    } else if (event.type === 'outputGap') {
+      this.decoder.end()
     } else if (event.type === 'inputClosed') {
       this.handleInputClosed(event.reason)
     } else {
