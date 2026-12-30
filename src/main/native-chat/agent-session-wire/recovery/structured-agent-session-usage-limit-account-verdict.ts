@@ -64,6 +64,42 @@ export const stoppingWindowRecovered = (
   )
 }
 
+/** Same-account early recovery: returns `'named'` or `'unnamed'` when room returns early. */
+const sameAccountEarlyKind = (
+  cut: UsageLimitHoldCut,
+  window: UsageLimitHoldCut['window'],
+  reading: ProviderRateLimits | null | undefined,
+  current: ProviderRateLimits | null | undefined,
+  unnamedAfter: number,
+  spentSeenAt: number | undefined,
+  redeemedAt: number | undefined
+): 'named' | 'unnamed' | undefined => {
+  if (
+    cut.turnEndedAt === undefined ||
+    !reading ||
+    !current ||
+    current.updatedAt <= Math.max(cut.turnEndedAt, spentSeenAt ?? Number.NEGATIVE_INFINITY) ||
+    (current.provider === 'codex' && cut.codexModelLimit)
+  ) {
+    return undefined
+  }
+  const allowUnnamed = cut.chain === 0 && cut.turnEndedAt > unnamedAfter
+  if (stoppingWindowRecovered({ ...cut, window }, current, allowUnnamed)) {
+    return window ? 'named' : 'unnamed'
+  }
+  const fallback =
+    allowUnnamed &&
+    (current.provider === 'claude' || current.provider === 'codex') &&
+    ((!window && !cut.blockers?.length) ||
+      (window === 'session' && (cut.blockers?.length ?? 0) <= 1)) &&
+    (current[
+      !reading.session || cut.resetsAt - cut.turnEndedAt > SESSION_WINDOW_MS ? 'weekly' : 'session'
+    ]?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT
+  return fallback || deadlineOnlyStopRecovered(cut, cut.turnEndedAt, current, redeemedAt)
+    ? 'unnamed'
+    : undefined
+}
+
 /** Codex names no window once its own numbers read low, so an earlier refusal in the chain names it. */
 const chainStoppingWindow = (cut: UsageLimitHoldCut) => {
   const { window, blockers, chain, refused, resetsAt, launchAccount } = cut
@@ -197,18 +233,18 @@ export function accountHoldVerdict({
   }
   const window = reading?.provider === 'codex' ? chainStoppingWindow(cut) : cut.window
   // A plan upgrade frees the same account's window while its reset stays the same.
-  const sameAccountRoom =
-    !movedCut &&
-    cut.turnEndedAt !== undefined &&
-    currentReading &&
-    currentReading.updatedAt >
-      Math.max(cut.turnEndedAt, hold.spentSeenAt ?? Number.NEGATIVE_INFINITY) &&
-    (stoppingWindowRecovered(
-      { ...cut, window },
-      currentReading,
-      cut.chain === 0 && cut.turnEndedAt > unnamedAfter
-    ) ||
-      deadlineOnlyStopRecovered(cut, cut.turnEndedAt, currentReading, account?.redeemedAt))
+  const sameAccountEarly = movedCut
+    ? undefined
+    : sameAccountEarlyKind(
+        cut,
+        window,
+        reading,
+        currentReading,
+        unnamedAfter,
+        hold.spentSeenAt,
+        account?.redeemedAt
+      )
+  const sameAccountRoom = sameAccountEarly !== undefined
   // Room too old to schedule from never replaces the reset; the normal reading wait asks again.
   const room =
     !relaunched &&
@@ -247,8 +283,12 @@ export function accountHoldVerdict({
       now < waitFrom + READING_WAIT_MS,
     awaitingRoom: awaitingRoom && room === undefined,
     releasedByRoom,
-    ...(roomReleases && sameAccountRoom && !relaunched && !cut.resetFromSwitch && now < cut.resetsAt
-      ? { early: window ? 'named' : 'unnamed' }
+    ...(roomReleases &&
+    sameAccountEarly &&
+    !relaunched &&
+    !cut.resetFromSwitch &&
+    now < cut.resetsAt
+      ? { early: sameAccountEarly }
       : {})
   }
 }
