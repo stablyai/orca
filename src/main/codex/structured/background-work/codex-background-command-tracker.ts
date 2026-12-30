@@ -4,6 +4,7 @@ import {
   codexChildCommandDescription
 } from '#shared/agent-hook-listener/providers/codex/codex-child-command-description'
 import type { CodexBackgroundTaskEvent } from './codex-background-task-frames'
+import type { CodexBackgroundTerminal } from './codex-background-terminals'
 import { readRecord, readString } from '../../app-server/codex-item-field-readers'
 import '../items/codex-structured-item-translation'
 import { readCodexThreadItem } from '../items/codex-thread-item-identity'
@@ -52,6 +53,12 @@ export type CodexBackgroundCommandChange =
       occurrence?: WeakRef<StructuredCommandOccurrence>
     }
   | { type: 'ended'; threadId: string; itemId: string; taskId: string }
+
+function commandDescription(text: string | null | undefined): string {
+  return boundCodexCommandDescription(text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
 
 export class CodexBackgroundCommandTracker {
   private readonly commands = new Map<string, Command>()
@@ -162,6 +169,22 @@ export class CodexBackgroundCommandTracker {
           : unnamed || listed.itemIds.has(itemId)
       command.ranProcess ||= listed.itemIds.has(itemId)
       return alive ? [] : (this.end(key) ?? [])
+    })
+  }
+
+  /** An approved or reattached command's start names no process, which its Stop needs. */
+  adoptListed(terminals: readonly CodexBackgroundTerminal[]): CodexBackgroundCommandChange[] {
+    return terminals.flatMap(({ threadId, itemId, processId, command: text }) => {
+      const command =
+        itemId === undefined ? undefined : this.commands.get(this.commandKey(threadId, itemId))
+      if (!command || command.processId !== undefined) {
+        return []
+      }
+      command.processId = processId
+      command.ranProcess = true
+      const description = command.task.description ?? commandDescription(text)
+      command.task = { ...command.task, ...(description ? { description } : {}) }
+      return [this.liveChange(command)]
     })
   }
 
@@ -301,9 +324,7 @@ export class CodexBackgroundCommandTracker {
     }
     const key = this.commandKey(event.threadId, item.id)
     const completed = event.method === 'item/completed' || item.status !== 'inProgress'
-    const description = boundCodexCommandDescription(readString(item, 'command') ?? '')
-      .replace(/\s+/g, ' ')
-      .trim()
+    const description = commandDescription(readString(item, 'command'))
     const turnId = readCodexTurnId(event.params)
     const processId = readString(item, 'processId') ?? undefined
     // Only a live persistent-exec start with its process proves the presentation it carries;
