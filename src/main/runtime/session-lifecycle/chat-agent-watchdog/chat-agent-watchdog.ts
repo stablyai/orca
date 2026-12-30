@@ -86,13 +86,17 @@ export class ChatAgentWatchdog {
     if (!pane || this.records.get(pane.paneKey)?.seenPtyId !== ptyId) {
       return
     }
+    // The shell reports the agent's own command before any later one: only the first finish after an exit is its.
+    const agentsOwn = !this.finishes.has(ptyId)
     // Kept for a suspension too: the heartbeat then sees the shell and must not call it an exit.
     const at = this.deps.now()
     this.finishes.note(ptyId, exitCode, at)
     if (isChatAgentSuspension(exitCode)) {
       return
     }
-    this.correctInferredExit(pane.paneKey, exitCode, at)
+    if (agentsOwn) {
+      this.correctInferredExit(pane.paneKey, exitCode, at)
+    }
     this.deps.schedule(() => {
       void this.deps.readForeground(ptyId, pane.agent).then((foreground) => {
         if (foreground === 'shell' && !this.isAgentGone(pane.paneKey)) {

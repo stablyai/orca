@@ -357,4 +357,47 @@ describe('ChatAgentWatchdog when the heartbeat sees the shell before the finish'
     })
     expect(restarts).toBe(0)
   })
+
+  it('keeps the resume when a later shell command exits 0 just after the crashed agent finished', async () => {
+    const timers: (() => void)[] = []
+    const pane: ChatAgentWatchdogPane = {
+      paneKey: 'tab-1:leaf-1',
+      ptyId: 'pty-1',
+      agent: 'claude',
+      sessionId: null
+    }
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => [pane],
+      readForeground: async () => 'shell',
+      readOomKill: async () => false,
+      restart: async () => ({ ok: true }),
+      autoRestartEnabled: () => true,
+      save: () => {},
+      publish: () => {},
+      now: () => 1_000_000,
+      schedule: (run) => {
+        timers.push(run)
+        return () => {
+          timers.splice(timers.indexOf(run), 1)
+        }
+      }
+    })
+    watchdog.restore([
+      [
+        pane.paneKey,
+        {
+          seenPtyId: pane.ptyId,
+          state: { phase: 'running', agent: 'claude', sessionId: 'session-1', attempts: [] }
+        }
+      ]
+    ])
+    await watchdog.tick()
+    watchdog.noteCommandFinished(pane.ptyId, 137)
+    watchdog.noteCommandFinished(pane.ptyId, 0)
+
+    expect(watchdog.recordOf(pane.paneKey)?.state).toMatchObject({
+      phase: 'restarting',
+      exit: { cause: 'gone' }
+    })
+  })
 })

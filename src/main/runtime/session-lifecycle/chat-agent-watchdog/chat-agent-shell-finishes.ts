@@ -23,6 +23,11 @@ export class ChatAgentShellFinishes {
     this.byPty.set(ptyId, { exitCode: null, at, endedStopped: true })
   }
 
+  /** A finish was reported since the last exit took one or the agent ran again. */
+  has(ptyId: string): boolean {
+    return this.byPty.has(ptyId)
+  }
+
   isSuspended(ptyId: string): boolean {
     return isChatAgentSuspension(this.byPty.get(ptyId)?.exitCode ?? null)
   }
