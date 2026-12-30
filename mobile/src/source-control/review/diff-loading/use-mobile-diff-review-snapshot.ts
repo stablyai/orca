@@ -7,6 +7,7 @@ import { hostQueryKey } from '../../../query/host-query-key'
 import {
   gitStatusOpenKey,
   gitStatusQuery,
+  rowsReadAt,
   type GitStatusRead
 } from '../../changes/mobile-git-status-query'
 import { markBranchBasesStale, sharedBaseRefReads } from '../../branches/branch-base-queries'
@@ -145,7 +146,7 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
         setScreenState(
           keepReady({
             kind: 'error',
-            message: translate('common.waitingForHost', 'Waiting for host…')
+            message: translate('common.waitingForHost', 'Waiting for your computer…')
           })
         )
         return
@@ -383,6 +384,8 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
     setScreenState,
     // What the rebuild from this read will set, so the diff is read once for it.
     statusRevision: newer ? statusReadAt : statusRevision,
+    // A past commit has none: it can't change.
+    readAt: statusRevision ? rowsReadAt(statusRead, statusReadAt) : null,
     target,
     loadReviewData
   }

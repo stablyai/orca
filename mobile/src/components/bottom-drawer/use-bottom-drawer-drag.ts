@@ -254,9 +254,11 @@ export function useBottomDrawerDrag(
     /** False leaves the sheet in place under every drag, e.g. while it is busy. */
     dismissible?: boolean
     onDismissBlocked?: () => void
+    /** False while a page scrolls its own list: only the grabber drags the sheet then. */
+    contentDrags: boolean
   }
 ) {
-  const { scrollOffsetY } = args
+  const { scrollOffsetY, contentDrags } = args
   const enabled = args.dismissible !== false || args.onDismissBlocked !== undefined
   const drag = useDrawerDrag({
     ...args,
@@ -304,6 +306,7 @@ export function useBottomDrawerDrag(
   const contentPanGesture = useMemo(
     () =>
       Gesture.Pan()
+        .enabled(contentDrags)
         .activeOffsetY([-8, 8])
         .simultaneousWithExternalGesture(scrollGesture)
         .onBegin(() => {
@@ -329,7 +332,7 @@ export function useBottomDrawerDrag(
             drag.release(e.velocityY)
           }
         }),
-    [dismissible, drag, scrollGesture, scrollOffsetY]
+    [contentDrags, dismissible, drag, scrollGesture, scrollOffsetY]
   )
 
   return { scrollHandler, scrollGesture, handlePanGesture, contentPanGesture }

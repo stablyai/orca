@@ -1,10 +1,11 @@
-import { useCallback, useMemo, useState } from 'react'
-import { ActivityIndicator, FlatList, Text, View } from 'react-native'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ActivityIndicator, FlatList, Platform, StyleSheet, Text, View } from 'react-native'
 import { RefreshControl } from '../../components/list/RefreshControl'
 import { MobileStateButton } from '../../components/feedback/MobileStateView'
 import type { ListRows } from '../../components/motion/list-moves'
 import { ListMoves, ListMovesRow } from '../../components/motion/ListMoves'
 import { openExternalLink } from '../../platform/external-links/external-link'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { TaskItem, TaskListEntry } from '../mobile-tasks-project-workspace-types'
@@ -13,7 +14,7 @@ import { renderMobileTasksListState } from './mobile-tasks-list-state'
 import { TaskListRow } from './TaskListRow'
 import { useListTouched } from './use-list-touched'
 import { useSteadyEntries } from './use-steady-entries'
-import { useTaskListPlace, type TaskTabLists } from './use-task-list-place'
+import { newTaskTabLists, useTaskListPlace, type TaskTabLists } from './use-task-list-place'
 
 const entryKey = (entry: TaskListEntry) => entry.key
 
@@ -21,6 +22,13 @@ type TasksListProps = {
   model: ConnectionPresentationModel
   bottomBarHeight: number
   tabLists: TaskTabLists
+}
+
+type Waiting = {
+  /** A waiting list loads no more: its next page belongs to the list that comes back. */
+  paused?: boolean
+  /** Counts the times the full list came back as a new one, at its top. */
+  restarts?: number
 }
 
 function listHeading(model: ConnectionPresentationModel): string {
@@ -52,8 +60,87 @@ function Heading({ title, count, first }: { title: string; count?: number; first
   )
 }
 
+// Another order or filter is another list, which starts at its top.
+const listIdOf = (model: ConnectionPresentationModel): string =>
+  [
+    model.hostId,
+    model.tasksView,
+    model.taskState,
+    model.taskSort,
+    model.shownSources.join(),
+    [...model.effectiveRepoIds].join(),
+    [...model.selectedLinearTeamIds].join(),
+    model.selectedLinearWorkspaceId,
+    model.jiraConnection.selection,
+    model.selectedGitLabTodoRepoId
+  ].join('\n')
+
 /** A tab's tasks from every source: For you in its sections, Issues and Pull requests as one list. */
 export function MobileTasksList(props: TasksListProps) {
+  const { model } = props
+  const searching = model.searchText !== ''
+  // The full list waits as it was behind its search, then until GitHub's rows for it are back.
+  const [waits, setWaits] = useState(false)
+  const [restarts, setRestarts] = useState<Readonly<Record<string, number>>>({})
+  const listId = listIdOf(model)
+  const hiddenToTop = useRef<(() => void) | null>(null)
+  const fullRef = useRef<ConnectionPresentationModel | null>(null)
+  const kept = searching || waits ? fullRef.current : null
+  const full = kept && kept.displayedEntries.length > 0 && listIdOf(kept) === listId ? kept : null
+  // GitHub gives back one page, or none after a failure or offline; a longer list would shrink under the reader.
+  const resumes =
+    full !== null &&
+    full.githubPages.length < 2 &&
+    model.connState === 'connected' &&
+    (!model.listsGitHub ||
+      // The kept rows still show a task closed during the search, so they can't stand in for GitHub's.
+      (model.githubListPending
+        ? full.removedTasks === model.removedTasks
+        : model.githubPages.length > 0))
+  const nextWaits = searching || (waits && resumes && model.githubListPending)
+  if (nextWaits !== waits) {
+    setWaits(nextWaits)
+    if (!nextWaits && full && !resumes) {
+      setRestarts({ ...restarts, [listId]: (restarts[listId] ?? 0) + 1 })
+    }
+  }
+  useLayoutEffect(() => {
+    if (!nextWaits) {
+      fullRef.current = model
+    }
+  }, [model, nextWaits])
+  return (
+    <View style={styles.lists}>
+      {full || !searching ? (
+        // Hidden, not display:none, which would have its rows measure as empty.
+        <View
+          style={[StyleSheet.absoluteFill, searching && styles.covered]}
+          pointerEvents={searching ? 'none' : 'auto'}
+          aria-hidden={searching}
+        >
+          <Tasks
+            {...props}
+            model={nextWaits && full ? full : model}
+            tabLists={
+              searching ? { places: props.tabLists.places, toTop: hiddenToTop } : props.tabLists
+            }
+            paused={nextWaits}
+            restarts={restarts[listId]}
+          />
+        </View>
+      ) : null}
+      {searching ? <SearchedTasks {...props} /> : null}
+    </View>
+  )
+}
+
+/** A search is a list of its own, new each time, so it leaves the tab's place alone. */
+function SearchedTasks(props: TasksListProps) {
+  const [{ places }] = useState(newTaskTabLists)
+  return <Tasks {...props} tabLists={{ places, toTop: props.tabLists.toTop }} />
+}
+
+function Tasks({ restarts = 0, ...props }: TasksListProps & Waiting) {
   const { model, bottomBarHeight } = props
   const listState = renderMobileTasksListState(
     model,
@@ -63,20 +150,7 @@ export function MobileTasksList(props: TasksListProps) {
   if (listState) {
     return listState
   }
-  // Another search or filter is another list, which starts at its top.
-  const listId = [
-    model.hostId,
-    model.tasksView,
-    model.taskState,
-    model.taskSort,
-    model.searchText,
-    model.shownSources.join(),
-    [...model.effectiveRepoIds].join(),
-    [...model.selectedLinearTeamIds].join(),
-    model.selectedLinearWorkspaceId,
-    model.jiraConnection.selection,
-    model.selectedGitLabTodoRepoId
-  ].join('\n')
+  const listId = [listIdOf(model), model.searchText, restarts].join('\n')
   return <TaskRows key={listId} {...props} listId={listId} />
 }
 
@@ -84,8 +158,9 @@ function TaskRows({
   model,
   bottomBarHeight,
   tabLists,
+  paused,
   listId
-}: TasksListProps & { listId: string }) {
+}: TasksListProps & Pick<Waiting, 'paused'> & { listId: string }) {
   const styles = useThemedStyles(stylesSheet)
   const {
     colorScheme,
@@ -166,12 +241,11 @@ function TaskRows({
     (item: TaskItem) => {
       if (item.provider === 'gitlabTodo') {
         void openExternalLink(item.source.targetUrl)
-      } else if (taskUiReady) {
-        // The last list, kept before Tasks is ready, is read-only.
+      } else {
         setActionItem(item)
       }
     },
-    [setActionItem, taskUiReady]
+    [setActionItem]
   )
   const extraData = useMemo(
     () => [colorScheme, workspaceFor, openItem],
@@ -207,8 +281,12 @@ function TaskRows({
     !streamCanRetryLoadMore &&
     !loading &&
     !refreshing
-  const canLoadMore = canLoadMoreGitHub || canLoadMoreStreams
-  const paginationLoading = listsGitHub ? githubPaginationLoading : Boolean(streamsLoadingMore)
+  const canLoadMore = !paused && (canLoadMoreGitHub || canLoadMoreStreams)
+  // No page can be asked for during a re-read. This spinner leaves with it, which has a list resting at its end ask again.
+  const nextPageWaits =
+    listsGitHub && model.githubHasMorePages && Boolean(paused || model.revalidating)
+  const paginationLoading =
+    nextPageWaits || (listsGitHub ? githubPaginationLoading : Boolean(streamsLoadingMore))
   const canRetryPage =
     taskUiReady &&
     (listsGitHub
@@ -235,6 +313,7 @@ function TaskRows({
           place.onScroll(event)
         }}
         scrollEventThrottle={100}
+        {...dragDismissesKeyboard()}
         data={displayedEntries}
         extraData={extraData}
         keyExtractor={entryKey}
@@ -283,6 +362,11 @@ function TaskRows({
     </View>
   )
 }
+
+const styles = StyleSheet.create({
+  lists: { flex: 1 },
+  covered: { opacity: 0, ...Platform.select({ web: { visibility: 'hidden' } }) }
+})
 
 const stylesSheet = themedStyleSheet((colors) => ({
   list: { flex: 1 },
