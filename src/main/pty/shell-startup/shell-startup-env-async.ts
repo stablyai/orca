@@ -8,6 +8,8 @@ import {
   ZSH_AFTER_ENV_FILES,
   ZSH_ENV_FILE,
   parseAssignedValue,
+  startupVariables,
+  zshDirFromEnvFile,
   type StartupFileSyntax
 } from './shell-startup-env'
 
@@ -34,9 +36,7 @@ async function readShellStartupFileContents(
   if (name === 'zsh') {
     const zshEnvPath = posix.join(home, ZSH_ENV_FILE)
     const zshEnv = await readTextOrNull(zshEnvPath)
-    const zshDir = zshEnv
-      ? (parseAssignedValue(zshEnv, 'ZDOTDIR', home, 'parameter') ?? home)
-      : home
+    const zshDir = zshDirFromEnvFile(zshEnv, home, configHome)
     const rest = await Promise.all(
       ZSH_AFTER_ENV_FILES.map((file) => readTextOrNull(posix.join(zshDir, file)))
     )
@@ -97,12 +97,14 @@ export async function readShellStartupEnvVarsAsync<T extends string>(
       existing.push(value)
     }
   }
-  for (const content of loaded.contents) {
-    if (content === null) {
-      continue
-    }
-    for (const name of validNames) {
-      const parsed = parseAssignedValue(content, name, home, loaded.syntax, lastByName[name])
+  for (const name of validNames) {
+    // Each name needs its own pass: a line only sees the assignments above it.
+    const variables = startupVariables(home, configHome)
+    for (const content of loaded.contents) {
+      if (content === null) {
+        continue
+      }
+      const parsed = parseAssignedValue(content, name, loaded.syntax, variables, lastByName[name])
       if (parsed !== undefined) {
         lastByName[name] = parsed
         if (loaded.collectEachFile) {

@@ -19,50 +19,108 @@ type ShellStartupFiles = {
   syntax: StartupFileSyntax
 }
 
+/** Values that later startup lines can expand; `undefined` marks a variable whose value is uncertain. */
+type StartupVariables = Map<string, string | undefined>
+
+export function startupVariables(home: string, configHome: string | undefined): StartupVariables {
+  const variables: StartupVariables = new Map([['HOME', home]])
+  if (configHome) {
+    variables.set('XDG_CONFIG_HOME', configHome)
+  }
+  return variables
+}
+
+const SHELL_ASSIGNMENT = /^(export\s+)?([A-Za-z_]\w*)=(.+)$/
+const FISH_ASSIGNMENT = /^set\s+((?:-{1,2}[A-Za-z][\w-]*\s+)+)([A-Za-z_]\w*)\s+(.+)$/
+// `${NAME:-word}` keeps NAME's known value; otherwise NAME is assumed unset before startup, so it is `word`.
+const WHOLE_DEFAULT = /^("?)\$\{([A-Za-z_]\w*):?[-=]((?:\$\{\w+\}|[^{}])*)\}\1$/
+
+// Repeated `X=$X$X` lines would otherwise double a value without limit.
+const MAX_KNOWN_VALUE_LENGTH = 4096
+
+/** Returns the last value assigned to `name`, or `previous`, and records what later lines can expand. */
 export function parseAssignedValue(
   content: string,
   name: string,
-  home: string,
   syntax: StartupFileSyntax,
+  variables: StartupVariables,
   previous?: string
 ): string | undefined {
-  const assignment =
-    syntax === 'fish-set'
-      ? new RegExp(`^set\\s+((?:-{1,2}[A-Za-z][\\w-]*\\s+)+)${name}\\s+(.+)$`)
-      : new RegExp(`^${syntax === 'parameter' ? '(export\\s+)?' : '(export\\s+)'}${name}=(.+)$`)
-  // `${NAME:-word}` keeps the value from an earlier parsed assignment; otherwise NAME is assumed unset before startup, so it is `word`.
-  const selfDefault = new RegExp(`^("?)\\$\\{${name}:?[-=]((?:\\$\\{\\w+\\}|[^{}])*)\\}\\1$`)
+  const assignment = syntax === 'fish-set' ? FISH_ASSIGNMENT : SHELL_ASSIGNMENT
   let lastMatch = previous
 
   for (const rawLine of content.split(/\r?\n/)) {
-    const line = rawLine.trim()
-    const match = assignment.exec(line)
-    if (!match?.[2] || (syntax === 'fish-set' && !fishFlagsExport(match[1] ?? ''))) {
-      continue
-    }
-    // Strip only unquoted trailing comments before unquoting the value.
-    const uncommented = stripTrailingComment(match[2])
-    const leading = syntax === 'fish-set' ? undefined : leadingShellWord(uncommented)
-    const value = leading?.word ?? uncommented
-    const prefixesCommand = leading !== undefined && /^[ \t]+[^ \t;&|]/.test(leading.rest)
+    const line = stripTrailingComment(rawLine.trim())
+    const [, prefix, assigned = '', rawValue = ''] = assignment.exec(line) ?? []
+    const leading = syntax === 'fish-set' ? undefined : leadingShellWord(rawValue)
+    const value = leading?.word ?? rawValue
     // Why: a bare `NAME=a b` runs `b` with NAME set for that command only; it never sets the shell parameter.
-    if (syntax === 'parameter' && !match[1] && (prefixesCommand || !isSingleShellWord(value))) {
+    const prefixesCommand = leading !== undefined && /^[ \t]+[^ \t;&|]/.test(leading.rest)
+    const assigns =
+      syntax === 'fish-set'
+        ? fishFlagsExport(prefix ?? '')
+        : Boolean(prefix) || (!prefixesCommand && isSingleShellWord(value))
+    if (!assigned || !assigns) {
+      markUncertain(line, variables)
       continue
     }
-    const selfMatch = syntax === 'fish-set' ? undefined : selfDefault.exec(value)
+
+    const whole = syntax === 'fish-set' ? null : WHOLE_DEFAULT.exec(value)
+    const isOwnDefault = assigned === name && whole?.[2] === name
     const expanded =
-      selfMatch === undefined || selfMatch === null
-        ? expandShellWord(value, home, syntax)
-        : (lastMatch ??
-          (selfMatch[1] === '"'
-            ? expandDoubleQuoted(selfMatch[2] ?? '', home, syntax)
-            : expandShellWord(selfMatch[2] ?? '', home, syntax)))
-    if (expanded.length > 0) {
+      (isOwnDefault ? lastMatch : undefined) ??
+      expandValue(value, whole, isOwnDefault, variables, syntax)
+    if (expanded.length > 0 && assigned === name && (prefix || syntax === 'parameter')) {
       lastMatch = expanded
+    }
+    // An indented line sits in a function or a branch that may not run.
+    if (/^\s/.test(rawLine) || expanded.length === 0) {
+      markUncertain(line, variables)
+    } else {
+      setVariable(variables, assigned, expanded)
+      markUncertain(leading?.rest ?? '', variables)
     }
   }
 
   return lastMatch
+}
+
+// HOME stays the session's: it also decides which files are read.
+function setVariable(variables: StartupVariables, name: string, value: string | undefined): void {
+  if (name !== 'HOME') {
+    variables.set(name, value && value.length > MAX_KNOWN_VALUE_LENGTH ? undefined : value)
+  }
+}
+
+/** Forgets the value of each variable that a line may change in a way this parser can't follow. */
+function markUncertain(line: string, variables: StartupVariables): void {
+  const names = /\b(?:unset|set)\b/.test(line)
+    ? /(?<![\w$-])[A-Za-z_]\w*/g
+    : /(?<![\w$-])[A-Za-z_]\w*(?=\+?=)/g
+  for (const [name] of line.matchAll(names)) {
+    setVariable(variables, name, undefined)
+  }
+}
+
+function expandValue(
+  value: string,
+  whole: RegExpExecArray | null,
+  isOwnDefault: boolean,
+  variables: StartupVariables,
+  syntax: StartupFileSyntax
+): string {
+  const [, quote, name = '', word = ''] = whole ?? []
+  const known = variables.get(name)
+  if (known !== undefined) {
+    return known
+  }
+  // An uncertain variable keeps the raw text, except in its own default: there only certain assignments count.
+  if (!whole || (variables.has(name) && !isOwnDefault)) {
+    return expandShellWord(value, variables, syntax)
+  }
+  return quote
+    ? expandDoubleQuoted(word, variables, syntax)
+    : expandShellWord(word, variables, syntax)
 }
 
 // Only exported fish assignments reach child processes.
@@ -93,12 +151,12 @@ function shellStartupFiles(
 ): ShellStartupFiles {
   if (!shell) {
     // Match Orca's /bin/zsh fallback when SHELL is unset.
-    return { paths: zshStartupFilePaths(home), syntax: 'export' }
+    return { paths: zshStartupFilePaths(home, configHome), syntax: 'export' }
   }
 
   const name = posix.basename(shell).toLowerCase()
   if (name === 'zsh') {
-    return { paths: zshStartupFilePaths(home), syntax: 'export' }
+    return { paths: zshStartupFilePaths(home, configHome), syntax: 'export' }
   }
   if (name === 'bash') {
     return {
@@ -135,22 +193,34 @@ function fishSnippetPaths(snippetDir: string): readonly string[] {
   }
 }
 
-function zshStartupFilePaths(home: string): readonly string[] {
+function zshStartupFilePaths(home: string, configHome: string | undefined): readonly string[] {
   const zshEnvPath = posix.join(home, ZSH_ENV_FILE)
   const zshEnv = readStartupFile(zshEnvPath)
-  // .zshenv can redirect later startup files through ZDOTDIR, exported or not.
-  const zshDir = zshEnv ? (parseAssignedValue(zshEnv, 'ZDOTDIR', home, 'parameter') ?? home) : home
+  const zshDir = zshDirFromEnvFile(zshEnv, home, configHome)
   return [zshEnvPath, ...ZSH_AFTER_ENV_FILES.map((file) => posix.join(zshDir, file))]
+}
+
+/** .zshenv can redirect later startup files through ZDOTDIR, exported or not. */
+export function zshDirFromEnvFile(
+  zshEnv: string | null,
+  home: string,
+  configHome: string | undefined
+): string {
+  const variables = startupVariables(home, configHome)
+  return parseAssignedValue(zshEnv ?? '', 'ZDOTDIR', 'parameter', variables) ?? home
 }
 
 // Unterminated escapes/quotes and unquoted whitespace fall back to whole-value unquoting.
 const SHELL_WORD_SEGMENT = /'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\\[\s\S]|[^'"\s\\]+/gy
 // Unquoted `\x` is literal `x`; inside double quotes `\` escapes only `$`, `` ` ``, `"` and `\`.
 // Expand in one pass so an escaped `\$HOME` or `\~` never turns back into an expandable one.
-// Only the whole-value forms keep expanding a leading `~` inside double quotes.
-const DOUBLE_QUOTED_SEGMENT_TOKEN = /\\([$`"\\])|\$\{HOME\}|\$HOME(?![A-Za-z0-9_])/g
-const DOUBLE_QUOTED_TOKEN = /\\([$`"\\])|"|\$\{HOME\}|\$HOME(?![A-Za-z0-9_])|^~(?=$|\/)/g
-const UNQUOTED_TOKEN = /\\([\s\S])|\$\{HOME\}|\$HOME(?![A-Za-z0-9_])|^~(?=$|\/)/g
+// Only whole values and default words keep expanding a leading `~` inside double quotes.
+// Every token has the same groups: braced name, its default word, bare name, escaped character.
+const VARIABLE = String.raw`\$\{(\w+)(?::?[-=]((?:\$\{\w+\}|[^{}])*))?\}|\$(\w+)`
+const DOUBLE_QUOTED_SEGMENT_TOKEN = new RegExp(`${VARIABLE}|\\\\([$\`"\\\\])`, 'g')
+const DOUBLE_QUOTED_TOKEN = new RegExp(`${DOUBLE_QUOTED_SEGMENT_TOKEN.source}|"|^~(?=$|/)`, 'g')
+const UNQUOTED_SEGMENT_TOKEN = new RegExp(`${VARIABLE}|\\\\([\\s\\S])`, 'g')
+const UNQUOTED_TOKEN = new RegExp(`${UNQUOTED_SEGMENT_TOKEN.source}|^~(?=$|/)`, 'g')
 
 function isSingleShellWord(value: string): boolean {
   return (value.match(SHELL_WORD_SEGMENT) ?? []).join('') === value
@@ -186,16 +256,22 @@ function leadingShellWord(value: string): { word: string; rest: string } | undef
   return { word, rest }
 }
 
-function expandShellWord(value: string, home: string, syntax: StartupFileSyntax): string {
+function expandShellWord(
+  value: string,
+  variables: StartupVariables,
+  syntax: StartupFileSyntax
+): string {
   const trimmed = value.trim()
   const segments = trimmed.match(SHELL_WORD_SEGMENT) ?? []
   if (segments.length < 2 || segments.join('') !== trimmed) {
     const { text, quoted } = unquoteShellValue(trimmed)
-    // Single quotes preserve HOME/tilde literally.
+    // Single quotes preserve variables and tilde literally.
     if (quoted === "'") {
       return text
     }
-    return quoted === '"' ? expandDoubleQuoted(text, home, syntax) : expandUnquoted(text, home)
+    return quoted === '"'
+      ? expandDoubleQuoted(text, variables, syntax)
+      : expandTokens(text, variables, UNQUOTED_TOKEN)
   }
   // Adjacent quoted and bare parts form one word, e.g. "$HOME"/.config.
   return segments
@@ -204,34 +280,56 @@ function expandShellWord(value: string, home: string, syntax: StartupFileSyntax)
         return segment.slice(1, -1)
       }
       if (segment.startsWith('"')) {
-        return expandDoubleQuoted(segment.slice(1, -1), home, syntax, DOUBLE_QUOTED_SEGMENT_TOKEN)
+        const text = segment.slice(1, -1)
+        return expandDoubleQuoted(text, variables, syntax, DOUBLE_QUOTED_SEGMENT_TOKEN)
       }
       if (segment.startsWith('\\')) {
         return segment.slice(1)
       }
       // Tilde expands only at the start of an unquoted word.
-      return index === 0 ? expandHome(segment, home) : expandHomeVariable(segment, home)
+      return expandTokens(segment, variables, index === 0 ? UNQUOTED_TOKEN : UNQUOTED_SEGMENT_TOKEN)
     })
     .join('')
 }
 
 function expandDoubleQuoted(
   text: string,
-  home: string,
+  variables: StartupVariables,
   syntax: StartupFileSyntax,
   token = DOUBLE_QUOTED_TOKEN
 ): string {
-  return text.replace(token, (match, escaped?: string) => {
-    // Quotes nested in "${NAME:-"word"}" are removed; fish keeps the backslash of "\`".
-    if (match === '"') {
-      return ''
-    }
-    return escaped === '`' && syntax === 'fish-set' ? match : (escaped ?? home)
-  })
+  // Fish keeps the backslash of "\`".
+  return expandTokens(text, variables, token, syntax === 'fish-set' ? '\\`' : undefined)
 }
 
-function expandUnquoted(text: string, home: string): string {
-  return text.replace(UNQUOTED_TOKEN, (_match, escaped?: string) => escaped ?? home)
+function expandTokens(
+  text: string,
+  variables: StartupVariables,
+  token: RegExp,
+  keptEscape?: string
+): string {
+  return text.replace(
+    token,
+    (match, braced?: string, word?: string, bare?: string, escaped?: string) => {
+      // Quotes nested in "${NAME:-"word"}" are removed.
+      if (match === '"') {
+        return ''
+      }
+      if (match === '~') {
+        return variables.get('HOME') ?? match
+      }
+      if (escaped !== undefined) {
+        return match === keptEscape ? match : escaped
+      }
+      const name = braced ?? bare ?? ''
+      // A default applies only to a variable these files never assign; other unknown values stay as written.
+      const useDefault = word !== undefined && !variables.has(name)
+      return (
+        variables.get(name) ??
+        (useDefault ? expandTokens(word, variables, token, keptEscape) : match)
+      )
+    }
+  )
 }
 
 function unquoteShellValue(value: string): { text: string; quoted: '"' | "'" | null } {
@@ -267,20 +365,11 @@ export function stripTrailingComment(value: string): string {
   return value
 }
 
-function expandHome(value: string, home: string): string {
-  return expandHomeVariable(value.replace(/^~(?=$|\/)/, home), home)
-}
-
-function expandHomeVariable(value: string, home: string): string {
-  // Expand HOME only at its boundary, never inside HOMER/HOMEPATH/HOME_DIR.
-  return value.replace(/\$\{HOME\}/g, home).replace(/\$HOME(?![A-Za-z0-9_])/g, home)
-}
-
 export const SHELL_STARTUP_ENV_CACHE_MAX_ENTRIES = 256
 const cache = new Map<string, string | undefined>()
 
 /** Discover exported overlay sources before GUI-launched Orca's PTY rc files overwrite the overlay.
- * Static hint only: active-shell startup order, last assignment wins; no conditionals, sourcing or expansion beyond HOME/tilde and ${NAME:-word}.
+ * Static hint only: active-shell startup order, last assignment wins; no conditionals or sourcing; expands tilde, ${NAME:-word} and variables that earlier top-level lines assign.
  * fish universal values require a config assignment; Windows defaults read nothing (Git Bash/PowerShell use separate probes).
  * Bounded memoization keys by name, home, shell and configHome. */
 export function readShellStartupEnvVar(
@@ -308,7 +397,7 @@ function readStartupFilesEnvVar(
   if (!home) {
     return undefined
   }
-  // Validate names before interpolating into assignment regexes.
+  // Only a valid shell name can be assigned.
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
     return undefined
   }
@@ -325,13 +414,14 @@ function readStartupFilesEnvVar(
   let lastMatch: string | undefined
 
   const { paths, syntax } = shellStartupFiles(home, shell, configHome)
+  const variables = startupVariables(home, configHome)
   for (const path of paths) {
     const content = readStartupFile(path)
     if (content === null) {
       continue
     }
 
-    lastMatch = parseAssignedValue(content, name, home, syntax, lastMatch)
+    lastMatch = parseAssignedValue(content, name, syntax, variables, lastMatch)
   }
 
   cache.set(cacheKey, lastMatch)
