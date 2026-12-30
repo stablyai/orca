@@ -142,6 +142,11 @@ const placeSchema = lazyZodSchema(() =>
   })
 )
 
+/** Of what is said about a chat: a name that Orca cannot read must not hide that it is a group. */
+const toldPlaceSchema = lazyZodSchema(() =>
+  placeSchema.extend({ name: label().optional().catch(undefined) })
+)
+
 const incomingSchema = lazyZodSchema(() =>
   z.object({
     id: id(),
@@ -199,14 +204,14 @@ const chatChangedSchema = lazyZodSchema(() =>
   z.discriminatedUnion('what', [
     z.object({
       what: z.literal('moved'),
-      chat: placeSchema.refine(({ kind }) => kind === 'group', 'only a group can move'),
+      chat: toldPlaceSchema.refine(({ kind }) => kind === 'group', 'only a group can move'),
       from: id()
     }),
     z.object({
       what: z.literal('grown'),
-      chat: placeSchema.refine(({ kind }) => kind === 'group', 'it is a group from now on')
+      chat: toldPlaceSchema.refine(({ kind }) => kind === 'group', 'it is a group from now on')
     }),
-    z.object({ what: z.enum(['joined', 'left']), chat: placeSchema })
+    z.object({ what: z.enum(['joined', 'left']), chat: toldPlaceSchema })
   ])
 )
 /** `moved`: the group has a new id, and `from` is the old one. `grown`: somebody joined a chat of two.
@@ -238,7 +243,7 @@ function parseChatIncoming(message: unknown): ChatIncoming | { refusal: ChatRefu
   }
   const [issue] = parsed.error.issues
   const place = z.object({ chat: z.object({ id: id() }) }).safeParse(message)
-  const known = z.object({ chat: placeSchema }).safeParse(message)
+  const known = z.object({ chat: placeSchema.pick({ kind: true }) }).safeParse(message)
   return {
     refusal: {
       chat: place.data?.chat.id,
@@ -335,7 +340,7 @@ const sendResultSchema = lazyZodSchema(() =>
       people: found(() => chatPersonSchema)
         .optional()
         .catch(undefined),
-      chats: found(() => placeSchema)
+      chats: found(() => toldPlaceSchema)
         .optional()
         .catch(undefined)
     }),
