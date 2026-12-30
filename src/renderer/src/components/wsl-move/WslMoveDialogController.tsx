@@ -72,10 +72,13 @@ export default function WslMoveDialogController(): React.JSX.Element | null {
   useEffect(
     () =>
       window.api.wslMove.onOrchestratorSleptPanesRequest((requestId) => {
-        void window.api.wslMove.answerOrchestratorSleptPanes(
-          requestId,
-          collectWslMoveSleptPaneBindings(useAppStore.getState())
-        )
+        let sleptPanes: ReturnType<typeof collectWslMoveSleptPaneBindings> | null = null
+        try {
+          sleptPanes = collectWslMoveSleptPaneBindings(useAppStore.getState())
+        } catch (error) {
+          console.error('[wsl-move] Could not collect the sleeping terminals', error)
+        }
+        void window.api.wslMove.answerOrchestratorSleptPanes(requestId, sleptPanes)
       }),
     []
   )

@@ -12,6 +12,7 @@ import {
   WSL_MOVE_DROP_STEP_VALUES,
   WSL_MOVE_HOST_DROP_VALUES
 } from '../../wsl-move/wsl-move-host-drop'
+import { WSL_MOVE_WINDOW_CASE_VALUES } from '../../wsl-move/wsl-move-window-case'
 import { WSL_MOVE_EXPORT_REASON_VALUES } from '../../wsl-move/wsl-move-export-reason'
 import {
   WSL_MOVE_CHANGED_PART_VALUES,
@@ -180,6 +181,8 @@ export const wslMoveSchema = lazyZodSchema(() =>
       // Both only with the `host_call_dropped` reset reason.
       host_drop: z.enum(WSL_MOVE_HOST_DROP_VALUES).optional(),
       drop_step: z.enum(WSL_MOVE_DROP_STEP_VALUES).optional(),
+      // Only with a `preview_failed` whose reset reason is `window_unavailable`.
+      window_case: z.enum(WSL_MOVE_WINDOW_CASE_VALUES).optional(),
       unproven_chats_bucket: z.enum(WSL_MOVE_UNPROVEN_CHATS_BUCKETS).optional(),
       sleep_tries_bucket: z.enum(WSL_MOVE_SLEEP_TRIES_BUCKETS).optional(),
       late_sleep_ends_bucket: z.enum(WSL_MOVE_LATE_SLEEP_ENDS_BUCKETS).optional(),
