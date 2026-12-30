@@ -1,10 +1,10 @@
 {
-  "note": "the takeover sessions of the memory run that the lab stopped too early",
+  "note": "one Mac",
   "run": "trial",
-  "packages": "52738515849",
+  "packages": "",
   "main": "fc5a6e16a1a2c2538b85278fecf8e9cb22f877c2",
   "fix": "e93004a862eb566a006806045ea5be06d7c8a3ac",
-  "os": ["ubuntu-24.04", "windows-2025"],
+  "os": ["macos-15"],
   "counted": [
     {
       "os": "ubuntu-24.04",
@@ -32,12 +32,12 @@
       "same": "7303"
     }
   ],
-  "try": 6,
-  "trial": [],
-  "memory": [
+  "try": 7,
+  "trial": [
     {
-      "os": "ubuntu-24.04",
-      "sessions": "753 main:takeover:loss fix:takeover:loss main:takeover:fit fix:takeover:fit; 754 fix:takeover:fit main:takeover:fit fix:takeover:loss main:takeover:loss; 755 main:takeover:loss fix:takeover:loss main:takeover:fit fix:takeover:fit"
+      "os": "macos-15",
+      "sessions": "781 main:1:nolook fix:1:nolook main:20:nolook fix:20:nolook main:20:nolook:fit fix:20:nolook:fit copy:20:nolook; 782 fix:20:nolook:fit main:20:nolook:fit fix:20:nolook main:20:nolook fix:1:nolook main:1:nolook copy:20:nolook; 783 main:1:nolook fix:1:nolook main:20:nolook fix:20:nolook main:20:nolook:fit fix:20:nolook:fit",
+      "expect": 20
     }
   ]
 }
