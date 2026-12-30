@@ -91,7 +91,7 @@ const SidebarNav = React.memo(function SidebarNav({
     }
     return findProjectWindowRepo(repos, projectClaim)?.displayName ?? projectClaim.repoId
   }, [projectClaim, projectScoped, repos])
-  const worktreePaletteShortcutCombos = useShortcutKeyComboDetails('worktree.palette')
+  const [searchShortcut] = useShortcutKeyComboDetails('worktree.palette')
   const openAutomationsPage = appStoreActions.openAutomationsPage
   const openMobilePage = appStoreActions.openMobilePage
   const openArtifactsPage = appStoreActions.openArtifactsPage
@@ -174,19 +174,15 @@ const SidebarNav = React.memo(function SidebarNav({
                 })
               : t('auto.components.sidebar.SidebarNav.80611a8b10', 'Search')}
           </span>
-          <span className="hidden shrink-0 items-center gap-1 group-hover:flex group-focus-visible:flex">
-            {worktreePaletteShortcutCombos.map((combo) => (
+          {searchShortcut && (
+            <span className="hidden max-w-1/2 overflow-hidden group-hover:flex group-focus-visible:flex">
               <ShortcutKeyCombo
-                key={combo.keys.join('-')}
-                keys={combo.keys}
-                doubleTap={combo.doubleTap}
+                keys={searchShortcut.keys}
+                doubleTap={searchShortcut.doubleTap}
                 size="chip"
-                className="bg-worktree-sidebar-foreground/8 text-worktree-sidebar-foreground/60"
-                keyCapClassName="text-current"
-                separatorClassName="text-2xs text-current"
               />
-            ))}
-          </span>
+            </span>
+          )}
         </button>
         {searchAccessory}
         {unified ? <UnifiedNewButton /> : null}

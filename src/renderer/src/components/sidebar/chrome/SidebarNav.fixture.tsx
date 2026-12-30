@@ -2,9 +2,9 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import SidebarNav from './SidebarNav'
 
 export const searchShortcut = defineFixture({
-  width: 220,
+  store: { keybindings: { 'worktree.palette': ['Mod+K', 'Mod+Alt+Shift+Y', 'Mod+Shift+P'] } },
   render: () => (
-    <div className="bg-worktree-sidebar">
+    <div className="w-[220px] bg-worktree-sidebar">
       <SidebarNav />
     </div>
   ),
