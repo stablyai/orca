@@ -240,7 +240,11 @@ function TaskRows({ model, bottomBarHeight, paused }: TasksListProps & Waiting) 
     !loading &&
     !refreshing
   const canLoadMore = !paused && (canLoadMoreGitHub || canLoadMoreStreams)
-  const paginationLoading = listsGitHub ? githubPaginationLoading : Boolean(streamsLoadingMore)
+  // No page can be asked for during a re-read. This spinner leaves with it, which has a list resting at its end ask again.
+  const nextPageWaits =
+    listsGitHub && model.githubHasMorePages && Boolean(paused || model.revalidating)
+  const paginationLoading =
+    nextPageWaits || (listsGitHub ? githubPaginationLoading : Boolean(streamsLoadingMore))
   const canRetryPage =
     taskUiReady &&
     (listsGitHub
