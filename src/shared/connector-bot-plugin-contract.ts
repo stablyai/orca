@@ -1,0 +1,62 @@
+import type { LocalConnectorHostFailureReason } from './connectors/local-connector-host-contract'
+import type { PluginChatAppField } from './plugins/contributions/plugin-chat-app-contribution'
+
+/** Off, or a host without chat app plugins. */
+export const BOT_PLUGIN_OFF = 'plugin_chat_off'
+
+/** A chat app of an installed plugin that is turned on. */
+export type ConnectorPluginApp = {
+  pluginKey: string
+  app: string
+  name: string
+  fields: PluginChatAppField[]
+}
+
+export type ConnectorPluginAccountState =
+  | 'plugin-stopped'
+  | 'connecting'
+  | 'connected'
+  | 'waiting'
+  | 'removing'
+  | 'signed-out'
+  | 'blocked'
+  | 'other-bot'
+
+export type ConnectorPluginAccount = {
+  /** `pluginAccountId`. */
+  id: string
+  botId: string
+  state: ConnectorPluginAccountState
+  /** What the plugin said, for the owner only. */
+  text?: string
+  /** Who proved to be the owner with the pair code. */
+  owner?: { id: string; name?: string }
+}
+
+export type ConnectorPluginState = {
+  /** The saved logins cannot be used now, so `accounts` is empty. */
+  failure?: LocalConnectorHostFailureReason
+  apps: ConnectorPluginApp[]
+  accounts: ConnectorPluginAccount[]
+}
+
+export type ConnectorPluginRefusal = {
+  status: 'refused'
+  reason:
+    | 'signed-out'
+    | 'blocked'
+    | 'other-bot'
+    | 'failed'
+    | 'plugin-stopped'
+    | 'in-use'
+    | 'busy'
+    | 'not-saved'
+    | 'gone'
+  /** What the plugin said, for the owner only. */
+  message?: string
+}
+
+/** An account without an owner waits for `code` in a direct message. */
+export type ConnectorPluginClaim =
+  | { status: 'pending'; accountId: string; code: string }
+  | { status: 'claimed'; accountId: string; owner: { id: string; name?: string } }

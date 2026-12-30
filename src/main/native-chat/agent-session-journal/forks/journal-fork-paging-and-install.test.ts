@@ -601,3 +601,191 @@ it('moves the whole visible history without losing failed sends or publishing a 
   expect(store.getRecord('chat-move-damaged')).toBeFalsy()
   expect(store.getRecord('chat-move-cut')).toBeFalsy()
 })
+
+it('recovers lost move answers, including when the destination moved on and was deleted', async () => {
+  const a = await mkdtemp(join(tmpdir(), 'move-a-'))
+  const b = await mkdtemp(join(tmpdir(), 'move-b-'))
+  const c = await mkdtemp(join(tmpdir(), 'move-c-'))
+  roots.push(a, b, c)
+  const sessionId = 'original-chat'
+  const installationId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const targetInstallationId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  const targetSessionId = '11111111-1111-4111-8111-111111111111'
+  const identity = { sessionId, installationId, targetInstallationId, targetSessionId }
+  const cancelled = { ...identity, targetSessionId: '22222222-2222-4222-8222-222222222222' }
+  const onward = {
+    sessionId: targetSessionId,
+    installationId: targetInstallationId,
+    targetSessionId: '33333333-3333-4333-8333-333333333333',
+    targetInstallationId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+  }
+  const store = openTestAgentSessionRecordStore
+  const database = openTestAgentSessionDatabase
+  const restart = closeTestAgentSessionRecordStores
+  const journal = async (root: string, id: string) =>
+    SqlAgentSessionJournal.open({
+      database: await database(root),
+      identity: {
+        sessionId: id,
+        workspaceId: WORKSPACE_ID,
+        hostId: 'local',
+        agent: 'claude',
+        providerHandle: null
+      }
+    })
+  const source = await store(a)
+  const record = await createLiveRecord(source, sessionId, '7')
+  const chat = await journal(a, sessionId)
+  const original = await packChat(await database(a), sessionId, installationId)
+  await chat.appendItem({ provider: 'claude', sessionId, uuid: 'last' }, textMessage('move me'), {
+    fence: 1,
+    ownerFence: 1,
+    turnScope: AGENT_JOURNAL_THREAD_SCOPE
+  })
+  await chat.close()
+  const copy = await packChat(await database(a), sessionId, installationId)
+  const lock = { action: 'lock' as const, identity: cancelled, proof: copy.proof, label: 'B' }
+  expect(await source.moveChat(lock)).toBe('changed')
+  await source.evictProvenDeadOwner({
+    sessionId,
+    expectedFence: 1,
+    probe: { outcome: 'pid-absent' },
+    now: BASE_TIME
+  })
+  expect(await source.moveChat({ ...lock, proof: original.proof })).toBe('changed')
+  const prior = source.requireWritableRecord(sessionId)
+  const install = async (from: string, to: string, move: typeof identity, packed: typeof copy) => {
+    const { file } = packed
+    const { data } = await readChatChunk(from, file, 0)
+    await stageChatChunk(to, file, 0, data)
+    const target = await store(to)
+    const id = move.targetSessionId
+    const dest = await journal(to, id)
+    const operation = {
+      callerKey: 'person',
+      operationId: `${BASE_TIME}-${'6'.repeat(32)}`,
+      fingerprint: 'move'
+    }
+    try {
+      const forkInstall = await dest.stageMove(
+        {
+          file,
+          movedFrom: {
+            sessionId: move.sessionId,
+            installationId: move.installationId,
+            label: 'From'
+          }
+        },
+        { ...operation, fence: 1 }
+      )
+      try {
+        await dest.write({ kind: 'fork-install' }, () => ({
+          forkInstall,
+          receipt: target.founding.receipt({
+            sessionId: id,
+            location: record.location,
+            accountHome: record.accountHome,
+            provider: 'claude',
+            operation,
+            expectedFence: null,
+            probe: { outcome: 'pid-absent' },
+            claimKeyId: 'key',
+            handoffOperationId: null,
+            spawnToken: '',
+            now: BASE_TIME
+          })
+        }))
+      } catch (error) {
+        await dest.abortFork(forkInstall)
+        throw error
+      }
+    } finally {
+      await dest.close()
+    }
+  }
+  expect(await source.moveChat(lock)).toBe('locked')
+  expect(source.listWorkspaceSessions(record.location).hasUnreadable).toBe(true)
+  expect(source.getConversation(sessionId)?.provider).toBe('claude')
+  expect(source.getRecord(sessionId)).toBeNull()
+  await restart()
+  const locked = await store(a)
+  expect(await locked.moveChat(lock)).toBe('locked')
+  await expect(locked.setConversationName(sessionId, 'late')).rejects.toThrow(
+    'execution_owner_reconciling'
+  )
+  expect(
+    await locked.forgetChat({ chatId: sessionId, sessionIds: [sessionId], conversations: () => [] })
+  ).toBe(false)
+  const first = await store(b)
+  expect(await first.moveChat({ action: 'decision', identity: cancelled })).toBe('absent')
+  expect(await first.moveChat({ action: 'cancel', identity: cancelled })).toBe('cancelled')
+  await restart()
+  await expect(install(a, b, cancelled, copy)).rejects.toThrow('chat_move_decided')
+  await restart()
+  expect(await (await store(b)).moveChat({ action: 'decision', identity: cancelled })).toBe(
+    'cancelled'
+  )
+  const restored = await store(a)
+  expect(await restored.moveChat({ action: 'release', identity: cancelled })).toBe('released')
+  expect(restored.getRecord(sessionId)).toEqual(prior)
+  await restart()
+  const retry = await store(a)
+  expect(await retry.moveChat({ action: 'release', identity: cancelled })).toBe('released')
+  expect(await retry.moveChat({ ...lock, identity })).toBe('locked')
+  expect(await retry.moveChat({ action: 'release', identity: cancelled })).toBe('changed')
+  await restart()
+  await install(a, b, identity, copy)
+  await restart()
+  const middle = await store(b)
+  expect(await middle.moveChat({ action: 'cancel', identity })).toBe('arrived')
+  expect((await store(a)).getRecord(sessionId)).toBeNull()
+  const through = middle.requireWritableRecord(targetSessionId).movedFrom?.through
+  expect(through?.sequence).toBe(2)
+  const next = await packChat(await database(b), targetSessionId, targetInstallationId)
+  expect(await middle.moveChat({ ...lock, identity: onward, label: 'C', proof: next.proof })).toBe(
+    'locked'
+  )
+  const idle = {
+    sessionId: targetSessionId,
+    location: record.location,
+    idleBefore: Number.MAX_SAFE_INTEGER
+  }
+  expect(await middle.forgetIdleChat(idle, async () => true)).toBe(false)
+  await install(b, c, onward, next)
+  expect(await middle.moveChat({ action: 'finish', identity: onward })).toBe('moved')
+  expect(middle.listWorkspaceSessions(record.location).hasUnreadable).toBe(false)
+  expect(
+    middle.listRecords('deletion').find((r) => r.sessionId === targetSessionId)?.movedFrom?.through
+  ).toEqual(through)
+  expect(await middle.forgetIdleChat({ ...idle, idleBefore: 0 }, async () => true)).toBe(false)
+  expect(middle.getRecord(targetSessionId)).toBeNull()
+  expect(
+    await middle.forgetChat({
+      chatId: targetSessionId,
+      sessionIds: [targetSessionId, 'missing-chat'],
+      conversations: () => []
+    })
+  ).toBe(false)
+  expect(middle.getRecord(targetSessionId)).toBeNull()
+  expect(
+    await middle.forgetChat({
+      chatId: targetSessionId,
+      sessionIds: [targetSessionId],
+      conversations: () => []
+    })
+  ).toBe(true)
+  expect(middle.getConversation(targetSessionId)).toBeNull()
+  await restart()
+  const deleted = await store(b)
+  expect(await deleted.moveChat({ action: 'decision', identity })).toBe('arrived')
+  expect(await deleted.moveChat({ action: 'cancel', identity })).toBe('arrived')
+  expect(await (await store(a)).moveChat({ action: 'finish', identity })).toBe('moved')
+  await restart()
+  const finished = await store(a)
+  expect(await finished.moveChat({ action: 'finish', identity })).toBe('moved')
+  expect(await finished.moveChat({ action: 'release', identity })).toBe('changed')
+  expect(finished.getRecord(sessionId)).toBeNull()
+  expect((await store(c)).requireWritableRecord(onward.targetSessionId).movedFrom?.sessionId).toBe(
+    targetSessionId
+  )
+})
