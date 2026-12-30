@@ -1,4 +1,4 @@
-import { RuntimeConnectionChangedBeforeSendError } from '../../../runtime/rpc/calls/runtime-rpc-result'
+import { RuntimeConnectionChangedBeforeSendError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from '../../runtime/client/web-runtime-request-registry'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { enqueueRuntimeSubscription } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-subscription-queue'

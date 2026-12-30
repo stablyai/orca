@@ -43,6 +43,14 @@ export async function addServerSshProject(
       runtimeEnvironmentId: serverEnvironmentId
     }
   }
+  if (host.needsUpdate) {
+    throw new Error(
+      translate(
+        'ssh.serverProject.updateHostFirst',
+        'Orca on this SSH host is too old to open from here. Reconnect the host to update it, then try again.'
+      )
+    )
+  }
   // Only the host knows its home folder.
   const path = project.remotePath.startsWith('~')
     ? (

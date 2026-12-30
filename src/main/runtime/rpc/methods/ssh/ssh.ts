@@ -30,6 +30,7 @@ import {
   SshConnect,
   SshTarget,
   SshTargetAdd,
+  SshTargetSharing,
   SshTargetUpdate
 } from '../../../../../shared/rpc-contract/ssh/ssh-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
@@ -193,11 +194,27 @@ export const SSH_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: SshTargetUpdate,
-    handler: (params): RpcResultByMethod['ssh.updateTarget'] => {
+    handler: (params) => {
       // Replace semantics clear omitted optional fields, matching SSH settings.
       const updated = getRegisteredSshTargetMutations().update(params.targetId, {
         ...pickSshEditableFields(withExplicitRemoteCliControl(params.target)),
         source: 'manual'
+      })
+      if (!updated) {
+        throw new Error(`SSH target not found: ${params.targetId}`)
+      }
+      return { target: toSshEditableTarget(updated) }
+    }
+  }),
+  defineMethod({
+    name: 'ssh.setTargetSharing',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: SshTargetSharing,
+    handler: (params): RpcResultByMethod['ssh.setTargetSharing'] => {
+      const updated = getRegisteredSshTargetMutations().update(params.targetId, {
+        relayToPairedClients: params.shared
       })
       if (!updated) {
         throw new Error(`SSH target not found: ${params.targetId}`)

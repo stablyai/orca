@@ -251,6 +251,14 @@ export function formatRelayedWslHostLabel(
   return t('hosts.relayedWsl.label', '{{distro}} on {{machine}}', { distro, machine })
 }
 
+/** An SSH host its machine no longer shares left only its id behind, which names nothing. */
+export function formatUnlistedSshHostLabel(
+  machine: string,
+  t: CopyTranslate = englishTranslate
+): string {
+  return t('hosts.relayedSsh.unlisted', 'SSH host on {{machine}}', { machine })
+}
+
 export function formatRelayedWslHostDetail(t: CopyTranslate = englishTranslate): string {
   return t('executionHost.detail.wslHost', 'WSL host')
 }
@@ -287,13 +295,20 @@ function annotateUnlistedRelayedWslHost(
   const target = parseRelayedWslHostEnvironmentId(environmentId)
   const distro = relayedWslDistroOf(host.id)
   const machine = target && hosts.get(toRuntimeExecutionHostId(target.pairedEnvironmentId))
-  if (!target || !distro || !machine) {
+  if (!target || !machine) {
+    return
+  }
+  const ssh = target.kind === 'ssh'
+  if (!ssh && !distro) {
     return
   }
   hosts.set(host.id, {
     ...host,
-    label: formatRelayedWslHostLabel(distro, machine.label),
-    detail: RELAYED_WSL_HOST_DETAIL,
+    label:
+      ssh || !distro
+        ? formatUnlistedSshHostLabel(machine.label)
+        : formatRelayedWslHostLabel(distro, machine.label),
+    detail: ssh ? RELAYED_SSH_HOST_DETAIL : RELAYED_WSL_HOST_DETAIL,
     ...(isRemovedRelayedWslHost(environmentId) ? { health: 'disconnected' as const } : {})
   })
 }

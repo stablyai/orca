@@ -85,13 +85,14 @@ export function relayedRequestRefusal(
 // The runtime each relayed host last answered with; a caller may expect only that one.
 const runtimeIdByHost = new Map<string, string>()
 
-/** A reply naming the server's own runtime was answered there, so it says nothing of the host's. */
+/** Only a host's own answer names its runtime. The server's refusals name the server's, which may
+ *  have restarted since the request was queued. */
 export function noteRelayedHostAnswer(
-  { environment, relayed }: WebRuntimeRoute,
+  { relayed }: WebRuntimeRoute,
   response: RuntimeRpcResponse<unknown>
 ): void {
-  const runtimeId = response._meta?.runtimeId
-  if (relayed && runtimeId && runtimeId !== environment.runtimeId) {
+  const runtimeId = response.ok ? response._meta.runtimeId : undefined
+  if (relayed && runtimeId && runtimeId !== requireActiveEnvironmentOrNull()?.runtimeId) {
     runtimeIdByHost.set(toRelayedWslHostEnvironmentId(relayed), runtimeId)
   }
 }

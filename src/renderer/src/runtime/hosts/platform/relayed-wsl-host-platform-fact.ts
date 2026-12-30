@@ -57,6 +57,14 @@ export function relayedWslHostUnavailable(
     )
     return withheld(reason, 'reconnectServer', pending)
   }
+  if (view?.sshTargetId && view.needsUpdate) {
+    const reason = translate(
+      'hosts.relayedSsh.needsUpdate',
+      'Orca on {{host}} is too old to open from here. Reconnect the host on {{machine}} to update it.',
+      { machine, host: view.label }
+    )
+    return withheld(reason, 'updateServer')
+  }
   if (view?.needsUpdate) {
     const reason = translate(
       'auto.lib.executionHostFacts.relayedWslHostNeedsUpdate',
@@ -122,7 +130,8 @@ export function relayedWslHostPlatformFact(
     return null
   }
   const unavailable = relayedWslHostUnavailable(environmentId, statuses)
-  if (!unavailable && !status && target.kind === 'ssh') {
+  // An SSH host's OS and shell are its own to report, as any server's are.
+  if (!unavailable && target.kind === 'ssh') {
     return null
   }
   // Why: before its relayed status arrives, a WSL host's id alone says it is a Linux distro.

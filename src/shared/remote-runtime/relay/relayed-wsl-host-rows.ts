@@ -17,7 +17,12 @@ const RelayHostRowSchema = lazyZodSchema(() =>
     // Identity for folding a copy this client also pairs directly; an ill-formed one is dropped.
     installationId: z.string().min(1).max(256).optional().catch(undefined),
     runtimeId: z.string().min(1).max(256).optional().catch(undefined),
-    ssh: z.object({ targetId: z.string().min(1).max(256) }).optional(),
+    ssh: z
+      .object({
+        targetId: z.string().min(1).max(256),
+        clientsNeedUpdate: z.literal(true).optional()
+      })
+      .optional(),
     wsl: z
       .object({
         distro: z.string().min(1).max(255),
@@ -60,7 +65,7 @@ export function relayedWslHostsFrom(
         ...(ssh && listsItsSshTargets ? { sshTargetListedHere: true as const } : {}),
         relay: row.relay,
         ...(row.stoppedOnDesktop ? { stopped: true as const } : {}),
-        ...(row.wsl?.clientsNeedUpdate ? { needsUpdate: true as const } : {}),
+        ...((row.wsl ?? ssh)?.clientsNeedUpdate ? { needsUpdate: true as const } : {}),
         ...(row.wsl?.idle ? { idle: true as const } : {}),
         ...(row.installationId ? { installationId: row.installationId } : {}),
         ...(row.runtimeId ? { runtimeId: row.runtimeId } : {})

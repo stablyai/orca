@@ -37210,7 +37210,9 @@
       "stopped": "Stopped. Start it in Orca on {{machine}}"
     },
     "relayedSsh": {
-      "unreachable": "{{machine}} can’t reach {{host}} right now. Connect it in SSH settings on {{machine}}, then try again."
+      "unreachable": "{{machine}} can’t reach {{host}} right now. Connect it in SSH settings on {{machine}}, then try again.",
+      "needsUpdate": "Orca on {{host}} is too old to open from here. Reconnect the host on {{machine}} to update it.",
+      "unlisted": "SSH host on {{machine}}"
     }
   },
   "shell": {
@@ -37867,7 +37869,8 @@
       "notShared": "Share this host to open its projects here. Every desktop and browser paired to this Orca can then use it, with your access to it.",
       "sharing": "Sharing…",
       "share": "Share host",
-      "shareHostFirst": "This SSH host isn’t shared with paired devices. Share it and connect it, then try again."
+      "shareHostFirst": "This SSH host isn’t shared with paired devices. Share it and connect it, then try again.",
+      "updateHostFirst": "Orca on this SSH host is too old to open from here. Reconnect the host to update it, then try again."
     },
     "hostForm": {
       "shareWithPairedDevices": "Share with paired devices",

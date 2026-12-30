@@ -12,6 +12,9 @@ export const DELEGATED_MOBILE_DEVICE_SYNC_ORIGIN_RUNTIME_CAPABILITY =
 // Why: older hosts' strict params refuse `scope`; a desktop asks for runtime children only from hosts advertising this.
 export const DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY =
   'pairing.delegated-runtime-devices.v1' as const
+// Why: an older server on an SSH host takes the sync but drops runtime children; one advertising this keeps them.
+export const DELEGATED_RUNTIME_DEVICES_SSH_RUNTIME_CAPABILITY =
+  'pairing.delegated-runtime-devices-ssh.v1' as const
 export const DELEGATED_MOBILE_DEVICE_SYNC_MAX_PHONES = 32
 export const DELEGATED_PHONE_NAME_MAX_CHARS = 128
 

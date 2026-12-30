@@ -75,9 +75,10 @@ export function useRemoteRepo(
           setSelectedTargetId(preferred.id)
           return
         }
-        if (connected) {
-          setSelectedTargetId(connected.id)
-        }
+        // A reload after sharing or adding a host must not move the path entered for another one.
+        setSelectedTargetId((current) =>
+          current && withState.some((t) => t.id === current) ? current : (connected?.id ?? current)
+        )
       } catch (error) {
         if (gen !== remoteGenRef.current) {
           return

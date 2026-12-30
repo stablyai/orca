@@ -64,6 +64,9 @@ export const SshTargetUpdate = lazyZodSchema(() =>
   SshTarget.extend({ target: SshEditableTargetInput })
 )
 
+/** Only the sharing switch, so a host kept in sync with ssh_config stays that way. */
+export const SshTargetSharing = lazyZodSchema(() => SshTarget.extend({ shared: z.boolean() }))
+
 // Why untrimmed: a remote folder name may legitimately end in a space.
 export const SshBrowseDir = lazyZodSchema(() =>
   SshTarget.extend({

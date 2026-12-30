@@ -37,7 +37,11 @@ export type MobileRelayHost = {
   /** Recipe VM lifecycle when the server is not answering; older phones fall back to `health`. */
   vmState?: ExecutionHostVmState
   /** An SSH host this computer shares with paired desktop/web clients, by its SSH target here. */
-  ssh?: { targetId: string }
+  ssh?: {
+    targetId: string
+    /** Its server predates relayed desktop/web clients on SSH hosts; connecting it updates it. */
+    clientsNeedUpdate?: true
+  }
   /** This desktop's own WSL host, by its distro. Paired desktop/web clients reach it too. */
   wsl?: {
     distro: string

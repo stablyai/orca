@@ -18,5 +18,5 @@ export type SshRpcResults = {
   'ssh.listRemovedTargetLabels': { labels: Record<string, string> }
   'ssh.listTargetSummaries': { targets: SshTargetSummary[] }
   'ssh.listTargets': { targets: SshTargetSummary[] }
-  'ssh.updateTarget': { target: SshEditableTarget }
+  'ssh.setTargetSharing': { target: SshEditableTarget }
 }
