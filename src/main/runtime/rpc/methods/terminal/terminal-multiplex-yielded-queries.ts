@@ -252,11 +252,16 @@ function serverTextFrame(stream: TerminalMultiplexStream, data: string): Termina
     : { bytes: encodeTerminalStreamText(data), displayLength: data.length }
 }
 
+// oxlint-disable-next-line no-control-regex -- terminal control sequences
+const HALF_ENDED_STRING = /\x1b[\]PX^_][^\x1b]*\x1b$/
+
 export function escapeTailFrame(
   stream: TerminalMultiplexStream,
   tail: string
 ): TerminalOutputFrameChunk {
-  return { ...serverTextFrame(stream, tail), replayedEscapeTail: true }
+  // The app keeps back an ESC at the end, and what it writes first would abort the string: end it here.
+  const text = HALF_ENDED_STRING.test(tail) ? `${tail}\\\x1b` : tail
+  return { ...serverTextFrame(stream, text), replayedEscapeTail: true }
 }
 
 /** Queries in output dropped behind a snapshot the viewer asked for, which leaves the ACK queue in place: they follow it. */

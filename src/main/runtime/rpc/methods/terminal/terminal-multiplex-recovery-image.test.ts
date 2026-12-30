@@ -214,7 +214,7 @@ it('sends a clipboard write again when an image cuts its end in half', async () 
   ingestion.onPtyData(stream.ptyId, '\\two', NOW)
   stream.outputBatcher.flush()
   expect(events).toEqual([
-    [1, `\x18\x1b^\x1b\\${start}`],
+    [1, `\x18\x1b^\x1b\\${CLIPBOARD}\x1b`],
     [1, '\\two']
   ])
 })
