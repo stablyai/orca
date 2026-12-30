@@ -16,7 +16,7 @@ export class InactiveAntigravityUsage {
   private readonly state: InactiveAntigravityQueueHost['state'] = {
     inFlight: null,
     forceQueued: false,
-    scoped: false,
+    scoped: null,
     signInHolds: new Map(),
     lastReadAt: new Map(),
     readStatus: new Map(),

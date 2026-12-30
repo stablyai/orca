@@ -449,7 +449,9 @@ vi.mock(
   })
 )
 
-it.runIf(process.platform === 'linux').each(['room', 'removed', 'timeout', 'menu', 'full'])(
+it
+  .runIf(process.platform === 'linux')
+  .each(['room', 'removed', 'timeout', 'menu', 'terminal-menu', 'full'])(
   'rechecks blocked Antigravity backups in order before giving up (%s)',
   async (mode) => {
     const root = mkdtempSync(join(tmpdir(), 'agy-last-check-'))
@@ -491,7 +493,7 @@ it.runIf(process.platform === 'linux').each(['room', 'removed', 'timeout', 'menu
         if (mode === 'timeout') {
           await finish.promise
         }
-        if (mode === 'menu' && id === 'c') {
+        if ((mode === 'menu' || mode === 'terminal-menu') && id === 'c') {
           menu = h.rateLimits!.fetchInactiveAntigravityAccountsOnOpen()
         }
         if (mode === 'removed') {
@@ -522,7 +524,23 @@ it.runIf(process.platform === 'linux').each(['room', 'removed', 'timeout', 'menu
           }
         }
       })
-      const cut = await h.makeCut('limit', 'a', 'gemini-4-neon-high')
+      const chatCut = await h.makeCut('limit', 'a', 'gemini-4-neon-high')
+      const cut =
+        mode === 'terminal-menu'
+          ? {
+              ...chatCut,
+              record: undefined,
+              sourceProof: { kind: 'managed' as const, accountId: 'a' },
+              launchedAccountId: 'a',
+              subject: {
+                kind: 'terminal' as const,
+                paneKey: 'p',
+                ptyId: 'q',
+                model: 'gemini-4-neon-high',
+                resumes: true
+              }
+            }
+          : chatCut
       if (mode === 'timeout') {
         vi.useFakeTimers({ now: NOW })
       }
@@ -536,13 +554,10 @@ it.runIf(process.platform === 'linux').each(['room', 'removed', 'timeout', 'menu
       finish.resolve()
       await pass
       await menu
-      expect(seen).toEqual(
-        mode === 'menu' || mode === 'full' ? ['c', 'b', 'd'] : mode === 'room' ? ['c', 'b'] : ['c']
-      )
-      if (mode === 'room') {
+      if (mode === 'room' || mode === 'terminal-menu') {
         expect(result).toMatchObject({
           reread: 'helped',
-          movedTo: 'b@example.invalid'
+          movedTo: mode === 'terminal-menu' ? 'c@example.invalid' : 'b@example.invalid'
         })
       } else {
         expect(result).toMatchObject({
@@ -550,6 +565,15 @@ it.runIf(process.platform === 'linux').each(['room', 'removed', 'timeout', 'menu
           reasons: [expect.anything()]
         })
       }
+      expect(seen).toEqual(
+        mode === 'terminal-menu'
+          ? ['c', 'a', 'b', 'd']
+          : mode === 'menu' || mode === 'full'
+            ? ['c', 'b', 'd']
+            : mode === 'room'
+              ? ['c', 'b']
+              : ['c']
+      )
       if (mode === 'timeout') {
         expect(h.vault().accounts.find((a) => a.id === 'c')?.usage?.[0].rateLimits.updatedAt).toBe(
           NOW

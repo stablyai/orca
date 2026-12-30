@@ -35,12 +35,14 @@ export type InactiveAntigravityProbeOutcome = {
 export type AgySwitchCheck = {
   enough: (id: string, limits: ProviderRateLimits) => boolean
   expired: () => boolean
+  /** The menu's own pass would make the selection look busy, so it starts after the switch. */
+  switchEnded: () => Promise<void>
 }
 
 export type InactiveAntigravityQueueHost = {
   state: {
     inFlight: Promise<void> | null
-    scoped: boolean
+    scoped: AgySwitchCheck | null
     forceQueued: boolean
     signInHolds: Map<string, string>
     lastReadAt: Map<string, number>
@@ -128,23 +130,19 @@ export function startInactiveAntigravityFetch(
     return Promise.resolve()
   }
   if (host.state.inFlight) {
-    if (!only && host.state.scoped) {
-      const generation = host.antigravityGeneration()
+    const scoped = host.state.scoped
+    if (!only && scoped) {
       return host.state.inFlight
         .catch(() => {})
-        .then(() => {
-          if (!host.isStopped() && generation === host.antigravityGeneration()) {
-            return startInactiveAntigravityFetch(host, force)
-          }
-          return undefined
-        })
+        .then(() => scoped.switchEnded())
+        .then(() => (host.isStopped() ? undefined : startInactiveAntigravityFetch(host, force)))
     }
     if (force) {
       host.state.forceQueued = true
     }
     return host.state.inFlight
   }
-  host.state.scoped = !!only
+  host.state.scoped = check ?? null
   const run = (async () => {
     for (let runForce = force; !host.isStopped(); runForce = true) {
       const currentRecorder = host.recorder()

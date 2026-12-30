@@ -232,7 +232,7 @@ function resolveAgySwitchCandidate(
         held?.length &&
         held.every(({ key }) => {
           const after = agyReadingAfter(settings, key)
-          return Number.isFinite(after) && (!freshReading || freshReading.updatedAt <= after)
+          return after <= now && (!freshReading || freshReading.updatedAt <= after)
         })
       ) {
         unread.set(

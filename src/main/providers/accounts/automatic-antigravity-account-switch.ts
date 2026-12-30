@@ -187,6 +187,7 @@ export async function switchAntigravityAfterLimit(
         !!reread || run.cacheOnly(entry),
         current,
         deadlineAt,
+        service,
         deps
       )
       if (checked) {
@@ -310,6 +311,7 @@ async function recheckBlockedAccounts(
   cacheOnly: boolean,
   current: () => boolean,
   deadlineAt: number,
+  service: Awaited<ReturnType<typeof getAntigravityAccountService>>,
   deps: Parameters<typeof switchAntigravityAfterLimit>[1]
 ) {
   if (
@@ -331,6 +333,7 @@ async function recheckBlockedAccounts(
     wait > 0 &&
     deps.runtime.getUsageRateLimits()?.readOtherAccounts('antigravity', first.unread, {
       enough: first.enough,
+      switchEnded: () => service.serializeAutomaticSwitch(async () => {}),
       expired: () => done || deps.now() >= until || !current()
     })
   if (!pending) {
