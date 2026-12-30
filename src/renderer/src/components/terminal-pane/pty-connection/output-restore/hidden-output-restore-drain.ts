@@ -89,9 +89,10 @@ export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSe
     return skippedAfterGap ? 'refetch' : 'drained'
   }
 
-  function salvageQueries({ data, seq }: PendingHiddenOutputRestoreChunk): void {
-    session.salvageRendererQueriesFromDiscardedRestoreData(data)
-    session.unwrittenOutput.noteAnswered(seq)
+  function salvageQueries(chunk: PendingHiddenOutputRestoreChunk): void {
+    session.salvageRendererQueriesFromDiscardedRestoreData(
+      session.unwrittenOutput.takeUnanswered(chunk)
+    )
   }
 
   function discardPendingLiveChunksSalvagingQueries(): void {

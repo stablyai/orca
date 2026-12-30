@@ -9,6 +9,7 @@ import {
   scanTerminalReplyQuerySequences
 } from '#shared/terminal/protocol/queries/terminal-reply-query-scan'
 import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { sliceFromCharacter } from '../../pty-transport/delivery/terminal-stream-position'
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 
 // eslint-disable-next-line no-control-regex -- terminal control sequences
@@ -16,6 +17,8 @@ const OSC_SEQUENCE = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
 // eslint-disable-next-line no-control-regex -- terminal control sequences
 const COLOR_SEQUENCE = /^\x1b\]0*(?:[45]|1\d|10[45]|11\d)(?!\d)/
 const STATUS_REPORT_START = '\x1b]9999;'
+/** No escape is this, so what comes next brings its own. */
+const UNKNOWN_ESCAPE = '?'
 
 export type CoveredOutputOptions = {
   /** The image that shows the output is about to be painted. */
@@ -27,10 +30,19 @@ export type CoveredOutputOptions = {
   image?: number
   /** Output that an image also shows, but that was queued for the terminal already. */
   discarded?: string
+  /** What the image finds waiting; all that is held up unless given. */
+  waiting?: readonly WaitingOutput[]
 }
 
 /** Output, or text in place of some, that an image or a restore holds up. */
-export type WaitingOutput = { data: string; seq?: number; meta?: PtyDataMeta }
+export type WaitingOutput = {
+  data: string
+  seq?: number
+  imagesBefore?: number
+  meta?: PtyDataMeta
+}
+
+type DiscardedOutput = { data: string } & Pick<PtyDataMeta, 'seq' | 'rawLength' | 'unstrippedData'>
 
 /** The clipboard writes and the like. The pane's observers have seen the rest. */
 function oscSignals(signals: string, hasColors: boolean): string[] {
@@ -58,6 +70,7 @@ export class PaneUnwrittenOutput {
   private ptyId: string | null = null
   private generation = 0
   private answeredSeq = 0
+  private writtenSeq = Infinity
   /** What the last text in place of output ends in; the reader before the pane cuts a long one. */
   private standInEscape = ''
   private nextImageEnd: { seq: number; escape: string } | null = null
@@ -73,6 +86,11 @@ export class PaneUnwrittenOutput {
     return isRemoteRuntimePtyId(this.ptyId)
   }
 
+  /** No remote output up to here is for the terminal any more. */
+  get settledSeq(): number {
+    return this.isRemote ? this.reader.settledSeq : 0
+  }
+
   noteStream(ptyId: string | null, generation: number): void {
     if (ptyId !== null && (ptyId !== this.ptyId || generation !== this.generation)) {
       this.ptyId = ptyId
@@ -86,6 +104,7 @@ export class PaneUnwrittenOutput {
     this.numbering += 1
     this.arrivedSeq = -1
     this.answeredSeq = 0
+    this.writtenSeq = Infinity
     this.nextImageEnd = null
   }
 
@@ -120,10 +139,10 @@ export class PaneUnwrittenOutput {
     this.output.settle(this.reader, Math.min(seq ?? 0, this.arrivedSeq))
   }
 
-  /** The terminal never gets the output that arrived last. `waits` when it has yet to get some before that. */
+  /** The terminal never gets the block up to `seq`. `waits` when it has yet to get some before that. */
   drop(seq: number | undefined, waits: boolean): void {
     if (waits && seq !== undefined) {
-      this.output.skipLast()
+      this.output.skipBlock(seq)
     } else {
       this.settle(seq)
     }
@@ -132,6 +151,17 @@ export class PaneUnwrittenOutput {
   /** The queries up to `seq` had their answers. */
   noteAnswered(seq: number | undefined): void {
     this.answeredSeq = Math.max(this.answeredSeq, seq ?? 0)
+  }
+
+  /** The part of a discarded chunk whose queries had no answers yet. They get them now. */
+  takeUnanswered({ data, seq, rawLength, unstrippedData = data }: DiscardedOutput): string {
+    if (seq === undefined) {
+      return data
+    }
+    const answered = Math.max(this.answeredSeq, this.reader.settledSeq)
+    this.noteAnswered(seq)
+    const start = answered - (seq - (rawLength ?? unstrippedData.length))
+    return start > 0 ? sliceFromCharacter(unstrippedData, start) : data
   }
 
   /** What an image that ends at `seq` does not show of the output up to there. It is settled from now on. */
@@ -157,7 +187,7 @@ export class PaneUnwrittenOutput {
     }
     this.readCovered(endSeq, hasColors, signals, queries)
     const leaves = isRemote && isPaint && this.terminalEscape !== ''
-    if (isRemote && (isPaint || signals.length > 0)) {
+    if (isPaint || signals.length > 0) {
       this.terminalEscape = ''
     }
     return {
@@ -193,7 +223,7 @@ export class PaneUnwrittenOutput {
 
   /** Returns the escape that must still be written behind the image. With a position, the output itself needs it. */
   notePainted(seq: number | undefined, escape: string | undefined): string {
-    if (seq === undefined || !this.isRemote) {
+    if (seq === undefined) {
       this.terminalEscape = null
       return escape ?? ''
     }
@@ -206,9 +236,7 @@ export class PaneUnwrittenOutput {
 
   /** Something that the program did not send left the terminal outside of any escape. */
   noteLeftEscape(): void {
-    if (this.isRemote) {
-      this.terminalEscape = ''
-    }
+    this.terminalEscape = ''
   }
 
   /** What `data` needs before it in the terminal, which gets it now. */
@@ -216,22 +244,27 @@ export class PaneUnwrittenOutput {
     data: string,
     delivered: Pick<PtyDataMeta, 'seq' | 'rawLength' | 'heldBefore' | 'isCut'> & { data: string }
   ): string {
-    const { terminalEscape } = this
     const { seq, isCut, heldBefore = '' } = delivered
     if (seq === undefined) {
-      if (terminalEscape === null) {
-        return ''
-      }
-      this.terminalEscape = openEscapeOf(data)
-      return terminalEscape && LEAVE_SEQUENCE
+      const isInEscape = Boolean(this.terminalEscape)
+      this.terminalEscape = this.terminalEscape === null ? null : openEscapeOf(data)
+      return isInEscape ? LEAVE_SEQUENCE : ''
     }
     const isWhole = data === delivered.data
     const startSeq = seq - (isWhole ? (delivered.rawLength ?? data.length) : data.length)
+    if (!data) {
+      this.settle(seq)
+      return ''
+    }
+    if (this.terminalEscape === null && startSeq > this.writtenSeq) {
+      // The pane dropped what is between the two.
+      this.terminalEscape = this.escapeAt(this.writtenSeq) && UNKNOWN_ESCAPE
+    }
+    this.writtenSeq = seq
+    const { terminalEscape } = this
     let escape = ''
-    if (terminalEscape !== null && data) {
-      const scan = this.output.readFor(this.reader)
-      scan.readTo(startSeq)
-      escape = scan.openEscape
+    if (terminalEscape !== null) {
+      escape = this.escapeAt(startSeq)
       if (!isCut && heldBefore.startsWith(STATUS_REPORT_START)) {
         escape = ''
       } else if (!isCut && escape.endsWith(heldBefore)) {
@@ -242,5 +275,11 @@ export class PaneUnwrittenOutput {
     }
     this.settle(seq)
     return escape === (terminalEscape ?? '') ? '' : (terminalEscape && LEAVE_SEQUENCE) + escape
+  }
+
+  private escapeAt(seq: number): string {
+    const scan = this.output.readFor(this.reader)
+    scan.readTo(seq)
+    return scan.openEscape
   }
 }

@@ -89,11 +89,11 @@ export class UnreadTerminalOutput {
     }
   }
 
-  /** For one viewer that dropped the newest output, but has yet to get output before it. */
-  skipLast(): void {
-    const last = this.blocks.at(-1)
-    if (last) {
-      last.isSkipped = true
+  /** For one viewer that dropped the block up to `seq`, but has yet to get output before it. */
+  skipBlock(seq: number): void {
+    const dropped = this.blocks.findLast((block) => block.seq === seq)
+    if (dropped) {
+      dropped.isSkipped = true
     }
   }
 

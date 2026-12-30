@@ -23,8 +23,6 @@ const SIGNAL_FRAME_CHARS = 16 * 1024
 const MAX_STAND_IN_BYTES = 256 * 1024
 // oxlint-disable-next-line no-control-regex -- terminal control sequences
 const SEQUENCE_BORDER = /\x07|\x1b(?!\\)/g
-// oxlint-disable-next-line no-control-regex -- terminal control sequences
-const HALF_ENDED_STRING = /\x1b[\]PX^_][^\x1b]*\x1b$/
 
 /** The last image sent other than an answer; a daemon's image can show output that has yet to reach this process. */
 export type SentRecoveryImage = {
@@ -212,9 +210,7 @@ function takeEscapeBefore(
   if (escape === openEscape) {
     return null
   }
-  // The app keeps back an ESC at the end, and what it writes first would abort the string: end it here.
-  const text = HALF_ENDED_STRING.test(escape) ? `${escape}\\\x1b` : escape
-  return { ...standInOutputFrame(LEAVE_SEQUENCE + text), replayedEscapeTail: true }
+  return { ...standInOutputFrame(LEAVE_SEQUENCE + escape), replayedEscapeTail: true }
 }
 
 /** The escape that a requested image ends in, with the string before it: the image tells only the last ESC. */

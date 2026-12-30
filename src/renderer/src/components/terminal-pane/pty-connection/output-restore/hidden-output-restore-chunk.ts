@@ -58,10 +58,11 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     const ptyId = session.transport.getPtyId()
     const streamGeneration = session.transportStreamGeneration
     const { image = Infinity } = options
-    const waiting = [
+    const held = [
       ...session.hiddenRestoreQueue.chunks,
       ...(options.isPaint ? session.reattachDeferral.chunks : [])
-    ].filter(({ imagesBefore = 0 }) => imagesBefore < image)
+    ]
+    const waiting = (options.waiting ?? held).filter(({ imagesBefore = 0 }) => imagesBefore < image)
     session.unwrittenOutput.noteStream(ptyId, streamGeneration)
     const { text, queries } = session.unwrittenOutput.takeCovered(seq, options, waiting)
     if (text) {
@@ -115,16 +116,26 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     session.hiddenRestore.owe(ptyId)
     const { background: _background, droppedOutput: _dropped, ...place } = meta ?? {}
     const chunk = { ...place, data, imagesBefore: session.replayPayloadGeneration }
-    for (const dropped of session.hiddenRestoreQueue.push(chunk)) {
-      session.salvageRendererQueriesFromDiscardedRestoreData(dropped.data)
-      session.unwrittenOutput.noteAnswered(dropped.seq)
+    const evicted = session.hiddenRestoreQueue.push(chunk)
+    for (const discarded of evicted) {
+      session.salvageRendererQueriesFromDiscardedRestoreData(
+        session.unwrittenOutput.takeUnanswered(discarded)
+      )
+    }
+    if (evicted.length > 0) {
+      const lastSeq = evicted.findLast(({ seq }) => seq !== undefined)?.seq
+      session.settleCoveredOutput(lastSeq, { hasColors: true, waiting: evicted })
     }
     session.armHiddenOutputRestoreForegroundDeadline()
   }
 
   session.getChunkAfterSnapshot = function (chunk, snapshotSeq) {
     const { data, seq, unstrippedData, coveredThroughSeq = 0 } = chunk
-    const coveredSeq = Math.max(snapshotSeq ?? 0, coveredThroughSeq)
+    const coveredSeq = Math.max(
+      snapshotSeq ?? 0,
+      coveredThroughSeq,
+      session.unwrittenOutput.settledSeq
+    )
     const rawLength = chunk.rawLength ?? data.length
     if (seq === undefined || coveredSeq <= seq - rawLength) {
       return { data, delivered: chunk }
