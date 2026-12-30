@@ -232,7 +232,7 @@ A worker that finished is `succeeded` even if a review later rejects its result,
 orca orchestration send --to dispatch:<dispatchId> --subject "Reject negative prices" --body "<what to change and why>"
 ```
 
-This starts a new Task linked to the first attempt, with your message as its spec. The original Task stays `completed`. A legacy paired server can refuse this with `dispatch_inactive`; if it does, start a new worker with `worker-start --on <server>`.
+This starts a new Task linked to the first attempt, with your message as its spec. If a follow-up is already running, it gets your message as mail instead; the receipt says which. The original Task stays `completed`. A legacy paired server can refuse with `dispatch_inactive`; see [When a worker ends](#when-a-worker-ends).
 
 To keep the rework on the same Task, set it back to `ready` and start it without `--retry-of`:
 
