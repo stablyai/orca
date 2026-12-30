@@ -424,6 +424,21 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
     await vi.waitFor(() => expect(chat).toHaveLength(1))
   })
 
+  it('keeps the title a card was asked with when it goes out late and when a retry edits it', async () => {
+    const { store, chat, state, start, add, ask } = setUp()
+    const uid = add('Sample page', CHAT)
+    ask(uid, 'Which day?', 'Tuesday', 'Thursday')
+    store.set(uid, { title: 'Renamed once' }, ASSISTANT)
+    const ack = vi.spyOn(store, 'ackSlackIntent').mockImplementationOnce(() => {
+      store.set(uid, { title: 'Renamed twice' }, ASSISTANT)
+      return false
+    })
+    start()
+    await vi.waitFor(() => expect(ack).toHaveBeenCalledTimes(2))
+    expect(state.puts).toBe(2)
+    expect(chat.map(({ title }) => title)).toEqual(['Sample page'])
+  })
+
   it('tells the owner in Orca when a card could not be posted', async () => {
     const { state, start, add, ask } = setUp()
     ask(add('Release notes', CHAT), 'Which day?', 'Tuesday', 'Thursday')

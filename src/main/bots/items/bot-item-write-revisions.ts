@@ -24,6 +24,7 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   activeCleanupHolds: 'none',
   reportFact: 'none',
   itemSlackOrigin: 'none',
+  titleWhen: 'none',
   madeActsFor: 'none',
   slackIntentsDirty: 'none',
   slackIntentsDirtyPage: 'none',
