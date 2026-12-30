@@ -187,21 +187,20 @@ export function describeWindowClaimTitles(params: {
   }
 
   return claims.map((claim) => {
-    switch (claim.kind) {
-      case 'project':
-        return withHostLabel(
-          resolveRepoName(claim.hostId, claim.repoId) ?? claim.repoId,
-          claim.hostId
-        )
-      case 'bot':
-        return botTitle(claim)
-      // A tab window is named after its workspace until it reports an active tab.
-      case 'workspace':
-      case 'group':
-        return workspaceTitle(claim)
-      default:
-        return null
+    if (claim.kind === 'project') {
+      return withHostLabel(
+        resolveRepoName(claim.hostId, claim.repoId) ?? claim.repoId,
+        claim.hostId
+      )
     }
+    if (claim.kind === 'bot') {
+      return botTitle(claim)
+    }
+    // A tab window is named after its workspace until it reports an active tab.
+    if (claim.kind === 'workspace' || claim.kind === 'group') {
+      return workspaceTitle(claim)
+    }
+    return null
   })
 }
 
