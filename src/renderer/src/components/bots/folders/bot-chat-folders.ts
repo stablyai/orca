@@ -25,8 +25,12 @@ export function moveBotChats(
   void saveFolders((layout) => moveToFolder(layout, chatIds, { folder }), { storageKey })
 }
 
-export function setBotChatFolderFolded(storageKey: string, id: string, folded: boolean): void {
-  void saveFolders(
+export function setBotChatFolderFolded(
+  storageKey: string,
+  id: string,
+  folded: boolean
+): Promise<boolean> {
+  return saveFolders(
     (layout) => ({
       ...layout,
       folders: layout.folders.map((f) => (f.id === id ? { ...f, folded } : f))
@@ -37,7 +41,10 @@ export function setBotChatFolderFolded(storageKey: string, id: string, folded: b
 
 /** After the bot is deleted. */
 export function forgetBotChatFolders(bot: BotRef): void {
-  void saveFolders(() => ({ folders: [], loose: [] }), { storageKey: botChatFolderKey(bot) })
+  void saveFolders(() => ({ folders: [], loose: [] }), {
+    storageKey: botChatFolderKey(bot),
+    recoverOnCreate: true
+  })
 }
 
 /** After the chat is deleted, from any list. */

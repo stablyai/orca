@@ -44,6 +44,7 @@ import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import {
   findFoldedRevealChatId,
   toRevealHeld,
+  useBotsRevealHold,
   useBotsRevealRequest
 } from '../bots-sidebar-reveal-context'
 import { BotSidebarOlderToggle, olderRowView } from '../BotSidebarOlderChats'
@@ -164,13 +165,14 @@ export function BotSidebarChats({
       setBotChatFold(bot.hostId, bot.id, foldedHolder, 'open')
     }
   }, [revealNonce, foldedHolder, setBotChatFold, bot.hostId, bot.id])
+  const holdReveal = useBotsRevealHold()
   const revealFolder = folderOf.get(foldedHolder ?? reveal?.target.chatId ?? '')
   const foldedRevealFolder = revealFolder?.folded ? revealFolder.id : null
   useEffect(() => {
     if (revealNonce !== null && foldedRevealFolder) {
-      setBotChatFolderFolded(folderKey, foldedRevealFolder, false)
+      holdReveal(revealNonce, setBotChatFolderFolded(folderKey, foldedRevealFolder, false))
     }
-  }, [revealNonce, foldedRevealFolder, folderKey])
+  }, [revealNonce, foldedRevealFolder, folderKey, holdReveal])
   const { held, ref: holdRef, handlers: holdHandlers } = useListHold()
   const front = useBotHomeFrontTab(bot.folderWorkspaceId)
   // The older chat whose row (or portaled menu, through React's tree) holds focus, so Hide can take
@@ -319,7 +321,7 @@ export function BotSidebarChats({
         folder={folder}
         views={views}
         others={down ? null : others}
-        onToggle={() => setBotChatFolderFolded(folderKey, folder.id, !folder.folded)}
+        onToggle={() => void setBotChatFolderFolded(folderKey, folder.id, !folder.folded)}
       />,
       ...(folder.folded ? [] : views.map((chatView) => chatRow(chatView, false, true)))
     ]),

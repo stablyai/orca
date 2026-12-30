@@ -18,7 +18,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '#shared/bot-types'
-import { chatFoldSummary } from '#shared/bots/chat-tree/bot-chat-tree'
+import { chatFoldSummary, chatRunningCount } from '#shared/bots/chat-tree/bot-chat-tree'
 import type { BotOthersWorkScope } from '#shared/bots/sharing/bot-others-work'
 import type { BotSidebarChatView } from '#shared/bots/sidebar/bot-sidebar-tree'
 import { countBotChatAsks } from '../chats/use-bot-chat-asks'
@@ -73,7 +73,7 @@ export function BotChatFolderRow({
     (sum, { chat, trailing }) =>
       sum +
       Number(chat.live === 'replying') +
-      (trailing?.kind === 'summary' ? trailing.counts.running : 0),
+      (trailing?.kind === 'summary' ? trailing.counts.running : chatRunningCount(chat)),
     0
   )
   const unread = hidden.some(({ chat }) => chat.unread)
