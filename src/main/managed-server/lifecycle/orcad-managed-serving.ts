@@ -107,6 +107,20 @@ export function ensureManagedOrcadServing(
   return next.check
 }
 
+/** The files are gone and will not be installed again on this SSH connection, so nothing more is asked of the host. */
+export function managedOrcadProgramGivenUp(
+  environmentId: string,
+  connection: OrcadHostTransport
+): boolean {
+  const entry = checks.get(environmentId)
+  return (
+    entry !== undefined &&
+    entry.connection === connection &&
+    entry.generation === connection.getConnectGeneration() &&
+    entry.missing.failures >= MISSING_PROGRAM_STARTS
+  )
+}
+
 /** An explicit Connect must not reuse a cached verdict from before it. */
 export function forgetManagedOrcadServingVerdict(environmentId: string): void {
   checks.delete(environmentId)
