@@ -23,6 +23,7 @@ import {
 } from '../../runtime/agent-state-rules/agent-turn-idle-verdict'
 import type { TerminalLimitSwitchOutcome } from '../../runtime/terminal/recovery/terminal-usage-limit'
 import { isLimitSwitchContinued } from '../../runtime/terminal/recovery/terminal-outcome-tracking'
+import { classifyClaudeTerminalAuthFailure } from '../../claude/structured/journal/claude-auth-error-classification'
 
 type AutomationRunStatusRow = AgentTurnStatusRow &
   Partial<
@@ -121,9 +122,6 @@ export type RunAgentTurn = {
   failure?: AutomationRunFailure
 }
 
-const CLAUDE_LOGIN_ERROR =
-  /^(?:Login reached its time limit|Not logged in) \u00b7 Please run \/login$/
-
 /** A run watched with its agent's status evidence; `turn` is its latest captured finished turn. */
 export type JudgedRun = {
   evidence: AutomationRunAgentEvidence
@@ -161,8 +159,7 @@ export function runAgentTurn(
   if (
     row.agentType === 'claude' &&
     row.mainAgent?.outcome === 'failure' &&
-    row.mainAgent.failure?.error === 'authentication_failed' &&
-    CLAUDE_LOGIN_ERROR.test(row.mainAgent.failure.message?.trim() ?? '')
+    classifyClaudeTerminalAuthFailure(row.mainAgent.failure) === 'signedOut'
   ) {
     turn.needsSignIn = true
   } else if (!turn.interrupted && agentVerdictDisplayMark(row) === 'failed') {

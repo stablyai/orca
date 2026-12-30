@@ -96,3 +96,55 @@ it("settles a terminal run by how its agent's last turn ended", async () => {
     errorCode: 'agentStoppedOnError'
   })
 })
+
+it('marks expired and revoked Claude sign-out failures as blocked on sign-in', async () => {
+  type Rows = Parameters<typeof makeEvidence>[0]
+  const authFailure = (message: string): Rows => [
+    {
+      agentType: 'claude',
+      state: 'done',
+      stateStartedAt: SENT_AT + 1,
+      mainAgent: {
+        state: 'done',
+        stateStartedAt: SENT_AT + 1,
+        outcome: 'failure',
+        failure: { error: 'authentication_failed', message }
+      }
+    }
+  ]
+  const settle = (rows: Rows) =>
+    createRuntimeAutomationRunTerminalObserver(
+      {
+        parts: {
+          records: { getTerminalHandleForPaneKey: () => 'term-1' },
+          input: { waitForTerminal: async () => ({ satisfied: true }) },
+          queries: { readTerminal: async () => ({ tail: ['screen'] }) },
+          window: { canOpenRunTerminals: () => true }
+        }
+      },
+      makeEvidence(rows)
+    ).observeCompletion('term-1', { signal: new AbortController().signal, run: makeRun() })
+
+  for (const message of [
+    'Login expired \u00b7 Please run /login',
+    'OAuth token revoked \u00b7 Please run /login',
+    'Please run /login \u00b7 API Error: 401 OAuth token has expired'
+  ]) {
+    expect(await settle(authFailure(message))).toMatchObject({
+      status: 'dispatch_failed',
+      blockedReason: 'agent-sign-in-prompt',
+      error: 'Automation agent is blocked: agent-sign-in-prompt.'
+    })
+  }
+
+  // Policy refusals and unconfirmed gateway 401s remain provider errors, not sign-in blocks.
+  for (const message of [
+    'Your organization has disabled API key authentication',
+    'API Error: 401 custom gateway rejected key'
+  ]) {
+    expect(await settle(authFailure(message))).toMatchObject({
+      status: 'dispatch_failed',
+      errorCode: 'agentStoppedOnError'
+    })
+  }
+})
