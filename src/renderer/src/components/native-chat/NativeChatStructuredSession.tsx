@@ -62,7 +62,6 @@ import { useStructuredAgentSessionDeliveryNotices } from '@/components/native-ch
 import { dispatchWasWithdrawn } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { useNativeChatHostOutage } from '@/components/native-chat/host-access/use-native-chat-host-outage'
 import { useNativeChatHostOutageNotice } from '@/components/native-chat/host-access/use-native-chat-host-outage-notice'
-import { useOrcaAway } from '@/runtime/orca-away/orca-away-status'
 import { useNativeChatHostSendGate } from '@/components/native-chat/host-access/use-native-chat-host-send-gate'
 import { useStructuredAgentSessionStartFailureFacts } from '@/components/native-chat/messages/notices/use-structured-agent-session-start-failure-facts'
 import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
@@ -95,12 +94,10 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const hostOutage = useNativeChatHostOutage(props.target)
   const hostNotice = useNativeChatHostOutageNotice(hostOutage)
   const hostSendGate = useNativeChatHostSendGate(props.target, activeAgent, hostOutage)
-  // Send pressed before the row shows adds no line of its own, which would outlive a short gap.
-  const orcaAwayReason = useOrcaAway() ? hostSendGate.sendBlockedReason : null
   const { composerError, reportComposerError } = useNativeChatComposerError(
     controller.commandRefusalCauses,
     props.sessionId,
-    hostNotice?.text ?? orcaAwayReason ?? undefined
+    hostNotice?.text
   )
   const session = useStructuredChatLiveSession(
     controller,

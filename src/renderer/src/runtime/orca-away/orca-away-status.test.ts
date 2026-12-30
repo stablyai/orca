@@ -55,6 +55,22 @@ it('stays silent under two seconds, never flickers between tries and leaves when
   ])
 })
 
+it('shows at once when somebody tries to send, for at least two seconds, and only during a gap', async () => {
+  const { changes, tell, status } = watch(Promise.resolve(null))
+  status.getState().showNow()
+  expect(changes).toEqual([])
+  tell(100_000)
+  await vi.advanceTimersByTimeAsync(500)
+  status.getState().showNow()
+  await vi.advanceTimersByTimeAsync(200)
+  tell(null)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(changes).toEqual([
+    [true, 100_500],
+    [false, 102_500]
+  ])
+})
+
 it('counts from the loss in a window that loads during it, and trusts newer news over that read', async () => {
   const late = watch(Promise.resolve(98_500))
   await vi.advanceTimersByTimeAsync(3_000)

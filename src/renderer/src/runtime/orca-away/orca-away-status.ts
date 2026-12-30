@@ -19,21 +19,23 @@ type OrcaAwayStatus = {
   away: boolean
   /** The start of the gap the window is reporting; null while it reports none. */
   shownGap: number | null
+  /** Shows a running gap without its silent start: somebody just tried to send. */
+  showNow: () => void
 }
-const HERE: OrcaAwayStatus = { away: false, shownGap: null }
+const HERE: OrcaAwayStatus = { away: false, shownGap: null, showNow: () => {} }
 
 /** One clock per window, so every chat and terminal shows and hides the notice together. */
 export function createOrcaAwayStatus(api: Pick<OrcaAwayApi, 'readSince' | 'onSinceChanged'>) {
-  const store = createStore(() => HERE)
+  const store = createStore(() => ({ ...HERE, showNow: () => step(true) }))
   let since: number | null | undefined
   let reveal = CALM_STATUS_IDLE
   let timer: ReturnType<typeof setTimeout> | undefined
-  const step = (): void => {
+  const step = (immediate = false): void => {
     clearTimeout(timer)
     const down = typeof since === 'number'
     const { next, visible, recheckInMs } = stepCalmStatusReveal(
       reveal,
-      { down, immediate: false, now: Date.now(), since },
+      { down, immediate, now: Date.now(), since },
       SCHEDULE
     )
     reveal = next
@@ -58,6 +60,7 @@ const api = globalThis.window?.api?.orcaAway
 const status = api ? createOrcaAwayStatus(api) : createStore(() => HERE)
 
 export const useOrcaAwayGap = (): number | null => useStore(status, (state) => state.shownGap)
+export const showOrcaAwayNow = (): void => status.getState().showNow()
 export const useOrcaAway = (): boolean => useStore(status, (state) => state.away)
 
 /** True once Orca is back from a gap; false if none is reported, so something else failed. */
