@@ -1,6 +1,7 @@
 import { INLINE_TEXT_SELECTION } from '../../platform/text-selection/inline-text-selection'
 import { memo, useContext, useMemo, type ReactNode, type RefObject } from 'react'
-import { Text as NativeText, View, type ScrollViewInstance } from 'react-native'
+import type { RootContent } from 'mdast'
+import { Text as NativeText, View, type HostInstance, type ScrollViewInstance } from 'react-native'
 import {
   markdownTonesSheet,
   scaledMarkdownText,
@@ -82,7 +83,11 @@ type Props = {
   /** The scroll view the text is drawn in: in-page links (`#install`) scroll it to their heading. */
   scrollView?: RefObject<ScrollViewInstance | null>
   initialAnchor?: RefObject<PendingHeading | undefined>
+  /** Filled with the blocks drawn, for a reader that tells its place by them. */
+  blockViews?: RefObject<MarkdownBlockViews>
 }
+
+export type MarkdownBlockViews = Map<RootContent, HostInstance>
 
 /** Opt-in auto-loading for GitHub PR/issue text surfaces. */
 function remoteImageRender(imageUrls?: Record<string, string>): MarkdownImageRender {
@@ -137,7 +142,8 @@ function MobileMarkdownContent({
   tone: toneName = 'default',
   slackMentions = false,
   scrollView,
-  initialAnchor
+  initialAnchor,
+  blockViews
 }: Props) {
   const styles = useThemedStyles(ramp === 'chat' ? chatStylesSheet : stylesSheet)
   const tones = useThemedStyles(markdownTonesSheet)
@@ -223,7 +229,18 @@ function MobileMarkdownContent({
     documentImages,
     mermaidOccurrences: new Map(),
     headingRef: anchors.headingRef,
-    onOpenAnchor: anchors.onOpenAnchor
+    onOpenAnchor: anchors.onOpenAnchor,
+    blockRef:
+      blockViews &&
+      ((node) => (view) => {
+        if (!view) {
+          return
+        }
+        blockViews.current.set(node, view)
+        return () => {
+          blockViews.current.delete(node)
+        }
+      })
   }
   // Native-chat range selection is set on each block; nested inline spans inherit it.
   return (
