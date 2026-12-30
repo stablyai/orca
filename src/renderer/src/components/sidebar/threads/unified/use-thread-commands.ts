@@ -101,6 +101,26 @@ export function useThreadCommands(owner: Owner) {
   return commands.actions
 }
 
+/** A snoozed row shows no unread, so its workspace and the Dock must not either. */
+function readSnoozed({ paneKey, unread, worktree, tab }: SidebarThread) {
+  const { terminalLayoutsByTabId, unreadTerminalTabs } = useAppStore.getState()
+  // The tab's bell in a split may be another pane's.
+  const rang =
+    !!unreadTerminalTabs[tab.id] && terminalLayoutsByTabId[tab.id]?.root?.type !== 'split'
+  if (unread) {
+    appStoreActions.acknowledgeAgents([paneKey], undefined, 'explicit')
+  }
+  if (unread || rang) {
+    appStoreActions.readOnScreenAttention(
+      {
+        workspaceIds: [worktree.id],
+        targets: rang ? [{ worktreeId: worktree.id, tabId: tab.id }] : []
+      },
+      { screenArrived: false, markersRead: true }
+    )
+  }
+}
+
 function threadCommands(profile: Owner['profile']) {
   const t = translate
   let latest: Owner | null = null
@@ -277,17 +297,21 @@ function threadCommands(profile: Owner['profile']) {
     },
     remove: (thread) => void current()?.deleteThread(thread),
     restore: (paneKey) => void restore(paneKey),
-    snooze(thread, until) {
+    async snooze(thread, until) {
       const owner = current()
       if (!owner) {
-        return Promise.resolve(false)
+        return false
       }
       const { paneKey } = thread
       const live = owner.present(openThreadIndex(owner.history.threads).get(paneKey) ?? thread)
-      return changeSnooze(paneKey, {
+      const asleep = await changeSnooze(paneKey, {
         snoozedUntil: until,
         ...snoozeBaseline({ ...live, waitingWorkerRequests: owner.waiting?.get(paneKey)?.requests })
       })
+      if (asleep) {
+        readSnoozed(live)
+      }
+      return asleep
     },
     wake: (paneKey) => void changeSnooze(paneKey, {}),
     workerParent: (pane, dispatch, workspace) => current()?.workerParent(pane, dispatch, workspace),

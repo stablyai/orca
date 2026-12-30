@@ -154,7 +154,13 @@ export function MobileCrashReportPrompt() {
 
   return (
     <>
-      <BottomDrawer visible={visible} onClose={close} onAfterClose={askNext} dismissible={!sending}>
+      <BottomDrawer
+        visible={visible}
+        onClose={close}
+        onAfterClose={askNext}
+        // A failed send already keeps the report for the next launch.
+        dismissible={!sending && (failed || !notes.trim())}
+      >
         {report ? (
           <View>
             <SheetHeader

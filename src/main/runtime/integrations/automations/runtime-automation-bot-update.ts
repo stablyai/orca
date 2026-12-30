@@ -7,6 +7,7 @@ import type {
 } from '../../../../shared/automations/automation-definition'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { botAutomationSetup } from '../../../../shared/bots/settings/bot-agent-setup'
+import { resultPlaceApp } from '../../../bots/runs/bot-result-place'
 import { withPatchPlaceRefs } from '../../../automations/bot-automation-place-refs'
 import {
   assertCloudTakesTriggers,
@@ -38,7 +39,13 @@ function withSavedHome(
 
 type BotAutomationLookups = Pick<
   RuntimeAutomationController,
-  'webhooks' | 'triggerPeople' | 'localTriggerRefs' | 'cloudTriggers' | 'placeRefs' | 'botChat'
+  | 'webhooks'
+  | 'triggerPeople'
+  | 'localTriggerRefs'
+  | 'cloudTriggers'
+  | 'placeRefs'
+  | 'resultPlaces'
+  | 'botChat'
 >
 
 /** The rules and bot target a new automation is saved with, looked up for its bot. */
@@ -65,7 +72,13 @@ export async function botAutomationCreateRules(
   const rules = bot && people ? await lookups.localTriggerRefs(bot, people) : people
   const inChat = await withCheckedBotChat(input.bot, bot, lookups.botChat)
   const placed = bot
-    ? await withPatchPlaceRefs(lookups.placeRefs(), bot.id, { on: rules, bot: inChat })
+    ? await withPatchPlaceRefs(
+        lookups.placeRefs(),
+        bot.id,
+        { on: rules, bot: inChat },
+        undefined,
+        (...asked) => lookups.resultPlaces(bot, input.askers, ...asked)
+      )
     : {}
   return { on: placed.on ?? rules, bot: placed.bot ?? inChat }
 }
@@ -107,6 +120,23 @@ export async function patchBotAutomationUpdate(
   }
   Object.assign(
     patch,
-    await withPatchPlaceRefs(lookups.placeRefs(), current.bot.botId, patch, current)
+    await withPatchPlaceRefs(
+      lookups.placeRefs(),
+      current.bot.botId,
+      patch,
+      current,
+      bot && ((...asked) => lookups.resultPlaces(bot, updates.askers, ...asked))
+    )
   )
+  // Whoever changes what is posted there must see the place, also one the edit keeps; outside Slack
+  // another bot must reach it too.
+  const place = patch.bot?.resultsTo ?? current.bot.resultsTo
+  if (!bot || typeof place !== 'object' || !('channel' in place)) {
+    return
+  }
+  const moved = bot.id !== current.bot.botId && resultPlaceApp(place) !== 'slack'
+  if (updates.askers || moved) {
+    const words = place.ref ?? place.channel
+    await lookups.resultPlaces(bot, updates.askers, words, async () => place)
+  }
 }

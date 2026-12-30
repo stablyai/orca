@@ -1,3 +1,5 @@
+import { installBackendNotifications } from './backend-notifications'
+import type { BackendWindowRestore } from '#shared/backend/backend-window-host-contract'
 import type {
   BackendCoreIpcHostSendChannel,
   BackendRuntimeCoreIpcHostParams
@@ -17,6 +19,8 @@ import { registerBackendLocalToolsIpcHandlers } from './backend-local-tools-ipc-
 import { registerBackendNotebookIpcHandlers } from './backend-notebook-ipc-registration'
 import { installBackendPowerSignals } from './backend-power-signals'
 import { registerBackendSkillsIpcHandlers } from './backend-skills-ipc-registration'
+import { registerBackendTelemetryIpcHandlers } from './backend-telemetry-ipc-registration'
+import type { BackendTelemetryHost } from './backend-telemetry-host'
 import type { BackendDesktopWindowSurface } from './backend-terminal-ipc-host'
 import { registerBackendTerminalServiceIpcHandlers } from './backend-terminal-service-ipc-registration'
 import { installBackendWindowBroadcast } from './backend-window-broadcast'
@@ -28,7 +32,9 @@ import type { BackendExposedCoreServices } from './core-runtime'
 import type { BackendServiceCleanup } from './service-composition'
 
 export type RegisterBackendIpcRowsOptions = {
+  windowRestore?: BackendWindowRestore
   userDataPath: string
+  desktopPid?: number
   coreIpcHost: BackendCoreIpcHost
   runtime: OrcaRuntimeService
   store: Store
@@ -42,6 +48,7 @@ export type RegisterBackendIpcRowsOptions = {
   notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
   setWindowSurface: (surface: BackendDesktopWindowSurface | null) => void
   registerCleanup: (cleanup: BackendServiceCleanup) => void
+  telemetry?: BackendTelemetryHost
   awaitAfterProfileSave?: (pending: Promise<void>) => void
 }
 
@@ -51,6 +58,7 @@ export async function registerBackendIpcRows(
 ): Promise<(senderId: number) => void> {
   const {
     userDataPath,
+    desktopPid,
     coreIpcHost,
     runtime,
     store,
@@ -60,6 +68,7 @@ export async function registerBackendIpcRows(
     notifyHost,
     setWindowSurface,
     registerCleanup,
+    telemetry,
     awaitAfterProfileSave
   } = options
   const hasLiveDesktopRenderer = (): boolean => coreIpcHost.syntheticSenderCount() > 0
@@ -113,7 +122,7 @@ export async function registerBackendIpcRows(
   })
   registerBackendSkillsIpcHandlers(ipcOptions)
   registerCleanup(registerBackendNativeChatIpcHandlers(ipcOptions))
-  registerCleanup(registerBackendTerminalServiceIpcHandlers(ipcOptions))
+  registerCleanup(registerBackendTerminalServiceIpcHandlers({ ...ipcOptions, desktopPid }))
   const relays = installBackendWindowRelays({
     runtime,
     coreIpcHost,
@@ -130,14 +139,21 @@ export async function registerBackendIpcRows(
     })
   )
   registerCleanup(installBackendDesktopSync(ipcOptions, notifyHost))
-  registerCleanup(
-    installBackendWindowHost({
-      ...ipcOptions,
-      onWindowRowOpened: relays.ensureRow,
-      onRestoreFinished: relays.onRestoreFinished
-    }).dispose
-  )
+  registerCleanup(installBackendNotifications(ipcOptions, notifyHost))
+  const windowHost = installBackendWindowHost({
+    windowRestore: options.windowRestore,
+    ...ipcOptions,
+    onWindowRowOpened: relays.ensureRow,
+    onRestoreFinished: relays.onRestoreFinished
+  })
+  registerCleanup(windowHost.dispose)
+  await windowHost.installed
   registerCleanup(registerBackendDesktopCoreCalls(ipcOptions))
+  if (telemetry) {
+    registerCleanup(
+      registerBackendTelemetryIpcHandlers({ store, registrar: coreIpcHost.registrar, telemetry })
+    )
+  }
   registerBackendIntegrationIpcHandlers({
     ...ipcOptions,
     hasLiveSender: (senderId) => coreIpcHost.hasLiveSender(senderId)
