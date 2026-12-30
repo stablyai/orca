@@ -9,7 +9,6 @@ import type {
   StableAutomationCatalogRef
 } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import { ownerKey } from '#shared/automations/ownership/automation-owner-key'
-import { structuralValuesEqualIgnoringUndefined } from '#shared/collections/structural-value-equality'
 import type { AutomationDestination } from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -35,20 +34,18 @@ import {
   revalidateAutomationCreateDestination,
   type AutomationCreateDestination
 } from './automation-create-destination'
+import {
+  automationMoveRevision,
+  trackAutomationMoveRevision,
+  type AutomationMoveAttempt,
+  type AutomationMoveInput
+} from './automation-move-attempt'
 import type { AutomationHostTarget } from '../hosts/automation-host-client'
 import type { AutomationAuthorityChangeReason } from '../hosts/automation-host-invalidation'
 import type { AutomationSaveContext } from './automation-save-context'
 import { automationAuthorityCatalogKey } from '../hosts/automation-host-catalog-types'
 import { withoutIgnoredRruleParts } from '../../../../../shared/automations/scheduling/automation-schedule-parsing'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-
-type AutomationMoveInput = Omit<AutomationCreateInput, 'creationKey'>
-
-export type AutomationMoveAttempt = {
-  creationKey: string
-  input: AutomationMoveInput
-  unconfirmedUpdates: AutomationUpdateInput
-}
 
 export type AutomationMoveOperationContext = {
   automationDispatchContext: AutomationDispatchContext
@@ -197,18 +194,21 @@ export async function moveAutomationToDestination(
   ])
   const definition = {
     ...input,
+    workspaceId: input.workspaceMode === 'existing' ? input.workspaceId : null,
     precheck: input.precheck ?? null,
     timezoneExplicit: source.timezoneExplicit,
     // The destination refuses parts this host dropped (#45519).
     rrule: withoutIgnoredRruleParts(input.rrule)
   }
   const attempts = context.moveAttemptsRef.current
-  const attempt = attempts.get(operationKey) ?? {
+  const attempt: AutomationMoveAttempt = attempts.get(operationKey) ?? {
     creationKey: createBrowserUuid(),
     input: definition,
-    unconfirmedUpdates: {}
+    unconfirmed: new Set()
   }
   attempts.set(operationKey, attempt)
+  // Before the create, whose own reply may be lost after it stored this revision.
+  trackAutomationMoveRevision(attempt, definition)
   let saved = toDispatchResult(
     await createAutomationAtDestination(
       target.authority,
@@ -221,47 +221,21 @@ export async function moveAutomationToDestination(
   }
   context.invalidateWrittenHost(target.entry.stableRef, 'definition')
 
-  // A replayed create returns the previous copy. Send only revisions, including writes whose reply may have been lost.
-  const fields = { ...attempt.input, ...definition, ...attempt.unconfirmedUpdates }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: All keys come from the desired definitions and their retry patch.
-  const keys = Object.keys(fields) as (keyof AutomationMoveInput)[]
-  const updates: AutomationUpdateInput = Object.fromEntries(
-    keys
-      .filter(
-        (key) =>
-          Object.hasOwn(attempt.unconfirmedUpdates, key) ||
-          !structuralValuesEqualIgnoringUndefined(attempt.input[key], definition[key])
-      )
-      .map((key) => [key, definition[key]])
-  )
-  if (Object.keys(updates).length > 0) {
-    if (Object.hasOwn(updates, 'setupDecision') || Object.hasOwn(updates, 'setupTrustHash')) {
-      // Replaying a reverted setup edit must clear the approval on the destination.
-      updates.setupDecision =
-        definition.setupDecision ??
-        (definition.workspaceMode === 'new_per_run' ? 'skip' : undefined)
-      updates.setupTrustHash = definition.setupTrustHash
-    }
-    attempt.unconfirmedUpdates = updates
-    const targetChanged =
-      updates.projectId !== undefined ||
-      updates.workspaceMode !== undefined ||
-      updates.workspaceId !== undefined
+  // A replayed create returns the previous copy, so bring it up to date before deleting the source.
+  if (attempt.unconfirmed.size > 0) {
     saved = toDispatchResult(
       await updateAutomationAtDestination(
         owner,
         saved.value.id,
-        targetChanged
-          ? { ...updates, projectId: definition.projectId, runContext: definition.runContext }
-          : updates,
-        targetChanged ? target.destination : undefined
+        automationMoveRevision(attempt, definition, saved.value),
+        attempt.unconfirmed.has('projectId') ? target.destination : undefined
       )
     )
     if (!saved.ok) {
       return { saved, originalRemoved: false }
     }
     attempt.input = definition
-    attempt.unconfirmedUpdates = {}
+    attempt.unconfirmed.clear()
     context.invalidateWrittenHost(target.entry.stableRef, 'definition')
   }
 

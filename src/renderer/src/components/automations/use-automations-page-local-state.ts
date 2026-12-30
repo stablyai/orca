@@ -12,7 +12,7 @@ import { AUTOMATION_DEFAULT_TIME } from './authoring/automation-draft-model'
 import type { AutomationActionNotice } from './hosts/automation-row-action-dispatch'
 import type { AutomationHostCatalogEntry } from './hosts/automation-host-catalog-types'
 import type { AutomationCreateDestination } from './authoring/automation-create-destination'
-import type { AutomationMoveAttempt } from './authoring/automation-orca-save-operations'
+import type { AutomationMoveAttempt } from './authoring/automation-move-attempt'
 import type { AutomationListRow } from './listing/automation-list-row-identity'
 import {
   botListFilter,

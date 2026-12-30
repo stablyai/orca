@@ -48,19 +48,20 @@ function store(
   }
 }
 
-it('keeps revised edits when a cross-host move is retried after a failed deletion', async () => {
+const firstInput: AutomationCreateInput = {
+  name: 'Nightly report',
+  prompt: 'Summarize open issues.',
+  projectId: 'reporting',
+  agentId: 'claude',
+  workspaceMode: 'new_per_run',
+  timezone: 'UTC',
+  rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+  dtstart: Date.UTC(2026, 11, 1, 9)
+}
+
+function moveHarness() {
   const sourceStore = store('runtime')
   const destinationStore = store('desktop')
-  const firstInput: AutomationCreateInput = {
-    name: 'Nightly report',
-    prompt: 'Summarize open issues.',
-    projectId: 'reporting',
-    agentId: 'claude',
-    workspaceMode: 'new_per_run',
-    timezone: 'UTC',
-    rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
-    dtstart: Date.UTC(2026, 11, 1, 9)
-  }
   const source = createAutomation(sourceStore, firstInput)
   const catalog = buildAutomationHostCatalog({
     desktop: {
@@ -78,7 +79,6 @@ it('keeps revised edits when a cross-host move is retried after a failed deletio
   const destination = resolveAutomationCreateDestination(
     catalog.entries.find((entry) => entry.kind === 'self')
   )
-  expect(destination.status).toBe('ready')
   if (destination.status !== 'ready') {
     throw new Error('Expected a ready destination')
   }
@@ -89,8 +89,7 @@ it('keeps revised edits when a cross-host move is retried after a failed deletio
     moveAttemptsRef: { current: new Map() },
     invalidateWrittenHost: () => {}
   }
-  let rejectDelete = true
-  let loseUpdateReply = true
+  const faults = { rejectDelete: true, loseCreateReply: false, loseUpdateReply: false }
   type Request =
     | [
         RuntimeClientTarget,
@@ -115,17 +114,21 @@ it('keeps revised edits when a cross-host move is retried after a failed deletio
     if (method === 'automation.create') {
       const { destination: landing, repo, ...fields } = request
       const input = { ...fields, projectId: repo.slice(3) }
-      return { automation: createAutomation(host, input, { destination: landing }) }
+      const automation = createAutomation(host, input, { destination: landing })
+      if (faults.loseCreateReply) {
+        throw new Error('Destination create reply lost')
+      }
+      return { automation }
     }
     if (method === 'automation.update') {
       const automation = updateAutomation(host, request.id, request.updates, request)
-      if (loseUpdateReply) {
+      if (faults.loseUpdateReply) {
         throw new Error('Destination update reply lost')
       }
       return { automation }
     }
     if (method === 'automation.delete') {
-      if (rejectDelete) {
+      if (faults.rejectDelete) {
         throw new Error('Source refused deletion')
       }
       deleteAutomation(host, request.id)
@@ -134,23 +137,94 @@ it('keeps revised edits when a cross-host move is retried after a failed deletio
     return { automations: listAutomations(host.state) }
   })
 
-  const first = await moveAutomationToDestination(context, source, destination, firstInput)
-  expect(first).toMatchObject({ saved: { ok: true }, originalRemoved: false })
-  const copyId = listAutomations(destinationStore.state)[0]?.id
-  rejectDelete = false
-  const revised = { ...firstInput, prompt: 'Summarize open issues and pull requests.' }
-  const unconfirmed = await moveAutomationToDestination(context, source, destination, revised)
-  expect(unconfirmed).toMatchObject({ saved: { ok: false }, originalRemoved: false })
-  expect(listAutomations(sourceStore.state)).toMatchObject([{ id: source.id }])
-  expect(listAutomations(destinationStore.state)).toMatchObject([
-    { id: copyId, prompt: revised.prompt }
-  ])
+  return {
+    faults,
+    source,
+    move: (input: AutomationCreateInput) =>
+      moveAutomationToDestination(context, source, destination, input),
+    sourceRows: () => listAutomations(sourceStore.state),
+    destinationRows: () => listAutomations(destinationStore.state)
+  }
+}
 
-  loseUpdateReply = false
-  const completed = await moveAutomationToDestination(context, source, destination, revised)
+it('keeps revised edits when a cross-host move is retried after a failed deletion', async () => {
+  const { faults, source, move, sourceRows, destinationRows } = moveHarness()
+  const first = await move(firstInput)
+  expect(first).toMatchObject({ saved: { ok: true }, originalRemoved: false })
+  const copyId = destinationRows()[0]?.id
+  faults.rejectDelete = false
+  faults.loseUpdateReply = true
+  const revised = { ...firstInput, prompt: 'Summarize open issues and pull requests.' }
+  const unconfirmed = await move(revised)
+  expect(unconfirmed).toMatchObject({ saved: { ok: false }, originalRemoved: false })
+  expect(sourceRows()).toMatchObject([{ id: source.id }])
+  expect(destinationRows()).toMatchObject([{ id: copyId, prompt: revised.prompt }])
+
+  faults.loseUpdateReply = false
+  const completed = await move(revised)
   expect(completed).toMatchObject({ saved: { ok: true }, originalRemoved: true })
-  expect(listAutomations(sourceStore.state)).toEqual([])
-  expect(listAutomations(destinationStore.state)).toMatchObject([
+  expect(sourceRows()).toEqual([])
+  expect(destinationRows()).toMatchObject([
     { id: copyId, prompt: 'Summarize open issues and pull requests.' }
   ])
+})
+
+it('restores the branch and setup choice the first copy dropped for an existing workspace', async () => {
+  const { faults, move, sourceRows, destinationRows } = moveHarness()
+  const input: AutomationCreateInput = {
+    ...firstInput,
+    baseBranch: 'main',
+    setupDecision: 'run',
+    setupTrustHash: 'approved'
+  }
+  await move({ ...input, workspaceMode: 'existing', workspaceId: 'reporting::/home/demo/w' })
+  expect(destinationRows()).toMatchObject([{ workspaceMode: 'existing', baseBranch: null }])
+  faults.rejectDelete = false
+  expect(await move(input)).toMatchObject({ saved: { ok: true }, originalRemoved: true })
+  expect(sourceRows()).toEqual([])
+  expect(destinationRows()).toMatchObject([
+    {
+      workspaceMode: 'new_per_run',
+      workspaceId: null,
+      baseBranch: 'main',
+      setupDecision: 'run',
+      setupTrustHash: 'approved'
+    }
+  ])
+})
+
+it('never leaves the destination on wider permissions than the retry chose', async () => {
+  const { faults, move, sourceRows, destinationRows } = moveHarness()
+  await move({
+    ...firstInput,
+    launchSetupPatch: {
+      copy: { surface: 'terminal', launchPreferences: { permissionMode: 'full-access' } }
+    }
+  })
+  expect(destinationRows()[0]?.launchSetup).toEqual({
+    surface: 'terminal',
+    launchPreferences: { permissionMode: 'full-access' }
+  })
+  faults.rejectDelete = false
+  const retried = await move({
+    ...firstInput,
+    launchSetupPatch: { surface: 'terminal', arguments: { kind: 'legacy-extras', value: '' } }
+  })
+  expect(retried).toMatchObject({ saved: { ok: true }, originalRemoved: true })
+  expect(sourceRows()).toEqual([])
+  expect(destinationRows()[0]?.launchSetup).toEqual({ surface: 'terminal' })
+})
+
+it('replaces a revision whose create reply was lost when the edit is undone', async () => {
+  const { faults, move, destinationRows } = moveHarness()
+  rpc.mockRejectedValueOnce(new Error('Destination unreachable'))
+  await move(firstInput)
+  expect(destinationRows()).toEqual([])
+  faults.loseCreateReply = true
+  await move({ ...firstInput, prompt: 'Delete stale branches.' })
+  expect(destinationRows()).toMatchObject([{ prompt: 'Delete stale branches.' }])
+  faults.loseCreateReply = false
+  faults.rejectDelete = false
+  expect(await move(firstInput)).toMatchObject({ saved: { ok: true }, originalRemoved: true })
+  expect(destinationRows()).toMatchObject([{ prompt: 'Summarize open issues.' }])
 })
