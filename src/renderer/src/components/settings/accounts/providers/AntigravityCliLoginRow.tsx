@@ -3,6 +3,7 @@ import type { AntigravityAccountState } from '#shared/agent-accounts/antigravity
 import type { AntigravityCliLogin } from '#shared/agent-accounts/antigravity/antigravity-cli-login'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { formatTimeAgo } from '../../../status-bar/usage/provider-usage-labels'
 import { Button } from '../../../ui/button'
 import { AccountCard } from '../account-card'
 import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
@@ -66,6 +67,12 @@ export function AntigravityCliLoginRow({
   const email = login?.email
   const identity = joinAccountDetails([name, email])
   const needsSignIn = login === null || cli.expiredOn !== null
+  const lastRead =
+    !cli.active && usage?.updatedAt
+      ? t('accounts.antigravity.lastReadAgo', 'Last read {{time}}', {
+          time: formatTimeAgo(usage.updatedAt, t)
+        })
+      : null
   return (
     <AccountCard
       title={email ?? name}
@@ -96,7 +103,7 @@ export function AntigravityCliLoginRow({
       problem={cli.expiredOn ? { lines: [cli.expiredOn] } : null}
       action={needsSignIn && !adc ? <AntigravityCliLoginSignIn cli={cli} /> : undefined}
       shortAction={login === null}
-      notes={[hint]}
+      notes={[hint, lastRead]}
       facts={email ? [name] : undefined}
       fullFacts={[hint]}
       onSelect={cli.active ? undefined : onSelect}
