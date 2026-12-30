@@ -35,7 +35,7 @@ it.each([
 
     // The app skips output up to its last image, so 'new' would be gone.
     expect(events.filter((event) => Array.isArray(event) && event[1].startsWith('old'))).toEqual(
-      Array(images).fill([1, 'old new'])
+      Array.from({ length: images }, () => [1, 'old new'])
     )
   }
 )
@@ -162,4 +162,18 @@ it('leaves no hole when a recovery image is behind the first image', async () =>
   await recovery
 
   expect(events).toEqual([[1, ' six']])
+})
+
+it('answers with no image older than the one it pushed before', async () => {
+  const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
+  const stream = await open(1)
+  const image = { cols: 80, rows: 24, source: 'headless' } as const
+  vi.spyOn(runtime.parts.screens, 'serializeAuthoritativeTerminalBuffer')
+    .mockResolvedValueOnce({ ...image, data: 'old', seq: 3 })
+    .mockResolvedValueOnce({ ...image, data: 'old new', seq: 7 })
+  const numbering = runtime.parts.output.outputSequences.numberingOf(stream.ptyId)
+  noteSentImage(state, stream, { seq: 7, numbering })
+  await state.sendRequestedSnapshot(stream, { requestId: 1 })
+
+  expect(events.at(-1)).toEqual([1, 'old new'])
 })

@@ -24,7 +24,11 @@ import {
 import { chainPassiveDesktopResize, updateViewportForClient } from './terminal-viewport-update'
 import { notePausedOutputDropped } from './terminal-multiplex-paused-output-drop'
 import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-window'
-import { dropQueuedOutputShownBySnapshot, noteSentImage } from './terminal-multiplex-recovery-image'
+import {
+  dropQueuedOutputShownBySnapshot,
+  noteSentImage,
+  takeImageNotBehind
+} from './terminal-multiplex-recovery-image'
 import {
   answerUndeliveredYieldedQueries,
   discardPendingMultiplexOutput,
@@ -203,11 +207,9 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
     let beforeBuffer = readPosition()
     try {
       const scrollbackRows = normalizeMultiplexSnapshotScrollbackRows(request.scrollbackRows)
-      let serialized = await serializeBudgetedRequestedSnapshot(
-        runtime.parts.screens,
-        stream.ptyId,
-        scrollbackRows
-      )
+      const takeImage = () =>
+        serializeBudgetedRequestedSnapshot(runtime.parts.screens, stream.ptyId, scrollbackRows)
+      let serialized = await takeImageNotBehind(takeImage, () => stream.recoveryImage, numbering)
       if (!isLive(stream)) {
         return
       }
@@ -218,11 +220,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         stream.canDrainSnapshotOutput = false
         discardPendingMultiplexOutput(stream)
         beforeBuffer = readPosition()
-        serialized = await serializeBudgetedRequestedSnapshot(
-          runtime.parts.screens,
-          stream.ptyId,
-          scrollbackRows
-        )
+        serialized = await takeImageNotBehind(takeImage, () => stream.recoveryImage, numbering)
         if (!isLive(stream)) {
           return
         }

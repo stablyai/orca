@@ -17,17 +17,10 @@ import {
 import {
   dropQueuedOutputShownBySnapshot,
   holdOutputLostAfterSnapshot,
-  noteSentImage
+  noteSentImage,
+  takeImageNotBehind
 } from './terminal-multiplex-recovery-image'
 import { replaySnapshotCoveredQueries } from './terminal-multiplex-yielded-queries'
-
-function isOlderThanAnswer(
-  { answeredImage }: TerminalMultiplexStream,
-  seq: number | undefined,
-  numbering: number
-): boolean {
-  return seq !== undefined && answeredImage?.numbering === numbering && seq < answeredImage.seq
-}
 
 export function installMultiplexFlowControl(state: TerminalMultiplexConnection): void {
   const { runtime, streams } = state
@@ -60,11 +53,8 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
           stream.ptyId,
           carriesHistory ? TERMINAL_MULTIPLEX_RECOVERY_SCROLLBACK_ROWS : 0
         )
-      let serialized = await takeImage()
-      if (isOlderThanAnswer(stream, serialized?.seq, numbering)) {
-        // The viewer drops output that the answer shows, so an older image now would lose it.
-        serialized = await takeImage()
-      }
+      // The viewer drops output that the answer shows, so an older image now would lose it.
+      const serialized = await takeImageNotBehind(takeImage, () => stream.answeredImage, numbering)
       if (
         !isMultiplexStreamAttached(state, stream) ||
         stream.outputPaused ||
@@ -80,11 +70,11 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       const shown = stream.recoveryImage
       if (
         shown &&
-        (shown !== imageBefore || (shown.isFirst && !stream.ackRecoveryHistoryOwed)) &&
+        (shown !== imageBefore || !stream.ackRecoveryHistoryOwed) &&
         shown.numbering === numbering &&
         (serialized.seq ?? shown.seq) < shown.seq
       ) {
-        // The viewer asked for a newer image meanwhile, or its first one was ahead. What that shows is no longer queued.
+        // The viewer has a newer image, and what that shows is no longer queued.
         stream.ackPendingOutputOverflowed =
           stream.ackRecoveryImageOutdated || holdOutputLostAfterSnapshot(state, stream, shown.seq)
         return

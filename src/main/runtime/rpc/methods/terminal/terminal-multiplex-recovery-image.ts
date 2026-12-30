@@ -42,6 +42,23 @@ export type SentRecoveryImage = {
   isFirst?: boolean
 }
 
+/** Images can come from sources that are not equally far, and one behind what the viewer has would leave a hole. */
+export async function takeImageNotBehind<T extends { seq?: number } | null | undefined>(
+  take: () => Promise<T>,
+  readSent: () => { seq: number; numbering: number } | null | undefined,
+  numbering: number
+): Promise<T> {
+  let image = await take()
+  for (let retry = 0; retry < 2; retry += 1) {
+    const sent = readSent()
+    if (sent?.numbering !== numbering || (image?.seq ?? sent.seq) >= sent.seq) {
+      break
+    }
+    image = await take()
+  }
+  return image
+}
+
 /** Notes an image that is current through all output that reached this process, or ahead of it. */
 export function noteSentImage(
   connection: TerminalMultiplexConnection,
