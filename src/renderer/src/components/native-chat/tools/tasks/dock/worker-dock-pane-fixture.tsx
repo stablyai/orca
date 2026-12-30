@@ -60,6 +60,35 @@ const queue = (count: number): StructuredAgentSessionQueuedMessagesController =>
   isWorking: true
 })
 
+function FixtureQueue({ queuedCount }: { queuedCount: number | 'recover-last' }) {
+  const [deleted, setDeleted] = useState(false)
+  if (queuedCount !== 'recover-last') {
+    return <NativeChatQueuedMessageList controller={queue(queuedCount)} chatWorktreeId={null} />
+  }
+  return (
+    <NativeChatQueuedMessageList
+      chatWorktreeId={null}
+      controller={{
+        ...queue(deleted ? 0 : 1),
+        remove: async (_, onDeleted) => {
+          setDeleted(true)
+          onDeleted?.(queued[0])
+        }
+      }}
+      recovery={{
+        composerRef: { current: null },
+        composerReady: true,
+        draftScopeKey: 'fixture:dock-alignment',
+        host: 'local',
+        conversation: 'fixture',
+        floor: 0,
+        clearing: false,
+        current: true
+      }}
+    />
+  )
+}
+
 const FIXTURE_TASKS = {
   tasks: [
     { content: 'Move the worker chip above the task list', status: 'completed' as const },
@@ -251,7 +280,7 @@ export function workerDockFixturePane(
     goal?: React.ReactNode
     mcp?: React.ReactNode
     find?: FixtureOverlay
-    queued?: number
+    queued?: number | 'recover-last'
     promptReplacesComposer?: boolean
     /** The real message box in place of the stand-in. */
     composer?: React.ReactNode
@@ -298,10 +327,7 @@ export function workerDockFixturePane(
             {prompt ? null : more.goal}
             {prompt ? null : more.mcp}
             {sections === 'queue' || sections === 'both' ? (
-              <NativeChatQueuedMessageList
-                controller={queue(more.queued ?? 1)}
-                chatWorktreeId={null}
-              />
+              <FixtureQueue queuedCount={more.queued ?? 1} />
             ) : null}
           </NativeChatComposerTrayStack>
           {prompt && more.promptReplacesComposer ? null : more.composer ? (
