@@ -89,16 +89,24 @@ export function useChecksListState({
     rows: typeof rows
     contextKey: string
   } | null>(null)
+  // Latch auto-expand only once a failed check opens (or the user toggles a row), not on empty loads.
+  const [autoExpandedContextKey, setAutoExpandedContextKey] = useState<string | null>(null)
   if (reconciledFor?.rows !== rows) {
+    const contextChanged = reconciledFor?.contextKey !== checkDetailsContextKey
     setReconciledFor({ rows, contextKey: checkDetailsContextKey })
     const nextDetails = reconcileCheckDetailsWithRows(detailsByCheckKey, rows)
     if (nextDetails !== detailsByCheckKey) {
       setDetailsByCheckKey(nextDetails)
     }
     const autoExpandKey =
-      reconciledFor?.contextKey !== checkDetailsContextKey
+      contextChanged || autoExpandedContextKey !== checkDetailsContextKey
         ? rows.find((row) => isFailedCheck(row.check))?.key
         : undefined
+    if (autoExpandKey !== undefined) {
+      setAutoExpandedContextKey(checkDetailsContextKey)
+    } else if (contextChanged && autoExpandedContextKey !== null) {
+      setAutoExpandedContextKey(null)
+    }
     const nextExpanded = reconcileExpandedCheckKeys(expandedCheckKeys, rows, autoExpandKey)
     if (nextExpanded !== expandedCheckKeys) {
       setExpandedCheckKeys(nextExpanded)
@@ -296,6 +304,7 @@ export function useChecksListState({
   const toggleCheckExpanded = useCallback(
     (row: { check: PRCheckDetail; key: string }) => {
       const willExpand = !expandedCheckKeys.has(row.key)
+      setAutoExpandedContextKey(checkDetailsContextKey)
       setExpandedCheckKeys((current) => {
         const next = new Set(current)
         if (next.has(row.key)) {
@@ -309,7 +318,7 @@ export function useChecksListState({
         requestCheckDetails(row, USER_CHECK_DETAILS_READ)
       }
     },
-    [expandedCheckKeys, requestCheckDetails]
+    [checkDetailsContextKey, expandedCheckKeys, requestCheckDetails]
   )
   // Retry is the user's own act; auto-expand on render is not.
   const retryCheckDetails = useCallback(
