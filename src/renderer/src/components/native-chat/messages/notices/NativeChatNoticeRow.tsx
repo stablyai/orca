@@ -9,8 +9,10 @@ import { BotTurnedOffLine } from '@/components/bots/home-chat/BotTurnedOffLine'
 import { nativeChatBotCard } from '../../native-chat-bot-cards'
 import { nativeChatSwitchNoticeText } from './native-chat-switch-notice-text'
 import { NativeChatPermissionNextMessageRow } from './NativeChatPermissionNextMessageRow'
+import { isContinuedStop } from '../../conversation/slots/native-chat-joined-restart-rows'
+import { NativeChatNoticeCard } from './NativeChatNoticeCard'
 import { NativeChatBotOfflineSkillsRow } from './NativeChatBotOfflineSkillsRow'
-import { AlertCircle, AlertTriangle, Globe, Info, Notebook } from 'lucide-react'
+import { Globe, Notebook, Play } from 'lucide-react'
 import { NativeChatForkedFromRow } from './NativeChatForkedFromRow'
 import { NativeChatHarnessSwitchedRow } from './NativeChatHarnessSwitchedRow'
 import { NativeChatAutomaticSwitchRow } from '../reasoning/NativeChatSwitchingAccountsLine'
@@ -35,8 +37,11 @@ import {
 import { useNativeChatOrcaStopView } from './native-chat-orca-stop-context'
 import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-chat-usage-limit-dock-state'
 import { NativeChatInterruptedContinueButton } from '../../usage/NativeChatInterruptedContinue'
-import { nativeChatOrcaStopRowText } from '../../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
-import { sayNativeChatOrcaStopTranslated } from './native-chat-orca-stop-words-text'
+import { AGENT_SESSION_RESTART_CONTINUATION_NOTE } from '../../../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import {
+  nativeChatOrcaStopWords,
+  nativeChatUnnamedServerText
+} from './native-chat-orca-stop-words-text'
 import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import {
   BOT_CONTEXT_NOTE_COPY,
@@ -66,6 +71,12 @@ const BOT_CONTEXT_WORDS: Record<BotContextChange, () => string> = {
   soul: () => translate('components.native-chat.botContext.soul', BOT_CONTEXT_NOTE_COPY.soul),
   memory: () => translate('components.native-chat.botContext.memory', BOT_CONTEXT_NOTE_COPY.memory)
 }
+
+/** Inside a card the disclosure is a quiet control on the words' edge. */
+const CARD_DETAILS = {
+  showProvider: false,
+  summaryClassName: '-ml-1.5 w-fit gap-1 px-1.5 py-0.5 font-sans hover:bg-accent'
+} as const
 
 function toneClass(tone: NativeChatNoticeTone): string {
   return tone === 'warning'
@@ -296,19 +307,20 @@ export function NativeChatNoticeRow({
   const { orcaStop } = block
   const { hostLabel, remoteHost, continueAvailable, wslDistro } = orcaStopView
   // A paired server with no name to show is still a remote server; its id is not a name.
-  const machine =
-    hostLabel ?? (remoteHost ? sayNativeChatOrcaStopTranslated('unnamedServer') : null)
+  const machine = hostLabel ?? (remoteHost ? nativeChatUnnamedServerText() : null)
   const named = orcaStop !== undefined && machine !== null
   const continueOffered =
     orcaStop?.turnItemId !== undefined && orcaStop.turnItemId === orcaStopView.offeredTurnItemId
   const failure = readWholeAgentSessionFailureFact(block.failure)
-  const text = named
-    ? nativeChatOrcaStopRowText(
-        orcaStop.cause,
-        machine,
-        { continueAvailable, remoteHost },
-        sayNativeChatOrcaStopTranslated
+  const stopWords = named
+    ? nativeChatOrcaStopWords(
+        { cause: orcaStop.cause, continued: isContinuedStop(block) },
+        { machine, remoteHost, continueAvailable },
+        t
       )
+    : undefined
+  const text = stopWords
+    ? stopWords.title
     : (hostCopyStatusRowText(block, t) ??
       nativeChatFailureNoticeText({
         text: block.text,
@@ -336,47 +348,62 @@ export function NativeChatNoticeRow({
   const detail = failureDetail?.trim() !== text.trim() ? failureDetail : undefined
   const shownDetail = detail && nativeChatHostDetailText(detail, t)
   const tone = named ? 'notice' : look.kind === 'line' ? look.tone : null
-  const Icon =
-    tone === 'warning'
-      ? AlertTriangle
-      : tone === 'error'
-        ? AlertCircle
-        : tone === 'notice'
-          ? Info
-          : null
+  if (tone === 'notice' && block.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE) {
+    return (
+      // The clear border keeps its icon and words in the boxed notice's columns.
+      <div className="flex items-start gap-2 border border-transparent px-3 py-1 text-sm text-chat-foreground-faint">
+        <Play aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        <p className="min-w-0 flex-1 select-text [overflow-wrap:anywhere]">{text}</p>
+      </div>
+    )
+  }
   const details =
     block.providerFrame || detail ? (
       <Details.ProviderFrameRow
         block={block}
         detail={shownDetail}
         summary={t('components.native-chat.notices.details', 'Details')}
-        revealChevronOnHover
+        {...(tone ? CARD_DETAILS : { revealChevronOnHover: true })}
       />
     ) : null
-  const row = (resolved: boolean): React.JSX.Element => (
-    <div
-      // A usage-limit notice copies its error through the transcript's Copy message.
-      data-native-chat-message-id={
-        failure?.kind === 'usageLimitReached' && orcaStop === undefined ? messageId : undefined
-      }
-      className={cn(
-        'space-y-2 text-sm text-chat-foreground',
-        Icon && !resolved && 'rounded-md border border-border bg-muted/20 p-3',
-        tone && toneClass(resolved ? 'notice' : tone)
-      )}
-    >
-      <div className="flex items-start gap-2">
-        {Icon ? <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" /> : null}
-        <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{text}</p>
-        {continueOffered ? (
-          <NativeChatInterruptedContinueButton onContinue={orcaStopView.continueNow} />
-        ) : null}
+  // A usage-limit notice copies its error through the transcript's Copy message.
+  const copyId =
+    failure?.kind === 'usageLimitReached' && orcaStop === undefined ? messageId : undefined
+  const continueButton = continueOffered ? (
+    <NativeChatInterruptedContinueButton onContinue={orcaStopView.continueNow} />
+  ) : null
+  const row = (resolved: boolean): React.JSX.Element => {
+    const footer = (
+      <>
+        <NativeChatSetupButton failureKind={block.failure?.kind} rowId={messageId} />
+        {resolved ? null : <NativeChatNoticeAuthRecovery block={block} agentName={agentName} />}
+        {details}
+      </>
+    )
+    if (tone && !resolved) {
+      return (
+        <NativeChatNoticeCard
+          tone={tone}
+          action={continueButton}
+          footer={footer}
+          messageId={copyId}
+          words={stopWords ?? text}
+        />
+      )
+    }
+    return (
+      <div
+        data-native-chat-message-id={copyId}
+        className={cn('space-y-2 text-sm text-chat-foreground', tone && toneClass('notice'))}
+      >
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{text}</p>
+          {continueButton}
+        </div>
+        {footer}
       </div>
-      <NativeChatSetupButton failureKind={block.failure?.kind} rowId={messageId} />
-      {resolved ? null : <NativeChatNoticeAuthRecovery block={block} agentName={agentName} />}
-      {details}
-    </div>
-  )
+    )
+  }
   if (!named && failure?.kind === 'notSignedIn') {
     // The fact names the failure, so an older host's longer sentence still reads as the short one;
     // words beyond the standard sentence stay under Details.

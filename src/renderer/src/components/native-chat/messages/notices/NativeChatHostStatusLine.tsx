@@ -1,4 +1,4 @@
-import { AlertTriangle, CircleCheck, Loader2 } from 'lucide-react'
+import { CircleCheck, Loader2 } from 'lucide-react'
 import {
   AGENT_SESSION_HOST_STATUS_COPY as HOST_STATUS_COPY,
   type AgentSessionHostStatusPresentation
@@ -9,9 +9,9 @@ import {
   type RuntimeEnvironmentStatus
 } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { AgentCliUpdateFailedChip } from '@/components/agent-cli-update/AgentCliUpdateFailedChip'
+import { NativeChatNoticeCard } from './NativeChatNoticeCard'
 import { NativeChatActionButton } from '../../composer/controls/NativeChatActionButton'
 import { useNativeChatHostSetupView } from '../../host-access/native-chat-host-setup'
 
@@ -85,39 +85,37 @@ function NativeChatWarningHostStatusCard({
         'Antigravity CLI updated. Start a new chat to use the new version.'
       )
     : hostStatusText(presentation, t)
-  return (
-    <div
-      className={cn(
-        'space-y-2 text-sm text-chat-foreground',
-        !updated && 'rounded-md border border-border bg-muted/20 p-3',
-        updated ? 'text-chat-foreground-faint' : 'text-chat-warning'
-      )}
-    >
-      <div className="flex items-start gap-2">
-        {updated ? (
-          <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-status-success" />
-        ) : (
-          <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        )}
-        <p className="min-w-0 flex-1 select-text whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+  if (updated) {
+    return (
+      <div className="flex items-start gap-2 text-sm text-chat-foreground-faint">
+        <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-status-success" />
+        <p className="min-w-0 flex-1 select-text whitespace-pre-wrap [overflow-wrap:anywhere]">
           {text}
         </p>
       </div>
-      {explained ? (
-        <p className="select-text text-chat-foreground-faint">{explained}</p>
-      ) : update ? (
-        <div className="flex flex-wrap items-center gap-2">
-          {failed ? <AgentCliUpdateFailedChip onOpen={() => update.openFailure()} /> : null}
-          <NativeChatActionButton disabled={running} onClick={() => void update.start()}>
-            {running ? <Loader2 className="animate-spin" /> : null}
-            {running
-              ? t('agentCliUpdate.updating', 'Updating…')
-              : failed
-                ? t('agentCliUpdate.tryAgain', 'Try again')
-                : t('agentCliUpdate.update', 'Update')}
-          </NativeChatActionButton>
-        </div>
-      ) : null}
-    </div>
+    )
+  }
+  return (
+    <NativeChatNoticeCard
+      tone="warning"
+      words={text}
+      footer={
+        explained ? (
+          <p className="select-text text-chat-foreground-faint">{explained}</p>
+        ) : update ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {failed ? <AgentCliUpdateFailedChip onOpen={() => update.openFailure()} /> : null}
+            <NativeChatActionButton disabled={running} onClick={() => void update.start()}>
+              {running ? <Loader2 className="animate-spin" /> : null}
+              {running
+                ? t('agentCliUpdate.updating', 'Updating…')
+                : failed
+                  ? t('agentCliUpdate.tryAgain', 'Try again')
+                  : t('agentCliUpdate.update', 'Update')}
+            </NativeChatActionButton>
+          </div>
+        ) : null
+      }
+    />
   )
 }

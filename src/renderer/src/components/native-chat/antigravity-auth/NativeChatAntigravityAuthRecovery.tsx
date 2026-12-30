@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import {
   ANTIGRAVITY_VERIFICATION_REQUIRED,
   antigravityVerificationTarget
@@ -254,9 +255,12 @@ export function NativeChatAntigravityAuthRecovery({
   return (
     <div
       data-antigravity-auth-recovery=""
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border bg-card/60 px-3 py-2 text-sm text-chat-foreground"
+      className={cn(
+        'flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-chat-foreground',
+        standalone && 'rounded-md border border-border bg-card/60 px-3 py-2'
+      )}
     >
-      <p className="min-w-0 flex-1 basis-60">
+      <p className={cn('min-w-0 flex-1', standalone ? 'basis-60' : 'basis-full')}>
         {lead ? <span className="font-medium">{lead} </span> : null}
         {offer}
       </p>
