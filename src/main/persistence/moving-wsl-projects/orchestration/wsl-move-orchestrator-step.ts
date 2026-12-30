@@ -387,6 +387,8 @@ export async function runWslMoveOrchestratorStep(
     if (current?.state.kind === 'moving') {
       // The driver's own check comes after the re-take's automations went back on: kept on.
       const back = withWslMoveOrchestratorState(current, asked.state, now(), {
+        // Nothing slept, so a parked distro's try is not used.
+        appVersion: asked.appVersion,
         oneMoreTryUsed: asked.oneMoreTryUsed
       })
       const { retakeAutomations: _turnedOn, ...settled } = back

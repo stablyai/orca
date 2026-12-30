@@ -167,6 +167,27 @@ describe("Stage 2's own moves", () => {
     })
   })
 
+  it("keep a new build's one try when the user comes back before anything slept", async () => {
+    away = true
+    await orchestrator.trigger('Ubuntu', 'connect')
+    const parked: WslMoveOrchestratorRecord = {
+      ...orchestrator.list()[0],
+      state: { kind: 'parked', reason: 'host-update-required' }
+    }
+    vi.mocked(ports.start).mockClear()
+    restartAs('2.0.0', parked)
+    vi.mocked(ports.start).mockImplementationOnce(async (_distro, stillWanted) => {
+      away = false
+      return stillWanted() ? moved : { outcome: 'refused', code: 'wsl_move_cancelled' }
+    })
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(stateOf(orchestrator, 'Ubuntu')).toEqual(parked.state)
+    away = true
+    vi.mocked(ports.start).mockResolvedValue(pauseFailed)
+    await ports.advance(WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS)
+    expect(ports.start).toHaveBeenCalledTimes(2)
+  })
+
   it('go on once a day, also after a restart, while something merely changed; then stop', async () => {
     away = true
     const changed = { outcome: 'refused', code: 'wsl_move_scope_changed', paused: true } as const
