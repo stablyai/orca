@@ -27,7 +27,7 @@ export async function createMediaRangeResponse(
   let start = 0
   let end = reader.size - 1
   if (singleRange) {
-    const match = /^bytes=(\d*)-(\d*)$/.exec(range)
+    const match = /^bytes=(\d*)-(\d*)$/.exec(singleRange)
     if (
       match &&
       (match[1] || match[2]) &&
