@@ -10962,12 +10962,6 @@
           "ed3e3f069d": "저장된 서버를 Orca에서 제거합니다. 새 프로젝트의 기본 호스트는 바뀌지 않습니다.",
           "d25f0688b1": "제거",
           "4b5c6d7e8f": "보고된 기능 없음",
-          "hostModelCapabilityUnknown": "호스트 모델 지원: 서버 기능 확인 중",
-          "hostModelCapabilitySupported": "호스트 모델 지원: 준비됨",
-          "hostModelCapabilityMissing": "호스트 모델 지원: {{value0}}을(를) 사용하려면 서버 업데이트 필요",
-          "hostModelCapabilityProjectSetup": "프로젝트 설정",
-          "hostModelCapabilityTaskSourceContext": "작업 소스 컨텍스트",
-          "hostModelCapabilityWorkspaceRunContext": "워크스페이스 실행 컨텍스트",
           "serverConnected": "연결됨",
           "serverChecking": "확인 중…",
           "serverDisconnected": "연결 해제됨",
@@ -21263,7 +21257,6 @@
         "selectedProjectCount_other": "선택한 프로젝트 {{count}}개",
         "currentAccount": "현재 계정",
         "statusCheckingCapabilities": "서버 기능 확인 중",
-        "statusServerUpdateForTaskSources": "작업 소스에 서버 업데이트 필요",
         "statusProviderAuthNeeded": "공급자 인증 필요",
         "statusSourceToolUnavailable": "소스 도구 사용 불가",
         "statusProviderUnsupported": "이 호스트에서 공급자 미지원",
@@ -31672,8 +31665,7 @@
         "jobProjectNotFound": "이 작업의 GitLab 프로젝트를 찾을 수 없습니다.",
         "jobLogFailed": "작업 로그를 불러오지 못했습니다: {{detail}}",
         "issueSearchUpdateRequired": "이슈를 검색하려면 더 새로운 Orca 서버가 필요합니다. 서버를 업데이트한 뒤 다시 시도하세요.",
-        "mrInvolvementUpdateRequired": "내가 참여한 MR로 필터링하려면 더 새로운 Orca 서버가 필요합니다. 서버를 업데이트한 뒤 다시 시도하세요.",
-        "readyForReviewUpdateRequired": "MR을 검토 준비 완료로 표시하려면 더 새로운 Orca 서버가 필요합니다. 서버를 업데이트한 뒤 다시 시도하세요."
+        "mrInvolvementUpdateRequired": "내가 참여한 MR로 필터링하려면 더 새로운 Orca 서버가 필요합니다. 서버를 업데이트한 뒤 다시 시도하세요."
       }
     },
     "startPoint": {

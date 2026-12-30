@@ -12341,12 +12341,6 @@
           "ed3e3f069d": "Bu işlem, kayıtlı sunucuyu Orca'dan kaldırır. Yeni projeler için varsayılan ana makineyi değiştirmez.",
           "d25f0688b1": "Kaldır",
           "4b5c6d7e8f": "Bildirilen özellik yok",
-          "hostModelCapabilityUnknown": "Sunucu model desteği: sunucu özellikleri kontrol ediliyor",
-          "hostModelCapabilitySupported": "Sunucu model desteği: hazır",
-          "hostModelCapabilityMissing": "Sunucu model desteği: {{value0}} için sunucuyu güncelleyin",
-          "hostModelCapabilityProjectSetup": "proje kurulumu",
-          "hostModelCapabilityTaskSourceContext": "görev kaynağı bağlamı",
-          "hostModelCapabilityWorkspaceRunContext": "çalışma alanı çalıştırma bağlamı",
           "serverConnected": "Bağlandı",
           "serverWorkspaceWindowClosed": "Çalışma alanı penceresi kapalı",
           "serverRuntimeUnavailable": "Orca kullanılamıyor",
@@ -22583,7 +22577,6 @@
         "selectedProjectCount_one": "{{count}} seçili proje",
         "currentAccount": "Geçerli hesap",
         "statusCheckingCapabilities": "sunucu özellikleri kontrol ediliyor",
-        "statusServerUpdateForTaskSources": "görev kaynakları için sunucu güncellemesi gerekli",
         "statusProviderAuthNeeded": "sağlayıcı kimlik doğrulaması gerekli",
         "statusSourceToolUnavailable": "kaynak aracı kullanılamıyor",
         "statusProviderUnsupported": "sağlayıcı bu sunucuda desteklenmiyor",
@@ -31509,8 +31502,7 @@
         "jobProjectNotFound": "Bu işin GitLab projesi bulunamadı.",
         "jobLogFailed": "İş günlüğü yüklenemedi: {{detail}}",
         "issueSearchUpdateRequired": "Sorunları aramak için daha yeni bir Orca sunucusu gerekir. Sunucuyu güncelleyip yeniden deneyin.",
-        "mrInvolvementUpdateRequired": "Merge request’leri katılımınıza göre filtrelemek için daha yeni bir Orca sunucusu gerekir. Sunucuyu güncelleyip yeniden deneyin.",
-        "readyForReviewUpdateRequired": "Bir merge request’i hazır olarak işaretlemek için daha yeni bir Orca sunucusu gerekir. Sunucuyu güncelleyip yeniden deneyin."
+        "mrInvolvementUpdateRequired": "Merge request’leri katılımınıza göre filtrelemek için daha yeni bir Orca sunucusu gerekir. Sunucuyu güncelleyip yeniden deneyin."
       }
     },
     "startPoint": {

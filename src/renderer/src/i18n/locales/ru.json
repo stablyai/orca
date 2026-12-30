@@ -12874,12 +12874,6 @@
           "ed3e3f069d": "Будет удалён сохранённый сервер из Orca. Сервер по умолчанию для новых проектов не изменится.",
           "d25f0688b1": "Удалить",
           "4b5c6d7e8f": "Сведения о возможностях не получены",
-          "hostModelCapabilityUnknown": "Поддержка модели серверов: проверка возможностей сервера",
-          "hostModelCapabilitySupported": "Поддержка модели серверов: готово",
-          "hostModelCapabilityMissing": "Поддержка модели серверов: обновите сервер для {{value0}}",
-          "hostModelCapabilityProjectSetup": "настройки проекта",
-          "hostModelCapabilityTaskSourceContext": "контекста источника задач",
-          "hostModelCapabilityWorkspaceRunContext": "контекста запуска рабочего пространства",
           "serverConnected": "Подключён",
           "serverWorkspaceWindowClosed": "Окно рабочего пространства закрыто",
           "serverRuntimeUnavailable": "Orca недоступна",
@@ -23345,7 +23339,6 @@
         "selectedProjectCount_many": "{{count}} выбранных проектов",
         "currentAccount": "Текущая учётная запись",
         "statusCheckingCapabilities": "проверка возможностей сервера",
-        "statusServerUpdateForTaskSources": "нужно обновление сервера для источников задач",
         "statusProviderAuthNeeded": "нужна авторизация у провайдера",
         "statusSourceToolUnavailable": "инструмент источника недоступен",
         "statusProviderUnsupported": "провайдер не поддерживается на этом сервере",
@@ -32812,8 +32805,7 @@
         "jobProjectNotFound": "Не удалось найти проект GitLab для этого задания.",
         "jobLogFailed": "Не удалось загрузить журнал задания: {{detail}}",
         "issueSearchUpdateRequired": "Для поиска задач нужен более новый сервер Orca. Обновите сервер и повторите попытку.",
-        "mrInvolvementUpdateRequired": "Для фильтрации MR с вашим участием нужен более новый сервер Orca. Обновите сервер и повторите попытку.",
-        "readyForReviewUpdateRequired": "Чтобы отметить запрос на слияние как готовый, нужен более новый сервер Orca. Обновите сервер и повторите попытку."
+        "mrInvolvementUpdateRequired": "Для фильтрации MR с вашим участием нужен более новый сервер Orca. Обновите сервер и повторите попытку."
       }
     },
     "startPoint": {

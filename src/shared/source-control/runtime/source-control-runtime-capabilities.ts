@@ -19,15 +19,11 @@ export const MOBILE_GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY =
 // Hosts with this capability let mobile call github.markPRDraft; older hosts hide Mark as draft.
 export const MOBILE_GITHUB_MARK_PR_DRAFT_RUNTIME_CAPABILITY =
   'mobile.github.markPRDraft.v1' as const
-export const GITHUB_MARK_PR_READY_UPDATE_REQUIRED_MESSAGE =
-  'Marking a pull request ready requires a newer Orca server. Update the server and try again.'
 export const GITHUB_SUBMIT_PR_REVIEW_RUNTIME_CAPABILITY = 'github.submitPRReview.v1' as const
 export const GITHUB_SUBMIT_PR_REVIEW_UPDATE_REQUIRED_MESSAGE =
   'Submitting a review requires a newer Orca server. Update the server and try again.'
 export const GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY =
   'gitlab.updateMR.readyForReview.v1' as const
-export const GITLAB_READY_FOR_REVIEW_UPDATE_REQUIRED_MESSAGE =
-  'Marking a merge request ready requires a newer Orca server. Update the server and try again.'
 // Older servers drop `involvement` from gitlab.listMRs and would list everyone's MRs.
 export const GITLAB_MR_INVOLVEMENT_RUNTIME_CAPABILITY = 'gitlab.listMRs.involvement.v1' as const
 export const GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE =

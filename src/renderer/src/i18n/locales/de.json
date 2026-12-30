@@ -12338,12 +12338,6 @@
           "ed3e3f069d": "Der gespeicherte Server wird aus Orca entfernt. Der Standard-Host für neue Projekte bleibt unverändert.",
           "d25f0688b1": "Entfernen",
           "4b5c6d7e8f": "Keine Funktionen gemeldet",
-          "hostModelCapabilityUnknown": "Unterstützung des Host-Modells: Serverfunktionen werden geprüft",
-          "hostModelCapabilitySupported": "Unterstützung des Host-Modells: bereit",
-          "hostModelCapabilityMissing": "Unterstützung des Host-Modells: Server für {{value0}} aktualisieren",
-          "hostModelCapabilityProjectSetup": "Projekteinrichtung",
-          "hostModelCapabilityTaskSourceContext": "Kontext der Aufgabenquelle",
-          "hostModelCapabilityWorkspaceRunContext": "Ausführungskontext des Arbeitsbereichs",
           "serverConnected": "Verbunden",
           "serverWorkspaceWindowClosed": "Arbeitsbereichsfenster geschlossen",
           "serverRuntimeUnavailable": "Orca nicht verfügbar",
@@ -22583,7 +22577,6 @@
         "selectedProjectCount_other": "{{count}} ausgewählte Projekte",
         "currentAccount": "Aktuelles Konto",
         "statusCheckingCapabilities": "prüft Serverfunktionen",
-        "statusServerUpdateForTaskSources": "benötigt Serverupdate für Aufgabenquellen",
         "statusProviderAuthNeeded": "benötigt Anbieteranmeldung",
         "statusSourceToolUnavailable": "Quellwerkzeug nicht verfügbar",
         "statusProviderUnsupported": "Anbieter auf diesem Host nicht unterstützt",
@@ -31618,8 +31611,7 @@
         "jobProjectNotFound": "GitLab-Projekt dieses Jobs konnte nicht gefunden werden.",
         "jobLogFailed": "Job-Protokoll konnte nicht geladen werden: {{detail}}",
         "issueSearchUpdateRequired": "Zum Suchen von Issues ist ein neuerer Orca-Server erforderlich. Aktualisiere den Server und versuche es erneut.",
-        "mrInvolvementUpdateRequired": "Zum Filtern von Merge Requests nach deiner Beteiligung ist ein neuerer Orca-Server erforderlich. Aktualisiere den Server und versuche es erneut.",
-        "readyForReviewUpdateRequired": "Zum Markieren eines Merge Requests als bereit ist ein neuerer Orca-Server erforderlich. Aktualisiere den Server und versuche es erneut."
+        "mrInvolvementUpdateRequired": "Zum Filtern von Merge Requests nach deiner Beteiligung ist ein neuerer Orca-Server erforderlich. Aktualisiere den Server und versuche es erneut."
       }
     },
     "startPoint": {

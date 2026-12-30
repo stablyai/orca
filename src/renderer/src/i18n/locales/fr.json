@@ -12021,12 +12021,6 @@
           "ed3e3f069d": "Cela supprime le serveur enregistré d'Orca. L'hôte par défaut des nouveaux projets ne change pas.",
           "d25f0688b1": "Supprimer",
           "4b5c6d7e8f": "Aucune capacité signalée",
-          "hostModelCapabilityUnknown": "Prise en charge des modèles côté hôte : vérification des capacités du serveur",
-          "hostModelCapabilitySupported": "Prise en charge des modèles côté hôte : prête",
-          "hostModelCapabilityMissing": "Prise en charge des modèles côté hôte : mettre à jour le serveur pour {{value0}}",
-          "hostModelCapabilityProjectSetup": "configuration de projet",
-          "hostModelCapabilityTaskSourceContext": "contexte de source de tâche",
-          "hostModelCapabilityWorkspaceRunContext": "contexte d'exécution de l'espace de travail",
           "serverConnected": "Connecté",
           "serverChecking": "Vérification…",
           "serverDisconnected": "Déconnecté",
@@ -22384,7 +22378,6 @@
         "selectedProjectCount_many": "{{count}} projets sélectionnés",
         "currentAccount": "Compte actuel",
         "statusCheckingCapabilities": "vérification des capacités du serveur",
-        "statusServerUpdateForTaskSources": "mise à jour du serveur requise pour les sources de tâches",
         "statusProviderAuthNeeded": "authentification du fournisseur requise",
         "statusSourceToolUnavailable": "outil source indisponible",
         "statusProviderUnsupported": "fournisseur non pris en charge sur cet hôte",
@@ -32284,8 +32277,7 @@
         "jobProjectNotFound": "Impossible de trouver le projet GitLab de ce job.",
         "jobLogFailed": "Échec du chargement du journal du job : {{detail}}",
         "issueSearchUpdateRequired": "La recherche d’issues nécessite un serveur Orca plus récent. Mettez à jour le serveur et réessayez.",
-        "mrInvolvementUpdateRequired": "Le filtrage des merge requests qui vous concernent nécessite un serveur Orca plus récent. Mettez à jour le serveur et réessayez.",
-        "readyForReviewUpdateRequired": "Marquer une merge request comme prête nécessite un serveur Orca plus récent. Mettez à jour le serveur et réessayez."
+        "mrInvolvementUpdateRequired": "Le filtrage des merge requests qui vous concernent nécessite un serveur Orca plus récent. Mettez à jour le serveur et réessayez."
       }
     },
     "startPoint": {

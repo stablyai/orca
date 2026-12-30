@@ -10999,12 +10999,6 @@
           "ed3e3f069d": "保存済みサーバーを Orca から削除します。新規プロジェクトの既定ホストは変わりません。",
           "d25f0688b1": "削除",
           "4b5c6d7e8f": "報告された機能はありません",
-          "hostModelCapabilityUnknown": "ホストモデル対応: サーバー機能を確認中",
-          "hostModelCapabilitySupported": "ホストモデル対応: 準備完了",
-          "hostModelCapabilityMissing": "ホストモデル対応: {{value0}} にはサーバーの更新が必要です",
-          "hostModelCapabilityProjectSetup": "プロジェクト設定",
-          "hostModelCapabilityTaskSourceContext": "タスクソースコンテキスト",
-          "hostModelCapabilityWorkspaceRunContext": "ワークスペース実行コンテキスト",
           "serverConnected": "接続済み",
           "serverChecking": "確認中…",
           "serverDisconnected": "切断済み",
@@ -21261,7 +21255,6 @@
         "selectedProjectCount_other": "選択したプロジェクト {{count}} 件",
         "currentAccount": "現在のアカウント",
         "statusCheckingCapabilities": "サーバーの機能を確認中",
-        "statusServerUpdateForTaskSources": "タスクソースの利用にはサーバーの更新が必要",
         "statusProviderAuthNeeded": "プロバイダー認証が必要",
         "statusSourceToolUnavailable": "ソースツールが利用不可",
         "statusProviderUnsupported": "このホストではプロバイダー未対応",
@@ -31653,8 +31646,7 @@
         "jobProjectNotFound": "このジョブの GitLab プロジェクトが見つかりませんでした。",
         "jobLogFailed": "ジョブログを読み込めませんでした: {{detail}}",
         "issueSearchUpdateRequired": "Issue を検索するには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。",
-        "mrInvolvementUpdateRequired": "自分が関わる MR で絞り込むには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。",
-        "readyForReviewUpdateRequired": "MR をレビュー準備完了にするには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。"
+        "mrInvolvementUpdateRequired": "自分が関わる MR で絞り込むには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。"
       }
     },
     "startPoint": {

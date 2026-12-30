@@ -10962,12 +10962,6 @@
           "ed3e3f069d": "这会从 Orca 中移除已保存的服务器，不会更改新项目的默认主机",
           "d25f0688b1": "移除",
           "4b5c6d7e8f": "未报告任何功能",
-          "hostModelCapabilityUnknown": "主机模型支持：正在检查服务器功能",
-          "hostModelCapabilitySupported": "主机模型支持：就绪",
-          "hostModelCapabilityMissing": "主机模型支持：请更新服务器以使用 {{value0}}",
-          "hostModelCapabilityProjectSetup": "项目设置",
-          "hostModelCapabilityTaskSourceContext": "任务来源上下文",
-          "hostModelCapabilityWorkspaceRunContext": "工作区运行上下文",
           "serverConnected": "已连接",
           "serverChecking": "正在检查…",
           "serverDisconnected": "已断开连接",
@@ -21264,7 +21258,6 @@
         "selectedProjectCount_other": "已选择 {{count}} 个项目",
         "currentAccount": "当前账户",
         "statusCheckingCapabilities": "正在检查服务器能力",
-        "statusServerUpdateForTaskSources": "任务来源需要更新服务器",
         "statusProviderAuthNeeded": "需要提供商认证",
         "statusSourceToolUnavailable": "来源工具不可用",
         "statusProviderUnsupported": "此主机不支持该提供商",
@@ -31570,8 +31563,7 @@
         "jobProjectNotFound": "找不到此作业的 GitLab 项目",
         "jobLogFailed": "加载作业日志失败：{{detail}}",
         "issueSearchUpdateRequired": "搜索议题需要更新版本的 Orca 服务器，请更新服务器后重试",
-        "mrInvolvementUpdateRequired": "按你的参与筛选合并请求需要更新版本的 Orca 服务器，请更新服务器后重试",
-        "readyForReviewUpdateRequired": "将合并请求标记为就绪需要更新版本的 Orca 服务器，请更新服务器后重试"
+        "mrInvolvementUpdateRequired": "按你的参与筛选合并请求需要更新版本的 Orca 服务器，请更新服务器后重试"
       }
     },
     "startPoint": {

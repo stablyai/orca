@@ -8531,12 +8531,6 @@
           "ed3e3f069d": "Isso remove o servidor salvo do Orca. Não altera o host padrão para novos projetos.",
           "d25f0688b1": "Remover",
           "4b5c6d7e8f": "Nenhuma capacidade relatada",
-          "hostModelCapabilityUnknown": "Suporte de modelo do host: verificando capacidades do servidor",
-          "hostModelCapabilitySupported": "Suporte de modelo do host: pronto",
-          "hostModelCapabilityMissing": "Suporte de modelo do host: atualize o servidor para {{value0}}",
-          "hostModelCapabilityProjectSetup": "configuração do projeto",
-          "hostModelCapabilityTaskSourceContext": "contexto de origem de tarefa",
-          "hostModelCapabilityWorkspaceRunContext": "contexto de execução do espaço de trabalho",
           "serverConnected": "Conectado",
           "serverWorkspaceWindowClosed": "Janela do espaço de trabalho fechada",
           "serverRuntimeUnavailable": "Orca indisponível",
@@ -24266,7 +24260,6 @@
         "selectedProjectCount_many": "{{count}} projetos selecionados",
         "currentAccount": "Conta atual",
         "statusCheckingCapabilities": "verificando recursos do servidor",
-        "statusServerUpdateForTaskSources": "requer atualização do servidor para origens de tarefas",
         "statusProviderAuthNeeded": "requer autenticação do provedor",
         "statusSourceToolUnavailable": "ferramenta de origem indisponível",
         "statusProviderUnsupported": "provedor não compatível com este host",
@@ -32191,8 +32184,7 @@
         "jobProjectNotFound": "Não foi possível encontrar o projeto do GitLab deste job.",
         "jobLogFailed": "Falha ao carregar o log do job: {{detail}}",
         "issueSearchUpdateRequired": "Buscar issues requer um servidor Orca mais recente. Atualize o servidor e tente novamente.",
-        "mrInvolvementUpdateRequired": "Filtrar os merge requests em que você participa requer um servidor Orca mais recente. Atualize o servidor e tente novamente.",
-        "readyForReviewUpdateRequired": "Marcar um merge request como pronto requer um servidor Orca mais recente. Atualize o servidor e tente novamente."
+        "mrInvolvementUpdateRequired": "Filtrar os merge requests em que você participa requer um servidor Orca mais recente. Atualize o servidor e tente novamente."
       }
     },
     "startPoint": {

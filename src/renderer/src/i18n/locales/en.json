@@ -12352,12 +12352,6 @@
           "ed3e3f069d": "This removes the saved server from Orca. It does not change the default host for new projects.",
           "d25f0688b1": "Remove",
           "4b5c6d7e8f": "No capabilities reported",
-          "hostModelCapabilityUnknown": "Host model support: checking server capabilities",
-          "hostModelCapabilitySupported": "Host model support: ready",
-          "hostModelCapabilityMissing": "Host model support: update server for {{value0}}",
-          "hostModelCapabilityProjectSetup": "project setup",
-          "hostModelCapabilityTaskSourceContext": "task source context",
-          "hostModelCapabilityWorkspaceRunContext": "workspace run context",
           "serverConnected": "Connected",
           "serverWorkspaceWindowClosed": "Workspace window closed",
           "serverRuntimeUnavailable": "Orca unavailable",
@@ -22594,7 +22588,6 @@
         "selectedProjectCount_other": "{{count}} selected projects",
         "currentAccount": "Current account",
         "statusCheckingCapabilities": "checking server capabilities",
-        "statusServerUpdateForTaskSources": "server update needed for task sources",
         "statusProviderAuthNeeded": "provider auth needed",
         "statusSourceToolUnavailable": "source tool unavailable",
         "statusProviderUnsupported": "provider unsupported on this host",
@@ -31724,8 +31717,7 @@
         "jobProjectNotFound": "Could not find this job's GitLab project.",
         "jobLogFailed": "Failed to load the job log: {{detail}}",
         "issueSearchUpdateRequired": "Searching issues requires a newer Orca server. Update the server and try again.",
-        "mrInvolvementUpdateRequired": "Filtering merge requests by you requires a newer Orca server. Update the server and try again.",
-        "readyForReviewUpdateRequired": "Marking a merge request ready requires a newer Orca server. Update the server and try again."
+        "mrInvolvementUpdateRequired": "Filtering merge requests by you requires a newer Orca server. Update the server and try again."
       }
     },
     "startPoint": {

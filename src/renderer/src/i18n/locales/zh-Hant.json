@@ -12337,12 +12337,6 @@
           "ed3e3f069d": "這會從 Orca 中移除已儲存的伺服器，不會更改新專案的預設主機。",
           "d25f0688b1": "移除",
           "4b5c6d7e8f": "未報告任何功能",
-          "hostModelCapabilityUnknown": "主機模型支援：正在檢查伺服器功能",
-          "hostModelCapabilitySupported": "主機模型支援：就緒",
-          "hostModelCapabilityMissing": "主機模型支援：請更新伺服器以使用 {{value0}}",
-          "hostModelCapabilityProjectSetup": "專案設定",
-          "hostModelCapabilityTaskSourceContext": "任務來源上下文",
-          "hostModelCapabilityWorkspaceRunContext": "工作區執行上下文",
           "serverConnected": "已連線",
           "serverWorkspaceWindowClosed": "工作區視窗已關閉",
           "serverRuntimeUnavailable": "Orca 不可用",
@@ -22579,7 +22573,6 @@
         "selectedProjectCount_other": "已選取 {{count}} 個專案",
         "currentAccount": "目前帳戶",
         "statusCheckingCapabilities": "正在檢查伺服器功能",
-        "statusServerUpdateForTaskSources": "任務來源（需更新伺服器）",
         "statusProviderAuthNeeded": "需要供應商驗證",
         "statusSourceToolUnavailable": "來源工具無法使用",
         "statusProviderUnsupported": "此主機不支援該供應商",
@@ -31609,8 +31602,7 @@
         "jobProjectNotFound": "找不到此作業的 GitLab 專案。",
         "jobLogFailed": "無法載入作業日誌：{{detail}}",
         "issueSearchUpdateRequired": "搜尋議題需要較新版本的 Orca 伺服器。請更新伺服器後再試一次。",
-        "mrInvolvementUpdateRequired": "篩選你參與的合併請求需要較新版本的 Orca 伺服器。請更新伺服器後再試一次。",
-        "readyForReviewUpdateRequired": "將合併請求標記為可供審查需要較新版本的 Orca 伺服器。請更新伺服器後再試一次。"
+        "mrInvolvementUpdateRequired": "篩選你參與的合併請求需要較新版本的 Orca 伺服器。請更新伺服器後再試一次。"
       }
     },
     "startPoint": {

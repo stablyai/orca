@@ -4,8 +4,6 @@ import { requireGitHubWorkItemTargetDetails } from '../../../../../shared/github
 import { shouldAcceptMergedFallbackPR } from '../../../../../shared/github/pull-requests/refresh/pr-branch-fallback-rule'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
-  GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY,
-  GITHUB_MARK_PR_READY_UPDATE_REQUIRED_MESSAGE,
   GITHUB_SUBMIT_PR_REVIEW_RUNTIME_CAPABILITY,
   GITHUB_SUBMIT_PR_REVIEW_UPDATE_REQUIRED_MESSAGE
 } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
@@ -120,13 +118,7 @@ export function createGitHubApi(): WebGitHubApi {
           }),
     updatePRTitle: (args) => route(GITHUB_WEB_RPC_METHODS.updatePRTitle, args),
     mergePR: (args) => route(GITHUB_WEB_RPC_METHODS.mergePR, args),
-    markPRReadyForReview: async (args) => {
-      const status = await getRemoteRuntimeStatus().catch(() => null)
-      if (!status?.capabilities?.includes(GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY)) {
-        return { ok: false, error: GITHUB_MARK_PR_READY_UPDATE_REQUIRED_MESSAGE }
-      }
-      return route(GITHUB_WEB_RPC_METHODS.markPRReadyForReview, args)
-    },
+    markPRReadyForReview: (args) => route(GITHUB_WEB_RPC_METHODS.markPRReadyForReview, args),
     setPRAutoMerge: (args) => route(GITHUB_WEB_RPC_METHODS.setPRAutoMerge, args),
     updatePRState: (args) => route(GITHUB_WEB_RPC_METHODS.updatePRState, args),
     requestPRReviewers: (args) => route(GITHUB_WEB_RPC_METHODS.requestPRReviewers, args),

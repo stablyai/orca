@@ -11,8 +11,7 @@ import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import {
   assertEnvironmentPairing,
   callEnvironmentEnvelope,
-  callRuntimeResult,
-  getRemoteRuntimeStatus
+  callRuntimeResult
 } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironment } from '../../runtime/client/web-runtime-session'
 
@@ -66,10 +65,6 @@ export function createGitLabApi(): WebGitLabApi {
           status.runtimeId
         )
       )
-    },
-    supportsCapability: async (capability) => {
-      const status = await getRemoteRuntimeStatus()
-      return status.capabilities?.includes(capability) === true
     }
   })
 }
