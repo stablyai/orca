@@ -272,7 +272,8 @@ export type UISlicePersistence = {
   setUpdateStatus: (status: UpdateStatus) => void
   /** Why this window's last restart request for the staged update was rejected; main keeps no trace of it. */
   updateInstallFailure: { message: string } | null
-  requestUpdateInstall: () => void
+  updateInstallPending: { downloadedVersion?: string } | null
+  requestUpdateInstall: (downloadedVersion?: string) => void
   /** The failed version the status bar's open panel is downloading again; null once it settles or closes. */
   updateRetryVersion: string | null
   retryUpdateDownload: (version: string) => void

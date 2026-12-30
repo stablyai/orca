@@ -15,16 +15,15 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
 function createUpdateRetryActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
-  let installRequestPending = false
   return {
     updateInstallFailure: null,
-    requestUpdateInstall: () => {
-      if (installRequestPending) {
+    updateInstallPending: null,
+    requestUpdateInstall: (downloadedVersion) => {
+      if (get().updateInstallPending) {
         return
       }
-      installRequestPending = true
       const target = get().retainedUpdateTarget
-      set({ updateInstallFailure: null })
+      set({ updateInstallFailure: null, updateInstallPending: { downloadedVersion } })
       void requestUpdateRestart()
         .catch((error: unknown) => {
           if (target && get().retainedUpdateTarget === target) {
@@ -32,7 +31,7 @@ function createUpdateRetryActions(set: AppStoreSet, get: AppStoreGet): Partial<U
           }
         })
         .finally(() => {
-          installRequestPending = false
+          set({ updateInstallPending: null })
         })
     },
     updateRetryVersion: null,

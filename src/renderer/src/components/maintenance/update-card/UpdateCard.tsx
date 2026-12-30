@@ -49,6 +49,7 @@ export function UpdateCard(): React.JSX.Element | null {
   const [mediaFailed, setMediaFailed] = useState(false)
   const [mediaLoaded, setMediaLoaded] = useState(false)
   const installError = useAppStoreKey('updateInstallFailure')?.message ?? null
+  const pendingDownload = useAppStoreKey('updateInstallPending')?.downloadedVersion
   const requestInstall = appStoreActions.requestUpdateInstall
   const [compatibilityRelaunching, setCompatibilityRelaunching] = useState(false)
   const [compatibilitySetupError, setCompatibilitySetupError] = useState<string | null>(null)
@@ -106,7 +107,7 @@ export function UpdateCard(): React.JSX.Element | null {
       !status.requiredByTeam &&
       !isLocalAgentCliBusy(useAppStore.getState().agentCliUpdates)
     ) {
-      requestInstall()
+      requestInstall(status.version)
     }
   }, [status, requestInstall])
 
@@ -195,7 +196,7 @@ export function UpdateCard(): React.JSX.Element | null {
       onEnableHttp1Compatibility: handleEnableHttp1Compatibility,
       onRetryDownload: handleUpdate,
       onRecheck: () => void window.api.updater.check({ includePrerelease: false }),
-      onInstallRetry: requestInstall,
+      onInstallRetry: () => requestInstall(),
       // Resolves once quit is requested; a cancelled quit leaves this recovery in place.
       onQuitToInstall: () => void window.api.app.quit().catch(console.error)
     },
@@ -258,7 +259,8 @@ export function UpdateCard(): React.JSX.Element | null {
       linuxPackageRecovery={linuxPackageRecovery}
       isLocalBuild={isLocalBuild}
       hasStartedDownload={
-        status.state === 'downloaded' && requestedDownload.current === status.version
+        status.state === 'downloaded' &&
+        (requestedDownload.current === status.version || pendingDownload === status.version)
       }
       localCliBusy={localCliBusy}
       prefersReducedMotion={prefersReducedMotion}
@@ -267,7 +269,7 @@ export function UpdateCard(): React.JSX.Element | null {
       onMediaError={() => setMediaFailed(true)}
       onMediaLoad={() => setMediaLoaded(true)}
       onUpdate={handleUpdate}
-      onInstallRetry={requestInstall}
+      onInstallRetry={() => requestInstall()}
       onReadyRestart={handleReadyRestart}
       onDismiss={handleDismissWithAnimation}
       onCollapse={handleCollapseWithAnimation}
