@@ -110,7 +110,7 @@ export async function readyCliChatResumeTerminal(
   throw new Error(`The terminal was left open: ${result.kind}.`)
 }
 
-export type CliChatResumeWords = { keep: TerminalChatMove['keep']; stay: (onLine?: string) => void }
+type CliChatResumeWords = { keep: TerminalChatMove['keep']; stay: (onLine?: string) => void }
 
 export function cliChatResumeWords(source: CliChatResumeUnsentSource): CliChatResumeWords {
   const scope = source.paneKey
