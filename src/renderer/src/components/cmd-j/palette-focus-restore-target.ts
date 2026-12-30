@@ -1,14 +1,12 @@
 import { useCallback, useEffect, type MutableRefObject } from 'react'
 import { takesTyping } from '@/lib/text-input/focus/takes-typing'
 
-/** Which part of the front browser tab gets the keyboard back; null when another field had it. */
-export function getPaletteBrowserFocusTarget(
-  focused: Element | null
-): 'webview' | 'address-bar' | null {
-  if (focused?.closest('[data-orca-browser-address-bar="true"]')) {
-    return 'address-bar'
-  }
-  return focused instanceof HTMLElement && takesTyping(focused) ? null : 'webview'
+/** Whether the user was typing outside the browser tab; an inline rename is gone once search takes focus. */
+export function returnsToFieldOutsideBrowser(
+  browserTarget: 'webview' | 'address-bar',
+  focused: HTMLElement | null
+): boolean {
+  return browserTarget === 'webview' && focused?.isConnected === true && takesTyping(focused)
 }
 
 // Prefer the exact pre-palette focus target; querySelector fallbacks may pick a retained background terminal.

@@ -6,7 +6,7 @@ import {
 } from '@/lib/browser/navigation/browser-focus'
 import { captureCmdJActiveGroupSnapshot } from '@/components/cmd-j/quick-action-context'
 import {
-  getPaletteBrowserFocusTarget,
+  returnsToFieldOutsideBrowser,
   usePaletteFallbackFocus
 } from '@/components/cmd-j/palette-focus-restore-target'
 import {
@@ -104,14 +104,17 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
       if (!dialogElement?.contains(focused)) {
         previousWorktreeIdRef.current = activeWorktreeId
         previousActiveTabTypeRef.current = activeTabType
-        const browserTarget = getPaletteBrowserFocusTarget(focused)
         previousBrowserPageIdRef.current =
-          browserTarget && activeWorktreeId && activeTabType === 'browser'
+          activeWorktreeId && activeTabType === 'browser'
             ? ((browserTabsByWorktree[activeWorktreeId] ?? []).find(
                 (workspace) => workspace.id === activeBrowserTabId
               )?.activePageId ?? null)
             : null
-        previousBrowserFocusTargetRef.current = browserTarget ?? 'webview'
+        previousBrowserFocusTargetRef.current = focused?.closest(
+          '[data-orca-browser-address-bar="true"]'
+        )
+          ? 'address-bar'
+          : 'webview'
         previousFocusElementRef.current =
           focused instanceof HTMLElement && focused !== document.body ? focused : null
       }
@@ -264,7 +267,14 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
       if (skipRestoreFocusRef.current) {
         return
       }
-      if (previousActiveTabTypeRef.current === 'browser' && previousBrowserPageIdRef.current) {
+      if (
+        previousActiveTabTypeRef.current === 'browser' &&
+        previousBrowserPageIdRef.current &&
+        !returnsToFieldOutsideBrowser(
+          previousBrowserFocusTargetRef.current,
+          previousFocusElementRef.current
+        )
+      ) {
         requestBrowserFocus({
           pageId: previousBrowserPageIdRef.current,
           target: previousBrowserFocusTargetRef.current
