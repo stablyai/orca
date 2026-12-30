@@ -228,16 +228,10 @@ export class HistoryManager {
     }
     return this.mutations.track(
       sessionId,
-      writer
-        .appendIncrements(seq, records)
-        .then(async (result) => {
-          await writer.clearEnd()
-          return result
-        })
-        .catch((err) => {
-          this.handleWriteError(sessionId, err)
-          return 'ok'
-        })
+      writer.appendIncrements(seq, records).catch((err) => {
+        this.handleWriteError(sessionId, err)
+        return 'ok'
+      })
     )
   }
 
@@ -283,7 +277,7 @@ export class HistoryManager {
         await stampTerminalHistoryResizeModelAsync(writer.dir, resizeModel).catch(() => {})
       }
       // Quit tries each file once and takes no extra write.
-      if (!opts?.tryOnce) {
+      if (checkpoint.result === 'committed' && !opts?.tryOnce) {
         await writer.clearEnd()
       }
       if (checkpoint.result === 'retryable') {

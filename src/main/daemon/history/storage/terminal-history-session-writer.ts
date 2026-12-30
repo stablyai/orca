@@ -111,7 +111,7 @@ export class TerminalHistorySessionWriter {
     this.outputUnsaved = this.kept !== null
   }
 
-  /** Only once, after a save: until then a crash would lose the terminal's text. */
+  /** Only once, after a save that worked: until then a crash would lose the terminal's text. */
   async clearEnd(): Promise<void> {
     if (this.endUncleared) {
       this.endUncleared = false
@@ -175,6 +175,7 @@ export class TerminalHistorySessionWriter {
     if (!(await (this.outputUnsaved ? write() : retryWindowsFileOperationAsync(write)))) {
       return 'needs-checkpoint'
     }
+    await this.clearEnd()
     return (this.logBytes ?? 0) > LOG_CHECKPOINT_DUE_BYTES ? 'checkpoint-due' : 'ok'
   }
 
