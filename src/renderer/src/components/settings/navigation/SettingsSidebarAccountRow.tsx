@@ -1,9 +1,18 @@
 import { cn } from '@/lib/class-names'
+import {
+  OrcaAccountAvatar,
+  useOrcaAccountAvatar
+} from '@/components/orca-profiles/OrcaAccountAvatar'
 import { usePickedSettingsHostName } from '../host-scope/setting-scope-label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { connectorAskerInitials } from '#shared/connectors/connector-message-asker-view'
 import type { SettingsSidebarPage } from './SettingsSidebarPageNav'
+
+function LocalAccountAvatar({ children }: { children: React.ReactNode }): React.JSX.Element {
+  const { src } = useOrcaAccountAvatar()
+  return <OrcaAccountAvatar src={src}>{children}</OrcaAccountAvatar>
+}
 
 /** The pinned Orca Account row: who is signed in on this computer, or the way to sign in. */
 export function SettingsSidebarAccountRow({
@@ -44,6 +53,7 @@ export function SettingsSidebarAccountRow({
           ? t('auto.components.settings.orcaAccount.signIn', 'Sign in to Orca')
           : null)
   const Icon = page.icon
+  const fallback = initials || <Icon className="size-4" />
   const preload = (): void => onPreloadSection?.(sectionId)
   return (
     <button
@@ -60,7 +70,7 @@ export function SettingsSidebarAccountRow({
         aria-hidden
         className="flex size-8 shrink-0 items-center justify-center rounded-full bg-linear-to-b from-worktree-sidebar-foreground/20 to-worktree-sidebar-foreground/10 text-xs font-medium text-worktree-sidebar-foreground ring-1 ring-inset ring-worktree-sidebar-foreground/10"
       >
-        {initials || <Icon className="size-4" />}
+        {cloud ? <LocalAccountAvatar>{fallback}</LocalAccountAvatar> : fallback}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium text-worktree-sidebar-foreground">

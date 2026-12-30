@@ -11,6 +11,7 @@ export const getOrcaAccountSettingsSearchEntries = createLocalizedCatalog(() => 
     ),
     keywords: searchKeywords([
       ['auto.components.settings.orcaAccount.keywordAccount', 'account'],
+      ['auto.components.settings.orcaAccount.avatar', 'Profile picture', { aliases: ['avatar'] }],
       ['auto.components.settings.orcaAccount.keywordLogin', 'login'],
       ['auto.components.settings.orcaAccount.keywordLogout', 'logout'],
       ['auto.components.settings.orcaAccount.keywordSignIn', 'sign in'],

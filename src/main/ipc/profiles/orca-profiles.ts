@@ -3,6 +3,10 @@ import {
   ORCA_ACCOUNT_SESSION_CHANNELS,
   ORCA_ACCOUNT_DELETION_CHANNELS
 } from '#shared/backend/backend-orca-profiles-ipc-channels'
+import { ACCOUNT_AVATAR_CHANGED } from '#shared/orca-profiles/account-avatar'
+import { broadcastToAllWindows } from '../../host/full-window-broadcast-port'
+import { OrcaAccountAvatarStore } from '../../orca-profiles/orca-account-avatar'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
   OrcaCloudSignInProgress,
@@ -61,6 +65,35 @@ export function registerOrcaProfileHandlers(
   profiles?: ProfileActions
 ): () => void {
   ipc.handle('orcaProfiles:authStatus', () => orcaAccount.readAuthStatus())
+
+  const avatar = new OrcaAccountAvatarStore(
+    () => orcaAccount.avatarWriteSession(),
+    getProfileUserDataPath
+  )
+  ipc.handle('orcaProfiles:readAvatar', (event) => (isTrusted(event) ? avatar.read() : null))
+  ipc.handle('orcaProfiles:beginAvatar', (event, version: string) =>
+    isTrusted(event) ? avatar.begin(version) : null
+  )
+  ipc.handle('orcaProfiles:saveAvatar', async (event, id: string, src: string) => {
+    if (!isTrusted(event)) {
+      return false
+    }
+    const saved = await avatar.save(id, src)
+    if (saved) {
+      broadcastToAllWindows(ACCOUNT_AVATAR_CHANGED)
+    }
+    return saved
+  })
+  ipc.handle('orcaProfiles:resetAvatar', async (event, version: string) => {
+    if (!isTrusted(event)) {
+      return false
+    }
+    const reset = await avatar.reset(version)
+    if (reset) {
+      broadcastToAllWindows(ACCOUNT_AVATAR_CHANGED)
+    }
+    return reset
+  })
 
   ipc.handle('orcaProfiles:signInProgress', (): OrcaCloudSignInProgress | null =>
     getOrcaCloudSignInProgress()

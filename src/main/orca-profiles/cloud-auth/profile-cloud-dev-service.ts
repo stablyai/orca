@@ -4,7 +4,11 @@ import type {
 } from '#shared/orca-profiles/orca-profiles'
 import type { ActiveOrcaProfileState } from '../profile-index-store'
 import { createCloudLinkedOrcaProfileRecord, linkOrcaProfileToCloud } from './profile-cloud-index'
-import { readCloudSession, signInCloudSession } from '../cloud-session/profile-cloud-session-owner'
+import {
+  startAvatarSession,
+  readCloudSession,
+  signInCloudSession
+} from '../cloud-session/profile-cloud-session-owner'
 import { createDevOrcaCloudSession } from './profile-cloud-dev-auth'
 
 type DevCreateProfileResult =
@@ -27,12 +31,14 @@ export function connectDevOrcaCloudProfile(
 ): OrcaProfileListState {
   const session = createDevOrcaCloudSession({ localProfileId: active.profile.id })
   signInCloudSession(active.profile.id, userDataPath, session)
-  return linkOrcaProfileToCloud(
+  const list = linkOrcaProfileToCloud(
     active.profile.id,
     session.cloud,
     userDataPath,
     session.capabilities
   )
+  startAvatarSession(active.profile.id, userDataPath)
+  return list
 }
 
 export async function createDevCloudLinkedOrcaProfile(

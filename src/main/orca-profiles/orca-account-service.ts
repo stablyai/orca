@@ -13,7 +13,11 @@ import type {
   SignOutCurrentOrcaProfileArgs,
   SignOutCurrentOrcaProfileResult
 } from '../../shared/orca-profiles/orca-profiles'
-import { loadCloudSessionOnMiss } from './cloud-session/profile-cloud-session-owner'
+import {
+  avatarSessionGeneration,
+  loadCloudSessionOnMiss
+} from './cloud-session/profile-cloud-session-owner'
+import type { OrcaAccountAvatarSession } from './orca-account-avatar'
 import { getProfileUserDataPath } from './profile-storage-paths'
 import {
   connectCurrentOrcaProfile,
@@ -109,6 +113,26 @@ export class OrcaAccountService {
 
   getAuthStatus(): OrcaProfileAuthStatus {
     return getCurrentOrcaProfileAuthStatus(this.userDataPath())
+  }
+
+  avatarWriteSession(): OrcaAccountAvatarSession | null {
+    const auth = this.getAuthStatus()
+    if (auth.state !== 'connected' || !auth.cloud?.userId) {
+      return null
+    }
+    if (this.accountBoundLinks && this.accountBoundLinks.profileId() !== auth.activeProfileId) {
+      return null
+    }
+    const generation = avatarSessionGeneration(auth.activeProfileId, this.userDataPath())
+    if (generation === null) {
+      return null
+    }
+    return {
+      userId: auth.cloud.userId,
+      signInOrigin: auth.signInOrigin,
+      profileId: auth.activeProfileId,
+      generation
+    }
   }
 
   /** What a sign-in's approval page shows before it moves this host to another account: the

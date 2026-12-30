@@ -12,6 +12,7 @@ import {
   isBackendRuntimeControlInvokeChannel
 } from '../../../shared/backend/backend-control-lane'
 import { BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
+import { ORCA_ACCOUNT_AVATAR_CHANNELS } from '../../../shared/backend/backend-orca-profiles-ipc-channels'
 import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
   BACKEND_RENDERER_NOTIFY_CHANNELS,
@@ -178,7 +179,15 @@ export function createBackendCoreIpcForwarder(
     surviveReload: boolean
   ): Promise<unknown> => {
     const senderWindow = resolveCoreSenderWindow(event.sender, channel)
-    // A sender can outlive its window registration. Never reuse earlier trust for deletion.
+    // A sender can outlive its window registration. Never reuse earlier trust for account data.
+    if (
+      ORCA_ACCOUNT_AVATAR_CHANNELS.some((name) => name === channel) &&
+      (!senderWindow || !event.senderFrame || event.sender.getType() !== 'window')
+    ) {
+      return channel === 'orcaProfiles:readAvatar' || channel === 'orcaProfiles:beginAvatar'
+        ? null
+        : false
+    }
     if (
       (channel === 'orcaProfiles:accountDeletionPreview' ||
         channel === 'orcaProfiles:accountDeletionStart') &&
