@@ -1,4 +1,5 @@
 import { BROWSER_FAMILY_LABELS } from '#shared/browser/browser-family-labels'
+import { checkImportProfile, type InstalledImportRun } from './browser-import-run'
 import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import type {
   BrowserDataImportCategoryResults,
@@ -118,6 +119,7 @@ export async function importBrowserDataFromBrowser(
   deps: {
     renderer: Electron.WebContents
     isRegisteredSshTarget: (targetId: string) => Promise<boolean>
+    run?: InstalledImportRun
     signal?: AbortSignal
   }
 ): Promise<BrowserDataImportResult> {
@@ -187,10 +189,12 @@ export async function importBrowserDataFromBrowser(
       return await importFolderData(request, extensionOptions)
     }
 
-    let browser = await detectInstalledBrowserByFamily(request.browserFamily, {
-      requireCookies: false,
-      profileDirectory: request.browserProfile
-    })
+    let browser =
+      deps.run?.browser ??
+      (await detectInstalledBrowserByFamily(request.browserFamily, {
+        requireCookies: false,
+        profileDirectory: request.browserProfile
+      }))
     if (!browser) {
       return { ok: false, reason: 'Browser not found on this system.' }
     }
@@ -205,6 +209,17 @@ export async function importBrowserDataFromBrowser(
         return { ok: false, reason: `Profile "${request.browserProfile}" was not found.` }
       }
       browser = reselected
+    }
+
+    if (deps.run && !(await checkImportProfile(deps.run, browser))) {
+      return {
+        ok: false,
+        reasonCode: 'importSourceExpired',
+        reason: t(
+          'browser.import.unavailable',
+          'There’s no data available to import for this profile.'
+        )
+      }
     }
 
     if (deps.signal?.aborted) {

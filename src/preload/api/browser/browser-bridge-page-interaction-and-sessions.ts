@@ -266,8 +266,10 @@ export const browserPageInteractionAndSessionsApi = {
   sessionImportDataFromBrowser: (args: BrowserDataImportRequest) =>
     ipcRenderer.invoke('browser:session:importDataFromBrowser', args),
   sessionImportSources: {
-    chooseFolder: (profileId: string, path?: string) =>
-      ipcRenderer.invoke('browser:session:chooseImportFolder', profileId, path),
+    canOfferPasswordFile: (profileId: string) =>
+      ipcRenderer.invoke('browser:session:canOfferPasswordFile', profileId),
+    chooseFolder: (profileId: string, path?: string, requestId?: string) =>
+      ipcRenderer.invoke('browser:session:chooseImportFolder', profileId, path, requestId),
     previewFolderCounts: (id: string) =>
       ipcRenderer.invoke('browser:session:previewImportFolder', id, 'counts'),
     previewFolder: (id: string, mode?: 'allow-pending') =>

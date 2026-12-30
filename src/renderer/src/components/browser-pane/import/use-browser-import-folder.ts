@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import type { BrowserImportSourceOption } from '@/lib/browser/cookies/browser-data-import-model'
 import type {
@@ -19,26 +20,22 @@ export function useBrowserImportFolder(
   const [path, setPath] = useState('')
   const [error, setError] = useState<FolderError | null>(null)
   const [pending, setPending] = useState<'browse' | 'path' | null>(null)
-  const generation = useRef(0)
+  const requestId = useRef<string | null>(null)
   const grant = useRef<string | null>(null)
 
-  useEffect(
-    () => () => {
-      generation.current++
-      if (grant.current) {
-        void api?.release(grant.current).catch(() => {})
+  const release = useCallback(() => {
+    for (const ref of [requestId, grant]) {
+      if (ref.current) {
+        void api?.release(ref.current).catch(() => {})
+        ref.current = null
       }
-      grant.current = null
-    },
-    [api]
-  )
+    }
+  }, [api])
+
+  useEffect(() => release, [release])
 
   function edit(value: string) {
-    generation.current++
-    if (grant.current) {
-      void api?.release(grant.current).catch(() => {})
-    }
-    grant.current = null
+    release()
     setChoice(null)
     setError(null)
     setPath(value)
@@ -52,18 +49,20 @@ export function useBrowserImportFolder(
     if (!api) {
       return
     }
-    const request = ++generation.current
+    const request = createNonSecureContextUuid()
+    requestId.current = request
     setPending(value === undefined ? 'browse' : 'path')
     setError(null)
     const result = await api
-      .chooseFolder(profileId, value)
+      .chooseFolder(profileId, value, request)
       .catch(() => ({ status: 'unreadable' as const }))
-    if (!mounted.current || generation.current !== request) {
+    if (!mounted.current || requestId.current !== request) {
       if (result.status === 'selected') {
         void api.release(result.profiles[0].id).catch(() => {})
       }
       return
     }
+    requestId.current = null
     setPending(null)
     if (result.status === 'canceled') {
       return

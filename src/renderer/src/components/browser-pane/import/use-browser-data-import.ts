@@ -11,6 +11,7 @@ import {
 } from '@/lib/browser/cookies/browser-data-import-model'
 import type { BrowserExtensionInstallPromptRequest } from '#shared/browser/extensions/browser-extension-webstore'
 import type {
+  BrowserDataImportRequest,
   BrowserDataImportSelection,
   BrowserImportCategory,
   BrowserImportFile
@@ -34,7 +35,11 @@ export function fileSource(file: BrowserImportFile): BrowserImportSourceOption {
   }
 }
 
-type Step = { source: BrowserImportSourceOption; categories: BrowserDataImportSelection }
+type Step = {
+  source: BrowserImportSourceOption
+  categories: BrowserDataImportSelection
+  sourceStep?: BrowserDataImportRequest['sourceStep']
+}
 
 function steps(run: BrowserImportRun, selection: BrowserDataImportSelection): Step[] {
   const plan: Step[] = []
@@ -60,6 +65,14 @@ function steps(run: BrowserImportRun, selection: BrowserDataImportSelection): St
   }
   if (selection.history) {
     plan.push({ source, categories: { ...NO_CATEGORIES, history: true } })
+  }
+  if (source.browserFamily !== 'folder' && source.browserFamily !== 'file') {
+    const installed = plan.filter((step) => step.source === source)
+    if (installed.length > 1) {
+      installed.forEach((step, index) => {
+        step.sourceStep = index === 0 ? 'first' : index === installed.length - 1 ? 'last' : 'next'
+      })
+    }
   }
   return plan
 }
@@ -176,7 +189,7 @@ export function useBrowserDataImport(
         })
       : undefined
     async function runSteps() {
-      for (const { source, categories } of plan) {
+      for (const { source, categories, sourceStep } of plan) {
         if (op.cancel || !mounted.current) {
           break
         }
@@ -192,6 +205,7 @@ export function useBrowserDataImport(
             sshTargetId,
             cookiesOnlyRemote,
             runId: op.id,
+            sourceStep,
             extensionIds: categories.extensions ? run.extensionIds : undefined,
             sites: categories.cookies && source.browserFamily !== 'file' ? run.sites : undefined
           })
@@ -204,6 +218,7 @@ export function useBrowserDataImport(
           }
           if (op.approval && !op.cancel) {
             op.cancel = 'back'
+            void window.api.browser.sessionImportSources?.stop(op.id).catch(() => {})
           }
           if (categories.extensions && op.skip) {
             currentRun = { ...run, categories: { ...run.categories, extensions: false } }

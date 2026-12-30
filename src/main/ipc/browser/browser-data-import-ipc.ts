@@ -1,4 +1,5 @@
 import { BrowserWindow, dialog, ipcMain, type OpenDialogOptions } from 'electron'
+import type { InstalledImportRun } from '../../browser/import/browser-import-run'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
   BrowserDataImportRequest,
@@ -29,10 +30,17 @@ const running = new WeakMap<Electron.WebContents, Map<string, AbortController>>(
 function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
   ipc.handle(
     'browser:session:chooseImportFolder',
-    async ({ sender }, profileId: unknown, path?: unknown): Promise<BrowserImportFolderChoice> => {
+    async (
+      { sender },
+      profileId: unknown,
+      path?: unknown,
+      requestId?: unknown
+    ): Promise<BrowserImportFolderChoice> => {
       if (
         !isTrustedBrowserRenderer(sender) ||
         typeof profileId !== 'string' ||
+        (requestId !== undefined &&
+          (typeof requestId !== 'string' || !requestId || requestId.length > 128)) ||
         !browserSessionRegistry.getProfile(profileId)
       ) {
         return { status: 'unreadable' }
@@ -44,7 +52,7 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
         ),
         properties: ['openDirectory', 'showHiddenFiles', 'dontAddToRecent']
       }
-      const choice = beginImportChoice(sender)
+      const choice = beginImportChoice(sender, requestId)
       try {
         if (path !== undefined) {
           if (typeof path !== 'string') {
@@ -120,6 +128,20 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
     }
   )
 
+  ipc.handle('browser:session:canOfferPasswordFile', async ({ sender }, profileId: unknown) => {
+    if (
+      !isTrustedBrowserRenderer(sender) ||
+      typeof profileId !== 'string' ||
+      !browserSessionRegistry.getProfile(profileId)
+    ) {
+      return false
+    }
+    // Check device support here. Choosing a file checks the destination vault and policy again.
+    const { isTeamBrowserPasswordImportBlocked } = await import('../../browser/browser-team-policy')
+    const { browserPasswordProtectionFailure } =
+      await import('../../browser-passwords/browser-password-vault-file')
+    return !isTeamBrowserPasswordImportBlocked() && !browserPasswordProtectionFailure()
+  })
   ipc.handle(
     'browser:session:chooseImportFile',
     async ({ sender }, profileId: unknown, kinds: unknown): Promise<BrowserImportFileChoice> => {
@@ -189,6 +211,7 @@ export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcM
     ipcMain.removeHandler('browser:session:chooseImportFolder')
     ipcMain.removeHandler('browser:session:previewImportFolder')
     ipcMain.removeHandler('browser:session:previewImportBrowser')
+    ipcMain.removeHandler('browser:session:canOfferPasswordFile')
     ipcMain.removeHandler('browser:session:chooseImportFile')
     ipcMain.removeHandler('browser:session:releaseImportSource')
     ipcMain.removeHandler('browser:session:stopImport')
@@ -200,6 +223,7 @@ export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcM
   ipc.handle('browser:session:stopImport', ({ sender }, runId: unknown) => {
     if (isTrustedBrowserRenderer(sender) && typeof runId === 'string') {
       running.get(sender)?.get(runId)?.abort()
+      releaseImportSelection(sender, `run:${runId}`)
     }
   })
 
@@ -256,13 +280,22 @@ export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcM
         return { ok: false, reason: sites.reason }
       }
 
-      const { runId, extensionIds } = args
+      const { runId, extensionIds, sourceStep } = args
       const tasks = running.get(event.sender) ?? new Map<string, AbortController>()
       if (
         runId !== undefined &&
         (typeof runId !== 'string' || !runId || runId.length > 128 || tasks.has(runId))
       ) {
         return { ok: false, reason: 'Invalid import ID.' }
+      }
+      if (
+        sourceStep !== undefined &&
+        (!runId ||
+          (sourceStep !== 'first' && sourceStep !== 'next' && sourceStep !== 'last') ||
+          args.browserFamily === 'folder' ||
+          args.browserFamily === 'file')
+      ) {
+        return { ok: false, reason: 'Invalid browser import step.' }
       }
       if (
         extensionIds !== undefined &&
@@ -282,10 +315,29 @@ export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcM
       event.sender.once('did-navigate', abort)
       event.sender.once('destroyed', abort)
       event.sender.once('render-process-gone', abort)
+      let run: InstalledImportRun | undefined
+      let keepRun = false
       try {
         const { importBrowserDataFromBrowser } =
           await import('../../browser/import/import-browser-data')
-        return await importBrowserDataFromBrowser(
+        if (sourceStep) {
+          const { installedImportRun } = await import('../../browser/import/browser-import-run')
+          if (controller.signal.aborted) {
+            return { ok: false, reason: 'Import was canceled.' }
+          }
+          run = installedImportRun(event.sender, args)
+          if (!run) {
+            return {
+              ok: false,
+              reasonCode: 'importSourceExpired',
+              reason: translateMain(
+                'browser.import.unavailable',
+                'There’s no data available to import for this profile.'
+              )
+            }
+          }
+        }
+        const result = await importBrowserDataFromBrowser(
           {
             profileId: args.profileId,
             browserFamily: args.browserFamily,
@@ -293,16 +345,23 @@ export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcM
             sshTargetId: args.sshTargetId,
             categories,
             runId,
+            sourceStep,
             extensionIds,
             ...(sites.sites ? { sites: sites.sites } : {})
           },
           {
             renderer: event.sender,
             isRegisteredSshTarget,
+            run,
             signal: controller.signal
           }
         )
+        keepRun = result.ok && sourceStep !== 'last'
+        return result
       } finally {
+        if (!keepRun) {
+          run?.release()
+        }
         if (runId) {
           tasks.delete(runId)
         }

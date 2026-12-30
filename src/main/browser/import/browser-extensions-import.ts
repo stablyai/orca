@@ -58,9 +58,12 @@ export async function importBrowserExtensionsFromProfile(
       t('browser.import.extensions.turnedOff', 'Browser extensions are turned off in Settings.')
     )
   }
+  const selected = options.extensionIds ? new Set(options.extensionIds) : null
   let discovered: DiscoveredChromiumExtension[]
   if (browser.family === 'folder') {
-    discovered = browser.extensions
+    discovered = selected
+      ? browser.extensions.filter((item) => selected.has(item.id))
+      : browser.extensions
   } else {
     const profileDir = await findSourceProfileDirectory(browser)
     if (!profileDir) {
@@ -82,21 +85,20 @@ export async function importBrowserExtensionsFromProfile(
         )
       )
     }
-    discovered = await classifyChromiumProfileExtensions(settings, profileDir)
+    const entries = selected
+      ? Object.fromEntries(Object.entries(settings).filter(([id]) => selected.has(id)))
+      : settings
+    discovered = await classifyChromiumProfileExtensions(entries, profileDir)
   }
 
-  if (options.extensionIds) {
-    const selected = new Set(options.extensionIds)
-    discovered = discovered.filter((item) => selected.has(item.id))
-    if (discovered.length !== selected.size) {
-      return emptyExtensionError(
-        t(
-          'browser.import.extensions.couldNotReadList',
-          "Could not read {{browser}}'s extension list.",
-          { browser: browser.label }
-        )
+  if (selected && discovered.length !== selected.size) {
+    return emptyExtensionError(
+      t(
+        'browser.import.extensions.couldNotReadList',
+        "Could not read {{browser}}'s extension list.",
+        { browser: browser.label }
       )
-    }
+    )
   }
   const progress: ImportProgress = {
     installedNames: [],
