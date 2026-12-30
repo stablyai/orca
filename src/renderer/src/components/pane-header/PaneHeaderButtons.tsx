@@ -1,4 +1,5 @@
-import { Check } from 'lucide-react'
+import { Check, Ellipsis } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -37,18 +38,28 @@ export function paneHeaderButtonShown(
     : !hiddenPaneHeaderButtons(settings).includes(button)
 }
 
-function togglePaneHeaderButton(button: PaneHeaderButtonId, surface: PaneHeaderSurface): void {
+async function togglePaneHeaderButton(
+  button: PaneHeaderButtonId,
+  surface: PaneHeaderSurface
+): Promise<void> {
   const { settings } = useAppStore.getState()
   const shown = !paneHeaderButtonShown(settings, button)
-  if (button === 'open_in_terminal') {
-    void appStoreActions.updateSettings({ nativeChatContinueInTerminalButton: shown })
-  } else {
-    const others = hiddenPaneHeaderButtons(settings).filter((hidden) => hidden !== button)
-    void appStoreActions.updateSettings({
-      paneHeaderHiddenButtons: shown ? others : [...others, button]
-    })
-  }
+  const others = hiddenPaneHeaderButtons(settings).filter((hidden) => hidden !== button)
+  await appStoreActions.updateSettingsOrThrow(
+    button === 'open_in_terminal'
+      ? { nativeChatContinueInTerminalButton: shown }
+      : { paneHeaderHiddenButtons: shown ? others : [...others, button] }
+  )
   track('pane_header_button_visibility_changed', { button, shown, surface })
+}
+
+let lastToggle: Promise<void> = Promise.resolve()
+
+/** The store updates only once a save lands, so each toggle waits for the one before it. */
+function queuePaneHeaderButtonToggle(button: PaneHeaderButtonId, surface: PaneHeaderSurface): void {
+  lastToggle = lastToggle
+    .then(() => togglePaneHeaderButton(button, surface))
+    .catch((error: unknown) => console.error('Failed to save the header buttons:', error))
 }
 
 function paneHeaderButtonLabel(button: PaneHeaderButtonId, t: Translate): string {
@@ -91,7 +102,7 @@ function PaneHeaderButtonRows({
             aria-checked={shown}
             onSelect={(event) => {
               event.preventDefault()
-              togglePaneHeaderButton(button, surface)
+              queuePaneHeaderButtonToggle(button, surface)
             }}
           >
             <span className="min-w-0 flex-1 truncate">{paneHeaderButtonLabel(button, t)}</span>
@@ -103,6 +114,36 @@ function PaneHeaderButtonRows({
         )
       })}
     </>
+  )
+}
+
+/** Unseen until hovered or focused, so the menu stays reachable once every button is hidden. */
+function PaneHeaderMenuOpener(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <span className="inline-flex opacity-0 focus-within:opacity-100 hover:opacity-100">
+      <Button
+        type="button"
+        variant="pane-title"
+        size="icon-xs"
+        aria-label={t('components.paneHeader.buttons', 'Header buttons')}
+        aria-haspopup="menu"
+        onClick={(event) => {
+          event.stopPropagation()
+          const { left, bottom } = event.currentTarget.getBoundingClientRect()
+          event.currentTarget.dispatchEvent(
+            new MouseEvent('contextmenu', {
+              bubbles: true,
+              cancelable: true,
+              clientX: left,
+              clientY: bottom
+            })
+          )
+        }}
+      >
+        <Ellipsis className="size-3" />
+      </Button>
+    </span>
   )
 }
 
@@ -118,6 +159,11 @@ export function PaneHeaderButtons({
   className?: string
   children: React.ReactNode
 }): React.JSX.Element {
+  const allHidden = useAppStoreKey(
+    'settings',
+    (settings) =>
+      available.length > 0 && !available.some((button) => paneHeaderButtonShown(settings, button))
+  )
   return (
     <ContextMenu>
       <ContextMenuTrigger
@@ -132,12 +178,9 @@ export function PaneHeaderButtons({
       >
         <div
           {...(available.length > 0 ? { [PANE_HEADER_BUTTONS_ATTRIBUTE]: '' } : {})}
-          // The minimum width keeps a spot to right-click once every button is hidden.
-          className={cn(
-            'pane-title-actions flex min-w-6 shrink-0 items-center self-stretch',
-            className
-          )}
+          className={cn('pane-title-actions flex shrink-0 items-center self-stretch', className)}
         >
+          {allHidden ? <PaneHeaderMenuOpener /> : null}
           {children}
         </div>
       </ContextMenuTrigger>
