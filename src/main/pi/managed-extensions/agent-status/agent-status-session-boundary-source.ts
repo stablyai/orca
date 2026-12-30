@@ -100,7 +100,14 @@ export function getAgentStatusSessionBoundaryHandlerSourceLines(kind: PiAgentKin
           '  }',
           "  pi.on('session_switch', onOmpSessionChange)",
           "  pi.on('session_branch', onOmpSessionChange)",
-          "  pi.on('session_clear', onOmpSessionChange)"
+          "  onStatus('session_clear', (_event, ctx) => {",
+          '    if (!isOmpRuntime()) return',
+          '    const settled = !lifecycleState.waiting && !isTurnInFlight()',
+          '    closeOutRun()',
+          '    updateRuntimeOmpSessionMetadata(ctx)',
+          // closeOutRun posts nothing for a settled run, whose reply the pane still shows.
+          "    if (settled) post('agent_end', { session_boundary: true, ...ompUnwrittenSessionFields(lifecycleState) }, true)",
+          '  })'
         ]
       : []),
     ...(kind === 'pi' ? getPiSessionShutdownHandlerSourceLines() : [])
