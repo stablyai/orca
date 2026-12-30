@@ -56,7 +56,7 @@ export class UsageReadingHistory {
     }
     const before = new Map(Object.entries(previous))
     for (const [key, limits] of Object.entries(next)) {
-      if (limits !== before.get(key)) {
+      if (key !== 'devin' && limits !== before.get(key)) {
         this.record(limits)
       }
     }

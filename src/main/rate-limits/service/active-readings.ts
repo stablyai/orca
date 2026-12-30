@@ -26,6 +26,7 @@ export class ActiveReadings {
     copilot: null,
     zcode: null,
     muse: null,
+    devin: null,
     deepseek: null,
     mistralVibe: null
   }

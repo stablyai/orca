@@ -17,7 +17,8 @@ const CLI_GATED_ITEMS: ReadonlySet<StatusBarItem> = new Set([
   'kimi',
   'grok',
   'zcode',
-  'muse'
+  'muse',
+  'devin'
 ])
 
 /** Usage read with a login inside a WSL distro, where PATH detection on Windows can't see the CLI. */

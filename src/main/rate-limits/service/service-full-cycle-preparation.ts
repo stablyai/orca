@@ -20,6 +20,7 @@ import { applyOpenCodeGoApiKeyErrorFallback } from './opencode-go-credential-fal
 import * as usageGate from './provider-usage-gate'
 import * as claudeFresh from './service-claude-freshness'
 import * as fetchers from './service-full-cycle-fetchers'
+import type { DevinUsage } from './devin-usage'
 import type { MuseUsageAccount } from './service-muse-usage-fetch'
 import { withFetchingStatus } from './service-result-policy'
 import type {
@@ -36,6 +37,7 @@ export type FullCycleDeps = {
   credentialWatcher: CredentialChangeWatcher
   claude: ClaudeUsageAccount
   codex: CodexUsageAccount
+  devin: DevinUsage
   muse: MuseUsageAccount
   siblings: SiblingProviders
   networkProxySettings: () => ClaudeUsageProxySettings | undefined

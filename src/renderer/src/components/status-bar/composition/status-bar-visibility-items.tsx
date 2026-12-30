@@ -83,6 +83,12 @@ export function statusBarVisibilityItems(
       feature: 'usage-tracking'
     },
     {
+      id: 'devin',
+      icon: <AgentIcon agent="devin" size={14} />,
+      label: t('auto.components.status.bar.StatusBar.devinUsageMenu', 'Devin Usage'),
+      feature: 'usage-tracking'
+    },
+    {
       id: 'muse',
       icon: <AgentIcon agent="muse" size={14} />,
       label: t('auto.components.status.bar.StatusBar.museUsageMenu', 'Muse Usage'),

@@ -16,6 +16,7 @@ const STATUS_BAR_USAGE_PROVIDERS: ReadonlySet<string> = new Set<StatusBarUsagePr
   'copilot',
   'zcode',
   'muse',
+  'devin',
   'deepseek',
   'mistral-vibe'
 ])

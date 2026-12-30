@@ -14,6 +14,7 @@ export const DEFAULT_STATUS_BAR_ITEMS: StatusBarItem[] = [
   'copilot',
   'zcode',
   'muse',
+  'devin',
   'deepseek',
   'mistral-vibe',
   'ssh',
@@ -33,6 +34,7 @@ const DEFAULT_ON_STATUS_BAR_ITEMS = [
   ['_copilotStatusBarDefaultAdded', 'copilot'],
   ['_zcodeStatusBarDefaultAdded', 'zcode'],
   ['_museStatusBarDefaultAdded', 'muse'],
+  ['_devinStatusBarDefaultAdded', 'devin'],
   ['_deepseekStatusBarDefaultAdded', 'deepseek'],
   ['_mistralVibeStatusBarDefaultAdded', 'mistral-vibe'],
   ['_gitBlameStatusBarDefaultAdded', 'git-blame']

@@ -71,6 +71,7 @@ const AGENT_ICON_PROVIDERS = [
   'grok',
   'zcode',
   'muse',
+  'devin',
   'cursor',
   'copilot',
   'mistral-vibe'
@@ -104,11 +105,14 @@ export function ProviderIcon({
 
 export function getWindowSections(
   p: ProviderRateLimits,
-  t?: Translate
+  t: Translate = translate
 ): { label: string; window: RateLimitWindow | null }[] {
   const poolLabels = createPoolGroupLabelIndex(p.buckets ?? [])
   return getUsageWindowSections(p).map((section) => ({
-    label: getWindowSectionLabel(section, poolLabels, t),
+    label:
+      p.provider === 'devin' && section.kind === 'session'
+        ? t('auto.components.status.bar.tooltip.devin.daily', 'Daily')
+        : getWindowSectionLabel(section, poolLabels, t),
     window: section.window
   }))
 }

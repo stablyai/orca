@@ -1,7 +1,7 @@
 export type RateLimitWindow = {
   /** Percentage of the window consumed (0–100). */
   usedPercent: number
-  /** Window duration in minutes: 300 (5h) or 10080 (7d). */
+  /** Window duration in minutes (e.g. 300 for 5h, 1440 for a day). */
   windowMinutes: number
   /** Unix ms timestamp when the window resets, if known. */
   resetsAt: number | null
@@ -111,9 +111,9 @@ export type UsageRateLimitMetadata = {
   unverifiableOwner?: boolean
   /** Renderer-only: set up on this device but not on the remote host that owns usage. Hosts never set it. */
   ownerNotSetUp?: OwnerNotSetUpPlaceholder
-  /** Claude/Codex: set only on a successful reading of one account slot; older hosts omit it. */
+  /** Claude/Codex/Devin: set only on a successful reading of one account slot; older hosts omit it. */
   readingAccount?: UsageReadingAccount
-  /** Claude/Codex: the slot this fetch tried, so a failure names its account like a success does. */
+  /** Claude/Codex/Devin: the slot this fetch tried, so a failure names its account like a success does. */
   attemptedAccount?: UsageReadingAccount
   /** Codex: the managed login this auth rejection actually came from. */
   authFailureAccount?: UsageReadingAccount & { accountId: string }
@@ -160,9 +160,10 @@ export type ProviderRateLimits = {
     | 'copilot'
     | 'zcode'
     | 'muse'
+    | 'devin'
     | 'deepseek'
     | 'mistral-vibe'
-  /** 5-hour session window, null if not available. */
+  /** Short-term window (daily for Devin), null if not available. */
   session: RateLimitWindow | null
   /** 7-day weekly window, null if not available. */
   weekly: RateLimitWindow | null
@@ -293,6 +294,7 @@ export type RateLimitState = {
   copilot: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
+  devin?: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
   mistralVibe: ProviderRateLimits | null
   /** Cookie is stored outside GlobalSettings; this durable flag keeps MiniMax visible across reloads/snapshot refreshes. */

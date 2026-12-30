@@ -21,6 +21,7 @@ const DEFAULT_ON_STATUS_BAR_ENTRIES = [
   ['_copilotStatusBarDefaultAdded', 'copilot'],
   ['_zcodeStatusBarDefaultAdded', 'zcode'],
   ['_museStatusBarDefaultAdded', 'muse'],
+  ['_devinStatusBarDefaultAdded', 'devin'],
   ['_deepseekStatusBarDefaultAdded', 'deepseek'],
   ['_mistralVibeStatusBarDefaultAdded', 'mistral-vibe'],
   ['_gitBlameStatusBarDefaultAdded', 'git-blame']
@@ -56,6 +57,7 @@ const LEGACY_BASELINE_STATUS_BAR_ITEMS: ReadonlySet<string> = new Set<StatusBarI
 
 // Reverse chronological order so downgraded hosts recover without dropping older supported items.
 const RECENT_STATUS_BAR_ITEMS_NEWEST_FIRST: readonly StatusBarItem[] = [
+  'devin',
   'mistral-vibe',
   'gemini',
   'copilot'
@@ -192,9 +194,11 @@ function hostAppliedFilteredItems(
 }
 
 export function webStatusBarHostKey(
-  env: { id: string; pairingRevision?: number; createdAt: number } | null
+  env: { id: string; pairingRevision?: number; createdAt: number; runtimeId?: string | null } | null
 ): string | undefined {
-  return env ? `${env.id}:${env.pairingRevision ?? env.createdAt}` : undefined
+  return env
+    ? `${env.id}:${env.pairingRevision ?? env.createdAt}:${env.runtimeId ?? ''}`
+    : undefined
 }
 
 const isInvalidArgumentRpcError = (error: unknown): boolean =>

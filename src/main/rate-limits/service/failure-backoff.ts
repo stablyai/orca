@@ -30,6 +30,7 @@ export function shouldSkipAutomatedFetch(
     (provider === 'claude' ||
       provider === 'antigravity' ||
       provider === 'cursor' ||
+      provider === 'devin' ||
       provider === 'mistral-vibe') &&
     isRetryAfterActive(limits)
   )
@@ -48,6 +49,7 @@ const zeroPerProvider = (): Record<ActiveRateLimitProvider, number> => ({
   copilot: 0,
   zcode: 0,
   muse: 0,
+  devin: 0,
   deepseek: 0,
   'mistral-vibe': 0
 })

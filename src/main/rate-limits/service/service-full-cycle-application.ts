@@ -29,9 +29,13 @@ export class FullUsageCycle {
     const museEnabled = gate.isEnabled('muse')
     const museProviderSignal = gate.signal('muse')
     const museGeneration = this.deps.muse.generation
-    const museCycle = new AbortController()
+    const earlyCycle = new AbortController()
+    const devinRefresh = this.deps.devin.refresh(
+      AbortSignal.any([signal, earlyCycle.signal]),
+      options?.force ?? false
+    )
     const museResultPromise = startMuseUsageFetch({
-      signal: AbortSignal.any([signal, museProviderSignal, museCycle.signal]),
+      signal: AbortSignal.any([signal, museProviderSignal, earlyCycle.signal]),
       enabled: museEnabled,
       previous: museBeforeFetch,
       hasDisabledMuseOverride: gate.hasDisabledMuseOverride(),
@@ -62,10 +66,15 @@ export class FullUsageCycle {
       prepared = await this.preparation.prepare(signal, options)
     } finally {
       if (!prepared) {
-        museCycle.abort()
+        earlyCycle.abort()
         deepseekCycle.abort()
         copilotTask.abort()
-        await Promise.all([museResultPromise, deepseekTask.promise, copilotTask.promise])
+        await Promise.all([
+          devinRefresh,
+          museResultPromise,
+          deepseekTask.promise,
+          copilotTask.promise
+        ])
         deepseekTask.restoreIfAborted()
       }
     }
@@ -309,5 +318,6 @@ export class FullUsageCycle {
       copilot,
       mistralVibe
     })
+    await devinRefresh
   }
 }

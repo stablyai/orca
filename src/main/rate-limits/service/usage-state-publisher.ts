@@ -25,7 +25,13 @@ export class UsageStatePublisher {
       isStopped: () => boolean
       readings: { readonly current: InternalRateLimitState }
       antigravityAccounts: () => unknown
-      generations: () => { claude: number; codex: number; antigravity: number; muse: number }
+      generations: () => {
+        claude: number
+        codex: number
+        antigravity: number
+        muse: number
+        devin: number
+      }
       readState: () => Promise<AccountStreamUsage>
     }
   ) {}
@@ -66,7 +72,8 @@ export class UsageStatePublisher {
       readings.current.claude,
       readings.current.codex,
       antigravityAccounts(),
-      readings.current.muse
+      readings.current.muse,
+      readings.current.devin
     ]
     this.lastSwitchState = next
     // Advance on switchable slot changes or direct cache/roster pushes, not no-change updateState().
@@ -76,7 +83,8 @@ export class UsageStatePublisher {
       prev[1] !== next[1] ||
       prev[2] !== next[2] ||
       prev[3] !== next[3] ||
-      prev[4] !== next[4]
+      prev[4] !== next[4] ||
+      prev[5] !== next[5]
     ) {
       this.bumpUsageRevision()
     }
@@ -164,6 +172,7 @@ export class UsageStatePublisher {
         const codexGeneration = generations().codex
         const antigravityGeneration = generations().antigravity
         const museGeneration = generations().muse
+        const devinGeneration = generations().devin
         let state: AccountStreamUsage
         try {
           state = await readState()
@@ -184,7 +193,8 @@ export class UsageStatePublisher {
           claudeGeneration !== generations().claude ||
           codexGeneration !== generations().codex ||
           antigravityGeneration !== generations().antigravity ||
-          museGeneration !== generations().muse
+          museGeneration !== generations().muse ||
+          devinGeneration !== generations().devin
         ) {
           this.publicationPending = true
           continue
