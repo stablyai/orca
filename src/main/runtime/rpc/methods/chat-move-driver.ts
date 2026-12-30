@@ -11,6 +11,10 @@ import {
 } from '#shared/rpc-contract/chat-move/chat-move-start'
 import { track } from '../../../telemetry/client'
 import { MoveGitError } from '../../../workspaces/chat-move/move-git'
+import {
+  holdChatMoveInstall,
+  releaseChatMoveInstall
+} from '../../../updater/lifecycle/chat-move-install-hold'
 import { getRuntimeEnvironmentRegistryRoot } from '../../environments/catalog/runtime-environment-registry-root'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import type { RpcContext } from '../core'
@@ -42,7 +46,7 @@ export async function startMove(
     return failed('busy')
   }
   moving.add(key)
-  const attempt = { working: false }
+  const attempt = { id: randomUUID(), working: false }
   try {
     const result = await runKeyedSerializedOperation(
       queue,
@@ -51,7 +55,12 @@ export async function startMove(
         const here = await loadOrCreateHostInstallationId(getRuntimeEnvironmentRegistryRoot())
         let completed: ChatMoveResult | undefined
         const answer = await withRemoteHost((from ?? to)!, here, signal, async (remote, active) => {
-          completed = await drive(ctx, params, active, local, attempt, here, remote)
+          // From before the stop: an update in between would leave the chat stopped.
+          completed = await holdChatMoveInstall(attempt.id, () =>
+            drive(ctx, params, active, local, attempt, here, remote).finally(() =>
+              releaseChatMoveInstall(attempt.id)
+            )
+          )
           return completed
         })
         if ('state' in answer) {
@@ -84,12 +93,12 @@ async function drive(
   params: ChatMoveStartParams,
   signal: AbortSignal,
   local: Local,
-  attempt: { working: boolean },
+  attempt: { id: string; working: boolean },
   here: string,
   remote: string
 ): Promise<ChatMoveResult> {
   const { from, to, sessionId, action } = params
-  const targetSessionId = randomUUID()
+  const targetSessionId = attempt.id
   let retryStop: ChatMoveIdentity | undefined
   let close: (() => void) | undefined
   const call = async (env: string | null, step: ChatMoveStep): Promise<ChatMoveStepReply> => {
@@ -248,10 +257,6 @@ async function drive(
           })
           if ('reason' in lock) {
             return uncertain(lock.reason)
-          }
-          if ('state' in lock && lock.state === 'stale') {
-            locked = undefined
-            return 'repack'
           }
           if (!('state' in lock) || lock.state !== 'locked') {
             return uncertain('changed')
