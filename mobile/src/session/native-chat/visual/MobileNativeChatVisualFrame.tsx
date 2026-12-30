@@ -1,12 +1,19 @@
-import { memo, useEffect, useMemo, useRef } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { recomputeOn } from '../../../hooks/recompute-on'
-import { StyleSheet, View } from 'react-native'
+import { StyleSheet } from 'react-native'
 import {
   buildNativeChatVisualDocument,
   nativeChatVisualThemeMessage,
   newNativeChatVisualChannel
 } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-shell'
-import type { MobileNativeChatVisualHostMode } from './mobile-native-chat-visual-host-document'
+import { MotionView } from '../../../components/motion/css-transition'
+import { MOTION_ROLES } from '../../../components/motion/motion-roles'
+import { useMotionState } from '../../../components/motion/page-motion'
+import { EASE_OUT } from '../../../components/motion/sheet-motion-values'
+import {
+  MOBILE_NATIVE_CHAT_VISUAL_INLINE_HEIGHT,
+  type MobileNativeChatVisualHostMode
+} from './mobile-native-chat-visual-host-document'
 import { mobileNativeChatVisualTheme } from './mobile-native-chat-visual-theme'
 import {
   MOBILE_NATIVE_CHAT_VISUAL_FRAME_PATH,
@@ -23,8 +30,7 @@ type MobileNativeChatVisualFrameProps = {
   onFailed: () => void
 }
 
-// Frames keep a fixed inline height and scroll inside; they are not fitted to the visual.
-const INLINE_HEIGHT = 320
+const FADE = { duration: MOTION_ROLES.contentSwap.crossfadeMs, curve: EASE_OUT } as const
 
 export const MobileNativeChatVisualFrame = memo(function MobileNativeChatVisualFrame({
   html,
@@ -34,31 +40,29 @@ export const MobileNativeChatVisualFrame = memo(function MobileNativeChatVisualF
 }: MobileNativeChatVisualFrameProps) {
   const scripted = useMobileNativeChatVisualFrameGrant()
   const allowExternalOrigins = hasLocalImages === false
+  const [loaded, setLoaded] = useState(false)
+  const onLoad = useCallback(() => setLoaded(true), [])
+  const arrival = useMotionState({ opacity: loaded ? 1 : 0 }, FADE)
+  const Frame = scripted ? ScriptedVisualFrame : SealedVisualFrame
   return (
-    <View style={mode === 'inline' ? styles.inline : styles.fullscreen}>
-      {scripted ? (
-        <ScriptedVisualFrame
-          html={html}
-          allowExternalOrigins={allowExternalOrigins}
-          title={title}
-        />
-      ) : (
-        <SealedVisualFrame html={html} allowExternalOrigins={allowExternalOrigins} title={title} />
-      )}
-    </View>
+    <MotionView
+      ref={arrival.ref}
+      style={[mode === 'inline' ? styles.inline : styles.fullscreen, arrival.style]}
+    >
+      <Frame {...{ html, allowExternalOrigins, title, onLoad }} />
+    </MotionView>
   )
 })
 
-// The shell's frame document has its own opaque origin and policy, so author scripts never run under the page's.
-function ScriptedVisualFrame({
-  html,
-  allowExternalOrigins,
-  title
-}: {
+type VisualFrameProps = {
   html: string
   allowExternalOrigins: boolean
   title: string
-}) {
+  onLoad: () => void
+}
+
+// The shell's frame document has its own opaque origin and policy, so author scripts never run under the page's.
+function ScriptedVisualFrame({ html, allowExternalOrigins, title, onLoad }: VisualFrameProps) {
   const colorScheme = useMobileColorScheme()
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const loadedRef = useRef(false)
@@ -99,21 +103,14 @@ function ScriptedVisualFrame({
           mobileNativeChatVisualDocumentMessage(document, title),
           '*'
         )
+        onLoad()
       }}
     />
   )
 }
 
 // srcdoc inherits the shell CSP, so older shells keep visuals static and sandboxed with an opaque origin.
-function SealedVisualFrame({
-  html,
-  allowExternalOrigins,
-  title
-}: {
-  html: string
-  allowExternalOrigins: boolean
-  title: string
-}) {
+function SealedVisualFrame({ html, allowExternalOrigins, title, onLoad }: VisualFrameProps) {
   const colorScheme = useMobileColorScheme()
   const document = useMemo(
     () =>
@@ -133,6 +130,7 @@ function SealedVisualFrame({
       srcDoc={document}
       referrerPolicy="no-referrer"
       style={IFRAME_STYLE}
+      onLoad={onLoad}
     />
   )
 }
@@ -146,6 +144,6 @@ const IFRAME_STYLE = {
 } as const
 
 const styles = StyleSheet.create({
-  inline: { width: '100%', height: INLINE_HEIGHT },
+  inline: { width: '100%', height: MOBILE_NATIVE_CHAT_VISUAL_INLINE_HEIGHT },
   fullscreen: { flex: 1 }
 })

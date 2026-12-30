@@ -9,7 +9,7 @@ import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { RouteModal } from '../../../navigation/route-modal'
 import { useBackClaim } from '../../../navigation/use-back-claim'
 import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-read'
-import { MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT } from './mobile-native-chat-visual-host-document'
+import { MOBILE_NATIVE_CHAT_VISUAL_INLINE_HEIGHT } from './mobile-native-chat-visual-host-document'
 import { MobileNativeChatVisualFrame } from './MobileNativeChatVisualFrame'
 import { useMobileNativeChatVisual } from './use-mobile-native-chat-visual'
 import type { MobileNativeChatVisualRender } from './mobile-native-chat-visual-context'
@@ -19,8 +19,10 @@ function MobileNativeChatVisualPlaceholder() {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   return (
-    <View style={[styles.frame, styles.placeholder]}>
-      <ActivityIndicator size="small" color={colors.textMuted} />
+    <View style={styles.frame}>
+      <View style={styles.placeholder}>
+        <ActivityIndicator size="small" color={colors.textMuted} />
+      </View>
     </View>
   )
 }
@@ -196,7 +198,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.bgBase
   },
   placeholder: {
-    height: MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT,
+    height: MOBILE_NATIVE_CHAT_VISUAL_INLINE_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center'
   },
