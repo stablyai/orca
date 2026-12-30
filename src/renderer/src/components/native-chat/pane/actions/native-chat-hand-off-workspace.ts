@@ -3,6 +3,7 @@ import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useAppStore } from '@/store'
 import type { AgentSessionContinuationRequest } from '#shared/agent-session/conversation-context/agent-session-continuation'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
 import { findNativeChatMovedCheckout } from '../routing/native-chat-moved-checkout'
 
@@ -19,8 +20,10 @@ export function nativeChatHandOffWorkspace(
   const state = useAppStore.getState()
   const hostId = getKnownExecutionHostIdForWorktree(state, worktreeId)
   const moved = findNativeChatMovedCheckout(state, tabId, worktreeId, hostId)
-  // The launch gets no host, so it could not tell which of two hosts' workspaces is meant.
-  return moved && !isTwinWorkspace(state, moved.id)
+  // A nested workspace can hold a chat that never moved. The launch gets no host to tell twins apart.
+  return moved &&
+    !isPathInsideOrEqual(worktreePath, moved.path) &&
+    !isTwinWorkspace(state, moved.id)
     ? { worktreeId: moved.id, workspacePath: moved.path, initialCwd: moved.path }
     : { worktreeId, workspacePath: worktreePath, initialCwd: worktreePath, groupId }
 }
