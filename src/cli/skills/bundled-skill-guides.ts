@@ -341,7 +341,7 @@ const ORCA_CLI_MARKDOWN = [
   "- A plain `read` starts near the end of long output. If `limited` is true, the start is missing: read again with `--cursor <oldestCursor> --limit 1000`, then go on with `nextCursor` while `limited` is true and `nextCursor` is not `latestCursor`. `--cursor` and `--screen` do not go together.",
   "- Run commands in a terminal you created; type into any other shell only if the user asked.",
   "- Send only to shells, dev servers, REPLs and your own pane. Never type to another agent, and never answer its permission or trust menu: tell the user it is waiting. Accepted input is not a started turn, so never send again because nothing happened.",
-  "- To wait for an agent use `--for tui-idle`, always with `--timeout-ms`.",
+  "- To wait for an agent use `--for tui-idle`, always with `--timeout-ms`. In `result.wait`, `status` is process-level (`running`, `exited`, or `unknown`), while `observedState` reports the condition-level state (`tui-idle`, a `blockedReason`, or `status`; absent on older hosts). Check `satisfied` and `observedState` / `blockedReason` rather than reading `status` as the TUI state.",
   "- `close --worktree <selector> --all` also removes saved tabs and resume records; when sessions should resume later, the user can put the workspace to Sleep instead. If Orca cannot confirm the stop, do not report it as stopped or try another host.",
   "- `terminal switch` changes what the user sees, so run it only when asked. It is a request: with `navigated: false`, or no answer, do not say the screen changed.",
   "- In `terminal split`, `--direction vertical` puts panes side by side and `horizontal` stacks them.",

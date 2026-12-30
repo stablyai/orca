@@ -234,6 +234,37 @@ describe('main wakes a slept pane it owns', () => {
     expect(slept.write).toHaveBeenCalledExactlyOnceWith(PTY_ID, 'rm -rf build', 'driving')
     slept.db.close()
   })
+
+  it('reports condition-level observedState alongside process-level status for slept-pane waits', async () => {
+    const slept = await agentSleptPane()
+    try {
+      await expect(
+        slept.runtime.parts.input.waitForTerminal(slept.handle, { condition: 'tui-idle' })
+      ).resolves.toEqual({
+        handle: slept.handle,
+        condition: 'tui-idle',
+        satisfied: true,
+        observedState: 'tui-idle',
+        status: 'running',
+        exitCode: null
+      })
+
+      const exitWait = slept.runtime.parts.input.waitForTerminal(slept.handle, {
+        condition: 'exit'
+      })
+      await slept.runtime.parts.tabClose.closeTerminal(slept.handle)
+      await expect(exitWait).resolves.toEqual({
+        handle: slept.handle,
+        condition: 'exit',
+        satisfied: true,
+        observedState: 'exited',
+        status: 'exited',
+        exitCode: null
+      })
+    } finally {
+      slept.db.close()
+    }
+  })
 })
 
 /** An idle agent that Agent Sleep stopped in-session, its sleep record saved where main's layout
