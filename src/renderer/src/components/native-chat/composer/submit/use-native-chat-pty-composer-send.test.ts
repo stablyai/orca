@@ -11,7 +11,6 @@ import { useNativeChatSendLifecycle } from '../../session/terminal/send/use-nati
 import { useNativeChatPtyComposerSend } from './use-native-chat-pty-composer-send'
 
 const MESSAGE = 'fix the login bug'
-const UNCONFIRMED = "Couldn't confirm whether this was sent. It hasn't been resent."
 const PTY = toRemoteRuntimePtyId('terminal', 'server')
 const reply = (result: unknown) => ({ ok: true, result, _meta: { runtimeId: 'server' } })
 const cut = {
@@ -27,7 +26,7 @@ afterEach(() => {
 })
 
 /** A Codex chat on a server; only the connection to that server is fake. */
-function openChat(paneKey: string, answer: (typed: string) => unknown) {
+function openChat(paneKey: string, answer: () => unknown) {
   const typed: string[] = []
   const status = {
     runtimeId: 'server',
@@ -40,7 +39,7 @@ function openChat(paneKey: string, answer: (typed: string) => unknown) {
       call: async ({ method, params }: { method: string; params?: { text?: string } }) => {
         if (method === 'terminal.send') {
           typed.push(params?.text ?? '')
-          return answer(params?.text ?? '')
+          return answer()
         }
         return reply(method === 'terminal.submitInput' ? { input: '\r' } : status)
       }
@@ -81,28 +80,28 @@ function openChat(paneKey: string, answer: (typed: string) => unknown) {
       clearImageAttachments: () => {},
       setNotice: () => {}
     })
-    return { delivery, lifecycle, send }
+    return { delivery, send }
   })
   const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms).then(() => undefined))
-  const noticed = () =>
+  const shown = () =>
     result.current.delivery.pending.map(({ id, text }) => ({
       text,
-      notice: result.current.delivery.notices.get(`pending:${id}`)?.text
+      sending: result.current.delivery.notices.get(`pending:${id}`)?.sending === true
     }))
-  return { result, typed, wait, noticed }
+  return { result, typed, wait, shown }
 }
 
-it('keeps every message a server never confirmed and never sends one twice', async () => {
+it('stops claiming to send a message a server never confirmed, and never sends it twice', async () => {
   const chat = openChat('pane-cut', () => cut)
   act(() => void chat.result.current.send())
   await chat.wait(60_000)
-  expect(chat.noticed()).toEqual([{ text: MESSAGE, notice: UNCONFIRMED }])
+  expect(chat.shown()).toEqual([{ text: MESSAGE, sending: false }])
   expect(chat.typed.filter((text) => text.includes(MESSAGE))).toHaveLength(1)
 
   act(() => void chat.result.current.send())
   await chat.wait(60_000)
-  expect(chat.noticed()).toEqual([
-    { text: MESSAGE, notice: UNCONFIRMED },
-    { text: MESSAGE, notice: UNCONFIRMED }
+  expect(chat.shown()).toEqual([
+    { text: MESSAGE, sending: false },
+    { text: MESSAGE, sending: false }
   ])
 })

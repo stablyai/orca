@@ -51,10 +51,13 @@ function useUnconfirmedSendHold(args: {
   const { pending, messages, sessionId, save } = args
   // Only lost acknowledgments trigger uncertainty; acknowledged/queued sends wait for their transcript row.
   const nextHoldDeadline = useMemo(() => {
-    // A send whose row has landed can never be due; its past deadline would block later ones.
-    const deadlines = visibleNativeChatPendingSends(pending, messages).flatMap((entry) => {
+    const visible = new Set(visibleNativeChatPendingSends(pending, messages))
+    const deadlines = pending.flatMap((entry) => {
       const since = holdStartedAt(entry)
-      return since === undefined ? [] : [since + NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS]
+      // A landed send can never be due; its past deadline would block later notices.
+      return since === undefined || (entry.unanswered && !visible.has(entry))
+        ? []
+        : [since + NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS]
     })
     return deadlines.length > 0 ? Math.min(...deadlines) : null
   }, [pending, messages])
@@ -222,7 +225,7 @@ export function useNativeChatPendingDelivery(args: {
       ),
     [save]
   )
-  // Stop cannot discard failed or uncertain writes: their bubbles may hold the only message copy.
+  // Stop keeps failed writes and those Claude reported as uncertain: their bubbles may hold the only message copy.
   const clear = useCallback(
     () =>
       save((entries) =>
