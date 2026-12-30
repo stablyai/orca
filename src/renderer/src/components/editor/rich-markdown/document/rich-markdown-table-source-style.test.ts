@@ -5,6 +5,7 @@ import { DOMSerializer } from '@tiptap/pm/model'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import { CellSelection } from '@tiptap/pm/tables'
 import { describe, expect, it, vi } from 'vitest'
+import { runRichMarkdownContextCommand } from '../commands/rich-markdown-context-command-routing'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
@@ -728,6 +729,75 @@ describe('rich markdown table source style', () => {
       expect(outsideTxCount).toHaveLength(1)
       expect(outsideTxCount[0]).toBeGreaterThan(0)
       expect(editor.getMarkdown()).toContain('- [ ] Outside')
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it('preserves multi-cell CellSelection when context-menu right-clicking anchor cell and moves cursor outside selection', () => {
+    const source = '| A | B |\n| --- | --- |\n| Ship | Next |\n| Done | Tail |\n\nOutside'
+    const editor = createRealEditor(source, true)
+    const noop = () => {}
+    try {
+      const cells = collectCellPositions(editor)
+      expect(cells).toHaveLength(4)
+
+      let shipPos = -1
+      editor.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text === 'Ship') {
+          shipPos = pos
+        }
+      })
+      expect(shipPos).toBeGreaterThan(0)
+
+      // Column-0 CellSelection: anchor = cells[0] ("Ship"), head = cells[2] ("Done").
+      // cells[1] ("Next") sits between them in document order but is NOT in the selection.
+      editor.view.dispatch(
+        editor.state.tr.setSelection(CellSelection.create(editor.state.doc, cells[0]!, cells[2]!))
+      )
+
+      const posAtCoordsSpy = vi
+        .spyOn(editor.view, 'posAtCoords')
+        .mockReturnValue({ pos: shipPos, inside: cells[0]! })
+      try {
+        runRichMarkdownContextCommand({
+          payload: { command: 'task-list', x: 10, y: 10 },
+          editor,
+          toggleLink: noop,
+          pickImage: noop
+        })
+
+        expect(editor.state.selection).toBeInstanceOf(CellSelection)
+        expect(editor.state.selection.ranges).toHaveLength(2)
+        expect(collectCellCheckboxes(editor).map((e) => e.checked)).toEqual([false, false])
+        expect(editor.getMarkdown()).toContain('| [ ] Ship | Next |')
+        expect(editor.getMarkdown()).toContain('| [ ] Done | Tail |')
+
+        let updatedNextPos = -1
+        editor.state.doc.descendants((node, pos) => {
+          if (node.isText && node.text === 'Next') {
+            updatedNextPos = pos
+          }
+        })
+        expect(updatedNextPos).toBeGreaterThan(0)
+
+        // Right-clicking an unselected cell (even one between anchor and head) moves the cursor there.
+        posAtCoordsSpy.mockReturnValue({ pos: updatedNextPos, inside: -1 })
+        runRichMarkdownContextCommand({
+          payload: { command: 'task-list', x: 50, y: 10 },
+          editor,
+          toggleLink: noop,
+          pickImage: noop
+        })
+
+        expect(editor.state.selection).toBeInstanceOf(TextSelection)
+        expect(editor.state.selection.$from.parent.textContent).toBe(' Next')
+        expect(collectCellCheckboxes(editor).map((e) => e.checked)).toEqual([false, false, false])
+        expect(editor.getMarkdown()).toContain('| [ ] Ship | [ ] Next |')
+        expect(editor.getMarkdown()).toContain('| [ ] Done | Tail     |')
+      } finally {
+        posAtCoordsSpy.mockRestore()
+      }
     } finally {
       editor.destroy()
     }

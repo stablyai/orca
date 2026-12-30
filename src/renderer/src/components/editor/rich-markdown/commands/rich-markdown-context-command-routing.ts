@@ -37,10 +37,13 @@ export function runRichMarkdownContextCommand({
     try {
       const clickPosition = editor.view.posAtCoords({ left: payload.x, top: payload.y })?.pos
       const selection = editor.state.selection
-      if (
+      const clickInSelection =
         clickPosition !== undefined &&
-        (selection.empty || clickPosition < selection.from || clickPosition > selection.to)
-      ) {
+        !selection.empty &&
+        selection.ranges.some(
+          (range) => clickPosition >= range.$from.pos && clickPosition <= range.$to.pos
+        )
+      if (clickPosition !== undefined && !clickInSelection) {
         editor.view.dispatch(
           editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(clickPosition)))
         )
