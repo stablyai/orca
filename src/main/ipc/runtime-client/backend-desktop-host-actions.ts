@@ -23,6 +23,7 @@ import {
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
@@ -229,6 +230,17 @@ export async function handleDesktopHostAction(
     onJiraGrants?.(parsed.grants)
     return null
   }
+  if (parsed.op === 'desktopAway') {
+    return getRuntimeDesktopSurface().isAwayForMobileNotifications?.() ?? null
+  }
+  if (parsed.op === 'desktopNotice') {
+    getRuntimeDesktopSurface().showNotification(parsed.notice)
+    return null
+  }
+  if (parsed.op === 'removeNotices') {
+    getRuntimeDesktopSurface().removeNotifications?.(parsed.paneKey, parsed.ids)
+    return null
+  }
   if (parsed.op === 'notificationEvent') {
     const { receiveNotificationEvent } =
       await import('../notifications/backend-notification-bridge')
@@ -280,7 +292,10 @@ export function routeBackendHostSend(
     }
     return
   }
-  if (parsed.channel === 'settings:file-status-changed') {
+  if (
+    parsed.channel === 'settings:file-status-changed' ||
+    parsed.channel === 'agentHooks:changed'
+  ) {
     options.broadcastToWindows(parsed.channel, parsed.args)
     return
   }
