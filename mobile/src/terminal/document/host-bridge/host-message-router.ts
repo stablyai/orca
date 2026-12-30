@@ -40,6 +40,7 @@ export type TerminalHostMessage = {
   kittyKeyboardFlags?: unknown
   data?: string
   onParsed?: () => void
+  onShown?: () => void
   ackId?: number
   frame?: { width: number; height: number } | null
   chrome?: unknown
@@ -97,7 +98,8 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
       msg.oscLinks,
       msg.kittyKeyboardFlags,
       msg.fontStyle,
-      msg.fontFaceCss
+      msg.fontFaceCss,
+      msg.onShown
     )
   } else if (msg.type === 'set-font-scale') {
     resetDocumentPredictiveEcho(scope)

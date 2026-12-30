@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { hashKey, skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
@@ -93,10 +93,12 @@ export function useMobileSessionLastTabs(hostId: string, worktreeId: string) {
     const tabs = queryClient.getQueryData<MobileSessionTab[]>(key)
     const kept = queryClient.getQueryData<TerminalLastRows[]>(rowsKey)
     const listed = kept?.filter((rows) => listsTerminal(tabs, rows.handle))
-    if (kept && listed && listed.length < kept.length) {
+    if (tabs && kept && listed && listed.length < kept.length) {
       queryClient.setQueryData<TerminalLastRows[]>(rowsKey, listed)
     }
   }, [queryClient, key, rowsKey])
+  // Rows read from the store can land after one of their terminals was closed.
+  useEffect(() => forgetClosedTerminalRows(), [forgetClosedTerminalRows, terminalLastRows])
   return {
     terminalLastRows,
     // Only for a terminal the strip still lists, so one just closed is not kept as its pane goes.

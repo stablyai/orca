@@ -124,11 +124,14 @@ export function TerminalPaneView({
   const t = useMobileTranslation()
   useEffect(() => () => onDocumentReleased(handle), [handle, onDocumentReleased])
   useLayoutEffect(() => () => onLeave(handle), [handle, onLeave])
+  // A terminal that failed to load shows its own Retry there instead.
+  const [failed, setFailed] = useState(false)
   // Rows from an earlier visit: dimmed, and no touch reaches them.
   const showsLastRows = useSyncExternalStore(
     terminalResume.subscribe,
     useCallback(() => terminalResume.showsLastRows(handle), [terminalResume, handle])
   )
+  const covered = showsLastRows && !failed
   const [routeFocused, setRouteFocused] = useState(false)
   useFocusEffect(
     useCallback(() => {
@@ -223,7 +226,7 @@ export function TerminalPaneView({
         ]}
       >
         <View
-          pointerEvents={showsLastRows ? 'none' : 'auto'}
+          pointerEvents={covered ? 'none' : 'auto'}
           style={[
             splitLayout
               ? { height: Math.max(0, splitLayout.originalHeight - headingHeight) }
@@ -236,14 +239,18 @@ export function TerminalPaneView({
           <MotionView style={[styles.terminalWebView, textFollow]}>
             <TerminalWebView
               ref={setRef}
-              style={[styles.terminalWebView, showsLastRows && styles.lastRows]}
+              style={[styles.terminalWebView, covered && styles.lastRows]}
               terminalTheme={terminalTheme}
               hostSettings={hostSettings}
               textScale={textScale}
               fontStyle={fontStyle}
               shownAtMount={visible}
               interactionActive={visible && appActive && routeFocused && !showsLastRows}
-              onWebReady={() => onWebReady(handle)}
+              onEngineError={() => setFailed(true)}
+              onWebReady={() => {
+                setFailed(false)
+                onWebReady(handle)
+              }}
               onSelectionMode={(a) => onSelectionMode(handle, a)}
               onSelectionCopy={(t) => onSelectionCopy(handle, t)}
               onSelectionEvicted={() => onSelectionEvicted(handle)}

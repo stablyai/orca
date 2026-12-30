@@ -29,6 +29,7 @@ import { isForkedChatTab, type MobileSessionTabSummary } from './tabs/mobile-ses
 import { storedSessionTabForPane } from './tabs/notification-pane-tab'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
+import { SessionOpeningPaneContext } from './use-session-opens-on-chat'
 import { useMobileWorkerLabelPlace } from './tabs/mobile-worker-auto-close'
 import { useMobileSessionTabSwipe } from './tabs/use-mobile-session-tab-swipe'
 import { usePrimedNeighbourChats } from './tabs/use-primed-neighbour-chats'
@@ -144,10 +145,12 @@ function useOpeningTab(
   tabs: readonly MobileSessionTabSummary[]
 ): MobileSessionTabSummary | undefined {
   const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
+  // The route drops the pane once it is read, which can be before this bar mounts.
+  const openedPane = useContext(SessionOpeningPaneContext)
   if (terminalState.terminalsLoaded) {
     return undefined
   }
-  const tab = storedSessionTabForPane(bulkClose.visibleTabs, paneRequest?.value)
+  const tab = storedSessionTabForPane(bulkClose.visibleTabs, paneRequest?.value ?? openedPane)
   return tabs.find((row) => row.tab.id === tab?.id)
 }
 

@@ -108,7 +108,8 @@ export function init(
   nextOscLinks: unknown,
   kittyKeyboardFlags: unknown,
   nextFontStyle?: unknown,
-  fontFaceCss?: unknown
+  fontFaceCss?: unknown,
+  onShown?: () => void
 ) {
   // Replay replaces the scroll target; retire momentum and pending drags belonging to the old one.
   stopSurfaceTouchGestures(scope)
@@ -291,6 +292,7 @@ export function init(
       // Hidden renderers may not paint yet; report the available box at ready too.
       reportLaidOutCellBox(scope)
       notify(scope, { type: 'ready', cols, rows })
+      onShown?.()
     })
   })
 }

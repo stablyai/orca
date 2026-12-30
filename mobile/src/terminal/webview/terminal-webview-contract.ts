@@ -120,6 +120,8 @@ export type TerminalInit = {
   // The host snapshot's proven Kitty keyboard flags, unvalidated.
   kittyFlags?: unknown
   frame: TerminalFrame | null
+  // Only an in-process document calls it: once this screen is the one drawn, and never when a newer init took its place.
+  onShown?: () => void
 }
 
 /** One screen of a terminal, as text a terminal of that size draws again. */

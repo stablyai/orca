@@ -46,10 +46,13 @@ export function useMobileSessionDictationSetup(
   // Before paint, so a mic this computer keeps off never shows for a frame.
   useLayoutEffect(() => {
     setDictationEnabled(micShown ?? lastShown ?? micShown === null)
+  }, [lastShown, micShown, setDictationEnabled])
+  // Only as this screen's own answer changes: a covered screen's older one must not overwrite a newer.
+  useEffect(() => {
     if (typeof micShown === 'boolean') {
       rememberShown(micShown)
     }
-  }, [lastShown, micShown, rememberShown, setDictationEnabled])
+  }, [micShown, rememberShown])
 
   // The host's filler switch and this worktree's terms, kept from its last setup read; fillers on until one says otherwise.
   const [removeFillerWords, setRemoveFillerWords] = useState(true)

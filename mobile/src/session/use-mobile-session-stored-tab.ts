@@ -5,7 +5,10 @@ import {
   readStoredChatTranscript,
   storedTabChatTranscriptIdentity
 } from './native-chat/transcript/persistence/mobile-native-chat-transcript-store'
-import { getTerminalRecordsFromSessionTabs } from '../terminal/session/inventory/mobile-terminal-records'
+import {
+  getTerminalRecordsFromSessionTabs,
+  type TerminalRecord
+} from '../terminal/session/inventory/mobile-terminal-records'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import { opensBotItems, storedSessionTabForPane } from './tabs/notification-pane-tab'
@@ -66,6 +69,7 @@ export function useMobileSessionStoredTab(
   const opensActiveTab = request === null && !openedOnPane
   useNamedChatRead(scope, paneKey)
   const restoredTabIdRef = useRef<string | null>(null)
+  const placedRef = useRef<TerminalRecord[] | null>(null)
   // Layout effect: a chat a newer request replaced is cleared before it can paint.
   useLayoutEffect(() => {
     const awaitsHost = () =>
@@ -74,6 +78,9 @@ export function useMobileSessionStoredTab(
       return
     }
     const tab = storedSessionTabForPane(sessionTabs, paneKey)
+    // The host's own terminal list may land before its tabs.
+    const hostListed = () =>
+      terminalsRef.current.length > 0 && terminalsRef.current !== placedRef.current
     const show = (next: MobileSessionTab | null): void => {
       const id = next?.id ?? null
       restoredTabIdRef.current = id
@@ -82,8 +89,9 @@ export function useMobileSessionStoredTab(
       const terminal = next && opensAsTerminal(next, isTabChatView(next.id)) ? next : null
       if (terminal) {
         terminalResume.setShowsLastRows(terminal.terminal, true)
-        if (terminalsRef.current.length === 0) {
+        if (!hostListed()) {
           const records = getTerminalRecordsFromSessionTabs([terminal])
+          placedRef.current = records
           terminalsRef.current = records
           setTerminals(records)
         }
@@ -104,11 +112,9 @@ export function useMobileSessionStoredTab(
     }
     if (tab && opensAsTerminal(tab, isTabChatView(tab.id))) {
       const { terminal } = tab
-      const listed = terminalsRef.current
       if (
         terminalLastRows.some((rows) => rows.handle === terminal) &&
-        // The host's own list may have landed first, without it.
-        (listed.length === 0 || listed.some((record) => record.handle === terminal))
+        (!hostListed() || terminalsRef.current.some((record) => record.handle === terminal))
       ) {
         show(tab)
       }

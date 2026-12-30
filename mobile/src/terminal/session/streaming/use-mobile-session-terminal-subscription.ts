@@ -133,6 +133,8 @@ export function useMobileSessionTerminalSubscription(
         terminalResume.awaitFirstOutput(handle, 'streaming')
       }
 
+      // The kept rows stay locked until a live screen is drawn over them.
+      const liveScreenShown = () => terminalResume.setShowsLastRows(handle, false)
       // A path switch replays this listener on a new stream whose snapshot covers output the old one never delivered.
       let snapshotStreamId: unknown
 
@@ -219,15 +221,16 @@ export function useMobileSessionTerminalSubscription(
             }
             const frame = terminalFrameRef.current
             const kittyFlags = data.kittyKeyboardFlags
-            ref.init({ cols, rows, initialData, preserveScroll: true, oscLinks, kittyFlags, frame })
-            if (terminalResume.showsLastRows(handle)) {
-              // Still the kept rows until the new screen is drawn over them.
-              void ref.awaitReady().then(() => {
-                if (getTerminalRef(handle) === ref) {
-                  terminalResume.setShowsLastRows(handle, false)
-                }
-              })
-            }
+            ref.init({
+              cols,
+              rows,
+              initialData,
+              preserveScroll: true,
+              oscLinks,
+              kittyFlags,
+              frame,
+              onShown: liveScreenShown
+            })
             initializedHandlesRef.current.add(handle)
             snapshotStreamId = data.streamId
             resume.snapshotApplied(data.streamId)
@@ -290,7 +293,8 @@ export function useMobileSessionTerminalSubscription(
                 preserveScroll: true,
                 oscLinks,
                 kittyFlags: data.kittyKeyboardFlags,
-                frame: terminalFrameRef.current
+                frame: terminalFrameRef.current,
+                onShown: liveScreenShown
               })
             } else {
               getTerminalRef(handle)?.resize(cols, rows, terminalFrameRef.current)
