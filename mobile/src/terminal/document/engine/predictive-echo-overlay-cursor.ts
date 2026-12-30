@@ -3,7 +3,7 @@ import { isBoxDrawingOrBorderChar } from '../../../../../src/shared/terminal/pre
 import type { TerminalDocumentCell, TerminalDocumentTerminal } from '../document-terminal-shape'
 import { unzoomedBoxPx } from '../terminal-text-unzoom'
 
-export type DocumentOverlayCursorStyle = 'block' | 'underline' | 'bar' | 'outline' | 'none'
+type DocumentOverlayCursorStyle = 'block' | 'underline' | 'bar' | 'outline' | 'none'
 
 export type DocumentOverlayCursorCell = {
   drawCol: number

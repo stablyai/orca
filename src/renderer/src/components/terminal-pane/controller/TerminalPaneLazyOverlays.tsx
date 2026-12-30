@@ -249,28 +249,28 @@ export function TerminalPaneLazyOverlays({
           />
         </Suspense>
       )}
-      {activePane?.container &&
-        (searchOpen || hasOpenedSearch) &&
-        createPortal(
-          <Suspense fallback={null}>
-            <TerminalSearch
-              isOpen={searchOpen}
-              onClose={() => {
-                // Before the bar unmounts its focused control, which would drop focus on <body>.
+      {(searchOpen || hasOpenedSearch) && (
+        <Suspense fallback={null}>
+          <TerminalSearch
+            container={activePane?.container ?? null}
+            isOpen={searchOpen}
+            onClose={() => {
+              // Before the bar unmounts its focused control, which would drop focus on <body>.
+              if (activePane) {
                 focusPanePreservingOverlays(activePane)
-                setSearchOpen(false)
-              }}
-              searchAddon={
-                searchOpen
-                  ? (activePane.searchAddon ?? null)
-                  : (activePane.getLoadedSearchAddon?.() ?? null)
               }
-              searchStateRef={searchStateRef}
-              inputRef={searchInputRef}
-            />
-          </Suspense>,
-          activePane.container
-        )}
+              setSearchOpen(false)
+            }}
+            searchAddon={
+              searchOpen
+                ? (activePane?.searchAddon ?? null)
+                : (activePane?.getLoadedSearchAddon?.() ?? null)
+            }
+            searchStateRef={searchStateRef}
+            inputRef={searchInputRef}
+          />
+        </Suspense>
+      )}
       {terminalManager && terminalLinkActionRequest && (
         <Suspense fallback={null}>
           <LinkActionPopover
