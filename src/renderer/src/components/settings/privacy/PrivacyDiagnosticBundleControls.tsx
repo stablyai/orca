@@ -7,7 +7,8 @@ import type {
   DiagnosticsStatusPayload
 } from '../../../../../preload/api/diagnostics/telemetry-api'
 import { Button } from '../../ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
@@ -110,6 +111,7 @@ export function PrivacyDiagnosticBundleControls({
   }
 
   if (bundle) {
+    const sendDisabled = !previewOpened || uploading
     const sendBlockedReason = previewOpened
       ? undefined
       : t(
@@ -134,13 +136,17 @@ export function PrivacyDiagnosticBundleControls({
           <TooltipTrigger asChild>
             {/* Disabled buttons drop pointer events and focus, so the wrapper carries the tooltip. */}
             <span
-              className="inline-flex rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              className={cn(
+                'inline-flex rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                sendDisabled && 'cursor-not-allowed'
+              )}
               tabIndex={sendBlockedReason ? 0 : undefined}
+              aria-disabled={sendDisabled || undefined}
             >
               <Button
                 size="sm"
                 aria-description={sendBlockedReason}
-                disabled={!previewOpened || uploading}
+                disabled={sendDisabled}
                 onClick={() => void onUpload()}
               >
                 <ActionIcon busy={uploading} icon={<UploadCloud className="size-3.5" />} />
