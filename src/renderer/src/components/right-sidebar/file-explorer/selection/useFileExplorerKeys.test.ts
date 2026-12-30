@@ -160,8 +160,11 @@ describe('useFileExplorerKeys delete target', () => {
       editor?.dispatchEvent(new Event('pointerdown', { bubbles: true }))
     }
     editor?.focus()
+    if (list) {
+      list.innerHTML = '<div data-index="0"><button>b</button></div>'
+    }
     rerender({ rows: [row('b')] })
     await new Promise((resolve) => setTimeout(resolve))
-    expect(document.activeElement?.tagName).toBe(userClicked ? 'TEXTAREA' : 'BUTTON')
+    expect(document.activeElement).toBe(userClicked ? editor : list?.querySelector('button'))
   })
 })

@@ -97,7 +97,7 @@ export function useDeletedRowFocus({
   )
   const rowProjectionRef = useRef(rowProjection)
   const keptFocusRef = useRef<KeptListFocus | null>(null)
-  const pendingDeletesRef = useRef(0)
+  const pendingDeletesRef = useRef({ count: 0 })
 
   const focusRow = useCallback(
     (deletedIndex: number) => {
@@ -115,7 +115,14 @@ export function useDeletedRowFocus({
     [containerRef, scrollToIndex]
   )
 
-  useEffect(() => () => keptFocusRef.current?.stop(), [activeWorktreeId])
+  useEffect(
+    () => () => {
+      keptFocusRef.current?.stop()
+      // A slow delete in the workspace just left must not hold the next one's focus.
+      pendingDeletesRef.current = { count: 0 }
+    },
+    [activeWorktreeId]
+  )
 
   useLayoutEffect(() => {
     rowProjectionRef.current = rowProjection
@@ -153,11 +160,12 @@ export function useDeletedRowFocus({
           () => focusRow(index)
         )
       }
-      pendingDeletesRef.current += 1
+      const pending = pendingDeletesRef.current
+      pending.count += 1
       // Also after a failed or cancelled delete, whose rows stay.
       void requestDeleteAll(nodes).finally(() => {
-        pendingDeletesRef.current -= 1
-        if (pendingDeletesRef.current === 0) {
+        pending.count -= 1
+        if (pending.count === 0 && pending === pendingDeletesRef.current) {
           keptFocusRef.current?.stopSoon()
         }
       })
