@@ -1,7 +1,9 @@
-import { connect } from 'node:net'
-import { Duplex } from 'node:stream'
+import { once } from 'node:events'
+import { connect, createServer, type Socket } from 'node:net'
+import { Duplex, PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import { SshConnection } from '../connection/ssh-connection'
+import { SshPortForwardManager } from './ssh-port-forward'
 import { Ssh2PortForwardProvider } from './ssh2-port-forward-provider'
 
 // Mirrors an ssh2 direct-tcpip channel: half-open, and 'close' only after the readable side ends.
@@ -99,6 +101,76 @@ describe('Ssh2PortForwardProvider', () => {
       socket.destroy()
       channel.destroy()
       await forward.close()
+    }
+  })
+
+  it('keeps an established client connected when editing to an occupied local port', async () => {
+    const channel = Object.assign(new PassThrough(), { close() {} })
+    const client = {
+      forwardOut: (
+        _srcHost: string,
+        _srcPort: number,
+        _dstHost: string,
+        _dstPort: number,
+        callback: (err: Error | undefined, channel: Duplex) => void
+      ) => callback(undefined, channel)
+    }
+    const conn: SshConnection = Object.assign(Object.create(SshConnection.prototype), {
+      getClient: () => client,
+      isDisposed: () => false
+    })
+    const manager = new SshPortForwardManager({}, [new Ssh2PortForwardProvider()])
+    const occupied = createServer()
+    let socket: Socket | undefined
+    try {
+      occupied.listen(0, '127.0.0.1')
+      await once(occupied, 'listening')
+      const address = occupied.address()
+      if (!address || typeof address === 'string') {
+        throw new Error('Expected a TCP address for the occupied port')
+      }
+
+      const connectionId = 'conn-1'
+      const { id, localPort } = await manager.addForward(connectionId, conn, 0, '127.0.0.1', 9000)
+      const connected = connect(localPort, '127.0.0.1')
+      socket = connected
+      const replies: AsyncIterator<Buffer> = connected[Symbol.asyncIterator]()
+      const echo = async (message: string): Promise<string> => {
+        connected.write(message)
+        let received = ''
+        while (received.length < message.length) {
+          const reply = await replies.next()
+          if (reply.done) {
+            throw new Error('Forwarded socket closed before the echo arrived')
+          }
+          received += reply.value.toString()
+        }
+        return received
+      }
+      expect(await echo('before')).toBe('before')
+
+      await expect(
+        manager.updateForward(id, conn, address.port, '127.0.0.1', 9000)
+      ).rejects.toThrow(/EADDRINUSE/)
+      expect(manager.listForwards()).toEqual([
+        {
+          id: 'pf-1',
+          connectionId,
+          localPort,
+          remoteHost: '127.0.0.1',
+          remotePort: 9000,
+          label: undefined
+        }
+      ])
+      expect(await echo('after')).toBe('after')
+    } finally {
+      socket?.destroy()
+      channel.destroy()
+      try {
+        await manager.closeAll()
+      } finally {
+        await new Promise<void>((resolve) => occupied.close(() => resolve()))
+      }
     }
   })
 

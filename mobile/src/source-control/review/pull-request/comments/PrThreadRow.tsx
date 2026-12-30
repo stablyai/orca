@@ -233,7 +233,7 @@ export function PrThreadRow({
           </View>
         ) : atLine ? (
           <View style={styles.markdown}>
-            <PrMarkdown content={root.body} url={root.url} />
+            <PrMarkdown content={root.body} url={root.url} compact />
           </View>
         ) : preview ? (
           <Text style={styles.body} numberOfLines={BODY_LINES}>

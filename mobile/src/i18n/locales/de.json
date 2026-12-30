@@ -74,7 +74,6 @@
   "accounts": {
     "screen": {
       "agentLogin": "Agenteneigene Anmeldung verwenden",
-      "connecting": "Verbindung zum Host wird hergestellt…",
       "connectingTo": "Verbindung zu {{name}} wird hergestellt…",
       "default": "Systemstandard",
       "fableWindow": "Fable",
@@ -165,7 +164,6 @@
       "skipped_other": "{{count}} Transkripte übersprungen",
       "title": "Agentenverlauf",
       "unknownHostPlatform": "Die Host-Plattform konnte nicht ermittelt werden.",
-      "waitingForHost": "Warten auf Host…",
       "workspace": "Arbeitsbereich"
     },
     "resumeTarget": {
@@ -187,8 +185,7 @@
     },
     "useAgentHistoryState": {
       "hostUnreachable": "Host nicht erreichbar",
-      "loadFailed": "Agenten-Threads konnten nicht geladen werden",
-      "waitingForHost": "Warten auf Host…"
+      "loadFailed": "Agenten-Threads konnten nicht geladen werden"
     },
     "worktreeNavigationActions": {
       "agentSessionHistory": "Agentenverlauf",
@@ -255,9 +252,7 @@
       "pairThisComputer": "Mit diesem Computer koppeln?",
       "onlyYourOwn": "Nur mit einem vertrauenswürdigen Computer koppeln.",
       "pairNamedServer": "{{server}} koppeln?",
-      "connecting": "Verbindung wird hergestellt…",
       "pairButton": "Koppeln",
-      "pairingFailed": "Kopplung fehlgeschlagen: {{error}}",
       "addressLabel": "Adresse",
       "keyFingerprintLabel": "Schlüssel-Fingerabdruck"
     },
@@ -279,7 +274,8 @@
       "allowCamera": "Kamera zulassen",
       "pointAtCode": "Kamera auf den Code in Orca auf dem Computer richten",
       "scanCode": "Code scannen",
-      "downloadCodeScanned": "Das ist der Download-Code. Den Kopplungscode auf dem Computer unter Einstellungen → Mobilgeräte scannen."
+      "downloadCodeScanned": "Das ist der Download-Code. Den Kopplungscode auf dem Computer unter Einstellungen → Mobilgeräte scannen.",
+      "nothingToPaste": "Nichts zum Einfügen. Kopiere zuerst den Code."
     },
     "terminalSettings": {
       "leaveAppHeading": "Beim Verlassen der App",
@@ -335,7 +331,10 @@
     },
     "pairing": {
       "connectTimedOut": "Dein Computer hat innerhalb von {{seconds}} Sekunden nicht geantwortet.",
-      "codeExpired": "Dieser Code ist abgelaufen oder wurde bereits verwendet. Auf dem Computer einen neuen Code anzeigen."
+      "codeExpired": "Dieser Code ist abgelaufen oder wurde bereits verwendet. Auf dem Computer einen neuen Code anzeigen.",
+      "noAnswer": "Dein Computer hat nicht geantwortet. Vergewissere dich, dass er nicht im Ruhezustand ist und Orca geöffnet ist, und versuche es erneut.",
+      "looking": "Dein Computer wird gesucht…",
+      "stillTrying": "Versuch läuft noch. Lass Orca auf deinem Computer geöffnet."
     }
   },
   "appMove": {
@@ -1951,12 +1950,17 @@
     "loadError": {
       "title": "Laden fehlgeschlagen",
       "generic": "Etwas ist schiefgelaufen. Versuche es erneut.",
-      "unreachable": "Der Desktop konnte nicht erreicht werden. Erneut versuchen."
+      "unreachable": "Dein Computer konnte nicht erreicht werden. Versuche es erneut.",
+      "denied": "Dein Computer hat Orca dafür keine Berechtigung gegeben.",
+      "exists": "Etwas mit diesem Namen ist bereits vorhanden.",
+      "missing": "Das befindet sich nicht mehr auf deinem Computer.",
+      "diskFull": "Die Festplatte deines Computers ist voll."
     },
     "offline": {
       "waitingFor": "Warten auf {{host}}",
       "waiting": "Warten auf deinen Computer",
-      "reconnect": "Erneut verbinden"
+      "reconnect": "Erneut verbinden",
+      "nothingChanged": "Dein Computer ist nicht erreichbar. Es wurde nichts geändert."
     },
     "noMatch": {
       "title": "Keine Treffer",
@@ -1981,12 +1985,13 @@
     "save": "Speichern",
     "settings": "Einstellungen",
     "unknown": "Unbekannt",
-    "waitingForHost": "Warten auf Host…",
-    "connectingToHost": "Verbindung zum Host wird hergestellt…",
+    "waitingForHost": "Warten auf deinen Computer…",
+    "connectingToHost": "Verbindung mit deinem Computer wird hergestellt…",
     "loading": "Wird geladen…",
     "listSeparator": ", ",
     "listAnd": "{{head}} und {{last}}",
-    "listOr": "{{head}} oder {{last}}"
+    "listOr": "{{head}} oder {{last}}",
+    "slowWait": "Das dauert länger als sonst"
   },
   "components": {
     "accountsSnapshot": {
@@ -2442,6 +2447,10 @@
       "tryAgain": "Erneut versuchen",
       "home": "Startseite"
     },
+    "rowBoundary": {
+      "item": "Dieser Eintrag kann nicht angezeigt werden",
+      "message": "Diese Nachricht kann nicht angezeigt werden"
+    },
     "pullDownMenu": {
       "close": "Menü schließen"
     },
@@ -2797,8 +2806,8 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "Bericht kopieren",
-      "noEvents": "Noch keine Verbindungsereignisse. Sie erscheinen, wenn die App versucht, diesen Host zu erreichen.",
-      "noHosts": "Keine gekoppelten Hosts.",
+      "noEvents": "Noch keine Verbindungsereignisse. Sie erscheinen, wenn die App versucht, sich mit diesem Computer zu verbinden.",
+      "noHosts": "Noch keine Computer gekoppelt.",
       "status": {
         "connecting": "Verbindung wird hergestellt",
         "handshaking": "Verbindung wird abgesichert",
@@ -2827,8 +2836,8 @@
       "elapsedMilliseconds": "{{elapsedMs}} ms",
       "fetchBundle": "Mobiles Webpaket abrufen",
       "fetching": "Paket wird abgerufen…",
-      "host": "Host",
-      "unknownHost": "Unbekannter Host"
+      "host": "Computer",
+      "unknownHost": "Unbekannter Computer"
     },
     "mobileWebShellUpdateFailureRow": {
       "title": "Arbeitsbereichsaktualisierungen"
@@ -2845,7 +2854,7 @@
       "vpnIssue": "Ein anderes VPN ist aktiv",
       "firewallIssue": "Port {{port}} ist blockiert",
       "linuxFirewall": "Linux: sudo ufw allow {{port}}",
-      "keepTailscaleOn": "Host-Adressen wie 100.x.x.x oder *.ts.net nutzen Tailscale – Tailscale eingeschaltet lassen.",
+      "keepTailscaleOn": "Adressen wie 100.x.x.x oder *.ts.net nutzen Tailscale. Lass es eingeschaltet.",
       "macosFirewall": "macOS: Systemeinstellungen → Netzwerk → Firewall – Orca zulassen.",
       "notificationNetwork": "Mobilfunk oder ein anderes WLAN ausprobieren. Treffen Benachrichtigungen nach dem Wechsel ein, verzögert das ursprüngliche Netzwerk möglicherweise die Zustellung.",
       "openDesktop": "Orca muss auf dem Computer geöffnet sein, um Verbindungen anzunehmen.",
@@ -2855,7 +2864,7 @@
       "restartDesktop": "Orca neu starten – der Server für die mobile App startet mit Orca.",
       "restartTailscale": "Unter iOS/Android kann der Tunnel unbemerkt hängen bleiben: Tailscale in der Tailscale-App aus- und wieder einschalten.",
       "restrictedNetwork": "Firmen- und Schulnetzwerke können P2P blockieren – einen persönlichen Hotspot ausprobieren.",
-      "retryHost": "Zur Host-Liste zurückkehren und den Host antippen, um es erneut zu versuchen.",
+      "retryHost": "Geh zurück zu deinen Computern und tippe einen an, um es erneut zu versuchen.",
       "sameNetwork": "Beide Geräte müssen sich im selben LAN befinden (außer bei einer Verbindung über Tailscale).",
       "sameSubnet": "Ethernet und WLAN müssen dasselbe Subnetz nutzen.",
       "updateTailscale": "Die Tailscale-App aktualisieren – neuere Versionen beheben Fehler beim Wiederverbinden.",
@@ -2875,14 +2884,14 @@
     },
     "useTroubleshootDiagnostics": {
       "connected": "Verbunden",
-      "hostDataFailed": "Host-Daten konnten nicht gelesen werden",
+      "hostDataFailed": "Die Daten deiner Computer konnten nicht gelesen werden",
       "hostTestFailed": "Test nicht möglich",
       "hosts": "Computer",
       "internet": "Internet",
       "noConnection": "Keine Verbindung",
       "noPairedHosts": "Keine – zum Koppeln einen QR-Code scannen",
       "pairedCount": "{{count}} gekoppelt",
-      "pairedHosts": "Gekoppelte Hosts",
+      "pairedHosts": "Gekoppelte Computer",
       "platform": "Plattform",
       "reachable": "Unter {{endpoint}} erreichbar",
       "unexpectedResponse": "Unerwartete Antwort"
@@ -4988,9 +4997,6 @@
     "usePrCommentActions": {
       "actionFailed": "Kommentaraktion fehlgeschlagen"
     },
-    "usePrTitleAction": {
-      "disconnected": "Keine Verbindung zum Desktop."
-    },
     "useQuickCommands": {
       "loadFailed": "Schnellbefehle konnten nicht geladen werden",
       "saveFailed": "Schnellbefehl konnte nicht gespeichert werden"
@@ -5185,7 +5191,6 @@
     "contentState": {
       "connectingTo": "Verbindung zu {{host}} wird hergestellt…",
       "connecting": "Verbindung wird hergestellt…",
-      "tabsStalled": "Tabs brauchen länger als erwartet",
       "tabsAsOf": "Tabs, Stand {{time}}"
     },
     "presentation": {
@@ -5701,7 +5706,6 @@
       "commitMessageDisabled": "Commit-Nachricht deaktiviert. Keine vorgemerkten Dateien.",
       "commitMessagePlaceholder": "Commit-Nachricht",
       "generateMessage": "Commit-Nachricht mit KI generieren",
-      "reconnectingToComputer": "Verbindung wird wiederhergestellt…",
       "noChanges": "Keine Änderungen",
       "regenerateHint": "Nachricht leeren, um sie neu zu generieren.",
       "stageAllNeedsNewerOrca": "Zum Vormerken aller Änderungen ist eine neuere Version nötig. Nichts wurde vorgemerkt."
@@ -6155,7 +6159,19 @@
       "commits_other": "{{count}} Commits",
       "conflictsMayRemain": "Nicht alle Dateien werden aufgelistet, daher können noch Konflikte bestehen. Auf dem Computer prüfen.",
       "pausedToResolve": "{{operation}} · {{count}} zu lösen",
-      "continueOnComputerShort": "Zum Abschließen auf dem Computer fortfahren."
+      "continueOnComputerShort": "Zum Abschließen auf dem Computer fortfahren.",
+      "fetching": "Fetch läuft…",
+      "pulling": "Pull läuft…",
+      "pushing": "Push läuft…",
+      "syncing": "Wird synchronisiert…",
+      "switchingTo": "Wechsel zu {{branch}}"
+    },
+    "staging": {
+      "branchChanged": "Der Branch hat sich auf deinem Computer geändert.",
+      "stageFailed": "{{name}} konnte nicht vorgemerkt werden.",
+      "stageSomeFailed": "Einige Dateien konnten nicht vorgemerkt werden.",
+      "unstageFailed": "Vormerkung für {{name}} konnte nicht aufgehoben werden.",
+      "unstageSomeFailed": "Bei einigen Dateien konnte die Vormerkung nicht aufgehoben werden."
     },
     "fileList": {
       "stageAll": "Alle vormerken",
@@ -6463,7 +6479,6 @@
       "viewNumber": "Ansicht #{{number}}",
       "viewOrder": "Reihenfolge der Ansicht"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_one": "{{count}} Kommentar",
       "comments_other": "{{count}} Kommentare",
@@ -6496,13 +6511,11 @@
       "cloneTo": "Nach {{host}} klonen",
       "chooseItsFolder": "Ordner auswählen…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Beschreibung",
       "noDescription": "Keine Beschreibung.",
       "title": "Titel"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Alle Repositorys",
       "upstreamSource": "Upstream · {{slug}}",
@@ -7066,7 +7079,6 @@
       "notSet": "Nicht festgelegt",
       "catchUpHours": "Innerhalb von {{count}} Stunden",
       "catchUpMinutes": "Innerhalb von {{count}} Minuten",
-      "offlineSaved": "Offline. Gespeicherte Automatisierungen werden angezeigt.",
       "noAutomations": "Noch keine Automatisierungen",
       "noAutomationsHint": "Agentenarbeit auf diesem Computer planen.",
       "runNoLongerRetained": "Diese Ausführung ist nicht mehr im Verlauf des Hosts.",
@@ -7083,7 +7095,8 @@
       "needsNewerOrca": "Erforderlich, um hier Automatisierungen auszuführen",
       "agentVerificationNeedsNewerOrca": "Das Prüfen der Agenten dieses Projekts erfordert eine neuere Version.",
       "once": "Einmalig",
-      "automationGone": "Diese Automatisierung existiert nicht mehr"
+      "automationGone": "Diese Automatisierung existiert nicht mehr",
+      "runsWhenBack": "Ausführungen erscheinen, sobald {{host}} wieder erreichbar ist"
     },
     "orphanIssues": {
       "hostReselection": "Bearbeite diese Automatisierung und wähle ihren Host erneut aus, bevor du sie ausführst.",
@@ -7833,7 +7846,6 @@
       "replyToValue": "{{value0}} antworten",
       "create": "Erstellen",
       "removingDefault": "Wenn du {{name}} entfernst, wechselt die Einstellung „Antworten“ zu „Nur bei Erwähnung“.",
-      "loadEarlierMessages": "Frühere Nachrichten laden",
       "memberRemoved": "Mitglied entfernt",
       "composerPlaceholder": "Nachricht an die Gruppe, mit @ einen Bot erwähnen",
       "repliesValue": "Antworten: {{value0}}",
