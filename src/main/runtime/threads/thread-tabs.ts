@@ -43,7 +43,10 @@ export function readThreadTabs({ host, agents }: Pick<ThreadsDeps, 'host' | 'age
     }
     return panes
   }
-  const shown = panesByThread(agents.paneAgentStatuses.list(undefined, saved))
+  const shown = panesByThread(
+    // `worktree.ps` hides a restored row until its agent is heard from.
+    agents.paneAgentStatuses.list(undefined, saved).filter((row) => !row.restoredUnconfirmed)
+  )
   const held = panesByThread(
     saved
       .toSorted((a, b) => b.capturedAt - a.capturedAt)
