@@ -1,5 +1,9 @@
 import type { PRComment } from '../../github/comments/comment-types'
+import { truncatePromptText } from '../recovery/source-control-failure-text'
 import type { PRCommentGroup } from './pr-comment-groups'
+
+// A few rows of ordinary code fit; a row of a minified file does not.
+const DIFF_HUNK_PROMPT_LIMIT = 4_000
 
 export type PRCommentsResolutionReviewKind = 'PR' | 'MR'
 
@@ -11,6 +15,7 @@ type SerializablePRComment = {
   side: 'LEFT' | 'RIGHT' | null
   line: number | null
   startLine: number | null
+  diffHunk: string | null
   url: string | null
   isOutdated: boolean
 }
@@ -39,6 +44,8 @@ export function isResolvablePRCommentGroup(
 }
 
 function serializeComment(comment: PRComment): SerializablePRComment {
+  // A comment on the whole file has no line that the hunk could end on.
+  const diffHunk = comment.line ? (comment.diffHunk ?? comment.originalDiffHunk) : undefined
   return {
     id: comment.id,
     author: comment.author,
@@ -47,6 +54,8 @@ function serializeComment(comment: PRComment): SerializablePRComment {
     side: comment.side ?? null,
     line: comment.line ?? null,
     startLine: comment.startLine ?? null,
+    // The line number counts the pushed file; the reviewed code is still found after local edits.
+    diffHunk: diffHunk ? truncatePromptText(diffHunk, DIFF_HUNK_PROMPT_LIMIT) : null,
     url: comment.url || null,
     isOutdated: comment.isOutdated === true
   }
@@ -117,6 +126,7 @@ export function buildPRCommentsResolutionPrompt({
     '- Work only on the selected feedback. Do not broaden into unrelated comments, unrelated review findings, or opportunistic cleanup.',
     '- Some selected comments may be standalone summaries rather than host-resolvable threads. Fix them only when they describe a concrete, current issue; otherwise report why no code change was needed.',
     '- Comments with side LEFT are on removed lines: their line numbers count the base version of the file, not the current file.',
+    '- All other line numbers count the file as it was pushed, so later edits can have moved the code. Where diffHunk is set, its last row is the commented line: use it to find the code in the current file.',
     '- For outdated comments, inspect the current file and nearby code before editing. Apply the reviewer intent only if it still matches the current code.',
     '- Keep changes minimal and coherent. If multiple selected comments conflict or require a larger design decision, stop and report the tradeoff instead of guessing.',
     '- Preserve unrelated staged and unstaged work. Do not run destructive cleanup commands such as git reset --hard, git checkout ., git restore ., or git stash.',
