@@ -5291,8 +5291,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Workspace ports are unavailable for this execution host.",
-        "managementUnsupported": "The connected runtime does not support workspace port management yet."
+        "targetUnavailable": "Workspace ports are unavailable for this execution host."
       }
     },
     "hooks": {
@@ -12352,12 +12351,6 @@
           "ed3e3f069d": "This removes the saved server from Orca. It does not change the default host for new projects.",
           "d25f0688b1": "Remove",
           "4b5c6d7e8f": "No capabilities reported",
-          "hostModelCapabilityUnknown": "Host model support: checking server capabilities",
-          "hostModelCapabilitySupported": "Host model support: ready",
-          "hostModelCapabilityMissing": "Host model support: update server for {{value0}}",
-          "hostModelCapabilityProjectSetup": "project setup",
-          "hostModelCapabilityTaskSourceContext": "task source context",
-          "hostModelCapabilityWorkspaceRunContext": "workspace run context",
           "serverConnected": "Connected",
           "serverWorkspaceWindowClosed": "Workspace window closed",
           "serverRuntimeUnavailable": "Orca unavailable",
@@ -14763,7 +14756,6 @@
             "0acdc17891": "Default terminal font family for new panes and live updates.",
             "33031c1465": "text size",
             "0fe0073f0c": "Default terminal font size for new panes and live updates.",
-            "ask_before_closing_running_terminals_description": "Confirm before closing a terminal with an active command or agent.",
             "scrollSpeed": {
               "description": "Adjust normal, fast and full-screen terminal scrolling.",
               "dd481aaad2": "Scroll speed"
@@ -14780,11 +14772,6 @@
             "wheel": "wheel",
             "trackpad": "trackpad",
             "tui": "tui",
-            "a0c44061ee": "confirm",
-            "close_terminal": "close",
-            "running": "running",
-            "command": "command",
-            "agent": "agent",
             "process": "process",
             "prompt": "prompt",
             "stop": "stop",
@@ -22594,7 +22581,6 @@
         "selectedProjectCount_other": "{{count}} selected projects",
         "currentAccount": "Current account",
         "statusCheckingCapabilities": "checking server capabilities",
-        "statusServerUpdateForTaskSources": "server update needed for task sources",
         "statusProviderAuthNeeded": "provider auth needed",
         "statusSourceToolUnavailable": "source tool unavailable",
         "statusProviderUnsupported": "provider unsupported on this host",
@@ -23371,8 +23357,7 @@
       },
       "errors": {
         "hostChangedInFlight": "The host changed while {{method}} was in flight; refresh to see whether it ran.",
-        "linearFilterUpdateRequired": "This remote runtime must be updated to filter Linear issues.",
-        "remoteDownloadUpdateRequired": "Remote file download requires a newer Orca server. Update the headless server and try again."
+        "linearFilterUpdateRequired": "This remote runtime must be updated to filter Linear issues."
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} +{{count}} more",
@@ -31724,8 +31709,7 @@
         "jobProjectNotFound": "Could not find this job's GitLab project.",
         "jobLogFailed": "Failed to load the job log: {{detail}}",
         "issueSearchUpdateRequired": "Searching issues requires a newer Orca server. Update the server and try again.",
-        "mrInvolvementUpdateRequired": "Filtering merge requests by you requires a newer Orca server. Update the server and try again.",
-        "readyForReviewUpdateRequired": "Marking a merge request ready requires a newer Orca server. Update the server and try again."
+        "mrInvolvementUpdateRequired": "Filtering merge requests by you requires a newer Orca server. Update the server and try again."
       }
     },
     "startPoint": {
@@ -35937,7 +35921,8 @@
       "loginLost": "Its saved login is gone. Reconnect to continue.",
       "credentialsUnreadable": "Couldn’t read the saved logins of plugins’ chat apps on {{host}}. They may have been saved by another copy of Orca. If you set it up again, all of them have to be entered again, for every agent on this computer.",
       "howToAsk": "Direct message <code>{{handle}}</code>, or mention it in a group. Reply to its messages to continue.",
-      "says": "{{app}} says: {{text}}"
+      "says": "{{app}} says: {{text}}",
+      "codeExpired": "Code expired."
     },
     "lark": {
       "setup": {
