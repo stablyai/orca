@@ -22048,8 +22048,7 @@
       },
       "errors": {
         "hostChangedInFlight": "{{method}} 실행 중에 호스트가 변경되었습니다. 실행 여부를 확인하려면 새로고침하세요.",
-        "linearFilterUpdateRequired": "Linear 이슈를 필터링하려면 이 원격 런타임을 업데이트해야 합니다.",
-        "remoteDownloadUpdateRequired": "원격 파일 다운로드에는 더 최신 버전의 Orca 서버가 필요합니다. 헤드리스 서버를 업데이트한 후 다시 시도하세요."
+        "linearFilterUpdateRequired": "Linear 이슈를 필터링하려면 이 원격 런타임을 업데이트해야 합니다."
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} 외 {{count}}개",
@@ -23155,7 +23154,11 @@
         "permissionNextMessage": "{{mode}}은(는) 다음 메시지부터 적용됩니다. 지금 적용하려면 이 응답을 중지하세요.",
         "permissionOwnNextMessage": "{{agent}} 설정은 다음 메시지부터 적용됩니다. 지금 적용하려면 이 응답을 중지하세요.",
         "codexModelRerouted": "Codex가 모델을 전환했습니다: {{from}} → {{to}}.",
-        "dshSandboxKept": "이 채팅은 DeepSeek Harness 샌드박스가 켜진 상태로 저장되었으므로 명령과 파일 변경이 샌드박스에서 시작됩니다. 전체 액세스 모드에서는 샌드박스 밖에서 실행하는 요청이 자동으로 승인됩니다. 샌드박스 없이 작업하려면 새 채팅을 시작하세요."
+        "dshSandboxKept": "이 채팅은 DeepSeek Harness 샌드박스가 켜진 상태로 저장되었으므로 명령과 파일 변경이 샌드박스에서 시작됩니다. 전체 액세스 모드에서는 샌드박스 밖에서 실행하는 요청이 자동으로 승인됩니다. 샌드박스 없이 작업하려면 새 채팅을 시작하세요.",
+        "modelRequiresCliVersion": "{{model}}에는 {{cli}} {{minVersion}} 이상이 필요합니다.",
+        "modelRequiresNewerCli": "{{model}}에는 더 새로운 버전의 {{cli}}가 필요합니다.",
+        "cliUpdatedSendAgain": "{{cli}}가 업데이트되었습니다. 다시 보내세요.",
+        "cliUpdatedNewChat": "{{cli}}가 업데이트되었습니다. 새 버전을 사용하려면 새 채팅을 시작하세요."
       },
       "providerFrame": {
         "byteCount_one": "{{count}}바이트",
