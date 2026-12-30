@@ -131,9 +131,8 @@ export function registerRepoCloneHandlers(
                 pendingController.signal
               )
               if (reused) {
-                keepProjectRow(store, reused)
                 emitRepoAdded('clone_url', true, true)
-                return reused
+                return keepProjectRow(store, reused)
               }
               throwIfSignalAborted(pendingController.signal)
               await ensureDirectory(resolvedDestination)
