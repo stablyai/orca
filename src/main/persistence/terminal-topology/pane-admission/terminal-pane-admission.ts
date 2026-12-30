@@ -128,7 +128,10 @@ export function admitPaneToSession(
   const leafId = admission.type === 'createTerminalTab' ? admission.leafId : admission.newLeafId
   const { loaded, sliced, write } = loadPaneChange(hostId, session, {
     workspace: admission.workspace,
-    tabIds: [admission.tabId],
+    tabIds:
+      admission.type === 'createTerminalTab'
+        ? [admission.tabId, admission.afterTabId]
+        : [admission.tabId],
     leafIds: admission.type === 'createTerminalTab' ? [leafId] : [admission.leafId, leafId],
     groupIds: admission.type === 'createTerminalTab' ? [admission.groupId] : undefined
   })

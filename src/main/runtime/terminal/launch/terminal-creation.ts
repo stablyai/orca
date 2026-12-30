@@ -5,7 +5,7 @@ import {
 import { floatingCreateCwd } from '../../../workspaces/paths/floating-workspace-directory'
 import { resolveTerminalPresentation } from './terminal-presentation'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
-import { inCallerTabGroup } from './caller-pane-placement'
+import { resolveCallerTabPlacement } from './caller-pane-placement'
 import { heldTerminalCreate } from '../../session-tabs/person/teammate-workspace-surfaces'
 import { resolveTerminalStartupCwd } from '#shared/shell/launch/terminal-startup-cwd'
 import {
@@ -76,7 +76,14 @@ export class TerminalCreation {
       // The workspace it is filed under: a teammate's own for theirs, else the one it runs in.
       const list = tabListOfPty({ worktreeId: workspace.id, holder: agentOpts.holder })
       const saved = this.host.getWorkspaceSession(list)
-      const launchOpts = inCallerTabGroup(saved, list, heldTerminalCreate({ id: list }, agentOpts))
+      const callerPlacement = resolveCallerTabPlacement(
+        saved,
+        list,
+        heldTerminalCreate({ id: list }, agentOpts),
+        this.starts.launchedTabs,
+        this.host.getSessionSnapshot?.(list)
+      )
+      const launchOpts = callerPlacement.opts
       const launchStart = this.starts.launchRecords.startNow()
       let cwd = resolveTerminalStartupCwd(workspace.path, launchOpts.cwd) ?? workspace.path
       // The window's latest published active group is where its reveal places the tab.
@@ -92,6 +99,7 @@ export class TerminalCreation {
         initialSize: opts.initialSize
       })
       let { tabId, leafId, paneKey } = allocateTerminalPaneIdentity(launchOpts)
+      const trackedLaunch = callerPlacement.track(tabId)
       let preAllocatedHandle =
         launchOpts.preAllocatedHandle ?? this.host.handleForPaneSpawn(paneKey)
       const hint = migratedPaneRestoreHint(this.host.getStore(), workspace, paneKey)
@@ -236,6 +244,7 @@ export class TerminalCreation {
           ;({ terminalHandle: preAllocatedHandle, tabId, leafId } = launch.surface)
           paneKey = makePaneKey(tabId, leafId)
         }
+        trackedLaunch.reconcile(launch.adoptedStablePane, tabId)
         this.starts.spawned.assertRegistrationAllowed(result)
         // Provider reattachment still needs this runtime's handle and workspace binding.
         if (!result.stablePaneOwner) {
@@ -299,12 +308,14 @@ export class TerminalCreation {
           ...(result.startupCwdFallback ? { startupCwdFallback: result.startupCwdFallback } : {}),
           ...(warning ? { warning } : {})
         }
+        trackedLaunch.commit()
         return this.starts.agentLaunches.deliverFollowup(
           terminal,
           launchOpts,
           launch.adoptedStablePane
         )
       } finally {
+        trackedLaunch.abortIfUncommitted()
         teamAllocation.release()
         releaseStablePaneCreate()
       }

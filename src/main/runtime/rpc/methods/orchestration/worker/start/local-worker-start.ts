@@ -42,6 +42,7 @@ import {
   recordWorkerStartOutcome
 } from '../../../../../orchestration/workers/launch/worker-start-card'
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
+import { workerStartLauncher } from '../../../../../session-tabs/layout/agent-launched-tab-placement'
 import { placedWorkerParty } from '../follow-up/worker-follow-up-placement'
 
 export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<WorkerStartReceipt> {
@@ -191,6 +192,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       resolvedWorktree,
       mode,
       parentPermission: args.parentPermission,
+      launcher: workerStartLauncher(runtime, params.from, coordinator, callerSession),
       agent,
       launch,
       effects,

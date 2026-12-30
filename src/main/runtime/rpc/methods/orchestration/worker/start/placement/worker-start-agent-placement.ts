@@ -5,6 +5,7 @@ import type { RuntimeTerminalCreate } from '../../../../../../../../shared/termi
 
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentTabLauncher } from '../../../../../../session-tabs/layout/agent-launched-tab-placement'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
 import { executeAgentLaunch } from '../../../../../../../agent-launch/agent-launch-executor'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
@@ -71,6 +72,7 @@ type WorkerAgentPlacementArgs = {
   /** Decided before the dispatch record; for an existing worktree, already settled on its host. */
   mode: WorkerStartModeReceipt
   parentPermission: CoordinatorChatPermission | undefined
+  launcher?: AgentTabLauncher
   agent: TuiAgent | undefined
   launch: {
     preferences: AgentLaunchPreferences | undefined

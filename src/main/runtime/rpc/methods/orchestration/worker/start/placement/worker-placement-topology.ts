@@ -10,6 +10,7 @@ import {
   structuredLaunchModelSeedOptions
 } from '../../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentTabLauncher } from '../../../../../../session-tabs/layout/agent-launched-tab-placement'
 import { workerChatPermissionMode, type CoordinatorChatPermission } from '../worker-chat-permission'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import {
@@ -94,6 +95,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   onStartupPromptCarry?: (carried: boolean) => void
   title: string
   effects: WorkerEffect[]
+  launcher?: AgentTabLauncher
   /** Whom the worker's tab is for (`workerTabPerson`): a teammate's joins their own workspace. */
   person: NewChatTabPerson
 }): Promise<RuntimeTerminalCreate> {
@@ -106,6 +108,11 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     )
   }
   const list = homeTabListOf(args.person, args.worktreeId, args.runtime.parts.bots.records.list())
+  const callerPaneKey =
+    args.launcher?.paneKey ??
+    (args.launcher?.terminalHandle
+      ? (args.runtime.parts.records.getTerminalPaneKey(args.launcher.terminalHandle) ?? undefined)
+      : undefined)
   const terminal = await args.runtime.parts.launches.createTerminal(`id:${args.worktreeId}`, {
     ...(list !== 'host' ? { holder: list } : {}),
     // Resolve ids through agent config; cursor alone opens the desktop app, its CLI is cursor-agent.
@@ -115,6 +122,10 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
     ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
     ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
+    ...(callerPaneKey ? { callerPaneKey } : {}),
+    ...(args.launcher?.agentSessionId
+      ? { callerAgentSessionId: args.launcher.agentSessionId }
+      : {}),
     title: args.title,
     // Worker creation is background work and must not pull the sidebar away.
     surfaceOwner: false
@@ -139,6 +150,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   parentPermission: CoordinatorChatPermission | undefined
   /** `--model`/`--effort`, matching a new chat picked onto that model; without `--model`, overlays the new-chat seed. */
   launchPreferences?: AgentLaunchPreferences
+  launcher?: AgentTabLauncher
   effects: WorkerEffect[]
   person: NewChatTabPerson
 }): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
@@ -169,6 +181,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     agent: args.agent,
     dispatchId: args.dispatchId,
     person: args.person,
+    ...(args.launcher ? { launcher: args.launcher } : {}),
     ...(options ? { options } : {})
   })
   args.effects.push({

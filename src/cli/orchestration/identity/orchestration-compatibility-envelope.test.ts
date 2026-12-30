@@ -34,6 +34,36 @@ describe('the session a connector call names', () => {
     ).toBeUndefined()
   })
 
+  it('sends terminal paneKey on local and WSL agent launches without leaking secrets or WSL bridge identity', () => {
+    const opts = { remote: false, mutation: true, requestId: undefined }
+    for (const method of ['agent.launch', 'agent.launchReplay']) {
+      const local = new OrchestrationRequestEvidence({
+        ORCA_TERMINAL_HANDLE: 'term-1',
+        ORCA_PANE_KEY: 'tab-1:leaf-1',
+        ORCA_AGENT_LAUNCH_TOKEN: 'secret-token'
+      })
+      expect(local.envelopeFor(method, opts).orchestrationCompatibilityEvidence).toEqual({
+        terminalHandle: 'term-1',
+        paneKey: 'tab-1:leaf-1'
+      })
+      expect(
+        local.envelopeFor(method, { ...opts, remote: true }).orchestrationCompatibilityEvidence
+      ).toBeUndefined()
+
+      const wsl = new OrchestrationRequestEvidence({
+        ORCA_TERMINAL_HANDLE: 'win-term-1',
+        ORCA_PANE_KEY: 'tab-wsl:leaf-wsl',
+        ORCA_AGENT_SESSION_ID: CHAT,
+        [ORCHESTRATION_COMPATIBILITY_HOST_KIND_ENV]: 'wsl',
+        [ORCHESTRATION_COMPATIBILITY_HOST_ID_ENV]: 'host-1',
+        [ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION_ENV]: 'Ubuntu'
+      })
+      expect(wsl.envelopeFor(method, opts).orchestrationCompatibilityEvidence).toEqual({
+        paneKey: 'tab-wsl:leaf-wsl'
+      })
+    }
+  })
+
   it('names the terminal or chat that saves an automation, so it is kept for whom that works', () => {
     const opts = { remote: false, mutation: true, requestId: undefined }
     for (const method of ['automation.create', 'automation.update', 'automation.delete']) {

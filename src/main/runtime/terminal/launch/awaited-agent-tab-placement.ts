@@ -37,8 +37,12 @@ export function placeTabBeforeSavedSibling(
 ): void {
   const savedOrder = savedGroups?.find((group) => group.tabOrder.includes(tabId))?.tabOrder
   const group = groups?.find((candidate) => candidate.tabOrder.includes(tabId))
-  const next = savedOrder?.[savedOrder.indexOf(tabId) + 1]
-  if (!group || !next || !group.tabOrder.includes(next)) {
+  if (!savedOrder || !group) {
+    return
+  }
+  const savedIndex = savedOrder.indexOf(tabId)
+  const next = savedOrder.slice(savedIndex + 1).find((id) => group.tabOrder.includes(id))
+  if (!next) {
     return
   }
   const order = group.tabOrder.filter((id) => id !== tabId)

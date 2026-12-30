@@ -39,7 +39,12 @@ import {
   structuredWorkerProcessIncarnation,
   type StructuredWorkerIdentity
 } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
-import type { NewChatTabPerson } from '../../../../../bots/team-share/teammate-rules'
+import { homeTabListOf, type NewChatTabPerson } from '../../../../../bots/team-share/teammate-rules'
+import {
+  agentLaunchedTabTrackerFor,
+  resolveAgentLauncherTabPlacement,
+  type AgentTabLauncher
+} from '../../../../session-tabs/layout/agent-launched-tab-placement'
 import type { createStructuredAgentSessionForWorktree } from '../../structured-sessions/creation/structured-agent-session-create'
 import { createStructuredAgentSessionForWorktreeLazily } from '../../structured-sessions/creation/structured-agent-session-create-lazy'
 
@@ -134,6 +139,7 @@ export async function createStructuredWorkerSession(args: {
   dispatchId: string
   /** The dispatch's model, effort and inherited chat permission seeds. */
   options?: Readonly<Record<string, string>>
+  launcher?: AgentTabLauncher
   person: NewChatTabPerson
 }): Promise<{
   identity: StructuredWorkerIdentity
@@ -156,6 +162,27 @@ export async function createStructuredWorkerSession(args: {
     hostScope: { kind: 'local', hostId: 'local' }
   })
   let created: Awaited<ReturnType<typeof createStructuredAgentSessionForWorktree>> | undefined
+  const list =
+    args.person === 'no-one'
+      ? null
+      : homeTabListOf(args.person, args.worktreeId, args.runtime.parts.bots.records.list())
+  const tabListWorktreeId = list === null ? null : list === 'host' ? args.worktreeId : list
+  const inferredPlacement = tabListWorktreeId
+    ? resolveAgentLauncherTabPlacement(args.runtime, tabListWorktreeId, args.launcher)
+    : undefined
+  const inferredTabPlacement:
+    | { groupId: string; afterTabId: string; bestEffort: true }
+    | undefined = inferredPlacement
+    ? {
+        groupId: inferredPlacement.groupId,
+        afterTabId: inferredPlacement.afterTabId,
+        bestEffort: true
+      }
+    : undefined
+  const tracker = inferredPlacement ? agentLaunchedTabTrackerFor(args.runtime) : undefined
+  if (inferredPlacement) {
+    tracker?.recordChat(sessionId, inferredPlacement.launcherTabId)
+  }
   try {
     await stampWorkerChat(args.runtime, args.worktreeId, sessionId, args.dispatchId)
     created = await createStructuredAgentSessionForWorktreeLazily({
@@ -175,6 +202,7 @@ export async function createStructuredWorkerSession(args: {
       worktree: `id:${args.worktreeId}`,
       agent: args.agent,
       person: args.person,
+      ...(inferredTabPlacement ? { tabPlacement: inferredTabPlacement } : {}),
       // Absent, the host seeds the user's saved selection — the same fallback a chat gets.
       ...(args.options ? { options: args.options } : {}),
       // A named model replaces the saved selection so another model's options cannot ride along.
@@ -189,6 +217,13 @@ export async function createStructuredWorkerSession(args: {
         `The structured ${args.agent} session for this worker was refused: ${created.refusal.message}`
       )
     }
+    if (inferredPlacement && created.value.tabId) {
+      tracker?.recordChat(
+        created.value.sessionId,
+        inferredPlacement.launcherTabId,
+        created.value.tabId
+      )
+    }
     const host = requireInstalledHost()
     const record = host.deps.store.requireWritableRecord(sessionId)
     if (!record || !structuredWorkerHostScope(record.location)) {
@@ -201,6 +236,7 @@ export async function createStructuredWorkerSession(args: {
     ensureStructuredWorkerSessionBinding(identity)
     return { identity, host, fence: created.value.fence, options }
   } catch (error) {
+    tracker?.forgetChat(sessionId, created?.ok ? created.value.tabId : undefined)
     // Failed post-create starts must retire the otherwise unowned live provider child.
     structuredWorkerIdentities.forget(identity.handle)
     if (structuredCreateMayHaveCommitted(created)) {
