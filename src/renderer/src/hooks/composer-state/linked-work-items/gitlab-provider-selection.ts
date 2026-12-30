@@ -115,8 +115,7 @@ export function useGitLabProviderSelection(
             item,
             result.pushTarget,
             result.compareBaseRef,
-            result.branchNameOverride,
-            { sourceAlreadyLinked: true }
+            result.branchNameOverride
           )
         })
         .catch((error: unknown) => {
