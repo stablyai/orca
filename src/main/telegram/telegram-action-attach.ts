@@ -51,6 +51,10 @@ export async function sendTelegramActionAttach(
         ? { ...posted, message: `${posted.message} ${item.name} was not sent.` }
         : posted
     }
+    const stopped = abortedLocalAction(context.signal, `The text was posted; ${item.name} was not.`)
+    if (stopped) {
+      return stopped
+    }
   }
   const sent = await sendTelegramFile(
     entry.client,
@@ -66,6 +70,9 @@ export async function sendTelegramActionAttach(
     const text = comment ? 'posted' : 'none'
     throw outboundFileRefusal('Telegram', item.name, sent.failed, text, [], sent.failedDetail)
   }
-  const at = { ...dest, chatId: sent.place.chatId }
+  const { chatId } = sent.place
+  // A group that moved numbers its messages anew, so the old reply chain is not there.
+  const at: PostableTelegramRef =
+    chatId === dest.chatId ? dest : { kind: 'chat', telegramBotId: dest.telegramBotId, chatId }
   return telegramActionPosted(stateStore, entry, at, sent.message)
 }

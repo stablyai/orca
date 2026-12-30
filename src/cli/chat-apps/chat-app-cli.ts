@@ -41,6 +41,8 @@ export {
 
 // The host retries an unavailable cloud itself, waiting out Retry-After.
 const ACT_TIMEOUT_MS = 180_000
+// The host itself uploads a local file, and may try a refused picture again as a document.
+const LOCAL_FILE_TIMEOUT_MS = 600_000
 
 export type ActResponse =
   | { ok: true; result: ActionResult }
@@ -110,11 +112,15 @@ export function botSessionIdFor(command: string): string {
 export async function callChatAct(
   client: HandlerContext['client'],
   params: ChatActParams,
-  options?: { command?: string; explainRefusal?: ChatAppCliRegistration['explainRefusal'] }
+  options?: {
+    command?: string
+    explainRefusal?: ChatAppCliRegistration['explainRefusal']
+    timeoutMs?: number
+  }
 ) {
   const noBotMessage = notBotSessionMessage(options?.command ?? params.source ?? 'slack')
   const answer = await client
-    .call<ActResponse>('connector.act', params, { timeoutMs: ACT_TIMEOUT_MS })
+    .call<ActResponse>('connector.act', params, { timeoutMs: options?.timeoutMs ?? ACT_TIMEOUT_MS })
     .catch((error: unknown) => {
       if (error instanceof RuntimeClientError && error.code === 'not_a_bot_session') {
         throw new RuntimeClientError(error.code, noBotMessage)
@@ -202,7 +208,11 @@ function localFileAttach<ExtraVerb extends string>(
           postId: newPostId()
         }
       },
-      { command: reg.command, explainRefusal: reg.explainRefusal }
+      {
+        command: reg.command,
+        explainRefusal: reg.explainRefusal,
+        timeoutMs: LOCAL_FILE_TIMEOUT_MS
+      }
     )
     printResult(posted, json, (value) =>
       reg.formatResult
