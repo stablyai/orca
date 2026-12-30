@@ -142,6 +142,7 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
         tabState,
         selection,
         documents: { markdownDocs: new Map(), fileDocs: new Map() },
+        creation: { setPendingTab: () => {} },
         panes: {},
         streams: { terminalDiagnosticsRef: { current: { tabSwitch: () => {} } } },
         feedback: {},
@@ -168,7 +169,11 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
         connection: { client },
         tabState,
         selection,
-        creation: { setCreatingBrowser: () => {}, setCreateError: () => {} },
+        creation: {
+          setCreatingBrowser: () => {},
+          setCreateError: () => {},
+          setPendingTab: () => {}
+        },
         hostFeatures: { browserScreencastSupportedRef: { current: true } },
         feedback: { showToast: () => {}, scheduleDelayedAction: () => {} },
         tabReconciliation: {

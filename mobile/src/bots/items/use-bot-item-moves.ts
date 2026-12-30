@@ -15,12 +15,7 @@ import { getUiIntlLocale } from '../../i18n/ui-intl-locale'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botItemAskCardKey } from './bot-item-ask-card-drafts'
-import {
-  botItemMoves,
-  botItemStatusChange,
-  dropBotItemMoves,
-  holdBotItemMove
-} from './bot-item-held-moves'
+import { botItemMoves, botItemStatusChange, holdBotItemMove } from './bot-item-held-moves'
 import { setBotItemsStatus, snoozeBotItems, type BotItemWriteOutcome } from './bot-item-operations'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 import type { ToastContent } from '../../components/feedback/toast-content'
@@ -75,18 +70,25 @@ export function useBotItemMoves({
         reason,
         cancelTakesNoReason
       )
+    const putBack = holdBotItemMove(
+      hostKey,
+      items.filter((item) => botItemMoves(item, to, reason)),
+      botItemStatusChange(to, reason)
+    )
     if (client && (to === 'done' || to === 'canceled')) {
-      dropBotItemMoves(hostKey, items)
       const { undo } = holdItemsClose(hostKey, items, to, async () => {
         const outcome = await write(client)
         if (outcome.kind === 'done') {
           return null
         }
+        putBack()
         triggerError()
         return failedMoveText(items, to, outcome, hostName, t)
       })
       const onPress = () => {
-        if (!undo()) {
+        if (undo()) {
+          putBack()
+        } else {
           showToast(t('bots.needs.alreadySent', 'It was already sent.'))
         }
       }
@@ -94,11 +96,6 @@ export function useBotItemMoves({
       showToast({ message: movedText(items, to, t), action: { label, onPress } })
       return true
     }
-    const putBack = holdBotItemMove(
-      hostKey,
-      items.filter((item) => botItemMoves(item, to, reason)),
-      botItemStatusChange(to, reason)
-    )
     const outcome = await send(write)
     if (outcome.kind === 'done') {
       showToast(movedText(items, to, t))

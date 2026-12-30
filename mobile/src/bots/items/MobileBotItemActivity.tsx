@@ -27,6 +27,7 @@ import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import {
   botItemFoldedAskSummary,
+  botItemPendingReplyQuote,
   splitBotItemActivityBeforeLiveAsk
 } from './bot-item-activity-fold'
 import { MobileBotItemFoldedAskCard } from './MobileBotItemFoldedAskCard'
@@ -94,7 +95,7 @@ export function MobileBotItemActivity({
   const still = useReduceMotion()
   const cards = useRef(new Map<string, HostInstance>())
   const [flash, setFlash] = useState<{ id: string; at: number } | null>(null)
-  // Latch fold once initial activity (and any paged-back waiting ask) loads; open once that ask stops waiting.
+  // Set once initial activity (and any paged-back waiting ask) loads; from then on only the reader opens it.
   const [foldVisit, setFoldVisit] = useState<'pending' | 'open' | { askId: string }>('pending')
   const [expandedAsks, setExpandedAsks] = useState<ReadonlySet<string>>(() => new Set())
   const [pendingReveal, setPendingReveal] = useState<{ id: string; at: number } | null>(null)
@@ -106,20 +107,21 @@ export function MobileBotItemActivity({
   const waitKey = botItemWaitEntryKey(item, entries)
   const visibleEntries = waitKey ? entries.filter((entry) => entry.key !== waitKey) : entries
   const liveAsk = botItemLiveAskKey(visibleEntries)
-  const { earlier, recent } = splitBotItemActivityBeforeLiveAsk(visibleEntries, liveAsk)
+  const { earlier, recent } = splitBotItemActivityBeforeLiveAsk(
+    visibleEntries,
+    typeof foldVisit === 'object' ? foldVisit.askId : liveAsk
+  )
   const waitingOn = item.waitingAsk ?? item.question?.eventId
   const waitingLoading =
     hasEarlier === true &&
     waitingOn !== undefined &&
     !events.some((event) => event.id === waitingOn)
   const nextFold: 'pending' | 'open' | { askId: string } =
-    foldVisit === 'open' || (typeof foldVisit === 'object' && liveAsk !== foldVisit.askId)
-      ? 'open'
-      : foldVisit === 'pending' && events.length > 0 && !waitingLoading
-        ? liveAsk !== null && earlier.length > 0
-          ? { askId: liveAsk }
-          : 'open'
-        : foldVisit
+    foldVisit === 'pending' && events.length > 0 && !waitingLoading
+      ? liveAsk !== null && earlier.length > 0
+        ? { askId: liveAsk }
+        : 'open'
+      : foldVisit
   if (nextFold !== foldVisit) {
     setFoldVisit(nextFold)
   }
@@ -303,7 +305,13 @@ export function MobileBotItemActivity({
         />
       ) : null}
       {shownEntries.map(renderEntry)}
-      <MobileBotItemPendingComments {...{ viewer, item, attachments, botAvatar, pending, sent }} />
+      <MobileBotItemPendingComments
+        {...{ viewer, item, attachments, botAvatar, pending, sent }}
+        quoteOf={(comment) => {
+          const replyTo = botItemPendingReplyQuote(entries, comment.origin)
+          return replyTo ? { replyTo, onShow: showQuestion(replyTo.eventId) } : null
+        }}
+      />
       {unanswered ? (
         <MobileBotItemCommentWaitCard
           key={unanswered.id}

@@ -39,11 +39,7 @@ import { MobileBotItemActivitySlot } from './MobileBotItemActivitySlot'
 import { MobileBotItemPendingComments } from './MobileBotItemPendingComments'
 import { ItemWaitChatOpener } from './MobileItemWaitLines'
 import { MobileBotItemCommentBox } from './MobileBotItemCommentBox'
-import {
-  MobileBotItemAskStrip,
-  botItemOpenAsk,
-  useMobileBotItemAskSlot
-} from './MobileBotItemAskCard'
+import { botItemOpenAsk, useMobileBotItemAskSlot } from './MobileBotItemAskCard'
 import { botItemAskCardKey } from './bot-item-ask-card-drafts'
 import { useHeldBotItemMoves } from './bot-item-held-moves'
 import { MobileNativeChatOpenFileContext } from '../../session/native-chat/links/mobile-native-chat-open-file-context'
@@ -63,6 +59,7 @@ import { usePhoneBotItemView, useReadBotItemsAhead } from './use-phone-bot-item-
 import type { PhoneBotItemStepper } from './use-phone-bot-item-walk'
 import { MobileBotItemPageHeader } from './MobileBotItemPageHeader'
 import { MobileBotItemPageMissing } from './MobileBotItemPageMissing'
+import { MobileBotItemDock } from './MobileBotItemDock'
 import { MobileBotItemStepRow } from './MobileBotItemStepRow'
 import { useBotItemPageTitleScroll } from './use-bot-item-page-title-scroll'
 import { MobileBotItemDescription } from './MobileBotItemDescription'
@@ -73,6 +70,11 @@ import { useBotItemQuestionSteps } from './use-phone-bot-item-question-steps'
 import { MobileNativeChatRidingColumn } from '../../session/native-chat/composer/menus/MobileNativeChatRidingColumn'
 import { mobileBotItemPageStyles } from './MobileBotItemPage.styles'
 import { useHeldItemCloses, withHeldClose } from './needs-you-held-answers'
+
+/** Your answer is on its way: the page moves on with it, before the host's read says so. */
+function itemOnceAnswered(item: BotItem | null, replying: boolean): BotItem | null {
+  return item?.status === 'needs_you' && replying ? { ...item, status: 'working' } : item
+}
 
 export function MobileBotItemPage({
   client,
@@ -140,10 +142,11 @@ export function MobileBotItemPage({
   const row = rowOf(uid)
   const view = usePhoneBotItemView({ client, itemKey, uid, row, reads })
   const closes = useHeldItemCloses(hostKey)
-  const { one: drawMove } = useHeldBotItemMoves(hostKey)
+  const { draw: drawMove } = useHeldBotItemMoves(hostKey)
   const afterClose = useMemo(
-    () => view.item && withHeldClose(view.item, closes),
-    [view.item, closes]
+    // A row comes from its list as drawn, its close already on it.
+    () => (view.item && !view.fromRow ? withHeldClose(view.item, closes) : view.item),
+    [view.item, view.fromRow, closes]
   )
   const item = afterClose && drawMove(afterClose)
   const now = useNow(60_000)
@@ -160,9 +163,10 @@ export function MobileBotItemPage({
     shareViewer: bot.shareViewer
   })
   // Its newest activity comes first only while the owner hasn't seen it, and a question is docked in sight.
-  const [fromTop] = useState(
-    () => row !== null && (!isNew(row) || botItemEarlyQuestion(row) !== null)
-  )
+  const [fromTop] = useState(() => {
+    const question = row && botItemEarlyQuestion(row)
+    return row !== null && (!isNew(row) || Boolean(question && botItemOpenAsk(row, question)))
+  })
   const jump = useBotItemActivityFollow({
     scopeKey: itemKey,
     hasItems: view.events.length + pending.shown.length > 0,
@@ -181,7 +185,11 @@ export function MobileBotItemPage({
       answered.mark(questionId)
     }
     pending.send(text, paths, view.lastEventId, questionId, ...rest)
-    jump.jumpToTail()
+    if (askShown) {
+      jump.landAtTail()
+    } else {
+      jump.jumpToTail()
+    }
   }
   // `waitingLine`: the question the comment box names, until a reply is on its way.
   // Its words and photos, as the comment box keeps them: a draft's start takes the line named then.
@@ -233,6 +241,7 @@ export function MobileBotItemPage({
     onOpenWorker,
     onOpenFile: openLinkFile
   })
+  const shownItem = itemOnceAnswered(item, replying)
   const titleScroll = useBotItemPageTitleScroll(jump)
   const rides = roomBelow !== undefined
   const columnRef = useRef<HostInstance>(null)
@@ -249,7 +258,7 @@ export function MobileBotItemPage({
     ) : null
   const back = (
     <MobileBotItemPageHeader
-      item={item}
+      item={shownItem}
       stepper={keyboardUp ? stepper : null}
       titleScrolledAway={titleScroll.away}
       direct={direct}
@@ -257,7 +266,7 @@ export function MobileBotItemPage({
       onTitlePress={item ? titleScroll.scrollToTop : undefined}
     />
   )
-  if (!item) {
+  if (!item || !shownItem) {
     return (
       <View style={styles.page}>
         {back}
@@ -343,8 +352,11 @@ export function MobileBotItemPage({
                     : {})}
                   accessory={
                     <View style={styles.value}>
-                      <MobileBotItemStatusIcon status={item.status} live={isBotItemLive(item)} />
-                      <Text style={styles.valueText}>{botItemStatusName(item.status, t)}</Text>
+                      <MobileBotItemStatusIcon
+                        status={shownItem.status}
+                        live={isBotItemLive(shownItem)}
+                      />
+                      <Text style={styles.valueText}>{botItemStatusName(shownItem.status, t)}</Text>
                     </View>
                   }
                   picker
@@ -429,37 +441,35 @@ export function MobileBotItemPage({
               onJumpToTail={jump.jumpToTail}
             />
           </View>
-          <View
-            style={askShown ? styles.askDock : undefined}
-            onLayout={(event) => onCommentBoxHeight(event.nativeEvent.layout.height)}
+          <MobileBotItemDock
+            asking={askShown}
+            card={ask.card}
+            strip={ask.strip}
+            stepRow={stepRow}
+            stepRowHeight={covered}
+            onHeight={onCommentBoxHeight}
           >
-            <View style={askShown ? styles.askSlot : styles.hidden}>{ask.card}</View>
-            <MobileBotItemAskStrip prompt={ask.strip} />
-            {/* Kept mounted under the card, so its draft and photos stay put. */}
-            <View style={askShown ? styles.hidden : undefined}>
-              <MobileBotItemCommentBox
-                hidden={askShown}
-                {...{
-                  client,
-                  item,
-                  hostName,
-                  replyMark,
-                  attachTo,
-                  hostKey,
-                  hostId,
-                  executionHost,
-                  bot,
-                  showToast
-                }}
-                online={online}
-                // While the card holds the answer, the box is a plain comment: one place to type the answer.
-                question={waitingQuestion}
-                fieldRef={commentField}
-                onSend={fromBox}
-              />
-            </View>
-            {stepRow}
-          </View>
+            <MobileBotItemCommentBox
+              hidden={askShown}
+              {...{
+                client,
+                item,
+                hostName,
+                replyMark,
+                attachTo,
+                hostKey,
+                hostId,
+                executionHost,
+                bot,
+                showToast
+              }}
+              online={online}
+              // While the card holds the answer, the box is a plain comment: one place to type the answer.
+              question={waitingQuestion}
+              fieldRef={commentField}
+              onSend={fromBox}
+            />
+          </MobileBotItemDock>
         </MobileNativeChatRidingColumn>
       </View>
     </MobileNativeChatOpenFileContext>

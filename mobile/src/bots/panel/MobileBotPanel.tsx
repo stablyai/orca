@@ -49,7 +49,7 @@ import type { BotItemFileOpener, BotPanelOpenFile } from '../items/bot-item-file
 import { itemChatTarget, type BotChatTarget } from '../items/item-chat-target'
 import { MobileBotItemPage } from '../items/MobileBotItemPage'
 import { MobileBotItemSheets, type BotItemSheet } from '../items/MobileBotItemSheets'
-import { MobileBotItemSelectionBar } from '../items/MobileBotItemRow'
+import { MobileBotItemSelectionBar } from '../items/MobileBotItemSelectionBar'
 import { MobileBotItemsTab } from '../items/MobileBotItemsTab'
 import { MobileBotPanelHeader, type PanelTab } from './MobileBotPanelHeader'
 import { useBotItemMoves } from '../items/use-bot-item-moves'
@@ -358,7 +358,7 @@ export function MobileBotPanel(props: {
             </KeptTab>
           ) : null
         )}
-        {tab === 'items' && selectedItems.length > 0 ? (
+        {tab === 'items' ? (
           <MobileBotItemSelectionBar
             count={selectedItems.length}
             onMove={() => setSheet({ kind: 'move', items: selectedItems })}

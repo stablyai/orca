@@ -1,5 +1,6 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Platform } from 'react-native'
+import { foldHoldMs } from '../../components/list/section-fold'
 import {
   useMobileNativeChatTailFollow,
   type MobileScrollTailMetrics
@@ -45,6 +46,12 @@ export function useBotItemActivityFollow(args: {
   const contentHeight = useRef(0)
   // Where a centring scroll is headed: until it lands there, its scroll events are Orca's, not the reader's.
   const centring = useRef<CentringScroll | null>(null)
+  // The answer card is folding away: the page keeps its place meanwhile, then lands at the end.
+  const landing = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const stopLanding = useCallback(() => {
+    clearTimeout(landing.current ?? undefined)
+    landing.current = null
+  }, [])
   const attach = tail.listProps.ref
   const ref = useCallback(
     (view: BotItemActivityScrollView | null) => {
@@ -64,6 +71,9 @@ export function useBotItemActivityFollow(args: {
   const onEndDistance = tail.pageListProps.onEndDistance
   const report = useCallback(
     (metrics: MobileScrollTailMetrics, byReader: boolean) => {
+      if (landing.current !== null) {
+        return
+      }
       if (Platform.OS !== 'web') {
         record(metrics)
         return
@@ -81,6 +91,8 @@ export function useBotItemActivityFollow(args: {
       const resized =
         contentSize.height !== contentHeight.current ||
         layoutMeasurement.height !== viewHeight.current
+      const fromEnd = contentSize.height - (contentOffset.y + layoutMeasurement.height)
+      const wentUp = contentOffset.y < offset.current - 1 && fromEnd > 1
       offset.current = contentOffset.y
       viewHeight.current = layoutMeasurement.height
       contentHeight.current = contentSize.height
@@ -97,9 +109,14 @@ export function useBotItemActivityFollow(args: {
       } else {
         centring.current = null
       }
-      report(event.nativeEvent, step === 'reader' && !resized)
+      // The fold moves the page up too, but only as far as its end.
+      const leaves = landing.current !== null && step === 'reader' && wentUp
+      if (leaves) {
+        stopLanding()
+      }
+      report(event.nativeEvent, leaves || (step === 'reader' && !resized))
     },
-    [report, scopeKey]
+    [report, scopeKey, stopLanding]
   )
   const pin = tail.pinToTailAfterContentResize
   const recheckEnd = useCallback(() => {
@@ -119,7 +136,9 @@ export function useBotItemActivityFollow(args: {
   const onContentSizeChange = useCallback(
     (width: number, height: number) => {
       contentHeight.current = height
-      pin(width, height)
+      if (landing.current === null) {
+        pin(width, height)
+      }
       recheckEnd()
     },
     [pin, recheckEnd]
@@ -159,12 +178,22 @@ export function useBotItemActivityFollow(args: {
   const onLayout = useCallback(
     (event: { nativeEvent: { layout: { height: number } } }) => {
       viewHeight.current = event.nativeEvent.layout.height
-      pinOnLayout()
+      if (landing.current === null) {
+        pinOnLayout()
+      }
       recheckEnd()
     },
     [pinOnLayout, recheckEnd]
   )
-  const release = tail.releaseFollow
+  const { releaseFollow, beginUserScroll } = tail
+  const release = useCallback(() => {
+    stopLanding()
+    releaseFollow()
+  }, [stopLanding, releaseFollow])
+  const beginDrag = useCallback(() => {
+    stopLanding()
+    beginUserScroll()
+  }, [stopLanding, beginUserScroll])
   /** A span measured in the window to the middle of the view, as the desktop centres a question. */
   const center = useCallback(
     (y: number, height: number, animated: boolean) => {
@@ -187,7 +216,25 @@ export function useBotItemActivityFollow(args: {
     centring.current = null
     followTail()
   }, [followTail])
-  return { tail, ref, onScroll, onContentSizeChange, onEarlierShown, onLayout, center, jumpToTail }
+  const landAtTail = useCallback(() => {
+    stopLanding()
+    landing.current = setTimeout(() => {
+      landing.current = null
+      jumpToTail()
+    }, foldHoldMs(false))
+  }, [jumpToTail, stopLanding])
+  useEffect(() => stopLanding, [scopeKey, stopLanding])
+  return {
+    tail: { ...tail, releaseFollow: release, beginUserScroll: beginDrag },
+    ref,
+    onScroll,
+    onContentSizeChange,
+    onEarlierShown,
+    onLayout,
+    center,
+    jumpToTail,
+    landAtTail
+  }
 }
 
 const EMPTY_ASK_IDS: ReadonlySet<string> = new Set()

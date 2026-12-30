@@ -1,6 +1,6 @@
-// An owner's move to an open status, or a snooze, as its item will read, drawn from the tap until the host's
-// own copy lands. It stands over one version of the item, which any change the host makes moves past. Only
-// for drawing: what decides on the host's word (retiring a kept answer) reads the item itself.
+// An owner's moves and snoozes as their item will read, drawn from the tap until the host's own copy lands.
+// Each stands over one version of the item, which any change the host makes moves past. Only for drawing:
+// what decides on the host's word (retiring a kept answer) reads the item itself.
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import type { BotItem, BotItemStatus } from '../../../../src/shared/bots/items/bot-items'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
@@ -56,32 +56,24 @@ export function holdBotItemMove(
 export const botItemMoves = (item: BotItem, to: BotItemStatus, note?: string): boolean =>
   item.status !== to || (to === 'waiting' && note !== undefined && note !== item.wait?.text)
 
-/** What a move to an open status leaves on an item, as its host writes it: a move also ends a snooze. */
+/** What a status move leaves on an item, as its host writes it: a move also ends a snooze. */
 export function botItemStatusChange(to: BotItemStatus, note?: string): Change {
   const now = Date.now()
+  const closed = to === 'done' || to === 'canceled'
   return {
     status: to,
     snoozedUntil: null,
     lastActivityAt: now,
-    closedAt: null,
-    closeNote: null,
+    closedAt: closed ? now : null,
+    closeNote: closed ? (note ?? null) : null,
     wait: to === 'waiting' && note ? { text: note, at: now } : null
   }
 }
 
-/** A close (./needs-you-held-answers) takes the place of any move still drawn on its items. */
-export function dropBotItemMoves(hostKey: string, items: readonly BotItem[]): void {
-  const left = new Map(held)
-  items.forEach((item) => left.delete(keyOf(hostKey, item)))
-  if (left.size !== held.size) {
-    publish(left)
-  }
-}
-
-/** Items on `hostKey` with the moves held on them; untouched ones, and a list of them, keep their identity. */
+/** Draws the moves held on `hostKey`'s items, newest last; `held` false while there are none to draw. */
 export function useHeldBotItemMoves(hostKey: string) {
   const moves = useSyncExternalStore(listeners.subscribe, () => held)
-  const one = useCallback(
+  const draw = useCallback(
     (item: BotItem): BotItem => {
       const mine = moves
         .get(keyOf(hostKey, item))
@@ -90,14 +82,5 @@ export function useHeldBotItemMoves(hostKey: string) {
     },
     [hostKey, moves]
   )
-  return useMemo(
-    () => ({
-      one,
-      all: (items: BotItem[]): BotItem[] => {
-        const drawn = items.map(one)
-        return drawn.some((item, index) => item !== items[index]) ? drawn : items
-      }
-    }),
-    [one]
-  )
+  return useMemo(() => ({ draw, held: moves.size > 0 }), [draw, moves])
 }
