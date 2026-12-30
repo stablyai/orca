@@ -441,28 +441,29 @@ describe('Telegram connector offline E2E', () => {
         }
       })
     const created = { forum_topic_created: { name: 'New chat', is_name_implicit: true as const } }
+    /** A topic and its first message, which replies to the one that made it, as every later one. */
+    const start = (topic: number, first: Partial<TelegramMessage>, from = 5001, chatId = from) => {
+      const made = { ...created, date: first.date ?? FIXED_NOW_SEC }
+      say(topic, made, from, chatId)
+      const chat = { id: chatId, type: 'private' as const }
+      const reply = { reply_to_message: { ...made, message_id: messageId, chat } }
+      say(topic, { ...reply, ...first, date: FIXED_NOW_SEC }, from, chatId)
+      return reply
+    }
     const refusal = { status: 400, errorCode: 400, description: 'Bad Request: not enough rights' }
     fake.injectNextError(SCOUT_TOKEN, 'editForumTopic', refusal)
-    say(11, created)
-    say(12, created)
-    say(11, { text: '@scout_a8f29c10fe_bot plan the\ngarden  party' })
-    say(12, { text: `Book ${'a'.repeat(72)}👩‍💻 now` })
-    say(11, { text: 'and the cake' })
+    const eleven = start(11, { text: '@scout_a8f29c10fe_bot plan the\ngarden  party' })
+    start(12, { text: `Book ${'a'.repeat(72)}👩‍💻 now` })
+    say(11, { ...eleven, text: 'and the cake' })
     // Telegram tells no bot of a rename, so a person may have named each of these by now.
-    say(13, { forum_topic_created: { name: 'Taxes' } })
-    say(13, { text: 'sort receipts' })
-    say(14, created)
-    say(14, { text: '🎉' })
-    say(14, { text: 'find a train' })
-    say(15, { ...created, date: FIXED_NOW_SEC - 60 })
-    say(15, { text: 'water the plants' })
-    say(18, created) // The next one is outside it.
-    say(18, { text: 'buy milk', is_topic_message: undefined, message_thread_id: undefined })
-    say(18, { text: 'paint the fence' })
-    say(16, created, 6002)
-    say(16, { text: 'let me in' }, 6002)
-    say(17, created, 5001, -1001234)
-    say(17, { text: '@scout_a8f29c10fe_bot hello' }, 5001, -1001234)
+    say(14, { ...start(14, { text: '🎉 1️⃣ ℹ️' }), text: 'find a train' })
+    start(15, { text: 'water the plants', date: FIXED_NOW_SEC - 60 })
+    // The first message came without its topic's number, so the next one isn't the first.
+    const outside = { is_topic_message: undefined, message_thread_id: undefined }
+    say(18, { ...start(18, { text: 'buy milk', ...outside }), text: 'paint the fence' })
+    start(19, { text: 'mow the lawn', message_thread_id: undefined })
+    start(16, { text: 'let me in' }, 6002)
+    start(17, { text: '@scout_a8f29c10fe_bot hello' }, 5001, -1001234)
     await vi.waitFor(() =>
       expect(seamStarts.map((s) => s.externalId)).toContain('telegram:800101:-1001234:topic:17')
     )

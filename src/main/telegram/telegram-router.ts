@@ -49,11 +49,38 @@ const isTelegramGroup = ({ chat }: TelegramMessage): boolean =>
 const isStatusLine = (msg: TelegramMessage): boolean =>
   msg.text !== undefined && !msg.forward_origin && telegramTextWithLinks(msg) === WORKING_TEXT
 
+/** The name a private topic gets from its very first message, right after it was made. Telegram doesn't
+ *  tell a bot when a person renames one, so naming it any later could undo that. */
+function firstMessageTopicName(
+  msg: TelegramMessage,
+  { botUsername }: TelegramBotRef,
+  now: number
+): string | undefined {
+  // Each message in a topic replies to the one that made it; the first has the next number.
+  const made = msg.reply_to_message
+  const isFirst =
+    made?.forum_topic_created?.is_name_implicit && msg.message_id === made.message_id + 1
+  // Someone else's words name nothing; without its own topic number it may be from outside it.
+  const isOwn = msg.message_thread_id && !msg.forward_origin && !msg.via_bot
+  if (!isFirst || !isOwn || now - made.date * 1_000 > TOPIC_NAMING_WINDOW_MS) {
+    return undefined
+  }
+  const entities = msg.entities ?? msg.caption_entities
+  const own = stripMention(msg.text ?? msg.caption ?? '', botUsername, entities)
+  const line = own.replace(/\s+/g, ' ')
+  // An emoji can hold a digit or a letter. Without words, or with a bare command, nothing changes.
+  const words = line.replace(/\p{Emoji}(?:\uFE0F\u20E3?|\u20E3)/gu, '')
+  if (!/[\p{L}\p{N}]/u.test(words) || /^(?:[/!]\S*$|\/start\s)/.test(line)) {
+    return undefined
+  }
+  const clipped = clipAtWord(line, MAX_TOPIC_NAME)
+  // Cut again at the same place, never inside a combined emoji.
+  return clipped === line ? line : `${sliceAtGraphemeCodeUnitLimit(line, clipped.length - 1)}…`
+}
+
 export class TelegramRouter {
   private readonly admission: LocalConnectorAdmission
   private readonly privateTopics = new Map<string, { threadId: number; at: number }>()
-  /** When each private topic was made that Telegram named and that has no message yet. */
-  private readonly newTopics = new Map<string, number>()
 
   constructor(
     private readonly deps: {
@@ -149,9 +176,6 @@ export class TelegramRouter {
       const topicKey = `${botId}:${msg.chat.id}`
       if (msg.forum_topic_created && msg.message_thread_id) {
         this.privateTopics.set(topicKey, { threadId: msg.message_thread_id, at: now })
-        if (msg.forum_topic_created.is_name_implicit) {
-          this.newTopics.set(`${topicKey}:${msg.message_thread_id}`, msg.date * 1_000)
-        }
         return IGNORE
       }
       let threadId =
@@ -162,7 +186,6 @@ export class TelegramRouter {
         threadId = recent.threadId
         this.privateTopics.delete(topicKey)
       }
-      const topicName = this.takeTopicName(`${topicKey}:${threadId}`, msg, botRef, now)
       const decision = this.admission.evaluate(
         bot,
         botRef.ownerUserId,
@@ -205,7 +228,7 @@ export class TelegramRouter {
         isDm: true,
         isNewThread: false,
         context: [...quotedTelegramContext(botRef, bot, msg), ...own.forwarded],
-        topicName
+        topicName: firstMessageTopicName(msg, botRef, now)
       }
       return (await this.deps.answeredByTyping?.(routed)) ? IGNORE : routed
     }
@@ -332,33 +355,6 @@ export class TelegramRouter {
           )
         : []
     return { ...routed, context: [...recent, ...quoted, ...own.forwarded] }
-  }
-
-  /** The name a topic gets from its very first message, right after it was made. Telegram doesn't tell
-   *  a bot when a person renames a private topic, so naming it any later could undo that. */
-  private takeTopicName(
-    topic: string,
-    msg: TelegramMessage,
-    botRef: TelegramBotRef,
-    now: number
-  ): string | undefined {
-    const madeAt = this.newTopics.get(topic) ?? 0
-    this.newTopics.delete(topic)
-    // Someone else's words name nothing; one without its topic's number may be from outside it.
-    const isOwn = msg.is_topic_message && !msg.forward_origin && !msg.via_bot
-    if (!isOwn || now - madeAt > TOPIC_NAMING_WINDOW_MS) {
-      return undefined
-    }
-    const entities = msg.entities ?? msg.caption_entities
-    const own = stripMention(msg.text ?? msg.caption ?? '', botRef.botUsername, entities)
-    const line = own.replace(/\s+/g, ' ')
-    // Neither words nor more than a bare command: Telegram's own name stays.
-    if (!/[\p{L}\p{N}]/u.test(line) || /^(?:[/!]\S*$|\/start\s)/.test(line)) {
-      return undefined
-    }
-    const clipped = clipAtWord(line, MAX_TOPIC_NAME)
-    // Cut again at the same place, never inside a combined emoji.
-    return clipped === line ? line : `${sliceAtGraphemeCodeUnitLimit(line, clipped.length - 1)}…`
   }
 
   /** Claims a message and records who sent it; null when nothing more is done with it. */
