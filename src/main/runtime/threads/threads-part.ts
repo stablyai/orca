@@ -197,15 +197,20 @@ export class ThreadsPart implements Threads {
   private refreshLook(row: AgentStatusIpcPayload): void {
     const thread = row.state === 'done' ? threadOfRow(row) : undefined
     const record = thread && findThreadRecord(this.store.records(), thread)
-    if (record?.last && record.last.at !== row.stateStartedAt && !lastLook(record, row)) {
-      this.captureOpen(row)
+    if (!record?.last || record.last.at === row.stateStartedAt) {
+      return
+    }
+    // Chosen for while its turn ran, which has now finished.
+    const sameTurn = record.last.turn !== undefined && record.last.turn === threadTurn(row)
+    if (sameTurn || !lastLook(record, row)) {
+      this.captureOpen(row, sameTurn)
     }
   }
 
-  private captureOpen(row: AgentStatusIpcPayload): void {
+  private captureOpen(row: AgentStatusIpcPayload, looksNew = false): void {
     if (!chatPaneKeySessionId(row.paneKey) && row.executionHost !== 'shared') {
       this.noteSeen(row)
-      this.capture(row)
+      this.capture(row, looksNew)
     }
   }
 
@@ -342,7 +347,7 @@ export class ThreadsPart implements Threads {
     }
   }
 
-  private capture(row: LastRow): void {
+  private capture(row: LastRow, looksNew = false): void {
     const turn = threadTurn(row)
     const seen = this.lastSeen.get(row.paneKey)
     const identity = threadOfRow(row)
@@ -356,7 +361,7 @@ export class ThreadsPart implements Threads {
       return
     }
     const prior = findThreadRecord(this.store.records(), identity)
-    const unchanged = lastLook(prior, row)
+    const unchanged = looksNew ? undefined : lastLook(prior, row)
     const title = seen?.title || getAgentRowPrimaryText({ prompt: row.prompt })
     this.store.put({
       ...identity,
