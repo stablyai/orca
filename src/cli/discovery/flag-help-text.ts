@@ -157,5 +157,13 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--expect-url <url>     Fail before acting unless the page is at this exact absolute URL',
   profile: '--profile <id>        Browser profile id',
   'show-profile': '--show-profile        Include tab profile in text output',
+  days: '--days <1..365>        Override temp folder retention window in days',
+  'dry-run':
+    '--dry-run              Preview planned moves and deletions without changing any files',
+  'move-home':
+    '--move-home            Move unpinned non-home clutter from bot home to its temp folder',
+  'no-clean-temp': '--no-clean-temp        Skip deleting expired files from the bot temp folder',
+  'temp-retention-days':
+    '--temp-retention-days <1..365|off> Automatic clean-up retention days for a bot temp folder, or off',
   format: '--format <png|jpeg>    Screenshot image format'
 }

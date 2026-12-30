@@ -28907,6 +28907,16 @@
       "directory": "This permanently deletes the directory and its contents. This cannot be undone.",
       "file": "This permanently deletes the file. This cannot be undone.",
       "items": "This permanently deletes the selected items and any directory contents. This cannot be undone."
+    },
+    "botHome": {
+      "summaryWithPinned": "Home {{home}} · Pinned {{pinned}} · Other {{other}}",
+      "summary": "Home {{home}} · Other {{other}}",
+      "cleanupAction": "Clean up…",
+      "pinnedBadge": "Pinned",
+      "homeBadge": "Home",
+      "otherBadge": "Other",
+      "pinAction": "Pin to bot home",
+      "unpinAction": "Unpin from bot home"
     }
   },
   "sparsePreset": {
@@ -35080,7 +35090,45 @@
       "sharingOn": "On",
       "project": "Project",
       "standaloneBot": "None (standalone)",
-      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
+      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs.",
+      "tempFiles": {
+        "groupTitle": "Files & storage",
+        "title": "Temporary folder & clean-up",
+        "days_one": "{{count}} day",
+        "days_other": "{{count}} days",
+        "folderGroup": "Temporary folder",
+        "folderFoot": "Stored outside this bot’s home folder and exposed to its sessions and workers as {{env}}.",
+        "folderPath": "Temporary folder path",
+        "loadingPath": "Loading folder path…",
+        "retentionTitle": "Auto-clean temporary folder",
+        "retentionDetail": "Automatically delete files in the temporary folder older than this many days. Home files are never moved automatically.",
+        "pinnedGroup": "Pinned home files",
+        "pinnedFoot": "Built-in bot files (SOUL.md, MEMORY.md, memory/, AGENTS.md, CLAUDE.md, bot.json) and pinned entries stay in the home folder during tidying. Right-click a top-level file in the Files tab to pin or unpin it.",
+        "noPinned": "No pinned files",
+        "unpin": "Unpin",
+        "cleanupGroup": "Preview & clean-up",
+        "cleanupFoot": "Run a dry run first to inspect every file that would move or delete. Git worktrees, symlinks, pinned entries, and files in use are always skipped.",
+        "previewing": "Checking files…",
+        "previewAction": "Preview clean-up (Dry run)",
+        "moveClutterAction": "Move clutter to temp",
+        "deleteExpiredAction": "Delete expired temp",
+        "cleanUpAllAction": "Clean up",
+        "cleanupDone": "Moved {{moved}} item(s) to temporary folder and deleted {{deleted}} expired item(s).",
+        "nothingPlanned": "Dry run complete: nothing to move or delete.",
+        "plannedMoves": "Would move from home to temporary folder ({{count}})",
+        "plannedDeletes": "Would delete from temporary folder ({{count}})",
+        "skippedHeading": "Protected / skipped ({{count}})",
+        "homeKeepSummary_one": "{{count}} built-in bot home file kept.",
+        "homeKeepSummary_other": "{{count}} built-in bot home files kept.",
+        "skipReason": {
+          "homeKeep": "Bot home file",
+          "pinned": "Pinned",
+          "gitWorktree": "Git worktree",
+          "symlink": "Symlink",
+          "inUse": "In use",
+          "withinRetention": "Within retention"
+        }
+      }
     },
     "items": {
       "activity": {

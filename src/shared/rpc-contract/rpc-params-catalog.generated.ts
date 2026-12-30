@@ -348,6 +348,7 @@ import {
   BotTeamSharesRemove,
   BotTeamSharesResend
 } from './bots-team-shares-params'
+import { BotTempFilesCleanupParams, BotTempFilesInfoParams } from './bots-temp-files-params'
 import {
   BotToolAdd,
   BotToolFinishSignIn,
@@ -1632,6 +1633,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.discord.setDefaultBot': BotDiscordDefaultBot,
   'bots.discord.state': null,
   'bots.discord.unlink': BotDiscordUnlink,
+  'bots.files.cleanup': BotTempFilesCleanupParams,
+  'bots.files.tempInfo': BotTempFilesInfoParams,
   'bots.github.setDefaultBot': BotGitHubDefaultBot,
   'bots.github.state': null,
   'bots.github.unlink': BotGitHubUnlink,

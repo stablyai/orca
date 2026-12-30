@@ -50,6 +50,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
   }
+  if (u.tempRetentionDays !== undefined || u.pinnedHomeFiles !== undefined) {
+    const refusal = 'Only your owner changes temporary folder clean-up or pinned files, in Orca.'
+    if (isTeammate) {
+      throw new InvalidArgumentError(refusal)
+    }
+    await ownersRequestOnly(context, refusal, { botToken: params.botToken })
+  }
   if (
     u.members !== undefined ||
     u.addMembers !== undefined ||

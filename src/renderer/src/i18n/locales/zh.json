@@ -28619,6 +28619,16 @@
       "directory": "这会永久删除该目录及其内容，此操作无法撤销",
       "file": "这会永久删除该文件，此操作无法撤销",
       "items": "这会永久删除所选的各项及任何目录内容，此操作无法撤销"
+    },
+    "botHome": {
+      "summaryWithPinned": "主目录 {{home}} · 已固定 {{pinned}} · 其他 {{other}}",
+      "summary": "主目录 {{home}} · 其他 {{other}}",
+      "cleanupAction": "清理…",
+      "pinnedBadge": "已固定",
+      "homeBadge": "主目录",
+      "otherBadge": "其他",
+      "pinAction": "固定到机器人主目录",
+      "unpinAction": "从机器人主目录取消固定"
     }
   },
   "sparsePreset": {
@@ -34344,6 +34354,44 @@
       "tidyUpShort": {
         "day": "每天",
         "sevenDays": "每 7 天"
+      },
+      "tempFiles": {
+        "groupTitle": "文件与存储",
+        "title": "临时文件夹与清理",
+        "days_one": "{{count}} 天",
+        "days_other": "{{count}} 天",
+        "folderGroup": "临时文件夹",
+        "folderFoot": "保存在此机器人主目录之外，并通过环境变量 {{env}} 提供给其会话和工作进程。",
+        "folderPath": "临时文件夹路径",
+        "loadingPath": "正在加载文件夹路径…",
+        "retentionTitle": "自动清理临时文件夹",
+        "retentionDetail": "自动删除临时文件夹中超过该天数的文件。主目录中的文件绝不会自动移出。",
+        "pinnedGroup": "已固定的主目录文件",
+        "pinnedFoot": "内置机器人文件（SOUL.md、MEMORY.md、memory/、AGENTS.md、CLAUDE.md、bot.json）和已固定项在整理时会保留在主目录中。在“文件”标签页右键单击顶层文件即可固定或取消固定。",
+        "noPinned": "暂无已固定文件",
+        "unpin": "取消固定",
+        "cleanupGroup": "预览与清理",
+        "cleanupFoot": "先执行试运行，预览将要移动或删除的文件。Git 工作树、符号链接、已固定项以及正在使用的文件始终会被跳过。",
+        "previewing": "正在检查文件…",
+        "previewAction": "预览清理（试运行）",
+        "moveClutterAction": "移至临时文件夹",
+        "deleteExpiredAction": "删除过期临时文件",
+        "cleanUpAllAction": "清理",
+        "cleanupDone": "已将 {{moved}} 项移至临时文件夹，并删除 {{deleted}} 个过期项。",
+        "nothingPlanned": "试运行完成：没有需要移动或删除的文件。",
+        "plannedMoves": "将从主目录移至临时文件夹（{{count}}）",
+        "plannedDeletes": "将从临时文件夹删除（{{count}}）",
+        "skippedHeading": "已保护 / 已跳过（{{count}}）",
+        "homeKeepSummary_one": "已保留 {{count}} 个内置机器人主目录文件。",
+        "homeKeepSummary_other": "已保留 {{count}} 个内置机器人主目录文件。",
+        "skipReason": {
+          "homeKeep": "机器人主目录文件",
+          "pinned": "已固定",
+          "gitWorktree": "Git 工作树",
+          "symlink": "符号链接",
+          "inUse": "正在使用",
+          "withinRetention": "在保留期内"
+        }
       }
     },
     "cloudSignIn": {

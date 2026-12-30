@@ -1,4 +1,5 @@
 import { hostSalvageStore } from '../../../bots/soul-memory/bot-memory-salvage-store'
+import { removeBotTempFolder } from '../../../bots/temp-files/bot-temp-folder'
 import { revokeDeletedBotShareDevices } from '../../../bots/team-share/bot-share-access'
 import type { BotController } from '../../../bots/core/bot-controller'
 import type { UnsettledBotSessions } from '../../../bots/chats/bot-unsettled-sessions'
@@ -61,6 +62,7 @@ export async function forgetDeletedBot(
   void forgetOnTelegram(messaging, botId)?.catch(() => undefined)
   void messaging.larkHost?.forgetBot(botId).catch(() => undefined)
   void bots.slackIcons.forget(botId).catch(() => undefined)
+  void removeBotTempFolder(botId).catch(() => undefined)
 }
 
 function forgetOnTelegram(

@@ -16,6 +16,7 @@ import { BotComputerPage } from './BotComputerPage'
 import { BotMemoryTopicFiles } from './BotMemoryTopicFiles'
 import type { BotSettingsPlace } from '@/lib/bots/settings/bot-settings-place'
 import { BotSharingPage } from './BotSharingPage'
+import { BotTempFilesSection } from './BotTempFilesSection'
 import { BotWhoCanAskPage } from './BotWhoCanAskPage'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
@@ -75,6 +76,8 @@ export function BotSettingsSubpage({
       ) : (
         <NoHome bot={bot} />
       )
+    case 'temp-files':
+      return <BotTempFilesSection bot={bot} update={update} />
     case 'connectors':
       return <BotConnectorsSection bot={bot} />
     case 'who-can-ask':

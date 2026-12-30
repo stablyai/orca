@@ -141,6 +141,17 @@ export function bindLookAroundToAutomations(
       void Promise.resolve()
         .then(() => runtime.parts.bots.botItems.waitingCheckBackTick(Date.now()))
         .catch((error: unknown) => console.warn('[bots] waiting check-back tick failed', error))
+      if (
+        runtime.parts.bots.records
+          .list()
+          .some((bot) => typeof bot.tempRetentionDays === 'number' && bot.tempRetentionDays >= 1)
+      ) {
+        void import('../temp-files/bot-temp-cleanup-runtime')
+          .then(({ runtimeBotTempCleanupScheduler }) =>
+            runtimeBotTempCleanupScheduler(runtime).tick()
+          )
+          .catch((error: unknown) => console.warn('[bots] temp clean-up tick failed', error))
+      }
     }
   }
 }

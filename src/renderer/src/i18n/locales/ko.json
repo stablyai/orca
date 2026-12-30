@@ -28613,6 +28613,16 @@
       "directory": "디렉터리와 그 안의 모든 항목이 영구 삭제됩니다. 이 작업은 취소할 수 없습니다.",
       "file": "파일이 영구 삭제됩니다. 이 작업은 취소할 수 없습니다.",
       "items": "선택한 항목과 선택한 디렉터리의 모든 내용이 영구 삭제됩니다. 이 작업은 취소할 수 없습니다."
+    },
+    "botHome": {
+      "summaryWithPinned": "홈 {{home}} · 고정됨 {{pinned}} · 기타 {{other}}",
+      "summary": "홈 {{home}} · 기타 {{other}}",
+      "cleanupAction": "정리…",
+      "pinnedBadge": "고정됨",
+      "homeBadge": "홈",
+      "otherBadge": "기타",
+      "pinAction": "봇 홈에 고정",
+      "unpinAction": "봇 홈에서 고정 해제"
     }
   },
   "sparsePreset": {
@@ -35235,6 +35245,44 @@
       "tidyUpShort": {
         "day": "매일",
         "sevenDays": "7일마다"
+      },
+      "tempFiles": {
+        "groupTitle": "파일 및 저장소",
+        "title": "임시 폴더 및 정리",
+        "days_one": "{{count}}일",
+        "days_other": "{{count}}일",
+        "folderGroup": "임시 폴더",
+        "folderFoot": "이 봇의 홈 폴더 밖에 저장되며 세션과 워커에 {{env}} 환경 변수로 전달됩니다.",
+        "folderPath": "임시 폴더 경로",
+        "loadingPath": "폴더 경로 불러오는 중…",
+        "retentionTitle": "임시 폴더 자동 정리",
+        "retentionDetail": "임시 폴더에서 이 기간이 지난 파일을 자동으로 삭제합니다. 홈 파일은 자동으로 이동되지 않습니다.",
+        "pinnedGroup": "고정된 홈 파일",
+        "pinnedFoot": "기본 봇 파일(SOUL.md, MEMORY.md, memory/, AGENTS.md, CLAUDE.md, bot.json)과 고정된 항목은 정리 시 홈 폴더에 유지됩니다. 파일 탭에서 최상위 파일을 오른쪽 클릭해 고정하거나 해제할 수 있습니다.",
+        "noPinned": "고정된 파일 없음",
+        "unpin": "고정 해제",
+        "cleanupGroup": "미리보기 및 정리",
+        "cleanupFoot": "먼저 드라이 런으로 이동되거나 삭제될 파일을 확인하세요. Git 워크트리, 심볼릭 링크, 고정된 항목, 사용 중인 파일은 항상 건너뜁니다.",
+        "previewing": "파일 확인 중…",
+        "previewAction": "정리 미리보기 (드라이 런)",
+        "moveClutterAction": "임시 폴더로 이동",
+        "deleteExpiredAction": "만료된 임시 파일 삭제",
+        "cleanUpAllAction": "정리",
+        "cleanupDone": "항목 {{moved}}개를 임시 폴더로 이동하고 만료된 항목 {{deleted}}개를 삭제했습니다.",
+        "nothingPlanned": "드라이 런 완료: 이동하거나 삭제할 항목이 없습니다.",
+        "plannedMoves": "홈에서 임시 폴더로 이동 예정 ({{count}})",
+        "plannedDeletes": "임시 폴더에서 삭제 예정 ({{count}})",
+        "skippedHeading": "보호됨 / 건너뜀 ({{count}})",
+        "homeKeepSummary_one": "기본 봇 홈 파일 {{count}}개가 유지됩니다.",
+        "homeKeepSummary_other": "기본 봇 홈 파일 {{count}}개가 유지됩니다.",
+        "skipReason": {
+          "homeKeep": "봇 홈 파일",
+          "pinned": "고정됨",
+          "gitWorktree": "Git 워크트리",
+          "symlink": "심볼릭 링크",
+          "inUse": "사용 중",
+          "withinRetention": "보관 기간 내"
+        }
       }
     },
     "failures": {

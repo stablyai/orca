@@ -7,6 +7,7 @@ import {
   type BotWorkChoicesEdit,
   BotWorkChoicesEditSchema
 } from '#shared/bots/settings/bot-work-choices'
+import { BotTempRetentionDaysSchema } from '#shared/bots/temp-files/bot-temp-files'
 import { BotSetupEditSchema, type BotSetupEdit } from '../../shared/rpc-contract/bots-params'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -67,6 +68,22 @@ function parseWorkChoices(flags: HandlerContext['flags']): BotWorkChoicesEdit | 
   return parsed.data
 }
 
+function parseTempRetentionDays(flags: HandlerContext['flags']): number | null | undefined {
+  const raw = getPresentNonBlankStringFlag(flags, 'temp-retention-days')
+  if (raw === undefined) {
+    return undefined
+  }
+  const lowered = raw.toLowerCase()
+  if (lowered === 'off' || lowered === 'none' || lowered === 'default' || lowered === 'null') {
+    return null
+  }
+  const parsed = BotTempRetentionDaysSchema.safeParse(Number(raw))
+  if (!parsed.success) {
+    invalid('Pass --temp-retention-days <1..365|off>.')
+  }
+  return parsed.data
+}
+
 /** An older host refuses a key it does not know; the rest of the command never reached it. */
 async function onNewEnoughHost<T>(write: Promise<T>): Promise<T> {
   try {
@@ -75,7 +92,7 @@ async function onNewEnoughHost<T>(write: Promise<T>): Promise<T> {
     if (
       error instanceof RuntimeClientError &&
       error.code === 'invalid_argument' &&
-      /unrecognized key.*(setupEdit|codeWork|questions)/i.test(error.message)
+      /unrecognized key.*(setupEdit|codeWork|questions|tempRetentionDays)/i.test(error.message)
     ) {
       throw new RuntimeClientError(
         'incompatible_runtime',
@@ -134,6 +151,35 @@ async function setWorkChoices(
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async (ctx) => {
     const { flags, client, json } = ctx
+    const tempRetentionDays = parseTempRetentionDays(flags)
+    if (tempRetentionDays !== undefined) {
+      if (
+        ['agent', 'model', 'effort', 'code-work', 'questions', 'all-bots'].some((flag) =>
+          flags.has(flag)
+        )
+      ) {
+        invalid('Set --temp-retention-days apart from agent, model, effort, or work-choice flags.')
+      }
+      const selector = getPresentNonBlankStringFlag(flags, 'bot')
+      const bot = selector ? await findBot(client, selector) : await readCallerBot(client)
+      if (!bot) {
+        invalid('Pass --bot <name>.')
+      }
+      const botToken = !client.isRemote ? readInjectedBotToken() : undefined
+      const result = await onNewEnoughHost(
+        callBots(client, 'bots.update', {
+          botId: bot.id,
+          ...(botToken ? { botToken } : {}),
+          updates: { tempRetentionDays }
+        })
+      )
+      printResult(result, json, ({ bot: updated }) =>
+        updated.tempRetentionDays === undefined
+          ? `Turned off automatic temporary folder clean-up for ${updated.name}.`
+          : `Updated ${updated.name}'s temporary folder clean-up retention to ${updated.tempRetentionDays} days.`
+      )
+      return
+    }
     const choices = parseWorkChoices(flags)
     if (choices) {
       await onNewEnoughHost(setWorkChoices(ctx, choices))

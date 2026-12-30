@@ -1,4 +1,5 @@
 // What a tool process several chats share gives one session's tools in place of a chat's own seal.
+import { BOT_TEMP_DIR_ENV } from '#shared/bots/temp-files/bot-temp-files'
 import {
   CALLER_IDENTITY_ENV,
   ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
@@ -56,6 +57,7 @@ export function sharedToolProcessSessionEnv(
       ...Object.fromEntries(CALLER_IDENTITY_ENV.map((key) => [key, null])),
       [ORCA_AGENT_SESSION_TOOL_TOKEN_ENV]: token,
       [NATIVE_CHAT_SCRATCH_DIR_ENV]: sealed[NATIVE_CHAT_SCRATCH_DIR_ENV] ?? null,
+      [BOT_TEMP_DIR_ENV]: sealed[BOT_TEMP_DIR_ENV] ?? null,
       ...(visualsPrompt ? { [SHARED_TOOL_PROCESS_VISUALS_PROMPT_FIELD]: visualsPrompt } : {})
     }
   }

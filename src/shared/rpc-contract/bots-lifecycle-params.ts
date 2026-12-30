@@ -1,5 +1,9 @@
 import { BotWorkChoicesEditSchema } from '../bots/settings/bot-work-choices'
 import { TIDY_UP_EVERY_CHOICES, TidyUpTimeSchema } from '../bots/soul-memory/bot-tidy-up'
+import {
+  BotPinnedHomeFilesSchema,
+  BotTempRetentionDaysSchema
+} from '../bots/temp-files/bot-temp-files'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BOT_IMPORT_REPLY_MAX, BotImportFromSchema } from '../bots/create/bot-import'
@@ -240,6 +244,10 @@ export const BotUpdate = lazyZodSchema(() =>
          *  Applied inside the host's update queue, so a claim is a compare-and-set. */
         offerAnswer: BotOfferAnswerUpdateSchema.optional(),
         itemsStale: BotItemsStaleSchema.optional(),
+        /** Days (1..365) before entries in the bot's temp folder auto-clean; null disables auto-cleanup. */
+        tempRetentionDays: BotTempRetentionDaysSchema.nullable().optional(),
+        /** Top-level entry names in the bot's home pinned by the owner so tidying never moves them out. */
+        pinnedHomeFiles: BotPinnedHomeFilesSchema.optional(),
         ...BotWorkChoicesEditSchema.shape,
         slackMirror: z.boolean().optional()
       })

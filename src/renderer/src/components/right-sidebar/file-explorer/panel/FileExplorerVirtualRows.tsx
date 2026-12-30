@@ -21,6 +21,8 @@ import { useFileExplorerShownReadError } from '../tree/use-file-explorer-shown-r
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { getFileExplorerOperationExecutionHostId } from '@/lib/files/explorer/file-explorer-operation-owner'
+import { findFirstOtherBotHomePath } from '../tree/bot-home-file-grouping'
+import { classifyBotHomeEntry } from '#shared/bots/temp-files/bot-temp-files'
 import type { WorkspaceFileDragSource } from '@/lib/files/drop/workspace-file-drag'
 
 type NodeActions = {
@@ -72,6 +74,8 @@ type FileExplorerVirtualRowsProps = NodeActions & {
   dropTargetDir: string | null
   dragSourcePath: string | null
   nativeDropTargetDir: string | null
+  botHomePinnedFiles?: readonly string[] | null
+  onToggleBotHomePin?: (entryName: string, nextPinned: boolean) => void
 }
 
 /** Hidden selections still drag; fall back to cached host ownership when the projection omits them. */
@@ -216,8 +220,15 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
     onNativeDragExpandDir,
     dropTargetDir,
     dragSourcePath,
-    nativeDropTargetDir
+    nativeDropTargetDir,
+    botHomePinnedFiles = null,
+    onToggleBotHomePin
   } = props
+
+  const firstOtherBotHomePath = React.useMemo(
+    () => findFirstOtherBotHomePath(rowProjection, botHomePinnedFiles),
+    [botHomePinnedFiles, rowProjection]
+  )
 
   const visibleSelectionCount = rowProjection.countVisiblePaths(selectedPaths)
   // These actions need the current selection and directory listing only at event time.
@@ -291,6 +302,11 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               dropTargetDir === rowParentDir &&
               dropTargetDir !== sourceParentDir) ||
             (nativeDropTargetDir != null && nativeDropTargetDir === rowParentDir)
+          const botHomeRole =
+            botHomePinnedFiles !== null && n.depth === 0 && !segments
+              ? classifyBotHomeEntry(n.name, botHomePinnedFiles)
+              : null
+          const botHomeGroupDivider = botHomeRole === 'other' && firstOtherBotHomePath === n.path
           return (
             <VirtualFileExplorerRow
               key={n.path}
@@ -300,6 +316,9 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               compactExpanded={!!segments && expanded.has(row.path)}
               isDropTarget={isInDropTarget}
               node={n}
+              botHomeRole={botHomeRole}
+              botHomeGroupDivider={botHomeGroupDivider}
+              onToggleBotHomePin={onToggleBotHomePin}
               isExpanded={expanded.has(n.path)}
               isLoading={n.isDirectory && loadingDirPaths.has(n.path)}
               loadError={n.isDirectory ? shownReadError(dirCache?.[n.path]?.error ?? null) : null}

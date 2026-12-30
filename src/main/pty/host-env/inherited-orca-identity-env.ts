@@ -3,6 +3,7 @@
 // desktop app, Electron serve, orcad, the terminal daemon) is never such a child itself, so any copy it
 // inherited names a terminal or agent of whichever Orca launched it, and a child holding it could pass
 // as that owner terminal.
+import { BOT_TEMP_DIR_ENV } from '#shared/bots/temp-files/bot-temp-files'
 import {
   BOT_TOOLS_TOKEN_ENV,
   MCP_TOKEN_ENV,
@@ -41,6 +42,7 @@ export const INHERITED_ORCA_IDENTITY_ENV_KEYS: readonly string[] = [
   'ORCA_PROJECT_GROUP_ID',
   'ORCA_WORKSPACE_ROOT',
   BOT_TOOLS_TOKEN_ENV,
+  BOT_TEMP_DIR_ENV,
   MCP_TOKEN_ENV,
   ...REMOTE_RUNTIME_SELECTOR_ENV_KEYS,
   AGENT_TEAMS_TEAM_ID_ENV,

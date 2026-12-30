@@ -1,7 +1,9 @@
+import { BOT_TEMP_DIR_ENV } from '#shared/bots/temp-files/bot-temp-files'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { Bot } from '../../../shared/bot-types'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { claudeAutoMemoryInUse } from '../../claude/configuration/claude-auto-memory-use'
+import { ensureBotTempFolder, tryBotTempRoot } from '../temp-files/bot-temp-folder'
 import type { SessionEnvLaunch } from '../../runtime/agent-session/launch/structured-session-env-resolver'
 import {
   resolveProjectRuntimeContext,
@@ -86,12 +88,16 @@ export async function resolveBotSessionEnv(
   store: BotProjectRuntimeEnvStore | undefined,
   provider: AgentSessionRecord['provider'],
   launch: SessionEnvLaunch | undefined,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  options?: { tempRoot?: string | null }
 ): Promise<Record<string, string>> {
   if (!bot) {
     return {}
   }
-  const { env } = await resolveBotProjectRuntimeEnv({ bot, store, isOwnerTurn: false })
+  const { env: projectEnv } = await resolveBotProjectRuntimeEnv({ bot, store, isOwnerTurn: false })
+  const tempRoot = options?.tempRoot !== undefined ? options.tempRoot : tryBotTempRoot()
+  const tempDir = tempRoot ? await ensureBotTempFolder(bot.id, tempRoot) : null
+  const env = tempDir ? { ...projectEnv, [BOT_TEMP_DIR_ENV]: tempDir } : projectEnv
   if (
     provider !== 'claude' ||
     !launch?.configDir ||

@@ -15,6 +15,7 @@ import {
   relativePathListsEqual,
   useFileExplorerIgnoredPaths
 } from './use-file-explorer-ignored-paths'
+import { orderBotHomeTopLevelChildren } from './bot-home-file-grouping'
 import { appStoreActions } from '@/store/actions'
 
 const EMPTY_RELATIVE_PATHS: string[] = []
@@ -27,6 +28,7 @@ type VisibleFileExplorerRowProjectionOptions = {
   ignoredSet: Set<string>
   showDotfiles: boolean
   showGitIgnoredFiles: boolean
+  botHomePinnedFiles?: readonly string[] | null
 }
 
 type VisibleFileExplorerRowProjectionInput = {
@@ -111,7 +113,14 @@ export function createVisibleFileExplorerRowProjection(
     if (!cached?.children) {
       return
     }
-    for (const row of listedChildren(cached.children, options.showGitIgnoredFiles)) {
+    const rawChildren = listedChildren(cached.children, options.showGitIgnoredFiles)
+    const children =
+      options.botHomePinnedFiles != null &&
+      parentPath === worktreePath &&
+      displayRootPath === worktreePath
+        ? orderBotHomeTopLevelChildren(rawChildren, options.botHomePinnedFiles)
+        : rawChildren
+    for (const row of children) {
       if (shouldHideRow(row)) {
         continue
       }
@@ -197,13 +206,19 @@ export function useFileExplorerVisibleRowProjection(
   showDotfiles: boolean,
   displayRootPath: string | null = worktreePath,
   compactFolders = true,
-  editingPath?: string
+  projectionExtras?:
+    | string
+    | { editingPath?: string; botHomePinnedFiles?: readonly string[] | null }
 ): {
   rowProjection: FileExplorerRowProjection
   ignoredByRelativePath: Set<string>
   showGitIgnoredFiles: boolean
   toggleGitIgnoredFiles: () => void
 } {
+  const editingPath =
+    typeof projectionExtras === 'string' ? projectionExtras : projectionExtras?.editingPath
+  const botHomePinnedFiles =
+    typeof projectionExtras === 'string' ? undefined : projectionExtras?.botHomePinnedFiles
   const showGitIgnoredFiles = useAppStoreKey(
     'settings',
     (settings) => settings?.showGitIgnoredFiles ?? true
@@ -254,7 +269,8 @@ export function useFileExplorerVisibleRowProjection(
           editingPath,
           ignoredSet,
           showDotfiles,
-          showGitIgnoredFiles
+          showGitIgnoredFiles,
+          botHomePinnedFiles
         }
       ),
     [
@@ -266,7 +282,8 @@ export function useFileExplorerVisibleRowProjection(
       showDotfiles,
       showGitIgnoredFiles,
       worktreePath,
-      displayRootPath
+      displayRootPath,
+      botHomePinnedFiles
     ]
   )
   const ignoredByRelativePath = useMemo(

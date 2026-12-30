@@ -28,6 +28,7 @@ import { withSelectedCodexHomeForOtherAgent } from './structured-chat-codex-home
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../../../pty/host-env/spawn-env-keys'
 import { REMOTE_RUNTIME_SELECTOR_ENV_KEYS } from '../../../pty/host-env/inherited-orca-identity-env'
+import { BOT_TEMP_DIR_ENV } from '#shared/bots/temp-files/bot-temp-files'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
   NATIVE_CHAT_SCRATCH_DIR_ENV
@@ -161,7 +162,11 @@ export function sealSharedToolProcessChild(
   envToDelete: readonly string[]
 ): { env: Record<string, string>; envToDelete: string[] } {
   const caseInsensitive = process.platform === 'win32'
-  const scratchKeys = new Set([NATIVE_CHAT_SCRATCH_DIR_ENV, LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV])
+  const scratchKeys = new Set([
+    NATIVE_CHAT_SCRATCH_DIR_ENV,
+    LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
+    BOT_TEMP_DIR_ENV
+  ])
   const sealed: Record<string, string> = {
     ...Object.fromEntries(
       Object.entries(env).filter(
@@ -175,7 +180,8 @@ export function sealSharedToolProcessChild(
     ...envToDelete,
     ...STRUCTURED_CHILD_ENV_TO_DELETE,
     NATIVE_CHAT_SCRATCH_DIR_ENV,
-    LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
+    LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
+    BOT_TEMP_DIR_ENV
   ])
 }
 

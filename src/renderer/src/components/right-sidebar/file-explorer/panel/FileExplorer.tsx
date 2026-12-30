@@ -52,6 +52,8 @@ import { useWslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-
 import { EmptyFileExplorer } from './EmptyFileExplorer'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { appStoreActions } from '@/store/actions'
+import { BotHomeFilesBar } from './BotHomeFilesBar'
+import { useBotHomeExplorer } from './use-bot-home-explorer'
 import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 
 /** Coordinates scoped navigation while retaining the actual worktree root for file operations and runtime routing. */
@@ -191,6 +193,13 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
     scrollRef,
     refreshDir: tree.refreshDir
   })
+  const botHome = useBotHomeExplorer({
+    activeWorktreeId,
+    worktreePath,
+    displayRootPath,
+    shownDirCache: tree.shownDirCache,
+    readOnly
+  })
   const { rowProjection, ignoredByRelativePath, showGitIgnoredFiles, toggleGitIgnoredFiles } =
     useFileExplorerVisibleRowProjection(
       activeWorktreeId,
@@ -201,7 +210,11 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
       showDotfiles,
       visibleFilesWorktreePath ? displayRootPath : null,
       compactFolders,
-      inlineInputState.inlineInput?.existingPath ?? inlineInputState.inlineInput?.parentPath
+      {
+        editingPath:
+          inlineInputState.inlineInput?.existingPath ?? inlineInputState.inlineInput?.parentPath,
+        botHomePinnedFiles: botHome.pinnedFiles
+      }
     )
   const visibleRowCount = rowProjection.getVisibleCount()
   const manualRefresh = useFileExplorerManualRefresh(tree.refreshTree, refreshSearch)
@@ -353,6 +366,9 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
             sparse={!!activeWorktree?.isSparse}
           />
         )}
+        {botHome.bot && botHome.summary ? (
+          <BotHomeFilesBar bot={botHome.bot} summary={botHome.summary} readOnly={readOnly} />
+        ) : null}
         <FileExplorerSearchPane
           // Local worktrees share one owner key, so the draft is owned per worktree here.
           key={activeWorktreeId ?? ''}
@@ -389,6 +405,8 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
               handleExplorerBackgroundDoubleClick={handleExplorerBackgroundDoubleClick}
               wslHostUnavailable={wslHostUnavailable}
               stoppedWslHost={stoppedWslHost}
+              botHomePinnedFiles={botHome.pinnedFiles}
+              onToggleBotHomePin={botHome.onTogglePin}
             />
           }
         />

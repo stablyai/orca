@@ -14,6 +14,7 @@ export const BOT_OPEN_SETTINGS_PLACES = [
   'soul',
   'memory',
   'memory-history',
+  'temp-files',
   'connectors',
   'who-can-ask',
   'tools',

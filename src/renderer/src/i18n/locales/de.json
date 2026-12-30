@@ -28877,6 +28877,16 @@
       "directory": "Dadurch werden das Verzeichnis und sein Inhalt dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden.",
       "file": "Dadurch wird die Datei dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden.",
       "items": "Dadurch werden die ausgewählten Elemente und alle Verzeichnisinhalte dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden."
+    },
+    "botHome": {
+      "summaryWithPinned": "Home {{home}} · Angeheftet {{pinned}} · Andere {{other}}",
+      "summary": "Home {{home}} · Andere {{other}}",
+      "cleanupAction": "Bereinigen…",
+      "pinnedBadge": "Angeheftet",
+      "homeBadge": "Home",
+      "otherBadge": "Andere",
+      "pinAction": "Im Bot-Home anheften",
+      "unpinAction": "Aus Bot-Home lösen"
     }
   },
   "sparsePreset": {
@@ -35090,6 +35100,44 @@
       "tidyUpShort": {
         "day": "Jeden Tag",
         "sevenDays": "Alle 7 Tage"
+      },
+      "tempFiles": {
+        "groupTitle": "Dateien & Speicher",
+        "title": "Temporärer Ordner & Bereinigung",
+        "days_one": "{{count}} Tag",
+        "days_other": "{{count}} Tage",
+        "folderGroup": "Temporärer Ordner",
+        "folderFoot": "Außerhalb des Home-Ordners dieses Bots gespeichert und für seine Sitzungen und Worker als {{env}} verfügbar.",
+        "folderPath": "Pfad des temporären Ordners",
+        "loadingPath": "Ordnerpfad wird geladen…",
+        "retentionTitle": "Temporären Ordner automatisch bereinigen",
+        "retentionDetail": "Dateien im temporären Ordner automatisch löschen, die älter als diese Anzahl Tage sind. Home-Dateien werden nie automatisch verschoben.",
+        "pinnedGroup": "Angeheftete Home-Dateien",
+        "pinnedFoot": "Integrierte Bot-Dateien (SOUL.md, MEMORY.md, memory/, AGENTS.md, CLAUDE.md, bot.json) und angeheftete Einträge bleiben beim Aufräumen im Home-Ordner. Rechtsklick auf eine Datei auf oberster Ebene im Tab Dateien zum Anheften oder Lösen.",
+        "noPinned": "Keine angehefteten Dateien",
+        "unpin": "Lösen",
+        "cleanupGroup": "Vorschau & Bereinigung",
+        "cleanupFoot": "Führe zuerst einen Probelauf aus, um alle Dateien zu prüfen, die verschoben oder gelöscht würden. Git-Worktrees, Symlinks, angeheftete Einträge und verwendete Dateien werden immer übersprungen.",
+        "previewing": "Dateien werden geprüft…",
+        "previewAction": "Bereinigung prüfen (Probelauf)",
+        "moveClutterAction": "Dateien in Temp verschieben",
+        "deleteExpiredAction": "Abgelaufene Temp-Dateien löschen",
+        "cleanUpAllAction": "Bereinigen",
+        "cleanupDone": "{{moved}} Element(e) in den temporären Ordner verschoben und {{deleted}} abgelaufene(s) Element(e) gelöscht.",
+        "nothingPlanned": "Probelauf abgeschlossen: nichts zu verschieben oder zu löschen.",
+        "plannedMoves": "Würde aus Home in den temporären Ordner verschieben ({{count}})",
+        "plannedDeletes": "Würde aus dem temporären Ordner löschen ({{count}})",
+        "skippedHeading": "Geschützt / übersprungen ({{count}})",
+        "homeKeepSummary_one": "{{count}} integrierte Bot-Home-Datei behalten.",
+        "homeKeepSummary_other": "{{count}} integrierte Bot-Home-Dateien behalten.",
+        "skipReason": {
+          "homeKeep": "Bot-Home-Datei",
+          "pinned": "Angeheftet",
+          "gitWorktree": "Git-Worktree",
+          "symlink": "Symlink",
+          "inUse": "In Verwendung",
+          "withinRetention": "Innerhalb der Aufbewahrungszeit"
+        }
       }
     },
     "failures": {

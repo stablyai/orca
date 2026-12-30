@@ -6,6 +6,7 @@ import {
   Bot as BotIcon,
   Brain,
   Eye,
+  FolderClock,
   Laptop,
   Moon,
   Plug,
@@ -136,6 +137,34 @@ function ScheduleGroup({
             onCheckedChange={() => void update({ tidyUp: { on: !tidyUp.on } })}
           />
         }
+      />
+    </SettingsInsetGroup>
+  )
+}
+
+function FilesAndStorageGroup({
+  bot,
+  open
+}: {
+  bot: Bot
+  open: (page: BotSettingsPage) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const retentionValue =
+    bot.tempRetentionDays !== undefined
+      ? t('bots.settingsView.tempFiles.days', '{{count}} days', {
+          count: bot.tempRetentionDays,
+          defaultValue_one: '{{count}} day'
+        })
+      : t('bots.settingsPage.off', 'Off')
+  return (
+    <SettingsInsetGroup title={t('bots.settingsView.tempFiles.groupTitle', 'Files & storage')}>
+      <SettingsInsetRow
+        icon={<FolderClock />}
+        title={t('bots.settingsView.tempFiles.title', 'Temporary folder & clean-up')}
+        value={retentionValue}
+        page="temp-files"
+        onOpen={() => open('temp-files')}
       />
     </SettingsInsetGroup>
   )
@@ -389,6 +418,7 @@ export function BotSettingsRoot({
       </SettingsInsetGroup>
       {tidyUpSupported(bot.agent) ? <ScheduleGroup bot={bot} update={update} open={open} /> : null}
       {home ? <SoulAndMemoryGroup home={home} open={open} /> : null}
+      <FilesAndStorageGroup bot={bot} open={open} />
       <AccessGroup bot={bot} open={open} />
       <BotSharingGroup bot={bot} open={open} />
       <NotificationsGroup bot={bot} update={update} />
