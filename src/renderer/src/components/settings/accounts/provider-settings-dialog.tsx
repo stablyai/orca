@@ -23,6 +23,8 @@ import type { AccountsPaneSectionModel } from './accounts-pane-types'
 import { ClaudeOAuthUsageSetting } from './claude/claude-oauth-usage-setting'
 import { RunningSessionSwitchSetting } from './running-session-switch-setting'
 
+export const PROVIDERS_WITH_SETTINGS = ['codex', 'claude', 'antigravity'] as const
+
 function focusSettingsControl(event: Event, target: 'dialog' | 'terminals' | 'polling'): void {
   if (!(event.currentTarget instanceof HTMLElement)) {
     return
@@ -41,7 +43,7 @@ export function ProviderSettings({
   provider,
   model
 }: {
-  provider: 'claude' | 'codex' | 'antigravity'
+  provider: (typeof PROVIDERS_WITH_SETTINGS)[number]
   model: AccountsPaneSectionModel
 }) {
   const t = useTranslate()

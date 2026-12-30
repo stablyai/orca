@@ -23,7 +23,7 @@ export type Env = {
   PREAUTH_LIMITER?: RateLimit
 }
 
-export type WakeConfig = {
+type WakeConfig = {
   refuseCountries: Set<string>
 }
 
