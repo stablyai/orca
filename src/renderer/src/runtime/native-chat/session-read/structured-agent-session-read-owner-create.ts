@@ -161,7 +161,8 @@ export function createReadOwner(
     }
     if (isUnused()) {
       trimUnusedHistory(releasedOwnLimit())
-    } else if (!getWorkingSnapshot().initialHistoryAutoLoad) {
+    } else if (!getWorkingSnapshot().initialHistoryAutoLoad && !getWorkingSnapshot().loadingOlder) {
+      // A page on its way would be dropped and read again; the next return to the end trims.
       trimUnusedHistory()
     }
   }

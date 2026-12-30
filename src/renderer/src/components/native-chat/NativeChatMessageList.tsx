@@ -242,7 +242,8 @@ export function NativeChatMessageList({
   )
   const held = useNativeChatHeldPage(
     { ...placed, liveLine: transcript.liveLine, tailRow: tail.tailRow },
-    { isVisible, hasMore: showOlderHistory, awaitingInput, reading: historyRetention.reading },
+    [isVisible, showOlderHistory, awaitingInput === null, !historyRetention.browsing],
+    historyRetention.selecting,
     { catchUp, readCurrent: session.readCurrent, paging },
     { scrollRef, spacingScale: typography.spacingScale, key: transcriptKey }
   )
@@ -376,7 +377,7 @@ export function NativeChatMessageList({
     readerAtEnd,
     navigation,
     scrollToBottom,
-    onSent: newRows.dismiss,
+    onSent: () => void [newRows.dismiss(), held.onSend()],
     revealFindMatch: readerInput.revealFindMatch,
     slots: transcript.slots
   })
