@@ -59,9 +59,20 @@ function canBeLiteralExample(
   if (previous < 0 || previous === lastLiteralClose) {
     return true
   }
-  // Indentation immediately after an instruction, or under a step, belongs to that step.
-  const prior = lines[previous] ?? ''
-  return previous < start - 1 && !/^(?:\s|[-*+]\s|\d+[.)]\s|#{1,6}\s|\*\*|__)/.test(prior)
+  if (previous === start - 1 || /^(?:\s|#{1,6}\s|\*\*|__)/.test(lines[previous] ?? '')) {
+    return false
+  }
+  // A list marker can be several lines above a wrapped instruction.
+  for (let i = previous; i >= 0; i--) {
+    const line = lines[i]?.trimStart()
+    if (!line || /^(?:#{1,6}\s|```|~~~)/.test(line)) {
+      break
+    }
+    if (/^(?:[-*+]|\d+[.)])\s/.test(line)) {
+      return false
+    }
+  }
+  return true
 }
 
 /** Reads the fenced code block opening at lines[start]; an unclosed fence runs to the end. */

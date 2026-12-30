@@ -104,6 +104,18 @@ describe('telegram-format', () => {
     )
   })
 
+  it('keeps long fences under wrapped list steps highlighted until a new paragraph', () => {
+    const block = '    ````sh\n    echo ok\n    ````'
+    for (const step of ['- Run the following\ncommand:', '1. Run the\nfollowing\ncommand:']) {
+      expect(markdownToTelegramHtml(`${step}\n\n${block}`)).toContain(
+        '<pre><code class="language-sh">echo ok</code></pre>'
+      )
+    }
+    expect(markdownToTelegramHtml(`- Finish\n\nMarkdown example\n\n${block}`)).toContain(
+      '<pre><code>````sh\necho ok\n````</code></pre>'
+    )
+  })
+
   it('restores a literal fence after a CR-only blank line', () => {
     const source = '\r    ````ts\r    value\r    ````'
     expect(markdownToTelegramHtml(telegramFenceIndent(source.trim(), source))).toBe(
