@@ -1435,7 +1435,8 @@ function scene(when, pid) {
 async function killed() {
   m.serveHelper('')
   const fix = process.env.FIX === '1'
-  for (const how of ['the app ends it', 'it dies by itself']) {
+  for (const how of ['the app ends it', 'the app ends it, its terminal host ended first', 'it dies by itself']) {
+    const byApp = how.startsWith('the app ends it')
     const why = `${NEW}${fix ? ' (fix)' : ''}, ${how}`
     m.forget()
     await m.stopEverything()
@@ -1462,7 +1463,16 @@ async function killed() {
     }
     await delay(30_000)
     verdict(alive(old.pid) && record(), `${why}: without its address it still runs and keeps its run file`, record())
-    if (how !== 'the app ends it') {
+    if (how.includes('host ended first')) {
+      const below = (pid) => sh('/bin/ps axww -o pid=,ppid=,args=').split('\n').map((l) => l.trim().split(/\s+/)).filter((x) => x[1] === String(pid))
+      const hosts = below(old.pid).filter((x) => /orca-terminal-host/.test(x[2])).map((x) => Number(x[0]))
+      verdict(hosts.length === 1, `${why}: the service has one terminal host`, JSON.stringify(hosts))
+      hosts.forEach((h) => process.kill(exact(h), 'SIGKILL'))
+      await delay(20_000)
+      const back = below(old.pid).filter((x) => /orca-terminal-host/.test(x[2])).length
+      verdict(alive(old.pid) && alive(c.pid) && record() && !back, `${why}: service, chat and run file outlive the host, and no new host comes`, `${alive(old.pid)} ${alive(c.pid)} ${back}`)
+    }
+    if (!byApp) {
       process.kill(exact(old.pid), 'SIGKILL')
       await until(() => !alive(old.pid), 10_000)
     }
@@ -1471,7 +1481,7 @@ async function killed() {
     const log = () => readFileSync(join(LAB, 'app-log.txt')).subarray(from).toString()
     await m.open()
     await delay(5000)
-    if (how === 'the app ends it') {
+    if (byApp) {
       scene('before Restart', old.pid)
       let reply = (await m.page('window.api.pty.management.restart()')).value
       say('Restart answered', JSON.stringify(reply))
@@ -1490,7 +1500,7 @@ async function killed() {
     }
     const told = log().includes(`The Bun terminal daemon crashed (pid ${old.pid})`)
     say(`KILLED ${JSON.stringify({ new: NEW, fix, how, told, markers: markers() })}`)
-    const wanted = how === 'the app ends it' ? !fix : true
+    const wanted = byApp ? !fix : true
     verdict(told === wanted && Boolean(markers()) === wanted, `${why}: counted as a crash: ${wanted ? 'yes' : 'no'}`, `${told} ${markers() || 'no marker'}`)
     await m.quit()
   }
@@ -1585,10 +1595,148 @@ async function kept() {
     await m.quit()
   }
 }
+/** RULE.txt NOTICE. FIX=1: NEW carries the PR. */
+async function notice() {
+  m.serveHelper('')
+  const fix = process.env.FIX === '1'
+  const OLDER = /An older terminal service keeps running/
+  for (const what of ['older service from Bun', 'older service from Node', 'no older service']) {
+    const why = `${NEW}${fix ? ' (fix)' : ''}, ${what}`
+    const bun = what.endsWith('Bun'), older = !what.startsWith('no')
+    m.forget()
+    await m.stopEverything()
+    m.install(OLD)
+    await m.profile()
+    m.policy(1000, false, !bun)
+    await m.open()
+    project()
+    await m.term('first')
+    if (bun) {
+      await until(() => m.ready().some((f) => readFileSync(f, 'utf8').startsWith(OLD)), 240_000, 1000)
+    }
+    m.forget()
+    await m.restart()
+    await m.term('old')
+    const old = await on(bun ? 'bun' : 'node', `${why}: ${OLD}`)
+    if (!old.pid) {
+      continue
+    }
+    const c = await chat()
+    const oldShell = terms.old.pid
+    await m.quit()
+    if (older) {
+      for (const f of [c.sock, join(c.dir, 'daemon-v75.token'), join(c.dir, 'daemon-v75.pid')]) {
+        rmSync(f, { force: true })
+      }
+    } else {
+      await m.stopEverything()
+    }
+    m.install(NEW)
+    await delay(12_000)
+    await m.open()
+    m.forget()
+    await m.term('new')
+    const from = statSync(join(LAB, 'app-log.txt')).size
+    const browser = await chromium.connectOverCDP('http://127.0.0.1:9333')
+    const p = browser.contexts()[0].pages().find((x) => !/devtools/.test(x.url()))
+    let n = 0
+    const slug = `${fix ? 'fix' : 'base'}-${what.replace(/ /g, '-')}`
+    const shot = () => p.screenshot({ path: join(LAB, `notice-${slug}-${n++}.png`), timeout: 15_000 }).catch(() => say('no picture'))
+    const click = (at) => at.first().click({ timeout: 5000 }).then(() => true, () => false)
+    const button = (name, scope = p) => scope.getByRole('button', { name })
+    const restartButton = () => button(/^restart daemon$/i, p.locator('#terminal-manage-sessions'))
+    const openRestart = async () => {
+      await click(button(/not now/i))
+      await click(button(/got it/i))
+      if (!(await restartButton().count())) {
+        const gear = await click(p.getByRole('button', { name: 'Settings', exact: true }))
+        await delay(2000)
+        const nav = p.locator('[data-settings-sidebar]')
+        const terminal = await click(button(/^terminal$/i, nav))
+        await delay(2000)
+        say(`NOTICE ${why}: Settings ${gear}, Terminal ${terminal}`)
+        if (!(await restartButton().count())) {
+          await p.getByPlaceholder('Search settings').first().fill('Manage Sessions', { timeout: 5000 }).catch(() => say('no search field'))
+          await delay(1500)
+          say(`NOTICE ${why}: found by search ${await click(p.getByText(/manage sessions/i))}`)
+          await delay(2000)
+        }
+      }
+      await restartButton().first().scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {})
+      return click(restartButton())
+    }
+    /** Everything the window says from the press of the button to the last message. */
+    const pressRestart = async () => {
+      const toasts = new Set(), questions = []
+      if (!(await openRestart())) {
+        await shot()
+        say(`NOTICE ${why}: window ${(await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1500)}`)
+        return null
+      }
+      for (let i = 0; i < 4; i++) {
+        await delay(1200)
+        const box = p.locator('[role=dialog]:visible,[role=alertdialog]:visible').last()
+        const text = (await box.innerText({ timeout: 2000 }).catch(() => '')).replace(/\s+/g, ' ')
+        if (!text) break
+        questions.push(text)
+        await shot()
+        if (!(await click(button(/^restart$/i, box)))) break
+        await until(async () => {
+          for (const t of await p.locator('[data-sonner-toast]').allInnerTexts()) toasts.add(t.replace(/\s+/g, ' '))
+          return !(await p.getByText('Restarting…').count())
+        }, 90_000, 100)
+        await delay(700)
+        for (const t of await p.locator('[data-sonner-toast]').allInnerTexts()) toasts.add(t.replace(/\s+/g, ' '))
+      }
+      await shot()
+      return { questions, toasts: [...toasts] }
+    }
+    for (const round of ['first Restart', 'Restart again']) {
+      const tag = `${why}, ${round}`
+      const was = m.daemons().map((d) => d.pid)
+      const said = await pressRestart()
+      verdict(Boolean(said?.questions.length), `${tag}: the real button was found, pressed, and asked`, JSON.stringify(said))
+      if (!said?.questions.length) break
+      await delay(8000)
+      const now = m.daemons().map((d) => d.pid)
+      const kept = alive(old.pid) && alive(oldShell) && alive(c.pid)
+      const sessions = JSON.stringify((await m.page('window.api.pty.management.listSessions()')).value)
+      say(`NOTICE ${tag}: ${JSON.stringify({ ...said, was, now, old: old.pid, oldShell, chat: c.pid, kept, sessions })}`)
+      const asked = said.questions.join(' | '), told = said.toasts.join(' | ')
+      verdict(was.filter((x) => x !== old.pid).every((x) => !now.includes(x)) && now.some((x) => !was.includes(x)), `${tag}: the connected service is a new one`, `${was} -> ${now}`)
+      if (!older) {
+        verdict(!OLDER.test(asked + told) && /Daemon restarted\./.test(told), `${tag}: the usual question and message`, `${asked} ## ${told}`)
+        continue
+      }
+      if (fix) {
+        verdict(OLDER.test(asked) === kept && OLDER.test(told) === kept && /Daemon restarted\./.test(told) !== kept, `${tag}: question and message say what happened to the older service`, `kept ${kept} ## ${asked} ## ${told}`)
+        verdict(!/Orca connected to an existing terminal service/.test(asked) || !kept, `${tag}: no question claims that a kept service ends`, asked)
+        verdict(!new RegExp(`"pid":${oldShell}\\b`).test(sessions ?? ''), `${tag}: Orca's session list does not hold the old shell`, oldShell)
+      } else {
+        verdict(!OLDER.test(asked + told), `${tag}: today's window doesn't mention the older service (the fault)`, `kept ${kept} ## ${told}`)
+      }
+      if (round === 'first Restart') {
+        verdict(kept, `${tag}: the older service, its shell and its chat run on, same PIDs`, `${old.pid} ${oldShell} ${c.pid}`)
+        const text = readFileSync(join(LAB, 'app-log.txt')).subarray(from).toString()
+        verdict(text.includes('Restart left older terminal services running') === fix, `${tag}: the log ${fix ? 'names' : 'does not name'} the kept case`)
+      }
+    }
+    await browser.close()
+    if (fix && older && alive(old.pid)) {
+      // Unjudged: does it go once its own work ended? No text promises it.
+      for (const x of [oldShell, c.pid]) if (alive(x)) process.kill(exact(x), 'SIGKILL')
+      const t = Date.now()
+      const gone = await until(() => !alive(old.pid), 420_000, 1000)
+      say(`NOTICE ${why}: older service without work ${gone ? 'ended by itself' : 'still runs'} after ${Math.round((Date.now() - t) / 1000)} s`)
+    }
+    m.forget()
+    await m.quit()
+  }
+}
 const part = process.argv[2]
 say(`#### app ${part} ${NEW} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
 try {
-  await { look, panes, kept, fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed, leftover }[part]()
+  await { look, panes, notice, kept, fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed, leftover }[part]()
 } catch (e) {
   verdict(false, `${part} ended early`, e.stack)
 }

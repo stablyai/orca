@@ -138,6 +138,16 @@ KILLED  Added before any run. Is a Bun service that the app itself ends counted 
           Now a terminal is opened first and ended by the restart that follows. Rules unchanged, whole part rerun, both runs reported.
           Run 52656841361 (both chips): "it dies by itself" PASSED without and with the fix. "the app ends it" tested nothing: "Restart terminals" said success but left the
           old service running, in both builds. Next run only records what decided that; the rule stays as it is.
+          Row added before its run: "the app ends it, its terminal host ended first". Same rule as "the app ends it". The lab kills the old service's one
+          orca-terminal-host (exact PID), waits 20 s, and needs service, chat and run file still there and no new host. That state is made by the lab.
+
+NOTICE  Added before any run. Does Restart say so when it keeps an older service? v1.4.326 on Bun and on Node with one chat and one terminal, its address files
+          removed; NEW is published v1.4.327 (today) or a signed adhoc build of the PR (FIX=1). The real button in Settings, Terminal, Manage Sessions; a button
+          that isn't found, or asks nothing, FAILS the row. Twice in a row, plus a control without an older service.
+          First Restart, both builds: older service, its shell and its chat run on with the same PIDs; the connected service is a new one.
+          PR: question and message name the older service exactly when it was kept, none claims that a kept service ends, "Daemon restarted." only when none was
+          kept, the log has the line, the session list doesn't hold the old shell. Today: nothing mentions it. Control, both: the usual question and message.
+          Unjudged: whether the older service goes by itself once its shell and chat ended (7 min).
 
 LEFTOVER  Added after run 52586736135 (arm64 takeover) had FAILED "no process is left" twice, 421 and 423 s, and before any run of this part.
           Cause found in its log: its last step was "Restart terminals", which gives an open tab a new shell; the quit then left that shell and
