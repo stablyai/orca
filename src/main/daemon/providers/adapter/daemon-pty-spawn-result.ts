@@ -67,7 +67,14 @@ export class DaemonPtySpawnResult {
     } = context
     let { sessionId, wslDistro, restoreInfo, effectiveCwd, effectiveCols, effectiveRows } = context
     const createOrAttach = async (historySeedSegments: readonly string[] | null) => {
-      Object.assign(context, { sessionId, restoreInfo, effectiveCwd, effectiveCols, effectiveRows })
+      Object.assign(context, {
+        sessionId,
+        restoreInfo,
+        historySeedSegments,
+        effectiveCwd,
+        effectiveCols,
+        effectiveRows
+      })
       const created = await this.parts.requests.createOrAttachSpawn(context, historySeedSegments)
       // Why: a spawn whose restored folder was gone retried in the asked one; keep that, not the gone one.
       ;({ effectiveCwd, restoreInfo } = context)
