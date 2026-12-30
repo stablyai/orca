@@ -1,6 +1,6 @@
 import { packChat, readChatChunk, stageChatChunk } from './chat-move-file'
 import { owedHistoryCatchUp } from '../../agent-session-wire/structured-agent-session-replacement-catch-up'
-import { mkdtemp, rm, truncate } from 'node:fs/promises'
+import { mkdtemp, rm, truncate, mkdir, writeFile, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -20,10 +20,9 @@ import { journalDomainDatabasePath } from '../database/journal-host-database'
 import { readJournalDomainForkBoundary } from './journal-domain-fork-reads'
 import { JournalForkPreparation } from './journal-fork-preparation'
 import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
+import { BASE_TIME, WORKSPACE_ID, createLiveRecord } from './journal-fork-live-record.test-fixture'
 import { SqlAgentSessionJournal } from '../store/journal-sql-store'
 
-const BASE_TIME = 1_800_000_000_000
-const WORKSPACE_ID = 'workspace-1'
 const roots: string[] = []
 const openJournals: SqlAgentSessionJournal[] = []
 
@@ -34,56 +33,6 @@ afterEach(async () => {
     await rm(root, { recursive: true, force: true })
   }
 })
-
-async function createLiveRecord(store: AgentSessionRecordStore, sessionId: string, suffix: string) {
-  const reserved = await store.reserveOwner({
-    sessionId,
-    location: {
-      executionHostId: 'local',
-      wslDistro: null,
-      workspaceId: WORKSPACE_ID,
-      workspaceKind: 'git-worktree'
-    },
-    provider: 'claude',
-    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/home/dev/.claude' },
-    expectedFence: null,
-    spawnToken: `spawn-${suffix}`,
-    claimKeyId: 'key-1',
-    handoffOperationId: null,
-    probe: { outcome: 'reservation-unused' },
-    operation: {
-      callerKey: 'client-1',
-      operationId: `${BASE_TIME}-${suffix.repeat(32)}`,
-      fingerprint: `fp-${suffix}`
-    },
-    now: BASE_TIME
-  })
-  const fence = reserved.record.lease.runtimeFence
-  await store.commitProcessIdentity({
-    sessionId,
-    fence,
-    process: {
-      hostId: 'local',
-      pid: 4001,
-      processStartTimeMs: BASE_TIME,
-      spawnToken: `spawn-${suffix}`
-    },
-    now: BASE_TIME
-  })
-  return store.proveOwner({
-    sessionId,
-    fence,
-    link: {
-      linkId: `link-${suffix}`,
-      handle: claudeProviderHandle(`provider-${suffix}`, null),
-      origin: 'created',
-      mintedAtFence: fence,
-      observedAt: BASE_TIME
-    },
-    launchAccount: { kind: 'untracked' },
-    now: BASE_TIME
-  })
-}
 
 const textMessage = (text: string) => ({
   kind: 'message' as const,
@@ -411,6 +360,43 @@ it('SqlAgentSessionJournal persists the right physical epoch across fork install
   }
 })
 
+const journal = async (root: string, id: string) =>
+  SqlAgentSessionJournal.open({
+    database: await openTestAgentSessionDatabase(root),
+    identity: {
+      sessionId: id,
+      workspaceId: WORKSPACE_ID,
+      hostId: 'local',
+      agent: 'claude',
+      providerHandle: null
+    }
+  })
+
+const operation = {
+  callerKey: 'person',
+  operationId: `${BASE_TIME}-${'6'.repeat(32)}`,
+  fingerprint: 'move'
+}
+function moveReceipt(
+  store: AgentSessionRecordStore,
+  id: string,
+  record: Awaited<ReturnType<typeof createLiveRecord>>
+) {
+  return store.founding.receipt({
+    sessionId: id,
+    location: record.location,
+    accountHome: record.accountHome,
+    provider: 'claude',
+    operation,
+    expectedFence: null,
+    probe: { outcome: 'pid-absent' },
+    claimKeyId: 'key',
+    handoffOperationId: null,
+    spawnToken: '',
+    now: BASE_TIME
+  })
+}
+
 it('moves the whole visible history without losing failed sends or publishing a damaged chat', async () => {
   const root = await mkdtemp(join(tmpdir(), 'move-source-'))
   const dest = await mkdtemp(join(tmpdir(), 'move-target-'))
@@ -418,18 +404,30 @@ it('moves the whole visible history without losing failed sends or publishing a 
   const sessionId = 'chat-move-source'
   const sourceStore = await openTestAgentSessionRecordStore(root)
   const record = await createLiveRecord(sourceStore, sessionId, '2')
-  const identity = {
-    sessionId,
-    workspaceId: WORKSPACE_ID,
-    hostId: 'local',
-    agent: 'claude' as const,
-    providerHandle: null
-  }
-  const source = await SqlAgentSessionJournal.open({
-    database: await openTestAgentSessionDatabase(root),
-    identity
-  })
+  const source = await journal(root, sessionId)
   const { epoch } = source.physicalCursor()
+  const upload = '10000000-0000-0000-0000-000000000001'
+  const folder = join('agent-session-attachments', upload)
+  const gone = join('agent-session-attachments', '10000000-0000-0000-0000-000000000002', 'lost.png')
+  await mkdir(join(root, folder), { recursive: true })
+  await writeFile(join(root, folder, 'image.png'), 'pixels')
+  for (const messageId of ['first', 'next', 'last']) {
+    await source.queuedMessages.insert({
+      messageId,
+      body:
+        messageId === 'next'
+          ? {
+              ...textMessage('picture'),
+              blocks: [{ type: 'image-ref', path: join(root, folder, 'image.png') }]
+            }
+          : textMessage(messageId),
+      options: { model: 'sonnet' }
+    })
+    if (messageId === 'first') {
+      await source.appendStopEvent({ reason: 'user-stop', turnId: 'tip' }, 1)
+    }
+  }
+  await source.write({ kind: 'queue-reopen', cause: 'restart', fence: 1 })
   await source.close()
   await closeTestAgentSessionRecordStores()
   const goal = {
@@ -463,7 +461,7 @@ it('moves the whole visible history without losing failed sends or publishing a 
       }
     ],
     ['orca:late', { ...stopped, turnId: 'late', userItemId: 'orca:old' }],
-    ['orca:asked', textMessage('asked')],
+    ['orca:asked', textMessage(join(root, gone))],
     ['orca:tip', stopped]
   ]
   const { db } = openJournalDomainDatabase(journalDomainDatabasePath(root))
@@ -547,39 +545,41 @@ it('moves the whole visible history without losing failed sends or publishing a 
   const store = await openTestAgentSessionRecordStore(dest)
   const database = await openTestAgentSessionDatabase(dest)
   const movedFrom = { sessionId, installationId: 'machine', label: 'Laptop' }
-  const install = async (id: string, input = file) => {
-    const target = await SqlAgentSessionJournal.open({
-      database,
-      identity: { ...identity, sessionId: id }
-    })
+  const install = async (id: string, input = file, swept = false) => {
+    const target = await journal(dest, id)
     openJournals.push(target)
-    const operation = {
-      callerKey: 'person',
-      operationId: `${BASE_TIME}-${'6'.repeat(32)}`,
-      fingerprint: 'move'
-    }
-    const request = {
-      sessionId: id,
-      location: record.location,
-      accountHome: record.accountHome,
-      provider: 'claude' as const,
-      operation,
-      expectedFence: null,
-      probe: { outcome: 'pid-absent' as const },
-      claimKeyId: 'key',
-      handoffOperationId: null,
-      spawnToken: '',
-      now: BASE_TIME
-    }
     const move = { file: input, movedFrom }
     const forkInstall = await target.stageMove(move, { ...operation, fence: 1 })
+    if (swept) {
+      await rm(join(dest, folder), { recursive: true })
+    }
     await target.write({ kind: 'fork-install' }, () => ({
       forkInstall,
-      receipt: store.founding.receipt(request)
+      receipt: moveReceipt(store, id, record)
     }))
     return target
   }
+  const path = join(dest, 'chat-moves', `in-${file.id}`)
+  const sent = await readFile(path)
+  await expect(install('chat-move-swept', file, true)).rejects.toThrow('chat_move_invalid_file')
+  expect(store.getRecord('chat-move-swept')).toBeFalsy()
+  await writeFile(path, sent)
   const target = await install('chat-move-target')
+  const picture = join(dest, folder, 'image.png')
+  const cards = await target.queuedMessages.list()
+  expect(cards.map((c) => c.messageId)).toEqual(['first', 'next', 'last'])
+  expect(cards[1]).toMatchObject({
+    body: { blocks: [{ type: 'image-ref', path: picture }] },
+    options: { model: 'sonnet' }
+  })
+  expect(await readFile(picture, 'utf8')).toBe('pixels')
+  expect(await target.queuedMessages.pauses()).toMatchObject([
+    { reason: 'restarted', messageIds: ['first', 'next', 'last'] }
+  ])
+  await target.write({ kind: 'queue-resume', onlyRestarted: true, fence: 1 })
+  expect(await target.queuedMessages.pauses()).toMatchObject([
+    { reason: 'restarted', messageIds: ['first'] }
+  ])
   const saved = store.getRecord('chat-move-target')
   expect(saved?.movedFrom).toMatchObject(movedFrom)
   expect(saved?.movedFrom?.through?.sequence).toBe(visible.length + 2)
@@ -598,7 +598,6 @@ it('moves the whole visible history without losing failed sends or publishing a 
   ])
   const again = await packChat(database, 'chat-move-target', 'machine')
   expect(again.file.byteLength).toBeGreaterThan(3500000)
-  const path = join(dest, 'chat-moves', `in-${file.id}`)
   await expect(install('chat-move-damaged', { ...file, sha256: '0'.repeat(64) })).rejects.toThrow(
     'chat_move_invalid_file'
   )
@@ -628,17 +627,6 @@ it('recovers lost move answers, including when the destination moved on and was 
   const store = openTestAgentSessionRecordStore
   const database = openTestAgentSessionDatabase
   const restart = closeTestAgentSessionRecordStores
-  const journal = async (root: string, id: string) =>
-    SqlAgentSessionJournal.open({
-      database: await database(root),
-      identity: {
-        sessionId: id,
-        workspaceId: WORKSPACE_ID,
-        hostId: 'local',
-        agent: 'claude',
-        providerHandle: null
-      }
-    })
   const source = await store(a)
   const record = await createLiveRecord(source, sessionId, '7')
   const chat = await journal(a, sessionId)
@@ -667,11 +655,6 @@ it('recovers lost move answers, including when the destination moved on and was 
     const target = await store(to)
     const id = move.targetSessionId
     const dest = await journal(to, id)
-    const operation = {
-      callerKey: 'person',
-      operationId: `${BASE_TIME}-${'6'.repeat(32)}`,
-      fingerprint: 'move'
-    }
     try {
       const forkInstall = await dest.stageMove(
         {
@@ -687,19 +670,7 @@ it('recovers lost move answers, including when the destination moved on and was 
       try {
         await dest.write({ kind: 'fork-install' }, () => ({
           forkInstall,
-          receipt: target.founding.receipt({
-            sessionId: id,
-            location: record.location,
-            accountHome: record.accountHome,
-            provider: 'claude',
-            operation,
-            expectedFence: null,
-            probe: { outcome: 'pid-absent' },
-            claimKeyId: 'key',
-            handoffOperationId: null,
-            spawnToken: '',
-            now: BASE_TIME
-          })
+          receipt: moveReceipt(target, id, record)
         }))
       } catch (error) {
         await dest.abortFork(forkInstall)
