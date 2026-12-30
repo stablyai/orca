@@ -14,6 +14,8 @@ export type LinearIssue = {
     name: string
     type: string
     color: string
+    /** Order within the workflow type. Older hosts and cached issues omit it. */
+    position?: number
   }
   team: {
     id: string

@@ -28,7 +28,10 @@ export function finalizeWindowsLocalPtySpawnEnvironment(args: {
   const codexHomeWslInfo = env.CODEX_HOME ? parseWslPath(env.CODEX_HOME) : null
   if (pathWin32.basename(plan.shellPath).toLowerCase() === 'wsl.exe') {
     if (codexHomeWslInfo) {
-      if (plan.launchWslDistro && plan.launchWslDistro !== codexHomeWslInfo.distro) {
+      if (
+        plan.launchWslDistro &&
+        plan.launchWslDistro.toLowerCase() !== codexHomeWslInfo.distro.toLowerCase()
+      ) {
         delete env.CODEX_HOME
         delete env.ORCA_CODEX_HOME
       } else {

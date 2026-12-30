@@ -12,7 +12,7 @@ const MAX_QUERIED_PATHS = 64
 const MAX_QUERIED_PATH_CHARS = 4096
 
 /** One `diff-tree --raw` row: `baseOid` is null for an added path. */
-export type BranchTreeChange = {
+type BranchTreeChange = {
   path: string
   status: string
   baseMode: string
@@ -196,15 +196,24 @@ export async function readParentsOfNoOpMerge(
   return mergedTree.split(/\r?\n/)[0] === targetTree ? branchParents : null
 }
 
-/** Skips that merge when the single merge base already shows a branch change missing. */
-export async function readParentsOfNoOpMergeIntoTarget(
-  runGit: GitBranchCleanupExec,
-  targetOid: string,
-  branchRef: string,
-  mergeBases: string[],
-  branchChanges: BranchTreeChange[],
+type NoOpMergeCheck = {
+  runGit: GitBranchCleanupExec
+  targetOid: string
+  branchRef: string
+  mergeBases: string[]
+  branchChanges: BranchTreeChange[]
   capabilities: GitCapabilityCache
-): Promise<string[] | null> {
+}
+
+/** Skips that merge when the single merge base already shows a branch change missing. */
+export async function readParentsOfNoOpMergeIntoTarget({
+  runGit,
+  targetOid,
+  branchRef,
+  mergeBases,
+  branchChanges,
+  capabilities
+}: NoOpMergeCheck): Promise<string[] | null> {
   if (
     mergeBases.length === 1 &&
     // Why only once supported: an old Git answers null below without a process, so the tree read would only add one.

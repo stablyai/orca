@@ -14,7 +14,7 @@ import { mobileSnapshotUnchanged } from '../../session-tabs/publication/mobile-s
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from './layout-cache-oracle-gate'
+} from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import {
   projectedWorkspacesByWorktree,

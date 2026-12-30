@@ -20,6 +20,7 @@ import {
   findCheckedDispatch
 } from './dispatch-mailbox-fence'
 import { interruptedAcknowledgedCheck } from '../routing'
+import { MORE_MAIL } from '../receipt-next'
 import type { MessageWake } from '../../../../orchestration/mailbox/runtime-message-waiters'
 import { currentDispatchAssigneeRun } from './recipient-routing'
 import { asRecoveredAssignee } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
@@ -218,7 +219,10 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
           wakeTypes
         },
         revalidate,
-        respond: result,
+        respond: (batch) =>
+          batch?.finalResponse || !db.inbox.hasUnreadMessages(address)
+            ? result(batch)
+            : { ...result(batch), next: MORE_MAIL },
         record: args.recordMutationReceipt,
         wake
       })

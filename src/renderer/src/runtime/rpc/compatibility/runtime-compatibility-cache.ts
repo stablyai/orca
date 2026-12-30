@@ -34,6 +34,8 @@ export type RuntimeCompatibilityCacheEntry = {
   /** Probed for an automatic caller (tagged background): its machine never woke an idle host for
    *  it, so its refusal is no verdict for a person's call, which may wake the host. */
   background?: true
+  /** Its probe could wake an idle WSL host, so its failure may be that wake's, not a joiner's. */
+  wslWake?: true
 }
 
 export const runtimeCompatibilityChecks = new Map<string, RuntimeCompatibilityCacheEntry>()
@@ -170,6 +172,18 @@ export function clearRecentRuntimeCompatibilityFailure(
     if (observedStatus && answersPendingProbe && isRuntimeStatusCompatible(observedStatus)) {
       rememberRuntimeEnvironmentCompatibility(trimmed, compatibilityEntry(observedStatus))
     }
+  }
+}
+
+export function invalidateRuntimeCompatibilityStatusIfStale(
+  environmentId: string,
+  staleRuntimeId?: string
+): void {
+  const trimmed = environmentId.trim()
+  const cached = trimmed ? runtimeCompatibilityChecks.get(trimmed) : undefined
+  if (cached?.provenCompatible && (staleRuntimeId ?? null) === (cached.status?.runtimeId ?? null)) {
+    runtimeCompatibilityChecks.delete(trimmed)
+    notifyRuntimeCompatibilityStatusChanged(trimmed)
   }
 }
 

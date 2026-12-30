@@ -34,13 +34,13 @@ are surfaced directly as UI copy:
 Generate a machine-readable inventory:
 
 ```sh
-node config/scripts/audit-localization-coverage.mjs --json --output tmp/localization-candidates.json
+node config/scripts/localization/source-extraction/audit-localization-coverage.mjs --json --output tmp/localization-candidates.json
 ```
 
 Generate a reviewable Markdown inventory:
 
 ```sh
-node config/scripts/audit-localization-coverage.mjs --markdown --output tmp/localization-candidates.md
+node config/scripts/localization/source-extraction/audit-localization-coverage.mjs --markdown --output tmp/localization-candidates.md
 ```
 
 Run the maintained coverage gate:
@@ -60,8 +60,8 @@ It never edits target catalogs: missing values remain absent and use the existin
 runtime English fallback. Existing placeholder mismatches fail validation until
 a localization PR fixes or retires the target entry.
 
-Regenerate the runtime-required English subset after changing `en.json` or an
-inline default:
+Regenerate the runtime-required English subset when a check asks for it, or when the app
+still shows an old text:
 
 ```sh
 pnpm run sync:localization-runtime-catalog

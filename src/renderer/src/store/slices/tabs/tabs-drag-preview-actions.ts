@@ -1,3 +1,4 @@
+import { toVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { AppState, AppStoreSet } from '../../types'
 import type { TabDragActivationSnapshot, TabsSlice } from './tabs-slice-contract'
 import { replaceRecordEntries } from '../../record-transitions/keyed-record-transitions'
@@ -63,16 +64,17 @@ function previewActiveSurfacePatch(
       activeTabTypeByWorktree: nextActiveTabTypeByWorktree('browser')
     }
   }
-  if (unifiedTab.contentType === 'simulator') {
+  const visibleTabType = toVisibleTabType(unifiedTab.contentType)
+  if (visibleTabType === 'simulator' || visibleTabType === 'agent-session') {
     if (
-      state.activeTabType === 'simulator' &&
-      state.activeTabTypeByWorktree[worktreeId] === 'simulator'
+      state.activeTabType === visibleTabType &&
+      state.activeTabTypeByWorktree[worktreeId] === visibleTabType
     ) {
       return {}
     }
     return {
-      activeTabType: 'simulator',
-      activeTabTypeByWorktree: nextActiveTabTypeByWorktree('simulator')
+      activeTabType: visibleTabType,
+      activeTabTypeByWorktree: nextActiveTabTypeByWorktree(visibleTabType)
     }
   }
   if (

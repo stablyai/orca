@@ -6,7 +6,7 @@ import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree
 export type ResolveTerminalLaunchScope = (
   selector: string,
   createdWorktree?: Worktree,
-  options?: { wslUserAct?: boolean; readOnly?: boolean },
+  options?: { wslUserAct?: boolean; readOnly?: boolean; reopensPane?: boolean },
   resolvedWorktree?: ResolvedWorktree,
   resolvedFolder?: FolderWorkspace
 ) => Promise<TerminalWorkspaceLaunchScope>
@@ -22,13 +22,13 @@ export type TerminalWorkspaceCreationEvidence = [
 export function resolveTerminalCreateScope(
   resolve: ResolveTerminalLaunchScope,
   selector: string,
-  opts: { wslUserAct?: boolean },
+  opts: { wslUserAct?: boolean; reopensPane?: true },
   [createdWorktree, resolvedWorktree, resolvedFolder]: TerminalWorkspaceCreationEvidence
 ): Promise<TerminalWorkspaceLaunchScope> {
   return resolve(
     selector,
     createdWorktree,
-    { wslUserAct: opts.wslUserAct === true },
+    { wslUserAct: opts.wslUserAct === true, reopensPane: opts.reopensPane },
     resolvedWorktree,
     resolvedFolder
   )

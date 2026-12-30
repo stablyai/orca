@@ -236,7 +236,7 @@ export function useNativeChatComposerSubmit(args: {
   const setGoal = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
       const submitted = readNativeChatComposerDraft(draftScopeKey)
-      // A host goal is one line; a provider /goal is sent as a message, so its notes keep their own lines.
+      // A host goal keeps its notes inline; a provider /goal is sent as a message, so its notes keep their own lines.
       const objective = structuredAgentSessionGoalObjective(
         threadGoal || mayHoldAgentReferences(draft)
           ? serializeNativeChatAgentReferences(

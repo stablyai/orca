@@ -102,7 +102,8 @@ function loadServeModules() {
     import('../pty/rust-pty-host/rust-pty-binary-path'),
     import('./native-runtime/orcad-native-preflight'),
     import('./serve-startup/orcad-command-startup'),
-    import('../memory/idle-malloc-trim')
+    import('../memory/idle-malloc-trim'),
+    import('../crash-reporting/stdio-write-error-sink')
   ])
 }
 
@@ -170,8 +171,11 @@ function startOrcadProcess(): void {
             { probeRustPtyHostReadiness },
             { runOrcadNativePreflightVerdict },
             { main },
-            { startIdleMallocTrim }
+            { startIdleMallocTrim },
+            { installStdioWriteErrorSink }
           ]) => {
+            // A full log volume must not stop the server; a failed readiness write still does.
+            installStdioWriteErrorSink()
             assertOrcadServerRuntime()
             // Stdout is the readiness API; send incidental diagnostics to stderr.
             reserveServeStdoutForReadiness()
