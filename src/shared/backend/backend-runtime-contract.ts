@@ -261,6 +261,10 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       args: z.array(z.unknown()).max(4)
     }),
     z.object({
+      op: z.literal('openSignInPage'),
+      url: z.string()
+    }),
+    z.object({
       op: z.literal('openExternal'),
       url: z.string(),
       consoleOrigin: z.string().optional()

@@ -193,8 +193,13 @@ export async function startDesktopBackendRuntimeHost(args: {
       supervised: true,
       desktopProfile: true,
       windowRestoresTerminals: config.windowRestoresTerminals,
-      openBrowser: async (url, consoleOrigin) => {
-        await callHost({ op: 'openExternal', url, consoleOrigin })
+      browsers: {
+        async openAccount(url, consoleOrigin) {
+          await callHost({ op: 'openExternal', url, consoleOrigin })
+        },
+        async openSignIn(url) {
+          await callHost({ op: 'openSignInPage', url })
+        }
       },
       hasSavedTabWindows: config.windowRestore?.records.some((record) => record.kind === 'tab'),
       desktopTerminal: terminalIpcHost.desktopTerminal,

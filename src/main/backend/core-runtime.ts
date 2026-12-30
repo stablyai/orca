@@ -1,4 +1,4 @@
-import type { OpenAccountBrowser } from '../orca-profiles/cloud-console/cloud-console-link'
+import type { DesktopAccountBrowsers } from '../orcad/orcad-orca-account'
 import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -32,7 +32,7 @@ export type BackendCoreHost = {
   /** The desktop's own profile, which keeps the desktop's defaults; a server's does not get them. */
   desktopProfile?: boolean
   windowRestoresTerminals?: boolean
-  openBrowser?: OpenAccountBrowser
+  browsers?: DesktopAccountBrowsers
   hasSavedTabWindows?: boolean
   options: OrcadOptions
   agentHookEnv?: 'development' | 'production'
