@@ -94,8 +94,10 @@ beforeEach(() => {
   mocks.listWorktreeGraph.mockReset().mockResolvedValue([])
   mocks.prepareCheckout
     .mockReset()
-    .mockImplementation(async (repo, path, _base, reason, _options, _barrier, operation) => {
-      operation?.setDiscard((options: unknown) => mocks.discard(repo, path, options, reason, null))
+    .mockImplementation(async ({ repoPath, worktreePath, lockReason, operation }) => {
+      operation?.setDiscard((options: unknown) =>
+        mocks.discard(repoPath, worktreePath, options, lockReason, null)
+      )
     })
   mocks.refreshTip.mockReset().mockResolvedValue(undefined)
   mocks.finalize.mockReset().mockResolvedValue({})

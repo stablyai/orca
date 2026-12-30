@@ -96,7 +96,7 @@
 1 src/main/bots/items/bot-items-linked-worker-prints.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 5 src/main/bots/items/bot-items-linked-worker-states.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 1 src/main/bots/look-around/bot-look-around-store.ts
-13 src/main/bots/requests/bot-replaced-home-requests.ts
+11 src/main/bots/requests/bot-replaced-home-requests.ts
 2 src/main/bots/runs/bot-side-chat-active-runs.ts
 13 src/main/bots/runs/bot-side-chat-handover.ts
 1 src/main/bots/shared-with-me/shared-bot-host-store.ts # per pairing or held-message change writeSecureFileAsync keeps only its renameSync, as bot-share-device-store does
@@ -192,7 +192,7 @@
 7 src/main/claude-accounts/sign-in/claude-command-process.ts
 2 src/main/claude-usage/store.ts
 2 src/main/claude-usage/transcript-file-discovery.ts
-11 src/main/claude/agent-view/agent-view-install.ts
+13 src/main/claude/agent-view/agent-view-install.ts # rmSync became removeTreeKeepingLinkTargetsSync
 2 src/main/claude/agent-view/agent-view-plugin.ts
 1 src/main/claude/child-process/claude-agent-sdk-process-spawn.ts
 1 src/main/claude/conversation-naming/claude-naming-invocation.ts
@@ -232,7 +232,7 @@
 1 src/main/codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-look.ts # once per distro and launch: runWslProcess, and a pane registry already warmed off the event loop
 6 src/main/codex-accounts/login/codex-login-session.ts
 2 src/main/codex-accounts/managed-homes/codex-config-mirror.ts
-3 src/main/codex-accounts/managed-homes/codex-managed-home-lifecycle.ts
+1 src/main/codex-accounts/managed-homes/codex-managed-home-lifecycle.ts
 2 src/main/codex-accounts/managed-homes/codex-managed-home-path.ts
 2 src/main/codex-accounts/managed-homes/guest-codex-account-homes.ts
 1 src/main/codex-accounts/managed-homes/host-codex-managed-home-ownership.ts
@@ -262,7 +262,7 @@
 1 src/main/codex/codex-conversation-copy.ts
 2 src/main/codex/configuration/agent-state-file-reader.ts
 1 src/main/codex/configuration/codex-path-observation.ts
-21 src/main/codex/configuration/homes/codex-home-paths.ts # +1 once per Codex launch prep: holdsOnlyCodexSystemSkills lists a present skills dir (#64387); +1 only when AGENTS.md changed: rename its finished copy into place
+26 src/main/codex/configuration/homes/codex-home-paths.ts # +1 once per Codex launch prep: holdsOnlyCodexSystemSkills lists a present skills dir (#64387); +1 only when AGENTS.md changed: rename its finished copy into place; rmSync became removeTreeKeepingLinkTargetsSync; a copy is renamed before it is deleted
 2 src/main/codex/configuration/homes/codex-managed-home-resource-copy-marker.ts # writeFileAtomically replaces the same file's own writeFileSync (sync-fs row 6 -> 5): one small marker save per managed-home resource copy, never per keystroke or stream chunk
 3 src/main/codex/configuration/homes/codex-managed-home-rules.ts
 10 src/main/codex/configuration/homes/codex-pane-account-registry.ts
@@ -508,9 +508,9 @@
 2 src/main/github/pr-watch/pr-pending-actions.ts
 18 src/main/github/pr-watch/pr-watch-storage.ts
 2 src/main/google/google-drive-read.ts
-1 src/main/google/google-pdf-text-client.ts
-1 src/main/google/google-pdf-text-worker-entry.ts
 1 src/main/google/google-trigger-state.ts
+1 src/main/google/pdf/google-pdf-text-client.ts
+1 src/main/google/pdf/google-pdf-text-worker-entry.ts
 1 src/main/grok-accounts/status.ts
 1 src/main/grok/grok-text-task.ts
 16 src/main/grok/hook-service.ts
@@ -521,7 +521,7 @@
 4 src/main/hermes/hermes-acp-launch-spec.ts
 4 src/main/hermes/hermes-default-home.ts
 10 src/main/hermes/hermes-home-filesystem.ts # install-time profile enumeration (startup/hooks toggle/Hermes launch-settings change); writeFileAtomically takes over two writeFileSync calls (sync-fs row 8 -> 7) and runs only when a plugin file changed
-28 src/main/hermes/hook-service.ts # install-time active-profile and Arguments-profile lookup (startup/hooks toggle/Arguments-profile change)
+30 src/main/hermes/hook-service.ts # install-time active-profile and Arguments-profile lookup (startup/hooks toggle/Arguments-profile change); rmSync became removeTreeKeepingLinkTargetsSync
 2 src/main/host/deferred-secret-protection-report.ts
 1 src/main/host/electron-speech-services.ts
 1 src/main/host/secret-protection-report.ts
@@ -595,10 +595,8 @@
 2 src/main/ipc/settings/settings.ts
 3 src/main/ipc/shell/shell.ts
 2 src/main/ipc/source-control/hosted-review.ts
-2 src/main/ipc/ssh/ssh-connection-handlers.ts
 1 src/main/ipc/ssh/ssh-host-server-on-connect-wiring.ts
 2 src/main/ipc/ssh/ssh-target-crud-handlers.ts
-1 src/main/ipc/ssh/ssh.ts
 1 src/main/ipc/worktrees.ts
 2 src/main/ipc/worktrees/create/register-worktree-create-handlers.ts
 1 src/main/ipc/worktrees/listing/detected-provider-listing.ts
@@ -701,8 +699,7 @@
 3 src/main/native-chat/chat-deletion/orca-chat-delete.ts
 2 src/main/native-chat/session-file-resolver.ts
 1 src/main/network/macos-tailscale-dns-diagnostic.ts
-3 src/main/node-runtime/managed-runtime-installation.ts
-1 src/main/node-runtime/managed-runtime-release-install.ts
+2 src/main/node-runtime/managed-runtime-installation.ts
 1 src/main/node-runtime/managed-runtime-release-users.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check); read only when a launch runs from a managed release
 1 src/main/node-runtime/managed-runtime-release.ts
 9 src/main/notebook/python-environments.ts
@@ -737,7 +734,7 @@
 1 src/main/orca-profiles/cloud-console/cloud-console-link.ts # click-time console link reads the profile index once
 2 src/main/orca-profiles/cloud-org/profile-cloud-org-selection.ts
 9 src/main/orca-profiles/cloud-session/profile-cloud-session-commit.ts
-21 src/main/orca-profiles/cloud-session/profile-cloud-session-owner.ts
+20 src/main/orca-profiles/cloud-session/profile-cloud-session-owner.ts
 6 src/main/orca-profiles/cloud-session/profile-cloud-session-refresh.ts
 6 src/main/orca-profiles/cloud-session/profile-cloud-session-store.ts
 10 src/main/orca-profiles/orca-account-service.ts # +1 openConsole, +2 accountDeletionPreview/Start: click-time actions read the profile index once
@@ -1085,7 +1082,7 @@
 3 src/main/runtime/orchestration/db/messages/message-insert.ts
 1 src/main/runtime/orchestration/db/messages/message-read-mailboxes.ts
 2 src/main/runtime/orchestration/db/messages/message-sender-dispatch.ts
-9 src/main/runtime/orchestration/db/messages/role-mailbox-delivery.ts
+8 src/main/runtime/orchestration/db/messages/role-mailbox-delivery.ts
 4 src/main/runtime/orchestration/db/messages/structured-mail-send-store.ts
 2 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-capacity.ts
 1 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-store.ts
@@ -1485,7 +1482,6 @@
 12 src/main/sqlite/row-cache/keyed-json-row-cache.ts
 1 src/main/sqlite/row-cache/legacy-json-source.ts
 8 src/main/sqlite/versioned-cache-database.ts
-1 src/main/ssh/application/ssh-application.ts # one-shot registerSshConnectionHandlers moved here from ipc/ssh/ssh.ts, whose row dropped 2 to 1
 1 src/main/ssh/authentication/ssh-agent-identity-filter.ts
 2 src/main/ssh/authentication/ssh-auth-resolution.ts
 1 src/main/ssh/authentication/ssh-identity-file-read.ts
@@ -1530,9 +1526,9 @@
 1 src/main/startup/linux-runtime/linux-dev-shm-policy.ts
 4 src/main/startup/linux-runtime/linux-realtime-scheduling-guard.ts
 1 src/main/startup/main-process-ipc-bootstrap.ts
-2 src/main/startup/main-process-observers.ts
+2 src/main/startup/main-observability-hang-reporting.ts # moved unchanged from main-process-observers.ts (one-shot startup observability and previous-hang reporting)
 1 src/main/startup/main-process-preflight-failure.ts
-24 src/main/startup/main-process-preflight.ts # set Wayland GPU switches before app readiness using the i915 probe; +1 one-shot startup captureBackendBootstrap desktop-core-owner resolution
+25 src/main/startup/main-process-preflight.ts # set Wayland GPU switches before app readiness using the i915 probe; +1 one-shot startup captureBackendBootstrap desktop-core-owner resolution; +1 one-shot pre-ready macOS update-restart sentinel
 10 src/main/startup/main-process-ready-backend.ts # one-shot startup foundation + linux realtime scheduling guard + desktop-core-owner ready/quit/unavailable lifecycle hooks for backend-owned desktop mode
 11 src/main/startup/main-process-ready-foundation.ts
 2 src/main/startup/main-process-ready-runtime.ts
@@ -1553,7 +1549,6 @@
 5 src/main/startup/runtime-startup/launch-serve-mode.ts # one-shot headless serve startup split out of main-process-runtime-launch.ts for lazy desktop boot (net -1)
 8 src/main/startup/runtime-startup/main-process-runtime-launch.ts
 3 src/main/startup/runtime-startup/main-process-runtime-service.ts
-1 src/main/startup/serve-launch/headless-serve-ssh-registration.ts
 2 src/main/startup/serve-launch/main-process-serve.ts
 3 src/main/startup/serve-launch/serve-cli-registration.ts
 1 src/main/startup/serve-launch/serve-user-data-path-guard.ts
@@ -1589,20 +1584,20 @@
 1 src/main/updater/install/install-requests.ts # call moved unchanged from lifecycle/updater-remote-status.ts
 4 src/main/updater/install/update-installer.ts
 2 src/main/updater/lifecycle/main-window-updater.ts
-1 src/main/updater/lifecycle/update-downloads.ts # call moved unchanged from lifecycle/updater-download-install.ts
 1 src/main/updater/lifecycle/updater-settings.ts # call moved unchanged from lifecycle/updater-remote-status.ts
 4 src/main/updater/lifecycle/updater-setup.ts
 1 src/main/updater/lifecycle/windows-update-install-directory.ts
 14 src/main/updater/linux-package/appimage-descriptor.ts # one-shot AppImage O_NOFOLLOW descriptor helpers split out of appimage-runtime-identity.ts (#17321)
 10 src/main/updater/linux-package/appimage-runtime-identity.ts
 2 src/main/updater/linux-package/linux-package-downloaded-status.ts
-3 src/main/updater/linux-package/linux-package-install-command.ts
+2 src/main/updater/linux-package/linux-package-install-command.ts
 2 src/main/updater/linux-package/linux-package-update-recovery.ts
-4 src/main/updater/linux-package/linux-update-package-type.ts
+2 src/main/updater/linux-package/linux-update-package-type.ts
 1 src/main/updater/linux-package/updater-package-recovery.ts
+8 src/main/updater/mac-install/update-reopen-guard.ts # one-shot pre-ready macOS update-restart sentinel reads park.json, Info.plist, and ShipItState.plist
 8 src/main/updater/serve-update-handoff.ts
 1 src/main/updater/update-install-exit-watchdog.ts
-3 src/main/updater/updater-events.ts
+2 src/main/updater/updater-events.ts
 2 src/main/updater/windows-bridge-onehop/startup.ts # one-shot Windows signing-bridge startup/shutdown reusing resolveWindowsUpdateInstallDirectory and armUpdateInstallExitWatchdog (#66318)
 6 src/main/usage/scan-worker/usage-scan-worker-spawn.ts
 1 src/main/warp-themes/auto-discovered-theme-files.ts
@@ -1612,7 +1607,7 @@
 1 src/main/webhooks/webhook-call-runs.ts
 1 src/main/webhooks/webhook-host-ledger.ts
 2 src/main/webhooks/webhook-host-newer-agent-hooks.ts # the ledger's two secure writes, moved out of webhook-host-ledger.ts (its count dropped by 2)
-5 src/main/window/attach-main-window-services.ts
+4 src/main/window/attach-main-window-services.ts
 2 src/main/window/createMainWindow.ts # superseded-session unlink on a rare memory-only sign-in or rotation stays ordered with the sync saves, sign-out and quit flush (#44285)
 3 src/main/window/desktop-integration/app-icon.ts
 1 src/main/window/desktop-integration/custom-app-icon.ts
@@ -1676,13 +1671,13 @@
 2 src/main/wsl/host-lifecycle/wsl-host-removal.ts
 1 src/main/wsl/host-lifecycle/wsl-host-uninstall-server-stop.ts
 1 src/main/wsl/host-lifecycle/wsl-hosts-policy-live-update.ts
+1 src/main/wsl/orcad/connection/wsl-orcad-connection.ts
+1 src/main/wsl/orcad/liveness/wsl-orcad-liveness-transport.ts # moved from wsl-orcad-liveness-wiring.ts (its row is gone): the liveness transport's only sync step is the cached wsl.exe existsSync
 1 src/main/wsl/orcad/wsl-orcad-account-facts.ts # per connect of a pinned host: one default-user wsl.exe transport; its only sync step is the cached wsl.exe existsSync
-1 src/main/wsl/orcad/wsl-orcad-connection.ts
 3 src/main/wsl/orcad/wsl-orcad-deploy.ts
 1 src/main/wsl/orcad/wsl-orcad-failed-install-removal.ts
 2 src/main/wsl/orcad/wsl-orcad-host-transport.ts
 5 src/main/wsl/orcad/wsl-orcad-instance-adoption.ts
-1 src/main/wsl/orcad/wsl-orcad-liveness-transport.ts # moved from wsl-orcad-liveness-wiring.ts (its row is gone): the liveness transport's only sync step is the cached wsl.exe existsSync
 1 src/main/wsl/orcad/wsl-orcad-pairing-repair.ts
 1 src/main/zcode/app-server/zcode-app-server-connection.ts # one-shot: spawns one zcode app-server process per session via spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
 1 src/main/zcode/hook-config-json.ts # the .bak is read only when a crash NUL-filled the hook config (#53927)
@@ -1717,6 +1712,7 @@
 1 src/shared/agent-launch/plugins/opencode/opencode-startup-prompt-install.ts
 3 src/shared/agent-launch/plugins/opencode/opencode-tui-config-registration.ts
 9 src/shared/agent-launch/plugins/opencode/opencode-tui-plugin-install.ts
+2 src/shared/file-write/windows-transient-lock-removal.ts # removeTreeSync repeats removeTreeKeepingLinkTargetsSync
 4 src/shared/plugins/declarative/testing/orca-testing.ts
 7 src/shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch.ts
 4 src/shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-doctor.ts
@@ -1743,7 +1739,7 @@
 1 src/shared/remote-runtime/requests/remote-runtime-request-own-socket.ts # moved unchanged from remote-runtime-request-socket.ts
 1 src/shared/remote-runtime/requests/remote-runtime-request-websocket.ts
 1 src/shared/remote-runtime/requests/remote-runtime-subscription-transport.ts
-5 src/shared/remote-runtime/serve-supervisor/serve-bundle-park.ts
+9 src/shared/remote-runtime/serve-supervisor/serve-bundle-park.ts # +4 bounded nonblocking regular-file reader and read-only sync park/bundle helpers for pre-ready macOS update-restart sentinel
 2 src/shared/remote-runtime/serve-supervisor/serve-user-data-path.ts
 1 src/shared/secure-storage/bounded-secure-json-file.ts
 4 src/shared/secure-storage/secure-file-async-write.ts # Windows compatible async path moves handle.sync and retry backoff off-thread; retains in-process DACL create and guarded renameSync
