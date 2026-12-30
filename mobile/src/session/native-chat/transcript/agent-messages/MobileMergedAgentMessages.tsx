@@ -5,7 +5,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
-import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
+import { MobileAgentMessageBody } from './MobileAgentMessageBody'
 import { MobileNativeChatMessageTime } from '../messages/MobileNativeChatMessageTime'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
 import { chatRowType } from '../messages/mobile-native-chat-message-styles'
@@ -50,12 +50,7 @@ export function MobileMergedAgentMessages({
               <MobileNativeChatMessageTime timestamp={earlier.timestamp} fontScale={fontScale} />
             </View>
             {text.trim() ? (
-              <MobileNativeChatMarkdown
-                content={text}
-                rangeSelectable
-                {...prose}
-                onLongPress={onLongPress}
-              />
+              <MobileAgentMessageBody content={text} {...prose} onLongPress={onLongPress} />
             ) : null}
           </View>
         )

@@ -1,5 +1,6 @@
 import { createContext, useContext, type ComponentProps } from 'react'
 import { Text } from 'react-native'
+import { NATIVE_CHAT_SELECT_ALL_BOUNDARY_DATASET } from '../../../../../../src/shared/native-chat/input/selection/native-chat-select-all-boundary'
 import { quietBotAnswerBlocks } from '../../../../../../src/shared/bot-quiet-result'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
@@ -8,6 +9,8 @@ import { stylesSheet } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatPacedProse } from './MobileNativeChatPacedProse'
 import { chatReadingSize } from '../../../../theme/chat-reading-size'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+
+const ANSWER_BOUNDARY_PROPS = { dataSet: NATIVE_CHAT_SELECT_ALL_BOUNDARY_DATASET }
 
 /** Whether an automation's row opened the row's turn, and whether the turn said or did something
  *  others see; either already accounts for a quiet result. */
@@ -48,6 +51,7 @@ function NothingToReport({ fontScale }: { fontScale: number }): React.JSX.Elemen
   const { lineSpacing } = useNativeChatProseText(fontScale)
   return (
     <Text
+      {...ANSWER_BOUNDARY_PROPS}
       style={[
         styles.hostNotice,
         { fontSize: body * fontScale, lineHeight: leading * fontScale * lineSpacing }

@@ -1,6 +1,7 @@
 package expo.modules.orcamobilewebshell;
 
 import android.content.Context;
+import android.content.res.Resources;
 import android.graphics.Rect;
 import android.text.InputType;
 import android.view.ActionMode;
@@ -12,13 +13,21 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 
 final class MobileWebShellSelectionView extends WebView {
+  private static final String NATIVE_CHAT_SELECT_ALL_SCRIPT =
+      "if(document.dispatchEvent(new Event('orca:native-chat-select-all',{cancelable:true})))"
+          + "document.execCommand('selectAll')";
   private int activeSelections;
   private int previousLayerType;
   private boolean editing;
+  private boolean nativeChatSelectionBoundary;
   private boolean protectedLayer;
 
   MobileWebShellSelectionView(Context context) {
     super(context);
+  }
+
+  void setNativeChatSelectionBoundary(boolean active) {
+    nativeChatSelectionBoundary = active;
   }
 
   @Override
@@ -82,6 +91,11 @@ final class MobileWebShellSelectionView extends WebView {
 
       @Override
       public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
+        if (MobileWebShellSelectionMenu.handlesSelectAll(
+            nativeChatSelectionBoundary, isSelectAll(item))) {
+          evaluateJavascript(NATIVE_CHAT_SELECT_ALL_SCRIPT, null);
+          return true;
+        }
         return callback.onActionItemClicked(mode, item);
       }
 
@@ -111,5 +125,20 @@ final class MobileWebShellSelectionView extends WebView {
         updateLayer();
       }
     }, type);
+  }
+
+  private boolean isSelectAll(MenuItem item) {
+    String resourceEntryName = null;
+    try {
+      resourceEntryName = getResources().getResourceEntryName(item.getItemId());
+    } catch (Resources.NotFoundException ignored) {
+      // Provider-private resource ids need the localized-title fallback.
+    }
+    return MobileWebShellSelectionMenu.isSelectAll(
+        item.getItemId(),
+        android.R.id.selectAll,
+        resourceEntryName,
+        item.getTitle(),
+        getContext().getText(android.R.string.selectAll));
   }
 }

@@ -19,7 +19,7 @@ import {
   type FoldedMailItem
 } from '../../../../../../src/shared/agent-session/view/messages/folded-mail-card'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
-import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
+import { MobileAgentMessageBody } from './MobileAgentMessageBody'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { MobileAgentMessageOpenSender } from './MobileAgentMessageOpenSender'
 import { MobileMergedAgentMessages } from './MobileMergedAgentMessages'
@@ -135,12 +135,7 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
             />
           ))}
           {!folded.hasSubjects ? (
-            <MobileNativeChatMarkdown
-              content={text}
-              rangeSelectable
-              {...prose}
-              onLongPress={onLongPress}
-            />
+            <MobileAgentMessageBody content={text} {...prose} onLongPress={onLongPress} />
           ) : null}
           {status}
           <MobileMergedAgentMessages
@@ -272,12 +267,7 @@ function MobileFoldedMailItemRow({
       )}
       {hasBody && bodyOpen ? (
         <View style={styles.itemBody}>
-          <MobileNativeChatMarkdown
-            content={item.body}
-            rangeSelectable
-            {...prose}
-            onLongPress={onLongPress}
-          />
+          <MobileAgentMessageBody content={item.body} {...prose} onLongPress={onLongPress} />
           {/* The row's own tap opens and closes the message, so the sender's link sits under it. */}
           {terminalHandle || orcaSessionId ? (
             <View style={styles.itemOpenSender}>

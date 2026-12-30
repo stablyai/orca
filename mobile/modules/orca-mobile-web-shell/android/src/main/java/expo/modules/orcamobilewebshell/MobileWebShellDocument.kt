@@ -78,6 +78,7 @@ internal class MobileWebShellDocument(private val context: Context) {
       emit(loadState.rendererStillGone())
       return
     }
+    (view as? MobileWebShellSelectionView)?.setNativeChatSelectionBoundary(false)
     view.stopLoading()
     emit(loadState.started())
 
@@ -156,7 +157,7 @@ internal class MobileWebShellDocument(private val context: Context) {
 
   /** Chromium calls this on the UI thread, which is also the only thread that may reply. */
   private val bridgeListener = WebViewCompat.WebMessageListener {
-    _, message, _, isMainFrame, proxy ->
+    view, message, _, isMainFrame, proxy ->
     val isStringMessage = message.type == WebMessageCompat.TYPE_STRING
     val json = if (isStringMessage) message.data else null
     if (
@@ -167,8 +168,13 @@ internal class MobileWebShellDocument(private val context: Context) {
       ) && json != null &&
       bridgeGate.accepts(utf8ByteLength(json))
     ) {
-      replyProxy = proxy
-      sink?.documentBridgeMessage(json)
+      val selectionBoundary = mobileWebShellSelectionBoundaryFrame(json)
+      if (selectionBoundary != null) {
+        (view as? MobileWebShellSelectionView)?.setNativeChatSelectionBoundary(selectionBoundary)
+      } else {
+        replyProxy = proxy
+        sink?.documentBridgeMessage(json)
+      }
     }
   }
 
@@ -401,6 +407,7 @@ internal class MobileWebShellDocument(private val context: Context) {
     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
       // Discard the replaced document’s reply proxy; the next page must send ready.
       replyProxy = null
+      (view as? MobileWebShellSelectionView)?.setNativeChatSelectionBoundary(false)
       loadState.documentEnded()
       if (documentFailed || !isDocumentUrl(Uri.parse(url))) return
       // Arm at commit before page script runs.
