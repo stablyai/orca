@@ -3,7 +3,8 @@ import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 export type RestoredSnapshotReconciliation =
   | { action: 'write'; data: string; meta: PtyDataMeta | undefined }
   | { action: 'drop-duplicate' }
-  | { action: 'force-fresh-restore' }
+  // With `gapEndSeq` the output waits for that snapshot, which must reach the start of the output.
+  | { action: 'force-fresh-restore'; gapEndSeq?: number }
 
 type Baseline = {
   ptyId: string
@@ -198,7 +199,7 @@ export class RestoredSnapshotBaseline {
       const startSeq = meta.seq - (meta.rawLength ?? data.length)
       if (arrivedThroughSeq !== null && startSeq > arrivedThroughSeq) {
         // Output that skips some can start anywhere inside an escape: only a newer image shows it right.
-        return { action: 'force-fresh-restore' }
+        return { action: 'force-fresh-restore', gapEndSeq: startSeq }
       }
     }
     if (baseline === null) {

@@ -60,6 +60,7 @@ type LiveDataCallbackSession = PaneSessionBase &
     | 'isForegroundRestoreBackpressureContext'
     | 'noteHiddenOutputRestoreFloodBackpressure'
     | 'hiddenRestoreBudget'
+    | 'hiddenRestoreQueue'
     | 'markHiddenOutputRestoreAfterGap'
     | 'mainSideEffectAuthority'
     | 'observeTerminalGitHubPRLink'
@@ -100,12 +101,14 @@ function cutToOutputAfterNewerImage(
     }
   }
   session.answerArrivedCoveredQueries(held, coveredThroughSeq)
-  session.restoredSnapshot.advanceTo(coveredThroughSeq)
+  // Nothing to draw can still be more output, such as a status report.
+  const doneThroughSeq = newer ? coveredThroughSeq : Math.max(coveredThroughSeq, meta.seq ?? 0)
+  session.restoredSnapshot.advanceTo(doneThroughSeq)
   if (meta.seq !== undefined) {
     session.restoredSnapshot.noteCoveredArrival(
       session.transport.getPtyId(),
       meta.seq - (meta.rawLength ?? data.length),
-      Math.min(meta.seq, coveredThroughSeq)
+      Math.min(meta.seq, doneThroughSeq)
     )
   }
   // The rest continues the image exactly, so it is a whole delivery and not a cut one.
@@ -271,7 +274,13 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         if (restoreWasInFlight) {
           session.hiddenRestore.requireFreshSnapshot()
         }
-        if (pushedImageEnd !== undefined) {
+        if (pushedImageEnd !== undefined || reconciliation.gapEndSeq !== undefined) {
+          if (reconciliation.gapEndSeq !== undefined) {
+            session.hiddenRestoreQueue.noteLostOutput(
+              reconciliation.gapEndSeq,
+              session.replayPayloadGeneration
+            )
+          }
           // Without a repaint, such as when the shell ends now, doubled lines beat lost ones.
           session.queueLiveChunkDuringRestore(data, meta)
         }
