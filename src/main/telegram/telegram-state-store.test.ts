@@ -52,20 +52,14 @@ describe('TelegramStateStore & TelegramRecentContext', () => {
       updatedAt: t0
     })
 
-    const migrated = await store.migrateChat('100001001', -1001, -100200300)
-    expect(migrated).toEqual([
-      {
-        oldConversationId: 'telegram:100001001:-1001:chain:77',
-        newConversationId: 'telegram:100001001:-100200300:chain:77'
-      }
-    ])
+    expect(await store.migrateChat('100001001', -1001, -100200300)).toBe(true)
 
     await store.flush()
     const reloaded = new TelegramStateStore(filePath)
     await reloaded.load()
     expect(reloaded.getOffset('100001001')).toBe(42)
-    expect(reloaded.findThreadByReply('100001001', -100200300, 78)?.conversationId).toBe(
-      'telegram:100001001:-100200300:chain:77'
+    expect(reloaded.findThreadByReply('100001001', -1001, 78)?.conversationId).toBe(
+      'telegram:100001001:-1001:chain:77'
     )
     expect(reloaded.listPeople('100001001')[0]?.name).toBe('Maya Lin')
     expect(reloaded.listGroupChats('100001001')).toEqual([-100200300])
@@ -80,12 +74,6 @@ describe('TelegramStateStore & TelegramRecentContext', () => {
     const filePath = makeStatePath()
     const store = new TelegramStateStore(filePath)
     await store.recordGroupChat('1', -41)
-    const thread = { botId: 'bot-scout', kind: 'chain' as const, messageIds: [7], updatedAt: 1 }
-    await store.bindThread('1', {
-      ...thread,
-      conversationId: 'telegram:1:-41:chain:7',
-      chatId: -41
-    })
     await store.migrateChat('1', -41, -42)
     await store.migrateChat('1', -42, -43)
     expect(readFileSync(filePath, 'utf8')).toContain('-43')
@@ -94,12 +82,11 @@ describe('TelegramStateStore & TelegramRecentContext', () => {
       [-41, -44],
       [-43, -41]
     ] as const) {
-      expect(await store.migrateChat('1', from, to)).toBeNull()
+      expect(await store.migrateChat('1', from, to)).toBe(false)
     }
     // A message of before that comes late.
     await store.recordGroupChat('1', -41)
     expect(store.listGroupChats('1')).toEqual([-43])
-    expect(store.findThreadByReply('1', -43, 7)).not.toBeNull()
     await store.flush()
     const saved = JSON.parse(readFileSync(filePath, 'utf8'))
     saved.bots['1'].movedGroups.push(['-41', '-43'], ['Launch', '-43'], ['-45', '12'], '-46')

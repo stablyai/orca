@@ -10,7 +10,7 @@ The native chat uses these steps and no others. Never write an arbitrary size (`
 | ---------------- | ------- | ---------------------------------------------------------------------------------------------------------- |
 | `text-sm`        | 13px    | Anything the user reads: message prose, tool and agent activity rows, card titles and bodies, the composer |
 | `text-xs`        | 12px    | Labels, timestamps, counters, secondary lines under a row                                                  |
-| `text-2xs`       | 11px    | Captions, attribution, uppercase category labels                                                           |
+| `text-2xs`       | 11px    | Captions, attribution, category labels                                                                     |
 | `text-3xs`       | 10px    | Badges and mono pills                                                                                      |
 | `text-chat-code` | 12px    | Code blocks, diffs, commands and tool output                                                               |
 

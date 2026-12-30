@@ -6,6 +6,10 @@ import {
   botTelegramBots,
   type Bot
 } from '../bot-types'
+import {
+  CONNECTOR_CLOUD_DISCORD_POST_FEATURE,
+  CONNECTOR_CLOUD_TEAMS_FEATURE
+} from '../connector-cloud-features'
 import type { CoreChatVerb } from './connector-action-metadata'
 import { parseLinearIssueInput } from '../linear/links'
 import {
@@ -33,6 +37,8 @@ export type ChatAppDescriptor = {
   readonly command: string | null
   /** CLI verbs advertised in per-bot rules, look-around reads, and cross-app refusal hints. */
   readonly verbs?: readonly CoreChatVerb[]
+  /** What Orca Cloud must list before a run's results can go to one of its channels. */
+  readonly resultsFeature?: string
   /** True when the app is strictly paired-owner-only via `orca bot post --to owner`. */
   readonly ownerOnly?: true
   /** True while the cloud switches the app on per account: its command stays out of help and lists, and
@@ -51,7 +57,8 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
     source: 'discord',
     label: CONNECTOR_SOURCE_NAMES.discord,
     command: 'discord',
-    verbs: ['read']
+    verbs: ['read'],
+    resultsFeature: CONNECTOR_CLOUD_DISCORD_POST_FEATURE
   },
   lark: {
     source: 'lark',
@@ -76,6 +83,7 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
     label: CONNECTOR_SOURCE_NAMES.teams,
     command: 'teams',
     verbs: ['find', 'read', 'post', 'react'],
+    resultsFeature: CONNECTOR_CLOUD_TEAMS_FEATURE,
     byAccount: true
   }
 }
@@ -242,7 +250,11 @@ export function botConnectedChatApps(
   return connected
 }
 
-/** The connected chat apps whose channels or groups a bot's results can go to. */
+/** The connected chat apps whose channels or groups a bot's results can go to. One of Orca Cloud's counts by
+ *  its saved link, as only the host can tell whether the cloud takes posts there. */
 export function botResultApps(bot: BotChatAppLinks): ChatAppSource[] {
-  return botConnectedChatApps(bot).filter((app) => CHAT_APPS[app].verbs?.includes('post'))
+  return botConnectedChatApps(bot, { cloudHasTeams: true }).filter((app) => {
+    const { verbs, resultsFeature } = CHAT_APPS[app]
+    return resultsFeature !== undefined || verbs?.includes('post')
+  })
 }

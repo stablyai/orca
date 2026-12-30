@@ -955,6 +955,8 @@
       "result": {
         "cookiesCount_one": "{{count}} çerez içe aktarıldı",
         "cookiesCount_other": "{{count}} çerez içe aktarıldı",
+        "historyCount_one": "{{count}} sayfa içe aktarıldı",
+        "historyCount_other": "{{count}} sayfa içe aktarıldı",
         "extensionsCount": "{{count}} uzantı yüklendi",
         "extensionsAlready": "{{count}} uzantı zaten yüklü",
         "sitesAdded_one": "{{count, number}} site eklendi",
@@ -1140,6 +1142,7 @@
       "anotherDetail": "Profil klasöründen Zen, Thorium, LibreWolf ve diğerleri",
       "chooseProfile": "{{count}} profilden birini seçin.",
       "profiles": "Profiller",
+      "profileFolderHidden": "Klasör gösterilmiyor",
       "whichProfile": "Hangi {{name}} profili?",
       "profileMatch": "adresini istediğiniz profilde açın. {{field}}, {{folders}} ile biter.",
       "back": "Geri",
@@ -1246,7 +1249,12 @@
     },
     "richMarkdown": {
       "tooLarge": "Dosya, {{limit}} zengin düzenleme sınırından daha büyük. Bunun yerine kaynak modu gösteriliyor.",
-      "openAnyway": "Yine de aç"
+      "openAnyway": "Yine de aç",
+      "toolbar": {
+        "insert": "Ekle",
+        "codeBlock": "Kod bloğu",
+        "math": "Matematik"
+      }
     },
     "markdownPreview": {
       "tooLarge": "Dosya, {{limit}} önizleme sınırını aşıyor. Kaynağını görüntülemek için dosyayı açın.",
@@ -1313,6 +1321,11 @@
         "stoppedBySignal": "{{signal}} sinyaliyle durduruldu.",
         "timedOut": "Zaman aşımına uğradı."
       }
+    },
+    "panelHeader": {
+      "copyAsMarkdownCopied": "Markdown kopyalandı",
+      "copyAsMarkdownFailed": "Markdown kopyalanamadı.",
+      "copyAsMarkdown": "Markdown olarak kopyala"
     }
   },
   "githubChecks": {
@@ -3859,17 +3872,6 @@
           "memory": "bellek",
           "performance": "performans",
           "startup": "başlangıç"
-        }
-      },
-      "slackQuestionCards": {
-        "title": "Bots için Slack soru kartları",
-        "description": "Bir öğe için yanıtınız gerektiğinde Bots Slack'te bir soru kartı gönderir.",
-        "kw": {
-          "slack": "slack",
-          "question": "soru",
-          "cards": "kartlar",
-          "bots": "botlar",
-          "items": "öğeler"
         }
       },
       "shallowCloneRepack": {
@@ -10324,6 +10326,9 @@
               "legacy": {
                 "unverified": "Eski host çalışma zamanı terminal kapanışını doğrulayamadı. Çalışma alanı açık tutuldu; host'u güncelleyip tekrar deneyin."
               },
+              "output": {
+                "unsaved": "Bazı terminal çıktıları diske kaydedilemediğinden çalışma alanı açık tutuldu. Boş disk alanını kontrol edip tekrar deneyin."
+              },
               "twin": {
                 "unattributed": "Orca, bu çalışma alanının terminallerinin hangi ana makinede çalıştığını belirleyemediğinden çalışma alanı açık tutuldu. Ana makinelerini yeniden bağlayıp tekrar deneyin."
               },
@@ -12375,6 +12380,7 @@
           "serverReplaced": "{{value0}}, bu bilgisayarın eşleştiği Orca sunucusu değil: Orca ana makineye farklı bir SSH kullanıcısı olarak bağlanıyor veya sunucu yeniden yüklendi. Buradaki ⋯ menüsünü açıp Unut… seçeneğini seçin, ardından mevcut sunucuyla eşleştirmek için SSH ana makinesine bağlanın.",
           "6f303a89a3": "Sunucu Değiştir",
           "4ae8a4a381": "Sunucuyu Kaldır",
+          "removeForgottenWebDefault": "Bu sunucuyu kaldırmak, onu yeni projeler için varsayılan olmaktan da çıkarır.",
           "removeDefaultServerRowMenuDescription": "Bu sunucu yeni projeler için varsayılan ana makinedir. Kaldırmadan önce bir sunucunun ⋯ menüsünden varsayılan ana makineyi değiştirin. Ana makinedeki mevcut oturumlar olduğu gibi kalır.",
           "connectedNewProjectsRowMenuHint": "{{value0}} sunucusuna bağlanıldı. Yeni projeleri varsayılan olarak bu sunucuda oluşturmak için sunucunun ⋯ menüsünden “Yeni projeleri burada aç” seçeneğini seçin.",
           "removeDefaultServerRowMenuBlocked": "Bu sunucu yeni projeler için varsayılan ana makinedir. Kaldırmadan önce bir sunucunun ⋯ menüsünden varsayılan ana makineyi değiştirin.",
@@ -14124,7 +14130,7 @@
             "search": {
               "2348045036": "Orca'nın varsayılan olarak hangi emülatör cihazını açacağını seçin.",
               "2bb2e09225": "mobil beceri",
-              "bbe4267416": "emülatör türü",
+              "bbe4267416": "emülatöre yazma",
               "64494f03c3": "emülatöre bağlanma",
               "6f728f1456": "emülatörde dokunma",
               "f8b871d655": "ajan cli",
@@ -14634,7 +14640,7 @@
             "e8baf0d12c": "iç boşluk",
             "4655567c37": "Terminalin üst ve alt boşluğu, piksel cinsinden.",
             "75691e4911": "Terminalin yan boşlukları, piksel cinsinden.",
-            "6c2f9f05c8": "canlılık",
+            "6c2f9f05c8": "buzlu cam efekti",
             "4f7f8f28ca": "saydamlık",
             "f6dd9ff606": "arka plan",
             "71eb45e293": "bulanıklık",
@@ -15580,6 +15586,7 @@
           "reconsent": "Onayınızdan bu yana değişti",
           "instructionalWarning": "Komutları sizin adınıza veya ajanlarınız adına işlem yapabilir",
           "mcpServersWarning": "Ajanlarınıza kendi MCP sunucularını verir; bu sunucular program başlatabilir ve ajanlar adına işlem yapabilir",
+          "chatAppWarning": "Sohbet uygulamanızda siz olarak okuyup yazabilir ve botlarınıza sizin adınıza talimat ve onay verebilir",
           "declarativeWarning": "Yalnızca içerik sağlar. Hiçbir kod çalıştırılmaz.",
           "enable": "Eklentiyi etkinleştir",
           "capability": {
@@ -16941,6 +16948,7 @@
           "panel": "Kenar çubuğu paneli",
           "recipe": "Makine tarifi",
           "mcpServer": "MCP sunucusu",
+          "chatApp": "Sohbet uygulaması",
           "logs": "Günlükler",
           "copyLogs": "Kopyala",
           "noAccessReach": "Kendi dosyaları dışında hiçbir şey"
@@ -20632,8 +20640,6 @@
           "d34a2021c8": "Başlık 2",
           "abb5100a3d": "Başlık 1",
           "b462641ed2": "Gövde metni",
-          "91a843fb43": "Diğer bloklar",
-          "2cd9e0bbb3": "Başlıklar",
           "b05e14620d": "Başlık 4",
           "6bbf827ef5": "Başlık 5",
           "d1bbf9a835": "Daraltılabilir bölüm"
@@ -28623,6 +28629,7 @@
       "sharedWindowsHistory": "Orca, seçili hesapla Codex'i güvenli şekilde yeniden başlatamıyor. “Yeniden Başlat” seçeneğini tekrar deneyin veya yeni bir Codex bölmesi açın.",
       "title": "Codex hesabı değiştirildi",
       "keepOld": "Koru",
+      "unavailable": "Yeniden başlatma burada kullanılamıyor. Yeni hesabı kullanmak için yeni bir terminal açıp Codex'i orada başlatın. Bu terminalde devam etmek için “{{keepOld}}” seçeneğini belirleyin.",
       "heldProgram": "{{workspace}} içindeki terminalinde {{program}} çalışıyor. Hiçbir şey durdurulmadı.",
       "heldShell": "{{workspace}} içindeki terminalinde başka bir program veya kabuk hâlâ çalışıyor. Hiçbir şey durdurulmadı.",
       "heldTitleMany": "{{count}} terminal yeniden başlatılmadı",
@@ -29174,6 +29181,7 @@
       "removeTitle": "Yönetilen hesap kaldırılsın mı?",
       "removeFilesInUse": "Başka bir program hâlâ bu hesabın dosyalarını kullanıyor. Programı kapatıp tekrar deneyin.",
       "removeOpenCode": "Bu hesapta çalışan OpenCode sohbetleri durur. Sohbetleriniz korunur ve başka bir oturumla devam eder.",
+      "removeOpenCodeTerminalHistory": "Bu hesaptaki OpenCode terminallerinde yapılan konuşmalar silinir.",
       "systemHistory": "OpenCode bunları bu bilgisayarın kendi geçmişine kaydeder.",
       "removeDescription": "Önce bu profili kullanan ajanları durdurun. Kaldırma işlemi kayıtlı kimlik bilgilerini ve konuşma verilerini siler. Sistem oturumunuz değişmez.",
       "cancel": "İptal"
@@ -29372,6 +29380,11 @@
       "retry": "Yeniden dene",
       "batchRow": "<branch/>: <reason/>"
     },
+    "branchRestored": "Git, \"{{branch}}\" branch'inin ucunu geri yükledi",
+    "branchReflogWarning": "Önceki reflog girişleri kaybolmuş olabilir.",
+    "branchMissing": "Yerel branch \"{{branch}}\" eksik",
+    "branchRecoveryUnconfirmed": "\"{{branch}}\" branch'inin kurtarıldığı doğrulanamadı",
+    "keepLastCommit": "Bilinen son commit'ini korumak için {{head}} konumunda yeni bir branch oluşturun.",
     "reviewKeptBranches": "Korunan branch'leri incele",
     "reviewKeptBranchesWarning": "Bir branch'i silmek merge edilmemiş commit'lerin kaybolmasına neden olabilir.",
     "protectedBranchLabel": "Korumalı",
@@ -29861,7 +29874,6 @@
       "serveUpdateIncomplete": "Sunucu güncellemesi tamamlanmadı: {{reason}}"
     },
     "automatic": {
-      "downloading": "Orca {{version}} indiriliyor…",
       "installing": "Orca {{version}} kuruluyor…",
       "restarting": "Orca otomatik olarak yeniden başlayacak."
     },
@@ -29916,6 +29928,7 @@
       "actions": "Sorun bağlamını kopyala"
     },
     "savedFilters": {
+      "loading": "Yükleniyor…",
       "retry": "Yeniden dene",
       "find": "Kayıtlı filtre bul",
       "noMatch": "Eşleşen filtre yok.",
@@ -31315,15 +31328,8 @@
       "runsIn": "Çalıştığı yer",
       "runsInNew": "Her seferinde yeni bir sohbet",
       "resultsTo": "Sonuçları şuraya gönder",
-      "resultsToChannel": "Bir kanal",
-      "resultsToChannelNeedsSlack": "Bir kanal (önce Slack’i bağlayın)",
       "resultsToThread": "Olayın konuşma dizisi",
-      "resultsToThreadNeedsEvents": "Olayın gerçekleştiği yazışma (yalnızca olayla tetiklenen yeni sohbetlerde)",
-      "resultsToThreadUnsupported": "Olayın gerçekleştiği yazışma (Orca Cloud henüz desteklemiyor)",
       "resultsToNone": "Hiçbir yere",
-      "channelPlaceholder": "#kanal veya Slack bağlantısı",
-      "anyChannelPlaceholder": "Kanal veya grup adı",
-      "channelLabel": "Kanal",
       "prompt": "Ne yapmalı?",
       "when": "Ne zaman",
       "option": "Bot · {{name}}",
@@ -31335,9 +31341,6 @@
       "fieldPlaceholder": "Bot veya proje seçin",
       "search": "Botlarda ve projelerde ara…",
       "searchEmpty": "Aramanızla eşleşen bot veya proje yok.",
-      "resultsToLinear": "Bir Linear kaydı",
-      "resultsToLinearNeedsLinear": "Bir Linear sorunu (önce Linear’ı bağlayın)",
-      "linearIssuePlaceholder": "İş kaydı anahtarı (ör. ENG-123) veya Linear bağlantısı",
       "linearIssueLabel": "Linear kaydı",
       "linearIssueInvalid": "Sonuçların gönderileceği Linear sorununun anahtarını girin (ör. ENG-123).",
       "never": "Hiçbir zaman",
@@ -31351,6 +31354,29 @@
       "agentInChatHelp": "Sohbette başlatılan otomasyon, o sohbetin ajanıyla devam eder.",
       "agentSameAsBot": "{{name}} ile aynı",
       "sessionInChat": "Sohbete devam eder"
+    },
+    "results": {
+      "ownerDm": "Size özel mesaj",
+      "linearIssueAsk": "Linear kaydı…",
+      "useTyped": "“{{place}}” kullan",
+      "connectChatApp": "Sonuçları bir kanala göndermek için {{name}} botunu bir sohbet uygulamasına bağlayın.",
+      "loading": "Kanallar yükleniyor…",
+      "searching": "Aranıyor…",
+      "typeChannel": "Bir kanal yazın veya bağlantı yapıştırın.",
+      "more": "Kanalların tümü gösterilmiyor. Diğerleri için bir ad yazın veya bağlantı yapıştırın.",
+      "noMatch": "Aramanızla eşleşen kanal yok.",
+      "noChannels": "{{name}} henüz bir kanalda veya grupta değil. Sohbet uygulamasında birine ekleyin, ardından bu listeyi yeniden açın.",
+      "issueHelp": "ENG-123 gibi bir anahtar yazın veya bağlantı yapıştırın.",
+      "channels": "Kanallar",
+      "joins": "{{name}} gönderirken katılır",
+      "gone": "{{name}} artık bu kanala gönderemiyor. Başka bir kanal seçin.",
+      "noLinear": "{{name}} artık Linear’a bağlı değil.",
+      "threadNeeds": "Bu yalnızca bir olay başlattığında ve her seferinde yeni bir sohbette çalışır.",
+      "threadNeedsCloud": "Orca Cloud bunu henüz desteklemiyor.",
+      "issueSearch": "Kayıt anahtarı veya bağlantı",
+      "search": "Arayın veya bağlantı yapıştırın",
+      "failed": "{{app}} kanalları yüklenemedi",
+      "retry": "Yeniden dene"
     },
     "botEvents": {
       "label": "Olay",
@@ -36056,7 +36082,8 @@
       },
       "published": {
         "add": "{{name}} yayımlandı. Bir ekibe ekleyin veya doğrudan ona yazın.",
-        "cantAdd": "Bulamıyor veya ekleyemiyor musunuz? Teams yöneticinizin {{name}} asistanını kişilerin kullanımına açması gerekir; bazı şirketlerde yalnızca ekip sahibi uygulama ekleyebilir."
+        "cantAdd": "Bulamıyor veya ekleyemiyor musunuz? Teams yöneticinizin {{name}} asistanını kişilerin kullanımına açması gerekir; bazı şirketlerde yalnızca ekip sahibi uygulama ekleyebilir.",
+        "wait": "{{name}} hemen yanıt vermeyebilir. Teams’in yeni bir uygulamayı herkes için çalışır hale getirmesi bir güne kadar sürebilir."
       },
       "openInTeams": "Teams’te aç",
       "unknown": "Orca, {{name}} asistanını Teams’te kontrol edemiyor.",

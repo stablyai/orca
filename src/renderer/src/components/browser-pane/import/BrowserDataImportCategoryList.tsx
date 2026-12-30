@@ -11,6 +11,7 @@ import type {
   BrowserImportFile
 } from '#shared/browser/import/browser-data-import-types'
 import { BrowserCookieImportSitePicker } from './BrowserCookieImportSitePicker'
+import { ImportPolicyNotice } from './BrowserImportLayout'
 import type { BrowserCookieImportSiteScopeState } from './browser-cookie-import-site-scope'
 import {
   BROWSER_IMPORT_CATEGORY_ORDER,
@@ -124,6 +125,9 @@ export function BrowserDataImportCategoryList({
   const [expanded, setExpanded] = useState(false)
   const prefix = useId()
   const { scope, pageSite } = siteScope
+  if (sources.blockedByPolicy) {
+    return <ImportPolicyNotice />
+  }
   const choices = preview.extensions ?? []
   const siteLabel =
     scope.mode === 'chosen'
