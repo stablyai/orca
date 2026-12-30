@@ -1038,6 +1038,9 @@
       "detectFailed": "無法尋找已安裝的瀏覽器。",
       "folder": {
         "expired": "請重新選取設定檔資料夾以繼續。"
+      },
+      "files": {
+        "expired": "請重新選取匯出的檔案以繼續。"
       }
     },
     "passkey": {
