@@ -160,7 +160,13 @@ export function CustomAcpProbeSection({
   }, [])
 
   const trimmedCommand = command.trim()
-  const inputSignature = JSON.stringify({ target, command: trimmedCommand, argsText, envText })
+  const inputSignature = JSON.stringify({
+    target,
+    platform,
+    command: trimmedCommand,
+    argsText,
+    envText
+  })
   const probing = probingSignature === inputSignature
   const result = resultState?.signature === inputSignature ? resultState.result : null
   const localError = localErrorState?.signature === inputSignature ? localErrorState.error : null
