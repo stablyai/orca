@@ -1,9 +1,6 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 
 /**
  * A runtime host's workspace with no project row on that host (one restored while the host's list

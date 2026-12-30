@@ -1,12 +1,12 @@
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { projectNativeChatTaskListFrame } from '../../../../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
-import { NativeChatGoalRows } from '../../../../../../shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
-import { nativeChatRowRendersProse } from '../../../../../../shared/native-chat/transcript/folding/native-chat-trailing-run'
-import { isNativeChatContextClear } from '../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { projectNativeChatTaskListFrame } from '#shared/native-chat/input/task-lists/native-chat-task-list-frames'
+import { NativeChatGoalRows } from '#shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
+import { nativeChatRowRendersProse } from '#shared/native-chat/transcript/folding/native-chat-trailing-run'
+import { isNativeChatContextClear } from '#shared/agent-session/conversation-context/agent-session-context-clear'
 import {
   noteRevisedInPlace,
   positionsRevisedFrom
-} from '../../../../../../shared/agent-session/view/revised-in-place-lists'
+} from '#shared/agent-session/view/revised-in-place-lists'
 
 type Projected = {
   input: readonly NativeChatMessage[]

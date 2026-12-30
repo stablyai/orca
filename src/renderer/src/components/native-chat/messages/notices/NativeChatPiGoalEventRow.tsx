@@ -8,7 +8,7 @@ import {
   type PiGoalEventDetails,
   type PiGoalEventKind,
   type PiGoalEventUsage
-} from '../../../../../../shared/native-chat/transcript/notices/pi-goal-event'
+} from '#shared/native-chat/transcript/notices/pi-goal-event'
 import { NativeChatEventRow } from '../events/NativeChatEventRow'
 
 function translateGoalStatus(kind: PiGoalEventKind, t: Translate): string {

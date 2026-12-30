@@ -1,5 +1,5 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import type { GitLabPipelineJob } from '../../../../shared/gitlab/gitlab-types'
+import type { GitLabPipelineJob } from '#shared/gitlab/gitlab-types'
 import { PipelineJobRow } from './gitlab-item-dialog-parts'
 
 const JOB: GitLabPipelineJob = {

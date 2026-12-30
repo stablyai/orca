@@ -6,11 +6,11 @@ import { createEditorSlice } from '@/store/slices/editor/create-editor-slice'
 import { withEditorBufferRecords } from '@/store/slices/editor/buffers/editor-buffer-record-lifecycle'
 import type { AppState } from '@/store/types'
 import { emptyTabLayoutState } from '@/store/slices/editor/editor-slice-test-harness'
-import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import {
   compareDiskWritePrecondition,
   type FileWriteDiskPrecondition
-} from '../../../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 
 export type FakeEditorDisk = {
   files: Map<string, string>

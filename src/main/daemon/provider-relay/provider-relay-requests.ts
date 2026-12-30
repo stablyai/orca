@@ -8,9 +8,9 @@ import {
   RELAY_LIST_NAMED_MAX,
   type ProviderRelayRequest
 } from '../protocol/daemon-provider-relay-protocol'
-import { jsonObject } from '../../../shared/json-stream/json-value-property'
+import { jsonObject } from '#shared/json-stream/json-value-property'
 import { readProviderRelayErrorCode } from '../protocol/provider-relay-error'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import type { ProviderRelayHost } from './provider-relay-host'
 import { relayAttachmentTag } from './provider-relay-attachment'
 import { answerToolRelayFrontRequest } from '../tool-relay-front/daemon-tool-relay-front-requests'

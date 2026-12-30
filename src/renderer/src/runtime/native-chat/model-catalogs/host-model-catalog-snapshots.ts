@@ -1,12 +1,12 @@
-import type { AgentSessionModelCatalogResult } from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
 import {
   selectHostModelCatalogSnapshot,
   withHostModelCatalogAnswer,
   type HostModelCatalogLaunch,
   type HostModelCatalogSnapshot
-} from '../../../../../shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
+} from '#shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
 import { createListenerSet } from '#shared/collections/listener-set'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '../requests/structured-agent-session-call'
 import { structuredAgentSessionHostKey } from '../host-capabilities/structured-agent-session-host-capability'
 
