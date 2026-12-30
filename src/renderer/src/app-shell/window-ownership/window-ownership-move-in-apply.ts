@@ -171,7 +171,7 @@ function mergeNonClobberingMainOwnedState(
   }
 }
 
-export type BoundedTimerPool = {
+type BoundedTimerPool = {
   readonly sleep: (delayMs: number) => Promise<boolean>
   readonly raceWithTimeout: <T>(promise: Promise<T>, timeoutMs: number, label: string) => Promise<T>
   readonly dispose: () => void

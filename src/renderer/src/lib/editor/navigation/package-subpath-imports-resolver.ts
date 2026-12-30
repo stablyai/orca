@@ -12,14 +12,14 @@ import {
 import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
-export type PackageSubpathRule = {
+type PackageSubpathRule = {
   prefix: string
   suffix: string
   hasWildcard: boolean
   targets: readonly string[]
 }
-export type PackageSubpathConfig = { pkgDirRel: string; rules: readonly PackageSubpathRule[] }
-export type PackageSubpathMatchResult = { matched: boolean; candidates: string[] }
+type PackageSubpathConfig = { pkgDirRel: string; rules: readonly PackageSubpathRule[] }
+type PackageSubpathMatchResult = { matched: boolean; candidates: string[] }
 
 const MAX_PACKAGE_JSON_BYTES = 256 * 1024
 const MAX_ANCESTOR_DEPTH = 64
