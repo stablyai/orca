@@ -48,6 +48,8 @@ function scriptedCli(startModel: string, handlers: ClaudeStreamJsonConnectionHan
     /** Claude goes idle before it echoes a `/model`, and sends no result for it. */
     echoesLate: boolean
     refusesEffort: boolean
+    /** Settings reads after a turn's result fail. */
+    failsSettings: boolean
     results: number
     reads: number
   } = {
@@ -56,6 +58,7 @@ function scriptedCli(startModel: string, handlers: ClaudeStreamJsonConnectionHan
     holdsSettings: false,
     echoesLate: false,
     refusesEffort: false,
+    failsSettings: false,
     results: 0,
     reads: 0
   }
@@ -145,6 +148,9 @@ function scriptedCli(startModel: string, handlers: ClaudeStreamJsonConnectionHan
       account: { tokenSource: 'x' }
     }),
     getSettings: async () => {
+      if (cli.failsSettings && cli.results > 0) {
+        throw new Error('timed out')
+      }
       asked += 1
       const answer = { applied: { model: cli.model, effort: null } }
       if (
@@ -274,13 +280,17 @@ it.each([
   expect(chat.saved()).toBe(saved)
 })
 
+const AGENT_MAIL: RigSendOptions = {
+  internal: true,
+  from: { kind: 'agent', senders: [], orchestration: null }
+}
 const UNSAVED: { name: string; asked: string; options?: RigSendOptions }[] = [
   { name: 'a failed command', asked: 'missing-model' },
   { name: 'a failed command during a refusal fallback', asked: 'refused-model' },
   {
     name: 'agent mail',
     asked: 'opus',
-    options: { internal: true, from: { kind: 'agent', senders: [], orchestration: null } }
+    options: AGENT_MAIL
   },
   {
     name: 'a chat app',
@@ -383,4 +393,15 @@ it('saves a command that Claude echoes only after going idle', async () => {
   await chat.send('work')
   expect(cli.turns).toEqual(['claude-opus-5-5'])
   expect(await chat.reopen()).toMatchObject({ startModel: 'opus' })
+})
+
+it('never saves a failed command for the model that agent mail switched to', async () => {
+  const chat = await sonnetChat()
+  const cli = chat.starts[0]!
+  cli.failsSettings = true
+  await chat.send('/model missing-model')
+  cli.failsSettings = false
+  await chat.send('/model opus', AGENT_MAIL)
+  expect(cli.model).toBe('claude-opus-5-5')
+  expect(await chat.reopen()).toMatchObject({ startModel: 'sonnet' })
 })

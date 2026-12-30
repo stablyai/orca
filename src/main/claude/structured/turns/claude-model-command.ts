@@ -18,6 +18,8 @@ const MODEL_ALIAS = /^(?:default|best|opus|sonnet|haiku|fable|opusplan)(?:\[1m\]
 export type ClaudeModelCommand = {
   clientMessageId: string
   value: string
+  /** Sent by agent mail or a chat app: it moves Claude but never chooses the chat's model. */
+  excluded: boolean
   /** The model choice the message was sent with. */
   chosen: string | undefined
   /** What the chat's record holds while nothing newer was chosen. */
@@ -34,27 +36,30 @@ export type ClaudeModelCommand = {
   earlier?: ClaudeModelCommand
 }
 
-/** The model a person's message asks for; never one from agent mail or a chat app. */
-export function claudeModelCommandValue(body: AgentJournalMessageItem): string | null {
-  if (body.from || body.origin || body.connectorDelivery) {
-    return null
-  }
+export function readClaudeModelCommand(
+  body: AgentJournalMessageItem
+): Pick<ClaudeModelCommand, 'value' | 'excluded'> | null {
   const text = body.blocks
     .flatMap((block) => (block.type === 'text' && block.text ? [block.text] : []))
     .join('\n')
   const value = MODEL_COMMAND.exec(text)?.[1]
-  return value ? (MODEL_ALIAS.test(value) ? value.toLowerCase() : value) : null
+  return value
+    ? {
+        value: MODEL_ALIAS.test(value) ? value.toLowerCase() : value,
+        excluded: Boolean(body.from || body.origin || body.connectorDelivery)
+      }
+    : null
 }
 
 export async function claudeModelCommand(
   session: ClaudeSession,
   input: { clientMessageId: string; executionOptions?: AgentSessionExecutionOptions },
-  value: string,
+  asked: Pick<ClaudeModelCommand, 'value' | 'excluded'>,
   picks: number | undefined,
   timeoutMs: number = SETTINGS_READ_TIMEOUT_MS
 ): Promise<ClaudeModelCommand> {
-  const overlaps = session.dispatchWaiters.some((waiter) =>
-    unsavedCommands(session).some((command) => command.waiter === waiter)
+  const running = unsavedCommands(session).filter(
+    ({ waiter }) => waiter && session.dispatchWaiters.includes(waiter)
   )
   const settings = await session.connection
     .getSettings({ timeoutMs: Math.min(timeoutMs, SETTINGS_READ_TIMEOUT_MS) })
@@ -63,12 +68,13 @@ export async function claudeModelCommand(
   const chosen = input.executionOptions?.model
   return {
     clientMessageId: input.clientMessageId,
-    value,
+    ...asked,
     chosen,
     previous: chosen ?? claudeExecutionObservations(session).model ?? ran ?? '',
-    ran,
+    // An excluded command still running could be what changes the model after this read.
+    ran: running.some(({ excluded }) => excluded) ? undefined : ran,
     fallback: session.modelFallback,
-    overlaps,
+    overlaps: running.length > 0,
     picks
   }
 }
@@ -82,7 +88,7 @@ function unsavedCommands(session: ClaudeSession): ClaudeModelCommand[] {
   return commands
 }
 
-/** Starts following a command as it is written; false when a pick already outranks it. */
+/** Follows a command as it is written; false when it cannot choose the chat's model. */
 export function admitClaudeModelCommand(
   session: ClaudeSession,
   command: ClaudeModelCommand,
@@ -94,7 +100,7 @@ export function admitClaudeModelCommand(
     return false
   }
   session.modelCommand = { ...command, waiter, earlier: session.modelCommand }
-  return true
+  return !command.excluded
 }
 
 /** The newest command Claude has finished, unless a newer one may already have changed the model. */
@@ -108,10 +114,13 @@ export function endedClaudeModelCommand(session: ClaudeSession): ClaudeModelComm
 /** Claude's settings prove the switch, since a failed command ends like one that worked. A fallback
  *  it made meanwhile is no choice of the person's. */
 function commandedClaudeModel(
-  { value, ran, fallback, overlaps }: ClaudeModelCommand,
+  { value, excluded, ran, fallback, overlaps }: ClaudeModelCommand,
   applied: string,
   appliedFallback: ClaudeSession['modelFallback']
 ): string | null {
+  if (excluded) {
+    return null
+  }
   if (applied === value) {
     return value
   }
@@ -122,7 +131,7 @@ function commandedClaudeModel(
   return value === 'default' || overlaps ? applied : value
 }
 
-/** The last command that worked. What Claude ran just before a failed one proves the one before it. */
+/** The last command that chose a model. What Claude ran just before a later one proves it. */
 function workedClaudeModelCommand(
   command: ClaudeModelCommand,
   applied: string | undefined,
@@ -174,12 +183,11 @@ function adoptWorkedModel(
 ): StructuredAgentSessionOptionsReportedEvent['commandSelection'] {
   const commanded = session.commandedModel
   // Queued before an earlier command was saved, this one still follows it.
-  const previous =
-    commanded && commanded.replaced === command.chosen ? commanded.model : command.previous
+  const previous = commanded?.replaced.includes(command.chosen) ? commanded.model : command.previous
   finishClaudeInputWrite(session, beginClaudeInputWrite(session, 'model'))
   session.options.set('model', model)
   session.appliedInputOptions.set('model', model)
-  session.commandedModel = { model, replaced: command.chosen }
+  session.commandedModel = { model, replaced: [...(commanded?.replaced ?? []), command.chosen] }
   if (latest || session.modelFallback === command.fallback) {
     delete session.modelFallback
   }

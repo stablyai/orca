@@ -241,7 +241,9 @@ export async function setClaudeStructuredOption(
       session.translator?.modelWritten(input.value)
       delete session.modelFallback
       delete session.modelCommand
-      delete session.commandedModel
+      if (session.commandedModel?.model !== input.value) {
+        delete session.commandedModel
+      }
     }
   } catch (error) {
     if (error instanceof ClaudeControlRequestError) {

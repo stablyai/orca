@@ -128,12 +128,13 @@ export type ClaudeSession = ClaudeHeldSendState & {
   reportedModelMutation: number
   /** A session-scope refusal fallback this process runs until an accepted model write; a pick awaits its turn. */
   modelFallback?: { model: string; replaced: string; picked?: true }
-  /** The person's latest `/model` message, until Claude's settings answer after it ends. */
+  /** The latest `/model` message, until Claude's settings answer after it ends. */
   modelCommand?: ClaudeModelCommand
   /** Model picks so far; a `/model` message prepared across one does not outrank it. */
   modelPicks?: number
-  /** A `/model` that worked; messages queued with the choice it replaced do not undo it. */
-  commandedModel?: { model: string; replaced: string | undefined }
+  /** A `/model` that worked; until a pick, messages queued with a choice it or an earlier one
+   *  replaced do not undo it. */
+  commandedModel?: { model: string; replaced: (string | undefined)[] }
   /** Options whose recorded value the provider reported, not merely accepted. */
   confirmedOptions: Set<string>
   /** Inputs carried by launch or accepted controls, independent of provider reports. */
