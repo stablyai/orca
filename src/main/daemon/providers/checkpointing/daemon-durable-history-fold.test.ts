@@ -1,6 +1,6 @@
 // A fold that extends the log replay in place must commit the same checkpoint as replaying its serialization.
 import { afterEach, assert, beforeEach, describe, expect, it } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, statSync, truncateSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -386,6 +386,30 @@ describe('foldDurableHistorySnapshot', () => {
       const rows = restored.getBufferTailLines(5_024).filter((row) => row.length > 0)
       const expected = kept.flatMap(([from, to]) => numberedLines(from, to).trimEnd().split('\r\n'))
       expect(rows.filter((row) => row.startsWith('line'))).toEqual(expected)
+    } finally {
+      restored.dispose()
+    }
+  })
+
+  it('keeps the rows of a cut last record that the live screen still holds', async () => {
+    const liveSnapshot = writeDurableHistoryFoldSession(dir, 'cut', sessions.plain)
+    const log = join(dir, getHistorySessionDirName('cut'), 'output.log')
+    truncateSync(log, statSync(log).size - 5)
+
+    const folded = await foldDurableHistorySnapshot({
+      historyReader: reader,
+      sessionId: 'cut',
+      liveSnapshot,
+      pendingRecords: sessions.plain.pending,
+      isFirstTake: false,
+      requiredPreviousPendingOutputSeq: FOLD_LOG_SEQ,
+      joinsOverGap: true
+    })
+
+    const restored = await replayTerminalSnapshot(folded, { scrollbackRows: 5_000 })
+    try {
+      const rows = restored.getBufferTailLines(5_024).filter((row) => row.length > 0)
+      expect(rows).toEqual(numberedLines(1, 1800).trimEnd().split('\r\n'))
     } finally {
       restored.dispose()
     }
