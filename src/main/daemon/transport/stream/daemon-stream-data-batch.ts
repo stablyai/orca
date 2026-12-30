@@ -57,6 +57,7 @@ export function createPendingStreamDataBatch(): PendingStreamDataBatch {
     queue: [],
     queuedChars: 0,
     largestQueuedSessionChars: 0,
+    lastEvaluatedDroppableSessionCount: undefined,
     queuedCharsBySession: new Map(),
     queuedMetadataBytesBySession: new Map(),
     droppableQueuedSessionIds: new Set()

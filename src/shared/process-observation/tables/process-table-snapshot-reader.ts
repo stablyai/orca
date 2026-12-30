@@ -21,6 +21,22 @@ type ProcessTableCapture = {
   strict: () => ProcessTableRow[]
 }
 
+function copyProcessRowWithStartTime(
+  row: ProcessTableRow,
+  startTime: string | undefined
+): ProcessTableRow {
+  return {
+    pid: row.pid,
+    ppid: row.ppid,
+    pgid: row.pgid,
+    tpgid: row.tpgid,
+    stat: row.stat,
+    tty: row.tty,
+    startTime,
+    command: row.command
+  } satisfies Record<keyof ProcessTableRow, unknown> & ProcessTableRow
+}
+
 function applyProcessStartTimes(
   rows: ProcessTableRow[],
   startTimesByPid: ReadonlyMap<number, string> | undefined,
@@ -32,11 +48,10 @@ function applyProcessStartTimes(
   return rows.map((row) => {
     const startTime = startTimesByPid?.get(row.pid)
     if (startTime) {
-      return { ...row, startTime }
+      return copyProcessRowWithStartTime(row, startTime)
     }
     if (dropUnstableStartTimes && row.startTime !== undefined) {
-      const { startTime: _unstable, ...withoutStartTime } = row
-      return withoutStartTime
+      return copyProcessRowWithStartTime(row, undefined)
     }
     return row
   })

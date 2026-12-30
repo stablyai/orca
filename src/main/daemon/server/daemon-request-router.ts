@@ -178,8 +178,13 @@ export class DaemonRequestRouter {
           )
         }
       case 'confirmShellForeground':
+        return {
+          confirmed: await this.options.host.confirmShellForeground(request.payload.sessionId)
+        }
       case 'confirmMouseTrackingStale':
-        return { confirmed: await this.options.host[request.type](request.payload.sessionId) }
+        return {
+          confirmed: await this.options.host.confirmMouseTrackingStale(request.payload.sessionId)
+        }
       case 'setLaunchNote': {
         const change = parseDaemonLaunchNoteChange(request.payload.change)
         if (change) {
@@ -194,11 +199,11 @@ export class DaemonRequestRouter {
         this.options.host.resetInputModes(request.payload.sessionId)
         return {}
       case 'reportFocusLost':
+        this.options.host.reportFocusLost(request.payload.sessionId)
+        notifyOtherOwnerFocusInvalidated(this.options, clientId, request.payload.sessionId)
+        return {}
       case 'requestRepaint':
-        this.options.host[request.type](request.payload.sessionId)
-        if (request.type === 'reportFocusLost') {
-          notifyOtherOwnerFocusInvalidated(this.options, clientId, request.payload.sessionId)
-        }
+        this.options.host.requestRepaint(request.payload.sessionId)
         return {}
       case 'listSessions': {
         const ids = request.payload?.sessionIds

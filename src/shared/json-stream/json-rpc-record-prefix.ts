@@ -131,11 +131,11 @@ function isNumberDelimiter(prefix: string, index: number): boolean {
   )
 }
 
-function readJsonNumber(
-  prefix: string,
-  cursor: number,
-  ch: number
-): { end: number; value: number } | 'unreadable' | null {
+type ParsedJsonNumber = { readonly end: number; readonly value: number }
+// Shared object sentinel avoids mixing strings with `{ end, value }` objects in Bun AOT.
+const UNREADABLE_JSON_NUMBER: ParsedJsonNumber = { end: -1, value: Number.NaN }
+
+function readJsonNumber(prefix: string, cursor: number, ch: number): ParsedJsonNumber | null {
   const len = prefix.length
   // Fast path for non-fractional JSON integers (nearly all JSON-RPC ids), avoiding slice + RegExp.
   if (ch === 0x2d || (ch >= 0x30 && ch <= 0x39)) {
@@ -173,7 +173,7 @@ function readJsonNumber(
   const match = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(rest)
   const numberEnd = cursor + (match?.[0].length ?? 0)
   if (!match || !isNumberDelimiter(prefix, numberEnd)) {
-    return match || /^-?$/.test(rest) ? 'unreadable' : null
+    return match || /^-?$/.test(rest) ? UNREADABLE_JSON_NUMBER : null
   }
   return { end: numberEnd, value: Number(match[0]) }
 }
@@ -202,7 +202,7 @@ export function leadingJsonEnvelope(
   const len = prefix.length
   let cursor = skipWhitespaceAt(prefix, 0)
   if (cursor >= len || prefix.charCodeAt(cursor) !== 0x7b) {
-    return { properties, complete }
+    return { properties, complete, containerKey: undefined }
   }
   cursor += 1
   const maxFields = options.maxFields ?? 8
@@ -258,8 +258,8 @@ export function leadingJsonEnvelope(
       continue
     }
     const parsedNumber = readJsonNumber(prefix, cursor, ch)
-    if (parsedNumber === null || parsedNumber === 'unreadable') {
-      if (parsedNumber === 'unreadable') {
+    if (parsedNumber === null || parsedNumber === UNREADABLE_JSON_NUMBER) {
+      if (parsedNumber === UNREADABLE_JSON_NUMBER) {
         properties.push({ key, value: undefined, unreadableNumber: true })
       }
       break
@@ -269,22 +269,36 @@ export function leadingJsonEnvelope(
       break
     }
   }
-  return { properties, complete }
+  return { properties, complete, containerKey: undefined }
 }
 
 export function classifyJsonRpcPrefix(prefix: string): JsonRpcPrefix {
   // Inspect complete top-level fields only; nested result/params must not impersonate JSON-RPC envelope keys.
   const properties = leadingJsonProperties(prefix)
-  const method = properties.find((property) => property.key === 'method')?.value
-  const idProperty = properties.find((property) => property.key === 'id')
+  let method: string | number | undefined
+  let hasMethod = false
+  let idProperty: LeadingProperty | undefined
+  let hasResultOrError = false
+  let hasParams = false
+  for (let i = 0; i < properties.length; i += 1) {
+    const property = properties[i]
+    const key = property.key
+    if (key === 'method' && !hasMethod) {
+      hasMethod = true
+      method = property.value
+    } else if (key === 'id' && idProperty === undefined) {
+      idProperty = property
+    } else if (key === 'result' || key === 'error') {
+      hasResultOrError = true
+    } else if (key === 'params') {
+      hasParams = true
+    }
+  }
   const id = idProperty?.value
   if (typeof method === 'string' && (typeof id === 'number' || typeof id === 'string')) {
     return { kind: 'server-request', id, method }
   }
-  if (
-    typeof id === 'number' &&
-    properties.some((property) => property.key === 'result' || property.key === 'error')
-  ) {
+  if (typeof id === 'number' && hasResultOrError) {
     return { kind: 'response', id }
   }
   // A numeric id cut off by the prefix could belong to any pending call; a cut server request lands
@@ -292,7 +306,7 @@ export function classifyJsonRpcPrefix(prefix: string): JsonRpcPrefix {
   if (typeof id === 'number' || idProperty?.unreadableNumber) {
     return { kind: 'response-unknown' }
   }
-  if (typeof method === 'string' && properties.some((property) => property.key === 'params')) {
+  if (typeof method === 'string' && hasParams) {
     return { kind: 'notification', method }
   }
   return { kind: 'unknown' }

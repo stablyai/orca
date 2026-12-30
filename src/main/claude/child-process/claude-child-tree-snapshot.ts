@@ -46,7 +46,7 @@ function mergeRowsByPid<Row extends { pid: number }>(
     new Set(boundaries).size > 1 || boundaries.some((boundary) => boundary !== refreshBoundary)
   return {
     rows: [...merged.values()],
-    ...(needsBoundaryMap ? { capturedAtMsByPid } : {})
+    capturedAtMsByPid: needsBoundaryMap ? capturedAtMsByPid : undefined
   }
 }
 
@@ -75,11 +75,13 @@ export function mergeClaudeDescendantSnapshots(
   if (!descendants) {
     return null
   }
-  const { capturedAtMsByPid: _ignored, ...rest } = next
   return {
-    ...rest,
+    root: next.root,
+    rootPgid: next.rootPgid,
     // Retained rows keep their first capture boundary; the scalar stays current for legacy consumers.
     descendants: descendants.rows,
-    ...(descendants.capturedAtMsByPid ? { capturedAtMsByPid: descendants.capturedAtMsByPid } : {})
-  }
+    capturedAtMs: next.capturedAtMs,
+    capturedAtMsByPid: descendants.capturedAtMsByPid,
+    reDerivedPids: next.reDerivedPids
+  } satisfies Record<keyof DescendantSnapshot, unknown> & DescendantSnapshot
 }
