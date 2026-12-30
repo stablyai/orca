@@ -1,8 +1,10 @@
+import { Keyboard } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { ChevronLeft, Pencil, Save } from 'lucide-react-native'
+import { ChevronLeft, KeyboardOff, Pencil, Save } from 'lucide-react-native'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
 import { useThemedStyles } from '../../theme/themed-styles'
 import type { selectOpenedSessionFileTab } from '../../source-control/review/diff-state/select-opened-session-file-tab'
 import {
@@ -71,6 +73,7 @@ export function MobileFilePreviewHeader({
   const styles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
   const previewSwitch = previewSourceSwitchLabels(preview, editing, t)
+  const typing = useKeyboardOcclusion() > 0 && editing
 
   return (
     <>
@@ -106,7 +109,14 @@ export function MobileFilePreviewHeader({
                   accessibilityLabel={t('files.filePreviewScreen.editFile', 'Edit file')}
                 />
               ) : null}
-              {params ? (
+              {/* In the text a drag scrolls and selects, so the keyboard needs its own way out. */}
+              {typing ? (
+                <NavBarButton
+                  icon={KeyboardOff}
+                  onPress={() => Keyboard.dismiss()}
+                  accessibilityLabel={t('browser.pageKeys.hideKeyboard', 'Hide keyboard')}
+                />
+              ) : params ? (
                 <MobileFilePreviewMoreButton
                   params={params}
                   client={client}
