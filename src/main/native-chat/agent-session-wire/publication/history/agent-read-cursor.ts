@@ -17,7 +17,9 @@ export function decodeAgentReadCursor(encoded: string): AgentReadCursor | null {
     const [epoch, sequence, itemId] = CursorFields.parse(
       JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'))
     )
-    return { epoch, sequence, itemId }
+    const cursor = { epoch, sequence, itemId }
+    // Buffer skips characters outside base64url, so accept only the exact text we encode.
+    return encodeAgentReadCursor(cursor) === encoded ? cursor : null
   } catch {
     return null
   }

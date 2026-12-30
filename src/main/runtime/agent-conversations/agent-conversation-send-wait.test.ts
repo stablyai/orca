@@ -792,7 +792,8 @@ it('agent.read pages back past tool runs and split batches without a gap or repe
   expect(new Set(ids).size).toBe(465)
 
   expect(stale.nextCursor).toBeDefined()
-  for (const before of [stale.nextCursor, 'not-a-cursor']) {
+  expect(pages[0]?.nextCursor).toBeDefined()
+  for (const before of [stale.nextCursor, 'not-a-cursor', `${pages[0]?.nextCursor}!`]) {
     expect(await dispatch('agent.read', { id: ADDRESS, before })).toMatchObject({
       ok: false,
       error: { code: 'invalid_argument' }

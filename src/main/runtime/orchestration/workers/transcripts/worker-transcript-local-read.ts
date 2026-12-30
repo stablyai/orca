@@ -43,14 +43,15 @@ export async function readInitialLocalWorkerTranscriptPage(
   if (!before) {
     return { ok: false, reason: 'transcript_unreadable', warnings: [] }
   }
-  // The page keeps text only, but the turn evidence still needs the whole decoded line.
-  let whole: NativeChatDecodedLine = null
+  // Turn evidence needs each whole decoded line; a compressed file decodes them all before observing.
+  const wholeLines = new Map<string, NativeChatDecodedLine>()
   const page = await readNativeChatTranscriptTailFile(
     filePath,
     limit,
     textOnly
       ? (line, fallbackId) => {
-          whole = decode(line, fallbackId)
+          const whole = decode(line, fallbackId)
+          wholeLines.set(fallbackId, whole)
           return nativeChatDecodedMessages(whole).flatMap(textOnlyMessage)
         }
       : decode,
@@ -61,7 +62,8 @@ export async function readInitialLocalWorkerTranscriptPage(
     undefined,
     false,
     textOnly && turnObserver
-      ? (line, fallbackId, offset) => turnObserver.observe(line, fallbackId, offset, whole)
+      ? (line, fallbackId, offset) =>
+          turnObserver.observe(line, fallbackId, offset, wholeLines.get(fallbackId) ?? null)
       : turnObserver?.observe
   )
   const after = await readLocalTranscriptSourceIdentity(filePath)
