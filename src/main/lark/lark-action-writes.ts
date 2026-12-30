@@ -4,7 +4,7 @@ import type {
   ConnectorActionResponse
 } from '../../shared/connector-action-contract'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
-import { replyPreferringThread } from './lark-bridge-delivery'
+import { replyPreferringThread, sendLarkWords } from './lark-bridge-delivery'
 import { prepareAnswerDelivery } from './lark-cards'
 import type { LarkMessageResult, LarkRestClient } from './lark-rest-client'
 import { recordLarkSentReply } from './lark-topic-history'
@@ -84,11 +84,14 @@ export async function sendLarkToDestination(
   host: LarkActionHost,
   client: LarkRestClient,
   target: ResolvedLarkDeliveryTarget,
-  msgType: 'interactive' | 'file' | 'image',
+  msgType: 'interactive' | 'file' | 'image' | 'text',
   content: Record<string, unknown>,
   uuid: string | undefined,
   signal?: AbortSignal
 ): Promise<LarkMessageResult> {
+  if (signal?.aborted) {
+    throw new LarkActionAbortedError()
+  }
   if (target.kind === 'chat' || target.kind === 'user') {
     return client.sendMessage({
       receiveIdType: target.kind === 'chat' ? 'chat_id' : 'open_id',
@@ -113,7 +116,10 @@ export async function sendLarkToDestination(
     },
     host.bridge?.replyInThreadDisabled,
     target.appId,
-    target.chatId
+    target.chatId,
+    false,
+    // Plain words then go into the topic as a card.
+    msgType === 'text'
   )
 }
 
@@ -171,14 +177,11 @@ export async function handleLarkPost(
     }
     if (delivery.mode === 'card') {
       writeAttempted = true
-      const sent = await sendLarkToDestination(
-        host,
-        client,
-        target,
-        'interactive',
-        delivery.card,
+      const sent = await sendLarkWords(
+        delivery,
         larkActionUuid(args.postId),
-        context.signal
+        (msgType, content, uuid) =>
+          sendLarkToDestination(host, client, target, msgType, content, uuid, context.signal)
       )
       recordLarkSentReply(sent.messageId, text.plain)
       return { ok: true, result: { target: { ref: larkPostedRef(dest, sent), label } } }

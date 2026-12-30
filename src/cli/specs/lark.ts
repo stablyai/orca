@@ -15,6 +15,8 @@ const TO_PERSON =
   'Pass a person ref from `orca lark find @name` (lark:<appId>:user:<openId>) to DM them directly.'
 const OWN_ONLY =
   "Feishu / Lark only allows this on messages this bot posted itself; anyone else's message is refused."
+const TEXT_EDITS =
+  "A text message takes at most 20 edits, within the time the company's admin allows, and never shows Markdown."
 
 export const LARK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
   source: 'lark',
@@ -52,6 +54,7 @@ export const LARK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
         `A message ref replies to that message (in thread where the group allows it). ${CHAT_WOKEN_NOTE}`,
         'Mention a person or bot in that chat with <@OPEN_ID>, the ou_… id shown beside their name or by `orca lark find @name`. Anyone outside the chat, @all, and tags in code, `>` quotes or link text stay plain text.',
         'Prints the message ref so you can reply to it, react, edit, or delete it.',
+        `Short words without Markdown or links go out as a plain text message, easy to copy; anything else as a card. ${TEXT_EDITS} Start with some formatting if you will edit in a table or edit often.`,
         CHAT_TEXT_FILE_NOTE
       ]
     },
@@ -78,7 +81,7 @@ export const LARK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
     edit: {
       summary: "Replace the text of one of this bot's own Feishu / Lark messages",
       usage: 'orca lark edit <message> (<text> | --text-file <path|->) [--json]',
-      notes: [AS_BOT, PLACE, OWN_ONLY, CHAT_TEXT_FILE_NOTE]
+      notes: [AS_BOT, PLACE, OWN_ONLY, TEXT_EDITS, CHAT_TEXT_FILE_NOTE]
     },
     delete: {
       summary: "Delete one of this bot's own Feishu / Lark messages",

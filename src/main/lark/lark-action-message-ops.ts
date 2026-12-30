@@ -25,6 +25,9 @@ import {
 } from './lark-action-refs'
 import { larkMentionText } from './lark-mentions'
 
+// A Markdown link is not one.
+const EMOJI_NAME = /\[[^[\]\n]+\](?!\(https?:\/\/[^\s)]+\))/i
+
 type OwnMessageDest = Extract<ParsedLarkRef, { kind: 'message' }>
 
 async function resolveOwnMessage(
@@ -184,6 +187,13 @@ export async function handleLarkEdit(
       }
       writeAttempted = true
       await client.patchCardMessage(owned.dest.messageId, card)
+    } else if (existing.msgType === 'text' && EMOJI_NAME.test(text.message)) {
+      return {
+        ok: false,
+        refusal: 'unsupported',
+        message:
+          'Feishu / Lark can turn words in square brackets into an emoji in this text message. Leave out the brackets, or delete the message and post it again. Nothing changed.'
+      }
     } else if (existing.msgType === 'text') {
       writeAttempted = true
       await updateLarkMessage(client, owned.dest.messageId, 'text', { text: text.message })

@@ -57,12 +57,12 @@ describe('Feishu/Lark tags in what a bot writes', () => {
         const card = JSON.parse(op.content ?? '{}')
         const elements: { tag: string; content?: string }[] = card.body?.elements ?? []
         return {
-          text: elements.find((e) => e.tag === 'markdown')?.content ?? '',
+          text: card.text ?? elements.find((e) => e.tag === 'markdown')?.content ?? '',
           summary: card.config?.summary?.content ?? ''
         }
       })
 
-  /** Asks Scout in the group, then drains `prose` as its answer; returns the card posted for it. */
+  /** Asks Scout in the group, then drains `prose` as its answer; returns what was posted for it. */
   async function answer(h: Harness, prose: string) {
     await h.push(APP_SCOUT, { id: 'om_ask', text: '@_user_1 go' })
     await vi.waitFor(() => expect(h.fake.turns).toHaveLength(1))
@@ -137,7 +137,7 @@ describe('Feishu/Lark tags in what a bot writes', () => {
       `<a href='https://example.com'>${NATIVE}</a> ${TAG}`,
       `<a href='https://example.com'>@Sam</a> ${NATIVE}`
     ],
-    ['a backslash', `\\${TAG} ${TAG}`, `@Sam ${NATIVE}`]
+    ['a backslash', `\\${TAG} ${TAG}`, `@Sam <at user_id="${SAM}">Sam</at>`]
   ])('notifies no one from %s', async (_, text, shown) => {
     const h = await start()
     await post(h, text)

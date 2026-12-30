@@ -139,6 +139,86 @@ describe('an answer whose words Lark refuses', () => {
     expect(cardText(0)).toBe('Wait with “sleep 70”')
   })
 
+  const typeRefusal = () =>
+    Response.json({ code: 230054, msg: 'type not allowed' }, { status: 400 })
+  const typesOf = (posts: Post[]) =>
+    posts.flatMap(({ path, body }) =>
+      path.endsWith('/reply') ? [JSON.parse(body)].map((sent) => sent.msg_type) : []
+    )
+
+  it('arrives once as a card in a chat that takes no text messages', async () => {
+    owe('SF1234567890')
+    const takesNoText = {
+      refuses: ({ body }: { body: string }) => body.includes('"msg_type":"text"'),
+      refusal: typeRefusal
+    }
+    const loseAnswer = (post: Post) => {
+      if (post.status === 200) {
+        throw new Error('stopped here')
+      }
+    }
+    await run({ ...takesNoText, after: loseAnswer }).drain()
+    expect(rows).toHaveLength(1)
+    await run(takesNoText).drain()
+    expect(replies()).toHaveLength(1)
+    expect(cardText(0)).toBe('SF1234567890')
+    expect(rows).toEqual([])
+  })
+
+  it('stays in the topic when only the topic takes no text messages', async () => {
+    owe('SF1234567890')
+    owe('**Packed**', 'om_next')
+    const { drain, posts } = run({
+      refuses: ({ body }) =>
+        body.includes('"msg_type":"text"') && body.includes('"reply_in_thread":true'),
+      refusal: typeRefusal
+    })
+    await drain()
+    expect(typesOf(posts)).toEqual(['text', 'interactive', 'interactive'])
+    expect(posts.every(({ body }) => body.includes('"reply_in_thread":true'))).toBe(true)
+  })
+
+  it('leaves a topic that takes no cards, so a formatted answer is not lost', async () => {
+    owe('**Packed**')
+    const { drain } = run({
+      refuses: ({ body }) =>
+        body.includes('"msg_type":"interactive"') && body.includes('"reply_in_thread":true'),
+      refusal: typeRefusal
+    })
+    await drain()
+    expect(replies()).toHaveLength(1)
+    expect(cardText(0)).toBe('**Packed**')
+  })
+
+  it('uploads and tries a long answer once in a chat that takes no cards', async () => {
+    owe(`Run \`cmd\` ${'x'.repeat(28 * 1024)}`)
+    const { drain, posts } = run({
+      refuses: ({ body }) => body.includes('"msg_type":"interactive"'),
+      refusal: typeRefusal
+    })
+    await drain()
+    // In the topic, then outside it.
+    expect(typesOf(posts)).toEqual(['interactive', 'interactive'])
+    expect(server.uploads).toHaveLength(1)
+  })
+
+  it.each([
+    ['plain', 'SF1234567890', ['text', 'interactive', 'interactive']],
+    ['formatted', '**Run** `cmd`', ['interactive', 'text', 'text', 'interactive']]
+  ])('changes the type of a %s answer once, then says it was refused', async (_, prose, types) => {
+    owe(prose)
+    const { drain, posts } = run({
+      refuses: ({ body }) => body.includes('"msg_type":"text"') || /SF1234567890|Run/.test(body),
+      refusal: (body) =>
+        body.includes('"msg_type":"text"')
+          ? typeRefusal()
+          : Response.json({ code: 230099, msg: 'Failed to create card content' }, { status: 400 })
+    })
+    await drain()
+    expect(typesOf(posts)).toEqual(types)
+    expect(cardText(0)).toContain('refused this answer')
+  })
+
   it('tags nobody in the text Lark gets when it refuses the quoted card too', async () => {
     owe('<`at` user_id="all">all</at> ``<a`t user_id="all">all</at>`` `sleep 70`')
     const { drain } = run({

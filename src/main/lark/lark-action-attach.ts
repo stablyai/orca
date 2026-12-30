@@ -6,6 +6,7 @@ import type {
 } from '#shared/connector-action-contract'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
 import { prepareLocalOutboundFile } from '../local-connectors/outbound-files'
+import { sendLarkWords } from './lark-bridge-delivery'
 import { prepareAnswerDelivery } from './lark-cards'
 import { isLarkDefinite4xx, uploadLarkFileKey } from './lark-outbound-files'
 import type { LarkMessageResult } from './lark-rest-client'
@@ -136,17 +137,13 @@ export async function handleLarkAttach(
           throw new LarkActionAbortedError()
         }
       }
-      const card = delivery.mode === 'card' ? delivery.card : delivery.summaryCard
       // Mark attempted before sending the comment so a 5xx/timeout returns post_uncertain, never "Nothing sent".
       sendAttempted = true
-      const note = await sendLarkToDestination(
-        host,
-        client,
-        target,
-        'interactive',
-        card,
+      const note = await sendLarkWords(
+        delivery.mode === 'card' ? delivery : { card: delivery.summaryCard },
         larkActionUuid(args.postId, 't'),
-        context.signal
+        (msgType, content, uuid) =>
+          sendLarkToDestination(host, client, target, msgType, content, uuid, context.signal)
       )
       recordLarkSentReply(note.messageId, text.plain)
       commentPosted = true

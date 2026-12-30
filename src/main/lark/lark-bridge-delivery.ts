@@ -5,7 +5,8 @@ import type {
 } from '#shared/connectors/connector-cloud-contract'
 import { localConnectorContextItem } from '../local-connectors/admission'
 import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
-import { buildNoteCard, buildStatusCard, type LarkCard2 } from './lark-cards'
+import { larkActionUuid } from './lark-action-refs'
+import { buildNoteCard, buildStatusCard, type LarkCard2, type LarkWords } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
 import { isLarkQuotaExceededError, isLarkTransientError, LarkApiError } from './lark-http-transport'
 import { larkMentionNote } from './lark-mentions'
@@ -110,6 +111,10 @@ const chatKey = (appId: string, chatId: string): string => `${appId}:${chatId}`
 export const isLarkCardContentRefusal = (error: unknown): boolean =>
   error instanceof LarkApiError && error.code === 230099
 
+/** The chat takes no messages of that type. */
+export const isLarkTypeRefusal = (error: unknown): boolean =>
+  error instanceof LarkApiError && error.code === 230054
+
 const isLarkMessageRecalled = (error: unknown): boolean =>
   error instanceof LarkApiError && error.code === 230011
 
@@ -138,7 +143,8 @@ export async function replyPreferringThread<T>(
   replyInThreadDisabled: Set<string> | undefined,
   appId: string,
   chatId: string,
-  handlesTextRefusal = false
+  handlesTextRefusal = false,
+  handlesTypeRefusal = false
 ): Promise<T> {
   const key = chatKey(appId, chatId)
   if (replyInThreadDisabled?.has(key)) {
@@ -147,7 +153,11 @@ export async function replyPreferringThread<T>(
   try {
     return await reply(true)
   } catch (error) {
-    if (!isReplyInThreadRejection(error) || (handlesTextRefusal && isLarkTextRefusal(error))) {
+    if (
+      !isReplyInThreadRejection(error) ||
+      (handlesTextRefusal && isLarkTextRefusal(error)) ||
+      (handlesTypeRefusal && isLarkTypeRefusal(error))
+    ) {
       throw error
     }
     // The 4xx may come from the root message itself (recalled, deleted), which fails a plain reply too.
@@ -162,12 +172,37 @@ export async function replyPreferringThread<T>(
   }
 }
 
+/** Sends words as text when they have that form, and as a card where the chat takes no text. */
+export async function sendLarkWords<T>(
+  { card, text }: LarkWords,
+  uuid: string | undefined,
+  send: (
+    type: 'text' | 'interactive',
+    content: Record<string, unknown>,
+    uuid?: string
+  ) => Promise<T>
+): Promise<T> {
+  if (text === undefined) {
+    return send('interactive', card, uuid)
+  }
+  try {
+    return await send('text', { text }, uuid)
+  } catch (error) {
+    if (!isLarkTypeRefusal(error)) {
+      throw error
+    }
+    return send('interactive', card, larkActionUuid(uuid, 'card'))
+  }
+}
+
 type LarkSendOptions = {
   assertCurrent?: () => void
   replyInThreadDisabled?: Set<string>
   uuid?: string
   /** The caller sends refused words another way, so no plain reply is tried with them. */
   handlesTextRefusal?: boolean
+  /** The caller sends another type in the topic instead. */
+  handlesTypeRefusal?: boolean
 }
 
 /** Delivers a card/file, falling back from reply_in_thread when rejected, and throwing on transient errors. */
@@ -207,7 +242,8 @@ export async function deliverLarkMessage(
       options.replyInThreadDisabled,
       target.appId,
       target.chatId,
-      options.handlesTextRefusal
+      options.handlesTextRefusal,
+      options.handlesTypeRefusal
     )
   try {
     return await replyTo(replyToMessageId)
@@ -261,7 +297,7 @@ export async function openLarkGroupThread(
   return { threadId, statusMessageId }
 }
 
-/** Updates the turn's status card in place when possible, otherwise sends a new interactive card. */
+/** Updates the turn's status card in place when possible, otherwise sends `text` or a new interactive card. */
 export async function deliverLarkCard(
   client: LarkRestClient,
   target: LarkDeliveryTarget,
@@ -269,12 +305,22 @@ export async function deliverLarkCard(
   options: LarkSendOptions & {
     updateStatusCard?: (card: LarkCard2) => Promise<boolean>
     statusCardMessageId?: string
+    text?: string
   } = {}
 ): Promise<string | undefined> {
   if (options.updateStatusCard && (await options.updateStatusCard(card))) {
     return options.statusCardMessageId
   }
-  const sent = await deliverLarkMessage(client, target, 'interactive', card, options)
+  const sent = await sendLarkWords(
+    { card, text: options.text },
+    options.uuid,
+    (type, content, uuid) =>
+      deliverLarkMessage(client, target, type, content, {
+        ...options,
+        uuid,
+        handlesTypeRefusal: type === 'text'
+      })
+  )
   return sent.messageId || undefined
 }
 

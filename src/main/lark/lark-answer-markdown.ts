@@ -61,6 +61,21 @@ export async function larkCardMarkdown(markdown: string, message = ''): Promise<
   return parts.join('') + markdown.slice(cursor)
 }
 
+const PLAIN_MAX_CHARS = 1000
+
+/** Short words without any Markdown, a link or an address: a text message shows them the same. */
+export async function isShortPlainText(text: string): Promise<boolean> {
+  // In a text message Lark shows words like [OK] as an emoji.
+  if (!text.trim() || text.length > PLAIN_MAX_CHARS || text.includes('[')) {
+    return false
+  }
+  const isPlain = (node: Nodes): boolean =>
+    node.type === 'text'
+      ? node.value === text.slice(node.position?.start.offset, node.position?.end.offset)
+      : (node.type === 'root' || node.type === 'paragraph') && node.children.every(isPlain)
+  return isPlain((await loadMarkdownParser()).parse(text))
+}
+
 async function quoteInlineCode(text: string, escape = (code: string) => code): Promise<string> {
   const parts: string[] = []
   let cursor = 0
