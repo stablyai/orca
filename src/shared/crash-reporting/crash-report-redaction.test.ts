@@ -41,6 +41,11 @@ it.each([
   ],
   ['token:\nBearer "my private words"', 'token=[redacted]'],
   ['token:\nBearer password="my private words"', 'token=[redacted]'],
+  ['token:\nToken ="my private words"', 'token:\nToken=[redacted]'],
+  ['token:\nBearer : "my private words"', 'token=[redacted]'],
+  ['token:\nconfig: Bearer\nprivateCredential42', 'token=[redacted]'],
+  ['token:\nAPI_KEY=Basic\r\n"my private words"', 'token=[redacted]'],
+  ['token:\nconfig: Bearer\nDOMException: denied', 'token=[redacted]\nDOMException: denied'],
   ['token:\nFOO=\nTypeError: failed', 'token=[redacted]\nTypeError: failed'],
   ['token:\nQUJDREU=\nError: failed', 'token=[redacted]\nError: failed'],
   [

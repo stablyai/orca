@@ -1,8 +1,4 @@
-import type {
-  CrashReportBreadcrumb,
-  CrashReportBreadcrumbInput,
-  CrashReportDetailValue
-} from './crash-reporting'
+import type { CrashReportDetailValue } from './crash-reporting'
 import {
   QUOTED_FORWARD_SLASH_WSL_PATH_SOURCE,
   redactStackFramePaths,
@@ -26,8 +22,6 @@ import {
 
 const MAX_STRING_DETAIL_LENGTH = 240
 const MAX_STACK_DETAIL_LENGTH = 4_000
-const MAX_BREADCRUMB_NAME_LENGTH = 80
-const MAX_BREADCRUMBS = 30
 
 const SECRET_KEY_END = String.raw`(?:\\?["'])?\s*[:=]`
 // An escaped quote never carries a value past the next assignment, which keeps its own redaction.
@@ -92,6 +86,8 @@ function redactSecretAssignments(input: string): string {
     }
     SECRET_VALUE.lastIndex = valueStart
     if (!SECRET_VALUE.test(input)) {
+      // Every label already scanned leads to the same rejected value.
+      SECRET_LABEL.lastIndex = valueStart
       continue
     }
     const next = input.slice(start, valueStart)
@@ -179,36 +175,4 @@ export function sanitizeCrashReportDetails(
     }
   }
   return sanitized
-}
-
-export function sanitizeCrashReportBreadcrumbs(
-  breadcrumbs: CrashReportBreadcrumbInput[] | undefined
-): CrashReportBreadcrumb[] | undefined {
-  if (!breadcrumbs || breadcrumbs.length === 0) {
-    return undefined
-  }
-
-  const sanitized = breadcrumbs
-    .slice(-MAX_BREADCRUMBS)
-    .map((breadcrumb): CrashReportBreadcrumb | null => {
-      if (!breadcrumb.name.trim() || !breadcrumb.createdAt.trim()) {
-        return null
-      }
-      const data = breadcrumb.data ? sanitizeCrashReportDetails(breadcrumb.data) : {}
-      const origin = breadcrumb.origin
-        ? sliceAtCodeUnitLimit(sanitizeCrashReportString(breadcrumb.origin), 80)
-        : ''
-      return {
-        createdAt: sanitizeCrashReportString(breadcrumb.createdAt),
-        name: sliceAtCodeUnitLimit(
-          sanitizeCrashReportString(breadcrumb.name),
-          MAX_BREADCRUMB_NAME_LENGTH
-        ),
-        ...(Object.keys(data).length > 0 ? { data } : {}),
-        ...(origin ? { origin } : {})
-      }
-    })
-    .filter((breadcrumb): breadcrumb is CrashReportBreadcrumb => breadcrumb !== null)
-
-  return sanitized.length > 0 ? sanitized : undefined
 }

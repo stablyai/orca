@@ -4,14 +4,14 @@ const START_OF_LINE = String.raw`(?<=${LINE_END.source}${HORIZONTAL_SPACE})`
 const END_OF_LINE = String.raw`(?=${HORIZONTAL_SPACE}(?:${LINE_END.source}|$))`
 // Only skip recognizable diagnostics. A quoted or bare value may legitimately wrap after its label.
 const NEXT_LINE = String.raw`${HORIZONTAL_SPACE}${LINE_END.source}\s*`
-export const NEXT_DIAGNOSTIC = String.raw`${NEXT_LINE}(?:(?:[A-Z]\w*)?Error:[ \t]+|at[ \t]+(?:(?:async|new)[ \t]+)?\S+[ \t]+\()`
+export const NEXT_DIAGNOSTIC = String.raw`${NEXT_LINE}(?:(?:[A-Z]\w*)?(?:Error|Exception):[ \t]+|at[ \t]+(?:(?:async|new)[ \t]+)?\S+[ \t]+\()`
 const CREDENTIAL_ASSIGNMENT = new RegExp(
   String.raw`(?<![\w-])(?:\\?["'])?([\w-]+)(?:\\?["'])?\s*[:=](?!${NEXT_DIAGNOSTIC})\s*`,
   'g'
 )
 // A padded token can look like an empty assignment. Stop before any diagnostic on the next line.
 // Quotes must close around the name: `"secret=a b"` is the outer label's value.
-const FOLLOWING_LABEL = String.raw`(?<quote>\\?["']|)([\w-]+)\k<quote>${HORIZONTAL_SPACE}[:=](?=\s*(?:[^\s=,;&]|=+\\?["']))(?!${NEXT_DIAGNOSTIC})\s*`
+const FOLLOWING_LABEL = String.raw`(?<quote>\\?["']|)([\w-]+)\k<quote>\s*[:=](?=\s*(?:[^\s=,;&]|=+${HORIZONTAL_SPACE}\\?["']))(?!${NEXT_DIAGNOSTIC})\s*`
 const LINE_START = new RegExp(START_OF_LINE, 'y')
 const LINE_START_MARKER = new RegExp(
   String.raw`${START_OF_LINE}(["']?)\[redacted:[\w-]+\]\1${END_OF_LINE}`,
@@ -28,8 +28,12 @@ const BARE_CREDENTIAL_NAME = /^(?:api[-_]?key|token|secret|password|bearer|autho
 const SHORT_PASSWORD_NAME = /_(?:PASS|PWD|PASSWD|passwd)$/
 const SHORT_PASSWORD_LABEL = /_(?:PASS|PWD|passwd)/
 const ENV_LABEL = /^[A-Z_][A-Z0-9_]*\s*=/
-const VALUE_PREFIX = /(?:(?:Basic|Bearer|Token)[^\S\r\n\u2028\u2029]+(?=\S)|=+(?=\\?["']))/iy
-const NESTED_ASSIGNMENT = new RegExp(FOLLOWING_LABEL, 'y')
+const AUTH_SCHEME = '(?:Basic|Bearer|Token)'
+const WRAPPED_SCHEME = new RegExp(String.raw`${AUTH_SCHEME}${NEXT_LINE}`, 'iy')
+const VALUE_PREFIX = new RegExp(
+  String.raw`${FOLLOWING_LABEL}|${AUTH_SCHEME}(?!${NEXT_DIAGNOSTIC})\s+(?=[^\s=:])|=+${HORIZONTAL_SPACE}(?=\\?["'])`,
+  'iy'
+)
 
 export const isCredentialName = (name: string): boolean =>
   CREDENTIAL_NAME.test(name.replace(/[-_]/g, ''))
@@ -82,22 +86,29 @@ export function wrappedValueStart(
   start: number,
   independent: (label: string, name: string) => boolean
 ): number | undefined {
-  let at = start
   LINE_START.lastIndex = start
+  const wrapped = LINE_START.test(input)
+  let at = start
   for (;;) {
     VALUE_PREFIX.lastIndex = at
-    if (VALUE_PREFIX.test(input)) {
-      at = VALUE_PREFIX.lastIndex
-    }
-    NESTED_ASSIGNMENT.lastIndex = at
-    const next = NESTED_ASSIGNMENT.exec(input)
+    const next = VALUE_PREFIX.exec(input)
     if (!next) {
       return at
     }
-    if (at === start && LINE_START.test(input) && independent(next[0], next[2]!)) {
-      return undefined
+    const name = next[2]
+    if (at === start) {
+      // A lone scheme on a direct assignment can precede unrelated prose on the next line.
+      if (!name && !wrapped && LINE_END.test(next[0])) {
+        return at
+      }
+      if (name && wrapped && independent(next[0], name)) {
+        WRAPPED_SCHEME.lastIndex = VALUE_PREFIX.lastIndex
+        if (!WRAPPED_SCHEME.test(input)) {
+          return undefined
+        }
+      }
     }
-    at = NESTED_ASSIGNMENT.lastIndex
+    at = VALUE_PREFIX.lastIndex
   }
 }
 
