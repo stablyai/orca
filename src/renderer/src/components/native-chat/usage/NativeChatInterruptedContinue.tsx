@@ -321,7 +321,7 @@ export function NativeChatInterruptedContinueButton({
             }
             disabled={disabled}
           >
-            <Play />
+            <Play className={size === 'toolbar' ? 'size-3.5' : undefined} />
             {label ?? t('components.native-chat.interruptedContinue.continue', 'Continue')}
           </Button>
         </TooltipTrigger>

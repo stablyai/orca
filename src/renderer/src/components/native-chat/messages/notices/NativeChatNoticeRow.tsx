@@ -401,10 +401,12 @@ export function NativeChatNoticeRow({
         words={stopWords ?? text}
         detail={shownDetail}
         action={
-          <>
-            {setupButton}
-            {continueButton}
-          </>
+          isNativeChatSetupFailureKind(block.failure?.kind) || continueButton ? (
+            <>
+              {setupButton}
+              {continueButton}
+            </>
+          ) : undefined
         }
         messageId={copyId}
         plain={plainRow}

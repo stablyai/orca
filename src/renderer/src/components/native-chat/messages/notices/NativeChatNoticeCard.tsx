@@ -54,7 +54,7 @@ export function NativeChatNoticeCard({
       size="toolbar"
       aria-expanded={open}
       aria-controls={open ? panelId : undefined}
-      className="gap-1 px-2 font-normal text-chat-foreground-faint has-[>svg]:pr-1.5"
+      className="-mr-1 ml-auto gap-1 px-2 font-normal text-chat-foreground-faint has-[>svg]:pr-1.5"
       onClick={() => setOpen(!open)}
     >
       {t('components.native-chat.notices.details', 'Details')}
@@ -84,17 +84,20 @@ export function NativeChatNoticeCard({
               ) : null}
             </div>
             {/* In a narrow chat an action drops below the words, with Details at the far end. */}
-            <div className="flex shrink-0 items-center gap-1.5 empty:hidden @max-sm:has-[[data-notice-action]:not(:empty)]:w-full @max-sm:has-[[data-notice-action]:not(:empty)]:justify-between">
+            <div
+              className={cn(
+                'flex shrink-0 items-center gap-1.5 empty:hidden',
+                action && '@max-sm:w-full @max-sm:flex-row-reverse @max-sm:justify-end'
+              )}
+            >
               {recovery ? null : toggle}
-              <div data-notice-action="" className="contents @max-sm:order-first @max-sm:flex">
-                {action}
-              </div>
+              {action}
             </div>
           </div>
           {recovery ? (
             <div className="mt-1.5 mb-1 flex flex-wrap items-center gap-1.5">
               {recovery}
-              {toggle ? <div className="ml-auto">{toggle}</div> : null}
+              {toggle}
             </div>
           ) : null}
         </div>
