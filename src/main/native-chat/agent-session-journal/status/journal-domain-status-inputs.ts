@@ -106,6 +106,31 @@ function prepareStatusRead(scope: JournalSqlScope, sql: string) {
   }
 }
 
+/** One previous attempt at the same payload. Check the verdict afterwards so a changed
+ * refusal starts a new alert even if an older refusal had the same kind. */
+export function journalDomainPreviousPayload(
+  scope: JournalSqlScope,
+  current: AgentJournalSubmission,
+  ordinal: number
+) {
+  const row = prepareStatusRead(
+    scope,
+    `SELECT item_id,ordinal,payload_json FROM journal_submission_attempts
+     INDEXED BY journal_submission_echo
+     WHERE session_id=+? AND epoch=+? AND current=1 AND fingerprint=?
+       AND (submitted_at,ordinal)<(?,?)
+     ORDER BY submitted_at DESC,ordinal DESC LIMIT 1`
+  ).get(...scope.prefix, current.payloadFingerprint, current.submittedAt, ordinal)
+  if (!row || Number(row.ordinal) >= ordinal) {
+    return null
+  }
+  return {
+    itemId: String(row.item_id),
+    ordinal: Number(row.ordinal),
+    input: scope.decode<AgentJournalSubmission>(scope.examined(row).payload_json)
+  }
+}
+
 /** Only pending status obligations and the two winning settled seeds feed the pure policy. */
 export function journalDomainStatusInputs(scope: JournalSqlScope) {
   const entries = new Map<string, StatusInput>()

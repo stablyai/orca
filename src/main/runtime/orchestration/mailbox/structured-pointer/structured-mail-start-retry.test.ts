@@ -19,6 +19,9 @@ import { readJournalDomainMailObservation } from '../../../../native-chat/agent-
 import { migrateJournalDomainSchema } from '../../../../native-chat/agent-session-journal/database/journal-domain-schema'
 import { applyJournalDomainSubmission } from '../../../../native-chat/agent-session-journal/journal-domain-submission-admission'
 import { JournalSqlScope } from '../../../../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
+import { JournalSqlStatusContext } from '../../../../native-chat/agent-session-journal/status/journal-sql-status-context'
+import { readJournalSqlStatusState } from '../../../../native-chat/agent-session-journal/status/journal-sql-status-state'
+import { withHostTurnEnd } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-turn-end-policy'
 import type { JournalMailObservation } from '../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import { AgentSessionAcquisitionExitProvenError } from '../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 import { failedAcquisitionRefusal } from '../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-failed-create-refusal'
@@ -541,6 +544,40 @@ describe('structured mail start-failure retries', () => {
   // Codex exited while starting, with no answer: the same kind, and a start that may run again.
   const exitedWhileStarting = (): FailureCause => ({
     failure: codexStartFailure(new CodexAppServerExitError('codex app-server exited')).fact
+  })
+
+  it('announces a failed mail launch once across backoff and slow probes, then announces a changed refusal', async () => {
+    const h = createHostWiredHarness()
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    const failures: (string | undefined)[] = []
+    const read = () => {
+      const context = new JournalSqlStatusContext(
+        new JournalSqlScope(h.journal, SESSION_A, 'epoch')
+      )
+      const state = withHostTurnEnd(readJournalSqlStatusState(context, 1))
+      expect(state.latestRequest?.kind).toBe('refused-send')
+      expect(state.summary.turnOutcome).toBe('failure')
+      if (!state.quiet) {
+        failures.push(state.turnFailure?.kind)
+      }
+    }
+    h.delivery.deliverForHandle(h.mailbox)
+    await h.waitSettled()
+    read()
+    for (const delay of DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS) {
+      await vi.advanceTimersByTimeAsync(delay)
+      await h.waitSettled()
+      read()
+    }
+    await vi.advanceTimersByTimeAsync(30 * 60_000)
+    await h.waitSettled()
+    read()
+    h.setStartFailure(() => ({ failure: { kind: 'launchPreparationFailed' } }))
+    await vi.advanceTimersByTimeAsync(30 * 60_000)
+    await h.waitSettled()
+    read()
+    expect(h.unread()).toBe(1)
+    expect(failures).toEqual(['conversationOpenElsewhere', 'launchPreparationFailed'])
   })
 
   it('delivers every parked report once when a coordinator recovers after the last backoff', async () => {

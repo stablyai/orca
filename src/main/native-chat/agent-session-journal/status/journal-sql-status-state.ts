@@ -31,8 +31,16 @@ import { structuredAgentSessionAwaitedPrompt } from '../../../../shared/agent-se
 import { agentSessionCurrentContextBody } from '../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 
 import type { JournalStatusState } from './journal-status-state'
-import { readJournalDomainPersonSentAt } from './journal-domain-status-inputs'
+import {
+  journalDomainPreviousPayload,
+  readJournalDomainPersonSentAt
+} from './journal-domain-status-inputs'
 import { journalPlanWrite } from '../writing/journal-writer-changes'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  orchestrationMailNotice,
+  readAgentMessageSource
+} from '#shared/agent-session/journal/agent-session-message-source'
 
 /** Compose named facts in one snapshot; scope remains the caller's live execution authority. */
 export function readJournalSqlStatusState(
@@ -125,6 +133,10 @@ export function readJournalSqlStatusState(
   )
   const turnFailure =
     turnOutcome === 'failure' ? readJournalSqlTurnFailure(state, floor, request) : undefined
+  const repeatedRefusal =
+    turnFailure &&
+    request?.kind === 'refused-send' &&
+    repeatedMailRefusal(state, request.id, floor, turnFailure.kind)
   const openAsyncQuestion = readJournalSqlOpenAsyncQuestion(state, floor)
   const awaited = status === 'attention' ? structuredAgentSessionAwaitedPrompt(actionable) : {}
   const commandOnly =
@@ -139,6 +151,7 @@ export function readJournalSqlStatusState(
   return {
     latestRequest: requests.latestRequest,
     ...(turnFailure ? { turnFailure } : {}),
+    ...(repeatedRefusal ? { repeatedMailRefusal: true as const } : {}),
     ...(toolCommand ? { toolCommand } : {}),
     ...(tool && toolName && nativeChatTaskListTool(toolName)
       ? { planWrite: journalPlanWrite(tool, state.epoch) }
@@ -167,4 +180,57 @@ export function readJournalSqlStatusState(
       ...awaited
     }
   }
+}
+
+function repeatedMailRefusal(
+  state: JournalSqlStatusContext,
+  itemId: string,
+  floor: number,
+  kind: string
+): boolean {
+  const sends = state.statusInputs()
+  const current = sends.find(
+    (send) =>
+      send.dispatchState === 'rejected' &&
+      agentJournalSubmissionKey(send.clientMessageId) === itemId
+  )
+  if (current?.source?.kind !== 'agent' || !current.payloadFingerprint) {
+    return false
+  }
+  const notice = (id: string) => {
+    const body = state.displayed(id)?.body
+    return body?.kind === 'message'
+      ? orchestrationMailNotice(readAgentMessageSource(body.from))
+      : null
+  }
+  const mail = notice(itemId)
+  if (!mail) {
+    return false
+  }
+  const previous = journalDomainPreviousPayload(
+    state.scope,
+    current,
+    state.inputOrdinal(current.clientMessageId)
+  )
+  if (
+    !previous ||
+    previous.input.dispatchState !== 'rejected' ||
+    previous.input.source?.kind !== 'agent' ||
+    previous.input.rejection?.kind !== kind ||
+    (previous.input.acceptedSequence ?? 0) <= floor
+  ) {
+    return false
+  }
+  const accepted = sends.find((send) => send.dispatchState === 'accepted')
+  if (accepted && state.inputOrdinal(accepted.clientMessageId) > previous.ordinal) {
+    return false
+  }
+  // The fingerprint excludes the sender metadata. Two different reports can say the same thing.
+  const prior = notice(previous.itemId)
+  return (
+    !!prior &&
+    prior.mailbox === mail.mailbox &&
+    prior.messages.length === mail.messages.length &&
+    mail.messages.every((message, index) => message.messageId === prior.messages[index]?.messageId)
+  )
 }
