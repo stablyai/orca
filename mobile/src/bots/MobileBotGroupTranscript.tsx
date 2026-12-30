@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   type ReactNode,
@@ -74,6 +75,8 @@ type RoomRowsProps = {
   /** The group's id for its original room, a thread's id for that thread. */
   roomId: string
   data: BotGroupTranscript
+  /** The reader's newest post the room doesn't list yet: sending goes to the end. */
+  sentId: string | undefined
   earlierPhase: OlderPagePhase
   onLoadEarlier: LoadEarlier
   /** Marks the end of the newest row. */
@@ -89,8 +92,8 @@ export function MobileBotGroupTranscript({
   members: readonly { id: string; name: string; avatar: MobileBotAvatarSource }[]
 }) {
   const t = useMobileTranslation()
-  const { data, roomId } = room
-  if (data.messages.length > 0) {
+  const { data, roomId, sentId } = room
+  if (data.messages.length > 0 || sentId !== undefined) {
     return <RoomRows key={roomId} {...room} />
   }
   // A loaded room with no messages yet: who is in it, its name, and their names, as an empty chat shows.
@@ -119,6 +122,7 @@ function RoomRows({
   client,
   roomId,
   data,
+  sentId,
   earlierPhase,
   onLoadEarlier,
   endRef,
@@ -129,11 +133,18 @@ function RoomRows({
   const { fontScale, pinchGesture } = useMobileNativeChatPinchGesture()
   const chatStyles = useThemedStyles(chatStylesSheet)
   const tail = useMobileNativeChatTailFollow({ scopeKey: roomId, hasItems: true })
+  const { jumpToTail } = tail
   const attach = tail.listProps.ref
   // The page's ScrollView reports no drags, so a scroll right after the reader's touch is theirs.
   const readerAt = useRef(0)
   const scrollRef = useRef<ScrollViewInstance | null>(null)
   const rowsRef = useRef<HostInstance | null>(null)
+  // Before the reading place, so sending from further up already counts as following.
+  useLayoutEffect(() => {
+    if (sentId !== undefined) {
+      jumpToTail()
+    }
+  }, [sentId, jumpToTail])
   const place = useBotGroupReadingPlace(scrollRef, rowsRef, tail.pageListProps.isFollowing)
   const loadEarlier = () => void onLoadEarlier(place.current?.atRest)
   const loadEarlierNearTop = () => {

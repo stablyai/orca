@@ -76,12 +76,11 @@ export function MobileNativeChatDeliveryNotice({
         <Pressable
           accessibilityRole="button"
           disabled={sending}
-          hitSlop={8}
           onPress={() => {
             setSending(true)
             void onSendAgain().finally(() => setSending(false))
           }}
-          style={({ pressed }) => pressed && pressedStyle}
+          style={({ pressed }) => [styles.target, pressed && pressedStyle]}
         >
           <Text style={[styles.action, type]}>{t('chat.sharedHeld.sendAgain', 'Send again')}</Text>
         </Pressable>
@@ -103,5 +102,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: 2
   },
   text: { color: colors.textSecondary },
+  // The page ignores hitSlop, so the target is real padding around the words.
+  target: { paddingVertical: spacing.sm, marginVertical: -spacing.sm },
   action: { color: colors.textPrimary, fontWeight: '500' }
 }))
