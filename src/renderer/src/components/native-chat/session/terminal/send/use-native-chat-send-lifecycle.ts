@@ -17,6 +17,8 @@ export function useNativeChatSendLifecycle(
     onPendingSendRetired?: (pendingId: string) => void
     /** Settles the echo of a send its composer or terminal left behind, or the user stopped before its Enter; it returns the user's text to the draft. */
     onPendingSendAbandoned?: (pendingId: string) => void
+    /** A send whose Enter left stays, and its own acknowledgment settles it. */
+    keepEnteredSends?: boolean
   }
 ): NativeChatSendLifecycle {
   const pendingSendHandlesRef = useRef(
@@ -44,15 +46,30 @@ export function useNativeChatSendLifecycle(
     },
     []
   )
+  const releaseEnteredSends = useCallback(() => {
+    for (const handle of pendingSendHandlesRef.current.keys()) {
+      if (handle.enterSent?.()) {
+        pendingSendHandlesRef.current.delete(handle)
+      }
+    }
+  }, [])
   const onPendingSendAbandoned = cardOwnership?.onPendingSendAbandoned ?? onPendingSendCanceled
   // Before its Enter the agent never got the message, so it goes back to the box.
-  const cancelPendingSends = useCallback(
-    () =>
-      settlePendingSends((handle) =>
-        handle.enterSent?.() ? onPendingSendCanceled : onPendingSendAbandoned
-      ),
-    [settlePendingSends, onPendingSendCanceled, onPendingSendAbandoned]
-  )
+  const keepEnteredSends = cardOwnership?.keepEnteredSends === true
+  const cancelPendingSends = useCallback(() => {
+    if (keepEnteredSends) {
+      releaseEnteredSends()
+    }
+    settlePendingSends((handle) =>
+      handle.enterSent?.() ? onPendingSendCanceled : onPendingSendAbandoned
+    )
+  }, [
+    keepEnteredSends,
+    releaseEnteredSends,
+    settlePendingSends,
+    onPendingSendCanceled,
+    onPendingSendAbandoned
+  ])
   const trackPendingSend = useCallback((handle: NativeChatSendHandle, pendingId?: string) => {
     const entry = {
       cleanupTimer: null as ReturnType<typeof setTimeout> | null,
@@ -75,15 +92,11 @@ export function useNativeChatSendLifecycle(
   // Cancel delayed Enter/image writes during commit before a swapped PTY can close or be reused.
   useLayoutEffect(
     () => () => {
-      for (const handle of pendingSendHandlesRef.current.keys()) {
-        // Returning a message the agent already has would invite a second send; its own acknowledgment settles it.
-        if (handle.enterSent?.()) {
-          pendingSendHandlesRef.current.delete(handle)
-        }
-      }
+      // Returning a message the agent already has would invite a second send; its own acknowledgment settles it.
+      releaseEnteredSends()
       settlePendingSends(() => onPendingSendAbandoned)
     },
-    [settlePendingSends, onPendingSendAbandoned, targetPtyId, terminalTabId]
+    [releaseEnteredSends, settlePendingSends, onPendingSendAbandoned, targetPtyId, terminalTabId]
   )
 
   const inputOwnedByCard = cardOwnership?.inputOwnedByCard === true

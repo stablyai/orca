@@ -131,7 +131,7 @@ export function useNativeChatPtyComposerSend(args: {
       let pendingId: string | undefined
       let pendingHandle: NativeChatSendHandle | null = null
       let writeRefused = false
-      // Observed writes report a refusal; a slash send has no pending row, so its outcome must.
+      // A server's answer can be lost, and a slash send has no pending row: observe both.
       const sendOptions =
         args.agent === 'claude' ||
         classification !== 'chat' ||

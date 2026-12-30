@@ -21,6 +21,7 @@ import { useNativeChatSteerChordPreview } from './controls/use-native-chat-steer
 import { useNativeChatComposerHandle } from './editor/use-native-chat-composer-handle'
 import { useNativeChatFileDrops } from '../attachments/intake/use-native-chat-file-drops'
 import { useNativeChatComposerKeyDown } from './editor/use-native-chat-composer-keydown'
+import { nativeChatComposerTargetIsRemote } from './submit/native-chat-composer-target'
 import { useNativeChatSendLifecycle } from '../session/terminal/send/use-native-chat-send-lifecycle'
 import { useNativeChatComposerSessionOptions } from './controls/use-native-chat-composer-session-options'
 import * as Dictation from './editor/use-native-chat-dictation'
@@ -112,7 +113,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       {
         inputOwnedByCard,
         onPendingSendRetired: optimisticSendOutcome?.reject,
-        onPendingSendAbandoned: optimisticSendOutcome?.returnToComposer
+        onPendingSendAbandoned: optimisticSendOutcome?.returnToComposer,
+        keepEnteredSends: agent !== 'claude' && nativeChatComposerTargetIsRemote(targetPtyId)
       }
     )
 
