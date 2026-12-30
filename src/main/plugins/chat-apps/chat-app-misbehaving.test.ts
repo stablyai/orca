@@ -239,7 +239,7 @@ class World {
     bindChatAppPlugins(null)
     const ended = this.service.dispose()
     await passUntil(ended)
-    rmSync(this.folder, { recursive: true, force: true })
+    rmSync(this.folder, { recursive: true, force: true, maxRetries: 5 })
   }
 }
 
