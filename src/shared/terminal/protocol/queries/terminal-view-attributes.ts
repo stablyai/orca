@@ -14,7 +14,7 @@ export type TerminalColorState = {
 
 export const TERMINAL_VIEW_ANSI_COLOR_COUNT = 256
 
-export type TerminalViewCursorStyle = 'bar' | 'block' | 'underline'
+type TerminalViewCursorStyle = 'bar' | 'block' | 'underline'
 
 /** One app-global appearance snapshot covers all PTYs; per-pane font zoom does not affect these attributes. */
 export type TerminalViewAttributes = {

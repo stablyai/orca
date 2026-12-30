@@ -50,7 +50,10 @@ import {
   offersAutomationTemplates,
   resolveAutomationListEmptyState
 } from './automation-list-empty-state'
-import type { AutomationListSearchCounts } from './use-automation-list-search'
+import {
+  useAutomationSearchSelection,
+  type AutomationListSearchCounts
+} from './use-automation-list-search'
 import { automationHostFilterMenu } from '../hosts/automation-host-filter-entries'
 import type { AutomationHostCatalogView } from '../hosts/use-automation-host-catalog'
 import type { AutomationHostRecoveryAction } from '../hosts/automation-host-status-descriptors'
@@ -179,6 +182,14 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     () => orderedItems.map((item) => ({ kind: item.kind, id: item.id })),
     [orderedItems]
   )
+  useAutomationSearchSelection({
+    searchActive: searchCounts.searchActive,
+    visibleItems,
+    selectedRowKey,
+    selectedExternalKey,
+    selectAutomationRow,
+    selectExternalKey
+  })
   useAutomationListFocusRecovery({
     rowKeys,
     containerRef: listRef,

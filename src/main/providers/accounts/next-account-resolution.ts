@@ -13,7 +13,10 @@ import type {
   CodexManagedAccount
 } from '../../../shared/agent-accounts/managed-account-types'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
+import {
+  hasNoClaudePlan,
+  usageLoginRefusedAt
+} from '#shared/agent-usage/rate-limits/usage-sign-out'
 import type { AutomaticAccountSwitchCooldownRoom as CooldownRoom } from '../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { memoizeStringResult } from '../../../shared/collections/string-result-cache'
@@ -108,10 +111,15 @@ const evalClaude = (r: AR, auth: AA, w: MW, now: number, staleMs: number) => {
 export const spentUntilKnownReset = (r: AR, a: AA, w: MW, n: number) =>
   evalClaude(r, a, w, n, 0).knownResetAt
 
-// A confirmed sign-out holds until the account signs in again; a renewable access token does not.
-export function usageRejectsLogin(latest: AccountReading, account: AccountAuthentication): boolean {
-  const signedOutAt = latest ? usageSignedOutAt(latest) : undefined
-  return signedOutAt !== undefined && account.lastAuthenticatedAt <= signedOutAt
+// A confirmed sign-out holds until the account signs in again, an ended plan for a day at most;
+// a renewable access token rejects nothing.
+export function usageRejectsLogin(
+  latest: AccountReading,
+  account: AccountAuthentication,
+  now: number
+): boolean {
+  const refusedAt = latest ? usageLoginRefusedAt(latest, now) : undefined
+  return refusedAt !== undefined && account.lastAuthenticatedAt <= refusedAt
 }
 
 export const classifyAccountUsage = (r: AR, a: AA, w: MW, n: number) =>
@@ -139,7 +147,7 @@ export async function resolveNextHostAccount(input: {
   cooldowns: Readonly<Record<string, number>> | undefined
   launchEnv: NodeJS.ProcessEnv
   activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
-  refused?: (id: string | null) => boolean
+  refused?: (id: string | null, home: string) => boolean
   affectedChats: readonly RecoveryHistorySubject[]
   skipHistoryCheck?: boolean
   /** Set once the caller records `renewed` when it selects; otherwise those accounts stay cooling down. */
@@ -204,7 +212,7 @@ export async function resolveNextHostAccount(input: {
     login: Login,
     latest: AccountReading
   ): Promise<NextHostAccountResolution | undefined> => {
-    if (usageRejectsLogin(latest, account) || (await login.checkLogin?.()) !== true) {
+    if (usageRejectsLogin(latest, account, now) || (await login.checkLogin?.()) !== true) {
       skip(account, 'notSignedIn')
       return undefined
     }
@@ -287,7 +295,13 @@ export async function resolveNextHostAccount(input: {
     const payers = login.covered ? [codec.hostCooldownPayer(provider, null, true), idP] : [idP]
     const opts = { payers, cd: cooldownIndex, auth: account, staleMs: STALE_THRESHOLD_MS }
     const { status: usage } = order.evaluatePayerDemand(demand, latest, now, opts)
-    if (usage === 'spent' || input.refused?.(login.covered ? null : account.id)) {
+    const withoutPlan =
+      latest !== null && hasNoClaudePlan(latest) && usageRejectsLogin(latest, account, now)
+    if (
+      usage === 'spent' ||
+      withoutPlan ||
+      input.refused?.(login.covered ? null : account.id, login.home)
+    ) {
       const fallback = settings.accountFallbackCooldowns?.[provider]
       if (
         !latest ||

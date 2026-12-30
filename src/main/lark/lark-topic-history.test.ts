@@ -221,7 +221,8 @@ describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)'
           }
         }
       },
-      wakingTarget: null
+      wakingTarget: null,
+      readIsFor: async () => ({ kind: 'owner' as const })
     }
     const dlRes = await larkChatActions.act(
       { verb: 'read', ref: rootRef, args: { download: 'img_root_shot' } },

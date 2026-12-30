@@ -258,14 +258,24 @@ it('dates a multi-repo workspace by its most recently used checkout', async () =
       worktreeIds: [`web::${join(scratchDir, 'alpha', 'web')}`],
       refreshActivity: true
     })
-    return candidates.map(({ reasons, lastActivityAt }) => [
+    return candidates.map(({ reasons, lastActivityAt, activityUnreadable }) => [
       reasons.includes('inactive'),
-      lastActivityAt === now
+      lastActivityAt === now,
+      activityUnreadable
     ])
   }
-  expect(await lastUse()).toEqual([[true, false]])
+  expect(await lastUse()).toEqual([[true, false, undefined]])
+
+  // Its project can be a plain folder by now; the checkout's cut-off reflog still counts.
+  api.kind = 'folder'
+  const reflog = join(api.path, '.git', 'worktrees', 'api', 'logs', 'HEAD')
+  const savedReflog = await readFile(reflog, 'utf8')
+  await writeFile(reflog, `${savedReflog}${'a'.repeat(40)} `)
+  expect(await lastUse()).toEqual([[true, false, true]])
+  await writeFile(reflog, savedReflog)
+
   await utimes(join(api.path, '.git', 'worktrees', 'api', 'HEAD'), now / 1000, now / 1000)
-  expect(await lastUse()).toEqual([[false, true]])
+  expect(await lastUse()).toEqual([[false, true, undefined]])
 })
 
 it('keeps a companion checkout hidden while its workspace repo cannot be read', async () => {

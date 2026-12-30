@@ -55,6 +55,7 @@ export function NativeChatFoldedMailMessageRow({
         {hasBody ? (
           <button
             type="button"
+            data-native-chat-message-fold=""
             aria-expanded={bodyShown}
             className="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => setOpen((current) => !current)}

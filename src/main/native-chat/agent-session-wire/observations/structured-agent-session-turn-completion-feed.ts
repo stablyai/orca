@@ -214,7 +214,8 @@ export class StructuredAgentSessionTurnCompletionFeed {
                 )
               : null,
           broadcastPromptAware: (event, heard) =>
-            this.subscribers.broadcast(event, 'prompt-aware', heard, next.prompts.size === 1)
+            this.subscribers.broadcast(event, 'prompt-aware', heard, next.prompts.size === 1),
+          broadcastRaisedTogether: (event) => this.subscribers.broadcast(event, 'raised-together')
         })
       }
       this.baselines.set(sessionId, next)

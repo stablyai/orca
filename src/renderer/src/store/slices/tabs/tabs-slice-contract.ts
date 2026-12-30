@@ -103,7 +103,7 @@ export type TabsSlice = {
     /** Explicit true stamps a workspace visit, false updates selection only. Omit to deduplicate repeated tab focus. */
     opts?: { preservePreview?: boolean; worktreeId?: string; recordFocus?: boolean }
   ) => void
-  closeUnifiedTabs: (tabIds: readonly string[]) => void
+  closeUnifiedTabs: (tabIds: readonly string[], opts?: { pinConfirmed?: boolean }) => void
   closeUnifiedTab: (
     tabId: string,
     opts?: {
@@ -120,6 +120,8 @@ export type TabsSlice = {
       recordClose?: 'user' | 'cleanup'
       /** User confirmed Don't Save; force-retire any host-held unsaved draft for mirrored editor tabs. */
       discardUnsavedDraft?: boolean
+      /** The close passed the pin guard, so a remote host need not refuse the pin. */
+      pinConfirmed?: boolean
     }
   ) => { closedTabId: string; wasLastTab: boolean; worktreeId: string } | null
   reorderUnifiedTabs: (

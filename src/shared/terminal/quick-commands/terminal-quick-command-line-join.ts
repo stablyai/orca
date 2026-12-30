@@ -32,6 +32,9 @@ const CASE_OR_ESAC_RE =
 // `[[` opens a conditional only at command position, and `]]` closes it only as its own word (bash/zsh).
 const DOUBLE_BRACKET_OPEN_RE =
   /(?:^|(?<!\\)(?:\\\\)*[;&|()`]|(?<![^\s;&|()`])\{)\s*(?:(?:then|do|else|if|elif|while|until|time|!)\s+)*\[\[(?=\s|$)/g
+// In double quotes, `'` is text in a default such as `${x:-it's}`. Bash reads it as a quote in every pattern,
+// but zsh reads `${x//'/}` as text, so a pattern can be misread for zsh.
+const PARAMETER_DEFAULT_START_RE = /\$\{\w+(?:\[[^\]]*\])?:?[-+=?]/y
 const DOUBLE_BRACKET_CLOSE_RE = /(?<=^|[\s)])\]\](?=[\s;&|)<>`]|$)/y
 const OPENS_CASE_RE = /(?:^|[;&|({])\s*(?:(?:then|do|else)\s+)?case\s(?:(?!\sin\s).)*\sin$/
 const ENDS_CASE_BRANCH_RE = /(?<!\\)(?:\\\\)*;(?:;&?|&)$/
@@ -45,17 +48,41 @@ const BEFORE_ARRAY_RE =
 const QUOTED_TEXT_RE = /\\.|'[^']*'|"(?:\\.|[^"\\])*"/g
 const WINDOWS_QUOTED_TEXT_RE = /<#[\s\S]*?(?:#>|$)|`[\s\S]|'[^']*'|"(?:`[\s\S]|[^"`])*"/g
 
+// `<<EOF`, `<<-'EOF'`, `<<\EOF` or `<<E'OF'`, but not `<<<`.
+const HERE_DOCUMENT_START_RE =
+  /<<(?<!<<<)(?!<)(-?)[ \t]*((?:'[^']*'|"[^"]*"|\\.|[^\s;&|<>()'"`\\])+)/y
+const HERE_DOCUMENT_WORD_QUOTE_RE = /'([^']*)'|"([^"]*)"|\\(.)/g
+
 const QUOTES = new Set<string | undefined>(['"', "'", "$'", '<#'])
+// A line break inside `${name:-text}` is text too.
+const HOLDS_TEXT = new Set([...QUOTES, '{', '"${'])
+const HOLDS_COMMANDS = new Set<string | undefined>([undefined, '(', '((', '`', 'case'])
 
 /**
- * The innermost quote, array, `case` or bracket still open at the end of each line.
+ * The innermost quote, array, `case` or bracket still open at the end of each line, or `<<` where the
+ * next line is the text of a here-document.
  * With `commentStarts`, also records where each line's `#` comment starts and skips the comment.
+ * Records where each `((` closed by a touching `))` starts; a second pass with them reads it as arithmetic.
  */
-function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | undefined)[] {
+function findOpenSyntax(
+  lines: string[],
+  commentStarts?: number[],
+  readsQuotedDefaults = false,
+  arithmeticStarts = new Set<number>()
+): (string | undefined)[] {
   // Innermost last, so commands in an array element's `$(...)` still get their `;`.
   const open: string[] = []
+  const parens = trackArithmetic(arithmeticStarts)
+  let nextLineStart = 0
   let recordedStarts = commentStarts
+  let hereDocumentEnd = -1
+  let hereDocuments: HereDocument[] = []
   return lines.map((line, lineIndex) => {
+    const lineStart = nextLineStart
+    nextLineStart += line.length + 1
+    if (lineIndex <= hereDocumentEnd) {
+      return lineIndex < hereDocumentEnd ? '<<' : open.at(-1)
+    }
     const arrayStarts = new Set(
       Array.from(line.matchAll(BEFORE_ARRAY_RE), (match) => match.index + match[0].length)
     )
@@ -71,6 +98,7 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
         (match) => match.index + match[0].length - 2
       )
     )
+    let isContinued = false
     for (let index = 0; index < line.length; index += 1) {
       const char = line[index]
       const inside = open.at(-1)
@@ -86,6 +114,7 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
         }
       } else if (char === '\\') {
         index += 1
+        isContinued = index === line.length
       } else if (char === '"' || char === '`') {
         if (inside === char) {
           open.pop()
@@ -93,10 +122,17 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
           open.push(char)
         }
       } else if (char === '$' && (line[index + 1] === '(' || line[index + 1] === '{')) {
+        const isQuotedDefault =
+          readsQuotedDefaults && startsQuotedParameterDefault(line, index, inside)
         index += 1
-        open.push(line[index])
+        const isArithmetic = parens.open(open.length, lineStart + index)
+        open.push(isQuotedDefault ? '"${' : isArithmetic ? 'arithmetic' : line[index])
       } else if (inside === '"') {
         continue
+      } else if (inside === '"${') {
+        if (char === '}') {
+          open.pop()
+        }
       } else if (char === "'") {
         open.push(line[index - 1] === '$' ? "$'" : "'")
       } else if (inside === '{') {
@@ -108,27 +144,133 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
         recordedStarts[lineIndex] = index
         break
       } else if (caseWords.get(index) === 'case' && inside !== 'array') {
+        parens.holdsCommands(open.length - 1)
         open.push('case')
       } else if (caseWords.get(index) === 'esac' && inside === 'case') {
         open.pop()
       } else if (inside === '[[' && startsDoubleBracketClose(line, index)) {
         open.pop()
         index += 1
-      } else if (
-        doubleBracketStarts.has(index) &&
-        (inside === undefined || inside === '(' || inside === '`' || inside === 'case')
-      ) {
+      } else if (doubleBracketStarts.has(index) && HOLDS_COMMANDS.has(inside)) {
         open.push('[[')
         index += 1
+      } else if (char === '<' && !open.includes('((') && !open.includes('arithmetic')) {
+        // Inside `((`, `<<` shifts a number.
+        hereDocuments.push(...readHereDocumentStart(line, index))
       } else if (char === '(') {
-        // Grouping `(` inside `[[ ... ]]` keeps conditional whitespace rules; `$(` pushed `(` above.
-        open.push(inside === '[[' ? '[[' : arrayStarts.has(index) ? 'array' : '(')
+        const isArithmetic = parens.open(open.length, lineStart + index, line[index - 1])
+        open.push(
+          isArithmetic || inside === 'arithmetic'
+            ? 'arithmetic'
+            : readOpenParenthesis(line, index, inside, arrayStarts)
+        )
       } else if (char === ')' && inside !== 'case') {
         open.pop()
+        parens.close(open.length, lineStart + index)
       }
     }
-    return open.at(-1)
+    // The text starts below the whole command line; that of a second here-document below the first.
+    if (!isContinued && !HOLDS_TEXT.has(open.at(-1))) {
+      hereDocumentEnd = hereDocuments.reduce(
+        (after, hereDocument) => findHereDocumentEnd(lines, after, hereDocument) ?? after,
+        lineIndex
+      )
+      hereDocuments = []
+    }
+    return lineIndex < hereDocumentEnd ? '<<' : open.at(-1)
   })
+}
+
+/** Adds each `((` closed by a touching `))` to `starts`. Offsets are in the whole script. */
+function trackArithmetic(starts: Set<number>) {
+  const opened: number[] = []
+  const closed = new Map<number, number>()
+  return {
+    /** Whether an earlier pass found that arithmetic starts here. */
+    open(depth: number, at: number, before?: string): boolean {
+      // The `(` of `<(` or `>(` holds commands, so `<((a; b))` is a subshell in one.
+      opened[depth] = before === '<' || before === '>' ? -2 : at
+      return starts.has(at)
+    },
+    /** A `case` is a command, so the parentheses right around it are not arithmetic. */
+    holdsCommands(depth: number): void {
+      opened[depth] = -2
+    },
+    close(depth: number, at: number): void {
+      const start = opened[depth]
+      if (closed.get(start + 1) === at - 1) {
+        starts.add(start)
+      }
+      closed.set(start, at)
+    }
+  }
+}
+
+function readOpenParenthesis(
+  line: string,
+  index: number,
+  inside: string | undefined,
+  arrayStarts: Set<number>
+): string {
+  // Grouping `(` inside `[[ ... ]]` keeps conditional whitespace rules.
+  if (inside === '[[') {
+    return '[['
+  }
+  if (arrayStarts.has(index)) {
+    return 'array'
+  }
+  return inside === '(' && line[index - 1] === '(' ? '((' : '('
+}
+
+type HereDocument = { endWord: string; isQuoted: boolean; stripsTabs: boolean }
+
+function readHereDocumentStart(line: string, index: number): HereDocument[] {
+  HERE_DOCUMENT_START_RE.lastIndex = index
+  const start = HERE_DOCUMENT_START_RE.exec(line)
+  if (!start) {
+    return []
+  }
+  const endWord = start[2].replace(HERE_DOCUMENT_WORD_QUOTE_RE, '$1$2$3')
+  return [{ endWord, isQuoted: endWord !== start[2], stripsTabs: start[1] === '-' }]
+}
+
+/** The line below `after` that ends the here-document; undefined when none does. */
+function findHereDocumentEnd(
+  lines: string[],
+  after: number,
+  { endWord, isQuoted, stripsTabs }: HereDocument
+): number | undefined {
+  const end = lines.findIndex(
+    (text, at) =>
+      at > after &&
+      (stripsTabs ? text.replace(/^\t+/, '') : text) === endWord &&
+      // Unquoted text goes on after a `\` at the end of a line.
+      (isQuoted || at === after + 1 || !ENDS_WITH_ESCAPE_RE.test(lines[at - 1]))
+  )
+  return end === -1 ? undefined : end
+}
+
+/**
+ * The script without its comments, if it has a here-document: that reads the lines below it, so it has
+ * no form on one line. Null for all other scripts.
+ */
+export function readHereDocumentScript(
+  lines: string[],
+  hostPlatform: NodeJS.Platform | undefined,
+  shellFamily?: AgentStartupShell
+): string | null {
+  const commentStarts: number[] = []
+  return isPosixShell(hostPlatform, shellFamily) &&
+    findOpenSyntax(lines, commentStarts, true).includes('<<')
+    ? lines.map((line, index) => line.slice(0, commentStarts[index])).join('\n')
+    : null
+}
+
+function isPosixShell(
+  hostPlatform: NodeJS.Platform | undefined,
+  shellFamily?: AgentStartupShell
+): boolean {
+  return hostPlatform !== undefined && (hostPlatform !== 'win32' || shellFamily === 'posix')
 }
 
 /** PowerShell also reads curly quotes as quotes. Keeps every index. */
@@ -233,6 +375,18 @@ function startsHashComment(line: string, index: number): boolean {
   return HASH_COMMENT_START_RE.test(line)
 }
 
+function startsQuotedParameterDefault(
+  line: string,
+  index: number,
+  inside: string | undefined
+): boolean {
+  if (inside !== '"' && inside !== '"${') {
+    return false
+  }
+  PARAMETER_DEFAULT_START_RE.lastIndex = index
+  return PARAMETER_DEFAULT_START_RE.test(line)
+}
+
 function startsDoubleBracketClose(line: string, index: number): boolean {
   if (line[index] !== ']') {
     return false
@@ -270,12 +424,16 @@ function startsWindowsBlockComment(line: string, index: number): boolean {
   return WINDOWS_BLOCK_COMMENT_START_RE.test(line)
 }
 
-function stripHashComments(lines: string[], isWindowsHost: boolean): string[] {
+function stripHashComments(
+  lines: string[],
+  isWindowsHost: boolean,
+  readsQuotedDefaults = false
+): string[] {
   const commentStarts: number[] = []
   if (isWindowsHost) {
     findWindowsOpenSyntax(lines, commentStarts)
   } else {
-    findOpenSyntax(lines, commentStarts)
+    findOpenSyntax(lines, commentStarts, readsQuotedDefaults)
   }
   return lines.map((line, index) => line.slice(0, commentStarts[index]))
 }
@@ -296,26 +454,50 @@ function findCasePatternLines(lines: string[], opensCase: boolean[]): boolean[] 
   })
 }
 
-/** One line that runs the same commands as the saved ones. */
+/** A line break inside quotes or `${...}` is text, such as a JSON body, so its line goes on after it. */
+function splitOutsideQuotes(script: string): string[] {
+  const rawLines = script.split('\n')
+  const openSyntax = findOpenSyntax(rawLines, undefined, true)
+  // A quote that never closes was misread, such as fish's `\'` in single quotes.
+  if (HOLDS_TEXT.has(openSyntax.at(-1))) {
+    return rawLines
+  }
+  const lines: string[] = []
+  rawLines.forEach((line, index) => {
+    if (index > 0 && HOLDS_TEXT.has(openSyntax[index - 1])) {
+      lines[lines.length - 1] += `\n${line}`
+    } else {
+      lines.push(line)
+    }
+  })
+  return lines
+}
+
+/** One line that runs the same commands as the saved ones. Pass `keepQuotedLineBreaks` only for a
+ * bracketed paste: typed as keys, a break can run the text and a tab can complete a file name. */
 export function joinShellLines(
   rawLines: string[],
   hostPlatform: NodeJS.Platform | undefined,
-  shellFamily?: AgentStartupShell
+  shellFamily?: AgentStartupShell,
+  keepQuotedLineBreaks = false
 ): string {
   // Only strip trailing `#` comments when the shell grammar is known: cmd.exe has no `#` comments,
   // Git Bash / WSL use POSIX rules, and PowerShell escapes with `` ` `` instead of `\`.
   const isPowerShell = hostPlatform === 'win32' && shellFamily === 'powershell'
-  const isPosixHost =
-    hostPlatform !== undefined && (hostPlatform !== 'win32' || shellFamily === 'posix')
+  const isPosixHost = isPosixShell(hostPlatform, shellFamily)
   const script = isPowerShell
     ? stripHashComments(rawLines, true).join('\n')
-    : (isPosixHost ? stripHashComments(rawLines, false) : rawLines)
+    : (isPosixHost ? stripHashComments(rawLines, false, keepQuotedLineBreaks) : rawLines)
         .join('\n')
         .replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, (match, comment?: string) =>
           comment ? '' : match
         )
-  const lines = (isPosixHost ? script.replace(LINE_CONTINUATION_RE, '$1') : script)
-    .split('\n')
+  const continuedScript = isPosixHost ? script.replace(LINE_CONTINUATION_RE, '$1') : script
+  const lines = (
+    isPosixHost && keepQuotedLineBreaks
+      ? splitOutsideQuotes(continuedScript)
+      : continuedScript.split('\n')
+  )
     .map((line) => {
       if (isPosixHost) {
         return trimEscapedLine(line, ENDS_WITH_ESCAPE_RE)
@@ -331,7 +513,14 @@ export function joinShellLines(
   // In fish, `case x in` and `function f` are complete commands.
   const isFish = FISH_END_RE.test(unquotedScript) && !ESAC_RE.test(unquotedScript)
   const opensCase = lines.map((line) => OPENS_CASE_RE.test(line))
-  const openSyntax = isPowerShell ? findWindowsOpenSyntax(lines) : findOpenSyntax(lines)
+  const readsQuotedDefaults = isPosixHost && keepQuotedLineBreaks
+  const arithmeticStarts = new Set<number>()
+  if (!isPowerShell) {
+    findOpenSyntax(lines, undefined, readsQuotedDefaults, arithmeticStarts)
+  }
+  const openSyntax = isPowerShell
+    ? findWindowsOpenSyntax(lines)
+    : findOpenSyntax(lines, undefined, readsQuotedDefaults, arithmeticStarts)
   const casePatternLines = findCasePatternLines(lines, opensCase)
   return lines
     .map((line, index) => {
@@ -345,6 +534,7 @@ export function joinShellLines(
         (hasThen && ENDS_WITH_ELSE_RE.test(line)) ||
         openSyntax[index] === 'array' ||
         openSyntax[index] === '[[' ||
+        openSyntax[index] === 'arithmetic' ||
         (!isFish &&
           !QUOTES.has(openSyntax[index]) &&
           (opensCase[index] ||

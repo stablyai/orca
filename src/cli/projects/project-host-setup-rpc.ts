@@ -1,7 +1,3 @@
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
-import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
-import type { ParamsThen, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import { hasReachedAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import {
   parseExecutionHostId,
@@ -14,36 +10,9 @@ import {
   isRepoKeyedProjectId
 } from '../../shared/project/host-setup/project-host-setup-projection'
 import type { ProjectHostSetupExistingFolderArgs } from '../../shared/project/project-types'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { hostFilterMatchesHostId } from '../hosts/execution-host-flag'
-
-export async function callProjectHostSetup<Method extends TypedReplyMethod>(
-  client: HandlerContext['client'],
-  method: Method,
-  ...rest: ParamsThen<RpcSendParams<Method>>
-): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>>
-export async function callProjectHostSetup(
-  client: HandlerContext['client'],
-  method: TypedReplyMethod,
-  params?: unknown
-): Promise<RuntimeRpcSuccess<unknown>> {
-  try {
-    // Preserve absent params; explicitly passing undefined changes the request shape.
-    return params === undefined
-      ? await client.call<unknown>(method)
-      : await client.call<unknown>(method, params)
-  } catch (error) {
-    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_68)) {
-      throw new RuntimeClientError(
-        'incompatible_runtime',
-        'This Orca server does not support project host setup yet. Update Orca on the server and try again.'
-      )
-    }
-    throw error
-  }
-}
 
 // Without --host the server updates the first setup with this id, so that setup's host owns --path.
 export async function getSetupUpdatePathHostId(
@@ -63,7 +32,7 @@ export async function readSetupHostId(
   if (hostId !== undefined) {
     return hostId
   }
-  const { result } = await callProjectHostSetup(client, 'projectHostSetup.list')
+  const { result } = await client.call('projectHostSetup.list')
   return findProjectHostSetup(result.setups, { setupId })?.hostId
 }
 
@@ -75,7 +44,7 @@ export async function assertCliCanSetUpFolder(
   if (kind !== 'folder' || !isRepoKeyedProjectId(projectId)) {
     return
   }
-  const { result } = await callProjectHostSetup(client, 'projectHostSetup.list')
+  const { result } = await client.call('projectHostSetup.list')
   const host = parseExecutionHostId(hostId)
   const pathKey = normalizeRuntimePathForComparison(path)
   const ownSetup =
@@ -96,7 +65,7 @@ export async function assertCliCanSetUpFolder(
   }
   // These releases persist a cross-host source pin even for a folder’s own registration.
   if (projectId === getProjectIdentityKey({ id: ownSetup.repoId })) {
-    const { result: status } = await callProjectHostSetup(client, 'status.get')
+    const { result: status } = await client.call('status.get')
     const version = status.appVersion
     if (
       version &&

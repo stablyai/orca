@@ -44,6 +44,7 @@ export type ClaudeStreamJsonLaunch = {
   beforeSpawn?: (cwd: string, env: Record<string, string>) => Promise<void>
   /** The chat whose agent runs under the terminal daemon where it can, so it outlives a restart. */
   relayChatKey?: string
+  directChat?: true
 }
 
 export type ClaudeStreamJsonConnectionHandlers = {
@@ -95,6 +96,23 @@ export type ClaudeStreamJsonConnection = ClaudeControlSurface & {
   close: (options?: ProviderProcessCloseOptions) => Promise<boolean>
 }
 
+function startClaudeQuery(
+  query: typeof ClaudeAgentSdk.query,
+  request: Parameters<typeof query>[0]
+): ClaudeAgentSdk.Query {
+  // query() stamps the host as well as the provider, and unrelated children inherit the host env.
+  const previous = process.env.CLAUDE_AGENT_SDK_VERSION
+  try {
+    return query(request)
+  } finally {
+    if (previous === undefined) {
+      delete process.env.CLAUDE_AGENT_SDK_VERSION
+    } else {
+      process.env.CLAUDE_AGENT_SDK_VERSION = previous
+    }
+  }
+}
+
 export async function openClaudeStreamJsonConnection(
   launch: ClaudeStreamJsonLaunch,
   handlers: ClaudeStreamJsonConnectionHandlers = {},
@@ -111,7 +129,7 @@ export async function openClaudeStreamJsonConnection(
   )
   await launch.beforeSpawn?.(launch.cwd, env)
   const inbox = createClaudeUserMessageQueue()
-  const session = (queryImpl ?? query)({
+  const session = startClaudeQuery(queryImpl ?? query, {
     prompt: inbox.messages,
     options: {
       ...launch.options,
@@ -271,7 +289,14 @@ export async function openClaudeStreamJsonConnection(
     closePromise ??= (async () => {
       closing = true
       resumeReading()
-      const refresh = child.waitForClaudeRefresh?.()
+      const refresh = child.waitForClaudeRefresh?.(
+        launch.directChat || launch.relayChatKey
+          ? () => {
+              void session.interrupt().catch(() => {})
+            }
+          : undefined,
+        'direct'
+      )
       if (refresh) {
         await refresh
       }
