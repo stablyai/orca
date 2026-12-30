@@ -1,5 +1,6 @@
 // A Feishu/Lark group a bot's results may go to.
 import { botLarkApps, botLarkServiceName, type Bot } from '#shared/bot-types'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   NoSuchLocalPlaceError,
   type LocalChatActionRuntime,
@@ -57,25 +58,28 @@ export async function larkResultPlaces(
     return { places, state: 'failed' }
   }
   let state: LocalResultPlaces['state'] = 'complete'
+  const list = async (appId: string): Promise<true> => {
+    for await (const { app, groups } of groupPages(host, bot, appId, deadline)) {
+      for (const { chatId, name } of groups) {
+        const workspace = app.tenantName || app.botName
+        places.push({
+          ref: formatLarkChatRef(appId, chatId),
+          name: name.trim() || chatId,
+          workspace
+        })
+      }
+    }
+    return true
+  }
   await Promise.all(
     botLarkApps(bot).map(async ({ appId }) => {
-      try {
-        for await (const { app, groups } of groupPages(host, bot, appId, deadline)) {
-          for (const { chatId, name } of groups) {
-            const workspace = app.tenantName || app.botName
-            places.push({
-              ref: formatLarkChatRef(appId, chatId),
-              name: name.trim() || chatId,
-              workspace
-            })
-          }
-        }
-      } catch {
+      // Signing in has no limit of its own here, and must not cost the other apps their groups.
+      if (!(await withTimeout(list(appId), deadline - Date.now(), false))) {
         state = 'failed'
       }
     })
   )
-  return { places, state }
+  return { places: [...places], state }
 }
 
 /** The one group of that name, id or ref among all the bot is in; direct messages aren't listed. */
