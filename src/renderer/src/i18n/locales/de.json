@@ -25808,7 +25808,9 @@
         "keepHere": "Hier behalten",
         "notThere": "Der Chat ist nicht auf {{computer}}.",
         "cannotReach": "{{computer}} ist nicht erreichbar. Der Chat ist möglicherweise schon dort.",
-        "movingTo": "Wird nach {{computer}} verschoben…"
+        "movingTo": "Wird nach {{computer}} verschoben…",
+        "unpaired": "Dieser Chat ist auf {{computer}}, das nicht mehr gekoppelt ist.",
+        "deleted": "Dieser Chat wurde auf {{computer}} gelöscht."
       }
     },
     "tab": {

@@ -11,12 +11,8 @@ export type ChatMoveRun = { params: ChatMoveStartParams; result?: ChatMoveResult
 const runs = new Map<string, ChatMoveRun>()
 const listeners = new Set<() => void>()
 
-function setRun(sessionId: string, run: ChatMoveRun | undefined): void {
-  if (run) {
-    runs.set(sessionId, run)
-  } else {
-    runs.delete(sessionId)
-  }
+function setRun(sessionId: string, run: ChatMoveRun): void {
+  runs.set(sessionId, run)
   listeners.forEach((listener) => listener())
 }
 
@@ -30,24 +26,9 @@ export function subscribeChatMoveRuns(listener: () => void): () => void {
 /** Forgets an answer; a request that still runs stays. */
 export function clearChatMoveRun(sessionId: string): void {
   if (runs.get(sessionId)?.result) {
-    setRun(sessionId, undefined)
+    runs.delete(sessionId)
+    listeners.forEach((listener) => listener())
   }
-}
-
-async function request(params: ChatMoveStartParams): Promise<ChatMoveResult> {
-  const { promise, resolve } = Promise.withResolvers<ChatMoveResult>()
-  const failed = () => resolve({ state: 'failed', reason: 'invalid' })
-  const stream = await subscribeRuntimeRpc({ kind: 'local' }, 'chatMove.start', params, {
-    onEvent: (frame) => {
-      if (frame !== 'checking') {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this build's own runtime answers, and its last frame is the result.
-        resolve(frame as ChatMoveResult)
-      }
-    },
-    onError: failed,
-    onClose: failed
-  })
-  return promise.finally(() => stream.unsubscribe())
 }
 
 /** Asks this computer's Orca, which runs every move. One request per chat at a time. */
@@ -58,9 +39,19 @@ export async function runChatMove(params: ChatMoveStartParams): Promise<void> {
     return
   }
   setRun(sessionId, { params })
-  const result = await request(params).catch((): ChatMoveResult => ({
-    state: 'failed',
-    reason: 'invalid'
-  }))
-  setRun(sessionId, { params, result })
+  const { promise, resolve } = Promise.withResolvers<ChatMoveResult>()
+  const failed = () => resolve({ state: 'failed', reason: 'invalid' })
+  const stream = subscribeRuntimeRpc({ kind: 'local' }, 'chatMove.start', params, {
+    onEvent: (frame) => {
+      if (frame !== 'checking') {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this build's own runtime answers, and its last frame is the result.
+        resolve(frame as ChatMoveResult)
+      }
+    },
+    onError: failed,
+    onClose: failed
+  })
+  stream.catch(failed)
+  setRun(sessionId, { params, result: await promise })
+  void stream.then(({ unsubscribe }) => unsubscribe(), failed)
 }

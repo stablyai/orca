@@ -26002,7 +26002,9 @@
         "keepHere": "Keep it here",
         "notThere": "The chat isn’t on {{computer}}.",
         "cannotReach": "Can’t reach {{computer}}. The chat may already be there.",
-        "movingTo": "Moving to {{computer}}…"
+        "movingTo": "Moving to {{computer}}…",
+        "unpaired": "This chat is on {{computer}}, which is no longer paired.",
+        "deleted": "This chat was deleted on {{computer}}."
       }
     },
     "tab": {

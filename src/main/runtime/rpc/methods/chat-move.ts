@@ -17,7 +17,7 @@ import { checkChatMove, hasUnreadMoveMail, moveSourceRepo, sourceRefusal } from 
 import { bindStructuredAgentSessionStream } from './structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { randomUUID } from 'node:crypto'
 import { requireInstalledStructuredHost } from './structured-sessions/creation/structured-agent-session-gate'
-import { copyLockedChat, installChat } from './chat-move-install'
+import { copyMovedChat, installChat } from './chat-move-install'
 import {
   ChatMoveCreateParams,
   ChatMoveIdentity,
@@ -131,7 +131,7 @@ async function runStep(
 ): Promise<ChatMoveStepReply> {
   const { sessionId, action } = step
   if (step.action === 'copy') {
-    return { copyId: await copyLockedChat(ctx, step, signal) }
+    return { copyId: await copyMovedChat(ctx, step, signal) }
   }
   if (step.action === 'inspect') {
     if (step.installationId !== (await localInstallation())) {
