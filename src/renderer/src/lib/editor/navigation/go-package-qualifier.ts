@@ -141,8 +141,9 @@ function isDeclaredInFile(qualifier: Node): boolean {
 
 /** The name of the parameter, variable, constant or type inside a function that `user` means or declares. */
 export function findGoLocalDeclaration(user: Node): Node | null {
+  // `_` discards a value, so no use of it means a declaration.
   const declared =
-    /^(?:package_|type_)?identifier$/.test(user.type) && !isMemberName(user)
+    user.text !== '_' && /^(?:package_|type_)?identifier$/.test(user.type) && !isMemberName(user)
       ? findDeclarationInScope(user)
       : null
   let container = declared?.parent
