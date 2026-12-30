@@ -24,7 +24,7 @@ const LOGIN_CANCELLED_MESSAGES = new Set([
 
 type HostAccountSignInResult = Pick<HostAccountSignInStatus, 'claude' | 'codex'>
 
-export type HostAccountSignInRunner = (
+type HostAccountSignInRunner = (
   provider: HostAccountSignInProvider,
   channel: HostAccountSignInChannel,
   accountId: string | undefined

@@ -108,7 +108,7 @@ export function remoteTabLabel(
 }
 
 /** Build Cmd+J cross-window overview entries directly from desktop main's in-memory remote layout cache. */
-export function buildRemoteWorkspaceTabOverview(
+function buildRemoteWorkspaceTabOverview(
   ws: WorkspaceIdentity,
   cache: RemoteServerLayoutCache,
   desktopOverlay?: PureClientDesktopOverlay | null,
@@ -243,7 +243,7 @@ function translateOwnershipCommandForServer(
   return null
 }
 
-export function translateServerResultForDesktop(
+function translateServerResultForDesktop(
   cache: RemoteServerLayoutCache,
   workspaceKey: string,
   result: LayoutCommandResult
