@@ -2255,6 +2255,7 @@
     "components.shared.useDaemonActions.restartRelay",
     "components.shared.useDaemonActions.restartedOlderServiceKept",
     "components.shared.useDaemonActions.serviceChanged",
+    "components.shared.useDaemonActions.silentDescription",
     "components.shared.useDaemonActions.someSessionsUnchecked",
     "components.sidebar.ForgetSshWorkspaceDialog.disconnectedHostLine",
     "components.sidebar.ForgetSshWorkspaceDialog.filesStayLine",
