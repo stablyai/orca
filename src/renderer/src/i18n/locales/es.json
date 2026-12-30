@@ -26867,6 +26867,10 @@
         "close": "Cerrar",
         "closeAgent": "Cerrar agente"
       }
+    },
+    "paneHeader": {
+      "split": "Dividir",
+      "buttons": "Botones del encabezado"
     }
   },
   "dashboardPopout": {

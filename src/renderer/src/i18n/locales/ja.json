@@ -26418,6 +26418,10 @@
         "close": "閉じる",
         "closeAgent": "Agent を閉じる"
       }
+    },
+    "paneHeader": {
+      "split": "分割",
+      "buttons": "ヘッダーのボタン"
     }
   },
   "dashboardPopout": {

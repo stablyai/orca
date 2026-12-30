@@ -27727,6 +27727,10 @@
         "close": "Schließen",
         "closeAgent": "Agenten schließen"
       }
+    },
+    "paneHeader": {
+      "split": "Bereich teilen",
+      "buttons": "Kopfzeilen-Schaltflächen"
     }
   },
   "dashboardPopout": {

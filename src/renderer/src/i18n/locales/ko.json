@@ -26420,6 +26420,10 @@
         "close": "닫기",
         "closeAgent": "에이전트 닫기"
       }
+    },
+    "paneHeader": {
+      "split": "분할",
+      "buttons": "헤더 버튼"
     }
   },
   "dashboardPopout": {
