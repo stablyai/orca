@@ -171,12 +171,13 @@ function intersect(
 async function expandAroundLiterals(
   repoPath: string,
   entry: IgnoredEntry,
-  literals: ReadonlySet<string>
+  literals: ReadonlySet<string>,
+  literalParents: ReadonlySet<string>
 ): Promise<IgnoredEntry[]> {
   if (literals.has(entry.path)) {
     return []
   }
-  if (!entry.isDirectory || ![...literals].some((path) => path.startsWith(`${entry.path}/`))) {
+  if (!entry.isDirectory || !literalParents.has(entry.path)) {
     return [entry]
   }
   const children = await readdir(join(repoPath, entry.path), { withFileTypes: true }).catch(
@@ -187,7 +188,8 @@ async function expandAroundLiterals(
       expandAroundLiterals(
         repoPath,
         { path: `${entry.path}/${child.name}`, isDirectory: child.isDirectory() },
-        literals
+        literals,
+        literalParents
       )
     )
   )
@@ -323,8 +325,9 @@ export async function listWorktreeIncludePatternCandidates(
     )
   }
   const literals = new Set(literalPaths)
+  const literalParents = new Set(literalPaths.flatMap(parentPaths))
   const entries = await mapWithConcurrency(intersect(matches, ignored), PATH_CONCURRENCY, (entry) =>
-    expandAroundLiterals(repoPath, entry, literals)
+    expandAroundLiterals(repoPath, entry, literals, literalParents)
   )
   return entries.flat().map((entry) => entry.path)
 }

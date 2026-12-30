@@ -202,6 +202,13 @@ it('copies a literal folder without the worktrees inside it', async () => {
 })
 
 it('copies the ignored files inside a literal folder that Git does not ignore as a whole', async () => {
+  // Wildcard matches come first, so the folder's contents cannot use up their copy budget.
+  expect(await resolveLines('svc-a/', '**/generated-src/', '!.envrc')).toEqual([
+    'svc-a/generated-src',
+    'svc-b/generated-src',
+    'svc-a/node_modules'
+  ])
+
   write('.gitignore', 'secrets/*\n!secrets/.gitkeep\nconf/\n')
   write('secrets/.gitkeep')
   write('conf/forced.txt')

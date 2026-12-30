@@ -154,7 +154,8 @@ async function resolveLiterals(
 async function resolvePatterns(
   repoPath: string,
   patterns: string[],
-  literalPaths: string[],
+  listedPaths: string[],
+  limit: number,
   options: GitRuntimeOptions
 ): Promise<string[]> {
   if (!patterns.some((pattern) => !pattern.startsWith('!'))) {
@@ -164,7 +165,7 @@ async function resolvePatterns(
     const matches = await listWorktreeIncludePatternCandidates(
       repoPath,
       patterns,
-      literalPaths,
+      listedPaths,
       options
     )
     const candidates = matches
@@ -174,17 +175,13 @@ async function resolvePatterns(
         return isSafeIncludePath(path) && safePath.safe && safePath.rel === path
       })
       .sort()
-    const copyable = await withoutLinkedWorktrees(
-      repoPath,
-      candidates,
-      WORKTREE_INCLUDE_MAX_PATTERN_MATCHES + 1
-    )
-    if (copyable.length > WORKTREE_INCLUDE_MAX_PATTERN_MATCHES) {
+    const copyable = await withoutLinkedWorktrees(repoPath, candidates, limit + 1)
+    if (copyable.length > limit) {
       console.warn(
         `[worktree-include] ${WORKTREE_INCLUDE_FILE} patterns match more than ${WORKTREE_INCLUDE_MAX_PATTERN_MATCHES} paths; copying the first ${WORKTREE_INCLUDE_MAX_PATTERN_MATCHES}`
       )
     }
-    return copyable.slice(0, WORKTREE_INCLUDE_MAX_PATTERN_MATCHES)
+    return copyable.slice(0, limit)
   } catch (error) {
     // A bad pattern must not cost the user their literal entries.
     console.warn(`[worktree-include] Failed to match ${WORKTREE_INCLUDE_FILE} patterns:`, error)
@@ -211,12 +208,20 @@ export async function resolveWorktreeIncludePaths(
     )
     const patternPaths = await resolvePatterns(
       repoPath,
-      [...folderPatterns, ...patterns],
+      patterns,
       literalPaths,
+      WORKTREE_INCLUDE_MAX_PATTERN_MATCHES,
       options
     )
-    // Literal entries go first so a broad pattern cannot use up their copy budget.
-    return [...literalPaths, ...patternPaths]
+    const folderPaths = await resolvePatterns(
+      repoPath,
+      [...folderPatterns, ...patterns.filter((pattern) => pattern.startsWith('!'))],
+      [...literalPaths, ...patternPaths],
+      WORKTREE_INCLUDE_MAX_PATTERN_MATCHES - patternPaths.length,
+      options
+    )
+    // Broader entries go last so they cannot use up the match limit or copy budget of narrower ones.
+    return [...literalPaths, ...patternPaths, ...folderPaths]
   } catch (error) {
     console.warn(`[worktree-include] Failed to resolve ${WORKTREE_INCLUDE_FILE} paths:`, error)
     return []
