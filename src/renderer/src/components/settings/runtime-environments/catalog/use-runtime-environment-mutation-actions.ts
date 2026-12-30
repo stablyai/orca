@@ -135,29 +135,40 @@ export function useRuntimeEnvironmentMutationActions({
   }
 
   const removeEnvironment = async (
-    environment: PublicKnownRuntimeEnvironment
+    environment: PublicKnownRuntimeEnvironment,
+    clearDefault = false
   ): Promise<boolean> => {
     setRemovingId(environment.id)
     setRemoveError(null)
     try {
-      if (isRuntimeEnvironmentRemovalBlocked(settings.activeRuntimeEnvironmentId, environment.id)) {
+      const blocked = clearDefault
+        ? !(await clearForgottenWebEnvironment(useAppStore.getState, environment, true))
+        : isRuntimeEnvironmentRemovalBlocked(settings.activeRuntimeEnvironmentId, environment.id)
+      if (blocked) {
         if (mountedRef.current) {
           setRemoveError(
-            t(
-              'auto.components.settings.RuntimeEnvironmentsPane.removeDefaultServerRowMenuBlocked',
-              'This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it.'
-            )
+            clearDefault
+              ? t(
+                  'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.removeFailed',
+                  'Failed to remove runtime environment.'
+                )
+              : t(
+                  'auto.components.settings.RuntimeEnvironmentsPane.removeDefaultServerRowMenuBlocked',
+                  'This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it.'
+                )
           )
         }
         return false
       }
-      const removal = await window.api.runtimeEnvironments
-        .remove({ selector: environment.id })
-        .catch(async (error: unknown) => {
-          if (!(await clearForgottenWebEnvironment(useAppStore.getState, environment))) {
-            throw error
-          }
-        })
+      const removal = clearDefault
+        ? undefined
+        : await window.api.runtimeEnvironments
+            .remove({ selector: environment.id })
+            .catch(async (error: unknown) => {
+              if (!(await clearForgottenWebEnvironment(useAppStore.getState, environment))) {
+                throw error
+              }
+            })
       forgetCachedRuntimeHostDetails(environment.id)
       await loadEnvironments()
       // A WSL host whose Remove couldn't prove its server stopped says so instead of "Removed".

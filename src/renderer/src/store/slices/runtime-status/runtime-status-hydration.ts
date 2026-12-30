@@ -1,4 +1,5 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { observeSettingsPublication } from '../settings/settings-owner-hydration-publication'
 import type { AppStoreGet } from '../../types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 
@@ -44,22 +45,43 @@ export function listRuntimeEnvironmentsForDisplay(
   })
 }
 
-// Remove can fail because Web already forgot the server. Only clear the exact row the user confirmed.
-export async function clearForgottenWebEnvironment(
+export async function isForgottenWebEnvironment(
   get: AppStoreGet,
   server: PublicKnownRuntimeEnvironment
 ): Promise<boolean> {
   const target = environmentRevisions([server])
-  if (
-    !isPairedWebClientWindow() ||
-    !revisionsMatch(get().runtimeEnvironments, target) ||
-    (await listRuntimeEnvironmentsForDisplay(get).catch(() => undefined)) !== null ||
-    !revisionsMatch(get().runtimeEnvironments, target)
-  ) {
+  return (
+    isPairedWebClientWindow() &&
+    revisionsMatch(get().runtimeEnvironments, target) &&
+    (await listRuntimeEnvironmentsForDisplay(get).catch(() => undefined)) === null &&
+    revisionsMatch(get().runtimeEnvironments, target)
+  )
+}
+
+// Remove can fail because Web already forgot the server. Only clear the exact row the user confirmed.
+export async function clearForgottenWebEnvironment(
+  get: AppStoreGet,
+  server: PublicKnownRuntimeEnvironment,
+  clearDefault = false
+): Promise<boolean> {
+  // Don't preempt a preference save that started during the confirmation read.
+  const unchanged = clearDefault && observeSettingsPublication()
+  if (!(await isForgottenWebEnvironment(get, server)) || (unchanged && !unchanged())) {
     return false
   }
-  get().setRuntimeEnvironments([])
-  return true
+  const target = environmentRevisions([server])
+  const stillCurrent = (): boolean => revisionsMatch(get().runtimeEnvironments, target)
+  // A same-ID replacement can arrive before either write.
+  if (!stillCurrent()) {
+    return false
+  }
+  return get().removeForgottenWebEnvironment(server.id, clearDefault, () => {
+    if (!stillCurrent()) {
+      return false
+    }
+    get().setRuntimeEnvironments([])
+    return true
+  })
 }
 
 type RuntimeStatusHydrationDependencies = {
