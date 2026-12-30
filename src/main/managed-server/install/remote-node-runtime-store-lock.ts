@@ -12,7 +12,7 @@ import {
 } from './remote-install-lock-commands'
 import { stealInstallLock } from './remote-install-lock-steal'
 import { RELAY_REMOTE_DIR } from './remote-install-root'
-import { removeRemoteTreeCommand } from '../../ssh/remote-exec/ssh-remote-commands'
+import { removeOwnedInstallLockCommand } from './remote-install-lock-owner-commands'
 import {
   isWindowsRemoteHost,
   joinRemotePath,
@@ -75,7 +75,7 @@ async function releaseRuntimeStoreLock(
   const lock = lockDir(host, storeDir)
   // Host-side release may already have allowed a successor to acquire the lock.
   const command = windows
-    ? removeRemoteTreeCommand(host, lock)
+    ? removeOwnedInstallLockCommand(host, lock, owner)
     : `${posixReleaseOwnedLockCommand(host, lock, owner)} || true`
   await execHostCommand(conn.cleanupTransport ?? conn, host, command).catch((error) => {
     if (isUnconfirmedSshCommandTermination(error)) {
@@ -94,7 +94,7 @@ async function releaseUnansweredStoreLock(
   if (conn.cleanupTransport) {
     return releaseRuntimeStoreLock(conn, host, storeDir, owner)
   }
-  // The Windows release doesn't check the owner, so it could remove another install's lock.
+  // Windows creates never accept an own lock, so a failed wait there releases nothing.
   if (!isWindowsRemoteHost(host)) {
     await releaseRuntimeStoreLock(conn, host, storeDir, owner).catch(() => {})
   }
