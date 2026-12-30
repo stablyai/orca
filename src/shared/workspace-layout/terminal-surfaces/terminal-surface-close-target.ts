@@ -5,8 +5,17 @@ export type TerminalSurfaceCloseTarget =
 
 export type TerminalPaneCloseTarget = Extract<TerminalSurfaceCloseTarget, { kind: 'pane' }>
 
+export type ConfirmedTerminal = {
+  worktreeId: string
+  leafId: string
+  ptyId: string | null
+}
+
 /** Main has already sized the survivors when it sends this notice. */
-export type TerminalSurfaceCloseNotice = TerminalSurfaceCloseTarget & { equalize?: boolean }
+export type TerminalSurfaceCloseNotice = TerminalSurfaceCloseTarget & {
+  equalize?: boolean
+  confirmed?: ConfirmedTerminal
+}
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0

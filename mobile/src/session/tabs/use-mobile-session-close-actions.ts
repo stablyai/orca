@@ -21,6 +21,8 @@ import {
   chatRename,
   terminalRename
 } from './mobile-session-rename-mutations'
+import { SESSION_TAB_CLOSE_MATCHING_TERMINAL_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import { useHostUpdateToast } from '../../host-update-notice/HostUpdateNotice'
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { normalizeAgentSessionConversationName } from '../../../../src/shared/agent-session/conversation-naming/agent-session-conversation-name'
@@ -59,6 +61,43 @@ export function mobileSessionCloseLanding(
   return tabs.slice(index + 1).find(staying) ?? tabs.slice(0, index).toReversed().find(staying)
 }
 
+function sameStopTarget(tab: MobileSessionTab, live: MobileSessionTab) {
+  if (tab.type === 'terminal') {
+    return tab.terminal !== undefined && live.type === 'terminal' && tab.terminal === live.terminal
+  }
+  return (
+    tab.type !== 'agent-session' ||
+    (live.type === 'agent-session' && tab.sessionId === live.sessionId)
+  )
+}
+
+function useCanCloseTab(scope: MobileSessionCloseActionsScope) {
+  const { sessionTabsRef } = scope.tabState
+  const { showToast } = scope.feedback
+  const canMatchTerminal = useOptionalRouteCapability(
+    SESSION_TAB_CLOSE_MATCHING_TERMINAL_RUNTIME_CAPABILITY
+  )
+  const hostUpdate = useHostUpdateToast()
+  return (tab: MobileSessionTab, confirmedStop?: boolean): boolean => {
+    if (!confirmedStop) {
+      return true
+    }
+    const live = sessionTabsRef.current.find((row) => row.id === tab.id)
+    if (!live) {
+      return false
+    }
+    if (tab.type === 'terminal' && !canMatchTerminal) {
+      showToast(hostUpdate.message, 4000)
+      return false
+    }
+    if (!sameStopTarget(tab, live)) {
+      showToast(closeFailureMessage(), 2400)
+      return false
+    }
+    return true
+  }
+}
+
 export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsScope) {
   const { hostId, worktreeId } = scope.route
   const { client } = scope.connection
@@ -92,6 +131,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
   const { switchSessionTab } = scope.tabSwitching
   const terminalRenameWrite = useHostMutation(terminalRename, { hostId, client })
   const chatRenameWrite = useHostMutation(chatRename, { hostId, client })
+  const canCloseTab = useCanCloseTab(scope)
   const supportsExpectedChatRename = useOptionalRouteCapability(
     AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY
   )
@@ -198,7 +238,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
   async function handleCloseSessionTab(
     tab: MobileSessionTab,
     closingTogether: readonly string[] = [tab.id],
-    options: { expectedTerminal?: string; ignoreMissing?: boolean } = {}
+    options: { expectedTerminal?: string; ignoreMissing?: boolean; confirmedStop?: boolean } = {}
   ): Promise<boolean> {
     // An orphaned markdown draft tab no longer exists on the host; confirm discard instead of a doomed close RPC.
     if (tab.type === 'markdown' && orphanedMarkdownTabIdsRef?.current.has(tab.id)) {
@@ -208,6 +248,11 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
     if (!client) {
       return false
     }
+    if (!canCloseTab(tab, options.confirmedStop)) {
+      return false
+    }
+    const expectedTerminal =
+      options.confirmedStop && tab.type === 'terminal' ? tab.terminal : options.expectedTerminal
     let closed = false
     const closingTerminal =
       tab.type === 'terminal' ? createClosingTerminalTab(tab, terminalRowHandlesRef.current) : null
@@ -227,7 +272,12 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
       showCloseFailed(error)
       // The latest switch: the one this close captured still thinks the closed tab is open.
       if (landing && activeSessionTabIdRef.current === landing.id) {
-        switchSessionTabRef.current?.(tab)
+        const current = options.confirmedStop
+          ? sessionTabsRef.current.find((row) => row.id === tab.id)
+          : tab
+        if (current) {
+          switchSessionTabRef.current?.(current)
+        }
       }
     }
     try {
@@ -237,7 +287,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
         // Why: a tapped tab close is explicit user intent; older hosts strip
         // the unknown field and keep their legacy behavior.
         reason: 'user',
-        ...(options.expectedTerminal ? { terminal: options.expectedTerminal } : {})
+        ...(expectedTerminal !== undefined ? { terminal: expectedTerminal } : {})
       })
       if (options.ignoreMissing && !reply.ok && reply.error.message === 'tab_not_found') {
         await fetchSessionTabs()
@@ -248,6 +298,12 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
       const response = sessionTabClose.interpret(reply)
       if (!response.accepted || response.value.refused) {
         keepTab(reply.ok ? undefined : reply.error)
+      } else if (
+        options.confirmedStop &&
+        sessionTabsRef.current.some((row) => row.id === tab.id && !sameStopTarget(tab, row))
+      ) {
+        // A replacement published before the reply must not inherit the closed tab's tombstone.
+        return false
       } else {
         const chatScope = mobileNativeChatScopeKey(hostId, worktreeId, tab.id)
         if (chatScope && response.value.retirementConfirmed) {

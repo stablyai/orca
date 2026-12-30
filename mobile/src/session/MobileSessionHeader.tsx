@@ -158,10 +158,10 @@ export function MobileSessionHeader({
   const titleRef = useRef<HostInstance>(null)
   // A bot's home trades ⋯ for its Items; the title still opens the menu, centred under it.
   const botItems = itemsOnPhone && routeBot ? routeBot : null
+  const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
   const openMenu = () => {
     controller.terminalWebview.stopTerminalScroll()
     const expectedTabId = activeSessionTab?.id ?? null
-    const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
     openAfterKeyboardDismiss(() => {
       if (expectedTabId !== null && activeSessionTabIdRef.current !== expectedTabId) {
         return
@@ -322,6 +322,8 @@ export function MobileSessionHeader({
         </View>
       </GestureDetector>
       <MobileSessionHeaderMoreMenu
+        key={scopeKey}
+        active={active}
         controller={controller}
         anchorRef={botItems ? titleRef : moreRef}
         align={botItems ? 'center' : 'end'}

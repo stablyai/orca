@@ -14,7 +14,7 @@ export type MobileSessionTabCloseOptions = SessionTabCloseConsent & {
   reason?: RuntimeSessionTabCloseReason
   // COMPAT(session-tabs-clients): session.tabs clients' publication fence on closes; remove once no supported client (phone or older desktop) speaks session.tabs.
   expectedPublicationEpoch?: string
-  expectedTerminalHandle?: string
+  expectedTerminalHandle?: string | null
   clientNavigationId?: string
   localPtyTeardownOwnedExternally?: boolean
   expectedPtyCloseAuthority?: RuntimePtyTabCloseAuthority

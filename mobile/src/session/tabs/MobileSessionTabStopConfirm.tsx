@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import type { MobileSessionTab } from './mobile-session-tabs'
+import type { MobileSessionGroups } from '../mobile-session-groups'
 import type { MobileSessionTabSummary } from './mobile-session-tab-rows'
 import { finishedMobileSessionTabs } from './mobile-session-tabs-sheet-sections'
 import type { MobileSessionTabStop } from './mobile-session-tab-stop'
@@ -14,7 +14,7 @@ export {
 
 /** The confirm for a close that asks first; `ask` opens it, confirming closes every tab named. */
 export function useMobileSessionTabStopConfirm(
-  closeTab: (tab: MobileSessionTab, closingTogether: readonly string[]) => Promise<unknown>,
+  closeTab: MobileSessionGroups['closeActions']['handleCloseSessionTab'],
   rows: readonly MobileSessionTabSummary[],
   activeTabId: string | null
 ) {
@@ -88,7 +88,7 @@ export function useMobileSessionTabStopConfirm(
             if (stop?.kind === 'finished' && stillFinished([tab.id]).length === 0) {
               continue
             }
-            await closeTab(tab, ids)
+            await closeTab(tab, ids, { confirmedStop: stop?.kind !== 'finished' })
           }
         })()
       }}

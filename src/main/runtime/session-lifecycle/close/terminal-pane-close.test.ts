@@ -26,3 +26,19 @@ it('keeps a replacement that binds to an empty split before its queued close com
     'new-process'
   )
 })
+
+it('refuses to close a pane with the handle of its running sibling', async () => {
+  const { runtime, store, terminals } = await setupTerminals(1)
+  const first = terminals[0]!
+  const split = await runtime.parts.launches.splitTerminal(first.handle, {
+    direction: 'horizontal'
+  })
+  const answer = await runtime.parts.tabClose.closeMobileSessionTab(
+    `id:${WORKTREE_ID}`,
+    `${split.tabId}::${split.leafId}`,
+    { reason: 'user', person: 'owner', expectedTerminalHandle: first.handle }
+  )
+  expect(answer.refusalReason).toBe('stale-terminal')
+  const layout = store.getWorkspaceSession().terminalLayoutsByTabId[split.tabId]!
+  expect(layout.ptyIdsByLeafId?.[split.leafId!]).toBe('pty-2')
+})

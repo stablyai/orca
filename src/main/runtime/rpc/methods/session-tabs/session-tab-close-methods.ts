@@ -31,7 +31,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
           params.reason !== 'user' ||
           tabTarget.watched ||
           context.callerScope?.kind === 'bot-share' ||
-          params.terminal
+          params.terminal !== undefined
         ) {
           throw new Error('forbidden')
         }
@@ -86,7 +86,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
               // Only explicit reasons prove confirmation; legacy reasonless closes do not.
               ...(params.force && params.reason !== undefined ? { force: true } : {}),
               ...(params.pinConfirmed && params.reason !== undefined ? { pinConfirmed: true } : {}),
-              ...(params.terminal ? { expectedTerminalHandle: params.terminal } : {}),
+              ...(params.terminal !== undefined ? { expectedTerminalHandle: params.terminal } : {}),
               ...(tabTarget.clientNavigationId
                 ? { clientNavigationId: tabTarget.clientNavigationId }
                 : {})

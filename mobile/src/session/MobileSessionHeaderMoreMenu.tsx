@@ -32,6 +32,12 @@ import { isTerminalPhoneDisplayMode } from '../terminal/session/pane-layout/term
 import { getMobileTerminalActionSheetActions } from '../terminal/session/tab-actions/mobile-terminal-action-sheet-actions'
 import { useMobileWorkerKeepOpenActions, workerSubjectOf } from './tabs/mobile-worker-auto-close'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
+import type { MobileSessionTabSummary } from './tabs/mobile-session-tab-rows'
+import {
+  mobileSessionTabStopPrompt,
+  useMobileSessionKeepRunningOnClose,
+  useMobileSessionTabStopConfirm
+} from './tabs/MobileSessionTabStopConfirm'
 import {
   mobileSessionHeaderMenuScopeKey,
   resolveMobileSessionHeaderMenu
@@ -42,6 +48,7 @@ import { isOwnBotHome } from '../../../src/shared/bots/chats/bot-home-of'
 
 type Props = {
   controller: MobileSessionHeaderMoreMenuController
+  active: MobileSessionTabSummary | undefined
   anchorRef: RefObject<HostInstance | null>
   align?: 'end' | 'center'
 }
@@ -71,7 +78,7 @@ export type MobileSessionHeaderMoreMenuController = Pick<
   MobileTerminalChatContinuationScope
 
 /** The header's one menu, from ⋯ or the title: this tab's actions, the workspace's, then Close. */
-export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Props) {
+export function MobileSessionHeaderMoreMenu({ controller, active, anchorRef, align }: Props) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const hostUpdateLine = useHostUpdateToast().message
@@ -88,6 +95,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
   const { activeSessionTab } = controller.selection
   const { activeSessionTabId, sessionTabs } = controller.tabState
   const { connState } = controller.connection
+  const { closeActions, confirm } = useHeaderClose(controller, active)
   const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
   const menu = resolveMobileSessionHeaderMenu({
     target: headerMoreActionsTarget,
@@ -304,13 +312,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
           : []
     }
   }
-  // A bot's Home stays open, as desktop's tab menu keeps it; the others still close from it.
-  const closeActions = (tab: MobileSessionTab) =>
-    tab.type === 'agent-session' &&
-    isOwnBotHome(controller.bot.routeBot?.bot ?? null, tab.sessionId)
-      ? controller.bulkClose.bulkCloseActions(tab.id)
-      : controller.bulkClose.closeWithBulkActions(tab)
-  return (
+  const menuView = (
     <PullDownMenu
       visible={menu.visible}
       anchorRef={anchorRef}
@@ -325,4 +327,45 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
       onClose={() => setHeaderMoreActionsTarget(null)}
     />
   )
+  return (
+    <>
+      {menuView}
+      {confirm}
+    </>
+  )
+}
+
+function useHeaderClose(
+  controller: MobileSessionHeaderMoreMenuController,
+  active: MobileSessionTabSummary | undefined
+) {
+  const { client } = controller.connection
+  const rows = active ? [active] : []
+  const keepsRunningOnClose = useMobileSessionKeepRunningOnClose(client, rows)
+  const stopConfirm = useMobileSessionTabStopConfirm(
+    controller.closeActions.handleCloseSessionTab,
+    rows,
+    controller.tabState.activeSessionTabId
+  )
+  const closeActions = (tab: MobileSessionTab): ActionSheetAction[] => {
+    if (
+      tab.type === 'agent-session' &&
+      isOwnBotHome(controller.bot.routeBot?.bot ?? null, tab.sessionId)
+    ) {
+      return controller.bulkClose.bulkCloseActions(tab.id)
+    }
+    const stop = active?.tab.id === tab.id ? mobileSessionTabStopPrompt(rows) : null
+    if (!stop) {
+      return controller.bulkClose.closeWithBulkActions(tab)
+    }
+    return controller.bulkClose.closeWithBulkActions(tab, () => {
+      // The host can change this flag while the menu is open.
+      if (keepsRunningOnClose(tab)) {
+        void controller.closeActions.handleCloseSessionTab(tab, undefined, { confirmedStop: true })
+      } else {
+        stopConfirm.ask(stop)
+      }
+    })
+  }
+  return { closeActions, confirm: stopConfirm.confirm }
 }

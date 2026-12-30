@@ -1,4 +1,5 @@
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
+import type { ConfirmedTerminal } from './terminal-surface-close-target'
 import type { TerminalPaneLayoutNode } from '../terminal-tab-types'
 
 export type TerminalTabCloseRequest = {
@@ -7,6 +8,7 @@ export type TerminalTabCloseRequest = {
   localPtyTeardownOwnedExternally?: boolean
   force?: boolean
   originalSurface?: TerminalSurfaceCloseIdentity
+  confirmed?: ConfirmedTerminal
 }
 
 export type TerminalTabCloseResponse = {

@@ -55,6 +55,10 @@ export const SESSION_TERMINAL_SCROLLBACK_READ_RUNTIME_CAPABILITY =
 // sleeping panes; older hosts lack the method, so the item stays hidden there.
 export const TERMINAL_AGENT_ID_RUNTIME_CAPABILITY = 'terminal.agent-id.v1' as const
 
+// Earlier hosts accept a matching handle on a sibling and can close the wrong pane.
+export const SESSION_TAB_CLOSE_MATCHING_TERMINAL_RUNTIME_CAPABILITY =
+  'session-tabs.close-matching-terminal.v1' as const
+
 // A phone continues a terminal's conversation in chat only on hosts that let it inspect the pane's
 // process, close the exact terminal it inspected (session.tabs.close `terminal`), and preflight the
 // chat whatever the host's launch default; older hosts strip `terminal` and close whatever is there.
@@ -80,6 +84,7 @@ export const SESSION_TABS_RUNTIME_CAPABILITIES = [
   SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY,
   SESSION_TABS_CHAT_FORK_CLI_RUNTIME_CAPABILITY,
   SESSION_TABS_CHAT_FORK_CLI_MUSE_RUNTIME_CAPABILITY,
+  SESSION_TAB_CLOSE_MATCHING_TERMINAL_RUNTIME_CAPABILITY,
   SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY,
   SESSION_TABS_EMPTY_WORKTREE_ANSWER_RUNTIME_CAPABILITY,
   SESSION_TABS_PLACEHOLDER_SETTLES_RUNTIME_CAPABILITY,

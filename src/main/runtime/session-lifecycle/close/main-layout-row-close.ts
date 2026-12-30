@@ -1,3 +1,4 @@
+import type { ConfirmedStop } from './closed-tab-terminal'
 import type { MainSurfacePublisher } from '../../terminal/surface/main-terminal-surface-publisher'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -42,21 +43,49 @@ export class MainLayoutRowClose {
       force?: boolean
       reason?: RuntimeSessionTabCloseReason
       localPtyTeardownOwnedExternally?: boolean
-    }
+    },
+    stop?: ConfirmedStop
   ): Promise<MainLayoutClose | null> {
     const surfaces = this.host.getMainSurfaces()
     if (!surfaces?.ownsWorkspace(worktreeId)) {
       return null
     }
     const equalize = row.id === tabId && this.host.shouldEqualizeSplits()
+    let refused = false
+    const admit = (wholeTab: boolean, partitions: readonly WorkspaceSessionState[] = []) => {
+      const panes = surfaces.panesOfTab(row.parentTabId)
+      refused =
+        !!stop &&
+        (!stop.canClose() ||
+          (wholeTab &&
+            (panes.length !== 1 ||
+              partitions.some((session) => {
+                // The saved layout can have split before the published panes catch up.
+                const root = session.terminalLayoutsByTabId[row.parentTabId]?.root
+                return root && (root.type !== 'leaf' || root.leafId !== row.leafId)
+              }))) ||
+          panes.find((pane) => pane.leafId === row.leafId)?.ptyId !== stop.terminal.ptyId)
+      return !refused
+    }
     const close = await closeInMainLayout(
       {
         panesOfTab: (id) => surfaces.panesOfTab(id),
         applyLayoutCommand: (command) =>
           this.host.applyLayoutCommand(
-            command.type === 'closePane' ? { ...command, equalize } : command
+            command.type === 'closePane' ? { ...command, equalize } : command,
+            stop
+              ? { admit: (sessions) => admit(command.type === 'closeTabs', sessions) }
+              : undefined
           ),
-        stop: (ptyIds, addressed) => this.host.stop(ptyIds, addressed),
+        stop: async (ptyIds, addressed) => {
+          if (!stop) {
+            return this.host.stop(ptyIds, addressed)
+          }
+          if (addressed !== stop.terminal.ptyId || !stop.canRetire()) {
+            throw new Error('terminal_pane_owner_changed')
+          }
+          return stop.canStop() ? this.host.stop([addressed], addressed) : { stopped: false }
+        },
         whileClosing: this.host.whileClosing,
         remoteSessionIdOf: (id) => this.host.getSession(worktreeId)?.remoteSessionIdsByTabId?.[id]
       },
@@ -68,11 +97,15 @@ export class MainLayoutRowClose {
         force: options.force,
         // A terminal-gone lifecycle echo does not authorize termination.
         stopEnded:
+          stop?.terminal.ptyId !== null &&
           options.localPtyTeardownOwnedExternally !== true &&
           (options.reason === undefined || options.reason === 'user'),
         recordClose: options.reason ?? 'user'
       }
     )
+    if (refused || (close && stop && !stop.canRetire())) {
+      throw new Error('terminal_pane_owner_changed')
+    }
     if (close) {
       this.retireRows(worktreeId, row.parentTabId, close.closesTab ? null : row.leafId, equalize)
     }

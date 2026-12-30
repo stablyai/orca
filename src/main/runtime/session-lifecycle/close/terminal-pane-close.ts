@@ -15,6 +15,7 @@ import {
   resolveTerminalCloseTarget,
   type PaneCloseResolution
 } from '../../terminal/surface/terminal-surface-close'
+import type { ConfirmedStop } from './closed-tab-terminal'
 import type { SavedTerminalClose } from './saved-terminal-close'
 import type { SessionTabClosingDeps } from './session-tab-closing-contract'
 
@@ -53,7 +54,8 @@ export class TerminalPaneClose {
   async close(
     worktreeId: string,
     target: TerminalPaneCloseTarget,
-    stillCurrent = this.capturePane(worktreeId, target)
+    stillCurrent = this.capturePane(worktreeId, target),
+    stop?: ConfirmedStop
   ): Promise<void> {
     if (!stillCurrent()) {
       throw new Error('terminal_pane_owner_changed')
@@ -70,7 +72,7 @@ export class TerminalPaneClose {
         worktreeId,
         target,
         { allowMissing: true, equalize },
-        { canClose: stillCurrent, onClosed }
+        { canClose: stop?.canClose ?? stillCurrent, onClosed }
       )
     } catch (error) {
       if (!(error instanceof Error) || error.message !== 'workspace_session_unavailable') {
@@ -78,11 +80,14 @@ export class TerminalPaneClose {
       }
     }
     // The write may already have committed. Never retire a replacement published during the flush.
-    if (!stillCurrent(committed)) {
-      if (committed) {
+    if (stop ? !stop.canRetire() : !stillCurrent(committed)) {
+      if (committed && !stop) {
         return
       }
       throw new Error('terminal_pane_owner_changed')
+    }
+    if (stop?.terminal.ptyId && stop.canStop()) {
+      this.deps.ptyHost.ptyController?.kill(stop.terminal.ptyId)
     }
     // Exit may never arrive; leaf-addressed retirement and renderer exit handling are mutually idempotent.
     this.retireRow(worktreeId, target, equalize)
@@ -90,15 +95,30 @@ export class TerminalPaneClose {
     host.inputs.reconcileAgentStatusForEndedProcess?.([`${target.tabId}:${target.leafId}`])
     window
       .windowNotifierFor(worktreeId)
-      ?.closeTerminalPane(target.tabId, target.leafId, worktreeId, equalize)
+      ?.closeTerminalPane(
+        target.tabId,
+        target.leafId,
+        worktreeId,
+        equalize,
+        ...(stop ? [stop.terminal] : [])
+      )
   }
 
   /** A paired client's close of one pane: stops only that pane's process, commits only that pane. */
   async closeListed(
     worktreeId: string,
     tab: RuntimeMobileSessionTerminalTab,
-    stillCurrent = this.capturePane(worktreeId, { tabId: tab.parentTabId, leafId: tab.leafId })
+    stillCurrent = this.capturePane(worktreeId, { tabId: tab.parentTabId, leafId: tab.leafId }),
+    stop?: ConfirmedStop
   ): Promise<void> {
+    const target: TerminalPaneCloseTarget = {
+      kind: 'pane',
+      tabId: tab.parentTabId,
+      leafId: tab.leafId
+    }
+    if (stop) {
+      return this.close(worktreeId, target, stillCurrent, stop)
+    }
     if (!stillCurrent()) {
       throw new Error('terminal_pane_owner_changed')
     }
@@ -115,17 +135,14 @@ export class TerminalPaneClose {
       // Without renderer kill ownership, a dormant SSH pane's durable id is the stop authority.
       ptyHost.ptyController?.kill(tab.ptyId)
     }
-    await this.close(
-      worktreeId,
-      { kind: 'pane', tabId: tab.parentTabId, leafId: tab.leafId },
-      stillCurrent
-    )
+    await this.close(worktreeId, target, stillCurrent)
   }
 
   // A queued close owns the original binding, not whatever later occupies the same leaf.
   capturePane(
     worktreeId: string,
-    { tabId, leafId }: Pick<TerminalPaneCloseTarget, 'tabId' | 'leafId'>
+    { tabId, leafId }: Pick<TerminalPaneCloseTarget, 'tabId' | 'leafId'>,
+    requireEmpty = false
   ): (committed?: boolean) => boolean {
     const { host, records, sessions } = this.deps
     const paneKey = `${tabId}:${leafId}`
@@ -133,8 +150,16 @@ export class TerminalPaneClose {
     const holders = () => (host.store ? sessions.sessionHostIdsOfTab(worktreeId, tabId) : [])
     const read = (id: ReturnType<typeof holders>[number]) => {
       const session = host.store?.getWorkspaceSession(id)
+      const layout = session?.terminalLayoutsByTabId[tabId]
+      // A lone pane may have only a tab-level reconnect binding.
+      const root = layout?.root
+      const saved =
+        requireEmpty && (!root || (root.type === 'leaf' && root.leafId === leafId))
+          ? (session?.remoteSessionIdsByTabId?.[tabId] ??
+            session?.tabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)?.ptyId)
+          : null
       return {
-        ptyId: session?.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[leafId],
+        ptyId: layout?.ptyIdsByLeafId?.[leafId] ?? saved,
         incarnationId: session?.terminalPtyIncarnationsByPaneKey?.[paneKey]
       }
     }
@@ -164,6 +189,9 @@ export class TerminalPaneClose {
         }
         owners.set(ptyId, known)
       }
+    }
+    if (requireEmpty && (owners.size || stamps.size)) {
+      return () => false
     }
     const retained = ({ ptyId, incarnationId }: Binding) => {
       if (!ptyId) {

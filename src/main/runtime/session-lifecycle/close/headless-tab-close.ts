@@ -9,13 +9,14 @@ import { appendRetiredTerminalSurfaceProofs } from '#shared/workspace-layout/ter
 import type { WindowTarget } from '../../window-ownership/window-target'
 import { retireMobileSessionTabSelection } from '../../session-tabs/layout/mobile-session-tab-selection'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import { liveTerminalsOfTab } from './closed-tab-terminal'
+import { liveTerminalsOfTab, type ConfirmedStop } from './closed-tab-terminal'
 import type { SavedTerminalClose } from './saved-terminal-close'
 import type { SessionTabClosingDeps } from './session-tab-closing-contract'
 
 export type HeadlessTabCloseOptions = {
   allowMissingPersistedTab?: boolean
   killPtys?: boolean
+  stop?: ConfirmedStop
   /** The terminal whose own handle the close was asked through. */
   authorizedPty?: RuntimePtyWorktreeRecord
   force?: boolean
@@ -39,7 +40,7 @@ export class HeadlessTabClose {
     options: HeadlessTabCloseOptions = {}
   ): Promise<void> {
     const { sessions, tabs } = this.deps
-    const { authorizedPty } = options
+    const { authorizedPty, stop } = options
     const proofs = this.retirementProofs(worktreeId, asked, parentTabId, authorizedPty)
     const acknowledged = this.saved.captureTabRetirement(worktreeId, parentTabId)
     // Read before main's close drops the closed tab's panes.
@@ -53,9 +54,10 @@ export class HeadlessTabClose {
         allowMissing: options.allowMissingPersistedTab,
         force: options.force,
         reason: options.reason
-      }
+      },
+      stop
     )
-    if (!acknowledged().matches) {
+    if (!acknowledged().matches || (stop && !stop.canRetire())) {
       throw new Error('terminal_pane_owner_changed')
     }
     // Renderer frames may add other tabs while the durable close is in flight.
@@ -71,8 +73,11 @@ export class HeadlessTabClose {
       savedPtyIds,
       (row) => liveTerminalOf(row) ?? this.authorizedPtyOf(row, authorizedPty)
     )
-    if (options.killPtys !== false) {
+    if (options.killPtys !== false && (!stop || stop.canStop())) {
       for (const ptyId of owedStops) {
+        if (stop && ptyId !== stop.terminal.ptyId) {
+          continue
+        }
         this.deps.ptyHost.ptyController?.kill(ptyId)
       }
     }
@@ -80,11 +85,13 @@ export class HeadlessTabClose {
   }
 
   /** `of`: the workspace (or terminal) whose tabs held it, named before its close removed the tab. */
-  tellWindow(of: WindowTarget, parentTabId: string): void {
+  tellWindow(of: WindowTarget, parentTabId: string, confirmed?: ConfirmedStop['terminal']): void {
     const { window, records } = this.deps
     // After main teardown, renderer relay is advisory and cannot block flush or fail the close.
     try {
-      window.windowNotifierFor(of)?.closeTerminal(parentTabId, records.tabWorkspaceOf(of))
+      window
+        .windowNotifierFor(of)
+        ?.closeTerminal(parentTabId, records.tabWorkspaceOf(of), ...(confirmed ? [confirmed] : []))
     } catch (error) {
       console.warn('[runtime] failed to notify renderer after headless terminal close', {
         parentTabId,

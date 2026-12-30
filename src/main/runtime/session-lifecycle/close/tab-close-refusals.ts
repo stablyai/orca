@@ -111,7 +111,7 @@ export class TabCloseRefusals {
     })
   }
 
-  holdsExpectedTerminal({ worktreeId, options, snapshot, tab }: ListedAsk): boolean {
+  holdsExpectedTerminal({ worktreeId, tabId, options, snapshot, tab }: ListedAsk): boolean {
     const { sessionRowTerminals } = this.deps.tabEdits
     const { expectedTerminalHandle } = options
     return (
@@ -121,6 +121,7 @@ export class TabCloseRefusals {
           (row) =>
             row.type === 'terminal' &&
             row.parentTabId === tab.parentTabId &&
+            (!isUserClose(options.reason) || row.id === tabId) &&
             sessionRowTerminals.handleOf(worktreeId, row) === expectedTerminalHandle
         ))
     )

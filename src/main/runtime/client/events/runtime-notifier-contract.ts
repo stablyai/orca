@@ -1,3 +1,4 @@
+import type { ConfirmedTerminal } from '#shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import type { SessionTabCloseConsent } from '#shared/workspace-layout/client-views/session-tab-close'
 import type { EmulatorTabSplit } from '../../../../shared/emulator/emulator-tab-contracts'
 import type { AgentHookNotice } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
@@ -209,13 +210,23 @@ export type RuntimeNotifier = {
     oldPath?: string
   ): void
   /** Closes the whole tab. */
-  closeTerminal(tabId: string, worktreeId: string): void
+  closeTerminal(tabId: string, worktreeId: string, confirmed?: ConfirmedTerminal): void
   /** Drops one split pane main already closed; never closes its tab. */
-  closeTerminalPane(tabId: string, leafId: string, worktreeId: string, equalize?: boolean): void
+  closeTerminalPane(
+    tabId: string,
+    leafId: string,
+    worktreeId: string,
+    equalize?: boolean,
+    confirmed?: ConfirmedTerminal
+  ): void
   closeTerminalTab(
     tabId: string,
     worktreeId: string,
-    options?: { localPtyTeardownOwnedExternally?: boolean; force?: boolean }
+    options?: {
+      localPtyTeardownOwnedExternally?: boolean
+      force?: boolean
+      confirmed?: ConfirmedTerminal
+    }
   ): Promise<void>
   /** A sleep main runs, for the window to follow. */
   workspaceSleepChanged(notice: WorkspaceSleepNotice): void

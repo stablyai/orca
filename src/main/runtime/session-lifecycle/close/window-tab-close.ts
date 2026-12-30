@@ -1,3 +1,4 @@
+import type { ConfirmedTerminal } from '#shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
@@ -39,13 +40,15 @@ export class WindowTabClose {
       worktreeId: string
       tab: RuntimeMobileSessionTerminalTab
       options: MobileSessionTabCloseOptions
-    }
+    },
+    confirmed?: ConfirmedTerminal
   ): WindowTabClosing {
     // Commit the acknowledged identity even if renderer flush rebased its omission.
     const acknowledged = this.saved.captureTabRetirement(worktreeId, parentTabId)
     return {
       release: this.holdWindow(options),
-      ask: () => notifier.closeTerminalTab(parentTabId, worktreeId, ...relayOptions(options)),
+      ask: () =>
+        notifier.closeTerminalTab(parentTabId, worktreeId, ...relayOptions(options, confirmed)),
       isSameTab: () => acknowledged().matches,
       isStillSaved: () => acknowledged().hasPersistedTab,
       findLeftover: () => this.findLeftover(worktreeId, parentTabId)
@@ -84,14 +87,15 @@ export class WindowTabClose {
 }
 
 /** A plain close passes no options at all. */
-function relayOptions({
-  localPtyTeardownOwnedExternally,
-  force
-}: MobileSessionTabCloseOptions): [Parameters<RuntimeNotifier['closeTerminalTab']>[2]?] {
-  return localPtyTeardownOwnedExternally || force
+function relayOptions(
+  { localPtyTeardownOwnedExternally, force }: MobileSessionTabCloseOptions,
+  confirmed?: ConfirmedTerminal
+): [Parameters<RuntimeNotifier['closeTerminalTab']>[2]?] {
+  return localPtyTeardownOwnedExternally || force || confirmed
     ? [
         {
           ...(localPtyTeardownOwnedExternally ? { localPtyTeardownOwnedExternally: true } : {}),
+          ...(confirmed ? { confirmed } : {}),
           ...(force ? { force: true } : {})
         }
       ]

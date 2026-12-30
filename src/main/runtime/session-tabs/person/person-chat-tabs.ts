@@ -201,7 +201,7 @@ export class PersonChatTabs {
     person: TeammateTabListKey,
     home: string,
     tabId: string,
-    close: { expectedTerminalHandle?: string }
+    close: { expectedTerminalHandle?: string | null }
   ): Promise<MobileSessionTabCloseOutcome> {
     const list = this.listOf(person, home)
     if (list) {
