@@ -195,6 +195,7 @@ function useStartPageInputs({
     setUploading,
     onUploadFailed,
     inTask,
+    written: hasTask || hasName || terminalCommand !== '',
     nameOpen,
     setNameOpen,
     terminalCommand,
@@ -428,7 +429,7 @@ export function useStartPage(args: StartPageArgs) {
               onNewChat: () => {
                 unlinkSource()
                 noProject.choose(true)
-                contacts.chooseForNewChat()
+                contacts.chooseForNewChat(inputs.written)
               }
             }
           : null,

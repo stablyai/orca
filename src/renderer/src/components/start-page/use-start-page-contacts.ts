@@ -10,12 +10,16 @@ import { readBots, subscribeToBotCatalog } from '@/lib/bot-catalog'
 import { readLiveBotHostIds, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { watchBotGroups } from '@/lib/bot-group-list'
-import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
+import {
+  useAppStateViewActive,
+  useAppViewExternalStore
+} from '@/store/retained-views/app-state-view'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import type {
   StartPageContact,
   StartPageContactPick
 } from '@/lib/workspace/creation/start-page-contact-pick'
+import { focusOpenStartPage } from '@/lib/workspace/creation/start-page-field-focus'
 import { botRefKey, botTarget } from '@/lib/bot-hosts'
 import { useHostStructuredAgent } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
@@ -74,7 +78,8 @@ function useLastContactSettling(
   hasTask: boolean,
   ready: boolean,
   settle: (keeps: boolean) => void
-): void {
+): StartPageContactStanding | null {
+  const shown = useAppStateViewActive()
   const subscribe = useCallback(
     (listener: () => void) =>
       pick ? subscribeToStartPageContactStanding(pick, listener) : subscribeToNothing(),
@@ -85,16 +90,18 @@ function useLastContactSettling(
     pick ? () => readStartPageContactStanding(pick) : readNoStanding
   )
   useEffect(() => {
-    if (!pick) {
+    // Out of sight, what is known of its computer stays as it was.
+    if (!pick || !shown) {
       return
     }
-    if (hasTask || standing !== 'waiting') {
+    if (standing !== 'waiting') {
       settle(hasTask || standing === 'here')
       return
     }
-    const timer = setTimeout(() => settle(ready), LAST_CONTACT_WAIT_MS)
+    const timer = setTimeout(() => settle(hasTask || ready), LAST_CONTACT_WAIT_MS)
     return () => clearTimeout(timer)
-  }, [pick, hasTask, ready, standing, settle])
+  }, [pick, shown, hasTask, ready, standing, settle])
+  return standing
 }
 
 const contactKey = ({ kind, ...ref }: StartPageContactPick): string => `${kind}:${botRefKey(ref)}`
@@ -197,14 +204,22 @@ export function useStartPageContacts({
   )
   const [starting, setStarting] = useState(false)
   const picked = offered && stored ? stored.pick : null
-  const waiting = picked !== null && stored?.unsettled === true
-  const settle = useCallback(
-    (keeps: boolean) => setStored((current) => (keeps && current ? { pick: current.pick } : null)),
-    []
-  )
+  const unsettled = stored?.unsettled ? picked : null
+  const settle = useCallback((keeps: boolean): void => {
+    const typing = document.activeElement?.closest('[data-start-page-box]')
+    setStored((now) => (!now?.unsettled ? now : keeps ? { pick: now.pick } : null))
+    if (!keeps && typing) {
+      // A plain terminal's command replaces the box that had the keyboard.
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) {
+          focusOpenStartPage()
+        }
+      })
+    }
+  }, [])
   const pickedKey = picked && contactKey(picked)
   const contact = contacts.find(({ key }) => key === pickedKey) ?? null
-  useLastContactSettling(waiting ? picked : null, hasTask, contact?.ready === true, settle)
+  const standing = useLastContactSettling(unsettled, hasTask, contact?.ready === true, settle)
   const bot = contact && 'bot' in contact.source ? contact.source.bot : null
   const hostAgent = useHostStructuredAgent(bot ? botTarget(bot) : LOCAL, bot?.agent ?? '')
   const takesImages = bot !== null && structuredAgentAcceptsImages(hostAgent, bot.agent)
@@ -242,7 +257,8 @@ export function useStartPageContacts({
       ),
     []
   )
-  const chooseForNewChat = (): void => setStored(hasTask || !offered ? null : readLastContact())
+  const chooseForNewChat = (written: boolean): void =>
+    setStored(written || !offered ? null : readLastContact())
 
   return {
     offered,
@@ -252,7 +268,7 @@ export function useStartPageContacts({
     choose,
     chooseForNewChat,
     name: contact?.name,
-    waiting,
+    waiting: standing === 'waiting',
     agent,
     takesImages,
     homeKey: home ? folderWorkspaceKey(home.folderWorkspaceId) : undefined,

@@ -151,7 +151,10 @@ function useComposerLaunch(
     composer,
     taskBox,
     noProject,
-    opensChat: startInChat || defaultToChat,
+    // Only the main window opens a chat without a project; New workspace keeps to agents.
+    opensChat:
+      noProject.defaultChatHost !== null &&
+      (startInChat || (defaultToChat && !asksForNewWorkspace(modalData))),
     hostUpdate,
     agent: quickAgent,
     readAgentPick,

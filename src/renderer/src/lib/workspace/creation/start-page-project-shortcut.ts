@@ -53,14 +53,15 @@ export function registerStartPageProjectPicker(
   const page = shownStartPage(useAppStore.getState().startPages)
   if (page && startPageDraftScope(page) === scope) {
     const action = pending.get(page)
-    if (action && !(surface === 'contact' && action === 'search')) {
+    if (action) {
       pending.delete(page)
       // Clearing a contact mounts the project picker, which can then open search.
       if (surface === 'contact' && action === 'chat-then-search') {
         if (handle(action)) {
           pending.set(page, 'search')
         }
-      } else {
+      } else if (surface === 'project' || action !== 'search') {
+        // A search asked for while a contact shows must not open once it goes.
         handle(action)
       }
     }
