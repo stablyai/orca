@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PaneForegroundAgentEntry } from '@/store/slices/agent-status/pane-authority/pane-foreground-agent'
-import { FOREGROUND_COMMAND_READS } from '../../../../../../../shared/terminal/pty/foreground/foreground-command-settle'
+import { FOREGROUND_COMMAND_READS } from '#shared/terminal/pty/foreground/foreground-command-settle'
 import { hasCtrlEnterCsiUAuthorityForPane } from '../../../input/keyboard/terminal-ctrl-enter'
 import { agentUsesWindowsConptyCsiURouting } from '../windows-conpty-routing-policy'
 import { createPaneForegroundAgentTracker } from './pane-foreground-agent-tracker'

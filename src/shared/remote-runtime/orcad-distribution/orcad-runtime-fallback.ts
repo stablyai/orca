@@ -3,10 +3,10 @@ import { isPlainRecord } from '../../validation/plain-record'
 /** Which runtime a host's server may use: Bun until it fails, then the Node slot of the same Orca version. */
 export const ORCAD_RUNTIME_FALLBACK_FILENAME = 'orcad-runtime-fallback.json'
 
-export const ORCAD_BUN_EARLY_EXIT_MS = 2 * 60_000
-export const ORCAD_BUN_EARLY_EXIT_LIMIT = 2
-export const ORCAD_BUN_CRASH_WINDOW_MS = 15 * 60_000
-export const ORCAD_BUN_CRASH_LIMIT = 3
+const ORCAD_BUN_EARLY_EXIT_MS = 2 * 60_000
+const ORCAD_BUN_EARLY_EXIT_LIMIT = 2
+const ORCAD_BUN_CRASH_WINDOW_MS = 15 * 60_000
+const ORCAD_BUN_CRASH_LIMIT = 3
 
 /** Both slots are installed, load-checked, and built from one Orca version. */
 export type OrcadRuntimePair = { bun: string; node: string; bunRuntime: string }

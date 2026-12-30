@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import {
   isSameExtensionNavigation,
   resolveBrowserExtensionRequestedUrl
-} from '../../../../shared/browser/extensions/browser-extension-url'
+} from '#shared/browser/extensions/browser-extension-url'
 import { allowPageUnload } from '../../guest-lifecycle/navigation/browser-guest-unload-policy'
 import { recordBrowserSessionInput } from '../../guest-lifecycle/input/browser-guest-input-gesture'
 import { openBrowserExtensionTab } from '../tabs-and-windows/browser-extension-tab-open'

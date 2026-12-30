@@ -1,10 +1,7 @@
 import { EventEmitter } from 'node:events'
 import type { BrowserWindow } from 'electron'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import {
-  projectIdentityOf,
-  workspaceIdentityOf
-} from '../../../shared/window-ownership/window-claims'
+import { projectIdentityOf, workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeWindowPart } from '../../runtime/window-ownership/runtime-window-part'
 import { WindowOwnershipService } from '../../runtime/window-ownership/window-ownership'

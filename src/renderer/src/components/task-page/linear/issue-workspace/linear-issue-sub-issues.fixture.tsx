@@ -1,7 +1,4 @@
-import type {
-  LinearIssue,
-  LinearIssueChildSummary
-} from '../../../../../../shared/linear/issue-types'
+import type { LinearIssue, LinearIssueChildSummary } from '#shared/linear/issue-types'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { LinearIssueSubIssues } from './linear-issue-sub-issues'
 
