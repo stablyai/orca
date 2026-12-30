@@ -2023,10 +2023,13 @@ export function createRemoteRuntimePtyTransport(
       userWake.noteReopened()
     }
     const expectation = typing.expectForConnect(options.sessionId)
+    // During a sign-in wait the first connect is still pending, and its caller settles the reattach.
+    const replayEnd = replay && !signInConnectWait ? Promise.withResolvers<void>() : null
     let result: PtyConnectResult | undefined
     try {
-      result = await connectPane(options)
+      result = await connectPane(options, replayEnd?.promise)
     } finally {
+      replayEnd?.resolve()
       const createdFresh = Boolean(result && !result.isReattach && !result.coldRestore)
       typing.settleConnect(expectation, createdFresh)
     }
@@ -2046,7 +2049,8 @@ export function createRemoteRuntimePtyTransport(
   }
 
   async function connectPane(
-    options: Parameters<PtyTransport['connect']>[0]
+    options: Parameters<PtyTransport['connect']>[0],
+    replayEnd?: Promise<void>
   ): Promise<PtyConnectResult | undefined> {
     creation.cancelWait()
     if (recovery.hasOwnerRefresh) {
@@ -2171,7 +2175,7 @@ export function createRemoteRuntimePtyTransport(
       bound.nameHandle(createdTerminal.handle)
 
       if (createdTerminal.isReattach === true) {
-        openings.callbacks.onReattachDetermined?.()
+        openings.callbacks.onReattachDetermined?.(replayEnd)
       }
       bound.bindPty()
       shutdownOutput.register(bound.ptyId)
