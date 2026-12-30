@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 /** IPC for a host an older build changed after conversion: move its newer projects, or keep the server's. */
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
@@ -25,7 +24,7 @@ import { runTargetLifecycle } from '../../../ssh/targets/ssh-target-lifecycle-qu
 
 export function registerOrcadDeltaMoveHandlers(
   getUserDataPath: () => string,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle(
     'runtimeEnvironments:previewOrcadDeltaMove',

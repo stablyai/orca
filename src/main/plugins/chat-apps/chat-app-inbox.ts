@@ -1,7 +1,12 @@
 import type { Bot } from '#shared/bot-types'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { pluginConversationId, pluginIdPart } from '#shared/connectors/plugin-chat-accounts'
-import type { ChatIncoming, ChatSeen } from '#shared/plugins/workers/plugin-chat-protocol'
+import type {
+  ChatIncoming,
+  ChatPress,
+  ChatPressed,
+  ChatSeen
+} from '#shared/plugins/workers/plugin-chat-protocol'
 import type { ExternalConversationHost } from '../../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
 import type { ConnectorStartInput } from '../../external-conversations/external-conversation-types'
@@ -13,7 +18,11 @@ import type { DiscardableReplyJournal } from '../../local-connectors/disconnect-
 import { isTooOldToAnswer } from '../../local-connectors/message-age'
 import { withGroupIdsNow } from '../../local-connectors/moved-groups'
 import { RecentMessages } from '../../local-connectors/recent-messages'
-import { canActOnLocalConversation, quotedAuthorAccess } from '../../local-connectors/sender-role'
+import {
+  canActOnLocalConversation,
+  quotedAuthorAccess,
+  refusedText
+} from '../../local-connectors/sender-role'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
 import { saveChatAppFiles, type ChatAppFiles } from './chat-app-files'
 import { overheardText } from './chat-app-forwards'
@@ -53,6 +62,7 @@ export type ChatAppInboxDeps = {
   outbox: ChatAppOutbox
   questions: ChatAppQuestions
   working: ChatAppWorkingPosts
+  press: (account: ChatAppInboxAccount, press: ChatPress) => Promise<ChatPressed>
   now?: () => number
 }
 
@@ -61,7 +71,14 @@ function aboutWhat({ replyTo, threadStart, forwarded = [] }: ChatIncoming, isLin
   const start = isLinked ? undefined : threadStart
   const isSame = replyTo?.id === start?.id
   const quoted =
-    isSame && start ? { ...start, files: start.files ?? replyTo?.files } : (replyTo ?? start)
+    isSame && start
+      ? {
+          ...start,
+          sender: start.sender ?? replyTo?.sender,
+          text: start.text ?? replyTo?.text,
+          files: start.files ?? replyTo?.files
+        }
+      : (replyTo ?? start)
   const plain = <Q extends { text?: string }>(quote: Q | undefined) =>
     quote?.text ? { ...quote, text: withoutAgentTags(quote.text) } : quote
   return {
@@ -92,8 +109,11 @@ export class ChatAppInbox {
     message: ChatIncoming,
     claim: () => Promise<boolean>
   ): Promise<void> {
-    const { state } = this.deps
+    const { state, outbox } = this.deps
     await state.ready()
+    if (await outbox.closes(account.id, message.chat)) {
+      return
+    }
     const isNew = !state.wasTaken(account.id, message.chat.id, message.id)
     await this.decide(account, message, claim)
     if (isNew) {
@@ -115,6 +135,11 @@ export class ChatAppInbox {
       this.askAgain(() => questions.moved(account, home))
     }
     return home === state.homeOf(account, from)
+  }
+
+  /** The app calls this chat a group, or `hasGrown`: it says that somebody joined it. */
+  async grew(account: string, chat: ChatIncoming['chat'], hasGrown: boolean): Promise<void> {
+    await this.deps.outbox.closes(account, chat, hasGrown)
   }
 
   private async decide(
@@ -149,6 +174,7 @@ export class ChatAppInbox {
       state.take(account.id, chat.id, message.id, null, now())
       return
     }
+    state.isWith(account.id, chat.id, sender.id)
     if (account.owner === null) {
       if (!isGroup && (await claim())) {
         const { externalId } = this.conversationOf(account.id, message, isGroup)
@@ -242,6 +268,9 @@ export class ChatAppInbox {
     const { questions, working } = this.deps
     const isNew = !seam.receipts.known(key, delivery)
     const input = this.startInput(asked, key)
+    if (isNew && (await this.typed(account, key.externalId, message, mayAnswer))) {
+      return
+    }
     if (isNew && (await questions.answered(seam, key, delivery, input, message, mayAnswer))) {
       return
     }
@@ -265,6 +294,34 @@ export class ChatAppInbox {
     } finally {
       taken?.()
     }
+  }
+
+  /** Allow, Deny and Stop in an app without buttons: a reply to that very post, by the rules of a
+   *  press. */
+  private async typed(
+    account: ChatAppInboxAccount,
+    externalId: string,
+    message: ChatIncoming,
+    mayAnswer: boolean
+  ): Promise<boolean> {
+    const { outbox, questions, working, press } = this.deps
+    const live = outbox.connectionOf(account.id)
+    const typed = working.typed(externalId, message) ?? questions.typed(externalId, message)
+    if (typed === null) {
+      return false
+    }
+    const { note, post } =
+      typeof typed === 'string'
+        ? // Nobody hears how to answer who may not.
+          { note: mayAnswer ? typed : refusedText('answer') }
+        : await press(account, typed)
+    if (typeof typed !== 'string' && post && live?.can.includes('edit')) {
+      void live.edit(typed.at, post)
+    }
+    if (note) {
+      void outbox.say(account.id, externalId, note, { joins: true })
+    }
+    return true
   }
 
   private accessOf(
