@@ -1,6 +1,5 @@
 import {
   useCallback,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -89,15 +88,6 @@ export function MobileNativeChatRowOverlaysHost({
   const images = useMemo(() => createMobileNativeChatImageSet(), [])
   // Absent until a shown composer slot reports in, so no view state can quote into a hidden draft.
   const [composerPresent, setComposerPresent] = useState(false)
-  const focusAfterQuote = useRef<(() => void) | null>(null)
-  const pendingFocusAfterQuote = useRef(false)
-  // Run after RN Web ModalFocusTrap's unmount useEffect releases its focus trap and restores old focus.
-  useEffect(() => {
-    if (!shown && pendingFocusAfterQuote.current) {
-      pendingFocusAfterQuote.current = false
-      focusAfterQuote.current?.()
-    }
-  }, [shown])
   // Why a ref: every markdown block reads openLink, so a reconnect must not change its identity.
   const linkRouteRef = useRef({ linkOpenMode, onOpenUrlInOrca })
   useLayoutEffect(() => {
@@ -126,8 +116,7 @@ export function MobileNativeChatRowOverlaysHost({
       imageSource,
       routeLink,
       openLinkInOrca: onOpenUrlInOrca,
-      reportComposerPresent: setComposerPresent,
-      focusAfterQuote
+      reportComposerPresent: setComposerPresent
     }),
     [setShown, openRewind, imageSource, images, routeLink, onOpenUrlInOrca]
   )
@@ -151,9 +140,6 @@ export function MobileNativeChatRowOverlaysHost({
         rewindable={shown.actionsFor.rewindable}
         rewindUnavailableMessage={unavailableLine}
         editDraft={composerPresent ? editDraft : undefined}
-        onQuoted={() => {
-          pendingFocusAfterQuote.current = true
-        }}
         onClose={close}
       />
     ) : shown?.link ? (

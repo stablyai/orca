@@ -1,7 +1,6 @@
 import { once } from 'node:events'
 import { MOBILE_WEB_PAGE_ROUTES } from '../../build/mobile-web-app/mobile-web-page-routes.mjs'
 import { GROUP_ROOM_SCENARIOS } from './mobile-web-group-room-scenarios.mjs'
-import { quoteIntoDraft } from './mobile-web-quote-scenario.mjs'
 import { outageReasonScenario } from './mobile-web-session-outage-scenario.mjs'
 
 const DEFAULT_WORKTREE_ID = 'repo-1::/tmp/orca-mobile-repro/orca/worktrees/manta-1'
@@ -23,6 +22,67 @@ export const MOBILE_WEB_SESSION_WAIVERS = new Map([
     'No dev mock RPC handler for shared agent chats yet'
   ]
 ])
+
+/** Quoting a reply, whole or in part, must never lose what is already typed. */
+async function quoteIntoDraft({ page, post, settle }, reply) {
+  const visible = (locator) => locator.locator('visible=true').first()
+  const button = (name) => visible(page.getByRole('button', { name, exact: true }))
+  const field = visible(page.locator('.ProseMirror'))
+  const draftHolds = async (text) => {
+    await settle()
+    // The field draws each line of the draft as one paragraph, blank lines included.
+    const held = (await field.locator(':scope > p').allTextContents()).join('\n')
+    if (held !== text) {
+      throw new Error(`Draft holds ${JSON.stringify(held)}, not ${JSON.stringify(text)}`)
+    }
+  }
+  const openSheet = async (text) => {
+    await visible(page.getByText(text)).click({ delay: 800 })
+    await button('Select text').waitFor()
+    await settle()
+  }
+  const selectWords = async (words) => {
+    await openSheet(reply)
+    await button('Select text').click()
+    await button('Close').waitFor()
+    await settle()
+    // The Select text screen is the last drawn copy of the reply.
+    await page
+      .getByText(reply)
+      .last()
+      .evaluate((node, wanted) => {
+        const text = node.firstChild
+        const start = text.data.indexOf(wanted)
+        getSelection().setBaseAndExtent(text, start, text, start + wanted.length)
+      }, words)
+    await button('Quote').waitFor()
+  }
+
+  const bothQuoted = `typed first\n\n> ${reply}\n\n> 请调高内存上限\n\n`
+  await field.click()
+  await field.pressSequentially('typed first')
+  await openSheet(reply)
+  await button('Quote').click()
+  await button('Select text').waitFor({ state: 'detached' })
+  await draftHolds(`typed first\n\n> ${reply}\n\n`)
+
+  await selectWords('请调高内存上限')
+  await button('Quote').click()
+  await button('Close').waitFor({ state: 'detached' })
+  await draftHolds(bothQuoted)
+
+  await selectWords('OOMKilled')
+  await post({ type: 'back' })
+  await button('Close').waitFor({ state: 'detached' })
+  await draftHolds(bothQuoted)
+
+  await openSheet('why is my deploy failing?')
+  if (await button('Quote').count()) {
+    throw new Error('Your own message offers Quote')
+  }
+  await post({ type: 'back' })
+  await button('Select text').waitFor({ state: 'detached' })
+}
 
 async function cycleReconnect(ctx, waitForAfterReconnect) {
   await ctx.post({
@@ -120,19 +180,11 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
               blocks: [{ type: 'text', text: reply }],
               timestamp: Date.now(),
               source: 'transcript'
-            },
-            {
-              id: 'omp-6',
-              role: 'assistant',
-              blocks: [{ type: 'text', text: '```sh\nkubectl describe pod api\n```' }],
-              timestamp: Date.now(),
-              source: 'transcript'
             }
           ]
         }
       })
       await page.getByText(reply).waitFor()
-      await page.getByText('kubectl describe pod api').waitFor()
       await quoteIntoDraft(ctx, reply)
 
       await cycleReconnect(ctx, () => once(calls, 'nativeChat.subscribe'))
