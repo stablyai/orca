@@ -238,7 +238,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   // The chevron takes the time's place here, so the checkmark appears before "+N" and moves nothing at rest.
   const archiveBeforeBadges =
     archive && hasChildDisclosure ? (
-      <span className="inline-flex shrink-0 can-hover:-ms-1 can-hover:w-0 can-hover:overflow-hidden can-hover:focus-within:ms-0 can-hover:focus-within:w-auto can-hover:group-hover/compact-agent-row:ms-0 can-hover:group-hover/compact-agent-row:w-auto">
+      <span className="inline-flex shrink-0 @max-[12rem]/compact-agent:hidden can-hover:-ms-1 can-hover:w-0 can-hover:overflow-hidden can-hover:focus-within:ms-0 can-hover:focus-within:w-auto can-hover:group-hover/compact-agent-row:ms-0 can-hover:group-hover/compact-agent-row:w-auto">
         <RowDoneButton running={archiveRunning} onArchive={archive} />
       </span>
     ) : null
@@ -366,7 +366,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     <div
       draggable={false}
       className={cn(
-        'compact-agent-row agent-disclosure-row group/compact-agent-row min-w-0 cursor-pointer rounded-sm px-1 text-[11px] leading-none',
+        'compact-agent-row agent-disclosure-row @container/compact-agent group/compact-agent-row min-w-0 cursor-pointer rounded-sm px-1 text-[11px] leading-none',
         'text-muted-foreground worktree-agent-row-hover',
         hasChildDisclosure && 'worktree-agent-lineage-parent-row',
         isLineageChild && 'worktree-agent-lineage-child-row',
