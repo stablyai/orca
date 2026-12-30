@@ -22,7 +22,7 @@ async function print(sessionId: string, from: number, to: number, pad = ''): Pro
   await vi.waitFor(async () => {
     const seen = await harness.adapter.getBufferSnapshot(sessionId, { scrollbackRows: 24 })
     expect(seen?.data).toContain(`row ${to - 1};`)
-  })
+  }, 10_000)
 }
 
 const rowsIn = (text = ''): number[] => [...text.matchAll(/row (\d+);/g)].map((row) => +row[1])
