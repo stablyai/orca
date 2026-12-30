@@ -95,7 +95,6 @@
       "antigravityChanged": "La cuenta nativa cambió. Selecciona de nuevo una cuenta guardada antes de iniciar agy.",
       "antigravitySwitched": "Cambiado a {{account}}. Los chats nuevos ya usan esta cuenta. Los chats con un turno en curso cambian en su próximo mensaje.",
       "antigravitySwitchFailed": "Falló la actualización de la cuenta de Antigravity.",
-      "pairingInvalidMessage": "Vuelve a emparejar este teléfono con tu escritorio para ver sus cuentas.",
       "weeklyWindow": "7d",
       "signedOut": "Sesión cerrada",
       "addAccount": "Agregar cuenta",
@@ -2011,8 +2010,7 @@
     },
     "offline": {
       "waitingFor": "Esperando a {{host}}",
-      "waiting": "Esperando al host",
-      "message": "Comprueba que el host no esté en reposo y que Orca esté en ejecución.",
+      "waiting": "Esperando a tu equipo",
       "reconnect": "Reconectar"
     },
     "noMatch": {
@@ -3619,6 +3617,10 @@
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminales",
       "upToDate": "Actualizado",
+      "automatic": "Actualizar automáticamente",
+      "automaticOnNote": "Solo se reinicia cuando no hay nada en ejecución.",
+      "automaticOffNote": "Las versiones nuevas aparecen aquí para que las instales.",
+      "automaticNotSaved": "No se pudo guardar el ajuste",
       "alreadyCurrent": "Orca está actualizado",
       "olderThanClient": "Anterior a esta app",
       "olderThanHost": "Anterior a {{host}}",
@@ -4752,7 +4754,6 @@
     "header": {
       "backToChat": "Volver al chat",
       "moreActions": "Más acciones de la sesión",
-      "reconnectToDesktop": "Volver a conectar con el escritorio",
       "showSidebar": "Mostrar barra lateral",
       "terminalTitle": "Terminal",
       "terminalLayout": "Diseño del terminal",
@@ -6517,7 +6518,6 @@
       "mergeMergeRequest": "Hacer merge de la merge request",
       "mergePullRequest": "Hacer merge del pull request",
       "addCommentFailed": "Error al agregar el comentario",
-      "addLinearCommentFailed": "Error al agregar el comentario de Linear",
       "copyLinkFailed": "Error al copiar el enlace",
       "copyTextFailed": "Error al copiar el texto",
       "githubMergeConflicts": "GitHub informa conflictos de fusión. Abre en GitHub para continuar.",

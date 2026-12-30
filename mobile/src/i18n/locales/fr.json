@@ -95,7 +95,6 @@
       "antigravityChanged": "Le compte natif a changé. Sélectionnez à nouveau un compte enregistré avant de lancer agy.",
       "antigravitySwitched": "Passé à {{account}}. Les nouveaux chats l'utilisent dès maintenant. Les chats avec un tour en cours changeront de compte à leur prochain message.",
       "antigravitySwitchFailed": "Échec de la mise à jour du compte Antigravity.",
-      "pairingInvalidMessage": "Appairez de nouveau ce téléphone avec votre ordinateur pour voir ses comptes.",
       "weeklyWindow": "7 j",
       "signedOut": "Déconnecté",
       "addAccount": "Ajouter un compte",
@@ -2011,8 +2010,7 @@
     },
     "offline": {
       "waitingFor": "En attente de {{host}}",
-      "waiting": "En attente de l'hôte",
-      "message": "Vérifiez que l'hôte n'est pas en veille et qu'Orca est en cours d'exécution.",
+      "waiting": "En attente de votre ordinateur",
       "reconnect": "Reconnecter"
     },
     "noMatch": {
@@ -3619,6 +3617,10 @@
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminaux",
       "upToDate": "À jour",
+      "automatic": "Mettre à jour automatiquement",
+      "automaticOnNote": "Redémarre uniquement quand rien n’y est en cours.",
+      "automaticOffNote": "Les nouvelles versions s’affichent ici pour que vous les installiez.",
+      "automaticNotSaved": "Impossible d’enregistrer le réglage",
       "alreadyCurrent": "Orca est à jour",
       "olderThanClient": "Plus ancien que cette app",
       "olderThanHost": "Plus ancien que {{host}}",
@@ -4752,7 +4754,6 @@
     "header": {
       "backToChat": "Retour au chat",
       "moreActions": "Autres actions de la session",
-      "reconnectToDesktop": "Se reconnecter à l'ordinateur",
       "showSidebar": "Afficher la barre latérale",
       "terminalTitle": "Terminal",
       "terminalLayout": "Disposition du terminal",
@@ -6517,7 +6518,6 @@
       "mergeMergeRequest": "Fusionner la merge request",
       "mergePullRequest": "Fusionner la pull request",
       "addCommentFailed": "Échec de l'ajout du commentaire",
-      "addLinearCommentFailed": "Échec de l'ajout du commentaire Linear",
       "copyLinkFailed": "Échec de la copie du lien",
       "copyTextFailed": "Échec de la copie du texte",
       "githubMergeConflicts": "GitHub signale des conflits de merge. Ouvrez dans GitHub pour continuer.",

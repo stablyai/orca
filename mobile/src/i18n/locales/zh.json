@@ -23,7 +23,6 @@
       "antigravityChanged": "本机账户已更改，在启动 agy 之前再次选择已保存的账户",
       "antigravitySwitched": "已切换到 {{account}}。新聊天现在就会使用它，正在执行本轮的聊天会在下一条消息时切换",
       "antigravitySwitchFailed": "Antigravity 账户更新失败",
-      "pairingInvalidMessage": "请将此手机与桌面重新配对，以查看其账户",
       "weeklyWindow": "7天",
       "signedOut": "已退出登录",
       "addAccount": "添加账户",
@@ -1879,8 +1878,7 @@
     },
     "offline": {
       "waitingFor": "正在等待 {{host}}",
-      "waiting": "正在等待主机",
-      "message": "请确认主机处于唤醒状态，且 Orca 正在运行",
+      "waiting": "正在等待你的电脑",
       "reconnect": "重新连接"
     },
     "noMatch": {
@@ -3454,6 +3452,10 @@
       "terminals_one": "{{count}} 个终端",
       "terminals_other": "{{count}} 个终端",
       "upToDate": "已是最新",
+      "automatic": "自动更新",
+      "automaticOnNote": "仅在没有任务运行时重启。",
+      "automaticOffNote": "新版本会显示在这里，由你安装。",
+      "automaticNotSaved": "无法保存设置",
       "alreadyCurrent": "Orca 已是最新版本",
       "olderThanClient": "版本低于此应用",
       "olderThanHost": "版本低于 {{host}}",
@@ -4552,7 +4554,6 @@
     "header": {
       "backToChat": "返回对话",
       "moreActions": "更多会话操作",
-      "reconnectToDesktop": "重新连接到桌面",
       "showSidebar": "显示侧边栏",
       "terminalTitle": "终端",
       "terminalLayout": "终端布局",
@@ -6184,7 +6185,6 @@
       "mergeMergeRequest": "合并合并请求",
       "mergePullRequest": "合并 PR",
       "addCommentFailed": "添加评论失败",
-      "addLinearCommentFailed": "添加 Linear 评论失败",
       "copyLinkFailed": "复制链接失败",
       "copyTextFailed": "复制文本失败",
       "githubMergeConflicts": "GitHub 报告存在合并冲突。请在 GitHub 中打开并继续。",

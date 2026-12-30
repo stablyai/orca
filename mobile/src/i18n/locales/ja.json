@@ -95,7 +95,6 @@
       "antigravityChanged": "agy のアカウントが変更されました。agy を起動する前に、保存済みのアカウントを選び直してください。",
       "antigravitySwitched": "{{account}} に切り替えました。新規チャットではすぐに使用されます。ターンを実行中のチャットは、次のメッセージから切り替わります。",
       "antigravitySwitchFailed": "Antigravity アカウントの更新に失敗しました。",
-      "pairingInvalidMessage": "アカウントを表示するには、このスマートフォンをデスクトップと再ペアリングしてください。",
       "weeklyWindow": "7日",
       "signedOut": "サインアウト済み",
       "addAccount": "アカウントを追加",
@@ -1949,8 +1948,7 @@
     },
     "offline": {
       "waitingFor": "{{host}} の接続待ち",
-      "waiting": "ホストの接続待ち",
-      "message": "ホストがスリープしておらず、Orca が起動していることを確認してください。",
+      "waiting": "コンピュータの接続待ち",
       "reconnect": "再接続"
     },
     "noMatch": {
@@ -3525,6 +3523,10 @@
       "chat": "チャット",
       "terminals_other": "{{count}} 件のターミナル",
       "upToDate": "最新",
+      "automatic": "自動的に更新",
+      "automaticOnNote": "何も実行されていないときだけ再起動します。",
+      "automaticOffNote": "新しいバージョンはここに表示され、手動でインストールできます。",
+      "automaticNotSaved": "設定を保存できませんでした",
       "alreadyCurrent": "Orca は最新バージョンです",
       "olderThanClient": "このアプリより古い",
       "olderThanHost": "{{host}} より古い",
@@ -4621,7 +4623,6 @@
     "header": {
       "backToChat": "チャットに戻る",
       "moreActions": "セッションのその他の操作",
-      "reconnectToDesktop": "デスクトップに再接続",
       "showSidebar": "サイドバーを表示",
       "terminalTitle": "ターミナル",
       "terminalLayout": "ターミナルのレイアウト",
@@ -6253,7 +6254,6 @@
       "mergeMergeRequest": "MR をマージ",
       "mergePullRequest": "PR をマージ",
       "addCommentFailed": "コメントの追加に失敗しました",
-      "addLinearCommentFailed": "Linear コメントの追加に失敗しました",
       "copyLinkFailed": "リンクのコピーに失敗しました",
       "copyTextFailed": "テキストのコピーに失敗しました",
       "githubMergeConflicts": "GitHub でマージ競合が報告されています。続行するには GitHub で開いてください。",

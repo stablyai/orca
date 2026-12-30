@@ -23,7 +23,6 @@
       "antigravityChanged": "agy 登入的帳戶已變更。請在啟動 agy 前重新選擇已儲存的帳戶。",
       "antigravitySwitched": "已切換至 {{account}}。新聊天會立即使用此帳戶。正在執行回合的聊天會在下一則訊息時切換。",
       "antigravitySwitchFailed": "Antigravity 帳戶更新失敗。",
-      "pairingInvalidMessage": "請將這支手機與電腦重新配對，以查看其帳戶。",
       "weeklyWindow": "7 天",
       "signedOut": "已登出",
       "addAccount": "新增帳戶",
@@ -1900,8 +1899,7 @@
     },
     "offline": {
       "waitingFor": "正在等待 {{host}}",
-      "waiting": "正在等待主機",
-      "message": "確認主機已喚醒，且 Orca 正在執行。",
+      "waiting": "正在等待你的電腦",
       "reconnect": "重新連線"
     },
     "noMatch": {
@@ -3456,6 +3454,10 @@
       "chat": "聊天",
       "terminals_other": "{{count}} 個終端機",
       "upToDate": "已是最新",
+      "automatic": "自動更新",
+      "automaticOnNote": "僅在沒有工作執行時重新啟動。",
+      "automaticOffNote": "新版本會顯示在這裡，由你安裝。",
+      "automaticNotSaved": "無法儲存設定",
       "alreadyCurrent": "Orca 已是最新版本",
       "olderThanClient": "版本比此 App 舊",
       "olderThanHost": "版本比 {{host}} 舊",
@@ -4552,7 +4554,6 @@
     "header": {
       "backToChat": "返回對話",
       "moreActions": "更多工作階段操作",
-      "reconnectToDesktop": "重新連線至電腦",
       "showSidebar": "顯示側邊欄",
       "terminalTitle": "終端機",
       "terminalLayout": "終端機版面配置",
@@ -6282,7 +6283,6 @@
       "mergeMergeRequest": "合併 MR",
       "mergePullRequest": "合併 PR",
       "addCommentFailed": "新增留言失敗",
-      "addLinearCommentFailed": "新增 Linear 留言失敗",
       "copyLinkFailed": "複製連結失敗",
       "copyTextFailed": "複製文字失敗",
       "githubMergeConflicts": "GitHub 回報合併衝突。請在 GitHub 中開啟以繼續。",

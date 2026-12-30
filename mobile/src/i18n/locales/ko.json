@@ -95,7 +95,6 @@
       "antigravityChanged": "agy 자체 계정이 변경되었습니다. agy를 시작하기 전에 저장된 계정을 다시 선택하세요.",
       "antigravitySwitched": "{{account}}(으)로 전환되었습니다. 새 채팅은 바로 이 계정을 사용합니다. 턴을 실행 중인 채팅은 다음 메시지부터 전환됩니다.",
       "antigravitySwitchFailed": "Antigravity 계정을 업데이트하지 못했습니다.",
-      "pairingInvalidMessage": "계정을 보려면 이 휴대폰을 데스크톱과 다시 페어링하세요.",
       "weeklyWindow": "7일",
       "signedOut": "로그아웃됨",
       "addAccount": "계정 추가",
@@ -1949,8 +1948,7 @@
     },
     "offline": {
       "waitingFor": "{{host}} 연결 대기 중",
-      "waiting": "호스트 연결 대기 중",
-      "message": "호스트가 절전 모드가 아니며 Orca가 실행 중인지 확인하세요.",
+      "waiting": "컴퓨터 연결 대기 중",
       "reconnect": "다시 연결"
     },
     "noMatch": {
@@ -3526,6 +3524,10 @@
       "terminals_one": "터미널 {{count}}개",
       "terminals_other": "터미널 {{count}}개",
       "upToDate": "최신 상태",
+      "automatic": "자동으로 업데이트",
+      "automaticOnNote": "실행 중인 작업이 없을 때만 다시 시작합니다.",
+      "automaticOffNote": "새 버전이 여기에 표시되면 직접 설치할 수 있습니다.",
+      "automaticNotSaved": "설정을 저장할 수 없습니다",
       "alreadyCurrent": "Orca가 최신 상태입니다",
       "olderThanClient": "이 앱보다 오래된 버전",
       "olderThanHost": "{{host}}보다 오래된 버전",
@@ -4627,7 +4629,6 @@
     "header": {
       "backToChat": "채팅으로 돌아가기",
       "moreActions": "세션 작업 더 보기",
-      "reconnectToDesktop": "데스크톱에 다시 연결",
       "showSidebar": "사이드바 표시",
       "terminalTitle": "터미널",
       "terminalLayout": "터미널 레이아웃",
@@ -6357,7 +6358,6 @@
       "mergeMergeRequest": "MR 병합",
       "mergePullRequest": "PR 병합",
       "addCommentFailed": "댓글을 추가하지 못했습니다",
-      "addLinearCommentFailed": "Linear 댓글을 추가하지 못했습니다",
       "copyLinkFailed": "링크를 복사하지 못했습니다",
       "copyTextFailed": "텍스트를 복사하지 못했습니다",
       "githubMergeConflicts": "GitHub에서 병합 충돌이 보고되었습니다. 계속하려면 GitHub에서 여세요.",

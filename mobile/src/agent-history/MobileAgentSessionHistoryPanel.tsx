@@ -19,9 +19,9 @@ import { stylesSheet } from './agent-history-styles'
 import {
   MobileLoadErrorState,
   MobileNoMatchState,
-  MobileOfflineState,
   MobileStateView
 } from '../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import {
   AgentHistoryInterruptedNotice,
   AgentHistoryResumeNotice,
@@ -202,7 +202,7 @@ function MobileAgentSessionHistoryPanelContent({
           feature={t('agentHistory.panel.needsNewerOrca', 'Agent history needs a newer version.')}
         />
       ) : screenState.kind === 'error' && connState !== 'connected' ? (
-        <MobileOfflineState onReconnect={retry} bottomInset={searchBarHeight} />
+        <MobileOfflineState bottomInset={searchBarHeight} />
       ) : screenState.kind === 'error' ? (
         <MobileLoadErrorState
           error={screenState.message}
