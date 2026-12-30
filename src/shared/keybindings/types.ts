@@ -122,6 +122,7 @@ export type KeybindingActionId =
   | 'terminal.copySelection'
   | 'terminal.selectAll'
   | 'terminal.paste'
+  | 'terminal.pasteSelection'
   | 'terminal.search'
   | 'terminal.clear'
   | 'terminal.focusNextPane'

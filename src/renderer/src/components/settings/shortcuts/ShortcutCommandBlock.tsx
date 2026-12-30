@@ -243,6 +243,22 @@ export function ShortcutCommandBlock({
           </div>
         </div>
 
+        {item.id === 'terminal.pasteSelection' ? (
+          <p className="text-settings-detail text-muted-foreground">
+            {t(
+              'settings.shortcuts.pasteSelectionRequirement',
+              'Requires “{{setting}}” under {{section}}.',
+              {
+                setting: t(
+                  'auto.components.settings.InputPane.dc26974909',
+                  'Middle-click paste from selection'
+                ),
+                section: t('auto.components.settings.Settings.f1fddf7764', 'Input & editing')
+              }
+            )}
+          </p>
+        ) : null}
+
         <ShortcutRowMessage
           platform={platform}
           isRecording={isRecording}

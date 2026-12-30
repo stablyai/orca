@@ -1,9 +1,11 @@
 import { recordRecentTerminalImage } from '../recent-terminal-images'
 import { useAppStore } from '../../../../store/index'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
+import { registerPrimarySelectionShortcut } from '@/lib/clipboard/primary-selection/primary-selection'
 import { resolveTerminalPasteRuntimeEnvironmentId } from './terminal-paste-runtime'
 
-import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import { textInputOwnsComposition } from '#shared/keybindings/text-input-shortcut-policy'
 import {
   firesNativePasteEvent,
   getClipboardEventText,
@@ -33,7 +35,10 @@ import {
 } from '../keyboard/terminal-keyboard-pane-resolution'
 import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 import type { TerminalPanePasteExecution } from './terminal-pane-paste-execution'
-import { formatClipboardImagePasteError } from './terminal-paste-errors'
+import {
+  formatClipboardImagePasteError,
+  formatTerminalPasteExecutionError
+} from './terminal-paste-errors'
 
 export function registerTerminalPanePasteListeners({
   tabSurface,
@@ -58,16 +63,48 @@ export function registerTerminalPanePasteListeners({
     createPaneClipboardCopiedFiles,
     executePanePasteText,
     pasteFromClipboard,
+    pasteSelection,
     resolvePaneProtectedMultilinePasteOptions
   } = execution
-  let suppressNextNativePaste = false
+  const hasSelectionBinding = Boolean(keybindings?.['terminal.pasteSelection']?.length)
+  const releaseShortcut = hasSelectionBinding ? registerPrimarySelectionShortcut() : undefined
   let pasteSuppressionTimerId: number | null = null
+  const suppressNativePaste = (): void => {
+    if (pasteSuppressionTimerId !== null) {
+      window.clearTimeout(pasteSuppressionTimerId)
+    }
+    pasteSuppressionTimerId = window.setTimeout(() => {
+      pasteSuppressionTimerId = null
+    }, 0)
+  }
+
   const onKeyPaste = (event: KeyboardEvent): void => {
     const target = event.target
     if (
       (target instanceof Element && target.closest('[data-terminal-search-root]')) ||
       isInsideNativeChatCover(target)
     ) {
+      return
+    }
+    if (
+      hasSelectionBinding &&
+      keybindingMatchesAction('terminal.pasteSelection', event, shortcutPlatform, keybindings, {
+        context: 'terminal'
+      })
+    ) {
+      if (event.defaultPrevented || isEditableTarget(target) || textInputOwnsComposition(event)) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      suppressNativePaste()
+      const manager = managerRef.current
+      const pane = manager && resolveTerminalKeyboardPane(manager, target)
+      if (pane && !event.repeat) {
+        void pasteSelection(pane).catch(() =>
+          setTerminalError(formatTerminalPasteExecutionError(undefined))
+        )
+      }
       return
     }
     const matchesPaste = keybindingMatchesAction(
@@ -79,14 +116,7 @@ export function registerTerminalPanePasteListeners({
     )
     if (!matchesPaste) {
       if (shouldSuppressNativePaste(event, shortcutPlatform)) {
-        suppressNextNativePaste = true
-        if (pasteSuppressionTimerId !== null) {
-          window.clearTimeout(pasteSuppressionTimerId)
-        }
-        pasteSuppressionTimerId = window.setTimeout(() => {
-          pasteSuppressionTimerId = null
-          suppressNextNativePaste = false
-        }, 0)
+        suppressNativePaste()
       }
       return
     }
@@ -103,14 +133,7 @@ export function registerTerminalPanePasteListeners({
     if (!pane) {
       return
     }
-    suppressNextNativePaste = true
-    if (pasteSuppressionTimerId !== null) {
-      window.clearTimeout(pasteSuppressionTimerId)
-    }
-    pasteSuppressionTimerId = window.setTimeout(() => {
-      pasteSuppressionTimerId = null
-      suppressNextNativePaste = false
-    }, 0)
+    suppressNativePaste()
     pasteFromClipboard(pane, 'keyboard')
   }
 
@@ -122,12 +145,9 @@ export function registerTerminalPanePasteListeners({
     ) {
       return
     }
-    if (suppressNextNativePaste) {
-      suppressNextNativePaste = false
-      if (pasteSuppressionTimerId !== null) {
-        window.clearTimeout(pasteSuppressionTimerId)
-        pasteSuppressionTimerId = null
-      }
+    if (pasteSuppressionTimerId !== null) {
+      window.clearTimeout(pasteSuppressionTimerId)
+      pasteSuppressionTimerId = null
       event.preventDefault()
       event.stopPropagation()
       return
@@ -259,6 +279,7 @@ export function registerTerminalPanePasteListeners({
   window.addEventListener(APP_MENU_PASTE_EVENT, onAppMenuPaste)
   window.addEventListener(APP_MENU_SELECTION_ACTION_EVENT, onAppMenuSelectionAction)
   return () => {
+    releaseShortcut?.()
     if (pasteSuppressionTimerId !== null) {
       window.clearTimeout(pasteSuppressionTimerId)
     }
