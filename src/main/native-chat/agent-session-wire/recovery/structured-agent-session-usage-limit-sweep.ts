@@ -131,9 +131,11 @@ export async function runUsageLimitContinueSweep(args: {
   eligible: (id: string, cut: HostUsageLimitCut) => cut is send.UsageLimitContinueSendCut
   resetContinue?: NativeChatResetContinueTracker
   publishScheduled: () => Promise<void>
+  /** The pass's bot fallback switches, run after the account moves and before the publish. */
+  botFallback?: (input: { deferred: boolean }) => Promise<ReadonlySet<string>>
 }): Promise<'moved' | 'stale' | undefined> {
   const { deps, holds, cold, attempts, restarts, candidates, scopedIds, resetContinue } = args
-  const { activeCut, continuable, eligible, publishScheduled } = args
+  const { activeCut, continuable, eligible, publishScheduled, botFallback } = args
   holds.beginPass(deps.now())
   resetContinue?.beginPass(scopedIds)
   let stale = false
@@ -280,6 +282,7 @@ export async function runUsageLimitContinueSweep(args: {
     }
   }
   const movedAny = (await automatic?.apply()) === true
+  const switched = (await botFallback?.({ deferred: movedAny })) ?? new Set<string>()
   if (scopedIds) {
     for (const id of scopedIds) {
       if (deps.sessions.has(id)) {
@@ -304,6 +307,7 @@ export async function runUsageLimitContinueSweep(args: {
     due,
     deps,
     restarts,
+    switched,
     onDeferred: (entry, reason) =>
       entry.kind === 'continue' && resetContinue?.report(entry.id, reason),
     send: (id, _cut, entry) =>

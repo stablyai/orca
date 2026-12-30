@@ -7,7 +7,7 @@ import type {
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import { StructuredAgentSessionQueuedMessageDrain } from './structured-agent-session-queued-messages'
 import { sessionOwesWorkForProviderSwitch } from '../operations/structured-agent-session-provider-switch-commit'
-import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { isProviderSwitchAllowedForRecord } from '../operations/structured-agent-session-direct-switch'
 import {
   deleteQueuedStructuredAgentMessage,
   sendQueuedStructuredAgentMessage
@@ -74,8 +74,7 @@ export function wireStructuredAgentSessionQueuedMessages(
       const ctx = context()
       const stopping = await ctx.readStopping(sessionId)
       const record = ctx.deps.store.getRecord(sessionId)
-      const released =
-        ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
+      const released = isProviderSwitchAllowedForRecord(ctx.deps, record)
       const live = captureQueuedLiveSelection(ctx, sessionId, journal, stopping, record)
       // Handing a card over after an approval mode pick would cancel the running turn.
       const approvalModeDiffers =
@@ -128,8 +127,11 @@ export function wireStructuredAgentSessionQueuedMessages(
       return waits
     },
     onMessageAdmitted: (message) => context().deps.onMessageAdmitted?.(message),
-    isProviderSwitchReleased: () =>
-      context().deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased(),
+    isProviderSwitchReleased: (sessionId) =>
+      isProviderSwitchAllowedForRecord(
+        context().deps,
+        sessionId ? context().deps.store.getRecord(sessionId) : undefined
+      ),
     logger: deferredStructuredAgentSessionLogger(() => context().deps.logger)
   })
   /** Sessions with a republish waiting in their lane: more wakes before it runs add nothing. */

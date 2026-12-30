@@ -95,14 +95,18 @@ type NativeChatOffer = {
   answer: (tell: () => Promise<boolean>, chosen: readonly string[], again?: boolean) => void
 }
 
+/** `botId` owns the card (its answer is kept there). `hostBotId` owns the chat the card sits in when
+ *  that is another bot: Not now and typed answers go to that bot, which the host checks the chat against. */
 export function useNativeChatOffer(
   botId: string,
   cardId: string,
-  connector?: ConnectorOfferSource
+  connector?: ConnectorOfferSource,
+  hostBotId: string = botId
 ): NativeChatOffer {
   const t = useTranslate()
   const view = useContext(NativeChatBotKickoffContext)
   const { bot, ref } = useCardBot(botId)
+  const { ref: hostRef } = useCardBot(hostBotId)
   const answer = bot?.offerAnswers?.find((entry) => entry.cardId === cardId)
   // Claimed on the host before the send, so a second window, device or press sends nothing; only a send the host
   // refused gives the claim back and leaves the card to press again.
@@ -147,11 +151,16 @@ export function useNativeChatOffer(
   const typed = (text: string) => async (): Promise<boolean> => (await view?.send(text)) === true
   // Typed follows the follow-up setting and can steer a running turn; a card answer always waits for it.
   const sessionId = view?.sessionId
-  const asCardAnswer = !!sessionId && botHostTakes(ref, BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY)
+  const asCardAnswer = !!sessionId && botHostTakes(hostRef, BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY)
   const told = (text: string, dismissedConnector?: ConnectorOfferSource) =>
     asCardAnswer
       ? () =>
-          callOfferAnswer(ref, 'bots.offer.answer', { botId, sessionId, text, dismissedConnector })
+          callOfferAnswer(hostRef, 'bots.offer.answer', {
+            botId: hostBotId,
+            sessionId,
+            text,
+            dismissedConnector
+          })
       : typed(text)
   const dismissed = asCardAnswer
     ? told(BOT_OFFER_DISMISS_ANSWER, connector)

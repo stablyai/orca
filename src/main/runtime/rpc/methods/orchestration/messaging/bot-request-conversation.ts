@@ -1,7 +1,7 @@
 // A request sent with `--chat new` runs in a chat of its own in the receiving bot's home. It acts for
 // whom the request is for, lists for the teammate whose agent sent it, and is closed again when the
 // request went nowhere.
-import type { Bot } from '../../../../../../shared/bot-types'
+import { isBotAgent, type Bot, type BotAgent } from '../../../../../../shared/bot-types'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
@@ -28,10 +28,14 @@ async function requestConversation(
   record: BotRequestRecord,
   from: string,
   subject: string,
-  teammate: { accountId: string } | undefined
+  teammate: { accountId: string } | undefined,
+  override?: { agent?: BotAgent; model?: string; effort?: string }
 ): Promise<string> {
   const sessionId = await startBotSession(runtime, bot, {
     background: true,
+    ...(override?.agent ? { agent: override.agent } : {}),
+    ...(override?.model ? { model: override.model } : {}),
+    ...(override?.effort ? { effort: override.effort } : {}),
     actsFor: {
       actsFor: record.askers,
       ...(record.triggeredBy ? { triggeredBy: record.triggeredBy } : {}),
@@ -61,11 +65,17 @@ export async function admitInNewChat<Receipt>(
   reservation: {
     admit: (address: string) => { sent: boolean; receipt: Receipt }
     release: () => void
-  }
+  },
+  override?: { agent?: string; model?: string; effort?: string }
 ): Promise<Receipt> {
+  const agent = override?.agent && isBotAgent(override.agent) ? override.agent : undefined
   let sessionId: string
   try {
-    sessionId = await requestConversation(runtime, bot, record, from, subject, teammate)
+    sessionId = await requestConversation(runtime, bot, record, from, subject, teammate, {
+      ...(agent ? { agent } : {}),
+      ...(override?.model ? { model: override.model } : {}),
+      ...(override?.effort ? { effort: override.effort } : {})
+    })
   } catch (error) {
     reservation.release()
     throw error
@@ -87,7 +97,7 @@ export async function admitInNewChat<Receipt>(
     await close()
     return admitted.receipt
   }
-  await showConversationTab(runtime, bot, sessionId)
+  await showConversationTab(runtime, agent ? { ...bot, agent } : bot, sessionId)
   return admitted.receipt
 }
 

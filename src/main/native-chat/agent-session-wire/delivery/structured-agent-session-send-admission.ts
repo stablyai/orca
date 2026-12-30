@@ -35,7 +35,7 @@ import {
   refuseUnsupportedTargetPick,
   resolveAdmittedTargetSelection
 } from '../operations/structured-agent-session-target-selection'
-import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { isProviderSwitchAllowedForRecord } from '../operations/structured-agent-session-direct-switch'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import { callerReadsAgentRefusal } from './structured-agent-session-queued-send-pick'
 import {
@@ -116,10 +116,7 @@ export async function admitStructuredAgentSessionSend(
     record,
     () => fromAgent && !!record && context.deps.hasOpenDispatch?.(record) === true
   )
-  if (
-    targetSelection &&
-    !(context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
-  ) {
+  if (targetSelection && !isProviderSwitchAllowedForRecord(context.deps, record)) {
     ctx.logger.warn('dropping send target selection while provider switching is disabled', {
       scope: 'send-target-selection',
       sessionId: ctx.sessionId,

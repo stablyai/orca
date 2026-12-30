@@ -30,7 +30,7 @@ import { captureHostStructuredAgentSessionWork } from '../observations/structure
 import { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { journalSubmissionIsPersonal } from '../../agent-session-journal/submissions/journal-submission-fold'
 import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/current-work/journal-sql-work-answer'
-import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { isProviderSwitchAllowedForRecord } from '../operations/structured-agent-session-direct-switch'
 import { structuredAgentSessionSendSwitchesAgent } from '#shared/agent-session/requests/structured-agent-session-send-delivery'
 import { queueBatchCompatibility } from '#shared/agent-session/view/structured-agent-session-queue-batch'
 import { queuedMessageShowsAsCard } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
@@ -50,6 +50,8 @@ type QueueSendGate = (journal: AgentSessionJournal) => Promise<
   | (StructuredQueueGateInput & {
       state: ReturnType<StructuredAgentSessionObservedWork['queueState']>
       selected: QueuedMessageRow | null
+      /** Bot chats switch before general release, so whether picks apply is per chat. */
+      picksApply: boolean
     })
   | null
 >
@@ -58,7 +60,10 @@ type QueueSendGateHost = StructuredAgentSessionCurrentWorkHost & {
   store: Pick<AgentSessionRecordStore, 'getRecord'>
   /** Whether clients show the chat's background work as running. */
   isMonitoring?: (sessionId: string) => boolean
-} & Pick<StructuredAgentSessionHostDeps, 'hasOpenDispatch' | 'isProviderSwitchReleased'>
+} & Pick<
+    StructuredAgentSessionHostDeps,
+    'hasOpenDispatch' | 'isProviderSwitchReleased' | 'isBotHome'
+  >
 
 /** An open worker task holds a card picked for another agent. Shown background work keeps it next, so clients name that wait. */
 function openTaskHoldsSwitch(
@@ -69,7 +74,7 @@ function openTaskHoldsSwitch(
   return (
     record !== null &&
     structuredAgentSessionSendSwitchesAgent(card.targetSelection?.agent, record.provider) &&
-    (host.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()) &&
+    isProviderSwitchAllowedForRecord(host, record) &&
     host.hasOpenDispatch?.(record) === true &&
     host.isMonitoring?.(record.sessionId) !== true
   )
@@ -108,7 +113,8 @@ export function structuredQueueSendGate(
       authority: captureHostStructuredAgentSessionWork(host, sessionId, journal),
       work,
       state: work.queueState(),
-      selected: card && openTaskHoldsSwitch(host, record, card) ? null : card
+      selected: card && openTaskHoldsSwitch(host, record, card) ? null : card,
+      picksApply: isProviderSwitchAllowedForRecord(host, record)
     }
   }
 }
@@ -194,14 +200,14 @@ function publishBatchBlock(
   { list, rows }: ListMemo,
   paused: boolean,
   record: Pick<AgentSessionRecord, 'provider' | 'providerSwitchedAtFence'> | null,
-  currentBlock: AgentSessionQueueBatchBlock | undefined
+  currentBlock: AgentSessionQueueBatchBlock | undefined,
+  picksApply: boolean
 ): AgentSessionQueuedMessage[] {
   const first = list[0]
   if (!first?.batchRevision) {
     return list
   }
   const currentAgent = record?.provider
-  const picksApply = isAgentSessionProviderSwitchReleased()
   const switchedAtFence = record?.providerSwitchedAtFence
   const key = `${Number(paused)}:${currentAgent ?? ''}:${Number(picksApply)}:${switchedAtFence ?? ''}`
   const prior = batchMemos.get(list)
@@ -238,8 +244,14 @@ function publishBatchBlock(
   return next
 }
 
-async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMemo> {
-  const picksApply = isAgentSessionProviderSwitchReleased()
+/** The last pick-applies answer the gate gave per journal: bot chats switch before general
+ *  release, so the published list is first built the way this chat last read it. */
+const picksApplyByJournal = new WeakMap<AgentSessionJournal, boolean>()
+
+async function publishedQueueRows(
+  journal: AgentSessionJournal,
+  picksApply: boolean
+): Promise<ListMemo> {
   const queue = journal.queuedMessages
   const key = `${queue.revision()}:${Number(picksApply)}:${queue.releasedMailTurn ?? ''}`
   const floor = JSON.stringify(journal.reopenFloor())
@@ -281,8 +293,8 @@ export async function readQueuePublication(
   gate: QueueSendGate,
   inLane = false
 ): Promise<QueuePublication | null> {
-  const read = async () => {
-    const memo = await publishedQueueRows(journal)
+  const read = async (): Promise<QueuePublication | null> => {
+    const memo = await publishedQueueRows(journal, picksApplyByJournal.get(journal) ?? false)
     const { rows: cardRows, pauses } = memo
     const personal = { queue: { cards: new Map(cardRows.map((row) => [row.messageId, row])) } }
     const limitCut = await queuePauseUsageLimitCut(journal, pauses, cardRows)
@@ -290,6 +302,11 @@ export async function readQueuePublication(
     const input = await gate(journal)
     if (!input) {
       return null
+    }
+    if (input.picksApply !== (picksApplyByJournal.get(journal) ?? false)) {
+      // Read again rather than await here, so the gate's answer is never stale at publish.
+      picksApplyByJournal.set(journal, input.picksApply)
+      return read()
     }
     const { state, record } = input
     // Nothing is awaited from the gate to the publish, so the answer cannot go stale between them.
@@ -319,7 +336,13 @@ export async function readQueuePublication(
         : journal.queuedMessages.editLeases.hasActiveLease()
           ? 'editing'
           : undefined
-    const list = publishBatchBlock(memo, resumable !== null && !limitOnly, record, batchBlock)
+    const list = publishBatchBlock(
+      memo,
+      resumable !== null && !limitOnly,
+      record,
+      batchBlock,
+      input.picksApply
+    )
     const queuedMessages = limitOnly && shown ? markLimitHeld(list, batchSourceLists) : list
     const previous = publications.get(journal)
     if (

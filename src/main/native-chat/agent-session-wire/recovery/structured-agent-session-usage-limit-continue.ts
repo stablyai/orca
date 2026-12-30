@@ -28,9 +28,10 @@ import {
   modelFallbackBlocked
 } from '../../../providers/accounts/automatic-switch-onward'
 import type * as send from './structured-agent-session-usage-limit-send'
+import { runUsageLimitBotFallbackPass } from './structured-agent-session-usage-limit-bot-pass'
 import {
   activeUsageLimitCut,
-  isUsageLimitCutStillBlocked,
+  isUsageLimitCutBlocked,
   openUsageLimitChats,
   isUsageLimitChatOpen,
   readCleanupUsageLimitWaitForController,
@@ -133,6 +134,17 @@ export class StructuredAgentSessionUsageLimitContinue {
           continuable: this.continuable,
           eligible: this.eligible,
           resetContinue: this.reset,
+          botFallback: ({ deferred }) =>
+            runUsageLimitBotFallbackPass({
+              deps,
+              providers: this.limitedProviders,
+              cold: this.cold,
+              holds: this.holds,
+              deferred,
+              isContinuable: (id, cut) =>
+                this.continuable(id, cut) &&
+                !this.cancelling.has(JSON.stringify([id, identity(cut)]))
+            }),
           publishScheduled: this.publishScheduled
         })
     })
@@ -205,6 +217,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.selected.retain(new Set())
     this.holds.clear()
     this.deps.accountSwitch?.clear()
+    this.deps.botFallback?.clear()
   }
 
   private noteLimitReached = (id: string, read: HostUsageLimitCut | null): void => {
@@ -221,8 +234,8 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   private noteLimitedCut = (id: string, read: HostUsageLimitCut | null): void => {
     if (!this.disposed) {
-      const blocked = isUsageLimitCutStillBlocked(id, read, this.holds, this.deps.now())
-      this.limitedProviders.noteCut(id, blocked, this.deps.host.store)
+      const blocked = isUsageLimitCutBlocked(this.holds, id, read, this.deps.now())
+      this.limitedProviders.noteCut(id, blocked, this.deps.host.store, read?.resetsAt)
     }
   }
 
@@ -242,7 +255,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   }
 
   private retainShown(visible: readonly string[]): void {
-    const { accountSwitch: sw } = this.deps
+    const { accountSwitch: sw, botFallback } = this.deps
     this.shown = retainUsageLimitShown({
       visible,
       prevShown: this.shown,
@@ -251,7 +264,15 @@ export class StructuredAgentSessionUsageLimitContinue {
       told: this.told,
       attempts: this.attempts,
       hasRecord: (id) => !!this.deps.host.store.getRecord(id),
-      retainables: [this.selected, this.limitedProviders, this.cold, this.holds, sw, this.reset]
+      retainables: [
+        this.selected,
+        this.limitedProviders,
+        this.cold,
+        this.holds,
+        sw,
+        this.reset,
+        botFallback
+      ]
     })
   }
 

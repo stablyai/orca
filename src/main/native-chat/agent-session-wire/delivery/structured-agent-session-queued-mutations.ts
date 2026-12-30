@@ -27,7 +27,7 @@ import {
 import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
 import { structuredQueueHold, usageLimitRefusal } from './structured-agent-session-queued-gate'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
-import { isAgentSessionProviderSwitchReleased } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { isProviderSwitchAllowedForRecord } from '../operations/structured-agent-session-direct-switch'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
 import {
@@ -140,9 +140,7 @@ export async function sendQueuedStructuredAgentMessage(
       if (expectedBodyFingerprint !== undefined && row.fingerprint !== expectedBodyFingerprint) {
         return invalid(QUEUE_BATCH_BLOCK_COPY.changed)
       }
-      const picksApply =
-        !row.body.command &&
-        (context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
+      const picksApply = !row.body.command && isProviderSwitchAllowedForRecord(context.deps, record)
       const staged = picksApply ? record?.stagedTargetSelection : undefined
       const switched = staged ? { ...row, targetSelection: staged } : row
       // A returned card's Retry follows the staged switch.

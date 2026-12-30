@@ -15,6 +15,7 @@ import {
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { readNewChatSendOverrides } from '../../bots/bot-effort-validation'
 import { readCallerPaneKey } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import {
   INTERRUPT_UNAVAILABLE,
@@ -99,9 +100,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     await requirePeerMailCarrier(ctx)
     // With --on the recipient lives on that server, so this Orca's tabs cannot name it.
     const to = toFlag
-      ? await resolveRecipientReference(client, toFlag, {
-          remote: Boolean(on)
-        })
+      ? await resolveRecipientReference(client, toFlag, { remote: Boolean(on) })
       : toFlag
     if (to) {
       rejectLifecycleGroupRecipient(type, to)
@@ -128,10 +127,14 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const from = isBackgroundWakeSender(declared)
       ? declared
       : await resolveOrchestrationTerminalHandle(flags, client, 'from')
+    const { agent, model, effort } = await readNewChatSendOverrides(client, flags, to)
     const sendParams = {
       from,
       to,
       chat,
+      ...(agent !== undefined ? { agent } : {}),
+      ...(model !== undefined ? { model } : {}),
+      ...(effort !== undefined ? { effort } : {}),
       item,
       ...(forQuestion !== undefined ? { forQuestion } : {}),
       ...files,

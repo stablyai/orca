@@ -13,6 +13,7 @@ import { botNamed, namedOrCallerBot } from './bots/access/caller-bot'
 import { focusOpensBotGroupRoom } from './bots/chats/chat-group-room'
 import { BOT_CHATS_CLOSE_METHOD } from './bots/chats/chats-close'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import { BOT_CHAT_AGENT_METHODS } from './bots-chat-agent'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import { readBotChats } from './bots/chats/chat-list'
 import { MEMBER_SCOPED } from '../callers/rpc-method-callers'
@@ -38,7 +39,8 @@ const BOT_CHATS_METHOD = defineMethod({
         bot,
         asking ?? null,
         params.all ?? false,
-        params.excludeWorkers ? 'chats' : 'sessions'
+        params.excludeWorkers ? 'chats' : 'sessions',
+        params.idleSinceMs
       )
     }
   }
@@ -115,5 +117,6 @@ export const BOT_CHATS_METHODS = [
   BOT_CHATS_UNSEEN_METHOD,
   BOT_CHATS_SEEN_METHOD,
   BOT_CHATS_CLOSE_METHOD,
-  BOT_CHATS_OPEN_METHOD
+  BOT_CHATS_OPEN_METHOD,
+  ...BOT_CHAT_AGENT_METHODS
 ]

@@ -15,6 +15,11 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     load: async () => (await import('./bot.js')).BOT_HANDLERS
   },
   {
+    name: 'bot-agent',
+    keys: ['bot chat set-agent', 'bot agent show', 'bot agent set'],
+    load: async () => (await import('./bot-agent.js')).BOT_AGENT_HANDLERS
+  },
+  {
     name: 'bot-create',
     keys: ['bot create'],
     load: async () => (await import('./bot-create.js')).BOT_CREATE_HANDLERS
@@ -28,6 +33,11 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     name: 'bot-look-around',
     keys: ['bot suggest', 'bot look-around set'],
     load: async () => (await import('./bot-look-around.js')).BOT_LOOK_AROUND_HANDLERS
+  },
+  {
+    name: 'bot-chat-policy',
+    keys: ['bot chat-policy set'],
+    load: async () => (await import('./bot-chat-policy.js')).BOT_CHAT_POLICY_HANDLERS
   },
   {
     name: 'bot-work',

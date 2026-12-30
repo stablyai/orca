@@ -73,6 +73,7 @@ const MOBILE_BOT_CARDS: NativeChatPhoneBotCardRenderers<
       fontScale={fontScale}
     />
   ),
+  agentSetOffer: () => null,
   toolAdded: (added, { timestamp, fontScale }) => (
     <MobileBotToolAddedCard added={added} timestamp={timestamp} fontScale={fontScale} />
   ),

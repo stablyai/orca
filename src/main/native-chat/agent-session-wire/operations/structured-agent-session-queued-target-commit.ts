@@ -1,5 +1,5 @@
 import { watchOpenCodeContinuation } from '../../../telemetry/native-chat-switch-outcome'
-import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { isProviderSwitchAllowedForRecord } from './structured-agent-session-direct-switch'
 import * as ps from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -131,11 +131,9 @@ export function createHostSwitchHandoverHooks(
         lookups.delete(sessionId)
         return 'stop'
       }
-      const released =
-        input.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
-      const session = released ? input.sessions.get(sessionId) : undefined
+      const session = input.sessions.get(sessionId)
       let record = session ? input.deps.store.getRecord(sessionId) : null
-      if (!session || !record) {
+      if (!session || !record || !isProviderSwitchAllowedForRecord(input.deps, record)) {
         return 'ready'
       }
       const explicitTarget = submission.targetSelection

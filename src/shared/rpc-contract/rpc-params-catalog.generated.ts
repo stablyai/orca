@@ -203,6 +203,7 @@ import {
   BotRemoteOfferReserve,
   BotRemoteOfferSubmit
 } from './bot-remote-offer-params'
+import { BotAgentSetOffer, BotChatSetAgent } from './bots-chat-agent-params'
 import {
   ComposioApp,
   ComposioApps,
@@ -295,6 +296,7 @@ import {
   BotAccessDecide,
   BotAccessRedeem,
   BotAgentChoices,
+  BotChatPolicySet,
   BotCreate,
   BotCreateOfferRequest,
   BotDelete,
@@ -1576,6 +1578,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.access.list': null,
   'bots.access.redeem': BotAccessRedeem,
   'bots.activity': BotActivityRead,
+  'bots.agent.setOffer': BotAgentSetOffer,
   'bots.agentChoices': BotAgentChoices,
   'bots.asks': BotAsks,
   'bots.avatar.read': BotAvatarRead,
@@ -1584,6 +1587,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.avatar.upload': BotAvatarUpload,
   'bots.chat.open': BotChat,
   'bots.chat.reset': BotChatReset,
+  'bots.chat.setAgent': BotChatSetAgent,
+  'bots.chatPolicy.set': BotChatPolicySet,
   'bots.chatTree': BotChatTreeRead,
   'bots.chats': BotChats,
   'bots.chats.adoptContinuedHome': BotChatAdoptContinuedHome,

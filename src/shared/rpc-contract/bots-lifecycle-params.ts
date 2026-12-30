@@ -10,6 +10,8 @@ import {
   BOT_MAX_DISCORD_SERVERS,
   BOT_MAX_SKILL_PROJECTS,
   BOT_MAX_MEMBERS,
+  BOT_FALLBACK_AGENTS_MAX,
+  BotFallbackEntryInputSchema,
   BotMemberSchema,
   BotItemsStaleSchema,
   BotNameSchema,
@@ -31,6 +33,10 @@ import {
 } from '../bots/workspaces/bot-made-for-workspaces'
 import { BotProposalSchema, BotProposalSeedSchema } from '../bots/create/bot-proposal'
 import { BotLookAroundSchema } from '../bots/look-around/bot-look-around'
+import {
+  BOT_CHAT_AUTO_CLOSE_CHOICES,
+  BOT_CHAT_IDLE_STOP_MAX_MINUTES
+} from '../bots/bot-chat-lifecycle'
 import { BotLaunchSchema } from '../bots/chats/bot-launch'
 import {
   BOT_OFFER_ALREADY_ANSWERED,
@@ -205,6 +211,12 @@ export const BotUpdate = lazyZodSchema(() =>
         permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).nullable().optional(),
         /** null clears it; a new agent without one clears it too, since it belongs to the old agent. */
         launch: BotLaunchSchema.nullable().optional(),
+        /** Ordered fallback entries when a chat hits a usage limit; null or empty clears it. */
+        fallbackAgents: z
+          .array(BotFallbackEntryInputSchema)
+          .max(BOT_FALLBACK_AGENTS_MAX)
+          .nullable()
+          .optional(),
         notifications: BotNotificationsSchema.optional(),
         members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS).optional(),
         /** Takes one person off Who can ask, on the host, so a concurrent edit is kept. */
@@ -240,6 +252,15 @@ export const BotUpdate = lazyZodSchema(() =>
          *  Applied inside the host's update queue, so a claim is a compare-and-set. */
         offerAnswer: BotOfferAnswerUpdateSchema.optional(),
         itemsStale: BotItemsStaleSchema.optional(),
+        chatAutoClose: z.enum(BOT_CHAT_AUTO_CLOSE_CHOICES).optional(),
+        /** Null goes back to following the host's idle window. */
+        chatIdleStopMinutes: z
+          .number()
+          .int()
+          .min(0)
+          .max(BOT_CHAT_IDLE_STOP_MAX_MINUTES)
+          .nullable()
+          .optional(),
         ...BotWorkChoicesEditSchema.shape,
         slackMirror: z.boolean().optional()
       })
@@ -285,5 +306,23 @@ export const BotDelete = lazyZodSchema(() =>
     botId: requiredString('Missing bot id'),
     /** The home folder, soul and memory included, is kept unless this is set. */
     deleteFolder: OptionalBoolean
+  })
+)
+
+/** `orca bot chat-policy set`: a bot's own auto-close and idle shutdown for its chats. */
+export const BotChatPolicySet = lazyZodSchema(() =>
+  z.object({
+    /** Absent: the bot whose chat ran the command. */
+    botId: OptionalString,
+    callerSessionId: OptionalString,
+    autoClose: z.enum(BOT_CHAT_AUTO_CLOSE_CHOICES).optional(),
+    /** Minutes, 0 for never, null to follow the host's setting again. */
+    idleStopMinutes: z
+      .number()
+      .int()
+      .min(0)
+      .max(BOT_CHAT_IDLE_STOP_MAX_MINUTES)
+      .nullable()
+      .optional()
   })
 )

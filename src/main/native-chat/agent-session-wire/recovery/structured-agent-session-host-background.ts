@@ -22,6 +22,7 @@ import { structuredAgentSessionChildHasOpenWork } from '../termination/structure
 import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
 import { usageLimitContinueHostCalls } from './structured-agent-session-usage-limit-goal-resume'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
+import { createBotUsageLimitFallbackRunner } from '../../../bots/bot-usage-limit-fallback'
 import { createAccountSwitchController } from './structured-agent-session-account-switch-controller'
 import {
   createUnopenedRootRecovery,
@@ -60,6 +61,7 @@ export function start(
   context: StructuredAgentSessionMutationContext,
   host: Parameters<typeof usageLimitContinueHostCalls>[0] &
     NonNullable<Parameters<typeof wakeStructuredMailQueue>[0]> & {
+      mutations: Pick<StructuredAgentSessionHost['mutations'], 'switchChatProvider'>
       reconcileRestartLeases?: () => Promise<void>
     },
   {
@@ -137,6 +139,7 @@ export function start(
       readLoaded,
       delivery.reobserveTurnEnd
     ),
+    botFallback: createBotUsageLimitFallbackRunner(context, host, delivery),
     agentBusy: (id, filter) => {
       const child = context.sessions.get(id)?.child
       return (

@@ -35,7 +35,7 @@ import {
 import { captureCodexSteeringInputs } from '../options/structured-agent-session-message-options'
 import { structuredQueueHold, usageLimitRefusal } from './structured-agent-session-queued-gate'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
-import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { isProviderSwitchAllowedForRecord } from '../operations/structured-agent-session-direct-switch'
 
 export function captureQueuedLiveSelection(
   ctx: StructuredAgentSessionMutationContext,
@@ -106,11 +106,10 @@ export function sendAllQueuedStructuredAgentMessages(
           return invalid(QUEUE_BATCH_BLOCK_COPY.working)
         }
       }
-      const picksApply =
-        context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
+      const record = context.deps.store.getRecord(ctx.sessionId)
+      const picksApply = isProviderSwitchAllowedForRecord(context.deps, record)
       let switchesAgent = false
       if (batch.liveTurnId === undefined && picksApply && batch.messageIds.length > 0) {
-        const record = context.deps.store.getRecord(ctx.sessionId)
         const first = await Promise.resolve(ctx.journal.queuedMessages.get(batch.messageIds[0]!))
         if (
           first &&

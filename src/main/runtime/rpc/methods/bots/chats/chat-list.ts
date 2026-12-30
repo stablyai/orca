@@ -1,4 +1,5 @@
 import type { Bot } from '#shared/bot-types'
+import { idleBotChats } from '#shared/bots/chats/bot-chat-idle'
 import type { BotChatRow } from '#shared/bots/chats/bot-chat-row'
 import { botHomeRoots, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
@@ -31,6 +32,13 @@ import {
   isBotBackgroundRun,
   type BotBackgroundRuns
 } from '../../../../../bots/automations/bot-background-run-records'
+import {
+  chatAccountResolver,
+  resolveChatRuntimeFields,
+  type ChatAccountRuntime
+} from './chat-runtime-fields'
+
+type ResolveAccount = (record: AgentSessionConversationView) => string | undefined
 
 /** A bot's chats on this host once the chat host is open; with `all`, its closed ones too. */
 export function readBotChatsNow(
@@ -43,7 +51,8 @@ export function readBotChatsNow(
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
   all = false,
-  view: 'chats' | 'sessions' = 'chats'
+  view: 'chats' | 'sessions' = 'chats',
+  resolveAccount?: ResolveAccount
 ): BotChatRow[] {
   const rows = listBotChats(
     readAgentSessionRecordStore(),
@@ -51,24 +60,37 @@ export function readBotChatsNow(
     bot,
     callerSessionId,
     runtime.parts.bots.lookAround,
-    view
+    view,
+    resolveAccount
   )
   return all ? rows : rows.filter((row) => !row.closed)
 }
 
-/** A bot's chats on this host; with `all`, its closed ones too. */
+/**
+ * A bot's chats on this host; with `all`, its closed ones too; with `idleSinceMs`, only those with no
+ * turn running and no activity for that long, longest idle first.
+ */
 export async function readBotChats(
-  runtime: BotChatReadRuntime,
+  runtime: BotChatReadRuntime & ChatAccountRuntime,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
   all = false,
-  view: 'chats' | 'sessions' = 'chats'
+  view: 'chats' | 'sessions' = 'chats',
+  idleSinceMs?: number
 ): Promise<BotChatRow[]> {
   // The records live in the chat host, which opens lazily only when a persisted store exists.
   await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
     runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   ).catch(() => undefined)
-  return readBotChatsNow(runtime, bot, callerSessionId, all, view)
+  const shown = readBotChatsNow(
+    runtime,
+    bot,
+    callerSessionId,
+    all,
+    view,
+    chatAccountResolver(runtime)
+  )
+  return idleSinceMs === undefined ? shown : idleBotChats(shown, idleSinceMs, Date.now())
 }
 
 /** Bind a wait to the stable chat address even when its caller is a /clear successor. */
@@ -125,7 +147,8 @@ export function botChatRecordRow(
   record: AgentSessionConversationView,
   rootOf: (id: string) => string,
   /** Each Home's /clear root, by whose Home it is. */
-  homeRoots: ReadonlyMap<string, BotHomeOf>
+  homeRoots: ReadonlyMap<string, BotHomeOf>,
+  resolveAccount?: ResolveAccount
 ): Omit<BotChatRow, 'self' | 'closed'> | null {
   if (!isOrcaSessionId(record.sessionId) || clearedInto(record) !== null) {
     return null
@@ -139,6 +162,7 @@ export function botChatRecordRow(
     lastActivityAt: turn?.at ?? record.updatedAt,
     lastAsked: turn?.prompt ?? null,
     lastSaid: turn?.reply ?? null,
+    ...resolveChatRuntimeFields(record, resolveAccount),
     ...(turn
       ? {
           lastTurn: {
@@ -162,7 +186,8 @@ export function listBotChats(
   callerSessionId: string | null,
   /** Look around and Tidy-up run as conversations in the bot's home, but are never chats. */
   backgroundRuns: BotBackgroundRuns,
-  view: 'chats' | 'sessions' = 'chats'
+  view: 'chats' | 'sessions' = 'chats',
+  resolveAccount?: ResolveAccount
 ): BotChatRow[] {
   if (!store) {
     return []
@@ -179,7 +204,7 @@ export function listBotChats(
     const row =
       botOfHomeWorkspace([bot], record.location.workspaceId) &&
       !isBotBackgroundRun(backgroundRuns, record)
-        ? botChatRecordRow(record, rootOfChat, homes)
+        ? botChatRecordRow(record, rootOfChat, homes, resolveAccount)
         : null
     const sessionId = record.sessionId
     return row && isOrcaSessionId(sessionId) ? [{ record, row, sessionId }] : []

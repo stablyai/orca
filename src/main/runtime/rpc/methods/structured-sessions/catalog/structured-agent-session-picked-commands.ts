@@ -1,7 +1,7 @@
 import type { AgentSessionCommandsResult } from '../../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { isAgentSessionProviderSwitchReleased } from '../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { isProviderSwitchAllowedForRecord } from '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-direct-switch'
 import { hostSupportsTargetAgent } from '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-provider-switch-commit'
 import {
   queuedPickApprovalRefusal,
@@ -28,7 +28,8 @@ export async function readPickedAgentCommands(
   }
   const catalog = host.deps.agents.registration(agent)?.adapter.atRestCommands
   if (
-    !isAgentSessionProviderSwitchReleased() ||
+    // A bot chat may switch before the release, so its pick's commands are real ones.
+    !isProviderSwitchAllowedForRecord(host.deps, record) ||
     !catalog ||
     !hostSupportsTargetAgent(host.deps, record, agent) ||
     // The send refuses this pick, so its agent's list would offer commands that never run.

@@ -11,6 +11,14 @@ export type BotChatRow = {
   lastActivityAt: number
   lastAsked: string | null
   lastSaid: string | null
+  /** Agent running this chat (e.g. `claude`, `codex`); absent on older hosts. */
+  agent?: string
+  /** Model override on this chat, when set. */
+  model?: string
+  /** Reasoning effort level on this chat, when set. */
+  effort?: string
+  /** Account label or identifier used by this chat, when known. */
+  account?: string
   /** Last persisted turn edge, not live activity; absent before any saved turn or on older hosts. */
   lastTurn?: Pick<AgentSessionLastTurn, 'state' | 'outcome' | 'at'>
   /** A Home Chat: its owner's, which `--to bot:<name>` without --chat reaches, or a teammate's. */

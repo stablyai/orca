@@ -4,7 +4,6 @@ import { agentJournalItemKey } from '../../../../shared/agent-session/journal/ag
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type * as wire from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import * as ps from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import * as recOpts from '../../../runtime/agent-session/records/agent-session-record-options'
@@ -31,6 +30,7 @@ import {
   resolveSwitchModelDisplayLabel
 } from './structured-agent-session-provider-handoff'
 import { hostSupportsTargetAgent } from './structured-agent-session-provider-switch-commit'
+import { isProviderSwitchAllowedForRecord } from './structured-agent-session-direct-switch'
 
 type StageOpts = {
   now?: () => number
@@ -164,7 +164,7 @@ export async function stageTargetOnRecord(
   })
   const fail = (refusal: ReturnType<typeof refuse>) => ({ ok: false as const, refusal })
   const rec = deps.store.getRecord(sessionId)
-  if (!(deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())) {
+  if (!isProviderSwitchAllowedForRecord(deps, rec)) {
     const m = 'In-chat agent switching is not enabled.'
     return fail(refuse('structured_agent_session_unsupported', { reason: 'hostDisabled' }, m))
   }

@@ -53,7 +53,7 @@ export type QueuedMessageDrainDeps = {
   /** Whether this start has carried on what a restart cut, so a group's waiting posts may go on. */
   restartContinued?: () => boolean
   /** Unreleased, claimed picks are ignored, so gate-off dispatch stays exactly as before. */
-  isProviderSwitchReleased?: () => boolean
+  isProviderSwitchReleased?: (sessionId?: string) => boolean
   logger: StructuredAgentSessionLogger
 }
 
@@ -143,7 +143,8 @@ export class StructuredAgentSessionQueuedMessageDrain {
           try {
             const switchesAgent =
               !!card.targetSelection &&
-              (this.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()) &&
+              (this.deps.isProviderSwitchReleased?.(sessionId) ??
+                isAgentSessionProviderSwitchReleased()) &&
               structuredAgentSessionSendSwitchesAgent(
                 card.targetSelection.agent,
                 this.deps.getRecord(sessionId)?.provider
@@ -209,7 +210,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
     }
     if (result.kind === 'claimed') {
       // A picked card is told at its handover, whatever agent the chat is on by then.
-      if (!(this.deps.isProviderSwitchReleased?.() && result.targetSelection)) {
+      if (!(this.deps.isProviderSwitchReleased?.(sessionId) && result.targetSelection)) {
         this.admitted(sessionId, result)
       }
       this.deps.wakeDelivery(sessionId)

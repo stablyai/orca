@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
-import { isAgentSessionProviderSwitchReleased } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { isProviderSwitchAllowedForRecord } from '../operations/structured-agent-session-direct-switch'
 import { QueuedMessageAdmissionUnavailableError } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { queuePauseHolding } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import {
@@ -80,7 +80,7 @@ export async function handOverSteersAheadOfSend(
   }
   const { deps } = context
   const pauses = await queuedMessages.pauses()
-  const picksApply = deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
+  const picksApply = isProviderSwitchAllowedForRecord(deps, record)
   for (const card of steers) {
     if (queuePauseHolding(pauses, card)) {
       continue

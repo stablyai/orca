@@ -43,6 +43,8 @@ import type { StructuredAgentSessionConversations } from './structured-agent-ses
 import type * as conversation from '../delivery/structured-agent-session-host-delivery'
 import type { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
 import type { wireStructuredAgentSessionQueuedMessages } from '../delivery/structured-agent-session-queued-wiring'
+import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { switchStructuredAgentSessionProvider } from '../operations/structured-agent-session-direct-switch'
 import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
 type Inputs = {
@@ -67,7 +69,9 @@ type HostMutationContext = StructuredAgentSessionMutationContext &
   Pick<
     StructuredAgentSessionClientDelivery,
     'removeStatus' | 'publishRecordNotes' | 'publishStatus'
-  >
+  > & {
+    reconcileLeases: (sessionId?: string) => Promise<unknown>
+  }
 
 export function createStructuredAgentSessionHostMutationContext(
   input: Inputs
@@ -99,6 +103,7 @@ export function createStructuredAgentSessionHostMutationContext(
     publishWorkChanged: (sessionId) => input.clientDelivery.publishGenerationEnded(sessionId),
     publishRecordNotes: input.clientDelivery.publishRecordNotes,
     publishStatus: input.clientDelivery.publishStatus,
+    reconcileLeases: (sessionId?: string) => input.runtimeState.reconcileLeases(sessionId),
     removeStatus: input.clientDelivery.removeStatus,
     sealEventSink: (sessionId) => input.runtimeState.sealEventSink(sessionId),
     captureChildWorkStops: input.clientDelivery.captureChildWorkStops,
@@ -246,6 +251,16 @@ export function structuredAgentSessionMutationDelegates(
     },
     settleLateDispatch: (input: Parameters<typeof settleStructuredAgentSessionLateDispatch>[1]) =>
       settleStructuredAgentSessionLateDispatch(context(), input),
+    switchChatProvider: (
+      sessionId: string,
+      target: {
+        provider: StructuredAgentId
+        model?: string
+        options?: Readonly<Record<string, string>>
+        permissionMode?: string
+        keepPermissionMode?: boolean
+      }
+    ) => switchStructuredAgentSessionProvider(context(), sessionId, target),
     removeStatus: (sessions: readonly RemovedStatusSession[]) => context().removeStatus(sessions)
   }
 }

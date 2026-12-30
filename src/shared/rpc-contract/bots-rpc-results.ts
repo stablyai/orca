@@ -140,6 +140,21 @@ export type BotRpcResults = {
   'bots.avatar.upload': { bot: Bot }
   'bots.chat.open': { sessionId: string }
   'bots.chat.reset': { sessionId: string }
+  'bots.agent.setOffer': { offered: boolean; message: string }
+  'bots.chatPolicy.set': {
+    bot: string
+    change: string
+    autoClose: NonNullable<Bot['chatAutoClose']>
+    idleStopMinutes: number | null
+  }
+  'bots.chat.setAgent': {
+    bot: string
+    chatId: string
+    sessionId: string
+    agent: string
+    model?: string
+    effort?: string
+  }
   'bots.chatTree': BotChatTreeRead
   'bots.chats': { bot: string; chats: BotChatRow[] }
   'bots.chats.adoptContinuedHome': { adopted: boolean }

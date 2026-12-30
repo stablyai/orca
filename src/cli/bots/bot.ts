@@ -13,6 +13,7 @@ import {
   getPresentStringFlag,
   getRepeatedStringFlag
 } from '../arguments/flags'
+import { getOptionalDurationFlag } from '../workspaces/worktree-ps-recent'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -57,11 +58,13 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
   'bot chats': async ({ flags, client, json }) => {
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
+    const idleSinceMs = getOptionalDurationFlag(flags, 'idle-since')
     const result = await callBots(client, 'bots.chats', {
       excludeWorkers: true,
       ...callerChat(),
       ...(botId ? { botId } : {}),
-      ...(flags.has('all') ? { all: true } : {})
+      ...(flags.has('all') ? { all: true } : {}),
+      ...(idleSinceMs === undefined ? {} : { idleSinceMs })
     })
     printResult(result, json, (value) => formatBotChats(value, followUpServerFlag(flags)))
   },

@@ -8,6 +8,11 @@ import {
   type BotCreateOfferRecord
 } from '../../bots/create/bot-proposal'
 import { botSentFilesOf } from '../../bots/connectors/bot-sent-files'
+import {
+  BOT_AGENT_SET_OFFER_FRAME_KIND,
+  BotAgentSetOfferSchema,
+  type BotAgentSetOfferRecord
+} from '../../bots/bot-agent-set-offer'
 import type { NativeChatTextBlock } from '../native-chat-types'
 import type {
   NativeChatBotCardFieldValues,
@@ -30,6 +35,19 @@ function readCreateOffer(block: NativeChatBotCardBlock): BotCreateOfferRecord | 
     const { head, truncated } = frame.payload
     const offer = truncated ? undefined : BotCreateOfferSchema.safeParse(JSON.parse(head)).data
     return offer?.proposal.destination ? offer : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function readAgentSetOffer(block: NativeChatBotCardBlock): BotAgentSetOfferRecord | undefined {
+  const frame = block.providerFrame
+  if (frame?.provider !== 'orca' || frame.kind !== BOT_AGENT_SET_OFFER_FRAME_KIND) {
+    return undefined
+  }
+  try {
+    const { head, truncated } = frame.payload
+    return truncated ? undefined : BotAgentSetOfferSchema.safeParse(JSON.parse(head)).data
   } catch {
     return undefined
   }
@@ -74,6 +92,14 @@ const STATUS_LINE_CARDS = {
   } | null
 } & { sentFilesFrame: (block: NativeChatBotCardBlock) => object | null }
 
+/** Cards carried exclusively in `providerFrame` without a top-level journal field. */
+const FRAME_STATUS_CARDS = {
+  agentSetOffer: (block: NativeChatBotCardBlock) => {
+    const value = readAgentSetOffer(block)
+    return value ? ({ kind: 'agentSetOffer', value } as const) : null
+  }
+}
+
 /** Each message card field's reader and kind. */
 const MESSAGE_CARDS = {
   toolAdded: (message: NativeChatBotMessageCardFields) =>
@@ -98,7 +124,9 @@ type CardOf<Readers extends Record<string, (input: never) => object | null>> = N
 >
 
 /** A card a status line carries. */
-export type NativeChatBlockBotCard = CardOf<typeof STATUS_LINE_CARDS>
+export type NativeChatBlockBotCard =
+  | CardOf<typeof STATUS_LINE_CARDS>
+  | CardOf<typeof FRAME_STATUS_CARDS>
 export type NativeChatBlockBotCardKind = NativeChatBlockBotCard['kind']
 /** A card a whole message is drawn as. */
 export type NativeChatMessageBotCard = CardOf<typeof MESSAGE_CARDS>
@@ -128,7 +156,7 @@ function firstCard<Input, Card>(
 /** Every card a status line carries, in reading order. Each client picks the kinds it draws. */
 export function nativeChatBotCardsOf(block: NativeChatBotCardBlock): NativeChatBlockBotCard[] {
   const cards: NativeChatBlockBotCard[] = []
-  for (const read of Object.values(STATUS_LINE_CARDS)) {
+  for (const read of [...Object.values(STATUS_LINE_CARDS), ...Object.values(FRAME_STATUS_CARDS)]) {
     const card = read(block)
     if (card) {
       cards.push(card)

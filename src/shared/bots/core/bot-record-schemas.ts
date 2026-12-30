@@ -10,6 +10,7 @@ import { AGENT_CHAT_PERMISSION_MODES } from '../../agent-launch/permissions/agen
 import { optionalConnectorAvatarUrl } from '../../connector-message-asker'
 import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
 import { BotLookAroundSchema } from '../look-around/bot-look-around'
+import { BOT_CHAT_AUTO_CLOSE_CHOICES, BOT_CHAT_IDLE_STOP_MAX_MINUTES } from '../bot-chat-lifecycle'
 import { BotLaunchSchema } from '../chats/bot-launch'
 import { BotTidyUpSchema } from '../soul-memory/bot-tidy-up'
 import { BotOfferAnswerSchema } from '../requests/bot-offer-answers'
@@ -46,6 +47,20 @@ export const BOT_NEW_AGENT_PRIORITY: readonly BuiltInBotAgent[] = BOT_AGENTS.fla
 export const BOT_NAME_MAX_LENGTH = 64
 export const BOT_HANDED_PAIRED_WORKSPACES_MAX = 50
 export const BOT_MAX_MEMBERS = 200
+export const BOT_FALLBACK_AGENTS_MAX = 10
+
+export const BotFallbackEntrySchema = lazyZodSchema(() =>
+  z
+    .object({
+      agent: BotAgentSchema,
+      model: z.string().trim().min(1).max(256).optional(),
+      effort: z.string().trim().min(1).max(64).optional()
+    })
+    .strict()
+)
+export const BotFallbackEntryInputSchema = lazyZodSchema(() =>
+  z.union([BotAgentSchema, BotFallbackEntrySchema])
+)
 
 const BotNameText = lazyZodSchema(() =>
   z
@@ -234,6 +249,12 @@ export const BotSchema = lazyZodSchema(() =>
     /** The owner's model and options for `agent`; absent on older bots and dropped by older hosts. */
     // A malformed value reads as unset rather than losing the whole bot.
     launch: BotLaunchSchema.optional().catch(undefined),
+    /** Ordered fallback entries (string or `{ agent, model? }`) tried automatically on usage limits. */
+    fallbackAgents: z
+      .array(BotFallbackEntryInputSchema)
+      .max(BOT_FALLBACK_AGENTS_MAX)
+      .optional()
+      .catch(undefined),
     launchRevision: z.number().int().nonnegative().optional().catch(undefined),
     notifications: BotNotificationsSchema,
     members: z.array(BotMemberSchema),
@@ -298,6 +319,17 @@ export const BotSchema = lazyZodSchema(() =>
     /** Days an untouched item waits before it moves to Stale, or never;
      *  absent is 5. Older hosts drop it. */
     itemsStale: BotItemsStaleSchema.optional().catch(undefined),
+    /** Whether a finished chat closes by itself; absent is on-item-done. Older hosts drop it. */
+    chatAutoClose: z.enum(BOT_CHAT_AUTO_CLOSE_CHOICES).optional().catch(undefined),
+    /** Minutes a chat of this bot sits idle before its agent stops, 0 never; absent follows the
+     *  host's Settings. Older hosts drop it. */
+    chatIdleStopMinutes: z
+      .number()
+      .int()
+      .min(0)
+      .max(BOT_CHAT_IDLE_STOP_MAX_MINUTES)
+      .optional()
+      .catch(undefined),
     /** Its own answers to how it works; absent follows the host's default (`botWorkChoices`).
      *  Older hosts drop them. */
     codeWork: BotCodeWorkSchema.optional().catch(undefined),
@@ -350,6 +382,8 @@ export const BotSchema = lazyZodSchema(() =>
   })
 )
 
+export type BotFallbackEntry = z.infer<typeof BotFallbackEntrySchema>
+export type BotFallbackEntryInput = z.infer<typeof BotFallbackEntryInputSchema>
 export type BotMember = z.infer<typeof BotMemberSchema>
 export type BotNotifications = z.infer<typeof BotNotificationsSchema>
 export type BotSlackApp = z.infer<typeof BotSlackAppSchema>

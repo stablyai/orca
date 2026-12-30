@@ -21,6 +21,7 @@ import { prepareSessionRecipient } from './session-recipient'
 import { sendRecipientRefusal } from './legacy-attachment-recipient-refusal'
 import { sendPointToPointMessage } from './send-point-to-point'
 import { sendGroupMessage } from './send-group'
+import { noteBotWorkerDone } from '../../../../../bots/bot-worker-done-mark'
 import { sendWorkerControlMail, withUnavailableSendInterrupt } from './worker-turn-interrupt'
 import { joinsWorkersItMails } from '../../../../../bots/turns/bot-read-for'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
@@ -304,6 +305,13 @@ export const ORCHESTRATION_SEND_METHODS = [
           bindGroupMail,
           joinWorker
         })
+        // A bot chat's final report: its chat may close once the turn that sent it ends.
+        noteBotWorkerDone(
+          runtime.parts.bots.records,
+          orchestrationCaller,
+          params.type,
+          sent.receipt
+        )
         return finishPointToPointReceipt(runtime, to, sent, takenByWaiter, fed, params.type)
       }
       return sendGroupMessage({

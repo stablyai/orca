@@ -23,7 +23,7 @@ import type { ResetContinueGate } from '../../../telemetry/native-chat-reset-con
 type HeldReason = Exclude<ResetContinueGate, 'sent' | 'ended'>
 
 /** Sends per 10 s pass; 64 limited chats freed by one reset start over about 5 minutes. */
-const USAGE_LIMIT_CONTINUE_SENDS_PER_PASS = 2
+export const USAGE_LIMIT_CONTINUE_SENDS_PER_PASS = 2
 /** Restarts counted at once before the next stopped chat waits. Work Orca did not restart never
  *  counts: a host busier than this would hold a stopped chat for good. */
 const USAGE_LIMIT_CONTINUE_MAX_RESTARTS = 12
@@ -264,8 +264,10 @@ export async function sendDueUsageLimitContinues<
   restarts: Map<string, UsageLimitRestart>
   send: (id: string, cut: T['cut'], entry: T) => Promise<boolean | void>
   onDeferred?: (entry: T, reason: 'queue_or_busy') => void
+  /** Chats a bot fallback already continued this pass. */
+  switched?: ReadonlySet<string>
 }): Promise<void> {
-  const { due, deps, restarts, send, onDeferred } = args
+  const { due, deps, restarts, send, onDeferred, switched } = args
   due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
   const now = deps.now()
   for (const [id, restart] of restarts) {
@@ -279,7 +281,7 @@ export async function sendDueUsageLimitContinues<
       restart.idleSince = idleSince
     }
   }
-  let sent = 0
+  let sent = switched?.size ?? 0
   for (const next of due) {
     if (sent >= USAGE_LIMIT_CONTINUE_SENDS_PER_PASS) {
       onDeferred?.(next, 'queue_or_busy')
@@ -288,6 +290,9 @@ export async function sendDueUsageLimitContinues<
     // Before the send and its restart slot: a later pass asks again, and no attempt is spent.
     if (await deps.distroAsleep?.(next.id)) {
       onDeferred?.(next, 'queue_or_busy')
+      continue
+    }
+    if (switched?.has(next.id)) {
       continue
     }
     let reservedRestart = false
