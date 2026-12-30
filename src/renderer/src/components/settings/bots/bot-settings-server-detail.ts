@@ -1,8 +1,8 @@
 // Why a server group in Settings › Bots can't show its bots. A paired machine's own WSL host is
 // reached through that machine: only that machine starts or updates it, so its line says so.
 import type { Translate } from '@/i18n/use-translate'
-import type { RelayedWslHostView } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
-import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import type { RelayedWslHostView } from '#shared/remote-runtime/relay/relayed-wsl-host-view'
+import { relayedWslHostOf } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import type { BotSettingsComputer } from './bot-settings-computers'
 import { useAppStore } from '@/store'
 import { isRelayedWslMachineLive } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-statuses'
