@@ -172,20 +172,6 @@ export function markUnclaimedUploadForSweep(
   return Number(result.changes) > 0
 }
 
-export function listUploadsBeingSwept(db: Database.Database): string[] {
-  return db
-    .prepare('SELECT upload_id FROM agent_session_attachment_sweeps')
-    .all()
-    .flatMap((row) =>
-      typeof row === 'object' &&
-      row !== null &&
-      'upload_id' in row &&
-      typeof row.upload_id === 'string'
-        ? [row.upload_id]
-        : []
-    )
-}
-
 export function finishUploadSweep(db: Database.Database, uploadId: string): void {
   db.prepare('DELETE FROM agent_session_attachment_sweeps WHERE upload_id = ?').run(uploadId)
 }

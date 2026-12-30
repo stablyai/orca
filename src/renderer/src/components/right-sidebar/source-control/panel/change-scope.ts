@@ -3,6 +3,7 @@ import type {
   GitHistoryResult
 } from '../../../../../../shared/git/history/git-history-types'
 import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import {
   includesComposedSearchText,
@@ -120,12 +121,12 @@ export function filterHistoryCommits(
   if (!query) {
     return items
   }
-  const folded = toComposedSearchQuery(query)
+  const folded = toComposedSearchQuery(foldSearchText(query))
   return items.filter(
     (item) =>
-      includesComposedSearchText(item.subject.toLowerCase(), folded) ||
+      includesComposedSearchText(foldSearchText(item.subject), folded) ||
       item.id.startsWith(folded.lower) ||
-      (item.author !== undefined && includesComposedSearchText(item.author.toLowerCase(), folded))
+      (item.author !== undefined && includesComposedSearchText(foldSearchText(item.author), folded))
   )
 }
 

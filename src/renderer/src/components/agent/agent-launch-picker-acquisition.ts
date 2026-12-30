@@ -96,8 +96,7 @@ class AgentPickerAcquisition {
       this.entries = this.project()
     }
     observer.publish(this.entries)
-    this.admit('catalog')
-    this.admit('refresh')
+    this.prioritize()
     this.admit('support')
     return () => {
       this.observers.delete(observer)
@@ -222,20 +221,33 @@ class AgentPickerAcquisition {
     }
   }
 
+  prioritize() {
+    this.admit('catalog')
+    this.admit('refresh')
+  }
+
   private admit(kind: ReadKind) {
     while (
       this.observers.size &&
-      this.outstanding[kind] < MAX_READS[kind] &&
+      this.outstanding[kind] <= MAX_READS[kind] &&
       this.queued[kind].size
     ) {
       const usable = [...this.queued[kind]]
       const priorities = [...this.observers].map((o) => o.selected())
-      const index =
-        usable.find((index) =>
-          kind === 'support'
-            ? priorities.includes(this.entries[index].agent)
-            : this.jobs[index].indices.some((i) => priorities.includes(this.entries[i].agent))
-        ) ?? usable[0]
+      const selected = usable.find((index) =>
+        kind === 'support'
+          ? priorities.includes(this.entries[index].agent)
+          : this.jobs[index].indices.some((i) => priorities.includes(this.entries[i].agent))
+      )
+      // A switch can happen while every ordinary read is waiting. Allow one
+      // extra selected catalog per queue, never speculative reads or support.
+      if (
+        this.outstanding[kind] === MAX_READS[kind] &&
+        (kind === 'support' || selected === undefined)
+      ) {
+        break
+      }
+      const index = selected ?? usable[0]
       if (index === undefined) {
         break
       }
@@ -324,6 +336,10 @@ export function observeAgentPickerAcquisition(
     pending.set(key, resource)
   }
   return resource.observe(observer)
+}
+
+export function prioritizeAgentPickerCatalog(key: string) {
+  pending.get(key)?.prioritize()
 }
 
 export function retryAgentPickerCatalog(key: string, agent: string, relist = false) {

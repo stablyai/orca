@@ -221,9 +221,41 @@ it.each([
   ],
   ['linux', 'at _i (file:///home/alice/.local/share/orca/assets/client-CXJwj0PF.js:8:27510)'],
   ['win32 URL', 'at _i (file:///C:/Users/alice/AppData/orca/assets/Terminal-CHo8p2a1.js:1:7269)'],
-  ['win32 backslash', 'at _i (C:\\Users\\alice\\AppData\\orca\\Terminal-CHo8p2a1.js:1:7269)']
-])('redacts a %s stack frame whole', (_platform, frame) => {
-  expect(sanitizeCrashReportString(frame, 4_000)).toBe('at _i ([redacted-path])')
+  ['win32 backslash', 'at _i (C:\\Users\\alice\\AppData\\orca\\Terminal-CHo8p2a1.js:1:7269)'],
+  ['spaced win32', 'at _i (C:\\Users\\Alice Smith\\Client X\\index.js:1:7269)'],
+  ['spaced win32 forward-slash', 'at _i (C:/Users/Alice Smith/Client X/index.js:1:7269)'],
+  ['spaced win32 with brackets', 'at _i (C:\\Program Files (x86)\\Client X\\index.js:1:7269)'],
+  ['spaced UNC', 'at _i (\\\\srv\\Client Share\\index.js:1:7269)'],
+  ['spaced darwin', 'at _i (/Users/alice/Client Projects/index.js:1:7269)'],
+  [
+    'spaced async CRLF',
+    'Error: x\r\n    at async C:\\Users\\Alice Smith\\a.js:1:2\r\nread C:\\a.txt at noon',
+    'Error: x\r\n    at async [redacted-path]\r\nread [redacted-path] at noon'
+  ],
+  [
+    'spaced cut-off',
+    'Error: x\n    at fs (node:fs:1:2)\n    at _i (C:\\Users\\Alice Smith\\Client X\\ind',
+    'Error: x\n    at fs (node:fs:1:2)\n    at _i ([redacted-path]'
+  ],
+  [
+    'spaced two-on-one-line',
+    'at f (/Users/alice/Client Projects/a.js:1:2) at g (/Users/bob smith/b.js:3:4)',
+    'at f ([redacted-path]) at g ([redacted-path])'
+  ],
+  [
+    'spaced quoted',
+    'at open "/Users/alice/Client Secret /x/a.js":1:2',
+    'at open [redacted-path]:1:2'
+  ],
+  [
+    'spaced secret-bearing',
+    `at sk-${'a1'.repeat(12)} (C:\\Users\\Alice Smith\\a.js?sk-${'b2'.repeat(12)}:1:2)`,
+    'at [redacted-secret] ([redacted-path])'
+  ]
+])('redacts a %s stack frame whole', (_platform, frame, expected = 'at _i ([redacted-path])') => {
+  const once = sanitizeCrashReportString(frame, 4_000)
+  expect(once).toBe(expected)
+  expect(sanitizeCrashReportString(once, 4_000)).toBe(once)
 })
 
 it('leaves bare file:// in prose alone and does not cross newlines in quoted file URLs', () => {
@@ -318,4 +350,18 @@ it('redacts bare JWTs in crash reports and secret checks without touching lookal
   expect(containsSecretLike(prose)).toBe(false)
   expect(redactSecretLike(prose)).toBe(prose)
   expect(sanitizeCrashReportString(prose)).toBe(prose)
+})
+
+it('redacts Linear API keys without touching lookalikes', () => {
+  const key = ['lin_api', 'a1B2c3D4e5F6g7H8i9J0'.repeat(2)].join('_')
+  const text = `linear sync failed with ${key}.`
+  const expected = 'linear sync failed with [redacted-secret].'
+  expect(containsSecretLike(text)).toBe(true)
+  expect(redactSecretLike(text)).toBe(expected)
+  expect(sanitizeCrashReportString(text)).toBe(expected)
+  expect(sanitizeCrashReportString(expected)).toBe(expected)
+
+  const prose = `lin_api_key lin_api_short123 my${key} ${key}-suffix`
+  expect(containsSecretLike(prose)).toBe(false)
+  expect(redactSecretLike(prose)).toBe(prose)
 })

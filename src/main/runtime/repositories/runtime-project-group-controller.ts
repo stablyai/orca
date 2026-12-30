@@ -34,6 +34,7 @@ import {
   getFolderWorkspacePathStatus,
   getFolderWorkspacePathStatusForPath
 } from '../../project-groups/folder-workspace-path-status'
+import { offlineWslFolderRefusal } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { FolderWorkspaceCreateRefusedError } from '../../project-groups/folder-workspace-create-refusal'
 import {
   runtimeVisibleFolderWorkspace,
@@ -231,10 +232,15 @@ export class RuntimeProjectGroupController {
       // An explicit folder on a WSL host must not be a Windows drive; refused before any store write.
       await refuseWslHostWindowsDrivePath(folderPath)
     }
+    const connectionId = input.connectionId ?? group.connectionId ?? null
+    const offlineRefusal = connectionId ? null : offlineWslFolderRefusal(folderPath)
+    if (offlineRefusal) {
+      throw new FolderWorkspaceCreateRefusedError(offlineRefusal)
+    }
     const status = await getFolderWorkspacePathStatusForPath({
       folderPath,
       projectGroupId: group.id,
-      connectionId: input.connectionId ?? group.connectionId ?? null,
+      connectionId,
       projectGroups,
       repos: store.getRepos()
     })

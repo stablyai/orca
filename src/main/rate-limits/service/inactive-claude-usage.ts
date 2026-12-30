@@ -17,7 +17,7 @@ import {
 } from './service-result-policy'
 import type { UsageReadingHistory } from './usage-reading-history'
 
-/** Usage of the saved Claude accounts that are not selected. */
+/** Usage of the saved Claude accounts other than the one the poll reads. */
 export class InactiveClaudeUsage {
   readonly cache = new Map<string, ProviderRateLimits>()
   readonly fetching = new Set<string>()

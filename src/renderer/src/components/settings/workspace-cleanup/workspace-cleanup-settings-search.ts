@@ -32,7 +32,8 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
         ),
         keywords: searchKeywords([
           ...cleanupKeywords(),
-          ['components.settings.workspaceCleanup.search.manual', 'manual']
+          ['components.settings.workspaceCleanup.search.manual', 'manual'],
+          ['components.settings.workspaceCleanup.manual.label', 'Delete workspaces you pick']
         ])
       },
       // The Automatic cleanup heading, shown whether rules are off, on or running.

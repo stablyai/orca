@@ -104,7 +104,9 @@ export function buildMobileSourceControlActions(
     disabled: busy || item.disabled,
     // Force push stays, last and red; when it is blocked, one line says why. The rest show only when they apply.
     // Rows disabled only because something is running stay, greyed, so the menu keeps its shape.
-    inapplicable: !busy && item.disabled && item.kind !== 'force_push',
+    // Before the first commit there is nothing to explain, so force push goes too.
+    inapplicable:
+      item.kind === 'force_push' ? ctx.publishBlockedByNoCommits : !busy && item.disabled,
     hint: item.disabled && item.kind === 'force_push' ? item.title : undefined,
     loading: args.busyAction === actionId,
     skipAutoClose: true,

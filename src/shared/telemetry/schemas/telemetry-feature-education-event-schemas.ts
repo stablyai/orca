@@ -40,6 +40,8 @@ export const contextualTourOutcomeSchema = lazyZodSchema(() =>
       tour_id: featureEducationContextualTourIdSchema,
       source: featureEducationSourceSchema,
       outcome: z.enum(CONTEXTUAL_TOUR_OUTCOMES),
+      sidebar_view_interacted: z.boolean().optional(),
+      sidebar_view_start: z.enum(['threads', 'workspaces']).optional(),
       steps_seen: z.number().int().min(0).max(8),
       total_steps: z.number().int().min(1).max(8),
       furthest_step_index: z.number().int().min(1).max(8).optional(),

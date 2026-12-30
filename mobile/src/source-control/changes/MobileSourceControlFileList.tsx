@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { ActivityIndicator, Pressable, SectionList, Text, View } from 'react-native'
+import { shortRefLabel } from '../../../../src/shared/source-control/short-ref-label'
 import { SectionHeader } from '../../components/list/ListGroup'
 import {
   BranchFileRow,
@@ -143,7 +144,7 @@ export function MobileSourceControlFileList({
       trailing: compare?.summary.baseRef ? (
         <Text style={styles.sectionMeta}>
           {t('sourceControl.fileList.versusBase', 'vs {{base}}', {
-            base: compare.summary.baseRef.replace(/^origin\//, '')
+            base: shortRefLabel(compare.summary.baseRef).replace(/^origin\//, '')
           })}
         </Text>
       ) : undefined,

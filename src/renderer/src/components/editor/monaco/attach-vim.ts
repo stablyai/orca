@@ -1,5 +1,6 @@
 import type { editor } from 'monaco-editor'
 import { StatusBar, VimMode } from 'monaco-vim'
+import { defineVimDisplayLineMotions } from './vim-display-line-motions'
 import './vim-register-clipboard'
 
 export function attachVim(
@@ -7,6 +8,7 @@ export function attachVim(
   status: HTMLElement,
   save: () => void
 ): () => void {
+  defineVimDisplayLineMotions(editor)
   // The bundled initializer refocuses the editor on disposal, even from another pane.
   const bar = new StatusBar(status, editor)
   const vim = Object.assign(new VimMode(editor), { save })

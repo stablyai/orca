@@ -167,7 +167,7 @@ export function WorktreeCardTitleStatusProvider({
   const moved = Boolean(card.windowMarkerOwnerKey)
   const agents = card.inlineAgentRows
   const signals = useSlotAgentSignals(agents)
-  const sleepingMail = useHasSleepingMail(worktree.id, v2)
+  const sleepingMail = useHasSleepingMail(worktree.id, v2 && !card.tab?.besideAgents)
   const pendingBrowserPrompt = useWorktreeHasHeldBrowserPrompt(worktree.id, v2 && !card.tab)
   const offline = card.isRuntimeDisconnected || card.isSshDisconnected
   // Why: only v2's title shows VM state; v1's status lane already subscribes to it.

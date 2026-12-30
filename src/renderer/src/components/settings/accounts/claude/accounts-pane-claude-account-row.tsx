@@ -116,7 +116,7 @@ export function renderClaudeAccountRow(
             onCancel={clearRenameTarget}
             onSave={(displayName) => {
               clearRenameTarget()
-              void renameAccount(
+              return renameAccount(
                 renameTargetFor('claude', account, accountRuntimeView),
                 displayName
               )

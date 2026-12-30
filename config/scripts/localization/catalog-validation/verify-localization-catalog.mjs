@@ -1,9 +1,10 @@
-import { hash } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import process from 'node:process'
+import { visit as visitJson } from 'jsonc-parser'
 
 // TypeScript 7 is a native CLI; AST consumers still need the legacy JavaScript API.
 import ts from 'typescript-api'
@@ -22,6 +23,7 @@ import {
   resolveLocaleSourceKey,
   syncLocalePluralForms
 } from '../../locale-catalog/locale-plural-forms.mjs'
+import { reportNewHashedKeys } from './verify-localization-catalog-hashed-keys.mjs'
 import {
   collectSearchKeywordTuples,
   createSearchKeywordNames,
@@ -315,8 +317,35 @@ function applyMissingEnglishEntries(catalog, missing) {
   return changed
 }
 
-// Why: JSON.parse silently keeps the last duplicate key.
+// Only build a syntax tree for diagnostics. JSON.parse would silently keep the last duplicate.
+function needsDuplicateDiagnostics(text) {
+  const objects = []
+  let check = false
+  visitJson(text, {
+    onObjectBegin() {
+      objects.push(new Set())
+    },
+    onObjectProperty(name) {
+      const keys = objects.at(-1)
+      if (keys.has(name)) {
+        check = true
+      }
+      keys.add(name)
+    },
+    onObjectEnd() {
+      objects.pop()
+    },
+    onError() {
+      check = true
+    }
+  })
+  return check
+}
+
 function collectDuplicateCatalogKeys(fileName, text) {
+  if (!needsDuplicateDiagnostics(text)) {
+    return []
+  }
   const sourceFile = ts.parseJsonText(fileName, text)
   const duplicates = []
   const visit = (node, prefix) => {
@@ -465,8 +494,14 @@ export async function collectLocalizationReferences(
   const cache = openCloneResultCache(root, {
     name: 'localization-references-v1',
     disableVariable: 'ORCA_LOCALIZATION_REFERENCES_CACHE',
-    signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
-    maxEntries: 40_000
+    // Avoid loading desktop references during a mobile scan and vice versa.
+    signature: () =>
+      createHash('sha256')
+        .update(analysisSignature(import.meta.filename, ['typescript-api']))
+        .update(JSON.stringify(roots))
+        .digest('hex'),
+    maxEntries: 40_000,
+    shardByBase64Prefix: true
   })
 
   for (const sourceRoot of sourceRoots) {
@@ -478,7 +513,11 @@ export async function collectLocalizationReferences(
         continue
       }
       // Results name the file, so the path is part of the key.
-      const key = hash('sha256', `${normalizePath(root, filePath)}\0${sourceText}`)
+      const key = createHash('sha256')
+        .update(normalizePath(root, filePath))
+        .update('\0')
+        .update(sourceText)
+        .digest('base64url')
       let found = cache.get(key)
       if (!found) {
         const violations = []
@@ -624,5 +663,7 @@ export async function main(
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exit(await main())
+  const options = parseArgs(process.argv.slice(2))
+  const exitCode = await main(process.cwd(), options)
+  process.exit(exitCode || reportNewHashedKeys(process.cwd(), options.surface))
 }

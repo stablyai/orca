@@ -9,6 +9,7 @@ import {
   WSL_MOVE_REFUSAL_VALUES
 } from '#shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
 import type {
+  WslMoveBlocker,
   WslMoveRefusal,
   WslMoveRefusedProject,
   WslMoveRefusalCode,
@@ -19,7 +20,12 @@ import type { WslMoveCutoverPhase, WslMoveInitiator } from '#shared/wsl-move/wsl
 import type { WslMoveDriverDeps } from '../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { track } from './client'
 import { wslMoveErrorCode } from '#shared/wsl-move/wsl-move-error-code'
+import {
+  wslMovePathConflictsWith,
+  wslMoveUnverifiableReasons
+} from '#shared/wsl-move/wsl-move-unverifiable-reason'
 import { wslMoveResetReason } from './wsl-move-reset-reason'
+import { observeWslMoveSleeps } from './wsl-move-sleep-telemetry'
 
 type Props = EventProps<'wsl_move'>
 
@@ -55,13 +61,6 @@ function bytesBucket(bytes: number): Props['bytes_bucket'] {
     return '1mb_10mb'
   }
   return bytes < 100 * mb ? '10mb_100mb' : 'gte_100mb'
-}
-
-function unprovenChatsProps(count: number): Pick<Props, 'unproven_chats_bucket'> {
-  if (count === 0) {
-    return {}
-  }
-  return { unproven_chats_bucket: count === 1 ? '1' : count <= 5 ? '2_5' : 'gte_6' }
 }
 
 function phaseValue(phase: WslMoveCutoverPhase | null): Props['phase'] {
@@ -104,6 +103,29 @@ export function wslMoveHostFailureProps(refusal: WslMoveRefusal): Pick<Props, 'h
     : {}
 }
 
+/** What fills a `manifest_too_large` move; nothing for any other refusal. */
+export function wslMoveLargestPartProps(
+  refusal: WslMoveRefusal
+): Pick<Props, 'manifest_largest_part'> {
+  return refusal.code === 'wsl_move_manifest_too_large' && refusal.largestPart
+    ? { manifest_largest_part: refusal.largestPart }
+    : {}
+}
+
+/** What stopped a `scope_changed` move after its pause; nothing for any other refusal. */
+export function wslMoveChangedPartProps(refusal: WslMoveRefusal): Pick<Props, 'changed_part'> {
+  return refusal.code === 'wsl_move_scope_changed' && refusal.changedPart
+    ? { changed_part: refusal.changedPart }
+    : {}
+}
+
+/** Which saved state an `export_incomplete` move could not take; nothing for any other refusal. */
+export function wslMoveExportReasonProps(refusal: WslMoveRefusal): Pick<Props, 'export_reason'> {
+  return refusal.code === 'wsl_move_export_incomplete'
+    ? { export_reason: refusal.exportReason ?? 'other' }
+    : {}
+}
+
 /** Why Orca could not prepare a move, from the refusal's code; `none` when it carries none. */
 export function wslMoveRefusalReason(refusal: WslMoveRefusal): Props['reset_reason'] {
   return refusal.errorCode ? wslMoveResetReason(refusal.errorCode, refusal.errorCode) : 'none'
@@ -116,6 +138,20 @@ export function wslMoveLeftOutReasonProps(
   const codes = new Set(refused?.map(({ reason }) => reason.replaceAll('-', '_')))
   const reasons = WSL_MOVE_LEFT_OUT_REASON_VALUES.filter((value) => codes.has(value))
   return reasons.length > 0 ? { left_out_reasons: reasons } : {}
+}
+
+export function wslMoveUnverifiableReasonProps(
+  blockers: readonly WslMoveBlocker[] | undefined
+): Pick<Props, 'unverifiable_reasons'> {
+  const reasons = wslMoveUnverifiableReasons(blockers)
+  return reasons.length > 0 ? { unverifiable_reasons: reasons } : {}
+}
+
+export function wslMovePathConflictProps(
+  refused: readonly WslMoveRefusedProject[] | undefined
+): Pick<Props, 'path_conflict_with'> {
+  const owners = wslMovePathConflictsWith(refused)
+  return owners.length > 0 ? { path_conflict_with: owners } : {}
 }
 
 export function wslMoveOutcomeProps(
@@ -133,6 +169,7 @@ export function wslMoveOutcomeProps(
         refusal: 'none',
         phase: phaseValue(result.phase),
         reset_reason: 'none',
+        ...wslMovePathConflictProps(result.refused),
         ...wslMoveLeftOutReasonProps(result.refused),
         ...base
       }
@@ -147,6 +184,11 @@ export function wslMoveOutcomeProps(
           : wslMoveRefusalReason(result),
         ...wslMovePauseReasonProps(result),
         ...wslMoveHostFailureProps(result),
+        ...wslMoveLargestPartProps(result),
+        ...wslMoveChangedPartProps(result),
+        ...wslMoveExportReasonProps(result),
+        ...wslMoveUnverifiableReasonProps(result.blockers),
+        ...wslMovePathConflictProps(result.refused),
         ...wslMoveLeftOutReasonProps(result.refused),
         ...base
       }
@@ -157,7 +199,12 @@ export function wslMoveOutcomeProps(
         refusal: 'none',
         phase: phaseValue(observed.phase),
         reset_reason: wslMoveResetReason(result.detail, result.errorCode),
-        ...(result.outcome === 'waiting-for-host' ? wslMoveLeftOutReasonProps(result.refused) : {}),
+        ...(result.outcome === 'waiting-for-host'
+          ? {
+              ...wslMovePathConflictProps(result.refused),
+              ...wslMoveLeftOutReasonProps(result.refused)
+            }
+          : {}),
         ...base
       }
   }
@@ -186,19 +233,11 @@ export async function runTrackedWslMove(
     phase: null,
     bytesTotal: 0
   }
-  // By id: a move sleeps its chats twice, and again after a failure.
-  const unprovenChats = new Set<string>()
+  const sleeps = observeWslMoveSleeps(deps.quiesce)
   const tracked: WslMoveDriverDeps = {
     ...deps,
     initiator,
-    quiesce: {
-      ...deps.quiesce,
-      sleepWorkspaces: async (workspaceIds, pausedIds) => {
-        const slept = await deps.quiesce.sleepWorkspaces(workspaceIds, pausedIds)
-        slept.unprovenChatIds?.forEach((id) => unprovenChats.add(id))
-        return slept
-      }
-    },
+    quiesce: sleeps.quiesce,
     progress: (event) => {
       observed.phase = event.phase ?? observed.phase
       observed.bytesTotal = event.bytesTotal ?? observed.bytesTotal
@@ -226,7 +265,7 @@ export async function runTrackedWslMove(
       reset_reason: wslMoveResetReason(errorMessage(error), wslMoveErrorCode(error)),
       duration_bucket: durationBucket(Math.max(0, deps.now().getTime() - startedAt)),
       bytes_bucket: bytesBucket(observed.bytesTotal),
-      ...unprovenChatsProps(unprovenChats.size),
+      ...sleeps.props(),
       initiator
     })
     throw error
@@ -236,7 +275,7 @@ export async function runTrackedWslMove(
       ...observed,
       durationMs: Math.max(0, deps.now().getTime() - startedAt)
     }),
-    ...unprovenChatsProps(unprovenChats.size),
+    ...sleeps.props(),
     initiator
   })
   return result

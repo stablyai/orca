@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   canonicalExecutionHostId,
   getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../src/shared/execution-host/execution-host'
@@ -25,6 +26,7 @@ import {
 import { getRepoIdFromWorktreeId } from '../../../../../src/shared/worktree/id'
 import { routeExecutionHostOf } from '../../../worktree/row-presentation/host-list-highlight'
 import { isRepoHiddenFromProjects } from '../../../../../src/shared/project/catalog/hidden-projects'
+import { resolveDraftProject } from '../../launcher/launcher-draft-project'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 
 const NO_SERVER_CLIENTS: ReadonlyMap<ExecutionHostId, RpcClient> = new Map()
@@ -94,6 +96,10 @@ export function useNewWorkspaceRepositories(args: {
   preferLast?: boolean
   /** Picked once it is listed, in place of the last visited repo. */
   initialRepo?: { id: string; executionHostId: ExecutionHostId }
+  /** The project shown on the computer the launcher was just moved from. */
+  movedProject?: string | null
+  /** The project the unsent text was written for. */
+  draftProject?: string | null
   /** Desktop's configured default host for new worktrees; null/undefined keeps Automatic behavior. */
   defaultWorktreeHostId?: ExecutionHostId | null
 }): {
@@ -123,6 +129,8 @@ export function useNewWorkspaceRepositories(args: {
     hostId,
     visible,
     initialRepo,
+    movedProject,
+    draftProject,
     defaultWorktreeHostId
   } = args
   const normalizedDefaultHostId = normalizeDefaultWorktreeHostId(defaultWorktreeHostId)
@@ -196,10 +204,22 @@ export function useNewWorkspaceRepositories(args: {
       ? eligible.filter((repo) => getRepoExecutionHostId(repo) === initialRepoHost)
       : eligible
   }, [admittedRepo, allRepos, initialRepoHost, initialRepoId])
+  // A failed send may restore its checkout after the last visit has locked auto-selection.
+  const restoreProject = draftProject || movedProject
+  const restored = useMemo(
+    () =>
+      initialRepoId
+        ? undefined
+        : resolveDraftProject(repos, restoreProject, selectionLocked && !!pickedRepo),
+    [initialRepoId, repos, restoreProject, selectionLocked, pickedRepo]
+  )
   // Derive the pick so it follows updated listings and disappears when its host stops listing it.
   const selectedRepo = useMemo(
-    () => refreshMobileNewWorkspaceDialogSelectedRepo(repos, pickedRepo),
-    [pickedRepo, repos]
+    () =>
+      restored !== undefined
+        ? restored
+        : refreshMobileNewWorkspaceDialogSelectedRepo(repos, pickedRepo),
+    [pickedRepo, repos, restored]
   )
   const loadedServerHostIds = useMemo(() => new Set(serverRepos.keys()), [serverRepos])
   const { initialMatch, waitingForRelayServers, selectionSettled } =
@@ -226,12 +246,18 @@ export function useNewWorkspaceRepositories(args: {
 
   useEffect(() => {
     // An edited form must wait for the same host and repo or an explicit new pick.
-    if (!visible || (pickedRepo && selectionLockRef.current === 'user')) {
+    if (!visible || (restored === undefined && pickedRepo && selectionLockRef.current === 'user')) {
       return
     }
     if (initialRepoId) {
       if (!selectedRepo && initialMatch) {
         setPickedRepo(initialMatch)
+      }
+      return
+    }
+    if (restored !== undefined) {
+      if (restored && (!pickedRepo || !isSameMobileWorkspaceRepo(pickedRepo, restored))) {
+        setPickedRepo(restored)
       }
       return
     }
@@ -265,7 +291,10 @@ export function useNewWorkspaceRepositories(args: {
       return
     }
     const preferredRepo = resolvePreferredNewWorkspaceRepo(
-      repos,
+      normalizedDefaultHostId === LOCAL_EXECUTION_HOST_ID &&
+        repos.some((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
+        ? repos.filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
+        : repos,
       lastVisitedRepo.repoId,
       normalizedDefaultHostId
     )
@@ -283,6 +312,7 @@ export function useNewWorkspaceRepositories(args: {
       setPickedRepo(preferredRepo)
     }
   }, [
+    restored,
     initialMatch,
     initialRepoId,
     lastVisit,

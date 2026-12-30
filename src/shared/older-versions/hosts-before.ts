@@ -2,7 +2,6 @@ import { hasRuntimeRpcErrorCode } from '../remote-runtime/rpc/runtime-rpc-error-
 
 /** Releases that brought an RPC method we have a fallback for. Delete one once older hosts are refused; the type checker then lists its fallbacks. */
 export const HOSTS_BEFORE = {
-  v1_4_3: 'v1.4.3',
   v1_4_5: 'v1.4.5',
   v1_4_9: 'v1.4.9',
   v1_4_22: 'v1.4.22',
@@ -11,9 +10,7 @@ export const HOSTS_BEFORE = {
   v1_4_68: 'v1.4.68',
   v1_4_82: 'v1.4.82',
   v1_4_84: 'v1.4.84',
-  v1_4_102: 'v1.4.102',
   v1_4_105: 'v1.4.105',
-  v1_4_144: 'v1.4.144',
   v1_4_149: 'v1.4.149',
   v1_4_151: 'v1.4.151',
   v1_4_153: 'v1.4.153',
@@ -71,7 +68,8 @@ export const HOSTS_BEFORE = {
   v1_4_315: 'v1.4.315',
   v1_4_321: 'v1.4.321',
   v1_4_323: 'v1.4.323',
-  v1_4_327: 'v1.4.327'
+  v1_4_327: 'v1.4.327',
+  v1_4_328: 'v1.4.328'
 } as const
 
 export type HostsBefore = (typeof HOSTS_BEFORE)[keyof typeof HOSTS_BEFORE]

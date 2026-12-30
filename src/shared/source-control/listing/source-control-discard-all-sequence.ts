@@ -2,6 +2,11 @@ import type { GitStatusEntry } from '../../git/status/git-status-types'
 
 export type DiscardAllArea = 'staged' | 'unstaged' | 'untracked'
 
+// Status marks directory rows with a trailing slash. Both host path validators strip it.
+export function keepDiscardDirectoryMarker(requested: string, normalized: string): string {
+  return requested.endsWith('/') ? `${normalized}/` : normalized
+}
+
 /** Exclude unresolved/local resolutions from bulk discard to avoid recreating conflicts or losing resolved work. */
 export function getDiscardAllPaths(
   entries: readonly GitStatusEntry[],

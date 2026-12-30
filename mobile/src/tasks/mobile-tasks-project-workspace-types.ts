@@ -50,6 +50,7 @@ export type TaskItem =
       title: string
       subtitle: string
       status: string
+      statusBeforeEdit?: string
       updatedAt: string
       source: LinearIssue
     }

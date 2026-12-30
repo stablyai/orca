@@ -11,7 +11,7 @@ import {
   isBunVirtualPath
 } from '#shared/runtime/bun-compiled-executable'
 import { ensureWorkerSendLedger, releaseWorkerSendLedgerSlot } from './worker-send-ledger'
-import type { WorkerThreadRole } from './worker-thread-roles'
+import { workerThreadName, type WorkerThreadRole } from './worker-thread-roles'
 
 const BUN_AOT_HOST_ENV_DATA_KEY = 'orca:bun-aot-host'
 const BUN_COMPILED_HOST_ENV_DATA_KEY = 'orca:bun-compiled-host'
@@ -133,6 +133,7 @@ export function spawnWorkerThread(
   }
   const workerOptions: WorkerOptions & { smol?: boolean } = {
     ...options,
+    name: workerThreadName(options.name),
     ...(bunAotHost ? { smol: true } : {}),
     resourceLimits: {
       codeRangeSizeMb: WORKER_CODE_RANGE_MB,
