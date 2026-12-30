@@ -80,6 +80,11 @@ function markScopeRefused(scopeKey: string, error: unknown): void {
 
 function refuse(scopeKey: string, change: UnconfirmedDraftChange, error: unknown): void {
   paneEdits.failedPaneWrites.add(change)
+  for (const move of deferredRemovals.values()) {
+    if (move.removing === change) {
+      move.removing = undefined
+    }
+  }
   if (unconfirmed.get(scopeKey) !== change) {
     return
   }
@@ -108,9 +113,18 @@ function persist(scopeKey: string): void {
   unconfirmed.set(scopeKey, change)
   const storage = nativeChatComposerDraftStorage()
   const receipt = draft?.launchReceipt ?? launches.pendingLaunchReceipts.get(scopeKey)
-  const movedIn = [...deferredRemovals]
-    .filter(([, move]) => move.together && move.destinationScope === scopeKey && at >= move.savedAt)
-    .map(([from]) => from)
+  const movedIn: string[] = []
+  for (const [from, move] of deferredRemovals) {
+    if (
+      move.together &&
+      !move.removing &&
+      move.destinationScope === scopeKey &&
+      at >= move.savedAt
+    ) {
+      move.removing = change
+      movedIn.push(from)
+    }
+  }
   const write =
     change.retire || replay
       ? writeMovedPaneDraft(scopeKey, change, replay)

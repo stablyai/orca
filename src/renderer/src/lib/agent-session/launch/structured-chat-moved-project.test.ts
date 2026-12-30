@@ -193,3 +193,35 @@ it('moves a draft that is still being read, beside what was typed in the new cha
     images: [image]
   })
 })
+
+it('keeps what is typed in the old chat after its draft moved away', async () => {
+  clearNativeChatComposerDraftsForTests()
+  const disk = createMemoryNativeChatComposerDraftStorage()
+  setNativeChatComposerDraftStorageForTests(disk)
+  updateNativeChatComposerDraft(OLD_DRAFT, { text: 'typed text' }, 'immediate')
+  await nativeChatComposerDraftWritesSettled()
+  useAppStore.setState({
+    unifiedTabsByWorktree: {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the address of the chat's tab is read.
+      [KEY]: [
+        { contentType: 'agent-session', entityId: 'new', worktreeId: KEY, executionHostId: HOST }
+      ] as never
+    }
+  })
+  const confirmed = Promise.withResolvers<void>()
+  const { update } = disk
+  disk.update = (...args) => {
+    disk.update = update
+    return update(...args).then(() => confirmed.promise)
+  }
+  await moveChatDraft({ sessionId: 'new', worktreeId: KEY, executionHostId: HOST }, 'old-chat')
+  const scope = structuredAgentSessionDraftScopeKey('new')
+  expect([...disk.drafts.keys()]).toEqual([scope])
+  // Another window writes to the old chat, and this one goes on typing, before the move is confirmed.
+  disk.drafts.set(OLD_DRAFT, { text: 'typed later', images: [], savedAt: 2 })
+  updateNativeChatComposerDraft(scope, { text: 'typed text and more' }, 'immediate')
+  confirmed.resolve()
+  await nativeChatComposerDraftWritesSettled()
+  expect(disk.drafts.get(OLD_DRAFT)?.text).toBe('typed later')
+  expect(disk.drafts.get(scope)?.text).toBe('typed text and more')
+})

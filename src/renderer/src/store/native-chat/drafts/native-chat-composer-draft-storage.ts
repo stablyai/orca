@@ -77,6 +77,8 @@ export type DeferredDraftRemoval = {
   pane?: CopiedPaneDraft
   /** The destination's own write also removes the source. */
   together?: true
+  /** The write under way that carries this removal; no later one may repeat it. */
+  removing?: object
 }
 
 /** Resolve writes/removals only after commit; reject refused persistence. */
