@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
+import { parseZipCentralDirectory, readZipEntryBytes } from '#shared/archives/zip-central-directory'
 import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
 import {
   isParentDirectorySegment,
@@ -32,26 +33,57 @@ export function isSafeArchiveEntryName(name: string): boolean {
 export async function readBrowserExtensionArchive(
   archive: Uint8Array
 ): Promise<BrowserExtensionArchiveEntry[]> {
-  const { unzipSync } = await import('fflate')
+  let centralEntries
+  try {
+    centralEntries = parseZipCentralDirectory(archive, MAX_ENTRIES)
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('maximum entry count')) {
+      throw new Error('Extension package is too large')
+    }
+    throw error
+  }
   let declaredBytes = 0
   const seen = new Set<string>()
-  // Why throw inside the filter: it runs before each entry inflates, so a bomb never expands.
-  const files = unzipSync(archive, {
-    filter: (file) => {
-      declaredBytes += file.originalSize
-      if (!isSafeArchiveEntryName(file.name) || seen.has(file.name)) {
-        throw new Error(`Extension package has an unsafe file name: ${JSON.stringify(file.name)}`)
-      }
-      seen.add(file.name)
-      if (seen.size > MAX_ENTRIES || declaredBytes > MAX_UNPACKED_BYTES) {
+  const fileEntries = []
+  // Validate every entry name and declared size before inflating a single byte so a bomb never expands.
+  for (const entry of centralEntries) {
+    declaredBytes += entry.uncompressedSize
+    if (!isSafeArchiveEntryName(entry.name) || seen.has(entry.name)) {
+      throw new Error(`Extension package has an unsafe file name: ${JSON.stringify(entry.name)}`)
+    }
+    seen.add(entry.name)
+    if (seen.size > MAX_ENTRIES || declaredBytes > MAX_UNPACKED_BYTES) {
+      throw new Error('Extension package is too large')
+    }
+    if (!entry.name.endsWith('/')) {
+      fileEntries.push(entry)
+    }
+  }
+  const entries: BrowserExtensionArchiveEntry[] = []
+  let unpackedBytes = 0
+  for (const entry of fileEntries) {
+    const remainingBudget = MAX_UNPACKED_BYTES - unpackedBytes
+    if (entry.uncompressedSize > remainingBudget) {
+      throw new Error('Extension package is too large')
+    }
+    let data: Uint8Array
+    try {
+      data = await readZipEntryBytes(archive, entry, remainingBudget)
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        (('code' in error && error.code === 'ERR_BUFFER_TOO_LARGE') ||
+          error.message.includes('maximum unpacked size'))
+      ) {
         throw new Error('Extension package is too large')
       }
-      return !file.name.endsWith('/')
+      throw error
     }
-  })
-  const entries = Object.entries(files).map(([path, data]) => ({ path, data }))
-  if (entries.reduce((total, entry) => total + entry.data.byteLength, 0) > MAX_UNPACKED_BYTES) {
-    throw new Error('Extension package is too large')
+    unpackedBytes += data.byteLength
+    if (unpackedBytes > MAX_UNPACKED_BYTES) {
+      throw new Error('Extension package is too large')
+    }
+    entries.push({ path: entry.name, data })
   }
   return entries
 }
