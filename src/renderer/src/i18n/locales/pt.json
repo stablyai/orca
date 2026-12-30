@@ -2180,6 +2180,9 @@
       "passwordsUnsupportedBrowser": "Não é possível importar senhas diretamente de {{browser}}.",
       "folder": {
         "expired": "Escolha a pasta do perfil de novo para continuar."
+      },
+      "files": {
+        "expired": "Escolha novamente o arquivo exportado para continuar."
       }
     },
     "passkey": {
@@ -21858,14 +21861,6 @@
             "3ccd29d771": "Mudado para o perfil {{value0}}",
             "569bce8eb1": "Criar",
             "bf648471c5": "Criando…",
-            "c5f0e4d3b2a1_zero": "{{value0}} cookies importados de {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_one": "{{value0}} cookie importado de {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_many": "{{value0}} cookies importados de {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_other": "{{value0}} cookies importados de {{value1}} ({{value2}}).",
-            "d6a1f5e4c3b2_zero": "{{value0}} cookies importados de {{value1}}.",
-            "d6a1f5e4c3b2_one": "{{value0}} cookie importado de {{value1}}.",
-            "d6a1f5e4c3b2_many": "{{value0}} cookies importados de {{value1}}.",
-            "d6a1f5e4c3b2_other": "{{value0}} cookies importados de {{value1}}.",
             "zoom": "Zoom",
             "zoomOut": "Diminuir zoom",
             "zoomIn": "Aumentar zoom",
@@ -29035,6 +29030,7 @@
       "sharedWindowsHistory": "O Orca não pode reiniciar o Codex com segurança com a conta selecionada. Tente usar “Reiniciar” novamente ou abra um novo painel do Codex.",
       "title": "Conta do Codex alterada",
       "keepOld": "Manter antiga",
+      "unavailable": "Reiniciar não está disponível aqui. Para usar a nova conta, abra um novo terminal e inicie o Codex nele. Escolha “{{keepOld}}” para continuar neste.",
       "heldProgram": "{{program}} está em execução no terminal dele em {{workspace}}. Nada foi interrompido.",
       "heldShell": "Outro programa ou shell ainda está em execução no terminal dele em {{workspace}}. Nada foi interrompido.",
       "heldTitleMany": "{{count}} terminais não foram reiniciados",
@@ -36744,7 +36740,8 @@
       },
       "published": {
         "add": "{{name}} está publicado. Adicione-o a uma equipe ou escreva para ele diretamente.",
-        "cantAdd": "Não encontra ou não consegue adicionar? Seu admin do Teams precisa disponibilizar {{name}} para as pessoas e, em algumas empresas, só o proprietário de uma equipe pode adicionar aplicativos."
+        "cantAdd": "Não encontra ou não consegue adicionar? Seu admin do Teams precisa disponibilizar {{name}} para as pessoas e, em algumas empresas, só o proprietário de uma equipe pode adicionar aplicativos.",
+        "wait": "{{name}} pode não responder de imediato. O Teams pode levar até um dia para fazer um novo aplicativo funcionar para todos."
       },
       "openInTeams": "Abrir no Teams",
       "unknown": "O Orca não consegue verificar {{name}} no Teams.",

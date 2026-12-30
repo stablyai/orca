@@ -59,6 +59,30 @@ export type BrowserImportFolderPreview = {
     | 'history-too-large'
 }
 
+export type BrowserImportFileKind = 'passwords' | 'cookies'
+export type BrowserImportFile = {
+  id: string
+  name: string
+  kind: BrowserImportFileKind
+  count: number
+}
+
+export type BrowserImportFileChoice =
+  | { status: 'selected'; file: BrowserImportFile }
+  | { status: 'canceled' | 'invalid' | 'unavailable' | 'too-large' | 'unreadable'; name?: string }
+
+export type BrowserImportSourcesApi = {
+  chooseFolder: (profileId: string, path?: string) => Promise<BrowserImportFolderChoice>
+  previewFolder: (id: string) => Promise<BrowserImportFolderPreview>
+  previewBrowser: (family: string, directory: string) => Promise<BrowserImportPreview>
+  chooseFile: (
+    profileId: string,
+    kinds: BrowserImportFileKind[]
+  ) => Promise<BrowserImportFileChoice>
+  release: (id: string) => Promise<void>
+  stop: (runId: string) => Promise<void>
+}
+
 export type BrowserImportCategoryStatus = 'success' | 'warning' | 'error'
 
 export type BrowserCookiesImportCategoryResult = {

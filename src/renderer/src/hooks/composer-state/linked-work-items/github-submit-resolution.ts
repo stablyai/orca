@@ -46,6 +46,7 @@ export function useGitHubSubmitResolution(
     setName
   } = groups.sourceContextState
   const {
+    baseBranch,
     setBaseBranch,
     setBaseBranchNamesWorkspace,
     setBranchNameOverride,
@@ -71,7 +72,7 @@ export function useGitHubSubmitResolution(
           selectedRepo &&
           selectedRepoIsGit
         ) {
-          return resolveGitLabMrSubmit(linkedWorkItem, selectedRepo, reviewSelection)
+          return resolveGitLabMrSubmit(linkedWorkItem, selectedRepo, reviewSelection, baseBranch)
         }
         const startPointSelection = reviewSelection?.kind === 'github-pr' ? reviewSelection : null
         const linkedWorkItemIdentity = getGitHubLinkedWorkItemIdentity(linkedWorkItem)
@@ -254,6 +255,7 @@ export function useGitHubSubmitResolution(
       setStartFromResetHint(null)
       return resolution
     }, [
+      baseBranch,
       folderSourceRepos,
       isProjectGroupTarget,
       linkedWorkItem,
