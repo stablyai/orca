@@ -1048,6 +1048,12 @@
       "activity": "Activity",
       "sessions": "Threads"
     },
+    "tabBar": {
+      "workspaces": "Workspaces",
+      "activity": "Activity",
+      "automations": "Automations",
+      "artifacts": "Artifacts"
+    },
     "usage": {
       "refresh": "Refresh usage",
       "showUsageFor": "Show usage for",

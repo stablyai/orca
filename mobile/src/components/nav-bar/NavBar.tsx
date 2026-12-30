@@ -14,6 +14,7 @@ import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion
 import { layout, pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { scrollListToTop, type ScrollableList } from '../list/scroll-to-top'
 import { useWorkingSweep } from '../motion/use-working-motion'
 import { MiddleCutFileName } from '../text/MiddleCutFileName'
 import { NAV_BAR_BUTTON_SIZE, NAV_BAR_ICON_SIZE, NavBarButtonOnSheetContext } from './NavBarButton'
@@ -24,7 +25,7 @@ const HAIRLINE_FADE_PX = 12
 const BAR_INSET = layout.screenInset - (NAV_BAR_BUTTON_SIZE - NAV_BAR_ICON_SIZE) / 2
 
 export type NavBarScrollProps = {
-  ref: (node: unknown) => void
+  ref: (list: ScrollableList | null) => void
   onScroll: ReturnType<typeof Animated.event>
   scrollEventThrottle: number
 }
@@ -51,8 +52,11 @@ export function useNavBarScrollDivider() {
       }),
     [scrollY]
   )
+  const list = useRef<ScrollableList | null>(null)
+  const toTop = useCallback(() => scrollListToTop(list.current), [])
   const ref = useCallback(
-    (node: unknown) => {
+    (node: ScrollableList | null) => {
+      list.current = node
       if (!node) {
         scrollY.setValue(0)
       }
@@ -63,13 +67,14 @@ export function useNavBarScrollDivider() {
     () => ({
       dividerOpacity,
       reset,
+      toTop,
       scrollProps: {
         ref,
         onScroll,
         scrollEventThrottle: 16
       } satisfies NavBarScrollProps
     }),
-    [dividerOpacity, onScroll, ref, reset]
+    [dividerOpacity, onScroll, ref, reset, toTop]
   )
 }
 

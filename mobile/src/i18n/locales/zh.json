@@ -3266,6 +3266,12 @@
       "activity": "活动",
       "sessions": "对话"
     },
+    "tabBar": {
+      "workspaces": "工作区",
+      "activity": "活动",
+      "automations": "自动化",
+      "artifacts": "产物"
+    },
     "usage": {
       "active": "使用中",
       "connectDesktop": "请连接 {{desktop}}，才能查看智能体账户使用情况",

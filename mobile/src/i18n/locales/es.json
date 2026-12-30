@@ -3422,6 +3422,12 @@
       "activity": "Actividad",
       "sessions": "Hilos"
     },
+    "tabBar": {
+      "workspaces": "Espacios",
+      "activity": "Actividad",
+      "automations": "Rutinas",
+      "artifacts": "Artefactos"
+    },
     "usage": {
       "active": "Activa",
       "connectDesktop": "Conecta {{desktop}} para ver el uso de las cuentas de agentes.",

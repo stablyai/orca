@@ -3422,6 +3422,12 @@
       "activity": "Activité",
       "sessions": "Discussions"
     },
+    "tabBar": {
+      "workspaces": "Espaces",
+      "activity": "Activité",
+      "automations": "Routines",
+      "artifacts": "Artefacts"
+    },
     "usage": {
       "active": "Actif",
       "connectDesktop": "Connectez {{desktop}} pour voir l'utilisation des comptes d'agent.",
