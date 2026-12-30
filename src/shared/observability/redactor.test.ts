@@ -86,20 +86,13 @@ describe('redactor — labeled key-value', () => {
       'request client_token=\n  auth_token="my top secret phrase"',
       'request client_token=\n  auth_token="[redacted:labeled-kv]"'
     ],
-    [
-      'DB_PASS=\n  connect MYSQL_PWD="my secret mysql pass"',
-      'DB_PASS=\n  connect MYSQL_PWD="[redacted:labeled-kv]"'
-    ],
-    [
-      'GITHUB_TOKEN=   \nError: ECONNREFUSED 127.0.0.1:8080',
-      'GITHUB_TOKEN=   \nError: ECONNREFUSED 127.0.0.1:8080'
-    ],
-    [
-      'Error: missing token:\n  at checkAuth (/app/auth.ts:12)',
-      'Error: missing token:\n  at checkAuth (/app/auth.ts:12)'
-    ],
-    ['GITHUB_TOKEN\n=not_a_value', 'GITHUB_TOKEN\n=not_a_value']
-  ])('does not cross line boundaries on empty credential assignments %#', (input, expected) => {
+    ['token:\n  db_passwd: "my secret words"', 'token:\n  db_passwd: "[redacted:labeled-kv]"'],
+    ['{"refresh_token":\n "my value"}', '{"refresh_token":\n "[redacted:labeled-kv]"}'],
+    ['password:\n  hunter2abc', '[redacted:labeled-kv]'],
+    ['token:\r\n  "my secret words"', '[redacted:labeled-kv]'],
+    ['token:\n  QUJDREVG==', '[redacted:labeled-kv]'],
+    ['password:\n  user:hunter2', '[redacted:labeled-kv]']
+  ])('redacts the line after an empty credential label %#', (input, expected) => {
     expect(redactString(input)).toBe(expected)
     expect(redactString(expected)).toBe(expected)
   })

@@ -1,11 +1,14 @@
-const CREDENTIAL_ASSIGNMENT =
-  /(?<![\w-])(?:\\?["'])?([\w-]+)(?:\\?["'])?[^\S\r\n\u2028\u2029]*[:=][^\S\r\n\u2028\u2029]*/g
+const CREDENTIAL_ASSIGNMENT = /(?<![\w-])(?:\\?["'])?([\w-]+)(?:\\?["'])?\s*[:=]\s*/g
+// An assignment that opens its line. `=` cannot start its value, so base64 padding is not one.
+const LINE_ASSIGNMENT =
+  /(?<=[\r\n\u2028\u2029][^\S\r\n\u2028\u2029]*)(?:\\?["'])?([\w-]+)(?:\\?["'])?[^\S\r\n\u2028\u2029]*[:=][^\S\r\n\u2028\u2029]*(?=[^\s=])/y
 const CREDENTIAL_NAME =
   /(?:apikey|token|secret|password|bearer|authorization|privkey|privatekey|secretkey)$/i
 const BARE_CREDENTIAL_NAME = /^(?:api[-_]?key|token|secret|password|bearer|authorization)$/i
 // Upper case only, so names such as first_pass and old_pwd stay readable.
 const SHORT_PASSWORD_NAME = /_(?:PASS|PWD|PASSWD|passwd)$/
 const SHORT_PASSWORD_LABEL = /_(?:PASS|PWD|passwd)/
+const ENV_LABEL = /^[A-Z_][A-Z0-9_]*\s*=/
 const AUTH_SCHEME = /(?:Basic|Bearer|Token)[^\S\r\n\u2028\u2029]+/iy
 const LINE_END = /[\r\n\u2028\u2029]/
 
@@ -46,6 +49,17 @@ function credentialValueSpan(
   return { end, quoteSize, closed: false }
 }
 
+/** Whether an empty credential is followed by a line that is redacted as an assignment of its own.
+ *  Any other text on that line may be the credential's value. */
+function startsRedactedAssignment(input: string, start: number): boolean {
+  LINE_ASSIGNMENT.lastIndex = start
+  const next = LINE_ASSIGNMENT.exec(input)
+  return (
+    next !== null &&
+    (isCredentialName(next[1]!) || isShortPasswordName(next[1]!) || ENV_LABEL.test(next[0]))
+  )
+}
+
 /** Run after every other rule: a value taken here could otherwise hide the start of a longer secret from them. */
 export function redactShortPasswordAssignments(input: string): string {
   return SHORT_PASSWORD_LABEL.test(input)
@@ -70,14 +84,10 @@ export function redactCredentialAssignments(
     match = CREDENTIAL_ASSIGNMENT.exec(input)
   ) {
     const start = CREDENTIAL_ASSIGNMENT.lastIndex
-    if (!isCredential(match[1]!, start)) {
+    if (!isCredential(match[1]!, start) || startsRedactedAssignment(input, start)) {
       continue
     }
     const span = credentialValueSpan(input, start)
-    // Skip empty assignments so they cannot consume or corrupt the following line.
-    if (span.end === start) {
-      continue
-    }
     const quote = input.slice(start, start + span.quoteSize)
     // Compound labels retain quotes and .env ownership across repeated sink passes.
     const preserveLabel = !BARE_CREDENTIAL_NAME.test(match[1]!)
