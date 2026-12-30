@@ -19,6 +19,7 @@ import {
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import { folderRowOnHost } from '../store/slices/workspace-attention/workspace-unread-flag-reads'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { Worktree } from '../../../shared/worktree/types'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
@@ -47,6 +48,23 @@ function findWorktreeRowOnItsOwnHost(
   // Colliding rows share the id's repo prefix, so any row names the repo to scope against.
   const matchOptions = worktreeHostMatchOptions(state, rows[0].repoId, hostId)
   return { worktree: rows.find((row) => worktreeMatchesHost(row, hostId, matchOptions)), hostId }
+}
+
+/** The workspace's name in `hostId`'s own rows; undefined when that host lists none, since a colliding id may be another host's. */
+export function workspaceNameOnHost(
+  state: StoreSnapshot,
+  workspaceId: string,
+  hostId: ExecutionHostId
+): string | undefined {
+  const scope = parseWorkspaceKey(workspaceId)
+  if (scope?.type === 'folder') {
+    return folderRowOnHost(state, scope.folderWorkspaceId, hostId)?.name
+  }
+  const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : workspaceId
+  const row = getIndexedWorktreesById(selectWorktreesByRepo(state), worktreeId).find((worktree) =>
+    worktreeMatchesHost(worktree, hostId, worktreeHostMatchOptions(state, worktree.repoId, hostId))
+  )
+  return row?.displayName || row?.branch
 }
 
 /** Name the project only with a unique repo owner; repo IDs can collide across hosts even when workspace paths differ. */

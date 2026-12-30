@@ -74,6 +74,8 @@ export function useMobilePagePairedDevices({
     [setPairingDeviceBaseline, showStage]
   )
 
+  // The pairing screen polls, so an unreachable server logs once, not every round.
+  const loadFailingRef = useRef(false)
   const loadDevices = useCallback(
     async (
       opts: {
@@ -81,10 +83,15 @@ export function useMobilePagePairedDevices({
       } = {}
     ): Promise<readonly PairedMobileDevice[]> => {
       try {
-        return await refreshDevices(opts)
+        const loaded = await refreshDevices(opts)
+        loadFailingRef.current = false
+        return loaded
       } catch (err) {
-        console.error('mobile.listDevices failed', err)
-        return []
+        if (!loadFailingRef.current) {
+          console.error('mobile.listDevices failed', err)
+        }
+        loadFailingRef.current = true
+        return getPairedMobileDevicesSnapshot()
       }
     },
     [refreshDevices]
