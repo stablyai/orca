@@ -99,9 +99,14 @@ export function refuseMobileNativeChatPending(
   resend: MobileNativeChatOwnInputs
 ): PendingByKey {
   return updatePendingEntry(previous, id, (entries) =>
-    rejectNativeChatPendingSend(entries, id).map((item) =>
-      item.id === id ? { ...item, resend } : item
-    )
+    rejectNativeChatPendingSend(entries, id).map((item) => {
+      if (item.id !== id) {
+        return item
+      }
+      // Without words, only its paths can tell its row from another photo's.
+      const imagePaths = item.text.trim() ? undefined : resend.images.map(({ path }) => path)
+      return { ...item, resend, ...(imagePaths ? { imagePaths } : {}) }
+    })
   )
 }
 

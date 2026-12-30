@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MobileNativeChatOwnInputs } from '../../composer/delivery/mobile-native-chat-send'
 import { returnMobileNativeChatInFlightSend } from '../../composer/drafts/mobile-native-chat-draft-store'
 import {
@@ -77,7 +77,8 @@ export function useMobileNativeChatPendingSends(args: {
   const waitingForSession = draftKey
     ? (pendingWaitingForSession[draftKey] ?? NO_PENDING_MESSAGES)
     : NO_PENDING_MESSAGES
-  useEffect(() => {
+  // Before paint: an answer landing between the two would be lost with the waiting copy.
+  useLayoutEffect(() => {
     if (!draftKey || !pendingKey || waitingForSession.length === 0) {
       return
     }
