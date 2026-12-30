@@ -216,6 +216,7 @@ export async function installOnJournal(
       ? { createWorkspacePathResolver: deps.createWorkspacePathResolver }
       : {}),
     ...(deps.isWorkspaceGone ? { isWorkspaceGone: deps.isWorkspaceGone } : {}),
+    openCodeProfileStatus: deps.openCodeProfileStatus,
     ...(deps.resolveSwitchAccountHome
       ? { resolveSwitchAccountHome: deps.resolveSwitchAccountHome }
       : {}),
@@ -349,6 +350,7 @@ export async function installOnJournal(
         id: 'host-turn-attention',
         routeWorkerPrompt: (event) => onTurnAttention(event, installed.readStatusSummary),
         includePrompts: true,
+        includeRaisedTogether: true,
         emit: (event) => onTurnAttention(event, installed.readStatusSummary)
       })
     }

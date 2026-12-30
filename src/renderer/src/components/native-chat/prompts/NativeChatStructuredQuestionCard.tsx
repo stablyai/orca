@@ -24,6 +24,7 @@ type Props = {
   onCollapse?: () => void
   isSubmitting?: boolean
   shouldFocus?: boolean
+  takesFocusedKeys?: boolean
   answerInputRef?: RefObject<HTMLTextAreaElement | null>
   joinedAbove?: React.ReactNode
   attachTo?: NativeChatQuestionAttachTo
@@ -63,6 +64,7 @@ function StructuredQuestionCard({
   onCollapse,
   isSubmitting,
   shouldFocus,
+  takesFocusedKeys,
   answerInputRef,
   memoryKey,
   joinedAbove,
@@ -92,6 +94,7 @@ function StructuredQuestionCard({
       onCollapse={onCollapse}
       isSubmitting={isSubmitting}
       shouldFocus={shouldFocus}
+      takesFocusedKeys={takesFocusedKeys}
       answerInputRef={answerInputRef}
       joinedAbove={joinedAbove}
       attachments={attachments}

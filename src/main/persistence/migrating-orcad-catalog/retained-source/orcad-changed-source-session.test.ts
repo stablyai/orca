@@ -88,6 +88,7 @@ async function launch(): Promise<void> {
     { handle: (channel, handler) => void handlers.set(channel, handler as never) }
   )
   call = async (channel, ...args) => handlers.get(channel)!(null, ...args)
+  await partitions.ready()
 }
 
 const readHost = async (hostId: string): Promise<WorkspaceSessionState> =>
