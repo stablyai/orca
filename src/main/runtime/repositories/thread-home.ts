@@ -15,6 +15,7 @@ import {
 } from '#shared/file-access/cross-platform-path'
 import { profileStateRoot } from '../../bots/core/profile-state-root'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
+import { peekActiveAgentSessionRecordStore } from '../session-tabs/chat/migrated-folder-workspace-rekey'
 import type { FolderWorkspaceCreateResult } from '#shared/folder-workspaces/folder-workspace-create'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
@@ -112,7 +113,14 @@ async function removeUnreferencedDirectory(store: RuntimeStore, folderPath: stri
       store.getRepos().some((repo) => isPathInsideOrEqual(folderPath, repo.path)) ||
       store
         .getProjectGroups()
-        .some((group) => group.parentPath && isPathInsideOrEqual(folderPath, group.parentPath))
+        .some((group) => group.parentPath && isPathInsideOrEqual(folderPath, group.parentPath)) ||
+      // A chat moved to another workspace still starts here.
+      peekActiveAgentSessionRecordStore()
+        ?.listRecords()
+        .some(
+          ({ launchDirectory }) =>
+            launchDirectory && isPathInsideOrEqual(folderPath, launchDirectory)
+        )
     ) {
       return
     }
