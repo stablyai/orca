@@ -5277,8 +5277,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Bu yürütme ana makinesi için çalışma alanı bağlantı noktaları kullanılamıyor.",
-        "managementUnsupported": "Bağlı çalışma zamanı, çalışma alanı bağlantı noktası yönetimini henüz desteklemiyor."
+        "targetUnavailable": "Bu yürütme ana makinesi için çalışma alanı bağlantı noktaları kullanılamıyor."
       }
     },
     "hooks": {
@@ -12341,12 +12340,6 @@
           "ed3e3f069d": "Bu işlem, kayıtlı sunucuyu Orca'dan kaldırır. Yeni projeler için varsayılan ana makineyi değiştirmez.",
           "d25f0688b1": "Kaldır",
           "4b5c6d7e8f": "Bildirilen özellik yok",
-          "hostModelCapabilityUnknown": "Sunucu model desteği: sunucu özellikleri kontrol ediliyor",
-          "hostModelCapabilitySupported": "Sunucu model desteği: hazır",
-          "hostModelCapabilityMissing": "Sunucu model desteği: {{value0}} için sunucuyu güncelleyin",
-          "hostModelCapabilityProjectSetup": "proje kurulumu",
-          "hostModelCapabilityTaskSourceContext": "görev kaynağı bağlamı",
-          "hostModelCapabilityWorkspaceRunContext": "çalışma alanı çalıştırma bağlamı",
           "serverConnected": "Bağlandı",
           "serverWorkspaceWindowClosed": "Çalışma alanı penceresi kapalı",
           "serverRuntimeUnavailable": "Orca kullanılamıyor",
@@ -22577,7 +22570,6 @@
         "selectedProjectCount_one": "{{count}} seçili proje",
         "currentAccount": "Geçerli hesap",
         "statusCheckingCapabilities": "sunucu özellikleri kontrol ediliyor",
-        "statusServerUpdateForTaskSources": "görev kaynakları için sunucu güncellemesi gerekli",
         "statusProviderAuthNeeded": "sağlayıcı kimlik doğrulaması gerekli",
         "statusSourceToolUnavailable": "kaynak aracı kullanılamıyor",
         "statusProviderUnsupported": "sağlayıcı bu sunucuda desteklenmiyor",
@@ -23351,8 +23343,7 @@
       },
       "errors": {
         "hostChangedInFlight": "{{method}} işlenirken ana makine değişti; çalışıp çalışmadığını görmek için yenileyin.",
-        "linearFilterUpdateRequired": "Linear sorunlarını filtrelemek için bu uzak çalışma zamanının güncellenmesi gerekiyor.",
-        "remoteDownloadUpdateRequired": "Uzak dosya indirme için daha yeni bir Orca sunucusu gerekiyor. Başsız sunucuyu güncelleyip yeniden deneyin."
+        "linearFilterUpdateRequired": "Linear sorunlarını filtrelemek için bu uzak çalışma zamanının güncellenmesi gerekiyor."
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} +{{count}} daha",
@@ -23884,6 +23875,7 @@
       },
       "notices": {
         "contextCleared": "Bağlam temizlendi",
+        "hook": "Kanca: {{reason}}",
         "compaction": "Bağlam sıkıştırıldı",
         "configurationWarning": "{{agent}}: Yapılandırma uyarısı. Ayrıntıları görüntüleyin.",
         "deprecationNotice": "{{agent}}: Kullanımdan kaldırma bildirimi. Ayrıntıları görüntüleyin.",
@@ -23949,7 +23941,11 @@
         "automaticSwitchOnwardMoved": "{{from}} oturumu kapalı. {{to}} hesabına geçildi",
         "permissionNextMessage": "{{mode}} sonraki mesajınızdan itibaren geçerli olur. Şimdi uygulamak için bu yanıtı durdurun.",
         "permissionOwnNextMessage": "{{agent}} ayarları sonraki mesajınızdan itibaren geçerli olur. Şimdi uygulamak için bu yanıtı durdurun.",
-        "codexModelRerouted": "Codex model değiştirdi: {{from}} → {{to}}."
+        "codexModelRerouted": "Codex model değiştirdi: {{from}} → {{to}}.",
+        "modelRequiresCliVersion": "{{model}}, {{cli}} {{minVersion}} veya daha yeni bir sürüm gerektirir.",
+        "modelRequiresNewerCli": "{{model}}, daha yeni bir {{cli}} sürümü gerektirir.",
+        "cliUpdatedSendAgain": "{{cli}} güncellendi. Yeniden gönderin.",
+        "cliUpdatedNewChat": "{{cli}} güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın."
       },
       "composer": {
         "planMode": "Planla",
@@ -27637,6 +27633,7 @@
       "redoDeleteKeptChanges": "Geri alma ile geri yüklendikten sonra “{{name}}” değiştiği için yineleme sırasında korundu."
     },
     "agentNotes": {
+      "customCliUnavailable": "Notlarınız düzenlenebilir kalır. Varsa yerleşik bir ajan seçin.",
       "targetSelected": "seçili",
       "targetActive": "etkin",
       "empty": "Gönderilecek not yok.",
@@ -27721,6 +27718,10 @@
         "close": "Kapat",
         "closeAgent": "Ajanı kapat"
       }
+    },
+    "paneHeader": {
+      "split": "Böl",
+      "buttons": "Başlık düğmeleri"
     }
   },
   "dashboardPopout": {
@@ -31506,8 +31507,7 @@
         "jobProjectNotFound": "Bu işin GitLab projesi bulunamadı.",
         "jobLogFailed": "İş günlüğü yüklenemedi: {{detail}}",
         "issueSearchUpdateRequired": "Sorunları aramak için daha yeni bir Orca sunucusu gerekir. Sunucuyu güncelleyip yeniden deneyin.",
-        "mrInvolvementUpdateRequired": "Merge request’leri katılımınıza göre filtrelemek için daha yeni bir Orca sunucusu gerekir. Sunucuyu güncelleyip yeniden deneyin.",
-        "readyForReviewUpdateRequired": "Bir merge request’i hazır olarak işaretlemek için daha yeni bir Orca sunucusu gerekir. Sunucuyu güncelleyip yeniden deneyin."
+        "mrInvolvementUpdateRequired": "Merge request’leri katılımınıza göre filtrelemek için daha yeni bir Orca sunucusu gerekir. Sunucuyu güncelleyip yeniden deneyin."
       }
     },
     "startPoint": {
@@ -35670,7 +35670,8 @@
       "loginLost": "Kayıtlı oturum bilgileri artık yok. Devam etmek için yeniden bağlan.",
       "credentialsUnreadable": "{{host}} üzerindeki eklenti sohbet uygulamalarının kayıtlı oturum bilgileri okunamadı. Başka bir Orca kopyası kaydetmiş olabilir. Yeniden kurarsan, bu bilgisayardaki her ajan için hepsinin yeniden girilmesi gerekir.",
       "howToAsk": "<code>{{handle}}</code> botuna doğrudan mesaj gönderin veya bir grupta etiketleyin. Devam etmek için mesajlarını yanıtlayın.",
-      "says": "{{app}} diyor ki: {{text}}"
+      "says": "{{app}} diyor ki: {{text}}",
+      "codeExpired": "Kodun süresi doldu."
     },
     "lark": {
       "setup": {
@@ -37012,6 +37013,8 @@
     "usage": {
       "blockedUntilReset": "Sınır ({{window}}) {{duration}} içinde sıfırlanana kadar engellendi",
       "blockedUntilResetUnknown": "Sınır ({{window}}) sıfırlanana kadar engellendi",
+      "limitReached": "Sınıra ({{limit}}) ulaşıldı · {{usage}}",
+      "modelWeekly": "{{model}} haftalık",
       "cursorModelsPool": "Cursor Modelleri"
     }
   },

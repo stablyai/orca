@@ -76,7 +76,7 @@ async function ask(
   const say = vi.fn(
     async (_account: string, _place: string, text: string, { buttons }: { buttons?: unknown }) => ({
       ...(await sent(buttons)),
-      text,
+      post: text,
       sentTo: 't1'
     })
   )
@@ -88,6 +88,7 @@ async function ask(
   const state = {
     ready: async () => undefined,
     datesAll: () => true,
+    chatNow: (_account: string, chat: string) => chat,
     asked: () => undefined,
     saved: async () => undefined,
     wasQuestion: () => true
@@ -96,7 +97,8 @@ async function ask(
     id: 'bot-1',
     members: [{ id: 'maya', name: 'Maya', source: 'plugin', workspaceId: ACCOUNT }]
   })
-  const working = { handle: () => undefined }
+  const stop = vi.fn<() => Promise<object>>(async () => ({ note: 'Stopping…' }))
+  const working = { handle: () => undefined, stop }
   const base = { seam: () => seam, host: () => ({}), outbox, state, working, bot: () => bot }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question and a press use only these members.
   const questions = new ChatAppQuestions(base as never)
@@ -127,7 +129,7 @@ async function ask(
     const message = { text, chat: { id: 'room' }, sender: NOOR, ...more }
     return answered(seam, conversation, 'd1', {}, message, true)
   }
-  return { answer, say, edit, seam, news, press, type, presses, bot, reconnect }
+  return { answer, say, edit, seam, news, press, type, presses, bot, reconnect, stop }
 }
 
 it('answers with the pressed choice once, and shows whose it was', async () => {
@@ -358,6 +360,24 @@ it('takes no press while the same question is answered in words', async () => {
   taken.resolve({ outcome: 'accepted' })
   expect(await typed).toBe(true)
   expect(answer).toHaveBeenCalledOnce()
+})
+
+it('lets nobody stop the work who may not ask, and waits for no slow stop', async () => {
+  const { press, stop, answer } = await ask()
+  const button = 'stop-abc'
+  expect(await press({ button, sender: { id: 'ben' } })).toEqual({
+    note: expect.stringContaining('can stop this')
+  })
+  expect(stop).not.toHaveBeenCalled()
+  stop.mockReturnValueOnce(new Promise(() => {}))
+  const slow = press({ button, id: 'k2' })
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(await slow).toEqual({ note: expect.stringContaining('not confirmed') })
+  stop.mockRejectedValueOnce(new Error('gone'))
+  expect(await press({ button, id: 'k3' })).toEqual({
+    note: expect.stringContaining("Couldn't stop")
+  })
+  expect(answer).not.toHaveBeenCalled()
 })
 
 it('waits with an answer in words for a press on the same question', async () => {
