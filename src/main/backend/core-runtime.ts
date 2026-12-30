@@ -31,6 +31,7 @@ export type BackendCoreHost = {
   startedByOrcaServe?: boolean
   /** The desktop's own profile, which keeps the desktop's defaults; a server's does not get them. */
   desktopProfile?: boolean
+  windowRestoresTerminals?: boolean
   openBrowser?: OpenAccountBrowser
   hasSavedTabWindows?: boolean
   options: OrcadOptions
@@ -46,7 +47,6 @@ export type BackendCoreHost = {
   prepareSecrets(userDataPath: string): Promise<void>
   prepareFirstRunEducation?(
     store: Store,
-    startup: { teamCapabilitiesKnown: boolean },
     authority?: OrcadProfileStateAuthoritySelection
   ): Promise<void> | void
   getUsageTelemetry?(): UsageTelemetryHost | undefined
