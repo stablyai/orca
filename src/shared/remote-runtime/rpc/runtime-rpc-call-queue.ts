@@ -14,6 +14,7 @@ import { REMOTE_RUNTIME_MAX_PREPARED_RPC_BYTES } from '../remote-runtime-memory-
 const DEFAULT_REMOTE_RUNTIME_CALL_CONCURRENCY = 8
 const DEFAULT_REMOTE_RUNTIME_BACKGROUND_CALL_CONCURRENCY = 2
 const REMOTE_RUNTIME_BULK_READ_CONCURRENCY = 2
+const REMOTE_RUNTIME_CHAT_IMAGE_CONCURRENCY = 4
 export const REMOTE_RUNTIME_BULK_WRITE_CONCURRENCY = 4
 const RUNTIME_RPC_MAX_QUEUED_CALLS_PER_SELECTOR = 256
 const RUNTIME_RPC_MAX_QUEUED_CALLS_TOTAL = 2_048
@@ -86,13 +87,18 @@ export class RuntimeRpcCallQueuePool {
     run: () => Promise<T>,
     retainedBytes = 0,
     signal?: AbortSignal,
-    params?: unknown
+    params?: unknown,
+    chatImage = false
   ): Promise<T> {
     if (signal?.aborted) {
       return Promise.reject(abortSignalReason(signal))
     }
     // Same concurrency bound, counted apart from the selector's other calls; global caps still apply.
     const bulkRead = isBulkReadRuntimeMethod(method)
+    // Stalled chat pictures must not hold back a download, a media range or a file.
+    const bulkReads = chatImage
+      ? REMOTE_RUNTIME_CHAT_IMAGE_CONCURRENCY
+      : REMOTE_RUNTIME_BULK_READ_CONCURRENCY
     // Chunked uploads are bulk traffic: cap in-flight writes and keep foreground RPC slots free.
     const bulkWrite = method === 'agentSessionAttachment.uploadAppend'
     const timedPR = isTimedPRRead(method, params)
@@ -106,7 +112,7 @@ export class RuntimeRpcCallQueuePool {
           : isBotItemShowRuntimeMethod(method)
             ? `${selector}\u0000bot-item-show`
             : bulkRead
-              ? `${selector}\u0000bulk-read`
+              ? `${selector}\u0000${chatImage ? 'chat-image' : 'bulk-read'}`
               : bulkWrite
                 ? `${selector}\u0000bulk-write`
                 : timedPR
@@ -146,7 +152,7 @@ export class RuntimeRpcCallQueuePool {
       timedPR
         ? Math.min(this.concurrency, 2)
         : bulkRead
-          ? Math.min(this.concurrency, REMOTE_RUNTIME_BULK_READ_CONCURRENCY)
+          ? Math.min(this.concurrency, bulkReads)
           : bulkWrite
             ? Math.min(this.concurrency, REMOTE_RUNTIME_BULK_WRITE_CONCURRENCY)
             : this.concurrency

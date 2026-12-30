@@ -11,7 +11,9 @@ import {
   git,
   makePR,
   NOW,
-  runCleanupScenario
+  OTHER_WORKSPACE,
+  runCleanupScenario,
+  type CleanupScenarioElsewhere
 } from './workspace-cleanup-removal-scenario.test-fixture'
 
 installRealWorkerThreadChildProcesses()
@@ -184,6 +186,83 @@ describe('workspace cleanup terminal recheck at removal', () => {
       checkoutExists: false,
       branchExists: false
     })
+  })
+})
+
+// Listed under another workspace, it still works in this checkout, where deleting would end its work.
+describe('workspace cleanup of a checkout that a tab elsewhere works in', () => {
+  type Checkout = { worktreeId: string; worktreePath: string }
+
+  it.each<[string, (checkout: Checkout) => CleanupScenarioElsewhere, string]>([
+    [
+      'moved terminal',
+      ({ worktreeId }) => ({ tab: { startedIn: worktreeId } }),
+      'active-workspace'
+    ],
+    [
+      'terminal moved twice, restarted in between',
+      ({ worktreePath }) => ({ tab: { startupCwd: worktreePath, startedIn: 'second::/second' } }),
+      'active-workspace'
+    ],
+    [
+      'moved terminal whose process ended',
+      ({ worktreePath }) => ({ tab: { startupCwd: join(worktreePath, 'sub') } }),
+      'active-workspace'
+    ],
+    [
+      'terminal with no saved tab',
+      ({ worktreePath }) => ({ terminal: { cwd: worktreePath } }),
+      'active-workspace'
+    ],
+    [
+      'moved chat',
+      ({ worktreePath }) => ({ chat: { launchDirectory: worktreePath } }),
+      'active-workspace'
+    ],
+    ['chat it cannot read', () => ({ chat: 'unreadable' }), 'terminal-unknown']
+  ])('keeps it for a %s', async (_name, elsewhere, keepCause) => {
+    const result = await runCleanupScenario({
+      branch: 'bot/work-elsewhere',
+      pr: makePR({ state: 'merged' }),
+      elsewhere
+    })
+    expect(result).toMatchObject({ outcome: { outcome: 'kept', keepCause }, ptysStopped: false })
+    expect(existsSync(result.worktreePath)).toBe(true)
+  })
+
+  it.each([
+    ['before its terminals stop', false],
+    ['while its terminals stop', true]
+  ])('keeps it when the chat moves away %s', async (_name, duringStops) => {
+    let removing = false
+    const result = await runCleanupScenario({
+      branch: 'bot/moves-late',
+      pr: makePR({ state: 'merged' }),
+      beforeRemove: () => {
+        removing = true
+      },
+      elsewhere: ({ worktreePath, ptysStopped }) =>
+        (duringStops ? ptysStopped : removing) ? { chat: { launchDirectory: worktreePath } } : {}
+    })
+    expect(result).toMatchObject({
+      outcome: { outcome: 'kept', keepCause: 'active-workspace', keptOnRecheck: true },
+      ptysStopped: duringStops
+    })
+    expect(existsSync(result.worktreePath)).toBe(true)
+  })
+
+  it('removes it once the moved tab is closed, whatever else is open elsewhere', async () => {
+    const result = await runCleanupScenario({
+      branch: 'bot/closed-elsewhere',
+      pr: makePR({ state: 'merged' }),
+      elsewhere: ({ worktreePath }) => ({
+        tab: { startupCwd: `${worktreePath}-2`, startedIn: OTHER_WORKSPACE },
+        terminal: { cwd: '/elsewhere' },
+        chat: { launchDirectory: '/elsewhere' }
+      })
+    })
+    expect(result.outcome).toMatchObject({ outcome: 'removed' })
+    expect(existsSync(result.worktreePath)).toBe(false)
   })
 })
 

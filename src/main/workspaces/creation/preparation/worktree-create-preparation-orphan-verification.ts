@@ -74,14 +74,23 @@ export function matchesCheckoutIdentity(
   )
 }
 
-export async function hasLiveGitPointer(
-  entryWorktreePath: string,
-  hostEntryPath: string,
-  canonicalCommonDir: string,
-  options: AddWorktreeOptions,
-  metadataOptions: GitMetadataPathOptions,
+type GitPointerCheck = {
+  entryWorktreePath: string
+  hostEntryPath: string
+  canonicalCommonDir: string
+  options: AddWorktreeOptions
+  metadataOptions: GitMetadataPathOptions
   signal: AbortSignal
-): Promise<boolean> {
+}
+
+export async function hasLiveGitPointer({
+  entryWorktreePath,
+  hostEntryPath,
+  canonicalCommonDir,
+  options,
+  metadataOptions,
+  signal
+}: GitPointerCheck): Promise<boolean> {
   const gitFilePath = toHostFilesystemPath(join(hostEntryPath, '.git'))
   let gitStat
   try {
@@ -281,14 +290,14 @@ export async function verifyOrphanCandidateSafeToDelete(params: {
     if (!matchesCheckoutIdentity(currentEntryStat, candidate.expectedIdentity)) {
       return false
     }
-    return !(await hasLiveGitPointer(
-      treeWorktreePath,
-      treeHostPath,
+    return !(await hasLiveGitPointer({
+      entryWorktreePath: treeWorktreePath,
+      hostEntryPath: treeHostPath,
       canonicalCommonDir,
       options,
       metadataOptions,
       signal
-    ))
+    }))
   } catch {
     return false
   }
