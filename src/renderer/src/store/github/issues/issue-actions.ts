@@ -4,7 +4,7 @@ import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runti
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { issueCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
 import { isFresh, withBoundedCacheEntry } from '../cache/cache-policy'
-import { inflightIssueRequests } from '../requests/request-coordination'
+import { confirmedIssueEdits, inflightIssueRequests } from '../requests/request-coordination'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { getGitHubRepoLookupIndex } from '../repositories/github-repo-lookup-index'
 import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
@@ -88,7 +88,7 @@ export const createIssueActions = (
               })
         // An edit confirmed while this read was out is newer than its answer.
         const current = get().issueCache[cacheKey]?.data
-        if (current && current !== shownBeforeRead) {
+        if (current && current !== shownBeforeRead && confirmedIssueEdits.has(current)) {
           return current
         }
         if (issue === null && options?.background === true) {
@@ -112,7 +112,11 @@ export const createIssueActions = (
         }
         console.error('Failed to fetch issue:', err)
         const current = get().issueCache[cacheKey]?.data
-        if (current && (options?.background === true || current !== shownBeforeRead)) {
+        if (
+          current &&
+          (options?.background === true ||
+            (current !== shownBeforeRead && confirmedIssueEdits.has(current)))
+        ) {
           return current
         }
         set((s) => ({

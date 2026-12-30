@@ -17,7 +17,10 @@ import {
   type RepoCacheEviction
 } from '../cache/cache-identity'
 import { ERROR_TOAST_DURATION } from '../cache/cache-policy'
-import { clearInflightWorkItemsForRepo } from '../requests/request-coordination'
+import {
+  clearInflightWorkItemsForRepo,
+  confirmedIssueEdits
+} from '../requests/request-coordination'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { applyTaskChange } from '../task-records/task-change'
 
@@ -89,18 +92,17 @@ export const createWorkItemMutationActions = (
 
   applyConfirmedIssueChange: (item, change) => {
     const identity = githubTaskIdentity(item)
-    set((s) => {
-      const entries = Object.entries(s.issueCache)
-      const next = entries.map(([key, entry]): (typeof entries)[number] => [
-        key,
-        entry.data && githubTaskIdentity(entry.data) === identity
-          ? { ...entry, data: applyTaskChange(entry.data, change) }
-          : entry
-      ])
-      return next.some(([, entry], index) => entry !== entries[index][1])
-        ? { issueCache: Object.fromEntries(next) }
-        : s
-    })
+    const edited: AppState['issueCache'] = {}
+    for (const [key, entry] of Object.entries(get().issueCache)) {
+      if (entry.data && githubTaskIdentity(entry.data) === identity) {
+        const data = applyTaskChange(entry.data, change)
+        confirmedIssueEdits.add(data)
+        edited[key] = { ...entry, data }
+      }
+    }
+    if (Object.keys(edited).length > 0) {
+      set((s) => ({ issueCache: { ...s.issueCache, ...edited } }))
+    }
   },
 
   setIssueSourcePreference: async (repoId, _repoPath, preference, hostId) => {
