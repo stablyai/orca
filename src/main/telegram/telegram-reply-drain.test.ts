@@ -1,5 +1,5 @@
 // What a Telegram chat receives from the reply outbox: each answer once, to the right message and chat.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -15,6 +15,7 @@ import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge } from './telegram-bridge'
 import { telegramReplyAccount } from './telegram-bridge-delivery'
+import { sendTelegramFiles } from './telegram-outbound-files'
 import {
   drainTelegramOutboxForBot,
   TelegramAnswerProgress,
@@ -196,6 +197,50 @@ describe('Telegram reply drain', () => {
       return { message_id: 1, date: 1, chat: { id: -1001, type: 'group' } }
     })
     expect((await post('run-6', 'word '.repeat(1_200)))?.error).toContain('Only its first part')
+  })
+
+  // Else a late reply to somebody else's message with that number wakes this conversation.
+  it('keeps the number of a post that went to the new group out of the old conversation', async () => {
+    const h = await harness()
+    const conversationId = `telegram:${BOT_ID}:-1001:chain:70`
+    const chain = {
+      botId: bot.id,
+      chatId: -1001,
+      kind: 'chain' as const,
+      rootMessageId: 70,
+      updatedAt: NOW
+    }
+    await h.stateStore.bindThread(BOT_ID, { ...chain, conversationId, messageIds: [70] })
+    const noted = () => h.stateStore.findThreadByReply(BOT_ID, -1001, 70)?.messageIds
+    const moves = (method: string) =>
+      h.fake.injectNextError(TOKEN, method, {
+        status: 400,
+        errorCode: 400,
+        description: 'Bad Request: group chat was upgraded to a supergroup chat',
+        migrateToChatId: -100999
+      })
+    const path = join(tmpdir(), `telegram-moved-${process.pid}.txt`)
+    writeFileSync(path, 'notes')
+    cleanups.push(() => rmSync(path, { force: true }))
+    const sendFile = () =>
+      sendTelegramFiles(
+        { stateStore: h.stateStore, getClient: () => h.client },
+        async () => undefined,
+        conversationId,
+        [{ path, name: 'notes.txt', isImage: false }]
+      )
+
+    moves('sendMessage')
+    await drain(h, memoryJournal([row('d-1', 'a-1', 'Done', conversationId)]).journal)
+    moves('sendDocument')
+    await drain(h, memoryJournal([row('d-2', 'a-2', 'x'.repeat(60_000), conversationId)]).journal)
+    moves('sendDocument')
+    expect(await sendFile()).toEqual({ sent: 1 })
+    expect(h.posts().map((p) => p.chatId)).toEqual([-1001, -100999, -1001, -100999, -1001, -100999])
+    expect(noted()).toEqual([70])
+    // Where the group did not move, a reply to the post goes on with its conversation.
+    await sendFile()
+    expect(noted()).toHaveLength(2)
   })
 
   it('posts an answer whose rows span pages once, and every page’s answers', async () => {

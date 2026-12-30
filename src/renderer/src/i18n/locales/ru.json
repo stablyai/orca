@@ -26000,6 +26000,10 @@
           },
           "telegram": {
             "message": "Сообщение"
+          },
+          "teams": {
+            "mentioned": "Упоминание",
+            "message": "Сообщение"
           }
         },
         "afterThirtyDays": "Через 30 дней",
@@ -26024,7 +26028,8 @@
         "waiting": "Ожидание",
         "waitsFor": "Ожидает",
         "lark": "Feishu / Lark",
-        "telegram": "Telegram"
+        "telegram": "Telegram",
+        "teams": "Microsoft Teams"
       },
       "slackMirror": {
         "ownDm": "Также публикуется в ваших личных сообщениях с {{bot}}",
@@ -32399,7 +32404,12 @@
         "telegramGroup_few": "{{count}} группах Telegram",
         "telegramBot_few": "{{count}} ботах Telegram",
         "telegramGroup_many": "{{count}} группах Telegram",
-        "telegramBot_many": "{{count}} ботах Telegram"
+        "telegramBot_many": "{{count}} ботах Telegram",
+        "teamsChannel_one": "{{count}} канале Microsoft Teams",
+        "teamsChannel_other": "{{count}} каналах Microsoft Teams",
+        "teamsChannel_few": "{{count}} каналах Microsoft Teams",
+        "teamsChannel_many": "{{count}} каналах Microsoft Teams",
+        "teamsChannel": "{{count}} каналах Microsoft Teams"
       },
       "newDraft": "Настрой автоматизацию, которая запускается, когда ",
       "addDraft": "Измени автоматизацию «{{name}}», чтобы она также запускалась, когда ",
@@ -34322,7 +34332,9 @@
         "gmailNewEmail": "При новом письме",
         "calendarStartingSoon": "Перед началом встречи",
         "larkMessage": "При сообщении в Feishu / Lark",
-        "telegramMessage": "При сообщении в Telegram"
+        "telegramMessage": "При сообщении в Telegram",
+        "teamsMentioned": "Когда вас упоминают в Microsoft Teams",
+        "teamsMessage": "При сообщении в Microsoft Teams"
       },
       "google": {
         "minutesBefore": "за {{count}} мин",
