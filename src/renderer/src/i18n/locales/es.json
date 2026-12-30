@@ -4040,8 +4040,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Los puertos del espacio de trabajo no están disponibles para este host de ejecución.",
-        "managementUnsupported": "El entorno de ejecución conectado aún no admite la gestión de puertos del espacio de trabajo."
+        "targetUnavailable": "Los puertos del espacio de trabajo no están disponibles para este host de ejecución."
       }
     },
     "hooks": {
@@ -11192,12 +11191,6 @@
           "ed3e3f069d": "Esto elimina el servidor guardado de Orca. No cambia el host predeterminado para proyectos nuevos.",
           "d25f0688b1": "Eliminar",
           "4b5c6d7e8f": "No se informaron capacidades",
-          "hostModelCapabilityUnknown": "Soporte de modelo de host: comprobando capacidades del servidor",
-          "hostModelCapabilitySupported": "Soporte de modelo de host: listo",
-          "hostModelCapabilityMissing": "Soporte de modelo de host: actualiza el servidor para {{value0}}",
-          "hostModelCapabilityProjectSetup": "configuración del proyecto",
-          "hostModelCapabilityTaskSourceContext": "contexto de la fuente de tareas",
-          "hostModelCapabilityWorkspaceRunContext": "contexto de ejecución del espacio de trabajo",
           "serverConnected": "Conectado",
           "serverChecking": "Comprobando…",
           "serverDisconnected": "Desconectado",
@@ -21593,7 +21586,6 @@
         "selectedProjectCount_many": "{{count}} proyectos seleccionados",
         "currentAccount": "Cuenta actual",
         "statusCheckingCapabilities": "comprobando capacidades del servidor",
-        "statusServerUpdateForTaskSources": "requiere actualizar el servidor para las fuentes de tareas",
         "statusProviderAuthNeeded": "requiere autenticación del proveedor",
         "statusSourceToolUnavailable": "herramienta de la fuente no disponible",
         "statusProviderUnsupported": "proveedor no compatible con este host",
@@ -26615,6 +26607,7 @@
       "redoDeleteKeptChanges": "Se conservó '{{name}}' al rehacer porque cambió después de restaurarlo al deshacer."
     },
     "agentNotes": {
+      "customCliUnavailable": "Tus notas siguen siendo editables. Elige un agente integrado si hay uno disponible.",
       "targetSelected": "seleccionado",
       "targetActive": "activo",
       "empty": "No hay notas que enviar.",
@@ -32284,8 +32277,7 @@
         "jobProjectNotFound": "No se pudo encontrar el proyecto de GitLab de este job.",
         "jobLogFailed": "No se pudo cargar el registro del job: {{detail}}",
         "issueSearchUpdateRequired": "Buscar issues requiere un servidor de Orca más reciente. Actualiza el servidor y vuelve a intentarlo.",
-        "mrInvolvementUpdateRequired": "Filtrar los merge requests en los que participas requiere un servidor de Orca más reciente. Actualiza el servidor y vuelve a intentarlo.",
-        "readyForReviewUpdateRequired": "Marcar un merge request como listo requiere un servidor de Orca más reciente. Actualiza el servidor y vuelve a intentarlo."
+        "mrInvolvementUpdateRequired": "Filtrar los merge requests en los que participas requiere un servidor de Orca más reciente. Actualiza el servidor y vuelve a intentarlo."
       }
     },
     "startPoint": {
@@ -36571,7 +36563,8 @@
       "loginLost": "El inicio de sesión guardado ya no está. Vuelve a conectar para continuar.",
       "credentialsUnreadable": "No se pudieron leer los inicios de sesión guardados de las apps de chat de plugins en {{host}}. Puede que los haya guardado otra copia de Orca. Si lo configuras de nuevo, habrá que volver a introducirlos todos, para cada agente de este ordenador.",
       "howToAsk": "Envía un mensaje directo a <code>{{handle}}</code> o menciónalo en un grupo. Responde a sus mensajes para continuar.",
-      "says": "{{app}} dice: {{text}}"
+      "says": "{{app}} dice: {{text}}",
+      "codeExpired": "El código ha caducado."
     },
     "lark": {
       "setup": {
@@ -37678,6 +37671,8 @@
     "usage": {
       "blockedUntilReset": "Bloqueado hasta que el límite ({{window}}) se restablezca en {{duration}}",
       "blockedUntilResetUnknown": "Bloqueado hasta que el límite ({{window}}) se restablezca",
+      "limitReached": "Límite ({{limit}}) alcanzado · {{usage}}",
+      "modelWeekly": "{{model}} semanal",
       "cursorModelsPool": "Modelos de Cursor"
     }
   },

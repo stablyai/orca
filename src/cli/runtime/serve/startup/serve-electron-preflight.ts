@@ -18,7 +18,7 @@ import { getOfflineRuntimeAdmission, type OfflineRuntimeAdmission } from '../../
 import { RuntimeClientError } from '../../connection/types'
 
 /** Only an absent owner permits a new serve process. */
-export type ServeProfileVerdict =
+type ServeProfileVerdict =
   | { verdict: 'live'; evidence: 'rpc' | 'listening'; pid: number | null }
   | { verdict: 'unverifiable'; reason: 'endpoint-held' | 'access-denied'; pid: number | null }
   | { verdict: 'absent' }
@@ -36,7 +36,7 @@ const DEFAULT_DEPS: PreflightDeps = {
 }
 
 /** macOS can abort a second Electron before JS runs; only proven absence permits launch. */
-export async function decideServeProfileVerdict(
+async function decideServeProfileVerdict(
   userDataPath: string,
   metadata: RuntimeMetadata,
   deps: PreflightDeps = DEFAULT_DEPS
@@ -63,7 +63,7 @@ export async function decideServeProfileVerdict(
     : { verdict: 'unverifiable', reason: 'endpoint-held', pid }
 }
 
-export function serveProfileRefusalMessage(
+function serveProfileRefusalMessage(
   verdict: Exclude<ServeProfileVerdict, { verdict: 'absent' }>
 ): string {
   const who = verdict.pid === null ? 'another process' : `pid ${verdict.pid}`
@@ -96,7 +96,7 @@ function writeRefusal(
 }
 
 /** Separate launchd sessions, SSH environments, and app sandboxes. */
-export function serveEnvironmentFingerprint(env: NodeJS.ProcessEnv = process.env): string {
+function serveEnvironmentFingerprint(env: NodeJS.ProcessEnv = process.env): string {
   let manager = 'unknown'
   try {
     const result = runProcessSync({
@@ -111,7 +111,7 @@ export function serveEnvironmentFingerprint(env: NodeJS.ProcessEnv = process.env
   return `${manager}|ssh=${env.SSH_CONNECTION ? 1 : 0}|sandbox=${env.APP_SANDBOX_CONTAINER_ID ? 1 : 0}`
 }
 
-export type ElectronServePreflightArgs = {
+type ElectronServePreflightArgs = {
   json?: boolean
   recipeJson?: boolean
   force?: boolean
