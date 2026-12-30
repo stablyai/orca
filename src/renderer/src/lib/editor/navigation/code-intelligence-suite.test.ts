@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { selectRankedCrossFileCandidates } from './definition-candidate-ranking'
 import { buildRelativeImportCandidates, normalizePosixUnderRoot } from './import-candidate-paths'
+import { resolveImportTargetPath } from './import-path-resolver'
 import { clearDefinitionResolutionCache } from './symbol-definition-resolver'
 import { extractDeclarationSnippet, formatHoverMarkdownBlocks } from './symbol-hover-resolver'
 import {
@@ -62,6 +63,44 @@ describe('tsconfig-paths-resolver & path security', () => {
       `{ "compilerOptions": { "baseUrl": "../../outside", "paths": { "@/*": ["./src/*"] } } }`
     )
     expect(badBase.config.rules).toEqual([])
+  })
+
+  it('uses the tsconfig nearest to the importing file, then the one at the root', async () => {
+    const paths = (map: Record<string, string[]>, rest = {}) =>
+      JSON.stringify({ compilerOptions: { paths: map }, ...rest })
+    const files: Record<string, string> = {
+      '/repo/tsconfig.json': paths({ '@/*': ['./src/*'], '#root/*': ['./src/*'] }),
+      '/repo/tsconfig.base.json': paths({ '@base/*': ['./libs/*'] }),
+      '/repo/apps/web/jsconfig.json': paths({ '@/*': ['./src/*'], '#shared/*': ['../../src/*'] }),
+      '/repo/apps/api/tsconfig.json': JSON.stringify({ extends: '../../tsconfig.base.json' }),
+      '/repo/src/a.ts': '',
+      '/repo/apps/web/src/a.ts': '',
+      '/repo/libs/a.ts': ''
+    }
+    const reads: string[] = []
+    const resolve = async (from: string, specifier: string) =>
+      (
+        await resolveImportTargetPath(
+          '/repo',
+          from,
+          specifier,
+          'ecmascript',
+          async (candidates) => candidates.map((path) => path in files),
+          async (path) => {
+            reads.push(path)
+            return path in files ? { content: files[path] } : null
+          }
+        )
+      )?.relativePath
+    const page = 'apps/web/src/pages/home.ts'
+    expect(await resolve(page, '@/a')).toBe('apps/web/src/a.ts')
+    expect(await resolve(page, '#shared/a')).toBe('src/a.ts')
+    expect(await resolve(page, '#root/a')).toBe('src/a.ts')
+    expect(await resolve('apps/api/main.ts', '@base/a')).toBe('libs/a.ts')
+    expect(await resolve('src/main.ts', '@/a')).toBe('src/a.ts')
+    const before = reads.length
+    expect(await resolve('apps/web/src/other.ts', '@/a')).toBe('apps/web/src/a.ts')
+    expect(reads.length).toBe(before)
   })
 
   it('resolves a specifier that names a folder to its index file only', () => {

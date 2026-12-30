@@ -5,6 +5,7 @@ import {
   buildEcmascriptCandidatesForBase,
   buildEcmascriptIndexCandidates,
   joinWorktreePath,
+  listAncestorDirectories,
   normalizePosixUnderRoot
 } from './import-candidate-paths'
 import {
@@ -39,18 +40,23 @@ type ParsedTsconfig = {
 }
 
 const EMPTY_CONFIG: TsconfigPathsConfig = { baseUrl: '', rules: [] }
-const CACHE_MAX_WORKTREES = 32
+const CACHE_MAX_CONFIGS = 64
+const CACHE_MAX_DIRECTORIES = 128
 const CACHE_TTL_MS = 30_000
 const MAX_TSCONFIG_BYTES = 256 * 1024
 const MAX_REFERENCE_CONFIGS = 6
 const MAX_RULES = 128
 const MAX_ALIAS_CANDIDATES = 64
+const CONFIG_NAMES = ['tsconfig.json', 'jsconfig.json']
 
-const configCache = createTimedLruCache<TsconfigPathsConfig>(CACHE_MAX_WORKTREES, CACHE_TTL_MS)
+const configCache = createTimedLruCache<TsconfigPathsConfig>(CACHE_MAX_CONFIGS, CACHE_TTL_MS)
+// The nearest directory below the root with a config, by the directory of the importing file.
+const nestedConfigDirCache = createTimedLruCache<string | null>(CACHE_MAX_DIRECTORIES, CACHE_TTL_MS)
 const inFlightLoads = new Map<string, Promise<TsconfigPathsConfig>>()
 
 export function clearTsconfigPathsCache(): void {
   configCache.clear()
+  nestedConfigDirCache.clear()
   inFlightLoads.clear()
 }
 
@@ -248,13 +254,72 @@ export function buildTsconfigAliasCandidates(
   return candidates
 }
 
-/** Loads & caches `tsconfig.json` / `jsconfig.json` paths (merging 1-level `extends` and `references`). */
-export async function loadWorktreeTsconfigPaths(
+/** The nearest directory below the root whose config covers `currentRelativePath`; null when only the root can. */
+async function findNestedConfigDir(
+  worktreePath: string,
+  currentRelativePath: string,
+  pathsExist: (filePaths: string[]) => Promise<boolean[]>,
+  cacheScopeKey: string
+): Promise<string | null> {
+  const dirs = listAncestorDirectories(currentRelativePath).filter(Boolean)
+  if (dirs.length === 0) {
+    return null
+  }
+  const key = `${cacheScopeKey}\0${worktreePath}\0${dirs[0]}`
+  const cached = nestedConfigDirCache.get(key)
+  if (cached !== undefined) {
+    return cached
+  }
+  const flags = await pathsExist(
+    dirs.flatMap((dir) =>
+      CONFIG_NAMES.map((name) => joinWorktreePath(worktreePath, `${dir}/${name}`))
+    )
+  ).catch(() => null)
+  if (!flags) {
+    // A transient stat failure must not be cached as "no nested config".
+    return null
+  }
+  const hit = flags.findIndex(Boolean)
+  const found = hit === -1 ? null : (dirs[Math.floor(hit / CONFIG_NAMES.length)] ?? null)
+  nestedConfigDirCache.set(key, found)
+  return found
+}
+
+/** Finds an alias target through the config nearest to the importing file, then through the root's. */
+export async function resolveTsconfigAliasTarget<T>(
+  specifier: string,
+  file: { worktreePath: string; relativePath: string; cacheScopeKey: string },
+  pathsExist: (filePaths: string[]) => Promise<boolean[]>,
+  readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>,
+  findExisting: (relCandidates: string[]) => Promise<T | null>,
+  signal?: AbortSignal
+): Promise<T | null> {
+  const { worktreePath, relativePath, cacheScopeKey } = file
+  const nested = await findNestedConfigDir(worktreePath, relativePath, pathsExist, cacheScopeKey)
+  for (const dir of nested === null ? [''] : [nested, '']) {
+    if (signal?.aborted) {
+      return null
+    }
+    const config = await loadTsconfigPathsIn(dir, worktreePath, readFile, cacheScopeKey)
+    if (signal?.aborted) {
+      return null
+    }
+    const target = await findExisting(buildTsconfigAliasCandidates(specifier, config))
+    if (target) {
+      return target
+    }
+  }
+  return null
+}
+
+/** Loads & caches `tsconfig.json` / `jsconfig.json` paths in `configDirRel` (merging 1-level `extends` and `references`). */
+async function loadTsconfigPathsIn(
+  configDirRel: string,
   worktreePath: string,
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>,
-  cacheScopeKey = 'local'
+  cacheScopeKey: string
 ): Promise<TsconfigPathsConfig> {
-  const key = `${cacheScopeKey}\0${worktreePath}`
+  const key = `${cacheScopeKey}\0${worktreePath}\0${configDirRel}`
   const cached = configCache.get(key)
   if (cached) {
     return cached
@@ -263,7 +328,7 @@ export async function loadWorktreeTsconfigPaths(
   if (existingFlight) {
     return existingFlight
   }
-  const promise = loadTsconfigUncached(worktreePath, readFile)
+  const promise = loadTsconfigUncached(configDirRel, worktreePath, readFile)
     .then(({ config, cacheable }) => {
       if (cacheable) {
         configCache.set(key, config)
@@ -276,6 +341,7 @@ export async function loadWorktreeTsconfigPaths(
 }
 
 async function loadTsconfigUncached(
+  configDirRel: string,
   worktreePath: string,
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
 ): Promise<{ config: TsconfigPathsConfig; cacheable: boolean }> {
@@ -284,7 +350,10 @@ async function loadTsconfigUncached(
     templateConfigDirRel?: string
   ): Promise<TsconfigPathsConfig | null> => {
     const parentRel = normalizePosixUnderRoot(
-      relCandidate.endsWith('.json') ? relCandidate : `${relCandidate}.json`
+      joinBaseAndTarget(
+        configDirRel,
+        relCandidate.endsWith('.json') ? relCandidate : `${relCandidate}.json`
+      )
     )
     if (!parentRel) {
       return null
@@ -298,10 +367,12 @@ async function loadTsconfigUncached(
   }
 
   let sawTransportError = false
-  for (const name of ['tsconfig.json', 'jsconfig.json']) {
+  for (const name of CONFIG_NAMES) {
     let fileData: { content: string; isBinary?: boolean } | null = null
     try {
-      fileData = await readFile(joinWorktreePath(worktreePath, name))
+      fileData = await readFile(
+        joinWorktreePath(worktreePath, joinBaseAndTarget(configDirRel, name))
+      )
     } catch {
       sawTransportError = true
       continue
@@ -309,13 +380,13 @@ async function loadTsconfigUncached(
     if (!fileData || fileData.isBinary || fileData.content.length > MAX_TSCONFIG_BYTES) {
       continue
     }
-    const parsed = parseTsconfigPathsJson(fileData.content, '')
+    const parsed = parseTsconfigPathsJson(fileData.content, configDirRel)
     if (parsed.extendsPaths.length === 0 && parsed.referencePaths.length === 0) {
       return { config: parsed.config, cacheable: true }
     }
     const subConfigs = (
       await Promise.all([
-        ...parsed.extendsPaths.map((p) => readSubConfig(p, '')),
+        ...parsed.extendsPaths.map((p) => readSubConfig(p, configDirRel)),
         ...parsed.referencePaths.map((p) => readSubConfig(p))
       ])
     ).filter((c): c is TsconfigPathsConfig => c !== null)

@@ -1,5 +1,6 @@
 // Perf contract for #66037: a plain hover makes at most two existence batches of 16 paths and two
-// candidate reads, and its barrel hop never loads package or tsconfig metadata.
+// candidate reads, plus one batch per folder and cache period to find an alias's nearest tsconfig.
+// Its barrel hop never loads package or tsconfig metadata.
 import { beforeEach, expect, it } from 'vitest'
 import {
   clearDefinitionResolutionCache,
@@ -65,25 +66,26 @@ async function hover(
 }
 
 it('bounds a two-target alias barrel to one explicit hop', async () => {
-  const result = await hover(
-    {
-      '/repo/tsconfig.json': JSON.stringify({
-        compilerOptions: { baseUrl: '.', paths: { '@/*': ['src/*', 'lib/*'] } }
-      }),
-      '/repo/src/components/index.ts':
-        "export * from './card'\nexport { Button } from './button'\n",
-      '/repo/src/components/button.ts': 'export function Button() {}\n',
-      '/repo/src/app.ts': "import { Button } from '@/components'\nButton()\n"
-    },
-    'src/app.ts',
-    2,
-    'Button'
-  )
-  expect(result).toEqual({
+  const hoverButton = () => hover(files, 'src/app.ts', 2, 'Button')
+  const files = {
+    '/repo/tsconfig.json': JSON.stringify({
+      compilerOptions: { baseUrl: '.', paths: { '@/*': ['src/*', 'lib/*'] } }
+    }),
+    '/repo/src/components/index.ts': "export * from './card'\nexport { Button } from './button'\n",
+    '/repo/src/components/button.ts': 'export function Button() {}\n',
+    '/repo/src/app.ts': "import { Button } from '@/components'\nButton()\n"
+  }
+  expect(await hoverButton()).toEqual({
     label: 'src/components/button.ts:1',
-    batches: [16, 14],
+    batches: [2, 16, 14],
     // The hovered file's own alias needs tsconfig once per worktree; the cache is shared with F12.
     reads: ['tsconfig.json', 'src/components/index.ts', 'src/components/button.ts']
+  })
+  clearDefinitionResolutionCache()
+  expect(await hoverButton()).toEqual({
+    label: 'src/components/button.ts:1',
+    batches: [16, 14],
+    reads: ['src/components/index.ts', 'src/components/button.ts']
   })
 })
 
