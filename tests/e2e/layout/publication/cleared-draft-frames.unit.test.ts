@@ -10,7 +10,7 @@ import { windowViewPatchForMain } from '../../../../src/main/persistence/window-
 import { runWithDraftWriteWindow } from '../../../../src/main/runtime/terminal/surface/window-layout-editor-drafts'
 import { WorkspaceLayoutStream } from '../../../../src/main/runtime/terminal/surface/workspace-layout-stream'
 import type { WorkspaceLayoutStreamDeps } from '../../../../src/main/runtime/terminal/surface/workspace-layout-stream-reconcile'
-import { createWindowSessionFencer } from '../../../../src/main/runtime/window-ownership/window-view-session-fencer'
+import { createWindowSessionFencer } from '../../../../src/main/runtime/window-ownership/window-view/window-view-session-fencer'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
 import {
   fullLayoutFrameBuildPatch,

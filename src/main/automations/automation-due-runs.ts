@@ -11,6 +11,7 @@ import {
 import { scheduledStartRetryDue } from '../../shared/automations/scheduling/automation-start-retry'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import { recordUnevaluableAutomation } from './dispatch/dispatch-refusal'
+import { isAutomationMovingToWsl } from '../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import {
   retryScheduledStart,
   runScheduledOccurrence,
@@ -36,6 +37,10 @@ export async function runDueAutomations(input: {
   for (const automation of tracked) {
     if (!input.isActive()) {
       break
+    }
+    // Stays due: it runs here if the move stops, else on the WSL host.
+    if (isAutomationMovingToWsl(automation)) {
+      continue
     }
     const runs = runsByAutomation
       ? (runsByAutomation.get(automation.id) ?? [])

@@ -516,7 +516,7 @@
       "continuedOutsideRewound": "已在此聊天之外继续。上方较早的回复已不在此对话的历史记录中",
       "continuedInNewHome": "已在新的主聊天中继续",
       "antigravityOutdated": "您的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子智能体可能会被停止；已完成的后台命令可能要在您发送下一条消息后才会显示。请运行 \"agy update\"，然后开始新的对话。",
-      "dshSandboxKept": "此聊天保存时开启了 DeepSeek Harness 沙盒，因此命令和文件更改会从沙盒中开始。在“完全访问”模式下，Orca 会自动批准在沙盒外运行的请求。如需不使用沙盒工作，请开始新聊天",
+      "dshSandboxKept": "此聊天保存时开启了 DeepSeek Harness 沙盒，因此命令和文件更改会从沙盒中开始。在“完全访问”模式下，在沙盒外运行的请求会自动获得批准。如需不使用沙盒工作，请开始新聊天",
       "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
       "historyItemTooLarge": "聊天的这一部分过大，无法显示",
       "historyRepaired": "此聊天的部分历史记录无法加载"
@@ -672,23 +672,23 @@
     },
     "orcaStop": {
       "canContinue": "你可以在此对话中继续",
-      "crash": "此回复进行期间，{{machine}} 上的 Orca 意外停止",
-      "quit": "此回复进行期间，{{machine}} 上的 Orca 已关闭",
+      "crash": "此回复进行期间，{{machine}} 上的应用已重新启动",
+      "quit": "此回复进行期间，{{machine}} 上的应用已关闭",
       "reboot": "{{machine}} 在此回复进行期间重新启动了。",
       "rebootUnnamed": "远程服务器在此回复进行期间重新启动了。",
-      "remote": "此回复进行期间，{{machine}} 上的 Orca 已停止",
+      "remote": "此回复进行期间，{{machine}} 上的应用已停止",
       "unnamedServer": "远程服务器",
-      "update": "此回复进行期间，{{machine}} 上的 Orca 为更新而重新启动"
+      "update": "此回复进行期间，{{machine}} 上的应用为更新而重新启动"
     },
     "interruptedContinue": {
       "failed": "无法继续此聊天。请重试，或发送一条消息",
       "explanation": "继续后，智能体会先检查其上一步是否已完成"
     },
     "restartNote": {
-      "continued": "重启后 Orca 已让智能体继续",
-      "refused": "重启后 Orca 无法继续此聊天，请发送一条消息来继续",
-      "unconfirmed": "重启后 Orca 已让此智能体继续，但无法确认它是否已继续，请先查看它的最新回复，再发送下一条消息",
-      "notConnected": "重启后 Orca 无法重新连接此聊天，因此没有让智能体继续"
+      "continued": "重启后已让智能体继续",
+      "refused": "重启后无法继续此聊天，请发送一条消息来继续",
+      "unconfirmed": "重启后已让此智能体继续，但无法确认它是否已继续，请先查看它的最新回复，再发送下一条消息",
+      "notConnected": "重启后无法重新连接此聊天，因此没有让智能体继续"
     },
     "sendError": {
       "dismiss": "关闭",
@@ -4405,7 +4405,7 @@
       "hostFault": "Orca 遇到问题，因此此操作未完成",
       "hostFaultTryAgain": "Orca 遇到问题，因此此操作未完成。请重试",
       "hostDiskFull": "运行此聊天的电脑磁盘已满，{{agent}} 已停止",
-      "hostRestarted": "此消息发送前 Orca 已重新启动",
+      "hostRestarted": "此消息发送前应用已重新启动",
       "hostStopped": "{{agent}} 始终未完成启动，因此 Orca 已将其停止",
       "interactiveAgentNotSignedIn": "请在运行此聊天的电脑上启动 `{{loginCommand}}` 并使用 `{{slashCommand}}` 登录 {{agent}}",
       "launchFolderMissing": "此聊天运行所在的文件夹已不存在。请恢复该文件夹以继续此聊天",
@@ -9467,7 +9467,9 @@
       "composioKeyCantCreateSessions": "这个 Composio 密钥无法创建会话。它需要 {{permission}}",
       "composioKeyNeedsPermission": "这个 Composio 密钥缺少一项权限。它需要 {{permission}}",
       "composioKeyMissingPermission": "这个 Composio 密钥缺少 Orca 需要的一项权限",
-      "itemsReadOnly": "当前 Orca 的版本低于上次更改你的事项时所用的版本。请更新 Orca 后再编辑。"
+      "itemsReadOnly": "当前 Orca 的版本低于上次更改你的事项时所用的版本。请更新 Orca 后再编辑。",
+      "agentDisabledWithAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上可用的智能体：{{agents}}。",
+      "agentDisabledNoAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上目前没有可供机器人使用的智能体。"
     },
     "setup": {
       "for": "用于 {{name}}",
