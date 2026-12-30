@@ -88,8 +88,9 @@ export class FakePlugin {
 
   crash(): void {
     this.chat = null
-    this.tries.forEach((entry) => (entry.closed = true))
-    this.last.input.listener.ended('the plugin stopped')
+    const open = this.tries.filter(({ closed }) => !closed)
+    open.forEach((entry) => (entry.closed = true))
+    open.forEach((entry) => entry.input.listener.ended('the plugin stopped'))
     this.listeners.forEach((listener) => listener({ contentPacksChanged: false }))
   }
 
