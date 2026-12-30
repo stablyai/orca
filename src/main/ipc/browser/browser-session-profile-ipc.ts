@@ -229,11 +229,14 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
 
   ipc.handle(
     'browser:session:detectBrowsers',
-    async (event, family?: 'firefox'): Promise<DetectedBrowserPickerEntry[]> => {
+    async (event, family?: 'firefox', cookiesOnly = false) => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return []
       }
-      return detectedBrowserPickerEntries(family)
+      return detectedBrowserPickerEntries(family, {
+        requireCookies: family !== 'firefox' && cookiesOnly !== true,
+        cookiesOnly: cookiesOnly === true
+      })
     }
   )
 
@@ -278,7 +281,7 @@ type DetectedBrowserPickerEntry = {
 // Return picker metadata only; keep cookie paths and keychain identifiers in main.
 async function detectedBrowserPickerEntries(
   family?: 'firefox',
-  options?: { requireCookies: boolean }
+  options?: { requireCookies: boolean; cookiesOnly?: boolean }
 ): Promise<DetectedBrowserPickerEntry[]> {
   const browsers =
     family === 'firefox'
