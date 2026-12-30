@@ -388,8 +388,13 @@ export type StructuredAgentSessionConversationNaming = {
    *  chat is called afterwards, which differs from the request when a legacy alias was refused. */
   setUserName: SetAgentSessionUserName
   /** Applies an automatic provider title unless auto-naming is off, the chat is user-named or a person's bot
-   *  Home (its /clear successors included), or a worker owns the name; a bot's other chats take it. */
-  setProviderName: (sessionId: string, name: string) => Promise<boolean>
+   *  Home (its /clear successors included), or a worker owns the name; a bot's other chats take it.
+   *  An English-only title never replaces a mainly CJK name, unless it `mayBeUserRename`. */
+  setProviderName: (
+    sessionId: string,
+    name: string,
+    options?: { mayBeUserRename?: boolean }
+  ) => Promise<boolean>
 }
 
 export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverContext & {
