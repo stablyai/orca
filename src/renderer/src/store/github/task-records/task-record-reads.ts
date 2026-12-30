@@ -134,6 +134,10 @@ export abstract class TaskRecordReads extends TaskRecordOwners {
         record.visible = record.base && contribute(record.base, record)
         const replacement = this.records.get(this.key(item, binding.observation.hostId))
         if (replacement && this.current(replacement.binding)) {
+          if (success) {
+            // The replacement's read refreshes task rows only, not the issue copies on cards.
+            this.store.getState().applyConfirmedIssueChange(item, change)
+          }
           replacement.needsRead = true
           void this.verify(replacement)
         } else if (success) {

@@ -111,11 +111,9 @@ export const createIssueActions = (
           return get().issueCache[cacheKey]?.data ?? null
         }
         console.error('Failed to fetch issue:', err)
-        if (options?.background === true) {
-          const existing = get().issueCache[cacheKey]?.data ?? null
-          if (existing !== null) {
-            return existing
-          }
+        const current = get().issueCache[cacheKey]?.data
+        if (current && (options?.background === true || current !== shownBeforeRead)) {
+          return current
         }
         set((s) => ({
           issueCache: withBoundedCacheEntry(s.issueCache, cacheKey, {
