@@ -46,8 +46,12 @@ async function row(name) {
       .locator(`[data-testid="sortable-tab"][data-tab-id="${t.tabId}"]`)
       .first()
       .click({ timeout: 10000 })
-  const statusOf = async (t) =>
-    (await o.rpc('terminal.agentStatus', { terminal: await handle(o, t) })).agentStatus
+  // By the handle from before, which stays the same; looking it up first would wait until the tabs are back.
+  const statusOf = async (t) => {
+    t.handle ??= await handle(o, t)
+    const v = (await o.rpc('terminal.agentStatus', { terminal: t.handle }, 5000)).agentStatus
+    return { status: v?.status ?? null, running: v?.isRunningAgent }
+  }
   /** Without waiting for the rest, so that the hidden ones are still restoring. */
   const reopen = async () => {
     o.page = null
@@ -71,19 +75,22 @@ async function row(name) {
       T.push(await make(o, `t${i}`))
     }
     for (const t of T) {
-      const title = name === 'agent' ? TITLES[t.name] : undefined
+      const title = name.startsWith('agent') ? TITLES[t.name] : undefined
       await send(o, t, cmd(node, join(L.HERE, 'spill.cjs'), o.x, t.name, ...(title ? [title] : [])))
     }
     await until('all started', () => T.every((t) => count(f(t, 'at'))), 90000, 500)
     const V = T.at(-1)
     await pick(o, V.tabId)
     await sleep(8000)
-    const agents = name === 'agent' ? T.filter((t) => TITLES[t.name]) : []
+    const agents = name.startsWith('agent') ? T.filter((t) => TITLES[t.name]) : []
     r.before = {}
     for (const t of agents) {
       r.before[t.name] = await statusOf(t)
     }
-    need(!agents.length || Object.values(r.before).every(Boolean), `no agent status ${j(r.before)}`)
+    need(
+      !agents.length || Object.values(r.before).every((v) => v.status),
+      `no agent status ${j(r.before)}`
+    )
     need(!(await o.quit()).forced, 'the app did not quit')
     fs.writeFileSync(join(o.x, 'go'), '')
     await until('all wrote', () => T.every((t) => count(f(t, 'at')) >= 90000), 400000, 500)
@@ -130,9 +137,14 @@ async function row(name) {
       }
       opening = await reopen()
       await drawn(V)
-    } else if (name === 'agent') {
+    } else if (name.startsWith('agent')) {
       const seen = (r.seen = Object.fromEntries(agents.map((t) => [t.name, []])))
       const since = Date.now()
+      let drawnAt = 0
+      drawn(V).then(
+        () => (drawnAt = Date.now()),
+        () => {}
+      )
       while (Date.now() - since < 25000) {
         for (const t of agents) {
           const v = await statusOf(t).catch((e) => String(e).slice(0, 80))
@@ -140,12 +152,17 @@ async function row(name) {
             seen[t.name].push([Date.now() - o.openedAt, v])
           }
         }
-        await sleep(100)
+        await sleep(30)
       }
+      r.drawnMs = drawnAt && drawnAt - o.openedAt
       for (const t of agents) {
+        // A silent agent that was working may count as idle after a while; the other never as working.
+        const known = seen[t.name].map(([, v]) => v).filter((v) => v.status),
+          ends = seen[t.name].at(-1)?.[1]
+        const allowed = TITLES[t.name].startsWith('⠐') ? ['working', 'idle'] : ['idle']
         wrong(
-          j(seen[t.name].at(-1)?.[1]) === j(r.before[t.name]),
-          `${t.name} ends ${j(seen[t.name])}`
+          ends?.running && known.length && known.every((v) => allowed.includes(v.status)),
+          `${t.name} ${j(seen[t.name])}`
         )
       }
     }
@@ -176,7 +193,8 @@ async function row(name) {
     }
     wrong(!T.some((t) => !alive(t.pid)), 'a shell is gone')
     const left = join(o.ud, 'daemon')
-    r.files = fs.readdirSync(left, { recursive: true }).filter((x) => /handover/i.test(String(x)))
+    r.files = fs.readdirSync(left, { recursive: true }).filter((x) => /ho-bundle/.test(String(x)))
+    wrong(!r.files.length, `handover files left ${r.files}`)
     r.done = true
   } catch (e) {
     r.stopped = String(e.stack ?? e).slice(0, 700)

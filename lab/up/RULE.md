@@ -419,3 +419,8 @@ Rows, for what the new order could break; one session of 20 overflowed terminals
 - agent: four hidden terminals with Claude's titles, two working and two idle. The status is read from the first moment on; it ends as it was before. Also run on main, to compare what is seen on the way.
 
 After each: every terminal has at least 4,900 lines without one missing, repeated, out of order or from another terminal, up to its last; every shell lives; one service runs, a new one.
+
+Run 52720631393 (main 0c4f7be0ec5, fix 60913468b28), trial on Linux and Windows and the rows: all 80 trial sessions complete. typed, switch, quit and again passed on both systems. The agent row
+failed on main and the fix alike, with the same values: it expected "working" to have stayed as it was before the quit, but a silent agent had dropped to idle by then and its title says working
+again after the reopening. It also read the status only after the tabs were back. Changed before its second run: the status is read through the handle known from before, from the first moment on; an
+agent whose title says idle must never be anything else, one whose title says working may be either, and both must end as running agents. The other rows aren't run again.

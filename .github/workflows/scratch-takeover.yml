@@ -89,7 +89,7 @@ jobs:
           }
   trial:
     needs: [plan, build]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.build.result) }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.b).trial[0] && contains(fromJSON('["success","skipped"]'), needs.build.result) }}
     strategy: { fail-fast: false, matrix: { job: '${{ fromJSON(needs.plan.outputs.b).trial }}' } }
     name: trial ${{ matrix.job.os }} ${{ strategy.job-index }}
     runs-on: ${{ matrix.job.os }}
@@ -193,10 +193,11 @@ jobs:
           (Xvfb :99 -screen 0 1600x1000x24 > /dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox > /dev/null 2>&1 &); echo DISPLAY=:99 >> "$GITHUB_ENV"
       - name: Run
         shell: bash
+        env: { ROWS: '${{ matrix.job.rows }}' }
         run: |
           cd "$LAB/tool"; F=0
-          node order.mjs fix typed switch quit again agent < /dev/null || F=1
-          node order.mjs main typed agent < /dev/null || true
+          node order.mjs fix $ROWS < /dev/null || F=1
+          node order.mjs main agent < /dev/null || true
           exit $F
       - if: always()
         uses: actions/upload-artifact@v7
