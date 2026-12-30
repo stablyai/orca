@@ -15,6 +15,7 @@ import {
   readZcodeV2PlanCredential
 } from '../../zcode-v2-plan-credentials'
 import { readZcodePlanApiKey } from '../../zcode-plan-api-key-store'
+import { writableZcodeCatalogPath } from './zcode-writable-catalog'
 import type { ZcodeAppServerConnection } from '../../app-server/zcode-app-server-connection-types'
 import {
   asJsonRecord as asRecord,
@@ -146,11 +147,22 @@ async function resolveCatalog(
   const catalog =
     (await builtinCatalog(runtime)) ?? (overridden ? await overriddenDesktopCatalog(runtime) : null)
   if (catalog || !overridden) {
-    return catalog
+    return withWritableCatalog(env, catalog)
   }
   // A wrapper can delegate to the CLI on PATH. Keep launching the wrapper.
   const cli = await resolveZcodeCli(env)
-  return cli.command === runtime.command ? null : builtinCatalog(cli)
+  return cli.command === runtime.command ? null : withWritableCatalog(env, await builtinCatalog(cli))
+}
+
+async function withWritableCatalog(
+  env: Record<string, string>,
+  catalog: { path: string; revision: string } | null
+): Promise<{ path: string; revision: string } | null> {
+  if (!catalog) {
+    return null
+  }
+  const path = await writableZcodeCatalogPath(catalog.path, env)
+  return path === catalog.path ? catalog : readCatalog(path)
 }
 
 export type ZcodeAccount = {
