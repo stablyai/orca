@@ -1,5 +1,5 @@
 import type { ParseError } from 'jsonc-parser'
-import { HooksNotAnObjectError } from '../agent-hooks/installation/configuration/jsonc-hooks-object'
+import { refusedHookInstall } from '../agent-hooks/installation/configuration/hook-settings-shape'
 import { hooksJsonErrorStatus } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { basename } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
@@ -165,17 +165,14 @@ export class ZCodeHookService {
       if (!source) {
         continue
       }
-      const nextConfig = applyZCodeManagedHooks(source.config, command, scriptFileName)
       try {
+        const nextConfig = applyZCodeManagedHooks(source.config, command, scriptFileName)
         writeHooksJson(path, nextConfig, {
           serialized: serializeZCodeConfig(source.text, nextConfig)
         })
       } catch (error) {
-        if (!(error instanceof HooksNotAnObjectError)) {
-          throw error
-        }
-        console.warn(`[agent-hooks] ZCode hooks not added to ${path}: ${error.message}`)
-        refused ??= hooksJsonErrorStatus('zcode', path, error.message, true)
+        const status = refusedHookInstall('zcode', path, error)
+        refused ??= status
       }
     }
     const status = this.getStatus()

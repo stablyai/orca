@@ -48,3 +48,20 @@ it('replaces an empty hooks value but never one the user wrote', () => {
     )
   }
 })
+
+it('keeps comments between the user hooks when Orca adds and removes its own', () => {
+  const mine = { hooks: [{ type: 'command' as const, command: 'mine' }] }
+  const orca = (command: string) => ({ hooks: [{ type: 'command' as const, command }] })
+  const saved = `{"hooks": {"Stop": [
+    // saved
+    ${JSON.stringify(mine)}
+  ]}}`
+  const steps = [[mine, orca('old')], [mine, orca('new')], [mine]]
+
+  let text = saved
+  for (const Stop of steps) {
+    text = serializeDevinHooksConfig(text, { hooks: { Stop } })
+    expect(text).toContain('// saved')
+    expect(parseDevinHooksConfigText(text, 'test')).toEqual({ hooks: { Stop } })
+  }
+})

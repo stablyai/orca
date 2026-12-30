@@ -5,7 +5,7 @@ import {
   toHookConfigSource
 } from '../agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup'
 import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
-import { withHooksObjectAt } from '../agent-hooks/installation/configuration/jsonc-hooks-object'
+import { withHooksObjectAt } from '../agent-hooks/installation/configuration/hook-settings-shape'
 import { editJsoncPath } from '../../shared/json/jsonc-edit'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { isPlainRecord } from '../../shared/validation/plain-record'
@@ -53,9 +53,38 @@ export function serializeDevinHooksConfig(
     if (JSON.stringify(previousHooks[eventName]) === JSON.stringify(nextValue)) {
       continue
     }
-    text = editJsoncPath(text, ['hooks', eventName], nextValue)
+    text = editEventEntries(text, ['hooks', eventName], previousHooks[eventName], nextValue)
   }
   return text
+}
+
+/** Drops and appends single entries, so the comments between the user's own survive. */
+function editEventEntries(
+  text: string,
+  path: readonly string[],
+  previous: unknown,
+  next: readonly unknown[] | undefined
+): string {
+  if (!Array.isArray(previous) || next === undefined) {
+    return editJsoncPath(text, path, next)
+  }
+  let kept = 0
+  const dropped: number[] = []
+  previous.forEach((entry, index) => {
+    if (kept < next.length && JSON.stringify(entry) === JSON.stringify(next[kept])) {
+      kept += 1
+    } else {
+      dropped.push(index)
+    }
+  })
+  let edited = text
+  for (const index of dropped.toReversed()) {
+    edited = editJsoncPath(edited, [...path, index], undefined)
+  }
+  for (const entry of next.slice(kept)) {
+    edited = editJsoncPath(edited, [...path, -1], entry)
+  }
+  return edited
 }
 
 export function parseDevinHooksConfigText(

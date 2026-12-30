@@ -5,6 +5,11 @@ import {
   type HooksConfig
 } from '../agent-hooks/installation/configuration/hook-config-schema'
 import {
+  hookEventList,
+  hooksObject
+} from '../agent-hooks/installation/configuration/hook-settings-shape'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import {
   createManagedCommandMatcher,
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
@@ -46,11 +51,11 @@ export function applyDevinManagedHooks(
   command: string,
   scriptFileName: string
 ): HooksConfig {
-  const nextHooks = { ...config.hooks }
+  const nextHooks = { ...hooksObject(config.hooks) }
   const isManagedCommand = createManagedCommandMatcher(scriptFileName)
 
   for (const eventName of DEVIN_EVENT_NAMES) {
-    const current = Array.isArray(nextHooks[eventName]) ? nextHooks[eventName] : []
+    const current = hookEventList(nextHooks, eventName)
     const cleaned = removeManagedCommands(current, isManagedCommand)
     nextHooks[eventName] = [...cleaned, { hooks: [buildManagedCommandHook(command)] }]
   }
@@ -65,6 +70,9 @@ export function removeDevinManagedHooks(
   config: HooksConfig
   changed: boolean
 } {
+  if (!isPlainRecord(config.hooks)) {
+    return { config, changed: false }
+  }
   const nextHooks = { ...config.hooks }
   const isManagedCommand = createManagedCommandMatcher(scriptFileName)
   let changed = false

@@ -6,7 +6,7 @@ import type {
 import { errorMessage } from '#shared/errors/error-message'
 import { wrapPosixHookCommand } from './commands/posix-hook-command'
 import { wrapWindowsBatchHookCommand } from './commands/windows-direct-cmd-hook-command'
-import { HooksNotAnObjectError } from './configuration/jsonc-hooks-object'
+import { refusedHookInstall } from './configuration/hook-settings-shape'
 import { writeHooksJson } from './configuration/hooks-json-write'
 import { editTextFileRemote } from './remote/hook-text-files-remote'
 import { getSharedManagedScriptPath } from './scripts/managed-hook-script-path'
@@ -109,13 +109,7 @@ export function createManagedHookConfigService<Config>(
       try {
         edit = agent.withHooks(read.config, script)
       } catch (error) {
-        if (error instanceof HooksNotAnObjectError) {
-          console.warn(
-            `[agent-hooks] ${agent.displayName} hooks not added to ${configPath}: ${error.message}`
-          )
-          return at(configPath, unusableConfig(error.message, 'parse').problem)
-        }
-        throw error
+        return refusedHookInstall(agent.agent, configPath, error)
       }
       const { text, refusal } = edit
       // The script goes first so the settings never point at a missing file.

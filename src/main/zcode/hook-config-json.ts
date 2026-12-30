@@ -5,7 +5,7 @@ import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absenc
 import { editJsoncPath } from '#shared/json/jsonc-edit'
 import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { readCrashNulFilledHookConfigBackup } from '../agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup'
-import { withHooksObjectAt } from '../agent-hooks/installation/configuration/jsonc-hooks-object'
+import { withHooksObjectAt } from '../agent-hooks/installation/configuration/hook-settings-shape'
 import { isZCodeHooksEnabled, readZCodeEventMap, type ZCodeConfig } from './hook-settings'
 import { isPlainRecord } from '#shared/validation/plain-record'
 

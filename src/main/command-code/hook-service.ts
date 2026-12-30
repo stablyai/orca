@@ -6,6 +6,10 @@ import {
   type HooksConfig
 } from '../agent-hooks/installation/configuration/hook-config-schema'
 import {
+  hookEventList,
+  hooksObject
+} from '../agent-hooks/installation/configuration/hook-settings-shape'
+import {
   createManagedCommandMatcher,
   removeManagedCommands,
   stripManagedHookEntries
@@ -60,11 +64,11 @@ export const commandCodeHookService = createManagedHookConfigService<CommandCode
     ),
   withHooks: ({ config }, script) => {
     const isManagedCommand = createManagedCommandMatcher(script.fileName)
-    const hooks = { ...config.hooks }
+    const hooks = { ...hooksObject(config.hooks) }
     // Retired events lose Orca's entries; the user's own stay.
     stripManagedHookEntries(hooks, isManagedCommand, new Set(EVENT_NAMES))
     for (const [eventName, matcher] of Object.entries(COMMAND_CODE_EVENTS)) {
-      const current = Array.isArray(hooks[eventName]) ? hooks[eventName] : []
+      const current = hookEventList(hooks, eventName)
       const managed: HookDefinition = {
         ...matcher,
         hooks: [buildManagedCommandHook(script.command)]

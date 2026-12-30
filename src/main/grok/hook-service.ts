@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { resolveGrokHomeDir } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { refusedHookInstall } from '../agent-hooks/installation/configuration/hook-settings-shape'
 import {
   readManagedHookEventsFromJson,
   statusFromPresentEvents
@@ -125,11 +126,12 @@ export class GrokHookService {
       return this.getStatus()
     }
 
-    buildInstalledGrokConfig(
-      config,
-      getGrokManagedCommand(scriptPath),
-      getGrokManagedScriptFileName()
-    )
+    try {
+      const command = getGrokManagedCommand(scriptPath)
+      buildInstalledGrokConfig(config, command, getGrokManagedScriptFileName())
+    } catch (error) {
+      return refusedHookInstall('grok', configPath, error)
+    }
     writeManagedScript(scriptPath, getGrokManagedScript())
     mkdirSync(dirname(configPath), { recursive: true })
     if (readGrokHookConfigRawSync(configPath) !== snapshot.raw) {
