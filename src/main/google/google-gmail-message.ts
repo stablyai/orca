@@ -179,7 +179,16 @@ function textParts(
     return relatedBodyParts(part, isSkipped, plainVersions)
   }
   const children = part.parts ?? []
-  const found = children.flatMap((child) => textParts(child, isSkipped, plainVersions))
+  const sections = new Set<Part>()
+  const found = children.flatMap((child) => {
+    const parts = textParts(child, isSkipped, plainVersions)
+    if (child.mimeType === 'multipart/alternative') {
+      for (const section of parts) {
+        sections.add(section)
+      }
+    }
+    return parts
+  })
   // Keep whitespace in plain-only drafts, including when saving them again.
   if (!found.some((child) => child.mimeType === 'text/html')) {
     return found
@@ -193,10 +202,15 @@ function textParts(
   if (plain.length === 0) {
     return readable
   }
+  if (part.mimeType === 'multipart/alternative') {
+    return plain
+  }
   const versions = new Set(plain)
-  const hasVersions =
-    part.mimeType === 'multipart/alternative' || children.some((child) => versions.has(child))
-  return hasVersions ? plain : readable
+  if (!children.some((child) => versions.has(child))) {
+    return readable
+  }
+  // An alternative group has already selected its own body, independent of a plain cover note.
+  return readable.filter((child) => versions.has(child) || sections.has(child))
 }
 
 /** One body part's text from its base64url `data`, with HTML turned into text unless `rawHtml`. */

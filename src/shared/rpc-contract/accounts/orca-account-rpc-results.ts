@@ -5,6 +5,7 @@ import type {
 
 export type OrcaAccountRpcResults = {
   'orcaAccount.selectOrg': OrcaAccountServerStatus
+  'orcaAccount.signIn.cancel': OrcaAccountSignInStatus
   'orcaAccount.signIn.start': OrcaAccountSignInStatus
   'orcaAccount.signIn.wait': OrcaAccountSignInStatus
   'orcaAccount.signOut': OrcaAccountServerStatus

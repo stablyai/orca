@@ -91,7 +91,7 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
       // Only an agent's bot takes these; anything else is declined.
       decline()
     } else {
-      runtime.notifyBotsChanged({ kinds: ['chats'], botIds: [row.bot_id] })
+      runtime.parts.bots.notifyBotsChanged({ kinds: ['chats'], botIds: [row.bot_id] })
     }
   } catch (error) {
     if (error instanceof AskNoLongerAdmitted) {

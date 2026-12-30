@@ -180,10 +180,14 @@ export function dispatcher(
   })
   const { parts, ...overrides } = runtimeOverrides
   const runtime = {
-    registerSubscriptionCleanup: vi.fn(),
-    cleanupSubscription: vi.fn(),
-    cleanupSubscriptionsByPrefix: vi.fn(),
     parts: {
+      events: {
+        subscriptions: {
+          registerOwned: vi.fn(() => ({ releaseIfCurrent: vi.fn() })),
+          cleanup: vi.fn(),
+          cleanupByPrefix: vi.fn()
+        }
+      },
       bots: { records: { list: () => [] } },
       host: {
         openAgentSessionRecordStore: vi.fn(async () => ({})),

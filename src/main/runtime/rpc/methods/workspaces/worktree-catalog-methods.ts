@@ -29,6 +29,7 @@ import {
 } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
 import { teammateWorkspaceLists } from '../../../../bots/team-share/teammate-workspace-view'
 import { callerTabPerson, ownsHostReadMarks } from '../../../../bots/team-share/teammate-rules'
+import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
 
 const worktreePsRowHashes = new WorktreeCatalogRowHashes()
 
@@ -99,7 +100,9 @@ export async function worktreeRemovalReply(
             : 256 +
               item.worktreeId.length * 2 +
               (item.result.warning?.length ?? 0) * 2 +
-              1024 * (item.result.nestedPreservedBranches?.length ?? 0)
+              1024 *
+                ((item.result.nestedPreservedBranches?.length ?? 0) +
+                  (item.result.nestedBranchRecoveries?.length ?? 0))
       })
       removalReceipts.set(context.runtime, receipts)
     }
@@ -126,7 +129,7 @@ export const WORKTREE_CATALOG_METHODS = [
     name: 'worktree.ps',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: WorktreePsParams,
     handler: async (params, context) => {
       const pendingAtScan = snapshotPendingWorktreeRemovals()
@@ -183,7 +186,7 @@ export const WORKTREE_CATALOG_METHODS = [
     name: 'worktree.list',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: WorktreeListParams,
     handler: async (params, context) => {
       const pendingAtScan = snapshotPendingWorktreeRemovals()
@@ -211,7 +214,7 @@ export const WORKTREE_CATALOG_METHODS = [
     name: 'worktree.detectedList',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: MEMBER_FILTERED },
     params: WorktreeDetectedListParams,
     handler: async (params, context) => {
       const removalReceipt = params.removalReceiptId

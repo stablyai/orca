@@ -11,9 +11,11 @@ import {
   commentMarkdownSanitizeSchema
 } from './comment-markdown-sanitize-schema'
 import { remarkChatMath } from './chat-markdown-math'
+import { remarkLiteralPathUnderscores } from './remark-literal-path-underscores'
 import { remarkSpacedFileDestinations } from './remark-spaced-file-destinations'
 import { remarkCodexFileCitations } from './remark-codex-file-citations'
 import { remarkWindowsPaths } from './remark-windows-paths'
+import { rehypeChatEmojiShortcodes } from './rehype-chat-emoji-shortcodes'
 
 // The one plugin list chat prose renders through, so Find on the host matches what the transcript draws.
 
@@ -26,13 +28,14 @@ export const remarkChatTagNames: Pluggable = remarkUnknownHtmlAsText(
   true
 )
 
-/** Agent chat prose: unknown HTML as text, ~~double~~ tildes only, whole Windows and spaced paths, then math. */
+/** Agent chat prose: unknown HTML as text, ~~double~~ tildes only, whole paths, then math. */
 export const chatMarkdownRemarkPlugins = [
   remarkChatTagNames,
   ...commentMarkdownRemarkPlugins,
   doubleTildeStrikethrough,
   remarkSpacedFileDestinations,
   remarkWindowsPaths,
+  remarkLiteralPathUnderscores,
   remarkCodexFileCitations,
   remarkChatMath
 ] satisfies PluggableList
@@ -41,4 +44,10 @@ export const chatMarkdownRemarkPlugins = [
 export const commentMarkdownRehypePlugins: PluggableList = [
   rehypeRaw,
   [rehypeSanitize, commentMarkdownSanitizeSchema]
+]
+
+/** Agent chat prose rehype pipeline, including `:shortcode:` emoji expansion outside code. */
+export const chatMarkdownRehypePlugins: PluggableList = [
+  ...commentMarkdownRehypePlugins,
+  rehypeChatEmojiShortcodes
 ]

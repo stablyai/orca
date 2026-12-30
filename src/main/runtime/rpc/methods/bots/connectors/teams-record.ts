@@ -86,9 +86,13 @@ export function savedOf(
   const links =
     runtime.parts.bots.records.list().find((bot) => bot.id === botId)?.teamsCompanies ?? []
   return seen.flatMap((company) => {
-    const { companyId, state, since } = company
+    const { companyId, state, since, needsOwner } = company
     const link = links.find((entry) => entry.companyId === companyId)
     const same = link?.state === state && link.since === since
-    return !link ? [] : same ? company : { companyId, state: link.state, since: link.since }
+    return !link
+      ? []
+      : same
+        ? company
+        : { companyId, state: link.state, since: link.since, needsOwner }
   })
 }

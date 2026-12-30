@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import {
   ORCAD_RECOVERY_CHANGED_STATE_CODE,
   ORCAD_UPDATE_LEGACY_CHATS_CODE,
@@ -49,7 +50,7 @@ async function callManagedServer<Method extends ManagedServerMethod>(
       readOnly ? undefined : { timeoutMs: MANAGED_SERVER_ACTION_TIMEOUT_MS }
     )
   } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_224)) {
       throw unsupported()
     }
     // The runtime continues the action after this client times out.

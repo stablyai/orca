@@ -138,8 +138,7 @@ function room(threadId?: string) {
   const window = { windowOwnership: { isFrozenForQuit: () => false } }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling and room reads use only these runtime ports.
   const runtime = {
-    notifyBotGroupsChanged: () => {},
-    parts: { bots: { records }, orchestration: dbs, window }
+    parts: { bots: { notifyBotGroupsChanged: () => {}, records }, orchestration: dbs, window }
   } as unknown as OrcaRuntimeService
   const members = BOTS.map(({ id }) => ({ botId: id, sessionId: session(id) }))
   const group: BotGroup = {

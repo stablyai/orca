@@ -24,17 +24,15 @@ export function listensForPairedServerAsks(runtime: BotsRead): boolean {
 }
 
 type ListeningRuntime = BotsRead & {
-  onBotsWritten(listener: () => void): () => void
   parts: {
+    bots: { onBotsWritten(listener: () => void): () => void }
     mail: Pick<AgentMailPart, 'ensureOrchestrationPeerMailRelay'>
     orchestration: Pick<RuntimeOrchestrationPart, 'listOrchestrationWorkerServers'>
   }
 }
 
 /** Listens to the paired servers when an agent here can take an ask and a server is paired. */
-export function listenForPairedServerAsksIfWanted(
-  runtime: Omit<ListeningRuntime, 'onBotsWritten'>
-): void {
+export function listenForPairedServerAsksIfWanted(runtime: ListeningRuntime): void {
   if (!listensForPairedServerAsks(runtime)) {
     return
   }
@@ -55,7 +53,7 @@ export function watchPairedServerAskListening(
     | ((listener: (updates: Partial<GlobalSettings>) => void) => () => void)
     | undefined
 ): void {
-  runtime.onBotsWritten(() => listenForPairedServerAsksIfWanted(runtime))
+  runtime.parts.bots.onBotsWritten(() => listenForPairedServerAsksIfWanted(runtime))
   onSettingsChanged?.((updates) => {
     if ('botsEnabled' in updates) {
       listenForPairedServerAsksIfWanted(runtime)

@@ -78,7 +78,7 @@ export const BOT_ASKS_METHOD = defineMethod({
       asks: await readBotAsks(
         conversationRecordReader(host.deps.store),
         host.deps.journalDatabase,
-        runtime.lookAround,
+        runtime.parts.bots.lookAround,
         bot
       )
     }

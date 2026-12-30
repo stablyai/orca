@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute, join } from 'node:path'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import {
   ZCODE_PLAN_SITE_BASE_URLS,
   type ZcodePlanSite
@@ -20,7 +20,11 @@ import {
   asJsonRecord as asRecord,
   readNonEmptyString as readString
 } from '../../app-server/zcode-json-record'
-import { resolveZcodeCli, type ResolvedZcodeRuntime } from '../launch/zcode-runtime-resolution'
+import {
+  resolveZcodeCli,
+  type ResolvedZcodeRuntime,
+  zcodeRuntimeEntry
+} from '../launch/zcode-runtime-resolution'
 
 type ZcodePlanCredentials = {
   apiKey: string
@@ -75,10 +79,7 @@ async function readCatalog(path: string) {
 }
 
 async function builtinCatalog(runtime: ResolvedZcodeRuntime) {
-  const entry =
-    runtime.bundlePath ??
-    runtime.prefixArgs.find((arg) => isAbsolute(arg) && /[/\\]zcode\.[cm]?js$/iu.test(arg)) ??
-    runtime.command
+  const entry = zcodeRuntimeEntry(runtime)
   if (!isAbsolute(entry)) {
     return null
   }
@@ -102,6 +103,25 @@ async function builtinCatalog(runtime: ResolvedZcodeRuntime) {
   return null
 }
 
+/** ZCode Desktop's own program looks for its catalog in other folders and exits without it. */
+async function overriddenDesktopCatalog(runtime: ResolvedZcodeRuntime) {
+  const entry = zcodeRuntimeEntry(runtime)
+  if (!isAbsolute(entry)) {
+    return null
+  }
+  try {
+    const program = await realpath(entry)
+    return basename(program) === 'zcode.cjs'
+      ? await readCatalog(join(dirname(program), '..', 'config', 'provider', 'zcode-builtin.json'))
+      : null
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return null
+    }
+    throw error
+  }
+}
+
 async function resolveCatalog(
   env: Record<string, string>,
   runtime: ResolvedZcodeRuntime,
@@ -119,11 +139,13 @@ async function resolveCatalog(
     }
     return readCatalog(explicit)
   }
+  const overridden = Boolean(settings.agentCmdOverrides?.zcode?.trim())
   if (!hasCredentials && runtime.kind === 'standalone-cli') {
-    return null
+    return overridden ? overriddenDesktopCatalog(runtime) : null
   }
-  const catalog = await builtinCatalog(runtime)
-  if (catalog || !settings.agentCmdOverrides?.zcode?.trim()) {
+  const catalog =
+    (await builtinCatalog(runtime)) ?? (overridden ? await overriddenDesktopCatalog(runtime) : null)
+  if (catalog || !overridden) {
     return catalog
   }
   // A wrapper can delegate to the CLI on PATH. Keep launching the wrapper.

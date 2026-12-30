@@ -71,4 +71,4 @@ export type CodexMirroredHomeStatus =
 export type CodexRateLimitHomeResolution =
   /** `readingAccount`: whose own home this is (null id: System default); absent when the shared mirror may hold a saved account's login. */
   | { kind: 'ready'; codexHomePath: string | null; readingAccount?: UsageReadingAccount }
-  | { kind: 'skip' }
+  | { kind: 'skip'; stoppedReason?: string }

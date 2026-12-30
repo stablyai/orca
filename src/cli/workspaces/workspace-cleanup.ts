@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { ParamsThen } from '#shared/rpc-contract/rpc-typed-call'
@@ -42,7 +43,7 @@ async function callWorkspaceCleanup(
         : { timeoutMs: WORKSPACE_CLEANUP_EVALUATE_TIMEOUT_MS }
     )
   } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_259)) {
       throw new RuntimeClientError(
         'incompatible_runtime',
         'This Orca host does not support workspace cleanup commands yet. Update Orca on that host.'

@@ -22,13 +22,20 @@ export function room(id = 'release'): BotGroup {
   }
 }
 
-export function setup({ parts, ...ports }: { parts?: object; [port: string]: unknown } = {}) {
+export function setup({
+  parts,
+  bots,
+  ...ports
+}: { parts?: object; bots?: object; [port: string]: unknown } = {}) {
   const db = new OrchestrationDb(':memory:')
   onTestFinished(() => db.close())
   const runtime = {
-    notifyBotGroupsChanged: () => {},
     parts: {
-      bots: { records: { enabled: () => true, list: () => [{ id: 'scout', name: 'Scout' }] } },
+      bots: {
+        notifyBotGroupsChanged: () => {},
+        records: { enabled: () => true, list: () => [{ id: 'scout', name: 'Scout' }] },
+        ...bots
+      },
       orchestration: {
         getOrchestrationDb: () => db,
         getExistingOrchestrationDbForReceipts: () => db

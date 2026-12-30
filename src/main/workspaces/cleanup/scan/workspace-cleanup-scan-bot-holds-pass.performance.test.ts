@@ -84,7 +84,7 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: manual bot-hold scan calls only existingStore.
       const botItems = {
         existingStore: existingStoreSpy
-      } as unknown as NonNullable<WorkspaceCleanupBotHoldsRuntime['botItems']>
+      } as unknown as NonNullable<WorkspaceCleanupBotHoldsRuntime['parts']['bots']['botItems']>
 
       const result = await scanWorkspaceCleanup(
         makeStore(getBotsSpy),
@@ -93,13 +93,15 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
           getOrchestrationDb: getOrchestrationDbSpy,
           botHoldsRuntime: {
             parts: {
+              bots: {
+                botItems
+              },
               host: {
                 readStoreInstallationId: async () => 'install-1'
               },
               orchestration: { getExistingOrchestrationDb: () => null },
               commands: { hostPRCache: null }
-            },
-            botItems
+            }
           }
         }
       )
@@ -118,7 +120,7 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: manual bot-hold scan calls only existingStore.
       const botItems = {
         existingStore: existingStoreSpy
-      } as unknown as NonNullable<WorkspaceCleanupBotHoldsRuntime['botItems']>
+      } as unknown as NonNullable<WorkspaceCleanupBotHoldsRuntime['parts']['bots']['botItems']>
 
       const result = await scanWorkspaceCleanup(
         makeStore(getBotsSpy),
@@ -126,13 +128,15 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
         {
           botHoldsRuntime: {
             parts: {
+              bots: {
+                botItems
+              },
               host: {
                 readStoreInstallationId: async () => 'install-1'
               },
               orchestration: { getExistingOrchestrationDb: runtimeGetDbSpy },
               commands: { hostPRCache: null }
-            },
-            botItems
+            }
           }
         }
       )
@@ -155,7 +159,7 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: manual bot-hold scan calls only existingStore.
         const botItems = {
           existingStore: existingStoreSpy
-        } as unknown as NonNullable<WorkspaceCleanupBotHoldsRuntime['botItems']>
+        } as unknown as NonNullable<WorkspaceCleanupBotHoldsRuntime['parts']['bots']['botItems']>
 
         const result = await scanWorkspaceCleanup(
           makeStore(getBotsSpy),
@@ -164,13 +168,15 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
             getOrchestrationDb: getOrchestrationDbSpy,
             botHoldsRuntime: {
               parts: {
+                bots: {
+                  botItems
+                },
                 host: {
                   readStoreInstallationId: async () => 'install-1'
                 },
                 orchestration: { getExistingOrchestrationDb: () => null },
                 commands: { hostPRCache: null }
-              },
-              botItems
+              }
             }
           }
         )
@@ -199,7 +205,7 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: manual bot-hold scan calls only existingStore.
         const botItems = {
           existingStore: existingStoreSpy
-        } as unknown as NonNullable<WorkspaceCleanupBotHoldsRuntime['botItems']>
+        } as unknown as NonNullable<WorkspaceCleanupBotHoldsRuntime['parts']['bots']['botItems']>
 
         const result = await scanWorkspaceCleanup(
           makeStore(getBotsSpy),
@@ -208,13 +214,15 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
             getOrchestrationDb: getOrchestrationDbSpy,
             botHoldsRuntime: {
               parts: {
+                bots: {
+                  botItems
+                },
                 host: {
                   readStoreInstallationId: async () => 'install-1'
                 },
                 orchestration: { getExistingOrchestrationDb: () => null },
                 commands: { hostPRCache: null }
-              },
-              botItems
+              }
             }
           }
         )
@@ -266,7 +274,7 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: manual bot-hold scan calls only existingStore -> activeCleanupHolds.
       const botItems = {
         existingStore: existingStoreSpy
-      } as unknown as NonNullable<WorkspaceCleanupBotHoldsRuntime['botItems']>
+      } as unknown as NonNullable<WorkspaceCleanupBotHoldsRuntime['parts']['bots']['botItems']>
 
       const result = await scanWorkspaceCleanup(
         makeStore(getBotsSpy),
@@ -275,13 +283,15 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
           getOrchestrationDb: getOrchestrationDbSpy,
           botHoldsRuntime: {
             parts: {
+              bots: {
+                botItems
+              },
               host: {
                 readStoreInstallationId: async () => 'install-1'
               },
               orchestration: { getExistingOrchestrationDb: () => null },
               commands: { hostPRCache: null }
-            },
-            botItems
+            }
           }
         }
       )

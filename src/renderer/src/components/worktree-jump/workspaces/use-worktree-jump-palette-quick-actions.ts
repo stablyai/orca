@@ -178,7 +178,9 @@ export function useWorktreeJumpPaletteQuickActions({
         activeGroupSnapshot: activeGroupSnapshotRef.current,
         openNewBrowserTab: openNewBrowserTabInActiveWorkspace,
         openBrowserUrl: openBrowserUrlAction,
-        openNewMarkdownFile: openNewMarkdownInActiveWorkspace,
+        openNewMarkdownFile: async (groupId) => {
+          await openNewMarkdownInActiveWorkspace(groupId)
+        },
         openNewTerminalTab: openNewTerminalTabInActiveWorkspace,
         openCreateWorkspace: openCreateWorkspaceAction,
         deleteActiveWorkspace: deleteActiveWorkspaceAction,

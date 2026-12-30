@@ -22,7 +22,7 @@ function contextFor(caller: RpcContext['caller'], initial: Bot = BOT) {
   const runtime = {
     parts: { bots: { records: { assertEnabled: () => {}, list: () => [initial], update } } }
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only runtime.bots and caller.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only runtime.parts.bots.records and caller.
   return { update, context: { runtime, caller } as unknown as RpcContext }
 }
 
@@ -62,7 +62,7 @@ describe('bots.tools.setHostMcpServers', () => {
       hostMcpServers: true
     } as unknown as Bot
     const staleBot = liveBot
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: botToolsHome and setHostMcpServers read only runtime.bots.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: botToolsHome and setHostMcpServers read only runtime.parts.bots.records.
     const runtime = {
       parts: {
         bots: {
@@ -77,7 +77,7 @@ describe('bots.tools.setHostMcpServers', () => {
         }
       }
     } as unknown as OrcaRuntimeService
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only runtime.bots and caller.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only runtime.parts.bots.records and caller.
     const context = { runtime, caller: { kind: 'desktop' } } as unknown as RpcContext
 
     // Existing live token with host MCP reach before disable.

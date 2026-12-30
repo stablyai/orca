@@ -20,6 +20,7 @@ import { pluginRuntimeRpc } from './plugin-runtime-rpc'
 import type { DispatcherOptions } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import type { AgentWorkersPart } from '../../runtime/orchestration/workers/agent-workers-part'
+import type { RuntimeMobileNotificationController } from '../../runtime/push/notifications/runtime-mobile-notification-controller'
 import type { TerminalInputPart } from '../../runtime/terminal/input/terminal-input-part'
 import type { TerminalQueriesPart } from '../../runtime/terminal/query/terminal-queries-part'
 import type { PluginRuntimeRpc } from '../workers/host-api/plugin-host-runtime-call'
@@ -38,16 +39,9 @@ type PluginEvents = {
   wantsEvent(event: PluginEventName): boolean
 }
 
-type RuntimeDelegateSource = Omit<
-  PluginRuntimeDelegate,
-  | 'listAgentStatuses'
-  | 'listAgentTaskTitles'
-  | 'callRuntime'
-  | 'resolveActiveWorktreeContext'
-  | 'listTerminals'
-  | 'sendTerminal'
-> & {
+type RuntimeDelegateSource = {
   parts: {
+    events: { mobileNotifications: Pick<RuntimeMobileNotificationController, 'dispatchPlugin'> }
     host: { requireStore(): { getSettings(): { notifications?: NotificationSettings } } }
     crew: Pick<CrewActivityPart, 'listAgentTasksByPaneKey'>
     input: Pick<TerminalInputPart, 'sendTerminal'>
@@ -107,7 +101,7 @@ export function pluginRuntimeDelegate(
     dispatchPluginNotification: async (input) =>
       runtime.parts.host.requireStore().getSettings().notifications?.enabled === false
         ? { delivered: false }
-        : runtime.dispatchPluginNotification(input),
+        : runtime.parts.events.mobileNotifications.dispatchPlugin(input),
     listAgentStatuses: agentStatuses,
     listAgentTaskTitles: pluginAgentTaskTitles(() => runtime.parts.crew.listAgentTasksByPaneKey())
   }
@@ -149,7 +143,10 @@ export function bindPluginRuntime(
   installPluginHookRunner(service, runtime.parts.records)
   const stopOpenedTerminalPruning = installPluginOpenedTerminalPruning(service)
   registerCleanup?.(stopOpenedTerminalPruning)
-  const stopAutomationOwnershipEnd = installPluginAutomationOwnershipEnd(service, runtime)
+  const stopAutomationOwnershipEnd = installPluginAutomationOwnershipEnd(
+    service,
+    runtime.parts.commands.automations
+  )
   registerCleanup?.(stopAutomationOwnershipEnd)
   const stopMcpServerSync = installPluginMcpServerSync(service, () => {
     runtime.parts.events.notifyMcpServersChanged()

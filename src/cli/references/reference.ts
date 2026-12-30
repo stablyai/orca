@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type {
   RuntimeReferenceFindResult,
   RuntimeReferenceListResult
@@ -40,7 +41,7 @@ async function callReference<Method extends 'reference.list' | 'reference.find'>
     if (!(error instanceof RuntimeClientError)) {
       throw error
     }
-    if (error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_228)) {
       throw new RuntimeClientError(
         'incompatible_runtime',
         'This Orca host does not support reference commands yet. Update Orca on the execution host.'

@@ -17,6 +17,7 @@ import {
   doubleTildeStrikethrough
 } from '../../../../shared/markdown/comment-markdown-remark-plugins'
 import { remarkChatMath } from '../../../../shared/markdown/chat-markdown-math'
+import { remarkLiteralPathUnderscores } from '#shared/markdown/remark-literal-path-underscores'
 import { remarkSpacedFileDestinations } from '../../../../shared/markdown/remark-spaced-file-destinations'
 import { remarkWindowsPaths } from '../../../../shared/markdown/remark-windows-paths'
 import { copyChatMathSelection } from './chat-markdown-math-selection'
@@ -70,7 +71,13 @@ function remarkNativeChatFileLinks(
   windowsHost: boolean,
   rootName: string | undefined
 ): () => (tree: Parameters<typeof linkNativeChatFilePaths>[0]) => void {
-  return () => (tree) => linkNativeChatFilePaths(tree, exists, windowsHost, rootName)
+  // Host Find sees the whole text run before desktop file checks split it into anchors.
+  return () => (tree) =>
+    linkNativeChatFilePaths(tree, exists, windowsHost, rootName, (children) => ({
+      type: 'nativeChatFileText',
+      data: { hName: 'span', hProperties: { dataNativeChatFileText: '' } },
+      children
+    }))
 }
 
 export function remarkGitHubReferences(
@@ -111,8 +118,9 @@ function extensionRehypePlugins(
   return [
     rehypeRaw,
     [rehypeSanitize, { ...commentMarkdownSanitizeSchema, attributes }],
-    ...(extension?.rehypePlugins ?? []),
-    rehypeTaskCheckboxGap
+    // Split checkbox whitespace before extensions run so emoji word-fade offsets stay tied to the tail text node.
+    rehypeTaskCheckboxGap,
+    ...(extension?.rehypePlugins ?? [])
   ]
 }
 
@@ -148,7 +156,7 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   extension?: CommentMarkdownExtension
   /** Show unsupported HTML literally. Chat also keeps names of unpaired tags in prose. */
   htmlAsText?: 'unknown' | 'unpaired'
-  /** GitHub strikes ~single~ tildes and drops the `\` in `C:\app\.env`; agent text turns both off. */
+  /** GitHub's ~strike~, dropped `\` in `C:\app\.env`, `src/__tests__/` bold: off for agent text. */
   singleTildeStrikethrough?: boolean
 }
 
@@ -218,7 +226,8 @@ const CommentMarkdown = React.memo(
             ...remarkPlugins,
             doubleTildeStrikethrough,
             remarkSpacedFileDestinations,
-            remarkWindowsPaths
+            remarkWindowsPaths,
+            remarkLiteralPathUnderscores
           ]
       const plugins = fileLinkExists
         ? [

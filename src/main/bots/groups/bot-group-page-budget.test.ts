@@ -27,10 +27,12 @@ afterEach(() => {
 function roomWithPosts(texts: readonly string[]) {
   const runtime = {
     parts: {
-      bots: { records: { assertEnabled: () => {}, list: () => [] } },
+      bots: {
+        notifyBotGroupsChanged: () => {},
+        records: { assertEnabled: () => {}, list: () => [] }
+      },
       orchestration: { getOrchestrationDb: () => db }
-    },
-    notifyBotGroupsChanged: () => {}
+    }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the read uses only the stubbed store and bot ports.
   const groups = runtimeBotGroups(runtime as unknown as OrcaRuntimeService)

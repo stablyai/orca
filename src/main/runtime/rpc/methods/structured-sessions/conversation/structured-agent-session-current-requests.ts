@@ -5,6 +5,7 @@ import { CurrentRequestsParams } from '../../../../../../shared/rpc-contract/str
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../../../../../shared/agent-session/requests/agent-session-current-requests-capability'
 import { agentSessionRefusalError } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 export function clientReadsCurrentRequests(
   context: Pick<RpcContext, 'clientKind' | 'clientCapabilities'>
@@ -20,7 +21,7 @@ export const STRUCTURED_AGENT_SESSION_CURRENT_REQUESTS_METHODS = [
     name: 'agentSession.currentRequests',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: CurrentRequestsParams,
     handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.currentRequests']> => {
       if (!clientReadsCurrentRequests(ctx)) {

@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
-import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
-import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
-import type { RuntimeMobileSessionTabsResult } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { OWNER_ACTS_FOR, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
@@ -18,8 +18,8 @@ import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc
 import { botShareCallerScopeOf } from '../../runtime/rpc/server/pairing/device-principal'
 import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import { makeTestBot } from '../core/bot.test-fixture'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime/remote-runtime-client-capabilities'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 
 // The owner's host: a shared bot whose home parents one worker worktree, and the owner's own repo,
@@ -44,8 +44,8 @@ const OWNERS_WORKSPACE_CHAT = chat(3)
 const OWNERS_OTHER_CHAT = chat(4)
 
 const device = fake<BotShareDevice>({ botId: SHARED.id, accountId: 'acct-alice', name: 'Alice' })
-const TEAMMATE = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY])
-const CHATS_ONLY = botShareCallerScopeOf(device, [])
+const TEAMMATE = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY], 'full')
+const CHATS_ONLY = botShareCallerScopeOf(device, [], 'full')
 const OWNER: RpcCallerScope = { kind: 'owner' }
 
 const worktree = (id: string, repoId: string) => ({
@@ -299,6 +299,9 @@ describe('a workspace teammate on a shared agent', () => {
         type: 'terminalSideEffects',
         batch: { ptyId: 'p3', seq: 1, facts: [{ kind: 'bell' }], worktreeId: WORKER }
       },
+      { type: 'agentHeldForUnsentText', noticeId: 'n1', agent: 'claude', worktreeId: HOME },
+      { type: 'agentHeldForUnsentText', noticeId: 'n2', agent: 'claude', worktreeId: OWNERS },
+      { type: 'agentHeldForUnsentText', noticeId: 'n3', agent: 'claude', worktreeId: WORKER },
       { type: 'activateWorktree', repoId: 'repo-agent', worktreeId: WORKER },
       { type: 'settingsChanged', keys: ['theme'] },
       { type: 'botsChanged', botIds: ['bot-other'] }
@@ -307,9 +310,28 @@ describe('a workspace teammate on a shared agent', () => {
     expect((await clientEvents(TEAMMATE, events)).map(summarize)).toEqual([
       'worktreesChanged:repo-agent',
       `pullRequestChanged:${WORKER}`,
-      `terminalSideEffects:${WORKER}`
+      `terminalSideEffects:${WORKER}`,
+      `agentHeldForUnsentText:${WORKER}`
     ])
-    expect(await clientEvents(OWNER, events)).toHaveLength(10)
+    expect(await clientEvents(OWNER, events)).toHaveLength(13)
+  })
+
+  it('says nothing of a terminal held in a worktree that has left the agent', async () => {
+    const held: RuntimeClientEvent = {
+      type: 'agentHeldForUnsentText',
+      noticeId: 'n1',
+      agent: 'claude',
+      worktreeId: WORKER
+    }
+    const leave = (): RuntimeClientEvent[] => {
+      lineage = {}
+      return [
+        { type: 'worktreesChanged', repoId: 'repo-agent' },
+        { ...held, noticeId: 'n2' }
+      ]
+    }
+    const received = await clientEvents(TEAMMATE, [held], leave)
+    expect(received.filter(({ type }) => type === held.type)).toEqual([held])
   })
 })
 
@@ -340,7 +362,7 @@ async function clientEvents(
     runtime.parts.events.emitClientEvent(event)
   }
   await vi.waitFor(() => expect(received.at(-1)?.type).toBe('agentListChanged'))
-  runtime.cleanupSubscription(subscriptionId)
+  runtime.parts.events.subscriptions.cleanup(subscriptionId)
   await done
   return received.slice(0, -1)
 }

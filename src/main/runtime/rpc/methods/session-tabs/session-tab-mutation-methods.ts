@@ -20,13 +20,14 @@ import {
   UpdatePaneLayout
 } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_SCOPED } from '../../callers/rpc-method-callers'
 
 export const SESSION_TAB_MUTATION_METHODS = [
   defineLayoutWriteMethod({
     name: 'session.tabs.activate',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotLinkActivateTab,
     handler: async (params, context): Promise<RpcResultByMethod['session.tabs.activate']> => {
       const { runtime, clientKind, clientCapabilities } = context
@@ -111,7 +112,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
     share: 'not-shared',
     callers: {
       phone: 'execution-host',
-      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace', member: true }
     },
     params: MoveTab,
     handler: async (params, context) => {
@@ -157,7 +158,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
     share: 'not-shared',
     callers: {
       phone: 'refused',
-      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace', member: true }
     },
     params: UpdatePaneLayout,
     handler: async (params, context) => {
@@ -218,7 +219,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
     share: 'not-shared',
     callers: {
       phone: 'refused',
-      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace', member: true }
     },
     params: SetTabProps,
     handler: async (params, context) => {

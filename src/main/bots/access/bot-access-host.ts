@@ -26,15 +26,15 @@ export type BotAccessRuntime = {
         list: () => readonly Bot[]
         update: (botId: string, edit: (bot: Bot) => BotUpdateParams['updates']) => Promise<Bot>
       }
+      getConnectorCloud: () => Pick<ConnectorCloud, 'call'> | null
     }
   }
-  getConnectorCloud: () => Pick<ConnectorCloud, 'call'> | null
 }
 
 export function botAccessHost(runtime: BotAccessRuntime): BotAccessHostDeps {
   return {
     bots: () => runtime.parts.bots.records.list(),
-    cloud: () => runtime.getConnectorCloud(),
+    cloud: () => runtime.parts.bots.getConnectorCloud(),
     updateBot: (botId, edit) => runtime.parts.bots.records.update(botId, edit)
   }
 }

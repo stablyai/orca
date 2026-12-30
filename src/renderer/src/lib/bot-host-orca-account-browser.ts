@@ -1,11 +1,12 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   isOrcaAccountApprovalPrompt,
   isOrcaCloudSignInPage,
   type OrcaAccountApprovalPrompt,
   type OrcaAccountSignInStatus
-} from '../../../shared/orca-account-server-sign-in'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/orca-account-server-sign-in'
+import { errorMessage } from '#shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -18,7 +19,6 @@ const TERMINAL_WAIT_ERROR_CODES = new Set([
   'runtime_idle_stopped',
   'remote_runtime_unavailable',
   'runtime_environment_not_found',
-  'method_not_found',
   'forbidden',
   'invalid_params',
   'unauthorized'
@@ -130,7 +130,10 @@ export async function resolveWaitingSignInPrompt(
 
 /** Whether a sign-in wait failure is permanent (host stopped, disconnected, or flow gone). */
 export function isTerminalSignInWaitError(error: unknown): boolean {
-  if (error instanceof RuntimeRpcCallError && TERMINAL_WAIT_ERROR_CODES.has(error.code)) {
+  if (
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_265) ||
+    (error instanceof RuntimeRpcCallError && TERMINAL_WAIT_ERROR_CODES.has(error.code))
+  ) {
     return true
   }
   const message = errorMessage(error)

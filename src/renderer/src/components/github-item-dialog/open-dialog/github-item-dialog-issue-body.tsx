@@ -122,9 +122,9 @@ export function GitHubItemDialogIssueBody({
             onStateChange={onStateChange}
             projectOrigin={projectOrigin}
             onMutated={onMutated}
-            onChecksUpdated={(nextChecks) => {
+            onChecksUpdated={(nextChecks, refreshedOwner) => {
               if (detailsCacheKey) {
-                patchCachedPRChecks(detailsCacheKey, nextChecks)
+                patchCachedPRChecks(detailsCacheKey, nextChecks, refreshedOwner)
               }
             }}
             onBodyUpdated={(nextBody, representation) => {

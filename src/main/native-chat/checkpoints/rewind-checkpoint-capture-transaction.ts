@@ -1,13 +1,13 @@
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { GitCommandTimeoutError } from '../../../shared/git/commands/git-command-timeout'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isNotGitRepositoryError } from '../../git/worktrees/worktree-operation-options'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
-import { isLocalDirectoryAbsent, isOutsideLocalGitRepository } from './git-checkpoint-cleanup'
-import { checkpointWslDistro, type CheckpointGitTarget } from './git-checkpoint-env'
-import { isGitCheckpointRepository } from './git-checkpoint-repo-probe'
-import { captureGitCheckpoint, type CaptureGitCheckpointResult } from './git-checkpoint-capture'
-import { copyGitCheckpointRefIfUnchanged } from './git-checkpoint-restore'
+import { isLocalDirectoryAbsent, isOutsideLocalGitRepository } from './git/git-checkpoint-cleanup'
+import { checkpointWslDistro, type CheckpointGitTarget } from './git/git-checkpoint-env'
+import { isGitCheckpointRepository } from './git/git-checkpoint-repo-probe'
+import { captureGitCheckpoint, type CaptureGitCheckpointResult } from './git/git-checkpoint-capture'
+import { copyGitCheckpointRefIfUnchanged } from './git/git-checkpoint-restore'
 import {
   ADMISSION_CAP_ROWS_PER_SESSION,
   BASELINE_CAPTURE_BUDGET_MS,
@@ -190,9 +190,9 @@ export async function executeRewindCheckpointCapture(input: {
     await saveRow({ ...baseRow, status: 'missing' }, input.signal)
     return
   }
-  const letterTarget = await readRewindCheckpointFolderTarget(cwd)
+  baseRow.folderTarget = (await readRewindCheckpointFolderTarget(cwd)) ?? null
   const workspace = await resolveOpenableWorkspace(target).catch(() => null)
-  baseRow.folderTarget = letterTarget ?? workspace?.linkedFolder ?? null
+  baseRow.linkedFolder = workspace?.linkedFolder ?? null
   baseRow.gitCommonDir = workspace?.gitCommonDir ?? null
   baseRow.workspaceClockMs = workspace
     ? await readWorkspaceClockMs({ ...baseRow, cwd: workspace.cwd })
@@ -209,6 +209,7 @@ export async function executeRewindCheckpointCapture(input: {
     latest &&
     latest.checkpointRef !== checkpointRef &&
     latest.folderTarget === baseRow.folderTarget &&
+    latest.linkedFolder === baseRow.linkedFolder &&
     (await copyGitCheckpointRefIfUnchanged(
       target,
       latest.checkpointRef,

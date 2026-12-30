@@ -146,21 +146,23 @@ async function chat(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: leaving reads only these runtime fields.
       {
         runtime: {
-          lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
           parts: {
-            bots: { records: { enabled: () => true } },
+            bots: {
+              lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+              getConnectorCloud: () => cloud,
+              getExternalConversationSeam: () => ({
+                replyTarget: () => ({ key: KEY, turnId: TURN }),
+                queued: async (_key: unknown, work: (signal: AbortSignal) => Promise<unknown>) => {
+                  await work(new AbortController().signal)
+                  return undefined
+                }
+              }),
+              records: { enabled: () => true }
+            },
             host: {
               requireStore: () => store
             }
-          },
-          getConnectorCloud: () => cloud,
-          getExternalConversationSeam: () => ({
-            replyTarget: () => ({ key: KEY, turnId: TURN }),
-            queued: async (_key: unknown, work: (signal: AbortSignal) => Promise<unknown>) => {
-              await work(new AbortController().signal)
-              return undefined
-            }
-          })
+          }
         },
         orchestrationCaller: { sessionId: 'sess-1' }
       } as unknown as Parameters<typeof CONNECTOR_LEAVE_THREAD_METHOD.handler>[1]

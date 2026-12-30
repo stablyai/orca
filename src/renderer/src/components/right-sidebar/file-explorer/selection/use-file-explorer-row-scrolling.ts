@@ -96,6 +96,9 @@ export function useFileExplorerRowScrolling({
     getScrollElement,
     observeElementOffset: observeFileExplorerScrollOffset,
     estimateSize: estimateFileExplorerRowHeight,
+    // Keep the tree's vertical inset in the same coordinates as scrollToIndex.
+    paddingStart: 8,
+    paddingEnd: 8,
     overscan: 10,
     getItemKey,
     useFlushSync: false

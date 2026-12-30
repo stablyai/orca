@@ -1,5 +1,6 @@
 import type { editor as monacoEditor } from 'monaco-editor'
 import { createRoot, type Root } from 'react-dom/client'
+import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { COMBINED_DIFF_VIEWPORT_SELECTOR } from '../editor/combined-diff/scroll-viewport/combined-diff-viewport'
 import { installDiffCommentZoneMouseDownStopper } from './diff-comment-zone-mouse-events'
 import { wasNoteBoxLeftInUse } from './note-edit-focus'
@@ -151,6 +152,8 @@ export function createDraftZoneDelegate(
 export function revealFocusedDiffCommentDraft({ delegate, domNode }: DraftZoneEntry): void {
   if (delegate.focused) {
     domNode.firstElementChild?.scrollIntoView({ block: 'nearest' })
+    // A combined diff that is still restoring its old place would scroll back.
+    requestVirtualizedScrollAnchorRecord(domNode.closest(COMBINED_DIFF_VIEWPORT_SELECTOR))
   }
 }
 

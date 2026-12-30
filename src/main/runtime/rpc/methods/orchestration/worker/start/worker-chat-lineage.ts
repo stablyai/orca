@@ -6,7 +6,6 @@ import {
   type OrchestrationEntryCaller
 } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { RuntimeBotsPart } from '../../../../../agent-session/runtime-bots-part'
 import { resolveDispatchCreator } from '../../runs/dispatch-creator'
 import {
@@ -85,7 +84,9 @@ export function lineageModeForResolvedAgent(
 /** A lineage start that had to take a terminal says why on its item too, where its owner looks.
  *  An explicit `--terminal` reuse fell back from nothing (and may name a chat), so it notes nothing. */
 export async function noteTerminalFallbackOnItem(
-  runtime: { botItems: Pick<OrcaRuntimeService['botItems'], 'store' | 'changed'> },
+  runtime: {
+    parts: { bots: { botItems: Pick<RuntimeBotsPart['botItems'], 'store' | 'changed'> } }
+  },
   start: { itemUid?: string; chatLineage: boolean; terminal?: string },
   receipt: unknown
 ): Promise<void> {
@@ -100,12 +101,12 @@ export async function noteTerminalFallbackOnItem(
     return
   }
   const text = `Worker dispatch:${parsed.data.dispatchId} started in a terminal. ${parsed.data.mode.detail}`
-  const store = runtime.botItems.store()
+  const store = runtime.parts.bots.botItems.store()
   await store.orcaComment(start.itemUid, text, 'worker-start')
   // Open item views re-read on change, as for any other item write.
   const record = await store.get(start.itemUid)
   if (record) {
-    runtime.botItems.changed([record])
+    runtime.parts.bots.botItems.changed([record])
   }
 }
 

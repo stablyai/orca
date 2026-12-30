@@ -79,15 +79,24 @@ afterEach(() => {
 const runtime = () =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotActiveWork reads only these members
   ({
-    parts: { bots: { records: { list: () => [] } } },
-    botItems: {
-      store: () => ({
-        list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query)
-      }),
-      views: async (records: BotItemRecord[]) =>
-        records.map((record) => ({ ...record, links: [], wait: null, chat: { id: record.chatId } }))
-    },
-    botWork: { listActive: async () => [] }
+    parts: {
+      bots: {
+        botItems: {
+          store: () => ({
+            list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query)
+          }),
+          views: async (records: BotItemRecord[]) =>
+            records.map((record) => ({
+              ...record,
+              links: [],
+              wait: null,
+              chat: { id: record.chatId }
+            }))
+        },
+        botWork: { listActive: async () => [] },
+        records: { list: () => [] }
+      }
+    }
   }) as never
 
 async function turnText(
@@ -101,11 +110,15 @@ async function turnText(
         orchestration: {
           getOrchestrationDb: () => db,
           getExistingOrchestrationDb: () => db
+        },
+        commands: {
+          automations: {
+            listRuns: () => [],
+            show: () => {
+              throw new Error('none')
+            }
+          }
         }
-      },
-      listAutomationRuns: () => [],
-      showAutomation: () => {
-        throw new Error('none')
       },
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
     }),

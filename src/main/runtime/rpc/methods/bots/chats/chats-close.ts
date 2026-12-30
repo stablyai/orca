@@ -37,7 +37,7 @@ export const BOT_CHATS_CLOSE_METHOD = defineMethod({
       throw new InvalidArgumentError('Run this on the computer the bot lives on.')
     }
     const asking = params.callerSessionId
-    if (asking && runtime.lookAround?.botOfLook(asking)) {
+    if (asking && runtime.parts.bots.lookAround?.botOfLook(asking)) {
       throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
     }
     // The asking chat's bot and person are read from the chat host's records.

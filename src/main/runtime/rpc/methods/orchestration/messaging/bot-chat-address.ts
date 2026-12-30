@@ -128,7 +128,7 @@ async function chatForItem(
     )
   }
   const bot = addressedBot(runtime, to, '--item', item)
-  const record = await resolveItem(runtime.botItems.store(), item)
+  const record = await resolveItem(runtime.parts.bots.botItems.store(), item)
   if (record.ownerBotId === statusSender?.id) {
     return undefined
   }

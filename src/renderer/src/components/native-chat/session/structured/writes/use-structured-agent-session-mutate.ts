@@ -1,4 +1,3 @@
-import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
 // Give each press its own operation ID; join pending targeted Stops only for older hosts. Command settlement survives provider changes; late pane presentation does not.
 
@@ -29,8 +28,11 @@ import {
 import { useNativeChatViewRef } from '../../../pane/ownership/native-chat-view-memory'
 import { queueBatchBlockText } from '../../../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { QUEUE_BATCH_METHOD } from '../../../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
-import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
+import type {
+  StructuredAgentSessionWriteFields,
+  StructuredAgentSessionWriteMethod,
+  StructuredAgentSessionWriteValue
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-write-method'
 
 export type StructuredAgentSessionWriteOutcome<T> =
   | { kind: 'done'; value: T }
@@ -43,24 +45,10 @@ type ExecutionResult<T> = StructuredAgentSessionWriteOutcome<T> & {
   reportFailure?: (notice: string) => void
 }
 
-/** The methods that take a mutation envelope and answer with its receipt. */
-export type StructuredAgentSessionWriteMethod = {
-  [
-    Method in TypedReplyMethod
-  ]: RpcResultByMethod[Method] extends AgentSessionMutationResult<unknown> ? Method : never
-}[TypedReplyMethod]
-
-export type StructuredAgentSessionWriteValue<Method extends StructuredAgentSessionWriteMethod> =
-  Extract<RpcResultByMethod[Method], { ok: true }>['value']
-
 type WriteArgs<
   Method extends StructuredAgentSessionWriteMethod,
   Fields = Record<string, unknown>
 > = [method: Method, fingerprintMethod: string, fields: Fields, operationId?: string]
-
-/** The method's own params; the envelope is added here. */
-export type StructuredAgentSessionWriteFields<Method extends StructuredAgentSessionWriteMethod> =
-  Omit<RpcSendParams<Method>, 'envelope'>
 
 type CheckedWriteArgs<Method extends StructuredAgentSessionWriteMethod> = WriteArgs<
   Method,

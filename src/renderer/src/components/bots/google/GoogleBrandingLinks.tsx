@@ -1,7 +1,7 @@
 import React from 'react'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { useTranslate } from '@/i18n/use-translate'
-import { GOOGLE_PERSONAL_APP_LINKS } from '../../../../../shared/google/google-console-setup'
+import { GOOGLE_PERSONAL_APP_LINKS } from '#shared/google/google-console-setup'
 
 /** The links a personal app's Branding page needs, each ready to copy. */
 export function GoogleBrandingLinks(): React.JSX.Element {

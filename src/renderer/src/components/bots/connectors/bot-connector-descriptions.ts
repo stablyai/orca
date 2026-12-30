@@ -22,7 +22,7 @@ export function connectorDescription(id: BotConnectorId): string {
     case 'teams':
       return translate(
         'bots.connectors.teams',
-        'Chat with the assistant from Microsoft Teams channels, threads, and direct messages.'
+        'Chat with the bot from Microsoft Teams channels, threads, and direct messages.'
       )
     case 'discord':
       return translate(

@@ -356,7 +356,7 @@ it('stamps what the owner types in a teammate’s workspace as his own', () => {
   const view = {
     caller: { kind: 'paired-device' as const, deviceId: 'owner-view:k' },
     callerScope: { kind: 'bot-share' as const, ...TEAMMATE, viewedBy: 'owner' as const },
-    runtime: { parts: { host: { pairedDeviceAccount: () => null } } }
+    runtime: { parts: { host: { pairedDeviceAccount: () => null }, bots: {} } }
   }
   const typedBy = typedByOf(view)
 
@@ -368,7 +368,7 @@ it('stamps what the owner types in a teammate’s workspace as his own', () => {
   const fromDevice = typedByOf({
     caller: { kind: 'paired-device', deviceId: viewer.pairedDeviceId },
     callerScope: viewer.callerScope,
-    runtime: { parts: { host: { pairedDeviceAccount: () => null } } }
+    runtime: { parts: { host: { pairedDeviceAccount: () => null }, bots: {} } }
   })
   expect(fromDevice).toEqual({ by: 'device', deviceId: 'owner-laptop', own: true })
   expect(botMessageTypist(SHARED, fromDevice)).toBe('owner')

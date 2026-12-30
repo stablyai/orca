@@ -14,7 +14,6 @@ import {
   LOOK_AROUND_EVERY_LABELS,
   type BotLookAround
 } from '../../../../../../shared/bots/look-around/bot-look-around'
-import type { Bot } from '../../../../../../shared/bot-types'
 import { resolve } from '../../../../../bots/look-around/bot-look-around-state'
 import { suggestFromLook } from '../../../../../bots/look-around/bot-look-around-suggest'
 import {
@@ -25,6 +24,7 @@ import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { runtimeLookAroundRunner } from '../../../../../bots/look-around/bot-look-around-runtime'
 import { noteInChat } from '../../../../../bots/chats/bot-chat-status-line'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
+import { botById } from '../access/caller-bot'
 
 /** A session id names a chat only on its own host, so a paired client's claim names none. */
 function callerOf(
@@ -32,14 +32,6 @@ function callerOf(
   context: Pick<RpcContext, 'pairedDeviceId'>
 ): string | undefined {
   return context.pairedDeviceId === undefined ? callerSessionId : undefined
-}
-
-function botById(context: RpcContext, botId: string): Bot {
-  const bot = context.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
-  if (!bot) {
-    throw new InvalidArgumentError('bot_not_found')
-  }
-  return bot
 }
 
 /** What changed, in the words the chat line shows. */
@@ -64,7 +56,7 @@ async function setLookAround(params: BotLookAroundSetParams, context: RpcContext
   runtime.parts.bots.records.assertEnabled()
   const caller = callerOf(params.callerSessionId, context)
   // A look itself only reads, so it can't widen or turn off what it is.
-  if (caller && runtime.lookAround.botOfLook(caller)) {
+  if (caller && runtime.parts.bots.lookAround.botOfLook(caller)) {
     throw new InvalidArgumentError('Looking around can only read.')
   }
   const bot = params.botId
@@ -100,7 +92,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     handler: (params, context) => {
       const { callerSessionId, ...input } = params
       const outcome = suggestFromLook(
-        context.runtime.lookAround,
+        context.runtime.parts.bots.lookAround,
         callerOf(callerSessionId, context) ?? '',
         input
       )
@@ -118,7 +110,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     params: BotSuggestionAct,
     handler: (params, context) => {
       botById(context, params.botId)
-      const outcome = context.runtime.lookAround.update(params.botId, (state) => {
+      const outcome = context.runtime.parts.bots.lookAround.update(params.botId, (state) => {
         const next = resolve(state, params.suggestionId, 'started', Date.now())
         return { state: next.state, result: next.outcome }
       })
@@ -137,7 +129,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     params: BotSuggestionAct,
     handler: (params, context) => {
       botById(context, params.botId)
-      const outcome = context.runtime.lookAround.update(params.botId, (state) => {
+      const outcome = context.runtime.parts.bots.lookAround.update(params.botId, (state) => {
         const next = resolve(state, params.suggestionId, 'dismissed', Date.now())
         return { state: next.state, result: next.outcome }
       })
@@ -170,7 +162,11 @@ export const BOT_LOOK_AROUND_METHODS = [
     params: null,
     // Each bot's new Up next count, for its sidebar dot and Activity tab.
     handler: (_params, { runtime }) => ({
-      unseen: upNextUnseenByBot(runtime.lookAround, runtime.parts.bots.records.list(), Date.now())
+      unseen: upNextUnseenByBot(
+        runtime.parts.bots.lookAround,
+        runtime.parts.bots.records.list(),
+        Date.now()
+      )
     })
   }),
   defineMethod({
@@ -181,7 +177,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     params: BotUpNextSeen,
     handler: (params, context) => {
       botById(context, params.botId)
-      context.runtime.lookAround.update(params.botId, (state) => ({
+      context.runtime.parts.bots.lookAround.update(params.botId, (state) => ({
         state: markUpNextSeen(state, Date.now()),
         result: null
       }))

@@ -61,7 +61,8 @@ export const BOT_CONNECTION_SET = defineMethod({
   handler: async ({ botId, ...change }, context) => {
     ownerOnly(context, 'Only a person changes where a bot is connected, in Orca.')
     const { runtime } = context
-    const gitHub = change.source === 'github' ? runtime.connectorGitHubInstallations : null
+    const gitHub =
+      change.source === 'github' ? runtime.parts.bots.connectorGitHubInstallations : null
     await gitHub?.firstAnswer(GITHUB_ANSWER_WAIT_MS)
     const installations = gitHub?.ids() ?? []
     if (change.source === 'github' && installations.length === 0) {

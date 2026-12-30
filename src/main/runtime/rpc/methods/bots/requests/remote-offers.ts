@@ -59,7 +59,7 @@ export const BOT_REMOTE_OFFER_METHODS = [
       return bots.offers.updateSource(
         offer.botId,
         (store) => reserveBotOffer(store, offer, host, destinationInstallationId, digest),
-        () => runtime.notifyBotsChanged({ botIds: [offer.botId], kinds: ['bot'] })
+        () => runtime.parts.bots.notifyBotsChanged({ botIds: [offer.botId], kinds: ['bot'] })
       )
     }
   }),
@@ -90,7 +90,7 @@ export const BOT_REMOTE_OFFER_METHODS = [
       return runtime.parts.bots.records.offers.updateSource(
         botId,
         (store) => settleBotOffer(store, receipt),
-        () => runtime.notifyBotsChanged({ botIds: [botId], kinds: ['bot'] })
+        () => runtime.parts.bots.notifyBotsChanged({ botIds: [botId], kinds: ['bot'] })
       )
     }
   }),

@@ -73,7 +73,7 @@ export function whose(
 ): { botId: string; actor: GoogleSetupActor } {
   const { runtime } = context
   runtime.parts.bots.records.assertEnabled()
-  if (params.callerSessionId && runtime.lookAround.botOfLook(params.callerSessionId)) {
+  if (params.callerSessionId && runtime.parts.bots.lookAround.botOfLook(params.callerSessionId)) {
     throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
   }
   const caller = botOfToken(runtime, params.botToken, context.pairedDeviceId)

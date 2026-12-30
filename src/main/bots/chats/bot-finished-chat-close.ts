@@ -1,5 +1,6 @@
 // Automatically closes a finished bot side chat when it is idle, tabless, and owes nothing.
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
+import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   isOrcaSessionId,
@@ -58,7 +59,7 @@ export const sideChatOwesNothingSync = (
   const db = runtime.parts.orchestration.getExistingOrchestrationDb()
   return sideChatOwesNoRunsOrAutomations(
     db,
-    runtime.listAutomations?.() ?? [],
+    runtime.parts.commands.automations.list(),
     botId,
     fromIds,
     matchIds
@@ -66,12 +67,15 @@ export const sideChatOwesNothingSync = (
 }
 
 export function isThreadLinkedChat(
-  runtime: Partial<Pick<OrcaRuntimeService, 'getExternalConversationSeam'>> & {
-    parts: { host: Pick<RuntimeHostPart, 'requireStore'> }
+  runtime: {
+    parts: {
+      bots: Partial<Pick<RuntimeBotsPart, 'getExternalConversationSeam'>>
+      host: Pick<RuntimeHostPart, 'requireStore'>
+    }
   },
   ids: readonly string[]
 ): boolean {
-  const seam = runtime.getExternalConversationSeam?.()
+  const seam = runtime.parts.bots.getExternalConversationSeam?.()
   if (seam && ids.some((id) => Boolean(seam.linkForSession(id)))) {
     return true
   }
@@ -118,14 +122,15 @@ export function closeableBotChat(
   const fromIds = [...new Set([rootId, sessionId])]
   const matchIds = new Set<string>([...fromIds, chatId])
   const chatIds = [...matchIds]
-  const backgroundRun = isBotBackgroundRun(runtime.lookAround, record)
+  const backgroundRun = isBotBackgroundRun(runtime.parts.bots.lookAround, record)
   if (
     botHomeOfSession(bot, rootId, createChatOrcaSessionIdResolver(store)) !== null ||
     isBotGroupMemberSession(sessionId) ||
     isBotGroupMemberSession(rootId) ||
     !botOfHomeWorkspace([bot], record.location.workspaceId) ||
     (backgroundRun &&
-      (why !== 'quiet' || isProtectedBackgroundRun(runtime.lookAround, bot.id, record, chatIds))) ||
+      (why !== 'quiet' ||
+        isProtectedBackgroundRun(runtime.parts.bots.lookAround, bot.id, record, chatIds))) ||
     isHeldInChatTab(host.deps.store, sessionId, runtime.parts.chats, teammateTabs)
   ) {
     return null
@@ -223,10 +228,10 @@ export async function closeIdleFinishedChat(
     return false
   }
   const chatIds = [...matchIds]
-  const itemsRev = runtime.botItems?.itemWrites?.value
+  const itemsRev = runtime.parts.bots.botItems?.itemWrites?.value
   let taskClosedAt: number | null = null
   if (why === 'task') {
-    const itemsStore = await runtime.botItems?.existingStore?.().catch(() => null)
+    const itemsStore = await runtime.parts.bots.botItems?.existingStore?.().catch(() => null)
     if (!itemsStore) {
       return false
     }
@@ -243,9 +248,9 @@ export async function closeIdleFinishedChat(
     } catch {
       return false
     }
-  } else if (runtime.botItems?.existingStore) {
+  } else if (runtime.parts.bots.botItems?.existingStore) {
     try {
-      const itemsStore = await runtime.botItems.existingStore()
+      const itemsStore = await runtime.parts.bots.botItems.existingStore()
       if (itemsStore) {
         const open = await itemsStore.openInChats(bot.id, chatIds, 1)
         if (open.total !== 0) {
@@ -273,8 +278,8 @@ export async function closeIdleFinishedChat(
       (why !== 'quiet' ||
         hostNow(host) - botChatLastActivityAt(live.record) >= QUIET_BOT_CHAT_CLOSE_MS) &&
       (!backgroundRun ||
-        !isProtectedBackgroundRun(runtime.lookAround, bot.id, live.record, chatIds)) &&
-      runtime.botItems?.itemWrites?.value === itemsRev &&
+        !isProtectedBackgroundRun(runtime.parts.bots.lookAround, bot.id, live.record, chatIds)) &&
+      runtime.parts.bots.botItems?.itemWrites?.value === itemsRev &&
       !isThreadLinkedChat(runtime, chatIds) &&
       sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)
     )

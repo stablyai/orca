@@ -67,15 +67,19 @@ const db = {
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stamping reads the agent list and these records.
 const runtime = {
   parts: {
-    bots: { records: { list: () => [bot] } },
+    bots: { records: { list: () => [bot], shareRoles: { teamOf: () => undefined } } },
     orchestration: {
       getOrchestrationDb: () => db,
       getExistingOrchestrationDb: () => db
+    },
+    commands: {
+      automations: {
+        listRuns: () => [],
+        show: () => {
+          throw new Error('gone')
+        }
+      }
     }
-  },
-  listAutomationRuns: () => [],
-  showAutomation: () => {
-    throw new Error('gone')
   }
 } as unknown as OrcaRuntimeService
 
@@ -201,13 +205,13 @@ const lookups = (conversationActsFor: readonly BotRequestAsker[]) => ({
 describe('a teammate’s automation acts for the teammate', () => {
   afterEach(() => setStructuredAgentSessionHost(null))
 
-  it('is stamped with the teammate made in their chat, whatever it runs in; the owner’s is not', () => {
+  it('is stamped with the teammate made in their chat, whatever it runs in; the owner’s is not', async () => {
     installBotChats()
     for (const runsIn of ['new', 'chat'] as const) {
-      expect(withCallerHome(runtime, 'alice-chat', TARGET(runsIn)).home).toBe(ALICE_ID)
-      expect(withCallerHome(runtime, 'owner-chat', TARGET(runsIn))).toEqual(TARGET(runsIn))
+      expect((await withCallerHome(runtime, 'alice-chat', TARGET(runsIn))).home).toBe(ALICE_ID)
+      expect(await withCallerHome(runtime, 'owner-chat', TARGET(runsIn))).toEqual(TARGET(runsIn))
     }
-    expect(withCallerHome(runtime, undefined, TARGET('new'))).toEqual(TARGET('new'))
+    expect(await withCallerHome(runtime, undefined, TARGET('new'))).toEqual(TARGET('new'))
   })
 
   it('opens its new conversation for the teammate, and that turn acts for them alone', async () => {

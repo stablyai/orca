@@ -231,18 +231,14 @@ export function retryWithoutSetup(creationId: string): void {
   if (!entry || !needsSetupDecision(entry)) {
     return
   }
-  const { approvedSetupHash: _hash, approvedSetupHashes: _hashes, ...request } = entry.request
+  const {
+    approvedSetupHash: _hash,
+    approvedSetupHashes: _hashes,
+    setupNotChecked: _mark,
+    ...request
+  } = entry.request
   appStoreActions.updatePendingWorktreeCreation(creationId, {
-    request: {
-      ...request,
-      setupDecision: 'skip',
-      // Trust may have been revoked since: prepare the issue command anew.
-      issueCommand: undefined,
-      hookPreparation: {
-        executionHostId: request.executionHostId,
-        issueCommand: request.issueCommandSource
-      }
-    }
+    request: { ...request, setupDecision: 'skip' }
   })
   retryBackgroundWorktreeCreation(creationId)
 }
@@ -265,11 +261,13 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
     void retryCreatedWorktreeChat(creationId, entry.worktreeId, entry.request)
     return
   }
+  const request = withIssueCommandRecheck(entry.request)
   store.updatePendingWorktreeCreation(creationId, {
+    request,
     status: 'creating',
     loaderVisible: true,
     startedAt: Date.now(),
-    phase: getInitialWorktreeCreationPhase(entry.request),
+    phase: getInitialWorktreeCreationPhase(request),
     error: undefined,
     errorHelp: undefined,
     provisioningLog: undefined,
@@ -281,7 +279,22 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
   store.setActivePendingWorktreeCreation(creationId)
   store.setActiveView('terminal')
   store.setSidebarOpen(true)
-  startWorktreeCreation(creationId, entry.request)
+  startWorktreeCreation(creationId, request)
+}
+
+/** The command's text or its trust may have changed since it was prepared. */
+function withIssueCommandRecheck(request: WorktreeCreationRequest): WorktreeCreationRequest {
+  return request.issueCommandSource
+    ? {
+        ...request,
+        issueCommand: undefined,
+        hookPreparation: {
+          executionHostId: request.executionHostId,
+          keepsSetupAnswer: true,
+          issueCommand: request.issueCommandSource
+        }
+      }
+    : request
 }
 
 async function retryCreatedWorktreeChat(
