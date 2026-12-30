@@ -4,6 +4,7 @@ import {
   decodeTerminalStreamText
 } from '#shared/terminal/stream/terminal-stream-protocol'
 import { connectionWithSixBytesOfCredit } from './terminal-multiplex-connection-fixture'
+import { noteSentImage } from './terminal-multiplex-recovery-image'
 
 const NOW = 1_000
 
@@ -76,4 +77,56 @@ it.each([
   await vi.waitFor(() => expect(JSON.stringify(events)).toContain('NEW OUTPUT'))
   // The app ignores output up to its last image's position, so it needs an image in the new numbering.
   expect(seqs).toEqual([310])
+})
+
+// The app asks for an image; the output that arrives meanwhile waits until the answer is out.
+it('keeps a title whole when an image is pushed while the app waits for another', async () => {
+  const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const stream = await open(1)
+  const { ingestion, screens } = runtime.parts
+  const [before, after] = ['one\x1b]0;ti', 'tle\x07two']
+  ingestion.onPtyData(stream.ptyId, before, NOW)
+  const answer = Promise.withResolvers<void>()
+  const image = (data: string, seq: number) =>
+    ({ data, cols: 80, rows: 24, seq, source: 'headless' }) as const
+  vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer')
+    .mockImplementationOnce(async () => {
+      await answer.promise
+      return image('one', before.length)
+    })
+    .mockResolvedValueOnce(image('onetwo', before.length + after.length))
+  const requested = state.sendRequestedSnapshot(stream, { requestId: 1 })
+  ingestion.onPtyData(stream.ptyId, after, NOW)
+  stream.ackPendingOutputOverflowed = true
+  await state.sendAckRecoverySnapshot(stream)
+  events.length = 0
+  answer.resolve()
+  await requested
+
+  expect(events).toContainEqual([1, '\x18\x1b^\x1b\\\x1b]0;title\x07'])
+})
+
+it('sends the output that only the first image showed when the app then gets an older one', async () => {
+  const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const stream = await open(1)
+  const { ingestion, output, screens } = runtime.parts
+  ingestion.onPtyData(stream.ptyId, 'one', NOW)
+  stream.outputBatcher.flush()
+  const numbering = output.outputSequences.numberingOf(stream.ptyId)
+  noteSentImage(state, stream, { seq: 7, numbering, isFirst: true })
+  vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockResolvedValueOnce({
+    data: 'one',
+    cols: 80,
+    rows: 24,
+    seq: 3,
+    source: 'headless'
+  })
+  await state.sendRequestedSnapshot(stream, { requestId: 1 })
+  events.length = 0
+  ingestion.onPtyData(stream.ptyId, ' two', NOW)
+  stream.outputBatcher.flush()
+
+  expect(events).toEqual([[1, ' two']])
 })

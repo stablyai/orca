@@ -1,3 +1,4 @@
+import { CoveredOutputSignals } from '../../../../../shared/terminal/output/terminal-covered-output-signals'
 import {
   TerminalStreamOpcode,
   decodeTerminalStreamJson,
@@ -188,7 +189,14 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
     const requestId = request.requestId
     let sentSnapshotOutputSeq: number | undefined
     let sentSnapshotEscapeTail: string | undefined
-    const numbering = runtime.parts.output.outputSequences.numberingOf(stream.ptyId)
+    const { outputSequences, escapeTails } = runtime.parts.output
+    const numbering = outputSequences.numberingOf(stream.ptyId)
+    const readPosition = () => ({
+      image: stream.recoveryImage,
+      seq: outputSequences.of(stream.ptyId),
+      escapeTail: escapeTails.tailOf(stream.ptyId)
+    })
+    let beforeBuffer = readPosition()
     try {
       const scrollbackRows = normalizeMultiplexSnapshotScrollbackRows(request.scrollbackRows)
       let serialized = await serializeBudgetedRequestedSnapshot(
@@ -205,6 +213,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         // Overflow tail is newer than the initial snapshot; request a current image rather than return null.
         stream.canDrainSnapshotOutput = false
         discardPendingMultiplexOutput(stream)
+        beforeBuffer = readPosition()
         serialized = await serializeBudgetedRequestedSnapshot(
           runtime.parts.screens,
           stream.ptyId,
@@ -299,6 +308,20 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
               sentSnapshotEscapeTail
             )
           } else {
+            const image = stream.recoveryImage
+            if (
+              image?.isFirst &&
+              image.numbering === numbering &&
+              (sentSnapshotOutputSeq ?? Infinity) < image.seq
+            ) {
+              // The viewer now shows an older image, so it needs the output between the two.
+              stream.recoveryImage = null
+              const { seq, escapeTail } = beforeBuffer
+              stream.outputBeforeQueue = { seq, escapeTail }
+            } else if (image && image !== beforeBuffer.image && pendingOutput.length > 0) {
+              // It was pushed meanwhile, and the output it reads next is the output that waited here.
+              image.signals = new CoveredOutputSignals(beforeBuffer.escapeTail)
+            }
             replayQueriesDroppedBehindRequestedSnapshot(state, stream, sentSnapshotEscapeTail)
           }
           for (const chunk of pendingOutput) {
