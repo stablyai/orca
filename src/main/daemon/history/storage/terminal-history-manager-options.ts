@@ -15,4 +15,13 @@ export type HistoryManagerOptions = {
   resizeModel?: () => string | null | undefined
 }
 
-export type HistoryCheckpointResult = 'committed' | 'retryable' | 'unavailable'
+/** not-written: the disk refused it, and a later save tries again. */
+export type HistoryCheckpointResult = 'committed' | 'retryable' | 'not-written' | 'unavailable'
+
+export type HistoryCheckpointOptions = {
+  pendingOutputSeq?: number
+  /** For a caller that tries again itself. */
+  tryOnce?: boolean
+}
+
+export type HistoryAppendResult = 'ok' | 'checkpoint-due' | 'needs-checkpoint' | 'not-written'
