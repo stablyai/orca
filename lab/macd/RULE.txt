@@ -175,6 +175,20 @@ COST    Added before any run, asked for by the coordinator. "frozen" FAILED on v
 
 RESULT V1.4.328, run 52783655459, both chips: files, identity, offline, livepolicy, takeover, slowcheck, privacy, fresh, crash, switchoff passed. killed: the two judged rows passed,
           "the app ends it" failed as known. frozen FAILED in four lines, all of which failed on v1.4.327; the fifth line that failed there passes now.
+          Decided by the coordinator: the helper count is recorded as "failed count, explained" (orca-process-query ends itself after 60 s without use), not as passed. The four frozen lines
+          stay FAILED, known behaviour since v1.4.327. macos-daemon-v5 goes to 1% on Apple silicon first; that it reaches v1.4.327 too is accepted, both faults there end on Node.
+
+NEXT    Rules for the check of the release after v1.4.328, written before that release exists. As V1.4.328, with v1.4.328 as OLD, and these changes:
+          frozen     today's intended behaviour. Service silent (SIGSTOP) while Orca is closed, Orca opened, Node and Bun: a terminal works within 90 s; the silent service is kept, none of its
+                     processes ends and nothing is marked until Restart. Restart: the silent service is gone, the new one runs on Node, a new terminal works. On Bun the hang is
+                     then marked, on Node never. Frozen and thawed with the app open: same shells, nothing marked.
+          names      every row that counts processes notes the whole command line of each one from the start, and of each one that ended or stayed.
+          If #93937 is in: one question, the pane works without Retry, at most 25 s from "Restart service", on the release's own Bun service (not possible before a release).
+
+BACK    Added before any run, asked for by the coordinator: does turning the experimental setting off and on after a hang bring Bun back? Runs together with the shared build's rows, but
+          on published v1.4.328, arm64, because an adhoc build has no Bun file. The setting is changed with the same call as its switch, not by a click.
+          Hang on Bun, Restart: Node, marked. Control: app and service started again without touching the setting: still Node. Then off, 5 s, on: the marker is gone, the running service
+          and its shell stay. App started again, its Bun file ready within 4 min, Restart: Bun, no marker, a terminal works. Else the block can't be lifted by the user = reported.
 
 KILLED  Added before any run. Is a Bun service that the app itself ends counted as a crash? Service: published v1.4.326 on Bun with one chat, no terminals.
           Its address files are then removed, so it can only be ended by force. NEW is published v1.4.327 (no fix) or a signed adhoc build of the PR (FIX=1).

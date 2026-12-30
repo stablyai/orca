@@ -279,6 +279,15 @@ async function seen(why) {
   await p?.screenshot({ path: join(LAB, `seen-${why.replace(/\W+/g, '-')}.png`), timeout: 15_000 }).catch((e) => say('no picture', e.message.slice(0, 200)))
   await browser?.close()
 }
+/** ps, because kill(pid, 0) refuses root's `login`. */
+const here = (pid) => sh(`/bin/ps -o pid= -p ${exact(pid)}`) !== ''
+const processes = (root) => {
+  const all = sh('/bin/ps axww -o pid=,ppid=,user=,args=').split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(l)).filter(Boolean)
+  const found = [root]
+  for (let i = 0; i < found.length; i++) found.push(...all.filter((x) => Number(x[2]) === found[i]).map((x) => Number(x[1])))
+  return all.filter((x) => found.includes(Number(x[1]))).map((x) => ({ pid: Number(x[1]), parent: Number(x[2]), user: x[3], args: x[4].replaceAll(UD, 'UD').slice(0, 330) }))
+}
+const ended = (list) => JSON.stringify(list.filter((x) => !here(x.pid)).map((x) => `${x.pid} ${x.args.slice(0, 160)}`))
 async function frozen() {
   m.install(NEW)
   for (const runtime of ['node', 'bun']) {
@@ -294,6 +303,8 @@ async function frozen() {
     await m.same(`${runtime} thawed`)
     await m.quit()
     const last = await m.only()
+    const before = processes(last.pid)
+    say(`PROCESSES ${runtime} frozen, before: ${JSON.stringify(before)}`)
     process.kill(exact(last.pid), 'SIGSTOP')
     const t = Date.now()
     await m.open()
@@ -307,17 +318,21 @@ async function frozen() {
       `${runtime} frozen: a terminal works within 90 s`,
       `${Date.now() - t} ms`
     )
-    verdict(!alive(last.pid), `${runtime} frozen: the old daemon is gone`, last.pid)
-    await on('node', `${runtime} frozen`)
-    if (runtime === 'bun') {
-      await marked('bun frozen')
-      await m.quit()
-      await m.open()
-      m.forget()
-      await m.restart()
-      await m.term('later')
-      await on('node', 'bun frozen, after another app start')
-    }
+    // Since v1.4.327 a silent service is kept until Restart, because it may still run terminals.
+    const kept = m.daemons()
+    verdict(alive(last.pid) && kept.length === 1 && kept[0].pid === last.pid, `${runtime} frozen: the service is kept until Restart`, JSON.stringify(kept))
+    verdict(before.every((x) => here(x.pid)), `${runtime} frozen: none of its processes has ended`, ended(before))
+    unmarked(`${runtime} frozen, before Restart`)
+    await m.quit()
+    await m.open()
+    m.forget()
+    await m.restart()
+    await m.term('later')
+    verdict(!alive(last.pid), `${runtime} frozen: Restart ends the silent service`, last.pid)
+    say(`PROCESSES ${runtime} frozen, ended by Restart: ${ended(before)}`)
+    await on('node', `${runtime} frozen, after Restart`)
+    if (runtime === 'bun') await marked('bun frozen, after Restart')
+    else unmarked('node frozen, after Restart')
     if (alive(last.pid)) {
       process.kill(exact(last.pid), 'SIGKILL')
     }
@@ -2460,10 +2475,52 @@ async function cost() {
   verdict(b - n <= 10, 'restart: Bun is at most 10 s slower than Node', `node ${n} s, bun ${b} s`)
   verdict(of('bun', 'restart').every((x) => x.marker !== 'none') && of('node', 'restart').every((x) => x.marker === 'none'), 'restart: a hung Bun service is counted, a Node one is not')
 }
+/** RULE.txt BACK. */
+async function back() {
+  m.serveHelper('')
+  m.install(NEW)
+  const setting = (on) => m.page(`window.api.settings.set({ experimentalBunAotRuntime: ${on}, experimentalBunAotRuntimeOptOut: ${!on} })`)
+  await serveOn('bun', ['b1'])
+  await m.quit()
+  const hung = await m.only()
+  process.kill(exact(hung.pid), 'SIGSTOP')
+  await m.open()
+  m.forget()
+  await m.restart()
+  await m.term('n1')
+  await on('node', 'after the hang')
+  await marked('after the hang')
+  await m.quit()
+  await m.open()
+  await delay(75_000)
+  m.forget()
+  await m.restart()
+  await m.term('n2')
+  const node = await on('node', 'control, setting untouched, app and service started again')
+  await setting(false)
+  await delay(5000)
+  await setting(true)
+  verdict(await until(() => !markers(), 15_000), 'off and on again lifts the block', markers() || 'none')
+  verdict((await m.only()).pid === node.pid, 'the running service stays')
+  await m.same('off and on again')
+  await m.quit()
+  await m.open()
+  await m.same('app started again')
+  const t = Date.now()
+  await until(() => m.ready().length, 240_000, 1000)
+  say(`BACK Bun file ready ${Math.round((Date.now() - t) / 1000)} s after the app start`)
+  m.forget()
+  await m.restart()
+  await m.term('b2')
+  await on('bun', 'after off and on, app started again, Restart')
+  unmarked('after off and on')
+  await m.same('back on Bun')
+  await m.quit()
+}
 const part = process.argv[2]
 say(`#### app ${part} ${NEW} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
 try {
-  await { look, both, panes, older, notice, kept, fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed, leftover, offline, livepolicy, slowcheck, cost }[part]()
+  await { look, both, panes, older, notice, kept, fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed, leftover, offline, livepolicy, slowcheck, cost, back }[part]()
 } catch (e) {
   verdict(false, `${part} ended early`, e.stack)
 }
