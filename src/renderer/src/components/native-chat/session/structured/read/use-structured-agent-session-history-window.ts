@@ -35,14 +35,13 @@ export function useStructuredAgentSessionHistoryWindow(
   useEffect(() => returnToLive, [returnToLive, sessionId, epoch])
 
   const read = useCallback(
-    (cursor: { epoch: string; sequence: number }, signal?: AbortSignal) =>
+    (cursor: { epoch: string; sequence: number } | null, signal?: AbortSignal) =>
       callStructuredAgentSession(
         target,
         'agentSession.history',
         {
           sessionId,
-          direction: 'before',
-          cursor,
+          ...(cursor ? { direction: 'before', cursor } : { direction: 'tail' }),
           limit: AGENT_SESSION_HISTORY_MAX_LIMIT
         },
         signal ? { signal } : undefined
@@ -58,19 +57,24 @@ export function useStructuredAgentSessionHistoryWindow(
       }
       const at = ++latestJump.current
       const end = hit.sequence + 1
-      const before = Math.max(end, hit.contextBefore ?? end)
+      const before = hit.contextBefore ?? end
       const current = () => !signal?.aborted && at === latestJump.current
-      const load = (sequence: number) => read({ epoch, sequence }, signal).catch(() => null)
+      const load = async (sequence: number | 'tail') => {
+        const cursor = sequence === 'tail' ? null : { epoch, sequence }
+        const result = await read(cursor, signal).catch(() => null)
+        // A tail request carries no cursor, so the host cannot detect a /clear for us.
+        return result?.ok && result.page.epoch === epoch ? result.page : null
+      }
       const matches = (item: { itemId: string }) => item.itemId === hit.itemId
-      let result = await load(before)
+      let page = await load(before)
       // Tool rows or the byte limit can push the match out of the page. Give the hit priority.
-      if (current() && before > end && result?.ok && !result.page.items.some(matches)) {
+      if (current() && before !== end && page && !page.items.some(matches)) {
         if (shown?.state.items.some(matches)) {
           return false
         }
-        result = await load(end)
+        page = await load(end)
       }
-      if (!current() || !result?.ok || !result.page.items.some(matches)) {
+      if (!current() || !page?.items.some(matches)) {
         return false
       }
       shownGeneration.current = at
@@ -78,7 +82,7 @@ export function useStructuredAgentSessionHistoryWindow(
         generation: at,
         state: reduceStructuredAgentSession(EMPTY_STRUCTURED_AGENT_SESSION, {
           type: 'history-page',
-          page: result.page
+          page
         })
       })
       return true

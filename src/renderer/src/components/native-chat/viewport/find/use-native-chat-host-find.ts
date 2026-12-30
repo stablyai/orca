@@ -60,7 +60,8 @@ function startLanding(
 ): void {
   const landing: Landing = { ...hit, query, step: 'start' }
   landingRef.current = landing
-  if (!host || hit.itemId !== host.windowEnd || (hit.contextBefore ?? 0) <= hit.sequence + 1) {
+  const extend = hit.contextBefore === 'tail' || (hit.contextBefore ?? 0) > hit.sequence + 1
+  if (!host || hit.itemId !== host.windowEnd || !extend) {
     settle()
     return
   }

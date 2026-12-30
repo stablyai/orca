@@ -181,11 +181,14 @@ export async function findInStructuredAgentSession(
   try {
     opened = await openFindRows(reads, cache, signal)
     const { rows, headSequence } = opened
+    // A reply can arrive between reading the revision and paging through the rows.
+    const head = Math.max(headSequence, rows.at(-1)?.sequence ?? 0)
     const position = (at: number) => {
       const { itemId, sequence } = rows[at]
-      // Sequences can skip or repeat. End just after an actual message, within the journal head.
+      // Sequences can skip or repeat. A before cursor cannot advance past the head.
       const last = rows[Math.min(at + FOLLOWING_MESSAGES, rows.length - 1)]
-      return { itemId, sequence, contextBefore: Math.min(headSequence, last.sequence + 1) }
+      const contextBefore = last.sequence === head ? 'tail' : last.sequence + 1
+      return { itemId, sequence, contextBefore } as const
     }
     const { counts, complete, firstHit } = await countRows(cache, opened, input, signal)
     if (input.firstOnly) {
@@ -210,7 +213,10 @@ export async function findInStructuredAgentSession(
       if (range && row.sequence < range.from) {
         before += count
       } else if (range && row.sequence <= range.to) {
-        const entry = count ? position(at) : { itemId: row.itemId, sequence: row.sequence }
+        const entry =
+          count && at + 1 < rows.length
+            ? position(at)
+            : { itemId: row.itemId, sequence: row.sequence }
         covered.push({ ...entry, count, startIndex: total })
       }
       // Keep the first hit as a fallback until we reach one at or past the anchor.

@@ -13,20 +13,20 @@ export type NativeChatFindInput = {
   foldSearchVariants?: true | 'turkish-i'
 }
 
-export type NativeChatFindEntry = {
+type NativeChatFindPosition = {
   itemId: string
   sequence: number
-  contextBefore?: number
+  /** Exclusive history cursor, or a tail read to include the head. Older hosts omit it. */
+  contextBefore?: number | 'tail'
+}
+
+export type NativeChatFindEntry = NativeChatFindPosition & {
   count: number
   startIndex: number
 }
 
 /** `index` is -1 while the count is incomplete. */
-export type NativeChatFindHit = {
-  itemId: string
-  sequence: number
-  /** Exclusive history cursor leaving room for replies after this hit. Older hosts omit it. */
-  contextBefore?: number
+export type NativeChatFindHit = NativeChatFindPosition & {
   occurrence: number
   index: number
 }
