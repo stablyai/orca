@@ -151,7 +151,20 @@ it('preserves a concurrent standalone Windows sign-in across direct writes and a
   const accountA = (await service.addCurrentAccount()).activeAccountId!
   writeNative(b)
   const accountB = (await service.addCurrentAccount()).activeAccountId!
-  await service.selectAccount(accountB)
+  await service.selectAccount(accountA)
+  const { getSecretStore } = await import('#shared/secure-storage/secret-store')
+  const secrets = getSecretStore()
+  const encrypt = secrets.encryptString
+  const saves = vi.spyOn(secrets, 'encryptString').mockImplementationOnce(encrypt)
+  saves.mockImplementation(() => {
+    throw new Error('disk full')
+  })
+  await expect(service.selectAccount(accountB)).rejects.toThrow('could not be saved')
+  expect(await restoreSelectedAntigravityAccount({})).toMatchObject({ key: accountB })
+  expect(AGY_HOST_SELECTION.target()).toBeNull()
+  saves.mockRestore()
+  expect(await restoreSelectedAntigravityAccount({})).toEqual({ key: accountB, target: accountB })
+  expect(AGY_HOST_SELECTION.target()).toBe(accountB)
 
   const refreshedA = refreshedWithoutIdToken(4, 'refresh-1')
   const disposeOld = AGY_HOST_SELECTION.track(accountA)

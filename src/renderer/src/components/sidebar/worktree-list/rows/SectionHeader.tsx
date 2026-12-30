@@ -2,6 +2,7 @@ import React from 'react'
 import { ProjectHeaderHostLabel, ProjectHeaderHostTooltip } from './ProjectHeaderHostLabel'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
+import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { RepoForkIndicator } from '@/components/repo/repo-fork-indicator'
 import { getRepoForkParent } from '../../../../../../shared/project/host-setup/repo-fork-parent'
 
@@ -204,6 +205,7 @@ export function renderWorktreeSectionHeaderRow(
                 ? (event) => ctx.onWorkspaceStatusDrop(event, headerWorkspaceStatus)
                 : undefined
             }
+            {...(canToggle && drag.isDraggable ? keepPaneFocusPressProps : null)}
             onPointerDown={drag.onPointerDown}
             onClick={(event) => {
               if (!shouldIgnoreRepoHeaderToggle(event)) {

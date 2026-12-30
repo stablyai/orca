@@ -20,7 +20,12 @@ import { useWorktreeCardSecondaryDetails } from '../details/use-worktree-card-se
 import { useWorktreeCardWorkspaceActions } from './use-worktree-card-workspace-actions'
 import { useAutoNameFailure } from '../identity/use-auto-name-failure'
 
-export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
+export function useWorktreeCardController(
+  props: ResolvedWorktreeCardProps & {
+    /** A standalone preview has no visible row metadata to refresh before the pointer settles. */
+    previewDetailsWanted?: boolean
+  }
+) {
   const { worktree, repo, compactLine, renameRowKey } = props
   const isWindowMarker = Boolean(props.windowMarkerOwnerKey || props.windowMarkerLabel)
   const effectiveIsActive = isWindowMarker ? false : props.isActive
@@ -68,7 +73,9 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     (open: boolean) => setOpenReferenceHovers((count) => Math.max(0, count + (open ? 1 : -1))),
     []
   )
-  const hoverDetailsOpen = detailsHoverControl.detailsWanted || openReferenceHovers > 0
+  const { previewDetailsWanted } = props
+  const hoverDetailsOpen =
+    previewDetailsWanted ?? (detailsHoverControl.detailsWanted || openReferenceHovers > 0)
   const { closeHover } = detailsHoverControl
   const { setTitleRenaming: setFoundationTitleRenaming } = foundation
   // The details hover stays mounted (held shut) while renaming; close it so it can't reopen when the rename ends.
@@ -109,13 +116,13 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     linkedGiteaPR: review.linkedGiteaPR,
     branch: review.branch,
     fetchHostedReviewForBranch: foundation.fetchHostedReviewForBranch,
-    shouldRefreshHostedReview,
-    newCardStyle: foundation.newCardStyle,
+    shouldRefreshHostedReview: previewDetailsWanted === undefined && shouldRefreshHostedReview,
+    newCardStyle: previewDetailsWanted !== undefined || foundation.newCardStyle,
     hoverDetailsOpen,
-    showIssue,
+    showIssue: previewDetailsWanted ?? showIssue,
     issueCacheKey: review.issueCacheKey,
     fetchIssue: foundation.fetchIssue,
-    showLinearIssue,
+    showLinearIssue: previewDetailsWanted ?? showLinearIssue,
     linearSourceContext: review.linearSourceContext,
     linearWorkspaceId: review.linearWorkspaceId,
     fetchLinearIssue: foundation.fetchLinearIssue
@@ -234,6 +241,13 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
 export type WorktreeCardController = ReturnType<typeof useWorktreeCardController> & {
   /** Unified sidebar only: rows this card draws under its agents. */
   threadRows?: CardThreads
-  /** Unified sidebar only: this card is one tab of an unnamed thread, `among` how many. */
-  tab?: { tab: Tab; among: number }
+  /** Unified sidebar only: this card is one tab of an unnamed thread, `among` how many. Agent rows
+   *  beside it speak for the workspace. */
+  tab?: {
+    tab: Tab
+    among: number
+    minimalList: boolean
+    besideAgents?: boolean
+    inSharedFolder?: boolean
+  }
 }

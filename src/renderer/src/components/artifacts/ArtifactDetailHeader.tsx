@@ -3,7 +3,8 @@ import { Globe, X } from 'lucide-react'
 import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
 import { formatBytesOneDecimal } from '../../../../shared/text/format-bytes'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { ImagePreviewTooltipContent } from '@/components/ui/ImagePreviewTooltipContent'
+import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { ArtifactActions } from './ArtifactActions'
 import { formatArtifactExpiry, formatArtifactUpdatedAt } from './artifact-display-labels'
@@ -35,12 +36,12 @@ export function ArtifactDetailHeader({
             <TooltipTrigger asChild>
               <Globe className="size-3 shrink-0 text-muted-foreground" />
             </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={6}>
+            <ImagePreviewTooltipContent side="bottom" sideOffset={6}>
               {t(
                 'auto.components.artifacts.ArtifactDetailHeader.publicLink',
                 'Anyone with this link can view it'
               )}
-            </TooltipContent>
+            </ImagePreviewTooltipContent>
           </Tooltip>
           <span className="sr-only">
             {t(
