@@ -114,17 +114,15 @@ export async function assertWorktreeCleanForRemoval(
   }
   const { hostWorktreePath, execution: host } = removalCheckExecution(worktreePath, gitOptions)
   const execution = checkoutExecution(worktreePath, host, adminDirectory)
-  // Native Windows deletion bypasses Git, so Git's refusal must hold here, before any status read.
-  if (
-    adminDirectory &&
-    (await containsSubmoduleCheckout(worktreePath, execution, adminDirectory))
-  ) {
-    throw new WorktreeStatusRefusal(SUBMODULE_DIRTY_REMOVAL_DETAIL)
-  }
-  // Windows refused above; elsewhere a failed probe leaves the decision to Git's refusal and the delete-slot recheck.
+  // Native Windows deletion bypasses Git's refusal, so a failed probe must stop it here.
+  const windowsSubmoduleGitDir =
+    adminDirectory && (await containsSubmoduleCheckout(worktreePath, execution, adminDirectory))
+      ? adminDirectory
+      : null
+  // Elsewhere a failed probe leaves the decision to Git's refusal and the delete-slot recheck.
   const readSubmoduleCheckoutGitDir = async (): Promise<string | null> => {
     if (adminDirectory) {
-      return null
+      return windowsSubmoduleGitDir
     }
     const gitDir = await resolveGitDir(worktreePath, gitOptions)
     const found = await containsSubmoduleCheckout(hostWorktreePath, execution, gitDir).catch(
@@ -160,7 +158,8 @@ export async function assertWorktreeCleanForRemoval(
   if (blockingEntries ? blockingEntries.length === 0 : !stdout.trim()) {
     // Removal forces past Git's submodule refusal only if no submodule work is lost; else refuse before teardown.
     const gitDir = await submoduleCheckoutGitDir
-    if (gitDir && !(await canForceRemoveWorktreeSubmodules(hostWorktreePath, gitDir, execution))) {
+    // `host` carries no GIT_DIR, which would point every submodule read at the parent.
+    if (gitDir && !(await canForceRemoveWorktreeSubmodules(hostWorktreePath, gitDir, host))) {
       throw new Error(SUBMODULE_REMOVAL_REFUSAL)
     }
     return

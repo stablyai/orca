@@ -12,6 +12,8 @@ import { prepareRegisteredLocalWorktreeRemoval } from '../../../workspaces/remov
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { assertWorktreeCleanForRemoval } from './worktree-removal-preflight'
 import { removeWorktree } from './worktree-removal'
+import { removeMissingWorktreeRegistration } from './missing-worktree-registration-removal'
+import { removeWindowsCheckout } from './windows-worktree-removal'
 
 installRealWorkerThreadChildProcesses()
 
@@ -188,7 +190,24 @@ const unpushedCases: UnpushedCase[] = [
   }
 ]
 
-// Each case builds three repositories and several submodule clones. Native Windows removal still refuses submodule checkouts.
+// Windows deletes a checkout itself, so no refusal from Git protects submodule work there.
+it('native Windows removal keeps unpushed submodule work and removes the checkout once it is pushed', async () => {
+  git(['checkout', '-q', '-b', 'local'], lib)
+  const commit = commitInLibAndRecordInParent()
+  await expect(removeWindowsCheckout(repo, worktree, false, {})).rejects.toThrow(
+    SUBMODULE_REMOVAL_REFUSAL
+  )
+  expect(git(['--git-dir', libStore(), 'cat-file', '-t', commit], scratch)).toBe('commit')
+  expect(existsSync(join(lib, '.git'))).toBe(true)
+
+  git(['push', '-q', 'origin', 'local'], lib)
+  const force = await removeWindowsCheckout(repo, worktree, false, {})
+  await removeMissingWorktreeRegistration(repo, worktree, { force })
+  expect(existsSync(worktree)).toBe(false)
+  expect(existsSync(adminDir())).toBe(false)
+}, 60_000)
+
+// Each case builds three repositories and several submodule clones, and expects Git's own refusal, which Windows does not use.
 describe.skipIf(process.platform === 'win32')(
   'removing a worktree with initialized submodules (real Git)',
   { timeout: 60_000 },

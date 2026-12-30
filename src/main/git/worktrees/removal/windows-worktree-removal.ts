@@ -48,13 +48,17 @@ export async function nativeWindowsMarkerMissing(
   }
 }
 
-/** Called inside the destructive slot, after teardown; every pass rederives authority from Git/disk. */
+/**
+ * Called inside the destructive slot, after teardown; every pass rederives authority from Git/disk.
+ * Returns whether the registration may go with its submodule repositories: forced, or checked for unpushed work.
+ */
 export async function removeWindowsCheckout(
   repo: string,
   root: string,
   force: boolean,
   options: RemoveWorktreeOptions
-): Promise<void> {
+): Promise<boolean> {
+  let submodulesChecked = force
   let pinnedMarker = options.expectedMarker
   let forbidMarker = options.forbidAnyMarker ?? false
   let halfDeletedNote = ''
@@ -69,7 +73,7 @@ export async function removeWindowsCheckout(
           throw differentCheckoutAtPathError(root)
         }
       }
-      return authorizeWindowsCheckout(
+      const authorized = await authorizeWindowsCheckout(
         repo,
         root,
         force,
@@ -81,6 +85,8 @@ export async function removeWindowsCheckout(
         false,
         checkClean
       )
+      submodulesChecked ||= checkClean && authorized
+      return authorized
     },
     options.checkoutDeleteSignal,
     async (): Promise<boolean> => {
@@ -119,6 +125,7 @@ export async function removeWindowsCheckout(
     }
     throw error
   })
+  return submodulesChecked
 }
 
 /** Share ordinary refusal before either entrypoint publishes a retry or tears down resources. */
