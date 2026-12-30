@@ -58,10 +58,12 @@ export function registerSharedBotHostsHandlers(args: {
     }
   }
   setSharedBotAnswerTranslator(translateMain)
+  const account = () => args.cloud()?.signedInAccount() ?? null
   const hosts = createSharedBotHosts({
     userDataPath: args.userDataPath,
     cloud: args.cloud,
-    account: () => args.cloud()?.signedInAccount() ?? null,
+    account,
+    onlyAccount: true,
     ownAgents: args.ownAgents,
     publish: send,
     retireEnded: retireStateOfEndedSharedHosts
@@ -122,13 +124,17 @@ export function registerSharedBotHostsHandlers(args: {
     before: () =>
       hosts
         .ready()
-        .then(() =>
-          removeOldSharedBotHomes({
+        .then(async () => {
+          const current = account()
+          if (current) {
+            await hosts.leaveOtherAccounts(current)
+          }
+          await removeOldSharedBotHomes({
             ...args.homes,
             userDataPath: args.userDataPath,
             store: hosts.store
           })
-        )
+        })
         .catch((error: unknown) => console.warn('[shared-agents] old home cleanup failed', error)),
     changed: () => void hosts.ready().then(() => send(hosts.state()))
   })

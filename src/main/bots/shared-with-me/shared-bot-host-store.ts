@@ -208,7 +208,7 @@ export class SharedBotHostStore {
 
   constructor(
     userDataPath: string,
-    /** A server's: only what is kept for this account now is readable. Absent, everything kept is. */
+    /** Only what is kept for this account now is readable. Absent, everything kept is. */
     private readonly reader?: () => string | null,
     private readonly corruptFile: 'preserve' | 'setAside' = 'setAside'
   ) {
@@ -260,7 +260,7 @@ export class SharedBotHostStore {
 
   /** The kept shares anyone here may use. One without an account is nobody's until the cloud lists it. */
   readable(among: readonly SharedBotHostEntry[] = this.entries): readonly SharedBotHostEntry[] {
-    if (!this.reader) {
+    if (!this.reader || among.length === 0) {
       return among
     }
     const account = this.reader()

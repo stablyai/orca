@@ -38,7 +38,7 @@ export type SharedBotHostsDeps = Partial<Pick<SharedBotReadPaceDeps, 'invites' |
   cloud: () => SharedBotsCloud | null
   /** The signed-in Orca account the cloud is read as; null signed out. */
   account: () => string | null
-  /** A server's: only shares kept for `account` are listed or reached, whatever the file holds. */
+  /** Only shares kept for `account` are listed or reached, whatever the file holds. */
   onlyAccount?: boolean
   /** Orca Cloud's connector origin, for this computer's phones; null without a cloud. */
   connectorOrigin?: () => string | null
@@ -166,7 +166,7 @@ export class SharedBotHosts {
    *  at a time: one asked for meanwhile runs once after it, so no older answer lands last. */
   refresh(): Promise<void> {
     // A sign-out or switch hides sharing now, not after a read still out for the last account.
-    this.sharing.forgetIfSwitched(() => this.publish())
+    this.sharing.forgetIfSwitched(this.onAccountSwitched)
     return this.reads.start()
   }
 
@@ -189,7 +189,7 @@ export class SharedBotHosts {
     const account = this.deps.account()
     const answer = this.stopped
       ? null
-      : await this.sharing.read(this.deps.cloud(), () => this.publish(), wait)
+      : await this.sharing.read(this.deps.cloud(), this.onAccountSwitched, wait)
     if (this.stopped) {
       applied()
       return
@@ -363,7 +363,14 @@ export class SharedBotHosts {
   }
 
   private entryFor(environmentId: string): SharedBotHostEntry | undefined {
-    return this.store.list().find((entry) => entry.environmentId === environmentId)
+    return this.store.readable().find((entry) => entry.environmentId === environmentId)
+  }
+
+  private readonly onAccountSwitched = (): void => {
+    if (this.deps.onlyAccount) {
+      this.shares = null
+    }
+    this.publish()
   }
 
   private linkFor(entry: SharedBotHostEntry): SharedBotHostLink {
