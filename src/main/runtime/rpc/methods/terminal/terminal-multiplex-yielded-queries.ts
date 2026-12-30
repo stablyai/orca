@@ -3,11 +3,11 @@ import {
   EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
   scanTerminalReplyQuerySequences
 } from '#shared/terminal/protocol/queries/terminal-reply-query-scan'
-import type { UnreadTerminalOutput } from '#shared/terminal/output/unread-terminal-output'
 import type { RuntimeTerminalDataMeta } from '../../../terminal/output/runtime-terminal-stream-consumers'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream, TerminalOutputChunk } from './terminal-stream-types'
 import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
+import { isSharedQuery } from '../../../terminal/view/shared-query-answers'
 import { encodeTerminalStreamText } from '#shared/terminal/stream/terminal-stream-protocol'
 import { getOutputAfterSnapshotSeq } from './terminal-stream-replay'
 
@@ -26,7 +26,7 @@ export type YieldedTerminalQuery = {
   at: number
   discarded?: true
   stateful?: true
-  /** Another view had it coming as well, so whichever gets it first answers it, and main never does. */
+  /** Other views get it as well: the first answer counts, and main never gives one. */
   shared?: true
 }
 
@@ -44,12 +44,9 @@ export function recordYieldedTerminalQueries(
   data: string,
   meta: RuntimeTerminalDataMeta | undefined
 ): boolean {
-  const isSole = runtime.parts.views.isSoleRemoteTerminalQueryOwner(stream.ptyId)
-  if (
-    stream.isMobile ||
-    typeof meta?.seq !== 'number' ||
-    !(isSole || (stream.unreadOutput && stream.unreadOutput.output.readers.size > 1))
-  ) {
+  const owners = runtime.parts.views.remoteTerminalQueryOwners(stream.ptyId)
+  const isSole = owners === 1
+  if (stream.isMobile || typeof meta?.seq !== 'number' || owners === 0) {
     stream.yieldedQueryScan = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
     return false
   }
@@ -61,14 +58,20 @@ export function recordYieldedTerminalQueries(
     data,
     meta.seq - data.length,
     mapsToSeq ? stream.yieldedQueryScan : EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
-    isBehindImage ? { ascii: false, anyReport: true } : undefined
+    isBehindImage || !isSole ? { ascii: false, anyReport: true } : undefined
   )
   stream.yieldedQueryScan = mapsToSeq ? state : EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
+  const answers = runtime.parts.views.terminalViewSubscribers.sharedQueryAnswers
+  if (isSole && queries.length > 0) {
+    answers.forget(stream.ptyId)
+  }
+  const shared: ReplayedTerminalQuery[] = []
   const at = Date.now()
   for (const query of queries) {
     const seq = mapsToSeq ? query.endSeq : meta.seq
     if (!isSole) {
-      if (!isMode2031Change(query.data)) {
+      shared.push({ seq, data: query.data })
+      if (stream.unreadOutput && isSharedQuery(query.data)) {
         stream.yieldedQueries.push({ seq, data: query.data, at, shared: true })
       }
     } else if (isStatelessRendererReplyCsiQuery(query.data)) {
@@ -76,6 +79,10 @@ export function recordYieldedTerminalQueries(
     } else if ((stream.buffering || isBehindImage) && !isMode2031Change(query.data)) {
       stream.yieldedQueries.push({ seq, data: query.data, at, stateful: true })
     }
+  }
+  if (shared.length > 0) {
+    const numbering = runtime.parts.output.outputSequences.numberingOf(stream.ptyId)
+    answers.note(stream.ptyId, numbering, shared)
   }
   const maxEntries = isBehindImage ? QUERIES_BEHIND_IMAGE_MAX_ENTRIES : YIELDED_QUERY_MAX_ENTRIES
   let excess = stream.yieldedQueries.length - maxEntries
@@ -89,32 +96,11 @@ export function recordYieldedTerminalQueries(
   return isSole && queries.length > 0
 }
 
-/** Where the shared queries are that some view got, so another one behind an image leaves them to it. */
-const sentSharedQueries = new WeakMap<UnreadTerminalOutput, Set<number>>()
-
-function noteSharedQueriesSent(
-  { unreadOutput }: TerminalMultiplexStream,
-  queries: readonly YieldedTerminalQuery[]
-): void {
-  const shared = queries.filter((query) => query.shared)
-  if (!unreadOutput || shared.length === 0) {
-    return
-  }
-  const { output } = unreadOutput
-  const oldest = Math.min(...[...output.readers].map(({ settledSeq }) => settledSeq))
-  const open = [...(sentSharedQueries.get(output) ?? [])].filter((seq) => seq > oldest)
-  sentSharedQueries.set(output, new Set([...open, ...shared.map(({ seq }) => seq)]))
-}
-
 export function settleDeliveredYieldedQueries(
   stream: TerminalMultiplexStream,
   deliveredSeq: number | undefined
 ): void {
   if (typeof deliveredSeq === 'number' && stream.yieldedQueries.length > 0) {
-    noteSharedQueriesSent(
-      stream,
-      stream.yieldedQueries.filter((query) => query.seq <= deliveredSeq)
-    )
     stream.yieldedQueries = stream.yieldedQueries.filter((query) => query.seq > deliveredSeq)
   }
 }
@@ -125,7 +111,7 @@ export function settleReplayedYieldedQuery(
 ): void {
   const index = findYieldedQuery(stream, replayedQuery)
   if (index !== -1) {
-    noteSharedQueriesSent(stream, stream.yieldedQueries.splice(index, 1))
+    stream.yieldedQueries.splice(index, 1)
   }
 }
 
@@ -161,10 +147,7 @@ export function takeOwedQueries(
   stream.yieldedQueries = stream.yieldedQueries.filter(
     (query) => !isReplaced(query) || (query.at >= cutoff && !(query.stateful && query.discarded))
   )
-  const sent = stream.unreadOutput && sentSharedQueries.get(stream.unreadOutput.output)
-  return stream.yieldedQueries
-    .filter((query) => isReplaced(query) && !(query.shared && sent?.has(query.seq)))
-    .map(({ seq, data }) => ({ seq, data }))
+  return stream.yieldedQueries.filter(isReplaced).map(({ seq, data }) => ({ seq, data }))
 }
 
 /** Drop snapshot-buffered output unsent; its owed queries replay after the next covering snapshot. */

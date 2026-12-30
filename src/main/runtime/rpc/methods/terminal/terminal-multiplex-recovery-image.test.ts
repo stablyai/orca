@@ -603,21 +603,3 @@ it('joins no output from both sides of a pause, and keeps what the older part ne
     'newer'
   ])
 })
-
-it.each([
-  ['both', [1, 2]],
-  ['the second', [2]]
-])('leaves a query to one of two views when images show it to %s', async (_which, covered) => {
-  const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
-  state.ackTotalWindowBytes = 8 * 1024 * 1024
-  const streams = [await open(1, 'term'), await open(2, 'term')]
-  const numbering = runtime.parts.output.outputSequences.numberingOf('term')
-  for (const stream of streams.filter(({ streamId }) => covered.includes(streamId))) {
-    continueBehindImage(state, stream, { seq: 7, numbering })
-  }
-  runtime.parts.ingestion.onPtyData('term', '\x1b[ctext', NOW)
-  streams.forEach((stream) => stream.outputBatcher.flush())
-
-  const asked = events.filter((event) => Array.isArray(event) && event[1].includes('\x1b[c'))
-  expect(asked).toEqual([[1, expect.any(String)]])
-})

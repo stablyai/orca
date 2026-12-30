@@ -290,16 +290,17 @@ export class TerminalViewsPart implements TerminalViews {
     })
   }
 
-  /** True when this PTY's queries go unanswered unless its single receiving remote view answers them. */
-  isSoleRemoteTerminalQueryOwner(ptyId: string): boolean {
-    return (
-      this.terminalViewSubscribers.remoteAnsweringQueriesCount(ptyId) === 1 &&
+  /** How many remote views answer this PTY's queries; none while a pane of the host does. */
+  remoteTerminalQueryOwners(ptyId: string): number {
+    const count = this.terminalViewSubscribers.remoteAnsweringQueriesCount(ptyId)
+    return count > 0 &&
       shouldModelAnswerHiddenPtyQueries({
         ptyId,
         settings: this.deps.host.store?.getSettings(),
         hasRemoteViewSubscriber: false
       })
-    )
+      ? count
+      : 0
   }
 
   answerYieldedTerminalQueries(ptyId: string, statelessQueryData: string): void {
