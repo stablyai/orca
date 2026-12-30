@@ -121,6 +121,7 @@ describe('threads a desktop reports', () => {
     const later = report({ choice: { ...done, at: NOW + 61_000 } })
     expect(later?.choice?.at).toBe(NOW + 61_000)
     report({ snooze: { endedAt: NOW + 60_000 } })
+    report({ snooze: { endedAt: NOW + 62_000 } })
     expect(store.savedSnooze(thread)?.row.returnedAt).toBeUndefined()
   })
 

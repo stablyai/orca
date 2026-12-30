@@ -215,7 +215,8 @@ function takeSnoozeEnd(
   const saved = store.savedSnooze(thread)?.row
   const setAt = saved?.setAt ?? 0
   const choice = findThreadRecord(store.records(), thread)?.choice
-  if (choice?.state === 'done' && choice.at >= endedAt) {
+  // A Done has ended the snooze already. Someone who woke it after that says that it is open, too.
+  if (choice?.state === 'done' && (choice.at >= endedAt || (saved && 'cleared' in saved))) {
     return
   }
   const isEnd =
