@@ -155,7 +155,7 @@ export const appUpdateOutcomeSchema = lazyZodSchema(() =>
   z
     .object({
       stage: z.enum(['download', 'install']),
-      trigger: z.enum(['background', 'manual', 'quit', 'team']),
+      trigger: z.enum(['background', 'manual', 'quit', 'team', 'unknown']),
       result: z.enum(['succeeded', 'handoff', 'failed', 'deferred']),
       reason: z.enum([
         'none',
@@ -165,7 +165,7 @@ export const appUpdateOutcomeSchema = lazyZodSchema(() =>
         'externally_managed',
         'signature_check_blocked',
         'blocked_by_process',
-        'install_dir_unwritable',
+        'restart_required',
         'running_instances',
         'prepare_failed',
         'mac_staging_slow',
