@@ -1,6 +1,13 @@
 import type { TaskPageGroups } from '../../task-page-groups'
 import { useTaskPageGitHubCollectionState } from './use-task-page-github-collection-state'
-import { useState, useRef, useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useState,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useSyncExternalStore
+} from 'react'
 import type { TaskViewPresetId } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import {
   PER_REPO_FETCH_LIMIT,
@@ -8,10 +15,13 @@ import {
   getTaskPagePerRepoLimit
 } from '../../../../../../shared/work-items/work-item-pagination'
 import { taskPageGitHubResumeCache } from '@/store/github/sources/task-page-github-resume-cache'
+import type { GitHubWorkItemsFailedRepo } from '@/store/github/github-slice-contract'
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { GitHubListRestoreWrite } from './task-page-github-list-scroll-restore'
+
+const EMPTY_FAILED_REPOS: readonly GitHubWorkItemsFailedRepo[] = []
 export function useTaskPageGitHubListState(
   groups: Pick<
     TaskPageGroups,
@@ -47,8 +57,15 @@ export function useTaskPageGitHubListState(
   // Why: the landing fetch replaces every page when it lands, so paging while it runs would be undone.
   const [githubListRevalidating, setGithubListRevalidating] = useState(false)
   const [tasksError, setTasksError] = useState<string | null>(null)
-  // Why: per-repo failure count for the "N of M" banner; IPC rejections use tasksError instead so partial-failure and hard-reject don't double-show.
-  const [failedCount, setFailedCount] = useState(0)
+  // Why: per-repo failures for the "N of M" banner and retryable rows; IPC rejections use tasksError instead so partial-failure and hard-reject don't double-show.
+  const [failedRepos, setFailedReposState] =
+    useState<readonly GitHubWorkItemsFailedRepo[]>(EMPTY_FAILED_REPOS)
+  const setFailedRepos = useCallback((next: readonly GitHubWorkItemsFailedRepo[]) => {
+    setFailedReposState((prev) =>
+      prev.length === 0 && next.length === 0 ? prev : next.length === 0 ? EMPTY_FAILED_REPOS : next
+    )
+  }, [])
+  const failedCount = failedRepos.length
   // Why: when every refresh fails (GitHub outage/network/rate limit), attribute it to GitHub instead of showing an empty or stale list as current.
   const [githubUnavailable, setGithubUnavailable] = useState(false)
   const [taskRefreshNonce, setTaskRefreshNonce] = useState(0)
@@ -236,7 +253,8 @@ export function useTaskPageGitHubListState(
       tasksError,
       setTasksError,
       failedCount,
-      setFailedCount,
+      failedRepos,
+      setFailedRepos,
       githubUnavailable,
       setGithubUnavailable,
       taskRefreshNonce,

@@ -14,7 +14,8 @@ export type WorkItemsCacheSources = {
   upstreamCandidate?: GitHubOwnerRepo | null
 }
 
-export type WorkItemsCacheError = ClassifiedError & { source: GitHubOwnerRepo }
+// Optional source: issues-side errors without a resolved slug still render using the repo label.
+export type WorkItemsCacheError = ClassifiedError & { source?: GitHubOwnerRepo }
 
 export type CacheEntry<T> = {
   data: T | null

@@ -60,6 +60,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
     // Coming back to the list is opening it again.
     githubLoad.settledLandingIntentRef.current = null
     setRetryingSourceKeys(new Set())
+    githubLoad.setFailedRepos([])
     githubLoad.setTasksRefreshing(false)
     githubLoad.setTasksFiltering(false)
     githubLoad.setGithubListRevalidating(false)
@@ -150,7 +151,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
   }
   githubPages.setProvenPageLimit(null)
   githubLoad.setTasksError(null)
-  githubLoad.setFailedCount(0) // reset so a prior failure banner doesn't linger
+  githubLoad.setFailedRepos([]) // reset so a prior failure banner doesn't linger
   githubLoad.setGithubUnavailable(false)
   const landingNeedsNetwork = targetPage > 0 ? cachedTargetPage === null : anyUncached
   githubLoad.setTasksLoading(landingNeedsNetwork)
@@ -321,6 +322,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
       const {
         items,
         failedCount: failed,
+        failedRepos,
         githubUnavailable: unavailable,
         requestFailureCount = 0
       } = result
@@ -377,7 +379,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
         githubPages.currentPageRef.current = 0
         githubPages.setCurrentPage(0)
       }
-      githubLoad.setFailedCount(failed)
+      githubLoad.setFailedRepos(failedRepos)
       githubLoad.setGithubUnavailable(unavailable)
       if (targetPage === 0 || cachedTargetPage) {
         githubLoad.setTasksLoading(false)
@@ -401,7 +403,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
               'Failed to load GitHub work.'
             )
       )
-      githubLoad.setFailedCount(0) // the per-repo banner would be misleading next to tasksError
+      githubLoad.setFailedRepos([]) // the per-repo banner would be misleading next to tasksError
       githubLoad.setGithubUnavailable(false)
       if (targetPage === 0 || cachedTargetPage) {
         githubLoad.setTasksLoading(false)

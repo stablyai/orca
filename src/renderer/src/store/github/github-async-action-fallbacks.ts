@@ -47,12 +47,30 @@ export const gitHubAsyncActionFallbacks: DeferredActionFallbacks<
   }),
   updateProjectFieldValue: fieldWriteFailure,
   clearProjectFieldValue: fieldWriteFailure,
-  fetchWorkItemsAcrossRepos: (_error, repos) => ({
-    items: [],
-    failedCount: repos.length,
-    githubUnavailable: false,
-    ...(repos.length > 0 ? { requestFailureCount: repos.length } : {})
-  }),
+  fetchWorkItemsAcrossRepos: (error, repos, _perRepoLimit, _displayLimit, _query, options) => {
+    const failureMessage = message(
+      error,
+      translate('auto.components.TaskPage.loadGitHubWorkFailed', 'Failed to load GitHub work.')
+    )
+    const failedRepos = repos.map((repo) => {
+      const sourceContext = repo.sourceContext ?? options?.sourceContext
+      return {
+        repoId: repo.repoId,
+        path: repo.path,
+        ...(repo.executionHostId !== undefined ? { executionHostId: repo.executionHostId } : {}),
+        ...(sourceContext !== undefined ? { sourceContext } : {}),
+        message: failureMessage,
+        errorType: 'unknown' as const
+      }
+    })
+    return {
+      items: [],
+      failedCount: failedRepos.length,
+      failedRepos,
+      githubUnavailable: false,
+      ...(failedRepos.length > 0 ? { requestFailureCount: failedRepos.length } : {})
+    }
+  },
   fetchWorkItemsNextPage: (_error, repos) => ({
     items: [],
     failedCount: repos.length,

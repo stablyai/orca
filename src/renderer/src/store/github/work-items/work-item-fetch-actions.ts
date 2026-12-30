@@ -201,17 +201,13 @@ export const createWorkItemFetchActions = (
         }
         // Why: only surface issues-side errors here; PR-side failures predate the issue-source split (#1076) and are out of scope for this banner.
         const issuesError = envelope.errors?.issues
-        // Why: errors.issues without sources.issues has no slug for the banner, so it's dropped from the cache; log it so this rare case is visible in devtools.
-        if (issuesError && !envelope.sources.issues) {
-          console.warn(
-            '[workItems] dropping issues-side error with no resolved source:',
-            issuesError
-          )
-        }
-        const errorForCache: WorkItemsCacheError | undefined =
-          issuesError && envelope.sources.issues
-            ? { ...issuesError, source: envelope.sources.issues }
-            : undefined
+        // Why: keep issues-side errors even without a resolved source so the UI falls back to the repo label instead of dropping them (#16473).
+        const errorForCache: WorkItemsCacheError | undefined = issuesError
+          ? {
+              ...issuesError,
+              ...(envelope.sources.issues ? { source: envelope.sources.issues } : {})
+            }
+          : undefined
         // TaskPage shallow-selects entries; fresh wrappers remap rows even on no-op. IPC clones nested records, so reconcile structurally and preserve unchanged refs, mutating only fetchedAt for equal data.
         set((s) => {
           const previousEntry = s.workItemsCache[key]

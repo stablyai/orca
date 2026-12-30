@@ -7,7 +7,13 @@ import { GitHubTaskListSkeleton } from './GitHubTaskListSkeleton'
 import { GitHubTaskSourceNotices } from './GitHubTaskSourceNotices'
 import { TaskPageGitHubRows } from './Rows'
 import { PaginationBar } from '../../PaginationBar'
+import {
+  resolveTaskPageFailedSourceRepos,
+  type TaskPageFailedSourceRepo
+} from '../../task-page-cache-selectors'
 import { supersedeGitHubListScrollRestore } from './task-page-github-list-scroll-restore'
+
+const EMPTY_FAILED_SOURCE_REPOS: readonly TaskPageFailedSourceRepo[] = []
 export function TaskPageGitHubList({
   groups
 }: {
@@ -44,9 +50,14 @@ export function TaskPageGitHubList({
     githubListRestoreWriteRef,
     taskListPositionRef
   } = groups.githubScroll
-  const { tasksError, failedCount, githubUnavailable, githubListRevalidating } = groups.githubLoad
+  const { tasksError, failedRepos, githubUnavailable, githubListRevalidating } = groups.githubLoad
   const { perRepoSourceState, unresolvedSourceRepos, retryingSourceKeys, handleRetryIssuesFetch } =
     groups.githubSources
+  const { failedCount: activeFailedCount, failedSourceRepos } = resolveTaskPageFailedSourceRepos(
+    selectedRepos,
+    perRepoSourceState,
+    failedRepos
+  )
   const { activeGithubTaskKind } = groups.githubMutations
   const {
     githubListPending,
@@ -98,12 +109,13 @@ export function TaskPageGitHubList({
         <GitHubTaskListErrorBanners
           tasksError={tasksError}
           githubUnavailable={githubUnavailable}
-          failedCount={failedCount}
+          failedCount={activeFailedCount}
           selectedCount={selectedRepos.length}
         />
         <GitHubTaskSourceNotices
           sourceStates={perRepoSourceState}
           unresolvedRepos={unresolvedSourceRepos}
+          failedRepos={githubUnavailable ? EMPTY_FAILED_SOURCE_REPOS : failedSourceRepos}
           listPending={githubListPending}
           retryingSourceKeys={retryingSourceKeys}
           onRetry={handleRetryIssuesFetch}
@@ -130,7 +142,7 @@ export function TaskPageGitHubList({
         (softHiddenVisibleCount === 0 || totalPages <= 1) &&
         !tasksError &&
         !githubUnavailable &&
-        failedCount === 0 &&
+        activeFailedCount === 0 &&
         unresolvedSourceRepos.length === 0 &&
         perRepoSourceState.every((s) => !s.error) ? (
           <div className="px-4 py-10 text-center">
