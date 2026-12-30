@@ -269,7 +269,8 @@ export function fitBotGroupContext(lines: readonly unknown[], kept = 0): string 
     tail.push(shortened)
     index--
   }
-  if (index >= 0) {
+  // Kept lines may have used the note's room.
+  if (index >= 0 && room >= 0) {
     tail.push(EARLIER_LEFT_OUT)
   }
   return `[${tail.toReversed().join(',')}]`
@@ -286,8 +287,16 @@ function shortenedLine(line: unknown, room: number): string | null {
       ...line,
       text: `${sliceAtCodeUnitLimit(text, Math.floor(length / 2))}${MIDDLE_LEFT_OUT}${sliceTailAtCodeUnitLimit(text, Math.floor(length / 2))}`
     })
-  // Each character left out takes at least one off the encoded line, so one measured cut fits.
-  const most = Math.min(text.length, room)
-  const length = most - Math.max(0, cut(most).length - room) - 2
-  return length < SHORTENED_LINE_MIN ? null : cut(length)
+  // Color codes and quotes take several characters each when encoded, so look for the longest cut that fits.
+  let fits = 0
+  let tooLong = Math.min(text.length, room) + 1
+  while (tooLong - fits > 1) {
+    const length = Math.floor((fits + tooLong) / 2)
+    if (cut(length).length <= room) {
+      fits = length
+    } else {
+      tooLong = length
+    }
+  }
+  return fits < SHORTENED_LINE_MIN ? null : cut(fits)
 }
