@@ -19,6 +19,7 @@ import { useNativeChatComposerAttachments } from '../attachments/chips/use-nativ
 import { nativeChatComposerSendState } from './submit/native-chat-composer-send-state'
 import { useNativeChatSteerChordPreview } from './controls/use-native-chat-steer-chord-preview'
 import { useNativeChatComposerHandle } from './editor/use-native-chat-composer-handle'
+import { useBotMentionDrop } from './editor/use-bot-mention-drop'
 import { useNativeChatFileDrops } from '../attachments/intake/use-native-chat-file-drops'
 import { useNativeChatComposerKeyDown } from './editor/use-native-chat-composer-keydown'
 import { useNativeChatSendLifecycle } from '../session/terminal/send/use-native-chat-send-lifecycle'
@@ -194,7 +195,20 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
 
     const localHandle = useRef<ComposerHandle>(null)
     const root = useRef<HTMLDivElement>(null)
+    const { insertBotMention, cancelDrop } = useBotMentionDrop({
+      inputRef: textareaRef,
+      isComposing: imeEnterGesture.isComposing,
+      room,
+      inputOwnedByCard,
+      structuredTransport,
+      disabled,
+      draftScopeKey,
+      setNotice
+    })
+    const checkingBotDrop = Boolean(cancelDrop)
+    const preparingDrop = fileDrops.preparingDrop || checkingBotDrop
     const handlePasteEvent = useNativeChatComposerHandle(localHandle, {
+      insertBotMention,
       resend: (text, imagePaths) => !structuredTransport && sendPty({ text, imagePaths }),
       attachmentScopeKey: draftScopeKey,
       acceptsImages,
@@ -288,7 +302,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       imageAttachments,
       disabled,
       ...mentions.submitHold,
-      preparingDrop: fileDrops.preparingDrop,
+      preparingDrop,
       sendPty,
       sendStructured,
       submitEmpty: launchPrompt?.onEmptySubmit,
@@ -312,6 +326,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       orcaCommand: submission.orcaCommand,
       goalMode: goalMode.active,
       ...mentions.sendHold,
+      mentionHold: mentions.sendHeld || checkingBotDrop,
       sideChatOpening: !pending && !launchPrompt && sideChatOpening(draft),
       sideChatSent: !pending && !launchPrompt && sideChatSent(draft)
     })
@@ -326,6 +341,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         agent,
         disabled,
         sendHeld,
+        checkingBotDrop,
         ...picker,
         structuredTransport,
         sendStructured,
@@ -364,16 +380,17 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       completePickerItem: editSession ? chooseEditItem : goalMode.interceptPick(completeItem),
       // Like an edit, a drop awaiting its first chip may complete text but cannot dispatch it.
       dispatchPickerCommand:
-        editSession || fileDrops.preparingDrop
+        editSession || preparingDrop
           ? chooseEditItem
           : goalMode.interceptPick(orcaCommands.interceptPick(dispatchPickerCommand)),
       dismissPicker: picker.dismiss,
       interrupt: editSession?.cancel ?? (escapeStops ? pressEscape : undefined),
       send: sendDraft,
-      hasAttachments: imageAttachments.length > 0 || fileDrops.preparingDrop,
+      hasAttachments: imageAttachments.length > 0 || preparingDrop,
       ...(!editSession && steerHead ? { steerHead } : {}),
       editNewestQueued,
       ...sendButton,
+      cancelDrop,
       onPageEscape: launchPrompt?.toolbar?.onEscape,
       chordHold: steerChord.hold,
       setActiveSuggestion: mentions.navigateSuggestion,

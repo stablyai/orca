@@ -46,7 +46,7 @@ export type NativeChatBotChatPicker = {
   } | null
   retry: () => void
   /** What picking `chat` (null: the bot alone) puts in the draft. */
-  token: (botId: string, chat: NativeChatMentionChat | null) => string
+  token: (botId: string, chat: Pick<NativeChatMentionChat, 'id' | 'plain'> | null) => string
   /** Whether Send may carry a picked chat; a host that can't take chat picks never may. */
   pick: (botId: string, chatId: string) => NativeChatBotChatPick
   /** The picked chat's title as it reads now, looked up by id. */
