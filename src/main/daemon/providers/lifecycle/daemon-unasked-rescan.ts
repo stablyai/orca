@@ -1,6 +1,6 @@
 import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
 import * as listeners from '../../../providers/pty/local-provider-listeners'
-import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
+import { getDaemonHistoryDirPath, getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
 import { PREVIOUS_DAEMON_PROTOCOL_VERSIONS } from '../../protocol/daemon-protocol-version'
 import { adoptRetainedRelay, createLegacyDaemonAdapters } from '../routing/daemon-legacy-adapters'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
@@ -43,7 +43,8 @@ async function rescanOlderDaemons(): Promise<boolean> {
   const asked = state.askedDaemonProtocols(installed)
   const found = await createLegacyDaemonAdapters(
     runtimeDir,
-    undefined,
+    // The path only: startup created the directory, and creating it again is sync I/O.
+    getDaemonHistoryDirPath(),
     undefined,
     undefined,
     PREVIOUS_DAEMON_PROTOCOL_VERSIONS.filter((version) => !asked.has(version))
@@ -66,7 +67,8 @@ async function rescanOlderDaemons(): Promise<boolean> {
     for (const adapter of routing.getAllDaemonAdapters(installed)) {
       adapter.shareSessionListingWith(() => routing.getAllDaemonAdapters(installed))
     }
-    await Promise.allSettled(unused.map((adapter) => adapter.disconnectOnly()))
+    // Unlike disconnectOnly, dispose never asks the daemon to shut down when idle.
+    unused.forEach((adapter) => adapter.dispose())
     return false
   }
   // No await below: output between unbinding and rebinding would be lost.
