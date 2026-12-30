@@ -2,7 +2,7 @@
 // and bounded-retry eligibility helper for Feishu/Lark main-chat regex triggers.
 import type { Bot } from '#shared/bot-types'
 import { matchesBotLarkGroupRegex } from '#shared/lark/lark-group-regex-rules'
-import type { InboundMessage } from '../local-connectors/admission'
+import type { InboundMessage, LocalConnectorAdmission } from '../local-connectors/admission'
 import { localGroupAllowed, localSenderRole } from '../local-connectors/sender-role'
 import type { LarkAppCredential } from './lark-credential-store'
 import {
@@ -11,9 +11,10 @@ import {
   isLarkTransientError,
   type LarkRawRecord
 } from './lark-http-transport'
+import { findLarkPersonName } from './lark-identity-lookup'
 import { isLarkAddressedToOther, larkConversationExternalId } from './lark-message-text'
-import { larkConnectionNow } from './lark-role-now'
-import type { LarkRouterDeps } from './lark-router-types'
+import { larkConnectionNow, larkStillBound } from './lark-role-now'
+import type { LarkRoutedMessage, LarkRouterDeps } from './lark-router-types'
 import type { LarkThreadRecord } from './lark-state-store'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
@@ -211,6 +212,109 @@ export async function resolveLarkGroupRegexTrigger(input: LarkGroupRegexResolveI
       conversationId: thread?.rootMessageId ?? event.rootId ?? event.messageId,
       writtenFor: event.writtenFor?.openId
     }
+  }
+}
+
+/** Routes an ignored unmentioned group message via normal-group regex trigger or hands off to unasked triggers. */
+export async function routeUnaskedOrRegexLarkGroup(input: {
+  deps: LarkRouterDeps
+  admission: Pick<LocalConnectorAdmission, 'evaluateThread'>
+  chatModes: LarkChatModeCache
+  now: () => number
+  receivedBy: LarkAppCredential
+  initial: { app: LarkAppCredential; bot: Bot; mentionedBot: boolean }
+  event: LarkInboundMessageEvent
+  author: { id: string; fromBot: boolean }
+  text: string | null
+  hasAttachments: boolean
+  thread: LarkThreadRecord | null
+  onQueued?: () => void
+  passOnUnasked: (
+    app: LarkAppCredential,
+    bot: Bot,
+    event: LarkInboundMessageEvent,
+    text: string | null,
+    hasAttachments: boolean
+  ) => Promise<void>
+}): Promise<void> {
+  const { deps, admission, event, author, text, hasAttachments, onQueued, passOnUnasked } = input
+  const mentions = (app: LarkAppCredential) =>
+    Boolean(app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId))
+  const passIfCurrent = async (candidate: { app: LarkAppCredential; bot: Bot }) => {
+    const current = larkConnectionNow(deps, candidate.app)
+    if (
+      current &&
+      current.bot.id === candidate.bot.id &&
+      !mentions(current.app) &&
+      !author.fromBot &&
+      !event.writtenFor &&
+      Boolean(author.id) &&
+      author.id !== current.app.botOpenId
+    ) {
+      await passOnUnasked(current.app, current.bot, event, text, hasAttachments)
+    }
+  }
+  const live = await resolveLarkGroupRegexTrigger({
+    deps,
+    chatModes: input.chatModes,
+    now: input.now,
+    receivedBy: input.receivedBy,
+    initial: input.initial,
+    event,
+    author,
+    text,
+    hasAttachment: hasAttachments,
+    isGroup: true,
+    thread: input.thread
+  })
+  if (!live) {
+    return
+  }
+  if (!live.regexTriggered) {
+    await passIfCurrent(live)
+    return
+  }
+  const decision = await admission.evaluateThread(live.bot, live.app.ownerOpenId, live.inbound)
+  if (!larkStillBound(deps, live)) {
+    return
+  }
+  if (decision.kind !== 'admit') {
+    if (decision.kind === 'ignore' && !decision.muted) {
+      await passIfCurrent(live)
+    }
+    return
+  }
+  if ((await deps.isMessageGone?.(event)) || !larkStillBound(deps, live)) {
+    return
+  }
+  try {
+    const routed: LarkRoutedMessage = {
+      app: live.app,
+      bot: live.bot,
+      event,
+      senderName:
+        findLarkPersonName(live.app.appId, author.id, {
+          app: live.app,
+          bots: [live.bot],
+          stateStore: deps.stateStore
+        }) ?? undefined,
+      text: text ?? '',
+      role: decision.role,
+      isGroup: true,
+      regexTriggered: true,
+      teammateContext: [],
+      ...(onQueued ? { onQueued } : {})
+    }
+    if (!(await deps.answeredByTyping?.(routed))) {
+      if (!larkStillBound(deps, live)) {
+        return
+      }
+      routed.teammateContext = decision.takeTeammateContext()
+      await deps.onAuthorizedMessage(routed)
+    }
+  } catch (error) {
+    decision.restoreTeammateContext()
+    throw error
   }
 }
 

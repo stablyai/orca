@@ -6,18 +6,19 @@ import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connect
 import { listLarkMessageAttachments } from './lark-attachments'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
 import { larkToast as toast, openLarkQuestionCard, staleLarkCard } from './lark-card-tap-responses'
-import { LarkChatModeCache, resolveLarkGroupRegexTrigger } from './lark-chat-mode'
+import { LarkChatModeCache, routeUnaskedOrRegexLarkGroup } from './lark-chat-mode'
 import type { LarkAppCredential } from './lark-credential-store'
 import { asLarkNumber, asLarkString } from './lark-http-transport'
 import {
   extractLarkMessageText,
   findLarkGroupThread,
+  isLarkAddressedToOther,
   larkConversationExternalId,
   parseLarkConversationExternalId
 } from './lark-message-text'
 import { findLarkPersonName } from './lark-identity-lookup'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
-import { larkConnectionNow, larkRoleNow, larkStillBound } from './lark-role-now'
+import { larkConnectionNow, larkRegexRoleNow, larkRoleNow, larkStillBound } from './lark-role-now'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouterDeps } from './lark-router-types'
 import type { LarkThreadRecord } from './lark-state-store'
 import { runSerializedByKey } from './lark-topic-turn'
@@ -159,7 +160,10 @@ export class LarkRouter {
       : thread
   }
 
-  roleNow = (routed: LarkRoutedMessage) => larkRoleNow(this.deps, routed)
+  roleNow = (routed: LarkRoutedMessage) =>
+    routed.regexTriggered && !routed.mentionedBot
+      ? larkRegexRoleNow(this.deps, routed)
+      : larkRoleNow(this.deps, routed)
 
   /** A person's new message, unless it's a reply or asks the bot through another of its apps. */
   private async passOnUnasked(
@@ -204,67 +208,67 @@ export class LarkRouter {
     const thread = isGroup ? this.openThreadOf(event) : null
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
-    const live = await resolveLarkGroupRegexTrigger({
-      deps: this.deps,
-      chatModes: this.chatModes,
-      now: this.now,
-      receivedBy,
-      initial: { app, bot, mentionedBot },
-      event,
+    const muteThreadId = isGroup ? (thread?.threadId ?? event.threadId ?? event.rootId) : undefined
+    const decision = await this.admission.evaluateThread(bot, app.ownerOpenId, {
+      accountId: app.appId,
+      botSenderId: app.botOpenId,
+      place: {
+        kind: isGroup ? 'group' : 'dm',
+        chatId: event.chatId,
+        threadId: thread?.threadId,
+        externalId: muteThreadId ? larkConversationExternalId(app.appId, muteThreadId) : undefined
+      },
       author,
       text,
-      hasAttachment: attachments.some((a) => a.kind !== 'unsupported'),
-      isGroup,
-      thread
+      hasContent: text !== null || attachments.some((a) => a.kind !== 'unsupported'),
+      mentioned: mentionedBot,
+      addressedToOther: isGroup && isLarkAddressedToOther(event.mentions, app.botOpenId),
+      bufferTeammate: Boolean(thread),
+      conversationId: thread?.rootMessageId ?? event.rootId ?? event.messageId,
+      writtenFor: event.writtenFor?.openId
     })
-    if (!live) {
-      return
-    }
-    const decision = await this.admission.evaluateThread(
-      live.bot,
-      live.app.ownerOpenId,
-      live.inbound
-    )
-    if (!larkStillBound(this.deps, live)) {
+    if (!larkStillBound(this.deps, { app, bot })) {
       return
     }
     if (decision.kind === 'notice') {
-      if ((await this.deps.sendNotice(live.app, event, decision.text)) === false) {
+      if ((await this.deps.sendNotice(app, event, decision.text)) === false) {
         decision.releaseNotice()
       }
       return
     }
     if (decision.kind === 'no_content') {
       if (attachments.length > 0) {
-        await this.deps.sendNote?.(live.app, event, UNSUPPORTED_ATTACHMENT_NOTICE)
+        await this.deps.sendNote?.(app, event, UNSUPPORTED_ATTACHMENT_NOTICE)
       }
       return
     }
     if (decision.kind !== 'admit') {
-      const current = larkConnectionNow(this.deps, live.app)
-      if (
-        decision.kind === 'ignore' &&
-        !decision.muted &&
-        isGroup &&
-        current &&
-        current.bot.id === live.bot.id &&
-        !mentionsApp(current.app, event) &&
-        !author.fromBot &&
-        !event.writtenFor &&
-        Boolean(author.id) &&
-        author.id !== current.app.botOpenId
-      ) {
-        await this.passOnUnasked(current.app, current.bot, event, text, attachments.length > 0)
+      if (decision.kind === 'ignore' && !decision.muted && isGroup && !mentionedBot) {
+        await routeUnaskedOrRegexLarkGroup({
+          deps: this.deps,
+          admission: this.admission,
+          chatModes: this.chatModes,
+          now: this.now,
+          receivedBy,
+          initial: { app, bot, mentionedBot },
+          event,
+          author,
+          text,
+          hasAttachments: attachments.length > 0,
+          thread,
+          onQueued,
+          passOnUnasked: (a, b, ev, txt, hasAtt) => this.passOnUnasked(a, b, ev, txt, hasAtt)
+        })
       }
       return
     }
-    if ((await this.deps.isMessageGone?.(event)) || !larkStillBound(this.deps, live)) {
+    if ((await this.deps.isMessageGone?.(event)) || !larkStillBound(this.deps, { app, bot })) {
       return
     }
     try {
       const routed: LarkRoutedMessage = {
-        app: live.app,
-        bot: live.bot,
+        app,
+        bot,
         ...(event.writtenFor
           ? {
               event: { ...event, senderOpenId: event.writtenFor.openId, senderType: 'user' },
@@ -272,16 +276,15 @@ export class LarkRouter {
             }
           : { event }),
         senderName:
-          findLarkPersonName(live.app.appId, event.writtenFor?.openId ?? author.id, {
-            app: live.app,
-            bots: [live.bot],
+          findLarkPersonName(app.appId, event.writtenFor?.openId ?? author.id, {
+            app,
+            bots: [bot],
             stateStore: this.deps.stateStore
           }) ?? undefined,
         text: text ?? '',
         role: decision.role,
         isGroup,
-        ...(isGroup && (thread || live.mentionedBot) ? { mentionedBot: live.mentionedBot } : {}),
-        ...(isGroup && live.regexTriggered ? { regexTriggered: true } : {}),
+        ...(isGroup && (thread || mentionedBot) ? { mentionedBot } : {}),
         ...(thread
           ? { existingThreadId: thread.threadId, existingRootMessageId: thread.rootMessageId }
           : {}),
@@ -289,7 +292,7 @@ export class LarkRouter {
         ...(onQueued ? { onQueued } : {})
       }
       if (!(await this.deps.answeredByTyping?.(routed))) {
-        if (!larkStillBound(this.deps, live)) {
+        if (!larkStillBound(this.deps, { app, bot })) {
           return
         }
         routed.teammateContext = decision.takeTeammateContext()

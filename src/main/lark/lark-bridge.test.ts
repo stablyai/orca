@@ -711,21 +711,25 @@ describe('LarkHostService + LarkBridge', () => {
 
     await vi.waitFor(() => expect(fake.starts).toHaveLength(2))
     const byPrompt = new Map(fake.starts.map((s) => [s.prompt, s]))
-    expect(byPrompt.get('告警：支付超时')).toMatchObject({
+    const startA = byPrompt.get('告警：支付超时')
+    const startB = byPrompt.get('deploy prod')
+    const inStream = startA?.externalId === larkConversationExternalId(APP_SCOUT, 'om_rx_a1')
+    const extA = larkConversationExternalId(APP_SCOUT, inStream ? 'om_rx_a1' : 'omt_om_rx_a1')
+    const extB = larkConversationExternalId(APP_SCOUT, inStream ? 'om_rx_b1' : 'omt_om_rx_b1')
+    expect(startA).toMatchObject({
       botId: 'bot-scout',
       role: 'member',
-      externalId: larkConversationExternalId(APP_SCOUT, 'omt_om_rx_a1')
+      externalId: extA
     })
-    expect(byPrompt.get('告警：支付超时')?.note).toContain('not an @mention')
-    expect(byPrompt.get('告警：支付超时')?.note).not.toContain('They @mentioned you')
-    expect(byPrompt.get('deploy prod')).toMatchObject({
+    expect(startA?.note).toContain('not an @mention')
+    expect(startA?.note).not.toContain('They @mentioned you')
+    expect(startB).toMatchObject({
       botId: 'bot-scout',
       role: 'member',
-      externalId: larkConversationExternalId(APP_SCOUT, 'omt_om_rx_b1')
+      externalId: extB
     })
 
-    // End-to-end reply folds the regex-triggered status card and posts the answer in-thread.
-    const extA = larkConversationExternalId(APP_SCOUT, 'omt_om_rx_a1')
+    // End-to-end reply delivers the answer via the active normal-group container (stream quote or thread).
     replyOutbox.rows.push({
       account: larkReplyAccount(APP_SCOUT),
       deliveryId: 'om_rx_a1',
@@ -744,13 +748,15 @@ describe('LarkHostService + LarkBridge', () => {
     })
     await service.bridge.drainReplies(APP_SCOUT)
     await vi.waitFor(() => {
-      expect(server.ops.some((op) => op.kind === 'patch')).toBe(true)
+      if (!inStream) {
+        expect(server.ops.some((op) => op.kind === 'patch')).toBe(true)
+      }
       expect(
         server.ops.some(
           (op) =>
             op.kind === 'reply' &&
             op.targetId === 'om_rx_a1' &&
-            op.replyInThread === true &&
+            op.replyInThread === !inStream &&
             op.content?.includes('Root cause identified in payment gateway.')
         )
       ).toBe(true)

@@ -574,7 +574,7 @@ describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
     const midOpen = bridge.dispatchInbound({
       app: makeApp({ installationId: 'inst_5', botId: bot1.id }),
       bot: bot1,
-      event: makeGroupMessage('om_rebind_mid_open'),
+      event: { ...makeGroupMessage('om_rebind_mid_open'), threadId: 'omt_mid_open' },
       text: '告警：mid open',
       role: 'member',
       isGroup: true,
@@ -678,7 +678,7 @@ describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
     atQuote.release()
     await atPending
     expect(seamAccepted).toEqual(['om_dm_refresh', 'om_at_refresh'])
-    expect(atRefreshedOps.some((op) => op.startsWith('reply:om_at_refresh'))).toBe(true)
+    expect(atRefreshedOps.some((op) => op.startsWith('react:om_at_refresh'))).toBe(true)
 
     // 2) Dispatch error after installation change must STILL rethrow (not swallow),
     //    without touching the replacement installation's client, metadata, or ack reactions.
@@ -696,7 +696,7 @@ describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
     const failingDispatch = bridge.dispatchInbound({
       app: makeApp({ installationId: 'inst_old', botId: bot1.id }),
       bot: bot1,
-      event: makeGroupMessage('om_fail_rebound'),
+      event: { ...makeGroupMessage('om_fail_rebound'), threadId: 'omt_fail_rebound' },
       text: '告警：err',
       role: 'member',
       isGroup: true,
@@ -760,7 +760,7 @@ describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
     const fbPending = bridge.dispatchInbound({
       app: makeApp({ installationId: 'inst_fb_1', botId: bot1.id }),
       bot: bot1,
-      event: makeGroupMessage('om_fb'),
+      event: { ...makeGroupMessage('om_fb'), threadId: 'omt_fb' },
       text: '告警：fallback',
       role: 'member',
       isGroup: true,
@@ -795,7 +795,7 @@ describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
     const cancelContainer = bridge.dispatchInbound({
       app: currentApp,
       bot: bot1,
-      event: makeGroupMessage('om_cancel_container'),
+      event: { ...makeGroupMessage('om_cancel_container'), threadId: 'omt_cancel' },
       text: '告警：cancel container',
       role: 'member',
       isGroup: true,
@@ -857,7 +857,7 @@ describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
     const cancelQueued = bridge.dispatchInbound({
       app: currentApp,
       bot: bot1,
-      event: makeGroupMessage('om_cancel_queued'),
+      event: { ...makeGroupMessage('om_cancel_queued'), threadId: 'omt_shared_q' },
       text: '告警：cancel queued',
       role: 'member',
       isGroup: true,

@@ -193,13 +193,8 @@ export async function deliverLarkMessage(
 export async function openLarkGroupThread(
   client: LarkRestClient,
   routed: LarkRoutedMessage,
-  disabledChats: Set<string>,
-  isCurrent?: () => boolean
+  replyInThreadDisabled: Set<string>
 ): Promise<{ threadId: string; statusMessageId?: string }> {
-  const key = chatKey(routed.app.appId, routed.event.chatId)
-  const replyInThreadDisabled = isCurrent
-    ? new Set(disabledChats.has(key) ? [key] : [])
-    : disabledChats
   const initialContainerId = routed.event.threadId ?? routed.event.messageId
   const provisionalExternalId = larkConversationExternalId(routed.app.appId, initialContainerId)
   const buildInitialCard = (externalId: string) =>
@@ -225,13 +220,10 @@ export async function openLarkGroupThread(
     }
     return { messageId: '', threadId: undefined }
   })
-  if (isCurrent && replyInThreadDisabled.has(key) && isCurrent()) {
-    disabledChats.add(key)
-  }
   const threadId = routed.event.threadId ?? res.threadId ?? routed.event.messageId
   const statusMessageId = res.messageId || undefined
   // Patch the initial card immediately when the platform minted a distinct threadId so Stop matches at t=0.
-  if (statusMessageId && threadId !== initialContainerId && (!isCurrent || isCurrent())) {
+  if (statusMessageId && threadId !== initialContainerId) {
     const canonicalExternalId = larkConversationExternalId(routed.app.appId, threadId)
     await client
       .patchCardMessage(statusMessageId, buildInitialCard(canonicalExternalId))

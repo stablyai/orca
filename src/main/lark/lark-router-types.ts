@@ -21,13 +21,13 @@ export type LarkRoutedMessage = {
   via?: { userId: string; name: string }
   isGroup: boolean
   mentionedBot?: boolean
-  /** Woken by an owner-configured per-group main-chat regex rule (never a real @mention). */
-  regexTriggered?: boolean
   existingThreadId?: string
   existingRootMessageId?: string
   teammateContext: LarkBufferedLine[]
   /** Told once the message waits in its conversation's queue. */
   onQueued?: () => void
+  /** Woken by an owner-configured per-group main-chat regex rule (never a real @mention). */
+  regexTriggered?: boolean
 }
 
 export type LarkPendingPrompt = {

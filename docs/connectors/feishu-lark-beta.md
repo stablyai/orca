@@ -39,12 +39,17 @@ Open **Connectors → Add → Feishu / Lark** and choose your region. Feishu set
 
 1. **Direct message:** Send `Summarize today's deploy` to your newly created app (for example `Scout`). Verify the `👀` reaction, live-updating status card with **Stop**, and final answer card.
 2. **Group `@mention` & threads:** Add the app to a test group and send `@Scout check staging logs`. Confirm a thread opens, then send an unmentioned follow-up inside that thread. The follow-up shows only the reaction until its first step or question, then the status card; a follow-up the assistant stays silent on leaves nothing if it took no step, and a short `Done` line if it did.
-3. **Optional group regex triggers (off by default):** In the connector settings under **Group regex triggers**, the bot owner can configure a per-group safe regex (for example `^(alert|incident|oncall)\b`) to wake the bot from human messages in a normal group's main chat without `@mention`. This requires `im:message.group_msg` ("Read all messages in group chats") and `im.message.receive_v1` subscribed via persistent connection; existing **Who can ask**, Stop, and approval limits remain unchanged, and `@mentions` always still work.
-   - _Downgrade & backup boundary:_ Older Orca hosts ignore `larkGroupRegexTriggers` (reverting to `@mention`-only routing) and will drop the unknown field if they re-save the bot record. Back up your saved bot record (or configured regex patterns) before downgrading if you want to restore them after upgrading again.
-4. **Interactive cards:** Trigger an approval or question prompt and click a button on both desktop and mobile. Confirm the card resolves within 3 seconds, invited **Who can ask** members can answer or approve prompts, and uninvited people are refused.
-5. **Who can ask:** Have an uninvited teammate `@mention` the app (expect one plain-text decline per hour, no thread). Add them under **Who can ask** in Orca and confirm their next mention succeeds.
-6. **Long replies:** Trigger a response larger than 24 KB and confirm Orca posts a summary card plus a `reply.md` file attachment.
-7. **Sleep / reconnect:** Sleep your computer for a few minutes and wake it; verify WebSocket reconnects automatically with no duplicate replies.
+3. **Interactive cards:** Trigger an approval or question prompt and click a button on both desktop and mobile. Confirm the card resolves within 3 seconds, invited **Who can ask** members can answer or approve prompts, and uninvited people are refused.
+4. **Who can ask:** Have an uninvited teammate `@mention` the app (expect one plain-text decline per hour, no thread). Add them under **Who can ask** in Orca and confirm their next mention succeeds.
+5. **Long replies:** Trigger a response larger than 24 KB and confirm Orca posts a summary card plus a `reply.md` file attachment.
+6. **Sleep / reconnect:** Sleep your computer for a few minutes and wake it; verify WebSocket reconnects automatically with no duplicate replies.
+
+### Optional Group Regex Triggers (Off by Default)
+
+In the connector settings under **Group regex triggers**, the bot owner can configure a per-group safe regex (for example `^(alert|incident|oncall)\b`) to wake the bot from human messages in a normal group's main chat without `@mention`:
+
+- Requires `im:message.group_msg` ("Read all messages in group chats") and `im.message.receive_v1` subscribed via persistent connection; existing **Who can ask**, Stop, and approval limits remain unchanged, and `@mentions` always still work.
+- **Downgrade & backup boundary:** Older Orca hosts ignore `larkGroupRegexTriggers` (reverting to `@mention`-only routing) and will drop the unknown field if they re-save the bot record. Back up your saved bot record (or configured regex patterns) before downgrading if you want to restore them after upgrading again.
 
 ### Exporting Redacted Diagnostics
 
