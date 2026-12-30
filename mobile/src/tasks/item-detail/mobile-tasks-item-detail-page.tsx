@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { isTasksGitHubUpdateRefusal, TasksGitHubUpdateNotice } from './tasks-github-update-notice'
 import type { ScrollViewInstance } from 'react-native'
-import { ScrollView, Text, View } from 'react-native'
+import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import {
   ChevronLeft,
@@ -62,7 +62,7 @@ import {
 const BAR_BUTTON_HEIGHT = 48
 
 /** What a toast clears at the foot of the page. */
-function startWorkspaceBarHeight(bottomInset: number): number {
+export function startWorkspaceBarHeight(bottomInset: number): number {
   return spacing.sm + BAR_BUTTON_HEIGHT + Math.max(bottomInset, spacing.md)
 }
 
@@ -157,7 +157,7 @@ export function MobileTasksItemDetailPage({
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
       >
-        <DetailHeading item={item} />
+        <DetailHeading item={item} merging={model.mergingItemKey === taskItemResultKey(item)} />
         <GitHubReferenceLinks url={item.source.url}>
           <MobileTasksItemDetailContent
             model={model}
@@ -327,21 +327,27 @@ function PageError(props: {
   )
 }
 
-function DetailHeading({ item }: { item: ActionableTaskItem }) {
+function DetailHeading({ item, merging }: { item: ActionableTaskItem; merging: boolean }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const glyph = taskItemStateGlyph(item, colors)
   const author = authorOf(item)
   const updated = useTaskAge(item.updatedAt)
-  const status = taskStatusLabel(item, t)
+  const status = merging
+    ? t('sourceControl.changesHeader.merging', 'Merging')
+    : taskStatusLabel(item, t)
   return (
     <View style={styles.heading}>
       <Text style={styles.title} accessibilityRole="header">
         {item.title}
       </Text>
       <View style={styles.meta}>
-        {status ? <glyph.icon size={14} color={glyph.color} strokeWidth={2.2} /> : null}
+        {merging ? (
+          <ActivityIndicator size={14} color={glyph.color} />
+        ) : status ? (
+          <glyph.icon size={14} color={glyph.color} strokeWidth={2.2} />
+        ) : null}
         <Text style={styles.metaText} numberOfLines={1}>
           <Text style={[styles.stateWord, { color: glyph.color }]}>{status}</Text>
           {[author, updated].filter(Boolean).map((part) => ` · ${part}`)}

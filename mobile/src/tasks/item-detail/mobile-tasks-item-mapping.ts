@@ -2,7 +2,11 @@ import { translate, type Translate } from '../../i18n/mobile-i18n'
 
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../src/shared/github/repositories/repository-identity'
 import type { GitHubProjectRow, LinearFilter } from '../mobile-tasks-view-state-types'
-import type { ActionableTaskItem, TaskItem } from '../mobile-tasks-project-workspace-types'
+import type {
+  ActionableTaskItem,
+  HostedReviewItem,
+  TaskItem
+} from '../mobile-tasks-project-workspace-types'
 import type { JiraIssue } from '../../../../src/shared/jira/jira-types'
 import type {
   DetailPayload,
@@ -159,6 +163,14 @@ export function createGitLabTask(
 export type HostedItemState = 'open' | 'closed' | 'merged'
 
 /** The open item as a change just left it, before any list has read it again. */
+export function withHostedItemState(
+  item: HostedReviewItem,
+  state: HostedItemState
+): HostedReviewItem
+export function withHostedItemState(
+  item: ActionableTaskItem,
+  state: HostedItemState
+): ActionableTaskItem
 export function withHostedItemState(
   item: ActionableTaskItem,
   state: HostedItemState
