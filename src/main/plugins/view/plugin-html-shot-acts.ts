@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { WebContents } from 'electron'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type {
@@ -11,11 +12,11 @@ const SHOT_WORLD = 1001
 const PRESS_TIMEOUT_MS = 2000
 
 /** Only the query is supplied by the caller. Never evaluate a selector or script from the CLI. */
-function pressScript(query: PluginShotQuery, url: string, deadline: number): string {
-  return `(() => {
+function pressScript(query: PluginShotQuery, url: string, ticket: string): string {
+  return `(async () => {
     if (location.href !== ${JSON.stringify(url)}) return 'the panel navigated'
     const q = ${JSON.stringify(query)}
-    const matches = Array.from(document.querySelectorAll('button, [role="tab"], [role="button"]')).filter(el =>
+    const find = () => Array.from(document.querySelectorAll('button, [role="tab"], [role="button"]')).filter(el =>
       el instanceof HTMLElement && !el.closest('a, [hidden], [inert], [aria-hidden="true"]') &&
       el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
       el.offsetWidth > 0 && el.offsetHeight > 0 &&
@@ -25,15 +26,44 @@ function pressScript(query: PluginShotQuery, url: string, deadline: number): str
       (!q.label || q.label === el.getAttribute('aria-label')) &&
       (!q.testId || q.testId === el.getAttribute('data-testid'))
     )
+    const matches = find()
     if (matches.length !== 1) return 'expected one visible button or tab, found ' + matches.length
     const target = matches[0]
+    const started = performance.now()
+    const remaining = await window.__orcaAuthorizeShotPress(${JSON.stringify(ticket)})
+    if (!(remaining > 0)) return 'the press expired or the window became visible'
+    const current = find()
+    if (current.length !== 1 || current[0] !== target) return 'the target changed'
     if (target.matches(':disabled') || target.closest('[aria-disabled="true"]')) return 'the control is disabled'
     if (target.form && target.type !== 'button') return 'cannot submit or reset a form'
-    // A guest reloading the same URL can defer execution beyond the host timeout.
-    if (Date.now() >= ${deadline}) return 'the press expired'
+    if (location.href !== ${JSON.stringify(url)}) return 'the panel navigated'
+    if (performance.now() - started >= remaining) return 'the press expired'
     target.click()
     return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))
   })()`
+}
+
+// A reload can defer the script until after the user shows Orca. Authorize from main only
+// when the isolated guest has found its target, with no wall-clock comparison across processes.
+const pendingPresses = new WeakMap<WebContents['ipc'], Map<string, () => number>>()
+
+function pressTickets(guest: WebContents): Map<string, () => number> {
+  const { ipc } = guest
+  const existing = pendingPresses.get(ipc)
+  if (existing) {
+    return existing
+  }
+  const tickets = new Map<string, () => number>()
+  ipc.handle('orca-plugin-shot-authorize', (event, ticket: string) => {
+    if (event.senderFrame !== event.sender.mainFrame) {
+      return 0
+    }
+    const permit = tickets.get(ticket)
+    tickets.delete(ticket)
+    return permit?.() ?? 0
+  })
+  pendingPresses.set(ipc, tickets)
+  return tickets
 }
 
 /** HTML has no atom snapshot. A press goes to the live panel, without a trusted user gesture. */
@@ -63,15 +93,28 @@ export async function runPluginHtmlShotActs(
       })
       continue
     }
-    const result = await withTimeout<unknown>(
-      guest.executeJavaScriptInIsolatedWorld(
-        SHOT_WORLD,
-        [{ code: pressScript(act.press, guestUrl, Date.now() + PRESS_TIMEOUT_MS) }],
-        false
-      ),
-      PRESS_TIMEOUT_MS,
-      'the panel did not finish drawing; the press may have run'
+    const tickets = pressTickets(guest)
+    const ticket = randomUUID()
+    const expires = performance.now() + PRESS_TIMEOUT_MS
+    tickets.set(ticket, () =>
+      guest.isDestroyed() || guest.getURL() !== guestUrl || windowShown()
+        ? 0
+        : expires - performance.now()
     )
+    let result: unknown
+    try {
+      result = await withTimeout<unknown>(
+        guest.executeJavaScriptInIsolatedWorld(
+          SHOT_WORLD,
+          [{ code: pressScript(act.press, guestUrl, ticket) }],
+          false
+        ),
+        PRESS_TIMEOUT_MS,
+        'the panel did not finish drawing; the press may have run'
+      )
+    } finally {
+      tickets.delete(ticket)
+    }
     if (result === true) {
       results.push({ ok: true })
     } else {

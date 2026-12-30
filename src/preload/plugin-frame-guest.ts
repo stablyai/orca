@@ -14,7 +14,7 @@ import {
 // Raw require keeps the sandboxed preload standalone in the CJS build.
 const electron: {
   contextBridge: ContextBridge
-  ipcRenderer: Pick<IpcRenderer, 'sendToHost' | 'on'>
+  ipcRenderer: Pick<IpcRenderer, 'sendToHost' | 'on' | 'invoke'>
 } = require('electron')
 const { contextBridge, ipcRenderer } = electron
 
@@ -70,6 +70,10 @@ function refuse(message: unknown, refusal: PluginFrameSendRefusal): void {
 // Why only HTML in the top frame: Orca's shell, which takes and hides the transport before plugin
 // code runs, is injected only into HTML it serves. An SVG or XML document never gets one.
 if (process.isMainFrame && document.contentType === 'text/html') {
+  // The host's shot world alone may redeem a one-use press ticket. The page sees no IPC API.
+  contextBridge.exposeInIsolatedWorld(1001, '__orcaAuthorizeShotPress', (ticket: string) =>
+    ipcRenderer.invoke('orca-plugin-shot-authorize', ticket)
+  )
   contextBridge.executeInMainWorld({
     func: installPluginFrameTransport,
     args: [

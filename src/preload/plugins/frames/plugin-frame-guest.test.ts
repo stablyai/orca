@@ -55,6 +55,7 @@ function runPreload(isMainFrame: boolean, contentType = 'text/html') {
           }
         },
         contextBridge: {
+          exposeInIsolatedWorld: vi.fn(),
           executeInMainWorld: (script: { func: (...args: unknown[]) => void; args: unknown[] }) =>
             script.func(...script.args)
         }
