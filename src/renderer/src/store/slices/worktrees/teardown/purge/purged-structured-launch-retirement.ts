@@ -2,7 +2,7 @@ import { markStructuredAgentSessionLaunchCancelledSilently } from '@/lib/agent-s
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
-import type { AppState } from '../../../../types'
+import type { AppState } from '@/store/types'
 import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { chatTabsShowingConversation } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { releaseRecordedStructuredAgentSessionSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'

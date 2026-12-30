@@ -4,8 +4,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { PreservedBranchCleanup } from '#shared/git/branches/preserved-branch-cleanup'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
-import { Button } from '../../../../ui/button'
-import { Checkbox } from '../../../../ui/checkbox'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -13,7 +13,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle
-} from '../../../../ui/dialog'
+} from '@/components/ui/dialog'
 import { preservedBranchCleanupKey } from '#shared/git/branches/preserved-branch-cleanup'
 
 type ActionablePreservedBranch = PreservedBranchCleanup & { expectedHead: string }

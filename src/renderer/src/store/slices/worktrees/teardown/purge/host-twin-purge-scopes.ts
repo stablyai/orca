@@ -1,4 +1,4 @@
-import type { AppState } from '../../../../types'
+import type { AppState } from '@/store/types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
@@ -11,18 +11,18 @@ import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { WorktreePurgeTarget } from './worktree-purge-target'
 import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 import { getRepoHostSummaries } from '../../listing/worktree-host-ownership'
-import { selectFolderWorkspaces } from '../../../../workspaces/catalog/workspace-record-fields'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
 import {
   getOpenFileExecutionHostId,
   hasOpenFileExecutionHostEvidence
 } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { getBrowserPageRemoteOwnerEnvironmentId } from '@/runtime/browser/ownership/remote-browser-tab-ownership'
-import { collectPtyIdsForTab } from '../../../../terminals/retirement/terminal-tab-retirement'
+import { collectPtyIdsForTab } from '@/store/terminals/retirement/terminal-tab-retirement'
 import {
   worktreePurgePublishers,
   type PurgePublisher
-} from '../../../../repos/repo-removal-publisher-index'
+} from '@/store/repos/repo-removal-publisher-index'
 
 function purgedPublisherMatcher(
   s: AppState,

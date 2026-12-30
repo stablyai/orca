@@ -1,6 +1,6 @@
 import { retireRemovedWorktreeCommitDrafts } from '@/lib/source-control/drafts/source-control-commit-draft-session'
 import { forgetCombinedDiffViewsForWorktrees } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
-import { forgetDiffCommentFailureOwners } from '../../../diff-comments/diff-comment-failure-owners'
+import { forgetDiffCommentFailureOwners } from '@/store/slices/diff-comments/diff-comment-failure-owners'
 import { forgetDisplayedPanesForWorktrees } from '@/lib/workspace/activity/worktree-card-slot-pane-index'
 import { forgetHugeRepoWarningDismissalsForWorktrees } from '@/lib/source-control/warnings/source-control-huge-repo-warning-dismissals'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -14,7 +14,7 @@ import { omitRecordKeys } from '../record-key-omission'
 import { removeWorktreeVisitEntriesForTargets } from '@/lib/workspace/activation/worktree-visit-recency'
 import { forgetAmbiguousOwnerWarnings } from '@/lib/workspace/ownership/ambiguous-owner-warning'
 import { forgetWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
-import { removeWorktreeLayout } from '../../../tabs/worktree-layout-lifecycle'
+import { removeWorktreeLayout } from '@/store/slices/tabs/worktree-layout-lifecycle'
 import {
   cancelStructuredLaunchesForWorktrees,
   releasePurgedChatSendEchoes,
@@ -25,18 +25,18 @@ import { noticeRemovedUnsavedFiles } from '../removed-workspace-unsaved-files'
 import {
   dropKeptLateEdits,
   mergeEditorBufferKeepRequests
-} from '../../../editor/buffers/editor-buffer-kept'
+} from '@/store/slices/editor/buffers/editor-buffer-kept'
 import { buildHostTwinPurgeState } from './host-twin-worktree-purge'
 import { collectHostTwinPurgeScopes } from './host-twin-purge-scopes'
 import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
-import type { AppState } from '../../../../types'
+import type { AppState } from '@/store/types'
 import type { WorktreePurgeTarget, WorktreePurgeTargets } from './worktree-purge-target'
-import { removeWorkspaceUnreadState } from '../../../workspace-attention/workspace-unread-removal'
+import { removeWorkspaceUnreadState } from '@/store/slices/workspace-attention/workspace-unread-removal'
 import {
   retireDroppedFolderStamps,
   retireWorkspaceActivityStamps
 } from '../../session/workspace-activity-stamps'
-import { selectFolderWorkspaces } from '../../../../workspaces/catalog/workspace-record-fields'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 
 /**

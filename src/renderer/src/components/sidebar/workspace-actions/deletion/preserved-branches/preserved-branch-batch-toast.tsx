@@ -5,7 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
-import { Button } from '../../../../ui/button'
+import { Button } from '@/components/ui/button'
 import {
   preservedBranchCleanupKey,
   type PreservedBranchCleanup

@@ -1,14 +1,14 @@
-import type { AppState } from '../../../../types'
+import type { AppState } from '@/store/types'
 import { toSshExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   collectRemovedHostTwinState,
   removedHostCanonicalizer,
   twinSelectionPatch
-} from '../../../../repos/repo-removal-host-twin-attribution'
-import { removeWorktreeLayout } from '../../../tabs/worktree-layout-lifecycle'
-import { buildActiveSurfacePatch } from '../../../tabs/tabs-surface'
+} from '@/store/repos/repo-removal-host-twin-attribution'
+import { removeWorktreeLayout } from '@/store/slices/tabs/worktree-layout-lifecycle'
+import { buildActiveSurfacePatch } from '@/store/slices/tabs/tabs-surface'
 import { collectSurfacePurgeDoomedIds } from './worktree-purge-doomed-ids'
-import { collectPtyIdsForTab } from '../../../../terminals/retirement/terminal-tab-retirement'
+import { collectPtyIdsForTab } from '@/store/terminals/retirement/terminal-tab-retirement'
 import { createWorktreePurgeOmitters } from './worktree-purge-omitters'
 import { omitSleepingAgentSessionsForWorktrees } from '../sleeping-agent-session-omission'
 import {
@@ -20,7 +20,7 @@ import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session
 import { chatTabsShowingConversation } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { buildWorktreePurgeSurfacePatch } from './worktree-purge-surface-patch'
 import { noticeRemovedUnsavedFiles } from '../removed-workspace-unsaved-files'
-import { dropKeptLateEdits } from '../../../editor/buffers/editor-buffer-kept'
+import { dropKeptLateEdits } from '@/store/slices/editor/buffers/editor-buffer-kept'
 
 /**
  * Purges one host's attributable surfaces under ids a twin still publishes. Worktree-keyed

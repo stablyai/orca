@@ -1,4 +1,4 @@
-import type { AppState } from '../../../../types'
+import type { AppState } from '@/store/types'
 import type { createWorktreePurgeOmitters } from './worktree-purge-omitters'
 
 type WorktreePurgeOmitters = ReturnType<typeof createWorktreePurgeOmitters>

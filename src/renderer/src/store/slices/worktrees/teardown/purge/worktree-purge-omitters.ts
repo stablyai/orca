@@ -1,15 +1,15 @@
 import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
-import type { AppState } from '../../../../types'
+import type { AppState } from '@/store/types'
 import type { WorkspaceLineage } from '#shared/worktree/lineage-types'
 import { chatPaneKeySessionId } from '#shared/agent-session/view/structured-agent-session-projection'
 import type { ChatReadMarkField } from '#shared/agent-session/view/chat-read-mark-move'
 import { isWorkspaceKey, worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import { normalizeRightSidebarRoute } from '../../../right-sidebar/right-sidebar-route'
+import { normalizeRightSidebarRoute } from '@/store/slices/right-sidebar/right-sidebar-route'
 import {
   deleteChatReadMark,
   knownChatReadMarkKey
-} from '../../../agent-status/structured-sessions/chat-read-mark-aliases'
-import { recordDraft } from '../../../../record-transitions/keyed-record-transitions'
+} from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
+import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
 import type { WorktreePurgeDoomedIds } from './worktree-purge-doomed-ids'
 import { omitRecordKeys } from '../record-key-omission'
 

@@ -15,10 +15,10 @@ import { getBrowserPageRemoteOwnerEnvironmentId } from '@/runtime/browser/owners
 import {
   isRemovedRuntimeEnvironmentId,
   isRemovedRuntimeHostId
-} from '../../../../host-catalog/removed-runtime-host-rows'
-import { collectPtyIdsForTab } from '../../../../terminals/retirement/terminal-tab-retirement'
-import { mergeEditorBufferKeepRequests } from '../../../editor/buffers/editor-buffer-kept'
-import type { AppState } from '../../../../types'
+} from '@/store/host-catalog/removed-runtime-host-rows'
+import { collectPtyIdsForTab } from '@/store/terminals/retirement/terminal-tab-retirement'
+import { mergeEditorBufferKeepRequests } from '@/store/slices/editor/buffers/editor-buffer-kept'
+import type { AppState } from '@/store/types'
 import { buildHostTwinPurgeState } from './host-twin-worktree-purge'
 import { workspacePublishingHosts } from './host-twin-purge-scopes'
 import type { WorktreePurgeTarget } from './worktree-purge-target'

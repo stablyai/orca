@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { toast } from 'sonner'
-import { defineFixture } from '../../../../../component-fixtures/component-fixture'
-import { Toaster } from '../../../../ui/sonner'
+import { defineFixture } from '@/component-fixtures/component-fixture'
+import { Toaster } from '@/components/ui/sonner'
 import { showPreservedBranchToast } from './preserved-branch-toast'
 
 const LONG_BRANCH = 'AmethystLiang/should-show-child-lineage-relationship'

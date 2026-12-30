@@ -16,8 +16,8 @@ import {
   dropRuntimeHostedCatalogRows,
   isRemovedRuntimeEnvironmentId,
   isRemovedRuntimeHostId
-} from '../../../../host-catalog/removed-runtime-host-rows'
-import { selectFolderWorkspaces } from '../../../../workspaces/catalog/workspace-record-fields'
+} from '@/store/host-catalog/removed-runtime-host-rows'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { pruneRemovedRuntimeHostMetadata } from '../removed-runtime-host-metadata'
 import {
   dropEmptyRowsOfRetiredRepos,
@@ -30,10 +30,10 @@ import { retireRemovedHostStamps } from './worktree-purge-state'
 import { purgeRemovedRuntimeTargets } from './removed-runtime-host-surface-purge'
 import { workspaceSurvivingHosts } from './host-twin-purge-scopes'
 import { removeWorktreeVisitEntriesForTargets } from '@/lib/workspace/activation/worktree-visit-recency'
-import { settleAttentionRemovedBy } from '../../../workspace-attention/attention-removal-follow-up'
+import { settleAttentionRemovedBy } from '@/store/slices/workspace-attention/attention-removal-follow-up'
 import { flushRetiredHostEdits } from '../removed-workspace-unsaved-files'
-import { forgetRemovedDefaultBrowserProfileHosts } from '../../../browser/hosts/browser-host-state'
-import type { AppStoreGet, AppStoreSet } from '../../../../types'
+import { forgetRemovedDefaultBrowserProfileHosts } from '@/store/slices/browser/hosts/browser-host-state'
+import type { AppStoreGet, AppStoreSet } from '@/store/types'
 
 export function createPurgeStaleRuntimeHostState(
   set: AppStoreSet,

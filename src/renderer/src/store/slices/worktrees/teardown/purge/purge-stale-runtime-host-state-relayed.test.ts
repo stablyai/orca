@@ -9,7 +9,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { Worktree } from '#shared/worktree/types'
-import { createTestStore, seedStore } from '../../../../testing/app-store-test-fixture'
+import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 
 const MACHINE = 'desk-pc'

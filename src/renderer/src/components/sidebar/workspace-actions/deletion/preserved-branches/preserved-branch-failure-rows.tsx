@@ -2,7 +2,7 @@ import { Fragment, useId, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { Button } from '../../../../ui/button'
+import { Button } from '@/components/ui/button'
 import type { PreservedBranchForceDeleteFailure } from '#shared/git/branches/preserved-branch-force-delete-refusal'
 import { toSafeDisplayLine } from '#shared/text/display-text-safety'
 import {
