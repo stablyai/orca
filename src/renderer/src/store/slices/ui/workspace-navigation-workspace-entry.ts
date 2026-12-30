@@ -21,11 +21,12 @@ export function workspaceHistoryEntry(
   // A row without a host stays a bare ID, which the sidebar still highlights after replay.
   const hostId = row
     ? row.hostId &&
-      worktreeOwnerHostIds(row).find(
+      (worktreeOwnerHostIds(row).find(
         (id) =>
           selectWorkspaceByHostTarget(state, hostWorktreeTarget({ id: worktreeId, hostId: id })) ===
           row
-      )
+      ) ??
+        requestedHostId)
     : requestedHostId
   return hostId ? composeWorktreeHostIdentity(hostId, worktreeId) : worktreeId
 }
