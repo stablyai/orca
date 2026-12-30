@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { crashMessageLine, crashRouteLabel, WITHHELD_MESSAGE } from './crash-message-line'
+import {
+  crashMessageLine,
+  crashRouteLabel,
+  iosTerminationReasonLine,
+  WITHHELD_MESSAGE
+} from './crash-message-line'
 import { formatMobileCrashReportText } from './mobile-crash-report'
 import { createMobileCrashStore } from './mobile-crash-store'
 
@@ -66,6 +71,15 @@ describe('mobile crash reports', () => {
     }
     // Android reports the exception's class apart from its message.
     expect(crashMessageLine('devbox', 'java.net.UnknownHostException')).toBe(WITHHELD_MESSAGE)
+
+    const context = '<RBSTerminateContext| domain:10 explanation:devbox.local:6768>'
+    const signal = 'exception 10, signal 9, code 0'
+    expect(
+      iosTerminationReasonLine(`Namespace FRONTBOARD, Code 0x8badf00d ${context}`, signal)
+    ).toBe('Namespace FRONTBOARD, Code 0x8badf00d')
+    expect(iosTerminationReasonLine(`Namespace devbox, Code 0x8badf00d ${context}`, signal)).toBe(
+      WITHHELD_MESSAGE
+    )
 
     // React's link stays, without the arguments it carries.
     expect(
