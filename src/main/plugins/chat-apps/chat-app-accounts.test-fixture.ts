@@ -9,6 +9,7 @@ import type {
   ChatDone,
   ChatSendResult
 } from '#shared/plugins/workers/plugin-chat-protocol'
+import type { Bot } from '#shared/bot-types'
 import type { PluginService } from '../plugin-service'
 import type { PluginWorkerChatHandle } from '../workers/parent-process/plugin-host-process-types'
 import type {
@@ -113,11 +114,15 @@ export class FakePlugin {
   }
 
   mentions = false
+  /** Set before the plugin starts again; it then has a `signIn`. */
+  onSignIn: PluginWorkerChatHandle['signIn'] | null = null
   onHistory: PluginChatConnection['history'] = async () => ({ kind: 'unknown' })
 
   private newProcess(): PluginWorkerChatHandle {
     return {
       apps: ['my-app'],
+      signIns: this.onSignIn ? ['my-app'] : [],
+      signIn: (input) => this.onSignIn!(input),
       connect: (input) => this.connect(input),
       holdPosts: async () => () => undefined
     }
@@ -157,6 +162,9 @@ export class FakePlugin {
       },
       download: async () => ({ kind: 'unknown' }),
       history: async (...asked) => this.onHistory(...asked),
+      openDirect: async () => ({ kind: 'unknown' }),
+      find: async () => ({ kind: 'unknown' }),
+      isMember: async () => ({ kind: 'unknown' }),
       busy: async ({ message }, on) => {
         this.changes.push(['busy', message, String(on)])
         return this.onChange()
@@ -179,6 +187,10 @@ class ChatAppTestWorld {
   plugin = new FakePlugin()
   readonly cleared: string[] = []
   clearFails = false
+  /** What the bot's record says. */
+  bot: Bot | undefined
+  /** Runs before the bot's record is written. */
+  onListed: () => void = () => undefined
   quitOrca: () => Promise<unknown> = async () => undefined
   readonly killed: string[] = []
 
@@ -190,6 +202,8 @@ class ChatAppTestWorld {
     this.plugin = new FakePlugin()
     this.cleared.length = 0
     this.clearFails = false
+    this.bot = undefined
+    this.onListed = () => undefined
   }
 
   async end(): Promise<void> {
@@ -236,8 +250,11 @@ class ChatAppTestWorld {
       store,
       botExists: (botId) => bots.includes(botId),
       botBeingDeleted: () => false,
-      bot: () => undefined,
-      listAccounts: async () => undefined,
+      bot: () => this.bot,
+      listAccounts: async (_botId, pluginAccounts) => {
+        this.onListed()
+        this.bot &&= { ...this.bot, pluginAccounts }
+      },
       inbox: emptyInbox,
       outbox: emptyOutbox,
       presses: noPresses,

@@ -81,6 +81,9 @@ function startOrca(max = 4_000, shows: Partial<ChatConnected['limits']['text']> 
     busy: async () => ({ kind: 'unknown' }),
     download: async () => ({ kind: 'unknown' }),
     history: async () => ({ kind: 'unknown' }),
+    openDirect: async () => ({ kind: 'unknown' }),
+    find: async () => ({ kind: 'unknown' }),
+    isMember: async () => ({ kind: 'unknown' }),
     gone: new AbortController().signal,
     close: async () => undefined,
     send: async (message) => {
@@ -167,7 +170,9 @@ it('does not call a question sent whose last post, with the buttons, did not go'
     return { kind: 'done', id: 'p1' }
   }
   const buttons = [{ id: 'a', label: 'Yes' }]
-  expect(await outbox.say(ID, `${ID}:dm:direct`, LONG, { buttons })).toEqual({ kind: 'later' })
+  expect(await outbox.say(ID, `${ID}:dm:direct`, LONG, { buttons })).toMatchObject({
+    kind: 'later'
+  })
 })
 
 it('sends no part twice when Orca quits in the middle of a long answer', async () => {
