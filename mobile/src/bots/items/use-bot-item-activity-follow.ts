@@ -125,7 +125,7 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
       if (isFollowing() || centring.current || !(node instanceof HTMLElement)) {
         return
       }
-      // A comment below the view wasn't being read, and nothing above it moved.
+      // Everything that moved was below the view.
       if (wasAt >= node.getBoundingClientRect().bottom) {
         return
       }
