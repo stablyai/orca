@@ -1,8 +1,13 @@
 import type { editor, IRange } from 'monaco-editor'
 
-type HiddenAreaEditor = {
-  _getViewModel?: () => { getHiddenAreas: () => IRange[] } | null
+// Monaco's public types leave out folded lines.
+type FoldingEditor = {
+  _getViewModel: () => { getHiddenAreas: () => IRange[] } | null
   setHiddenAreas: (ranges: IRange[]) => void
+}
+
+function canFold(value: editor.ICodeEditor): value is editor.ICodeEditor & FoldingEditor {
+  return '_getViewModel' in value && 'setHiddenAreas' in value
 }
 
 /** Monaco throws while no line is visible, so a diff unfolds first when `edits` remove every line outside its folds. */
@@ -18,12 +23,10 @@ export function revealLinesLeftByEdits(
     return
   }
   for (const attachedEditor of editors) {
-    if (attachedEditor.getModel() !== model) {
+    if (attachedEditor.getModel() !== model || !canFold(attachedEditor)) {
       continue
     }
-    // Monaco's public types leave out folded lines.
-    const folding = attachedEditor as unknown as HiddenAreaEditor
-    const hidden = folding._getViewModel?.()?.getHiddenAreas() ?? []
+    const hidden = attachedEditor._getViewModel()?.getHiddenAreas() ?? []
     if (hidden.length === 0) {
       continue
     }
@@ -42,7 +45,7 @@ export function revealLinesLeftByEdits(
       firstLeft = Math.max(firstLeft, end + 1)
     }
     if (firstLeft > model.getLineCount()) {
-      folding.setHiddenAreas([])
+      attachedEditor.setHiddenAreas([])
     }
   }
 }
