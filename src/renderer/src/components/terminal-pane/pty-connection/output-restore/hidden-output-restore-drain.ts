@@ -28,14 +28,25 @@ type HiddenOutputRestoreDrainSession = PaneSessionBase &
   PaneStreamAdmission &
   Pick<
     ConnectPanePtySession,
-    'noteHiddenOutputRestoreFloodBackpressure' | 'requestRemoteProgramRedraw'
+    'shownImageEscape' | 'noteHiddenOutputRestoreFloodBackpressure' | 'requestRemoteProgramRedraw'
   >
 
 export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSession): void {
   // 'drained' = painted all queued bytes; 'refetch' = only a fresher snapshot can show what is missing.
-  session.drainPendingLiveChunksAfterSnapshot = function (
-    snapshotSeq: number | undefined
-  ): 'drained' | 'refetch' {
+  session.drainPendingLiveChunksAfterSnapshot = function (snapshotSeq) {
+    const outcome = drainPendingLiveChunks(snapshotSeq)
+    writeCutString()
+    return outcome
+  }
+
+  function writeCutString(): void {
+    const string = session.shownImageEscape.takeCutString()
+    if (string) {
+      session.writePtyOutputToXterm(string, true)
+    }
+  }
+
+  function drainPendingLiveChunks(snapshotSeq: number | undefined): 'drained' | 'refetch' {
     // What is still queued follows the lost output, so it stays for the fresher snapshot that shows the loss.
     if (session.hiddenRestoreQueue.lostOutputAfter(snapshotSeq)) {
       return 'refetch'
@@ -64,6 +75,7 @@ export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSe
           session.restoredSnapshot.advanceTo(chunk.seq)
         }
         if (data) {
+          writeCutString()
           const admitted = session.admitStreamBytes(data, delivered, { repairsOwnSkips: true })
           if (admitted === null) {
             skippedAfterGap = true
