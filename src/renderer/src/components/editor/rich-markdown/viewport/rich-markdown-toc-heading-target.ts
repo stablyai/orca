@@ -16,6 +16,10 @@ function headingText(node: Node): string {
   if (node.tagName === 'IMG') {
     return node.getAttribute('alt') ?? ''
   }
+  // Why: KaTeX renders a formula as several text copies; the TOC title keeps its `$…$` source.
+  if (node.matches('[data-type="inline-math"][data-latex]')) {
+    return `$${node.getAttribute('data-latex')}$`
+  }
   return Array.from(node.childNodes, headingText).join('')
 }
 
