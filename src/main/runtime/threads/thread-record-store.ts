@@ -48,6 +48,10 @@ export class ThreadRecordStore {
     })
   }
 
+  hasLook(thread: ThreadIdentity): boolean {
+    return findThreadRecord(this.records(), thread)?.last !== undefined
+  }
+
   /** The person marked or snoozed it, so it may not go missing with its agent. */
   isChosen(record: ThreadRecord): boolean {
     const { choice } = record
@@ -70,7 +74,7 @@ export class ThreadRecordStore {
     }
     const closedIn = findThreadRecord(this.records(), thread)?.pane
     let newest: { key: string; row: ThreadNotificationSnooze } | undefined
-    for (const key of new Set([thread.pane, threadKey(thread), closedIn])) {
+    for (const key of new Set([threadKey(thread), thread.pane, closedIn])) {
       const row = key === undefined ? undefined : rows[key]
       if (
         key !== undefined &&
@@ -153,9 +157,12 @@ export class ThreadRecordStore {
     if ((ended ? isOver : endedOnly) || (typeof own === 'object' && own.revision > revision)) {
       return
     }
-    writeThreadSnooze(store, key, other)
     if (ended) {
-      markThreadsSeen(store, [pane])
+      // The same end under its own key: an undo of what ended it still holds.
+      const copied = { ...rows, [key]: other, [pane]: { ...other, seen: true as const } }
+      store.updateUI?.({ threadNotificationSnoozes: copied })
+    } else {
+      writeThreadSnooze(store, key, other)
     }
   }
 

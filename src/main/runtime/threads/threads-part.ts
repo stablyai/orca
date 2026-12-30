@@ -42,23 +42,13 @@ import {
   buildRuntimeWorktreeSummaryPathIndex,
   createRuntimeWorktreePsSummaryLookup
 } from '../workspaces/process-listing/runtime-worktree-summary-paths'
-import { closedThreads } from './closed-thread-list'
+import { closedThreads, loosePath } from './closed-thread-list'
 import { openThreadState, runningPanes, withChatFacts } from './open-thread-states'
 import { ThreadRecordStore } from './thread-record-store'
 import { readThreadTabs, threadOfRow, type NamedRow, type ThreadTabs } from './thread-tabs'
 import type { Threads, ThreadsDeps } from './threads-contract'
 
 const MAX_TITLE_CHARS = 200
-
-/** At least as loose as any host compares paths; the summary lookup decides. */
-const loosePath = (workspace: string): string =>
-  workspace
-    .normalize('NFC')
-    .replaceAll('\\', '/')
-    .toLowerCase()
-    .replace('//wsl$/', '//wsl.localhost/')
-    .replace('::/private/', '::/')
-    .replace(/\/+$/, '')
 
 type LastRow = NamedRow &
   Pick<
@@ -147,6 +137,10 @@ export class ThreadsPart implements Threads {
     if (saved && saved.key !== row.paneKey) {
       // Resumed in a new pane, whose alerts it must hold and whose reads count for it.
       this.store.moveSnooze(saved.key, row.paneKey, thread)
+      this.captureOpen(row)
+    }
+    if (saved && !('cleared' in saved.row) && !this.store.hasLook(thread)) {
+      // Snoozed before its agent had reported its session.
       this.captureOpen(row)
     }
     this.store.saveSeen(thread, row)

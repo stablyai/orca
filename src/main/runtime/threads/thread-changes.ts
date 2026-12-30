@@ -74,15 +74,18 @@ export class ThreadChanges {
 
   /** Changes to one thread run in the order they came: a close takes time. */
   change(request: ThreadsChangeRequest): Promise<ThreadsChangeResult> {
-    const run = (this.queues.get(request.id) ?? Promise.resolve())
+    // One thread can be named by its session or by its pane.
+    const located = this.deps.locate(request.id)
+    const key = located ? threadKey(located.thread) : request.id
+    const run = (this.queues.get(key) ?? Promise.resolve())
       .catch(() => {})
       .then(() => this.apply(request))
     const queued = run.finally(() => {
-      if (this.queues.get(request.id) === queued) {
-        this.queues.delete(request.id)
+      if (this.queues.get(key) === queued) {
+        this.queues.delete(key)
       }
     })
-    this.queues.set(request.id, queued)
+    this.queues.set(key, queued)
     return queued
   }
 
@@ -121,7 +124,7 @@ export class ThreadChanges {
     let after: SavedState | undefined
     switch (request.action) {
       case 'done':
-        if (before.choice?.state === 'done' && !before.settled) {
+        if (before.choice?.state === 'done' && !before.settled && !this.isAway(thread, row)) {
           break
         }
         this.choose(thread, { state: 'done', turn })
@@ -165,6 +168,12 @@ export class ThreadChanges {
     // Undo refuses if a turn began while the tab was closing.
     const change = this.remember({ thread, before, after: after ?? this.saved(thread, row) })
     return { change, ...(closed ? { closed: true } : {}) }
+  }
+
+  /** A desktop can have snoozed it since it was marked done. */
+  private isAway(thread: ThreadIdentity, row: ThreadRow | undefined): boolean {
+    const state = this.deps.store.snoozeState(thread, row, Date.now())
+    return !!state && !('returnedAt' in state && state.seen)
   }
 
   /** The tab goes only when nothing is lost with it; otherwise the thread stays open, marked done. */

@@ -111,6 +111,13 @@ describe('thread changes', () => {
     )
   })
 
+  it('ends a snooze that a desktop set after Done', async () => {
+    await changes.change({ id, action: 'done' })
+    store.saveSnooze(thread, true, { ...thread, until: NOW + 60_000, sentAt: 0 })
+    await changes.change({ id, action: 'done' })
+    expect(store.savedSnooze(thread)?.row).toMatchObject({ cleared: true })
+  })
+
   it('undoes a snooze on a thread that was done some turns ago', async () => {
     await changes.change({ id, action: 'done' })
     changes.noteTurn(thread, NOW + 500)

@@ -2,6 +2,7 @@ import {
   isNamedAgentForeground,
   recognizeAgentProcessFromCommandLine
 } from '#shared/agent-status/process/agent-process-recognition'
+import { SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV } from '#shared/agent-launch/startup/setup-agent-sequencing'
 import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import {
   collectDescendantsFromIndex,
@@ -23,18 +24,31 @@ const isBareShell = ({ command }: ProcessTableRow): boolean =>
     .trim()
     .split(/\s+/)
     .slice(1)
-    .every((word) => word.startsWith('-') && !/^-\w*c$/.test(word))
+    .every((word) => word.startsWith('-') && !/^-\w*[cs]\w*$/.test(word))
 
-const LAUNCHER = /^(node|nodejs|bunx?|deno|npm|p?npx|pnpm|yarn|uvx?|python[\d.]*|env|caffeinate)$/i
+const PACKAGE_RUNNER = /^(p?npx|bunx|uvx|env|caffeinate)$/i
+const PACKAGE_MANAGER = /^(npm|pnpm|yarn|bun|uv)$/i
 
-/** Programs that only start another one. An editor or a language prompt can start an agent too, and has work to lose. */
-const isLauncher = ({ command }: ProcessTableRow): boolean =>
-  LAUNCHER.test(nameOf(command)) &&
-  command
-    .trim()
-    .split(/\s+/)
-    .slice(1)
-    .some((word) => !word.startsWith('-'))
+/**
+ * Runs one other program and ends with it. A script that started the agent can have more to do, whichever language
+ * it is in, and so can `npm run`.
+ */
+function isLauncher({ command }: ProcessTableRow): boolean {
+  const [program = '', ...rest] = command.trim().split(/\s+/)
+  const isNode = /^(node|nodejs)$/.test(nameOf(program))
+  const [script = '', ...words] = isNode ? rest : [program, ...rest]
+  const name = nameOf(script).replace(/(-cli)?(\.[cm]?js)?$/i, '')
+  return (
+    PACKAGE_RUNNER.test(name) ||
+    (PACKAGE_MANAGER.test(name) && /^(exec|x|dlx|tool)$/.test(words[0] ?? ''))
+  )
+}
+
+/** Some shells wait for the one program they were given; `npx` starts an agent through one, and so does Orca. */
+const waitsForOne = ({ command }: ProcessTableRow, parent: ProcessTableRow | undefined): boolean =>
+  isShellProcess(nameOf(command)) &&
+  ((/^\S+ -c [^;&|\n]+$/.test(command.trim()) && !!parent && isLauncher(parent)) ||
+    command.includes(`$${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV}`))
 
 /**
  * Whether closing the terminal ends nothing but the agent, what it started and the shells around it. A close ends
@@ -54,13 +68,17 @@ export function runsOnlyAgent(
   const under = collectDescendantsFromIndex(index, rootPid)
   const all = new Map([...under, ...rows.filter(inTerminal)].map((row) => [row.pid, row]))
   all.delete(rootPid)
+  // A shell script named after the agent is a wrapper: it would not still be there with nothing more to do.
   const isAgent = ({ command }: ProcessTableRow): boolean =>
-    recognizeAgentProcessFromCommandLine(command, { ownsForegroundGroup: () => true })?.agent ===
-      agent || isNamedAgentForeground(nameOf(command), agent)
+    !isShellProcess(nameOf(command)) &&
+    (recognizeAgentProcessFromCommandLine(command, { ownsForegroundGroup: () => true })?.agent ===
+      agent ||
+      isNamedAgentForeground(nameOf(command), agent))
   const startsAgent = (row: ProcessTableRow, started: ProcessTableRow): boolean =>
     isAgent(row) ||
-    isBareShell(row) ||
-    (row.pgid === started.pgid && (isShellProcess(nameOf(row.command)) || isLauncher(row)))
+    // One in the agent's own job runs a list of commands: `(claude; make)`.
+    (isBareShell(row) && row.pgid !== started.pgid) ||
+    (row.pgid === started.pgid && (isLauncher(row) || waitsForOne(row, index.byPid.get(row.ppid))))
   const agents = [...all.values()].filter(
     (row) => inTerminal(row) && row.pgid === root.tpgid && isAgent(row)
   )
@@ -91,7 +109,7 @@ export function runsOnlyAgent(
     (row) =>
       expected.has(row.pid) ||
       row.stat.startsWith('Z') ||
-      isBareShell(row) ||
+      (isBareShell(row) && row.pgid !== root.tpgid) ||
       nameOf(row.command).startsWith('gitstatusd')
   )
 }

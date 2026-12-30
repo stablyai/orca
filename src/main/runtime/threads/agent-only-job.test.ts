@@ -28,6 +28,8 @@ describe('whether closing a terminal ends only its agent', () => {
     expect(alone(row(30, SHELL, 'bash deploy.sh'))).toBe(false)
     // It left the terminal, but not the shell.
     expect(alone(row(30, SHELL, 'server', 30, -1))).toBe(false)
+    // It reads a script from a file, which its command does not say.
+    expect(alone(row(30, SHELL, 'bash -s'))).toBe(false)
     // A server in a shell that left the terminal.
     expect(alone(row(30, SHELL, 'bash -i', 30, 30), row(31, 30, 'node api.js', 31, 30))).toBe(false)
     // A recorder with a terminal of its own.
@@ -69,15 +71,44 @@ describe('whether closing a terminal ends only its agent', () => {
     expect(runsOnlyAgent(inside, SHELL, 'claude')).toBe(false)
   })
 
-  it('takes a wrapper for a launcher, but not a language prompt', () => {
+  it('takes only what ends with the agent for its launcher', () => {
     const from = (command: string) =>
       runsOnlyAgent(
         [row(SHELL, 1, '-zsh'), row(20, SHELL, command), row(21, 20, 'claude', 20)],
         SHELL,
         'claude'
       )
-    expect(from('node /usr/bin/claude-wrapper')).toBe(true)
-    expect(from('python3 -i')).toBe(false)
+    const launchers = [
+      'npm exec claude',
+      'node /usr/bin/npx claude',
+      '/usr/bin/uv tool uvx claude',
+      'node /usr/bin/claude',
+      'bash -c eval "$ORCA_SEQUENCED_STARTUP_SCRIPT"'
+    ]
+    expect(launchers.filter((command) => !from(command))).toEqual([])
+    // More steps can follow the agent in each of these.
+    const scripts = [
+      'bash deploy.sh',
+      '/bin/bash ./release.sh -c prod',
+      '/bin/bash /u/bin/claude',
+      'npm run release',
+      'bash -c claude make deploy',
+      'python3 release.py',
+      'node scripts/release.mjs',
+      'python3 -i',
+      '-zsh'
+    ]
+    expect(scripts.filter(from)).toEqual([])
+    // Not every sh replaces itself with the last command.
+    const npx = [
+      row(SHELL, 1, '-bash'),
+      row(20, SHELL, 'npm exec claude'),
+      row(22, 21, 'claude', 20)
+    ]
+    expect(runsOnlyAgent([...npx, row(21, 20, 'sh -c claude', 20)], SHELL, 'claude')).toBe(true)
+    expect(runsOnlyAgent([...npx, row(21, 20, 'sh -c claude; ls', 20)], SHELL, 'claude')).toBe(
+      false
+    )
   })
 
   it('knows the helpers that zsh prompts keep running', () => {
