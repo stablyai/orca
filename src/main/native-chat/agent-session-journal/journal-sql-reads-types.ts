@@ -57,6 +57,9 @@ import type {
 import type { JournalSqlFindReads } from './find/journal-find-reads'
 
 export type JournalSqlReads = AgentSessionJournalReads & {
+  handoffCarrier(
+    clientMessageId: string
+  ): Promise<{ retained: boolean; submission?: AgentJournalSubmission }>
   mailObservation(attempt: JournalMailAttempt): Promise<JournalMailObservation>
   itemDetail(itemId: string): Promise<AgentJournalRenderItem | null>
   /** The account the item's turn launched under; undefined when the item has no turn or it was not recorded. */

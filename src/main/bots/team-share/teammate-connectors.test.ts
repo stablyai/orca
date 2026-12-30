@@ -36,6 +36,8 @@ import { beginLarkRegistration } from '../../lark/lark-register-client'
 import { LarkApiError } from '../../lark/lark-http-transport'
 import { startTelegramPairing } from '../../telegram/telegram-setup-service'
 import { DECLARED_RPC_CALLERS } from '../../runtime/rpc/callers/declared-rpc-callers.generated'
+import { runBotsDbWorkerInProcess } from '../work/bot-work-worker.test-fixture'
+import { closeBotsDbStores } from '../db-worker/bots-db-worker-entry'
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 
 const ALL_RPC_METHODS = await loadAllRpcMethods()
@@ -76,7 +78,8 @@ vi.mock('../../lark/lark-register-client', async (importOriginal) => ({
     verificationUriComplete: 'https://accounts.example/qr',
     intervalSec: 5,
     expiresAt: 4_000_000_000_000,
-    region: 'lark'
+    region: 'lark',
+    pollRegion: 'feishu'
   }))
 }))
 vi.mock('../tools/bot-tools-host', async (importOriginal) => ({
@@ -139,6 +142,7 @@ function fake<T>(value: unknown): T {
 
 const hasBots = (...bots: Bot[]) => vi.mocked(runtime.parts.bots.records.list).mockReturnValue(bots)
 beforeEach(() => {
+  runBotsDbWorkerInProcess()
   runtime = new OrcaRuntimeService(
     fake(withInMemorySessions({ getBots: () => [AGENT], getSettings: () => ({}) }))
   )
@@ -154,6 +158,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+  closeBotsDbStores()
   vi.restoreAllMocks()
 })
 
@@ -548,7 +553,8 @@ const LINKS: { [Field in BotWakeConnectionField]-?: Bot[Field] } = {
     { companyId: TEAMS_COMPANY, state: 'installed', since: 1, ownerUserId: 'SECRET' }
   ],
   telegramBots: [{ telegramBotId: '7001', botUsername: 'scout_bot', ownerUserId: 'SECRET' }],
-  larkApps: [{ appId: 'cli_shared', region: 'lark', ownerUserId: 'SECRET' }]
+  larkApps: [{ appId: 'cli_shared', region: 'lark', ownerUserId: 'SECRET' }],
+  pluginAccounts: [{ id: 'acme.my-app/my-app//7', pluginKey: 'acme.my-app', appName: 'My App' }]
 }
 const OTHER: Bot = makeTestBot({
   id: 'owners-other-agent',
@@ -611,8 +617,10 @@ it('shows a teammate every connector the shared agent has, so a new one can’t 
   for (const field of BOT_WAKE_CONNECTION_FIELDS) {
     expect([field, bots[0]?.[field]]).toEqual([field, expect.anything()])
   }
-  // iMessage answers only the owner's own phone number, so it has no teammate view.
-  for (const source of CONNECTOR_SOURCES.filter((entry) => entry !== 'imessage')) {
+  // iMessage answers only the owner's own phone number, so it has no teammate view; the accounts of
+  // plugins have no state that anybody can read yet.
+  const unread = ['imessage', 'plugin']
+  for (const source of CONNECTOR_SOURCES.filter((entry) => !unread.includes(entry))) {
     const method = `bots.${source}.state`
     const params = ['slack', 'teams'].includes(source) ? { botId: LINKED.id } : null
     expect([method, await refusalOf(method, params)]).toEqual([method, null])

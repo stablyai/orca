@@ -125,13 +125,12 @@ export function createGitStatusActions(
           if (entry.conflictStatus === 'unresolved') {
             return entry
           }
-          const trackedConflictKind = currentTracked[entry.path]
-          if (!trackedConflictKind) {
+          if (!Object.hasOwn(currentTracked, entry.path)) {
             return entry
           }
           return {
             ...entry,
-            conflictKind: trackedConflictKind,
+            conflictKind: currentTracked[entry.path],
             conflictStatus: 'resolved_locally' as const,
             conflictStatusSource: 'session' as const
           }
