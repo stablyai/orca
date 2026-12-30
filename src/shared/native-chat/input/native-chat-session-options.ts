@@ -33,6 +33,8 @@ export type SessionOptionDisabledReason =
   | 'set-when-session-starts'
   | 'models-loading'
   | 'sign-in-for-models'
+  /** Already in this person's language. */
+  | { said: string }
 
 export type SessionOptionDescriptor = {
   id: string
@@ -43,7 +45,11 @@ export type SessionOptionDescriptor = {
     | {
         type: 'select'
         currentValue?: string
+        /** Model row only: the model supplying controls when the chat has no confirmed selection. */
+        controlsModelId?: string
         choices: SessionOptionSelectChoice[]
+        /** Original list when choices also includes an unlisted current value for display. */
+        offeredChoices?: readonly SessionOptionSelectChoice[]
         /** Presentation when no value is known; never an input selection. */
         placeholder?: string
         /** What the running agent reports when currentValue delegates to it; presentation only. */
@@ -65,6 +71,8 @@ export type SessionOptionDescriptor = {
   activeValue?: string
   /** Model-pill display only: a provider fallback runs in place of currentValue, which stays the selection. */
   fallbackModel?: string
+  /** An observed answer alongside the checked selection, never a picker value. */
+  answeringModelLabel?: string
   /** Picker-only/flip-only PTY commands need action rows rather than invented absolute control states. */
   action?: { type: 'agent-picker' | 'toggle-command' }
 }

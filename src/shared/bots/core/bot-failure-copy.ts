@@ -3,6 +3,10 @@
 import type { BotChatTranslate } from '../chat-tree/bot-chat-tree'
 
 export const BOT_FAILURE_COPY = {
+  agentDisabledWithAlternatives:
+    'Bot agent "{{agent}}" is turned off in Agent settings on this host. Available agents on this host: {{agents}}.',
+  agentDisabledNoAlternatives:
+    'Bot agent "{{agent}}" is turned off in Agent settings on this host. No runnable bot agents are currently available on this host.',
   lookUnfinished: "The last look didn't finish.",
   lookTimedOut: 'The last look was stopped after {{minutes}} min.',
   lookInterrupted: 'Orca stopped during the last look.',
@@ -59,7 +63,7 @@ export const BOT_FAILURE_COPY = {
   toolNotUpdated: 'The tool was not updated.',
   toolSignInAddressIncomplete: 'Paste the whole address the sign-in page ended on.',
   toolSignInAddressWrong:
-    "That isn't the address this sign-in ends on. Start it again with Connect, sign in, then paste the address your browser shows.",
+    'That address doesn’t match this sign-in. Paste the last address your browser showed after signing in, or start sign-in again.',
   toolSignInEnded: 'The sign-in had already ended or timed out. Start it again with Connect.',
   toolNotFound: 'This bot has no tool named {{name}}.',
   toolNeedsNoSignIn: '{{name}} uses its saved values and needs no sign-in.',

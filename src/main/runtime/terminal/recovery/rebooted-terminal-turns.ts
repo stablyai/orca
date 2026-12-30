@@ -148,7 +148,11 @@ async function recoverTurn(
     creation: created,
     timeoutMs: ORCHESTRATION_READINESS_TIMEOUT_MS
   })
-  if (!ready.satisfied || !allowed() || runtime.getTerminalPaneKey(handle) !== paneKey) {
+  if (
+    !ready.satisfied ||
+    !allowed() ||
+    runtime.parts.records.getTerminalPaneKey(handle) !== paneKey
+  ) {
     return
   }
   // A new turn, a permission request, or a different conversation supersedes the cut turn.

@@ -1,4 +1,5 @@
-import { AlertTriangle, CircleCheck, Loader2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
   AGENT_SESSION_HOST_STATUS_COPY as HOST_STATUS_COPY,
   type AgentSessionHostStatusPresentation
@@ -9,10 +10,8 @@ import {
   type RuntimeEnvironmentStatus
 } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { AgentCliUpdateFailedChip } from '@/components/agent-cli-update/AgentCliUpdateFailedChip'
-import { NativeChatActionButton } from '../../composer/controls/NativeChatActionButton'
+import { NativeChatNoticeCard } from './NativeChatNoticeCard'
 import { useNativeChatHostSetupView } from '../../host-access/native-chat-host-setup'
 
 function hostStatusText(presentation: AgentSessionHostStatusPresentation, t: Translate): string {
@@ -33,7 +32,10 @@ function hostStatusText(presentation: AgentSessionHostStatusPresentation, t: Tra
     case 'antigravity-outdated':
       return t('components.native-chat.notices.antigravityOutdated', HOST_STATUS_COPY[presentation])
     case 'dsh-sandbox-kept':
-      return t('components.native-chat.notices.dshSandboxKept', HOST_STATUS_COPY[presentation])
+      return t(
+        'components.native-chat.notices.dshSandboxKept',
+        'This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, requests to run outside it are approved automatically. To work without the sandbox, start a new chat.'
+      )
   }
 }
 
@@ -86,38 +88,40 @@ function NativeChatWarningHostStatusCard({
       )
     : hostStatusText(presentation, t)
   return (
-    <div
-      className={cn(
-        'space-y-2 text-sm text-chat-foreground',
-        !updated && 'rounded-md border border-border bg-muted/20 p-3',
-        updated ? 'text-chat-foreground-faint' : 'text-chat-warning'
-      )}
-    >
-      <div className="flex items-start gap-2">
-        {updated ? (
-          <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-status-success" />
-        ) : (
-          <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        )}
-        <p className="min-w-0 flex-1 select-text whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-          {text}
-        </p>
-      </div>
-      {explained ? (
-        <p className="select-text text-chat-foreground-faint">{explained}</p>
-      ) : update ? (
-        <div className="flex flex-wrap items-center gap-2">
-          {failed ? <AgentCliUpdateFailedChip onOpen={() => update.openFailure()} /> : null}
-          <NativeChatActionButton disabled={running} onClick={() => void update.start()}>
-            {running ? <Loader2 className="animate-spin" /> : null}
-            {running
-              ? t('agentCliUpdate.updating', 'Updating…')
-              : failed
-                ? t('agentCliUpdate.tryAgain', 'Try again')
-                : t('agentCliUpdate.update', 'Update')}
-          </NativeChatActionButton>
-        </div>
-      ) : null}
-    </div>
+    <NativeChatNoticeCard
+      tone={updated ? 'success' : 'warning'}
+      words={text}
+      recovery={
+        explained ? (
+          <p className="select-text text-chat-foreground-faint">{explained}</p>
+        ) : update ? (
+          <>
+            <Button
+              type="button"
+              size="toolbar"
+              disabled={running}
+              onClick={() => void update.start()}
+            >
+              {running ? <LoadingSpinner className="size-3.5" /> : null}
+              {running
+                ? t('agentCliUpdate.updating', 'Updating…')
+                : failed
+                  ? t('agentCliUpdate.tryAgain', 'Try again')
+                  : t('agentCliUpdate.update', 'Update')}
+            </Button>
+            {failed ? (
+              <Button
+                type="button"
+                variant="ghost-destructive"
+                size="toolbar"
+                onClick={() => update.openFailure()}
+              >
+                {t('agentCliUpdate.failedChipLabel', 'Update failed: view error')}
+              </Button>
+            ) : null}
+          </>
+        ) : null
+      }
+    />
   )
 }

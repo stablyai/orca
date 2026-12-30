@@ -31,6 +31,8 @@ export type WorkspaceCardFacts = {
     /** The name the card shows (the new style may derive it from a linked issue or PR). */
     title: string
     kind: 'git' | 'folder'
+    /** A thread without a project; its folder is named by ID, so the path says nothing useful. */
+    isThread: boolean
     path: string
     /** Short branch name; empty for folders and detached HEADs. */
     branch: string
@@ -103,6 +105,8 @@ export type WorkspaceCardFacts = {
     compactLine: boolean
     /** Unified sidebar: this card has rows of its own under its agents. */
     listsThreads?: boolean
+    /** Unified sidebar: this card is one open tab of a thread nobody named. */
+    tab?: boolean
     /** A line on another paired server than its bot's: that server's name, in place of the host mark. */
     lineHostLabel: string | null
     /** Non-null when this row is a marker pointing at another window owning the workspace. */

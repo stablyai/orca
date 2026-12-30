@@ -31,9 +31,7 @@ import { useMobileSessionMarkdownFileLinkOpener } from '../markdown/use-mobile-m
 import { loadMarkdownPreviewImage } from '../markdown/mobile-markdown-image-source'
 import {
   getDocumentEditDraftSnapshot,
-  markdownTabDraftKey,
-  saveDocumentEditDraft,
-  type MarkdownDraftLocation
+  markdownTabDraftKey
 } from '../../drafts/document-edit-draft-rows'
 import {
   collectOrphanedMarkdownDrafts,
@@ -283,7 +281,8 @@ export function MarkdownReader({
       : editDraft.offer
         ? offerBar(editDraft.offer, t, intlLocale, colors, {
             onDiscard: () => {
-              if (orphaned && !ready?.isDirty && onDiscardOrphanedDraft) {
+              // With an older draft behind the offer the tab stays, showing that one next.
+              if (orphaned && !editDraft.offer?.older && onDiscardOrphanedDraft) {
                 onDiscardOrphanedDraft({
                   tabId: documentId,
                   title: tab.title ?? '',
@@ -297,17 +296,7 @@ export function MarkdownReader({
                 return
               }
               editDraft.discardOffer()
-              if (orphaned && ready?.isDirty) {
-                // Keep live edits durable after dismissing an older offer, since autosave stops while orphaned.
-                persistOrphanedLiveDraft(
-                  draftKey,
-                  ready.localContent,
-                  editDraft.baseHash ?? '',
-                  draftLocation
-                )
-              } else if (!ready?.isDirty) {
-                onDiscardOffer?.()
-              }
+              onDiscardOffer?.()
             },
             onRestore: editDraft.restore,
             onCopy: () => onCopy(editDraft.offer?.content ?? '')
@@ -377,7 +366,7 @@ function MarkdownPreviewDrawer({
   onClose: () => void
   title: string
   onOpenLink: (url: string) => void
-  onOpenFile: (path: string) => void
+  onOpenFile: (path: string, anchor?: string) => void
 }) {
   // Link actions can present another modal. Wait until the drawer has unmounted on iOS.
   const pending = useRef<(() => void) | null>(null)
@@ -403,22 +392,13 @@ function MarkdownPreviewDrawer({
         <MobileFileMarkdownPreview
           {...preview}
           mode="preview"
-          remoteImagesAsLinks
+          sessionDraft
           onOpenMail={openAfterClose}
-          onOpenFile={(path) => afterClose(() => onOpenFile(path))}
+          onOpenFile={(path, anchor) => afterClose(() => onOpenFile(path, anchor))}
         />
       </MarkdownLinkHandlerContext>
     </BottomDrawer>
   )
-}
-
-function persistOrphanedLiveDraft(
-  draftKey: string,
-  content: string,
-  baseHash: string,
-  location: MarkdownDraftLocation
-): void {
-  saveDocumentEditDraft(draftKey, { content, baseHash, savedAt: Date.now() }, location)
 }
 
 function noteBar(

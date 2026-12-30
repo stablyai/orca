@@ -103,7 +103,7 @@ export function resolveOrchestrationCaller(
       params.callerSession === undefined
         ? params.callerAuthority?.terminalHandle === params.callerTerminalHandle
           ? params.callerAuthority.paneKey
-          : runtime.getTerminalPaneKey(params.callerTerminalHandle)
+          : runtime.parts.records.getTerminalPaneKey(params.callerTerminalHandle)
         : undefined
   })
   if (!hasRunBindingKey(caller)) {
@@ -179,7 +179,8 @@ export function resolveRunScope(runtime: OrcaRuntimeService, params: RunScopePar
     session: params.callerSession,
     paneKey:
       params.callerSession === undefined
-        ? (params.callerPaneKey ?? runtime.getTerminalPaneKey(params.callerTerminalHandle))
+        ? (params.callerPaneKey ??
+          runtime.parts.records.getTerminalPaneKey(params.callerTerminalHandle))
         : undefined
   })
   if (!hasRunBindingKey(caller)) {

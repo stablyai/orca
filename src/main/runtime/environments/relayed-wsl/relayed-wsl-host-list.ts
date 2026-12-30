@@ -1,7 +1,8 @@
 // The WSL hosts each paired machine relays this client to, from its own `mobileRelay.hosts.list`.
 import {
   getPreferredPairedRuntimeConnection,
-  isRepairableWithAccessLink
+  isEphemeralVmRuntimeEnvironment,
+  isWslHostRuntimeEnvironment
 } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { MOBILE_RELAY_HOSTS_LIST_METHOD } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
@@ -36,7 +37,9 @@ export async function listRelayedWslHosts(
         return []
       }
       if (relayedWslHostRefusal(pairedEnvironmentId) !== null) {
-        return isRepairableWithAccessLink(environment) &&
+        // A local WSL host or recipe VM never relays WSL hosts; an offline SSH-managed machine does.
+        return !isWslHostRuntimeEnvironment(environment) &&
+          !isEphemeralVmRuntimeEnvironment(environment) &&
           relayedWslMachineOffline(pairedEnvironmentId)
           ? [Promise.resolve({ pairedEnvironmentId, hosts: null })]
           : []
