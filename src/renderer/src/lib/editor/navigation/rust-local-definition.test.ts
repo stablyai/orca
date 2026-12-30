@@ -34,6 +34,7 @@ it('opens the Rust parameter or local variable a name means, not a same-named on
     'fn run(opts: u8) {\n    println!("{}", self.|opts);\n}',
     'fn run(opts: u8) {\n    |opts::load();\n}',
     'fn run(opts: u8) {\n    { const ^opts: u8 = 1; |opts }\n}',
+    'fn run(^opts: u8) {\n    type opts = u8;\n    |opts\n}',
     'fn run(opts: u8) {\n    let ^r#opts = 2;\n    |opts\n}',
     'fn run(^opts: u8) {\n    r#|opts\n}',
     'type ^opts = i32;\nfn run() {\n    check!(¦x: |opts¦ x > 0);\n}',

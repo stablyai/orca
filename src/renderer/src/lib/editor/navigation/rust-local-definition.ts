@@ -200,12 +200,19 @@ function isOperand(token: Node | null): boolean {
   )
 }
 
-/** A `fn`, `const` or `use` inside a block hides the variables around that block. */
+/** A `fn`, `const` or `use` inside a block hides the variables around that block; a type or macro does not. */
 function declaresItem(block: Node, name: string): boolean {
-  const importedName = new RegExp(`(?<![\\w])${name}\\s*[,;}]`)
+  const importedName = new RegExp(`\\b${name}\\s*[,;}]`)
   return block.namedChildren.some(
     (child) =>
-      isNamed(child?.childForFieldName('name'), name) ||
+      (child && isValueItem(child) && isNamed(child.childForFieldName('name'), name)) ||
       (child?.type === 'use_declaration' && importedName.test(child.text))
   )
+}
+
+/** `struct A;` and `struct A(u8);` are also values, `struct A { x: u8 }` is only a type. */
+function isValueItem(item: Node): boolean {
+  return item.type === 'struct_item'
+    ? item.childForFieldName('body')?.type !== 'field_declaration_list'
+    : /^(?:function|const|static)_item$/.test(item.type)
 }
