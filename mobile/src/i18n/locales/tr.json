@@ -4153,8 +4153,10 @@
       "noConflicts": "Çakışma yok"
     },
     "checkStatus": {
+      "cancelled": "İptal edildi",
       "actionRequired": "Eylem gerekli",
-      "cancelled": "İptal edildi"
+      "checksNeedAction_other": "{{count}} kontrol işlem gerektiriyor",
+      "checksNeedAction_one": "{{count}} kontrol işlem gerektiriyor"
     },
     "gitlabMergeState": {
       "mergedHint": "Bu merge request zaten merge edilmiş",

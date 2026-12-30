@@ -185,7 +185,9 @@ const checkSummarySchema = z
     )
       ? { cancelled: summary.cancelled }
       : {}),
-    ...(summary.actionRequired ? { actionRequired: summary.actionRequired } : {}),
+    ...(summary.actionRequired !== undefined && summary.actionRequired <= (summary.pending ?? 0)
+      ? { actionRequired: summary.actionRequired }
+      : {}),
     ...(summary.scope ? { scope: summary.scope } : {})
   }))
 

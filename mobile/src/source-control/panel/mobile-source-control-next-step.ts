@@ -12,6 +12,7 @@ import type {
   SourceControlNextStepReview
 } from '../../../../src/shared/source-control/decisions/source-control-next-step-decision'
 import type { PrSidebarState } from '../review/pull-request/mobile-pr-sidebar-state'
+import { checkNeedsAction } from '../review/pull-request/checks/pr-checks-presentation'
 import { presentPrMerge } from '../review/pull-request/actions/pr-actions-state'
 import type { MobileCreatePrAction } from '../review/creation/mobile-create-pr-action'
 import type { MobileSourceControlPrimaryAction } from '../workflows/mobile-source-control-primary-action'
@@ -285,10 +286,8 @@ function waitingReason(
   const summary = pr && isCompletePRCheckOwner(pr) ? pr.checksSummary : undefined
   const count = summary?.pending ?? step.pendingChecks
   if (count > 0) {
-    if (
-      summary?.actionRequired ??
-      args.checks?.some((check) => check.conclusion === 'action_required')
-    ) {
+    const needsAction = summary ? summary.actionRequired : args.checks?.some(checkNeedsAction)
+    if (needsAction) {
       return t('pullRequest.checkStatus.actionRequired', 'Action required')
     }
     return count === 1

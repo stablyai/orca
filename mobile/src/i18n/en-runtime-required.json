@@ -1127,6 +1127,10 @@
     "groupProjects_other": "Group · {{count}} projects"
   },
   "pullRequest": {
+    "checkStatus": {
+      "checksNeedAction_one": "{{count}} check needs action",
+      "checksNeedAction_other": "{{count}} checks need action"
+    },
     "commentCard": {
       "daysAgo_one": "{{count}}d ago",
       "daysAgo_other": "{{count}}d ago",

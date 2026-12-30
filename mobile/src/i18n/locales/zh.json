@@ -4114,8 +4114,10 @@
       "noConflicts": "没有冲突"
     },
     "checkStatus": {
+      "cancelled": "已取消",
       "actionRequired": "需要操作",
-      "cancelled": "已取消"
+      "checksNeedAction_other": "{{count}} 项检查需要处理",
+      "checksNeedAction_one": "{{count}} 项检查需要处理"
     },
     "prSidebarCreateEmptyState": {
       "branchNotLinked": "{{branch}} 未关联到开放的 PR",

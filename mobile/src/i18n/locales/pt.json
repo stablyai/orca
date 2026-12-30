@@ -4337,8 +4337,11 @@
       "conflictFiles_many": "{{count}} arquivos"
     },
     "checkStatus": {
+      "cancelled": "Cancelado",
       "actionRequired": "Ação necessária",
-      "cancelled": "Cancelado"
+      "checksNeedAction_one": "{{count}} verificação requer ação",
+      "checksNeedAction_other": "{{count}} verificações requerem ação",
+      "checksNeedAction_many": "{{count}} verificações requerem ação"
     },
     "gitlabMergeState": {
       "mergedHint": "Este merge request já foi mesclado",

@@ -4377,8 +4377,12 @@
       "noConflicts": "Нет конфликтов"
     },
     "checkStatus": {
+      "cancelled": "Отменено",
       "actionRequired": "Требуется действие",
-      "cancelled": "Отменено"
+      "checksNeedAction_one": "{{count}} проверка требует действий",
+      "checksNeedAction_other": "{{count}} проверки требует действий",
+      "checksNeedAction_few": "{{count}} проверки требуют действий",
+      "checksNeedAction_many": "{{count}} проверок требуют действий"
     },
     "gitlabMergeState": {
       "mergedHint": "Этот запрос на слияние уже слит",

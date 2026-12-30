@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import {
-  AlertTriangle,
   ArrowUpRight,
   ChevronDown,
+  CircleAlert,
   CircleCheck,
   CircleMinus,
   LoaderCircle,
@@ -17,6 +17,8 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
+import { isCompletePRCheckOwner } from '../../../../../../src/shared/github/checks/complete-pr-check-owner'
+import type { PRInfo } from '../../../../../../src/shared/github/pull-requests/pull-request-types'
 import type { PRCheckDetail } from '../../../../../../src/shared/github/checks/check-types'
 import { isBrokenCheck } from '../../../../../../src/shared/source-control/checks/pr-checks-fix-prompt'
 import { sortChecksBySeverity } from '../../../../../../src/shared/source-control/checks/pr-check-severity-order'
@@ -29,7 +31,12 @@ import {
   LIST_LEADING_INSET
 } from '../../../../components/list/ListGroup'
 import { AgentLaunchNotice } from '../../../../agents/presentation/AgentLaunchNotice'
-import { checkNeedsAction, checkOutcome, prCheckKey } from './pr-checks-presentation'
+import {
+  checkNeedsAction,
+  checkOutcome,
+  checksNeedActionLabel,
+  prCheckKey
+} from './pr-checks-presentation'
 import { NotReady, ScreenFrame, type ScreenProps } from '../pr-tab-screen-frame'
 import { useHostProtocolGates } from '../../../../components/host-connection/host-protocol-gates-context'
 import { useMobileLaunchAgentLabel } from '../../../../session/agent-launch/use-mobile-launch-agent-label'
@@ -46,7 +53,6 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
   const data = readyPrData(tab)
   const { checkDetails: cache, ensureCheckDetail: ensure } = tab
   const checks = useMemo(() => sortChecksBySeverity(data?.checks ?? []), [data?.checks])
-  // Display follows the shared verdict; Fix and Rerun only offer what the host reruns.
   const failing = useMemo(
     () => checks.filter((check) => checkOutcome(check) === 'failure'),
     [checks]
@@ -67,7 +73,7 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
     : t('pullRequest.screens.fixWithAi', 'Fix with AI')
   const waiting = checks.filter(checkNeedsAction)
   const running = checks.filter(
-    (check) => checkOutcome(check) === 'pending' && !checkNeedsAction(check)
+    (check) => !checkNeedsAction(check) && checkOutcome(check) === 'pending'
   )
   const passed = checks.filter((check) => checkOutcome(check) === 'success')
   const other = checks.filter((check) => checkOutcome(check) === 'neutral')
@@ -143,10 +149,7 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
           />
           {data.checksError ? <Text style={styles.note}>{data.checksError}</Text> : null}
           {data.checks.length === 0 && !data.checksError ? (
-            <MobileStateView
-              icon={CircleMinus}
-              title={t('pullRequest.checksSection.noChecks', 'No checks')}
-            />
+            <EmptyChecks pr={data.pr} t={t} />
           ) : null}
           {[
             { label: t('pullRequest.screens.failing', 'Failing'), checks: failing },
@@ -280,6 +283,18 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
   )
 }
 
+function EmptyChecks({ pr, t }: { pr: PRInfo; t: Translate }) {
+  const waiting = isCompletePRCheckOwner(pr) ? pr.checksSummary?.actionRequired : undefined
+  return waiting ? (
+    <MobileStateView icon={CircleAlert} title={checksNeedActionLabel(waiting, t)} />
+  ) : (
+    <MobileStateView
+      icon={CircleMinus}
+      title={t('pullRequest.checksSection.noChecks', 'No checks')}
+    />
+  )
+}
+
 function foldedNames(checks: PRCheckDetail[], t: Translate): string {
   const shown = checks.slice(0, 3).map((check) => check.name)
   const rest = checks.length - shown.length
@@ -311,14 +326,13 @@ function ChecksSummary({
   t: Translate
 }) {
   const styles = useThemedStyles(stylesSheet)
-  if (failing + cancelled + waiting + running + passed === 0) {
+  const pending = waiting + running
+  if (failing + cancelled + pending + passed === 0) {
     return null
   }
   const rest = [
     cancelled > 0 ? `${cancelled} ${t('pullRequest.checkStatus.cancelled', 'Cancelled')}` : null,
-    waiting > 0
-      ? `${waiting} ${t('pullRequest.checkStatus.actionRequired', 'Action required')}`
-      : null,
+    waiting > 0 ? checksNeedActionLabel(waiting, t) : null,
     running > 0 ? t('pullRequest.screens.running', '{{count}} running', { count: running }) : null,
     passed > 0 ? t('pullRequest.checksSection.passed', '{{count}} passed', { count: passed }) : null
   ].filter(Boolean)
@@ -331,8 +345,8 @@ function ChecksSummary({
         {cancelled > 0 ? (
           <View style={[styles.segment, styles.segmentCancelled, { flex: cancelled }]} />
         ) : null}
-        {waiting + running > 0 ? (
-          <View style={[styles.segment, styles.segmentRunning, { flex: waiting + running }]} />
+        {pending > 0 ? (
+          <View style={[styles.segment, styles.segmentRunning, { flex: pending }]} />
         ) : null}
         {passed > 0 ? (
           <View style={[styles.segment, styles.segmentPassed, { flex: passed }]} />
@@ -360,7 +374,7 @@ function ChecksSummary({
 }
 
 const CHECK_ROW_ICONS = {
-  waiting: AlertTriangle,
+  waiting: CircleAlert,
   running: LoaderCircle,
   passed: CircleCheck,
   other: CircleMinus
@@ -372,14 +386,14 @@ function CheckRow({
   subtitle
 }: {
   check: PRCheckDetail
-  tone: 'waiting' | 'running' | 'passed' | 'other'
+  tone: keyof typeof CHECK_ROW_ICONS
   subtitle?: string
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const Icon = CHECK_ROW_ICONS[tone]
   const color =
-    tone === 'waiting' || tone === 'running'
+    tone === 'running' || tone === 'waiting'
       ? colors.statusAmber
       : tone === 'passed'
         ? colors.statusGreen

@@ -4190,8 +4190,10 @@
       "noConflicts": "Keine Konflikte"
     },
     "checkStatus": {
+      "cancelled": "Abgebrochen",
       "actionRequired": "Aktion erforderlich",
-      "cancelled": "Abgebrochen"
+      "checksNeedAction_one": "{{count}} Check erfordert eine Aktion",
+      "checksNeedAction_other": "{{count}} Checks erfordern eine Aktion"
     },
     "prSidebarCreateEmptyState": {
       "branchRequired": "Vor dem Erstellen eines Pull Requests einen Branch auschecken.",
