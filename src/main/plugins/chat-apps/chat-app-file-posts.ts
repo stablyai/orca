@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
-import { parsePluginConversation } from '#shared/connectors/plugin-chat-accounts'
 import type {
   ChatMessageAt,
   ChatOutgoing,
-  ChatSendResult
+  ChatDone
 } from '#shared/plugins/workers/plugin-chat-protocol'
 import type {
   OutboundFileItem,
@@ -33,13 +32,11 @@ export const threadAround = ({
 
 /** Where a post of ours is, for a change of it. */
 export function postAt(
-  externalId: string,
   message: string,
-  said: { thread?: string; sentTo?: string }
+  said: { chat: string; thread?: string; sentTo?: string }
 ): ChatMessageAt {
   const thread = threadAround({ id: message, thread: said.thread }) ?? said.sentTo
-  const { chat } = parsePluginConversation(externalId)
-  return { chat, message, ...(thread ? { thread } : {}) }
+  return { chat: said.chat, message, ...(thread ? { thread } : {}) }
 }
 
 /** Where a post with buttons went; without `message` while the app has not named it. */
@@ -65,7 +62,7 @@ export type ChatAppFilePlace = {
   send: (
     post: Pick<ChatOutgoing, 'id' | 'text' | 'files'>,
     options: { thread?: string; alone?: true; before: () => Promise<boolean> }
-  ) => Promise<(ChatSendResult & { alone?: true }) | null>
+  ) => Promise<(ChatDone & { alone?: true }) | null>
 }
 
 /** Each in a post of its own, after the words that wait for this chat. `endOf`: of the words that
@@ -86,7 +83,8 @@ export async function sendChatAppFiles(
     return { sent: 0, failed: 'words_unknown' }
   }
   if (!end || place.isPaused()) {
-    return { sent: 0, failed: now() < until ? 'unreachable' : 'too_slow' }
+    const failed = now() < until ? 'unreachable' : 'too_slow'
+    return { sent: 0, failed, ...(end ? { textArrived: true } : {}) }
   }
   const to = { thread: end.thread, alone: end.alone }
   for (const [sent, { name, path }] of files.entries()) {
@@ -94,11 +92,9 @@ export async function sendChatAppFiles(
     const result = await inTime(until - now(), (mayStart) =>
       place.send(post, { ...to, before: async () => mayStart() && now() < until })
     )
-    if (!result && place.isOpen()) {
-      return { sent, failed: 'too_slow' }
-    }
     if (!result || result.kind === 'later') {
-      return { sent, failed: 'unreachable' }
+      const failed = !result && place.isOpen() ? 'too_slow' : 'unreachable'
+      return { sent, failed, textArrived: true }
     }
     if (result.kind === 'unknown') {
       return { sent, failed: 'unknown_outcome' }
@@ -107,7 +103,11 @@ export async function sendChatAppFiles(
       const failed = result.why === 'too-long' ? 'too_large' : 'rejected'
       return { sent, failed, failedDetail: result.text }
     }
-    to.alone ??= result.alone
+    if (result.alone) {
+      // The old thread is gone.
+      to.alone = true
+      to.thread = undefined
+    }
     to.thread ??= threadAround(result)
   }
   return { sent: files.length }

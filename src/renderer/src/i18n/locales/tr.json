@@ -209,7 +209,9 @@
         "setAsideContainer": "Orca {{distro}} dağıtımını denetleyemedi: Orca orada bir kapsayıcıda da çalışıyor. Hiçbir şey değiştirilmedi. Orca’yı kapsayıcıda kapatıp yeniden deneyin.",
         "setAsideUnanswered": "Orca {{distro}} dağıtımını denetleyemedi: önceki sunucu net bir yanıt vermedi. Hiçbir şey değiştirilmedi. Orca’yı {{distro}} dağıtımına bağlı olduğu diğer her yerde kapatıp yeniden deneyin. Sorun sürerse Windows’ta `wsl --shutdown` komutunu çalıştırıp yeniden bağlanın. Bu, diğer tüm dağıtımları ve Docker Desktop’ı da durdurur.",
         "setAsideMoveFailed": "Orca {{distro}} dağıtımını denetleyemedi: eski dosyalar taşınamadı. Hiçbir şey değiştirilmedi. Diskin dolu veya salt okunur olmadığından emin olup yeniden deneyin.",
-        "setAsideUnfinished": "Orca {{distro}} dağıtımını denetleyemedi: denetim sırasında bir şey değişti. Hiçbir şey değiştirilmedi. Yeniden deneyin."
+        "setAsideUnfinished": "Orca {{distro}} dağıtımını denetleyemedi: denetim sırasında bir şey değişti. Hiçbir şey değiştirilmedi. Yeniden deneyin.",
+        "unrecordedServer": "{{distro}} dağıtımında başka bir Orca sunucusu çalışıyor ve Orca bu sunucunun güvenle kullanılabileceğini doğrulayamıyor. Orca başka bir yerden {{distro}} dağıtımına bağlıysa Orca’yı orada kapatıp yeniden deneyin. Bu işe yaramazsa {{distro}} dağıtımındaki çalışmanızı kaydedin, PowerShell’de `{{command}}` komutunu çalıştırın ve yeniden deneyin. Bu, {{distro}} dağıtımında çalışan her şeyi sonlandırır.",
+        "unrecordedServerBusy": "Orca bağlanmaya çalışırken {{distro}} dağıtımındaki Orca sunucusu değişiyordu. Biraz bekleyip yeniden deneyin."
       },
       "setAside": {
         "button": "Eski sunucu dosyalarını kenara al…",
@@ -5277,8 +5279,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Bu yürütme ana makinesi için çalışma alanı bağlantı noktaları kullanılamıyor.",
-        "managementUnsupported": "Bağlı çalışma zamanı, çalışma alanı bağlantı noktası yönetimini henüz desteklemiyor."
+        "targetUnavailable": "Bu yürütme ana makinesi için çalışma alanı bağlantı noktaları kullanılamıyor."
       }
     },
     "hooks": {
@@ -9279,9 +9280,7 @@
           "confirmHost": "{{host}} üzerinde.",
           "confirmPermanent": "Bu işlem geri alınamaz.",
           "failed": "Beceriler silinemedi",
-          "hostUnavailable": "Seçili makineye ulaşılamadı. Yenileyin ve tekrar deneyin.",
           "hostUnresolved": "Bu becerilerin sahibi olan makine hala aranıyor.",
-          "hostUpdateRequired": "Becerileri silmek için seçili makinede Orca'yı güncelleyin.",
           "nothingOne": "Bu beceri buradan silinemez.",
           "placementSummaryParts": "{{roots}} genelinde {{parts}} kaldırır.",
           "placementJoin": " ve ",
@@ -12341,12 +12340,6 @@
           "ed3e3f069d": "Bu işlem, kayıtlı sunucuyu Orca'dan kaldırır. Yeni projeler için varsayılan ana makineyi değiştirmez.",
           "d25f0688b1": "Kaldır",
           "4b5c6d7e8f": "Bildirilen özellik yok",
-          "hostModelCapabilityUnknown": "Sunucu model desteği: sunucu özellikleri kontrol ediliyor",
-          "hostModelCapabilitySupported": "Sunucu model desteği: hazır",
-          "hostModelCapabilityMissing": "Sunucu model desteği: {{value0}} için sunucuyu güncelleyin",
-          "hostModelCapabilityProjectSetup": "proje kurulumu",
-          "hostModelCapabilityTaskSourceContext": "görev kaynağı bağlamı",
-          "hostModelCapabilityWorkspaceRunContext": "çalışma alanı çalıştırma bağlamı",
           "serverConnected": "Bağlandı",
           "serverWorkspaceWindowClosed": "Çalışma alanı penceresi kapalı",
           "serverRuntimeUnavailable": "Orca kullanılamıyor",
@@ -14752,7 +14745,6 @@
             "0acdc17891": "Yeni bölmeler ve canlı güncellemeler için varsayılan terminal yazı tipi ailesi.",
             "33031c1465": "metin boyutu",
             "0fe0073f0c": "Yeni bölmeler ve canlı güncellemeler için varsayılan terminal yazı tipi boyutu.",
-            "ask_before_closing_running_terminals_description": "Etkin komutu veya ajanı olan bir terminali kapatmadan önce onay isteyin.",
             "scrollSpeed": {
               "description": "Normal, hızlı ve tam ekran terminal kaydırmasını ayarlayın.",
               "dd481aaad2": "Kaydırma Hızı"
@@ -14769,11 +14761,6 @@
             "wheel": "tekerlek",
             "trackpad": "trackpad",
             "tui": "tui",
-            "a0c44061ee": "onayla",
-            "close_terminal": "kapat",
-            "running": "çalışıyor",
-            "command": "komut",
-            "agent": "ajan",
             "process": "işlem",
             "prompt": "prompt",
             "stop": "durdur",
@@ -18999,6 +18986,13 @@
             "createInProgress": "PR oluşturuluyor...",
             "workspaceHostUnresolved": "Çalışma alanının sunucusu çözümlenemedi. Çalışma alanını yenileyip tekrar deneyin.",
             "branchDiscoveryFailed": "Branch'ler keşfedilemedi."
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "Temel branch, {{value0}}",
+            "pushAndCreateDraft": "Push Yap ve Taslak {{value0}} Oluştur",
+            "createDraft": "Taslak {{value0}} Oluştur",
+            "generate": "Başlık ve açıklama oluştur",
+            "stop": "Başlık ve açıklama oluşturmayı durdur"
           }
         }
       },
@@ -20980,6 +20974,7 @@
           "stagedDiff": "{{name}} (stage edilen değişikliklerin diff'i)",
           "branchDiff": "{{name}} (branch diff'i)",
           "commitDiff": "{{name}} (commit diff'i)",
+          "pullRequestDiff": "{{name}} (PR #{{number}})",
           "diff": "{{name}} (diff)",
           "preview": "{{name}} (önizleme)",
           "allChanges": "Tüm Değişiklikler",
@@ -22583,7 +22578,6 @@
         "selectedProjectCount_one": "{{count}} seçili proje",
         "currentAccount": "Geçerli hesap",
         "statusCheckingCapabilities": "sunucu özellikleri kontrol ediliyor",
-        "statusServerUpdateForTaskSources": "görev kaynakları için sunucu güncellemesi gerekli",
         "statusProviderAuthNeeded": "sağlayıcı kimlik doğrulaması gerekli",
         "statusSourceToolUnavailable": "kaynak aracı kullanılamıyor",
         "statusProviderUnsupported": "sağlayıcı bu sunucuda desteklenmiyor",
@@ -23357,8 +23351,7 @@
       },
       "errors": {
         "hostChangedInFlight": "{{method}} işlenirken ana makine değişti; çalışıp çalışmadığını görmek için yenileyin.",
-        "linearFilterUpdateRequired": "Linear sorunlarını filtrelemek için bu uzak çalışma zamanının güncellenmesi gerekiyor.",
-        "remoteDownloadUpdateRequired": "Uzak dosya indirme için daha yeni bir Orca sunucusu gerekiyor. Başsız sunucuyu güncelleyip yeniden deneyin."
+        "linearFilterUpdateRequired": "Linear sorunlarını filtrelemek için bu uzak çalışma zamanının güncellenmesi gerekiyor."
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} +{{count}} daha",
@@ -23890,6 +23883,7 @@
       },
       "notices": {
         "contextCleared": "Bağlam temizlendi",
+        "hook": "Kanca: {{reason}}",
         "compaction": "Bağlam sıkıştırıldı",
         "configurationWarning": "{{agent}}: Yapılandırma uyarısı. Ayrıntıları görüntüleyin.",
         "deprecationNotice": "{{agent}}: Kullanımdan kaldırma bildirimi. Ayrıntıları görüntüleyin.",
@@ -23955,7 +23949,11 @@
         "automaticSwitchOnwardMoved": "{{from}} oturumu kapalı. {{to}} hesabına geçildi",
         "permissionNextMessage": "{{mode}} sonraki mesajınızdan itibaren geçerli olur. Şimdi uygulamak için bu yanıtı durdurun.",
         "permissionOwnNextMessage": "{{agent}} ayarları sonraki mesajınızdan itibaren geçerli olur. Şimdi uygulamak için bu yanıtı durdurun.",
-        "codexModelRerouted": "Codex model değiştirdi: {{from}} → {{to}}."
+        "codexModelRerouted": "Codex model değiştirdi: {{from}} → {{to}}.",
+        "modelRequiresCliVersion": "{{model}}, {{cli}} {{minVersion}} veya daha yeni bir sürüm gerektirir.",
+        "modelRequiresNewerCli": "{{model}}, daha yeni bir {{cli}} sürümü gerektirir.",
+        "cliUpdatedSendAgain": "{{cli}} güncellendi. Yeniden gönderin.",
+        "cliUpdatedNewChat": "{{cli}} güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın."
       },
       "composer": {
         "planMode": "Planla",
@@ -27643,6 +27641,7 @@
       "redoDeleteKeptChanges": "Geri alma ile geri yüklendikten sonra “{{name}}” değiştiği için yineleme sırasında korundu."
     },
     "agentNotes": {
+      "customCliUnavailable": "Notlarınız düzenlenebilir kalır. Varsa yerleşik bir ajan seçin.",
       "targetSelected": "seçili",
       "targetActive": "etkin",
       "empty": "Gönderilecek not yok.",
@@ -27727,6 +27726,10 @@
         "close": "Kapat",
         "closeAgent": "Ajanı kapat"
       }
+    },
+    "paneHeader": {
+      "split": "Böl",
+      "buttons": "Başlık düğmeleri"
     }
   },
   "dashboardPopout": {
@@ -29336,6 +29339,9 @@
     },
     "switchSessions": {
       "notChecked": "Çalışan {{agent}} oturumları kontrol edilemedi. Hâlâ çalışanlar, yeniden başlatana kadar önceki hesapta kalır."
+    },
+    "usage": {
+      "otherAccount": "Başka bir hesap"
     }
   },
   "fileSearch": {
@@ -31109,8 +31115,10 @@
       "titleOne": "{{distro}} içindeki 1 proje Windows'tan açılıyor",
       "titleMany": "{{distro}} içindeki {{n}} proje Windows'tan açılıyor",
       "why": "Gelecekteki bir güncelleme, WSL projelerini Windows'tan açmayı bırakacak. Dosyalarınız olduğu yerde kalır.",
-      "switchOff": "WSL ana bilgisayarlarını açın, ardından bunları {{distro}} ana bilgisayarına taşıyın.",
-      "declined": "Orca'da kullanmaya devam etmek için bunları {{distro}} ana bilgisayarına taşıyın.",
+      "turnOnThenMoveOne": "WSL ana bilgisayarlarını açın, ardından projeyi {{distro}} ana bilgisayarına taşıyın.",
+      "turnOnThenMoveMany": "WSL ana bilgisayarlarını açın, ardından projeleri {{distro}} ana bilgisayarına taşıyın.",
+      "moveOne": "Orca'da kullanmaya devam etmek için projeyi {{distro}} ana bilgisayarına taşıyın.",
+      "moveMany": "Orca'da kullanmaya devam etmek için projeleri {{distro}} ana bilgisayarına taşıyın.",
       "copyCommand": "Komutu kopyala",
       "copied": "Komut kopyalandı",
       "turnOn": "WSL ana bilgisayarlarını aç",
@@ -31509,8 +31517,7 @@
         "jobProjectNotFound": "Bu işin GitLab projesi bulunamadı.",
         "jobLogFailed": "İş günlüğü yüklenemedi: {{detail}}",
         "issueSearchUpdateRequired": "Sorunları aramak için daha yeni bir Orca sunucusu gerekir. Sunucuyu güncelleyip yeniden deneyin.",
-        "mrInvolvementUpdateRequired": "Merge request’leri katılımınıza göre filtrelemek için daha yeni bir Orca sunucusu gerekir. Sunucuyu güncelleyip yeniden deneyin.",
-        "readyForReviewUpdateRequired": "Bir merge request’i hazır olarak işaretlemek için daha yeni bir Orca sunucusu gerekir. Sunucuyu güncelleyip yeniden deneyin."
+        "mrInvolvementUpdateRequired": "Merge request’leri katılımınıza göre filtrelemek için daha yeni bir Orca sunucusu gerekir. Sunucuyu güncelleyip yeniden deneyin."
       }
     },
     "startPoint": {
@@ -34416,6 +34423,8 @@
       "answerTooOld": "{{app}} yanıtı bir gün içinde kabul etmedi. Yanıt Orca’da.",
       "answerMayMiss": "{{bot}} yanıtının bir bölümü {{app}} uygulamasında eksik olabilir",
       "answerUnsure": "{{app}} şu bölümü onaylamadı:",
+      "chatClosed": "Sohbete biri katıldı, bu yüzden bot artık orada okumuyor ve yazmıyor. Birlikte devam etmek için botla yeni bir grup oluşturun.",
+      "chatStopped": "{{bot}}, {{app}} içindeki bir doğrudan sohbette durdu",
       "webhookNeedsLook": "{{bot}} webhook’unun kontrol edilmesi gerekiyor",
       "webhookRefusals": "\"{{automation}}\" son 10 dakikada {{refused}} çağrıyı reddetti. Beklemiyorsanız duraklatın.",
       "webhookHourlyCap": "\"{{automation}}\" saatte {{limit}} çalıştırma sınırına ulaştı; diğer çağrılar bekliyor. Durdurmak için duraklatın.",
@@ -35673,7 +35682,8 @@
       "loginLost": "Kayıtlı oturum bilgileri artık yok. Devam etmek için yeniden bağlan.",
       "credentialsUnreadable": "{{host}} üzerindeki eklenti sohbet uygulamalarının kayıtlı oturum bilgileri okunamadı. Başka bir Orca kopyası kaydetmiş olabilir. Yeniden kurarsan, bu bilgisayardaki her ajan için hepsinin yeniden girilmesi gerekir.",
       "howToAsk": "<code>{{handle}}</code> botuna doğrudan mesaj gönderin veya bir grupta etiketleyin. Devam etmek için mesajlarını yanıtlayın.",
-      "says": "{{app}} diyor ki: {{text}}"
+      "says": "{{app}} diyor ki: {{text}}",
+      "codeExpired": "Kodun süresi doldu."
     },
     "lark": {
       "setup": {
@@ -37015,6 +37025,8 @@
     "usage": {
       "blockedUntilReset": "Sınır ({{window}}) {{duration}} içinde sıfırlanana kadar engellendi",
       "blockedUntilResetUnknown": "Sınır ({{window}}) sıfırlanana kadar engellendi",
+      "limitReached": "Sınıra ({{limit}}) ulaşıldı · {{usage}}",
+      "modelWeekly": "{{model}} haftalık",
       "cursorModelsPool": "Cursor Modelleri"
     }
   },
@@ -37837,5 +37849,12 @@
     "menuItem": "Çalışma Alanına Taşı…",
     "title": "Sekmeyi Çalışma Alanına Taşı",
     "description": "Aynı ana makinedeki bir çalışma alanını seçin."
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "{{count}} geçti",
+    "couldNotLoadChecks": "Kontroller yüklenemedi",
+    "loadingChecks": "Kontroller yükleniyor",
+    "noChecksYet": "Henüz kontrol yok",
+    "openOnProvider": "{{provider}} üzerinde aç"
   }
 }

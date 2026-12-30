@@ -105,7 +105,10 @@ function forkBackend(role: BackendSupervisorRole, startedAt: number) {
             ? '--js-flags=--max-semi-space-size=4'
             : '--js-flags=--max-semi-space-size=8'
         ],
-        ...withInheritedWorkerCompileCacheEnv(),
+        ...withInheritedWorkerCompileCacheEnv(
+          process.env,
+          role === 'runtime' ? { portable: true } : undefined
+        ),
         stdio: ['ignore', 'ignore', 'pipe']
       })
   return { child, bridge, healthProbe, runtimeSession }

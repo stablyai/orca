@@ -254,7 +254,6 @@
       "missingCode": "Falta el código de emparejamiento"
     },
     "pairConfirm": {
-      "backToHome": "Volver al inicio",
       "pairThisComputer": "¿Emparejar con este equipo?",
       "onlyYourOwn": "Empareja solo con equipos de confianza.",
       "pairNamedServer": "¿Emparejar con {{server}}?",
@@ -707,6 +706,10 @@
       "contextCleared": "Contexto borrado",
       "plan": "Plan",
       "botCreated": "Bot creado",
+      "modelRequiresCliVersion": "{{model}} requiere {{cli}} {{minVersion}} o posterior.",
+      "modelRequiresNewerCli": "{{model}} requiere una versión más reciente de {{cli}}.",
+      "cliUpdatedSendAgain": "{{cli}} se actualizó. Envía el mensaje de nuevo.",
+      "cliUpdatedNewChat": "{{cli}} se actualizó. Inicia un chat nuevo para usar la nueva versión.",
       "stoppedManually": "Detenido manualmente",
       "permissionDenied": "{{agent}} denegó el permiso. Ver detalles.",
       "safetyReviewApproved": "{{agent}} aprobó esta acción. Ver detalles.",
@@ -720,6 +723,7 @@
       "accountSwitchBothUnknown": "Este turno termina con la cuenta anterior. Tu próximo mensaje usará la cuenta seleccionada.",
       "accountNotMovedToUnknown": "No se pudo mover este chat a la cuenta seleccionada: {{reason}}",
       "modelFallback": "Claude cambió de modelo: {{from}} → {{to}}.",
+      "hook": "Hook: {{reason}}",
       "signIn": "Iniciar sesión",
       "signInHint": "Abre una terminal en el ordenador que ejecuta este chat",
       "forkedFrom": "Rama creada desde",
@@ -4739,7 +4743,6 @@
       "requestFailed": "La solicitud falló: {{method}}"
     },
     "header": {
-      "backToWorktrees": "Volver a los worktrees",
       "backToChat": "Volver al chat",
       "moreActions": "Más acciones de la sesión",
       "reconnectToDesktop": "Volver a conectar con el escritorio",
