@@ -49,7 +49,7 @@ import { useOpenInMenuDraft } from './OpenInMenuSetting'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { appStoreActions } from '@/store/actions'
 
-export function getDesktopPlatformFromUserAgent(userAgent: string): 'darwin' | 'win32' | 'other' {
+function getDesktopPlatformFromUserAgent(userAgent: string): 'darwin' | 'win32' | 'other' {
   if (userAgent.includes('Mac')) {
     return 'darwin'
   }
@@ -59,7 +59,7 @@ export function getDesktopPlatformFromUserAgent(userAgent: string): 'darwin' | '
   return 'other'
 }
 
-export function shouldShowProjectRuntimeSection(
+function shouldShowProjectRuntimeSection(
   wslSupportedPlatform: boolean | undefined,
   searchQuery: string,
   entries: SettingsSearchEntry[]
@@ -67,9 +67,7 @@ export function shouldShowProjectRuntimeSection(
   return Boolean(wslSupportedPlatform) && matchesSettingsSearch(searchQuery, entries)
 }
 
-export function getTabOrderControlSearchKeywords(
-  entries = getGeneralNavigationSearchEntries()
-): string[] {
+function getTabOrderControlSearchKeywords(entries = getGeneralNavigationSearchEntries()): string[] {
   const entry = entries[0]
   return entry ? [entry.title, entry.description ?? '', ...(entry.keywords ?? [])] : []
 }
@@ -221,7 +219,10 @@ function GeneralRootSettings({
   return (
     <>
       {aboutMatches ? (
-        <GeneralUpdateSettingsSection headerAction={<GeneralSupportStarAction />} />
+        <GeneralUpdateSettingsSection
+          headerAction={<GeneralSupportStarAction />}
+          hostScope={hostScope}
+        />
       ) : null}
       {showNavigation || showRuntime || showDefaultWorktreeHost ? (
         <SettingsGroup title={t('settings.general.workspaces.title', 'Workspaces')}>

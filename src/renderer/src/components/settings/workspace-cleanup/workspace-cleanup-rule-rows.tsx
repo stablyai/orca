@@ -39,7 +39,7 @@ export type { WorkspaceCleanupRuleMatches }
 export type WorkspaceCleanupRulePhase = 'checking' | 'enabling' | 'saving'
 
 /** The Workspace Cleanup page's change in flight; a project's custom rules leave it unset. */
-export type WorkspaceCleanupRuleOperation = {
+type WorkspaceCleanupRuleOperation = {
   pending: { key: WorkspaceCleanupRuleKey; phase: WorkspaceCleanupRulePhase } | null
   /** A rule whose turn-on check failed and can be tried again. */
   failedKey: WorkspaceCleanupRuleKey | null

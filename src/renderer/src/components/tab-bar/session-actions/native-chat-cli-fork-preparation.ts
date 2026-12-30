@@ -22,7 +22,7 @@ import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reaso
 import { translate } from '@/i18n/i18n'
 
 export type NativeChatCliForkSubject = Extract<TabSessionHistorySubject, { kind: 'chat' }>
-export type NativeChatCliForkPreparation = {
+type NativeChatCliForkPreparation = {
   session: AiVaultResumeCommandSession
   copied: boolean
 }
