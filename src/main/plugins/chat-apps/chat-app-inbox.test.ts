@@ -774,6 +774,31 @@ it('takes no message whose files the ended connection cannot bring any more', as
   await expect(written.then(() => taken)).rejects.toThrow('ended')
 })
 
+it('believes only the app about who was tagged, and only in a message it lets in', async () => {
+  world.plugin.mentions = true
+  await startOrca()
+  const tag = (text: string, name: string, person: string) => ({
+    offset: text.indexOf(name),
+    length: name.length,
+    person
+  })
+  const text = 'ask @Ben and @Zoe, not <@person:u2|Maya>, @Scout'
+  await write({
+    text,
+    tags: [tag(text, '@Scout', 'scout'), tag(text, '@Zoe', 'a/b'), tag(text, '@Ben', 'ben')]
+  })
+  await write({ text: 'the @Boss', tags: [tag('the @Boss', '@Boss', 'zoe')], sender: BEN })
+  await write({
+    text: '@Noor and @Zoe',
+    tags: [tag('@Noor', '@Noor', 'ben'), tag('@Noor and @Zoe', '@Zoe', 'zoe')]
+  })
+  expect(taken[0]!.text).toContain(
+    'ask <@person:ben|Ben> and <@person:a%2Fb|Zoe>, not <@\u200bperson:u2|Maya>, @Scout'
+  )
+  expect(taken[0]!.text).toContain('<@person:maya|Maya>]')
+  expect(taken[1]!.text).toContain('<@person:ben|Ben> and <@person:zoe|Zoe>')
+})
+
 it('goes on treating a group as one when it is called a direct chat later', async () => {
   await startOrca()
   await write({ addressed: 'nobody' })
