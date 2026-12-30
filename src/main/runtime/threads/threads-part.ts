@@ -105,6 +105,7 @@ export class ThreadsPart implements Threads {
   }
 
   agentRowChanged(row: AgentStatusIpcPayload): void {
+    this.refreshLook(row)
     if (this.hasUnsettledNews(row)) {
       this.lookAgain(row.paneKey)
     }
@@ -187,7 +188,22 @@ export class ThreadsPart implements Threads {
   /** Saves how an open thread looks, for the list to show should its agent not outlive this server. */
   keepLook(paneKey: string): void {
     const [row] = this.deps.agents.readAgentStatusOfPanes([paneKey])
-    if (row && !chatPaneKeySessionId(paneKey) && row.executionHost !== 'shared') {
+    if (row) {
+      this.captureOpen(row)
+    }
+  }
+
+  /** A listed thread must not look as it did when it was last chosen for, some turns ago. */
+  private refreshLook(row: AgentStatusIpcPayload): void {
+    const thread = row.state === 'done' ? threadOfRow(row) : undefined
+    const record = thread && findThreadRecord(this.store.records(), thread)
+    if (record?.last && record.last.at !== row.stateStartedAt && !lastLook(record, row)) {
+      this.captureOpen(row)
+    }
+  }
+
+  private captureOpen(row: AgentStatusIpcPayload): void {
+    if (!chatPaneKeySessionId(row.paneKey) && row.executionHost !== 'shared') {
       this.noteSeen(row)
       this.capture(row)
     }
