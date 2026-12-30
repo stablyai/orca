@@ -32,11 +32,13 @@ import {
 } from '../../browser/identity/mode/browser-identity-mode-store'
 import {
   listBrowserSitePermissions,
+  browserSitePermissionsSaved,
   setBrowserSitePermissionDecisions
 } from '../../browser/site-settings/permissions/browser-site-permission-store'
 import {
   isBrowserSitePermissionKey,
   isValidBrowserSitePermissionDecision,
+  type BrowserSitePermissionChange,
   type BrowserSitePermissionEntry
 } from '../../../shared/browser/site-settings/browser-site-permission'
 
@@ -194,12 +196,12 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
     (
       event,
       args: { profileId: string; origin: string; permission: unknown; decision: unknown }
-    ): BrowserSitePermissionEntry[] => {
+    ): BrowserSitePermissionChange => {
       if (
         !isTrustedBrowserRenderer(event.sender) ||
         !browserSessionRegistry.getProfile(args.profileId)
       ) {
-        return []
+        throw new Error('Unknown browser profile')
       }
       if (
         !isBrowserSitePermissionKey(args.permission) ||
@@ -214,7 +216,9 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
         [args.permission],
         args.decision
       )
-      return listBrowserSitePermissions(args.profileId)
+      // Listing can still save a change that waited for the file.
+      const entries = listBrowserSitePermissions(args.profileId)
+      return { entries, saved: browserSitePermissionsSaved() }
     }
   )
 

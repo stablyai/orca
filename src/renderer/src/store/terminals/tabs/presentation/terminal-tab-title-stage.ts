@@ -37,13 +37,7 @@ export type GeneratedTabTitleUpdate = {
 }
 
 export function getFallbackTabTitle(tab: TerminalTab): string {
-  return (
-    tab.customTitle?.trim() ||
-    tab.quickCommandLabel?.trim() ||
-    tab.defaultTitle?.trim() ||
-    tab.title ||
-    'Terminal 1'
-  )
+  return tab.quickCommandLabel?.trim() || tab.defaultTitle?.trim() || tab.title || 'Terminal 1'
 }
 
 export function getTabIdFromPaneKey(paneKey: string): string | null {

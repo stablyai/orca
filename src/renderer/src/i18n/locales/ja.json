@@ -595,6 +595,8 @@
         "unavailable": "ブラウザ ID が利用できません。"
       },
       "sitePermissions": {
+        "unsaved": "この変更は現在有効ですが、保存できませんでした。Orca を終了すると失われる可能性があります。",
+        "changeFailed": "この権限を変更できませんでした。もう一度お試しください。",
         "allow": "許可する",
         "block": "ブロック",
         "search": {
@@ -915,8 +917,8 @@
     "followSymlinkedDirectories": "シンボリックリンクされたディレクトリをたどる",
     "followSymlinkedDirectoriesDescription": "クイックオープンにリンク先フォルダーを含め、ファイルエクスプローラーでローカルリンクを展開します。",
     "accounts": {
-      "codexRemoveHome": "Orca は {{host}} 上にあるこのアカウントの Codex フォルダーを、サインイン情報と MCP のログインも含めて削除します。この操作は元に戻せません。このアカウントが選択されている場合、次に起動する Codex はシステムデフォルトを使用します。",
-      "claudeRemoveProfile": "Orca は {{host}} 上にあるこのアカウント専用の Claude フォルダーと、そこに保存されたサインイン情報を削除します。システムデフォルトのログインと、それと共有しているチャット履歴は残ります。このアカウントが選択されている場合、次に起動する Claude はシステムデフォルトを使用します。",
+      "codexRemoveHome": "Orca は {{host}} 上にあるこのアカウントの Codex フォルダーを、サインイン情報と MCP のログインも含めて削除します。この操作は元に戻せません。このアカウントが選択されている場合、次に起動する Codex は Codex CLI ログインを使用します。",
+      "claudeRemoveProfile": "Orca は {{host}} 上にあるこのアカウント専用の Claude フォルダーと、そこに保存されたサインイン情報を削除します。Claude CLI ログインと、それと共有しているチャット履歴は残ります。このアカウントが選択されている場合、次に起動する Claude は Claude CLI ログインを使用します。",
       "search": {
         "region": "リージョン",
         "group": "グループ"
@@ -3529,7 +3531,6 @@
       "codex": {
         "session": {
           "restart": {
-            "4bd4a3a9c7": "システムのデフォルト",
             "9f0b1c2d3e": "Codex アカウント"
           }
         }
@@ -9692,11 +9693,8 @@
           "973741a871": "既存の Gemini CLI セッションを利用可能な状態に保ちます。Gemini の認証情報では Antigravity にサインインできません。",
           "0c64dc2a64": "Gemini CLI (レガシー)",
           "3d245ef7d9": "Codex はこのサインインが古いと報告しました",
-          "b4c9450319": "ここでアカウントを追加するまで、{{value0}} はデフォルトの Codex ログインを使います。",
-          "f2a265f8c7": "システムのデフォルト",
           "94d351af4a": "AI アカウント",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "ここでアカウントを追加するまで、{{value0}} はデフォルトの Claude ログインを使います。",
           "fcc4093fc1": "{{value0}} の Codex ログインを使用します。",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude アカウントの更新に失敗しました。",
@@ -9745,8 +9743,6 @@
           "remoteServerFallback": "リモートサーバー",
           "loadAccountsFailed": "プロバイダーアカウントを読み込めませんでした。",
           "accountScopeRemoteServerUnnamed": "リモートサーバー",
-          "remoteEmptyClaudeAccounts": "{{value0}} はデフォルトの Claude ログインを使います。アカウントはそのサーバー上で追加してください。",
-          "remoteEmptyCodexAccounts": "{{value0}} はデフォルトの Codex ログインを使います。アカウントはそのサーバー上で追加してください。",
           "codexSystemDefaultCustomProvider": "カスタムプロバイダー — 使用量は追跡されません。",
           "codexSystemDefaultNeedsSignIn": "{{value0}} の Codex サインインが見つかりません。",
           "codexConfigSyncMissingSource": "{{value0}} が見つからないため、Codex は最後に同期した設定を使い続けています。同期を再開するには、そのファイルを復元してください。",
@@ -18523,7 +18519,6 @@
               "usage": {
                 "tracking": {
                   "b94ec70eda": "追跡が設定されていません",
-                  "cc39a87288": "接続済み · システムのデフォルト",
                   "00087eecb2": "接続されました · {{value0}}"
                 }
               },
@@ -21675,7 +21670,7 @@
           },
           "accounts": {
             "signInHostOnly": "アカウントの追加や再サインインは、Orca を実行しているコンピュータのデスクトップアプリでのみ利用できます。",
-            "claudeWslDefaultUnavailable": "WSL のアカウントをシステムのデフォルトに戻す操作は、デスクトップアプリでのみ利用できます。"
+            "claudeWslDefaultUnavailable": "WSL のアカウントを Claude CLI ログインに戻す操作は、デスクトップアプリでのみ利用できます。"
           },
           "copilotAccounts": {
             "hostOnly": "Copilot CLI のサインイン詳細は、Orca を実行しているコンピューターでのみ読み取れます。"
@@ -22418,7 +22413,7 @@
         "startServiceRestarted": "このチャットの起動中に Orca のバックグラウンドサービスが再起動しました。",
         "startServerLog": "詳細は、そのコンピュータの Orca データフォルダーにあるサーバーログ logs/orcad.trace.ndjson で確認できます。",
         "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
-        "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex の「システムのデフォルト」フォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
+        "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex CLI ログインのフォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
         "autoPermissionUnavailable": "このコンピュータまたはアカウントでは、{{agent}} は「代わりに承認」を提供していません。別の権限を選択してから、メッセージをもう一度送信してください。",
         "conversationOpenElsewhere": "別の Codex ウィンドウ、ターミナル、またはチャットでこの会話が開かれています。そちらを閉じてから、もう一度お試しください。",
         "conversationHeldByOrcaServer": "Orca 自身の Codex サーバーでこの会話がまだ開かれています。他の Codex チャットを閉じて 2 分ほど待ってから、もう一度お試しください。",
@@ -27397,6 +27392,8 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} はすでにホストです。",
         "distroStopped": "一覧の読み取り後に {{distro}} が停止しました。「起動して追加」を選択して起動してください。",
+        "setUpCommandFailed": "Orca は {{distro}} のセットアップを完了できませんでした。もう一度お試しください。",
+        "setUpCommandUnanswered": "Orca がセットアップしている間に {{distro}} から時間内に応答がありませんでした。もう一度お試しください。",
         "distroStoppedInSetUp": "Orca がセットアップしている間に {{distro}} が停止しました。もう一度追加すると起動します。",
         "distroUnverifiable": "WSL から {{distro}} が実行中かどうかの応答がありませんでした。一覧を更新するか、ダイアログから追加してください（必要に応じて起動します）。",
         "distroListUnavailable": "インストール済みの WSL ディストリビューションの一覧を Windows から取得できませんでした。しばらくしてからもう一度お試しください。",
@@ -27413,6 +27410,7 @@
         "guestUnanswered": "ディストリビューションは実行中ですが、Orca の確認に応答しませんでした。",
         "orcadUnanswered": "ディストリビューション内の Orca サーバーが応答しませんでした。",
         "restartGaveUp_other": "{{count}} 回試行しましたが、{{distro}} 内の Orca サーバーを再起動できませんでした",
+        "distroStoppedMeanwhile": "Orca の処理が終わる前に {{distro}} が停止しました。Orca は、指示があったときにのみ再起動します。",
         "serviceUnconfirmed": "WSL サービスからディストリビューションが実行中かどうかの確認が得られませんでした。",
         "peerCheckFailed": "Orca は WSL ホストに、このコンピュータ上の別の Orca がまだ使用しているかを問い合わせられませんでした: {{detail}}",
         "removalUnrecorded": "Orca は、今回の削除後も実行中のものを記録できませんでした: {{detail}}",
@@ -28657,7 +28655,8 @@
       "removeOpenCodeTerminalHistory": "このアカウントの OpenCode ターミナルでの会話は削除されます。",
       "systemHistory": "その場合、OpenCode はこのコンピューターの履歴にチャットを保存します。",
       "removeDescription": "まずこのプロファイルを使う Agent を停止してください。削除すると保存済みの認証情報と会話データが消去されます。システムのログインには影響しません。",
-      "cancel": "キャンセル"
+      "cancel": "キャンセル",
+      "system": "システムの既定"
     },
     "antigravity": {
       "chatCancel": "キャンセル",
@@ -28821,11 +28820,10 @@
     "claude": {
       "added": "アカウントを追加しました。次に起動する Claude で使用するには、これを選択してください。",
       "nextLaunch": "{{value0}} → {{value1}}。次に起動する Claude ターミナルはこのアカウントを使用します。実行中の Claude ターミナルはそれぞれのアカウントを維持します。",
-      "systemDefault": "システムのデフォルト",
       "unnamedAccount": "Claude アカウント",
       "systemDefaultMissingSignIn": "{{value0}} の Claude サインインが見つかりません。",
       "systemDefaultExpiredSignIn": "{{value0}} の Claude ログインは再サインインが必要です。",
-      "systemDefaultIsSaved": "システムのデフォルトは {{value0}} としてサインインしており、これは保存済みのアカウントでもあります。以前のバージョンの Orca が、そのログイン情報をシステムのデフォルトにコピーした可能性があります。自分のログインでない場合は、システムのデフォルトを選択して claude /login を実行してください。",
+      "systemDefaultIsSaved": "Claude CLI ログインは {{value0}} としてサインインしており、これは保存済みのアカウントでもあります。以前のバージョンの Orca が、そのログイン情報をコピーした可能性があります。自分のログインでない場合は、「Claude CLI ログイン」を選択して claude /login を実行してください。",
       "systemDefaultIsSavedDismiss": "閉じる",
       "signInRequired": "このアカウントを使用するにはもう一度サインインしてください",
       "usageSignInLabel": "もう一度サインイン",
@@ -28933,7 +28931,7 @@
     },
     "remoteCodexAddFailed": "{{value0}} に Codex アカウントを追加できませんでした。",
     "selection": {
-      "claudeRemoteWslDefaultUnavailable": "このホストの WSL レーンをシステムのデフォルトに戻す操作は、まだここからは行えません。",
+      "claudeRemoteWslDefaultUnavailable": "このホストの WSL レーンを Claude CLI ログインに戻す操作は、まだここからは行えません。",
       "claudeSwitchesHostOnly": "ホストのみ切り替えます。WSL は現在の Claude アカウントを維持します。",
       "claudeWslLanesNotReset": "WSL の Claude アカウントは、まだここからリセットできません。",
       "codexSystemDefaultIncludingWsl": "{{value0}} の Codex ログインを使用します（WSL を含む）。",
@@ -28960,8 +28958,7 @@
       "drag": "ドラッグして優先順位を設定"
     },
     "automaticSwitchReason": {
-      "noOtherAccount": "{{agent}} の使用量が上限に達しました。保存されている {{agent}} アカウントは 1 つだけのため、切り替え先がありません。",
-      "noOtherCodexAccount": "{{agent}} の使用量が上限に達しましたが、切り替え先となる保存済みの {{agent}} アカウントが他にありません。自動切り替えの対象は Orca に保存されたアカウントのみで、「システムのデフォルト」には切り替わりません。",
+      "noOtherAccount": "{{agent}} の使用量が上限に達しました。切り替え先となる保存済みの {{agent}} アカウントは他に見つかりませんでした。",
       "allCoolingDown": "保存されているすべての {{agent}} アカウントが使用量の上限に達しています。いずれかがリセットされると、このチャットは自動的に続行します。",
       "allCoolingDownModel": "保存されているすべての {{agent}} アカウントが {{model}} の使用量の上限に達しています。いずれかがリセットされると、このチャットは自動的に続行します。",
       "allCoolingDownUnnamedModel": "保存されているすべての {{agent}} アカウントがこのモデルの使用量の上限に達しています。いずれかがリセットされると、このチャットは自動的に続行します。",
@@ -28975,7 +28972,6 @@
     "automaticSwitch": {
       "saveFailed": "アカウントの自動切り替え設定を保存できませんでした",
       "title": "アカウントを自動で切り替え",
-      "codexSystemDefaultNote": "自動切り替えの対象は Orca に保存されたアカウントのみです。",
       "offForOne": "{{value0}} ではオフ",
       "offForTwo": "{{value0}} と {{value1}} ではオフ",
       "offForMany": "{{value0}} 個のプロバイダーでオフ"
@@ -29060,6 +29056,20 @@
     },
     "usage": {
       "otherAccount": "別のアカウント"
+    },
+    "cliLogin": {
+      "add": "Orca に追加",
+      "addHint": "もう一度サインインすると、自動切り替えでこのアカウントを使えるようになります。",
+      "name": "{{agent}} CLI ログイン",
+      "here": "このコンピューターのログイン（Orca には未保存）",
+      "hereSaved": "このコンピューターのログイン（Orca にも保存済み）",
+      "hereSignedOut": "このコンピューターのログイン（サインアウト済み）",
+      "onHost": "{{host}} のログイン（Orca には未保存）",
+      "onHostSaved": "{{host}} のログイン（Orca にも保存済み）",
+      "onHostSignedOut": "{{host}} のログイン（サインアウト済み）",
+      "signIn": "サインイン",
+      "hereOnly": "このコンピューターのログイン",
+      "onHostOnly": "{{host}} のログイン"
     }
   },
   "osDocumentOpen": {
@@ -29148,10 +29158,10 @@
       "dismiss": "閉じる"
     },
     "claudeOldTerminalBanner": {
-      "title": "このターミナルは Orca の Claude アカウント更新より前に開かれたため、ここでの claude はシステムのデフォルトのログインを使用します。",
+      "title": "このターミナルは Orca の Claude アカウント更新より前に開かれたため、ここでの claude は Claude CLI ログインを使用します。",
       "dialogTitle": "ここでの claude が選択したアカウントを使用しない理由",
       "dialogDescription": "Orca は現在、各 Claude アカウントをそれぞれのフォルダーに保持しており、新規ターミナルの claude は選択したアカウントに従います。",
-      "dialogCause": "この更新より前に開かれたターミナルは従わないため、ここでの claude はシステムのデフォルトのログインでサインインします。選択したアカウントを使用するには、新規ターミナルを開いてください。"
+      "dialogCause": "この更新より前に開かれたターミナルは従わないため、ここでの claude は Claude CLI ログインを使用します。選択したアカウントを使用するには、新規ターミナルを開いてください。"
     },
     "fileDrop": {
       "copyUploadedPaths": "パスをコピー",
@@ -30995,6 +31005,7 @@
       "whyHost": "作業はファイルのすぐそばの Linux 内で実行されるため、ターミナル、Git、ファイル変更がより速く確実になります。プロジェクトは変わりません。",
       "staysUsable": "その間も、これらのプロジェクトは Windows から引き続き使えます。",
       "projects": "{{distro}} 内のプロジェクト",
+      "inParts": "これらのプロジェクトは、まとめて 1 回で移動するにはデータが多すぎます。先にチェックしたものを移動し、その後で残りを移動してください。",
       "folderBadge": "フォルダー",
       "notMoving": "移動しない",
       "checking": "選択したプロジェクトを確認しています…",
@@ -31216,6 +31227,11 @@
       "pathConflictUnnamed": "{{distro}} ホストへのプロジェクトの移動は一時停止しています: あるプロジェクトがすでに別のプロジェクトとしてホスト上に存在します。いずれかを削除してから「再確認」を選んでください。",
       "autoMovedNotice": "離席中に Orca が {{distro}} のプロジェクトを WSL ホストへ移動しました。",
       "autoMovedNoticeDetail": "今後はホストから開かれます。サイドバーでは「WSL ホストに移動済み」の下に表示されます。",
+      "autoMovedPartNotice": "離席中に Orca が {{distro}} のプロジェクトの一部を WSL ホストへ移動しました。",
+      "autoMovedPartNoticeDetail": "まとめて 1 回で移動するにはデータが多すぎます。",
+      "autoMovedPartNoticeNext_other": "残りの {{count}} 件は、次の離席中に Orca が移動を試みます。",
+      "movedPartNotice": "{{distro}} のプロジェクトの一部を WSL ホストへ移動しました。",
+      "movedPartNoticeNext": "残りを移動するには、設定で {{distro}} ホストの「プロジェクトを移動」を選択してください。",
       "autoMovedNoticeOk": "OK",
       "autoStoppedNotice": "Orca は {{distro}} プロジェクトの自動移動を停止しました。",
       "autoStoppedNoticeDetail": "設定で {{distro}} ホストを確認してから、「再確認」を選んでください。",
@@ -37314,7 +37330,7 @@
     "codexAppServerTimedOut": "codex app-server セッションが {{limit}} を超えました",
     "codexNoSignInLink": "Codex はログインリンクを返しませんでした。",
     "codexLoginWithoutEmail": "Codex のログインは完了しましたが、Orca はアカウントのメールアドレスを特定できませんでした。",
-    "codexCustomProviderPinned": "Orca は、~/.codex/config.toml がカスタムプロバイダー {{provider}} を固定している間は Codex OAuth アカウントを追加できません。このプロバイダーではシステムの既定のアカウントを使い続けるか、OAuth アカウントを追加する前に model_provider を削除するか、\"openai\" に設定してください。Orca は設定を変更していません。",
+    "codexCustomProviderPinned": "Orca は、~/.codex/config.toml がカスタムプロバイダー {{provider}} を固定している間は Codex OAuth アカウントを追加できません。このプロバイダーではCodex CLI ログインを使い続けるか、OAuth アカウントを追加する前に model_provider を削除するか、\"openai\" に設定してください。Orca は設定を変更していません。",
     "claudeCommandExited": "Claude コマンドはコード {{code}} で終了しました。",
     "claudeCommandExitedWithoutCode": "Claude コマンドは不明なコードで終了しました。",
     "claudeSignInDenied": "Claude のログインが拒否されました。もう一度お試しください。",
