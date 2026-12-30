@@ -83,7 +83,7 @@ export function createBridgeHostRoute(args: {
   let route = parsed.success && !args.refused ? parsed.data : null
   let insets = args.safeAreaInsets ?? ZERO_SAFE_AREA_INSETS
   let keyboard = args.keyboardInset ?? 0
-  let keyboardMotionMs: number | undefined
+  let keyboardMovesUntil: number | undefined
   let geometry = args.pageGeometry ?? EMPTY_PAGE_GEOMETRY
   let fold = args.foldDivision ?? null
   let rail = args.terminalKeyRail ?? []
@@ -95,7 +95,9 @@ export function createBridgeHostRoute(args: {
     shown: () => ({
       safeAreaInsets: insets,
       keyboardInset: keyboard,
-      keyboardMotionMs,
+      // What is left of it, so an init sent after the keyboard has stopped moves nothing.
+      keyboardMotionMs:
+        keyboardMovesUntil === undefined ? undefined : Math.max(0, keyboardMovesUntil - Date.now()),
       pageGeometry: geometry,
       foldDivision: fold,
       terminalKeyRail: rail,
@@ -131,7 +133,7 @@ export function createBridgeHostRoute(args: {
         return
       }
       keyboard = next
-      keyboardMotionMs = motionMs
+      keyboardMovesUntil = motionMs === undefined ? undefined : Date.now() + motionMs
       if (deliverable) {
         args.sendInit()
       }
