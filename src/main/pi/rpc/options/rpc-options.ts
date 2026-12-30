@@ -13,6 +13,7 @@ import { PI_THINKING_LEVELS } from '#shared/agent-session/options/reconciliation
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { AgentSessionCommandsResult } from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
+import { JsonlRpcResponseError } from '../../../jsonl-rpc/peer-reply'
 import { piRpcStateSchema } from '../rpc-protocol'
 import type { PiRpcModel } from './rpc-model-schema'
 
@@ -159,6 +160,9 @@ export class PiRpcOptionObservations {
   }
 }
 
+/** Pi announces no model switch; its reply is the model now in force, when it reads. */
+export type PiRpcModelSwitchAnswer = { model?: PiRpcModel; refused?: boolean }
+
 export async function applyPiRpcSessionOption(
   rpc: PiRpcRequester,
   selected: Map<string, string>,
@@ -167,8 +171,8 @@ export async function applyPiRpcSessionOption(
   options: {
     timeoutMs?: number | null
     signal?: AbortSignal
-    /** Pi announces no model switch; its set_model reply is the model now in force, when it reads. */
-    modelApplied?: (model: PiRpcModel | undefined) => void
+    /** Called as a model switch is sent; the result takes Pi's answer, even after a cancel. */
+    modelSwitching?: () => (answer: PiRpcModelSwitchAnswer) => void
   } = {},
   proof?: PiRpcOptionProof
 ): Promise<Readonly<Record<string, string>>> {
@@ -196,13 +200,16 @@ export async function applyPiRpcSessionOption(
     proof?.writes.set('effort', token)
     proof?.current.delete('effort')
   }
+  const answered = key === 'model' ? options.modelSwitching?.() : undefined
   try {
     await waitForPromiseWithSignal(
-      rpc.request(command, params, { timeoutMs: options.timeoutMs }).then((reply) => {
-        if (key === 'model') {
-          options.modelApplied?.(modelSchema.safeParse(reply).data)
+      rpc.request(command, params, { timeoutMs: options.timeoutMs }).then(
+        (reply) => answered?.({ model: modelSchema.safeParse(reply).data }),
+        (error: unknown) => {
+          answered?.({ refused: error instanceof JsonlRpcResponseError })
+          throw error
         }
-      }),
+      ),
       options.signal
     )
     if (proof && proof.writes.get(key) !== token) {

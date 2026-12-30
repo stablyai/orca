@@ -15,6 +15,11 @@ export class StructuredAgentSessionModelEvidence {
     }
   }
 
+  /** The agent may have left the model it last reported. */
+  withdraw(): void {
+    this.current = 'default'
+  }
+
   /** Call before the switch is sent, and the result only once the agent accepted it, with the
    *  model the agent then named, if asked. That says whether the switch changed `value`. */
   beginSwitch(): (picked: string, named?: string) => boolean {
@@ -28,7 +33,7 @@ export class StructuredAgentSessionModelEvidence {
       if (named) {
         this.report(named)
       } else if (picked !== this.current) {
-        this.current = 'default'
+        this.withdraw()
       }
       return this.current !== valueBefore
     }

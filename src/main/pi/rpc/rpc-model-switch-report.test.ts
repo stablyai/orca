@@ -1,11 +1,12 @@
 import { expect, it } from 'vitest'
+import { JsonlRpcResponseError } from '../../jsonl-rpc/peer-reply'
 import { recordingStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import { piScriptedChild } from './pi-scripted-child.test-fixture'
 import { PiRpcSessionAdapter } from './rpc-session-adapter'
 
 const target = { sessionId: 's', fence: 1 }
 
-it('reports the model Pi says it switched to at once, whatever fails later', async () => {
+async function openedPi() {
   const child = piScriptedChild()
   child.holdHandshakes = false
   const { resolvePiLaunch, openPiConnection, readProcessStartTime } = child.deps
@@ -52,7 +53,11 @@ it('reports the model Pi says it switched to at once, whatever fails later', asy
   })
   await adapter.open({ ...target, ...acquired, signal: new AbortController().signal })
   await expect.poll(() => steps).toEqual(['report scripted/model-1'])
+  return { adapter, steps, replies }
+}
 
+it('reports the model Pi says it switched to at once, whatever fails later', async () => {
+  const { adapter, steps, replies } = await openedPi()
   const refuse = () => {
     throw new Error('refused')
   }
@@ -75,7 +80,7 @@ it('reports the model Pi says it switched to at once, whatever fails later', asy
     return [...steps]
   }
 
-  replies.set('set_model', refuse)
+  replies.set('set_model', () => Promise.reject(new JsonlRpcResponseError('set_model', 'refused')))
   expect(await send('scripted/b')).toEqual(['set_model'])
   replies.set('set_model', () => ({ provider: 'scripted', id: 'rerouted' }))
   replies.set('set_thinking_level', refuse)
@@ -94,3 +99,93 @@ it('reports the model Pi says it switched to at once, whatever fails later', asy
   })
   expect(await pick('scripted/e')).not.toContain('report scripted/e')
 })
+
+// Pi runs commands at once, so a slow `model_select` extension can hold an earlier switch's reply.
+it.each<[string, [pick: 'a' | 'b', answer: string | Error][], string]>([
+  [
+    'the second names no model',
+    [
+      ['a', 'a'],
+      ['b', '']
+    ],
+    'default'
+  ],
+  [
+    'the second is refused',
+    [
+      ['a', 'a'],
+      ['b', new JsonlRpcResponseError('set_model', 'no')]
+    ],
+    'scripted/a'
+  ],
+  [
+    'the first is refused',
+    [
+      ['a', new JsonlRpcResponseError('set_model', 'no')],
+      ['b', 'b']
+    ],
+    'scripted/b'
+  ],
+  [
+    'the second is never answered',
+    [
+      ['a', 'a'],
+      ['b', new Error('timed out')]
+    ],
+    'default'
+  ],
+  [
+    'the first answers last',
+    [
+      ['b', 'b'],
+      ['a', 'a']
+    ],
+    'default'
+  ],
+  [
+    'the first answers last, naming no model',
+    [
+      ['b', 'b'],
+      ['a', '']
+    ],
+    'default'
+  ],
+  [
+    'both name one model',
+    [
+      ['a', 'b'],
+      ['b', 'b']
+    ],
+    'scripted/b'
+  ]
+])(
+  'never names a model Pi may have left when a cancelled switch overlaps the next: %s',
+  async (_, answers, shown) => {
+    const { adapter, steps, replies } = await openedPi()
+    const sent = { a: Promise.withResolvers<unknown>(), b: Promise.withResolvers<unknown>() }
+    const cancel = new AbortController()
+    replies.set('set_model', () => sent.a.promise)
+    const first = adapter.setOption({
+      ...target,
+      key: 'model',
+      value: 'scripted/a',
+      signal: cancel.signal
+    })
+    cancel.abort()
+    await expect(first).rejects.toThrow()
+    replies.set('set_model', () => sent.b.promise)
+    const second = adapter
+      .setOption({ ...target, key: 'model', value: 'scripted/b' })
+      .catch(() => {})
+    for (const [pick, answer] of answers) {
+      if (answer instanceof Error) {
+        sent[pick].reject(answer)
+      } else {
+        sent[pick].resolve(answer ? { provider: 'scripted', id: answer } : {})
+      }
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    await second
+    expect(steps.findLast((step) => step.startsWith('report '))).toBe(`report ${shown}`)
+  }
+)

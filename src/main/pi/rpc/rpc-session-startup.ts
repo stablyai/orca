@@ -20,9 +20,9 @@ import { piModelOptionId } from './options/rpc-model-options'
 import {
   applyPiRpcSessionOption,
   readPiRpcCommands,
-  readPiRpcSessionOptions
+  readPiRpcSessionOptions,
+  type PiRpcModelSwitchAnswer
 } from './options/rpc-options'
-import type { PiRpcModel } from './options/rpc-model-schema'
 import { piRpcStateSchema, type PiRpcState } from './rpc-protocol'
 import type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
 import { catchUpPiSession } from './history/rpc-history-catch-up'
@@ -36,6 +36,8 @@ const PICKED_MODEL_TIMEOUT_MS = 2_000
 export class PiRpcSessionStartup {
   commands?: AgentSessionSlashCommand[]
   readonly modelEvidence = new StructuredAgentSessionModelEvidence()
+  private switchesPending = 0
+  private overlappingSwitchLanded = false
   /** Continue capture only from a claim reconciled to Pi's current leaf. */
   historyAnchor?: PiHistoryAnchor
 
@@ -157,25 +159,36 @@ export class PiRpcSessionStartup {
     await this.readCommands()
   }
 
-  /** Pi's reply names the model it switched to; one that names none still outdates the last report. */
-  reportModelSwitch(
-    generation: string,
-    model: PiRpcModel | undefined,
-    withdraw: () => boolean
-  ): void {
-    const shown = this.modelEvidence.value
-    if (model) {
-      this.modelEvidence.report(piModelOptionId(model.provider, model.id))
-    } else {
-      withdraw()
+  /** Pi runs overlapping switches at once and may answer them out of order, so one that lands
+   *  beside another and disagrees leaves the model unknown until Pi's next state. */
+  beginModelSwitch(generation: string, picked: string): (answer: PiRpcModelSwitchAnswer) => void {
+    if (this.switchesPending === 0) {
+      this.overlappingSwitchLanded = false
     }
-    if (
-      this.modelEvidence.value !== shown &&
-      !this.failedCause() &&
-      !this.connection.closed &&
-      this.isCurrent()
-    ) {
-      this.reportOptions(generation, {})
+    this.switchesPending += 1
+    return ({ model, refused }) => {
+      this.switchesPending -= 1
+      if (refused) {
+        return
+      }
+      const inForce = model ? piModelOptionId(model.provider, model.id) : picked
+      const shown = this.modelEvidence.value
+      if (inForce !== shown) {
+        if (model && !this.overlappingSwitchLanded) {
+          this.modelEvidence.report(inForce)
+        } else {
+          this.modelEvidence.withdraw()
+        }
+      }
+      this.overlappingSwitchLanded = true
+      if (
+        this.modelEvidence.value !== shown &&
+        !this.failedCause() &&
+        !this.connection.closed &&
+        this.isCurrent()
+      ) {
+        this.reportOptions(generation, {})
+      }
     }
   }
 

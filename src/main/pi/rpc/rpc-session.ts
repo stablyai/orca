@@ -249,7 +249,6 @@ export class PiRpcSession {
     value: string,
     signal?: AbortSignal
   ): Promise<Readonly<Record<string, string>>> {
-    const switched = this.startup.modelEvidence.beginSwitch()
     return applyPiRpcSessionOption(
       this.connection,
       this.selected,
@@ -257,12 +256,15 @@ export class PiRpcSession {
       value,
       {
         signal,
-        modelApplied: (model) => {
-          if (model) {
-            this.turns.usage.modelInForce(model)
-          }
-          if (!this.requestedClose) {
-            this.startup.reportModelSwitch(this.generation, model, () => switched(value))
+        modelSwitching: () => {
+          const answered = this.startup.beginModelSwitch(this.generation, value)
+          return (answer) => {
+            if (answer.model) {
+              this.turns.usage.modelInForce(answer.model)
+            }
+            if (!this.requestedClose) {
+              answered(answer)
+            }
           }
         }
       },
