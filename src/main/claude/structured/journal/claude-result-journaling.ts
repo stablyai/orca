@@ -205,15 +205,16 @@ export function journalClaudeResult(
     : null
   // A retry that got through before the interrupt landed is no failure.
   const authFailure = claudeResultOutcome(message) === 'success' ? null : authRetry
-  const resultHold =
-    endsReply && !reclassifiedAuth && !authFailure?.shown
-      ? assistantFailures.resultHoldFailure(message)
-      : null
   const terminalFailure =
     notice ||
     usageLimit ||
-    resultHold ||
-    (authFailure && !authFailure.shown ? authFailure.row : null)
+    (authFailure
+      ? authFailure.shown
+        ? null
+        : authFailure.row
+      : endsReply && !reclassifiedAuth
+        ? assistantFailures.resultHoldFailure(message)
+        : null)
 
   if (command && commandResult?.row) {
     const { end, row } = commandResult

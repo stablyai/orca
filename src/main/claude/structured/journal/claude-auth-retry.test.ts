@@ -3,6 +3,8 @@ import { agentJournalItemKey } from '../../../../shared/agent-session/journal/ag
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { isClaudeAccountOnHoldDetail } from '#shared/program-status/claude-refused-report'
+import { ClaudeAssistantFailures } from './claude-assistant-failures'
 import { createClaudeJournalTranslator } from './claude-structured-journal-translation'
 
 const SESSION = 'claude-session-1'
@@ -282,6 +284,97 @@ it('marks a retried 403 account_on_hold without marking generic 403 or external-
   })
   expect(run('authentication_failed')[0]?.fact?.noSubscription).toBeUndefined()
   expect(run('account_on_hold', true)[0]?.fact?.noSubscription).toBeUndefined()
+})
+
+it('finding 1a: upgrades a same-turn generic 403 retry to account_on_hold with one hold row', () => {
+  const { items, send } = claudeChat()
+  send(retry(403, 1))
+  send({ ...retry(403, 2), error: 'account_on_hold' })
+  send(interrupted)
+  expect(turnOutcome(items)).toBe('failure')
+  expect(statusFailures(items)).toEqual([
+    expect.objectContaining({
+      fact: expect.objectContaining({
+        kind: 'providerResponseFailed',
+        noSubscription: true,
+        detail: { text: HOLD_SENTENCE, audience: 'person' }
+      })
+    })
+  ])
+})
+
+it('finding 1b: writes one hold row after a hold retry, typed hold assistant and matching error result', () => {
+  const { items, send } = claudeChat()
+  send({ ...retry(403, 1), error: 'account_on_hold' })
+  send(authAssistant('a-hold-1b', HOLD_WITH_REF, { error: 'account_on_hold' }))
+  send(errResult(403, HOLD_WITH_REF, { terminal_reason: 'api_error' }))
+  expect(statusFailures(items)).toHaveLength(1)
+  expect(statusFailures(items)[0]?.fact).toMatchObject({
+    kind: 'providerResponseFailed',
+    noSubscription: true,
+    detail: { text: HOLD_WITH_REF }
+  })
+})
+
+it('finding 1c: writes only the hold row after a third-attempt 401 retry, typed hold assistant and interrupted result', () => {
+  const { items, send } = claudeChat()
+  send(retry(401, 3))
+  send(authAssistant('a-hold-1c', HOLD_WITH_REF, { error: 'account_on_hold' }))
+  send(interrupted)
+  expect(turnOutcome(items)).toBe('failure')
+  expect(statusFailures(items)).toHaveLength(1)
+  expect(statusFailures(items)[0]?.fact).toMatchObject({
+    kind: 'providerResponseFailed',
+    noSubscription: true,
+    detail: { text: HOLD_WITH_REF }
+  })
+})
+
+it('finding 2: stores the canonical hold sentence when a typed hold lacks the known opening', () => {
+  const { items, send } = claudeChat()
+  send(authAssistant('a-hold-403', 'API Error: 403 Forbidden', { error: 'account_on_hold' }))
+  send(errResult(403, 'API Error: 403 Forbidden', { terminal_reason: 'api_error' }))
+  const rows = statusFailures(items)
+  expect(rows).toHaveLength(1)
+  expect(rows[0]?.fact).toMatchObject({
+    kind: 'providerResponseFailed',
+    noSubscription: true,
+    detail: { text: HOLD_SENTENCE }
+  })
+  expect(isClaudeAccountOnHoldDetail(rows[0]?.fact?.detail?.text)).toBe(true)
+})
+
+it('finding 5: skips text extraction on ordinary first-party and child replies', () => {
+  const failures = new ClaudeAssistantFailures()
+  const countReads = (frame: Record<string, unknown>, text: string) => {
+    let reads = 0
+    const message: Record<string, unknown> = {
+      role: 'assistant',
+      model: 'claude-opus-5-5'
+    }
+    Object.defineProperty(message, 'content', {
+      enumerable: true,
+      get() {
+        reads += 1
+        return [{ type: 'text', text }]
+      }
+    })
+    failures.notice({
+      type: 'assistant',
+      session_id: SESSION,
+      parent_tool_use_id: null,
+      ...frame,
+      message
+    })
+    return reads
+  }
+  expect(countReads({}, 'ordinary reply')).toBe(0)
+  expect(
+    countReads({ parent_tool_use_id: 'toolu_child', is_api_error_message: true }, HOLD_SENTENCE)
+  ).toBe(0)
+  expect(countReads({ error: 'oauth_org_not_allowed' }, 'plan ended')).toBe(1)
+  expect(countReads({ error: 'account_on_hold' }, HOLD_SENTENCE)).toBe(1)
+  expect(countReads({ is_api_error_message: true }, HOLD_SENTENCE)).toBe(1)
 })
 
 it('classifies HTTP 403, subagent 403, and transcript camelCase apiErrorStatus 403 as providerResponseFailed', () => {

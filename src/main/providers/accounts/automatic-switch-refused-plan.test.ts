@@ -149,3 +149,39 @@ it('keeps a hold skip across a settings reload with a 429 reading and picks C in
   ).toContain('v1:m:b:all')
   expect(firstRefusal).toBe('hold')
 })
+
+it('finding 4: leaves an active hold out of unread even with fresh or missing readings, while ended plans still read', async () => {
+  for (const hasFreshReading of [true, false]) {
+    const held = (open = await createRenewalRig('claude', ['a', 'b'], 'a', {
+      'v1:m:b:all': NOW + DAY
+    }))
+    held.updateSettings({
+      accountFallbackCooldowns: { claude: { 'v1:m:b:all': NOW + DAY + 5 * HOUR } }
+    })
+    held.setClock(NOW + 10 * 60_000)
+    if (hasFreshReading) {
+      held.readInactive('b', 10, NOW + 7 * DAY)
+    }
+    const readOther = vi.spyOn(held.rateLimits, 'readOtherAccounts')
+    await held.stop(SESSION, NOW + 3 * HOUR, NOW + 9 * 60_000)
+    held.enable()
+    await held.sweep()
+    expect(readOther).not.toHaveBeenCalled()
+    await held.dispose()
+    open = undefined
+  }
+
+  const endedPlan = (open = await createRenewalRig('claude', ['a', 'b'], 'a', {
+    'v1:m:b:all': NOW + DAY
+  }))
+  endedPlan.updateSettings({
+    accountFallbackCooldowns: { claude: { 'v1:m:b:all': NOW + 5 * HOUR } }
+  })
+  endedPlan.setClock(NOW + 10 * 60_000)
+  endedPlan.readInactive('b', 10, NOW + 7 * DAY, NOW - 1000)
+  const readOtherPlan = vi.spyOn(endedPlan.rateLimits, 'readOtherAccounts')
+  await endedPlan.stop(SESSION, NOW + 3 * HOUR, NOW + 9 * 60_000)
+  endedPlan.enable()
+  await endedPlan.sweep()
+  expect(readOtherPlan).toHaveBeenCalledWith('claude', new Set(['b']))
+})

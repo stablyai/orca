@@ -41,8 +41,8 @@ const CLAUDE_ACCOUNT_ON_HOLD_TEXT =
   /^Your account is on hold and can't use Claude Code\. View details or appeal: https:\/\/claude\.ai\/restricted(?: \(Reference: TS-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\))?$/
 
 /** Exact untyped match for a real error carrying Claude's hold sentence and optional reference. */
-export function isClaudeAccountOnHoldText(text: string | null | undefined): boolean {
-  const trimmed = text?.trim()
+export function isClaudeAccountOnHoldText(text: unknown): text is string {
+  const trimmed = typeof text === 'string' ? text.trim() : ''
   return Boolean(trimmed && trimmed.length <= 160 && CLAUDE_ACCOUNT_ON_HOLD_TEXT.test(trimmed))
 }
 

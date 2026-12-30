@@ -6,6 +6,8 @@ import { PANE } from '../../../agent-hooks/server/testing/server.test-fixtures'
 import type { Store } from '../../../persistence/loading-store/store'
 import { initTelemetry, shutdownTelemetry } from '../../../telemetry/client'
 import { validate } from '../../../telemetry/validator'
+import { runAgentTurn } from '../../../automations/observation/automation-run-agent-evidence'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { createClaudeHookGate } from './terminal-usage-limit-gate.test-fixture'
 
 type CapturedTelemetry = { event: string; properties: Record<string, unknown> }
@@ -135,5 +137,39 @@ it('continues on C when B is on hold (typed or untyped StopFailure) and ignores 
     } finally {
       g.cleanup()
     }
+  }
+})
+
+it('finding 3: keeps untyped StopFailure hold private to terminal recovery without leaking unrelated prose to automations', async () => {
+  const g = await createClaudeHookGate()
+  try {
+    await g.triggerQuotaOnA(PANE)
+    await g.followupAndAccept(PANE, 0)
+    await g.post(PANE, {
+      hook_event_name: 'StopFailure',
+      error_details: HOLD_SENTENCE,
+      last_assistant_message: 'I finished the first step'
+    })
+    expect(g.moves).toEqual(['1:acc-b', '1:acc-c'])
+    const row = g.detector.latestRow(PANE)!
+    expect(row.mainAgent?.outcome).toBe('failure')
+    expect(row.mainAgent?.failure).toBeUndefined()
+    expect(row.claudeUntypedHold).toBe(HOLD_SENTENCE)
+    // Automation evidence sees the same failure shape as main (no unrelated prose or details disclosure).
+    const turn = runAgentTurn(
+      {
+        getAgentStatusRowsForPane: () => [row],
+        getAcceptedReply: () => undefined,
+        subscribeStatusChanges: () => () => {},
+        agentCommandsForRun: () => []
+      },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runAgentTurn only reads terminalPaneKey and dispatchedAt
+      { terminalPaneKey: PANE, dispatchedAt: 0 } as unknown as AutomationRun,
+      0
+    )
+    expect(turn?.failure?.providerDetail).toBeUndefined()
+    expect(turn?.reply).toBeNull()
+  } finally {
+    g.cleanup()
   }
 })

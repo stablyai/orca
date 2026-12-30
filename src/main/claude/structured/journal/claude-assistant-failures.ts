@@ -125,27 +125,23 @@ export class ClaudeAssistantFailures {
     // Claude ended this turn on its own credential error first: keep the retry's status verdict
     // (a 403 is also labelled authentication_failed) while preserving the upstream error body.
     const pending =
-      notice &&
-      isRootClaudeFrame(message) &&
-      message.error === 'authentication_failed' &&
-      turnId !== null &&
-      this.authFailure?.turnId === turnId
+      notice && isRootClaudeFrame(message) && turnId !== null && this.authFailure?.turnId === turnId
         ? this.authFailure
         : null
     let row = notice
     if (pending) {
       pending.shown = true
-      const text = claudeAssistantText(message).trim()
-      const kind = this.retryAuthKind(message, pending.status, text)
-      row = pending.noSubscription
-        ? this.noSubscriptionRow(isClaudeAccountOnHoldDetail(text) ? text : pending.detailText)
-        : this.failureRow(kind, providerDiagnostic(text || pending.detailText, 'person'))
-      if (
-        !pending.noSubscription &&
-        kind === 'notSignedIn' &&
-        isFirstPartySignInApiError(message)
-      ) {
-        this.confirmedSignInRows.add(row)
+      if (message.error === 'authentication_failed') {
+        const text = claudeAssistantText(message).trim()
+        if (pending.noSubscription) {
+          row = this.holdRow(text)
+        } else {
+          const kind = this.retryAuthKind(message, pending.status, text)
+          row = this.failureRow(kind, providerDiagnostic(text || pending.detailText, 'person'))
+          if (kind === 'notSignedIn' && isFirstPartySignInApiError(message)) {
+            this.confirmedSignInRows.add(row)
+          }
+        }
       }
     }
     if (row) {
@@ -204,7 +200,7 @@ export class ClaudeAssistantFailures {
       isClaudeAccountOnHoldText(resultText) &&
       (!written.noSubscription || resultText !== written.text)
     ) {
-      return { identity: written.identity, row: this.noSubscriptionRow(resultText) }
+      return { identity: written.identity, row: this.holdRow(resultText) }
     }
     const text = resultText || written.text.trim()
     const nextKind =
@@ -292,18 +288,18 @@ export class ClaudeAssistantFailures {
       }
     }
     if (!this.isExternalAuth()) {
-      const text = claudeAssistantText(message)
       if (message.error === CLAUDE_NO_SUBSCRIPTION_ERROR) {
-        return this.noSubscriptionRow(text)
+        return this.noSubscriptionRow(claudeAssistantText(message))
       }
-      if (
-        isRootClaudeFrame(message) &&
-        (message.error === CLAUDE_ACCOUNT_ON_HOLD_ERROR ||
-          (!message.error &&
-            isClaudeTranscriptErrorRow(message) &&
-            isClaudeAccountOnHoldText(text)))
-      ) {
-        return this.noSubscriptionRow(text.trim() || CLAUDE_ACCOUNT_ON_HOLD_MESSAGE)
+      if (isRootClaudeFrame(message) && message.error === CLAUDE_ACCOUNT_ON_HOLD_ERROR) {
+        return this.holdRow(claudeAssistantText(message))
+      }
+      const untyped =
+        isRootClaudeFrame(message) && !message.error && isClaudeTranscriptErrorRow(message)
+          ? claudeAssistantText(message)
+          : ''
+      if (isClaudeAccountOnHoldText(untyped)) {
+        return this.holdRow(untyped)
       }
     }
     if (message.error !== 'authentication_failed') {
@@ -333,7 +329,10 @@ export class ClaudeAssistantFailures {
     const detailText = hold
       ? CLAUDE_ACCOUNT_ON_HOLD_MESSAGE
       : claudeText(message.error)?.trim() || `HTTP ${status}`
-    if (this.authFailure?.turnId !== turnId) {
+    if (
+      this.authFailure?.turnId !== turnId ||
+      (hold && !this.authFailure.noSubscription && !this.authFailure.shown)
+    ) {
       this.authFailure = {
         turnId,
         status,
@@ -342,7 +341,7 @@ export class ClaudeAssistantFailures {
         shown: false,
         // A 403 or external-auth failure is not a first-party sign-out.
         row: hold
-          ? this.noSubscriptionRow(detailText)
+          ? this.holdRow('')
           : this.failureRow(
               status === 401 && !externalAuth ? 'notSignedIn' : 'providerResponseFailed',
               providerDiagnostic(detailText, 'person')
@@ -366,17 +365,18 @@ export class ClaudeAssistantFailures {
       return failure
     }
     const resultText = claudeResultErrorText(message)
-    if (!resultText || (failure.noSubscription && !isClaudeAccountOnHoldDetail(resultText))) {
+    if (!resultText) {
       return failure
     }
     return {
       shown: false,
-      row: failure.noSubscription
-        ? this.noSubscriptionRow(resultText)
-        : this.failureRow(
-            this.retryAuthKind(message, failure.status, resultText),
-            providerDiagnostic(resultText, 'person')
-          )
+      row:
+        failure.noSubscription || (!this.isExternalAuth() && isClaudeAccountOnHoldText(resultText))
+          ? this.holdRow(resultText)
+          : this.failureRow(
+              this.retryAuthKind(message, failure.status, resultText),
+              providerDiagnostic(resultText, 'person')
+            )
     }
   }
 
@@ -385,7 +385,7 @@ export class ClaudeAssistantFailures {
       !this.isExternalAuth() && !this.resultAlreadyShown(message, false)
         ? claudeResultErrorText(message)
         : ''
-    return isClaudeAccountOnHoldText(text) ? this.noSubscriptionRow(text) : null
+    return isClaudeAccountOnHoldText(text) ? this.holdRow(text) : null
   }
 
   private retryAuthKind(
@@ -416,6 +416,12 @@ export class ClaudeAssistantFailures {
         ...(own ? { agent: 'claude' as const, minVersion } : {})
       }
     })
+  }
+
+  private holdRow(text: string): ClaudeFailureRow {
+    return this.noSubscriptionRow(
+      isClaudeAccountOnHoldDetail(text) ? text.trim() : CLAUDE_ACCOUNT_ON_HOLD_MESSAGE
+    )
   }
 
   private noSubscriptionRow(text: string): ClaudeFailureRow {

@@ -303,17 +303,22 @@ export async function resolveNextHostAccount(input: {
       input.refused?.(login.covered ? null : account.id, login.home)
     ) {
       const fallback = settings.accountFallbackCooldowns?.[provider]
+      const marks = payers.flatMap(
+        (payer) => (payer && cooldownIndex.get(codec.cooldownPayerMapKey(payer))) || []
+      )
+      const pinned = marks.some(
+        ({ key, until }) =>
+          until > now && (fallback?.[key] ?? 0) - DEFAULT_ACCOUNT_COOLDOWN_MS >= until
+      )
       if (
-        !latest ||
-        now - latest.updatedAt > STALE_THRESHOLD_MS ||
-        payers.some((payer) => {
-          const marks = payer && cooldownIndex.get(codec.cooldownPayerMapKey(payer))
-          return marks?.some(
+        !pinned &&
+        (!latest ||
+          now - latest.updatedAt > STALE_THRESHOLD_MS ||
+          marks.some(
             ({ key, until }) =>
               until > now &&
               latest.updatedAt <= (fallback?.[key] ?? 0) - DEFAULT_ACCOUNT_COOLDOWN_MS
-          )
-        })
+          ))
       ) {
         unread.add(candidateKey)
       }

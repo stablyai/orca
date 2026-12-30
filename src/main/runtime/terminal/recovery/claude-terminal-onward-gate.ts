@@ -60,19 +60,22 @@ export function takeClaudeTerminalOnward(
   if (!pending.accepted || pending.superseded || !pending.opening) {
     return null
   }
-  const failure = row.mainAgent?.outcome === 'failure' ? row.mainAgent.failure : undefined
+  const failure =
+    row.mainAgent?.outcome !== 'failure'
+      ? undefined
+      : (row.mainAgent.failure ??
+        (row.claudeUntypedHold ? { error: CLAUDE_ACCOUNT_ON_HOLD_ERROR } : undefined))
   const auth = classifyClaudeTerminalAuthFailure(failure)
   if (auth === 'signedOut' || auth === 'noSubscription') {
     const signedOutAt = row.mainAgent?.stateStartedAt ?? row.stateStartedAt
     const limitedAccountId = pending.originalCut.refused?.[0]?.id
-    const hold = failure?.error === CLAUDE_ACCOUNT_ON_HOLD_ERROR
     return {
       ...pending,
       signedOutAt,
       ...(auth === 'noSubscription' && {
         noSubscription: {
-          ...(limitedAccountId ? { limitedAccountId } : {}),
-          ...(hold ? { hold: true as const } : {})
+          ...(limitedAccountId && { limitedAccountId }),
+          ...(failure?.error === CLAUDE_ACCOUNT_ON_HOLD_ERROR && { hold: true as const })
         }
       })
     }
