@@ -10,8 +10,7 @@ import {
   withRenamedOrcadMigrationDrafts
 } from '../source/worktrees/orcad-source-draft-rename'
 import {
-  findOrcadMigrationSourceCutover,
-  listReadableOrcadMigrationCutovers,
+  listOrcadMigrationSourceCutovers,
   writeOrcadMigrationSourceCutover
 } from '../cutover-journals/orcad-migration-cutover-journal'
 
@@ -114,7 +113,7 @@ export function retainUnretainedOrcadMigrationSources(
 ): Promise<void> {
   const migrationIds: string[] = []
   try {
-    for (const cutover of listReadableOrcadMigrationCutovers(userDataPath).cutovers) {
+    for (const cutover of listOrcadMigrationSourceCutovers(userDataPath)) {
       // Shared journals do not authorize another profile to rename sessions.
       const target = store.getSshTarget(cutover.sshTargetId)
       if (
@@ -144,7 +143,9 @@ export function retainUnretainedOrcadMigrationSources(
 }
 
 function readCommittedCutover(userDataPath: string, migrationId: string) {
-  const cutover = findOrcadMigrationSourceCutover(userDataPath, migrationId)
+  const cutover = listOrcadMigrationSourceCutovers(userDataPath).find(
+    (entry) => entry.migrationId === migrationId
+  )
   if (!cutover || cutover.phase !== 'destination-committed') {
     throw new Error('orcad_migration_retain_before_commit')
   }

@@ -1,5 +1,4 @@
 /** Persist journals in owner-only profile sidecars: older profile schemas drop unknown fields but retain fences, so an in-profile journal could vanish on downgrade. Unreadable journals fail closed. */
-import { basename } from 'node:path'
 import {
   MAX_ORCAD_MIGRATION_SOURCE_CUTOVERS,
   isRetainedOrcadMigrationSourceCutover,
@@ -8,8 +7,7 @@ import {
 } from '#shared/orcad-migration/orcad-migration-source-cutover'
 import {
   createMigrationJournalDirectory,
-  orderMigrationJournalChain,
-  type DamagedMigrationJournal
+  orderMigrationJournalChain
 } from './migration-journal-directory'
 
 class OrcadMigrationCutoverJournalUnreadableError extends Error {
@@ -70,67 +68,6 @@ export function listOrcadMigrationSourceCutovers(
   return journals.list(userDataPath)
 }
 
-const reportedDamage = new Set<string>()
-
-/** The readable journals, for callers that then ask whether a damaged one could concern them. */
-export function listReadableOrcadMigrationCutovers(userDataPath: string): {
-  cutovers: OrcadMigrationSourceCutover[]
-  damaged: DamagedMigrationJournal[]
-} {
-  const damaged: DamagedMigrationJournal[] = []
-  const cutovers = journals.list(userDataPath, (file) => {
-    damaged.push(file)
-    if (!reportedDamage.has(file.path)) {
-      reportedDamage.add(file.path)
-      console.warn(
-        '[orcad-migration] Left a damaged migration journal alone:',
-        file.path,
-        file.error
-      )
-    }
-  })
-  return { cutovers, damaged }
-}
-
-const isUnfinished = (cutover: OrcadMigrationSourceCutover | undefined): boolean =>
-  cutover?.phase === 'source-fenced' || cutover?.phase === 'destination-staged'
-
-/** Every different string saved under this key, still quoted. */
-function savedStrings(key: string, raw: string): string[] {
-  const found = raw.matchAll(new RegExp(`"${key}"\\s*:\\s*("(?:[^"\\\\]|\\\\.)*")`, 'g'))
-  return [...new Set([...found].map(([, value]) => value))]
-}
-
-/** Unknown unless the file still names its host and nothing in it contradicts that. */
-function concernsTarget(
-  { path, raw }: DamagedMigrationJournal,
-  sshTargetId: string
-): boolean | 'unknown' {
-  const migrationIds = savedStrings('migrationId', raw)
-  const targetIds = savedStrings('sshTargetId', raw)
-  if (
-    migrationIds.length !== 1 ||
-    migrationIds[0] !== JSON.stringify(basename(path, '.json')) ||
-    targetIds.length !== 1
-  ) {
-    return 'unknown'
-  }
-  return targetIds[0] === JSON.stringify(sshTargetId)
-}
-
-/** One migration, whatever state the others' journals are in. */
-export function findOrcadMigrationSourceCutover(
-  userDataPath: string,
-  migrationId: string
-): OrcadMigrationSourceCutover | null {
-  const { cutovers, damaged } = listReadableOrcadMigrationCutovers(userDataPath)
-  const cutover = cutovers.find((entry) => entry.migrationId === migrationId)
-  if (!cutover && damaged.length > 0) {
-    throw damaged[0].error
-  }
-  return cutover ?? null
-}
-
 export function findOrcadMigrationSourceCutoverForTarget(
   userDataPath: string,
   sshTargetId: string
@@ -152,12 +89,9 @@ function getCachedOrcadMigrationSummary(userDataPath: string): {
   }
   const pendingInitialTargetIds = new Set<string>()
   const pendingAutomationTargetIds = new Set<string>()
-  let someDamaged = false
   try {
     const cutoversByTargetId = new Map<string, OrcadMigrationSourceCutover[]>()
-    const { cutovers, damaged } = listReadableOrcadMigrationCutovers(userDataPath)
-    someDamaged = damaged.length > 0
-    for (const cutover of cutovers) {
+    for (const cutover of listOrcadMigrationSourceCutovers(userDataPath)) {
       const list = cutoversByTargetId.get(cutover.sshTargetId)
       if (list) {
         list.push(cutover)
@@ -177,7 +111,11 @@ function getCachedOrcadMigrationSummary(userDataPath: string): {
         continue
       }
       const head = chain.at(-1)
-      if (head && !head.supersedesMigrationId && isUnfinished(head)) {
+      if (
+        head &&
+        !head.supersedesMigrationId &&
+        (head.phase === 'source-fenced' || head.phase === 'destination-staged')
+      ) {
         pendingInitialTargetIds.add(targetId)
       }
       if (
@@ -193,15 +131,13 @@ function getCachedOrcadMigrationSummary(userDataPath: string): {
   } catch {
     // Unreadable journal directory stays empty here; visibility checks still fail closed.
   }
-  const summary = {
+  cachedMigrationSummary = {
     userDataPath,
     revision: journalRevision,
     pendingInitialTargetIds,
     pendingAutomationTargetIds
   }
-  // A file that was only locked must count again at the next look.
-  cachedMigrationSummary = someDamaged ? null : summary
-  return summary
+  return cachedMigrationSummary
 }
 
 /** True when an initial (non-delta) migration stopped before destination-committed and can still resume. */
@@ -220,28 +156,19 @@ export function hasPendingMovedOrcadAutomationsForTarget(
   return getCachedOrcadMigrationSummary(userDataPath).pendingAutomationTargetIds.has(sshTargetId)
 }
 
-/** Oldest first; throws unless the target's journals form one chain of delta moves, or when a damaged
- *  journal could belong to it. */
+/** Oldest first; throws unless the target's journals form one chain of delta moves. */
 export function listOrcadMigrationCutoverChainForTarget(
   userDataPath: string,
   sshTargetId: string
 ): OrcadMigrationSourceCutover[] {
-  const { cutovers, damaged } = listReadableOrcadMigrationCutovers(userDataPath)
-  const chain = orderMigrationJournalChain(
-    cutovers.filter((cutover) => cutover.sshTargetId === sshTargetId),
+  const matches = listOrcadMigrationSourceCutovers(userDataPath).filter(
+    (cutover) => cutover.sshTargetId === sshTargetId
+  )
+  return orderMigrationJournalChain(
+    matches,
     (detail) => new OrcadMigrationCutoverJournalUnreadableError(detail),
     `SSH target ${sshTargetId}`
   )
-  // Nothing can follow an unfinished move, so with its first journal present no other one is missing.
-  const complete = isUnfinished(chain.at(-1)) && !chain[0]?.supersedesMigrationId
-  const concerning = damaged.find((file) => {
-    const concerns = concernsTarget(file, sshTargetId)
-    return concerns === 'unknown' ? !complete : concerns
-  })
-  if (concerning) {
-    throw concerning.error
-  }
-  return chain
 }
 
 /** Flush before returning so later fence writes always have a durable journal. */
@@ -250,18 +177,14 @@ export function writeOrcadMigrationSourceCutover(
   cutover: OrcadMigrationSourceCutover
 ): void {
   const parsed = parseOrcadMigrationSourceCutover(cutover)
-  const { cutovers: existing, damaged } = listReadableOrcadMigrationCutovers(userDataPath)
-  const own = damaged.find((file) => basename(file.path) === `${parsed.migrationId}.json`)
-  if (own) {
-    throw own.error
-  }
+  const existing = listOrcadMigrationSourceCutovers(userDataPath)
   // Finished retained cutovers can wait two releases; only in-flight journals count toward the bound.
   const inFlight = existing.filter(
     (entry) => entry.phase !== 'source-retired' && !isRetainedOrcadMigrationSourceCutover(entry)
   )
   if (
     !existing.some((entry) => entry.migrationId === parsed.migrationId) &&
-    inFlight.length + damaged.length >= MAX_ORCAD_MIGRATION_SOURCE_CUTOVERS
+    inFlight.length >= MAX_ORCAD_MIGRATION_SOURCE_CUTOVERS
   ) {
     throw new Error('orcad_migration_cutover_capacity_exceeded')
   }

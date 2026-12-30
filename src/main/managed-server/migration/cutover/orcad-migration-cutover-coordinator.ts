@@ -12,7 +12,7 @@ import { ORCAD_MIGRATION_DESTINATION_UNSUPPORTED } from '../catalog/orcad-migrat
 import { orcadMigrationRequestFits } from '../catalog/orcad-migration-request-budget'
 import { computeOrcadMigrationManifestSha256 } from '../../../orcad/migration/orcad-migration-manifest-digest'
 import {
-  findOrcadMigrationSourceCutover,
+  listOrcadMigrationSourceCutovers,
   writeOrcadMigrationSourceCutover
 } from '../../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
 import type { OrcadMigrationSourceCutoverPort } from './orcad-migration-source'
@@ -249,7 +249,9 @@ export async function abortWithRecovery(
 }
 
 function requireCutover(userDataPath: string, migrationId: string): OrcadMigrationSourceCutover {
-  const cutover = findOrcadMigrationSourceCutover(userDataPath, migrationId)
+  const cutover = listOrcadMigrationSourceCutovers(userDataPath).find(
+    (entry) => entry.migrationId === migrationId
+  )
   if (!cutover) {
     throw new Error('orcad_migration_source_cutover_not_found')
   }

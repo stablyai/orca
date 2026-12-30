@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -17,7 +17,6 @@ import {
   type OrcadMigrationCutoverContext
 } from './orcad-migration-cutover-coordinator'
 import {
-  findOrcadMigrationSourceCutoverForTarget,
   listOrcadMigrationSourceCutovers,
   writeOrcadMigrationSourceCutover
 } from '../../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
@@ -119,32 +118,6 @@ describe('migration cutover coordinator', () => {
     )
     expect(h.journal()?.phase).toBe('destination-staged')
     expect(h.owner()).toBe('env-1')
-  })
-
-  it("finishes one host's move beside another host's damaged journal, which stays closed and as it was", async () => {
-    const h = await setup()
-    const other = JSON.stringify({ ...h.journal(), migrationId: 'other', sshTargetId: 'ssh-other' })
-    const path = join(h.context.userDataPath, 'orcad-migration-cutovers', 'other.json')
-    const damaged = other.slice(0, -100)
-    const ownJournal = JSON.stringify(h.journal())
-    writeFileSync(path, damaged)
-    await stageOrcadMigrationDestination(h.context, h.migrationId)
-    await expect(commitOrcadMigrationDestination(h.context, h.migrationId)).resolves.toMatchObject({
-      phase: 'destination-committed'
-    })
-    expect(() =>
-      findOrcadMigrationSourceCutoverForTarget(h.context.userDataPath, 'ssh-other')
-    ).toThrow('cannot be read')
-    await expect(stageOrcadMigrationDestination(h.context, 'other')).rejects.toThrow(
-      'cannot be read'
-    )
-    expect(readFileSync(path, 'utf8')).toBe(damaged)
-
-    // Another host's journal under this name says nothing about the host the file was written for.
-    writeFileSync(path, ownJournal)
-    expect(() =>
-      findOrcadMigrationSourceCutoverForTarget(h.context.userDataPath, 'ssh-other')
-    ).toThrow('cannot be read')
   })
 
   it('refuses a commit whose source changed after staging', async () => {

@@ -12,13 +12,10 @@ const JOURNAL_TEMPORARY = /^[A-Za-z0-9_-]{1,128}\.json\.(\d+)\.\d+\.[0-9a-f]+\.t
 // Spares a write another instance may still be finishing.
 const TEMPORARY_SWEEP_MIN_AGE_MS = 60_000
 
-/** `raw` is empty when not even the bytes could be read. */
-export type DamagedMigrationJournal = { path: string; raw: string; error: unknown }
-
 export type MigrationJournalDirectory<T extends { migrationId: string }> = {
   directory: (userDataPath: string) => string
-  /** Throws on an unreadable record, unless the caller takes the damaged files itself. */
-  list: (userDataPath: string, onDamaged?: (file: DamagedMigrationJournal) => void) => T[]
+  /** Throws rather than skipping an unreadable record. */
+  list: (userDataPath: string) => T[]
   /** Durable before it returns. */
   write: (userDataPath: string, record: T) => void
   remove: (userDataPath: string, migrationId: string) => void
@@ -36,6 +33,7 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
   // Frequent hidden-row checks would otherwise reparse full manifests; cache per file so one write spares the rest.
   const parsed = new Map<string, Map<string, { version: string; record: T }>>()
   const swept = new Set<string>()
+  const loggedDamage = new Map<string, string>()
   const directory = (userDataPath: string): string => join(userDataPath, options.directoryName)
   const fileVersion = (path: string): string => {
     try {
@@ -46,16 +44,20 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
       throw options.unreadable(errorMessage(error))
     }
   }
-  const readFile = (path: string, migrationId: string, onRaw?: (raw: string) => void): T => {
+  const readFile = (path: string, migrationId: string, version: string): T => {
     try {
       const raw = readNodeFileSyncWithinLimit(path, options.maxFileBytes).buffer.toString('utf8')
-      onRaw?.(raw)
       const record = options.parse(JSON.parse(raw))
       if (record.migrationId !== migrationId) {
         throw new Error('file name does not match its migration id')
       }
       return record
     } catch (error) {
+      // Hosts are asked about often; name each version of a damaged file once.
+      if (loggedDamage.get(path) !== version) {
+        loggedDamage.set(path, version)
+        console.error(`[migration-journal] Could not read this journal; left it unchanged: ${path}`)
+      }
       throw options.unreadable(errorMessage(error))
     }
   }
@@ -69,7 +71,7 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
   }
   return {
     directory,
-    list: (userDataPath, onDamaged) => {
+    list: (userDataPath) => {
       const dir = directory(userDataPath)
       if (!existsSync(dir)) {
         parsed.delete(dir)
@@ -101,19 +103,10 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
       for (const file of files) {
         const version = fileVersion(file.path)
         const cached = prev?.get(file.name)
-        let record = cached?.version === version ? cached.record : null
-        let raw = ''
-        try {
-          record ??= readFile(file.path, file.name.slice(0, -'.json'.length), (text) => {
-            raw = text
-          })
-        } catch (error) {
-          if (!onDamaged) {
-            throw error
-          }
-          onDamaged({ path: file.path, raw, error })
-          continue
-        }
+        const record =
+          cached?.version === version
+            ? cached.record
+            : readFile(file.path, file.name.slice(0, -'.json'.length), version)
         next.set(file.name, { version, record })
         records.push(record)
       }

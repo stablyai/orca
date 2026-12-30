@@ -11,7 +11,7 @@ import {
 } from '../../../managed-server/migration/catalog/orcad-migration-request'
 import {
   listOrcadMigrationCutoverChainForTarget,
-  findOrcadMigrationSourceCutover,
+  listOrcadMigrationSourceCutovers,
   writeOrcadMigrationSourceCutover
 } from '../cutover-journals/orcad-migration-cutover-journal'
 
@@ -57,7 +57,9 @@ async function enableOnce(
   migrationId: string,
   enable: EnableServerAutomation
 ): Promise<string[]> {
-  const cutover = findOrcadMigrationSourceCutover(userDataPath, migrationId)
+  const cutover = listOrcadMigrationSourceCutovers(userDataPath).find(
+    (entry) => entry.migrationId === migrationId
+  )
   const ids = cutover?.automationsToEnableOnServer
   if (!cutover || !isRetainedOrcadMigrationSourceCutover(cutover) || !ids?.length) {
     return []
@@ -81,7 +83,9 @@ async function enableOnce(
       unreachable.push(id)
     }
   }
-  const current = findOrcadMigrationSourceCutover(userDataPath, migrationId)
+  const current = listOrcadMigrationSourceCutovers(userDataPath).find(
+    (entry) => entry.migrationId === migrationId
+  )
   if (current) {
     writeOrcadMigrationSourceCutover(userDataPath, {
       ...current,
