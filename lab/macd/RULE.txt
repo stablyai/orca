@@ -262,7 +262,13 @@ OLDER   Added before any run, same request: #94591 (Retry looks again for older 
           S2  silent, back late   as S1 (own on Node), but the socket comes back only after "Daemon restarted.": the restart can't find the older service, so only the new
                           search can. One Retry: A has its same shell. B a new one.
           S3  silent, older one found   own service frozen (Node), older one reachable all the time. A has its same shell without a click. B shows a message. Retry on B: no
-                          shell of B is started twice and B's old shell lives. Restart from there is only recorded, on both builds: it already ends older terminals today.
+                          shell of B is started twice and B's old shell lives. Restart from there: see below.
+          Changed before any run, asked for by the coordinator:
+          S3 Restart    judged. The same job runs S3 with v1.4.327 first, then with the PR build. The PR may not be worse: the older service lives, and shell A lives, wherever
+                        they did with v1.4.327; not more questions. Of the older service, A and B, nothing may have ended that the question didn't name: a shell only if the
+                        question says open terminals end, the older service only once its shell ended that way. v1.4.327 ending it too is reported as a follow-up, not as passed.
+          H, S2         v1.4.327 doesn't contain #94591, so it can't show who broke it. If one fails on the PR build, the row is repeated on a build of main without the PR
+                        before either is blamed; both runs reported.
 
 KEPT    Added before any run, asked for by the coordinator. No pass or fail: "Restart terminals" said success while an old service went on. Published v1.4.327, whose old service
           is v1.4.326's with one chat and one terminal, or a chat only. Its address files removed, or left in place as the control; on Bun and on Node.

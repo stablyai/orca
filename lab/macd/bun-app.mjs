@@ -513,7 +513,6 @@ async function panes() {
 /** RULE.txt OLDER. */
 async function older() {
   const fix = process.env.FIX === '1'
-  const judge = (ok, name, d) => (fix ? verdict(ok, name, d) : say(`OLDER control: ${ok ? 'yes' : 'no'}: ${name} | ${d ?? ''}`))
   const OLDEST = '1.4.313'
   const sock = join(UD, 'daemon', 'daemon-v74.sock'), away = join(UD, 'lab-daemon-v74.sock')
   const at = (v) => {
@@ -522,8 +521,14 @@ async function older() {
     return m.daemons().find((d) => d.pid === pid) ?? { pid: 0, runtime: 'none' }
   }
   const rows = [['H healthy', 'node'], ['S1 silent', 'node'], ['S1 silent', 'bun'], ['S2 silent, back late', 'node'], ['S3 silent, older one found', 'node']]
-  for (const [row, runtime] of rows) {
-    const why = `${NEW}, ${row}, own on ${runtime}`, kind = row.slice(0, 2)
+  // S3 with v1.4.327 in the same job is what the PR's Restart is compared with.
+  if (fix) rows.splice(4, 0, ['S3 silent, older one found', 'node', BEFORE])
+  let today = null
+  for (const [row, runtime, app = NEW] of rows) {
+    const judged = fix && app === NEW
+    const judge = (ok, name, d) => (judged ? verdict(ok, name, d) : say(`OLDER control: ${ok ? 'yes' : 'no'}: ${name} | ${d ?? ''}`))
+    const use = () => (app === BEFORE ? before() : (m.install(app), own()))
+    const why = `${app}, ${row}, own on ${runtime}`, kind = row.slice(0, 2)
     try {
       // The older service with terminal A.
       m.forget()
@@ -548,8 +553,7 @@ async function older() {
         await until(() => !at(75).pid, 60_000, 1000)
         await m.open()
       } else {
-        m.install(NEW)
-        own()
+        use()
         m.policy(1001, true)
         await m.open()
       }
@@ -559,8 +563,7 @@ async function older() {
       m.cli(['terminal', 'switch', '--terminal', terms.A.handle, '--json'])
       await delay(6000)
       await m.quit()
-      m.install(NEW)
-      own()
+      use()
       const missed = kind !== 'S3'
       if (missed) renameSync(sock, away)
       const back = () => existsSync(away) && renameSync(away, sock)
@@ -574,7 +577,7 @@ async function older() {
       let n = 0
       const shot = async (what) => {
         say(`OLDER ${why}, ${s()} s, ${what}: ${await p.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 1500)).catch((e) => e.message.slice(0, 200))}`)
-        await p.screenshot({ path: join(LAB, `older-${fix ? 'fix' : 'base'}-${kind.trim()}-${runtime}-${n++}.png`), timeout: 15_000 }).catch(() => say('no picture'))
+        await p.screenshot({ path: join(LAB, `older-${judged ? 'fix' : 'base'}-${kind.trim()}-${runtime}-${n++}.png`), timeout: 15_000 }).catch(() => say('no picture'))
       }
       const click = (name, scope = p) => scope.getByRole('button', { name }).first().click({ timeout: 4000 }).then(() => true, () => false)
       const issue = () => p.getByText('Terminal issue').filter({ visible: true }).count()
@@ -641,12 +644,13 @@ async function older() {
         const pressed = Date.now()
         const box = await until(() => p.getByRole('button', { name: /^restart (service|daemon)$/i }).count(), 90_000, 250)
         judge(Boolean(box) && (await click(/^restart (service|daemon)$/i)), `${why}: Restart service is offered`, `${s()} s`)
-        let questions = 0
+        let questions = 0, named = ''
         for (let i = 0; i < 3; i++) {
           const dialog = p.locator('[role=dialog]:visible,[role=alertdialog]:visible').filter({ hasText: /restart/i }).last()
           if (!(await dialog.waitFor({ timeout: 10_000 }).then(() => true, () => false))) break
           await delay(700)
           await shot(`question ${i + 1}`)
+          named += ` ${(await dialog.innerText().catch(() => '')).replace(/\s+/g, ' ')}`
           if (i === 0) judge(nothingEnded(), `${why}: nothing has ended while the question is open`, state())
           if (!(await click(/^restart$/i, dialog))) break
           questions++
@@ -656,7 +660,7 @@ async function older() {
         }
         const settled = s(pressed)
         await shot('settled')
-        say(`OLDER ${why}: ${questions} questions, settled ${settled} s after the button, ${state()}`)
+        say(`OLDER ${why}: ${questions} questions, settled ${settled} s after the button, ${state()}; asked:${named}`)
         if (kind !== 'S3') {
           judge(questions === 1 && !alive(mine.pid), `${why}: one question, the frozen service is gone`, `${questions}, ${state()}`)
           judge(alive(old.pid) && alive(A), `${why}: the older service and A live after the restart`, state())
@@ -683,6 +687,12 @@ async function older() {
           judge(alive(old.pid) && alive(A) && shellsNow().length === count, `${why}: no second shell in the end`, `${count} shells before, ${state()}`)
         } else {
           await tab('A')
+          await delay(8000)
+          const now = { older: alive(old.pid), A: alive(A), questions }
+          const saysTerminals = /open terminals|terminals and agents/i.test(named)
+          judge(questions > 0 && (now.A || saysTerminals) && (alive(B) || saysTerminals) && (now.older || !now.A), `${why}: nothing ended that the question didn't name`, `${state()}; asked:${named}`)
+          if (app === BEFORE) today = now
+          else if (judged) verdict(today && (now.older || !today.older) && (now.A || !today.A) && questions <= today.questions, `${why}: Restart is no worse than ${BEFORE} in the same job`, `${JSON.stringify(today)} -> ${JSON.stringify(now)}`)
           const a = (await issue()) ? 0 : await typed()
           say(`OLDER ${why}: after Restart A has shell ${a || 'none, a message'}, was ${A}; ${state()}`)
         }
