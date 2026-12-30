@@ -6,31 +6,27 @@ import { useTransientToast } from '../components/feedback/TransientToast'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
-import type { HostProfile } from '../host-catalog/host-profile'
-import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import type { MobileHomeData } from '../home/use-mobile-home-data'
 import { threadMenuActions } from './threads/thread-row-actions'
 import { rowThreadSubject } from './threads/thread-subject'
 import { useReopenThread } from './threads/use-reopen-thread'
 import { useThreadActions } from './threads/use-thread-actions'
-import type { useThreadWrites } from './threads/use-thread-writes'
 import type { AgentActivityChange, AgentListRow } from './agent-list-rows'
 import type { AgentListRowHandlers } from './MobileAgentListRows'
-import type { AgentActivityFailure } from './use-agent-activity-writes'
 
 /**
  * Tap opens the agent's tab and marks it read; long-press offers it, its workspace, its title and
  * the desktop's read and clear. Shared by Feed and Agents.
  */
 export function useAgentListRowActions(
-  hosts: readonly HostProfile[],
-  clients: readonly { hostId: string; client: RpcClient }[],
+  {
+    sortedHosts: hosts,
+    allClients: clients,
+    applyAgentActivity: applyActivity,
+    changeThread
+  }: Pick<MobileHomeData, 'sortedHosts' | 'allClients' | 'applyAgentActivity' | 'changeThread'>,
   /** Threads is in front, so a thread that takes a while to reopen may still open over it. */
-  focused: boolean,
-  applyActivity: (
-    rows: readonly AgentListRow[],
-    change: AgentActivityChange
-  ) => Promise<AgentActivityFailure[]>,
-  changeThread: ReturnType<typeof useThreadWrites>['change']
+  focused: boolean
 ) {
   const t = useMobileTranslation()
   const openMobileSession = useOpenMobileSession()

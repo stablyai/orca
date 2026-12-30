@@ -197,11 +197,7 @@ export function UnifiedThreadRow({
             doneDisabled={closing ? 'closing' : busy ? 'running' : undefined}
             snooze={snoozeMenuState(thread, snoozed, snoozable)}
             onOpenChange={setContextOpen}
-            openThreadItems={
-              thread.saved
-                ? undefined
-                : (close) => <OpenThreadMenuItems thread={thread} onClose={close} />
-            }
+            openThreadItems={thread.saved ? undefined : <OpenThreadMenuItems thread={thread} />}
           >
             {row}
           </UnifiedThreadMenu>

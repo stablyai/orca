@@ -37,6 +37,7 @@ export const AUTOMATIC_ACCOUNT_SWITCH_SKIP_REASONS = [
   'not-signed-in',
   'could-not-check',
   'history-cannot-move',
+  'chain_limit',
   'external_login',
   'source_unknown',
   'not_eligible',
@@ -375,13 +376,30 @@ export const accountSignInResultSchema = lazyZodSchema(() =>
           'taken_over',
           'identity_missing',
           'storage',
+          'plan_multiple',
+          'plan_unrecognized',
+          'no_plan',
+          'subscription_required',
+          'verification_required',
+          'ineligible',
+          'invalid_grant',
+          'oauth_denied',
+          'save_failed',
+          'launch_failed',
           'unknown'
         ])
         .optional(),
+      plan_single_answered: z.literal(true).optional(),
       runtime: z.enum(['local', 'wsl'])
     })
     .strict()
-    .refine(({ result, reason }) => result === 'error' || reason === undefined)
+    .refine(
+      ({ provider, result, reason, plan_single_answered }) =>
+        (plan_single_answered === undefined || provider === 'antigravity') &&
+        (reason === undefined ||
+          result === 'error' ||
+          (provider === 'antigravity' && result === 'refused'))
+    )
 )
 export type AccountSignInResultProps = z.infer<typeof accountSignInResultSchema>
 
@@ -435,10 +453,15 @@ export const automaticAccountSwitchEventSchemas = {
     z.strictObject({
       outcome: z.enum(['saved', 'gave_up', 'exited', 'limit', 'unverified']),
       wait: z.enum(['<1s', '1-10s', '10-30s', '30s+']),
-      moment: z.enum(['starting', 'renewing'])
+      moment: z.enum(['starting', 'renewing']),
+      placement: z.enum(['direct', 'relayed'])
     })
   ),
   account_sign_in_result: accountSignInResultSchema,
+  // Committed saved local starts, excluding account moves. Automatic means switching was enabled.
+  codex_account_restore: lazyZodSchema(() =>
+    z.object({ outcome: z.enum(['same', 'automatic', 'changed']) }).strict()
+  ),
   codex_restart_result: codexRestartResultSchema,
   antigravity_unreadable_usage_result: lazyZodSchema(() =>
     z.strictObject({

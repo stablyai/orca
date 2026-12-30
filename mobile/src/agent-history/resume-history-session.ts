@@ -17,7 +17,7 @@ import { prepareMobileAiVaultSessionResume } from './ai-vault-resume-preparation
 import { agentHistoryHostStatusRead } from './mobile-agent-history-operations'
 import { prepareMobileHistoryResumeTarget } from './mobile-history-resume-target-preparation'
 
-export type ResumedHistorySession =
+type ResumedHistorySession =
   | { status: 'resumed'; worktreeId: string; terminal: MobileReviewTerminalTab }
   | { status: 'blocked'; message: string }
 

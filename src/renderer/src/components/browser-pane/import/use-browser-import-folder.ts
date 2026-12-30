@@ -95,6 +95,8 @@ export function folderSource(
     browserLabel: folder.browserLabel,
     profileName: profile.name,
     profileDirectory: profile.id,
+    directoryLabel: profile.directoryLabel,
+    duplicateName: folder.profiles.some((p) => p.id !== profile.id && p.name === profile.name),
     available: {
       history: true,
       extensions: profile.format === 'chromium',
