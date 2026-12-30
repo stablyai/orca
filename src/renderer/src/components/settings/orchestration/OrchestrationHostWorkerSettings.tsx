@@ -147,7 +147,9 @@ export function OrchestrationHostWorkerSettings({
             max={MAX_WORKER_INACTIVITY_MINUTES}
             integer
             disabled={state !== 'ready' || !hostScope.available}
-            onChange={(minutes) => field.update(minutes)}
+            onChange={async (minutes) => {
+              await field.update(minutes)
+            }}
           />
         )
       })}
