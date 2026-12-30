@@ -44,14 +44,14 @@ export function getBrowserSitePermissionDecision(
   return store.get(profileId, origin)?.[permission]
 }
 
-/** Null forgets the answer, so the site is asked again. */
+/** Null forgets the answer, so the site is asked again. False when it applies but could not be saved. */
 export function setBrowserSitePermissionDecisions(
   profileId: string,
   origin: string,
   permissions: readonly BrowserSitePermissionKey[],
   decision: BrowserSitePermissionDecision | null
-): void {
-  store.update(profileId, origin, (current) => {
+): boolean {
+  return store.update(profileId, origin, (current) => {
     // Coalesced prompts settle once per waiting request; skip the durable write when nothing changes.
     if (permissions.every((permission) => (current?.[permission] ?? null) === decision)) {
       return current ?? null

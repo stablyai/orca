@@ -1900,6 +1900,8 @@
         "unavailable": "Tarayıcı kimliği kullanılamıyor."
       },
       "sitePermissions": {
+        "unsaved": "Bu değişiklik şu anda geçerli ancak kaydedilemedi. Orca'dan çıktığınızda kaybolabilir.",
+        "changeFailed": "Bu izin değiştirilemedi. Yeniden deneyin.",
         "allow": "İzin ver",
         "block": "Engelle",
         "ask": "Yeniden sor",

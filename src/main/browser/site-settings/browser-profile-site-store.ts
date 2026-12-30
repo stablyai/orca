@@ -7,12 +7,12 @@ import { durableWriteTempPath, writeFileDurableSync } from '../../filesystem/dur
 export type BrowserProfileSiteStore<Entry> = {
   configure: (profileDirectory: string) => void
   get: (profileId: string, site: string) => Entry | undefined
-  /** `change` gets the saved entry and returns the next one; null forgets the site. */
+  /** `change` gets the saved entry and returns the next one; null forgets the site. False when only memory holds it. */
   update: (
     profileId: string,
     site: string,
     change: (current: Entry | undefined) => Entry | null
-  ) => void
+  ) => boolean
   list: (profileId: string) => [site: string, entry: Entry][]
   forget: (profileId: string) => void
 }
@@ -98,7 +98,7 @@ export function createBrowserProfileSiteStore<Entry>({
     return changed
   }
 
-  const persist = (sites: StoredSites<Entry>): void => {
+  const persist = (sites: StoredSites<Entry>): boolean => {
     try {
       const path = storePath()
       cached = { path, sites, unsaved: true }
@@ -109,22 +109,24 @@ export function createBrowserProfileSiteStore<Entry>({
         `${JSON.stringify({ version: 1, profiles: sites }, null, 2)}\n`
       )
       cached = { path, sites }
+      return true
     } catch (error) {
       // Keep cached site preferences usable when a disk write fails.
       console.error(`[browser] Could not save ${description}:`, error)
+      return false
     }
   }
 
-  const apply = (change: SitesChange<Entry>): void => {
+  const apply = (change: SitesChange<Entry>): boolean => {
     const sites = load()
     const next = change(sites)
     if (waiting) {
       waiting.sites = next
       // Kept even when nothing changed: the saved sites can still hold what it removes.
       waiting.changes.push(change)
-    } else if (next !== sites || cached?.unsaved) {
-      persist(next)
+      return false
     }
+    return next === sites && !cached?.unsaved ? true : persist(next)
   }
 
   return {
@@ -149,7 +151,7 @@ export function createBrowserProfileSiteStore<Entry>({
       }),
     list: (profileId) =>
       Object.entries(load()[profileId] ?? {}).sort(([a], [b]) => a.localeCompare(b)),
-    forget: (profileId) =>
+    forget: (profileId) => {
       apply((stored) => {
         if (!(profileId in stored)) {
           return stored
@@ -157,5 +159,6 @@ export function createBrowserProfileSiteStore<Entry>({
         const { [profileId]: _forgotten, ...rest } = stored
         return rest
       })
+    }
   }
 }

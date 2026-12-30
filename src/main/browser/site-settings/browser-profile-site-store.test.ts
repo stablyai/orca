@@ -80,7 +80,7 @@ describe('site settings whose file cannot be read', () => {
 
   it('uses an answer given meanwhile at once, and adds it to the saved ones later', () => {
     readFailure.code = 'EBUSY'
-    setBrowserSitePermissionDecisions('work', MEET, ['location'], 'allow')
+    expect(setBrowserSitePermissionDecisions('work', MEET, ['location'], 'allow')).toBe(false)
     expect(getBrowserSitePermissionDecision('work', MEET, 'location')).toBe('allow')
     readFailure.code = null
     expect(onDisk()).toEqual(saved)
@@ -122,10 +122,10 @@ it('saves an answer again when it is repeated after a failed save', () => {
   rmSync(file)
   // A folder in the file's place makes the save fail.
   mkdirSync(file)
-  setBrowserSitePermissionDecisions('work', NEW_SITE, ['camera'], 'block')
+  expect(setBrowserSitePermissionDecisions('work', NEW_SITE, ['camera'], 'block')).toBe(false)
   rmSync(file, { recursive: true })
 
-  setBrowserSitePermissionDecisions('work', NEW_SITE, ['camera'], 'block')
+  expect(setBrowserSitePermissionDecisions('work', NEW_SITE, ['camera'], 'block')).toBe(true)
   expect(onDisk()).toEqual({ ...saved, work: { ...saved.work, [NEW_SITE]: { camera: 'block' } } })
 })
 

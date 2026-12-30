@@ -37,6 +37,7 @@ import {
 import {
   isBrowserSitePermissionKey,
   isValidBrowserSitePermissionDecision,
+  type BrowserSitePermissionChange,
   type BrowserSitePermissionEntry
 } from '../../../shared/browser/site-settings/browser-site-permission'
 
@@ -194,12 +195,12 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
     (
       event,
       args: { profileId: string; origin: string; permission: unknown; decision: unknown }
-    ): BrowserSitePermissionEntry[] => {
+    ): BrowserSitePermissionChange => {
       if (
         !isTrustedBrowserRenderer(event.sender) ||
         !browserSessionRegistry.getProfile(args.profileId)
       ) {
-        return []
+        throw new Error('Unknown browser profile')
       }
       if (
         !isBrowserSitePermissionKey(args.permission) ||
@@ -208,13 +209,13 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
       ) {
         throw new Error('Unsupported site permission change')
       }
-      setBrowserSitePermissionDecisions(
+      const saved = setBrowserSitePermissionDecisions(
         args.profileId,
         args.origin,
         [args.permission],
         args.decision
       )
-      return listBrowserSitePermissions(args.profileId)
+      return { entries: listBrowserSitePermissions(args.profileId), saved }
     }
   )
 
