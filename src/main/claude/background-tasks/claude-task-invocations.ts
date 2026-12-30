@@ -177,8 +177,9 @@ export class ClaudeTaskInvocations {
     }
   }
 
-  /** Each list is the full set, sent after a task's own ending, so a task that left it has ended
-   *  even when that ending was lost. One never listed proves nothing: its start may be newer. */
+  /** Each list is the full set, so a task that left it has ended even when that ending was lost.
+   *  Claude before 2.1.292 sends the list first, so a terminal frame may still follow. One never
+   *  listed proves nothing: its start may be newer. */
   private observeListed(message: Record<string, unknown>): void {
     const ids = Array.isArray(message.tasks)
       ? message.tasks.map((entry) => taskId(record(entry) ?? {}))

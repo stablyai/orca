@@ -38,6 +38,10 @@ import { ClaudeOverflowTerminalRows } from './claude-overflow-terminal-rows'
 
 const MAX_TASK_ROWS = 64
 
+/** An unverifiable row settled without its ending, which may still arrive. */
+const awaitsClaudeTaskEnding = ({ block }: ClaudeBackgroundTaskRow): boolean =>
+  block.state === 'unverifiable' || !isSettledBackgroundTaskState(block.state)
+
 export type ClaudeBackgroundTaskRowsDeps = {
   sink: StructuredAgentSessionEventSink
   /** Require a forwarded top-level invocation on first admission to exclude nested children. */
@@ -277,7 +281,7 @@ export class ClaudeBackgroundTaskRows {
     if (!row) {
       return this.openTerminalRow(id, message)
     }
-    const wasLive = !isSettledBackgroundTaskState(row.block.state)
+    const wasLive = awaitsClaudeTaskEnding(row)
     finalizeClaudeBackgroundTaskRow(row, message, this.now())
     if (row.block.usageLimitedAgents) {
       // wakeClaudeTaskNotification has already opened the reply when Claude was idle.
@@ -316,11 +320,7 @@ export class ClaudeBackgroundTaskRows {
       return false
     }
     const row = this.rows.get(id)
-    if (
-      row &&
-      isSettledBackgroundTaskState(row.block.state) &&
-      row.block.state !== 'unverifiable'
-    ) {
+    if (row && !awaitsClaudeTaskEnding(row)) {
       return true
     }
     const patch = record(message.patch)
@@ -345,7 +345,7 @@ export class ClaudeBackgroundTaskRows {
     if (!row) {
       return
     }
-    const wasLive = !isSettledBackgroundTaskState(row.block.state)
+    const wasLive = awaitsClaudeTaskEnding(row)
     reviseClaudeBackgroundTaskRow(row, change, this.now())
     this.write(id, wasLive, lifecycle)
   }

@@ -83,7 +83,8 @@ export class ClaudeChildWorkDecoder {
       }
       for (const id of this.taskInvocations.unlistedBy(message)) {
         if (this.live.get(id)?.kind === 'command') {
-          this.end(id, undefined, {}, ownerOf)
+          // Older versions send the ending after the list, and only that says whether it notifies.
+          this.end(id, undefined, {}, ownerOf, false)
         }
       }
       return
@@ -322,9 +323,11 @@ export class ClaudeChildWorkDecoder {
     id: string,
     status: unknown,
     reported: EndedClaudeTask['reported'] & { runId?: string },
-    ownerOf?: ClaudeToolOwner
+    ownerOf?: ClaudeToolOwner,
+    notifies = true
   ): void {
     const task = this.live.get(id)
+    const invocation = this.taskInvocations.get(id, reported.runId)
     this.taskInvocations.settle(id, status, reported.runId ?? task?.toolUseId)
     this.childrenByOwner.forget(id, task)
     this.live.delete(id)
@@ -337,9 +340,13 @@ export class ClaudeChildWorkDecoder {
       // Kept only for an agent a task it launched can wake.
       ...(task?.kind === 'agent' ? { task, reported } : {})
     })
-    if (outcome !== 'cancelled') {
+    if (notifies && outcome !== 'cancelled') {
       // Every ending but a stop notifies, which wakes the subagent that launched the task.
-      this.wake.fromEnding(reported.runId ?? task?.toolUseId, ownerOf, task?.parentTaskId)
+      this.wake.fromEnding(
+        reported.runId ?? task?.toolUseId ?? invocation?.toolUseId,
+        ownerOf,
+        task?.parentTaskId ?? invocation?.parentTaskId
+      )
     }
     this.pending.push((at) => childWorkEndedEvidence(id, reported.runId, outcome, at, reported))
     // Its own foreground commands could not outlive it either.

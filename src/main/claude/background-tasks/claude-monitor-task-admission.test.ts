@@ -187,5 +187,23 @@ describe('Claude background task rows', () => {
       status: 'completed'
     })
     expect([row(TASK), row('lost')]).toEqual(['idle', 'done'])
+
+    // Older Claude versions send the shorter list before the ending; only the ending may wake
+    // the finished subagent that started the command.
+    const system = (subtype: string, fields: Record<string, unknown>) =>
+      frame({ type: 'system', subtype, ...fields })
+    system('task_started', { task_id: 'agent', tool_use_id: 'spawn', task_type: 'local_agent' })
+    system('task_notification', { task_id: 'agent', tool_use_id: 'spawn', status: 'completed' })
+    const endAfterList = (task_id: string, patchStatus: string, status: string) => {
+      system('task_started', { task_id, task_type: 'local_bash', parent_task_id: 'agent' })
+      list(task_id)
+      list()
+      expect([live.has(task_id), live.has('agent')]).toEqual([false, false])
+      system('task_updated', { task_id, patch: { status: patchStatus } })
+      system('task_notification', { task_id, status })
+      return live.has('agent')
+    }
+    expect(endAfterList('stopped', 'killed', 'stopped')).toBe(false)
+    expect(endAfterList('finished', 'completed', 'completed')).toBe(true)
   })
 })
