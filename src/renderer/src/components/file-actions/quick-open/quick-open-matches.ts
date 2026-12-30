@@ -5,7 +5,6 @@ import {
 import {
   findQuickOpenDiffTarget,
   preferListedQuickOpenTarget,
-  quickOpenPathText,
   type QuickOpenQueryTarget
 } from '#shared/quick-open/quick-open-query-target'
 import { rankQuickOpenFilesWithHistory } from './quick-open-history-ranking'
@@ -38,14 +37,15 @@ export function findQuickOpenMatches(
   const others = matches.filter(({ path }) => path !== diffRow.path)
   const best = matches[0]
   const ordered =
-    best && best.path !== diffRow.path && outranksDiffPath(best.path, query, history)
+    best && best.path !== diffRow.path && outranksDiffPath(best.path, parsed.pathQuery, history)
       ? [best, diffRow, ...others.slice(1)]
       : [diffRow, ...others]
   return ordered.slice(0, QUICK_OPEN_RESULT_LIMIT)
 }
 
-/** A recent file, or one in a real folder named like the typed `a/` or `b/`. */
-function outranksDiffPath(path: string, query: string, history: readonly string[]): boolean {
-  const folder = quickOpenPathText(query).slice(0, 2)
-  return history.includes(path) || `/${lowerQuickOpenText(path)}`.includes(`/${folder}`)
+/** Holds the whole typed path, and is a recent file or sits in a real folder named like the typed `a/` or `b/`. */
+function outranksDiffPath(path: string, pathQuery: string, history: readonly string[]): boolean {
+  const typed = lowerQuickOpenText(pathQuery)
+  const lower = lowerQuickOpenText(path)
+  return lower.includes(typed) && (history.includes(path) || `/${lower}`.includes(`/${typed}`))
 }
