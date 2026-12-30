@@ -4,6 +4,7 @@ import { ReplaceStep } from '@tiptap/pm/transform'
 
 const EXACT_STEP_REMAP_LIMIT = 32
 const CROSS_TR_REMAP_LIMIT = 1024
+export const CELL_CHECKBOX_CLOSE_HISTORY_META = 'close-history'
 
 type Range = [number, number]
 type ScanCtx = {
@@ -98,16 +99,24 @@ function collectRanges(
   doc: ProseMirrorNode,
   checkboxType: ProseMirrorNode['type'],
   skipMetaKey: PluginKey
-): { ranges: Range[]; simple: boolean } {
+): { ranges: Range[]; simple: boolean; shouldCloseHistory: boolean } {
   const maxPos = doc.content.size
   const ranges: Range[] = []
   let remainingMaps = trs.reduce((sum, tr) => sum + tr.mapping.maps.length, 0)
   let simple = true
+  let shouldCloseHistory = false
   let leadingInserts = 0
   for (let i = 0; i < trs.length; i += 1) {
     const tr = trs[i]
     remainingMaps -= tr.mapping.maps.length
-    if (!tr.docChanged || tr.getMeta(skipMetaKey) === true) {
+    if (!tr.docChanged) {
+      continue
+    }
+    const skipMeta: unknown = tr.getMeta(skipMetaKey)
+    if (skipMeta) {
+      if (skipMeta === CELL_CHECKBOX_CLOSE_HISTORY_META) {
+        shouldCloseHistory = true
+      }
       continue
     }
     if (simple) {
@@ -167,7 +176,7 @@ function collectRanges(
     }
   }
   if (ranges.length <= 1) {
-    return { ranges, simple }
+    return { ranges, simple, shouldCloseHistory }
   }
   ranges.sort((a, b) => a[0] - b[0] || a[1] - b[1])
   const merged: Range[] = [ranges[0]]
@@ -180,7 +189,7 @@ function collectRanges(
       merged.push(next)
     }
   }
-  return { ranges: merged, simple }
+  return { ranges: merged, simple, shouldCloseHistory }
 }
 
 function handleLeaf(
@@ -340,11 +349,16 @@ export function findInvalidCellCheckboxesInTransactions(
   newState: EditorState,
   checkboxType: ProseMirrorNode['type'],
   skipMetaKey: PluginKey
-): Map<number, ProseMirrorNode> {
+): { invalid: Map<number, ProseMirrorNode>; shouldCloseHistory: boolean } {
   const invalid = new Map<number, ProseMirrorNode>()
-  const { ranges, simple } = collectRanges(trs, newState.doc, checkboxType, skipMetaKey)
+  const { ranges, simple, shouldCloseHistory } = collectRanges(
+    trs,
+    newState.doc,
+    checkboxType,
+    skipMetaKey
+  )
   if (ranges.length === 0) {
-    return invalid
+    return { invalid, shouldCloseHistory }
   }
   const { $from, $to } = newState.selection
   const anchors = $from.pos === $to.pos ? [$from] : [$from, $to]
@@ -364,5 +378,5 @@ export function findInvalidCellCheckboxesInTransactions(
   } else {
     scanRanges(newState.doc, 0, 0, 0, ranges.length, ctx)
   }
-  return invalid
+  return { invalid, shouldCloseHistory }
 }

@@ -26,7 +26,7 @@ export async function detectAvailableFirefox(options?: {
 
 export async function detectInstalledBrowserByFamily(
   family: string,
-  options?: { requireCookies?: boolean }
+  options?: { requireCookies?: boolean; profileDirectory?: string }
 ): Promise<DetectedBrowser | null> {
   if (family === 'firefox') {
     return detectAvailableFirefox(options)

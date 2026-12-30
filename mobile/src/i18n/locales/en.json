@@ -2647,7 +2647,10 @@
       "noConflicts": "No conflicts"
     },
     "checkStatus": {
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "actionRequired": "Action required",
+      "checksNeedAction_one": "{{count}} check needs action",
+      "checksNeedAction_other": "{{count}} checks need action"
     },
     "gitlabMergeState": {
       "mergedHint": "This merge request is already merged",
@@ -9614,6 +9617,7 @@
       "agent": "Agent",
       "project": "Project",
       "unavailable": "Unavailable",
+      "updateNeeded": "Update needed",
       "workspace": "Workspace",
       "instructions": "Instructions",
       "runNow": "Run now",
@@ -10764,6 +10768,19 @@
       "resolved": "Comment by {{author}} marked as resolved",
       "spam": "Comment by {{author}} marked as spam",
       "hidden": "Hidden comment by {{author}}"
+    }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "Connecting",
+      "disconnected": "Disconnected",
+      "error": "Needs attention",
+      "provisioning": "Provisioning",
+      "resumeFailed": "Resume failed",
+      "setupFailed": "Setup failed",
+      "suspended": "Suspended",
+      "update": "Update needed",
+      "waking": "Waking"
     }
   }
 }

@@ -100,6 +100,7 @@ export class PtyEndingPart implements PtyEnding {
   private claimIntentionalStops(exit: PtyExit): ClaimedPtyExit {
     const { intentionalPtyStops } = this.deps.records
     const endedIncarnationId = exit.incarnationId ?? exit.pty?.incarnationId
+    intentionalPtyStops.noteExit(exit.ptyId, endedIncarnationId, exit.reportedCause)
     const intentionalStops = intentionalPtyStops.claimExit(exit.ptyId, endedIncarnationId)
     return {
       ...exit,
