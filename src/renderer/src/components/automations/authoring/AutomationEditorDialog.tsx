@@ -10,6 +10,7 @@ import {
   automationLaunchWorkspace
 } from './automation-launch-surface'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { currentFocusTarget, returnFocusFromBody } from '@/components/languages/focus-return'
 import { useManageProjectsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
@@ -168,6 +169,7 @@ export function AutomationEditorDialog({
     trigger: HTMLElement | null
     afterDiscard?: () => void
   } | null>(null)
+  const openerRef = React.useRef<HTMLElement>(null)
   const lastEditorFocus = React.useRef<HTMLElement>(null)
   const templateButtonRef = React.useRef<HTMLButtonElement>(null)
   const nameRef = React.useRef<HTMLTextAreaElement>(null)
@@ -264,10 +266,12 @@ export function AutomationEditorDialog({
         onInteractOutside={guardOutsideDismiss}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
+          openerRef.current = currentFocusTarget()
           // A named automation keeps its name safe from stray keys, as New bot does with a template's.
           const first = draft.name ? dialogContentRef : nameRef
           first.current?.focus()
         }}
+        onCloseAutoFocus={() => returnFocusFromBody(openerRef.current)}
         onEscapeKeyDown={(event) => {
           // Radix listens on document; scope editor lookup through the dialog ref rather than currentTarget.
           const dialog =
