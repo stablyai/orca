@@ -62,10 +62,7 @@ export function persistingFetch(url: string): FetchImplementation {
   }
 }
 
-export async function readPersistedJwks(
-  url: string,
-  now = Date.now()
-): Promise<JSONWebKeySet | null> {
+async function readPersistedJwks(url: string, now = Date.now()): Promise<JSONWebKeySet | null> {
   const cache = edgeCache()
   if (!cache) {
     return null
