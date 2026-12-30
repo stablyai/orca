@@ -8128,9 +8128,7 @@
           "confirmHost": "En {{host}}.",
           "confirmPermanent": "Esto no se puede deshacer.",
           "failed": "No se pudieron eliminar habilidades",
-          "hostUnavailable": "No se pudo acceder al equipo seleccionado. Actualiza la lista e inténtalo de nuevo.",
           "hostUnresolved": "Todavía se está buscando el equipo donde están guardadas estas habilidades.",
-          "hostUpdateRequired": "Actualiza Orca en el equipo seleccionado para eliminar habilidades.",
           "nothingOne": "Esa habilidad no se puede eliminar desde aquí.",
           "placementSummaryParts": "Elimina {{parts}} en {{roots}}.",
           "placementJoin": " y ",
@@ -17951,6 +17949,13 @@
             "createInProgress": "Creando PR...",
             "workspaceHostUnresolved": "No se ha podido resolver el host del espacio de trabajo. Actualiza el espacio de trabajo e inténtalo de nuevo.",
             "branchDiscoveryFailed": "No se pudieron detectar las ramas."
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "Rama base, {{value0}}",
+            "pushAndCreateDraft": "Hacer push y crear borrador de {{value0}}",
+            "createDraft": "Crear borrador de {{value0}}",
+            "generate": "Generar título y descripción",
+            "stop": "Dejar de generar título y descripción"
           }
         }
       },
