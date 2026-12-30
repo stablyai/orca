@@ -1,8 +1,8 @@
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   PLUGIN_APP_THEME_TOKENS,
   type PluginThemeRegistration
-} from '../../../../shared/plugins/artifacts/plugin-theme-artifact'
+} from '#shared/plugins/artifacts/plugin-theme-artifact'
 import {
   browserColorProbe,
   HOST_PILL_OUTLINE_MIX_TOKEN,
@@ -16,7 +16,7 @@ import { CHAT_HINT_MIX_TOKEN, chatHintMix } from './chat-hint-mix'
 import { noticeSurfaceTokens } from './notice-surface-tokens'
 import { tabContrastTokens } from './tab-contrast-mix'
 import { themeAccentButtonTokens } from './theme-accent-button-tokens'
-import { isPaintableThemeColorValue } from '../../../../shared/theme/theme-color-value-policy'
+import { isPaintableThemeColorValue } from '#shared/theme/theme-color-value-policy'
 
 export type DocumentThemePreference = GlobalSettings['theme']
 

@@ -19,10 +19,10 @@ import {
   buildDirectWorkItemStartup,
   resolveDirectWorkItemAgent
 } from '@/lib/workspace/creation/work-item/launch-work-item-direct-agent-routing'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AppState } from '@/store/types'
 import type { RepoHostFields } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
-import type { ProjectExecutionRuntimeResolution } from '../../../../../../shared/execution-host/project-execution-runtime'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import type {
   DirectWorkItemLaunchInputs,
   LaunchWorkItemDirectArgs

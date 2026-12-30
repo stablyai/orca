@@ -1,4 +1,4 @@
-import { wslNotRunningRefusalDistro } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { wslNotRunningRefusalDistro } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { useAppStore } from '../../../store/index'
 import { subscribeWslDistroRunning } from './wsl-distro-running-signal'
 

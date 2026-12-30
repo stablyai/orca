@@ -261,6 +261,12 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       args: z.array(z.unknown()).max(4)
     }),
     z.object({
+      op: z.literal('profileRelaunch'),
+      senderId: z.number().int().nonnegative(),
+      reason: z.enum(['profile-switch', 'profile-transfer']),
+      notice: z.enum(['profile-switched', 'project-moved']).optional()
+    }),
+    z.object({
       op: z.literal('openExternal'),
       url: z.string(),
       consoleOrigin: z.string().optional()
@@ -288,6 +294,8 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       settings: z.record(z.string(), z.unknown())
     }),
     z.object({ op: z.literal('sshHolds'), value: z.unknown() }),
+    z.object({ op: z.literal('isOwnAppProcess'), pid: z.number().int().positive() }),
+    z.object({ op: z.literal('clearServerStorage'), environmentId: z.string().min(1) }),
     z.object({ op: z.literal('clearSshBrowserStorage'), targetId: z.string().min(1) }),
     z.object({ op: z.literal('profileSaveDelay'), delayed: z.boolean() }),
     z.object({

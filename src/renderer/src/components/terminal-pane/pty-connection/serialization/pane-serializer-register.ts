@@ -1,4 +1,4 @@
-import { buildProcessBoundaryGround } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { buildProcessBoundaryGround } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import {
   readSavedCursorRegister,
   serializeWithAbsoluteCursor
