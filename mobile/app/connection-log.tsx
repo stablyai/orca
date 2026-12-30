@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import * as Clipboard from 'expo-clipboard'
+import { useShownRead } from '../src/account/computers/use-account-computers'
 import { loadHosts } from '../src/host-catalog/host-store'
 import { mergeConnectionHistory } from '../src/diagnostics/connection/connection-log-buffer'
 import { connectionLogStore } from '../src/diagnostics/connection/persisted-connection-log-store'
@@ -25,6 +26,7 @@ import type { HostProfile } from '../src/host-catalog/host-profile'
 
 // Keep empty snapshot identity stable or useSyncExternalStore rerenders forever.
 const EMPTY_ENTRIES: readonly ConnectionLogEntry[] = []
+const NO_HOSTS: HostProfile[] = []
 const subscribeAppLog = (listener: () => void) =>
   connectionLogStore.subscribe(NATIVE_APP_LOG_ID, listener)
 const getAppLog = () => connectionLogStore.get(NATIVE_APP_LOG_ID)
@@ -35,20 +37,8 @@ export default function NativeConnectionLogRoute() {
   const router = useRouter()
   const params = useLocalSearchParams<{ hostId?: string }>()
   const routeKey = useMemo(() => recomputeOn([params.hostId], () => ({})), [params.hostId])
-  const [hosts, setHosts] = useState<HostProfile[]>([])
+  const hosts = useShownRead(loadHosts) ?? NO_HOSTS
   const [manualSelection, setManualSelection] = useState<DiagnosticsHostSelection | null>(null)
-
-  useEffect(() => {
-    let stale = false
-    void loadHosts().then((loaded) => {
-      if (!stale) {
-        setHosts(loaded)
-      }
-    })
-    return () => {
-      stale = true
-    }
-  }, [])
 
   const selectedId = resolveDiagnosticsHostId(hosts, params.hostId, manualSelection, routeKey)
   const selected = hosts.find((host) => host.id === selectedId) ?? null

@@ -203,3 +203,85 @@ it.skipIf(!bun)('does not block writable close() on concurrent WAL readers under
   // PASSIVE checkpoint returns immediately instead of waiting for the 10s busy timeout.
   expect(result.closeMs).toBeLessThan(2_000)
 })
+
+const INT64_CONTRACT_CHILD = `
+import SyncDatabase from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'sync-database.ts')).href)}
+
+const db = new SyncDatabase(':memory:')
+const stmt = db.prepare('SELECT ? AS integer')
+for (const value of [-(1n << 63n), -(1n << 63n) + 1n, -(1n << 53n), 1n << 53n, (1n << 53n) + 1n, (1n << 63n) - 1n]) {
+  for (const kind of ['get', 'all', 'iterate']) {
+    let threwRangeError = false
+    try {
+      if (kind === 'get') stmt.get(value)
+      else if (kind === 'all') stmt.all(value)
+      else [...stmt.iterate(value)]
+    } catch (error) {
+      threwRangeError = error instanceof RangeError
+    }
+    if (!threwRangeError) throw new Error('expected RangeError for ' + value + ' in ' + kind)
+  }
+  stmt.setReadBigInts(true)
+  if (stmt.get(value)?.integer !== value) throw new Error('expected bigint get for ' + value)
+  if (stmt.all(value)[0]?.integer !== value) throw new Error('expected bigint all for ' + value)
+  if ([...stmt.iterate(value)][0]?.integer !== value) throw new Error('expected bigint iterate for ' + value)
+  stmt.setReadBigInts(false)
+}
+db.exec('CREATE TABLE values_by_type(value); INSERT INTO values_by_type VALUES(CAST(-9223372036854775808 AS REAL))')
+const realRow = db.prepare('SELECT value FROM values_by_type').get()
+if (realRow?.value !== Number(-(1n << 63n))) throw new Error('expected REAL value to survive number mode')
+db.exec('CREATE TABLE items(id INTEGER PRIMARY KEY)')
+const rowid = 9007199254740993n
+const inserted = db.prepare('INSERT INTO items VALUES(?)').run(rowid)
+if (inserted.changes !== 1 || inserted.lastInsertRowid !== rowid) {
+  throw new Error('expected exact large rowid on INSERT: ' + JSON.stringify({ changes: String(inserted.changes), rowid: String(inserted.lastInsertRowid) }))
+}
+const updated = db.prepare('UPDATE items SET id=id').run()
+if (updated.changes !== 1 || updated.lastInsertRowid !== rowid) {
+  throw new Error('expected exact large rowid on UPDATE: ' + JSON.stringify({ changes: String(updated.changes), rowid: String(updated.lastInsertRowid) }))
+}
+// Mid-iteration setReadBigInts switches (both false->true and true->false) apply to subsequent yields.
+const switchStmt = db.prepare('SELECT 1 AS n UNION ALL SELECT 2 UNION ALL SELECT 9007199254740993')
+const itToBig = switchStmt.iterate()
+if (itToBig.next().value?.n !== 1) throw new Error('expected initial number yield')
+switchStmt.setReadBigInts(true)
+if (itToBig.next().value?.n !== 2n) throw new Error('expected switched bigint yield')
+if (itToBig.next().value?.n !== 9007199254740993n) throw new Error('expected large bigint yield after switch')
+itToBig.return?.()
+const itToNum = switchStmt.iterate()
+if (itToNum.next().value?.n !== 1n) throw new Error('expected initial bigint yield')
+switchStmt.setReadBigInts(false)
+if (itToNum.next().value?.n !== 2) throw new Error('expected switched number yield')
+let threwAfterSwitch = false
+try {
+  itToNum.next()
+} catch (error) {
+  threwAfterSwitch = error instanceof RangeError
+}
+if (!threwAfterSwitch) throw new Error('expected RangeError after switching back to number mode')
+// Overridden SQL changes()/last_insert_rowid() functions must not corrupt or throw during run().
+const fnDb = new SyncDatabase(':memory:')
+fnDb.exec('CREATE TABLE items(id INTEGER PRIMARY KEY)')
+fnDb.function('changes', () => {
+  throw new Error('custom changes should not run')
+})
+fnDb.function('last_insert_rowid', () => 999)
+const rowid2 = 9007199254740995n
+const isolated = fnDb.prepare('INSERT INTO items VALUES(?)').run(rowid2)
+if (isolated.changes !== 1 || isolated.lastInsertRowid !== rowid2) {
+  throw new Error('expected isolated write metadata with custom SQL functions')
+}
+fnDb.close()
+db.close()
+console.log('ok')
+`
+
+it.skipIf(!bun)('preserves 64-bit integer safety and large write rowids under Bun', () => {
+  const child = spawnSync(bun!, ['-e', INT64_CONTRACT_CHILD], {
+    encoding: 'utf8',
+    timeout: 15_000
+  })
+  expect(child.stderr).toBe('')
+  expect(child.status).toBe(0)
+  expect(child.stdout.trim()).toBe('ok')
+})

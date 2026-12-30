@@ -16,7 +16,7 @@ import { stageTarget } from './structured-agent-session-staged-target.test-fixtu
 
 const gate = vi.hoisted(() => ({ released: true }))
 vi.mock(
-  '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
+  '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
   () => ({ isAgentSessionProviderSwitchReleased: () => gate.released })
 )
 

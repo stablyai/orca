@@ -1,5 +1,5 @@
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { withRuntimeUnreachableHint } from './runtime-environment-unreachable-hint'
 
 export function withTailscaleHintForResponse<TResult>(

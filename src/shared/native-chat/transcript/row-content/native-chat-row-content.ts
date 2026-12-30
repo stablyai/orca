@@ -11,7 +11,12 @@ import {
   isReplacedSubagentGroupTwin,
   subagentGroupBlocks
 } from '../subagents/native-chat-subagent-summary'
-import { isSubagentGroupBlock, isTextBlock, type NativeChatBlock } from '../../native-chat-types'
+import {
+  isSubagentGroupBlock,
+  isTextBlock,
+  type NativeChatBlock,
+  type NativeChatToolCallBlock
+} from '../../native-chat-types'
 import { splitNativeChatBlocks } from '../../tools/native-chat-tool-fold'
 import { nativeChatProseToMarkdown } from './native-chat-prose'
 
@@ -32,13 +37,22 @@ export function isBlankTextBlock(block: NativeChatBlock): boolean {
 }
 
 function derive(blocks: readonly NativeChatBlock[]) {
+  let runningCall: NativeChatToolCallBlock | undefined
+  let hasStatelessCall = false
   const split = splitNativeChatBlocks(
-    blocks.filter(
-      (block) =>
+    blocks.filter((block) => {
+      if (block.type === 'tool-call') {
+        const { state } = block
+        runningCall = state === 'running' ? block : runningCall
+        hasStatelessCall ||= state === undefined
+        return true
+      }
+      return (
         !isBlankTextBlock(block) &&
         !isWordlessProviderFrameBlock(block) &&
         !isNativeChatProviderTurnStartBlock(block)
-    )
+      )
+    })
   )
   const groups = subagentGroupBlocks(split.prose)
   const tasks = backgroundTaskBlocks(split.prose)
@@ -53,6 +67,10 @@ function derive(blocks: readonly NativeChatBlock[]) {
   const content = {
     prose,
     tools: split.tools,
+    /** The newest call whose own state says it runs. */
+    runningCall,
+    /** Whether a call has no state, so runs until its result arrives. */
+    hasStatelessCall,
     subagentGroups: groups,
     backgroundTasks: tasks,
     hasText: prose.some(isTextBlock),

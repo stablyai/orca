@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
+import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
 import { withLocalWslMovedChatIds } from './wsl-moved-local-chat-ids'
 
 it("lists the chats a moved folder workspace keeps here and any deleted here, not the host's", async () => {

@@ -13,6 +13,7 @@ import { runWslDistroAsHost } from '@/runtime/hosts/wsl/wsl-host-offer-actions'
 import { openWslMoveDialogFor } from './wsl-move-entry'
 import { findWslHostForDistro } from './wsl-move-scope-rows'
 import { shortWslFailureReason } from './wsl-failure-reason'
+import { isWslBridgeHostSetupRunning, trackWslBridgeHostSetup } from './wsl-bridge-host-setup'
 
 type Refusal = Extract<WslHostAddResult, { ok: false }>
 
@@ -40,21 +41,26 @@ export function toastMoveFailed(distro: string, reason: string | null, refusal?:
 
 /**
  * Opens the existing move for the distro; a distro with no host yet is added first, as the add
- * offer does. Every failure ends in one toast, so a click never does nothing visible.
+ * offer does. Every failure ends in one toast. Does nothing while that distro is being set up.
  */
 export async function moveWslBridgeDistro(
   distro: string,
   only?: Parameters<typeof openWslMoveDialogFor>[1]
 ): Promise<void> {
+  if (isWslBridgeHostSetupRunning(distro)) {
+    return
+  }
   dismissWslHostSetupFailure(moveFailedKey(distro))
   try {
     if (!findWslHostForDistro(useAppStore.getState().runtimeEnvironments, distro)) {
       // The user's click is what may start it, as with the add-project offer's "Run as host".
-      const refusal = await runWslDistroAsHost(distro, {
-        readWslHostsSetting: () => isWslHostsSettingOn(useAppStore.getState().settings),
-        updateSettings: (updates) => useAppStore.getState().updateSettingsOrThrow(updates),
-        addWslHost: addWslHostDistro
-      })
+      const refusal = await trackWslBridgeHostSetup(distro, () =>
+        runWslDistroAsHost(distro, {
+          readWslHostsSetting: () => isWslHostsSettingOn(useAppStore.getState().settings),
+          updateSettings: (updates) => useAppStore.getState().updateSettingsOrThrow(updates),
+          addWslHost: addWslHostDistro
+        })
+      )
       if (refusal) {
         toastMoveFailed(distro, refusalReason(refusal), refusal)
         return

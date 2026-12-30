@@ -96,7 +96,7 @@ export function scheduleRichMarkdownBlobImageImport({
         }
         destination.assertCurrent?.()
         // Why: the temp file is local, as for OS clipboard images; the import uploads it to SSH/runtime owners.
-        const tempPath = await callRuntimeRpc<string>(
+        const tempPath = await callRuntimeRpc(
           { kind: 'local' },
           'clipboard.saveImageAsTempFile',
           { contentBase64 },

@@ -1,5 +1,5 @@
 import { startSpan } from '../../../observability/tracer'
-import type { SharedControlSocketCloseRecord } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
+import type { SharedControlSocketCloseRecord } from '#shared/remote-runtime/control/remote-runtime-shared-control-types'
 
 /** One trace span per closed control socket, so a support bundle shows why a host reconnected. */
 export function traceSharedControlSocketClose(

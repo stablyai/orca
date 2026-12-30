@@ -1,21 +1,18 @@
 import { randomUUID } from 'node:crypto'
 import { setImmediate as yieldToHost } from 'node:timers/promises'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   getRepoIdFromWorktreeId,
   getRepoMainWorktreeId,
   splitWorktreeId,
   worktreeIdentityKey
-} from '../../../shared/worktree/id'
+} from '#shared/worktree/id'
 import {
   beginWorkspaceCleanupRemovalSnapshotPruneBatch,
   finishWorkspaceCleanupRemovalSnapshotPruneBatch
 } from '../../workspaces/cleanup/workspace-cleanup-removal-snapshot-prune'
-import {
-  getRepoExecutionHostId,
-  toSshExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
+import { getRepoExecutionHostId, toSshExecutionHostId } from '#shared/execution-host/execution-host'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { isRuntimeOwnedSshTarget } from '../../ssh/targets/ssh-target-runtime-ownership'
 import { currentRuntime, persistedStore } from '../../ssh/application/ssh-application-context'
 
@@ -204,7 +201,7 @@ export function prepareSshProjectRemoval(
     }
     for (const repo of projects) {
       await runtime
-        .removeProject(repo, {
+        .removeProject(repo, 'window', {
           isCurrent: () => {
             const live = store.getRepoForHost(repo.id, hostId)
             return (

@@ -24,6 +24,24 @@ beforeEach(() => {
   clearFileExplorerUndoHistory()
 })
 
+it('keeps Redo when an import from the previous worktree finishes', async () => {
+  const importMark = getFileExplorerHistoryMark()
+  clearFileExplorerUndoHistory()
+  let redone = false
+  commitFileExplorerOp(getFileExplorerHistoryMark(), {
+    undo: async () => {},
+    redo: async () => {
+      redone = true
+    }
+  })
+  await undoFileExplorer()
+
+  dropFileExplorerHistoryThrough(importMark)
+
+  await redoFileExplorer()
+  expect(redone).toBe(true)
+})
+
 it('does not put back a Redo that was still finishing when an unrestorable delete reset history', async () => {
   const finishing = gate()
   commitFileExplorerOp(getFileExplorerHistoryMark(), {

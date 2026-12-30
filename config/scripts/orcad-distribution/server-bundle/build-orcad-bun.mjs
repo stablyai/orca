@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Compile a standalone Bun `orcad` binary backed by Rust `orca-terminal-host` and `orca-sidecar`
 // so remote hosts need zero Node.js runtime or N-API (`node-pty` / `@parcel/watcher`) compatibility.
+import '../../test-runtime/environment/remove-live-orca-env.mjs'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
@@ -51,6 +52,7 @@ import { findOrcadNativeHelper } from './orcad-native-helper-lookup.mjs'
 import { assertSafeOrcadBunOutDir } from './orcad-bun-out-dir-guard.mjs'
 import { stageOrcadMacosSqlite, verifyOrcadSqlite } from './orcad-bundled-sqlite.mjs'
 import { stageOrcadMobileWebBundle } from './orcad-mobile-web-bundle.mjs'
+import { stageOrcadPdfCharacterMaps } from './orcad-pdf-character-maps.mjs'
 import { stageOrcadWindowsCliLauncher } from './orcad-windows-cli-launcher.mjs'
 import { stageOrcadWindowsProcessTree } from './orcad-windows-process-tree.mjs'
 import { stageOrcadWindowsSecurity } from './orcad-windows-security.mjs'
@@ -176,6 +178,8 @@ const baseBunArgs = [
   `__ORCA_CLI_VERSION__=${JSON.stringify(rootPackageVersion)}`,
   '--define',
   `__ORCA_BUN_AOT__=${enableAot ? 'true' : 'false'}`,
+  '--define',
+  '__ORCA_ORCAD_STANDALONE__=true',
   // Bun aliases import.meta.env to process.env, so an undefined MODE would follow the host's environment.
   ...Object.entries(ORCAD_PRODUCTION_DEFINES).flatMap(([name, value]) => [
     '--define',
@@ -195,7 +199,7 @@ const baseBunArgs = [
   ...bunExternalModules.flatMap((mod) => ['--external', mod])
 ]
 if (aotOrderConfig.recordOrder) {
-  recordOrcadAotOrderProfile({
+  await recordOrcadAotOrderProfile({
     bunExecutable,
     root: ROOT,
     baseBunArgs,
@@ -397,6 +401,7 @@ for (const artifact of ORCAD_PLUGIN_AUTHORING_ARTIFACTS) {
   mkdirSync(dirname(join(outDir, artifact)), { recursive: true })
   copyFileSync(join(ROOT, artifact), join(outDir, artifact))
 }
+stageOrcadPdfCharacterMaps(ROOT, outDir)
 for (const artifact of ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS) {
   mkdirSync(dirname(join(outDir, artifact)), { recursive: true })
   copyFileSync(join(ROOT, 'native', ...artifact.split('/')), join(outDir, ...artifact.split('/')))

@@ -3,7 +3,7 @@ import {
   TERMINAL_ORDERED_INPUT_MAX_WAITERS,
   TERMINAL_ORDERED_INPUT_HOST_MAX_BYTES,
   TERMINAL_ORDERED_INPUT_HOST_MAX_WAITERS
-} from '../../../../../shared/terminal/input/terminal-ordered-input'
+} from '#shared/terminal/input/terminal-ordered-input'
 
 type InputBudget = { pending: number; bytes: number }
 

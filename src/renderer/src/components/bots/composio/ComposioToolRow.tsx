@@ -22,7 +22,7 @@ const NAME = (): string => translate('bots.composio.toolName', 'Composio apps')
 export function ComposioToolRow({ bot }: { bot: Bot }): React.JSX.Element | null {
   const t = useTranslate()
   const view = useComposioBot(bot)
-  const [browse] = useState(() => takeComposioBrowseRequest(bot.id))
+  const [browse] = useState(() => takeComposioBrowseRequest(bot))
   const [checking, setChecking] = useState(false)
   if (!view.status) {
     return null

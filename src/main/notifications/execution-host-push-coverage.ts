@@ -1,13 +1,13 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { MOBILE_PUSH_TOKEN_DIGEST_MAX_CHARS } from '../../shared/notifications/mobile-push-contract'
-import { parseExecutionHostId } from '../../shared/execution-host/execution-host'
-import { NOTIFICATIONS_PUSH_COVERAGE_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/mobile-runtime-capabilities'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { MOBILE_PUSH_TOKEN_DIGEST_MAX_CHARS } from '#shared/notifications/mobile-push-contract'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { NOTIFICATIONS_PUSH_COVERAGE_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import {
   PUSH_COVERAGE_TIMEOUT_MS,
   type ExecutionHostPushCoverage
 } from '../runtime/push/push-burst-slots'
-import { NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS } from '../../shared/rpc-contract/notifications/notifications-params'
+import { NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS } from '#shared/rpc-contract/notifications/notifications-params'
 import { listCapableSharedControlSockets } from './desktop-presence-reporter'
 
 const PushCoverageResponseSchema = lazyZodSchema(() => {

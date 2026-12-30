@@ -1,6 +1,6 @@
 import { readdirSync, readlinkSync } from 'node:fs'
 import { setImmediate } from 'node:timers/promises'
-import { openDirectorySync, type DirectoryHandle } from '../../shared/open-directory'
+import { openDirectorySync, type DirectoryHandle } from '#shared/open-directory'
 
 export const MAX_PROC_SOCKET_HOLDERS = 4096
 const YIELD_MS = 5

@@ -9,10 +9,17 @@ describe('questions asked of an agent on a paired computer', () => {
   let notified: string[]
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these paths read only the stubbed members.
   const runtime = {
-    getLiveTerminalPaneKey: () => null,
-    getTerminalHandleForPaneKey: () => null,
-    notifyMessageArrived: (handle: string) => void notified.push(handle),
-    notifyPeerMailReturned: () => {}
+    parts: {
+      records: {
+        getLiveTerminalPaneKey: () => null,
+        getTerminalHandleForPaneKey: () => null
+      },
+      host: { getRuntimeId: () => 'runtime-1' },
+      mail: {
+        notifyMessageArrived: (handle: string) => void notified.push(handle),
+        notifyPeerMailReturned: () => {}
+      }
+    }
   } as unknown as OrcaRuntimeService
 
   beforeEach(() => {

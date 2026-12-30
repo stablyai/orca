@@ -18,6 +18,8 @@ type SheetHeaderProps = {
   /** A small mark before the title, e.g. a group's faces, as NavBar's. */
   titleLeading?: ReactNode
   titleAboveActions?: boolean
+  /** With titleAboveActions: what the sheet is about, between the title and the actions. */
+  belowTitle?: ReactNode
   subtitle?: string
   /** What a screen reader hears for the subtitle, e.g. a time in full. */
   subtitleAccessibilityLabel?: string
@@ -59,7 +61,8 @@ export function SheetHeader({
   trailing,
   onClose,
   trailingButtons,
-  titleAboveActions
+  titleAboveActions,
+  belowTitle
 }: SheetHeaderProps) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -96,6 +99,7 @@ export function SheetHeader({
             ) : null}
           </View>
         ) : null}
+        {titleAboveActions ? belowTitle : null}
         <View style={styles.header}>
           <View style={side}>
             {leading ? (

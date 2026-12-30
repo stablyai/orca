@@ -1,21 +1,12 @@
 import type { LaunchAgentInNewTabArgs } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-args'
-import {
-  settleAgentTabLaunch,
-  type AgentTabLaunchOutcome
-} from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
+import { findWorkspaceWithoutOpening } from '@/lib/agent-session/launch/new-tab/background-agent-launch'
 import { activateAndRevealWorktreeWithOutcome } from '@/lib/workspace/activation/worktree-activation'
-import {
-  reportAgentWorkspaceActivation,
-  type WorkspaceActivationOutcome
-} from '@/lib/workspace/activation/worktree-activation-outcome'
-import { mountCreatedWorktreeStartupTabsInBackground } from '@/lib/workspace/creation/worktree-creation-background-mount'
+import { reportAgentWorkspaceActivation } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { useAppStore } from '@/store/index'
-import { hasWorktreeTeardownStarted } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { translate } from '@/i18n/i18n'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
 
 export function isActiveWorkspaceCopy(worktreeId: string, hostId?: ExecutionHostId): boolean {
   const state = useAppStore.getState()
@@ -23,19 +14,6 @@ export function isActiveWorkspaceCopy(worktreeId: string, hostId?: ExecutionHost
     state.activeWorktreeId === worktreeId &&
     (getResolvedExecutionHostIdForWorktree(state, worktreeId) ?? undefined) === hostId
   )
-}
-
-function findWorkspaceWithoutOpening(
-  worktreeId: string,
-  hostId?: ExecutionHostId
-): WorkspaceActivationOutcome {
-  const state = useAppStore.getState()
-  const worktree = state.getKnownWorktreeById(worktreeId, hostId)
-  return worktree &&
-    !isWorktreeRetiredByRemoval(worktree) &&
-    !hasWorktreeTeardownStarted(state.deleteStateByWorktreeId, worktreeId, hostId)
-    ? { opened: { primaryTabId: null } }
-    : { refused: { reason: 'workspace-missing', failureNotified: false } }
 }
 
 export function fixChecksAgentPlacement(args: {
@@ -63,14 +41,4 @@ export function fixChecksAgentPlacement(args: {
         )
       )
   }
-}
-
-/** A terminal in a workspace nobody looks at runs its command only once its pane is mounted. */
-export async function startFixChecksAgentInBackground(
-  result: AgentTabLaunchOutcome,
-  worktreeId: string
-): Promise<boolean> {
-  const settled = await settleAgentTabLaunch(result)
-  mountCreatedWorktreeStartupTabsInBackground(worktreeId)
-  return settled.kind !== 'failed' && settled.kind !== 'cancelled'
 }

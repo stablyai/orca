@@ -12,9 +12,11 @@ import {
 } from '../src/shard-encoding'
 import { PhoneLanes } from '../src/phone-lanes'
 import { ShardDevices } from '../src/shard-devices'
+import { SavedIds } from '../src/saved-ids'
 import { ShardState, type ShardChange } from '../src/shard-state'
 import type { DeviceChange } from '../src/shard-storage'
 
+const IDS = new SavedIds('a secret of the push edge tests, 32+')
 const HOST = 'Ab3_-xYz01234567'
 const notification = (seq: number, more: Partial<PushNotification> = {}): PushNotification => ({
   notificationId: `id-${seq}`,
@@ -40,6 +42,7 @@ function shard() {
     acceptAlert(
       state,
       {
+        ids: IDS,
         host: options.host ?? HOST,
         registrationId: options.phone ?? 'phone',
         notification: notification(seq, more),
@@ -66,12 +69,12 @@ function shard() {
   return { state, clock, accept, replayed, queued }
 }
 
-it('queues an alert once per phone, and refuses changed content under the same number', () => {
+it('queues an alert once per phone, and refuses another alert under the same number', () => {
   const { accept, queued, replayed } = shard()
   for (const phone of ['a', 'b', 'a', 'b']) {
     expect(accept(1, {}, { phone })).toEqual({ registrationId: phone, status: 'queued' })
   }
-  expect(accept(1, { title: 'Changed' }, { phone: 'c' }).status).toBe('error')
+  expect(accept(1, { source: 'terminal-bell' }, { phone: 'c' }).status).toBe('error')
   expect(queued()).toEqual([1, 1])
   expect(queued(replayed())).toEqual([1, 1])
 })
@@ -96,37 +99,100 @@ it('forgets an event with its quota, long after a host would repeat it', () => {
   accept(2, { kind: 'dismiss' })
   clock.now += PUSH_LIMITS.eventQuotaWindowMs - 1
   state.forgetOld(clock.now)
-  expect(accept(1, { title: 'Changed' }).status).toBe('error')
+  expect(accept(1, { source: 'terminal-bell' }).status).toBe('error')
   clock.now += 1
   state.forgetOld(clock.now)
   expect([...state.snapshot()]).toMatchObject([{ events: [], dismissals: [] }])
 })
 
-it('stores a notification once however many phones it is for', () => {
+it('saves an alert once for all its phones, without its text or IDs', () => {
   const { state } = shard()
   const changes: ShardChange[] = []
-  const body = 'x'.repeat(180)
-  const shared = notification(1, { body })
+  const shared = notification(1, {
+    notificationId: 'agent:secret-folder',
+    title: 'secret title',
+    body: 'secret reply',
+    worktreeId: 'repo::/secret-folder',
+    paneKey: 'secret-pane',
+    executionHost: 'runtime:secret-server'
+  })
   for (const registrationId of ['a', 'b', 'c']) {
-    const input = { host: HOST, registrationId, notification: shared, hint: 'request' }
+    const input = { ids: IDS, host: HOST, registrationId, notification: shared, hint: 'request' }
     acceptAlert(state, { ...input, now: 0, order: 1, isSending: () => false }, (change) => {
       state.apply(change)
       changes.push(change)
     })
   }
-  const [row] = encodeChanges(changes)
-  expect(row!.split(body)).toHaveLength(2)
-  expect(decodeChanges(row!)).toEqual(changes)
+  const [row] = encodeChanges(changes, IDS)
+  const general = 'New reply. Open Orca to view.'
+  expect(row!.split(general)).toHaveLength(2)
+  expect(row).not.toContain('secret')
+  const restored = decodeChanges(row!, IDS).filter((change) => change.t === 'queue')
+  expect(restored).toHaveLength(3)
+  for (const { alert } of restored) {
+    const { notification: kept, ...rest } = alert
+    const { notification: _held, ...before } = state.queue.get(alert.id)!
+    expect(rest).toEqual({ ...before, general: true })
+    expect(kept).toEqual({
+      notificationEpoch: 'epoch',
+      notificationSeq: 1,
+      source: 'agent-task-complete',
+      agentState: 'finished',
+      title: 'Orca',
+      body: general
+    })
+  }
   const [snapshot] = state.snapshot()
-  const stored = encodeSnapshot(snapshot!)
-  expect(stored.split(body)).toHaveLength(2)
-  expect(decodeSnapshot(stored)).toEqual(snapshot)
+  const stored = encodeSnapshot(snapshot!, IDS)
+  expect(stored.split(general)).toHaveLength(2)
+  expect(stored).not.toContain('secret')
+  // Nor the hash the provider gets, which anyone can compute from a guess at the ID.
+  const { collapseId } = [...state.queue.values()][0]!
+  expect(row).not.toContain(collapseId)
+  expect(stored).not.toContain(collapseId)
+  // Saving a restored alert again changes nothing.
+  const again = encodeSnapshot(decodeSnapshot(stored, IDS), IDS)
+  expect(JSON.parse(again)).toEqual(JSON.parse(stored))
+  // A hash of the text would confirm a guess at it.
+  const other = new ShardState()
+  const input = {
+    ids: IDS,
+    host: HOST,
+    registrationId: 'a',
+    now: 0,
+    order: 1,
+    isSending: () => false
+  }
+  acceptAlert(other, { ...input, notification: { ...shared, body: 'other' } }, (change) =>
+    other.apply(change)
+  )
+  expect([...other.events.values()][0]!.print).toBe([...state.events.values()][0]!.print)
+})
+
+it('without the secret, saved IDs confirm no guess', () => {
+  const guess = [HOST, 'epoch', 'agent:secret-folder']
+  expect(new SavedIds('b'.repeat(32)).hash(guess)).not.toBe(IDS.hash(guess))
+  const id = 'ab'.repeat(32)
+  expect(IDS.mask(id, 'one')).not.toBe(IDS.mask(id, 'two'))
+  expect(IDS.unmask(IDS.mask(id, 'one'), 'one')).toBe(id)
+})
+
+it('loads an alert saved before IDs were masked', () => {
+  const { accept, state } = shard()
+  accept(1)
+  const [alert] = state.queue.values()
+  const change = { t: 'queue', alert: { ...alert, notification: 0 } }
+  const body = JSON.stringify({ notifications: [notification(1)], changes: [change] })
+  expect(decodeChanges(body, IDS)).toMatchObject([{ alert: { collapseId: alert!.collapseId } }])
 })
 
 it('splits a large commit over rows', () => {
   const change: ShardChange = { t: 'done', id: 'x' }
-  const rows = encodeChanges(Array.from({ length: CHANGES_PER_ROW * 2 + 1 }, () => change))
-  expect(rows.map((row) => decodeChanges(row).length)).toEqual([
+  const rows = encodeChanges(
+    Array.from({ length: CHANGES_PER_ROW * 2 + 1 }, () => change),
+    IDS
+  )
+  expect(rows.map((row) => decodeChanges(row, IDS).length)).toEqual([
     CHANGES_PER_ROW,
     CHANGES_PER_ROW,
     1
@@ -208,11 +274,13 @@ it('rebuilds the same queue from a snapshot', () => {
   expect(parts.length).toBeGreaterThan(3)
   const copy = new ShardState()
   for (const part of parts) {
-    copy.restore(decodeSnapshot(encodeSnapshot(part)))
+    copy.restore(decodeSnapshot(encodeSnapshot(part, IDS), IDS))
   }
-  expect(copy.weight).toBe(state.weight)
+  expect(copy.weight).toBeGreaterThan(0)
   expect(queued(copy)).toEqual(queued())
-  expect(copy.isDismissed(HOST, notification(1, { notificationId: 'x' }))).toBe(true)
+  // Not saved as dismissed, so only the hash of its ID can say so.
+  const late = { notification: notification(1), dismissal: IDS.hash([HOST, 'epoch', 'x']) }
+  expect(copy.isDismissed(late)).toBe(true)
   expect(copy.recentEvents(HOST, 'alert', clock.now)).toBe(2)
 })
 
@@ -271,7 +339,7 @@ it('weighs what it holds at least as much as a snapshot of it, and nothing once 
     }
   }
   const [snapshot] = state.snapshot()
-  const stored = encodeSnapshot(snapshot!).length
+  const stored = encodeSnapshot(snapshot!, IDS).length
   expect(state.weight).toBeGreaterThan(stored)
   expect(state.weight).toBeLessThan(stored * 2)
   expect(replayed().weight).toBeGreaterThan(0)

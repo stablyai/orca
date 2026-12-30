@@ -22,14 +22,14 @@ export function registerWorktreeSleepHandlers(
   ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('worktrees:sleep', (_event, request: WorkspaceSleepRequest) =>
-    context.runtime.sleepWorkspaces({
+    context.runtime.parts.workspaces.sleepWorkspaces({
       targets: request.targets,
       markChatsAsleep: request.markChatsAsleep
     })
   )
   // Reopening during sleep must preserve the running VM.
   ipc.handle('worktrees:sleepReopened', (_event, worktreeId: string) =>
-    context.runtime.noteWorkspaceReopened(worktreeId)
+    context.runtime.parts.workspaces.noteWorkspaceReopened(worktreeId)
   )
   // Main resumes the session before the renderer attaches its spawn.
   ipc.handle('worktrees:resumeSleptPane', (_event, pane: unknown, automatic: unknown) => {

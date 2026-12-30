@@ -48,8 +48,11 @@ internal class PlatformSpeechEngine(private val context: Context) : OnDeviceSpee
       if (pending.containsTag(tag) || available.containsTag(tag)) {
         return SpeechTarget(SpeechStatus.NEEDS_DOWNLOAD, locale, 0)
       }
-      // Keep an advertised regional alternative only if none of the requested tags match.
-      fallback = fallback ?: installed.regionalMatch(locale, SpeechStatus.READY)
+      // Support can differ between "en-US" and "en". Keep checking for exact matches,
+      // but let an installed alternative replace one that still needs a download.
+      if (fallback?.status == SpeechStatus.READY) continue
+      fallback = installed.regionalMatch(locale, SpeechStatus.READY)
+        ?: fallback
         ?: pending.regionalMatch(locale, SpeechStatus.NEEDS_DOWNLOAD)
         ?: available.regionalMatch(locale, SpeechStatus.NEEDS_DOWNLOAD)
     }

@@ -1,13 +1,13 @@
 // Canonical Lark ref parsing/formatting, action dedup UUIDs, mention normalization, and error mapping.
 import { createHash } from 'node:crypto'
-import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
+import type { ConnectorActionResponse } from '#shared/connector-action-contract'
 import {
   isLarkAuthError,
   isLarkPermissionPendingError,
   isLarkTransientError,
   LarkApiError
 } from './lark-http-transport'
-import { decodeURIComponentOrOriginal } from '../../shared/text/lenient-uri-decoding'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
 const enc = encodeURIComponent
 export type ParsedLarkRef =
@@ -145,7 +145,13 @@ export function resolveLarkCardMentions(
 
 /** Strips any trailing "Nothing sent/changed/deleted." before appending a partial-delivery note. */
 export function stripNothingSent(message: string): string {
-  return message.replace(/\s*Nothing (?:sent|changed|deleted)\.?/gi, '').trim()
+  return message
+    .trim()
+    .replace(
+      /(?:^|\s)Nothing (?:sent|changed|deleted)\.?(?=$| Try again in \d+(?:\.\d+)?s\.$)/i,
+      ''
+    )
+    .trim()
 }
 
 const NOT_IN_CHAT_CODES = new Set([230002, 230027])

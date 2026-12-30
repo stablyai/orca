@@ -66,6 +66,10 @@ function isSameFilesystemObject(pathA: string, pathB: string): boolean {
 
 async function isSameFilesystemObjectAsync(pathA: string, pathB: string): Promise<boolean> {
   try {
+    // Authorization can hold a single WSL worker permit. Don't leave a sibling stat running on failure.
+    if (process.platform === 'win32') {
+      return isSameIdentity(await stat(pathA), await stat(pathB))
+    }
     const [statA, statB] = await Promise.all([stat(pathA), stat(pathB)])
     return isSameIdentity(statA, statB)
   } catch {

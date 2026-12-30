@@ -1378,7 +1378,10 @@ declare module '@xterm/xterm' {
      * by the parser. This callback must be provided and awaited in order for
      * {@link buffer} to reflect the change in the write.
      */
-    write(data: string | Uint8Array, callback?: () => void): void;
+    write(data: string | Uint8Array, callback?: (() => void) & {
+      /** Orca: a throwing handler discarded this write before parsing completed. */
+      onWriteFailure?: (error: unknown) => void;
+    }): void;
 
     /**
      * Writes data to the terminal, followed by a break line character (\n).
@@ -1389,9 +1392,8 @@ declare module '@xterm/xterm' {
      * @param data The data to write to the terminal. This can either be raw
      * bytes given as Uint8Array from the pty or a string. Raw bytes will always
      * be treated as UTF-8 encoded, string data as UTF-16.
-     * @param callback Optional callback that fires when the data was processed
-     * by the parser. This callback must be provided and awaited in order for
-     * {@link buffer} to reflect the change in the write.
+     * @param callback Runs only after both the data and the newline were processed.
+     * Use {@link write} for per-write failure reporting.
      */
     writeln(data: string | Uint8Array, callback?: () => void): void;
 

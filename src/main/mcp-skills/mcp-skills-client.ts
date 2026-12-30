@@ -4,11 +4,11 @@ import { forceTerminateProcessTree } from '@orca/process-host/process-tree-termi
 import {
   abortSignalReason,
   waitForPromiseWithSignal
-} from '../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import { logChildStderr } from '../mcp-servers/shared-process/child-stdio-mcp-transport'
 import { prepareLinuxFdClosingLaunch } from '../daemon/launch/daemon-fd-closing-exec'
 import { prepareMcpCommandLaunch } from '../mcp-servers/shared-process/shared-mcp-processes'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { MAX_SKILL_MD_BYTES, MCP_SKILLS_EXTENSION } from './mcp-skill-entries'
 import { isAnswerTo, parsedMessage, sseAnswer } from './mcp-skills-sse'
 import { asPlainRecord } from '#shared/validation/plain-record'

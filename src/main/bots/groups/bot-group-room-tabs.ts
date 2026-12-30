@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import type { BotGroup } from '../../../shared/bots/groups/bot-group'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 export type BotGroupRoomTabOptions = { openTab?: boolean }

@@ -1,32 +1,20 @@
-import { nativeImage } from 'electron'
-import { PetImportError } from '../../../shared/pets/pet-import-failure-copy'
-import { readFile } from 'node:fs/promises'
-import type { CustomPet } from '../../../shared/pets/pet-types'
-import { MAX_BYTES } from './pet-import-size-limits'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
 import {
-  readWebpDimensionsFromBuffer,
-  type PetManifestLike,
-  type ResolvedPetManifest
-} from './pet-bundle'
+  readRasterImageDimensions,
+  type RasterImageDimensions
+} from '#shared/file-preview/raster-image-dimensions'
+import { PetImportError } from '#shared/pets/pet-import-failure-copy'
+import { readFile } from 'node:fs/promises'
+import type { CustomPet } from '#shared/pets/pet-types'
+import { MAX_BYTES } from './pet-import-size-limits'
+import type { PetManifestLike, ResolvedPetManifest } from './pet-bundle'
 
-async function readSheetDimensions(
-  buffer: Buffer
-): Promise<{ width: number; height: number } | null> {
-  // Chromium renders some WebP variants nativeImage cannot decode; prefer header dimensions.
-  const webpDims = readWebpDimensionsFromBuffer(buffer)
-  if (webpDims) {
-    return webpDims
-  }
-
-  const image = nativeImage.createFromBuffer(buffer)
-  if (image.isEmpty()) {
+// Parse headers directly so GIF/WebP work without nativeImage decoding, and reject BMP/ICO.
+function readSheetDimensions(buffer: Uint8Array): RasterImageDimensions | null {
+  if (!detectImageFileSignature(buffer)) {
     return null
   }
-  const size = image.getSize()
-  if (size.width <= 0 || size.height <= 0) {
-    return null
-  }
-  return { width: size.width, height: size.height }
+  return readRasterImageDimensions(buffer)
 }
 
 /** Without a frame layout, the renderer uses spriteFps. */
@@ -36,13 +24,12 @@ export async function buildBundleSprite<T extends PetManifestLike>(
 ): Promise<NonNullable<CustomPet['sprite']> | undefined> {
   let sprite: NonNullable<CustomPet['sprite']> | undefined
   if (manifest.frame) {
-    // Decode only for layout validation; nativeImage may reject otherwise renderable WebP.
     const sheetBuf = await readFile(sheetSrc)
     // Recheck the read size because the file may have grown after stat.
     if (sheetBuf.byteLength > MAX_BYTES) {
       throw new PetImportError('sheetSizeLimitExceeded')
     }
-    const dims = await readSheetDimensions(sheetBuf)
+    const dims = readSheetDimensions(sheetBuf)
     if (!dims) {
       throw new PetImportError('sheetUndecodable')
     }

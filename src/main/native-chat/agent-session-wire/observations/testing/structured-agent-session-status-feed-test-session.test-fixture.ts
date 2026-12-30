@@ -1,4 +1,4 @@
-import type { AgentSessionHandleProvider } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionHandleProvider } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionJournal } from '../../../agent-session-journal/store/journal-store'
 import type { StructuredAgentSessionProviderChildIdentity } from '../../host/structured-agent-session-host-types'
 

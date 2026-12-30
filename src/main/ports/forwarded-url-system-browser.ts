@@ -1,5 +1,5 @@
-import type { PortForwardEntry } from '../../shared/remote-runtime/ssh/ssh-types'
-import type { ForwardedUrlOpenRequest } from '../../shared/workspace/ports/forwarded-url-open'
+import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
+import type { ForwardedUrlOpenRequest } from '#shared/workspace/ports/forwarded-url-open'
 import { connectionManager, portForwardManager } from '../ssh/application/ssh-application-context'
 import { listPairedPortForwards } from './paired-forwards/paired-port-forwards'
 import { holdsIpv6Loopback } from './paired-forwards/paired-port-forward-provider'

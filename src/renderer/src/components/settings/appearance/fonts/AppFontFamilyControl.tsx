@@ -6,7 +6,7 @@ import { FontAutocomplete } from './FontAutocomplete'
 type AppFontFamilyControlProps = {
   value: string
   suggestions: string[]
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   onRequestSuggestions?: () => void
 }
 

@@ -98,21 +98,24 @@ export function useMobileBrowserLiveTyping({
   }, [])
   // A tap or navigation may move the page to another field, which holds none of what was typed.
   useEffect(() => pageInput.onFocusMove(resetMirror), [pageInput, resetMirror])
+  useEffect(
+    () =>
+      pageInput.onTypingLost(() => {
+        // The field no longer matches the page; stop so a later Backspace can't delete what was there before.
+        resetMirror()
+        inputRef.current?.blur()
+      }),
+    [pageInput, resetMirror]
+  )
 
   const send = useCallback(
     (steps: PageInputStep[]) => {
       if (steps.length === 0) {
         return
       }
-      void pageInput.queue(steps).then((delivered) => {
-        // The field no longer matches the page; stop so a later Backspace can't delete what was there before.
-        if (!delivered) {
-          resetMirror()
-          inputRef.current?.blur()
-        }
-      })
+      void pageInput.queue(steps)
     },
-    [pageInput, resetMirror]
+    [pageInput]
   )
 
   const apply = useCallback(

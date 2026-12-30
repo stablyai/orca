@@ -1,12 +1,12 @@
-import type { RuntimeMobileTerminalTheme } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileTerminalTheme } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   resolveMobileTerminalTheme,
   type MobileTerminalThemeSettings
-} from '../../../../shared/terminal-themes/mobile-terminal-theme'
+} from '#shared/terminal-themes/mobile-terminal-theme'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 // The store contract names only what the runtime reads; the real store holds every setting.

@@ -18,7 +18,13 @@ import { formatFileSize } from '../../shared/text/format-bytes'
 import { capToolOutput } from '../../shared/tool-output-limits'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
-import { accountFlag, formatWhenWithYear, pageFlags } from './google-read-format'
+import {
+  accountFlag,
+  cliFlagArgument,
+  cliPositionalArgument,
+  formatWhenWithYear,
+  pageFlags
+} from './google-read-format'
 
 const KINDS: Record<string, string> = {
   'application/vnd.google-apps.document': 'Doc',
@@ -100,7 +106,7 @@ export function formatDriveRead(view: DriveReadView, serverFlag?: string): strin
     ...partLine(view.part),
     ...(view.nextOffset !== undefined
       ? [
-          `More: ${resolveInvokedCliCommand()} drive read ${quoteCliCommandArgument(view.ref || view.file.id)} --offset ${view.nextOffset}${accountFlag(view.account, serverFlag)}`
+          `More: ${resolveInvokedCliCommand()} drive read ${cliPositionalArgument('ref', view.ref || view.file.id)} --offset ${view.nextOffset}${accountFlag(view.account, serverFlag)}`
         ]
       : [])
   ].join('\n')
@@ -159,7 +165,7 @@ export function formatDocsRead(view: DocsReadView, serverFlag?: string): string 
     ...partLine(view.part),
     ...(view.nextOffset !== undefined
       ? [
-          `More: ${resolveInvokedCliCommand()} docs read ${quoteCliCommandArgument(view.id)} --offset ${view.nextOffset}${accountFlag(view.account, serverFlag)}`
+          `More: ${resolveInvokedCliCommand()} docs read ${cliPositionalArgument('ref', view.id)} --offset ${view.nextOffset}${accountFlag(view.account, serverFlag)}`
         ]
       : [])
   ].join('\n')
@@ -209,8 +215,9 @@ function moreRowsLines(view: SheetsReadView, serverFlag?: string): string[] {
       `More rows: --range ${view.nextRange} of this tab; its name holds characters that cannot be printed safely, so pass it with --tab.`
     ]
   }
+  const tabFlag = tab ? ` ${cliFlagArgument('tab', tab)}` : ''
   return [
-    `More rows: ${resolveInvokedCliCommand()} sheets read ${quoteCliCommandArgument(view.id)}${tab ? ` --tab ${quoteCliCommandArgument(tab)}` : ''} --range ${quoteCliCommandArgument(view.nextRange)}${accountFlag(view.account, serverFlag)}`
+    `More rows: ${resolveInvokedCliCommand()} sheets read ${cliPositionalArgument('ref', view.id)}${tabFlag} --range ${quoteCliCommandArgument(view.nextRange)}${accountFlag(view.account, serverFlag)}`
   ]
 }
 

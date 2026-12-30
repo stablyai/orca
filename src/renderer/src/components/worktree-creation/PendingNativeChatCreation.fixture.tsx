@@ -51,3 +51,9 @@ export const openingChat = frame('claude', {
   chatInputHandedOff: true,
   chatHandedOffAt: Date.now() - 1_000
 })
+
+export const setupDecisionRequired = frame('claude', {
+  status: 'error',
+  error: 'Setup decision required for this repository',
+  heldChatMessage: 'Fix the login redirect'
+})

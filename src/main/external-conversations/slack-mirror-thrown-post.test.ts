@@ -1,15 +1,15 @@
 // A mirrored post whose sending throws must settle as failed: left posting, it holds the turn's
 // reply with no Retry or Dismiss until a restart.
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { readLinks, type ExternalConversationLinkStore } from './external-conversation-links'
 import { SlackMirror } from './slack-mirror'
 
 const parserChunk = vi.hoisted(() => ({ missing: false }))
 vi.mock(
-  '../../shared/native-chat/attachments/native-chat-text-attachment-references',
+  '#shared/native-chat/attachments/native-chat-text-attachment-references',
   async (importOriginal) => {
     const actual = await importOriginal<object>()
     return {

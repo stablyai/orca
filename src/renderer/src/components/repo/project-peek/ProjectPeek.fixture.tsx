@@ -1,6 +1,6 @@
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { RepoUpdate } from '@/store/repos/repo-state'
+import type { RepoUpdate } from '#shared/rpc-contract/projects/repo-update'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { Toaster } from '../../ui/sonner'

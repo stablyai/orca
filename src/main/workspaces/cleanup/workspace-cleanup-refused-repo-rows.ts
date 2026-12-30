@@ -1,8 +1,8 @@
-import type { WorkspaceCleanupScanResult } from '../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupScanResult } from '#shared/workspace-cleanup/workspace-cleanup'
 import {
   isWslDistroNotRunningRefusal,
   wslStoppedRefusalDistro
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 export function refusedRepoKey(repoId: string, executionHostId: string | undefined): string {
   return `${executionHostId ?? 'local'}\0${repoId}`

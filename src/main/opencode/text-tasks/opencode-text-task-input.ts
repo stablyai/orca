@@ -1,10 +1,10 @@
-import { findOptionOccurrence } from '../../../shared/cli/command-option-occurrence'
+import { findOptionOccurrence } from '#shared/cli/command-option-occurrence'
 import { stat } from 'node:fs/promises'
 import { prepareV1File, prepareV2File } from './opencode-text-task-files'
 import path from 'node:path'
 import type { TextGenerationOperation } from '../../text-generation/source-control-text-generation-types'
 import { pathToFileURL } from 'node:url'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 export type OpenCodeTextTaskInput = {
   directory: string

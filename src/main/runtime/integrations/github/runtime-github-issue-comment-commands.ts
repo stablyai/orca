@@ -168,17 +168,17 @@ export class RuntimeGitHubIssueCommentCommands {
     }
   ): Promise<Awaited<ReturnType<typeof addPRReviewCommentReply>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return addPRReviewCommentReply(
-      repo.path,
-      args.prNumber,
-      args.commentId,
-      args.body,
-      args.threadId,
-      args.path,
-      args.line,
-      getRepoRoutingConnectionId(repo),
-      args.prRepo ?? null,
-      ...this.deps.getLocalGitArgs(repo)
-    )
+    return addPRReviewCommentReply({
+      repoPath: repo.path,
+      prNumber: args.prNumber,
+      commentId: args.commentId,
+      body: args.body,
+      threadId: args.threadId,
+      path: args.path,
+      line: args.line,
+      connectionId: getRepoRoutingConnectionId(repo),
+      prRepo: args.prRepo ?? null,
+      localGitOptions: this.deps.getLocalGitArgs(repo)[0]
+    })
   }
 }

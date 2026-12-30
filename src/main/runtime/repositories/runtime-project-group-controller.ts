@@ -1,10 +1,16 @@
-import { THREAD_HOME_REQUEST } from '../../../shared/folder-workspaces/thread-home'
-import { ensureThreadHome, isThreadHomeAllocation } from './thread-home'
+import type { RuntimeStore } from '../construction/runtime-store-contract'
+import {
+  THREAD_HOME_REQUEST,
+  UNNAMED_THREAD_HOME
+} from '../../../shared/folder-workspaces/thread-home'
+import { createThreadWorkspace, isThreadHomeAllocation } from './thread-home'
 import type {
   RuntimeProjectGroupDependencies,
   FolderWorkspaceUpdates
 } from './runtime-project-group-contract'
 export type { RuntimeProjectGroupDependencies } from './runtime-project-group-contract'
+import { getProjectGroupSubtreeIds } from '../../../shared/project/groups/project-groups'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { getEffectiveSetupRunPolicy } from '../../workspace-hooks/effective-hook-config'
 import { getSetupConfig } from '../../../shared/workspace-setup/hooks/orca-hook-setup-config'
@@ -28,6 +34,7 @@ import {
   getFolderWorkspacePathStatus,
   getFolderWorkspacePathStatusForPath
 } from '../../project-groups/folder-workspace-path-status'
+import { offlineWslFolderRefusal } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { FolderWorkspaceCreateRefusedError } from '../../project-groups/folder-workspace-create-refusal'
 import {
   runtimeVisibleFolderWorkspace,
@@ -125,7 +132,19 @@ export class RuntimeProjectGroupController {
     return updated
   }
 
+  /** Refuses while a live worker still belongs to one of the folders that go with the group. */
+  assertGroupHasNoLiveChildWorker(groupId: string): void {
+    const deleted = getProjectGroupSubtreeIds(this.listGroups(), groupId)
+    const ids = this.listFolderWorkspaces()
+      .filter((folder) => deleted.has(folder.projectGroupId))
+      .map((folder) => folderWorkspaceKey(folder.id))
+    if (ids.length > 0) {
+      this.deps.assertNoLiveChildWorker(ids)
+    }
+  }
+
   async deleteGroup(groupId: string): Promise<{ deleted: boolean }> {
+    this.assertGroupHasNoLiveChildWorker(groupId)
     const store = this.deps.getStore()
     if (!store) {
       throw new Error('runtime_unavailable')
@@ -181,16 +200,25 @@ export class RuntimeProjectGroupController {
       if (!isThreadHomeAllocation(input)) {
         throw new FolderWorkspaceCreateRefusedError('invalid_thread_home_request')
       }
-      return ensureThreadHome(store, (projectGroupId) =>
-        this.createFolderWorkspace({
-          projectGroupId,
-          name: 'Home',
+      // No signal: a dropped connection must not undo a thread whose reply the client can still ask for.
+      return createThreadWorkspace(store, (thread) =>
+        this.createInGroup(store, {
+          ...thread,
+          name: UNNAMED_THREAD_HOME,
+          pendingFirstAgentMessageRename: true,
           agentLaunchMode: 'structured',
           setupDecision: 'skip',
           creatorProvenance: input.creatorProvenance
         })
       )
     }
+    return this.createInGroup(store, input)
+  }
+
+  private async createInGroup(
+    store: RuntimeStore,
+    input: RuntimeGroupFolderCreateInput & { workspaceId?: string }
+  ): Promise<FolderWorkspaceCreateResult> {
     const projectGroups = store.getProjectGroups()
     const group = projectGroups.find((entry) => entry.id === input.projectGroupId)
     const folderPath =
@@ -204,10 +232,15 @@ export class RuntimeProjectGroupController {
       // An explicit folder on a WSL host must not be a Windows drive; refused before any store write.
       await refuseWslHostWindowsDrivePath(folderPath)
     }
+    const connectionId = input.connectionId ?? group.connectionId ?? null
+    const offlineRefusal = connectionId ? null : offlineWslFolderRefusal(folderPath)
+    if (offlineRefusal) {
+      throw new FolderWorkspaceCreateRefusedError(offlineRefusal)
+    }
     const status = await getFolderWorkspacePathStatusForPath({
       folderPath,
       projectGroupId: group.id,
-      connectionId: input.connectionId ?? group.connectionId ?? null,
+      connectionId,
       projectGroups,
       repos: store.getRepos()
     })
@@ -221,12 +254,15 @@ export class RuntimeProjectGroupController {
     const { terminalImageViewerSupported: _viewer, ...createInput } = input
     const { createFolderWorkspaceWithPluginHooks } =
       await import('../../plugins/hooks/workspace-create-plugin-hook')
-    const workspace = await createFolderWorkspaceWithPluginHooks(createInput, (request) =>
-      store.createFolderWorkspace({
+    const workspace = await createFolderWorkspaceWithPluginHooks(createInput, (request) => {
+      if (store !== this.deps.getStore()) {
+        throw new FolderWorkspaceCreateRefusedError('runtime_unavailable')
+      }
+      return store.createFolderWorkspace({
         ...request,
         creatorProvenance: request.creatorProvenance ?? { kind: 'host' }
       })
-    )
+    })
     input.onWorkspaceCreated?.(`folder:${workspace.id}`)
     this.deps.notifyReposChanged()
     try {

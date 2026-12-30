@@ -1,4 +1,4 @@
-import { TERMINAL_IMAGE_VIEWER_CAPABILITY } from '../../../../shared/terminal/images/terminal-image-viewer-capability'
+import { TERMINAL_IMAGE_VIEWER_CAPABILITY } from '#shared/terminal/images/terminal-image-viewer-capability'
 import type { RpcContext } from '../../rpc/core'
 
 export function terminalImageViewerSupported(

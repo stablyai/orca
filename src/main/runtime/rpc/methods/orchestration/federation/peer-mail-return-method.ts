@@ -1,8 +1,9 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
+import { MEMBER_OWN } from '../../../callers/rpc-method-callers'
 import {
   PeerMailRelayPayload,
   PeerMailReturnParams
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+} from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import {
   clientEnvironmentParts,
   isClientEnvironment
@@ -10,6 +11,7 @@ import {
 import { storePeerReply } from '../../../../orchestration/federation/peer-mail/peer-reply-store'
 import { workspaceTeammateOf } from '../../../../../bots/team-share/agent-workspace-tracker'
 import { requireRuntimePairing } from './peer-mail-methods'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 
 /** A paired computer hands back the replies and notices its agents owe asks from this Orca's agents,
  *  in the pull's item shape; it acknowledges on its side exactly what this answers as taken. */
@@ -18,12 +20,12 @@ export const ORCHESTRATION_PEER_MAIL_RETURN_METHOD = defineOrchestrationMethod({
   access: { kind: 'localOnly', targets: {} },
   permission: 'workspace',
   share: 'not-shared',
-  callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
+  callers: { phone: 'refused', teammate: MEMBER_OWN },
   params: PeerMailReturnParams,
   handler: (params, ctx) => {
     const peerFingerprint = requireRuntimePairing(ctx)
     const { runtime } = ctx
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const through = new Map<string, number>()
     const gone = new Set<string>()
     let returned = false
@@ -38,7 +40,7 @@ export const ORCHESTRATION_PEER_MAIL_RETURN_METHOD = defineOrchestrationMethod({
         gone.add(item.conversationId)
         continue
       }
-      const payload = PeerMailRelayPayload.safeParse(safeJson(item.payload))
+      const payload = PeerMailRelayPayload.safeParse(parseJsonOrNull(item.payload))
       if (payload.success) {
         const stripBotIdentity = workspaceTeammateOf(ctx) !== null
         const stored = storePeerReply(runtime, db, conversation, item.messageId, payload.data, {
@@ -50,7 +52,7 @@ export const ORCHESTRATION_PEER_MAIL_RETURN_METHOD = defineOrchestrationMethod({
         })
         if (stored) {
           returned = true
-          runtime.notifyMessageArrived(stored.to_handle, stored.type)
+          runtime.parts.mail.notifyMessageArrived(stored.to_handle, stored.type)
         }
       } else {
         console.warn(
@@ -63,7 +65,7 @@ export const ORCHESTRATION_PEER_MAIL_RETURN_METHOD = defineOrchestrationMethod({
       )
     }
     if (returned) {
-      runtime.notifyPeerMailReturned()
+      runtime.parts.mail.notifyPeerMailReturned()
     }
     return {
       acknowledgments: [...through].map(([conversationId, throughSequence]) => ({
@@ -74,11 +76,3 @@ export const ORCHESTRATION_PEER_MAIL_RETURN_METHOD = defineOrchestrationMethod({
     }
   }
 })
-
-function safeJson(value: string): unknown {
-  try {
-    return JSON.parse(value)
-  } catch {
-    return null
-  }
-}

@@ -1,12 +1,12 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type {
   PrepaidAccountBalance,
   PrepaidBalanceEntry,
   ProviderRateLimits,
   UsageRateLimitFailureKind
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { readFetchResponseJsonWithinLimit } from '../../../../shared/network/fetch-response-body'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response-body'
 import { getMainHttpClient } from '../../../network/http-client'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 

@@ -1,7 +1,7 @@
 import type {
   InactiveAccountUsage,
   ProviderRateLimits
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 
 /** Readings of saved accounts that are not selected, by account id. */
 export function listInactiveUsage(

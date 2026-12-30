@@ -90,6 +90,7 @@ function combineLocalFiles(
   return {
     count: own.count + other.count,
     samplePaths: [...own.samplePaths, ...other.samplePaths.map((file) => `${folder}/${file}`)],
-    complete: own.complete && other.complete
+    complete: own.complete && other.complete,
+    ...(own.trackedEdits || other.trackedEdits ? { trackedEdits: true } : {})
   }
 }

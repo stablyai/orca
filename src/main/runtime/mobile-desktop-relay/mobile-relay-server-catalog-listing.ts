@@ -1,5 +1,5 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { environmentStoreWriteCount } from '../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { environmentStoreWriteCount } from '#shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import type { MobileDesktopRelayHostWatch } from './mobile-desktop-relay-hosts'
 import {
   describeRelayHostListing,

@@ -1,11 +1,11 @@
 // Translates view-channel call params from the window's person workspace key to the Home and
 // re-signs valid K-keyed agentSession create/attach fingerprints so mismatch refusals still hold.
-import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import { computeAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import {
   AttachParams,
   CreateIntentParams
-} from '../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import type { PersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import type { PersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { viewParamsToHome } from '../../../bots/team-share/teammate-view-caller'
 import { attachFingerprintFields } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
 import { structuredAgentSessionCreateIntentFingerprint } from '../../rpc/methods/structured-sessions/creation/structured-agent-session-create-intent'

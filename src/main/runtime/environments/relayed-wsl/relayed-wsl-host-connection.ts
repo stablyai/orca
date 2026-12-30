@@ -1,11 +1,11 @@
 // One control socket per paired machine for its relayed WSL hosts, with binary channels whatever the
 // pairing (direct or Relay): a relayed stream always rides a channel, so a terminal's input has a
 // route, and a channel stream ends with its socket instead of replaying unchecked on a reconnect.
-import { RemoteRuntimeSharedControlConnection } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
-import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { RemoteRuntimeSharedControlConnection } from '#shared/remote-runtime/control/remote-runtime-shared-control-connection'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import { runtimeEnvironmentConnectionPairingKey } from '../connections/runtime-environment-capability-evidence'
 import { desktopRuntimeClientCapabilities } from '../connections/runtime-environment-shared-control-policy'
-import { MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import {
   onRemoteRuntimeOneLinkReleased,
   relayedHostLinkOptions

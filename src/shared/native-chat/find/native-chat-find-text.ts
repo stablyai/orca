@@ -8,9 +8,10 @@ import { nativeChatMessageCopyText } from '../transcript/messages/native-chat-me
 import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
 import { nativeChatBotMessageCardOf } from '../bot-cards/native-chat-bot-card-kind'
 import {
-  chatMarkdownRemarkPlugins,
-  commentMarkdownRehypePlugins
+  chatMarkdownRehypePlugins,
+  chatMarkdownRemarkPlugins
 } from '../../markdown/chat-markdown-pipeline'
+import { replaceChatEmojiShortcodes } from '../../markdown/chat-emoji-shortcodes'
 import { NATIVE_CHAT_FIND_SEGMENT_BREAK } from './native-chat-find-match-count'
 import { plainMarkdownParagraphText } from '../../markdown/plain-markdown-paragraph'
 import { boundUnclosedHtmlComments } from '../../markdown/markdown-html-comment-guard'
@@ -46,7 +47,7 @@ function createProcessor() {
     .use(chatMarkdownRemarkPlugins)
     .use(remarkInsightTitles)
     .use(remarkRehype, { allowDangerousHtml: true })
-    .use(commentMarkdownRehypePlugins)
+    .use(chatMarkdownRehypePlugins)
 }
 
 /** The markdown a stored message draws in the transcript as prose, or null for rows drawn otherwise. */
@@ -124,7 +125,7 @@ function plainFindText(markdown: string): string | null {
 export function nativeChatFindText(markdown: string, slackMessage: boolean): string {
   const plain = plainFindText(markdown)
   if (plain !== null) {
-    return plain
+    return replaceChatEmojiShortcodes(plain)
   }
   processor ??= createProcessor()
   const source = boundUnclosedHtmlComments(quoteClaudeInsights(markdown, false))

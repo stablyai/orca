@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
-import { ORCAD_TEMPLATE_MANIFEST_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
+import { ORCAD_TEMPLATE_MANIFEST_FILENAME } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { OrcadTemplateManifestSchema, resolveManifestTarget } from './orcad-template-manifest'
 
 /** A Bun build of this app's servers, offered beside the bundled Node one; no released app carries it yet. */

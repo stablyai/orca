@@ -1,5 +1,5 @@
 import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
-import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import { parseTerminalKittyKeyboardFlags } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import { settleSerializeRequest } from '../delivery/serialize-requests'
 import type { PtyIpcSession } from '../session'
 
