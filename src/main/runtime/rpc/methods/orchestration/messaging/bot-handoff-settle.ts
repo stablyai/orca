@@ -1,6 +1,6 @@
 /** Ends handoffs a bot read and never answered that no turn looks at any more: their turn ended while
- *  an unrelated worker ran, or while the request they were passed on for was open. Only the outcome
- *  is recorded: nobody is mailed or woken, and a later answer still counts. */
+ *  an unrelated worker ran, or while the request they were passed on for was open. They end as at a
+ *  turn's end: only a chat linked to a chat app is mailed. A later answer still counts. */
 
 import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { structuredAgentSessionAwaitsAnswer } from '#shared/agent-session/view/structured-agent-session-async-questions'
@@ -21,6 +21,7 @@ import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db
 import { hasPendingFollowUpMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { botChatWorking } from './bot-handoff-end'
 import { botRequestRecord } from './bot-request-record'
+import { tellSender } from './bot-request-sender-notice'
 import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
 
 /** Chats whose own turn end or failure is being settled: it may still have to mail the sender. */
@@ -113,8 +114,9 @@ export async function settleReadHandoffsFrom(
   seen.add(sessionId)
   for (const { id } of readOpenRequestsFrom(db, sessionMailboxes(db, chatHandles(sessionId)))) {
     const request = db.botRequests.getBotRequest(id)
+    const message = db.inbox.getMessageById(id)
     const chat = recipientChat(db, id)
-    if (request?.purpose !== 'handoff' || db.inbox.getMessageById(id)?.read !== 1 || !chat) {
+    if (request?.purpose !== 'handoff' || message?.read !== 1 || !chat) {
       continue
     }
     try {
@@ -131,7 +133,7 @@ export async function settleReadHandoffsFrom(
           parentId: id
         })
       ) {
-        db.botRequestOutcomes.recordBotRequestOutcome(id, 'unanswered')
+        tellSender(runtime, db, message, 'unanswered', 'ended')
       }
     } catch (error) {
       console.warn('[bots] could not check a handoff that was read', error)

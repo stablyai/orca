@@ -142,6 +142,7 @@ describe('orca bot chats close', () => {
           getOrchestrationDb: () => d
         },
         chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+        mail: { notifyMessageArrived: () => {} },
         chats: {
           chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
           chatTabPersonOf: () => 'owner' as const,
@@ -194,7 +195,7 @@ describe('orca bot chats close', () => {
     const { r, d } = rigged
     expect(await attachChat(r.host, SENDER, 'thread-sender')).toMatchObject({ ok: true })
     await r.host.tabs.setSessionTabVisibility(SENDER, true)
-    const handoff = (id: string, from: OrcaSessionId, to: OrcaSessionId, answers?: string) => {
+    const handoff = (id: string, from: OrcaSessionId, to: OrcaSessionId, extra = {}) => {
       d.botRequests.admitBotRequest({
         rootKey: id,
         fromBotId: 'bot-2100',
@@ -211,7 +212,7 @@ describe('orca bot chats close', () => {
           askers: [],
           request: null,
           conversation: null,
-          ...(answers ? { answersRequest: answers } : {})
+          ...extra
         }),
         message: {
           id,
@@ -316,7 +317,7 @@ describe('orca bot chats close', () => {
     const { r, d, close, handoff, startWorker, turn, outcome, mailTo } = await handingOver()
     const kept = [OWING]
     const asked = handoff('asked', HOME, SENDER)
-    const passedOn = handoff('passed-on', SENDER, TASK_CHAT, asked)
+    const passedOn = handoff('passed-on', SENDER, TASK_CHAT, { answersRequest: asked })
     const finishWorker = startWorker()
     await turn('turn-1', 'running')
     expect(await close([SENDER])).toEqual(kept)
@@ -355,8 +356,8 @@ describe('orca bot chats close', () => {
     const { r, d, close, handoff, turn, outcome } = await handingOver()
     expect(await attachChat(r.host, MATE_CHAT, 'thread-last')).toMatchObject({ ok: true })
     const asked = handoff('asked', HOME, SENDER)
-    const first = handoff('first', SENDER, TASK_CHAT, asked)
-    const second = handoff('second', TASK_CHAT, MATE_CHAT, first)
+    const first = handoff('first', SENDER, TASK_CHAT, { answersRequest: asked })
+    const second = handoff('second', TASK_CHAT, MATE_CHAT, { answersRequest: first })
     await turn('turn-1', 'completed')
     await turn('turn-2', 'completed', 'success', MATE_CHAT)
     expect(await close([SENDER])).toEqual([OWING])
@@ -365,6 +366,17 @@ describe('orca bot chats close', () => {
     d.botRequestOutcomes.recordBotAnswer(asked)
     expect(await close([SENDER])).toEqual(['closed'])
     expect([first, second].map(outcome)).toEqual(['unanswered', 'unanswered'])
+  })
+
+  it('tells a chat linked to a chat app, once, that its handoff got no answer', async () => {
+    const { linked, close, handoff, turn, outcome, mailTo } = await handingOver()
+    linked.add(SENDER)
+    const passedOn = handoff('passed-on', SENDER, TASK_CHAT, { askedInConversation: SENDER })
+    await turn('turn-1', 'completed')
+    expect(await close([SENDER])).toEqual([OWING])
+    expect(outcome(passedOn)).toBe('unanswered')
+    expect(await close([SENDER])).toEqual([OWING])
+    expect(mailTo(SENDER)).toEqual(['Re: passed-on'])
   })
 
   it('keeps a handoff open while the chat it went to sleeps on a question to its person', async () => {
