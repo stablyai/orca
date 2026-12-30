@@ -8,6 +8,7 @@ import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-w
 import { useBotSettingsLeaveGuard } from '@/components/bots/settings-view/bot-settings-leave-guard'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { countWords } from '#shared/text/word-count'
 import { BotFileChangedNotice } from './BotFileChangedNotice'
 import { BotSoulPreview } from './BotSoulPreview'
 import type { BotHomeFile, BotHomeFileWrite } from './use-bot-home-file'
@@ -135,7 +136,7 @@ export function BotSoulEditor({
   )
 
   const lines = draft ? draft.split('\n').length : 0
-  const words = draft.trim() ? draft.trim().split(/\s+/).length : 0
+  const words = countWords(draft)
   const openAsFileLabel = t('bots.settingsView.openAsFile', 'Open as file')
 
   return (
