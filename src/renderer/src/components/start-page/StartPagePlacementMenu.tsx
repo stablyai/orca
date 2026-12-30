@@ -1,30 +1,20 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import {
-  Check,
-  Folder,
-  FolderPlus,
-  GitBranch,
-  History,
-  House,
-  Search,
-  Settings2
-} from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
+import { Folder, FolderPlus, GitBranch, History, House, Search, Settings2 } from 'lucide-react'
 import { VirtualizedList, VIRTUALIZED_LIST_MIN_ROWS } from '@/components/ui/virtualized-list'
 import { Button } from '@/components/ui/button'
 import {
   Command,
   CommandGroup,
   CommandInput,
-  CommandItem,
   CommandList,
   CommandSeparator
 } from '@/components/ui/command'
+import { CommandPlaceItem } from '@/components/ui/command-place-item'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { branchDisplayName } from '@/components/sidebar/workspace-card/identity/worktree-branch-display'
 import { matchDestination } from '@/components/sidebar/threads/ThreadDestinationPicker'
+import { useWindowedCommandKeys } from '@/components/ui/use-windowed-command-keys'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
-import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 import { useAppStore } from '@/store'
@@ -180,7 +170,7 @@ export function StartPagePlacementMenu({
       branch?.toLowerCase().includes(query.toLowerCase()) &&
       !name.toLowerCase().includes(query.toLowerCase())
     return (
-      <PlaceItem
+      <CommandPlaceItem
         key={row?.id ?? NEW_WORKSPACE}
         id={row?.id ?? NEW_WORKSPACE}
         icon={<PlaceIcon row={row} isGit={isGit} />}
@@ -247,18 +237,15 @@ export function StartPagePlacementMenu({
       !query ? NEW_WORKSPACE : sourceFirst ? 'find' : matches.length ? placeKey(matches[0]) : 'name'
     )
   }
-  // cmdk goes to its first item when the highlighted row leaves the window before the next one is
-  // scrolled to. It reads `value` only as that changes, so taking it back needs a render without it.
-  const [reasserts, setReasserts] = useState(false)
-  const pointing = useRef(false)
-  useLayoutEffect(() => {
-    if (reasserts) {
-      setReasserts(false)
-    }
-  }, [reasserts])
+  const { commandProps, moveByKey } = useWindowedCommandKeys({
+    ids: navigation,
+    highlighted,
+    onHighlight: setHighlighted,
+    list
+  })
   const results = (): React.JSX.Element => {
     const name = (
-      <PlaceItem
+      <CommandPlaceItem
         key="name"
         id="name"
         icon={<FolderPlus className="size-3.5" />}
@@ -273,7 +260,7 @@ export function StartPagePlacementMenu({
       />
     )
     const find = (
-      <PlaceItem
+      <CommandPlaceItem
         key="find"
         id="find"
         icon={<Search className="size-3.5" />}
@@ -305,52 +292,11 @@ export function StartPagePlacementMenu({
     <Command
       ref={root}
       shouldFilter={false}
-      value={reasserts ? undefined : highlighted}
-      onValueChange={(next) => {
-        if (!navigation || pointing.current) {
-          setHighlighted(next)
-        } else if (next !== highlighted) {
-          setReasserts(true)
-        }
-      }}
-      onPointerMoveCapture={() => {
-        pointing.current = true
-      }}
-      onPointerMove={() => {
-        pointing.current = false
-      }}
+      {...commandProps}
       surface="menu"
       onKeyDownCapture={(event) => {
-        // cmdk can only navigate mounted items; include offscreen destinations.
-        if (navigation && !isImeOwnedKeyboardEvent(event) && !isCommandInputCaretKey(event)) {
-          const { key, ctrlKey } = event
-          const down = key === 'ArrowDown' || (ctrlKey && (key === 'j' || key === 'n'))
-          const up = key === 'ArrowUp' || (ctrlKey && (key === 'k' || key === 'p'))
-          if (down || up || key === 'Home' || key === 'End') {
-            event.preventDefault()
-            const index = navigation.indexOf(highlighted)
-            const last = navigation.length - 1
-            const next =
-              key === 'Home' || (event.metaKey && up)
-                ? 0
-                : key === 'End' || (event.metaKey && down)
-                  ? last
-                  : Math.max(0, Math.min(last, index + (down ? 1 : -1)))
-            const id = navigation[next]
-            setHighlighted(id)
-            if (
-              id === NEW_WORKSPACE ||
-              id === LAST_WORKSPACE ||
-              (!query && id === main?.id) ||
-              id === 'name' ||
-              id === 'find'
-            ) {
-              list
-                ?.querySelector<HTMLElement>(`[cmdk-item][data-value="${CSS.escape(id)}"]`)
-                ?.scrollIntoView({ block: 'nearest' })
-            }
-            return
-          }
+        if (moveByKey(event)) {
+          return
         }
         if (
           event.key === 'ArrowRight' &&
@@ -394,7 +340,7 @@ export function StartPagePlacementMenu({
                 <OptionsButton hasOptions={hasOptions} onClick={onOpenOptions} />
               </div>
               {lastUsed ? (
-                <PlaceItem
+                <CommandPlaceItem
                   id={LAST_WORKSPACE}
                   icon={<History className="size-3.5" />}
                   title={t('settings.unifiedSidebar.lastWorkspace', 'Last workspace')}
@@ -471,42 +417,5 @@ function PlaceTitle({ title }: { title: string }): React.JSX.Element {
       {leafAt > 0 ? <span className="text-muted-foreground">{title.slice(0, leafAt)}</span> : null}
       {title.slice(leafAt)}
     </>
-  )
-}
-
-function PlaceItem({
-  id,
-  icon,
-  title,
-  detail,
-  emphasis = false,
-  selected = false,
-  reserveSettings,
-  onSelect
-}: {
-  id: string
-  icon: React.ReactNode
-  title: React.ReactNode
-  detail?: string
-  emphasis?: boolean
-  selected?: boolean
-  reserveSettings?: boolean
-  onSelect: () => void
-}): React.JSX.Element {
-  return (
-    <CommandItem value={id} selection="subtle" density="search" onSelect={onSelect}>
-      <span className={emphasis ? undefined : 'text-muted-foreground'}>{icon}</span>
-      <span className={cn('flex min-w-0 flex-1 gap-1.5', reserveSettings && 'mr-7')}>
-        <span className={cn('max-w-full shrink-0 truncate', emphasis && 'font-medium')}>
-          {title}
-        </span>
-        {detail ? (
-          <span className="ml-auto min-w-0 truncate text-xs leading-4 text-muted-foreground">
-            {detail}
-          </span>
-        ) : null}
-      </span>
-      {selected ? <Check className="size-3.5 text-muted-foreground" /> : null}
-    </CommandItem>
   )
 }

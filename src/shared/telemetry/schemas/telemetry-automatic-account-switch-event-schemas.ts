@@ -361,9 +361,27 @@ export const accountSignInResultSchema = lazyZodSchema(() =>
       kind: z.enum(['add', 'sign_in_again']),
       way: z.enum(['browser', 'copy_link', 'device', 'pasted_code']),
       result: z.enum(RES),
+      reason: z
+        .enum([
+          'cli_missing',
+          'cli_unrunnable',
+          'unsupported_cli',
+          'config_blocked',
+          'wsl_setup',
+          'callback_busy',
+          'link_failed',
+          'network',
+          'process_exit',
+          'taken_over',
+          'identity_missing',
+          'storage',
+          'unknown'
+        ])
+        .optional(),
       runtime: z.enum(['local', 'wsl'])
     })
     .strict()
+    .refine(({ result, reason }) => result === 'error' || reason === undefined)
 )
 export type AccountSignInResultProps = z.infer<typeof accountSignInResultSchema>
 
@@ -417,7 +435,8 @@ export const automaticAccountSwitchEventSchemas = {
     z.strictObject({
       outcome: z.enum(['saved', 'gave_up', 'exited', 'limit', 'unverified']),
       wait: z.enum(['<1s', '1-10s', '10-30s', '30s+']),
-      moment: z.enum(['starting', 'renewing'])
+      moment: z.enum(['starting', 'renewing']),
+      placement: z.enum(['direct', 'relayed'])
     })
   ),
   account_sign_in_result: accountSignInResultSchema,

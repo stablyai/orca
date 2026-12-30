@@ -11234,6 +11234,7 @@
           "serverReplaced": "{{value0}} no es el servidor Orca con el que se emparejó este equipo: Orca se conecta al host con otro usuario SSH o su servidor se ha reinstalado. Abre aquí el menú ⋯ y elige «Olvidar…»; después conecta el host SSH para emparejar este equipo con el servidor actual del host.",
           "6f303a89a3": "Cambiar servidor",
           "4ae8a4a381": "Quitar servidor",
+          "removeForgottenWebDefault": "Eliminar este servidor también lo quita como servidor predeterminado para los proyectos nuevos.",
           "removeDefaultServerRowMenuDescription": "Este servidor es el host predeterminado para proyectos nuevos. Cambia el host predeterminado desde el menú ⋯ de un servidor antes de quitarlo. Las sesiones existentes del host se mantienen.",
           "connectedNewProjectsRowMenuHint": "Conectado a {{value0}}. Para crear proyectos nuevos allí de forma predeterminada, elige «Abrir proyectos nuevos aquí» en su menú ⋯.",
           "removeDefaultServerRowMenuBlocked": "Este servidor es el host predeterminado para proyectos nuevos. Cambia el host predeterminado desde el menú ⋯ de un servidor antes de quitarlo.",
@@ -14489,6 +14490,7 @@
           "reconsent": "Cambió desde que lo aprobaste",
           "instructionalWarning": "Sus comandos pueden actuar por ti o tus agentes",
           "mcpServersWarning": "Da a tus agentes sus servidores MCP, que pueden iniciar programas y actuar por ellos",
+          "chatAppWarning": "Puede leer y escribir en tu aplicación de chat como si fueras tú, y dar órdenes y aprobaciones a tus bots en tu nombre",
           "declarativeWarning": "Solo contenido. No ejecuta código.",
           "enable": "Activar plugin",
           "capability": {
@@ -15850,7 +15852,8 @@
           "retry": "Reintentar",
           "noAccessReach": "Nada fuera de sus propios archivos",
           "customEditor": "Editor",
-          "mcpServer": "Servidor MCP"
+          "mcpServer": "Servidor MCP",
+          "chatApp": "Aplicación de chat"
         },
         "PluginManagerRows": {
           "requiredByTeam": "Requerido por tu equipo",
@@ -27406,20 +27409,19 @@
       "fileImported_many": "Se importaron {{count}} cookies del archivo.",
       "fileImported_other": "Se importaron {{count}} cookies del archivo.",
       "category": {
-        "passwords": "Contraseñas guardadas",
+        "passwords": "Contraseñas",
         "cookies": "Cookies",
-        "history": "Historial de navegación",
+        "history": "Historial",
         "extensions": "Extensiones"
       },
       "completeTitle": "Importación completada",
       "retry": "Reintentar",
       "done": "Listo",
-      "title": "Importar desde tu navegador",
+      "title": "Importar datos de navegación",
       "subtitle": "Elige qué datos quieres importar al navegador integrado",
       "fromLabel": "Origen",
       "noBrowsers": "No se encontraron navegadores compatibles en este dispositivo.",
       "detectingBrowsers": "Buscando navegadores instalados…",
-      "chromiumOnly": "Solo navegadores basados en Chromium",
       "fromFile": "Archivo de cookies…",
       "cancel": "Cancelar",
       "importing": "Importando…",
@@ -27454,7 +27456,6 @@
       "actionShort": "Importar",
       "completeSubtitle": "Resumen de {{browser}}",
       "completeSubtitleGeneric": "Consulta los resultados de la importación a continuación",
-      "localProfilesOnly": "Solo perfiles locales",
       "status": {
         "success": "Importado",
         "warning": "Importado con advertencias",
@@ -27508,7 +27509,13 @@
         "manifestV2Unsupported": "Las extensiones Manifest V2 ya no son compatibles",
         "onlyChromeWebStore": "Solo se pueden importar extensiones de Chrome Web Store",
         "turnedOff": "Las extensiones del navegador están desactivadas en Ajustes.",
-        "alreadyDisabled": "Ya está instalada. Actívala en Extensiones."
+        "alreadyDisabled": "Ya está instalada. Actívala en Extensiones.",
+        "fromStore": "De Chrome Web Store",
+        "approval": "De Chrome Web Store, con tu permiso",
+        "list": "Extensiones para instalar",
+        "available_other": "{{count}} disponibles",
+        "available_one": "{{count}} disponible",
+        "available_many": "{{count}} disponibles"
       },
       "historyNotFound": "No se encontró historial de navegación en {{browser}}.",
       "historyPermissionDenied": "macOS denegó el acceso al historial de {{browser}}. Concede Acceso total al disco a Orca en Ajustes del Sistema.",
@@ -27521,12 +27528,85 @@
       "passwordsUndecryptableCsvHint_many": "No se pudieron descifrar {{count}} contraseñas guardadas. Exporta un archivo CSV desde {{browser}} para importarlas.",
       "passwordsUndecryptableCsvHint_other": "No se pudieron descifrar {{count}} contraseñas guardadas. Exporta un archivo CSV desde {{browser}} para importarlas.",
       "passwordsUnsupportedBrowser": "No se pueden importar contraseñas directamente desde {{browser}}.",
+      "unavailable": "No hay datos disponibles para importar de este perfil.",
       "folder": {
-        "expired": "Vuelve a elegir la carpeta del perfil para continuar."
+        "copyAddress": "Copiar {{address}}",
+        "reading": "Comprobando el perfil…",
+        "pages_one": "{{count, number}} página reciente",
+        "pages_other": "{{count, number}} páginas recientes",
+        "notFound": "No se encontraron perfiles. Elige la carpeta de un perfil o la carpeta que la contiene.",
+        "tooMany": "Esta carpeta tiene demasiados elementos. Elige la carpeta de un solo perfil.",
+        "unreadable": "Orca no pudo leer este perfil. Revisa los permisos o prueba con otra carpeta.",
+        "empty": "No se encontró historial ni extensiones compatibles en este perfil.",
+        "locked": "El historial está en uso. Cierra el otro navegador y vuelve a intentarlo.",
+        "expired": "Vuelve a elegir la carpeta del perfil para continuar.",
+        "extensionsOff": "Activa las extensiones en los ajustes del navegador para importarlas.",
+        "historyLimit": "El historial de este perfil supera el límite de importación de 1 GB.",
+        "extensionLimit": "Este perfil tiene demasiadas extensiones para revisarlas todas a la vez.",
+        "pages_many": "{{count, number}} páginas recientes",
+        "address": "Abre esa dirección en tu navegador y copia la ruta de la carpeta del perfil que aparece.",
+        "invalidPath": "Pega la ruta completa o busca la carpeta.",
+        "where": "Dónde encontrarla",
+        "firefox": "Firefox, Zen y LibreWolf",
+        "most": "La mayoría de los navegadores",
+        "open": "Abre",
+        "andCopy": "y copia",
+        "profileFolder": "Carpeta del perfil",
+        "profilePath": "Ruta del perfil",
+        "extensionCount_one": "{{count}} extensión",
+        "extensionCount_other": "{{count}} extensiones",
+        "none": "No se encontraron navegadores en este equipo. Indícale a Orca dónde está el tuyo.",
+        "guide": "Indícale a Orca qué carpeta contiene los datos de tu navegador.",
+        "profileLabel": "Carpeta del perfil",
+        "paste": "Pega la ruta",
+        "use": "Usar esta carpeta",
+        "browse": "Examinar…",
+        "hint": "También puedes elegir una carpeta con varios perfiles.",
+        "profilesIn_other": "{{count}} perfiles en {{browser}}",
+        "profilesIn_one": "{{count}} perfil en {{browser}}",
+        "extensionCount_many": "{{count}} extensiones",
+        "profilesIn_many": "{{count}} perfiles en {{browser}}"
       },
       "files": {
+        "failed": "No se pudo importar el archivo. Comprueba el formato y vuelve a intentarlo.",
+        "from": "De {{file}}",
+        "invalid": "No hay contraseñas ni cookies en {{file}}.",
+        "large": "Esta exportación es demasiado grande. Elige un archivo más pequeño.",
+        "unavailable": "No se puede importar este archivo en este equipo.",
+        "detail": "Contraseñas en CSV o cookies en JSON",
+        "passwords": "Contraseñas en CSV",
+        "cookies": "Cookies en JSON",
+        "label": "Archivo exportado",
+        "deleteCsv": "Elimina {{file}} ahora. Quien lo abra podrá leer tus contraseñas.",
+        "warnCsv": "Quien abra {{file}} podrá leer tus contraseñas. Elimínalo después de importar.",
+        "deleteJson": "Elimina {{file}} ahora. Quien lo abra podrá leer tus datos de inicio de sesión.",
+        "warnJson": "Quien abra {{file}} podrá leer tus datos de inicio de sesión. Elimínalo después de importar.",
+        "have": "¿Tienes una exportación?",
         "expired": "Elige de nuevo el archivo exportado para continuar."
-      }
+      },
+      "historyShared": "Compartido por todos tus perfiles del navegador de Orca",
+      "cookieDescription": "Inicios de sesión y preferencias de sitios",
+      "another": "Otro navegador",
+      "kinds": {
+        "passwords": "contraseñas",
+        "cookies": "cookies",
+        "history": "historial",
+        "extensions": "extensiones"
+      },
+      "onComputer": "En este equipo",
+      "moreProfiles": "{{count}} más",
+      "notListed": "¿No aparece en la lista?",
+      "anotherDetail": "Zen, Thorium, LibreWolf y otros desde una carpeta de perfil",
+      "chooseProfile": "Elige uno de los {{count}} perfiles.",
+      "profiles": "Perfiles",
+      "profileFolderHidden": "Carpeta no mostrada",
+      "whichProfile": "¿Qué perfil «{{name}}»? Abre",
+      "profileMatch": "en el que quieras usar. El campo «{{field}}» termina en {{folders}}.",
+      "back": "Atrás",
+      "failed": "No se pudieron importar estos datos. Inténtalo de nuevo.",
+      "profilesCount_other": "{{count}} perfiles",
+      "profilesCount_one": "{{count}} perfil",
+      "profilesCount_many": "{{count}} perfiles"
     },
     "passkey": {
       "notice": {
@@ -27987,7 +28067,15 @@
     },
     "richMarkdown": {
       "tooLarge": "El archivo supera el límite de edición enriquecida de {{limit}}. Se muestra el modo de código fuente.",
-      "openAnyway": "Abrir de todos modos"
+      "openAnyway": "Abrir de todos modos",
+      "tableCellCheckbox": {
+        "label": "Alternar casilla"
+      },
+      "toolbar": {
+        "insert": "Insertar",
+        "codeBlock": "Bloque de código",
+        "math": "Matemáticas"
+      }
     },
     "fileLoad": {
       "hostUnresolved": "El host no pudo encontrar el espacio de trabajo de este archivo. Puede que se haya eliminado o que el host aún no lo conozca. Reintenta o cierra esta pestaña desde la barra de pestañas.",
@@ -28043,6 +28131,11 @@
         "stoppedBySignal": "Detenido por {{signal}}.",
         "timedOut": "Tiempo de espera agotado."
       }
+    },
+    "panelHeader": {
+      "copyAsMarkdownCopied": "Markdown copiado",
+      "copyAsMarkdownFailed": "No se pudo copiar el Markdown.",
+      "copyAsMarkdown": "Copiar como Markdown"
     }
   },
   "accounts": {
@@ -30423,7 +30516,6 @@
       "rateLimitedInMinutesSignedOut_many": "Se alcanzó el límite de velocidad de GitHub. Inténtalo de nuevo en aproximadamente {{count}} minutos o ejecuta `gh auth login` para que Orca pueda usar el límite más alto de tu cuenta."
     },
     "automatic": {
-      "downloading": "Descargando Orca {{version}}…",
       "installing": "Instalando Orca {{version}}…",
       "restarting": "Orca se reiniciará automáticamente."
     },
@@ -30446,6 +30538,7 @@
   },
   "jira": {
     "savedFilters": {
+      "loading": "Cargando…",
       "retry": "Reintentar",
       "find": "Buscar un filtro guardado",
       "noMatch": "No hay filtros coincidentes.",
@@ -31957,15 +32050,8 @@
       "runsIn": "Se ejecuta en",
       "runsInNew": "Una conversación nueva cada vez",
       "resultsTo": "Enviar resultados a",
-      "resultsToChannel": "Un canal",
-      "resultsToChannelNeedsSlack": "Un canal (conecta Slack primero)",
       "resultsToThread": "El hilo del evento",
-      "resultsToThreadNeedsEvents": "El hilo del evento (solo eventos, conversación nueva)",
-      "resultsToThreadUnsupported": "El hilo del evento (Orca Cloud aún no admite esto)",
       "resultsToNone": "Ningún sitio",
-      "channelPlaceholder": "#canal o un enlace de Slack",
-      "anyChannelPlaceholder": "Nombre de un canal o grupo",
-      "channelLabel": "Canal",
       "prompt": "¿Qué debe hacer?",
       "when": "Cuándo",
       "option": "Bot · {{name}}",
@@ -31978,9 +32064,6 @@
       "fieldPlaceholder": "Selecciona un bot o proyecto",
       "search": "Buscar bots y proyectos...",
       "searchEmpty": "Ningún bot ni proyecto coincide con tu búsqueda.",
-      "resultsToLinear": "Un issue de Linear",
-      "resultsToLinearNeedsLinear": "Un issue de Linear (conecta Linear primero)",
-      "linearIssuePlaceholder": "Clave del issue (p. ej., ENG-123) o un enlace de Linear",
       "linearIssueLabel": "Issue de Linear",
       "linearIssueInvalid": "Escribe el issue de Linear al que enviar los resultados, como ENG-123.",
       "never": "Nunca",
@@ -31994,6 +32077,29 @@
       "agentInChatHelp": "Una ejecución en un chat continúa con el agente de ese chat.",
       "agentSameAsBot": "Igual que {{name}}",
       "sessionInChat": "Continúa el chat"
+    },
+    "results": {
+      "ownerDm": "Tus mensajes directos",
+      "linearIssueAsk": "Issue de Linear…",
+      "useTyped": "Usar «{{place}}»",
+      "connectChatApp": "Conecta {{name}} a una app de chat para enviar resultados a un canal.",
+      "loading": "Cargando canales…",
+      "searching": "Buscando…",
+      "typeChannel": "Escribe un canal o pega un enlace.",
+      "more": "No se muestran todos los canales. Escribe un nombre o pega un enlace para los demás.",
+      "noMatch": "Ningún canal coincide con tu búsqueda.",
+      "noChannels": "{{name}} aún no está en ningún canal ni grupo. Añádelo a uno en la app de chat y vuelve a abrir esta lista.",
+      "issueHelp": "Escribe una clave como ENG-123 o pega un enlace.",
+      "channels": "Canales",
+      "joins": "{{name}} se une al publicar",
+      "gone": "{{name}} ya no puede publicar en este canal. Elige otro.",
+      "noLinear": "{{name}} ya no está conectado a Linear.",
+      "threadNeeds": "Esto solo funciona cuando lo inicia un evento, con una conversación nueva cada vez.",
+      "threadNeedsCloud": "Orca Cloud aún no admite esto.",
+      "issueSearch": "Clave del issue o enlace",
+      "search": "Busca o pega un enlace",
+      "failed": "No se pudieron cargar los canales de {{app}}",
+      "retry": "Reintentar"
     },
     "botEvents": {
       "label": "Eventos",
