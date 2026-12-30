@@ -15,7 +15,7 @@ export type SkillRpcResults = {
   'skills.delete': SkillDeleteResult
   'skills.discover':
     | SkillDiscoveryReply
-    | CompactSkillDiscoveryResult
+    | (CompactSkillDiscoveryResult & { snapshotId?: string })
     | { unchanged: true; snapshotId: string }
   'skills.executeBundledOrca': BundledSkillInstallResult
   'skills.planBundledOrca': BundledSkillPlan
