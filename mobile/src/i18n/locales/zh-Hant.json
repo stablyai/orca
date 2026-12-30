@@ -2,7 +2,6 @@
   "accounts": {
     "screen": {
       "agentLogin": "使用代理程式本身的登入資訊",
-      "connecting": "正在連線至主機…",
       "connectingTo": "正在連線至 {{name}}…",
       "default": "系統預設",
       "fableWindow": "Fable",
@@ -93,7 +92,6 @@
       "skipped_other": "跳過了 {{count}} 個記錄",
       "title": "代理程式歷史記錄",
       "unknownHostPlatform": "無法判斷主機平台。",
-      "waitingForHost": "正在等待主機…",
       "workspace": "工作區"
     },
     "resumeTarget": {
@@ -115,8 +113,7 @@
     },
     "useAgentHistoryState": {
       "hostUnreachable": "無法連上主機",
-      "loadFailed": "無法載入代理程式討論串",
-      "waitingForHost": "正在等待主機…"
+      "loadFailed": "無法載入代理程式討論串"
     },
     "worktreeNavigationActions": {
       "agentSessionHistory": "代理程式歷史記錄",
@@ -183,9 +180,7 @@
       "pairThisComputer": "要與這台電腦配對嗎？",
       "onlyYourOwn": "請只與你信任的電腦配對。",
       "pairNamedServer": "要與 {{server}} 配對嗎？",
-      "connecting": "連線中…",
       "pairButton": "配對",
-      "pairingFailed": "配對失敗：{{error}}",
       "addressLabel": "位址",
       "keyFingerprintLabel": "金鑰指紋"
     },
@@ -207,7 +202,8 @@
       "allowCamera": "允許使用相機",
       "pointAtCode": "對準電腦上 Orca 顯示的 QR Code",
       "scanCode": "掃描 QR Code",
-      "downloadCodeScanned": "這是下載用的 QR Code。請掃描電腦上「設定」→「行動版」中的配對 QR Code。"
+      "downloadCodeScanned": "這是下載用的 QR Code。請掃描電腦上「設定」→「行動版」中的配對 QR Code。",
+      "nothingToPaste": "沒有可貼上的內容。請先複製配對碼。"
     },
     "terminalSettings": {
       "leaveAppHeading": "離開 App 時",
@@ -263,7 +259,10 @@
     },
     "pairing": {
       "connectTimedOut": "你的電腦在 {{seconds}} 秒內沒有回應。",
-      "codeExpired": "此配對碼已過期或已被使用。請在電腦上顯示新的配對碼。"
+      "codeExpired": "此配對碼已過期或已被使用。請在電腦上顯示新的配對碼。",
+      "noAnswer": "你的電腦沒有回應。請確認電腦未進入睡眠且已開啟 Orca，然後再試一次。",
+      "looking": "正在尋找你的電腦…",
+      "stillTrying": "仍在嘗試連線。請讓電腦上的 Orca 保持開啟。"
     }
   },
   "appMove": {
@@ -1891,8 +1890,8 @@
     "save": "儲存",
     "settings": "設定",
     "unknown": "未知",
-    "waitingForHost": "正在等待主機…",
-    "connectingToHost": "正在連線至主機…",
+    "waitingForHost": "正在等待你的電腦…",
+    "connectingToHost": "正在連線至你的電腦…",
     "loadError": {
       "title": "無法載入",
       "generic": "出了點問題。請重試。",
@@ -1905,7 +1904,8 @@
     "offline": {
       "waitingFor": "正在等待 {{host}}",
       "waiting": "正在等待你的電腦",
-      "reconnect": "重新連線"
+      "reconnect": "重新連線",
+      "nothingChanged": "無法連線至你的電腦。沒有任何變更。"
     },
     "noMatch": {
       "title": "沒有符合項目",
@@ -4921,9 +4921,6 @@
     "usePrCommentActions": {
       "actionFailed": "留言操作失敗"
     },
-    "usePrTitleAction": {
-      "disconnected": "尚未連線至電腦。"
-    },
     "useQuickCommands": {
       "loadFailed": "載入快速命令失敗",
       "saveFailed": "儲存快速命令失敗"
@@ -5633,7 +5630,6 @@
       "commitMessageDisabled": "提交訊息已停用。沒有已暫存的檔案。",
       "commitMessagePlaceholder": "提交訊息",
       "generateMessage": "使用 AI 產生提交訊息",
-      "reconnectingToComputer": "正在重新連線…",
       "noChanges": "沒有變更",
       "regenerateHint": "清除訊息以重新產生。",
       "stageAllNeedsNewerOrca": "暫存全部變更需要更新的版本。未暫存任何內容。"
@@ -7012,7 +7008,6 @@
       "notSet": "未設定",
       "catchUpHours": "{{count}} 小時內",
       "catchUpMinutes": "{{count}} 分鐘內",
-      "offlineSaved": "已離線。目前顯示已儲存的自動化。",
       "noAutomations": "尚無自動化",
       "noAutomationsHint": "排定代理程式在這台電腦上工作。",
       "runNoLongerRetained": "此次執行已不在主機的歷程記錄中。",
@@ -7030,7 +7025,8 @@
       "agentVerificationNeedsNewerOrca": "檢查此專案的代理程式需要更新的版本。",
       "once": "一次",
       "catchUpHours_one": "{{count}} 小時內",
-      "catchUpMinutes_one": "{{count}} 分鐘內"
+      "catchUpMinutes_one": "{{count}} 分鐘內",
+      "runsWhenBack": "{{host}} 恢復連線後會顯示執行記錄"
     },
     "orphanIssues": {
       "hostReselection": "執行此自動化之前，請先編輯它並重新選擇主機。",

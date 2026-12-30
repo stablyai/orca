@@ -81,12 +81,6 @@ const baseStylesSheet = themedStyleSheet((colors) => ({
     fontVariant: ['tabular-nums']
   },
   // One quiet line for every state and error above the list: no boxes, no borders.
-  feedbackLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingTop: spacing.sm
-  },
   feedbackText: {
     flexShrink: 1,
     paddingTop: spacing.sm,

@@ -5,6 +5,7 @@ import { sleep } from '../../../../src/shared/timers/sleep'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import { readHostQueryLive } from '../../query/host-query'
+import { offlineRefusal } from '../../query/offline-refusal'
 import { hostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { interpretOrThrowRefusalMessage } from '../../transport/rpc/rpc-refusal-message'
@@ -227,7 +228,7 @@ async function sendMoves(
   filePaths: string[]
 ): Promise<void> {
   if (client?.getState() !== 'connected') {
-    throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
+    throw new Error(offlineRefusal())
   }
   const worktree = `id:${worktreeId}`
   const options = { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }

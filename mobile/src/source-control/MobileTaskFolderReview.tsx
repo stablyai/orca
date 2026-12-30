@@ -316,7 +316,7 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
       <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}>
         {state !== 'connected' ? (
           <Text style={{ color: colors.textSecondary }}>
-            {t('common.waitingForHost', 'Waiting for host…')}
+            {t('common.waitingForHost', 'Waiting for your computer…')}
           </Text>
         ) : query.error ? (
           <ListRow

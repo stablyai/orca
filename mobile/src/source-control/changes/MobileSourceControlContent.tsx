@@ -2,9 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ListGroup } from '../../components/list/ListGroup'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { hostUpdateRefusal } from '../../host-update-notice/host-update-refusals'
-import { ActivityIndicator, Animated, Easing, ScrollView, Text, View } from 'react-native'
+import { Animated, Easing, ScrollView, View } from 'react-native'
 import { spacing } from '../../theme/mobile-theme'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { Presence } from '../../components/motion/AutoHeight'
@@ -67,7 +66,6 @@ export function MobileSourceControlContent({
   bottomInset,
   onOpenCommits
 }: Props) {
-  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const hubStyles = useThemedStyles(hubStylesSheet)
   const t = useMobileTranslation()
@@ -81,7 +79,6 @@ export function MobileSourceControlContent({
   }
   // Pick only what the list reads, so commit-message keystrokes never re-render its rows.
   const {
-    connState,
     status,
     branchLabel,
     branchCompareResult,
@@ -176,17 +173,8 @@ export function MobileSourceControlContent({
   )
   // Outside the list, so a failure stays in view however far the rows are scrolled.
   const feedback =
-    connState !== 'connected' || commitFailureRecovery || feedbackError ? (
+    commitFailureRecovery || feedbackError ? (
       <View style={hubStyles.changesControls}>
-        {connState !== 'connected' ? (
-          // Retained rows look actionable offline; say so in one quiet line above them.
-          <View style={styles.feedbackLine}>
-            <ActivityIndicator size="small" color={colors.textSecondary} />
-            <Text style={styles.feedbackText}>
-              {t('sourceControl.content.reconnectingToComputer', 'Reconnecting…')}
-            </Text>
-          </View>
-        ) : null}
         {commitFailureRecovery ? (
           <MobileCommitFailurePanel
             failure={commitFailureRecovery}
