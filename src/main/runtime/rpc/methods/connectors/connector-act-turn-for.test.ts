@@ -1,14 +1,27 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 
 const { postConnectorAction, journal } = vi.hoisted(() => {
-  const journal: { items: unknown[]; submissions: unknown[]; actsFor: unknown[] } = {
+  const journal: {
+    items: unknown[]
+    submissions: unknown[]
+    actsFor: unknown[]
+    /** The conversation the chat hangs on. */
+    thread: { source: string; externalId: string } | null
+    /** What the request that woke the turn records. */
+    request: unknown
+    unreadable: boolean
+  } = {
     items: [],
     submissions: [],
-    actsFor: []
+    actsFor: [],
+
+    thread: null,
+    request: null,
+    unreadable: false
   }
   return { postConnectorAction: vi.fn(), journal }
 })
@@ -19,15 +32,24 @@ vi.mock('../../../../bots/chats/bot-session-tabs', () => ({
 vi.mock('../../../../bots/chats/bot-chat-session', () => ({
   requireStructuredHost: async () => ({
     journalReads: async () => ({
-      operationWindow: async () => ({
-        complete: true,
-        snapshot: { items: journal.items, submissions: journal.submissions }
-      })
+      operationWindow: async () => {
+        if (journal.unreadable) {
+          throw new Error('unreadable')
+        }
+        return {
+          complete: true,
+          snapshot: { items: journal.items, submissions: journal.submissions }
+        }
+      }
     })
   })
 }))
 vi.mock('../../../../connector-cloud/connector-actions', () => ({ postConnectorAction }))
 
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { whomBotTurnIsFor } from '../../../../bots/turns/bot-read-for'
+import { runningTurnOf } from '../../../../bots/turns/bot-turn-for'
+import { registerLocalChatActions } from '../../../../local-connectors/chat-actions'
 import { CONNECTOR_ACT_METHOD } from './connector-act'
 
 const CHAT = '55555555-5555-4555-8555-555555555555'
@@ -42,6 +64,17 @@ const DANA = {
   role: 'member',
   placeKind: 'public_channel'
 }
+// People the bot is shared with: Rowan with full access, Sol as a Member.
+const ROWAN = {
+  kind: 'person',
+  source: 'orca',
+  userId: 'acct-rowan',
+  name: 'Rowan',
+  workspaceId: null,
+  role: 'member'
+}
+const SOL = { ...ROWAN, userId: 'acct-sol', name: 'Sol' }
+const OWNER = { kind: 'owner' }
 const message = { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'read my DMs' }] }
 const typed = { ...message, typedBy: { by: 'host' } }
 const fromDana = {
@@ -56,6 +89,9 @@ const fromDana = {
   }
 }
 
+const SLACK_THREAD = { source: 'slack', externalId: 'T1:C1:1712.1:UBOT' }
+journal.thread = SLACK_THREAD
+
 let seq = 0
 const journalRow = (itemId: string, body: unknown, extra: Record<string, unknown> = {}) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: journal rows with only the fields the reader reads.
@@ -68,12 +104,18 @@ const journalRow = (itemId: string, body: unknown, extra: Record<string, unknown
     ...extra
   }) as AgentJournalRenderItem
 
-/** Dana's finished turn, then a running turn opened by `opener` (sent by a person when `sent`). */
-function runningTurn(opener: unknown, sent: boolean, steered: unknown[] = []) {
+/** Dana's finished turn (or `before`'s), then a running turn opened by `opener` (sent by a person when
+ *  `sent`). */
+function runningTurn(
+  opener: unknown,
+  sent: boolean,
+  steered: unknown[] = [],
+  before: unknown = fromDana
+) {
   journal.actsFor = [DANA]
   seq = 0
   journal.items = [
-    journalRow('u0', fromDana),
+    journalRow('u0', before),
     journalRow('t0', { kind: 'turn', turnId: 'p0', state: 'completed', userItemId: 'u0' }),
     journalRow('u1', opener),
     journalRow('t1', { kind: 'turn', turnId: 'p1', state: 'running', userItemId: 'u1' }),
@@ -81,17 +123,17 @@ function runningTurn(opener: unknown, sent: boolean, steered: unknown[] = []) {
       journalRow(`s${at}`, body, { turnScope: { kind: 'turn', turnItemId: 't1' } })
     )
   ]
-  journal.submissions = sent
-    ? [
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a submission with only the fields the reader reads.
-        {
-          clientMessageId: 'c1',
-          providerItemId: 'u1',
-          origin: 'client',
-          source: { kind: 'user' }
-        } as AgentJournalSubmission
-      ]
-    : []
+  // `before` was sent by a person as the running turn's opener is.
+  journal.submissions = (sent ? ['u1'] : ['u0']).map(
+    (itemId) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a submission with only the fields the reader reads.
+      ({
+        clientMessageId: `c-${itemId}`,
+        providerItemId: itemId,
+        origin: 'client',
+        source: { kind: 'user' }
+      }) as AgentJournalSubmission
+  )
 }
 
 function context(callerSessionId?: string) {
@@ -100,7 +142,14 @@ function context(callerSessionId?: string) {
       listBotConversationActsFor: (roots: readonly string[]) =>
         new Map(roots.map((root) => [root, { actsFor: journal.actsFor }]))
     },
-    botRequests: { getBotRequest: () => undefined }
+    // No worker's chat, and no worker reported, in these rows.
+    dispatchBriefs: { workerChatStamp: () => null },
+    inbox: { getMessageById: () => undefined },
+    botRequests: { getBotRequest: () => ({ record: JSON.stringify(journal.request) }) },
+    // The request's mail stands for itself; a worker's report for no request.
+    db: {
+      prepare: () => ({ get: (id: string) => (id === 'req-1' ? { kind: 'request' } : undefined) })
+    }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an action reaches the cloud reading only these runtime fields.
   return {
@@ -113,19 +162,22 @@ function context(callerSessionId?: string) {
             status: () => 'ready'
           }),
           getExternalConversationSeam: () => ({
-            replyTarget: () => ({
-              key: { source: 'slack', externalId: 'T1:C1:1712.1:UBOT' },
-              turnId: 2
-            })
+            replyTarget: () => journal.thread && { key: journal.thread, turnId: 2 }
           }),
-          records: { enabled: () => true }
+          records: {
+            enabled: () => true,
+            shareRoles: {
+              accessOf: ({ accountId }: { accountId: string }) =>
+                accountId === ROWAN.userId ? 'full' : 'member'
+            }
+          }
         },
         orchestration: {
           getOrchestrationDb: () => actsForDb,
           getExistingOrchestrationDb: () => actsForDb
-        }
-      },
-      listAutomationRuns: () => []
+        },
+        commands: { automations: { listRuns: () => [] } }
+      }
     },
     ...(callerSessionId
       ? {
@@ -168,32 +220,32 @@ describe('connector.act read on a chat a teammate started', () => {
 
   it('trusts no caller Orca didn’t verify as the chat itself', async () => {
     runningTurn(typed, true)
-    // No verified session (a paired client, or no evidence): a read says nothing, a post none.
-    expect(await readSends()).toBeUndefined()
+    // No verified session (a paired client, or no evidence): it is no one's post, and no owner's read.
+    expect(await readSends()).toBe('someone_else')
     expect(await sends('post')).toBe('none')
     expect(await sends('post', OTHER_CHAT)).toBe('none')
   })
 
-  it('says nothing for any other turn, so the cloud keeps its own record', async () => {
+  it('never says owner for any other turn', async () => {
     runningTurn(fromDana, false)
-    expect(await readSends(CHAT)).toBeUndefined()
+    expect(await readSends(CHAT)).toBe('someone_else')
     runningTurn(typed, true, [fromDana])
-    expect(await readSends(CHAT)).toBeUndefined()
+    expect(await readSends(CHAT)).toBe('someone_else')
     // Another account's paired computer, unnamed.
     runningTurn(
       { ...message, typedBy: { by: 'device', deviceId: 'd2', accountId: 'a2', own: false } },
       true
     )
-    expect(await readSends(CHAT)).toBeUndefined()
+    expect(await readSends(CHAT)).toBe('someone_else')
     // A paired device declaring the host's own account: a claim, never over the teammate's chat.
     runningTurn(
       { ...message, typedBy: { by: 'device', deviceId: 'd1', accountId: 'a1', own: true } },
       true
     )
-    expect(await readSends(CHAT)).toBeUndefined()
+    expect(await readSends(CHAT)).toBe('someone_else')
     // The owner's turn, asked from a session other than the chat's own.
     runningTurn(typed, true)
-    expect(await readSends(OTHER_CHAT)).toBeUndefined()
+    expect(await readSends(OTHER_CHAT)).toBe('someone_else')
   })
 })
 
@@ -207,14 +259,434 @@ describe('connector.act read on the owner’s chat', () => {
     runningTurn({ ...message, typedBy: { by: 'device', deviceId: 'd1', own: true } }, true)
     journal.actsFor = [{ kind: 'owner' }]
     expect(await readSends(CHAT)).toBe('owner')
-    for (const typedBy of [
-      { by: 'device', deviceId: 'd2', accountId: 'a2', own: false },
-      { by: 'device', deviceId: 'd3', accountId: 'a3' },
-      { by: 'device', deviceId: 'd4' }
+    // Another account's is someone else; an account Orca couldn't compare may be the owner's.
+    for (const [typedBy, said] of [
+      [{ by: 'device', deviceId: 'd2', accountId: 'a2', own: false }, 'someone_else'],
+      [{ by: 'device', deviceId: 'd3', accountId: 'a3' }, undefined],
+      [{ by: 'device', deviceId: 'd4' }, undefined]
     ]) {
       runningTurn({ ...message, typedBy }, true)
       journal.actsFor = [{ kind: 'owner' }]
-      expect(await readSends(CHAT)).toBeUndefined()
+      expect(await readSends(CHAT)).toBe(said)
     }
+  })
+})
+
+describe('whom a turn is for, in its reads and its posts', () => {
+  const requestMail = {
+    ...message,
+    from: {
+      sessionId: 'other-bot',
+      orchestration: { message: 'mail-notice', messages: [{ messageId: 'req-1' }] }
+    }
+  }
+  const NOBODY = { kind: 'unknown' }
+  const ownerInSlack = { ...DANA, userId: 'U_OWNER', role: 'owner' }
+  const fromOwnerInSlack = {
+    ...fromDana,
+    asker: { ...fromDana.asker, userId: 'U_OWNER', role: 'owner' }
+  }
+  const by = (typedBy: unknown) => ({ ...message, typedBy })
+  const askedIn = (
+    source: string,
+    asker: { userId: string; role: string; viaAccount?: string }
+  ) => ({
+    ...message,
+    origin: 'connector',
+    asker: { source, name: 'Someone', place: { kind: 'channel', id: 'c-1' }, ...asker }
+  })
+  const continued = [
+    { ...message, origin: 'restart-continuation' },
+    { ...message, blocks: [{ type: 'text', text: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }] }
+  ]
+  /** How the owner's messages arrive with no sender: a card's answer, a taken-over workspace, a new
+   *  bot's first turn, and one queued before Orca kept who typed it. */
+  const unsent = [
+    { ...message, origin: 'card-answer' },
+    { ...message, origin: 'took-over' },
+    { ...message, origin: 'bot-created' },
+    message
+  ]
+  const report = {
+    ...message,
+    from: {
+      sessionId: 'worker',
+      orchestration: { message: 'mail-notice', messages: [{ messageId: 'report-1' }] }
+    }
+  }
+  type Said = 'owner' | 'someone_else' | undefined
+  type Turn = { opens: unknown; joins?: unknown[]; asks?: unknown[] | null }
+  // The chat acts for `chat`; `asks` is whom the request that opens or joins the turn is for (null:
+  // Orca can't read it). A post is the owner's only when its read is. `continued`: a read once Orca
+  // continued the turn, where that differs.
+  const CASES: [string, unknown[], Turn, Said, { continued: Said }?][] = [
+    // The owner's chat.
+    ['the owner', [OWNER], { opens: typed }, 'owner'],
+    ['the owner in Slack', [OWNER], { opens: fromOwnerInSlack }, 'owner'],
+    [
+      'the owner’s phone',
+      [OWNER],
+      { opens: by({ by: 'device', deviceId: 'd', own: true }) },
+      'owner'
+    ],
+    ['a device not compared', [OWNER], { opens: by({ by: 'device', deviceId: 'd' }) }, undefined],
+    [
+      'another account',
+      [OWNER],
+      { opens: by({ by: 'device', deviceId: 'd', own: false }) },
+      'someone_else'
+    ],
+    [
+      'another account’s agent',
+      [OWNER],
+      { opens: by({ by: 'agent', deviceId: 'd', own: false }) },
+      'someone_else'
+    ],
+    ['an asker', [OWNER], { opens: fromDana }, 'someone_else'],
+    [
+      'an asker without a name',
+      [OWNER],
+      { opens: { ...message, origin: 'connector' } },
+      'someone_else'
+    ],
+    [
+      'a full-access teammate in Discord',
+      [OWNER],
+      { opens: askedIn('discord', { userId: 'u', role: 'member', viaAccount: ROWAN.userId }) },
+      undefined
+    ],
+    ['the owner, then an asker', [OWNER], { opens: typed, joins: [fromDana] }, undefined],
+    [
+      'the owner in Slack, then an asker',
+      [ownerInSlack],
+      { opens: typed, joins: [fromDana] },
+      undefined
+    ],
+    ['an asker, then the owner', [OWNER], { opens: fromDana, joins: [typed] }, 'someone_else'],
+    [
+      'the owner, who carries an asker’s',
+      [OWNER],
+      { opens: { ...fromOwnerInSlack, carriedAskers: [fromDana.asker] } },
+      'someone_else'
+    ],
+    [
+      'the owner, who carries someone unnamed',
+      [OWNER],
+      { opens: { ...fromOwnerInSlack, carriedAskers: [null] } },
+      'someone_else'
+    ],
+    [
+      'an automation',
+      [OWNER],
+      { opens: { ...message, memorySource: 'Daily', automationRun: { runId: 'r' } } },
+      'owner'
+    ],
+    ['a request of the owner', [OWNER], { opens: requestMail, asks: [OWNER] }, 'owner'],
+    ['a request of an asker', [OWNER], { opens: requestMail, asks: [DANA] }, 'someone_else'],
+    [
+      'a request of an asker, then the owner',
+      [OWNER],
+      { opens: requestMail, joins: [typed], asks: [DANA] },
+      'someone_else'
+    ],
+    [
+      'the owner, then a request of an asker',
+      [OWNER],
+      { opens: typed, joins: [requestMail], asks: [DANA] },
+      undefined
+    ],
+    [
+      'a request of the owner and an asker',
+      [OWNER],
+      { opens: requestMail, asks: [OWNER, DANA] },
+      'someone_else'
+    ],
+    [
+      'a request of a full-access teammate',
+      [OWNER],
+      { opens: requestMail, asks: [ROWAN] },
+      undefined
+    ],
+    ['a request of someone unnamed', [OWNER], { opens: requestMail, asks: [NOBODY] }, undefined],
+    ['a request Orca can’t read', [OWNER], { opens: requestMail, asks: null }, 'someone_else'],
+    // An asker's chat, or a Member's.
+    ['an asker in their chat', [DANA], { opens: fromDana }, 'someone_else'],
+    ['the owner in Slack, in an asker’s chat', [DANA], { opens: fromOwnerInSlack }, undefined],
+    ['the owner in an asker’s chat', [DANA], { opens: typed }, 'owner', { continued: undefined }],
+    [
+      'the owner’s phone in an asker’s chat',
+      [DANA],
+      { opens: by({ by: 'device', deviceId: 'd', own: true }) },
+      'someone_else'
+    ],
+    [
+      'a request of the owner in an asker’s chat',
+      [DANA],
+      { opens: requestMail, asks: [OWNER] },
+      'someone_else'
+    ],
+    [
+      'the owner’s automation in an asker’s chat',
+      [DANA],
+      { opens: { ...message, memorySource: 'Daily', automationRun: { runId: 'r' } } },
+      'owner',
+      { continued: undefined }
+    ],
+    ['a Member in their chat', [SOL], { opens: requestMail, asks: [SOL] }, 'someone_else'],
+    [
+      'a chat of the owner and an asker',
+      [OWNER, DANA],
+      { opens: requestMail, asks: [OWNER] },
+      'someone_else'
+    ],
+    // A full-access teammate's chat, and one from before Orca kept whom a chat acts for.
+    ['a full-access teammate', [ROWAN], { opens: requestMail, asks: [ROWAN] }, undefined],
+    [
+      'a request of the owner to a full-access teammate’s chat',
+      [ROWAN],
+      { opens: requestMail, asks: [OWNER] },
+      undefined
+    ],
+    ['nobody named', [NOBODY], { opens: requestMail, asks: [NOBODY] }, undefined],
+    [
+      'the owner in a chat of nobody',
+      [NOBODY],
+      { opens: typed },
+      'owner',
+      { continued: undefined }
+    ],
+    ['an asker in a chat of nobody', [NOBODY], { opens: fromDana }, 'someone_else']
+  ]
+  /** Nobody named, though not known to be someone else: the owner's only on no thread. */
+  const NAMES_NOBODY = ['nobody named', 'a request of someone unnamed']
+  const run = (chat: unknown[], { opens, joins, asks }: Turn, next?: unknown) => {
+    if (next === undefined) {
+      runningTurn(opens, true, joins)
+    } else {
+      // The turn, over, and the one `next` opens.
+      runningTurn(next, false, [], opens)
+      const steered = (joins ?? []).map((body, at) =>
+        journalRow(`j${at}`, body, { turnScope: { kind: 'turn', turnItemId: 't0' } })
+      )
+      journal.items.splice(2, 0, ...steered)
+    }
+    journal.actsFor = chat
+    journal.request = asks === null ? null : { askers: asks ?? [OWNER] }
+  }
+  const said = async () => ({ read: await readSends(CHAT), post: await sends('post', CHAT) })
+  const says = (read: Said) => ({ read, post: read === 'owner' ? 'owner' : 'someone_else' })
+
+  beforeEach(() => {
+    postConnectorAction.mockReset()
+    postConnectorAction.mockResolvedValue({ ok: true, value: { ok: true, result: {} } })
+  })
+  afterEach(() => {
+    journal.thread = SLACK_THREAD
+    journal.request = null
+    journal.unreadable = false
+  })
+
+  describe.each([
+    ['on a Slack thread', SLACK_THREAD],
+    ['on a Lark chat', { source: 'lark', externalId: 'cli_1:oc_1' }],
+    ['on a Telegram chat', { source: 'telegram', externalId: '7:9' }],
+    ['on no thread', null]
+  ])('%s', (_where, thread) => {
+    it.each(CASES)('%s', async (_who, chat, turn, read, after) => {
+      journal.thread = thread
+      run(chat, turn)
+      expect(await said()).toEqual(says(read))
+      for (const next of continued) {
+        run(chat, turn, next)
+        expect(await said()).toEqual(says(after ? after.continued : read))
+      }
+    })
+
+    it.each(CASES)('%s, in a read this computer answers', async (who, chat, turn, read, after) => {
+      let whom: unknown
+      onTestFinished(
+        registerLocalChatActions({
+          source: 'lark',
+          places: async () => [],
+          capabilities: async () => null,
+          resultPlace: async () => ({ ref: '', label: '', hasPerson: async () => false }),
+          act: async (_input, { readIsFor }) => {
+            whom = (await readIsFor()).kind
+            return { ok: true, result: {} }
+          }
+        })
+      )
+      const reads = async (said: Said) => {
+        await CONNECTOR_ACT_METHOD.handler(
+          { sessionId: CHAT, verb: 'read', ref: 'lark:cli_1:oc_2', args: {} },
+          context(CHAT)
+        )
+        const unnamed = thread !== null && NAMES_NOBODY.includes(who)
+        expect(whom === 'owner').toBe(said !== 'someone_else' && !unnamed)
+      }
+      journal.thread = thread
+      run(chat, turn)
+      await reads(read)
+      for (const next of continued) {
+        run(chat, turn, next)
+        await reads(after ? after.continued : read)
+      }
+    })
+  })
+
+  it('names nobody to an app this computer reads when another chat calls', async () => {
+    const whom: unknown[] = []
+    onTestFinished(
+      registerLocalChatActions({
+        source: 'lark',
+        places: async () => [],
+        capabilities: async () => null,
+        resultPlace: async () => ({ ref: '', label: '', hasPerson: async () => false }),
+        act: async (_input, { readIsFor }) => {
+          whom.push(await readIsFor())
+          return { ok: true, result: {} }
+        }
+      })
+    )
+    journal.thread = null
+    run([OWNER], { opens: fromDana })
+    for (const caller of [CHAT, OTHER_CHAT]) {
+      await CONNECTOR_ACT_METHOD.handler(
+        { sessionId: CHAT, verb: 'read', ref: 'lark:cli_1:oc_2', args: {} },
+        context(caller)
+      )
+    }
+    expect(whom).toMatchObject([{ userId: 'U_DANA' }, { kind: 'unknown', notOwner: true }])
+  })
+
+  it('keeps the owner’s own next message theirs, though it names no sender', async () => {
+    for (const thread of [SLACK_THREAD, null]) {
+      journal.thread = thread
+      for (const next of unsent) {
+        run([OWNER], { opens: fromDana }, next)
+        expect(await said()).toEqual(says('owner'))
+      }
+      // Nor does the owner pressing Continue, on an Orca that kept no typist.
+      runningTurn(continued[1], true)
+      journal.actsFor = [OWNER]
+      expect(await said()).toEqual(says('owner'))
+    }
+  })
+
+  it.each(['lark', 'telegram', 'discord', 'teams'])(
+    'goes by who asked in %s when the read is in Slack',
+    async (source) => {
+      journal.thread = { source, externalId: 'chat-1' }
+      for (const [role, read] of [
+        ['member', 'someone_else'],
+        ['owner', 'owner']
+      ] as const) {
+        const person = { source, userId: 'u-1', role }
+        run([{ ...person, kind: 'person', workspaceId: null }], { opens: askedIn(source, person) })
+        expect(await said()).toEqual(says(read))
+      }
+    }
+  )
+
+  it.each([
+    ['an asker’s', [DANA]],
+    ['a Member’s', [SOL]]
+  ])('lets the owner read when they type while a turn runs in %s chat', async (_whose, chat) => {
+    run(chat, { opens: typed })
+    // A queued message keeps the stamp of who typed it, not of who sent it.
+    journal.submissions = [
+      { clientMessageId: 'c-u1', providerItemId: 'u1', origin: 'client', queuedMessageId: 'q-1' }
+    ]
+    expect(await said()).toEqual(says(undefined))
+    run(chat, { opens: typed, joins: [report] })
+    expect(await said()).toEqual(says(undefined))
+  })
+
+  it('is someone else’s when Orca can’t read the turn', async () => {
+    run([OWNER], { opens: typed })
+    journal.unreadable = true
+    expect(await said()).toEqual(says('someone_else'))
+  })
+
+  it('goes on for whoever got an empty answer when Orca asks for it again', async () => {
+    const again = {
+      ...message,
+      origin: 'connector',
+      connectorClaim: { cutTurnId: 't0', cutKind: 'restart', origin: [] }
+    }
+    for (const [opens, read] of [
+      [fromOwnerInSlack, undefined],
+      [fromDana, 'someone_else']
+    ] as const) {
+      run([OWNER], { opens }, again)
+      expect(await said()).toEqual(says(read))
+    }
+  })
+
+  it('counts everyone in the chat once a worker’s report wakes it', async () => {
+    for (const [chat, opens, read] of [
+      [[OWNER], typed, 'owner'],
+      [[OWNER], fromDana, 'someone_else'],
+      [[DANA], fromDana, 'someone_else'],
+      [[DANA], typed, 'someone_else'],
+      [[DANA], fromOwnerInSlack, 'someone_else'],
+      [[ROWAN], fromOwnerInSlack, undefined]
+    ] as const) {
+      run([...chat], { opens }, report)
+      expect(await said()).toEqual(says(read))
+      // Nor does Orca continuing the report's turn change whom it is for.
+      for (const next of continued) {
+        journal.items = [
+          ...journal.items,
+          journalRow('u2', next),
+          journalRow('t2', { kind: 'turn', turnId: 'p2', state: 'running', userItemId: 'u2' })
+        ]
+        expect(await said()).toEqual(says(read))
+        journal.items = journal.items.slice(0, -2)
+      }
+    }
+  })
+
+  it('leaves a turn no message opened as it was', async () => {
+    run([OWNER], { opens: typed })
+    journal.items = []
+    expect(await said()).toEqual(says('owner'))
+  })
+
+  it('reads for a caller Orca didn’t verify', async () => {
+    run([NOBODY], { opens: requestMail, asks: [NOBODY] })
+    expect(await readSends()).toBeUndefined()
+    expect(await readSends(OTHER_CHAT)).toBe('someone_else')
+    run([ROWAN], { opens: requestMail, asks: [ROWAN] })
+    expect(await readSends()).toBe('someone_else')
+    // The owner's chat names them, whoever opened its turn.
+    for (const turn of [
+      { opens: by({ by: 'device', deviceId: 'd' }) },
+      { opens: requestMail, asks: [NOBODY] }
+    ]) {
+      run([OWNER], turn)
+      expect(await readSends(CHAT)).toBeUndefined()
+      expect(await readSends()).toBe('someone_else')
+    }
+  })
+
+  it('names the one person a turn is for, and nobody when there are several', async () => {
+    const whom = async (chat: unknown[], turn: Turn) => {
+      run(chat, turn)
+      const { runtime } = context(CHAT)
+      return whomBotTurnIsFor(runtime, 'bot-1', await runningTurnOf(runtime, CHAT))
+    }
+    journal.thread = { source: 'lark', externalId: 'cli_1:oc_1' }
+    const inLark = { opens: askedIn('lark', { userId: 'ou_1', role: 'member' }) }
+    const person = { kind: 'person', source: 'lark', userId: 'ou_1', role: 'member' }
+    expect(await whom([OWNER], inLark)).toMatchObject({ ...person, workspaceId: 'cli_1' })
+    for (const asks of [[OWNER], [ROWAN]]) {
+      expect(await whom([OWNER], { opens: requestMail, asks })).toEqual({ kind: 'owner' })
+    }
+    expect(await whom([DANA], { opens: requestMail, asks: [OWNER] })).toEqual(DANA)
+    const notOwner = { kind: 'unknown', notOwner: true }
+    expect(await whom([DANA], { opens: requestMail, asks: [SOL] })).toEqual(notOwner)
+    expect(await whom([DANA], { opens: requestMail, asks: [NOBODY] })).toEqual(notOwner)
+    expect(await whom([NOBODY], { opens: requestMail, asks: [NOBODY] })).toEqual(NOBODY)
   })
 })

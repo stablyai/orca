@@ -76,10 +76,29 @@ export async function findLinkedParent(entry: HostLocation): Promise<string | nu
   return null
 }
 
-/** Tells the link that `findLinkedParent` finds from any other one, also at the same path. */
+/** Where a folder really is, also if it or folders above it are gone. */
+async function realFolder(folder: string): Promise<string> {
+  try {
+    return await realpath(folder)
+  } catch (error) {
+    const parent = path.dirname(folder)
+    if (!isDefinitiveAbsence(error) || parent === folder) {
+      throw error
+    }
+    return path.join(await realFolder(parent), path.basename(folder))
+  }
+}
+
+/** Tells the links above the path from any other ones, also at the same place. */
 export async function linkedParentIdentity(entry: HostLocation): Promise<string | null> {
   const linked = await findLinkedParent(entry)
-  return linked === null ? null : `${linked}\0${await pathStatFingerprint(linked)}`
+  return linked === null
+    ? null
+    : [
+        linked,
+        await pathStatFingerprint(linked),
+        await realFolder(path.dirname(entry.hostPath))
+      ].join('\0')
 }
 
 /**
@@ -228,6 +247,12 @@ async function streamFileSha256(hostPath: string): Promise<string | null> {
   }
 }
 
+export function hashLinkTargetAsGitBlob(target: string, oidLength: number): string {
+  const bytes = Buffer.from(target, 'utf8')
+  const algorithm = oidLength === 64 ? 'sha256' : 'sha1'
+  return createHash(algorithm).update(`blob ${bytes.byteLength}\0`).update(bytes).digest('hex')
+}
+
 /** Hash a disk file off Electron main using raw `--no-filters` Git hashing, or hash a small symlink target directly. */
 export async function hashDiskAsGitBlob(
   input: { baseDir: string; relPath: string; hostPath: string; wslDistro?: string | null },
@@ -236,9 +261,7 @@ export async function hashDiskAsGitBlob(
   try {
     const info = await lstat(input.hostPath)
     if (info.isSymbolicLink()) {
-      const bytes = Buffer.from(await readlink(input.hostPath), 'utf8')
-      const algorithm = oidLength === 64 ? 'sha256' : 'sha1'
-      return createHash(algorithm).update(`blob ${bytes.byteLength}\0`).update(bytes).digest('hex')
+      return hashLinkTargetAsGitBlob(await readlink(input.hostPath), oidLength)
     }
     if (!info.isFile()) {
       return null
@@ -330,11 +353,14 @@ export type RollbackCandidateEntry = {
   preFingerprint?: string
   backupPath?: string
   linkedParent?: string | null
+  target?: string | null
 }
 
 /** Verify whether a backed-up path can be safely overwritten during rollback without clobbering concurrent edits. */
 export async function canSafelyOverwriteForRollback(
-  entry: RollbackCandidateEntry
+  entry: RollbackCandidateEntry,
+  /** Where the Linux link at the path leads, if there is one and the distro could tell. */
+  distroTarget?: string
 ): Promise<'overwrite' | 'missing' | 'already-original' | 'conflict'> {
   const currentFingerprint =
     entry.kind === 'absent'
@@ -344,6 +370,15 @@ export async function canSafelyOverwriteForRollback(
     // Behind a new link, the file would land in another folder.
     return (await linkedParentIdentity(entry)) === (entry.linkedParent ?? null)
       ? 'missing'
+      : 'conflict'
+  }
+  if (currentFingerprint === UNREADABLE_LINK_FINGERPRINT && distroTarget !== undefined) {
+    if (entry.kind === 'symlink' && entry.target === distroTarget) {
+      return 'already-original'
+    }
+    const { expectedBlobOid: oid } = entry
+    return oid && hashLinkTargetAsGitBlob(distroTarget, oid.length) === oid
+      ? 'overwrite'
       : 'conflict'
   }
   if ((entry.kind === 'file' || entry.kind === 'symlink') && entry.blockingAncestor) {
