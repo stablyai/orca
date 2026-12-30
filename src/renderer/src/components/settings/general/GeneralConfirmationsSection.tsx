@@ -52,6 +52,12 @@ export function GeneralConfirmationsSection({
       onChange: () => updateSettings({ skipDeleteChatConfirm: !settings.skipDeleteChatConfirm })
     },
     {
+      ...entries.closeChat,
+      checked: settings.promptDeleteChatOnClose === true,
+      onChange: () =>
+        updateSettings({ promptDeleteChatOnClose: !(settings.promptDeleteChatOnClose === true) })
+    },
+    {
       ...entries.artifact,
       checked: !settings.skipDeleteArtifactConfirm,
       onChange: () =>

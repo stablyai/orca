@@ -10,6 +10,7 @@ import { BrowserExtensionInstallDialog } from './components/browser-pane/page-pr
 import { BrowserPagePrompts } from './components/browser-pane/page-prompts/browser-page-prompts'
 import { LinkRoutingPreferenceDialogProvider } from './components/link-actions/link-routing-preference-dialog'
 import PinnedTabCloseDialog from './components/terminal-pane/layout/close/PinnedTabCloseDialog'
+import ChatTabCloseDeleteDialog from './components/terminal-pane/layout/close/ChatTabCloseDeleteDialog'
 import RunningTerminalCloseDialog from './components/terminal-pane/layout/close/RunningTerminalCloseDialog'
 import BotFollowUpsChangeDialog from './components/bots/settings-view/BotFollowUpsChangeDialog'
 import WorktreeBaseFallbackDialog from './components/sidebar/workspace-creation/base-ref-update/WorktreeBaseFallbackDialog'
@@ -238,6 +239,7 @@ function App(): React.JSX.Element {
           <AccountSwitchDialog agent="antigravity" />
           <PinnedTabCloseDialog />
           <RunningTerminalCloseDialog />
+          <ChatTabCloseDeleteDialog />
           {/* Mount last: key owners run in registration order, and the global handler must follow them. */}
           <AppGlobalKeybindings layout={layout} floatingWorkspace={floatingWorkspace} />
         </>

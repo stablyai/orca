@@ -2352,7 +2352,9 @@
         "title": "Confirmations",
         "running": "Closing a running chat or terminal",
         "chat": "Deleting a chat",
-        "phone": "Removing a phone"
+        "phone": "Removing a phone",
+        "closeChat": "Closing a chat tab",
+        "closeChatHelp": "Ask whether to also delete the chat from history when closing its tab."
       },
       "pages": {
         "folder": "Workspace folder",
@@ -36935,6 +36937,11 @@
       "groupRoom": "A group room's chat can't be deleted",
       "workerOwed": "An orchestration still waits on this chat",
       "home": "A managed agent's Home Chat can't be deleted"
+    },
+    "closeDelete": {
+      "title": "Close chat?",
+      "description": "Keep this chat in history, or delete it permanently?",
+      "closeAndDelete": "Close & Delete"
     }
   },
   "activityBar": {

@@ -242,6 +242,7 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
       commands.closeItem(tab.id, {
         whenEmptied,
         skipRunningProcessConfirm: command.bulk,
+        skipDeleteChatPrompt: command.bulk || command.skipEmptyCheck,
         beforeClose: command.beforeClose,
         pinConfirmed
       })

@@ -1315,7 +1315,9 @@
         "title": "操作确认",
         "running": "关闭运行中的聊天或终端",
         "chat": "删除聊天",
-        "phone": "移除手机"
+        "phone": "移除手机",
+        "closeChat": "关闭对话标签页",
+        "closeChatHelp": "关闭对话标签页时，询问是否同时从历史记录中删除该对话。"
       },
       "pages": {
         "folder": "工作区文件夹",
@@ -36883,6 +36885,11 @@
       "groupRoom": "群组聊天室的聊天无法删除",
       "workerOwed": "仍有编排在等待此聊天",
       "home": "托管智能体的主聊天无法删除"
+    },
+    "closeDelete": {
+      "title": "关闭对话？",
+      "description": "要保留在历史记录中，还是同时永久删除该对话？",
+      "closeAndDelete": "关闭并删除"
     }
   },
   "activityBar": {

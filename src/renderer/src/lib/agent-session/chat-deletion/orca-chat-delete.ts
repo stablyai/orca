@@ -56,6 +56,78 @@ export function useOrcaChatDeleteHostReason(hostId: ExecutionHostId): string | n
   return lacksDelete ? hostUpdateReason(label) : null
 }
 
+/** Captures the runtime pairing revision when a close-and-delete prompt opens.
+ *  Returns `undefined` for local hosts, a revision number for paired runtime hosts, or `null` when unpaired. */
+export function captureOrcaChatDeletePairingRevision(
+  hostId: ExecutionHostId
+): number | null | undefined {
+  const environmentId = runtimeEnvironmentOf(hostId)
+  if (!environmentId) {
+    return undefined
+  }
+  return (
+    resolveContinuedRuntimeEnvironmentRevision(pairingEnvironmentId(environmentId), undefined) ??
+    null
+  )
+}
+
+/** Deletes a chat directly on its owning host without prompting. True once deleted or already gone. */
+export async function deleteOrcaChatOnHost(
+  target: OrcaChatDeleteTarget,
+  options?: { expectedPairingRevision?: number; capturedPairingRevision?: number | null }
+): Promise<boolean> {
+  const state = useAppStore.getState()
+  const environmentId = runtimeEnvironmentOf(target.hostId)
+  const hostLabel = environmentId ? selectExecutionHostDisplayLabel(state, target.hostId) : null
+  const callTarget = ipcOrRuntimeTargetForHostId(target.hostId)
+  if (!callTarget) {
+    return false
+  }
+  if (environmentId && options?.capturedPairingRevision === null) {
+    toast.error(translate('chats.delete.failed', "Couldn't delete the chat"))
+    return false
+  }
+  const pairingRevision =
+    options?.expectedPairingRevision ??
+    (environmentId
+      ? resolveContinuedRuntimeEnvironmentRevision(
+          pairingEnvironmentId(environmentId),
+          options?.capturedPairingRevision ?? target.pairingRevision
+        )
+      : undefined)
+  if (environmentId && pairingRevision === undefined) {
+    toast.error(translate('chats.delete.failed', "Couldn't delete the chat"))
+    return false
+  }
+  if (
+    environmentId &&
+    hostLabel &&
+    !(await runtimeEnvironmentSupportsCapability(
+      environmentId,
+      AGENT_SESSION_DELETE_RUNTIME_CAPABILITY
+    ).catch(() => true))
+  ) {
+    toast.error(hostUpdateReason(hostLabel))
+    return false
+  }
+  try {
+    const result = await callStructuredAgentSession(
+      callTarget,
+      'agentSession.delete',
+      { sessionId: target.sessionId },
+      pairingRevision !== undefined ? { expectedEnvironmentPairingRevision: pairingRevision } : {}
+    )
+    // Not found: another delete got there first, so the chat is gone all the same.
+    if (result.outcome === 'deleted' || result.reason === 'not-found') {
+      return true
+    }
+    toast.error(orcaChatDeleteRefusalText(translate, result.reason))
+  } catch {
+    toast.error(translate('chats.delete.failed', "Couldn't delete the chat"))
+  }
+  return false
+}
+
 /** Confirms, unless the owner chose not to be asked, then deletes on the chat's host. True once deleted. */
 export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<boolean> {
   const confirm = useConfirmationDialog()
@@ -111,24 +183,10 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
           return false
         }
       }
-      try {
-        const result = await callStructuredAgentSession(
-          callTarget,
-          'agentSession.delete',
-          { sessionId: target.sessionId },
-          pairingRevision !== undefined
-            ? { expectedEnvironmentPairingRevision: pairingRevision }
-            : {}
-        )
-        // Not found: another delete got there first, so the chat is gone all the same.
-        if (result.outcome === 'deleted' || result.reason === 'not-found') {
-          return true
-        }
-        toast.error(orcaChatDeleteRefusalText(translate, result.reason))
-      } catch {
-        toast.error(translate('chats.delete.failed', "Couldn't delete the chat"))
-      }
-      return false
+      return deleteOrcaChatOnHost(
+        target,
+        pairingRevision !== undefined ? { expectedPairingRevision: pairingRevision } : undefined
+      )
     },
     [confirm]
   )

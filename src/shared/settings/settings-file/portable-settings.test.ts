@@ -77,6 +77,7 @@ describe('portable settings', () => {
       ['skipDeleteChatConfirm', true, false],
       ['skipCloseTerminalWithRunningProcessConfirm', true, false],
       ['confirmClosePinnedTab', true, true],
+      ['promptDeleteChatOnClose', true, true],
       ['defaultTuiAgent', null, 'auto'],
       ['defaultTuiAgent', 'blank', 'none'],
       ['defaultTuiAgent', 'codex', 'codex'],
