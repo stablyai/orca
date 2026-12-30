@@ -287,6 +287,7 @@ export function SplitPaneLanding({
                     groupId={groupId}
                     query={query}
                     filesLoading={fileResults.loading}
+                    hasFileRows={fileResults.content !== null}
                     onResultsChange={highlightFirstRow}
                   />
                 ) : null}

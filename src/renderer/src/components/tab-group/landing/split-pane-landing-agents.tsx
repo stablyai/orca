@@ -1,4 +1,4 @@
-import { Suspense } from 'react'
+import { Suspense, useState } from 'react'
 import { Bot, ChevronDown } from 'lucide-react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
@@ -148,12 +148,14 @@ export function LandingAgentResults({
   groupId,
   query,
   filesLoading,
+  hasFileRows,
   onResultsChange
 }: {
   worktreeId: string
   groupId: string
   query: string
   filesLoading: boolean
+  hasFileRows: boolean
   onResultsChange: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -210,8 +212,15 @@ export function LandingAgentResults({
         })
       : []
   useLandingResultsChange(matches.map(rowId), onResultsChange)
+  const loading = filesLoading || (model.state === 'loading' && !inventoryFailed)
+  const empty = matches.length === 0 && !hasFileRows
+  // Why: a remote listing loads again on every key; keep the last answer or "No matches" would blink.
+  const [lastEmpty, setLastEmpty] = useState(false)
+  if (!loading && lastEmpty !== empty) {
+    setLastEmpty(empty)
+  }
   if (matches.length === 0) {
-    return filesLoading || (model.state === 'loading' && !inventoryFailed) ? null : (
+    return loading && !lastEmpty ? null : (
       <CommandEmpty>
         {t('components.tabGroup.splitPaneLanding.noMatches', 'No matches')}
       </CommandEmpty>
