@@ -42,8 +42,8 @@ function listSourceFiles(root) {
     .filter(Boolean)
 }
 
-// A committed path missing from the working tree is a pending delete or rename, so --prune drops
-// it before staging. A staged addition missing from the working tree still ships, so it counts.
+// A committed path missing from the working tree is a pending delete or rename, so it passes before
+// staging. A staged addition missing from the working tree still ships, so it counts.
 function isInHead(root, file) {
   try {
     execFileSync('git', ['cat-file', '-e', `HEAD:${file}`], { cwd: root, stdio: 'ignore' })
