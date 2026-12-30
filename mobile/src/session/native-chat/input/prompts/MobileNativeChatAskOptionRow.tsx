@@ -2,12 +2,7 @@ import { Pressable, Text, View } from 'react-native'
 import { Check } from 'lucide-react-native'
 import { MobileNativeChatOptionThumbnail } from '../session-options/MobileNativeChatOptionThumbnail'
 import { radii, spacing, type, pressedStyle } from '../../../../theme/mobile-theme'
-import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
-import {
-  mobileNativeChatAskStylesSheet,
-  PROMPT_CARD_MARK_SLOT,
-  PROMPT_CARD_TEXT_INSET
-} from './MobileNativeChatAsk.styles'
+import { mobileNativeChatAskStylesSheet, PROMPT_CARD_MARK_SLOT } from './MobileNativeChatAsk.styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -50,7 +45,8 @@ export function MobileNativeChatAskOptionRow({
         accessibilityState={{ checked: selected, disabled }}
         style={({ pressed }) => [
           card.row,
-          description ? card.rowTwoLine : null,
+          styles.option,
+          selected && styles.picked,
           pressed && pressedStyle
         ]}
         disabled={disabled}
@@ -73,12 +69,16 @@ export function MobileNativeChatAskOptionRow({
           ) : null}
         </View>
         <View style={card.rowBody}>
-          <View style={styles.titleLine}>
-            <Text style={[card.rowTitle, styles.title]}>{shown.shown}</Text>
+          <Text style={card.rowTitle}>
+            {shown.shown}
             {recommended || shown.recommended ? (
-              <Text style={styles.badge}>{t('chat.ask.recommended', 'Recommended')}</Text>
+              <>
+                {/* An en space: 8 pt at this size. */}
+                {'\u2002'}
+                <Text style={styles.recommended}>{t('chat.ask.recommended', 'Recommended')}</Text>
+              </>
             ) : null}
-          </View>
+          </Text>
           {/* A tap only picks (Send answers), so the picked row shows its whole hint. */}
           {description ? (
             <Text style={card.rowSubtitle} numberOfLines={selected ? undefined : 3}>
@@ -118,26 +118,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     backgroundColor: colors.textPrimary
   },
-  titleLine: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: spacing.xsm,
-    rowGap: spacing.xxs
-  },
-  title: { flexShrink: 1 },
-  badge: {
-    ...type.badge,
-    overflow: 'hidden',
-    color: colors.statusGreen,
-    backgroundColor: colors.choiceSelectedFill,
-    borderRadius: radii.pill,
-    paddingHorizontal: spacing.xsm,
-    paddingVertical: spacing.xxs
-  },
+  option: { minHeight: 44, paddingHorizontal: spacing.sm, borderRadius: radii.control },
+  picked: { backgroundColor: colors.answerCardRow },
+  recommended: { fontSize: type.meta.fontSize, color: colors.statusGreen },
   previewInset: {
-    marginLeft: PROMPT_CARD_TEXT_INSET,
-    marginRight: LIST_ROW_PADDING,
+    marginLeft: spacing.sm + PROMPT_CARD_MARK_SLOT + spacing.md,
+    marginRight: spacing.sm,
     marginBottom: spacing.md
   }
 }))

@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronDown, X } from 'lucide-react-native'
+import { ChevronDown } from 'lucide-react-native'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -25,7 +25,6 @@ export function MobileNativeChatPromptCardTitle({
   trailing,
   flush = false,
   onFold,
-  onCancel,
   foldDisabled = false
 }: {
   children: ReactNode
@@ -35,8 +34,6 @@ export function MobileNativeChatPromptCardTitle({
   flush?: boolean
   /** Folds the card into its strip; absent on cards that cannot fold. */
   onFold?: () => void
-  /** Skips an async question, which Not now only folds. */
-  onCancel?: () => void
   foldDisabled?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(mobileNativeChatAskStylesSheet)
@@ -48,18 +45,6 @@ export function MobileNativeChatPromptCardTitle({
       <View style={[styles.titleRow, flush && styles.titleRowFlush]}>
         <View style={styles.titleText}>{children}</View>
         {trailing}
-        {onCancel ? (
-          <MobilePendingButton
-            testID="prompt-card-cancel"
-            label={t('common.cancel', 'Cancel')}
-            iconOnly
-            icon={<X size={16} color={colors.textMuted} />}
-            disabled={foldDisabled}
-            onPress={onCancel}
-            style={[styles.foldButton, styles.cancelButton]}
-            spinnerColor={colors.textMuted}
-          />
-        ) : null}
         {onFold ? (
           <Pressable
             testID="prompt-card-fold"
@@ -83,7 +68,7 @@ export function MobileNativeChatPromptCardTitle({
   )
 }
 
-function PromptCardAskerLine({ flush }: { flush: boolean }): React.JSX.Element | null {
+export function PromptCardAskerLine({ flush }: { flush: boolean }): React.JSX.Element | null {
   const header = useContext(MobileNativeChatPromptCardHeaderContext)
   const styles = useThemedStyles(headerStylesSheet)
   const colors = useMobileColors()
@@ -169,7 +154,8 @@ export function MobileNativeChatPromptCardSend({
   skips,
   alone
 }: {
-  label: string
+  /** Null draws nothing: the last step has no answer to send yet. */
+  label: string | null
   pending: boolean
   disabled: boolean
   onPress: () => void
@@ -177,9 +163,12 @@ export function MobileNativeChatPromptCardSend({
   skips: boolean
   /** Nothing sits before it in the bar. */
   alone: boolean
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const styles = useThemedStyles(mobileNativeChatAskStylesSheet)
   const colors = useMobileColors()
+  if (label === null) {
+    return null
+  }
   return (
     <Pressable
       accessible={false}

@@ -38,7 +38,7 @@ export function MobileNativeChatQuestionText({
       <MobileNativeChatMarkdown
         content={content}
         rangeSelectable={rangeSelectable}
-        tone={title ? 'strong' : tone}
+        tone={tone ?? (title ? 'strong' : undefined)}
         textScale={size / paragraph.fontSize}
         // The prose's leading scaled to the title's own line height.
         lineSpacing={
