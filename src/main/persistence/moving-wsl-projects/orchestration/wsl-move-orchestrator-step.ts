@@ -8,6 +8,7 @@ import { wslMoveStartFieldsOf } from '../../../../shared/wsl-move/wsl-move-reque
 import { wslMoveErrorCode } from '../../../../shared/wsl-move/wsl-move-error-code'
 import type {
   WslHostFailedStep,
+  WslHostHang,
   WslHostFailureReason
 } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type {
@@ -121,7 +122,7 @@ export type WslMoveOrchestratorStepEnd =
   | { away: Exclude<WslMovePresence, 'away'> }
   | { unverified: true }
   | { notRunning: true }
-  | { hostFailed: WslHostFailureReason; step?: WslHostFailedStep }
+  | { hostFailed: WslHostFailureReason; step?: WslHostFailedStep; hang?: WslHostHang }
   | { keptDisconnected: true }
   | { held: true }
   | undefined
@@ -334,7 +335,7 @@ export async function runWslMoveOrchestratorStep(
           apply(record, refusal)
         )
         commit(waits, refused)
-        return { hostFailed: readiness.failed, step: readiness.step }
+        return { hostFailed: readiness.failed, step: readiness.step, hang: readiness.hang }
       }
       // Back at the computer during the read, or no answer yet: either way, the re-check stays.
       const back = own ? userPresent(ports) : undefined
