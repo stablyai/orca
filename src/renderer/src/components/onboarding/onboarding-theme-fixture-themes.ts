@@ -2,8 +2,8 @@ import {
   usePluginTerminalThemeStore,
   usePluginThemeStore
 } from '@/store/plugins/appearance/plugin-themes'
-import type { PluginThemeRegistration } from '../../../../shared/plugins/artifacts/plugin-theme-artifact'
-import type { PluginTerminalThemeRegistration } from '../../../../shared/plugins/artifacts/plugin-terminal-theme-artifact'
+import type { PluginThemeRegistration } from '#shared/plugins/artifacts/plugin-theme-artifact'
+import type { PluginTerminalThemeRegistration } from '#shared/plugins/artifacts/plugin-terminal-theme-artifact'
 
 // Why real artifacts: the gallery should be judged against the themes Orca actually bundles.
 const appThemeFiles = import.meta.glob<{ base: 'dark' | 'light'; tokens: Record<string, string> }>(

@@ -9,6 +9,8 @@ import { errorMessage } from '#shared/errors/error-message'
 import type {
   ChatIncoming,
   ChatLogin,
+  ChatPress,
+  ChatPressed,
   ChatRefusal,
   ChatSeen
 } from '#shared/plugins/workers/plugin-chat-protocol'
@@ -57,6 +59,10 @@ type Attempt = {
   login: ChatLogin
   /** `pluginAccountId` of the listed account whose login was lost. */
   listedAs?: string
+  /** For an account without one. */
+  owner?: ChatAppAccount['owner']
+  /** Nothing is saved once it fired. */
+  signal?: AbortSignal
   settle: (result: ChatAppConnectResult) => void
   refusal?: ChatAppRefusal
 }
@@ -66,10 +72,15 @@ export type ChatAppLineDeps = {
   plugin: (pluginKey: string, app: string) => RunningChatApp | null
   botExists: (botId: string) => boolean
   received: (record: ChatAppAccount, message: ChatIncoming) => Promise<void>
+  moved: (record: ChatAppAccount, from: string, to: string) => Promise<void>
+  grew: (record: ChatAppAccount, chat: ChatIncoming['chat'], hasGrown: boolean) => Promise<void>
+  pressed: (record: ChatAppAccount, press: ChatPress) => Promise<ChatPressed>
   /** What Orca has of the account from before. */
   seen: (record: ChatAppAccount) => Promise<ChatSeen | undefined>
   /** Everything kept for the account, except its login. */
   clearData: (record: ChatAppAccount) => Promise<void>
+  /** Whom the bot's record has for the account with that `pluginAccountId`; it outlives the login. */
+  ownerOf: (botId: string, id: string) => ChatAppAccount['owner']
   /** The bot's record lists its accounts, and who may ask there, as the file does. */
   updateBot: (botId: string) => Promise<void>
   log: (pluginKey: string, line: string) => void
@@ -87,6 +98,8 @@ export class ChatAppLine {
   /** The open connection. */
   live: PluginChatConnection | null = null
   attempt: Attempt | null = null
+  /** The signal of the attempt that saved the login of now. */
+  provenBy: AbortSignal | undefined
   /** What is open or opening; the row may have lost its login already. */
   private using: ChatLogin | null = null
   /** As in the file, but also when it could not be saved. */
@@ -121,9 +134,11 @@ export class ChatAppLine {
     )
   }
 
-  try(login: ChatLogin, listedAs?: string): Promise<ChatAppConnectResult> {
+  try(
+    attempt: Pick<Attempt, 'login' | 'listedAs' | 'owner' | 'signal'>
+  ): Promise<ChatAppConnectResult> {
     const { promise, resolve } = Promise.withResolvers<ChatAppConnectResult>()
-    this.attempt = { login, listedAs, settle: resolve }
+    this.attempt = { ...attempt, settle: resolve }
     this.interrupt()
     return promise
   }
@@ -131,8 +146,13 @@ export class ChatAppLine {
   /** The owner wants Orca to come back in, or not to wait for the next try. */
   async retry(): Promise<void> {
     // From memory: the halt may still be on its way to the file.
-    if (this.halted) {
+    const { halted } = this
+    if (halted) {
       await this.deps.store.update(this.key.account, { halted: undefined })
+      // Halted anew meanwhile, or another retry was faster.
+      if (this.halted !== halted) {
+        return
+      }
     }
     this.halted = null
     this.hangs = 0
@@ -147,14 +167,20 @@ export class ChatAppLine {
     }
   }
 
+  /** A repaired plugin need not sit out the pauses of the broken one. */
+  private isRepaired(): boolean {
+    const version = this.deps.plugin(this.key.pluginKey, this.key.app)?.version
+    if (!version || version === this.version) {
+      return false
+    }
+    this.hangs = 0
+    this.failures = 0
+    return true
+  }
+
   pluginsChanged(): void {
     const { state } = this.shown
-    const { pluginKey, app } = this.key
-    const version = state === 'waiting' ? this.deps.plugin(pluginKey, app)?.version : undefined
-    if (version && version !== this.version) {
-      // A repaired plugin need not sit out the pauses of the broken one.
-      this.hangs = 0
-      this.failures = 0
+    if (state === 'waiting' && this.isRepaired()) {
       this.interrupt()
     } else if (state === 'plugin-stopped') {
       this.interrupt()
@@ -213,6 +239,9 @@ export class ChatAppLine {
       over.resolve()
     }
     signal.addEventListener('abort', () => finish(LOST), { once: true })
+    // Once it is saved its signal means nothing any more.
+    const given = attempt?.signal
+    given?.addEventListener('abort', () => attempt === this.attempt && finish(LOST), { once: true })
     this.show({ state: 'connecting' })
     this.using = login
     this.version = plugin.version
@@ -225,9 +254,12 @@ export class ChatAppLine {
           login,
           seen,
           secretKeys: plugin.secretKeys(Object.keys(login)),
-          signal,
+          signal: given ? AbortSignal.any([signal, given]) : signal,
           listener: {
             received: (message) => this.deps.received(this.record ?? record, message),
+            moved: (from, to) => this.deps.moved(this.record ?? record, from, to),
+            grew: (chat, hasGrown) => this.deps.grew(this.record ?? record, chat, hasGrown),
+            pressed: (press) => this.deps.pressed(this.record ?? record, press),
             refused: (refusal) => {
               const count = (this.shown.refused?.count ?? 0) + 1
               this.show({ ...this.shown, refused: { ...refusal, count } })
@@ -337,7 +369,8 @@ export class ChatAppLine {
     return null
   }
 
-  /** Writes the login, unless the account left meanwhile or is connected already. */
+  /** Writes the login, unless the account left meanwhile or is connected already. Until then only the
+   *  attempt knows the login and its owner; the last look and the write are one step of the store. */
   private async prove(
     attempt: Attempt,
     who: Required<Pick<ChatAppAccount, 'me' | 'appName'>> & { server: string | undefined }
@@ -347,7 +380,8 @@ export class ChatAppLine {
     try {
       await store.change((rows) => {
         const row = rows[account]
-        if (!row || row.leaving === 'removed' || !botExists(row.botId)) {
+        const isOver = attempt.signal?.aborted || row?.leaving === 'removed'
+        if (!row || isOver || !botExists(row.botId)) {
           attempt.refusal = { ok: false, reason: 'gone' }
           return rows
         }
@@ -365,7 +399,14 @@ export class ChatAppLine {
           return rows
         }
         const { halted: _halted, leaving: _leaving, ...rest } = row
-        return { ...rows, [account]: { ...rest, ...who, login: attempt.login } }
+        const by = attempt.owner?.id === who.me.id ? undefined : attempt.owner
+        // Also when it was added as if it were new.
+        const id = pluginAccountId({ ...this.key, ...who })
+        const owner = row.owner ?? this.deps.ownerOf(row.botId, id) ?? by
+        return {
+          ...rows,
+          [account]: { ...rest, ...who, ...(owner ? { owner } : {}), login: attempt.login }
+        }
       })
     } catch (error) {
       attempt.refusal = { ok: false, reason: 'not-saved', text: errorMessage(error) }
@@ -374,6 +415,8 @@ export class ChatAppLine {
       return false
     }
     this.attempt = null
+    // Before the next step of the store, which reads its file first.
+    this.provenBy = attempt.signal
     this.halted = null
     this.failures = 0
     await this.updateBot()
@@ -396,7 +439,8 @@ export class ChatAppLine {
       return
     }
     this.attempt = null
-    const gone = this.stopped || !record || record.leaving === 'removed'
+    const isOver = this.stopped || attempt.signal?.aborted
+    const gone = isOver || !record || record.leaving === 'removed'
     const reason = gone ? 'gone' : end.state === 'disconnected' ? 'failed' : end.state
     attempt.settle(attempt.refusal ?? { ok: false, reason, text: end.text })
   }
@@ -434,7 +478,8 @@ export class ChatAppLine {
   }
 
   private async pause(state: 'waiting' | 'removing', text: string | undefined): Promise<void> {
-    if (this.turn.signal.aborted) {
+    // The update may have come while the last try was still ending.
+    if (this.turn.signal.aborted || (state === 'waiting' && this.isRepaired())) {
       return
     }
     const [pauses, step] =

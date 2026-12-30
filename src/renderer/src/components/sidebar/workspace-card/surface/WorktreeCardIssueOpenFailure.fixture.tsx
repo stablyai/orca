@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import { FIXTURE_REPO, makeWorktree } from '../../worktree-card-slot-fixture-seeds'
 import { Toaster } from '../../../ui/sonner'
 import WorktreeCard from './WorktreeCard'

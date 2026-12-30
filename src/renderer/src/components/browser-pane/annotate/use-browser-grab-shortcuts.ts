@@ -2,17 +2,17 @@ import { useBrowserAnnotateKeys } from '../host-guest/input/use-browser-annotate
 import { useEffect } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { browserChromeShortcutOwnsEvent } from '../describe-page/browser-overlay-shortcut-target'
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
-import type { BrowserDomNavDirection } from '../../../../../shared/browser/element-grab/browser-dom-navigation'
+import type { BrowserDomNavDirection } from '#shared/browser/element-grab/browser-dom-navigation'
 import {
   isBrowserGrabActionKey,
   isBrowserGuestToolKey,
   type BrowserAnnotateToolKey,
   type GrabIntent
-} from '../../../../../shared/browser/element-grab/browser-grab-types'
-import { layoutLetterFromKeyEvent } from '../../../../../shared/keybindings/layout-letter'
+} from '#shared/browser/element-grab/browser-grab-types'
+import { layoutLetterFromKeyEvent } from '#shared/keybindings/layout-letter'
 import { isEditableKeyboardTarget } from '../host-guest/input/browser-keyboard'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import type { BrowserGuestToolsTransport } from './browser-guest-tools-transport'

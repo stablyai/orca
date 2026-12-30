@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { documentResourceAccess } from '@/lib/files/access/local-file-access'
 import { cn } from '@/lib/class-names'
-import type { MarkdownCarouselImage } from '../../../../../shared/markdown/markdown-carousel'
+import type { MarkdownCarouselImage } from '#shared/markdown/markdown-carousel'
 import {
   markdownImageCarouselExports,
   resolveDocumentCarouselSrc,

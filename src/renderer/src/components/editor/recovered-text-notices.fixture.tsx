@@ -7,8 +7,8 @@ import { signalWorkspaceActivation } from '@/lib/workspace/activation/workspace-
 import { runtimeEnvironment } from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { Toaster } from '../ui/sonner'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 
 const UBUNTU: ExecutionHostId = 'runtime:ubuntu'
 const project = (id: string, displayName: string, executionHostId: ExecutionHostId) => ({

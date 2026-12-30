@@ -1,4 +1,4 @@
-import type { BrowserSetGrabModeResult } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import type { BrowserSetGrabModeResult } from '#shared/browser/element-grab/browser-grab-types'
 import type { BrowserGuestToolsTransport } from '../browser-guest-tools-transport'
 
 /** How long Draw waits for the frame a host promised after its teardown before failing. */
