@@ -165,7 +165,8 @@ it.each<{
       runId: 'run-1',
       sessionId: 'chat-example-1',
       outcome: 'finished',
-      result: expect.not.stringContaining('Weekly report')
+      result:
+        "This run's message was answered together with another message, so its result wasn't posted."
     })
   }
 })
