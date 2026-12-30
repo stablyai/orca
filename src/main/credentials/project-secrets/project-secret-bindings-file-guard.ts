@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import type { HostProjectSecretBinding } from '#shared/project/secrets/project-secret-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { foldLegacyRemoteBindings } from './bitbucket-binding-fold'
 
 export type PersistedSecretBindingsFile = {
@@ -9,15 +10,12 @@ export type PersistedSecretBindingsFile = {
   sealedBlobs: Record<string, string>
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 export function emptyBindingsFile(): PersistedSecretBindingsFile {
   return { version: 1, bindings: [], sealedBlobs: {} }
 }
 
 export function normalizeBindingsFile(parsed: unknown): PersistedSecretBindingsFile | null {
-  if (!isObject(parsed)) {
+  if (!isPlainRecord(parsed)) {
     return null
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: parsed is verified non-null object
@@ -33,7 +31,7 @@ export function normalizeBindingsFile(parsed: unknown): PersistedSecretBindingsF
   return {
     version: 1,
     bindings: foldLegacyRemoteBindings(bindings),
-    sealedBlobs: isObject(sealedBlobs) ? sealedBlobs : {}
+    sealedBlobs: isPlainRecord(sealedBlobs) ? sealedBlobs : {}
   }
 }
 
@@ -55,12 +53,12 @@ export async function readBindingsForWrite(filePath: string): Promise<PersistedS
     throw error
   }
   const parsed: unknown = JSON.parse(raw)
-  const bindings = isObject(parsed) ? (parsed.bindings ?? []) : null
-  const sealedBlobs = isObject(parsed) ? (parsed.sealedBlobs ?? {}) : null
+  const bindings = isPlainRecord(parsed) ? (parsed.bindings ?? []) : null
+  const sealedBlobs = isPlainRecord(parsed) ? (parsed.sealedBlobs ?? {}) : null
   if (
     !Array.isArray(bindings) ||
-    !bindings.every((entry) => isObject(entry) && isObject(entry.value)) ||
-    !isObject(sealedBlobs)
+    !bindings.every((entry) => isPlainRecord(entry) && isPlainRecord(entry.value)) ||
+    !isPlainRecord(sealedBlobs)
   ) {
     throw new Error(UNREADABLE)
   }
