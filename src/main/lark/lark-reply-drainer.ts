@@ -88,6 +88,8 @@ export class LarkReplyDrainer {
       return
     }
     const account = larkReplyAccount(appId)
+    // The app can move to another bot while a post is on its way.
+    const botId = this.deps.getBotIdForApp?.(appId)
     const installationId = this.deps.getInstallationId?.(appId)
     const token = this.drainTokens.get(appId) ?? {}
     this.drainTokens.set(appId, token)
@@ -136,7 +138,7 @@ export class LarkReplyDrainer {
           ) ||
             runLarkOutboxSend({
               appId,
-              send: () => this.sendGroup(client, appId, first, ids),
+              send: () => this.sendGroup(client, appId, first, ids, botId),
               onSendOutcome: this.deps.onSendOutcome,
               cleanup: (refused) => {
                 localPostsSettled(ids, mapLarkActionError(refused, { verb: 'post' }).message)
@@ -201,7 +203,8 @@ export class LarkReplyDrainer {
     client: LarkRestClient,
     appId: string,
     row: FilledRow,
-    deliveryIds: readonly string[]
+    deliveryIds: readonly string[],
+    botId: string | undefined
   ): Promise<boolean> {
     const { externalId } = row.conversation
     const { stateStore, getBotNameForApp } = this.deps
@@ -239,9 +242,8 @@ export class LarkReplyDrainer {
       ) {
         stateStore.upsertThread({ ...thread, unopened: undefined })
       }
-      const botId = this.deps.getBotIdForApp?.(appId)
       const sent = markdown !== null && botId && sentOutboxPost(row, botId, markdown)
-      if (sent) {
+      if (sent && this.deps.getBotIdForApp?.(appId) === botId) {
         await noteConnectorPost({ source: 'lark', externalId }, sent)
       }
       return markdown !== null

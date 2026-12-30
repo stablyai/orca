@@ -124,7 +124,7 @@ export async function handleLarkAttach(
         }
         // Send the full comment file first so a summary card never goes out claiming an attachment that failed.
         sendAttempted = true
-        await sendLarkToDestination(
+        const textFile = await sendLarkToDestination(
           host,
           client,
           target,
@@ -134,6 +134,7 @@ export async function handleLarkAttach(
           context.signal
         )
         commentFileSent = true
+        await noteLarkPost(host, dest, target, textFile, text.plain, context)
         if (context.signal?.aborted) {
           throw new LarkActionAbortedError()
         }
@@ -151,6 +152,9 @@ export async function handleLarkAttach(
         context.signal
       )
       recordLarkSentReply(note.messageId, text.plain)
+      if (!commentFileSent) {
+        await noteLarkPost(host, dest, target, note, text.plain, context)
+      }
       commentPosted = true
       if (context.signal?.aborted) {
         throw new LarkActionAbortedError()
@@ -198,7 +202,7 @@ export async function handleLarkAttach(
     if ('ok' in sent) {
       return commentPosted ? withCommentAlreadyPosted(sent) : sent
     }
-    await noteLarkPost(host, dest, target, sent, botSentFilesText([file], comment), context)
+    await noteLarkPost(host, dest, target, sent, botSentFilesText([file]), context)
     return { ok: true, result: { target: { ref: larkPostedRef(dest, sent), label } } }
   } catch (error) {
     const mapped =

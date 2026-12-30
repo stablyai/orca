@@ -258,7 +258,7 @@ export async function telegramActionPosted(
   { label }: { label: string },
   dest: PostableTelegramRef,
   sent: TelegramMessage,
-  words?: Omit<SentPost, 'id'>
+  words: Omit<SentPost, 'id'>
 ): Promise<ConnectorActionResponse> {
   const { telegramBotId, chatId } = dest
   const chain =
@@ -273,14 +273,12 @@ export async function telegramActionPosted(
   const destThread = dest.kind === 'message' ? dest.threadId : undefined
   const threadId = sent.is_topic_message === true ? sent.message_thread_id : destThread
   const ref = formatTelegramMessageRef(telegramBotId, chatId, sent.message_id, threadId)
-  if (words) {
-    const kind = threadId === undefined ? 'dm' : 'topic'
-    // A group's post belongs to its reply chain or topic, never to the whole group.
-    const externalId =
-      chain?.conversationId ??
-      telegramConversationExternalId({ telegramBotId, chatId, kind, threadId })
-    await noteTelegramPost(stateStore, externalId, sent.message_id, { ...words, id: ref })
-  }
+  const kind = threadId === undefined ? 'dm' : 'topic'
+  // A group's post belongs to its reply chain or topic, never to the whole group.
+  const externalId =
+    chain?.conversationId ??
+    telegramConversationExternalId({ telegramBotId, chatId, kind, threadId })
+  await noteTelegramPost(stateStore, externalId, sent.message_id, { ...words, id: ref })
   return { ok: true, result: { target: { ref, label } } }
 }
 

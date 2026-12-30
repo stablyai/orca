@@ -86,12 +86,10 @@ export async function sendTelegramActionAttach(
   // A group that moved numbers its messages anew, so the old reply chain is not there.
   const at: PostableTelegramRef =
     chatId === dest.chatId ? dest : { kind: 'chat', telegramBotId: dest.telegramBotId, chatId }
-  // Its comment is noted already, as the post it went out as.
-  const words = {
+  return telegramActionPosted(stateStore, entry, at, sent.message, {
     botId: context.bot.id,
     text: botSentFilesText([item]),
     at: Date.now(),
     from: context.sessionId
-  }
-  return telegramActionPosted(stateStore, entry, at, sent.message, comment ? undefined : words)
+  })
 }

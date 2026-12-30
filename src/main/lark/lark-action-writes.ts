@@ -254,7 +254,7 @@ export async function handleLarkPost(
     }
     // Send the full file first so a summary card never goes out claiming an attachment that failed.
     writeAttempted = true
-    await sendLarkToDestination(
+    const textFile = await sendLarkToDestination(
       host,
       client,
       target,
@@ -264,6 +264,7 @@ export async function handleLarkPost(
       context.signal
     )
     fileAlreadySent = true
+    await noteLarkPost(host, dest, target, textFile, text.plain, context)
     if (context.signal?.aborted) {
       throw new LarkActionAbortedError()
     }
@@ -277,7 +278,6 @@ export async function handleLarkPost(
       context.signal
     )
     recordLarkSentReply(cardSent.messageId, text.plain)
-    await noteLarkPost(host, dest, target, cardSent, text.plain, context)
     return { ok: true, result: { target: { ref: larkPostedRef(dest, cardSent), label } } }
   } catch (error) {
     const mapped =

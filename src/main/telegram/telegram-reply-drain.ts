@@ -153,6 +153,8 @@ export async function handleTelegramTurnEndReply(input: {
 
 /** Reads every page; false when a failure stopped it (a retry is then scheduled). */
 export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): Promise<boolean> {
+  // The account can move to another bot while a post is on its way.
+  const botId = p.getBot()?.id
   await p.stateStore.load().catch(() => undefined)
   const installationId = p.installationId ?? p.getInstallationId?.(p.telegramBotId)
   const isCurrent =
@@ -187,7 +189,7 @@ export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): P
       }
     }
     for (const [key, group] of groups) {
-      const outcome = await drainAnswer(p, key, p.progress.get(key), group)
+      const outcome = await drainAnswer(p, key, p.progress.get(key), group, botId)
       if (outcome === 'stop') {
         return false
       }
@@ -202,7 +204,8 @@ async function drainAnswer(
   p: DrainTelegramOutboxParams,
   answerKey: string,
   progress: AnswerProgress,
-  group: JournalConnectorReplyRow[]
+  group: JournalConnectorReplyRow[],
+  botId: string | undefined
 ): Promise<'done' | 'next' | 'stop'> {
   const saved = p.stateStore.getAnswerProgress(p.telegramBotId, answerKey)
   if (saved) {
@@ -276,8 +279,7 @@ async function drainAnswer(
             .catch(() => undefined)
         }
       })
-      const bot = p.getBot()
-      const post = bot && sentOutboxPost(first, bot.id, sentence)
+      const post = botId && p.getBot()?.id === botId && sentOutboxPost(first, botId, sentence)
       if (post) {
         await noteTelegramPost(p.stateStore, externalId, sent.at(-1)?.message_id, post)
       }

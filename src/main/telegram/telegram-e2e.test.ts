@@ -595,11 +595,11 @@ describe('Telegram connector offline E2E', () => {
     const dest = { kind: 'chat', telegramBotId: '800101', chatId: 5001 } as const
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a post reads only these members.
     const context = { bot: bots[0], sessionId: 's-home', wakingTarget: null } as LocalActionContext
-    const filePath = join(dir, 'route.txt')
-    await writeFile(filePath, 'Harbour, island, harbour')
-    const args = { text: 'Does Friday work?' }
-    await sendTelegramActionPost(host.stateStore, entry, dest, args, context)
-    await sendTelegramActionAttach(host.stateStore, entry, dest, { filePath }, context)
+    const file = { filePath: join(dir, 'route.txt'), text: 'Our route.' }
+    await writeFile(file.filePath, 'Harbour, island, harbour')
+    const { stateStore } = host
+    await sendTelegramActionPost(stateStore, entry, dest, { text: 'Does Friday work?' }, context)
+    await sendTelegramActionAttach(stateStore, entry, dest, file, context)
 
     host.stop()
     await host.poller.stopAll()
@@ -622,7 +622,7 @@ describe('Telegram connector offline E2E', () => {
     await vi.waitFor(() => expect(told).toHaveLength(1), { timeout: 5000 })
     says(2, 'Thanks')
     await vi.waitFor(() => expect(told).toHaveLength(2), { timeout: 5000 })
-    expect(told).toEqual([['Does Friday work?', 'Sent route.txt'], []])
+    expect(told).toEqual([['Does Friday work?', 'Our route.', 'Sent route.txt'], []])
   })
 
   it('sends only the working status without a sound: a silent answer would be missed', async () => {
