@@ -200,7 +200,8 @@ export function useSmartWorkspaceSecondarySearches({
           }
           void linearReadMethodsRef.current.refreshLinearSourceConnection(
             view,
-            linearWorkspaceIdOverride
+            // A link's own organization can fail while the selected workspace is fine.
+            linearLinkIntent ? null : linearWorkspaceIdOverride
           )
           consumeLinearRead(lease, view, {
             ...(view.data
