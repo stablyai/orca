@@ -28,6 +28,6 @@ function Reasons { $w=@(); $def=DefaultId
   $disk=[math]::Round((Get-PSDrive $root.Substring(0,1)).Free/1GB,1); if($disk -lt 15){ $w+="only $disk GB disk free" }
   if(@(Distros | ? Name -eq $D).Count){ $w+='a distro with our name is there' }; if(Test-Path $dist){ $w+='our distro folder is there' }
   if(@(Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue).Count){ $w+="port $port is in use" }
-  if((Mine 'main.ps1').Count + (Mine 'watch.ps1').Count){ $w+='main.ps1 or watch.ps1 runs' }
+  if(@(Mine 'main.ps1').Count + @(Mine 'watch.ps1').Count){ $w+='main.ps1 or watch.ps1 runs' }
   $n=0; foreach($l in Get-Content "$root\sums.txt"){ $h,$f=$l -split '\s+',2; $n++; if(-not (Test-Path "$root\$f") -or (Get-FileHash "$root\$f").Hash -ne $h){ $w+="$f is missing or differs" } }; if($n -ne 10){ $w+="sums.txt has $n lines" }
   $w }
