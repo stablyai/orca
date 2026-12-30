@@ -3,7 +3,7 @@ import {
   QuickOpenPathRanker,
   rankQuickOpenFiles,
   type QuickOpenIndexedFile
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import type { QuickOpenQueryTarget } from '#shared/quick-open/quick-open-query-target'
 
 export type ExistingFileMatch = {

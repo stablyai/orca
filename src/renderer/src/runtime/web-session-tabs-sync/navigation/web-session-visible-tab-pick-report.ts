@@ -1,11 +1,11 @@
 import {
   CLIENT_NAVIGATION_PUBLICATION_EPOCH_SUFFIX,
   type RuntimeMobileSessionTabsResult
-} from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   isWebTerminalSurfaceTabId,
   toHostSessionTabId
-} from '../../../../../shared/workspace-layout/terminal-surface-id'
+} from '#shared/workspace-layout/terminal-surface-id'
 import { useAppStore } from '../../../store/index'
 import { getRuntimeEnvironmentConnectionGeneration } from '../../../store/slices/runtime-status/runtime-status-connection-generation'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../../lib/workspace/ownership/worktree-runtime-owner'

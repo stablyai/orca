@@ -1,7 +1,7 @@
 import {
   isRemoteRuntimePtyId,
   parseRemoteRuntimePtyId
-} from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+} from '#shared/remote-runtime/remote-runtime-pty-id'
 import type { AppState } from '../../types'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
@@ -9,9 +9,9 @@ import {
   resolveTerminalPtyOwner,
   type TerminalHostOwnership
 } from '@/lib/workspace/ownership/terminal-worktree-route'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { isEphemeralSetupTerminalWorktreeId } from '../../../../../shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { isEphemeralSetupTerminalWorktreeId } from '#shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { locateTerminalTab } from '../ownership/terminal-tab-location'
 
 export type TerminalTabCloseReason = 'user' | 'cleanup' | 'pty-exit'

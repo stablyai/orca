@@ -1,8 +1,8 @@
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { isWslHostsSettingOn } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
-import type { WslHostAddResult } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { addWslHostDistro } from '@/runtime/hosts/wsl/add-wsl-host-distro'
 import { wslHostAddRefusalMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 import {
