@@ -13,11 +13,16 @@ const TOOL_LOCATION = new RegExp(
   String.raw`^(.*?\S)(?:\((\d+),(\d+)\)|#${LINE_HASH_FRAGMENT_SOURCE}|:(\d+)(?::(\d+))?-\d+(?::\d+)?):?$`
 )
 
+// Windows "Copy as path", `git status` and Markdown code put quotes around a whole path.
+export function quickOpenPathText(query: string): string {
+  return query.trim().replace(/^(["'`])(.+)\1$/, '$2')
+}
+
 export function parseQuickOpenQueryTarget(query: string): QuickOpenQueryTarget {
   if (isQuickOpenQueryTooLarge(query)) {
     return { pathQuery: query }
   }
-  const trimmed = query.trim()
+  const trimmed = quickOpenPathText(query)
   // Why `TOOL_LOCATION` first: `:12:5-18:10` also ends in `:10`, which the plain `:line` rule would split as a path + line 10.
   // Why `:?`: compilers print `path:line[:col]:` before their message, and that colon gets copied too.
   const match = TOOL_LOCATION.exec(trimmed) ?? /^(.*?):([0-9]+)(?::([0-9]+))?:?$/.exec(trimmed)
@@ -34,21 +39,27 @@ export function parseQuickOpenQueryTarget(query: string): QuickOpenQueryTarget {
   return { pathQuery: match[1], line, ...(column === null ? {} : { column }) }
 }
 
-/** A query naming a listed file searches for that file, not a location in a shorter name. */
+/** A query naming a listed file searches for that file, not a location in a shorter name or a side of a diff. */
 export function preferListedQuickOpenTarget(
   query: string,
   parsed: QuickOpenQueryTarget,
   files: readonly string[]
 ): QuickOpenQueryTarget {
   const trimmed = query.trim()
-  if (parsed.pathQuery === trimmed) {
-    return parsed
+  const { pathQuery } = parsed
+  if (
+    pathQuery !== trimmed &&
+    (files.includes(trimmed) ||
+      (TOOL_LOCATION.test(trimmed) &&
+        hasFileMatchingLocation(trimmed, trimmed.slice(pathQuery.length), files)))
+  ) {
+    return { pathQuery: trimmed }
   }
-  const listed =
-    files.includes(trimmed) ||
-    (TOOL_LOCATION.test(trimmed) &&
-      hasFileMatchingLocation(trimmed, trimmed.slice(parsed.pathQuery.length), files))
-  return listed ? { pathQuery: trimmed } : parsed
+  // `git diff` names the two sides of `src/cart.ts` `a/src/cart.ts` and `b/src/cart.ts`.
+  const undiffed = /^[ab]\//.test(pathQuery) ? pathQuery.slice(2) : null
+  return undiffed !== null && files.includes(undiffed) && !files.includes(pathQuery)
+    ? { ...parsed, pathQuery: undiffed }
+    : parsed
 }
 
 /** Real names such as `notes#L12.md` hold location suffixes too. */
