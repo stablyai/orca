@@ -289,8 +289,8 @@ class StringSerializeHandler extends BaseSerializeHandler {
 
     // handle row separator
     if (!isLastRow) {
-      // Enable BCE
-      if (row - this._firstRow >= this._terminal.rows) {
+      // Enable BCE. Orca: the break after the last row of the first screen already scrolls a row in.
+      if (row - this._firstRow >= this._terminal.rows - 1) {
         this._buffer.getLine(this._cursorStyleRow)?.getCell(this._cursorStyleCol, this._backgroundCell);
       }
 
