@@ -2,7 +2,7 @@ import type * as Monaco from 'monaco-editor'
 
 type MonarchLanguage = Monaco.languages.IMonarchLanguage
 
-// Monaco only matches `r#*"` raw strings, so `br#*"` and `cr#*"` open a normal string whose escapes or quotes run past the end.
+// Monaco only matches `r#*"` raw strings and reads closing `#`s greedily, so `br#*"`/`cr#*"` or trailing `#`s leak past the string.
 function withRustRawStrings(language: MonarchLanguage): MonarchLanguage {
   return {
     ...language,
@@ -11,6 +11,11 @@ function withRustRawStrings(language: MonarchLanguage): MonarchLanguage {
       root: [
         [/[bc]r(#*)"/, { token: 'string.quote', bracket: '@open', next: '@stringraw.$1' }],
         ...language.tokenizer.root
+      ],
+      stringraw: [
+        [/[^"]+/, 'string'],
+        [/"$S2/, { token: 'string.quote', bracket: '@close', next: '@pop' }],
+        [/"/, 'string']
       ]
     }
   }
