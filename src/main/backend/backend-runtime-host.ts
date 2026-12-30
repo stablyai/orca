@@ -1,5 +1,10 @@
+import { createBackendNoticeSurface } from './backend-notifications'
 import { startBackendSsh } from './backend-ssh-ipc-registration'
-import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
+import {
+  BACKEND_DOCUMENT_OPEN,
+  BACKEND_MAIN_WINDOW_LOADED,
+  BACKEND_PROFILE_OWNER
+} from '#shared/backend/backend-service-constants'
 import { installBackendHeavyWorkerHost } from '../host/backend-heavy-worker-host'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
@@ -11,6 +16,8 @@ import {
   type BackendBootstrap
 } from '../../shared/backend/backend-service-contract'
 import {
+  BACKEND_BROWSER_HOST,
+  BACKEND_BROWSER_ROWS,
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
@@ -56,7 +63,13 @@ import { sendBackendHostPush } from './backend-window-broadcast'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
 import { BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD } from '../media/backend-media-preview-reader'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
-import { backendBrowserCommands } from './backend-browser-commands'
+import type { BrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
+import { attachBackendBrowserRows } from './backend-browser-rows'
+import { answerBrowserHostQuestion } from './backend-browser-host'
+import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/browser-command-contracts'
+import { setBrowserHostClientProfileResolver } from '../runtime/browser-host/profiles/browser-host-client-profile-metadata'
+import { setManagedBrowserProfileDeleter } from '../runtime/browser-host/profiles/managed-browser-profile-removal'
+import { backendBrowserCommands, backendBrowserServices } from './backend-browser-commands'
 import { setRuntimeBrowserCommandsFactory } from '../runtime/browser/installation/runtime-browser-commands-factory'
 import { prepareDesktopBackendBrowserHost } from './backend-browser-startup'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
@@ -134,7 +147,15 @@ export async function startDesktopBackendRuntimeHost(args: {
       sendBackendHostPush(sendToDocument, senderId, channel, sendArgs)
   })
   registerCleanup(() => coreIpcHost.dispose())
-  const terminalIpcHost = createBackendTerminalIpcHost()
+  const terminalIpcHost = createBackendTerminalIpcHost(
+    createBackendNoticeSurface(notifyHost, (signal) =>
+      control.call(
+        BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
+        { op: 'desktopAway' },
+        AbortSignal.any([signal, abortSignal])
+      )
+    )
+  )
   registerCleanup(() => terminalIpcHost.dispose())
   registerCleanup(async () => {
     const closing = closeObservability()
@@ -155,12 +176,25 @@ export async function startDesktopBackendRuntimeHost(args: {
     }
   })
   const backendBrowser = prepareDesktopBackendBrowserHost(registerCleanup)
-  setRuntimeBrowserCommandsFactory(() => backendBrowserCommands(control, abortSignal))
+  const liveBrowserPages = new Map<string, BrowserTabLiveRowFields>()
+  let browserHost: RuntimeBrowserCommandHost | undefined
+  setRuntimeBrowserCommandsFactory(
+    (host) => {
+      browserHost = host
+      return backendBrowserCommands(control, abortSignal, host, liveBrowserPages)
+    },
+    backendBrowserServices(control, abortSignal)
+  )
+  registerCleanup(() => setManagedBrowserProfileDeleter(null))
   await activateBackendRuntime(
     {
       userDataPath: config.paths.userData,
       supervised: true,
       desktopProfile: true,
+      windowRestoresTerminals: config.windowRestoresTerminals,
+      openBrowser: async (url, consoleOrigin) => {
+        await callHost({ op: 'openExternal', url, consoleOrigin })
+      },
       hasSavedTabWindows: config.windowRestore?.records.some((record) => record.kind === 'tab'),
       desktopTerminal: terminalIpcHost.desktopTerminal,
       options: { bind: '127.0.0.1', port: 0, noPairing: true },
@@ -187,7 +221,7 @@ export async function startDesktopBackendRuntimeHost(args: {
           abortSignal
         )
       },
-      prepareFirstRunEducation: async (store, startup) => {
+      prepareFirstRunEducation: async (store, startup, profileStateAuthority) => {
         backendBrowser.bindStore(store, startup)
         // First desktop callback after store load, before worktree recovery can launch Git.
         if (process.platform === 'win32') {
@@ -213,9 +247,12 @@ export async function startDesktopBackendRuntimeHost(args: {
           config,
           store,
           control,
-          registerCleanup
+          registerCleanup,
+          profileStateAuthority
         })
       },
+      getUsageTelemetry: () => backendTelemetry?.usageTelemetry,
+      getAutomationTelemetryTick: () => backendTelemetry?.onAutomationTelemetryTick,
       startSkillTransactionRecovery: () => startSkillTransactionRecovery(config.paths.userData),
       onPersistenceSaveDelayChanged: (delayed) => {
         profileSaveDelayed = delayed
@@ -239,6 +276,8 @@ export async function startDesktopBackendRuntimeHost(args: {
     throw new Error('Backend runtime activation did not expose runtime.')
   }
   const runtime = activatedRuntime
+  const updateBrowserRows = attachBackendBrowserRows(runtime, liveBrowserPages)
+  registerCleanup(() => setBrowserHostClientProfileResolver(null))
   const store = activatedStore
   // Reseed initial or replacement save-delay state so a restarted backend clears stale delay banners.
   void notifyHost({ op: 'profileSaveDelay', delayed: profileSaveDelayed })
@@ -282,6 +321,12 @@ export async function startDesktopBackendRuntimeHost(args: {
       }
     },
     async invokeControl(method, params, signal) {
+      if (method === BACKEND_BROWSER_ROWS) {
+        return updateBrowserRows(params)
+      }
+      if (method === BACKEND_BROWSER_HOST && browserHost) {
+        return answerBrowserHostQuestion(browserHost, params)
+      }
       if (
         method === BACKEND_DOCUMENT_OPEN ||
         method === BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD
@@ -295,6 +340,14 @@ export async function startDesktopBackendRuntimeHost(args: {
             documentLifecycle.close(senderId, connectionId)
           }
         }
+        return null
+      }
+      if (method === BACKEND_PROFILE_OWNER) {
+        backendTelemetry?.onProfileOwnerChanged(params)
+        return null
+      }
+      if (method === BACKEND_MAIN_WINDOW_LOADED) {
+        backendTelemetry?.onMainWindowLoaded()
         return null
       }
       params = documentLifecycle.authorize(params)
