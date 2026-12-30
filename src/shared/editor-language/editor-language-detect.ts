@@ -80,6 +80,11 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.cc': 'cpp',
   '.cxx': 'cpp',
   '.hpp': 'cpp',
+  '.inl': 'cpp',
+  '.ipp': 'cpp',
+  '.tpp': 'cpp',
+  // Arduino sketches are C++.
+  '.ino': 'cpp',
   '.cu': 'cuda-cpp',
   '.cuh': 'cuda-cpp',
   '.cs': 'csharp',
