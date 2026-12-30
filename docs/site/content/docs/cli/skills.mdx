@@ -52,6 +52,22 @@ A guide's action gates name conditional references. `--reference <name>` prints 
 
 Add `--json` when a script needs the guide as structured data; agents read the plain Markdown. `skills show` is an alias for `skills get`.
 
+### Calling Orca from a Linux wrapper
+
+Keep your wrapper outside `linux-orca-cli-shim`. Orca can rewrite that directory's `orca` script when it prepares a new terminal or agent. Its `orca-ide` alias runs the same script.
+
+The packaged Linux launcher forwards to the session's `ORCA_CLI_COMMAND` when it names a different executable by absolute path. If that path leads back to your wrapper, calling the launcher can run your checks twice.
+
+If your wrapper targets a [`.deb` or `.rpm` installation](/docs/install), use this line after your checks pass.
+
+```bash
+ORCA_CLI_HANDOFF="${ORCA_CLI_COMMAND:-}" exec /usr/bin/orca-ide "$@"
+```
+
+Use the installed launcher's absolute path so `PATH` cannot select the alias. An exact match between `ORCA_CLI_HANDOFF` and `ORCA_CLI_COMMAND` tells the launcher to skip forwarding this call. It clears the marker before starting the CLI. Keep the marker out of your shell profile so other calls still reach their session's CLI.
+
+Only calls through your wrapper run its checks. Other clients can still launch workers directly.
+
 ## Keep skills up to date
 
 Orca updates its own skills itself, with no `npx`, Git, Node or network. A copy counts as Orca's untouched copy when its folder holds only `SKILL.md` and that file matches a version Orca has shipped. Only those copies are rewritten, in place (the shared `~/.agents/skills/<name>` or a real folder in an agent's skills folder such as `~/.claude/skills/<name>`). Anything else is left alone and reported: **You've changed this copy**, or **A different skill already uses this name**. Orca never deletes a folder it did not create.
