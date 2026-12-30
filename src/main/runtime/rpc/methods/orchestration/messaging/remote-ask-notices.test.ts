@@ -118,7 +118,20 @@ describe("a paired worker's question its coordinator here stopped on", () => {
         question
       )
     ).toEqual({ messageId: id, heldBy: coordinator })
+    expect(
+      forwardedRemoteAskHold(
+        { to: 'dispatch:ctx_box', threadId: id, from: coordinator, type: 'status' },
+        question,
+        { lifecycle: { action: 'rejected', code: 'worker_stopping' } }
+      )
+    ).toBeUndefined()
     recordRemoteAskState(db, id, { kind: 'held', by: coordinator })
+    expect(getRemoteOwnedQuestion(db, id)).toMatchObject({
+      held_by: coordinator,
+      held_by_current: 1
+    })
+    // Another local sender cannot replace the current coordinator's hold.
+    recordRemoteAskState(db, id, { kind: 'held', by: 'term_other' })
     expect(getRemoteOwnedQuestion(db, id)).toMatchObject({
       held_by: coordinator,
       held_by_current: 1

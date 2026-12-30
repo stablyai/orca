@@ -347,8 +347,12 @@ export function recordRemoteAskState(
 ): void {
   const held = state.kind === 'held'
   const sql = held
-    ? 'UPDATE remote_owned_questions SET held_by = ? WHERE message_id = ?'
+    ? `UPDATE remote_owned_questions SET held_by = ?
+       WHERE message_id = ? AND EXISTS (
+         SELECT 1 FROM runs r WHERE r.id = remote_owned_questions.run_id
+           AND ? IN ${currentRunCoordinatorAddressesSql('r')}
+       )`
     : "UPDATE remote_owned_questions SET ended = 'answered', awaiting = NULL WHERE message_id = ?"
-  const args = held ? [state.by, messageId] : [messageId]
+  const args = held ? [state.by, messageId, state.by] : [messageId]
   db.db.prepare(sql).run(...args)
 }

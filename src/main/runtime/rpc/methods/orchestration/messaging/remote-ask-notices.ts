@@ -28,8 +28,19 @@ const unreachable = new Set<string>()
 /** A message forwarded to a paired worker holds its pending ask only when threaded to it for its Dispatch. */
 export function forwardedRemoteAskHold(
   values: Record<string, unknown>,
-  question: { message_id: string; dispatch_id: string }
+  question: { message_id: string; dispatch_id: string },
+  answer?: unknown
 ): { messageId: string; heldBy: string } | undefined {
+  const lifecycle =
+    answer && typeof answer === 'object' && 'lifecycle' in answer ? answer.lifecycle : undefined
+  if (
+    lifecycle &&
+    typeof lifecycle === 'object' &&
+    'action' in lifecycle &&
+    lifecycle.action === 'rejected'
+  ) {
+    return undefined
+  }
   const messageId = typeof values.threadId === 'string' ? values.threadId : undefined
   const from = typeof values.from === 'string' && values.from.length > 0 ? values.from : undefined
   const to = typeof values.to === 'string' ? values.to : undefined

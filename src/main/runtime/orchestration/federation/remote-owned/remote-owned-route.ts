@@ -138,7 +138,7 @@ export async function routeRemoteOwnedCall(
   const answered = request.method === 'orchestration.reply' ? subject.questionId : undefined
   const held =
     request.method === 'orchestration.send' && subject.question
-      ? forwardedRemoteAskHold(values, subject.question)
+      ? forwardedRemoteAskHold(values, subject.question, res)
       : undefined
   if (answered || held) {
     // The answer or the coordinator's forwarded mail never runs here; record its effect on the question.
