@@ -12,8 +12,12 @@ export type NativeChatOpenedPullRequest =
 
 type Provider = NativeChatOpenedPullRequest['provider']
 
+// gh accepts a repository before either subcommand, as well as after the verb.
+const GH_REPO = String.raw`(?:(?:-R[ \t]*|--repo(?:[ \t]+|=))[^\s;&|()<>]+[ \t]+)?`
+const GH_PR = String.raw`\bgh[ \t]+${GH_REPO}pr[ \t]+${GH_REPO}`
+
 const CREATE_COMMANDS: readonly { provider: Provider; command: RegExp }[] = [
-  { provider: 'github', command: /\bgh\s+pr\s+create\b/u },
+  { provider: 'github', command: new RegExp(String.raw`${GH_PR}create\b`, 'u') },
   { provider: 'gitlab', command: /\bglab\s+mr\s+create\b/u }
 ]
 
@@ -30,10 +34,12 @@ const CREATE_RUNS = CREATE_COMMANDS.map(({ provider, command }) => ({
 // Quoted strings, comments and escaped characters (`\;`) are text a command carries, not commands
 // it runs. Escapes count too: `printf x \; gh pr create` runs only printf.
 const QUOTED_OR_COMMENT = /'[^']*'|"(?:\\[\s\S]|[^"\\])*"|(?<=^|[\s;&|(])#[^\n]*|\\\n|\\[\s\S]/gmu
-const COMMAND_SEPARATOR = /&&|\|\||[;|\n]/u
+const COMMAND_SEPARATOR = /[;&|\n]+/u
 // Commands that print other change requests' URLs, so output beside them proves nothing.
-const LISTS_CHANGE_REQUESTS =
-  /\b(?:gh\s+(?:pr\s+(?:list|status)|search\s+prs|api)|glab\s+(?:mr\s+list|api))\b/u
+const LISTS_CHANGE_REQUESTS = new RegExp(
+  String.raw`${GH_PR}(?:list|status)\b|\b(?:gh\s+(?:search\s+prs|api)|glab\s+(?:mr\s+list|api))\b`,
+  'u'
+)
 const URL_LINE = /^[ \t]*(https?:\/\/\S+)[ \t]*$/gmu
 export function pullRequestCreateProviders(code: string) {
   return new Set(
@@ -224,8 +230,10 @@ export function pullRequestsOpenedBy(
 }
 
 // Commands after which a pull request's title, counts or state may have changed.
-const CHANGES_PULL_REQUEST =
-  /\b(?:git\s+push|gh\s+pr\s+(?:merge|edit|close|reopen|ready)|glab\s+mr\s+(?:merge|update|close|reopen))\b/u
+const CHANGES_PULL_REQUEST = new RegExp(
+  String.raw`${GH_PR}(?:merge|edit|close|reopen|ready)\b|\b(?:git\s+push|glab\s+mr\s+(?:merge|update|close|reopen))\b`,
+  'u'
+)
 
 /** Also `git push` behind git's global options, as in `git -C <dir> push`. */
 function changesPullRequest(code: string): boolean {
@@ -365,5 +373,10 @@ export function nativeChatRowRunsPullRequestCreate(message: NativeChatMessage): 
 }
 
 export function isPullRequestCreateScript(script: string): boolean {
-  return CREATE_COMMANDS.some(({ command }) => command.test(script))
+  // A quoted repository expression is one word, and a continuation can split the command.
+  const code =
+    script.includes('\\\n') || (script.includes('create') && /-R|--repo/u.test(script))
+      ? shellCode(script)
+      : script
+  return CREATE_COMMANDS.some(({ command }) => command.test(code))
 }
