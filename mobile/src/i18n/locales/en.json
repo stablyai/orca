@@ -10799,5 +10799,9 @@
       "update": "Update needed",
       "waking": "Waking"
     }
+  },
+  "whatsNew": {
+    "title": "What’s new",
+    "page": "Page {{number}} of {{count}}"
   }
 }

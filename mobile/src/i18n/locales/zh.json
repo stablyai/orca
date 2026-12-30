@@ -10799,5 +10799,9 @@
       "update": "需要更新",
       "waking": "唤醒中"
     }
+  },
+  "whatsNew": {
+    "title": "新功能",
+    "page": "第 {{number}} 页，共 {{count}} 页"
   }
 }

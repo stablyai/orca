@@ -1134,6 +1134,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'mcpServers.signIn.wait': CALLERS_1,
   'mcpServers.signOut': CALLERS_1,
   'mcpServers.update': CALLERS_1,
+  'mobileAnnouncements.seen': CALLERS_2,
   'mobileRelay.hosts.list': CALLERS_2,
   'mobileRelay.hosts.unwatchRows': CALLERS_2,
   'mobileRelay.hosts.worktrees': CALLERS_2,

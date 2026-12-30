@@ -29,6 +29,7 @@ import { effectiveStagedReplyCapabilities } from './runtime-rpc-staged-replies'
 export type PairedDeviceContext = Pick<
   RpcDispatchStreamingOptions,
   | 'pairedDeviceHeldByOneClient'
+  | 'pairedDevicePairedAt'
   | 'updateClientCapabilities'
   | 'deviceSelf'
   | 'renewPhonePass'
@@ -73,6 +74,7 @@ export class PairedDeviceContexts {
   ): PairedDeviceContext {
     return {
       pairedDeviceHeldByOneClient: authenticatedSocket !== undefined && isHeldByOneClient(device),
+      pairedDevicePairedAt: device.pairedAt,
       updateClientCapabilities:
         authenticatedSocket && device.scope === 'mobile'
           ? (next) => {

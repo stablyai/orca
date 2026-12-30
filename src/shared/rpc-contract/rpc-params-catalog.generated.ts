@@ -482,6 +482,7 @@ import { UiMutateOrcaHookTrust } from './client-ui/client-ui-hook-trust-params'
 import { UiSetWorkspaceNotificationMuted } from './client-ui/client-ui-notification-mute-params'
 import { FeatureInteractionIdParam, UiUpdate } from './client-ui/client-ui-params'
 import { ClientWorkspaceViewParams } from './client-ui/client-workspace-view-params'
+import { MobileAnnouncementsSeenParams } from './client-ui/mobile-announcements-params'
 import { SidebarSessionBeginParams } from './client-ui/sidebar-session-params'
 import { ClientWriteAnswer } from './client-writes/client-write-params'
 import {
@@ -2373,6 +2374,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'mcpServers.signIn.wait': McpServerSignInWait,
   'mcpServers.signOut': McpServerTarget,
   'mcpServers.update': McpServerUpdate,
+  'mobileAnnouncements.seen': MobileAnnouncementsSeenParams,
   'mobileRelay.hosts.list': null,
   'mobileRelay.hosts.unwatchRows': null,
   'mobileRelay.hosts.worktrees': MobileRelayHostWorktreesParamsSchema,

@@ -10793,5 +10793,9 @@
       "update": "更新が必要",
       "waking": "復帰中"
     }
+  },
+  "whatsNew": {
+    "title": "新機能",
+    "page": "{{count}} ページ中 {{number}} ページ目"
   }
 }
