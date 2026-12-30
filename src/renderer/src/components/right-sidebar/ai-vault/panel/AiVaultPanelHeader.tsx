@@ -1,5 +1,5 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import { useCallback, useRef, type KeyboardEvent, type ReactNode, type Ref } from 'react'
+import type { KeyboardEvent, ReactNode, RefObject } from 'react'
 import { LoaderCircle, RefreshCw, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -28,7 +28,7 @@ type AiVaultPanelHeaderProps = {
   hideEmptySessions: boolean
   sessionLimit: AiVaultSessionLimit
   adjustmentCount: number
-  searchInputRef?: Ref<HTMLInputElement>
+  searchInputRef?: RefObject<HTMLInputElement | null>
   headerAction?: ReactNode
   /** Sees search keys first; a handled key is default-prevented. */
   onSearchKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void
@@ -43,18 +43,6 @@ type AiVaultPanelHeaderProps = {
   onSessionLimitChange: (limit: AiVaultSessionLimit) => void
   onReset: () => void
   onRefresh: () => void
-}
-
-function assignInputRef(
-  ref: Ref<HTMLInputElement> | undefined,
-  node: HTMLInputElement | null
-): (() => void) | void {
-  if (typeof ref === 'function') {
-    return ref(node)
-  }
-  if (ref) {
-    ref.current = node
-  }
 }
 
 export function AiVaultPanelHeader({
@@ -87,14 +75,6 @@ export function AiVaultPanelHeader({
   onRefresh
 }: AiVaultPanelHeaderProps): React.JSX.Element {
   const t = useTranslate()
-  const inputRef = useRef<HTMLInputElement | null>(null)
-  const setSearchInputRef = useCallback(
-    (node: HTMLInputElement | null) => {
-      inputRef.current = node
-      return assignInputRef(searchInputRef, node)
-    },
-    [searchInputRef]
-  )
   return (
     <div className="shrink-0 border-b border-sidebar-border px-2.5 py-2">
       <div className="flex items-center gap-1.5">
@@ -170,7 +150,7 @@ export function AiVaultPanelHeader({
       <div className="mt-2 flex h-8 items-center gap-1.5 rounded-md border border-sidebar-border bg-input/50 px-2 focus-within:border-sidebar-ring focus-within:ring-[2px] focus-within:ring-sidebar-ring/30">
         <Search className="size-3.5 shrink-0 text-muted-foreground" />
         <ImeInput
-          ref={setSearchInputRef}
+          ref={searchInputRef}
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
           placeholder={t(
@@ -203,7 +183,7 @@ export function AiVaultPanelHeader({
             className="size-5 rounded-sm text-muted-foreground hover:text-foreground"
             onClick={() => {
               onQueryChange('')
-              inputRef.current?.focus()
+              searchInputRef?.current?.focus()
             }}
             aria-label={t('auto.components.right.sidebar.AiVaultPanel.clearSearch', 'Clear search')}
           >
