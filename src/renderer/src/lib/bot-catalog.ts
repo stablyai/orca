@@ -3,13 +3,12 @@ import { useContext, useMemo, useSyncExternalStore } from 'react'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotMemoryHistoryView } from '../../../shared/bots/soul-memory/bot-memory-history'
 import type { BotListWait } from '../../../shared/bots/automations/bot-list-waits'
-import {
-  applyBotUpdates,
-  type BotCreateParams,
-  type BotDeleteParams,
-  type BotSessionStartParams,
-  type BotTakeOverParams,
-  type BotUpdateParams
+import type {
+  BotCreateParams,
+  BotDeleteParams,
+  BotSessionStartParams,
+  BotTakeOverParams,
+  BotUpdateParams
 } from '../../../shared/rpc-contract/bots-params'
 import type { BotConnectionChange } from '#shared/rpc-contract/bots-connector-setup-params'
 import type { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -51,6 +50,7 @@ import {
   refreshBots
 } from './bot-host-refresh'
 import { botHostTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
+import { beginPendingBotWrite, settlePendingBotWrite } from './bot-catalog-pending-writes'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -322,17 +322,27 @@ export async function createBot(
   return stampBotHost(listedHostId, bot)
 }
 
-/** Shown at once, so a second change made before the first lands builds on it. */
-export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
-  const { hostId } = target
-  const before = readHostBots(hostId).find((entry) => entry.id === target.id)
+function replaceBotInHost(hostId: ExecutionHostId, botId: string, next: Bot): void {
+  const currentList = readHostBots(hostId)
+  if (!currentList.some((entry) => entry.id === botId)) {
+    return
+  }
   publish(
-    readHostBots(hostId).map((entry) =>
-      entry.id === target.id ? applyBotUpdates(entry, updates) : entry
-    ),
+    currentList.map((entry) => (entry.id === botId ? next : entry)),
     undefined,
     hostId
   )
+}
+
+/** Shown at once, so a second change made before the first lands builds on it. */
+export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
+  const { hostId } = target
+  const listed = readHostBots(hostId)
+  const existing = listed.find((entry) => entry.id === target.id)
+  const pending = existing ? beginPendingBotWrite(target, existing, updates) : null
+  if (pending) {
+    replaceBotInHost(hostId, target.id, pending.next)
+  }
   markBotWorkSaves(target, updates, true)
   const endUpdate = beginBotHostUpdate(hostId)
   try {
@@ -340,21 +350,19 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
       botId: target.id,
       updates
     })
+    if (pending) {
+      settlePendingBotWrite(target, pending.token, true, undefined)
+    }
     return stampBotHost(hostId, bot)
   } catch (error) {
     // The list isn't read again while its computer is away, so the refused answer would stay shown.
-    const refused = {
-      ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
-      ...(updates.questions !== undefined && { questions: before?.questions }),
-      ...(updates.paused !== undefined && before && { paused: before.paused })
+    if (pending) {
+      const current = readHostBots(hostId).find((entry) => entry.id === target.id)
+      const next = settlePendingBotWrite(target, pending.token, false, current)
+      if (next) {
+        replaceBotInHost(hostId, target.id, next)
+      }
     }
-    publish(
-      readHostBots(hostId).map((entry) =>
-        entry.id === target.id ? { ...entry, ...refused } : entry
-      ),
-      undefined,
-      hostId
-    )
     throw error
   } finally {
     markBotWorkSaves(target, updates, false)

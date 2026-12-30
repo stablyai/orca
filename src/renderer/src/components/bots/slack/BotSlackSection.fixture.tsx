@@ -34,6 +34,7 @@ function serveCachedAvatars(): void {
 }
 
 const builder: Bot = { ...slackOnly, name: 'Eng-Bot-Builder', members: [] }
+const mirrorOff: Bot = { ...builder, slackMirror: false }
 const shared: Bot = {
   ...builder,
   members: [{ id: 'U-sam', name: 'Sam Lee', source: 'slack', workspaceId: 'T1' }]
@@ -97,13 +98,13 @@ function host(bot: Bot, options: { requests?: boolean; photo?: boolean } = {}): 
 const openRow = () =>
   clickWhenShown(
     (button) =>
-      button.getAttribute('aria-expanded') === 'false' &&
-      button.getAttribute('aria-controls') !== null &&
-      button.textContent?.startsWith('Slack') === true
+      button.textContent?.startsWith('Slack') === true &&
+      (button.getAttribute('aria-expanded') === 'false' ||
+        button.getAttribute('aria-expanded') === null)
   )
-const openPicker = async () => {
+const openPickerButton = (predicate: (button: HTMLElement) => boolean) => async () => {
   await settle(300)
-  await clickWhenShown((button) => button.textContent?.trim() === 'Alice')
+  await clickWhenShown(predicate)
   await settle(100)
   await Promise.all(
     [...document.querySelectorAll<HTMLImageElement>('[role="radio"] img')].map((img) =>
@@ -111,6 +112,11 @@ const openPicker = async () => {
     )
   )
 }
+const openPicker = openPickerButton((button) => button.textContent?.trim() === 'Alice')
+const openMirrorOffPicker = openPickerButton(
+  (button) =>
+    button.textContent?.trim() === 'only in Orca' || button.textContent?.trim() === 'Orca에만'
+)
 const pickComputer = async () => {
   await openPicker()
   await settle(200)
@@ -135,6 +141,8 @@ export const panel350OnlyYou = panel(350, builder)
 export const panel350OnePerson = panel(350, shared)
 export const panel350Request = panel(350, builder, undefined, true)
 export const panel350Picker = panel(350, builder, openPicker)
+export const panel350MirrorOff = panel(350, mirrorOff)
+export const panel350PickerMirrorOff = panel(350, mirrorOff, openMirrorOffPicker)
 export const panel350Approval = panel(350, builder, pickComputer)
 export const panel280OnlyYou = panel(280, builder)
 export const panel280OnePerson = panel(280, shared)

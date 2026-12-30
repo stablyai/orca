@@ -2110,7 +2110,8 @@
     },
     "slack": {
       "postAs": {
-        "line": "When you reply to a Slack thread from Orca, it posts as <picker>{{name}}</picker>"
+        "line": "When you reply to a Slack thread from Orca, it posts as <picker>{{name}}</picker>",
+        "lineOff": "New Slack thread chats stay <picker>only in Orca</picker> by default"
       },
       "setup": {
         "preview": {
