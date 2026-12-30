@@ -3,6 +3,7 @@ import { Platform, type LayoutChangeEvent } from 'react-native'
 import { agentJournalSubmissionKey } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-item-key'
 import { forgetMobileNativeChatPlace } from './use-mobile-native-chat-place-keeper'
 import { useMobileNativeChatPinnedTurn } from './use-mobile-native-chat-pinned-turn'
+import { useMobileNativeChatRowToggle } from './use-mobile-native-chat-row-toggle'
 import { useMobileNativeChatSendWithPin } from './use-mobile-native-chat-send-with-pin'
 import {
   createMobileNativeChatTailViewport,
@@ -154,21 +155,29 @@ export function useMobileNativeChatTailFollow(args: {
 
   const [viewport] = useState(createMobileNativeChatTailViewport)
 
-  const followIfAtEnd = useCallback(() => {
-    const list = listRef.current
-    const fromEnd = list?.fromEnd ? list.fromEnd() : viewport.fromEnd()
-    if (fromEnd !== null && fromEnd <= 1 && !pinned.active()) {
-      setFollowing(true)
-      list?.notePlace?.()
+  const clearUserScrollSettle = useCallback(() => {
+    if (userScrollSettleFrameRef.current !== null) {
+      cancelAnimationFrame(userScrollSettleFrameRef.current)
+      userScrollSettleFrameRef.current = null
     }
-  }, [pinned, setFollowing, viewport])
+  }, [])
 
-  const onLaidOut = useCallback(() => {
-    if (closedRowRef.current) {
-      closedRowRef.current = false
-      followIfAtEnd()
-    }
-  }, [followIfAtEnd])
+  // Before Orca scrolls to a row the reader asked for, so new rows cannot pull it away.
+  const releaseFollow = useCallback(() => {
+    clearUserScrollSettle()
+    userScrollActiveRef.current = false
+    setFollowing(false)
+  }, [clearUserScrollSettle, setFollowing])
+
+  const { onRowToggle, onLaidOut } = useMobileNativeChatRowToggle({
+    listRef,
+    viewport,
+    pinned,
+    followingRef,
+    closedRowRef,
+    setFollowing,
+    releaseFollow
+  })
 
   const pinToTail = useCallback(
     (event?: LayoutChangeEvent) => {
@@ -200,13 +209,6 @@ export function useMobileNativeChatTailFollow(args: {
     },
     [hasItems, onLaidOut, setAtTail, viewport]
   )
-
-  const clearUserScrollSettle = useCallback(() => {
-    if (userScrollSettleFrameRef.current !== null) {
-      cancelAnimationFrame(userScrollSettleFrameRef.current)
-      userScrollSettleFrameRef.current = null
-    }
-  }, [])
 
   const recordScrollMetrics = useCallback(
     (event: MobileScrollTailMetrics) => {
@@ -280,27 +282,6 @@ export function useMobileNativeChatTailFollow(args: {
       pinned.release()
     },
     [onEndDistance, pinned]
-  )
-
-  // Before Orca scrolls to a row the reader asked for, so new rows cannot pull it away.
-  const releaseFollow = useCallback(() => {
-    clearUserScrollSettle()
-    userScrollActiveRef.current = false
-    setFollowing(false)
-  }, [clearUserScrollSettle, setFollowing])
-
-  const onRowToggle = useCallback(
-    (opening: boolean) => {
-      if (opening) {
-        releaseFollow()
-        listRef.current?.notePlace?.()
-      } else if (!followingRef.current) {
-        // Closing can only shorten the chat, so a reader already at the end stays there.
-        followIfAtEnd()
-        closedRowRef.current = !followingRef.current
-      }
-    },
-    [followIfAtEnd, releaseFollow]
   )
 
   const beginUserScroll = useCallback(() => {
