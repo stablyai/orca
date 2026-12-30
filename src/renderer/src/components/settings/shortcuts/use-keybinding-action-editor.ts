@@ -147,9 +147,8 @@ export function useKeybindingActionEditor() {
     const explicitOverrides = keybindingSnapshot?.defaultOverrides
       ? { ...keybindingSnapshot.commonOverrides, ...keybindingSnapshot.platformOverrides[platform] }
       : keybindings
-    const shouldReset =
-      sameBindings(normalizedResult, defaults) &&
-      !hasCommonBindingOverride(keybindingSnapshot, actionId)
+    const restoresDefaults = sameBindings(normalizedResult, defaults)
+    const shouldReset = restoresDefaults && !hasCommonBindingOverride(keybindingSnapshot, actionId)
     const nextBindings = shouldReset
       ? getKeybindingResetBindings(actionId, platform, keybindingSnapshot?.commonOverrides ?? {})
       : normalizedResult
@@ -161,7 +160,7 @@ export function useKeybindingActionEditor() {
       definitions,
       platform,
       // Resolving drops an inherited default that shares the chord; only a reset may do that unasked.
-      shouldReset
+      restoresDefaults
         ? resolveKeybindingOverrides(
             platform,
             next,
