@@ -22,6 +22,7 @@ import {
 } from './hidden-startup-renderer-query-write'
 import { registerE2eTerminalPtyDataInjection } from '../instrumentation/e2e-terminal-pty-harness'
 
+import { noteOutputLostAgain } from '../output-restore/hidden-output-flood-repaint'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type {
   PaneStreamAdmission,
@@ -57,6 +58,7 @@ type LiveDataCallbackSession = PaneSessionBase &
     | 'observeLiveMode2031Chunk'
     | 'isForegroundRestoreBackpressureContext'
     | 'noteHiddenOutputRestoreFloodBackpressure'
+    | 'hiddenRestoreBudget'
     | 'markHiddenOutputRestoreAfterGap'
     | 'mainSideEffectAuthority'
     | 'observeTerminalGitHubPRLink'
@@ -170,6 +172,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
     session.observeLiveMode2031Chunk(data)
     // A gap before a chunk the newer image covers is healed by that image.
     if (meta?.droppedOutput === true && !newerImageShowsAll(meta)) {
+      noteOutputLostAgain(session)
       // Why gated (rc.7.perf loop): a visible pane's cap-drop during its own restore is self-caused backpressure; defer to one post-flood repaint instead of re-arming per sentinel.
       if (meta?.background !== true && session.isForegroundRestoreBackpressureContext()) {
         session.noteHiddenOutputRestoreFloodBackpressure()
@@ -224,6 +227,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       return
     }
     if (reconciliation.action === 'force-fresh-restore') {
+      noteOutputLostAgain(session)
       // Why gated (rc.7.perf loop): foreground-flood seq gaps are our own backpressure drops; snapshot-per-gap IS the loop, so retire the baseline and heal post-flood.
       if (foreground && session.isForegroundRestoreBackpressureContext()) {
         session.noteHiddenOutputRestoreFloodBackpressure()

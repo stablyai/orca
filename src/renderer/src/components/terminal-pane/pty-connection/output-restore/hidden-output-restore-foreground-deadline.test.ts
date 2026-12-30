@@ -372,6 +372,57 @@ it('discloses every loss it gives up on, and repairs them once the terminal is q
   expect(writes.at(-1)).toBe('whole screen')
 })
 
+it.each(['a restore marker', 'a drop marker'])(
+  'discloses and repairs output lost during the last ask for an earlier loss, seen by %s',
+  async (marker) => {
+    const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+    const { session, writes } = createRemotePane(getMainBufferSnapshot)
+    session.writeRestoreUnavailableWarning = () => writes.push('output was skipped')
+    const lines = (): number => writes.filter((text) => text === 'output was skipped').length
+    const printFor = async (seconds: number): Promise<void> => {
+      for (let printed = 0; printed < seconds * 10; printed++) {
+        session.dataCallback('live', { seq: 104, rawLength: 4 })
+        await vi.advanceTimersByTimeAsync(100)
+        if (session.hiddenRestore.inFlight === null) {
+          answer(getMainBufferSnapshot.mock.calls.length - 1, { data: 'too late', seq: 100 })
+        }
+      }
+    }
+    session.markHiddenOutputRestoreNeeded()
+    await printFor(20)
+    expect(lines()).toBe(1)
+    await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+    expect(getMainBufferSnapshot).toHaveBeenCalledTimes(7)
+    await printFor(5)
+    if (marker === 'a drop marker') {
+      session.dataCallback('', { droppedOutput: true })
+    } else {
+      session.markHiddenOutputRestoreNeeded()
+    }
+    await printFor(20)
+    expect(lines()).toBe(2)
+
+    await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+    answer(getMainBufferSnapshot.mock.calls.length - 1, { data: 'whole screen', seq: 200 })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(writes.at(-1)).toBe('whole screen')
+  }
+)
+
+it("never takes the pane's own screen for a repair of what it lost", async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session, writes } = createRemotePane(getMainBufferSnapshot)
+  session.markHiddenOutputRestoreNeeded()
+  const own = { data: 'own screen', seq: 104, source: 'renderer' }
+  answer(0, own)
+  await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(2)
+  answer(1, { data: 'whole screen', seq: 104 })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes).not.toContain('own screen')
+  expect(writes.at(-1)).toBe('whole screen')
+})
+
 it('still discloses a loss whose 35 seconds ran out while the tab was hidden', async () => {
   const failures: (() => void)[] = []
   const { session, writes } = createRemotePane(async () => null)

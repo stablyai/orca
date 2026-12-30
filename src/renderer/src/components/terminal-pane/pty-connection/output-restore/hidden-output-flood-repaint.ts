@@ -13,6 +13,15 @@ type HiddenOutputFloodRepaintSession = PaneSessionBase &
   HiddenRestoreProgress &
   Pick<ConnectPanePtySession, 'restoreFlood' | 'hiddenRestoreBudget'>
 
+/** Output lost during the last ask was never disclosed, so it gets its own line and its own ask. */
+export function noteOutputLostAgain(
+  session: Pick<HiddenOutputFloodRepaintSession, 'hiddenRestore' | 'hiddenRestoreBudget'>
+): void {
+  if (session.hiddenRestoreBudget.endLastAsk()) {
+    session.hiddenRestore.endLoss()
+  }
+}
+
 export function bindHiddenOutputFloodRepaint(session: HiddenOutputFloodRepaintSession): void {
   // Own-restore backpressure markers must defer to quiet repaint rather than re-arm the rc.7.perf fetch loop.
   session.isForegroundRestoreBackpressureContext = function (): boolean {
@@ -42,18 +51,16 @@ export function bindHiddenOutputFloodRepaint(session: HiddenOutputFloodRepaintSe
           session.repaintHiddenOutputOnceQuiet(opts)
           return
         }
-        if (
-          opts?.afterLastOutput &&
-          shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)
-        ) {
-          session.hiddenRestoreBudget.noteLastAskSent()
-          session.hiddenRestore.keepLossDisclosed()
-        }
         if (session.hiddenRestore.inFlight !== null) {
           // The running repaint's screen is older than this loss.
           session.hiddenRestore.requireFreshSnapshot()
         }
+        const isLastAsk = session.hiddenRestoreBudget.endLastAsk() || opts?.afterLastOutput === true
         session.markHiddenOutputRestoreNeeded()
+        if (isLastAsk && shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)) {
+          session.hiddenRestoreBudget.noteLastAskSent()
+          session.hiddenRestore.keepLossDisclosed()
+        }
       },
       opts
     )
