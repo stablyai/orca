@@ -56,6 +56,7 @@ function startOrca(max = 4_000) {
     bot: () => undefined,
     journal: async () => saved.journal,
     tellOwner: (notice) => told.push(notice),
+    drained: async () => undefined,
     now: () => clock
   })
   quit = () => {
@@ -65,8 +66,11 @@ function startOrca(max = 4_000) {
   outbox.connected(ACCOUNT, {
     me: { id: 'scout' },
     server: 'chat.example.com',
+    can: [],
     limits: { text: { max, countIn: 'characters' } },
     start: () => undefined,
+    edit: async () => ({ kind: 'unknown' }),
+    remove: async () => ({ kind: 'unknown' }),
     close: async () => undefined,
     send: async (message) => {
       asked.push(message)
@@ -128,7 +132,13 @@ it('asks a question once when nobody knows whether it arrived, and names it to t
   const { outbox } = startOrca()
   const state = { ready: async () => undefined, datesAll: () => true }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
-  const deps = { seam: () => seam, host: () => ({}), outbox, state } as never
+  const deps = {
+    seam: () => seam,
+    host: () => ({}),
+    outbox,
+    state,
+    working: { handle: () => undefined }
+  } as never
   const questions = new ChatAppQuestions(deps)
   questions.watch()
   await expect.poll(() => asked.length).toBe(1)
@@ -212,6 +222,22 @@ it('keeps a long answer together when the app names a thread that only a reply w
   startOrca(12)
   await expect.poll(waiting).toBe(0)
   expect(asked.map(({ thread }) => thread)).toEqual(Array(6).fill(undefined))
+})
+
+it('posts every part in the chat itself when the question was deleted meanwhile', async () => {
+  app = ({ thread, replyTo, text }) =>
+    thread || replyTo
+      ? { kind: 'never', why: 'gone' }
+      : { kind: text === PARTS[0] ? 'unknown' : 'done' }
+  owe(LONG, { place: 'room:reply/q1', message: 'q1' })
+  owe('later one', { place: 'room:thread/t1', message: 'q2' })
+  startOrca(12)
+  await expect.poll(waiting).toBe(0)
+  const posted = asked.filter(({ thread, replyTo }) => !thread && !replyTo)
+  expect(posted.map(({ text }) => text).toSorted()).toEqual([...PARTS, 'later one'].toSorted())
+  // Only the first post of each answer tries the question.
+  expect(asked).toHaveLength(6)
+  expect(told).toMatchObject([{ code: 'answerUnsure', detail: PARTS[0] }])
 })
 
 it('rings nobody with a name in an answer, and leaves code and addresses as they are', async () => {
