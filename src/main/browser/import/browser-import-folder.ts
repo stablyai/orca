@@ -183,6 +183,19 @@ function needsHistory(profile: PreparedProfile): boolean {
 
 type PreviewMode = 'counts' | 'review' | 'finish-count' | 'allow-pending'
 
+async function consumePreview(
+  selection: FolderSelection,
+  task: Promise<BrowserImportFolderPreview>
+): Promise<BrowserImportFolderPreview> {
+  try {
+    return await task
+  } finally {
+    if (selection.pending?.task === task) {
+      delete selection.pending
+    }
+  }
+}
+
 export async function previewImportFolder(
   owner: Electron.WebContents,
   id: string,
@@ -197,13 +210,17 @@ export async function previewImportFolder(
   if (selection.pending?.id === id) {
     const pending = selection.pending
     if (countsOnly || !pending.countsOnly) {
-      return pending.task
+      return consumePreview(selection, pending.task)
     }
     const preview = await pending.task
     if (!preview.historyCount) {
       return preview
     }
-    return previewImportFolder(owner, id, 'finish-count')
+    return previewImportFolder(
+      owner,
+      id,
+      mode === 'allow-pending' && !preview.issue ? mode : 'finish-count'
+    )
   }
   const waitingForSibling = mode === 'allow-pending' && selection.pending?.countsOnly
   delete selection.pending
@@ -227,13 +244,21 @@ export async function previewImportFolder(
     () => selections.get(owner) === selection && selection.pending?.task === task
   )
   selection.pending = { id, countsOnly, task }
-  try {
-    return await task
-  } finally {
-    if (selection.pending?.task === task) {
-      delete selection.pending
+  if (mode === 'allow-pending' && cached && !cached.preview.issue) {
+    // Fast cache hits need one reply. A slow copy can show the checklist before Import is ready.
+    const delay = Promise.withResolvers<null>()
+    const timer = setTimeout(() => delay.resolve(null), 80)
+    try {
+      if ((await Promise.race([task, delay.promise])) === null) {
+        return selections.get(owner) === selection && selection.pending?.task === task
+          ? { ...cached.preview, pendingHistory: true }
+          : expired
+      }
+    } finally {
+      clearTimeout(timer)
     }
   }
+  return consumePreview(selection, task)
 }
 
 async function prepareFolderProfile(
