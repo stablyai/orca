@@ -102,6 +102,9 @@ export function liveHarnessPick(
   entry: AgentPickerEntry | undefined,
   modelPicked = false
 ): [SessionOptionDescriptor, SessionOptionValue][] {
+  const newModel =
+    picked?.model !== undefined &&
+    live.some((row) => row.id === 'model' && descriptorValue(row) !== picked.model)
   return Object.entries(picked ?? {})
     .filter(([id]) => PICKED_IDS.has(id))
     .sort(([a], [b]) => Number(b === 'model') - Number(a === 'model'))
@@ -125,7 +128,7 @@ export function liveHarnessPick(
       if (
         entry?.agent === 'pi' &&
         id === 'effort' &&
-        !modelPicked &&
+        !newModel &&
         (row.kind.type !== 'select' || !row.kind.choices.some((choice) => choice.value === value))
       ) {
         return []
@@ -226,9 +229,10 @@ export function buildHarnessSwitcherChatEntries(
   entries: AgentPickerEntry[],
   activeAgent: string,
   selectedAgent: string,
+  liveEffort?: string,
   liveModel?: SessionOptionDescriptor,
   liveOptions?: readonly SessionOptionDescriptor[]
-) {
+): AgentPickerEntry[] {
   const filtered = entries.filter(
     (entry) =>
       entry.surfaces.includes('chat') ||
@@ -253,22 +257,19 @@ export function buildHarnessSwitcherChatEntries(
         ]
       : filtered
   // A Default level can't be set on a running session, so its level stands in as the default.
-  let piEffortLimited = false
-  const chatEntries = listed.map((entry): AgentPickerEntry => {
+  return listed.map((entry) => {
     if (entry.agent !== activeAgent) {
       return entry.defaultSurface === 'chat' ? entry : { ...entry, defaultSurface: 'chat' }
     }
     const catalog = mergeLiveActiveCatalog(entry, liveModel, liveOptions)
-    const effort = liveOptions?.find((row) => row.id === 'effort')
-    const liveEffort =
-      effort?.kind.type === 'select' && effort.valueSource !== 'unknown'
-        ? effort.kind.currentValue
-        : undefined
     const merged =
       entry.agent === 'pi' && liveOptions
-        ? withPiSessionEfforts(catalog, liveModel, effort)
+        ? withPiSessionEfforts(
+            catalog,
+            liveModel,
+            liveOptions.find((row) => row.id === 'effort')
+          )
         : catalog
-    piEffortLimited = merged !== catalog
     // A running session with its own model list does not need defaults for a new chat.
     const useLive =
       selectedAgent === activeAgent &&
@@ -288,7 +289,6 @@ export function buildHarnessSwitcherChatEntries(
       structured: options ? { ...structured, options } : structured
     }
   })
-  return { chatEntries, piEffortLimited }
 }
 
 /** The pill's options label; space-joined without dots, skipping a CLI-default pending effort. */
