@@ -7,7 +7,10 @@ import { installTerminalImeCompositionRoute } from '../../input/ime/terminal-ime
 import { useAppStore } from '@/store/index'
 import { isTerminalQueryReply } from '../../../../../../shared/terminal/protocol/queries/terminal-query-reply'
 import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
-import { isPaneReplaying } from '@/lib/pane-manager/terminal-replay/replay-guard'
+import {
+  isPaneParsingReplay,
+  isPaneReplaying
+} from '@/lib/pane-manager/terminal-replay/replay-guard'
 import {
   isXtermMouseReport,
   isXtermWheelCursorKey
@@ -187,7 +190,10 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
     // During replay, drop query replies and pointer-generated mouse/arrows but preserve typing; stale TUI modes could send reports or recall history in the fresh shell (replay-guard.ts).
     if (
       isPaneReplaying(session.deps.replayingPanesRef, session.pane.id) &&
-      (!wasUserInput ||
+      ((!wasUserInput &&
+        // Output from before the replay can still ask.
+        (!isTerminalQueryReply(data) ||
+          isPaneParsingReplay(session.deps.replayingPanesRef, session.pane))) ||
         isXtermMouseReport(data) ||
         (isXtermWheelCursorKey(data) && session.pane.terminal.buffer.active.type === 'alternate'))
     ) {

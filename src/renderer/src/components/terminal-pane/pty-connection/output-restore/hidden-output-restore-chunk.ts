@@ -6,12 +6,16 @@ import type { RestoredSnapshotReconciliation } from './restored-snapshot-baselin
 import type { PaneCapabilityReplies } from '../emulation/pane-capability-replies'
 import type { PendingHiddenOutputRestoreChunk } from './pending-hidden-output-restore-chunk'
 import type { CoveredOutputOptions } from './pane-unwritten-output'
-import { isAnsweredByPane, withoutAnsweredQueries } from './answered-queries'
+import {
+  answerQueries,
+  answerQueriesOf,
+  isAnsweredByPane,
+  withoutAnsweredQueries
+} from './answered-queries'
 import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { sliceFromCharacter } from '../../pty-transport/delivery/terminal-stream-position'
 import { createAgentStatusOscProcessor } from '#shared/agent-status/transport/agent-status-osc'
 import { writeXtermParseBarrier } from '@/lib/pane-manager/terminal-output/xterm-parse-barrier'
-import { replyTerminalPixelSizeQuery } from '../../emulation/terminal-capability-replies'
 
 /** What to write of a chunk, and the delivery that it is part of. */
 export type UncoveredOutput = { data: string; delivered: PendingHiddenOutputRestoreChunk }
@@ -81,17 +85,7 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
       ) {
         return
       }
-      for (const query of answeredQueries) {
-        if (
-          !replyTerminalPixelSizeQuery(
-            session.pane.terminal,
-            session.sendDesktopQueryReplyImmediate,
-            query
-          )
-        ) {
-          session.terminalCapabilityRepliesDisposable.replyPrimaryDeviceAttributesQuery()
-        }
-      }
+      answerQueries(session, answeredQueries)
     })
   }
 
@@ -112,9 +106,7 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     const chunk = { ...place, data, imagesBefore: session.replayPayloadGeneration }
     const evicted = session.hiddenRestoreQueue.push(chunk)
     for (const discarded of evicted) {
-      session.salvageRendererQueriesFromDiscardedRestoreData(
-        session.unwrittenOutput.takeUnanswered(discarded)
-      )
+      answerQueriesOf(session, discarded)
     }
     if (evicted.length > 0) {
       const lastSeq = evicted.findLast(({ seq }) => seq !== undefined)?.seq

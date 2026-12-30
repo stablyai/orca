@@ -43,26 +43,6 @@ export function collectDiscardedBacklogQueries(
   return queries
 }
 
-export function salvageDiscardedDeliveryQueries(
-  session: Pick<
-    ConnectPanePtySession,
-    'skippedQueryCarry' | 'salvageRendererQueriesFromDiscardedRestoreData'
-  >,
-  ptyId: string | null,
-  data: string,
-  meta?: PtyDataMeta
-): void {
-  const previous = session.skippedQueryCarry
-  const seq = meta?.seq
-  const startSeq = seq === undefined ? undefined : seq - (meta?.rawLength ?? data.length)
-  const pending =
-    previous?.ptyId === ptyId && startSeq !== undefined && previous.endSeq === startSeq
-      ? previous.pending
-      : ''
-  const tail = session.salvageRendererQueriesFromDiscardedRestoreData(data, pending)
-  session.skippedQueryCarry = ptyId && tail ? { ptyId, endSeq: seq, pending: tail } : null
-}
-
 export type HiddenStartupRendererQueryWrite = {
   hiddenStartupRendererQueryPending: string
   takeHiddenStartupRendererQueryPendingForForeground: (data: string) => {

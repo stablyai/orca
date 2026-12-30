@@ -86,7 +86,6 @@ export type PaneStreamAdmission = Pick<
   | 'transportStreamGeneration'
   | 'streamPosition'
   | 'unwrittenOutput'
-  | 'skippedQueryCarry'
   | 'admitStreamBytes'
   | 'writePtyOutputToXterm'
   | 'rendererSequence'

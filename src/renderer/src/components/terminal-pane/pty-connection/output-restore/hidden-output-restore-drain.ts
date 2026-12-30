@@ -7,6 +7,7 @@ import { shouldWritePtyOutputForeground } from '../output/foreground-output-visi
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PendingHiddenOutputRestoreChunk } from './pending-hidden-output-restore-chunk'
+import { answerQueriesOf } from './answered-queries'
 import { requestInlineImageRedraw } from './hidden-inline-image-redraw'
 import type {
   HiddenOutputRestore,
@@ -29,7 +30,11 @@ type HiddenOutputRestoreDrainSession = PaneSessionBase &
   PaneStreamAdmission &
   Pick<
     ConnectPanePtySession,
-    'noteHiddenOutputRestoreFloodBackpressure' | 'requestRemoteProgramRedraw'
+    | 'noteHiddenOutputRestoreFloodBackpressure'
+    | 'requestRemoteProgramRedraw'
+    | 'sendDesktopQueryReplyImmediate'
+    | 'terminalCapabilityRepliesDisposable'
+    | 'respondToDiscardedPixelSizeQueries'
   >
 
 /** What an image shows of `chunk` never gets to the terminal. */
@@ -90,9 +95,7 @@ export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSe
   }
 
   function salvageQueries(chunk: PendingHiddenOutputRestoreChunk): void {
-    session.salvageRendererQueriesFromDiscardedRestoreData(
-      session.unwrittenOutput.takeUnanswered(chunk)
-    )
+    answerQueriesOf(session, chunk)
   }
 
   function discardPendingLiveChunksSalvagingQueries(): void {

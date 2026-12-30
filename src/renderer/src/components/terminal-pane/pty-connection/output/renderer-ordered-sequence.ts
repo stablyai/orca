@@ -3,11 +3,7 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 type RendererOrderedSequenceSession = Pick<
   ConnectPanePtySession,
-  | 'transport'
-  | 'restoredSnapshot'
-  | 'streamPosition'
-  | 'skippedQueryCarry'
-  | 'getChunkAfterSnapshot'
+  'transport' | 'restoredSnapshot' | 'streamPosition' | 'getChunkAfterSnapshot'
 >
 
 type PtySeqMark = { ptyId: string; seq: number }
@@ -78,6 +74,5 @@ export class RendererOrderedSequence {
       this.ordered = null
     }
     this.session.streamPosition.reset(ptyId)
-    this.session.skippedQueryCarry = null
   }
 }

@@ -109,7 +109,6 @@ export function createRemotePane(getMainBufferSnapshot: () => Promise<unknown>) 
     chooseReattachReplayReset: () => '',
     hasLiveAgentReattachStatusOrTitleSignal: () => false,
     kittyKeyboardModes: { isAlternateScreen: false, snapshotFlags: 0 },
-    skippedQueryCarry: null,
     writeReplayEpilogue: async () => {},
     writeReplayData: record,
     writeReplayDataAsync: async (data: string) => record(data),

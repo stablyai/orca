@@ -6,10 +6,10 @@ import {
 import { advanceWholeEscapeTail } from '#shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import {
   EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
-  scanTerminalReplyQuerySequences
+  scanTerminalReplyQuerySequences,
+  type TerminalReplyQuerySequence
 } from '#shared/terminal/protocol/queries/terminal-reply-query-scan'
 import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
-import { sliceFromCharacter } from '../../pty-transport/delivery/terminal-stream-position'
 import { MAX_DEFERRED_REATTACH_LIVE_CHARS } from '../output/deferred-reattach-live-data-queue'
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 
@@ -43,11 +43,6 @@ export type WaitingOutput = {
   meta?: PtyDataMeta
 }
 
-type DiscardedOutput = { data: string } & Pick<
-  PtyDataMeta,
-  'seq' | 'rawLength' | 'unstrippedData' | 'heldBefore'
->
-
 /** The clipboard writes and the like. The pane's observers have seen the rest. */
 function oscSignals(signals: string, hasColors: boolean): string[] {
   return (signals.match(OSC_SEQUENCE) ?? []).filter(
@@ -78,8 +73,9 @@ export class PaneUnwrittenOutput {
   )
   private ptyId: string | null = null
   private generation = 0
-  /** Output whose queries had their answers, while some before it may still wait for them. */
-  private answered: { startSeq: number; seq: number; joins: boolean }[] = []
+  /** The queries in output that still waits, in order. Whoever takes one answers it. */
+  private queries: TerminalReplyQuerySequence[] = []
+  private queryScan = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
   private writtenSeq = Infinity
   /** What the last text in place of output ends in; the reader before the pane cuts a long one. */
   private standInEscape = ''
@@ -113,7 +109,8 @@ export class PaneUnwrittenOutput {
   private restart(): void {
     this.numbering += 1
     this.arrivedSeq = -1
-    this.answered = []
+    this.queries = []
+    this.queryScan = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
     this.writtenSeq = Infinity
     this.nextImageEnd = null
   }
@@ -140,10 +137,15 @@ export class PaneUnwrittenOutput {
       const escape = isStandIn ? standInEscape : (meta.escapeBefore ?? '')
       // An image can leave out the string that its escape ends.
       const isShort = image?.seq !== startSeq || escape.endsWith(image.escape)
-      this.output.noteEscapeAt(startSeq, isShort ? escape : image.escape)
+      const openEscape = isShort ? escape : image.escape
+      this.output.noteEscapeAt(startSeq, openEscape)
+      this.queryScan = { pending: openEscape, pendingStartSeq: startSeq - openEscape.length }
     }
     this.arrivedSeq = seq
     this.output.append(raw, { seq, rawLength })
+    const { queries, state } = scanTerminalReplyQuerySequences(raw, startSeq, this.queryScan)
+    this.queries.push(...queries)
+    this.queryScan = state
     if (image?.escape && startSeq < image.seq && image.seq < seq) {
       this.output.noteEscapeAt(image.seq, image.escape)
     }
@@ -152,48 +154,34 @@ export class PaneUnwrittenOutput {
   /** The terminal got the output up to `seq`, or never will. */
   settle(seq: number | undefined): void {
     this.output.settle(this.reader, Math.min(seq ?? 0, this.arrivedSeq))
-    if (this.answered.length > 0) {
-      this.answered = this.answered.filter((range) => range.seq > this.reader.settledSeq)
-    }
+    this.takeQueries(this.reader.settledSeq)
   }
 
-  /** The terminal never gets the block up to `seq`. `waits` when it has yet to get some before that. */
-  drop(seq: number | undefined, waits: boolean): void {
-    if (waits && seq !== undefined) {
+  /** The pane is done with the block up to `seq`, which does not wait. `waits` when some before it does. */
+  finish(seq: number, rawLength: number, waits: boolean): void {
+    this.takeQueries(seq, seq - rawLength)
+    if (waits) {
       this.output.skipBlock(seq)
     } else {
       this.settle(seq)
     }
   }
 
-  /**
-   * The part of a discarded chunk whose queries had no answers yet. They get them now; `joins` when that
-   * includes one that began in the chunk before.
-   */
-  takeUnanswered(
-    { data, seq, rawLength, unstrippedData = data, heldBefore = '' }: DiscardedOutput,
-    joins = false
-  ): string {
-    if (seq === undefined) {
-      return data
-    }
-    const startSeq = seq - (rawLength ?? unstrippedData.length)
-    let from = Math.max(startSeq, this.reader.settledSeq)
-    for (const range of this.answered) {
-      if (range.startSeq <= from && from < range.seq) {
-        from = range.seq
+  /** The queries that end up to `seq`, or that part of them, which nobody answers from now on but the caller. */
+  takeQueries(
+    seq: number,
+    afterSeq = -1,
+    isTaken: (query: TerminalReplyQuerySequence) => boolean = () => true
+  ): string[] {
+    const taken: string[] = []
+    this.queries = this.queries.filter((query) => {
+      if (query.endSeq <= afterSeq || query.endSeq > seq || !isTaken(query)) {
+        return true
       }
-    }
-    const before = this.answered.find((range) => joins && range.joins && range.seq === from)
-    if (before) {
-      before.seq = seq
-    } else if (from < seq) {
-      // Whole, it starts with what was kept back of the output before.
-      const heldChars = from === startSeq ? heldBefore.length : 0
-      this.answered.push({ startSeq: from - heldChars, seq, joins })
-      this.answered.sort((left, right) => left.startSeq - right.startSeq)
-    }
-    return from > startSeq ? sliceFromCharacter(unstrippedData, from - startSeq) : data
+      taken.push(query.data)
+      return false
+    })
+    return taken
   }
 
   /** What an image that ends at `seq` does not show of the output up to there. It is settled from now on. */
@@ -205,19 +193,19 @@ export class PaneUnwrittenOutput {
     const { isRemote } = this
     const endSeq = Math.min(seq ?? 0, arrivedSeq, this.arrivedSeq)
     const signals = oscSignals(new CoveredOutputSignals().read(discarded), true)
-    const queries: string[] = []
+    const queries = this.takeQueries(endSeq)
     // What the host sent in place of output goes out in the order it came.
     for (const chunk of waiting) {
       const chunkSeq = chunk.seq ?? chunk.meta?.seq
       if (chunkSeq === undefined) {
         signals.push(...takeStandInSignals(chunk))
       } else if (chunkSeq <= endSeq) {
-        this.readCovered(chunkSeq, hasColors, signals, queries)
+        this.readCovered(chunkSeq, hasColors, signals)
       } else {
         break
       }
     }
-    this.readCovered(endSeq, hasColors, signals, queries)
+    this.readCovered(endSeq, hasColors, signals)
     const leaves = isRemote && isPaint && this.terminalEscape !== ''
     if (isPaint || signals.length > 0) {
       this.terminalEscape = ''
@@ -228,47 +216,14 @@ export class PaneUnwrittenOutput {
     }
   }
 
-  private readCovered(
-    endSeq: number,
-    hasColors: boolean,
-    signals: string[],
-    queries: string[]
-  ): void {
-    if (endSeq <= this.reader.settledSeq) {
-      return
-    }
-    const scan = this.output.readFor(this.reader)
-    let covered = ''
-    const settledChars = scan.text.length
-    const charsAt = new Map<number, number>()
-    const borders = this.answered.flatMap(({ startSeq, seq }) => [startSeq, seq])
-    for (const border of borders.sort((left, right) => left - right)) {
-      covered += scan.readTo(Math.min(border, endSeq))
-      charsAt.set(border, scan.text.length)
-    }
-    const answered = this.answered.map((range) => ({
-      from: range.startSeq < this.reader.settledSeq ? 0 : charsAt.get(range.startSeq)!,
-      to: charsAt.get(range.seq)!
-    }))
-    covered += scan.readTo(endSeq)
-    if (this.isRemote) {
-      signals.push(...oscSignals(covered, hasColors))
-    }
-    const found = scanTerminalReplyQuerySequences(
-      scan.text,
-      0,
-      EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
-    ).queries
-    for (const query of found) {
-      const isSettled = query.endSeq <= settledChars
-      if (
-        !isSettled &&
-        !answered.some(({ from, to }) => from <= query.startSeq && query.endSeq <= to)
-      ) {
-        queries.push(query.data)
+  private readCovered(endSeq: number, hasColors: boolean, signals: string[]): void {
+    if (endSeq > this.reader.settledSeq) {
+      const covered = this.output.readFor(this.reader).readTo(endSeq)
+      if (this.isRemote) {
+        signals.push(...oscSignals(covered, hasColors))
       }
+      this.settle(endSeq)
     }
-    this.settle(endSeq)
   }
 
   /** What the output up to `seq` ends in, by an image that ends there; older hosts do not always tell. */

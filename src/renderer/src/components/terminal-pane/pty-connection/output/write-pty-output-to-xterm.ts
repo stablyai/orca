@@ -11,6 +11,7 @@ import { scanSynchronizedOutput } from '#shared/terminal/protocol/escape/termina
 import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
 import { containsCursorRestore } from '#shared/terminal/protocol/escape/terminal-cursor-restore'
 import { containsHiddenStartupRendererQuery } from './hidden-startup-renderer-query'
+import { answerQueries } from '../output-restore/answered-queries'
 import { collectDiscardedBacklogQueries } from './hidden-startup-renderer-query-write'
 import {
   noteTerminalOutputAfterInput,
@@ -65,6 +66,8 @@ type WritePtyOutputToXtermSession = PaneSessionBase &
     | 'noteHiddenOutputRestoreFloodBackpressure'
     | 'admitRecoveryBytes'
     | 'queueAgentIdleTerminalModeReset'
+    | 'sendDesktopQueryReplyImmediate'
+    | 'terminalCapabilityRepliesDisposable'
   >
 
 export function bindWritePtyOutputToXterm(session: WritePtyOutputToXtermSession): void {
@@ -201,10 +204,7 @@ export function bindWritePtyOutputToXterm(session: WritePtyOutputToXtermSession)
         }
         // xterm never parses the dropped chunks, so their pixel-size queries need the scan.
         const dropped = chunks.slice(startIndex).map(({ data }) => data)
-        session.respondToDiscardedPixelSizeQueries(dropped.join(''), {
-          answersDeviceAttributes: true,
-          ...(firstDrop ? { startSeq: Number.NaN } : {})
-        })
+        session.respondToDiscardedPixelSizeQueries(dropped.join(''), true)
       },
       latencySensitive,
       forceForegroundRefresh:
@@ -229,6 +229,9 @@ export function bindWritePtyOutputToXterm(session: WritePtyOutputToXtermSession)
 
   session.admitStreamBytes = (data, delivered, options) => {
     const ptyId = session.transport.getPtyId()
+    const { seq, rawLength = delivered.data.length } = delivered
+    const queries =
+      seq === undefined ? null : session.unwrittenOutput.takeQueries(seq, seq - rawLength)
     const escape = session.unwrittenOutput.continueWith(data, delivered)
     if (!ptyId) {
       return escape + data
@@ -239,24 +242,10 @@ export function bindWritePtyOutputToXterm(session: WritePtyOutputToXtermSession)
     })
     const admitted = session.streamPosition.admit(ptyId, data, delivery)
     if (admitted !== null) {
-      session.skippedQueryCarry = null
       return escape + admitted
     }
-    // A skipped delivery still answers its queries, including one split from the previous skip.
-    const carry = session.skippedQueryCarry
-    const continuesCarry =
-      carry !== null &&
-      carry.ptyId === ptyId &&
-      typeof delivery.startSeq === 'number' &&
-      carry.endSeq === delivery.startSeq
-    session.skippedQueryCarry = {
-      ptyId,
-      endSeq: delivery.endSeq,
-      pending: session.salvageRendererQueriesFromDiscardedRestoreData(
-        data,
-        continuesCarry ? carry.pending : ''
-      )
-    }
+    // A skipped delivery still answers its queries.
+    answerQueries(session, queries ?? [data])
     // Skipped bytes are lost until a snapshot repaints them. Drains own that for their restore; live
     // skips ask for one, deferring to the post-flood repaint during a flood (a restore per skip is the fetch loop).
     if (options?.repairsOwnSkips !== true) {

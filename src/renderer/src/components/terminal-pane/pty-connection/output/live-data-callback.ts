@@ -16,13 +16,10 @@ import {
 } from '#shared/terminal/pty/lifecycle/early-attach-output'
 import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
 import { hasHiddenGraphicsOutputGap } from './hidden-graphics-delivery'
-import {
-  salvageDiscardedDeliveryQueries,
-  type HiddenStartupRendererQueryWrite
-} from './hidden-startup-renderer-query-write'
+import type { HiddenStartupRendererQueryWrite } from './hidden-startup-renderer-query-write'
 import { registerE2eTerminalPtyDataInjection } from '../instrumentation/e2e-terminal-pty-harness'
 
-import { holdAnswered } from '../output-restore/answered-queries'
+import { answerQueriesOf, holdAnswered } from '../output-restore/answered-queries'
 import { settleShownPart } from '../output-restore/hidden-output-restore-drain'
 import { noteOutputLostAgain } from '../output-restore/hidden-output-flood-repaint'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -121,21 +118,6 @@ function cutToOutputAfterNewerImage(
   }
 }
 
-function answerDropped(
-  session: LiveDataCallbackSession,
-  data: string,
-  meta: PtyDataMeta | undefined
-): void {
-  const { seq, rawLength = data.length } = meta ?? {}
-  const unanswered = session.unwrittenOutput.takeUnanswered({ data, ...meta }, true)
-  const startSeq = seq === undefined ? undefined : seq - rawLength
-  session.respondToDiscardedPixelSizeQueries(unanswered, {
-    answersDeviceAttributes: true,
-    startSeq: unanswered === data ? startSeq : Number.NaN,
-    endSeq: seq
-  })
-}
-
 export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
   session.earlyOutput = null
   session.dataCallback = (
@@ -165,8 +147,9 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
     }
     const lastWaiting = session.hiddenRestoreQueue.chunks.at(-1)
     showLiveData(data, meta, ptyId, streamGeneration)
-    if (session.hiddenRestoreQueue.chunks.at(-1) === lastWaiting) {
-      session.unwrittenOutput.drop(meta?.seq, lastWaiting !== undefined)
+    if (session.hiddenRestoreQueue.chunks.at(-1) === lastWaiting && meta?.seq !== undefined) {
+      const { seq, rawLength = data.length } = meta
+      session.unwrittenOutput.finish(seq, rawLength, lastWaiting !== undefined)
     }
   }
   const showLiveData = (
@@ -304,12 +287,10 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         let answeredQueries: PtyDataMeta['answeredQueries']
         if (!foreground && hasHiddenGraphicsOutputGap(session.transport, ptyId)) {
           answeredQueries = 'all'
-          const unanswered = session.unwrittenOutput.takeUnanswered({ data, ...meta }, true)
-          salvageDiscardedDeliveryQueries(session, ptyId, unanswered, meta)
         } else if (!isKept || !foreground) {
           answeredQueries = 'sizes-and-attributes'
-          answerDropped(session, data, meta)
         }
+        answerQueriesOf(session, { data, ...meta }, answeredQueries, isKept)
         if (restoreWasInFlight) {
           session.hiddenRestore.requireFreshSnapshot()
         }
@@ -351,6 +332,13 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
     const pendingForegroundQuery = foreground
       ? session.takeHiddenStartupRendererQueryPendingForForeground(data)
       : null
+    if (pendingForegroundQuery?.consumedCurrentChars && meta?.seq !== undefined) {
+      const startSeq = meta.seq - (meta.rawLength ?? data.length)
+      session.unwrittenOutput.takeQueries(
+        startSeq + pendingForegroundQuery.consumedCurrentChars,
+        startSeq
+      )
+    }
     const rendererData = pendingForegroundQuery?.remainingData ?? data
     const rendererMeta = session.metaAfterConsumingCurrentChars(
       meta,
@@ -363,19 +351,19 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
     if (orderedRendererData === null) {
       // Why: renderer filtering can't map cleaned text back to raw seq offsets; rebuild from main instead of risking stale bytes.
       session.markHiddenOutputRestoreAfterGap(ptyId, streamGeneration)
-      if (hasHiddenGraphicsOutputGap(session.transport, ptyId)) {
-        salvageDiscardedDeliveryQueries(session, ptyId, rendererData, rendererMeta)
-      } else {
-        answerDropped(session, rendererData, rendererMeta)
-      }
+      answerQueriesOf(
+        session,
+        { data: rendererData, ...rendererMeta },
+        hasHiddenGraphicsOutputGap(session.transport, ptyId) ? 'all' : 'sizes-and-attributes'
+      )
       session.schedulePendingStartupCommandDelivery()
       return
     }
     if (!foreground) {
       if (orderedRendererData.length < rendererData.length) {
-        session.respondToDiscardedPixelSizeQueries(
-          rendererData.slice(0, rendererData.length - orderedRendererData.length)
-        )
+        const orderedData = rendererData.slice(0, -orderedRendererData.length || undefined)
+        const seq = rendererMeta?.seq && rendererMeta.seq - orderedRendererData.length
+        answerQueriesOf(session, { data: orderedData, seq }, 'sizes-and-attributes')
       }
       if (orderedRendererData.length === 0) {
         session.rendererSequence.record(rendererMeta)
@@ -402,7 +390,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       session.transport.getPtyId() === session.hiddenRestore.ptyId
     if (!foreground && hasHiddenGraphicsOutputGap(session.transport, ptyId)) {
       // A delivered query still belongs to the renderer, even as the producer switches to dropping.
-      salvageDiscardedDeliveryQueries(session, ptyId, orderedRendererData, rendererMeta)
+      answerQueriesOf(session, { data: orderedRendererData, ...rendererMeta }, 'all')
       if (session.hiddenRestore.inFlight && restoreAppliesToCurrentPty) {
         session.hiddenRestore.oweAgain()
         session.hiddenRestore.requireFreshSnapshot()
@@ -428,7 +416,11 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         )
         session.requestHiddenOutputRestoreIfNeeded()
       } else {
-        answerDropped(session, orderedRendererData, rendererMeta)
+        answerQueriesOf(
+          session,
+          { data: orderedRendererData, ...rendererMeta },
+          'sizes-and-attributes'
+        )
         if (session.hiddenRestore.inFlight) {
           session.hiddenRestore.oweAgain()
           session.hiddenRestore.requireFreshSnapshot()

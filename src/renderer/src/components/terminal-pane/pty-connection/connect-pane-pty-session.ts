@@ -113,7 +113,6 @@ type PaneSessionCore = {
   rendererSequence: RendererOrderedSequence
   bellCompletionArbitration: TerminalBellCompletionArbitration
   /** A partial query split across consecutive skipped deliveries, and the seq it continues at. */
-  skippedQueryCarry: { ptyId: string; endSeq: number | undefined; pending: string } | null
   /** Admit app bytes (a delivered chunk or a suffix of it) at xterm's stream position; null skips them. */
   admitStreamBytes: (
     data: string,

@@ -78,10 +78,7 @@ export type HiddenGraphicsDelivery = {
 export type HiddenGraphicsDeliverySession = PaneSessionBase &
   HiddenRestoreProgress &
   HiddenGraphicsDelivery &
-  Pick<
-    ConnectPanePtySession,
-    'skippedQueryCarry' | 'syncHiddenRendererPtyDelivery' | 'legacyRelayBridgePtyId'
-  >
+  Pick<ConnectPanePtySession, 'syncHiddenRendererPtyDelivery' | 'legacyRelayBridgePtyId'>
 
 export function bindHiddenGraphicsDelivery(session: HiddenGraphicsDeliverySession): {
   sync: (
@@ -108,7 +105,6 @@ export function bindHiddenGraphicsDelivery(session: HiddenGraphicsDeliverySessio
     delivery.gap = true
     delivery.retain = false
     hiddenGraphicsRetainers.delete(owner)
-    session.skippedQueryCarry = null
     session.syncHiddenRendererPtyDelivery(ptyId === session.legacyRelayBridgePtyId)
     return true
   }

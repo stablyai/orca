@@ -192,29 +192,17 @@ export function replyTerminalPixelSizeQuery(
 
 // eslint-disable-next-line no-control-regex -- terminal control sequences
 const DEVICE_ATTRIBUTES_QUERY = /^\x1b\[0?c/
-// eslint-disable-next-line no-control-regex -- terminal control sequences
-const QUERY_START = /\x1b(?:\[0?)?$/
-
-export type DiscardedOutputPlace = {
-  /** Nothing else answers these queries for the chunk either. */
-  answersDeviceAttributes?: boolean
-  /** A query goes on only in a chunk that starts where the last one ended; NaN fits none. */
-  startSeq?: number
-  endSeq?: number
-}
-
 /** Answers 14t/16t in chunks that are dropped before xterm parses them; parsed chunks are answered in order by the CSI handler. */
 export function createDiscardedPixelSizeQueryResponder(
   terminal: Pick<Terminal, 'cols' | 'rows' | 'element'>,
   sendInput: (data: string) => boolean | void,
   replyDeviceAttributes?: () => void
-): (data: string, place?: DiscardedOutputPlace) => void {
+): (data: string, answersDeviceAttributes?: boolean) => void {
   let pending = ''
-  let lastEndSeq: number | undefined
-  return (data, { answersDeviceAttributes = false, startSeq, endSeq } = {}) => {
-    const input = startSeq === lastEndSeq ? pending + data : data
-    lastEndSeq = endSeq
-    pending = QUERY_START.exec(input)?.[0] ?? ''
+  return (data, answersDeviceAttributes = false) => {
+    const input = pending + data
+    const heldChars = pending.length
+    pending = input.endsWith('\x1b') || input.endsWith('\x1b[') ? input.slice(-2) : ''
     let offset = 0
     while (offset < input.length) {
       const queryIndex = input.indexOf('\x1b[', offset)
@@ -229,6 +217,7 @@ export function createDiscardedPixelSizeQueryResponder(
       }
       if (
         answersDeviceAttributes &&
+        queryIndex >= heldChars &&
         DEVICE_ATTRIBUTES_QUERY.test(input.slice(queryIndex, queryIndex + 4))
       ) {
         replyDeviceAttributes?.()

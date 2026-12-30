@@ -7,12 +7,71 @@ import {
   isTerminalPixelSizeQuerySequence
 } from '#shared/terminal/protocol/queries/terminal-reply-query-extraction'
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
+import { replyTerminalPixelSizeQuery } from '../../emulation/terminal-capability-replies'
+import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 type AnsweredQueries = PtyDataMeta['answeredQueries']
 
 /** A pane answers these without knowing what the terminal shows. */
 export function isAnsweredByPane(query: string): boolean {
   return isTerminalPixelSizeQuerySequence(query) || isPrimaryDeviceAttributesQuerySequence(query)
+}
+
+type QueryAnswers = Pick<
+  ConnectPanePtySession,
+  | 'pane'
+  | 'sendDesktopQueryReplyImmediate'
+  | 'terminalCapabilityRepliesDisposable'
+  | 'salvageRendererQueriesFromDiscardedRestoreData'
+>
+
+export function answerQueries(session: QueryAnswers, queries: readonly string[]): void {
+  let rest = ''
+  for (const query of queries) {
+    if (isPrimaryDeviceAttributesQuerySequence(query)) {
+      session.terminalCapabilityRepliesDisposable.replyPrimaryDeviceAttributesQuery()
+    } else if (
+      !replyTerminalPixelSizeQuery(
+        session.pane.terminal,
+        session.sendDesktopQueryReplyImmediate,
+        query
+      )
+    ) {
+      rest += query
+    }
+  }
+  session.salvageRendererQueriesFromDiscardedRestoreData(rest)
+}
+
+/** Answers what the terminal does not get now, unless that happened. Of a block that `isKept`, it can still get the end of a query. */
+export function answerQueriesOf(
+  session: QueryAnswers &
+    Pick<ConnectPanePtySession, 'unwrittenOutput' | 'respondToDiscardedPixelSizeQueries'>,
+  chunk: { data: string } & Pick<PtyDataMeta, 'seq' | 'rawLength' | 'heldBefore'>,
+  answered: AnsweredQueries = 'all',
+  isKept = false
+): void {
+  const { data, seq, rawLength = data.length, heldBefore = '' } = chunk
+  if (!answered) {
+    return
+  }
+  if (seq === undefined) {
+    if (answered === 'all') {
+      session.salvageRendererQueriesFromDiscardedRestoreData(data)
+    } else {
+      session.respondToDiscardedPixelSizeQueries(data, true)
+    }
+    return
+  }
+  const startSeq = seq - rawLength
+  const queries = session.unwrittenOutput.takeQueries(
+    seq,
+    startSeq,
+    (query) =>
+      (answered === 'all' || isAnsweredByPane(query.data)) &&
+      (!isKept || query.startSeq >= startSeq - heldBefore.length)
+  )
+  answerQueries(session, queries)
 }
 
 /** Output that still goes to the terminal, which must not answer again. */

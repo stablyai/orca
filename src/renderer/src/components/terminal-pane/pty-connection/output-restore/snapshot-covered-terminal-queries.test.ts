@@ -1,3 +1,4 @@
+import { answerQueriesOf } from './answered-queries'
 import { Terminal } from '@xterm/xterm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -94,59 +95,39 @@ describe('snapshot-covered terminal queries', () => {
   })
 
   it.each([
-    [
-      'only the rest of a dropped block that an image cut',
-      ['a\x1b[cb\x1b[c'],
-      4,
-      [0],
-      true,
-      'b\x1b[c',
-      0
-    ],
-    [
-      'output that still waits before what was dropped',
-      ['a\x1b[c', 'b\x1b[c'],
-      0,
-      [1],
-      true,
-      'b\x1b[c',
-      1
-    ],
-    ['a query over two dropped blocks', ['a\x1b[', 'cb'], 0, [0, 1], false, 'a\x1b[cb', 1],
-    [
-      'a query that the second block completed, not again',
-      ['a\x1b[', 'cb'],
-      0,
-      [0, 1],
-      true,
-      'a\x1b[cb',
-      0
-    ]
-  ])('answers %s', (_what, blocks, shownSeq, dropped, joins, answeredText, answeredLater) => {
-    const { session, arrive } = createRestoreSession()
-    const ends = blocks.map((_block, index) => blocks.slice(0, index + 1).join('').length)
+    ['only the rest of a dropped block that an image cut', ['a\x1b[cb\x1b[c'], 4, [0], 1, 0],
+    ['output that still waits before what was dropped', ['a\x1b[c', 'b\x1b[c'], 0, [1], 1, 1],
+    ['a query over two dropped blocks', ['a\x1b[', 'cb'], 0, [0, 1], 1, 0],
+    ['a dropped query whose start was written', ['a\x1b[', 'cb'], 3, [1], 1, 0],
+    ['nothing in text behind lost output', ['a\x1b[', 'cb'], 0, [0, 1], 0, 0, 1]
+  ])('answers %s', (_what, blocks, shownSeq, dropped, answered, answeredLater, lost = 0) => {
+    const { session, arrive, replies } = createRestoreSession()
+    const ends = blocks.map(
+      (_block, index) => blocks.slice(0, index + 1).join('').length + index * lost
+    )
     blocks.forEach((data, index) => arrive(data, ends[index]))
     session.unwrittenOutput.takeCovered(shownSeq, {})
-    const taken = dropped.map((index) =>
-      session.unwrittenOutput.takeUnanswered({ data: blocks[index], seq: ends[index] }, joins)
-    )
-    expect(taken.join('')).toBe(answeredText)
+    // Asked twice, it answers once.
+    for (const index of [...dropped, ...dropped]) {
+      answerQueriesOf(session, { data: blocks[index], seq: ends[index] }, 'sizes-and-attributes')
+    }
+    expect(replies).toHaveLength(answered)
     const { queries } = session.unwrittenOutput.takeCovered(ends.at(-1), {})
     expect(queries).toHaveLength(answeredLater)
   })
 
-  it.each([0, 2])(
-    'answers a dropped query once whose first character was held back, from %i',
-    (shown) => {
-      const { session, arrive } = createRestoreSession()
-      arrive('a\x1b', 2)
-      arrive('[cb', 5)
-      session.unwrittenOutput.takeCovered(shown, {})
-      const held = { seq: 5, rawLength: 3, unstrippedData: '[cb', heldBefore: '\x1b' }
-      expect(session.unwrittenOutput.takeUnanswered({ data: '\x1b[cb', ...held })).toBe('\x1b[cb')
-      expect(session.unwrittenOutput.takeCovered(5, {}).queries).toEqual([])
-    }
-  )
+  it('answers a held query at once only when none of it is in the terminal', () => {
+    const { session, arrive, replies } = createRestoreSession()
+    arrive('a\x1b', 2)
+    arrive('[cb\x1b[c', 8)
+    const held = { data: '[cb\x1b[c', seq: 8, rawLength: 6 }
+    answerQueriesOf(session, held, 'sizes-and-attributes', true)
+    expect(replies).toHaveLength(1)
+    const kept = { ...held, data: '\x1b[cb\x1b[c', heldBefore: '\x1b' }
+    answerQueriesOf(session, kept, 'sizes-and-attributes', true)
+    expect(replies).toHaveLength(2)
+    expect(session.unwrittenOutput.takeCovered(8, {}).queries).toEqual([])
+  })
 
   it('answers a split DA1 covered by a snapshot without repainting covered text', async () => {
     const { session, queue, replies, writes, settle } = createRestoreSession()
