@@ -2,7 +2,10 @@ import { FlatList, View } from 'react-native'
 import { Check } from 'lucide-react-native'
 import type { GitFileStatus } from '../../../../../../src/shared/git/status/git-status-types'
 import type { GitHubPRFile } from '../../../../../../src/shared/github/pull-requests/pull-request-types'
-import { MobileStateView } from '../../../../components/feedback/MobileStateView'
+import {
+  MobileLoadErrorState,
+  MobileStateView
+} from '../../../../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { layout, spacing } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -20,15 +23,20 @@ export function PrFilesScreen({ tab, onBack, bottomInset = 0, onOpenFile }: Scre
   const data = readyPrData(tab)
   const summary = data && prChangesSummary(data, t)
   const details = livePrDetails(data?.details ?? null)
-  const files = details?.files ?? []
-  const someViewed = files.some((file) => file.viewerViewedState === 'VIEWED')
+  const files = details?.files
+  const someViewed = files?.some((file) => file.viewerViewedState === 'VIEWED')
   return (
     <ScreenFrame
       title={summary?.title ?? t('sourceControl.hubTab.changes', 'Changes')}
       subtitle={summary?.meta}
       onBack={onBack}
     >
-      {details ? (
+      {details && !files ? (
+        <MobileLoadErrorState
+          error={t('files.fileExplorerPanel.loadFailed', 'Unable to load files')}
+          onRetry={() => tab.refetch({ includeDetails: true })}
+        />
+      ) : files ? (
         <FlatList
           data={files}
           keyExtractor={(file) => file.path}

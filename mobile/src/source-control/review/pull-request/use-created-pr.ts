@@ -39,7 +39,7 @@ type Input = {
 export function useCreatedPr(input: Input, branchScope: PrTabScope) {
   const queryClient = useQueryClient()
   // While its first read is out, "No pull request yet" would be wrong.
-  const [reading, setReading] = useState(false)
+  const [readingFor, setReadingFor] = useState<PrTabScope | null>(null)
   const latestRef = useRef({ ...input, branchScope })
   useLayoutEffect(() => {
     latestRef.current = { ...input, branchScope }
@@ -54,13 +54,15 @@ export function useCreatedPr(input: Input, branchScope: PrTabScope) {
         putCreatedPr(queryClient, latest, created)
         latest.onShowCreated?.()
       }
-      setReading(true)
-      void latest.refetch({ includeDetails: true }).finally(() => setReading(false))
+      setReadingFor(branchScope)
+      void latest
+        .refetch({ includeDetails: true })
+        .finally(() => setReadingFor((current) => (current === branchScope ? null : current)))
     },
     [branchScope, queryClient]
   )
   const state: PrSidebarState =
-    reading && input.state.kind === 'none' ? { kind: 'loading' } : input.state
+    readingFor === branchScope && input.state.kind === 'none' ? { kind: 'loading' } : input.state
   return { state, showCreated }
 }
 
