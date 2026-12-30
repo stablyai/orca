@@ -218,20 +218,11 @@ export function useNativeChatStructuredPaneNotices({
     install.signIn !== null || notices.some((notice) => notice.signIn !== undefined)
   // A new bot's setup card offers the kickoff's sign-in, so the composer doesn't repeat it.
   const shown = kickoffOwed ? notices.filter((notice) => notice.signIn === undefined) : notices
-  // The install view has the one Install; once the agent is there, only the waiting message is left to send.
-  const { cards, steer } = submits.queuedMessages
-  const returnedId = cards.find((card) => card.state === 'returned')?.messageId
-  const { agentFound } = install
-  const rowSetup = useMemo(() => {
-    const retry =
-      agentFound && returnedId
-        ? { phase: 'retry' as const, busy: false, run: () => void steer(returnedId) }
-        : null
-    return {
-      ...setup,
-      signInInComposer,
-      ...(installsInTerminal || agentFound ? { install: retry } : {})
-    }
-  }, [setup, signInInComposer, installsInTerminal, agentFound, returnedId, steer])
+  // The install view has the one Install, and once the agent is there none is left to offer.
+  const hideRowInstall = installsInTerminal || install.agentFound
+  const rowSetup = useMemo(
+    () => ({ ...setup, signInInComposer, ...(hideRowInstall ? { install: null } : {}) }),
+    [setup, signInInComposer, hideRowInstall]
+  )
   return { setup: rowSetup, notices: shown }
 }
