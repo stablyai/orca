@@ -57,6 +57,8 @@ export function AutomationManager(props: {
   hostId: string
   hostName: string
   executionHost?: ExecutionHostId
+  /** The selected server is known and can't be reached. */
+  serverDown?: boolean
   /** Reopened by a launch on the server it was left on, so its first read is not the user's. */
   reopened?: boolean
   /** Opens on a new automation's editor, shown once the catalog loads; read on mount only. */
@@ -138,7 +140,15 @@ export function AutomationManager(props: {
     props.client,
     props.executionHost === undefined
   )
-  const away = useAutomationsAway(props.client, props.hostId, catalog)
+  const away = useAutomationsAway(
+    {
+      hostId: props.hostId,
+      client: props.client,
+      server: props.executionHost !== undefined,
+      serverDown: props.serverDown === true
+    },
+    catalog
+  )
   const disabled = !catalog.connected || catalog.busy
   const row = opened
     ? (catalog.rows.find((entry) => entry.automation.id === opened.automation.id) ?? opened)
@@ -335,7 +345,7 @@ export function AutomationManager(props: {
       >
         {notes(loadFailed)}
         {loadFailed ? null : away && !(runsTab ? catalog.loaded : listed) ? (
-          <AutomationsOfflineState hostName={props.hostName} runs={runsTab} />
+          <AutomationsOfflineState away={away} hostName={props.hostName} runs={runsTab} />
         ) : runsTab ? (
           <AutomationRunsView
             query={runFilters.query}

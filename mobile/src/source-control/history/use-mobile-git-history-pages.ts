@@ -159,7 +159,17 @@ export function useMobileGitHistoryPages({
           )
           if (nextPages && generation.current === current) {
             setMoreState('idle')
-            setLoaded((prev) => (prev?.pages === pages ? { ...prev, pages: nextPages } : prev))
+            const readAt = Date.now()
+            setLoaded((prev) =>
+              prev?.pages === pages
+                ? {
+                    ...prev,
+                    pages: nextPages,
+                    // A changed branch is read again from its first page, which replaces every row.
+                    readAt: nextPages.items[0] === pages.items[0] ? prev.readAt : readAt
+                  }
+                : prev
+            )
           }
         } catch {
           if (generation.current === current) {

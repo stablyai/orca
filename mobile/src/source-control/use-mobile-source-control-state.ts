@@ -242,7 +242,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     worktreeLabel:
       status && !(status.readError && !status.branch && !status.head) ? branchLabel : worktreeLabel,
     screenState,
-    statusReadAt: loaders.statusReadAt,
+    rowsReadAt: loaders.rowsReadAt,
     branchCompareState,
     busyAction,
     commitMessage,

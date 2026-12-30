@@ -33,6 +33,12 @@ export function shownFolders(expanded: ReadonlySet<string>): { relativePath: str
     .map((relativePath) => ({ relativePath }))
 }
 
+/** When the oldest of the shown listings was read. */
+export function oldestRead(queryClient: QueryClient, listings: readonly QueryKey[]): number | null {
+  const reads = listings.map((key) => queryClient.getQueryState(key)?.dataUpdatedAt ?? 0)
+  return Math.min(...reads.filter((readAt) => readAt > 0)) || null
+}
+
 export function folderPathOf(key: QueryKey): string | undefined {
   const params: unknown = key[4]
   return typeof params === 'object' &&

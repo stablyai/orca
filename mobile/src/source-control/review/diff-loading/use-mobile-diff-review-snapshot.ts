@@ -7,6 +7,7 @@ import { hostQueryKey } from '../../../query/host-query-key'
 import {
   gitStatusOpenKey,
   gitStatusQuery,
+  rowsReadAt,
   type GitStatusRead
 } from '../../changes/mobile-git-status-query'
 import { useUserOpenRead } from '../../../query/user-open-intent'
@@ -349,5 +350,13 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
     await rebuilt
   }, [client, connState, hostId, queryClient, retryFailedDiff, statusKey, target, worktreeReview])
 
-  return { screenState, setScreenState, statusRevision, target, loadReviewData }
+  return {
+    screenState,
+    setScreenState,
+    statusRevision,
+    // A past commit has none: it can't change.
+    readAt: statusRevision ? rowsReadAt(statusRead, statusReadAt) : null,
+    target,
+    loadReviewData
+  }
 }

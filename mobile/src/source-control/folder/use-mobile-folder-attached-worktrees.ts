@@ -179,7 +179,10 @@ export function useMobileFolderAttachedWorktrees(
     desktopCapabilities,
     serverHosts: serverHosts ?? NO_SERVER_HOSTS,
     connState: state,
-    readAt: catalog.dataUpdatedAt,
+    // Rows can come from both lists, so the older read speaks for them.
+    readAt: serverRows?.length
+      ? Math.min(catalog.dataUpdatedAt, servers.dataUpdatedAt)
+      : catalog.dataUpdatedAt,
     loadError: ownRows ? null : catalog.error,
     refetch: () => {
       void refetchCatalog()

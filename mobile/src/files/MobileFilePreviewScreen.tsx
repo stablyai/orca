@@ -332,7 +332,8 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
       />
       <RouteOfflineBanner
         hasData={preview.status === 'ready' || preview.status === 'empty'}
-        asOf={readAt}
+        // Media is ready before its bytes are read.
+        asOf={'kind' in preview && preview.kind === 'media' ? null : readAt}
         resizesOnce
       />
       <MobileFilePreviewBody

@@ -250,7 +250,10 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   return (
     <View style={styles.screen}>
       {header}
-      <RouteOfflineBanner hasData={view.kind === 'rows'} asOf={loaded?.readAt} />
+      <RouteOfflineBanner
+        hasData={view.kind === 'rows' || view.kind === 'empty'}
+        asOf={loaded?.readAt}
+      />
       {body}
       {push ? (
         <MobileNextStepButtonBar bottomInset={bottomInset} onHeightChange={setPushBarHeight}>

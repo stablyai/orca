@@ -331,7 +331,7 @@ export function MobileSourceControlPanel({
           {header}
         </SafeAreaView>
       )}
-      <RouteOfflineBanner hasData={ready} asOf={state.statusReadAt} />
+      <RouteOfflineBanner hasData={ready} asOf={state.rowsReadAt} />
 
       {showChanges ? (
         <View style={activeTab === 'changes' ? hubStyles.tabBody : hubStyles.tabBodyHidden}>

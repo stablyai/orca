@@ -88,7 +88,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
   const [actionError, setActionError] = useActionError(connState === 'connected')
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const worktreeLabel = getWorktreeLabel(name, worktreeId, t)
-  const { screenState, setScreenState, statusRevision, target, loadReviewData } =
+  const { screenState, setScreenState, statusRevision, readAt, target, loadReviewData } =
     useMobileDiffReviewSnapshot({
       client,
       connState,
@@ -251,8 +251,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     prSidebarIsGithubRepo: prSidebar.prSidebarIsGithubRepo && commitOid === null,
     prSidebarIsSupportedRepo: prSidebar.prSidebarIsSupportedRepo && commitOid === null,
     ...sheetIntents,
-    // A past commit has none: it can't change.
-    readAt: statusRevision || null,
+    readAt,
     agentLaunchAvailability: resolveMobileAgentLaunchAvailability({
       hostCapabilities,
       statusPending: hostStatusPending,

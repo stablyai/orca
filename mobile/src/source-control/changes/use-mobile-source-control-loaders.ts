@@ -23,6 +23,7 @@ import {
   gitStatusOpenKey,
   gitStatusQuery,
   publishGitStatusSummary,
+  rowsReadAt,
   type GitStatusRead
 } from './mobile-git-status-query'
 import { isMobileFolderProjectStatus } from './mobile-status-read-error'
@@ -74,6 +75,7 @@ export type MobileSourceControlLoaders = {
   // Shown rows are being re-read; feeds the header's refresh line.
   refreshing: boolean
   statusReadAt: number
+  rowsReadAt: number | null
   focused: boolean
   settings: MobileSourceControlSettings
   baseReview: SourceControlReviewBase | null
@@ -301,6 +303,7 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
     loadStatus,
     refreshing: statusQuery.isRefetching,
     statusReadAt: statusQuery.dataUpdatedAt,
+    rowsReadAt: rowsReadAt(statusQuery.data, statusQuery.dataUpdatedAt),
     focused,
     settings,
     baseReview,

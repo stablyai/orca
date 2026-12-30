@@ -89,7 +89,9 @@ export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | 
       const payload =
         typeof update === 'function' ? update(last?.current ? last.payload : null) : update
       if (item && payload) {
-        return { item, payload, readAt, current: true }
+        // A comment just sent is added in place, which reads nothing else again.
+        const added = typeof update === 'function' && last?.current
+        return { item, payload, readAt: added ? last.readAt : readAt, current: true }
       }
       return last && last.item === item ? { ...last, current: false } : null
     })
