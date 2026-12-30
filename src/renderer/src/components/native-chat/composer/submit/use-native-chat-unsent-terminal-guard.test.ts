@@ -4,7 +4,6 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { TerminalInputRead } from '#shared/agent-session/view/unsent-terminal-input'
 import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
-import * as runtimeRpc from '@/runtime/rpc/calls/runtime-rpc-call'
 import { readNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { useNativeChatSessionOptionCommand } from '../../session/options/terminal/use-native-chat-session-option-command'
 import { useNativeChatUnsentTerminalGuard } from './use-native-chat-unsent-terminal-guard'
@@ -14,15 +13,16 @@ let panes = 0
 let input: TerminalInputRead
 beforeEach(() => {
   paneKey = `tab-${++panes}:leaf`
-  vi.spyOn(runtimeRpc, 'callRuntimeRpc').mockImplementation((async (
-    _: unknown,
-    method: string
-  ) => ({
-    terminal: method === 'terminal.read' ? input : { handle: 'term' }
-  })) as never)
+  vi.stubGlobal('api', {
+    runtime: {
+      call: async ({ method }: { method: string }) => ({
+        ok: true,
+        result: { terminal: method === 'terminal.read' ? input : { handle: 'term' } }
+      })
+    }
+  })
 })
 afterEach(() => {
-  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
