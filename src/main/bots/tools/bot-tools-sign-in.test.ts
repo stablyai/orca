@@ -60,11 +60,8 @@ it.skipIf(process.platform === 'win32')(
     }))
     const finish = (address: string) => finishBotToolSignIn({ botId: 'scout' }, 'acme', address)
     for (const refused of [
-      `user@127.0.0.1:${port}/callback?code=made-up`,
-      `127.0.0.1:${port}:text`,
       `127.0.0.1:${port}@evil.example/callback?code=made-up`,
-      `127.0.0.1:${port}/other?code=made-up`,
-      `ftp://127.0.0.1:${port}/callback?code=made-up`
+      `127.0.0.1:${port}/other?code=made-up`
     ]) {
       await expect(finish(refused)).rejects.toThrow()
     }

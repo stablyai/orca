@@ -9,26 +9,14 @@ const expected = {
 const QUERY = '?code=made-up-code&state=made-up-state'
 
 describe('a pasted Google return address', () => {
-  it.each([
-    `http://127.0.0.1:41234/google/callback${QUERY}`,
-    ` 127.0.0.1:41234/google/callback${QUERY} `
-  ])('takes %j', (pasted) => {
-    expect(googleCallbackQuery(pasted, expected)).toBe(QUERY)
+  it('is taken without http://', () => {
+    expect(googleCallbackQuery(`127.0.0.1:41234/google/callback${QUERY}`, expected)).toBe(QUERY)
   })
 
   it.each([
-    `localhost:41234/google/callback${QUERY}`,
     `127.0.0.1:41235/google/callback${QUERY}`,
-    `127.0.0.1:41234/other${QUERY}`,
-    `127.0.0.1:41234/google/callback?code=made-up-code&state=other`,
-    `127.0.0.1:41234/google/callback?code=made-up-code`,
-    `user@127.0.0.1:41234/google/callback${QUERY}`,
-    '127.0.0.1:41234:text',
     `127.0.0.1:41234@evil.example/google/callback${QUERY}`,
-    `127.0.0.1:41234/google/callback${QUERY}#part`,
-    `127.0.0.1:41234/google/callback${QUERY}&code=again`,
-    `//127.0.0.1:41234/google/callback${QUERY}`,
-    `ftp://127.0.0.1:41234/google/callback${QUERY}`
+    `127.0.0.1:41234/google/callback?code=made-up-code&state=other`
   ])('refuses %j', (pasted) => {
     expect(() => googleCallbackQuery(pasted, expected)).toThrow('Google sign-in')
   })

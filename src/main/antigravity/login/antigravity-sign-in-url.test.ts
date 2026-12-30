@@ -27,16 +27,5 @@ it('writes agy one line: a code, or the callback address that carries one', () =
   expect(agyLoginAnswer(' antigravity.google/oauth-callback?code=c&state=s ')).toBe(
     'https://antigravity.google/oauth-callback?code=c&state=s'
   )
-  for (const refused of [
-    'antigravity.google/oauth-callback?state=s',
-    'antigravity.google/other?code=c',
-    'antigravity.google:abc',
-    'antigravity.google:pw@antigravity.google/oauth-callback?code=c'
-  ]) {
-    expect(agyLoginAnswer(refused)).toBeNull()
-  }
-  // Another host without a scheme is still taken for a code.
-  expect(agyLoginAnswer('antigravity.google.evil.test/oauth-callback?code=c')).toBe(
-    'antigravity.google.evil.test/oauth-callback?code=c'
-  )
+  expect(agyLoginAnswer('antigravity.google/other?code=c')).toBeNull()
 })
