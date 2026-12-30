@@ -82,6 +82,8 @@ export function previewAppRail(): void {
     appStoreActions.setAppRailIntroStage('preview')
     trackIntro('previewed')
     returnToTerminalView({ getState: useAppStore.getState, setState: useAppStore.setState })
+    // Its tour points at the rail and the tabs, which wait while a start page is up.
+    appStoreActions.leaveStartPage()
     appStoreActions.setSidebarBody('agents')
     appStoreActions.setSidebarOpen(true)
     requestContextualTourWhenReady({

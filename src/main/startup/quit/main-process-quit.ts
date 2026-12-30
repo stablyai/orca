@@ -246,7 +246,11 @@ function installWillQuitHandler(): void {
             Math.floor(quitTeardownDeadlineMs(updateQuitInProgress) / 2)
           )
           const backendStop = (async () => {
-            await drainBackendShutdownCheckpoint(pendingCheckpoint, checkpointDrainMs)
+            await drainBackendShutdownCheckpoint(
+              pendingCheckpoint,
+              checkpointDrainMs,
+              state.backend
+            )
             await state.backend?.stop()
           })()
           coreTeardowns = [{ name: 'backend', promise: backendStop }, ...retireBrowsers(hub)]
@@ -305,7 +309,7 @@ function installWillQuitHandler(): void {
         if (teardownsFulfilled && !isDevParentShutdownRequested() && state.core.runtime) {
           const { maintainOrchestrationDbAtQuit } =
             await import('../../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
-          await maintainOrchestrationDbAtQuit(state.core.runtime, {
+          await maintainOrchestrationDbAtQuit(state.core.runtime.parts.orchestration, {
             convert: !state.isServeMode && !updateQuitInProgress
           })
         }
