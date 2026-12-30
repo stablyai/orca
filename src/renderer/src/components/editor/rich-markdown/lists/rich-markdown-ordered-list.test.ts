@@ -103,6 +103,17 @@ describe('blocks inside ordered list items', () => {
       ]
     ],
     [
+      'a child of a shallower sibling followed by another sibling',
+      '1. a\n      1. b\n   2. c\n      1. d\n    3. e',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}${item}paragraph: c`,
+        `${item}${item}${item}paragraph: d`,
+        `${item}${item}paragraph: e`
+      ]
+    ],
+    [
       'parent text after a nested fence',
       '10. a\n    10. b\n        ```\n        x\n        ```\n\n    c',
       [
@@ -226,6 +237,26 @@ describe('blocks inside ordered list items', () => {
         `${item}paragraph: a`,
         `${item}${item}paragraph: b`,
         `${item}${item}paragraph: c`,
+        `${item}paragraph: d`
+      ]
+    ],
+    [
+      'a four-space sibling after a tab-indented nested item',
+      '1. a\n\t1. b\n    2. c\n2. d',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}${item}paragraph: c`,
+        `${item}paragraph: d`
+      ]
+    ],
+    [
+      'a double-tab nested item under a space-indented item',
+      '1. a\n   1. b\n\t\t1. c\n2. d',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}${item}${item}paragraph: c`,
         `${item}paragraph: d`
       ]
     ],
@@ -391,6 +422,18 @@ describe('blocks inside ordered list items', () => {
     }
   )
 
+  it('keeps a triple-backtick span in the nested paragraph with its marks', () => {
+    const source = '1. a\n   1. **b**\n   ```code```\n2. c'
+    for (const markdown of [source, roundTrip(source)]) {
+      withEditor(markdown, (editor) => {
+        const nested = editor.state.doc.child(0).child(0).child(1).child(0).child(0)
+        expect(nested.textContent).toBe('b\ncode')
+        expect(nested.firstChild?.marks.map((mark) => mark.type.name)).toEqual(['bold'])
+        expect(nested.lastChild?.marks.map((mark) => mark.type.name)).toEqual(['code'])
+      })
+    }
+  })
+
   it('writes untouched code lines at their file indent after an edit in the block', () => {
     const markdown = '10. one\n\n    ```js\n    a\n    b\n    ```\n11. two'
     const saved = withEditor(markdown, (editor) => {
@@ -402,6 +445,12 @@ describe('blocks inside ordered list items', () => {
       return editor.getMarkdown()
     })
     expect(saved).toContain('    Qa\n    b\n')
+  })
+
+  it('keeps links and formatting in the later paragraphs of a step nested under a bullet', () => {
+    // As plain text, a document link is saved as an internal marker that nothing can read back.
+    const saved = roundTrip('- a\n  1. b\n\n     See [[Setup guide]], **c** and [d](x.md)\n  2. e')
+    expect(saved).toContain('     See [[Setup guide]], **c** and [d](x.md)\n  2. e')
   })
 
   it('saves a step added with Enter under a bullet-nested ordered list at the same level', () => {

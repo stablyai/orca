@@ -146,7 +146,7 @@ export function useTaskPageGitHubWorkItemMutation(args: UseTaskPageGitHubWorkIte
       const built = buildTaskPageGitHubWorkItemMutationPatch(currentItem, input.intent)
       let settle: ((success: boolean) => GitHubWorkItem) | undefined
       const settleAccepted =
-        common && binding && cache.canTrack(binding, input.item)
+        common && binding && cache.current(binding)
           ? (success: boolean) => settle?.(success) ?? currentItem
           : undefined
       const began = beginTaskPageGitHubWorkItemMutation({

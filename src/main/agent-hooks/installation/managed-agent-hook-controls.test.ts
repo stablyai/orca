@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -19,9 +20,10 @@ import type { AgentHookTarget } from '#shared/agent-hook-listener/configuration/
 import { runCodexHookPassRequest } from '../../codex/hooks/installation/codex-hook-pass-worker'
 import { prepareCodexPinnedLaunchHome } from '../../codex/history/resume/codex-pinned-launch-home-preparation'
 import * as codexConfigMirror from '../../codex/configuration/settings/codex-config-mirror'
-import { claudeHookService } from '../../claude/hook-service'
+import { ClaudeHookService, claudeHookService } from '../../claude/hook-service'
 import { createCodexRuntimeHomeLaunchPreparation } from '../../codex/configuration/homes/codex-runtime-home-launch-preparation'
 import type { TargetAccount } from '../../runtime/agent-session/launch/structured-agent-account-route'
+import { isClaudeApprovalHookRetired } from '../server/program-status/claude-approval-hook-state'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import * as hashes from '../../codex/trust/hooks/codex-hook-hash-lookup'
 import { grantCodexProjectTrust } from '../../codex/trust/project-trust/codex-project-trust-transaction'
@@ -205,6 +207,73 @@ describe('managed hook selection', () => {
     )
     expect(readFileSync(path, 'utf8').trim()).toBe('model = "keep"')
   })
+
+  // Any PermissionRequest hook in Claude's settings turns the user's skip variable off.
+  it.skipIf(process.platform === 'win32')(
+    "drops only Orca's approval hook while Claude's skip variable is on, and restores it after",
+    async () => {
+      const name = 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS'
+      vi.stubEnv(name, undefined)
+      vi.stubEnv('HOME', testHome)
+      vi.stubEnv('SHELL', join(testHome, 'bin', 'bash'))
+      symlinkSync('/bin/bash', join(testHome, 'bin', 'bash'))
+      const cli = (version: string) =>
+        writeFileSync(overrides.claude, `#!/bin/sh\necho '${version} (Claude Code)'\n`)
+      const mine = [{ matcher: '*', hooks: [{ type: 'command', command: '/opt/mine/hook.sh' }] }]
+      const path = join(testHome, '.claude', 'settings.json')
+      mkdirSync(join(testHome, '.claude'))
+      writeFileSync(path, JSON.stringify({ hooks: { PermissionRequest: mine, Stop: mine } }))
+      const read = (file: string) => JSON.parse(readFileSync(file, 'utf8')).hooks
+      const install = async (value?: string) => {
+        const agentDefaultEnv = value === undefined ? {} : { claude: { [name]: value } }
+        const settings = { ...allSelected, agentCmdOverrides: overrides, agentDefaultEnv }
+        const [status] = await installManagedAgentHooks(settings, { agents: ['claude'] })
+        expect(status.state).toBe('installed')
+        expect(read(path).Stop).toEqual([...mine, expect.anything()])
+        return read(path).PermissionRequest
+      }
+
+      cli('2.1.358')
+      const withOrca = [...mine, expect.anything()]
+      expect(await install()).toEqual(withOrca)
+      expect(await install('1')).toEqual(mine)
+      expect(isClaudeApprovalHookRetired()).toBe(true)
+      // A failed version check leaves the hook out, so the terminal reports must still stand in.
+      writeFileSync(overrides.claude, '#!/bin/sh\nexit 1\n')
+      expect(await install('1')).toEqual(mine)
+      expect(isClaudeApprovalHookRetired()).toBe(true)
+      cli('2.1.358')
+      expect(await install('0')).toEqual(withOrca)
+      expect(isClaudeApprovalHookRetired()).toBe(false)
+
+      // An account's settings follow the same rule.
+      const configDir = join(testHome, 'account')
+      mkdirSync(configDir)
+      writeFileSync(join(configDir, 'settings.json'), '{}')
+      for (const skipsPermissionGuard of [false, true, false]) {
+        await new ClaudeHookService().install({
+          configDir,
+          claudeVersion: '2.1.358',
+          skipsPermissionGuard
+        })
+        const { PermissionRequest: rows } = read(join(configDir, 'settings.json'))
+        expect(rows).toEqual(skipsPermissionGuard ? undefined : [expect.anything()])
+      }
+
+      // Older versions ignore the variable, so the hook would be lost for nothing.
+      cli('2.1.310')
+      expect(await install('1')).toEqual(withOrca)
+      expect(isClaudeApprovalHookRetired()).toBe(false)
+
+      // A pane's shell sets it too.
+      cli('2.1.358')
+      mkdirSync(join(testHome, 'login'))
+      symlinkSync('/bin/bash', join(testHome, 'login', 'bash'))
+      vi.stubEnv('SHELL', join(testHome, 'login', 'bash'))
+      writeFileSync(join(testHome, '.bash_profile'), `export ${name}=true\n`)
+      expect(await install()).toEqual(mine)
+    }
+  )
 
   function codexStopHook(command: string): string {
     return JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command }] }] } })
