@@ -2,6 +2,7 @@ import type { RemoteBrowserPageHandle } from '../../../store/slices/browser/brow
 import { isClientHostedBrowserPageHandle } from '../../../store/slices/browser/hosts/browser-host-state'
 import type { BrowserClientHostPlacementPreference } from '#shared/browser/client-hosting/browser-client-host-placement'
 import { RESTORED_BROWSER_CLIENT_HOST_ID } from '#shared/browser/client-hosting/runtime-browser-placement'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { readBrowserClientHostId } from './browser-client-host-identity'
@@ -9,12 +10,21 @@ import { readBrowserClientHostId } from './browser-client-host-identity'
 type RestoredBrowserHandleSource = {
   // Optional: reachability can be observed before the browser slice has any handles to offer.
   remoteBrowserPageHandlesByPageId?: Record<string, RemoteBrowserPageHandle>
+  runtimeStatusByEnvironmentId?: ReadonlyMap<string, RuntimeEnvironmentStatus>
 }
 
 // Coalesce only in-flight attempts; early unreachable hydration must retry. Adoption spends restored markers to end retries.
 const preparingPromises = new Map<string, Promise<void>>()
+const prepKeys = new Map<string, string>()
 // Restart must bypass preparation aimed at the dead runtime; coalescing loses the only authority-change signal until timeout.
 const environmentIdsAwaitingRepreparation = new Map<string, BrowserClientHostPlacementPreference>()
+const setKey = (id: string, k: string | null) => (k ? prepKeys.set(id, k) : prepKeys.delete(id))
+const dropPrep = (id: string, p: Promise<void>) =>
+  void (preparingPromises.get(id) === p && (preparingPromises.delete(id), prepKeys.delete(id)))
+const contactKeyOf = (s: RestoredBrowserHandleSource, id: string): string | null => {
+  const e = s.runtimeStatusByEnvironmentId?.get(id)
+  return e?.status ? `${e.connectionGeneration}:${e.hostContactEpoch}:${e.status.runtimeId}` : null
+}
 
 /** What a reclaim reads again on every attempt: this window's handles, and whether the host answers. */
 export type BrowserClientHostReclaimSource = {
@@ -59,14 +69,9 @@ export function installBrowserClientHostReclaim(
   }
 }
 
-/** First reachable status for a frame-drawn desktop-owned tab claims hosting if no viewer is live yet. */
-export const reclaimBrowserClientHostOnFirstContact = (
-  state: RestoredBrowserHandleSource,
-  environmentId: string
-): void =>
-  void (
-    hostsPageHere(state, environmentId) && reclaimBrowserClientHostForAdoptedPage(environmentId)
-  )
+type HandleSource = RestoredBrowserHandleSource
+export const reclaimBrowserClientHostOnFirstContact = (s: HandleSource, id: string) =>
+  void (hostsPageHere(s, id) && reclaimBrowserClientHostForAdoptedPage(id))
 
 /** The server lists a page on this desktop's host id; after a relaunch nothing here hosts it until asked, so ask now. */
 export function reclaimBrowserClientHostForAdoptedPage(environmentId: string): void {
@@ -76,19 +81,16 @@ export function reclaimBrowserClientHostForAdoptedPage(environmentId: string): v
   }
   adoptionChecks.add(environmentId)
   void readViewer(environmentId).then(
-    (viewer) => {
-      adoptionChecks.delete(environmentId)
-      // A live host has a viewer; only its absence needs the status round trip of a preparation.
-      return viewer === null ? reclaimBrowserClientHost(environmentId) : undefined
-    },
-    (error) => {
-      adoptionChecks.delete(environmentId)
-      if (preparingPromises.has(environmentId)) {
-        askedWhilePreparing.add(environmentId)
-      } else {
-        retryReclaimAfterFailure(environmentId, error)
-      }
-    }
+    (viewer) => (
+      adoptionChecks.delete(environmentId),
+      viewer === null ? reclaimBrowserClientHost(environmentId) : undefined
+    ),
+    (error) => (
+      adoptionChecks.delete(environmentId),
+      preparingPromises.has(environmentId)
+        ? askedWhilePreparing.add(environmentId)
+        : retryReclaimAfterFailure(environmentId, error)
+    )
   )
 }
 
@@ -122,20 +124,15 @@ async function reclaimBrowserClientHost(environmentId: string, lost = false): Pr
   if (!pending) {
     reclaimRetries.set(environmentId, { attempts: 0 })
   }
-  await prepareBrowserClientHost(
-    environmentId,
-    hasOwnClientHostedPage(state, environmentId) ? 'client' : 'auto'
-  )
+  const pref = hasOwnClientHostedPage(state, environmentId) ? 'client' : 'auto'
+  await prepareBrowserClientHost(environmentId, pref, false, contactKeyOf(state, environmentId))
 }
 
 function retryReclaimAfterFailure(environmentId: string, error: unknown): void {
   const source = reclaimSource
   const pending = reclaimRetries.get(environmentId)
-  if (!source) {
-    forgetReclaim(environmentId)
-    return
-  }
-  if (pending?.timer) {
+  if (!source || pending?.timer) {
+    void (!source && forgetReclaim(environmentId))
     return
   }
   if (
@@ -204,38 +201,44 @@ export async function ensureBrowserClientHostOnRuntimeContact(
   state: RestoredBrowserHandleSource,
   environmentId: string
 ): Promise<void> {
+  const key = contactKeyOf(state, environmentId)
+  const existing = key && preparingPromises.get(environmentId)
+  if (existing && prepKeys.get(environmentId) === key) {
+    return existing
+  }
   if (!hasLiveClientHostedPage(state, environmentId)) {
     return
   }
   const ownPage = hasOwnClientHostedPage(state, environmentId)
   if (ownPage || hostsPageHere(state, environmentId)) {
     const attempts = reclaimRetries.get(environmentId)?.attempts ?? 0
-    forgetReclaim(environmentId)
-    reclaimRetries.set(environmentId, { attempts })
+    void (forgetReclaim(environmentId), reclaimRetries.set(environmentId, { attempts }))
   }
   // Why re-prepare: an in-flight preparation began before this contact, so it may have failed.
-  await prepareBrowserClientHost(environmentId, ownPage ? 'client' : 'auto', true)
+  await prepareBrowserClientHost(environmentId, ownPage ? 'client' : 'auto', true, key)
 }
 
 async function prepareBrowserClientHost(
   envId: string,
   preference: BrowserClientHostPlacementPreference,
-  repreparesWhenBusy = false
+  repreparesWhenBusy = false,
+  contactKey: string | null = null
 ): Promise<void> {
   const existing = preparingPromises.get(envId)
   if (existing) {
-    if (repreparesWhenBusy && environmentIdsAwaitingRepreparation.get(envId) !== 'client') {
-      environmentIdsAwaitingRepreparation.set(envId, preference)
+    if (repreparesWhenBusy) {
+      const awaiting = environmentIdsAwaitingRepreparation
+      void (awaiting.get(envId) !== 'client' && awaiting.set(envId, preference))
+      setKey(envId, contactKey)
     }
     return existing
   }
-  const inFlight = Promise.withResolvers<void>()
-  preparingPromises.set(envId, inFlight.promise)
+  const { promise, resolve } = Promise.withResolvers<void>()
+  void (preparingPromises.set(envId, promise), setKey(envId, contactKey))
   try {
-    await runPrepareBrowserClientHost(envId, preference, inFlight.promise)
+    await runPrepareBrowserClientHost(envId, preference, promise)
   } finally {
-    void (preparingPromises.get(envId) === inFlight.promise && preparingPromises.delete(envId))
-    inFlight.resolve()
+    void (dropPrep(envId, promise), resolve())
   }
 }
 
@@ -296,9 +299,7 @@ async function runPrepareBrowserClientHost(
       forgetReclaim(environmentId)
     }
   } else if (asked && !hosting) {
-    if (preparingPromises.get(environmentId) === token) {
-      preparingPromises.delete(environmentId)
-    }
+    dropPrep(environmentId, token)
     await reclaimBrowserClientHost(environmentId)
   }
 }
@@ -324,33 +325,22 @@ function hasOwnClientHostedPage(
   )
 }
 
-// Cache own-hosted environment IDs per handle-map object identity so startup first-contact is O(1) after 1 pass.
-const hostedHereEnvIdsCache = new WeakMap<object, { hostId: string | null; envIds: Set<string> }>()
-
+const hostedHereCache = new WeakMap<object, { hostId: string | null; envIds: Set<string> }>()
 /** Pages that are dead until this desktop hosts again: on its own host id, or staged or restored and not placed yet. */
 function hostsPageHere(state: RestoredBrowserHandleSource, environmentId: string): boolean {
   const handles = state.remoteBrowserPageHandlesByPageId
-  if (!handles) {
-    return false
-  }
-  const hostId = readBrowserClientHostId()
-  let cached = hostedHereEnvIdsCache.get(handles)
-  if (!cached || cached.hostId !== hostId) {
+  const hostId = handles ? readBrowserClientHostId() : null
+  let cached = handles && hostedHereCache.get(handles)
+  if (handles && (!cached || cached.hostId !== hostId)) {
     const envIds = new Set<string>()
-    for (const key in handles) {
-      const h = handles[key]
-      const id = h?.placement?.kind === 'client' ? h.placement.browserHostClientId : null
-      if (
-        h &&
-        isClientHostedBrowserPageHandle(h) &&
-        (!id || id === hostId || id === RESTORED_BROWSER_CLIENT_HOST_ID)
-      ) {
-        envIds.add(h.environmentId)
-      }
+    for (const h of Object.values(handles)) {
+      const id = h.placement?.kind === 'client' ? h.placement.browserHostClientId : null
+      const own = !id || id === hostId || id === RESTORED_BROWSER_CLIENT_HOST_ID
+      void (own && isClientHostedBrowserPageHandle(h) && envIds.add(h.environmentId))
     }
-    hostedHereEnvIdsCache.set(handles, (cached = { hostId, envIds }))
+    hostedHereCache.set(handles, (cached = { hostId, envIds }))
   }
-  return cached.envIds.has(environmentId)
+  return Boolean(cached?.envIds.has(environmentId))
 }
 
 function restoredClientHostEnvironmentIds(state: RestoredBrowserHandleSource): string[] {

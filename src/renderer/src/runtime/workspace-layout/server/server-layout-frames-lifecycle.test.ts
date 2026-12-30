@@ -1,4 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  annotateBrowserPageHandles,
+  commitBrowserPageHandleOwnership,
+  readBrowserPageHandlesEnvRevision
+} from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import { ownedEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
 
 import type {
@@ -556,5 +561,14 @@ describe('paired server layout frames lifecycle', () => {
       { type: 'removed', key: WT, seq: ++seq },
       { type: 'workspace', key: WT, layout, seq: ++seq }
     ])
+    const h: Record<string, { environmentId: string; remotePageId: string }> = {
+      e: { environmentId: 'e', remotePageId: 'e' }
+    }
+    const seqRev = (a: typeof h, b: typeof h) => (
+      commitBrowserPageHandleOwnership(a, annotateBrowserPageHandles(b, ['e']), true),
+      readBrowserPageHandlesEnvRevision('e')
+    )
+    const [r1, r2, r3, r4] = [seqRev({}, h), seqRev(h, {}), seqRev({}, h), seqRev(h, {})]
+    expect([r1 > 0, r2, r3 > r1, r4]).toEqual([true, 0, true, 0])
   })
 })

@@ -5,10 +5,9 @@ type Handles = Record<string, RemoteBrowserPageHandle>
 type HandleWrite = Set<string> | 'hydration'
 const writes = new WeakMap<Handles, HandleWrite>()
 const envRevisions = new Map<string, number>()
-let unannotatedRev = 0
-const bumpEnv = (id?: string) => id && envRevisions.set(id, (envRevisions.get(id) ?? 0) + 1)
+let [nextRev, unannotatedRev] = [0, 0]
 export const readBrowserPageHandlesEnvRevision = (id: string): number =>
-  (envRevisions.get(id) ?? 0) + unannotatedRev
+  envRevisions.get(id) ?? unannotatedRev
 
 export function annotateBrowserPageHandles(
   next: Handles,
@@ -78,7 +77,9 @@ export function commitBrowserPageHandleOwnership(
     if (checkInvariant) {
       throw new Error('Browser page handle write is missing changed page IDs')
     }
-    unannotatedRev += 1
+    envRevisions.clear()
+    const live = ((unannotatedRev = ++nextRev), ++nextRev)
+    Object.values(next).forEach((h) => h?.environmentId && envRevisions.set(h.environmentId, live))
     return
   }
   const ids =
@@ -93,11 +94,11 @@ export function commitBrowserPageHandleOwnership(
     }
   }
   const deltas = new Map<BrowserInitializationDelivery, number>()
+  const [live, gone] = [new Set<string>(), new Set<string>()]
   for (const id of ids) {
-    if (previous[id] !== next[id]) {
-      bumpEnv(previous[id]?.environmentId)
-      bumpEnv(next[id]?.environmentId)
-    }
+    const [p, n] =
+      previous[id] === next[id] ? [] : [previous[id]?.environmentId, next[id]?.environmentId]
+    void (n && live.add(n), p && p !== n && gone.add(p))
     const before = contribution(previous[id])
     const after = contribution(next[id])
     if (before === after) {
@@ -117,6 +118,16 @@ export function commitBrowserPageHandleOwnership(
   }
   for (const [delivery, delta] of deltas) {
     delivery.publishedPresentationCount += delta
+  }
+  live.forEach((id) => (envRevisions.set(id, ++nextRev), gone.delete(id)))
+  if (gone.size) {
+    for (const k in next) {
+      const id = next[k]?.environmentId
+      if (id && gone.delete(id) && envRevisions.set(id, ++nextRev) && !gone.size) {
+        break
+      }
+    }
+    gone.forEach((id) => envRevisions.delete(id))
   }
   writes.delete(next)
   return ids

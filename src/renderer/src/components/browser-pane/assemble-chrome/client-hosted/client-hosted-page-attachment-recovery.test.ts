@@ -64,7 +64,8 @@ const P3 = {
   pageHostGeneration: 3
 }
 const CTX = { worktreeId: 'repo::/ws', mayHostHere: true }
-const step = (fn: Fn) => act(async () => void (fn(), await new Promise((r) => setTimeout(r, 0))))
+const step = async (fn: Fn) =>
+  void (await act(async () => void (fn(), await new Promise((r) => setTimeout(r, 0)))))
 const mount = (p = PAGE, runtimeEnvironmentId = ENV) =>
   renderHook(() => useAttach(p, vi.fn(), { current: null }, { ...CTX, runtimeEnvironmentId }))
 const setContact = (id: string, up: boolean) =>
@@ -79,13 +80,12 @@ const emitV = (environmentId: string, viewer: V) =>
   act(() => Array.from(m.viewerCbs).forEach((cb) => cb({ environmentId, viewer })))
 const eq = <T>(a: T, b: T) => expect(a).toEqual(b)
 const set = (shown: boolean, attached: boolean) => Object.assign(m, { shown, attached })
-const onV = (cb: (e: { environmentId: string; viewer: V }) => void) => (
-  m.viewerCbs.add(cb),
-  () => void m.viewerCbs.delete(cb)
-)
 const rtApi = {
   browserClientHostViewer: () => m.readViewer(),
-  onBrowserClientHostViewerChanged: onV
+  onBrowserClientHostViewerChanged: (cb: (e: { environmentId: string; viewer: V }) => void) => (
+    m.viewerCbs.add(cb),
+    () => void m.viewerCbs.delete(cb)
+  )
 }
 
 describe('client-hosted page attachment recovery lifecycle', () => {
@@ -118,125 +118,89 @@ describe('client-hosted page attachment recovery lifecycle', () => {
     const reMiss = async () => (act(() => void (intent('reload'), wake())), await fail())
     const reLose = () => act(() => void (intent('reload'), lose()))
     const showAll = () => step(() => ((m.shown = true), show()))
-    const up = (v: boolean) => step(() => setContact(ENV, v))
+    const [on, off] = [() => step(() => setContact(ENV, true)), () => setContact(ENV, false)]
+    const eqS = (a: number, b: number) => eq([rev(), m.shownCbs.size], [a, b])
     const bounceV = () => (emitV(ENV, null), emitV(ENV, 'own-computer'))
     const hideM = (w = m.wakes.at(-1)!) => step(() => (set(false, true), w.onMounted()))
-    // 1. Bounded unmarked-loss freedOnly + Stop/Reload + generation-scoped telemetry.
     act(() => void (lose(), m.wakes[0]!.onMounted(), r.current.setAttachmentError(null), lose()))
     eq([m.wakes.map((w) => w.options), err(), m.outcomes], [[{ freedOnly: true }], GUEST, [FAIL]])
     act(() => void (intent('reload'), wake(), intent('stop')))
     eq(m.wakes[1]?.stopped && Boolean(r.current.reloadRecovery.onGuestMissing), true)
     const g0 = Promise.withResolvers<void>()
     m.refresh.mockReturnValueOnce(g0.promise)
-    await reMiss()
-    eq(rev(), 3)
-    await step(() => (intent('stop'), g0.resolve()))
-    eq(m.wakes.length, 3)
-    m.outcomes.length = 0
+    await reMiss().then(() => (eq(rev(), 3), step(() => (intent('stop'), g0.resolve()))))
+    void (eq(m.wakes.length, 3), (m.outcomes.length = 0))
     act(() => void (reLose(), intent('stop'), r.current.noteSettledNavigation(4), reLose()))
     act(() => void (m.wakes.at(-1)!.onMounted(), r.current.setAttachmentError(null)))
     act(() => r.current.noteSettledNavigation(4))
     eq(m.outcomes, [])
-    // 2. Hide/contact fencing during final wake + settled nav ok + viewer catch-up + 1 shared bridge.
-    await reMiss()
-    await ((m.shown = false), fail())
+    await reMiss().then(() => ((m.shown = false), fail()))
     eq([m.wakes[5]?.stopped, err(), m.shownCbs.size], [true, null, 1])
-    await showAll()
-    await step(() => (setContact(ENV, false), m.wakes.at(-1)!.onMounted()))
-    eq([rev(), m.outcomes], [6, []])
-    await up(true)
+    await showAll().then(() => step(() => (off(), m.wakes.at(-1)!.onMounted())))
+    await (eq([rev(), m.outcomes], [6, []]), on())
     act(() => void (m.wakes.at(-1)!.onMounted(), r.current.noteSettledNavigation(3)))
     eq([rev(), m.outcomes], [7, ['client_hosted_page_recover_ok']])
     m.readViewer.mockResolvedValueOnce(null).mockResolvedValueOnce(null)
-    await miss()
-    eq(rev(), 8)
-    setContact('env-2', true)
+    await miss().then(() => (eq(rev(), 8), setContact('env-2', true)))
     const p2 = mount('page-2', 'env-2')
-    await miss2(r, 3)
-    await miss2(p2.result, 1)
-    eq(m.viewerCbs.size, 1)
-    bounceV()
+    await miss2(r, 3).then(() => miss2(p2.result, 1))
+    void (eq(m.viewerCbs.size, 1), bounceV())
     eq([rev(), p2.result.current.remountRevision], [9, 0])
-    // 3. Offline constant-viewer waits only for contact; late mounts & freedOnly stay fenced.
-    p2.unmount()
-    const reads0 = m.readViewer.mock.calls.length
-    await (setContact(ENV, false), (m.attached = true), miss())
+    const reads0 = (p2.unmount(), m.readViewer.mock.calls.length)
+    await (off(), (m.attached = true), miss())
     eq([rev(), m.readViewer.mock.calls.length - reads0, m.viewerCbs.size], [9, 0, 0])
-    await up(true)
-    eq(rev(), 10)
+    await on().then(() => eq(rev(), 10))
     for (const hidden of [false, true]) {
-      m.attached = false
-      void (hidden && intent('reload'))
+      void ((m.attached = false), hidden && intent('reload'))
       const late = await miss2()
       const [before, wakes] = [rev(), m.wakes.length]
-      m.attached = true
-      void (hidden ? (m.shown = false) : setContact(ENV, false))
-      await step(() => late.onMounted())
-      eq([rev(), m.shownCbs.size], [before, hidden ? 1 : 0])
-      await (hidden ? showAll() : up(true))
+      void ((m.attached = true), hidden ? (m.shown = false) : off())
+      await step(() => late.onMounted()).then(
+        () => (eqS(before, hidden ? 1 : 0), hidden ? showAll() : on())
+      )
       eq([rev(), m.wakes.length], [before + 1, wakes])
     }
     act(() => void ((m.attached = false), reLose(), (m.shown = false)))
-    await fail()
-    await showAll()
+    await fail().then(showAll)
     eq([m.wakes.length, err()], [20, GUEST])
-    act(() => void (reLose(), setContact(ENV, false), (m.attached = true)))
-    await done()
-    eq(rev(), 15)
-    await up(true)
-    eq([rev(), m.wakes.length], [16, 21])
-    // 4. Viewer loss/successor across async recovery + hidden contact/viewer revival + Stop/unmount.
-    m.attached = false
+    act(() => void (reLose(), off(), (m.attached = true)))
+    await done().then(() => (eq(rev(), 15), on()))
+    void (eq([rev(), m.wakes.length], [16, 21]), (m.attached = false))
     for (const ev of [null, 'teammate'] as const) {
       const g = Promise.withResolvers<void>()
-      m.refresh.mockReturnValueOnce(g.promise)
-      const before = rev()
+      const before = (m.refresh.mockReturnValueOnce(g.promise), rev())
       await reMiss()
-      emitV(ENV, ev)
-      await step(() => g.resolve())
-      await fail()
+        .then(() => (emitV(ENV, ev), step(() => g.resolve())))
+        .then(fail)
       eq(rev(), before + (ev ? 2 : 1))
       void (!ev && (emitV(ENV, 'own-computer'), eq(rev(), before + 2)))
     }
     let base = rev()
-    await (setContact(ENV, false), miss())
-    await hideM()
-    await up(true)
-    eq([rev(), m.shownCbs.size], [base, 1])
-    await (setContact(ENV, false), showAll())
-    eq([rev(), m.shownCbs.size], [base, 0])
-    await up(true)
-    eq([rev(), m.shownCbs.size], [base + 1, 0])
+    await (off(), miss()).then(hideM).then(on)
+    eqS(base, 1)
+    await (off(), showAll()).then(() => (eqS(base, 0), on()))
+    eqS(base + 1, 0)
     const lateV = await ((m.attached = false), miss2())
-    base = rev()
-    await hideM(lateV)
-    bounceV()
-    eq([rev(), m.shownCbs.size], [base, 1])
-    await (intent('stop'), showAll())
-    eq([rev(), m.shownCbs.size], [base, 0])
+    await ((base = rev()), hideM(lateV))
+    void (bounceV(), eqS(base, 1))
+    await (intent('stop'), showAll()).then(() => eqS(base, 0))
     const p3 = mount('page-3', ENV)
-    await (setContact(ENV, false), miss(p3.result, 1))
-    await ((m.shown = false), up(true))
+    await (off(), miss(p3.result, 1)).then(() => ((m.shown = false), on()))
     eq([p3.result.current.remountRevision, m.shownCbs.size], [0, 1])
     await (p3.unmount(), showAll())
     eq([p3.result.current.remountRevision, m.shownCbs.size], [0, 0])
-    // 5. Deferred freedOnly settles missing guest without new IPC; rejected viewer read != null.
     for (const hidden of [false, true]) {
       void (setContact(ENV, true), set(true, true), (m.outcomes.length = 0), reLose())
       const [before, wakes] = [rev(), m.wakes.length]
-      void (hidden ? (m.shown = false) : setContact(ENV, false))
-      await done()
-      await ((m.attached = false), hidden ? showAll() : up(true))
+      await (hidden ? (m.shown = false) : off(), done())
+      await ((m.attached = false), hidden ? showAll() : on())
       eq([rev(), m.wakes.length, err(), m.outcomes], [before, wakes, GUEST, [FAIL]])
     }
-    void (set(true, true), (m.outcomes.length = 0), reLose(), (m.shown = false))
-    await done()
+    await (set(true, true), (m.outcomes.length = 0), reLose(), (m.shown = false), done())
     await (intent('stop'), showAll())
-    eq([m.shownCbs.size, m.outcomes], [0, []])
-    const reads1 = m.readViewer.mock.calls.length
-    m.readViewer.mockRejectedValueOnce(new Error('ipc')).mockRejectedValueOnce(new Error('ipc'))
-    base = rev()
-    await ((m.attached = false), reMiss())
+    const reads1 = (eq([m.shownCbs.size, m.outcomes], [0, []]), m.readViewer.mock.calls.length)
+    const rej = () => m.readViewer.mockRejectedValueOnce(new Error('ipc'))
+    await (rej(), rej(), (base = rev()), (m.attached = false), reMiss())
     eq([rev(), err(), m.readViewer.mock.calls.length - reads1], [base + 1, UNAVAIL, 1])
   })
 })
