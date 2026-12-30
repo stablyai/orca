@@ -14,9 +14,11 @@ import {
 import { automationRowSubtitle } from '../../automations/AutomationList'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
+import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
+import { MotionView } from '../../components/motion/css-transition'
 import { mobileTuiAgentLabel } from '../../agents/mobile-tui-agents'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -44,7 +46,12 @@ export const MobileHomeAutomationRow = memo(function MobileHomeAutomationRow(pro
   const { subtitle, orphan } = automationRowSubtitle(props.row, props.project, t, intlLocale)
   return (
     // Siblings, not nested, so screen readers reach the switch apart from the row.
-    <View style={[list.row, pressed && list.rowPressed]}>
+    <MotionView
+      style={[
+        list.row,
+        pressFeedbackStyle('row', pressed, { fill: colors.translucentFill, reduceMotion: false })
+      ]}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${automation.name}, ${mobileTuiAgentLabel(automation.agentId)}, ${subtitle}`}
@@ -76,7 +83,7 @@ export const MobileHomeAutomationRow = memo(function MobileHomeAutomationRow(pro
           })}
         />
       </View>
-    </View>
+    </MotionView>
   )
 })
 
