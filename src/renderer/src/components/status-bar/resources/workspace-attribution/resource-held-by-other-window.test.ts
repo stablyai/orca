@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { PtyListedSession } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+import type { PtyListedSession } from '#shared/terminal/pty/lifecycle/pty-listed-session'
 import { canEndResourcePty } from '../pty/use-resource-pty-actions'
 import type { ResourcePtyRow } from '../pty/resource-pty-view-model'
 import { mergeSnapshotAndSessions } from './merge-snapshot-and-sessions'

@@ -1,7 +1,7 @@
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 
 /** Credential-bearing requests cannot use their redacted stored URL as an identity. */
 export function browserLinkUrlIdentity(url: string): string | null {

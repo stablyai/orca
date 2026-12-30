@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { RuntimeAgentOrchestrationProjection } from './runtime-agent-orchestration-projection'
-import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import type { OrchestrationReplyInputs } from './orchestration-reply-inputs'
 
 type Contexts = Record<string, AgentStatusOrchestrationContext>
