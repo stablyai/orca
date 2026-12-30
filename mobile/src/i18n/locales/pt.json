@@ -2511,6 +2511,10 @@
       "tryAgain": "Tentar novamente",
       "home": "Início"
     },
+    "rowBoundary": {
+      "item": "Não é possível mostrar este item",
+      "message": "Não é possível mostrar esta mensagem"
+    },
     "svgPreview": {
       "drawFailed": "Não foi possível desenhar este SVG",
       "label": "Desenho {{title}}",

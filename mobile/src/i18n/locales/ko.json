@@ -2436,6 +2436,10 @@
       "tryAgain": "다시 시도",
       "home": "홈"
     },
+    "rowBoundary": {
+      "item": "이 항목을 표시할 수 없습니다",
+      "message": "이 메시지를 표시할 수 없습니다"
+    },
     "pullDownMenu": {
       "close": "메뉴 닫기"
     },

@@ -5,6 +5,7 @@ import { arrangeByFolders } from '../../../../src/shared/bots/folders/bot-folder
 import { botSearchTextMatcher } from '../../../../src/shared/bots/sidebar/bot-sidebar-search'
 import { MobileBotRowView } from '../../bots/MobileBotRowView'
 import { CountBadge } from '../../components/feedback/CountBadge'
+import { RowBoundary } from '../../components/feedback/RowBoundary'
 import { SectionHeader } from '../../components/list/ListGroup'
 import { Presence } from '../../components/motion/AutoHeight'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -184,17 +185,18 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
     return null
   }
   const botRow = (row: HomeBotRow) => (
-    <MobileHomeBotListRow
-      key={row.key}
-      row={row}
-      state={botFaceState(row, props.askingBotIds)}
-      ask={asks.get(row.key)}
-      nameComputer={named.has(row.key)}
-      place={places.get(row.key)}
-      marksPin={narrowed}
-      onPin={onPin}
-      onOpen={props.onOpen}
-    />
+    <RowBoundary key={row.key} of={[row]}>
+      <MobileHomeBotListRow
+        row={row}
+        state={botFaceState(row, props.askingBotIds)}
+        ask={asks.get(row.key)}
+        nameComputer={named.has(row.key)}
+        place={places.get(row.key)}
+        marksPin={narrowed}
+        onPin={onPin}
+        onOpen={props.onOpen}
+      />
+    </RowBoundary>
   )
   if (narrowed) {
     return heldNarrowedRows.map((row) => botRow(row))
@@ -383,15 +385,16 @@ function FolderMembersComponent({ items, holdOrder, onPin, onOpen }: FolderMembe
   return (
     <Presence>
       {visible?.map(({ row, state, nameComputer }, at) => (
-        <MobileHomeBotListRow
-          key={row.key}
-          row={row}
-          state={state}
-          nameComputer={nameComputer}
-          nested={at === visible.length - 1 ? 'last' : 'middle'}
-          onPin={onPin}
-          onOpen={onOpen}
-        />
+        <RowBoundary key={row.key} of={[row]}>
+          <MobileHomeBotListRow
+            row={row}
+            state={state}
+            nameComputer={nameComputer}
+            nested={at === visible.length - 1 ? 'last' : 'middle'}
+            onPin={onPin}
+            onOpen={onOpen}
+          />
+        </RowBoundary>
       )) ?? null}
     </Presence>
   )
