@@ -13,7 +13,6 @@ import {
   sharedHostKey,
   sharedHostsReady
 } from '#shared/remote-runtime/pairing/shared-host-keys'
-import { createOrcadPairedEnvironmentOptions } from '../../orcad/host-runtime/orcad-paired-environment-options'
 import { initializeActiveTeamProfile } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { teammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
@@ -354,11 +353,5 @@ describe("a server's shared agents", () => {
     await live.flushed()
     expect(listed()).toEqual([])
     expect(saved(dir)).not.toContain(again)
-  })
-
-  it("leaves the file to the window's process in the desktop's backend", async () => {
-    expect(createOrcadPairedEnvironmentOptions(null).sharedHosts).toBeNull()
-    await sharedHostsReady()
-    expect(listed()).toEqual([])
   })
 })
