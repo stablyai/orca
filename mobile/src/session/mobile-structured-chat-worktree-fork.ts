@@ -19,6 +19,7 @@ import {
   getSshTargetIdForExecutionHost
 } from '../../../src/shared/execution-host/execution-host'
 import { isWslUncPath } from '../../../src/shared/file-access/wsl-paths'
+import { sliceAtCodeUnitLimit } from '../../../src/shared/text/surrogate-safe-text-slice'
 import { slugifyForWorkspaceName } from '../../../src/shared/workspace/naming/workspace-name'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { sessionWorktreeRecordRead } from '../worktree/catalog/session-worktree-record-operations'
@@ -98,6 +99,15 @@ function subagentFirstMessage(
 /** Where the fork's new worktree branches from: the project's main branch, or the source's own branch. */
 export type MobileWorktreeForkBase = 'main' | 'current'
 
+// The alert bridge refuses button labels over 200 characters, so a long branch is shortened for display only.
+const FORK_BASE_BRANCH_LABEL_LIMIT = 80
+
+function forkBaseBranchLabel(branch: string): string {
+  return branch.length <= FORK_BASE_BRANCH_LABEL_LIMIT
+    ? branch
+    : `${sliceAtCodeUnitLimit(branch, FORK_BASE_BRANCH_LABEL_LIMIT - 1)}…`
+}
+
 /** Asks where the new worktree should branch from; main is the default. Null when cancelled. */
 export function askMobileWorktreeForkBase(
   branch: string | null
@@ -120,7 +130,7 @@ export function askMobileWorktreeForkBase(
           ? [
               {
                 text: translate('chat.fork.worktree.baseCurrent', 'This branch ({{branch}})', {
-                  branch
+                  branch: forkBaseBranchLabel(branch)
                 }),
                 onPress: () => resolve('current' as const)
               }
