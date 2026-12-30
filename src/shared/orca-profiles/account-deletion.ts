@@ -1,6 +1,6 @@
 import type { OrcaProfileAuthStatus } from './orca-profiles'
 
-export const ORCA_CLOUD_ACCOUNT_SELF_DELETE_CAPABILITY = 'account.selfDelete'
+const ORCA_CLOUD_ACCOUNT_SELF_DELETE_CAPABILITY = 'account.selfDelete'
 
 export type AccountDeletionTeamBlocker = {
   name: string | null

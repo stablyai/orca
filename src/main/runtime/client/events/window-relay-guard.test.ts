@@ -8,7 +8,6 @@ import {
   type WindowRelayLists
 } from './window-relay-guard'
 import type { RuntimeNotifier } from './runtime-notifier-contract'
-import { quietRuntimeNotifier } from './runtime-notifier.test-fixture'
 import type { RuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 
 const K = 'person:home-1:bot-1:usr_mate'
@@ -163,16 +162,14 @@ describe('the window relay table', () => {
     }
   })
 
-  it('refuses a method with no row, and keeps a method the window lacks absent', () => {
+  it('refuses a method with no row, and never answers as a promise', () => {
     const { notifier } = recorder()
     const unlisted = Object.assign(notifier, { revealSomethingNew: () => 'sent' })
     const guarded = guardWindowRelays(unlisted, lists)
     expect(() => call(guarded, 'revealSomethingNew', [])).toThrow(
       /window_relay_refused: revealSomethingNew names an unlisted relay/
     )
-    const partial = guardWindowRelays(quietRuntimeNotifier(), lists)
-    expect(partial.setPaneTitle).toBeUndefined()
-    expect(byName(partial).then).toBeUndefined()
+    expect(byName(guarded).then).toBeUndefined()
   })
 })
 

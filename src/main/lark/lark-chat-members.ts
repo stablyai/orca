@@ -119,9 +119,9 @@ function loadLarkChatMembers(
 type Membership = { at: number; there: Promise<boolean> }
 const memberships = new BoundedMap<string, Membership>({ maxEntries: MAX_CACHED_CHATS })
 
-/** Whether the person is among the chat's first 10,000 members; rejects when Lark can't say. */
+/** Whether the person is in the chat; rejects when Lark can't say, or lists more than 10,000 members. */
 export function larkChatHasMember(
-  client: LarkChatClient,
+  client: Pick<LarkChatClient, 'appId' | 'listChatMembers'>,
   chatId: string,
   openId: string
 ): Promise<boolean> {
@@ -131,17 +131,20 @@ export function larkChatHasMember(
     return known.there
   }
   const look = async (): Promise<boolean> => {
-    let page: Page | undefined
-    for (let count = 0; count < MAX_MEMBER_SEARCH_PAGES; count += 1) {
-      page = await listLarkChatMemberPage(client, chatId, page?.pageToken)
+    const asked = new Set<string | undefined>()
+    let pageToken: string | undefined
+    while (!asked.has(pageToken) && asked.size < MAX_MEMBER_SEARCH_PAGES) {
+      asked.add(pageToken)
+      const page = await client.listChatMembers(chatId, { pageSize: 100, pageToken, ...NO_RETRY })
       if (page.items.some((member) => member.openId === openId)) {
         return true
       }
-      if (!page.hasMore || !page.pageToken) {
-        break
+      if (!page.hasMore) {
+        return false
       }
+      pageToken = page.pageToken
     }
-    return false
+    throw new Error('Feishu / Lark did not list every member of the chat.')
   }
   const entry: Membership = { at: Date.now(), there: look() }
   memberships.set(key, entry)
@@ -150,10 +153,36 @@ export function larkChatHasMember(
   return entry.there
 }
 
+const groups = new BoundedMap<string, boolean>({ maxEntries: MAX_CACHED_CHATS })
+
+/** Whether the chat is a group, not a direct message; rejects when Lark can't say. */
+export async function larkChatIsGroup(
+  client: Pick<LarkChatClient, 'appId' | 'authedGet'>,
+  chatId: string
+): Promise<boolean> {
+  const key = `${client.appId}:${chatId}`
+  const known = groups.get(key)
+  if (known !== undefined) {
+    return known
+  }
+  const path = `/open-apis/im/v1/chats/${encodeURIComponent(chatId)}`
+  const mode = asLarkString(asLarkRecord((await client.authedGet(path, NO_RETRY)).data)?.chat_mode)
+  if (mode !== 'group' && mode !== 'topic' && mode !== 'p2p') {
+    throw new Error('Feishu / Lark did not say what kind of chat it is.')
+  }
+  groups.set(key, mode !== 'p2p')
+  return mode !== 'p2p'
+}
+
 export function clearLarkChatMembers(appId?: string): void {
   for (const key of chatMembers.keys()) {
     if (!appId || key.startsWith(`${appId}:`)) {
       chatMembers.delete(key)
+    }
+  }
+  for (const key of groups.keys()) {
+    if (!appId || key.startsWith(`${appId}:`)) {
+      groups.delete(key)
     }
   }
   for (const key of memberships.keys()) {

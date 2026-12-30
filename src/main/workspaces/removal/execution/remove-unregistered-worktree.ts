@@ -58,17 +58,17 @@ type UnregisteredRemoval = {
   localWorktreeGitOptions: LocalProjectWorktreeGitOptions
 }
 
-export async function removeUnregisteredWorktree(
-  context: WorktreeRemovalContext,
-  args: RemoveWorktreeArgs,
-  repo: Repo,
-  repoId: string,
-  worktreePath: string,
-  removalHostId: ExecutionHostId,
-  registeredWorktrees: GitWorktreeInfo[],
-  removedMeta: WorktreeMeta | undefined,
-  localWorktreeGitOptions: LocalProjectWorktreeGitOptions
-): Promise<RemoveWorktreeResult> {
+export async function removeUnregisteredWorktree({
+  context,
+  args,
+  repo,
+  repoId,
+  worktreePath,
+  removalHostId,
+  registeredWorktrees,
+  removedMeta,
+  localWorktreeGitOptions
+}: Omit<UnregisteredRemoval, 'removalHome'>): Promise<RemoveWorktreeResult> {
   const removal: UnregisteredRemoval = {
     context,
     args,

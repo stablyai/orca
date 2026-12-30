@@ -390,7 +390,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
             pointerEvents: 'none',
             maxHeight: resolvedMaxHeight,
             overflow: 'hidden',
-            visibility: value === '' ? 'visible' : 'hidden'
+            visibility: value === '' ? 'inherit' : 'hidden'
           }}
         >
           {placeholder}

@@ -6,7 +6,10 @@ import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-ru
 import { setShownVisibleWindowChecker } from '../host/full-window-broadcast-port'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import { pruneUnwantedReasks } from '../ipc/preflight/wsl-renderer-reask-deferrals'
-import { noteWslDistroLaunched } from '../wsl/discovery/wsl-background-distro-gate'
+import {
+  noteWslDistroLaunched,
+  onWslDistroGateNote
+} from '../wsl/discovery/wsl-background-distro-gate'
 import { disposeWslDeferredRunningRecheck } from '../wsl/discovery/wsl-deferred-running-recheck'
 import {
   createWslFocusRecheck,
@@ -16,11 +19,12 @@ import {
 export type InstallBackendWslReaskOptions = {
   registrar: Pick<AgentHookIpcRegistrar, 'on' | 'removeListener'>
   callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
+  notifyHost?: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
 }
 
-/** Wires backend-owned WSL re-ask visibility checks, focus recheck, and main-side launch forwarding. */
+/** Wires backend-owned WSL re-ask visibility checks, focus recheck, and main/backend stop/launch forwarding. */
 export function installBackendWslReask(options: InstallBackendWslReaskOptions): () => void {
-  const { registrar, callHost } = options
+  const { registrar, callHost, notifyHost } = options
   let disposed = false
 
   setShownVisibleWindowChecker(() =>
@@ -45,6 +49,31 @@ export function installBackendWslReask(options: InstallBackendWslReaskOptions): 
       noteWslDistroLaunched(distro)
     }
   }
+  // Forward backend-observed stops one-way to Electron main (main only forwards launches back).
+  const stopGateNotes = onWslDistroGateNote((note) => {
+    if (disposed || note.kind !== 'stopped' || !note.distro.trim()) {
+      return
+    }
+    const hrNowMs = Number(process.hrtime.bigint()) / 1_000_000
+    const observedMonotonicMs =
+      typeof note.observedAt === 'number' && Number.isFinite(note.observedAt)
+        ? Math.max(0, hrNowMs - Math.max(0, performance.now() - note.observedAt))
+        : Math.max(0, hrNowMs)
+    const params: BackendRuntimeCoreIpcHostParams = {
+      op: 'wslDistroMayHaveStopped',
+      distro: note.distro,
+      ...(note.shellExit ? { shellExit: true } : {}),
+      ...(note.seen ? { seen: true } : {}),
+      ...(note.disappeared ? { disappeared: true } : {}),
+      observedMonotonicMs
+    }
+    const send = notifyHost ?? callHost
+    try {
+      void Promise.resolve(send(params)).catch(() => {})
+    } catch {
+      // Ignore synchronous host-notification failures during shutdown or transport teardown.
+    }
+  })
 
   registrar.on(BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL, onWindowFocused)
   registrar.on(BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL, onDistroLaunched)
@@ -55,6 +84,7 @@ export function installBackendWslReask(options: InstallBackendWslReaskOptions): 
     }
     disposed = true
     setShownVisibleWindowChecker(null)
+    stopGateNotes()
     registrar.removeListener?.(BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL, onWindowFocused)
     registrar.removeListener?.(BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL, onDistroLaunched)
     disposeWslDeferredRunningRecheck()

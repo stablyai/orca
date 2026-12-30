@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import {
   hasAppImagePathEnvironment,
   resolveAppImageRuntimeIdentity
-} from '../../updater/linux-package/appimage-runtime-identity'
+} from './appimage-runtime-identity'
 import type { CliInstallEnvironment } from '../installation/cli-install-environment'
 import type { CliInstallerOptions } from '../installation/cli-installer-contracts'
 import {

@@ -70,6 +70,9 @@ export async function confirmWorkspaceSetupDecision<T extends SetupDecision | un
     // Leave issue commands to their own inspection and consent check.
     return { setupDecision: hashes.length ? decision : 'skip' }
   }
+  const setupWasDue =
+    decision === 'run' ||
+    findHookRepo(state, repoId, ownerHostId)?.hookSettings?.setupRunPolicy !== 'skip-by-default'
   if (
     trustDecision !== 'run' ||
     (approvedContentHash === undefined && !approvedContentHashes?.length)
@@ -80,10 +83,7 @@ export async function confirmWorkspaceSetupDecision<T extends SetupDecision | un
           ? 'skip'
           : explicitFolderRunUnderRepoTrust(state, repoId, ownerHostId, decision),
       trustDecision,
-      ...(trust.value.skipReason === 'inspection-failed' &&
-      (decision === 'run' ||
-        findHookRepo(state, repoId, ownerHostId)?.hookSettings?.setupRunPolicy !==
-          'skip-by-default')
+      ...(trust.value.skipReason === 'inspection-failed' && setupWasDue
         ? { setupNotChecked: true as const }
         : {})
     }
@@ -96,7 +96,9 @@ export async function confirmWorkspaceSetupDecision<T extends SetupDecision | un
     setupDecision: decision,
     trustDecision,
     ...(approvedContentHash !== undefined ? { approvedSetupHash: approvedContentHash } : {}),
-    ...(approvedSetupHashes.length > 0 ? { approvedSetupHashes } : {})
+    ...(approvedSetupHashes.length > 0 ? { approvedSetupHashes } : {}),
+    // The run stays approved: with "run both", the script from Settings still runs.
+    ...(trust.value.unreadable && setupWasDue ? { setupNotChecked: 'unreadable' as const } : {})
   }
 }
 

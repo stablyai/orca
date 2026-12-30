@@ -92,6 +92,10 @@ export async function collectMainSyncFsCounts(root = process.cwd(), sources = un
 
 export async function main(root = process.cwd(), arg = undefined, sources = undefined) {
   const counts = await collectMainSyncFsCounts(root, sources)
+  return checkMainSyncFs(root, arg, counts)
+}
+
+export function checkMainSyncFs(root, arg, counts) {
   return runCountRatchet(
     {
       name: 'main-sync-fs',

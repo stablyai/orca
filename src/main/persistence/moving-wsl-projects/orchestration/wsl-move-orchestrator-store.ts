@@ -15,7 +15,8 @@ import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-
 import {
   parkReason,
   wslMoveOrchestratorNoticeSchema,
-  wslMoveOrchestratorToldSkippedSchema
+  wslMoveOrchestratorToldSkippedSchema,
+  wslMoveUnlistedWorkspacesSchema
 } from './wsl-move-orchestrator-notice-schema'
 import { knownWslMoveCauses } from '#shared/wsl-move/wsl-move-unverifiable-reason'
 import type { WslMoveOrchestratorLoad } from './wsl-move-orchestrator-ports'
@@ -118,6 +119,11 @@ const recordSchema = lazyZodSchema(() =>
     state: stateSchema,
     attempts: z.number().int().nonnegative(),
     appVersion: z.string(),
+    oneMoreTryUsed: z
+      .union([z.literal(true), z.literal('cut-off')])
+      .optional()
+      .catch(undefined),
+    lostMove: z.string().optional().catch(undefined),
     failing: z
       .object({
         tries: z.number().int().nonnegative(),
@@ -146,6 +152,7 @@ const recordSchema = lazyZodSchema(() =>
       .catch(undefined),
     retakeAutomations: z.array(z.string()).max(1_000).optional().catch(undefined),
     notice: wslMoveOrchestratorNoticeSchema(),
+    unlistedWorkspaces: wslMoveUnlistedWorkspacesSchema(),
     toldOf: parkReason().optional().catch(undefined),
     toldSkipped: wslMoveOrchestratorToldSkippedSchema(),
     newDistroProjects: z

@@ -46,16 +46,25 @@ export function reviewSetupTrustMismatch(
 export function warnSetupNotChecked(
   state: Pick<AppState, 'repos' | 'projectGroups'>,
   repoId: string,
-  hostId: ExecutionHostId | undefined
+  hostId: ExecutionHostId | undefined,
+  reason: true | 'unreadable'
 ): void {
+  const repo = findHookRepo(state, repoId, hostId)?.displayName ?? ''
   showHookSkippedWarningToast({
     // One warning per project, however many workspaces are being created.
     id: `setup-not-checked:${hostId}:${repoId}`,
-    message: translate(
-      'worktree.setupTrust.checkFailed',
-      "Setup didn't run: Orca couldn't check the setup for {{repo}}.",
-      { repo: findHookRepo(state, repoId, hostId)?.displayName ?? '' }
-    )
+    message:
+      reason === 'unreadable'
+        ? translate(
+            'worktree.setupTrust.unreadable',
+            "Setup from orca.yaml didn't run for {{repo}}: the file is broken or can't be read.",
+            { repo }
+          )
+        : translate(
+            'worktree.setupTrust.checkFailed',
+            "Setup didn't run: Orca couldn't check the setup for {{repo}}.",
+            { repo }
+          )
   })
 }
 

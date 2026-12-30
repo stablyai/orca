@@ -89,9 +89,10 @@ export class DirectReturnProbe {
     }
   }
 
-  // Backgrounding: no scheduled probe, and samples taken before it no longer count as consecutive.
+  // Backgrounding: a dial frozen by the OS would only time out and arm the failure cooldown, so drop it uncounted.
   pause(): void {
     this.clear()
+    this.abort()
     this.hooks.hysteresis.resetStreak()
   }
 
