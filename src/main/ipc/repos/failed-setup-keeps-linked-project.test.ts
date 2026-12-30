@@ -172,3 +172,22 @@ it.each([
     })
   }
 )
+
+it('a Git setup never takes over the plain folder that a later add saved', async () => {
+  await runProjectAdd(async (setup) => {
+    const added = await addLocalRepoFromPath(store, folder)
+    if ('error' in added) {
+      throw new Error(added.error)
+    }
+    holdProjectRow(store, added.repo, true, setup)
+    releaseProjectRow(store, added.repo, setup)
+    await addLocalRepoFromPath(store, folder, 'folder')
+    const saved = store.getRepos().map((repo) => repo.id)
+
+    const held = holdProjectRow(store, added.repo, true, setup)
+    expect(held).toMatchObject({ kind: 'git', gitRemoteIdentity: added.repo.gitRemoteIdentity })
+    releaseProjectRow(store, held, setup)
+    expect(store.getRepos().map((repo) => repo.id)).toEqual(saved)
+    expect(store.getRepos()).toMatchObject([{ path: folder, kind: 'folder' }])
+  })
+})
