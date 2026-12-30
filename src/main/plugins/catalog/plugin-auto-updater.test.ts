@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { PLUGIN_CHAT_APPS_SINCE } from '#shared/plugins/manifest/plugin-schema-field-docs'
 
 const KEY = 'samples.chat'
 
@@ -16,7 +17,7 @@ async function pass(contributes: object, wentBack = false) {
     manifest: testPluginManifest({
       id: 'chat',
       main: 'worker.js',
-      engines: { orca: '>=1.4.325' },
+      engines: { orca: `>=${PLUGIN_CHAT_APPS_SINCE}` },
       version,
       contributes
     }),
