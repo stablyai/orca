@@ -30,8 +30,8 @@ import { isCrossStoreParent } from '@/store/slices/worktrees/metadata/cross-stor
 import { selectWorktreeParent, showCrossStoreParentError } from './worktree-parent-selection'
 
 export { selectWorktreeParent }
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
 import {
   clampWorktreeParentPickerIndex,
   filterWorktreeParentCandidates

@@ -7,11 +7,11 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import {
   shortcutProducesText,
   textInputOwnsComposition
-} from '../../../../../shared/keybindings/text-input-shortcut-policy'
+} from '#shared/keybindings/text-input-shortcut-policy'
 import type { BotItemStepDirection } from './BotItemStepper'
 
 /** What had focus when a step started: an arrow, the comment editor, or something else. */

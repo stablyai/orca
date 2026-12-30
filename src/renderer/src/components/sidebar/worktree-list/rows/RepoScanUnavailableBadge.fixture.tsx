@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { AppState } from '../../../../store/types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { RepoScanFailure } from '../../../repo/toolchain/repo-scan-failure'
 import { RepoScanUnavailableBadge } from './RepoScanUnavailableBadge'
 
