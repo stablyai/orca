@@ -127,23 +127,18 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
         )
   }
 
-  // Who Keep only me took off, so Undo can ask to give them access again.
-  const [keptOnlyMe, setKeptOnlyMe] = useState<BotMember[] | null>(null)
-
   // Only this list's change goes to the host, which applies it to the people it has now, so an edit
   // made elsewhere meanwhile is kept. A failed save offers Try again, without asking again.
   // Settles with whether the first attempt saved.
   const saveMembers = (
     updates: Pick<BotUpdateParams['updates'], 'addMembers' | 'removeMembers'>,
-    failed: string,
-    saved?: () => void
+    failed: string
   ): Promise<boolean> => {
     const attempt = (): Promise<boolean> => {
       setSave({ kind: 'saving' })
       return updateBot(bot, updates).then(
         () => {
           setSave({ kind: 'idle' })
-          saved?.()
           return true
         },
         (error: unknown) => {
@@ -201,8 +196,7 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
       },
       t('bots.whoCanAsk.addFailed', 'Couldn’t add {{names}}.', {
         names: picked.map((member) => member.name || member.id).join(', ')
-      }),
-      () => setKeptOnlyMe(null)
+      })
     )
   }
 
@@ -261,18 +255,6 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
     setPickerOpen(false)
     takeOff({ removeMembers: removed.map(botMemberKey) })
   }
-  // Keep only me: everyone this list shows, and nobody another connector lets ask.
-  const keepOnlyMe = (): void => {
-    const gone = listed
-    void saveMembers(
-      {
-        removeMembers: gone.map(botMemberKey)
-      },
-      t('bots.whoCanAsk.removeFailed', 'Couldn’t remove the people you added.'),
-      () => setKeptOnlyMe(gone)
-    )
-  }
-
   const liveRoleNames = listed
     .filter((member) => member.kind === 'role' && service.roleMeta?.(member.id)?.deleted !== true)
     .map((member) => member.name || member.id)
@@ -320,12 +302,10 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
     saving: save.kind === 'saving',
     cap,
     capped: canChange && listed.length >= cap,
-    keptOnlyMe,
     add,
     review,
     remove,
     saveTicks,
-    keepOnlyMe,
     decline: (request: HostAccessRequest) => void decideAccessRequest(request, 'declined')
   }
 }

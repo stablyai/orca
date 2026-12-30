@@ -244,19 +244,19 @@ export function WhoCanAskPeopleRows({
   )
 }
 
-function AskSection({ children }: { children: React.ReactNode }) {
+export function AskSection({ title, children }: { title?: string; children: React.ReactNode }) {
   const t = useTranslate()
   // On the connector's own page the list is one of its cards.
   const paged = useBotConnectorPaged()
   return (
     <div className={paged ? 'mt-3.5' : undefined}>
-      <BotConnectorCaption title={t('bots.whoCanAsk.caption', 'Who can ask')} />
+      <BotConnectorCaption title={title ?? t('bots.whoCanAsk.caption', 'Who can ask')} />
       {children}
     </div>
   )
 }
 
-function AskRows({ children }: { children: React.ReactNode }) {
+export function AskRows({ children }: { children: React.ReactNode }) {
   const paged = useBotConnectorPaged()
   return (
     <SettingsInsetGroup className={paged ? '*:border *:border-border *:bg-card' : undefined}>

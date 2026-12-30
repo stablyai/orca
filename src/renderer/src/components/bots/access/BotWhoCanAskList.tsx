@@ -1,5 +1,5 @@
-import React, { useState } from 'react'
-import { Info, Loader2, Plus, TriangleAlert, Undo2 } from 'lucide-react'
+import React from 'react'
+import { Info, Loader2, Plus, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -20,9 +20,7 @@ import type {
 } from '../../../../../shared/bots/access/bot-access-reach'
 import { AttentionDot } from '../needs-you/AttentionDot'
 import { BotWhoCanAskPicker } from './BotWhoCanAskPicker'
-import { WhoCanAskPeopleRows } from './BotWhoCanAskInsetList'
-import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
-import { useBotConnectorPaged } from '@/lib/bots/settings/bot-connector-page'
+import { AskRows, AskSection, WhoCanAskPeopleRows } from './BotWhoCanAskInsetList'
 import { OrcaCloudSignInLine } from '../connectors/orca-cloud-sign-in'
 import { accessRequestPerson } from '../../../../../shared/bots/access/bot-access-request'
 import { requestLine, useBotWhoCanAsk } from './use-bot-who-can-ask'
@@ -159,7 +157,6 @@ export function BotWhoCanAskList({
 }): React.JSX.Element {
   const t = useTranslate()
   const compact = compactCaption !== undefined
-  const paged = useBotConnectorPaged()
   const list = useBotWhoCanAsk(bot, service)
   const {
     owner,
@@ -174,11 +171,8 @@ export function BotWhoCanAskList({
     saving,
     cap,
     capped,
-    keptOnlyMe,
-    add,
     review,
     remove,
-    keepOnlyMe,
     decline
   } = list
   const others = listed.map((member) => member.name || member.id)
@@ -190,20 +184,7 @@ export function BotWhoCanAskList({
       : people > 0 || botSharedApproves(bot, service.kind)
         ? 'people-only'
         : 'owner'
-  const [confirmOnlyMe, setConfirmOnlyMe] = useState(false)
-  const showConfirmOnlyMe = confirmOnlyMe && listed.length > 1
-  const requestOnlyMe = (): void => {
-    if (listed.length > 1) {
-      setConfirmOnlyMe(true)
-      return
-    }
-    setConfirmOnlyMe(false)
-    keepOnlyMe()
-  }
-  const removeOne = (member: BotMember): void => {
-    setConfirmOnlyMe(false)
-    remove(member)
-  }
+  const title = t('bots.access.whoCanAsk', BOT_ACCESS_COPY.whoCanAsk, { name: bot.name })
   const addPeople = canChange ? (
     <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
       <PopoverTrigger asChild>
@@ -265,114 +246,48 @@ export function BotWhoCanAskList({
           <span className="ml-auto">{addPeople}</span>
         </div>
       ) : null}
-      <BotConnectorSection
-        title={
-          compact
-            ? undefined
-            : t('bots.access.whoCanAsk', BOT_ACCESS_COPY.whoCanAsk, { name: bot.name })
-        }
-        action={
-          canChange && !compact && listed.length > 0 && !showConfirmOnlyMe ? (
-            <Button
-              size="xs"
-              variant="ghost"
-              className="-mr-2"
-              disabled={saving}
-              onClick={requestOnlyMe}
-            >
-              {t('bots.whoCanAsk.onlyMe', 'Only me')}
-            </Button>
-          ) : undefined
-        }
-      >
-        {compact ? null : (
-          <BotAccessControlLine
-            bot={bot}
-            others={others}
-            brief
-            outsiders={service.outsiders}
-            className="mb-2 text-xs leading-5 text-muted-foreground"
-          />
-        )}
-        {rows ? (
-          // On its own page the card is the group, so the rows fill it.
-          <SettingsInsetGroup
-            className={paged ? '-mx-3 *:rounded-none *:bg-transparent' : undefined}
-          >
-            <WhoCanAskPeopleRows
-              bot={bot}
-              service={service}
-              list={{ ...list, remove: removeOne }}
-            />
-          </SettingsInsetGroup>
-        ) : (
+      {rows ? (
+        <AskSection title={title}>
+          <AskRows>
+            <WhoCanAskPeopleRows bot={bot} service={service} list={list} />
+          </AskRows>
+        </AskSection>
+      ) : (
+        <BotConnectorSection title={compact ? undefined : title}>
           <BotPeopleChips
             owner={owner}
             members={listed}
-            onRemove={canChange ? removeOne : undefined}
+            onRemove={canChange ? remove : undefined}
             ownerTag={!compact}
             roleMeta={service.roleMeta}
             add={compact ? undefined : addPeople}
           />
-        )}
-        {!compact && scopeNote ? (
-          <p className="mt-2 text-xs leading-5 text-muted-foreground">{scopeNote}</p>
-        ) : null}
-        {showConfirmOnlyMe ? (
-          <div
-            role="alert"
-            className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted px-2.5 py-1.5 text-xs"
-          >
-            <span>
-              {t('bots.whoCanAsk.removeAllPrompt', 'Remove all {{count}}?', {
-                count: listed.length
-              })}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Button
-                size="xs"
-                variant="destructive"
-                disabled={saving}
-                onClick={() => {
-                  setConfirmOnlyMe(false)
-                  keepOnlyMe()
-                }}
-              >
-                {t('bots.whoCanAsk.removeAll', 'Remove all')}
-              </Button>
-              <Button size="xs" variant="ghost" onClick={() => setConfirmOnlyMe(false)}>
-                {t('common.cancel', 'Cancel')}
-              </Button>
-            </span>
-          </div>
-        ) : null}
-        {keptOnlyMe && listed.length === 0 && !saving ? (
-          <div role="status" className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="min-w-0 flex-1">
-              {t('bots.whoCanAsk.keptOnlyMe', 'Removed {{names}}.', {
-                names: keptOnlyMe.map((member) => member.name || member.id).join(', ')
-              })}
-            </span>
-            {/* Giving them access back is a grant, so it asks first like any add. */}
-            <Button size="xs" variant="ghost" onClick={() => void add(keptOnlyMe)}>
-              <Undo2 />
-              {t('bots.access.undo', BOT_ACCESS_COPY.undo)}
-            </Button>
-          </div>
-        ) : null}
-        {saving ? (
-          <p role="status" className="mt-2 text-xs text-muted-foreground">
-            {t('bots.whoCanAsk.saving', 'Saving…')}
-          </p>
-        ) : save.kind === 'failed' ? (
-          <BotWhoCanAskSaveFailed className="mt-2" message={save.message} retry={save.retry} />
-        ) : capped && listed.length > 0 ? (
-          <p className="mt-2 text-xs text-muted-foreground">
-            {t('bots.whoCanAsk.cap', '{{count}} people is the most here.', { count: cap })}
-          </p>
-        ) : null}
-        {compact && listed.length > 0 ? <BotAccessWarningLine bot={bot} others={others} /> : null}
-      </BotConnectorSection>
+        </BotConnectorSection>
+      )}
+      {compact ? null : (
+        <BotAccessControlLine
+          bot={bot}
+          others={others}
+          brief
+          outsiders={service.outsiders}
+          className="mt-2 text-xs leading-5 text-muted-foreground"
+        />
+      )}
+      {!compact && scopeNote ? (
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">{scopeNote}</p>
+      ) : null}
+      {saving ? (
+        <p role="status" className="mt-2 text-xs text-muted-foreground">
+          {t('bots.whoCanAsk.saving', 'Saving…')}
+        </p>
+      ) : save.kind === 'failed' ? (
+        <BotWhoCanAskSaveFailed className="mt-2" message={save.message} retry={save.retry} />
+      ) : capped && listed.length > 0 ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {t('bots.whoCanAsk.cap', '{{count}} people is the most here.', { count: cap })}
+        </p>
+      ) : null}
+      {compact && listed.length > 0 ? <BotAccessWarningLine bot={bot} others={others} /> : null}
       {/* Only you can ask: nothing shows, so its access isn't read. */}
       {!compact && listed.length > 0 ? (
         <BotAccessDetails

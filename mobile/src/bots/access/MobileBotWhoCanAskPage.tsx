@@ -1,5 +1,5 @@
 // Who can ask, a page of the bot's Settings, as the desktop's BotWhoCanAskPage: the requests waiting,
-// then each connector's people and Add people, then Keep only me. Each change that takes access away or
+// then each connector's people and Add people. Each change that takes access away or
 // gives it asks first.
 import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
@@ -27,17 +27,12 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botSharedApproves } from '../../../../src/shared/bots/access/bot-access-grant'
 import type { PhoneAccessBot } from './bot-access-request-copy'
 import { MobileBotAccessDecisionContent } from './MobileBotAccessDecision'
-import {
-  botUpdate,
-  memberRemoval,
-  removeEveryoneWhoCanAsk,
-  type SheetBot
-} from '../core/bot-sheet-operations'
+import { botUpdate, memberRemoval, type SheetBot } from '../core/bot-sheet-operations'
 import { MobileBotWhoCanAskPicker } from './MobileBotWhoCanAskPicker'
 import type { RouteBot } from '../panel/use-route-bot'
 import { useWhoCanAskConnectors } from '../connectors/use-who-can-ask-connectors'
 import type { WhoCanAskConnector } from '../connectors/who-can-ask-connectors'
-import { MobileAccessFixConfirm, MobileBotWhoCanAskEnd } from './MobileBotWhoCanAsk'
+import { MobileAskForApprovalConfirm, MobileBotWhoCanAskEnd } from './MobileBotWhoCanAsk'
 import {
   MobileWhoCanAskAddRow,
   MobileWhoCanAskOwnerRow,
@@ -121,7 +116,7 @@ export function MobileBotWhoCanAskPage(props: {
   const { applyBot } = props.routeBot
   const [removing, setRemoving] = useState<BotMember | null>(null)
   const [granting, setGranting] = useState<ConnectorAccessRequest | null>(null)
-  const [fixing, setFixing] = useState<'only-me' | 'ask-for-approval' | null>(null)
+  const [askingFirst, setAskingFirst] = useState(false)
   // Add people, then the questions its changes ask; the ticks survive a Cancel on either.
   const [picking, setPicking] = useState<{
     key: string
@@ -138,14 +133,14 @@ export function MobileBotWhoCanAskPage(props: {
     setPicking(null)
   }
   useBackClaim(
-    removing || granting || fixing || picking
+    removing || granting || askingFirst || picking
       ? () => {
           if (picking?.asking) {
             setPicking({ ...picking, asking: null })
           } else {
             setRemoving(null)
             setGranting(null)
-            setFixing(null)
+            setAskingFirst(false)
             setPicking(null)
           }
           return true
@@ -264,32 +259,14 @@ export function MobileBotWhoCanAskPage(props: {
       )
     }
 
-    const keepOnlyMe = async (host: RpcClient) => {
-      props.setSaving(true)
-      const failed = await removeEveryoneWhoCanAsk(host, bot, applyBot)
-      props.setSaving(false)
-      if (failed.length > 0) {
-        props.showToast(
-          mobileBotAccessCopy(t, 'fixOnlyMeFailed', {
-            names: mobileBotAccessNames(t, failed, getUiIntlLocale())
-          }),
-          2400
-        )
-      }
-    }
-    if (fixing) {
+    if (askingFirst) {
       return (
-        <MobileAccessFixConfirm
-          fix={fixing}
+        <MobileAskForApprovalConfirm
           bot={bot}
-          onCancel={() => setFixing(null)}
+          onCancel={() => setAskingFirst(false)}
           onConfirm={() => {
-            setFixing(null)
-            if (fixing === 'ask-for-approval') {
-              void props.save({ permissionMode: 'ask' })
-            } else if (client) {
-              void keepOnlyMe(client)
-            }
+            setAskingFirst(false)
+            void props.save({ permissionMode: 'ask' })
           }}
         />
       )
@@ -384,8 +361,7 @@ export function MobileBotWhoCanAskPage(props: {
           <MobileBotWhoCanAskEnd
             bot={bot}
             disabled={props.locked}
-            onKeepOnlyMe={() => setFixing('only-me')}
-            onAskForApproval={() => setFixing('ask-for-approval')}
+            onAskForApproval={() => setAskingFirst(true)}
           />
         )}
       </>
