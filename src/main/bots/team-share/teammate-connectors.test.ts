@@ -41,7 +41,7 @@ import { closeBotsDbStores } from '../db-worker/bots-db-worker-entry'
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 
 vi.hoisted(() => {
-  process.env.ORCA_CHAT_APP_PLUGINS = '1'
+  vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
 })
 const ALL_RPC_METHODS = await loadAllRpcMethods()
 
