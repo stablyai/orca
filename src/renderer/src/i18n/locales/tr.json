@@ -23875,6 +23875,7 @@
       },
       "notices": {
         "contextCleared": "Bağlam temizlendi",
+        "hook": "Kanca: {{reason}}",
         "compaction": "Bağlam sıkıştırıldı",
         "configurationWarning": "{{agent}}: Yapılandırma uyarısı. Ayrıntıları görüntüleyin.",
         "deprecationNotice": "{{agent}}: Kullanımdan kaldırma bildirimi. Ayrıntıları görüntüleyin.",
@@ -27717,6 +27718,10 @@
         "close": "Kapat",
         "closeAgent": "Ajanı kapat"
       }
+    },
+    "paneHeader": {
+      "split": "Böl",
+      "buttons": "Başlık düğmeleri"
     }
   },
   "dashboardPopout": {
@@ -35665,7 +35670,8 @@
       "loginLost": "Kayıtlı oturum bilgileri artık yok. Devam etmek için yeniden bağlan.",
       "credentialsUnreadable": "{{host}} üzerindeki eklenti sohbet uygulamalarının kayıtlı oturum bilgileri okunamadı. Başka bir Orca kopyası kaydetmiş olabilir. Yeniden kurarsan, bu bilgisayardaki her ajan için hepsinin yeniden girilmesi gerekir.",
       "howToAsk": "<code>{{handle}}</code> botuna doğrudan mesaj gönderin veya bir grupta etiketleyin. Devam etmek için mesajlarını yanıtlayın.",
-      "says": "{{app}} diyor ki: {{text}}"
+      "says": "{{app}} diyor ki: {{text}}",
+      "codeExpired": "Kodun süresi doldu."
     },
     "lark": {
       "setup": {

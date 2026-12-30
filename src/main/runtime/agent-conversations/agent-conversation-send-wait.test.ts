@@ -549,7 +549,7 @@ it('evicts only completed receipts, oldest completion first, and a wait after sa
 })
 
 it('epoch fencing refuses an unadmitted retry after rewind, but replays an admitted send whose reply was lost', async () => {
-  const { send, restart, runtime, rig: current } = await start()
+  const { send, restart, runtime, rig: current } = await start('codex', undefined, true)
 
   // Case 1: Crash after checkpoint, before chat admission -> rewind changes epoch -> retry must refuse and send nothing.
   vi.spyOn(current.host, 'send').mockRejectedValueOnce(new Error('crash before admission'))
