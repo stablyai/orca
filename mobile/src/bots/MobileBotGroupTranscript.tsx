@@ -75,7 +75,7 @@ type RoomRowsProps = {
   /** The group's id for its original room, a thread's id for that thread. */
   roomId: string
   data: BotGroupTranscript
-  /** The reader's newest post the room doesn't list yet: sending goes to the end. */
+  /** The post the reader sent last: sending goes to the end. */
   sentId: string | undefined
   earlierPhase: OlderPagePhase
   onLoadEarlier: LoadEarlier
@@ -86,14 +86,17 @@ type RoomRowsProps = {
 
 export function MobileBotGroupTranscript({
   members,
+  empty,
   ...room
 }: RoomRowsProps & {
+  /** The room has no posts, sent or still being sent. */
+  empty: boolean
   /** Who is in the room, for its empty state. */
   members: readonly { id: string; name: string; avatar: MobileBotAvatarSource }[]
 }) {
   const t = useMobileTranslation()
-  const { data, roomId, sentId } = room
-  if (data.messages.length > 0 || sentId !== undefined) {
+  const { data, roomId } = room
+  if (!empty) {
     return <RoomRows key={roomId} {...room} />
   }
   // A loaded room with no messages yet: who is in it, its name, and their names, as an empty chat shows.

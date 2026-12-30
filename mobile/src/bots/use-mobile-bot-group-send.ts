@@ -119,6 +119,8 @@ export function useMobileBotGroupSend({
   clearError: (postId: string) => void
 }): {
   send: (text: string) => Promise<boolean>
+  /** The post last sent from this room's box. */
+  sentId: string | undefined
   pending: readonly PendingBotGroupPost[]
   /** Stable, so typing never redraws the room's posts. */
   pendingActions: PendingBotGroupPostActions
@@ -148,6 +150,7 @@ export function useMobileBotGroupSend({
     }
   }, [landed])
 
+  const [sentId, setSentId] = useState<string>()
   const waiting = usePendingBotGroupPosts(key)
   const pending = useMemo(
     () => waiting.filter(({ id }) => !messages?.some((message) => message.id === id)),
@@ -213,6 +216,7 @@ export function useMobileBotGroupSend({
   }))
 
   return {
+    sentId,
     pending,
     pendingActions,
     send: async (text) => {
@@ -235,6 +239,7 @@ export function useMobileBotGroupSend({
         remember(undefined)
       }
       addPendingBotGroupPost(key, post)
+      setSentId(post.id)
       void deliver(post, group)
       return true
     }

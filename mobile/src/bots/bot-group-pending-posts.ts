@@ -45,7 +45,8 @@ export function addPendingBotGroupPost(key: string, post: PendingBotGroupPost): 
       images: post.images.map(({ path }) => ({ path })),
       files: [],
       sessionId: null,
-      normalizedText: post.text,
+      // Matches a chat's own echo, which a room doesn't need; a second copy could outgrow the store.
+      normalizedText: '',
       baselineTailMessageId: null
     }
   ])

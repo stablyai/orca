@@ -307,7 +307,8 @@ export function MobileBotGroupRoom({
             roomId={roomId}
             data={data}
             members={faces}
-            sentId={pending.at(-1)?.id}
+            empty={rows.length === 0}
+            sentId={posting.sentId}
             earlierPhase={transcript.earlierPhase}
             onLoadEarlier={loadEarlier}
             endRef={setEndMark}
