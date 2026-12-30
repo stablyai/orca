@@ -831,7 +831,7 @@
       "permissionOwnLegacyDescription": "Orca 不在终端中添加权限标志；聊天使用设置 → 聊天",
       "permissionOwnDescription": "终端和聊天遵循智能体自己的权限设置",
       "permissionOwnShort": "自己的设置",
-      "permissionWithoutAuto": "未使用“替我批准”的智能体",
+      "permissionWithoutAuto": "不支持“替我批准”的智能体",
       "permissionSurfaceDifference": "终端使用智能体自己的设置；新聊天使用 {{mode}}",
       "permissionModeSurfaceDifference": "终端使用 {{terminal}}；新聊天使用 {{mode}}",
       "permissionSameAsAll": "与所有智能体相同",
@@ -3975,8 +3975,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "此执行主机不支持工作区端口。",
-        "managementUnsupported": "连接的运行时尚不支持工作区端口管理。"
+        "targetUnavailable": "此执行主机不支持工作区端口。"
       }
     },
     "hooks": {
@@ -8808,7 +8807,7 @@
         },
         "WorktreeOpenInMenu": {
           "1417fd8380": "自定义应用程序...",
-          "8009ab69a6": "打开于",
+          "8009ab69a6": "打开方式",
           "bd0e8159f8": "检查本机上的编辑器命令或文件管理器配置",
           "9a5381eb09": "无法打开工作区文件夹",
           "0bed8727db": "它可能已被移动或删除。请刷新工作区，或将其从 Orca 中移除。",
@@ -10962,12 +10961,6 @@
           "ed3e3f069d": "这会从 Orca 中移除已保存的服务器，不会更改新项目的默认主机",
           "d25f0688b1": "移除",
           "4b5c6d7e8f": "未报告任何功能",
-          "hostModelCapabilityUnknown": "主机模型支持：正在检查服务器功能",
-          "hostModelCapabilitySupported": "主机模型支持：就绪",
-          "hostModelCapabilityMissing": "主机模型支持：请更新服务器以使用 {{value0}}",
-          "hostModelCapabilityProjectSetup": "项目设置",
-          "hostModelCapabilityTaskSourceContext": "任务来源上下文",
-          "hostModelCapabilityWorkspaceRunContext": "工作区运行上下文",
           "serverConnected": "已连接",
           "serverChecking": "正在检查…",
           "serverDisconnected": "已断开连接",
@@ -21258,7 +21251,6 @@
         "selectedProjectCount_other": "已选择 {{count}} 个项目",
         "currentAccount": "当前账户",
         "statusCheckingCapabilities": "正在检查服务器能力",
-        "statusServerUpdateForTaskSources": "任务来源需要更新服务器",
         "statusProviderAuthNeeded": "需要提供商认证",
         "statusSourceToolUnavailable": "来源工具不可用",
         "statusProviderUnsupported": "此主机不支持该提供商",
@@ -31575,8 +31567,7 @@
         "jobProjectNotFound": "找不到此作业的 GitLab 项目",
         "jobLogFailed": "加载作业日志失败：{{detail}}",
         "issueSearchUpdateRequired": "搜索议题需要更新版本的 Orca 服务器，请更新服务器后重试",
-        "mrInvolvementUpdateRequired": "按你的参与筛选合并请求需要更新版本的 Orca 服务器，请更新服务器后重试",
-        "readyForReviewUpdateRequired": "将合并请求标记为就绪需要更新版本的 Orca 服务器，请更新服务器后重试"
+        "mrInvolvementUpdateRequired": "按你的参与筛选合并请求需要更新版本的 Orca 服务器，请更新服务器后重试"
       }
     },
     "startPoint": {
@@ -32606,7 +32597,7 @@
       "colorSlate": "岩灰",
       "colorGraphite": "石墨灰",
       "colorInk": "墨黑",
-      "computer": "电脑",
+      "computer": "主机",
       "computerAccountHint": "bot 运行的位置，以 {{account}} 身份登录 Orca",
       "useChatDefaults": "使用聊天默认设置",
       "chatDefault": "聊天默认",
