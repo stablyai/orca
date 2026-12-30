@@ -108,6 +108,8 @@ export class FakePlugin {
     this.listeners.forEach((listener) => listener({ contentPacksChanged: false }))
   }
 
+  mentions = false
+
   private newProcess(): PluginWorkerChatHandle {
     return {
       apps: ['my-app'],
@@ -131,7 +133,7 @@ export class FakePlugin {
       me,
       server: 'chat.example.com',
       can,
-      limits: { text: { max: 4000, countIn: 'characters' } },
+      limits: { text: { max: 4000, countIn: 'characters', mentions: this.mentions } },
       start: () => {
         this.started += 1
         entry.started = me.id

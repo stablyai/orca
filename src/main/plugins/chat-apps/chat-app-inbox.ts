@@ -31,6 +31,7 @@ import { saveChatAppFiles, type ChatAppFiles } from './chat-app-files'
 import type { ChatAppOutbox } from './chat-app-outbox'
 import type { ChatAppQuestions } from './chat-app-questions'
 import type { ChatAppStateStore } from './chat-app-state-store'
+import { readTags, tagNote, withoutAgentTags } from './chat-app-tags'
 import type { ChatAppWorkingPosts } from './chat-app-working-posts'
 
 /** Chats that start at the same time; each may have to start an agent. */
@@ -87,9 +88,11 @@ function aboutWhat({ replyTo, threadStart }: ChatIncoming, isLinked: boolean) {
   const isSame = replyTo?.id === start?.id
   const quoted =
     isSame && start ? { ...start, files: start.files ?? replyTo?.files } : (replyTo ?? start)
+  const plain = <Q extends { text?: string }>(quote: Q | undefined) =>
+    quote?.text ? { ...quote, text: withoutAgentTags(quote.text) } : quote
   return {
-    quoted,
-    opening: isSame || !replyTo ? undefined : start,
+    quoted: plain(quoted),
+    opening: isSame || !replyTo ? undefined : plain(start),
     hasWords: [quoted, start].some((words) => words?.text?.trim() || words?.files?.length)
   }
 }
@@ -161,7 +164,7 @@ export class ChatAppInbox {
       state.take(account.id, chat.id, message.id, null, now())
       return
     }
-    state.met(account.id, sender)
+    state.met(account.id, sender, chat.id)
     const inChain = isGroup && thread === undefined
     const { externalId, known } = this.conversationOf(account.id, message, isGroup)
     const key = { source: 'plugin' as const, externalId }
@@ -211,7 +214,12 @@ export class ChatAppInbox {
       message,
       quoted,
       opening,
-      text,
+      text: readTags(
+        message,
+        account.me,
+        (person) => state.nameIn(account.id, chat.id, person),
+        (person) => state.metIn(account.id, chat.id, person)
+      ).trim(),
       isGroup,
       earlier,
       role: decision.role
@@ -471,15 +479,22 @@ export class ChatAppInbox {
       context
     }
     const mentioned = isGroup && message.addressed === 'me'
-    const note =
+    const people = [sender, quoted?.sender, opening?.sender, ...before.map((item) => item.sender)]
+    // In a chat of two every answer is seen.
+    const tags =
+      isGroup && this.deps.outbox.connectionOf(account.id)?.limits.text.mentions
+        ? tagNote(people, (person) => this.deps.state.nameIn(account.id, chat.id, person))
+        : null
+    const about =
       !text && context.length > 0
-        ? { note: WORDLESS_MENTION_NOTE }
-        : deliveryNote({ mentioned, ...(text ? {} : { bareMention: true }), asker }, [], null)
+        ? WORDLESS_MENTION_NOTE
+        : deliveryNote({ mentioned, ...(text ? {} : { bareMention: true }), asker }, [], null).note
+    const note = [about, tags].filter(Boolean).join('\n\n')
     return {
       agent: bot.agent,
       target: { kind: 'bot', botId: bot.id },
       prompt: text,
-      asker: { ...asker, ...note },
+      asker: { ...asker, ...(note ? { note } : {}) },
       ...(files ? { images: files.images } : {}),
       reply: { account: localReplyAccount(key)!, bindingId: account.binding }
     }
@@ -493,7 +508,11 @@ export class ChatAppInbox {
     if (text.trim()) {
       const recent = this.recent.get(account) ?? new RecentMessages<Heard>()
       this.recent.set(account, recent)
-      recent.push(place, recent.places.get(place) ?? [], { id, sender, text: text.trim() })
+      recent.push(place, recent.places.get(place) ?? [], {
+        id,
+        sender,
+        text: withoutAgentTags(text.trim())
+      })
     }
   }
 }

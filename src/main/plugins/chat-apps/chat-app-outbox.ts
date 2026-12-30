@@ -31,8 +31,9 @@ import {
   type ChatAppFilePlace
 } from './chat-app-file-posts'
 import type { ChatAppInboxAccount } from './chat-app-inbox'
-import { cutPosts, halvePost, toPostMarkdown } from './chat-app-post-text'
+import { halvePost, toPosts } from './chat-app-post-text'
 import { keep, type ChatAppPlan, type ChatAppStateStore } from './chat-app-state-store'
+import { takeTags } from './chat-app-tags'
 
 const PAGE_ROWS = 50
 const HOUR_MS = 60 * 60_000
@@ -132,9 +133,7 @@ export class ChatAppOutbox {
     const open = this.open.get(account)
     let result: ChatSendResult = { kind: 'later' }
     let thread: string | undefined
-    for (const post of open
-      ? cutPosts(await toPostMarkdown(text), open.connection.limits.text)
-      : []) {
+    for (const post of open ? await toPosts(text, open.connection.limits.text) : []) {
       const next = newPost(post)
       result = (await this.send(open!, externalId, next, { ...options, thread })) ?? result
       if (result.kind === 'unknown' && asksIn) {
@@ -335,7 +334,8 @@ export class ChatAppOutbox {
       await this.unsure(open, row, plan)
     }
     for (let post = plan.posts[0]; post; post = plan.posts[0]) {
-      const result = await this.send(open, externalId, post, {
+      const next = { ...post, ...takeTags(post.text, open.connection.limits.text.mentions) }
+      const result = await this.send(open, externalId, next, {
         replyTo: questionOf(row),
         joins: true,
         thread: plan.thread,
@@ -406,18 +406,18 @@ export class ChatAppOutbox {
     const text = leaveLineOutdated({ source: 'plugin', externalId }, row)
       ? null
       : localReplyText(row.fill, this.deps.bot(open.account.botId)?.name)
+    const { chat } = parsePluginConversation(externalId)
+    const nameOf = (person: string) => this.deps.state.nameIn(open.account.id, chat, person)
     return {
       posts:
-        text === null
-          ? []
-          : cutPosts(await toPostMarkdown(text), open.connection.limits.text).map(newPost)
+        text === null ? [] : (await toPosts(text, open.connection.limits.text, nameOf)).map(newPost)
     }
   }
 
   /** Counts as sent: it could appear twice, and the rest must not wait for it. */
   private async unsure(open: Open, row: Row, plan: ChatAppPlan): Promise<void> {
     // First, as a save that fails must not swallow it.
-    this.tell(open, row, 'answerUnsure', plan.posts[0]!.text)
+    this.tell(open, row, 'answerUnsure', takeTags(plan.posts[0]!.text).text)
     plan.posts.shift()
     const key = answerKey(row.conversation.externalId, row.fill.answerDeliveryId)
     keep(this.ends, key, { kind: 'unknown' }, MOST_REMEMBERED)
@@ -461,7 +461,7 @@ export class ChatAppOutbox {
   private async send(
     open: Open,
     externalId: string,
-    post: Pick<ChatOutgoing, 'id' | 'text' | 'working' | 'files'>,
+    post: Pick<ChatOutgoing, 'id' | 'text' | 'tags' | 'working' | 'files'>,
     options: {
       replyTo?: string
       joins?: true
@@ -487,11 +487,12 @@ export class ChatAppOutbox {
         root === undefined ? (id ?? options.thread) : state.threadOf(account.id, chat, externalId)
       const thread = options.alone ? options.thread : known
       const question = options.alone || kind === 'direct' ? undefined : (replyTo ?? root)
-      const { id: postId, text, working, files } = post
+      const { id: postId, text, tags, working, files } = post
       const plain = {
         id: postId,
         chat,
         text,
+        ...(tags ? { tags } : {}),
         ...(working ? { working } : {}),
         ...(files ? { files } : {})
       }
