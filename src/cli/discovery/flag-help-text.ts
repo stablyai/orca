@@ -124,7 +124,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   enabled: '--enabled              Enable the automation',
   disabled: '--disabled             Disable the automation',
   'skip-note-on-no-reply':
-    '--skip-note-on-no-reply on|off  Let scheduled summaries ending in a bare NO_REPLY line skip the Home Chat note',
+    '--skip-note-on-no-reply on|off  Skip the Home Chat note for scheduled summaries ending with NO_REPLY on its own line of prose',
   current: '--current              Use the current Orca worktree linked Linear issue',
   comments: '--comments             Include threaded Linear comments',
   children: '--children             Include recursive child issues',

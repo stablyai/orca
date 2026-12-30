@@ -6,7 +6,7 @@ const THREAD_RESULTS_NOTE =
   '--results-to thread needs --runs-in new or chat:<id>. With new, only events of Slack, GitHub, Linear, Feishu / Lark or Telegram can start the automation, and it cannot have a schedule. With chat:<id>, each run answers in the thread that chat answers, on a schedule, once or on events; a chat without a thread is refused, and --results-to none stops it.'
 
 const SKIP_NOTE_HELP =
-  '--skip-note-on-no-reply on keeps a successful scheduled summary in run history without a Home Chat note when its last line is exactly NO_REPLY. Requires --runs-in new, --results-to chat and Let the bot react off. Defaults to off. Manual runs and events still post.'
+  '--skip-note-on-no-reply on keeps a successful scheduled summary in run history and skips the Home Chat note only when the last nonblank line of the same message is exactly NO_REPLY. Put it outside code blocks, block quotes and lists. Requires --runs-in new, --results-to chat and Let the bot react off. Defaults to off. Manual runs and events still post.'
 
 const AUTOMATION_TARGET_FLAGS = [
   'repo',

@@ -35,7 +35,9 @@ Use `--extra-agent-args="--model opus --effort high --add-dir docs"` to add argu
 
 To keep routine summaries in run history, use `ORCA automations edit <automationId> --skip-note-on-no-reply on` or set the same flag on create. It defaults to `off`. Use a schedule, `--runs-in new`, `--results-to chat` and leave “Let the bot react” off. Check the saved setting with `ORCA automations show <automationId>`.
 
-Tell the bot when to use it. For example, “If all checks pass, summarize the checks and put NO_REPLY alone on the last line of the same message. If anything needs attention, report it without that line.” On a successful scheduled run, that exact uppercase line skips the finished Home Chat note. The summary stays in the snapshot and the original reply stays in the run conversation. A separate `NO_REPLY` message cannot hide a previous answer. Manual runs, events and failed runs keep their usual delivery.
+Tell the bot when to use it. For example, “If all checks pass, summarize the checks and put NO_REPLY alone on the last line of the same message, outside code blocks, block quotes and lists. If anything needs attention, report it without that line.”
+
+On a successful scheduled run, the last nonblank line must be exactly `NO_REPLY` in plain prose to skip the finished Home Chat note. Close any code fence and leave a blank line after a quote or list before the marker. The summary stays in the snapshot and the original reply stays in the run conversation. A separate `NO_REPLY` message cannot hide a previous answer. Manual runs, events and failed runs keep their usual delivery.
 
 Orca checks the run status. If the bot mistakenly marks a real problem as routine, you can miss it. A skipped note also won't accompany your next message to the bot. This setting doesn't prevent tool messages or reduce model calls. Use `--skip-note-on-no-reply off` to restore normal delivery.
 
