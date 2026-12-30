@@ -56,11 +56,11 @@ export function TabBarCreateEntryResults({
     if (pinnedOptionId === null || !selected) {
       return
     }
-    // Why: the search box scrolls with the rows; wrapping to the first row must bring it back so typing is not blind.
+    selected.scrollIntoView({ block: 'nearest' })
+    // Why last: the search box scrolls with the rows; wrapping to the first row must bring it back even past a status line.
     if (selected.id === resultOptionDomId(0)) {
       selected.closest('form')?.querySelector('input')?.scrollIntoView({ block: 'nearest' })
     }
-    selected.scrollIntoView({ block: 'nearest' })
   }, [pinnedOptionId])
   return (
     <>
