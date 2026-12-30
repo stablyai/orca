@@ -200,14 +200,23 @@ export function mergeCloseIntentListForEnvironment<T extends CloseIntentLike>(pa
   return merged
 }
 
-export function mergeCloseIntentsByEnvironment<T extends CloseIntentLike>(
-  stored: Readonly<Record<string, readonly T[]>> | undefined,
-  incoming: Readonly<Record<string, readonly T[]>> | undefined,
-  ownerOf: WorkspaceOwnerLookup,
-  senderWindowKey: string,
-  field: CloseIntentField,
+type CloseIntentMerge<T extends CloseIntentLike> = {
+  stored: Readonly<Record<string, readonly T[]>> | undefined
+  incoming: Readonly<Record<string, readonly T[]>> | undefined
+  ownerOf: WorkspaceOwnerLookup
+  senderWindowKey: string
+  field: CloseIntentField
   provenance?: CloseIntentProvenanceTracker
-): Record<string, T[]> | undefined {
+}
+
+export function mergeCloseIntentsByEnvironment<T extends CloseIntentLike>({
+  stored,
+  incoming,
+  ownerOf,
+  senderWindowKey,
+  field,
+  provenance
+}: CloseIntentMerge<T>): Record<string, T[]> | undefined {
   if (incoming === undefined) {
     if (!stored) {
       return undefined

@@ -9975,7 +9975,7 @@
                 "unverified": "L'ancien runtime d'hôte n'a pas pu confirmer l'arrêt des terminaux. L'espace de travail est resté ouvert ; mettez à jour l'hôte et réessayez."
               },
               "output": {
-                "unsaved": "Une partie de la sortie des terminaux n'a pas pu être enregistrée sur le disque. L'espace de travail est donc resté ouvert. Vérifiez l'espace disque disponible et réessayez."
+                "unsaved": "Une partie de la sortie des terminaux n'a pas pu être enregistrée sur le disque. L'espace de travail est donc resté ouvert. Vérifiez qu'il reste de l'espace disque et qu'Orca peut accéder à son dossier de données, puis réessayez."
               },
               "twin": {
                 "unattributed": "Orca n'a pas pu déterminer quel hôte exécute les terminaux de cet espace de travail. L'espace de travail est donc resté ouvert. Reconnectez ses hôtes et réessayez."
@@ -23562,6 +23562,7 @@
         "send": "Envoyer",
         "sendShortcutHint": "{{shortcut}} pour envoyer",
         "alternateSteerHint": "{{shortcut}} pour envoyer maintenant",
+        "escapeAgainToStop": "Appuyez à nouveau sur Échap pour arrêter",
         "alternateInterruptHint": "{{shortcut}} pour interrompre et envoyer",
         "previewQueue": "Mettre en file",
         "previewSteer": "Envoyer maintenant",
@@ -26403,6 +26404,15 @@
         "sendShortcutCopy": "Choisissez {{shortcut}} ou {{shiftShortcut}} pour ajouter des lignes avec Entrée.",
         "sendShortcutSearchNewLine": "nouvelle ligne",
         "sendShortcutSearchShortcut": "raccourci clavier",
+        "escapeToStopTitle": "Arrêter avec Échap",
+        "escapeToStopCopy": "Nombre d'appuis sur Échap dans la zone de message pour arrêter l'agent. Le bouton Arrêter ne demande toujours qu'un clic.",
+        "escapeToStopOptionStop": "Un appui",
+        "escapeToStopOptionConfirm": "Deux appuis",
+        "escapeToStopOptionIgnore": "Ne rien faire",
+        "escapeToStopSearchEscape": "échap",
+        "escapeToStopSearchStop": "arrêter",
+        "escapeToStopSearchTwice": "deux appuis",
+        "escapeToStopSearchNothing": "ne rien faire",
         "followUpBehaviorCopy": "Gardez les messages et images en attente jusqu’à la fin du tour. Cmd/Ctrl+Entrée inverse ce comportement pour un message. Si la zone est vide, cela envoie immédiatement le premier message en attente.",
         "inlineVisualsTitle": "Visuels intégrés",
         "inlineVisualsCopy": "Autorisez les agents à inclure des graphiques, diagrammes et maquettes dans les nouveaux chats.",
