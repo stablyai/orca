@@ -48,6 +48,7 @@ import {
   useDurableDraftField
 } from '../../../../drafts/durable-draft-fields'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
+import { WaitSpinner } from '../../../../components/feedback/WaitSpinner'
 
 // The provider rides along so a kept draft reopens without asking the host again.
 type Fields = { title: string; body: string; base: string; draft: boolean; provider: string }
@@ -324,7 +325,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
           ) : seedError ? (
             <Text style={sheetStyles.error}>{seedError}</Text>
           ) : (
-            <ActivityIndicator color={colors.textSecondary} />
+            <WaitSpinner />
           )}
         </View>
       ) : (
