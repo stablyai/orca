@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import type { SearchState } from '@/components/terminal-pane/input/keyboard/terminal-keyboard-shortcut-matching'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getFindRequestQuery } from '@/lib/text-search/find-query-bounds'
 import { useReservePaneTopSpace } from '../appearance/pane-top-banner/PaneTopWarningBanner'
 import { safeFind } from './terminal-search-safe-find'
@@ -19,6 +19,15 @@ type TerminalSearchProps = {
   searchAddon: SearchAddon | null
   searchStateRef: React.RefObject<SearchState>
   inputRef?: React.RefObject<HTMLInputElement | null>
+}
+
+type TerminalSearchBarProps = TerminalSearchProps & {
+  query: string
+  onQueryChange: (query: string) => void
+  caseSensitive: boolean
+  onToggleCaseSensitive: () => void
+  regex: boolean
+  onToggleRegex: () => void
 }
 
 // xterm uses index -1 when the active match is past its highlight limit.
@@ -40,6 +49,15 @@ function validPattern(query: string): boolean {
   } catch {
     return false
   }
+}
+
+function formatMatchStatus(results: ISearchResultChangeEvent, t: Translate): string {
+  if (results.resultCount === 0) {
+    return t('auto.components.TerminalSearch.10e039b591', 'No results')
+  }
+  return results.resultIndex === -1
+    ? `${results.resultCount}+`
+    : `${results.resultIndex + 1}/${results.resultCount}${results.hasMoreResults ? '+' : ''}`
 }
 
 function FindButton({
@@ -94,14 +112,7 @@ function TerminalSearch({
   onToggleCaseSensitive,
   regex,
   onToggleRegex
-}: TerminalSearchProps & {
-  query: string
-  onQueryChange: (query: string) => void
-  caseSensitive: boolean
-  onToggleCaseSensitive: () => void
-  regex: boolean
-  onToggleRegex: () => void
-}): React.JSX.Element | null {
+}: TerminalSearchBarProps): React.JSX.Element | null {
   const t = useTranslate()
   // Null until this pane is searched.
   const [results, setResults] = useState<ISearchResultChangeEvent | null>(null)
@@ -254,14 +265,7 @@ function TerminalSearch({
 
   const placeholder = t('auto.components.TerminalSearch.e07012f26e', 'Search...')
   const unavailable = !requestQuery || !searchAddon || results?.resultCount === 0
-  const matchStatus =
-    !requestQuery || !results
-      ? null
-      : results.resultCount === 0
-        ? t('auto.components.TerminalSearch.10e039b591', 'No results')
-        : results.resultIndex === -1
-          ? `${results.resultCount}+`
-          : `${results.resultIndex + 1}/${results.resultCount}${results.hasMoreResults ? '+' : ''}`
+  const matchStatus = requestQuery && results ? formatMatchStatus(results, t) : null
 
   return (
     <div
