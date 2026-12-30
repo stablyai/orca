@@ -420,9 +420,9 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             attachmentEnvironmentId={structuredTransport?.runtimeEnvironmentId ?? undefined}
             terminalHost={structuredTransport ? undefined : imageOwner?.runtimeContext}
             {...sendButton}
-            {...(checkingItems && { sendPending: true, sendButtonDisabled: true })}
             {...{ isWorking, isStopping, afterStop, attachDisabled, imeEnterGesture }}
             composingSubmissionRef={composingSubmissionRef}
+            {...(checkingItems && { sendPending: true, sendButtonDisabled: true })}
             {...Dictation.nativeChatDictationFieldProps(dict)}
             {...draftEvents}
             onHoverMentionOption={mentions.navigateSuggestion}
