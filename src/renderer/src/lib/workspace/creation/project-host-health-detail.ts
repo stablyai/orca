@@ -1,9 +1,5 @@
 import type { ExecutionHostRegistryEntry } from '../../../../../shared/execution-host/execution-host-registry-entry'
-import {
-  PROJECT_HOST_SETUP_RUNTIME_CAPABILITY,
-  PROJECT_FOLDER_LINK_RUNTIME_CAPABILITY,
-  WORKSPACE_RUN_CONTEXT_RUNTIME_CAPABILITY
-} from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { PROJECT_FOLDER_LINK_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type {
   ExecutionHostHealth,
   ExecutionHostVmState
@@ -78,11 +74,7 @@ export function getHostSetupUnavailableDetail(
       'Checking host capabilities'
     )
   }
-  if (
-    !host.capabilities.includes(PROJECT_HOST_SETUP_RUNTIME_CAPABILITY) ||
-    !host.capabilities.includes(WORKSPACE_RUN_CONTEXT_RUNTIME_CAPABILITY) ||
-    (folderLink && !host.capabilities.includes(PROJECT_FOLDER_LINK_RUNTIME_CAPABILITY))
-  ) {
+  if (folderLink && !host.capabilities.includes(PROJECT_FOLDER_LINK_RUNTIME_CAPABILITY)) {
     return t(
       'auto.components.settings.RepositoryPane.hostSetupMissingCapability',
       'Update Orca on this host to set up projects'

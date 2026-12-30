@@ -254,7 +254,6 @@
       "missingCode": "Falta el código de emparejamiento"
     },
     "pairConfirm": {
-      "backToHome": "Volver al inicio",
       "pairThisComputer": "¿Emparejar con este equipo?",
       "onlyYourOwn": "Empareja solo con equipos de confianza.",
       "pairNamedServer": "¿Emparejar con {{server}}?",
@@ -720,6 +719,7 @@
       "accountSwitchBothUnknown": "Este turno termina con la cuenta anterior. Tu próximo mensaje usará la cuenta seleccionada.",
       "accountNotMovedToUnknown": "No se pudo mover este chat a la cuenta seleccionada: {{reason}}",
       "modelFallback": "Claude cambió de modelo: {{from}} → {{to}}.",
+      "hook": "Hook: {{reason}}",
       "signIn": "Iniciar sesión",
       "signInHint": "Abre una terminal en el ordenador que ejecuta este chat",
       "forkedFrom": "Rama creada desde",
@@ -4739,7 +4739,6 @@
       "requestFailed": "La solicitud falló: {{method}}"
     },
     "header": {
-      "backToWorktrees": "Volver a los worktrees",
       "backToChat": "Volver al chat",
       "moreActions": "Más acciones de la sesión",
       "reconnectToDesktop": "Volver a conectar con el escritorio",

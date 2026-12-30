@@ -1,4 +1,7 @@
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
+import {
+  getClosedIssueReason,
+  type GitHubWorkItem
+} from '../../../../../../shared/github/work-items/work-item-types'
 import type { GitHubIssueUpdate } from '../../../../../../shared/work-items/issue-mutation-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
@@ -27,6 +30,14 @@ import { cn } from '@/lib/class-names'
 import { CircleDot, ChevronDown, Copy, CheckCircle2, Ban, ChevronRight } from 'lucide-react'
 import type { TaskPageGitHubWorkItemMutationRunner } from '../mutations/task-page-github-work-item-mutation-types'
 import { TaskPageGitHubDuplicatePicker } from './DuplicatePicker'
+
+function changesCloseReason(item: GitHubWorkItem, action?: TaskPageGitHubCloseAction): boolean {
+  if (!action) {
+    return false
+  }
+  // The list does not know which issue a duplicate points to, so picking one may still change it.
+  return action.stateReason === 'duplicate' || action.stateReason !== getClosedIssueReason(item)
+}
 
 export function GHStatusCell({
   item,
@@ -59,6 +70,7 @@ export function GHStatusCell({
     setStatusStateDraft(resolvedStatusStateDraft)
   }
   const localState = resolvedStatusStateDraft.localState
+  const closeReason = getClosedIssueReason({ ...item, state: localState })
   const stateMutationPending = workItemMutation.isIntentPending({
     item,
     intent: {
@@ -80,8 +92,8 @@ export function GHStatusCell({
       if (
         statusUpdating ||
         stateMutationPending ||
-        newState === localState ||
-        item.type !== 'issue'
+        item.type !== 'issue' ||
+        (newState === localState && !changesCloseReason(item, closeAction))
       ) {
         return
       }
@@ -247,7 +259,7 @@ export function GHStatusCell({
               }}
               className={cn(
                 'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent',
-                localState === 'closed' && 'bg-accent/50'
+                closeReason === 'completed' && 'bg-accent/50'
               )}
             >
               <CheckCircle2 className="size-4 text-muted-foreground" />
@@ -261,7 +273,10 @@ export function GHStatusCell({
                 })
                 setOpen(false)
               }}
-              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent"
+              className={cn(
+                'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent',
+                closeReason === 'not_planned' && 'bg-accent/50'
+              )}
             >
               <Ban className="size-4 text-muted-foreground" />
               {t('auto.components.TaskPage.closeAsNotPlanned', 'Close as not planned')}
@@ -269,7 +284,10 @@ export function GHStatusCell({
             <button
               type="button"
               onClick={() => setDuplicatePickerOpen(true)}
-              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent"
+              className={cn(
+                'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent',
+                closeReason === 'duplicate' && 'bg-accent/50'
+              )}
             >
               <Copy className="size-4 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate">
