@@ -188,6 +188,35 @@ export function anchorFloatingTerminalPanelBounds(
   }
 }
 
+// A viewport-clamped axis was not changed by the user, so keep its saved size instead of persisting the shrunken one.
+export function preserveClampedCommittedAxes(
+  committed: FloatingTerminalPanelCommittedBounds,
+  clamped: FloatingTerminalPanelBounds,
+  anchored: FloatingTerminalAnchoredPanelBounds
+): FloatingTerminalAnchoredPanelBounds {
+  const reference = resolveFloatingTerminalPanelBounds(committed, 'user')
+  const saved: FloatingTerminalAnchoredPanelBounds = isAnchoredPanelBounds(committed)
+    ? committed
+    : {
+        anchorX: 'left',
+        anchorY: 'top',
+        offsetX: committed.left,
+        offsetY: committed.top,
+        width: committed.width,
+        height: committed.height
+      }
+  const keepX = saved.width > reference.width && clamped.width === reference.width
+  const keepY = saved.height > reference.height && clamped.height === reference.height
+  return {
+    anchorX: keepX ? saved.anchorX : anchored.anchorX,
+    offsetX: keepX ? saved.offsetX : anchored.offsetX,
+    width: keepX ? saved.width : anchored.width,
+    anchorY: keepY ? saved.anchorY : anchored.anchorY,
+    offsetY: keepY ? saved.offsetY : anchored.offsetY,
+    height: keepY ? saved.height : anchored.height
+  }
+}
+
 export function shouldReconcileFloatingTerminalPanelBounds(
   source: FloatingTerminalPanelBoundsSource
 ): boolean {
