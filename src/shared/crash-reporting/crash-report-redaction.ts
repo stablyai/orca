@@ -93,12 +93,15 @@ const CODE_REFERENCE =
 const ISSUE_KEY = /^[A-Z][A-Z0-9]{0,9}-\d{1,6}$/
 
 function hasSecretAssignment(value: string): boolean {
-  for (const [, , , quoted, bareColon, bare] of value.matchAll(SECRET_ASSIGNMENT_CANDIDATE)) {
+  for (const [candidate, , , quoted, bareColon, bare] of value.matchAll(
+    SECRET_ASSIGNMENT_CANDIDATE
+  )) {
     const normalized = (quoted ?? bare).trim().replace(/(?<![.,;:)])[.,;:)]+$/, '')
+    const isEqualsAssignment = candidate.match(/[:=]/)?.[0] === '='
     if (
       normalized.length >= 6 &&
       /[A-Za-z]/.test(normalized) &&
-      /\d/.test(normalized) &&
+      (/\d/.test(normalized) || (isEqualsAssignment && normalized.includes('-'))) &&
       !/^https?:\/\//i.test(normalized) &&
       !ASSIGNMENT_PLACEHOLDER.test(normalized) &&
       !ALGORITHM_OR_ENCODING.test(normalized) &&
