@@ -1142,7 +1142,12 @@
     },
     "richMarkdown": {
       "tooLarge": "檔案大小超過 {{limit}} 的 Markdown 視覺化編輯上限，將改以原始碼模式顯示。",
-      "openAnyway": "仍要開啟"
+      "openAnyway": "仍要開啟",
+      "toolbar": {
+        "insert": "插入",
+        "codeBlock": "程式碼區塊",
+        "math": "數學"
+      }
     },
     "markdownPreview": {
       "tooLarge": "檔案超過 {{limit}} 預覽限制。請開啟檔案檢視原始碼。",
@@ -1209,6 +1214,11 @@
         "stoppedBySignal": "已由 {{signal}} 停止。",
         "timedOut": "逾時。"
       }
+    },
+    "panelHeader": {
+      "copyAsMarkdownCopied": "已複製 Markdown",
+      "copyAsMarkdownFailed": "無法複製 Markdown。",
+      "copyAsMarkdown": "複製為 Markdown"
     }
   },
   "githubChecks": {
