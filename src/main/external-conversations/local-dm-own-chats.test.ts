@@ -211,6 +211,17 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     // Its time is never counted from 1970.
     expect(JSON.stringify(server.ops)).not.toMatch(/\d{6}h \d+m/)
     await vi.waitFor(() => expect(stateStore.listPendingStatusCards(LARK_APP_ID)).toEqual([]))
+    // One that failed never folds its card to Done.
+    await pushDm('ou_owner_maya', 'oc_dm_maya', 'om_maya_5', '!compact')
+    await vi.waitFor(() => expect(stateStore.listPendingStatusCards(LARK_APP_ID)).toHaveLength(1))
+    const compacts = () => h.textsIn(ownerSession).filter((text) => text === '/compact')
+    await vi.waitFor(() => expect(compacts()).toHaveLength(2))
+    const failing = server.ops.length
+    h.runLatest(ownerSession).end('failure', { failure: { kind: 'compactionFailed' } })
+    await vi.waitFor(() => expect(countSent('oc_dm_maya', 'Compaction failed')).toBe(1))
+    const folded = JSON.stringify(server.ops.slice(failing).filter(({ kind }) => kind === 'patch'))
+    expect(folded).toContain('Failed')
+    expect(folded).not.toContain('Done')
 
     // 3) Restart between report turn end and delivery: send fails -> stop -> reopen state & journal -> delivers once.
     const sendSpy = vi
@@ -664,10 +675,10 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       h.runLatest(linkOf().sessionId).end('success')
       await h.waitOwed('telegram:77', DONE)
       h.refusals.push(
-        refuse('agent_session_operation_invalid', { reason: 'backgroundTasksRunning' }, 'Wait.')
+        refuse('agent_session_operation_invalid', { reason: 'promptPending' }, 'Wait.')
       )
       expect(await say('m2', '!compact')).toEqual({ outcome: 'accepted', answered: true })
-      expect((await said()).join()).toContain('Background tasks are still running.')
+      expect((await said()).join()).toContain('then run !compact.')
       expect(linkOf().compacting).toBeUndefined()
     })
 

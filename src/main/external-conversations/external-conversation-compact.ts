@@ -4,11 +4,6 @@ import { randomUUID } from 'node:crypto'
 import { agentSessionCompactCommandText } from '#shared/agent-session/conversation-context/agent-session-conversation-command'
 import { isAgentSessionCompactionRow } from '#shared/agent-session/conversation-context/agent-session-compaction'
 import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
-import {
-  agentSessionWriteNoticeEnglish,
-  agentSessionWriteNoticeParts
-} from '#shared/agent-session/failures/agent-session-refusal-notice'
 import { agentSessionRefusalFailure } from '#shared/agent-session/failures/agent-session-write-failure'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
@@ -28,6 +23,8 @@ import {
 import {
   compactCut,
   compacted,
+  compactFailed,
+  compactRefused,
   nothingToCompact,
   sayInOrcasWords
 } from './external-conversation-direct-command'
@@ -128,9 +125,7 @@ export class Compactions {
         this.drop(key, messageId)
         return outcome.refusal.details?.reason === 'journalStorageFull'
           ? refused('disk_full')
-          : agentSessionWriteNoticeEnglish(
-              agentSessionWriteNoticeParts(agentSessionRefusalFailure(outcome.refusal), 'compact')
-            )
+          : compactRefused(agentSessionRefusalFailure(outcome.refusal))
       }
     } catch {
       if (!taken) {
@@ -224,14 +219,14 @@ export class Compactions {
       try {
         // Whoever deleted the chat needs no answer about it.
         const gone = !chat!.deps.store.getConversation(sessionId)
-        const line = gone || this.sending.has(messageId) ? null : await this.endOf(chat!, entry)
+        const end = gone || this.sending.has(messageId) ? null : await this.endOf(chat!, entry)
         if (this.signal.aborted) {
           return
         }
-        if (line !== null && !(await sayInOrcasWords(link, sessionId, entry, line))) {
+        if (end && !(await sayInOrcasWords(link, sessionId, entry, end.line, end.outcome))) {
           throw new Error('no reply outbox')
         }
-        if (line !== null || gone) {
+        if (end || gone) {
           this.drop(link, messageId)
           // Before the line can be posted and forgotten: a quit in between would say it twice.
           await this.deps.flush()
@@ -245,7 +240,10 @@ export class Compactions {
   }
 
   /** What to say of how it ended; null while it waits in line or runs. */
-  private async endOf(chat: ConversationChat, { messageId, sessionId }: Entry) {
+  private async endOf(
+    chat: ConversationChat,
+    { messageId, sessionId }: Entry
+  ): Promise<{ line: string; outcome?: 'failed' | 'cancelled' } | null> {
     // Its place in line first: one that starts in between is found as sent by the read after it.
     const { journal } = await chat.conversation(sessionId)
     const card = await journal.queuedMessages.get(messageId)
@@ -253,7 +251,7 @@ export class Compactions {
       // Held after its send failed, it waits for a press nobody in the chat app has: taken back.
       const held = card.holdReason === QUEUED_MESSAGE_PAUSED_SEND_FAILED
       return held && (await journal.queuedMessages.withdraw([messageId])).length > 0
-        ? compactCut()
+        ? { line: compactCut(), outcome: 'failed' }
         : null
     }
     // Before the read as well: a chat at rest starts nothing that an earlier run left behind.
@@ -287,13 +285,14 @@ export class Compactions {
       )
       // An agent that had nothing to do ends well too, with a warning in place of the summary.
       const skipped = rows.some((body) => body.kind === 'status' && body.tone === 'warning')
-      return skipped && !rows.some(isAgentSessionCompactionRow) ? nothingToCompact() : compacted()
+      const idle = skipped && !rows.some(isAgentSessionCompactionRow)
+      return { line: idle ? nothingToCompact() : compacted() }
     }
     const failure = turn
       ? end === 'failure' && structuredAgentSessionTurnFailure(snapshot.items, turn.itemId)
       : readAgentSessionFailureFact(sent?.rejection)
     return failure
-      ? agentSessionFailureSentence(failure, 'row', { command: 'compact' })
-      : compactCut()
+      ? { line: compactFailed(failure), outcome: 'failed' }
+      : { line: compactCut(), outcome: 'cancelled' }
   }
 }

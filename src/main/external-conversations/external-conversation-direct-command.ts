@@ -1,5 +1,19 @@
 // Words Orca acts on itself when a person sends them alone in their direct message with a bot.
-import { SYSTEM_NOTE_TURN } from '#shared/agent-session/journal/journal-connector-reply'
+import {
+  SYSTEM_NOTE_TURN,
+  type JournalConnectorFilledReply
+} from '#shared/agent-session/journal/journal-connector-reply'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
+import {
+  agentSessionWriteNoticeParts,
+  agentSessionWriteNoticeSentences
+} from '#shared/agent-session/failures/agent-session-refusal-notice'
+import type { AgentSessionWriteFailure } from '#shared/agent-session/failures/agent-session-write-failure'
+import { AGENT_SESSION_WRITE_NOTICE_COPY } from '#shared/agent-session/failures/agent-session-write-notice-copy'
+import { joinSentences } from '#shared/text/sentence-joining'
+import { agentFailureSay } from '../notifications/agent-failure-notification-body'
+import { fillNotificationPlaceholders } from '../notifications/notification-options'
 import { directCommandWord, isCompactCommand } from '#shared/connectors/direct-command-word'
 import { isSlackDirectMessage } from '#shared/connectors/slack-direct-message'
 import { slackPlaceOfRef } from '#shared/connectors/slack-place'
@@ -25,6 +39,29 @@ export const cannotCompact = () =>
 export const compacted = () => translateMain('bots.chat.compacted', 'Chat summed up.')
 export const nothingToCompact = () =>
   translateMain('bots.chat.nothingToCompact', 'Nothing to sum up yet.')
+// The shared words name the app's own `/compact`.
+const asTyped = (words: string) => words.replace(/\/(?=compact\b|\{\{command\}\})/g, '!')
+const sayFailure = agentFailureSay(
+  (key, english) => asTyped(translateMain(key, english)),
+  fillNotificationPlaceholders
+)
+/** Why the chat could not take or finish `!compact`. */
+export const compactFailed = (failure: AgentSessionFailureFact) =>
+  agentSessionFailureSentence(failure, 'row', { command: 'compact' }, sayFailure)
+export const compactRefused = (failure: AgentSessionWriteFailure) =>
+  joinSentences(
+    agentSessionWriteNoticeSentences(
+      agentSessionWriteNoticeParts(failure, 'compact'),
+      (part) =>
+        asTyped(
+          translateMain(
+            `components.native-chat.writeNotice.${part}`,
+            AGENT_SESSION_WRITE_NOTICE_COPY[part]
+          )
+        ),
+      sayFailure
+    )
+  )
 export const compactCut = () =>
   translateMain(
     'bots.chat.compactCut',
@@ -122,7 +159,8 @@ export const sayInOrcasWords = (
   { source, externalId }: ConversationKey,
   sessionId: string,
   { account, bindingId, deliveryId }: { account: string; bindingId?: string; deliveryId: string },
-  prose: string
+  prose: string,
+  outcome?: JournalConnectorFilledReply['outcome']
 ): Promise<boolean> =>
   enqueueLocalFilledReply(localReplyJournal(), {
     account,
@@ -131,6 +169,7 @@ export const sayInOrcasWords = (
     conversation: { source, externalId },
     sessionId,
     prose,
+    ...(outcome ? { outcome } : {}),
     filledAt: Date.now(),
     turnStartedAt: SYSTEM_NOTE_TURN
   })
