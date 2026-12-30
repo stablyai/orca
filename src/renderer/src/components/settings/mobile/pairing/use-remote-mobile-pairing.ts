@@ -6,10 +6,8 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { refreshBotHostOrcaAccount, useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { translate } from '@/i18n/i18n'
 import { encodePairingQrDataUrl } from '@/lib/remote-pairing/pairing-qr-data-url'
-import { useMobilePairingDevicePolling } from '../../../mobile/pairing/mobile-pairing-device-polling'
-import { useUsedPairingCodeReplacement } from '../../../mobile/pairing/use-used-pairing-code-replacement'
-import { usePairingOfferExpiry } from '../../../mobile/use-pairing-offer-expiry'
-import type { PairedMobileDevice } from '../../../mobile/paired-mobile-devices'
+import { useUsedPairingCodeReplacement } from '@/components/mobile/pairing/use-used-pairing-code-replacement'
+import type { PairedMobileDevice } from '@/components/mobile/paired-mobile-devices'
 import {
   toastPhoneNotRemoved,
   toastPhoneRemoved,
@@ -34,6 +32,7 @@ export type RemoteMobileOfferUnavailable = {
 }
 
 type QrOfferState = {
+  deviceId: string
   qrDataUrl: string | null
   qrSize: number | null
   pairingUrl: string
@@ -54,13 +53,11 @@ export function useRemoteMobilePairing(args: {
   const [offer, setOffer] = useState<QrOfferState | null>(null)
   const [unavailable, setUnavailable] = useState<RemoteMobileOfferUnavailable | null>(null)
   const [loading, setLoading] = useState(false)
-  const [devices, setDevices] = useState<PairedMobileDevice[]>([])
-  const [devicesLoaded, setDevicesLoaded] = useState(false)
-  const [deviceCountAtQr, setDeviceCountAtQr] = useState<number | null>(null)
+  const [devices, setDevices] = useState<PairedMobileDevice[] | null>(null)
   const requestIdRef = useRef(0)
   const lastOfferExpiryRef = useRef<number | null>(null)
   const sameExpiryRetriesRef = useRef(0)
-  const liveRef = useRef({ connected, capable, deviceCount: 0 })
+  const liveRef = useRef({ connected, capable })
   const account = useBotHostOrcaAccount(hostId, capable && connected)
   const prevAccountStateRef = useRef(account?.state)
 
@@ -72,18 +69,17 @@ export function useRemoteMobilePairing(args: {
       setOffer(null)
       setUnavailable(null)
       setLoading(false)
-      setDeviceCountAtQr(null)
     }
   }
 
   useEffect(() => {
-    liveRef.current = { connected, capable, deviceCount: devices.length }
+    liveRef.current = { connected, capable }
     if (!connected || !capable) {
       requestIdRef.current += 1
       lastOfferExpiryRef.current = null
       sameExpiryRetriesRef.current = 0
     }
-  }, [connected, capable, devices.length])
+  }, [connected, capable])
 
   const clearOffer = useCallback(() => {
     requestIdRef.current += 1
@@ -92,7 +88,6 @@ export function useRemoteMobilePairing(args: {
     setOffer(null)
     setUnavailable(null)
     setLoading(false)
-    setDeviceCountAtQr(null)
   }, [])
 
   const loadDevices = useCallback(async () => {
@@ -104,7 +99,6 @@ export function useRemoteMobilePairing(args: {
         RpcResultByMethod[typeof PAIRED_DESKTOP_LIST_MOBILE_METHOD]
       >({ kind: 'environment', environmentId }, PAIRED_DESKTOP_LIST_MOBILE_METHOD, null)
       if (mountedRef.current) {
-        setDevicesLoaded(true)
         setDevices(
           result.devices.map((d) => ({
             deviceId: d.deviceId,
@@ -168,6 +162,7 @@ export function useRemoteMobilePairing(args: {
             : ((sameExpiryRetriesRef.current = 0),
               (lastOfferExpiryRef.current = result.offerExpiresAt))
           setOffer({
+            deviceId: result.deviceId,
             qrDataUrl: encoded.qrDataUrl,
             qrSize: encoded.qrSize,
             pairingUrl: result.pairingUrl,
@@ -176,11 +171,9 @@ export function useRemoteMobilePairing(args: {
             qrError: encoded.qrDataUrl === null
           })
           setUnavailable(null)
-          setDeviceCountAtQr(liveRef.current.deviceCount)
           void loadDevices()
         } else {
           setOffer(null)
-          setDeviceCountAtQr(null)
           setUnavailable({
             reason: result.reason,
             guidance: result.guidance,
@@ -196,7 +189,6 @@ export function useRemoteMobilePairing(args: {
       } catch {
         if (mountedRef.current && requestId === requestIdRef.current) {
           setOffer(null)
-          setDeviceCountAtQr(null)
           setLoading(false)
           toast.error(
             translate(
@@ -224,7 +216,7 @@ export function useRemoteMobilePairing(args: {
   const confirmRemoval = useConfirmPhoneRemoval()
   const revokeDevice = useCallback(
     async (deviceId: string) => {
-      if (!(await confirmRemoval(devices, deviceId))) {
+      if (!(await confirmRemoval(devices ?? [], deviceId))) {
         return
       }
       try {
@@ -258,7 +250,6 @@ export function useRemoteMobilePairing(args: {
       requestIdRef.current += 1
       setOffer(null)
       setLoading(false)
-      setDeviceCountAtQr(null)
       return
     }
     if (
@@ -270,34 +261,28 @@ export function useRemoteMobilePairing(args: {
     }
   }, [account?.state, clearOffer, connectionMode, generateOffer, unavailable])
 
-  usePairingOfferExpiry(
-    connected && capable ? (offer?.qrExpiresAt ?? null) : null,
-    () => void generateOffer({ fromExpiry: true })
-  )
-
-  useMobilePairingDevicePolling({
-    deviceCountAtQr: offer != null && connected && capable ? deviceCountAtQr : null,
-    currentDeviceCount: devices.length,
-    loadDevices
+  const used = useUsedPairingCodeReplacement({
+    deviceId: live ? (offer?.deviceId ?? null) : null,
+    expiresAt: offer?.qrExpiresAt ?? null,
+    devices,
+    loading,
+    loadDevices,
+    refresh: (fromExpiry) => generateOffer({ fromExpiry })
   })
-  useUsedPairingCodeReplacement(
-    connected && capable ? (offer?.pairingUrl ?? null) : null,
-    devicesLoaded ? devices.length : null,
-    () => void generateOffer()
-  )
 
+  const visibleOffer = used ? null : offer
   return {
     connectionMode,
     changeConnectionMode,
-    qrDataUrl: offer?.qrDataUrl ?? null,
-    qrSize: offer?.qrSize ?? null,
-    pairingUrl: offer?.pairingUrl ?? null,
-    qrExpiresAt: offer?.qrExpiresAt ?? null,
-    direct: offer?.direct ?? true,
-    qrError: offer?.qrError ?? false,
+    qrDataUrl: visibleOffer?.qrDataUrl ?? null,
+    qrSize: visibleOffer?.qrSize ?? null,
+    pairingUrl: visibleOffer?.pairingUrl ?? null,
+    qrExpiresAt: visibleOffer?.qrExpiresAt ?? null,
+    direct: visibleOffer?.direct ?? true,
+    qrError: visibleOffer?.qrError ?? false,
     unavailable,
     loading,
-    devices,
+    devices: devices ?? [],
     generateOffer,
     revokeDevice
   }
