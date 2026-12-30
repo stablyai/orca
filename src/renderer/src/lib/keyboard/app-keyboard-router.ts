@@ -7,6 +7,25 @@ type Registration = { listener: AppKeyListener; active: boolean }
 const registrations: Record<AppKeyEventType, Registration[]> = { keydown: [], keyup: [] }
 let installedOn: Window | null = null
 
+/** The code editor and the terminal act on a key even when its default is prevented. */
+const IGNORES_PREVENTED_KEYS = '.monaco-editor, .xterm'
+let takenKeyCode: string | null = null
+
+/** A key an app owner took, held or not, must not also edit the file or reach the program under focus. */
+function endTakenKey(event: KeyboardEvent): void {
+  if (!event.repeat) {
+    takenKeyCode = event.defaultPrevented ? event.code : null
+  }
+  if (
+    event.code === takenKeyCode &&
+    event.target instanceof Element &&
+    event.target.closest(IGNORES_PREVENTED_KEYS)
+  ) {
+    event.preventDefault()
+    event.stopPropagation()
+  }
+}
+
 function dispatch(type: AppKeyEventType, event: KeyboardEvent): void {
   // Why: like native listeners, owners added during a dispatch first see the next event.
   const snapshot = registrations[type].slice()
@@ -34,6 +53,9 @@ function dispatch(type: AppKeyEventType, event: KeyboardEvent): void {
     }
   } finally {
     event.stopImmediatePropagation = originalStop
+  }
+  if (type === 'keydown') {
+    endTakenKey(event)
   }
 }
 
