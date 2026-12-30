@@ -230,7 +230,7 @@ export function bindWritePtyOutputToXterm(session: WritePtyOutputToXtermSession)
     if (!ptyId) {
       return data
     }
-    if (typeof delivered.seq === 'number') {
+    if (data && typeof delivered.seq === 'number') {
       session.shownImageEscape.noteContinued()
     }
     // Remote-runtime seq counts frames, not chars, so it cannot locate a delivery in the stream.
