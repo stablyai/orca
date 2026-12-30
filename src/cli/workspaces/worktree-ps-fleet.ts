@@ -1,19 +1,16 @@
 // `orca worktree ps --since`: this computer's workspaces and every paired server's, in one list, each
 // row naming the bot it is under even when that bot lives here and the workspace on a server (its
 // parent on another machine, joined by each host's own installationId).
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   RuntimeWorktreePsResult,
   RuntimeWorktreePsSummary
-} from '../../shared/worktree/catalog/runtime-worktree-contracts'
-import { nameBotOwners } from '../../shared/bots/workspaces/bot-workspace-owner'
-import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { nameBotOwners } from '#shared/bots/workspaces/bot-workspace-owner'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { getDefaultUserDataPath } from '../runtime/profile/metadata'
 import { RuntimeClient } from '../runtime/client'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { WithAnnotatedHostScope } from '../hosts/omitted-host-scope-selectors'
 
 /** A paired host enriches `--since`; it must never hold the local listing open. */
