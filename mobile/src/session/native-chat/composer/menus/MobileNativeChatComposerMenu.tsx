@@ -1,5 +1,5 @@
 import { MobileNativeChatComposerMenuReservation } from '../field/MobileNativeChatComposerAllocation'
-import { useCallback, useMemo, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { MobileNativeChatComposerMenuLayer } from './MobileNativeChatComposerMenuLayer'
 import {
   FlatList,
@@ -101,14 +101,20 @@ export function MobileNativeChatComposerSuggestions({
   onOpenBotChats?: (row: Extract<ComposerMenuRow, { kind: 'bot' }>) => void
   nestedScrollEnabled?: boolean
 }) {
+  const open = props.rows.length > 0
+  const listed = useRef(props.rows)
+  useLayoutEffect(() => {
+    if (open) {
+      listed.current = props.rows
+    }
+  })
   return (
     <>
       <MobileNativeChatComposerMenuReservation />
-      {props.rows.length > 0 ? (
-        <MobileNativeChatComposerMenuLayer anchorRef={anchorRef}>
-          <MobileNativeChatComposerMenu {...props} />
-        </MobileNativeChatComposerMenuLayer>
-      ) : null}
+      <MobileNativeChatComposerMenuLayer anchorRef={anchorRef} open={open}>
+        {/* react-doctor-disable-next-line react-doctor/no-ref-current-in-render */}
+        <MobileNativeChatComposerMenu {...props} rows={open ? props.rows : listed.current} />
+      </MobileNativeChatComposerMenuLayer>
     </>
   )
 }

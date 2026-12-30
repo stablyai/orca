@@ -107,8 +107,6 @@ export function QuickCommandEditorForm({
         value={draft.label}
         onChangeText={(label) => onChange({ label })}
         placeholder={t('session.quickCommandEditorForm.labelPlaceholder', 'Start dev server')}
-        autoCapitalize="none"
-        autoCorrect={false}
         maxLength={MAX_QUICK_COMMAND_LABEL_LENGTH}
       />
 
