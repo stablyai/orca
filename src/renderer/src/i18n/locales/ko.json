@@ -29476,7 +29476,7 @@
       "batchRow": "<branch/>: <reason/>",
       "moreCount_one": "+{{count}}개 더 보기"
     },
-    "branchRestored": "Git에서 \"{{branch}}\"의 팁을 복원했습니다",
+    "branchRestored": "Git이 \"{{branch}}\" 브랜치의 마지막 커밋을 복원했습니다",
     "branchReflogWarning": "이전 reflog 항목이 사라졌을 수 있습니다.",
     "branchMissing": "로컬 브랜치 \"{{branch}}\"이(가) 없습니다",
     "branchRecoveryUnconfirmed": "\"{{branch}}\"의 복구를 확인하지 못했습니다",
