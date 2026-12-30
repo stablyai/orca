@@ -108,7 +108,7 @@ export function useRemoteFileBrowserFilterKeyCommands({
           (!preview || !previewMatchesInput(filter))
         if (preview?.loading || pathPending) {
           e.preventDefault()
-          if (!e.repeat) {
+          if (!e.repeat && !isImeOwnedKeyboardEvent(e)) {
             void openTypedPath(e.currentTarget)
           }
           return
