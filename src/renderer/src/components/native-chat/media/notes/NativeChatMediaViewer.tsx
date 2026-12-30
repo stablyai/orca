@@ -43,6 +43,7 @@ import {
   MEDIA_VIEWER_CURSOR_CLASS,
   nativeChatEscapeFinishes
 } from './native-chat-media-viewport-keys'
+import { NATIVE_CHAT_MEDIA_VIEWPORT_CLASS } from './native-chat-media-viewer-viewport-class'
 
 const NOOP = (): void => {}
 
@@ -369,7 +370,7 @@ function ViewerBody({
             }
           }}
           className={cn(
-            'relative size-full touch-none overflow-hidden outline-none',
+            NATIVE_CHAT_MEDIA_VIEWPORT_CLASS,
             !annotating && cursor && !imageCursor && MEDIA_VIEWER_CURSOR_CLASS[cursor]
           )}
         >
