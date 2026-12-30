@@ -30,7 +30,7 @@ function approvalsLoadFailed(): string {
   )
 }
 
-export type SetupHookTrust = {
+type SetupHookTrust = {
   contentHash: string
   scriptContent: string
 }

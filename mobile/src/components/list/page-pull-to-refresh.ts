@@ -21,7 +21,7 @@ const RELEASE_IDLE_MS = 100
 const REFRESHING_GRACE_MS = 100
 const TARGET_EVENTS = ['touchmove', 'touchend', 'touchcancel'] as const
 
-export type PullToRefreshParts = {
+type PullToRefreshParts = {
   root: HTMLElement
   indicator: HTMLElement
   glyph: HTMLElement

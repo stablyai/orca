@@ -1,6 +1,6 @@
 // Main stores isPreview only when true; frame-owned saves must omit false or mutate main’s model.
 
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 
 export function createdTabPreviewFlag(isPreview: boolean | undefined): Pick<Tab, 'isPreview'> {
   return isPreview ? { isPreview: true } : {}

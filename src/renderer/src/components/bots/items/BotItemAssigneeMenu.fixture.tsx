@@ -1,8 +1,8 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
-import { mascotAvatar } from '../../../../../shared/bot-avatar'
-import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
+import { mascotAvatar } from '#shared/bot-avatar'
+import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
 import { BotItemBody } from './BotItemView'
 
 const fixtureReleaseBot = {

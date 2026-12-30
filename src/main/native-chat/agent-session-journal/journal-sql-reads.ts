@@ -178,6 +178,8 @@ export function journalSqlReads(
     namedTurn: async (turnId) => (await read({ kind: 'named-turn', turnId })).turn,
     messageOptions: async (clientMessageId) =>
       (await read({ kind: 'message-options', clientMessageId })).options,
+    continuationTranscript: async (input) =>
+      (await read({ kind: 'continuation-transcript', input })).transcript,
     continuationContext: async (boundary, signal) =>
       (await read({ kind: 'continuation-context', boundary }, { signal })).context,
     continuationExcerpts: async (epoch, parts, signal) =>

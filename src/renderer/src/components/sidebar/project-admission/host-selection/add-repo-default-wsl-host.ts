@@ -1,6 +1,6 @@
-import { windowsRuntimeDefaultWslDistro } from '../../../../../../shared/execution-host/windows-runtime-default-wsl-distro'
-import { sameWslDistroName } from '../../../../../../shared/file-access/windows-path-access'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import { windowsRuntimeDefaultWslDistro } from '#shared/execution-host/windows-runtime-default-wsl-distro'
+import { sameWslDistroName } from '#shared/file-access/windows-path-access'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { SidebarHostOption } from '../../worktree-list/controls/sidebar-host-options'
 import { canSelectAddRepoHost } from './add-repo-host-availability'
 

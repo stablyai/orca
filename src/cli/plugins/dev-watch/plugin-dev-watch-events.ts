@@ -1,4 +1,4 @@
-import type { PluginHostStatus } from '../../../shared/plugins/plugin-list-entry'
+import type { PluginHostStatus } from '#shared/plugins/plugin-list-entry'
 import { formatPluginPanelCheck } from '../authoring/plugin-panel-check'
 import type { PluginDevWatchCheckResult } from './plugin-dev-watch-check'
 import { formatPluginEditorCheck } from '../authoring/plugin-editor-check'

@@ -1,5 +1,5 @@
 import type { IBuffer, IBufferCell, IBufferLine, Terminal } from '@xterm/xterm'
-import { isWideGlyphWrapPadding } from '../../../../../shared/terminal/viewport/terminal-line-applied-columns'
+import { isWideGlyphWrapPadding } from '#shared/terminal/viewport/terminal-line-applied-columns'
 
 const CONTEXT_SCROLLBACK_ROWS = 800
 const KITTY_PLACEHOLDER = '\u{10EEEE}'

@@ -21,7 +21,7 @@ export type WorkerApprovalRecordSentence =
   | 'workerEnded'
   | 'closedUnnamed'
 
-export type WorkerApprovalRecord = {
+type WorkerApprovalRecord = {
   tone: WorkerApprovalRecordTone
   sentence: WorkerApprovalRecordSentence
   tool: string

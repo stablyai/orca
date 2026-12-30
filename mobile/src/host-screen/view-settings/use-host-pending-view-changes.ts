@@ -18,14 +18,14 @@ import {
 } from './host-view-pending-changes'
 
 /** How the desktop answered: `waiting` keeps the change (no answer is not a refusal). */
-export type PendingViewOutcome = 'settled' | 'refused' | 'unavailable' | 'waiting'
+type PendingViewOutcome = 'settled' | 'refused' | 'unavailable' | 'waiting'
 
 export type PendingViewStatus = {
   pending: readonly PendingViewChange[]
   stale: boolean
 }
 
-export type PendingViewControls = {
+type PendingViewControls = {
   sendView: (patch: MobileViewPatch, payload: WorkspaceViewSettings) => Promise<PendingViewOutcome>
   /** `unavailable`: the host has no ui.setCollapsed. */
   sendCollapse: (key: string, collapsed: boolean) => Promise<PendingViewOutcome>

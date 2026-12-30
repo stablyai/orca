@@ -3,24 +3,24 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../../shared/bot-types'
-import { BOT_ACCESS_LINK_COPY } from '../../../../shared/bots/access/bot-access-link-copy'
+import type { Bot } from '#shared/bot-types'
+import { BOT_ACCESS_LINK_COPY } from '#shared/bots/access/bot-access-link-copy'
 import {
   redeemOnFirstHost,
   resolveAccessRequestNotHere,
   resolveBotLink,
   type BotLinkHostAnswer,
   type BotLinkResolution
-} from '../../../../shared/bots/links/bot-link-resolution'
+} from '#shared/bots/links/bot-link-resolution'
 import {
   openBotItemNumber,
   runBotItemLinkOpen
 } from '@/components/bots/items/opening/bot-item-open'
-import type { BotAccessRedeemOutcome } from '../../../../shared/connector-bot-access-contract'
+import type { BotAccessRedeemOutcome } from '#shared/connector-bot-access-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { reviewAccessRequest } from '@/lib/bot-access-requests'
 import {
   readBotHostIds,
@@ -38,9 +38,9 @@ import {
 } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { pairedBotThreadOpenDeps } from '@/lib/agent-session/open/open-existing-structured-session'
 import { activateStructuredAgentSessionById } from '@/lib/agent-session/structured-agent-session-tab-activation'
-import { isHome } from '../../../../shared/bots/workspaces/bot-homes'
-import type { BotDeepLink } from '../../../../shared/bot-deep-link'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { isHome } from '#shared/bots/workspaces/bot-homes'
+import type { BotDeepLink } from '#shared/bot-deep-link'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'

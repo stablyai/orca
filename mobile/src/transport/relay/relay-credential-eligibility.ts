@@ -22,7 +22,7 @@ export function isRelayGoingAway(error: unknown): boolean {
   return error instanceof RelayOuterError && !error.rejectedByRelayHello && error.code === 1001
 }
 
-export const FOREGROUND_IMMEDIATE_REDIAL_WINDOW_MS = 5_000
+const FOREGROUND_IMMEDIATE_REDIAL_WINDOW_MS = 5_000
 
 // First drop of a retained Relay right after foreground return is usually an OS-killed background socket.
 export function isTransportDropEligibleForImmediateRedial(args: {
