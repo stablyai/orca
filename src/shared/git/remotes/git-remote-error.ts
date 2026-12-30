@@ -123,7 +123,7 @@ const CREDENTIAL_STORE_NOISE_LINE = 'fatal: No credential store has been selecte
 // Why: ssh prints the cause unprefixed before this line, among follow-ups and notices (gitlab-shell banner, known-hosts, post-quantum).
 export const REMOTE_READ_FAILURE_LINE = 'fatal: Could not read from remote repository.'
 export const REMOTE_READ_FAILURE_CAUSE_PATTERN =
-  /^(?:ERROR:|Received disconnect|(?:\S+: )?Permission denied|Host key verification failed)/
+  /^(?:ERROR:|FATAL:|Received disconnect|(?:\S+: )?Permission denied|Host key verification failed)/
 const REMOTE_READ_FAILURE_NOISE_LINE_PATTERN =
   /^(?:(?:remote:)?[\s=]*|Warning: Permanently added .*|\*\* .*|Cloning into .*|warning: .*|error:)$/
 // Why: bound work and output against hostile multi-MB stderr.

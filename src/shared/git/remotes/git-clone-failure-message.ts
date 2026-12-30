@@ -98,7 +98,7 @@ function getGitCloneFailureLine(
     if (fatalIndex !== -1) {
       const fatalLine = line.slice(fatalIndex)
       return fatalLine === REMOTE_READ_FAILURE_LINE
-        ? (findSshFailureLine(scrubbedStderr) ?? fatalLine)
+        ? formatRemoteReadFailure(findSshFailureLine(scrubbedStderr))
         : formatGitCloneFailureLine(fatalLine, options)
     }
     const errorIndex = line.indexOf('error:')
@@ -108,6 +108,14 @@ function getGitCloneFailureLine(
   }
 
   return formatGitCloneFailureLine(fallbackLine ?? 'unknown error', options)
+}
+
+function formatRemoteReadFailure(cause: string | null): string {
+  if (cause === null) {
+    return REMOTE_READ_FAILURE_LINE
+  }
+  // Phones, older ones too, recognise a refusal by Git's closing line.
+  return isGitConnectionFailure(cause) ? cause : `${cause} ${REMOTE_READ_FAILURE_LINE}`
 }
 
 /** Git's closing line names no reason; ssh or the server printed it earlier. */
