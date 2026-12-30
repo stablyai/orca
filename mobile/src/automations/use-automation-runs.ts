@@ -219,7 +219,7 @@ export function useAutomationRuns(
     },
     reload: () => {
       noteReadTap(tapKey)
-      void load()
+      return load()
     },
     /** The scope these runs were listed under; its owner fences full-row reads. */
     scope: query
