@@ -189,7 +189,10 @@ export function createClaudeJournalTranslator(
     if (event.type === 'ended') {
       return finish(event.observedAt ?? Date.now(), event.failure?.kind === 'pluginInputRequired')
     }
-    turnActivity.alive()
+    // Orca's own report, not Claude's.
+    if (event.type !== 'options-reported') {
+      turnActivity.alive()
+    }
     turn.observeStartedSend(event.type === 'message' ? (event.startedSend ?? null) : null)
     const at = (event.type === 'message' ? event.observedAt : undefined) ?? Date.now()
     if (event.type === 'message') {
@@ -319,11 +322,12 @@ export function createClaudeJournalTranslator(
     adoptKept: (kept) => {
       promptCache.replayingKeptAgent()
       adoptKeptClaudeWork(turn, tools, kept, backgroundTasks, subagents, toolOrigins)
-      turnActivity.alive()
+      // It may be in a wait announced to the last app: counted from its next sign of life.
+      turnActivity.stopCounting()
     },
     dispose: () => {
       commandOutput.stopAll()
-      turnActivity.dispose()
+      turnActivity.stopCounting()
       delivery.dispose()
       flush()
       context.dispose()

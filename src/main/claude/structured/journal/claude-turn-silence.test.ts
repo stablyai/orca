@@ -244,19 +244,42 @@ it('says nothing while a question without a tool waits, and counts anew from its
   expect(silent()).toBe(true)
 })
 
-it('counts a turn taken over after a restart from the moment it was taken over', () => {
-  const { journal, silent } = chat()
+it('says nothing where the start of the turn is not loaded', () => {
+  const { items, send, silent } = runningTurn()
+  send(command)
+  vi.advanceTimersByTime(11 * MINUTE)
+  expect(silent()).toBe(false)
+  // A window opened now loads only the newest rows, here none of the running command.
+  items.splice(0)
+  expect(silent()).toBe(false)
+})
+
+it('counts a turn taken over after a restart only from its next sign of life', () => {
+  const before = runningTurn()
+  before.send(announcedRetry)
+  const { items, journal, send, silent } = chat()
+  items.push(...before.items)
   journal.adoptKept({
     turn: {
       sessionId: 'claude-1',
-      turnId: 'kept',
-      startedAt: -90 * MINUTE,
+      turnId: before.journal.currentTurnId!,
+      startedAt: 0,
       userItemId: 'prompt'
     },
     tools: [],
     backgroundTasks: [],
     subagentLaunches: new Map()
   })
+  journal.handle({
+    type: 'options-reported',
+    sessionId: 'orca',
+    fence: 1,
+    acquisitionGeneration: 'kept',
+    reportedOptions: {}
+  })
+  vi.advanceTimersByTime(19 * MINUTE)
+  expect(silent()).toBe(false)
+  send(signOfLife)
   vi.advanceTimersByTime(9 * MINUTE)
   expect(silent()).toBe(false)
   vi.advanceTimersByTime(MINUTE)

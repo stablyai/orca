@@ -19,11 +19,12 @@ export function createClaudeTurnActivityPublisher(
   turn: ClaudeOpenTurn,
   sink: StructuredAgentSessionEventSink
 ): {
-  /** A frame before it is read, a person's answer, or a turn taken over from an earlier run. */
+  /** A frame before it is read, or a person's answer. */
   alive: () => void
   publish: (event: ClaudeActivityEvent) => void
   reset: () => void
-  dispose: () => void
+  /** Until the next sign of life. */
+  stopCounting: () => void
 } {
   let readActivity = createClaudeProviderActivityReader()
   let activeTurnId: string | null = null
@@ -96,6 +97,6 @@ export function createClaudeTurnActivityPublisher(
       activeTurnId = null
       shown = null
     },
-    dispose: silence.stop
+    stopCounting: silence.stop
   }
 }
