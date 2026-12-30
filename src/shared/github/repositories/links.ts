@@ -5,7 +5,7 @@ import { openItemUrl } from '../../text/open-item-url'
 
 const GH_ITEM_PATH_RE = /^\/([^/]+)\/([^/]+)\/(issues|pull)\/(\d+)(?:\/.*)?$/i
 // The generic scanner needs a scheme; without one, a later https link wins over a bare one.
-const SCHEMELESS_GITHUB_IN_TEXT_RE = /(^|[\s([<|"'`])([*_~]*)((?:www\.)?github\.com\/)/gi
+const SCHEMELESS_GITHUB_IN_TEXT_RE = /(^|[\s<|"'`\p{Ps}\p{Pi}])([*_~]*)((?:www\.)?github\.com\/)/giu
 
 export type RepoSlug = {
   owner: string
