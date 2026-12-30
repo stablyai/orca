@@ -24,6 +24,10 @@ import {
 } from './terminal-multiplex-yielded-queries'
 
 const RECOVERY_REPEAT_MAX_DELAY_MS = 1_600
+// A frame larger than the viewer's window would never go out, and a control character takes six bytes as JSON.
+const SIGNAL_FRAME_CHARS = 16 * 1024
+// oxlint-disable-next-line no-control-regex -- terminal control sequences
+const SEQUENCE_BORDER = /\x07|\x1b(?!\\)/g
 
 /** The last recovery image sent; a daemon's image can show output that has yet to reach this process. */
 export type SentRecoveryImage = {
@@ -119,9 +123,28 @@ export function takeOutputAfterRecoveryImage(
   return rest
 }
 
-function signalFrame(data: string, coveredOutput = ''): TerminalOutputFrameChunk {
-  // Without a position it passes the viewer's cutoff.
-  return { ...standInOutputFrame(data, coveredOutput), isSignals: true }
+/** Cuts signals into pieces, between whole sequences. */
+function* splitSignals(signals: string): Generator<string> {
+  let start = 0
+  while (start < signals.length) {
+    SEQUENCE_BORDER.lastIndex = start + SIGNAL_FRAME_CHARS
+    const border = SEQUENCE_BORDER.exec(signals)
+    const end = border ? border.index + (border[0] === '\x07' ? 1 : 0) : signals.length
+    yield signals.slice(start, end)
+    start = end
+  }
+}
+
+function signalFrames(signals: string, coveredOutput = ''): TerminalOutputFrameChunk[] {
+  // Large signals and the replaced text together could be too large as well.
+  const isTogether = !coveredOutput || signals.length <= SIGNAL_FRAME_CHARS
+  const [first = '', ...more] = isTogether ? splitSignals(signals) : ['', ...splitSignals(signals)]
+  const frames = [
+    standInOutputFrame(first, coveredOutput),
+    ...more.map((data) => standInOutputFrame(data))
+  ]
+  // Without a position they pass the viewer's cutoff.
+  return frames.map((frame) => ({ ...frame, isSignals: true }))
 }
 
 function sendSignals(
@@ -133,7 +156,9 @@ function sendSignals(
   if (signals || coveredOutput) {
     // Signals must not land in the escape that the image ends in.
     const data = signals && `${LEAVE_SEQUENCE}${signals}`
-    connection.queueOrSendOutput(stream, signalFrame(data, coveredOutput))
+    for (const frame of signalFrames(data, coveredOutput)) {
+      connection.queueOrSendOutput(stream, frame)
+    }
   }
 }
 
@@ -220,7 +245,7 @@ export function dropQueuedOutputShownBySnapshot(
     image.signals = scan
   }
   if (signals || (isOutputNext && (isInSequence || before))) {
-    kept.push(signalFrame(`${LEAVE_SEQUENCE}${signals}`))
+    kept.push(...signalFrames(`${LEAVE_SEQUENCE}${signals}`))
   }
   replaceQueue(connection, stream, [...kept, ...retained])
   noteImageBeforeQueue(stream, image)
