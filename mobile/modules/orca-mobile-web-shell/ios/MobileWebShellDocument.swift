@@ -66,7 +66,7 @@ private let bridgeInstaller = """
   sink.postMessage(json)},configurable:false,writable:false,enumerable:true});
   Object.defineProperty(bridge,'onmessage',{get:function(){return handler},
   set:function(value){handler=typeof value==='function'?value:null},configurable:false,enumerable:true});
-  Object.defineProperty(bridge,'__deliver',{value:function(json){if(handler){handler({data:json})}},
+  Object.defineProperty(bridge,'__deliver',{value:function(json){if(handler){handler({data:json});return true}return false},
   configurable:false,writable:false,enumerable:false});
   Object.defineProperty(globalThis,'orcaBridge',{value:bridge,configurable:false,writable:false,enumerable:true});
   })();
@@ -74,7 +74,7 @@ private let bridgeInstaller = """
 
 /// Bind payload as JS value m, never script text. A missing installer must throw to reject undelivered posts.
 private let bridgeDeliver = """
-  globalThis.orcaBridge.__deliver(m)
+  return globalThis.orcaBridge.__deliver(m)
   """
 
 private final class MobileWebShellSchemeHandler: NSObject, WKURLSchemeHandler {
@@ -223,6 +223,8 @@ protocol MobileWebShellDocumentSink: AnyObject {
 /// One WKWebView and every fence on it, apart from React. The view hosts it and lays it out.
 final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate {
   weak var sink: MobileWebShellDocumentSink?
+  /// One of the app's own screens, which leaves room for a page kept ready behind it.
+  var isAppPage = false
   let webView: WKWebView
 
   private let schemeHandler = MobileWebShellSchemeHandler()
@@ -448,10 +450,13 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
     webView.evaluateJavaScript("if(typeof globalThis.__orcaStatusBarTap==='function'){globalThis.__orcaStatusBarTap()}")
   }
 
-  /// A frame from the shell itself, to the frame that spoke; nothing waits on its delivery.
-  func postHostFrame(_ json: String) {
-    guard let frame = bridgeTarget.frame else { return }
-    webView.callAsyncJavaScript(bridgeDeliver, arguments: ["m": json], in: frame, in: .page) { _ in }
+  /// A frame from the shell itself, to the frame that spoke; `ran` says whether a page handler took it.
+  @discardableResult func postHostFrame(_ json: String, ran: ((Bool) -> Void)? = nil) -> Bool {
+    guard let frame = bridgeTarget.frame else { return false }
+    webView.callAsyncJavaScript(bridgeDeliver, arguments: ["m": json], in: frame, in: .page) { result in
+      if case .success(let handled) = result { ran?((handled as? Bool) == true) } else { ran?(false) }
+    }
+    return true
   }
 
   private func installNetworkBlock(into controller: WKUserContentController) {

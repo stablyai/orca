@@ -75,6 +75,7 @@ export function useMobileTasksAddProject(
     active: false
   })
   const flow = useAddProjectFlow<AddFor>({
+    cloneScope: `tasks:${hostId}`,
     hosts,
     // `tag` is the item that started this add, even when a clone left running lands after another opens.
     onAdded: (repo, host, tag, current) => {

@@ -7,7 +7,7 @@ import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly'
 import remarkFrontmatter from 'remark-frontmatter'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
-import type { Element, ElementContent, Root } from 'hast'
+import type { Element, ElementContent, Root, Text } from 'hast'
 import { visitParents } from 'unist-util-visit-parents'
 import { remarkMarkdownDocLinks } from '../../markdown/documents/markdown-doc-links'
 import { MARKDOWN_FRONT_MATTER_FORMATS } from '../../markdown/source-scanning/markdown-frontmatter'
@@ -105,6 +105,40 @@ function rehypeNamedAnchorIds() {
   }
 }
 
+function normalizePreBreaks(node: Root | Element, inPre = false): void {
+  for (let index = 0; index < node.children.length; index += 1) {
+    const child = node.children[index]
+    if (child?.type !== 'element') {
+      continue
+    }
+    if (!inPre || child.tagName !== 'br') {
+      normalizePreBreaks(child, inPre || child.tagName === 'pre')
+      continue
+    }
+    const next = node.children[index + 1]
+    // A soft break already renders as `<br>` plus a newline; another newline would copy a blank line.
+    if (next?.type === 'text' && next.value.startsWith('\n')) {
+      continue
+    }
+    const { id } = child.properties
+    const newline: Text = { type: 'text', value: '\n', position: child.position }
+    node.children[index] =
+      typeof id === 'string'
+        ? {
+            type: 'element',
+            tagName: 'span',
+            properties: { id },
+            children: [newline],
+            position: child.position
+          }
+        : newline
+  }
+}
+
+function rehypeNormalizePreBreaks() {
+  return (tree: Root): void => normalizePreBreaks(tree)
+}
+
 // Authored ids are prefixed by the sanitizer; heading slugs are not.
 export const MARKDOWN_PREVIEW_HTML_ID_PREFIX = 'user-content-'
 
@@ -172,6 +206,7 @@ export const MARKDOWN_REMARK_PLUGINS: MarkdownPluginList = [
 export const MARKDOWN_REHYPE_NORMALIZATION_PLUGINS: MarkdownPluginList = [
   rehypeNamedAnchorIds,
   [rehypeSanitize, markdownPreviewSanitizeSchema],
+  rehypeNormalizePreBreaks,
   rehypeSlug
 ]
 function isHighlightedCodeElement(element: Element): boolean {

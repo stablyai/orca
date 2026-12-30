@@ -1,6 +1,6 @@
 import { collapsedPrefix, sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 
-export const PICKER_DESCRIPTION_MAX_CHARS = 240
+const PICKER_DESCRIPTION_MAX_CHARS = 240
 export const PICKER_ARGUMENT_HINT_MAX_CHARS = 80
 export const PICKER_DISPLAY_NAME_MAX_CHARS = 120
 

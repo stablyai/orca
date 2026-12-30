@@ -63,6 +63,10 @@ export type BackendTerminalIpcHost = {
  * and dispatches Row 5 terminal identity, spawn/attach, inspection and restoration calls.
  */
 export function createBackendTerminalIpcHost(
+  notices: Pick<
+    RuntimeDesktopSurface,
+    'showNotification' | 'removeNotifications' | 'requestDesktopAway' | 'translateNotification'
+  > = { showNotification: () => false },
   callHost?: (params: BackendRuntimeCoreIpcHostParams, signal?: AbortSignal) => Promise<unknown>
 ): BackendTerminalIpcHost {
   const invokeHandlers = new Map<string, PtyInvokeListener>()
@@ -104,7 +108,7 @@ export function createBackendTerminalIpcHost(
       documents?.resolveFullTrustWindowOfSender(sender) ?? null
   })
   setRuntimeDesktopSurface({
-    showNotification: () => false,
+    ...notices,
     hasWindow: (id) => windowSurface?.hasWindow?.(id) ?? false,
     hasLiveRenderer: (id) => windowSurface?.hasLiveRenderer?.(id) ?? false,
     sendToWindow: (id, ch, payload) => windowSurface?.sendToWindow?.(id, ch, payload) ?? false,
@@ -148,12 +152,11 @@ export function createBackendTerminalIpcHost(
     ...(isMainWindow ? { trustedMainWindow: true } : {})
   })
 
-  const dispatchNotify = (channel: string, senderId: number, args: unknown[]): void => {
+  const dispatchNotify = (channel: string, sender: PtyWebContents, args: unknown[]): void => {
     const listeners = onListeners.get(channel)
     if (!listeners?.length) {
       return
     }
-    const sender = documents?.sender(senderId) ?? syntheticSenders.getExistingOrEphemeral(senderId)
     const event = createSyntheticEvent(sender)
     for (const listener of listeners.slice()) {
       listener(event, ...args)
@@ -216,6 +219,15 @@ export function createBackendTerminalIpcHost(
         const handler = invokeHandlers.get(method)
         if (!sender || !method.startsWith('pty:') || !handler || signal.aborted) {
           throw new Error('Terminal operation is unavailable.')
+        }
+        if (
+          method === 'pty:kill' &&
+          typeof params === 'object' &&
+          params !== null &&
+          'quitBackendIncarnation' in params &&
+          params.quitBackendIncarnation !== binding.incarnation
+        ) {
+          return false
         }
         return handler(createSyntheticEvent(sender, binding.windowKey === 'main'), params)
       }
@@ -306,6 +318,21 @@ export function createBackendTerminalIpcHost(
         signal.addEventListener('abort', revokeAdmission, { once: true })
       }
 
+      // The control call can beat its window's terminal port to a replacement backend.
+      let admittedSender = documents?.sender(params.senderId)
+      if (
+        !admittedSender &&
+        documents &&
+        (params.channel === 'pty:spawn' || params.channel === 'pty:attachPane')
+      ) {
+        await documents.whenAdmitted(params.senderId, signal)
+        signal.throwIfAborted()
+        if (disposed) {
+          throw new Error('Backend terminal IPC host is disposed.')
+        }
+        admittedSender = documents.sender(params.senderId)
+      }
+      const sender = admittedSender ?? syntheticSenders.get(params.senderId)
       const inspectArg = params.args[0]
       const runningWorkCheckId =
         params.channel === 'pty:inspectProcess' &&
@@ -318,8 +345,7 @@ export function createBackendTerminalIpcHost(
 
       const onAbort =
         runningWorkCheckId !== null
-          ? () =>
-              dispatchNotify('pty:cancelRunningWorkCheck', params.senderId, [runningWorkCheckId])
+          ? () => dispatchNotify('pty:cancelRunningWorkCheck', sender, [runningWorkCheckId])
           : undefined
       if (onAbort) {
         activeWorkCancellations.add(onAbort)
@@ -327,10 +353,7 @@ export function createBackendTerminalIpcHost(
       }
 
       try {
-        const event = createSyntheticEvent(
-          documents?.sender(params.senderId) ?? syntheticSenders.get(params.senderId),
-          params.isMainWindow
-        )
+        const event = createSyntheticEvent(sender, params.isMainWindow)
         return await handler(event, ...params.args)
       } finally {
         if (onAbort) {
@@ -348,7 +371,10 @@ export function createBackendTerminalIpcHost(
       if (disposed) {
         return
       }
-      dispatchNotify(params.channel, params.senderId, params.args)
+      const sender =
+        documents?.sender(params.senderId) ??
+        syntheticSenders.getExistingOrEphemeral(params.senderId)
+      dispatchNotify(params.channel, sender, params.args)
     },
 
     cleanupSender,

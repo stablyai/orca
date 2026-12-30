@@ -21,7 +21,7 @@ const TAG_LINES: Partial<Record<ChatAppSource, string>> = {
   discord:
     '- On Discord, writing `<@id>` notifies that person: use it only when they need to see it.',
   teams:
-    '- On Microsoft Teams, writing `<@id>` notifies that person: use it only when they need to see it. `orca bot reply --choice` puts buttons under your `--text`.',
+    '- On Microsoft Teams, writing `<@id>` notifies that person: use it only when they need to see it. `orca bot reply --choice` puts buttons under your `--text`, and `--card-file` posts a card (`orca teams post --help` says how). `orca teams react` works only in the waking thread. A post there does not reach other bots, even when it names them: use Cross-bot below, or ask a person to tag the bot.',
   lark: '- On Feishu / Lark, writing `<@ou_…>` notifies that person or bot in the chat: use it only when they need to see it.'
 }
 
@@ -54,7 +54,7 @@ export function buildNonSlackChatAppLines(
       lines.push(
         readOnly
           ? `- ${app.label}: ${verbList} (\`${cli} ${app.command} --help\`).`
-          : `- ${app.label}, as yourself: ${verbList} (\`${cli} ${app.command} --help\`; never use it in the waking thread — use \`${cli} bot reply\`).`
+          : `- ${app.label}, as yourself: ${verbList} (\`${cli} ${app.command} --help\`; never ${source === 'teams' ? 'post with it' : 'use it'} in the waking thread — use \`${cli} bot reply\`).`
       )
     } else if (app.ownerOnly) {
       availableCount += 1

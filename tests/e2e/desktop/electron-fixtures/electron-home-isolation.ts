@@ -1,27 +1,11 @@
-import { mkdirSync, realpathSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { AGENT_ROOT_ENV_ALLOWLIST } from '../../../../src/main/ai-vault/scan-service/session-scanner-service-env'
-
-const RESTRICTED_ENV_KEYS = new Set([
-  'HOME',
-  'USERPROFILE',
-  'HOMEDRIVE',
-  'HOMEPATH',
-  'CODEX_HOME',
-  'ORCA_CODEX_HOME',
-  'ZCODE_DATA_BASE_DIR',
-  'ZCODE_PERSONAL_PROVIDER_CONFIG_FILE',
-  // Why: Orca's spawn hook writes Claude folder trust into the config this names.
-  'CLAUDE_CONFIG_DIR',
-  'ORCA_E2E_USER_DATA_DIR',
-  'ORCA_E2E_HOME_DIR',
-  'ORCA_DISABLE_MACOS_LOGIN_SHELL',
-  'ZDOTDIR',
-  'ORCA_ORIG_ZDOTDIR',
-  'BASH_ENV',
-  'ENV'
-])
+import {
+  HOME_ENV_KEYS,
+  isolatedHomeEnvironment
+} from '../../../../config/scripts/test-runtime/environment/isolated-home-environment.mjs'
+import { hideInheritedAgentPrograms } from './agent-free-path'
 
 type ElectronHomeIsolationOptions = {
   inheritedEnv: NodeJS.ProcessEnv
@@ -51,9 +35,7 @@ function assertOverlayDoesNotReplaceIsolation(
   overlay: NodeJS.ProcessEnv | Record<string, string>,
   overlayName: string
 ): void {
-  const restrictedKey = Object.keys(overlay).find((key) =>
-    RESTRICTED_ENV_KEYS.has(key.toUpperCase())
-  )
+  const restrictedKey = Object.keys(overlay).find((key) => HOME_ENV_KEYS.has(key.toUpperCase()))
   if (restrictedKey) {
     throw new Error(`${overlayName}.${restrictedKey} cannot override the E2E home boundary`)
   }
@@ -61,12 +43,6 @@ function assertOverlayDoesNotReplaceIsolation(
 
 function definedEnvEntries(env: NodeJS.ProcessEnv): [string, string][] {
   return Object.entries(env).flatMap(([key, value]) => (value === undefined ? [] : [[key, value]]))
-}
-
-function stripAmbientHomeAndCodexEnv(env: NodeJS.ProcessEnv): Record<string, string> {
-  return Object.fromEntries(
-    definedEnvEntries(env).filter(([key]) => !RESTRICTED_ENV_KEYS.has(key.toUpperCase()))
-  )
 }
 
 export function createElectronHomeIsolation({
@@ -79,22 +55,19 @@ export function createElectronHomeIsolation({
   assertOverlayDoesNotReplaceIsolation(launchEnv, 'launchEnv')
   assertOverlayDoesNotReplaceIsolation(extraEnv, 'orcaAppExtraEnv')
 
-  const requestedIsolatedHome = path.join(userDataDir, 'home')
-  mkdirSync(requestedIsolatedHome, { recursive: true, mode: 0o700 })
-  // Canonicalize macOS symlinks/Windows 8.3 aliases like git or worktree path comparisons miss new rows.
-  const isolatedHome = realpathSync.native(requestedIsolatedHome)
-  // Create roaming AppData before Electron 43’s Windows home lookup, which otherwise crashes with 0xFFFF7003.
-  if (process.platform === 'win32') {
-    mkdirSync(path.join(isolatedHome, 'AppData', 'Roaming'), { recursive: true })
-    mkdirSync(path.join(isolatedHome, 'AppData', 'Local'), { recursive: true })
-  }
+  const isolatedEnv = isolatedHomeEnvironment(inheritedEnv, userDataDir)
+  const isolatedHome = isolatedEnv.HOME
   // Refuse real HOME before launch; userData isolation alone does not change app.getPath(home).
   if (areSameHomePath(isolatedHome, realHome)) {
     throw new Error('Refusing to launch E2E with the developer home as its isolated HOME')
   }
 
-  const ambient = stripAmbientHomeAndCodexEnv(inheritedEnv)
-  if (extraEnv.ORCA_E2E_ISOLATE_SESSION_HISTORY === '1') {
+  const isolateSessionHistory =
+    (extraEnv.ORCA_E2E_ISOLATE_SESSION_HISTORY ??
+      launchEnv.ORCA_E2E_ISOLATE_SESSION_HISTORY ??
+      inheritedEnv.ORCA_E2E_ISOLATE_SESSION_HISTORY) === '1'
+  const ambient: Record<string, string> = { ...isolatedEnv }
+  if (isolateSessionHistory) {
     // Relocated agent homes bypass HOME, including mixed-case Windows environment keys.
     const roots = new Set<string>(AGENT_ROOT_ENV_ALLOWLIST)
     for (const key of Object.keys(ambient)) {
@@ -107,20 +80,26 @@ export function createElectronHomeIsolation({
       ambient.LOCALAPPDATA = path.join(isolatedHome, 'AppData', 'Local')
     }
   }
+  const requestedEnv: Record<string, string> = {
+    ...ambient,
+    ...Object.fromEntries(definedEnvEntries(launchEnv)),
+    ...extraEnv
+  }
+  if (process.platform !== 'win32' && requestedEnv.PATH) {
+    requestedEnv.PATH = hideInheritedAgentPrograms({
+      inheritedPath: inheritedEnv.PATH ?? '',
+      requestedPath: requestedEnv.PATH,
+      isolatedHome
+    })
+  }
 
   return {
     isolatedHome,
     realHome,
     env: {
-      ...ambient,
-      ...Object.fromEntries(definedEnvEntries(launchEnv)),
-      ...extraEnv,
-      HOME: isolatedHome,
-      USERPROFILE: isolatedHome,
+      ...requestedEnv,
       ORCA_E2E_USER_DATA_DIR: userDataDir,
-      ORCA_E2E_HOME_DIR: isolatedHome,
-      // macOS login resets HOME to the native account before the shell starts.
-      ...(process.platform === 'darwin' ? { ORCA_DISABLE_MACOS_LOGIN_SHELL: '1' } : {})
+      ORCA_E2E_HOME_DIR: isolatedHome
     }
   }
 }

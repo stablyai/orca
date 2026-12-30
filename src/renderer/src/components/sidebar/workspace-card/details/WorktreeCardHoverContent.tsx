@@ -43,7 +43,7 @@ const COMMENT_MARKDOWN_CLASS_NAME =
 
 export type WorktreeCardHoverContentProps = Omit<
   WorktreeCardDetailsHoverProps,
-  'children' | 'openDelay' | 'closeDelay' | 'onWorkspaceTitleEditingChange' | 'hoverControl'
+  'children' | 'onWorkspaceTitleEditingChange' | 'hoverControl'
 > & {
   detailsHoverControl: WorktreeCardDetailsHoverControl
   showIdentityHeader: boolean
@@ -67,6 +67,7 @@ export function WorktreeCardHoverContent({
   bot,
   branchName,
   workspaceTitle,
+  titleTab,
   identityNotes,
   renameFrom,
   identityOrder = 'workspace-first',
@@ -126,6 +127,7 @@ export function WorktreeCardHoverContent({
         align="start"
         sideOffset={8}
         variant="workspace-details"
+        motion="row"
         className="[&:not(:has(>:not(:only-child),>:only-child>:not([data-slot=collapsible]),>:only-child>[data-slot=collapsible]>:not([hidden])))]:hidden"
         {...{ [WORKTREE_NATIVE_CONTEXT_MENU_ATTR]: '' }}
         onClick={(event) => event.stopPropagation()}
@@ -138,6 +140,7 @@ export function WorktreeCardHoverContent({
             <WorktreeCardHoverIdentityHeader
               branchName={branchName}
               workspaceTitle={workspaceTitle}
+              tab={titleTab}
               identityNotes={identityNotes}
               renameFrom={renameFrom}
               identityOrder={identityOrder}

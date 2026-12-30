@@ -88,7 +88,7 @@ export const PRODUCTION_TEST_SEAM_SYMBOLS = [
   // Reference fixtures exclude the host's WSL history (ai-vault-scan-roots.ts)
   'ORCA_E2E_ISOLATE_SESSION_HISTORY',
 
-  // E2E harness helper (tests/layout-owner-e2e/helpers/window-tab-main-start-harness.ts)
+  // E2E harness helper (tests/layout-owner-e2e/electron-app/window-tab-main-start-harness.ts)
   'delayWindowTabTerminalCreate',
 
   // Test doubles, fixtures & _reset*ForTests helpers

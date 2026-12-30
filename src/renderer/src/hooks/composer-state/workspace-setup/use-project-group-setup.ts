@@ -88,9 +88,14 @@ export function useProjectGroupSetup(
     ...derived,
     support,
     commitHooks: (result: GroupHookCheckResult) => {
-      if (context) {
-        setInspection({ context, result })
+      if (!context) {
+        return
       }
+      // Only the answer of another group selected by now stays; one left from before must not block this.
+      const selected = selectedContext.current
+      setInspection((stored) =>
+        selected !== context && stored?.context === selected ? stored : { context, result }
+      )
     },
     decision,
     setDecision,
@@ -127,7 +132,7 @@ export function useProjectGroupSetup(
           .then(async () => {
             const saved = await useAppStore
               .getState()
-              .updateProjectGroup(group.id, { hookSettings }, { hostId })
+              .updateProjectGroup(group.id, { setupAgentStartupPolicy: policy }, { hostId })
               .catch(() => false)
             if (!saved) {
               const latest = await checkRuntimeGroupHooks(hostId, group.id, {

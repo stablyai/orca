@@ -10,6 +10,7 @@ import { computeWorkspaceRootAsync, getWorktreePathSettings } from '../paths/wor
 import { getWorktreeCreationMirrorDistro } from '../execution-host/project-runtime-git-options'
 import type { ProjectRuntimeResolutionStore } from '../execution-host/local-project-runtime-resolution'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { isWorktreeLocationInBlockedDistro } from './preparation/worktree-preparation-stopped-distro'
 import { newDriveProjectPinSettled } from '../../wsl/filesystem/wsl-drive-project-pending-pin'
 
 // Match create's mirror-distro resolution so root preparation cannot target a different directory.
@@ -52,7 +53,12 @@ export async function prepareLocalWorktreeRootUnlessStopped(
   store: Pick<WorktreeRootPreparationStore, 'getSettings' | 'getProjects'>,
   repo: Repo
 ): Promise<void> {
-  if (await blockedWslDistroForPath(repo.path, getWorktreeCreationMirrorDistro(store, repo))) {
+  const mirrorDistro = getWorktreeCreationMirrorDistro(store, repo)
+  const { workspaceDir } = getWorktreePathSettings(repo, store.getSettings(), mirrorDistro)
+  if (
+    (await blockedWslDistroForPath(repo.path, mirrorDistro)) ||
+    (await isWorktreeLocationInBlockedDistro(workspaceDir))
+  ) {
     return
   }
   await prepareLocalWorktreeRootForRepo(store, repo)
