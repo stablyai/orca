@@ -7,7 +7,6 @@ import type { MobileNativeChatCollapsedPrompt } from '../../session/native-chat/
 import { useThemedStyles } from '../../theme/themed-styles'
 import { MobileBotItemAskStrip } from './MobileBotItemAskCard'
 import { mobileBotItemPageStyles } from './MobileBotItemPage.styles'
-import { ITEM_STEP_ROW_HEIGHT } from './MobileBotItemStepRow'
 
 // The panel draws again for each height the dock reports, so it hears only the one it settles at.
 const SETTLED_MS = 60
@@ -17,6 +16,7 @@ export function MobileBotItemDock({
   card,
   strip,
   stepRow,
+  stepRowHeight,
   onHeight,
   children
 }: {
@@ -25,6 +25,7 @@ export function MobileBotItemDock({
   card: ReactNode
   strip: MobileNativeChatCollapsedPrompt | null
   stepRow: ReactElement | null
+  stepRowHeight: number
   onHeight: (height: number) => void
   children: ReactNode
 }) {
@@ -35,9 +36,9 @@ export function MobileBotItemDock({
     clearTimeout(settles.current)
     settles.current = setTimeout(() => onHeight(nativeEvent.layout.height), SETTLED_MS)
   }
-  const stepRowHeight = stepRow ? ITEM_STEP_ROW_HEIGHT : 0
+  const below = stepRow ? stepRowHeight : 0
   // As the dock's own cap leaves the card.
-  const { room, probe } = useDockRoom(0.6, stepRowHeight)
+  const { room, probe } = useDockRoom(0.6, below)
   return (
     <>
       {probe}
@@ -47,7 +48,7 @@ export function MobileBotItemDock({
             open={asking}
             room={room}
             // A toast over it lifts with it, not once it is there.
-            onOpens={(height) => onHeight(height + stepRowHeight)}
+            onOpens={(height) => onHeight(height + below)}
           >
             {card}
           </KeptFold>

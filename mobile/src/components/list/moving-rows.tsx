@@ -302,23 +302,34 @@ export function KeptFold({
   )
 }
 
-/** `share` of the height of the view it draws `probe` in, less `below`: the room of a card docked there. */
+/** `share` of the height inside the padding of the view it draws `probe` in, less `below`: the room of a
+ *  card docked there. */
 export function useDockRoom(share: number, below = 0): { room: number; probe: ReactElement } {
   const [height, setHeight] = useState(0)
   return {
     room: height && height * share - below,
     probe: (
-      <View
-        style={styles.probe}
-        pointerEvents="none"
-        onLayout={({ nativeEvent }) => setHeight(nativeEvent.layout.height)}
-      />
+      <View style={styles.probe} pointerEvents="none">
+        <View
+          style={styles.probed}
+          onLayout={({ nativeEvent }) => setHeight(nativeEvent.layout.height)}
+        />
+      </View>
     )
   }
 }
 
 const styles = StyleSheet.create({
-  probe: { position: 'absolute', top: 0, bottom: 0, width: 0 },
+  probe: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 0,
+    // Its parent's, which a keyboard ride writes on the element alone.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes CSS keywords through.
+    paddingBottom: 'inherit' as unknown as number
+  },
+  probed: { flex: 1 },
   list: { flexGrow: 1 },
   gone: { display: 'none' },
   kept: { flexShrink: 1, minHeight: 0 }

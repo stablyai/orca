@@ -8,9 +8,6 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { PhoneBotItemStepper } from './use-phone-bot-item-walk'
 
-const STEP_BUTTON = 40
-export const ITEM_STEP_ROW_HEIGHT = STEP_BUTTON + spacing.xs
-
 export function MobileBotItemStepRow({
   stepper,
   online
@@ -78,7 +75,7 @@ function StepButton({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   row: {
-    minHeight: STEP_BUTTON,
+    minHeight: 40,
     marginTop: spacing.xs,
     flexDirection: 'row',
     alignItems: 'center',
@@ -87,7 +84,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   place: { ...type.footnote, color: colors.textSecondary, flexShrink: 1 },
   button: {
     width: 56,
-    minHeight: STEP_BUTTON,
+    minHeight: 40,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.control
