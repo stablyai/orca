@@ -29276,7 +29276,6 @@
       "adcTitle": "Identifiants gcloud",
       "environment": "Environnement",
       "googleLogin": "Connexion Google",
-      "expired": "Expirée",
       "expiredUnused": "Expirée le {{date}} · non enregistrée",
       "expiredOn": "Expirée le {{date}}",
       "signInAgain": "Se reconnecter",
@@ -29529,7 +29528,10 @@
     "automaticSwitch": {
       "saveFailed": "Impossible d’enregistrer le changement de compte automatique",
       "title": "Changer de compte automatiquement",
-      "codexSystemDefaultNote": "Le changement automatique ne bascule que vers les comptes enregistrés dans Orca."
+      "codexSystemDefaultNote": "Le changement automatique ne bascule que vers les comptes enregistrés dans Orca.",
+      "offForOne": "Désactivé pour {{value0}}",
+      "offForTwo": "Désactivé pour {{value0}} et {{value1}}",
+      "offForMany": "Désactivé pour {{value0}} fournisseurs"
     },
     "pause": {
       "badge": "En pause",

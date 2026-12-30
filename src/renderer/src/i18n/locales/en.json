@@ -29071,7 +29071,6 @@
       "adcTitle": "gcloud credentials",
       "environment": "Environment",
       "googleLogin": "Google login",
-      "expired": "Expired",
       "expiredUnused": "Expired {{date}} · not saved",
       "expiredOn": "Expired {{date}}",
       "signInAgain": "Sign in again",
@@ -29319,7 +29318,10 @@
     "automaticSwitch": {
       "saveFailed": "Could not save automatic account switching",
       "title": "Switch accounts automatically",
-      "codexSystemDefaultNote": "Automatic switching only moves to accounts saved in Orca."
+      "codexSystemDefaultNote": "Automatic switching only moves to accounts saved in Orca.",
+      "offForOne": "Off for {{value0}}",
+      "offForTwo": "Off for {{value0}} and {{value1}}",
+      "offForMany": "Off for {{value0}} providers"
     },
     "pause": {
       "badge": "Paused",
