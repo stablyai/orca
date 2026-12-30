@@ -1,6 +1,6 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
-import { memo, useContext, useState } from 'react'
-import { View, Text, Pressable } from 'react-native'
+import { memo, useCallback, useContext, useRef, useState } from 'react'
+import { View, Text, Pressable, type HostInstance } from 'react-native'
 import { AlertTriangle, X } from 'lucide-react-native'
 import { SessionDockColumn } from './SessionDockColumn'
 import { SidebarPageDragContext } from './tabs/sidebar-page-drag'
@@ -23,6 +23,7 @@ import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-c
 import { useMobileDictationLive } from '../dictation/use-mobile-dictation-live'
 import { useThemedStyles } from '../theme/themed-styles'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
+import { MobileSessionColumnContext } from './mobile-session-column'
 import { MobileSessionDockOverlapContext } from './mobile-session-dock-overlap'
 import type { MobileSessionActiveContentController } from './mobile-session-active-content-controller'
 
@@ -79,9 +80,17 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
       controller.bulkClose.activeMarkdownTab != null ||
       controller.selection.activeSessionTab?.type === 'terminal'
   )
+  const columnRef = useRef<HostInstance>(null)
+  const setColumn = useCallback(
+    (node: HostInstance | null) => {
+      columnRef.current = node
+      swipeOpensSidebar(node)
+    },
+    [swipeOpensSidebar]
+  )
   return (
     <View style={styles.sessionContentRow} onLayout={handleSessionContentRowLayout}>
-      <View ref={swipeOpensSidebar} style={styles.sessionContentMain}>
+      <View ref={setColumn} style={styles.sessionContentMain}>
         {createWarning.setupUpdate ? (
           <View style={styles.createWarningNotice}>
             <View style={styles.createWarningNoticeRow}>
@@ -120,20 +129,22 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
             />
           </View>
         ) : null}
-        <MobileDictationLiveContext.Provider value={dictationLive}>
-          <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
-            <MobileSessionActiveContent
+        <MobileSessionColumnContext.Provider value={columnRef}>
+          <MobileDictationLiveContext.Provider value={dictationLive}>
+            <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
+              <MobileSessionActiveContent
+                controller={controller}
+                onTerminalHeightChange={setTerminalHeight}
+              />
+            </MobileSessionDockOverlapContext.Provider>
+            {/* Why: translate instead of resize so keyboard toggles don't trigger a server-side PTY viewport change. */}
+            <MobileSessionCommandDock
               controller={controller}
-              onTerminalHeightChange={setTerminalHeight}
+              terminalHeight={terminalHeight}
+              onOverlapChange={setDockOverlap}
             />
-          </MobileSessionDockOverlapContext.Provider>
-          {/* Why: translate instead of resize so keyboard toggles don't trigger a server-side PTY viewport change. */}
-          <MobileSessionCommandDock
-            controller={controller}
-            terminalHeight={terminalHeight}
-            onOverlapChange={setDockOverlap}
-          />
-        </MobileDictationLiveContext.Provider>
+          </MobileDictationLiveContext.Provider>
+        </MobileSessionColumnContext.Provider>
         <MobileSessionConnectionBanner controller={controller} connectionIssue={connectionIssue} />
       </View>
       {canDockPanel && activePanel !== null && (

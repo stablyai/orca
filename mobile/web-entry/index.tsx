@@ -296,6 +296,7 @@ bootstrapShellPage({
     // Expose shell keyboard height to hooks and plain functions.
     publishShellKeyboardSource({
       read: () => client.getShellSession()?.keyboardInset ?? 0,
+      motionMs: () => client.getShellSession()?.keyboardMotionMs,
       subscribe: client.onKeyboardInsetUpdate
     })
     startBlurringOnKeyboardClose()
