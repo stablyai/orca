@@ -1,8 +1,8 @@
-import { yieldToEventLoop as yieldToEventLoopTask } from '../../../../../../shared/concurrency/event-loop-yield'
+import { yieldToEventLoop as yieldToEventLoopTask } from '#shared/concurrency/event-loop-yield'
 import {
   BRACKETED_PASTE_END,
   BRACKETED_PASTE_START
-} from '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
+} from '#shared/terminal/input/terminal-bracketed-paste-text'
 import { iterateTerminalPastePlanChunks } from './terminal-paste-chunks'
 import { createRedactedPasteExecutionDiagnostic } from './terminal-paste-diagnostics'
 import {

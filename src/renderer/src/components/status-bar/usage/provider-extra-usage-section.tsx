@@ -2,14 +2,14 @@ import { useContext } from 'react'
 import type {
   ExtraUsageBalance,
   ProviderRateLimits
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import {
   formatCreditCount,
   roundCreditCount
-} from '../../../../../shared/agent-usage/display/credit-count-format'
-import { formatCurrencyAmount } from '../../../../../shared/agent-usage/display/currency-format'
-import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+} from '#shared/agent-usage/display/credit-count-format'
+import { formatCurrencyAmount } from '#shared/agent-usage/display/currency-format'
+import { isSpendWithoutLimit } from '#shared/agent-usage/display/usage-provider-windows'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatCompactExtraUsage } from './format-compact-extra-usage'

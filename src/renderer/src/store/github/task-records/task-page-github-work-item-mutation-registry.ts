@@ -4,8 +4,8 @@ import {
   getLastConfirmedClientValue,
   setLastConfirmedClientValue as storeLastConfirmedClientValue
 } from './task-page-github-confirmed-client-values'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import type {
   PendingOp,
   StickyHideEntry,
@@ -18,7 +18,7 @@ import {
   taskPageGitHubSnapshotKey
 } from './task-page-github-work-item-mutation-keys'
 import { clearTaskPageGitHubQuietStates } from './task-page-github-work-item-quiet-state'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 const listeners = createListenerSet()
 const pendingByKey = new Map<string, PendingOp>()
 const generations = new Map<string, number>()

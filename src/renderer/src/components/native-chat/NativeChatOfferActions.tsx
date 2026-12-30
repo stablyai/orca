@@ -6,17 +6,17 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot, useCardBot } from '@/lib/bot-catalog'
 import { callBotRpc, type BotOnHost } from '@/lib/bot-hosts'
-import { BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
+import { BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { ConnectorOfferSource } from '#shared/bots/connectors/bot-connector-offer-sources'
-import { BOTS_DISABLED_CODE } from '../../../../shared/bots-switch'
-import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
-import { RUNTIME_RPC_QUEUE_OVERLOAD_CODE } from '../../../../shared/remote-runtime/rpc/runtime-rpc-call-queue'
+import { BOTS_DISABLED_CODE } from '#shared/bots-switch'
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { RUNTIME_RPC_QUEUE_OVERLOAD_CODE } from '#shared/remote-runtime/rpc/runtime-rpc-call-queue'
 import {
   answerBotOffer,
   answerBotOfferAgain,
   BOT_OFFER_DISMISS_ANSWER,
   type BotOfferAnswerUpdate
-} from '../../../../shared/bots/requests/bot-offer-answers'
+} from '#shared/bots/requests/bot-offer-answers'
 import {
   RuntimeConnectionChangedBeforeSendError,
   RuntimeRpcCallError

@@ -2,27 +2,27 @@ import type { NativeChatRuntimeSessionAttachmentOwner } from './native-chat-atta
 import type {
   AgentSessionAttachmentUploadTarget,
   AgentSessionAttachmentPathUploadResult
-} from '../../../../../shared/agent-session/agent-session-attachments'
+} from '#shared/agent-session/agent-session-attachments'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   AGENT_SESSION_ATTACHMENT_PIPELINED_UPLOAD_RUNTIME_CAPABILITY,
   AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY
-} from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import { AGENT_SESSION_ATTACHMENT_STREAM_CAPABILITY } from '../../../../../shared/agent-session/agent-session-attachment-upload-stream'
+} from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { AGENT_SESSION_ATTACHMENT_STREAM_CAPABILITY } from '#shared/agent-session/agent-session-attachment-upload-stream'
 import { translate } from '@/i18n/i18n'
-import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../../shared/agent-session/failures/agent-session-write-notice-copy'
+import { AGENT_SESSION_WRITE_NOTICE_COPY } from '#shared/agent-session/failures/agent-session-write-notice-copy'
 import { useAppStore } from '@/store'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
-import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { relayedWslHostOf } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
   isRuntimeHostContactRevoked,
   lastVerifiedRuntimeStatus
-} from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
 import { unreachableUploadError } from '@/store/native-chat/drafts/native-chat-staged-upload-failure'
 import { nativeChatStagedUploadHostUnreachableNotice } from '@/store/native-chat/drafts/native-chat-staged-upload-host-wait'
 

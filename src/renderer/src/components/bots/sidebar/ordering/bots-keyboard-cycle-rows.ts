@@ -1,6 +1,6 @@
 // The Bots rows the Previous/Next workspace shortcut can step to and the homes they open.
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 /** A bot's row in the list: its entry key, its home, and the computer it runs on. */
 export type BotsCycleOwner = { entryKey: string; homeId: string; hostId: ExecutionHostId }
