@@ -142,9 +142,13 @@ export function withNestedBranchContext(
   const message = `${errorMessage(error)}${context}`
   // The parent's own gate refused; keep its proof. A child's refusal above stays a plain Error.
   if (error instanceof StructuredSessionTeardownRefusedError) {
-    return new StructuredSessionTeardownRefusedError(message, error.data.observation, {
+    const refusal = new StructuredSessionTeardownRefusedError(message, error.data.observation, {
       cause: error
     })
+    if (children.nestedBranchRecoveries) {
+      refusal.data.nestedBranchRecoveries = children.nestedBranchRecoveries
+    }
+    return refusal
   }
   return new Error(message, { cause: error })
 }

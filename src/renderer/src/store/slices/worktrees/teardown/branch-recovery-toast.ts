@@ -9,7 +9,7 @@ import {
 import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import { isolateBidi } from './preserved-branch-force-delete-failure'
 
-type BranchRecoveryScope = Pick<
+export type BranchRecoveryScope = Pick<
   PreservedBranchCleanup,
   'worktreeId' | 'hostId' | 'runtimeEnvironmentId'
 >
