@@ -316,17 +316,18 @@ export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcM
       event.sender.once('destroyed', abort)
       event.sender.once('render-process-gone', abort)
       let run: InstalledImportRun | undefined
-      let keepRun = false
+      const fileStep = args.browserFamily === 'file' && Boolean(runId)
+      let keepRun = fileStep
       try {
         const { importBrowserDataFromBrowser } =
           await import('../../browser/import/import-browser-data')
-        if (sourceStep) {
+        if (sourceStep || fileStep) {
           const { installedImportRun } = await import('../../browser/import/browser-import-run')
           if (controller.signal.aborted) {
             return { ok: false, reason: 'Import was canceled.' }
           }
           run = installedImportRun(event.sender, args)
-          if (!run) {
+          if (sourceStep && !run) {
             return {
               ok: false,
               reasonCode: 'importSourceExpired',
@@ -356,11 +357,11 @@ export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcM
             signal: controller.signal
           }
         )
-        keepRun = result.ok && sourceStep !== 'last'
+        keepRun = fileStep || (result.ok && sourceStep !== 'last')
         return result
       } finally {
-        if (!keepRun) {
-          run?.release()
+        if (keepRun && !controller.signal.aborted) {
+          run?.waitForNextStep()
         }
         if (runId) {
           tasks.delete(runId)

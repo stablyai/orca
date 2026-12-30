@@ -23,14 +23,21 @@ export function useBrowserImportFolder(
   const requestId = useRef<string | null>(null)
   const grant = useRef<string | null>(null)
 
-  const release = useCallback(() => {
-    for (const ref of [requestId, grant]) {
-      if (ref.current) {
-        void api?.release(ref.current).catch(() => {})
-        ref.current = null
-      }
+  const cancelPending = useCallback(() => {
+    if (requestId.current) {
+      void api?.release(requestId.current).catch(() => {})
+      requestId.current = null
+      setPending(null)
     }
   }, [api])
+
+  const release = useCallback(() => {
+    cancelPending()
+    if (grant.current) {
+      void api?.release(grant.current).catch(() => {})
+      grant.current = null
+    }
+  }, [api, cancelPending])
 
   useEffect(() => release, [release])
 
@@ -39,7 +46,6 @@ export function useBrowserImportFolder(
     setChoice(null)
     setError(null)
     setPath(value)
-    setPending(null)
   }
 
   async function choose(
@@ -79,7 +85,7 @@ export function useBrowserImportFolder(
       select(folderSource(result, result.profiles[0]))
     }
   }
-  return { choice, path, error, pending, edit, choose, api }
+  return { choice, path, error, pending, edit, choose, cancelPending, api }
 }
 
 export type ImportFolder = ReturnType<typeof useBrowserImportFolder>

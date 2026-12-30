@@ -41,12 +41,7 @@ export function retainImportSelection(
 ): () => void {
   const registry = selections.get(owner) ?? new Map<string, () => void>()
   selections.set(owner, registry)
-  let released = false
   const release = (): void => {
-    if (released) {
-      return
-    }
-    released = true
     clearTimeout(timer)
     unwatch()
     for (const id of ids) {

@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { BrowserDataImportRequest } from '#shared/browser/import/browser-data-import-types'
 import type { DetectedBrowser } from '../cookies/sources/browser-cookie-source-profiles'
-import { retainImportSelection } from './browser-import-selection'
+import { releaseImportSelection, retainImportSelection } from './browser-import-selection'
 
 type ProfileIdentity = { dev: bigint; ino: bigint; birthtimeNs: bigint }
 
@@ -13,41 +13,50 @@ export type InstalledImportRun = {
   profile?: string
   browser?: DetectedBrowser
   identity?: ProfileIdentity
-  release: () => void
+  waitForNextStep: () => void
 }
 
-const runs = new WeakMap<Electron.WebContents, Map<string, InstalledImportRun>>()
+const waiting = new WeakMap<Electron.WebContents, Map<string, InstalledImportRun>>()
 
 export function installedImportRun(
   owner: Electron.WebContents,
   request: BrowserDataImportRequest
 ): InstalledImportRun | undefined {
   const { runId, sourceStep, profileId, sshTargetId, browserFamily, browserProfile } = request
-  if (!runId || !sourceStep) {
+  if (!runId) {
     return undefined
   }
-  const active = runs.get(owner) ?? new Map<string, InstalledImportRun>()
-  const current = active.get(runId)
+  const paused = waiting.get(owner) ?? new Map<string, InstalledImportRun>()
+  const current = paused.get(runId)
+  const key = `run:${runId}`
   if (sourceStep !== 'first') {
-    return current?.destination === profileId &&
-      current.host === sshTargetId &&
-      current.family === browserFamily &&
-      current.profile === browserProfile
-      ? current
-      : undefined
+    if (
+      !current ||
+      current.destination !== profileId ||
+      current.host !== sshTargetId ||
+      (browserFamily !== 'file' &&
+        (current.family !== browserFamily || current.profile !== browserProfile))
+    ) {
+      return undefined
+    }
+    // The active request owns cancellation. Only the gap between steps has an expiry.
+    releaseImportSelection(owner, key)
+    return current
   }
   if (current) {
     return undefined
   }
+  waiting.set(owner, paused)
   const run: InstalledImportRun = {
     destination: profileId,
     host: sshTargetId,
     family: browserFamily,
     profile: browserProfile,
-    release: retainImportSelection(owner, [`run:${runId}`], () => active.delete(runId))
+    waitForNextStep() {
+      paused.set(runId, run)
+      retainImportSelection(owner, [key], () => paused.delete(runId))
+    }
   }
-  active.set(runId, run)
-  runs.set(owner, active)
   return run
 }
 
