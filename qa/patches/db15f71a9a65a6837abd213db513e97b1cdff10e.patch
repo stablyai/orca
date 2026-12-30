@@ -1,0 +1,560 @@
+diff --git a/src/main/managed-server/activation/orcad-activation-recovery.ts b/src/main/managed-server/activation/orcad-activation-recovery.ts
+index 2735417f524..2de7455a3cd 100644
+--- a/src/main/managed-server/activation/orcad-activation-recovery.ts
++++ b/src/main/managed-server/activation/orcad-activation-recovery.ts
+@@ -33,6 +33,7 @@ import { resumeInterruptedOrcadCandidate } from './orcad-interrupted-candidate-r
+ import { errorMessage } from '#shared/errors/error-message'
+ import { noteOrcadFailedStart } from './orcad-failed-starts'
+ import { isOrcadLaunchFailure } from './orcad-launch-failure'
++import { asQuotedError } from './orcad-quoted-error'
+ import { noteOrcadBunFailure } from './orcad-runtime-fallback-store'
+ import {
+   clearOrcadActivationFailure,
+@@ -59,6 +60,8 @@ export type OrcadActivationRecoveryResult =
+   /** A launch failure behind an unverifiable refusal still ended a run. */
+   | (OrcadManagedRefusal & {
+       launchFailure?: Error
++      /** `reason` quotes this error. */
++      quotedError?: Error
+       /** The slot guard's refusal, so callers' retry ladders read its verdict instead of retrying it. */
+       launchBlocked?: OrcadLaunchBlockedError
+     })
+@@ -162,6 +165,7 @@ async function recoverOnce(
+       reason:
+         `The interrupted activation could not be reconciled safely: ${errorMessage(error)} ` +
+         'The host remains fenced.',
++      ...asQuotedError(error),
+       ...(isOrcadLaunchFailure(error) ? { launchFailure: error } : {})
+     }
+   }
+diff --git a/src/main/managed-server/activation/orcad-candidate-preflight.ts b/src/main/managed-server/activation/orcad-candidate-preflight.ts
+index 92b4ed7cb77..95889cd2ce5 100644
+--- a/src/main/managed-server/activation/orcad-candidate-preflight.ts
++++ b/src/main/managed-server/activation/orcad-candidate-preflight.ts
+@@ -3,11 +3,13 @@ import {
+   OrcadPreflightUnansweredError,
+   preflightInstalledOrcad
+ } from '../install/orcad-remote-preflight'
++import { asQuotedError } from './orcad-quoted-error'
+ 
+ type OrcadCandidatePreflightFailure = {
+   // A failed preflight is remembered as host incompatibility; an unanswered one is retried next connect.
+   code: 'orcad_candidate_preflight_failed' | 'orcad_candidate_preflight_unanswered'
+   failure: string
++  quotedError?: Error
+ }
+ 
+ /** Preflight before any stop; asked to, the candidate also names the daemon generations under the served data root. */
+@@ -32,7 +34,8 @@ export async function preflightOrcadCandidate(
+         error instanceof OrcadPreflightUnansweredError
+           ? 'orcad_candidate_preflight_unanswered'
+           : 'orcad_candidate_preflight_failed',
+-      failure: `Candidate profile preflight failed; the incumbent was not stopped: ${errorMessage(error)}`
++      failure: `Candidate profile preflight failed; the incumbent was not stopped: ${errorMessage(error)}`,
++      ...asQuotedError(error)
+     }
+   }
+ }
+diff --git a/src/main/managed-server/activation/orcad-installed-activation.ts b/src/main/managed-server/activation/orcad-installed-activation.ts
+index af9ebf78481..3c276fd6e5a 100644
+--- a/src/main/managed-server/activation/orcad-installed-activation.ts
++++ b/src/main/managed-server/activation/orcad-installed-activation.ts
+@@ -35,6 +35,7 @@ import { captureOrcadActivationSnapshot } from './orcad-activation-snapshot-capt
+ import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
+ import { computeLocalOrcadBuildHash } from '../install/orcad-local-build-hash'
+ import { preflightOrcadCandidate } from './orcad-candidate-preflight'
++import { asQuotedError } from './orcad-quoted-error'
+ import type { OrcadActivationLockControl } from './orcad-activation-lock'
+ import type { OrcadActivateTransaction } from './orcad-activation-transaction'
+ import {
+@@ -120,7 +121,10 @@ export async function activateInstalledOrcad(
+     asksCandidate
+   )
+   if ('failure' in preflight) {
+-    return notActivated(preflight.code, preflight.failure, { startCheckFailed: true })
++    return notActivated(preflight.code, preflight.failure, {
++      startCheckFailed: true,
++      ...asQuotedError(preflight.quotedError)
++    })
+   }
+   const { hostDaemonProtocols } = preflight
+   plan = planFor(census, hostDaemonProtocols)
+@@ -331,6 +335,8 @@ export async function activateInstalledOrcad(
+     }
+     return notActivated(code, explained, {
+       startCheckFailed: true,
++      // The server's own last words stay in view.
++      ...(explained === located ? asQuotedError(launchError) : {}),
+       ...(launchError instanceof OrcadLaunchBlockedError && !incumbent
+         ? { launchBlocked: launchError }
+         : {})
+diff --git a/src/main/managed-server/activation/orcad-launch-blocked.ts b/src/main/managed-server/activation/orcad-launch-blocked.ts
+index 26beffff7c9..21036236511 100644
+--- a/src/main/managed-server/activation/orcad-launch-blocked.ts
++++ b/src/main/managed-server/activation/orcad-launch-blocked.ts
+@@ -1,5 +1,6 @@
+ // A launch the slot guard refused spawned nothing and changed nothing; name which check refused.
+ import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
++import { noteQuotedError } from './orcad-quoted-error'
+ import { quotePosixShellUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
+ import { ORCAD_LAUNCH_BLOCKED_FOLDER_KEY } from '../install/orcad-loopback-owner-gone-script'
+ import {
+@@ -191,8 +192,9 @@ export function endOrcadLaunchBlockStreaksOn(
+ export function orcadRecoveryRefusalError(refusal: {
+   reason: string
+   launchBlocked?: OrcadLaunchBlockedError
++  quotedError?: Error
+ }): Error {
+-  return refusal.launchBlocked ?? new Error(refusal.reason)
++  return refusal.launchBlocked ?? noteQuotedError(new Error(refusal.reason), refusal.quotedError)
+ }
+ 
+ /** Where the refused launch ran: inside an interrupted activation's recovery, or any other start. */
+diff --git a/src/main/managed-server/activation/orcad-quoted-error.ts b/src/main/managed-server/activation/orcad-quoted-error.ts
+new file mode 100644
+index 00000000000..2747e57f82e
+--- /dev/null
++++ b/src/main/managed-server/activation/orcad-quoted-error.ts
+@@ -0,0 +1,17 @@
++/** The error whose text another error quotes; beside it, as a `cause` would change retry ladders and telemetry. */
++const quoted = new WeakMap<Error, Error>()
++
++export function noteQuotedError<E extends Error>(error: E, source: Error | undefined): E {
++  if (source) {
++    quoted.set(error, source)
++  }
++  return error
++}
++
++export function quotedErrorOf(error: object): Error | undefined {
++  return error instanceof Error ? quoted.get(error) : undefined
++}
++
++export function asQuotedError(error: unknown): { quotedError?: Error } {
++  return error instanceof Error ? { quotedError: error } : {}
++}
+diff --git a/src/main/managed-server/install/orcad-remote-deploy.ts b/src/main/managed-server/install/orcad-remote-deploy.ts
+index b3250ee19c8..7c7c1927a08 100644
+--- a/src/main/managed-server/install/orcad-remote-deploy.ts
++++ b/src/main/managed-server/install/orcad-remote-deploy.ts
+@@ -90,6 +90,8 @@ export type OrcadDeployResult =
+       startCheckFailed?: true
+       /** The slot guard refused a first server's launch, so nothing runs. */
+       launchBlocked?: OrcadLaunchBlockedError
++      /** `reason` quotes this error. */
++      quotedError?: Error
+       /** This deploy uploaded the slot rather than finding it already installed. */
+       freshlyInstalled?: true
+       /** Full force may pass this uncounted-census deferral once the candidate proves no daemon. */
+diff --git a/src/main/wsl/host-lifecycle/wsl-host-first-connect.ts b/src/main/wsl/host-lifecycle/wsl-host-first-connect.ts
+index 1a3cbb93f8f..46f418dd8a1 100644
+--- a/src/main/wsl/host-lifecycle/wsl-host-first-connect.ts
++++ b/src/main/wsl/host-lifecycle/wsl-host-first-connect.ts
+@@ -22,10 +22,11 @@ import {
+ } from '../discovery/wsl-distro-unsupported'
+ import { confirmWslDistroRunsPastDeath } from '../orcad/wsl-orcad-background-death-check'
+ import { WslOrcadUnrecordedInstanceError } from '../orcad/wsl-orcad-instance-adoption'
+-import { isSshCommandExitError, isSshExecTimeout } from '../../ssh/remote-exec/remote-exec-command'
++import { isSshExecTimeout } from '../../ssh/remote-exec/remote-exec-command'
+ import { failedStepOf } from './wsl-host-failure-note'
+ import { askAgainAfterSleep, wslHostFailureReason, wslHostHangOf } from './wsl-host-failure-reason'
+ import { wslHostAddRefusal } from './wsl-host-add-admission'
++import { wslHostCommandErrors, wslHostQuotedCommand } from './wsl-host-quoted-command'
+ import { nodeDownloadBlockedMirror } from '../../managed-server/install/node-download-blocked'
+ import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
+ import { RemoteInstallOutOfSpaceError } from '../../managed-server/install/remote-install-out-of-space'
+@@ -68,10 +69,7 @@ export async function wslHostAddCommandRefusal(
+   error: unknown,
+   distro: string
+ ): Promise<WslHostAddRefusal | null> {
+-  const commands = sshFailureChain(error).filter(
+-    (node) => isSshCommandExitError(node) || isSshExecTimeout(node) || isCutOffCommand(node)
+-  )
+-  if (commands.length === 0) {
++  if (wslHostCommandErrors(error).length === 0) {
+     return null
+   }
+   const state = await confirmWslDistroRunsPastDeath(distro, performance.now(), {
+@@ -79,7 +77,7 @@ export async function wslHostAddCommandRefusal(
+   }).catch(() => 'unverifiable' as const)
+   const failureDetail = errorMessage(error)
+   // Only a stop says more than an error with words of its own.
+-  const quoted = commands.find((node) => failureDetail.includes(errorMessage(node)))
++  const quoted = wslHostQuotedCommand(error)
+   if (state !== 'stopped' && !quoted) {
+     return null
+   }
+@@ -104,11 +102,6 @@ export async function wslHostAddCommandRefusal(
+       }
+ }
+ 
+-/** The shell it ran in ended under it, as on a terminate: no exit status. */
+-function isCutOffCommand(node: object): boolean {
+-  return node instanceof Error && 'stdout' in node && 'exitCode' in node && node.exitCode === null
+-}
+-
+ export async function abandonWslHostAdd(connector: AddConnector, distro: string): Promise<void> {
+   await connector.disconnect(distro).catch(() => {})
+   await connector.releaseHolder(distro).catch(() => {})
+@@ -137,10 +130,12 @@ export async function connectForWslHostAdd(
+     const stillWanted = (): boolean => lateRefusal() === null
+     void noteWslHostSetupError(distro, error, { adding: true, stillWanted })
+     const typed = typedConnectRefusal(error, distro)
+-    const command = typed || options.noBoot ? null : await wslHostAddCommandRefusal(error, distro)
++    // A deferral can quote the command that failed too.
++    const own = typed && typed.kind !== 'deferred'
++    const command = own || options.noBoot ? null : await wslHostAddCommandRefusal(error, distro)
+     await abandonWslHostAdd(connector, distro)
+     if (typed) {
+-      return typed
++      return command ? withCommandText(typed, command) : typed
+     }
+     const kind = connectFailureKind(error)
+     // Only a stop says more than a distro that answered that it can't run Orca.
+@@ -165,6 +160,17 @@ export async function connectForWslHostAdd(
+   return { connection }
+ }
+ 
++/** The deferral stays one, in words that quote no command; a stop replaces it. */
++function withCommandText(
++  deferral: WslHostAddRefusal,
++  command: WslHostAddRefusal
++): WslHostAddRefusal {
++  const { message, errorCode, errorParams, failureDetail } = command
++  return command.kind === 'distro-stopped'
++    ? command
++    : { ...deferral, message, errorCode, errorParams, failureDetail }
++}
++
+ /** A distro Orca can't run in reads apart from a connect that may work on retry. */
+ function connectFailureKind(error: unknown): WslHostAddRefusal['kind'] {
+   return error instanceof OrcadHostUnsupportedError ||
+diff --git a/src/main/wsl/host-lifecycle/wsl-host-quoted-command.ts b/src/main/wsl/host-lifecycle/wsl-host-quoted-command.ts
+new file mode 100644
+index 00000000000..784464f3c59
+--- /dev/null
++++ b/src/main/wsl/host-lifecycle/wsl-host-quoted-command.ts
+@@ -0,0 +1,23 @@
++/** Finds the guest command whose raw text a WSL host failure would show the user. */
++import { errorMessage } from '#shared/errors/error-message'
++import { quotedErrorOf } from '../../managed-server/activation/orcad-quoted-error'
++import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
++import { isSshCommandExitError, isSshExecTimeout } from '../../ssh/remote-exec/remote-exec-command'
++
++export function wslHostCommandErrors(error: unknown): object[] {
++  return sshFailureChain(error)
++    .flatMap((node) => [node, ...sshFailureChain(quotedErrorOf(node))])
++    .filter(
++      (node) => isSshCommandExitError(node) || isSshExecTimeout(node) || isCutOffCommand(node)
++    )
++}
++
++export function wslHostQuotedCommand(error: unknown): object | undefined {
++  const text = errorMessage(error)
++  return wslHostCommandErrors(error).find((node) => text.includes(errorMessage(node)))
++}
++
++/** The shell it ran in ended under it, as on a terminate: no exit status. */
++function isCutOffCommand(node: object): boolean {
++  return node instanceof Error && 'stdout' in node && 'exitCode' in node && node.exitCode === null
++}
+diff --git a/src/main/wsl/host-lifecycle/wsl-host-removal.ts b/src/main/wsl/host-lifecycle/wsl-host-removal.ts
+index 2d18eaa59d0..51d867b6f81 100644
+--- a/src/main/wsl/host-lifecycle/wsl-host-removal.ts
++++ b/src/main/wsl/host-lifecycle/wsl-host-removal.ts
+@@ -15,6 +15,8 @@ import type { WslHostDistroCandidate } from './wsl-host-distro-list'
+ import type { WslHostConnector } from './wsl-host-connector-contract'
+ import { noteWslHostUserAction } from './wsl-host-user-actions'
+ import { forgetWslHostKeptForPeers, recordWslHostKeptForPeers } from './wsl-host-kept-for-peers'
++import { wslHostQuotedCommand } from './wsl-host-quoted-command'
++import { isSshExecTimeout } from '../../ssh/remote-exec/remote-exec-command'
+ import { stopAsHostAccount } from './wsl-host-account-migration'
+ import { WslDistroStoppedMeanwhileError } from '../orcad/connection/wsl-orcad-connection-errors'
+ import { WslDistroReplacedError } from '../orcad/wsl-orcad-replaced-distro'
+@@ -74,7 +76,11 @@ export async function removeWslHostServer(
+                 ...wslHostServerStopReason('serverIdentityReset'),
+                 forgotten: true
+               }
+-            : { stopped: false, verdict: 'unverifiable', reason: errorMessage(error) }
++            : {
++                stopped: false,
++                verdict: 'unverifiable',
++                ...(rawCommandStopReason(error, name) ?? { reason: errorMessage(error) })
++              }
+         }
+       )
+     }
+@@ -104,6 +110,22 @@ export async function removeWslHostServer(
+   return { serverStop: { ...serverStop, kept: true }, removed: false }
+ }
+ 
++/** Short words for a stop that failed in a guest command; the log keeps the whole error. */
++function rawCommandStopReason(
++  error: unknown,
++  distro: string
++): ReturnType<typeof wslHostServerStopReason> | null {
++  const command = wslHostQuotedCommand(error)
++  if (!command) {
++    return null
++  }
++  console.warn(`[wsl] Stopping the server of ${distro} for its Remove failed:`, error)
++  return wslHostServerStopReason(
++    isSshExecTimeout(command) ? 'removeCommandUnanswered' : 'removeCommandFailed',
++    { distro }
++  )
++}
++
+ /** A repeated Remove drops the host only when Orca couldn't reach it, never past proven live work. */
+ function mayForgetOnRetry(serverStop: Extract<WslHostServerStop, { stopped: false }>): boolean {
+   return serverStop.verdict !== 'live' && serverStop.reasonCode !== 'removalUnrecorded'
+diff --git a/src/main/wsl/orcad/connection/wsl-orcad-connection-errors.ts b/src/main/wsl/orcad/connection/wsl-orcad-connection-errors.ts
+index 769f3e6be27..b90971b1ff3 100644
+--- a/src/main/wsl/orcad/connection/wsl-orcad-connection-errors.ts
++++ b/src/main/wsl/orcad/connection/wsl-orcad-connection-errors.ts
+@@ -1,6 +1,7 @@
+ import type { WslRunningDistrosRead } from '../../discovery/wsl-background-distro-gate'
+ import { wslDistroHolderKey } from '../../discovery/wsl-distro-holder-record'
+ import type { WslOrcadLaunch } from '../wsl-orcad-launch-contract'
++import { noteQuotedError } from '../../../managed-server/activation/orcad-quoted-error'
+ import { confirmsRunning } from '../liveness/wsl-orcad-liveness-evidence'
+ import { offersSetAsideLeftovers, WslSetAsideRefusedError } from '../wsl-orcad-set-aside-leftovers'
+ import { errorMessage } from '#shared/errors/error-message'
+@@ -21,6 +22,7 @@ export class WslOrcadLaunchDeferredError extends Error {
+   constructor(readonly launch: WslOrcadDeferredLaunch) {
+     super(launch.reason, launch.launchBlocked ? { cause: launch.launchBlocked } : undefined)
+     this.name = 'WslOrcadLaunchDeferredError'
++    noteQuotedError(this, launch.quotedError)
+   }
+ }
+ 
+diff --git a/src/main/wsl/orcad/wsl-orcad-deploy.ts b/src/main/wsl/orcad/wsl-orcad-deploy.ts
+index 613a76df794..b8c83cfc155 100644
+--- a/src/main/wsl/orcad/wsl-orcad-deploy.ts
++++ b/src/main/wsl/orcad/wsl-orcad-deploy.ts
+@@ -265,7 +265,8 @@ async function launchOverTransport(
+       outcome: 'deferred',
+       distro: name,
+       ...deferredUpdate,
+-      ...(launchBlocked ? { launchBlocked } : {})
++      ...(launchBlocked ? { launchBlocked } : {}),
++      ...(deployed.quotedError ? { quotedError: deployed.quotedError } : {})
+     }
+   }
+   clearOrcadUpdateFailedThisLaunch(failureHost)
+diff --git a/src/main/wsl/orcad/wsl-orcad-launch-contract.ts b/src/main/wsl/orcad/wsl-orcad-launch-contract.ts
+index 89559598615..3890cdfd750 100644
+--- a/src/main/wsl/orcad/wsl-orcad-launch-contract.ts
++++ b/src/main/wsl/orcad/wsl-orcad-launch-contract.ts
+@@ -43,6 +43,8 @@ export type WslOrcadLaunch =
+       distro: string
+       /** The slot guard refused to start the new server or the incumbent; the deferral follows from that. */
+       launchBlocked?: OrcadLaunchBlockedError
++      /** `reason` quotes this error. */
++      quotedError?: Error
+     } & WslHostDeferredUpdate)
+ 
+ export type WslOrcadDeployOptions = {
+diff --git a/src/renderer/src/i18n/en-runtime-required.json b/src/renderer/src/i18n/en-runtime-required.json
+index 0cf7acf4a64..110c36d1f13 100644
+--- a/src/renderer/src/i18n/en-runtime-required.json
++++ b/src/renderer/src/i18n/en-runtime-required.json
+@@ -4196,6 +4196,8 @@
+         "runsAsOtherUser": "Runs as {{user}}. To use {{defaultUser}}, remove the host and add it again.",
+         "serverIdentityReset": "It runs a reset or reinstalled server, not the one this desktop paired with. Add the host again to pair with it.",
+         "distroStoppedMeanwhile": "{{distro}} stopped before Orca was done. Orca starts it again only when you ask it to.",
++        "removeCommandFailed": "Orca couldn’t confirm that its server in {{distro}} stopped.",
++        "removeCommandUnanswered": "{{distro}} didn’t answer in time while Orca was stopping its server.",
+         "serviceUnconfirmed": "The WSL service did not confirm whether the distro runs.",
+         "setAsideContainer": "Orca couldn’t check {{distro}}: Orca is also running in a container there. Nothing was changed. Close it in the container, then try again.",
+         "setAsideHolderUnproven": "Orca can’t confirm that the last server using this data has stopped. Close Orca anywhere else it’s connected to {{distro}}, then try again.",
+diff --git a/src/renderer/src/i18n/locales/de.json b/src/renderer/src/i18n/locales/de.json
+index 0c680764731..a35643a271c 100644
+--- a/src/renderer/src/i18n/locales/de.json
++++ b/src/renderer/src/i18n/locales/de.json
+@@ -196,6 +196,8 @@
+         "restartGaveUp_one": "Der Orca-Server in {{distro}} konnte nach {{count}} Versuch nicht neu gestartet werden",
+         "restartGaveUp_other": "Der Orca-Server in {{distro}} konnte nach {{count}} Versuchen nicht neu gestartet werden",
+         "distroStoppedMeanwhile": "{{distro}} wurde gestoppt, bevor Orca fertig war. Orca startet es erst wieder, wenn du es verlangst.",
++        "removeCommandFailed": "Orca konnte nicht bestätigen, dass sein Server in {{distro}} beendet wurde.",
++        "removeCommandUnanswered": "{{distro}} hat nicht rechtzeitig geantwortet, während Orca seinen Server beendet hat.",
+         "serviceUnconfirmed": "Der WSL-Dienst hat nicht bestätigt, ob die Distribution läuft.",
+         "peerCheckFailed": "Orca konnte den WSL-Host nicht fragen, ob eine andere Orca-Instanz auf diesem Computer ihn noch nutzt: {{detail}}",
+         "removalUnrecorded": "Orca konnte nicht erfassen, was nach dem Entfernen noch läuft: {{detail}}",
+diff --git a/src/renderer/src/i18n/locales/en.json b/src/renderer/src/i18n/locales/en.json
+index c46fe358fa6..00bb46b9eec 100644
+--- a/src/renderer/src/i18n/locales/en.json
++++ b/src/renderer/src/i18n/locales/en.json
+@@ -210,6 +210,8 @@
+         "restartGaveUp_one": "Could not restart the Orca server in {{distro}} after {{count}} attempt",
+         "restartGaveUp_other": "Could not restart the Orca server in {{distro}} after {{count}} attempts",
+         "distroStoppedMeanwhile": "{{distro}} stopped before Orca was done. Orca starts it again only when you ask it to.",
++        "removeCommandFailed": "Orca couldn’t confirm that its server in {{distro}} stopped.",
++        "removeCommandUnanswered": "{{distro}} didn’t answer in time while Orca was stopping its server.",
+         "serviceUnconfirmed": "The WSL service did not confirm whether the distro runs.",
+         "peerCheckFailed": "Orca couldn’t ask the WSL host whether another Orca on this computer still uses it: {{detail}}",
+         "removalUnrecorded": "Orca couldn’t record what this Remove left running: {{detail}}",
+diff --git a/src/renderer/src/i18n/locales/es.json b/src/renderer/src/i18n/locales/es.json
+index 18fa8b803cc..c7f424243c0 100644
+--- a/src/renderer/src/i18n/locales/es.json
++++ b/src/renderer/src/i18n/locales/es.json
+@@ -28740,6 +28740,8 @@
+         "restartGaveUp_other": "No se pudo reiniciar el servidor Orca en {{distro}} después de {{count}} intentos",
+         "restartGaveUp_many": "No se pudo reiniciar el servidor Orca en {{distro}} después de {{count}} intentos",
+         "distroStoppedMeanwhile": "{{distro}} se detuvo antes de que Orca terminara. Orca solo la vuelve a iniciar cuando tú lo pides.",
++        "removeCommandFailed": "Orca no pudo confirmar que su servidor en {{distro}} se detuvo.",
++        "removeCommandUnanswered": "{{distro}} no respondió a tiempo mientras Orca detenía su servidor.",
+         "serviceUnconfirmed": "El servicio WSL no confirmó si la distro está en ejecución.",
+         "peerCheckFailed": "Orca no pudo consultar al host WSL si otro Orca en este equipo aún lo usa: {{detail}}",
+         "removalUnrecorded": "Orca no pudo registrar qué quedó en ejecución tras esta eliminación: {{detail}}",
+diff --git a/src/renderer/src/i18n/locales/fr.json b/src/renderer/src/i18n/locales/fr.json
+index 8e6cae08163..5af3425e830 100644
+--- a/src/renderer/src/i18n/locales/fr.json
++++ b/src/renderer/src/i18n/locales/fr.json
+@@ -28108,6 +28108,8 @@
+         "restartGaveUp_other": "Impossible de redémarrer le serveur Orca dans {{distro}} après {{count}} tentatives",
+         "restartGaveUp_many": "Impossible de redémarrer le serveur Orca dans {{distro}} après {{count}} tentatives",
+         "distroStoppedMeanwhile": "{{distro}} s’est arrêtée avant qu’Orca ait terminé. Orca ne la redémarre que si vous le demandez.",
++        "removeCommandFailed": "Orca n’a pas pu confirmer l’arrêt de son serveur dans {{distro}}.",
++        "removeCommandUnanswered": "{{distro}} n’a pas répondu à temps pendant qu’Orca arrêtait son serveur.",
+         "serviceUnconfirmed": "Le service WSL n'a pas confirmé si la distro est en cours d'exécution.",
+         "peerCheckFailed": "Orca n'a pas pu demander à l'hôte WSL si un autre Orca sur cet ordinateur l'utilise encore : {{detail}}",
+         "removalUnrecorded": "Orca n'a pas pu enregistrer ce qui est resté en cours d'exécution après cette suppression : {{detail}}",
+diff --git a/src/renderer/src/i18n/locales/ja.json b/src/renderer/src/i18n/locales/ja.json
+index 67b9be5145a..5003a2cdd3b 100644
+--- a/src/renderer/src/i18n/locales/ja.json
++++ b/src/renderer/src/i18n/locales/ja.json
+@@ -27414,6 +27414,8 @@
+         "orcadUnanswered": "ディストリビューション内の Orca サーバーが応答しませんでした。",
+         "restartGaveUp_other": "{{count}} 回試行しましたが、{{distro}} 内の Orca サーバーを再起動できませんでした",
+         "distroStoppedMeanwhile": "Orca の処理が終わる前に {{distro}} が停止しました。Orca は、指示があったときにのみ再起動します。",
++        "removeCommandFailed": "{{distro}} 内の Orca サーバーが停止したことを確認できませんでした。",
++        "removeCommandUnanswered": "Orca がサーバーを停止している間に {{distro}} から時間内に応答がありませんでした。",
+         "serviceUnconfirmed": "WSL サービスからディストリビューションが実行中かどうかの確認が得られませんでした。",
+         "peerCheckFailed": "Orca は WSL ホストに、このコンピュータ上の別の Orca がまだ使用しているかを問い合わせられませんでした: {{detail}}",
+         "removalUnrecorded": "Orca は、今回の削除後も実行中のものを記録できませんでした: {{detail}}",
+diff --git a/src/renderer/src/i18n/locales/ko.json b/src/renderer/src/i18n/locales/ko.json
+index e7203a6800a..415eb04a39e 100644
+--- a/src/renderer/src/i18n/locales/ko.json
++++ b/src/renderer/src/i18n/locales/ko.json
+@@ -27426,6 +27426,8 @@
+         "restartGaveUp_one": "{{distro}}의 Orca 서버를 {{count}}회 시도했지만 다시 시작할 수 없습니다",
+         "restartGaveUp_other": "{{count}}회 시도 후에도 {{distro}}의 Orca 서버를 다시 시작하지 못했습니다",
+         "distroStoppedMeanwhile": "Orca가 작업을 마치기 전에 {{distro}}이(가) 중지되었습니다. Orca는 사용자가 요청할 때만 다시 시작합니다.",
++        "removeCommandFailed": "Orca가 {{distro}}에서 실행 중인 서버가 중지되었는지 확인하지 못했습니다.",
++        "removeCommandUnanswered": "Orca가 서버를 중지하는 동안 {{distro}}이(가) 제시간에 응답하지 않았습니다.",
+         "serviceUnconfirmed": "WSL 서비스가 배포판의 실행 여부를 확인해 주지 않았습니다.",
+         "peerCheckFailed": "Orca가 WSL 호스트에 이 컴퓨터의 다른 Orca가 아직 사용 중인지 확인을 요청하지 못했습니다: {{detail}}",
+         "removalUnrecorded": "Orca가 이번 제거 후에도 계속 실행 중인 항목을 기록하지 못했습니다: {{detail}}",
+diff --git a/src/renderer/src/i18n/locales/pt.json b/src/renderer/src/i18n/locales/pt.json
+index 0563ef2a60e..77cd570ea49 100644
+--- a/src/renderer/src/i18n/locales/pt.json
++++ b/src/renderer/src/i18n/locales/pt.json
+@@ -751,6 +751,8 @@
+         "restartGaveUp_other": "Não foi possível reiniciar o servidor Orca em {{distro}} após {{count}} tentativas",
+         "restartGaveUp_many": "Não foi possível reiniciar o servidor Orca em {{distro}} após {{count}} tentativas",
+         "distroStoppedMeanwhile": "{{distro}} parou antes de o Orca terminar. O Orca só a inicia novamente quando você pedir.",
++        "removeCommandFailed": "O Orca não conseguiu confirmar que o servidor dele em {{distro}} parou.",
++        "removeCommandUnanswered": "{{distro}} não respondeu a tempo enquanto o Orca parava o servidor dele.",
+         "serviceUnconfirmed": "O serviço WSL não confirmou se a distribuição está em execução.",
+         "peerCheckFailed": "O Orca não conseguiu consultar o host WSL para saber se outro Orca neste computador ainda o usa: {{detail}}",
+         "removalUnrecorded": "O Orca não conseguiu registrar o que continuou em execução após esta remoção: {{detail}}",
+diff --git a/src/renderer/src/i18n/locales/ru.json b/src/renderer/src/i18n/locales/ru.json
+index 1b4459705e4..f7cbd3d4df7 100644
+--- a/src/renderer/src/i18n/locales/ru.json
++++ b/src/renderer/src/i18n/locales/ru.json
+@@ -198,6 +198,8 @@
+         "restartGaveUp_few": "Не удалось перезапустить сервер Orca в {{distro}} после {{count}} попыток",
+         "restartGaveUp_many": "Не удалось перезапустить сервер Orca в {{distro}} после {{count}} попыток",
+         "distroStoppedMeanwhile": "{{distro}} остановился до того, как Orca закончила работу. Orca запустит его снова только по вашему запросу.",
++        "removeCommandFailed": "Orca не удалось подтвердить, что её сервер в {{distro}} остановлен.",
++        "removeCommandUnanswered": "{{distro}} не ответил вовремя, пока Orca останавливала свой сервер.",
+         "serviceUnconfirmed": "Служба WSL не подтвердила, запущен ли дистрибутив.",
+         "peerCheckFailed": "Orca не удалось спросить у сервера WSL, использует ли его ещё другой экземпляр Orca на этом компьютере: {{detail}}",
+         "removalUnrecorded": "Orca не удалось записать, что осталось работать после этого удаления: {{detail}}",
+diff --git a/src/renderer/src/i18n/locales/tr.json b/src/renderer/src/i18n/locales/tr.json
+index 337ae3a6721..ad9c466d68f 100644
+--- a/src/renderer/src/i18n/locales/tr.json
++++ b/src/renderer/src/i18n/locales/tr.json
+@@ -189,6 +189,8 @@
+         "restartGaveUp_one": "{{count}} denemeden sonra {{distro}} içindeki Orca sunucusu yeniden başlatılamadı",
+         "restartGaveUp_other": "{{count}} denemeden sonra {{distro}} içindeki Orca sunucusu yeniden başlatılamadı",
+         "distroStoppedMeanwhile": "{{distro}}, Orca işini bitirmeden durdu. Orca onu yalnızca siz istediğinizde yeniden başlatır.",
++        "removeCommandFailed": "Orca, {{distro}} içindeki sunucusunun durduğunu doğrulayamadı.",
++        "removeCommandUnanswered": "{{distro}}, Orca sunucusunu durdururken zamanında yanıt vermedi.",
+         "serviceUnconfirmed": "WSL hizmeti dağıtımın çalışıp çalışmadığını doğrulamadı.",
+         "peerCheckFailed": "Orca tarafından WSL ana makinesine bu bilgisayardaki başka bir Orca'nın onu hâlâ kullanıp kullanmadığı sorulamadı: {{detail}}",
+         "removalUnrecorded": "Bu kaldırma işleminden sonra nelerin çalışmaya devam ettiği Orca tarafından kaydedilemedi: {{detail}}",
+diff --git a/src/renderer/src/i18n/locales/zh-Hant.json b/src/renderer/src/i18n/locales/zh-Hant.json
+index 7319fd993fb..740d7f6e2ad 100644
+--- a/src/renderer/src/i18n/locales/zh-Hant.json
++++ b/src/renderer/src/i18n/locales/zh-Hant.json
+@@ -195,6 +195,8 @@
+         "orcadUnanswered": "發行版中的 Orca 伺服器未回應。",
+         "restartGaveUp_other": "嘗試 {{count}} 次後仍無法重新啟動 {{distro}} 中的 Orca 伺服器",
+         "distroStoppedMeanwhile": "{{distro}} 在 Orca 完成之前停止了。只有在你要求時，Orca 才會再次啟動它。",
++        "removeCommandFailed": "Orca 無法確認其在 {{distro}} 中的伺服器已停止。",
++        "removeCommandUnanswered": "{{distro}} 在 Orca 停止其伺服器期間未及時回應。",
+         "serviceUnconfirmed": "WSL 服務未確認此發行版是否正在執行。",
+         "peerCheckFailed": "Orca 無法向 WSL 主機詢問此電腦上的另一個 Orca 是否仍在使用該主機：{{detail}}",
+         "removalUnrecorded": "Orca 無法記錄此次移除後仍在執行的項目：{{detail}}",
+diff --git a/src/renderer/src/i18n/locales/zh.json b/src/renderer/src/i18n/locales/zh.json
+index 6598e9d5813..9eb0edcd8df 100644
+--- a/src/renderer/src/i18n/locales/zh.json
++++ b/src/renderer/src/i18n/locales/zh.json
+@@ -27430,6 +27430,8 @@
+         "orcadUnanswered": "发行版中的 Orca 服务器未响应",
+         "restartGaveUp_other": "尝试 {{count}} 次后仍无法重启 {{distro}} 中的 Orca 服务器",
+         "distroStoppedMeanwhile": "{{distro}} 在 Orca 完成之前停止了。只有在你要求时，Orca 才会再次启动它。",
++        "removeCommandFailed": "Orca 无法确认其在 {{distro}} 中的服务器已停止。",
++        "removeCommandUnanswered": "{{distro}} 在 Orca 停止其服务器期间未及时响应。",
+         "serviceUnconfirmed": "WSL 服务未确认该发行版是否正在运行",
+         "peerCheckFailed": "Orca 无法向 WSL 主机询问此电脑上的另一个 Orca 是否仍在使用该主机：{{detail}}",
+         "removalUnrecorded": "Orca 无法记录此次移除后仍在运行的内容：{{detail}}",
+diff --git a/src/renderer/src/runtime/hosts/wsl/wsl-host-failure-text.ts b/src/renderer/src/runtime/hosts/wsl/wsl-host-failure-text.ts
+index ece14961fb9..3fc0d54eff7 100644
+--- a/src/renderer/src/runtime/hosts/wsl/wsl-host-failure-text.ts
++++ b/src/renderer/src/runtime/hosts/wsl/wsl-host-failure-text.ts
+@@ -43,6 +43,30 @@ const DETAIL_COPY: Record<WslHostStatusDetailCode, (values: Values) => string |
+           { distro }
+         )
+   },
++  removeCommandFailed: ({ text }) => {
++    const distro = text('distro')
++    return distro === null
++      ? null
++      : translate(
++          'sidebar.wslHosts.statusDetails.removeCommandFailed',
++          DETAIL.removeCommandFailed,
++          {
++            distro
++          }
++        )
++  },
++  removeCommandUnanswered: ({ text }) => {
++    const distro = text('distro')
++    return distro === null
++      ? null
++      : translate(
++          'sidebar.wslHosts.statusDetails.removeCommandUnanswered',
++          DETAIL.removeCommandUnanswered,
++          {
++            distro
++          }
++        )
++  },
+   peerCheckFailed: ({ text }) => {
+     const detail = text('detail')
+     return detail === null
+diff --git a/src/shared/remote-runtime/wsl-hosts/wsl-host-failure-copy.ts b/src/shared/remote-runtime/wsl-hosts/wsl-host-failure-copy.ts
+index 92fdcdabf4b..532d581b924 100644
+--- a/src/shared/remote-runtime/wsl-hosts/wsl-host-failure-copy.ts
++++ b/src/shared/remote-runtime/wsl-hosts/wsl-host-failure-copy.ts
+@@ -48,6 +48,8 @@ export const WSL_HOST_STATUS_DETAIL_COPY = {
+   serviceUnconfirmed: 'The WSL service did not confirm whether the distro runs.',
+   distroStoppedMeanwhile:
+     '{{distro}} stopped before Orca was done. Orca starts it again only when you ask it to.',
++  removeCommandFailed: 'Orca couldn’t confirm that its server in {{distro}} stopped.',
++  removeCommandUnanswered: '{{distro}} didn’t answer in time while Orca was stopping its server.',
+   peerCheckFailed:
+     'Orca couldn’t ask the WSL host whether another Orca on this computer still uses it: {{detail}}',
+   removalUnrecorded: 'Orca couldn’t record what this Remove left running: {{detail}}',

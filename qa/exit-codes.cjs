@@ -8,6 +8,7 @@ cp.ChildProcess.prototype.spawn = function (o) {
   // this one command fails, each time, while the distro runs on
   const spoil = (x) => { if (!process.env.QA_SPOIL || !x.includes(process.env.QA_SPOIL) || !fs.existsSync(file + '.arm')) return null; note({ t: Date.now(), pid: 0, cut: x.slice(0, 600) }); return `(${'echo qa-failed >&2; exit 7'})` }
   if (file && process.env.QA_CUT && /wsl(\.exe)?$/i.test(String(o?.file))) { const i = (o.args ?? []).findIndex((x) => /\.store-lock/.test(x)), y = i > 0 ? cut(o.args[i]) : null; if (y) o.args[i] = y }
+  if (file && process.env.QA_SPOIL && /wsl(\.exe)?$/i.test(String(o?.file))) { const i = (o.args ?? []).findIndex((x) => String(x).includes(process.env.QA_SPOIL)), y = i > 0 ? spoil(String(o.args[i])) : null; if (y) o.args[i] = y }
   const r = real.apply(this, arguments), a = [o?.file, ...(o?.args ?? []).slice(1)].join(' ')
   if (file && /wsl(\.exe)?$/i.test(String(o?.file)) && !/--list|--status|--version/.test(a)) {
     const t = Date.now(), pid = this.pid, s = new Error().stack.split('\n').slice(2).filter((l) => !/node:internal/.test(l)).join('\n').slice(0, 1800)
