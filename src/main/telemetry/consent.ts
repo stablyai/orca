@@ -1,7 +1,7 @@
 // Centralize runtime consent precedence. Environment/CI overrides never mutate persisted preference, so removing them restores user intent.
 
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import type { TelemetryConsentState } from '../../shared/telemetry/telemetry-consent-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { TelemetryConsentState } from '#shared/telemetry/telemetry-consent-types'
 import type { Store } from '../persistence/loading-store/store'
 import { formatLocalDay, shiftDay } from '../usage/reporting/range-query/usage-calendar-range'
 import { getActiveTeamCapabilities } from '../orca-profiles/cloud-auth/active-team-capabilities'
