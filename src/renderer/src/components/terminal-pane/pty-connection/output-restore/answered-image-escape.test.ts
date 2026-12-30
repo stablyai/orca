@@ -57,3 +57,17 @@ it('keeps the clipboard write in output that never got to the terminal before an
   await vi.advanceTimersByTimeAsync(100)
   expect(written).toBe(`\x18\x1b^\x1b\\${CLIPBOARD}\x1b[3`)
 })
+
+it('makes the clipboard write that an answer ends in only after the answer is painted', async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session } = createRemotePane(getMainBufferSnapshot)
+  const [replayed, written]: string[][] = [[], []]
+  session.writeReplayData = (data) => void replayed.push(data)
+  session.writePtyOutputToXterm = (data) => void written.push(data)
+  session.markHiddenOutputRestoreNeeded()
+  answer(0, { seq: 20, pendingEscapeTailAnsi: CLIPBOARD.slice(0, -1) })
+  await vi.advanceTimersByTimeAsync(100)
+  // The terminal ignores clipboard writes while an image is painted.
+  expect(replayed.join('')).not.toContain(']52;')
+  expect(written.join('')).toBe(`\x18\x1b^\x1b\\${CLIPBOARD}`)
+})

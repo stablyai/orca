@@ -23,7 +23,7 @@ export class ShownImageEscape {
     seq: number | undefined
     pushedAs: number
     heldBack?: { tail: string; seq: number }
-    isStringEnded?: boolean
+    string?: string
   } | null = null
 
   /** @param imageNumber which of the images that the host pushed it is */
@@ -39,8 +39,8 @@ export class ShownImageEscape {
     if (tail.length > 1 && tail.endsWith('\x1b') && !mayBeReport(tail)) {
       // The app may keep back that ESC and all that follows it, so the string ends here.
       const heldBack = seq === undefined ? undefined : { tail: '\x1b', seq }
-      this.image = { tail: '', seq, pushedAs: Infinity, heldBack, isStringEnded: true }
-      return `${tail}\\`
+      this.image = { tail: '', seq, pushedAs: Infinity, heldBack, string: `${tail}\\` }
+      return ''
     }
     const heldBack = mayBeReport(tail) && seq !== undefined ? { tail, seq } : undefined
     this.image = { tail: heldBack ? '' : tail, seq, pushedAs: Infinity, heldBack }
@@ -101,9 +101,14 @@ export class ShownImageEscape {
     )
   }
 
+  /** The string whose end an answer cut in half. While an image paints, the terminal ignores clipboard writes. */
+  get stringToWriteAfterPaint(): string {
+    return this.image?.string ?? ''
+  }
+
   /** Whether the image ends at `seq` in the first half of a string's end, and does not tell the string. */
   hidesStringAt(seq: number): boolean {
-    return this.endsAt(seq, '\x1b') && this.image?.isStringEnded !== true
+    return this.endsAt(seq, '\x1b') && this.image?.string === undefined
   }
 
   get isPushed(): boolean {

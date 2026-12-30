@@ -244,15 +244,10 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
           }
           recordTerminalOutput(session.pane.terminal)
           await waitForTerminalReplayWritesParsed(session.pane.terminal)
-          if (
-            discardedSignals &&
-            !session.disposed &&
-            session.transport.getPtyId() === restorePtyId
-          ) {
-            session.writePtyOutputToXterm(
-              `${LEAVE_SEQUENCE}${discardedSignals}${session.shownImageEscape.tail}`,
-              true
-            )
+          const { stringToWriteAfterPaint, tail } = session.shownImageEscape
+          const signals = `${discardedSignals}${stringToWriteAfterPaint}`
+          if (signals && !session.disposed && session.transport.getPtyId() === restorePtyId) {
+            session.writePtyOutputToXterm(`${LEAVE_SEQUENCE}${signals}${tail}`, true)
           }
           if (session.deps.isVisibleRef.current) {
             presentPaneViewport(session.pane)
