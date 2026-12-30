@@ -7,6 +7,7 @@ import {
   flushNativeChatComposerDrafts,
   nativeChatComposerDraftWritesSettled
 } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import { editorFileWorkspaces } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { cancelPendingSimulatorPaneShutdown } from '@/lib/simulator/tabs/simulator-pane-shutdown-timers'
 import { flushPureClientDesktopOverlays } from '@/runtime/workspace-layout/server/pure-client-overlay-flush'
 import { useAppStore } from '@/store/index'
@@ -24,7 +25,7 @@ import {
 import { noteFilesGivenAway, takeBackGivenFiles } from '@/runtime/window-ownership/files-given-away'
 import { releasingWorkspacesByTransferId } from '@/runtime/window-ownership/releasing-workspaces'
 import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
-import { handUnsavedDiffTextsToEditTabs } from './unsaved-diff-text-handover'
+import { createUnsavedDiffTextHandover } from './unsaved-diff-text-handover'
 
 // Bound renderer flush inside main's 1 s quiesce timeout so ownership:released still delivers heldInput.
 export const RENDERER_DRAFT_FLUSH_BUDGET_MS = 850
@@ -108,7 +109,7 @@ function collectPtyWorkspaceMap(
  */
 function flushDraftsAndSessionForWorkspaces(
   workspaceKeys: ReadonlySet<string>,
-  scope: ReleaseScope,
+  handOverDiffTexts: () => Promise<boolean>[],
   flushPendingSessionWrite: () => Promise<void>
 ): {
   readonly promise: Promise<void>
@@ -135,7 +136,11 @@ function flushDraftsAndSessionForWorkspaces(
 
   const state = useAppStore.getState()
   const fileIds = state.openFiles
-    .filter((file) => workspaceKeys.has(file.worktreeId))
+    .filter((file) =>
+      [...editorFileWorkspaces(state.unifiedTabsByWorktree, file.id, file.worktreeId)].some((key) =>
+        workspaceKeys.has(key)
+      )
+    )
     .map((file) => file.id)
   if (fileIds.length > 0) {
     flushClosingEditorBuffers(state, fileIds)
@@ -166,13 +171,7 @@ function flushDraftsAndSessionForWorkspaces(
     )
   }
 
-  const diffTexts = handUnsavedDiffTextsToEditTabs(
-    workspaceKeys,
-    (tab) =>
-      !isGroupScopedRelease(scope) ||
-      scope.tabIds?.includes(tab.id) === true ||
-      scope.groupIds?.includes(tab.groupId) === true
-  )
+  const diffTexts = handOverDiffTexts()
   if (diffTexts.length > 0) {
     const handedOver = Promise.all(diffTexts).then(async (results) => {
       await flushPendingSessionWrite()
@@ -230,6 +229,8 @@ export function installWindowOwnershipReleaseListener(deps: {
   }
   const budgetMs = deps.flushBudgetMs ?? RENDERER_DRAFT_FLUSH_BUDGET_MS
 
+  const diffTexts = createUnsavedDiffTextHandover()
+
   setOwnershipReleasePostReplyDrain((transferId, heldInput) => {
     ownership.replyReleased({ transferId, heldInput })
   })
@@ -251,10 +252,22 @@ export function installWindowOwnershipReleaseListener(deps: {
       promise: flushWork,
       pendingLabels,
       hasFailed
-    } = flushDraftsAndSessionForWorkspaces(workspaceKeys, request, () => {
-      void flushPureClientDesktopOverlays()
-      return deps.flushPendingSessionWrite()
-    })
+    } = flushDraftsAndSessionForWorkspaces(
+      workspaceKeys,
+      () =>
+        diffTexts.handOver(
+          request.transferId,
+          request.workspaces,
+          (tab) =>
+            !isGroupScopedRelease(request) ||
+            request.tabIds?.includes(tab.id) === true ||
+            request.groupIds?.includes(tab.groupId) === true
+        ),
+      () => {
+        void flushPureClientDesktopOverlays()
+        return deps.flushPendingSessionWrite()
+      }
+    )
 
     let flushIncomplete = false
     void waitWithBudget(flushWork, budgetMs, () => {
@@ -281,6 +294,7 @@ export function installWindowOwnershipReleaseListener(deps: {
   const unsubAborted = ownership.onReleaseAborted(({ transferId }) => {
     releasingWorkspacesByTransferId.delete(transferId)
     takeBackGivenFiles(transferId)
+    diffTexts.takeBack(transferId)
     abortOwnershipReleaseHold(transferId, (ptyId, segment) =>
       segment.ackId !== undefined
         ? window.api.pty.writeAccepted(ptyId, segment.data, segment.inputKind)
@@ -308,6 +322,7 @@ export function installWindowOwnershipReleaseListener(deps: {
     const workspaceKeys = new Set(
       notice.workspaces.map((ws) => (ws.includes('|') ? getWorktreeIdFromHostIdentity(ws) : ws))
     )
+    diffTexts.settle(workspaceKeys)
     for (const wsKey of workspaceKeys) {
       cancelPendingSimulatorPaneShutdown(wsKey)
     }

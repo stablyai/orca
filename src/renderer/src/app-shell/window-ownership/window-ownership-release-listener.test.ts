@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import type { PureClientDesktopOverlayPatch } from '../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type {
@@ -65,7 +68,9 @@ import { installWindowOwnershipReleaseListener } from './window-ownership-releas
 import { createPureClientFreezeController } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
+import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
 import { drawTabsFromMain } from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 
@@ -305,6 +310,152 @@ describe('window ownership release listener draft flush budget', () => {
 
     expect(store.getState().editorDrafts).toEqual({ 'diff:big.csv': 'typed in the diff' })
   })
+
+  const typedDiff = (worktreeId: string) => ({
+    id: 'diff',
+    filePath: '/w1/a.txt',
+    relativePath: 'a.txt',
+    worktreeId,
+    language: 'plaintext',
+    mode: 'diff' as const,
+    diffSource: 'unstaged' as const,
+    isDirty: true
+  })
+  const releaseWithDiff = async (
+    state: Partial<AppState>,
+    request: OwnershipReleaseRequest,
+    whileReleasing?: () => void
+  ) => {
+    vi.useRealTimers()
+    const store = createTestStore()
+    store.setState({ editorDrafts: { diff: 'typed in the diff' }, ...state })
+    const getState = vi.spyOn(useAppStore, 'getState').mockImplementation(store.getState)
+    const main = await drawTabsFromMain(store)
+    if (state.unifiedTabsByWorktree) {
+      // The saved session main loads here has no diff tabs.
+      store.setState({ unifiedTabsByWorktree: state.unifiedTabsByWorktree })
+    }
+    dispose = installWindowOwnershipReleaseListener({ flushPendingSessionWrite: async () => {} })
+    onReleaseHandler?.(request)
+    whileReleasing?.()
+    await vi.waitFor(() => expect(replies).toHaveLength(1))
+    await main.settle()
+    return { store, close: () => (main.close(), getState.mockRestore()) }
+  }
+  const dirtyTexts = (state: AppState) =>
+    state.openFiles
+      .filter((file) => file.isDirty)
+      .map((file) => [
+        file.mode,
+        file.worktreeId,
+        getOpenFileExecutionHostId(file),
+        state.editorDrafts[file.id]
+      ])
+
+  it.each<[ExecutionHostId, string]>([
+    ['ssh:box', 'edit'],
+    [LOCAL_EXECUTION_HOST_ID, 'diff']
+  ])(
+    'moving the %s copy leaves the text of an SSH diff on its host, in the %s tab',
+    async (hostId, mode) => {
+      const row = { id: 'repo::/w1', repoId: 'repo', path: '/w1' }
+      const { store, close } = await releaseWithDiff(
+        {
+          worktreesByRepo: {
+            repo: [
+              makeWorktree({ ...row, hostId: 'local' }),
+              makeWorktree({ ...row, hostId: 'ssh:box' })
+            ]
+          },
+          activeWorktreeId: 'repo::/w1',
+          activeWorkspaceExecutionHostId: 'local',
+          openFiles: [
+            { ...typedDiff('repo::/w1'), id: '/w1/a.txt', mode: 'edit', isDirty: false },
+            { ...typedDiff('repo::/w1'), externalSshTargetId: 'box' }
+          ]
+        },
+        { transferId: 'tx-twin', workspaces: [workspaceIdentityOf(hostId, 'repo::/w1')] }
+      )
+      expect(replies).toEqual([{ transferId: 'tx-twin', heldInput: {} }])
+      expect(dirtyTexts(store.getState())).toEqual([
+        [mode, 'repo::/w1', 'ssh:box', 'typed in the diff']
+      ])
+      close()
+    }
+  )
+
+  it.each([
+    ['folder:f1', 'edit'],
+    ['repo::/w1', 'diff']
+  ])('moving %s leaves the text of a diff shown in the folder in its %s tab', async (key, mode) => {
+    const { store, close } = await releaseWithDiff(
+      {
+        worktreesByRepo: {
+          repo: [makeWorktree({ id: 'repo::/w1', repoId: 'repo', path: '/w1', hostId: 'local' })]
+        },
+        openFiles: [typedDiff('repo::/w1')],
+        unifiedTabsByWorktree: {
+          'folder:f1': [
+            {
+              id: 'tab-diff',
+              entityId: 'diff',
+              groupId: 'g1',
+              worktreeId: 'folder:f1',
+              contentType: 'diff',
+              label: 'a.txt',
+              customLabel: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: 0
+            }
+          ]
+        }
+      },
+      {
+        transferId: 'tx-folder',
+        workspaces: [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key)]
+      }
+    )
+    expect(replies).toEqual([{ transferId: 'tx-folder', heldInput: {} }])
+    expect(dirtyTexts(store.getState())).toEqual([
+      [mode, 'repo::/w1', 'local', 'typed in the diff']
+    ])
+    if (mode === 'edit') {
+      expect(
+        buildWorkspaceSessionPayload(store.getState()).openFilesByWorktree?.['repo::/w1']
+      ).toEqual([expect.objectContaining({ dirtyDraftContent: 'typed in the diff' })])
+    }
+    close()
+  })
+
+  it.each(['after', 'before'])(
+    'gives a diff its text back when the move is refused %s the handover ends',
+    async (when) => {
+      const abort = () => onReleaseAbortedHandler?.({ transferId: 'tx-abort' })
+      const { store, close } = await releaseWithDiff(
+        {
+          worktreesByRepo: {
+            repo: [makeWorktree({ id: 'repo::/w1', repoId: 'repo', path: '/w1', hostId: 'local' })]
+          },
+          openFiles: [typedDiff('repo::/w1')]
+        },
+        {
+          transferId: 'tx-abort',
+          workspaces: [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo::/w1')]
+        },
+        when === 'before' ? abort : undefined
+      )
+      if (when === 'after') {
+        expect(dirtyTexts(store.getState())[0]?.[0]).toBe('edit')
+        abort()
+      }
+      expect(dirtyTexts(store.getState())).toEqual([
+        ['diff', 'repo::/w1', 'local', 'typed in the diff']
+      ])
+      expect(store.getState().editorDrafts).toEqual({ diff: 'typed in the diff' })
+      close()
+    }
+  )
 
   it('marks flushIncomplete when a chat draft write is refused by storage', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
