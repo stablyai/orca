@@ -9,11 +9,18 @@ import {
 } from '../../plugins/hooks/plugin-hook-dispatch'
 import { readAgentToolCall, type AgentToolCallOwner } from './agent-tool-call-reader'
 
-/** Sent by hook scripts that print Orca's answer as Claude Code's PreToolUse decision. */
+/** Sent by hook scripts that print Orca's answer as an agent's PreToolUse decision. */
 export const AGENT_TOOL_DECISION_HEADER = 'x-orca-hook-decision'
 export const CLAUDE_PRE_TOOL_USE_DECISION = 'claude-pre-tool-use-v1'
+export const CODEX_PRE_TOOL_USE_DECISION = 'codex-pre-tool-use-v1'
 // Why 6 s: the script waits 8 s at most, so Orca answers (or passes) before it gives up.
 const DECISION_BUDGET_MS = 6_000
+const CODEX_REWRITE_MAX_BYTES = 64 * 1024
+const CODEX_REWRITE_MAX_DEPTH = 16
+const FORBIDDEN_REWRITE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
+type PreToolUseDecisionMode = 'claude' | 'codex'
+type SanitizedJsonResult = { ok: true; value: unknown } | { ok: false }
 
 function record(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -21,14 +28,132 @@ function record(value: unknown): Record<string, unknown> | null {
     : null
 }
 
-function claudePreToolUse(fields: Record<string, unknown>): string {
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false
+  }
+  const proto: unknown = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+function sanitizeCodexJsonObject(
+  value: Record<string, unknown>,
+  depth: number
+): SanitizedJsonResult {
+  if (Object.getOwnPropertySymbols(value).length > 0) {
+    return { ok: false }
+  }
+  const entries: [string, unknown][] = []
+  for (const key of Object.getOwnPropertyNames(value)) {
+    if (
+      FORBIDDEN_REWRITE_KEYS.has(key) ||
+      !Object.prototype.propertyIsEnumerable.call(value, key)
+    ) {
+      return { ok: false }
+    }
+    const raw = value[key]
+    if (raw === undefined) {
+      continue
+    }
+    const clean = sanitizeCodexJsonValue(raw, depth + 1)
+    if (!clean.ok) {
+      return clean
+    }
+    entries.push([key, clean.value])
+  }
+  return { ok: true, value: Object.fromEntries(entries) }
+}
+
+function sanitizeCodexJsonValue(value: unknown, depth: number): SanitizedJsonResult {
+  if (depth > CODEX_REWRITE_MAX_DEPTH) {
+    return { ok: false }
+  }
+  if (value === null || typeof value === 'boolean' || typeof value === 'string') {
+    return { ok: true, value }
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? { ok: true, value } : { ok: false }
+  }
+  if (Array.isArray(value)) {
+    const next: unknown[] = []
+    for (const item of value) {
+      const clean = sanitizeCodexJsonValue(item, depth + 1)
+      if (!clean.ok) {
+        return clean
+      }
+      next.push(clean.value)
+    }
+    return { ok: true, value: next }
+  }
+  return isPlainObject(value) ? sanitizeCodexJsonObject(value, depth) : { ok: false }
+}
+
+function preToolUseDecision(fields: Record<string, unknown>): string {
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', ...fields } })
+}
+
+function resolvePreToolUseDecisionMode(
+  source: AgentHookSource,
+  headers: IncomingHttpHeaders
+): PreToolUseDecisionMode | null {
+  const decisionHeader = headers[AGENT_TOOL_DECISION_HEADER]
+  if (source === 'claude' && decisionHeader === CLAUDE_PRE_TOOL_USE_DECISION) {
+    return 'claude'
+  }
+  if (source === 'codex' && decisionHeader === CODEX_PRE_TOOL_USE_DECISION) {
+    return 'codex'
+  }
+  return null
+}
+
+function formatCodexCommandRewrite(originalInput: unknown, decidedInput: unknown): string | null {
+  if (!isPlainObject(originalInput) || typeof originalInput.command !== 'string') {
+    return null
+  }
+  if (!isPlainObject(decidedInput)) {
+    return null
+  }
+  const sanitized = sanitizeCodexJsonObject(decidedInput, 0)
+  if (!sanitized.ok || !isPlainObject(sanitized.value)) {
+    return null
+  }
+  const rewrittenCommand = sanitized.value.command
+  if (
+    typeof rewrittenCommand !== 'string' ||
+    rewrittenCommand.trim().length === 0 ||
+    rewrittenCommand.includes('\0') ||
+    rewrittenCommand === originalInput.command
+  ) {
+    return null
+  }
+  // Codex requires permissionDecision: "allow" alongside updatedInput for PreToolUse rewrites.
+  const answer = preToolUseDecision({
+    permissionDecision: 'allow',
+    updatedInput: sanitized.value
+  })
+  return Buffer.byteLength(answer, 'utf8') <= CODEX_REWRITE_MAX_BYTES ? answer : null
+}
+
+function formatPreToolUseAnswer(
+  mode: PreToolUseDecisionMode,
+  originalInput: unknown,
+  decidedInput: unknown
+): string | null {
+  if (mode === 'codex') {
+    return formatCodexCommandRewrite(originalInput, decidedInput)
+  }
+  const input = record(decidedInput)
+  // Claude Code takes only an object; any other change is left out.
+  return input && JSON.stringify(input) !== JSON.stringify(originalInput)
+    ? preToolUseDecision({ updatedInput: input })
+    : null
 }
 
 /**
  * Runs `agent.tool.before`/`.after` for one hook post. Returns Claude Code's PreToolUse answer
- * when the script asked for one (`deny`, or changed input that still goes through the person's
- * usual approval), else null: Orca then answers 204 and the agent carries on. Fails open.
+ * (`deny`, or changed input that still goes through the person's usual approval) or Codex's
+ * PreToolUse command rewrite (`permissionDecision: "allow"` with `updatedInput`) when the script
+ * asked for one, else null: Orca then answers 204 and the agent carries on. Fails open.
  */
 export async function answerAgentToolPluginHooks(
   source: AgentHookSource,
@@ -48,9 +173,8 @@ export async function answerAgentToolPluginHooks(
     notifyPluginHook('agent.tool.after', call.payload)
     return null
   }
-  const decides =
-    source === 'claude' && headers[AGENT_TOOL_DECISION_HEADER] === CLAUDE_PRE_TOOL_USE_DECISION
-  if (!wantsBefore || !decides) {
+  const decisionMode = resolvePreToolUseDecisionMode(source, headers)
+  if (!wantsBefore || !decisionMode) {
     notifyPluginHook('agent.tool.before', call.payload)
     return null
   }
@@ -67,14 +191,11 @@ export async function answerAgentToolPluginHooks(
       ),
       budget
     ])
-    const input = record(decided?.input)
-    // Claude Code takes only an object; any other change is left out.
-    return input && JSON.stringify(input) !== JSON.stringify(call.payload.input)
-      ? claudePreToolUse({ updatedInput: input })
-      : null
+    return decided ? formatPreToolUseAnswer(decisionMode, call.payload.input, decided.input) : null
   } catch (error) {
-    return error instanceof PluginHookDeniedError
-      ? claudePreToolUse({
+    // Deny handling for Codex stays scoped to #57404; never turn a denial into an allow rewrite.
+    return decisionMode === 'claude' && error instanceof PluginHookDeniedError
+      ? preToolUseDecision({
           permissionDecision: 'deny',
           permissionDecisionReason: `${error.pluginKey}: ${error.reason}`
         })
