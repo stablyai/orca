@@ -118,11 +118,15 @@ async function manualPickChat({
   let settings = {}
   let limits: ProviderRateLimits | null = null
   const accountHome = () => ({ variable: 'CODEX_HOME' as const, path: homePath })
+  let requests = 0
   const sources = usageLimitAccountSources({
     rateLimits: () => ({
       usageReadingAccount: () => (limits ? readingSource : null),
       usageReading: () => limits,
-      requestUsageReading: () => true
+      requestUsageReading: () => {
+        requests++
+        return true
+      }
     }),
     settings: () => settings,
     shellEnvironment: async () => ({}),
@@ -201,6 +205,7 @@ async function manualPickChat({
     ready,
     rest,
     hostContinues,
+    requests: () => requests,
     waits,
     pickB: async (offset: number, manual = true, keepAgent = false) => {
       selected = 'b'
@@ -792,7 +797,8 @@ it.each(['unreadable', 'spent briefly'] as const)(
 )
 
 it('continues once when the picked account has room after sleeping across a distant reset', async () => {
-  const { pickB, pass } = await manualPickChat({ reset: NOW + 72 * HOUR, switchingOn: true })
+  const reset = NOW + 72 * HOUR
+  const { pickB, pass, requests } = await manualPickChat({ reset, switchingOn: true })
   await pickB(2_000)
   const spent = reading(100, NOW + 3_000)
   spent.weekly!.resetsAt = null
@@ -803,4 +809,17 @@ it('continues once when the picked account has room after sleeping across a dist
   const sent = await pass(73 * HOUR + 3 * MINUTE, room)
   expect(sent).toHaveLength(1)
   expect(await pass(74 * HOUR, room)).toEqual(sent)
+  expect(requests()).toBe(0)
+
+  const awake = await manualPickChat({ reset })
+  await awake.pickB(2_000)
+  await awake.pass(3_000, spent)
+  expect(awake.requests()).toBe(1)
+  await awake.pass(25 * HOUR, spent)
+  await awake.pass(71 * HOUR, spent)
+  expect(awake.requests()).toBe(1)
+  await awake.pass(72 * HOUR, spent)
+  expect(await awake.pass(73 * HOUR, spent)).toEqual([])
+  expect(awake.requests()).toBe(2)
+  expect(await awake.pass(74 * HOUR, room)).toHaveLength(1)
 })
