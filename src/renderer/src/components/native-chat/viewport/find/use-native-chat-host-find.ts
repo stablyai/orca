@@ -83,6 +83,22 @@ function startLanding(
   })
 }
 
+/** The host's hit for a drawn match that ends an older page, whose replies are not drawn yet. */
+function hitAtPageEnd(
+  match: Range,
+  pageEnd: string | undefined,
+  result: NativeChatFindResult | null,
+  index: number
+): NativeChatFindHit | null {
+  if (!pageEnd || nativeChatFindEntryOf(match) !== pageEnd) {
+    return null
+  }
+  const entry = result?.covered.find((row) => row.itemId === pageEnd)
+  return entry?.contextBefore === undefined
+    ? null
+    : { ...entry, index, occurrence: index - entry.startIndex }
+}
+
 type DrawnRange = { from: number; to: number }
 type SearchRequest = { search: NativeChatHostFind['search'] | undefined; query: string }
 type SearchAnswer = {
@@ -130,7 +146,7 @@ export function useNativeChatHostFind({
   const itemOf = useMemo(() => new Map((items ?? []).map((item) => [item.itemId, item])), [items])
   const liveItems = host?.liveItems
   const windowEnd = host?.windowEnd
-  const windowEndIsFixed = host?.windowEndIsFixed
+  const extendableEnd = host?.windowEndIsFixed ? undefined : windowEnd
   const settled = useMemo(() => (liveItems ? nativeChatFindSettledKey(liveItems) : ''), [liveItems])
 
   const dropLanding = (): void => {
@@ -345,21 +361,16 @@ export function useNativeChatHostFind({
       stepRef.current?.abort()
       dropLanding()
       if (index !== -1) {
-        if (
-          windowEnd &&
-          !windowEndIsFixed &&
-          nativeChatFindEntryOf(drawnMatches[index]) === windowEnd
-        ) {
-          const entry = current.result?.covered.find((row) => row.itemId === windowEnd)
-          if (entry && entry.contextBefore !== undefined) {
-            const globalIndex = nativeChatFindHostIndexAt(merge, next)
-            setHostActive({ answer: current, place: next })
-            landRef.current(
-              { ...entry, index: globalIndex, occurrence: globalIndex - entry.startIndex },
-              query
-            )
-            return
-          }
+        const hit = hitAtPageEnd(
+          drawnMatches[index],
+          extendableEnd,
+          current.result,
+          nativeChatFindHostIndexAt(merge, next)
+        )
+        if (hit) {
+          setHostActive({ answer: current, place: next })
+          landRef.current(hit, query)
+          return
         }
         setHostActive(null)
         drawn.select(index)
@@ -398,19 +409,7 @@ export function useNativeChatHostFind({
           }
         })
     },
-    [
-      activePlace,
-      current,
-      drawn,
-      drawnMatches,
-      merge,
-      query,
-      range,
-      request,
-      search,
-      windowEnd,
-      windowEndIsFixed
-    ]
+    [activePlace, current, drawn, drawnMatches, extendableEnd, merge, query, range, request, search]
   )
 
   return merge
