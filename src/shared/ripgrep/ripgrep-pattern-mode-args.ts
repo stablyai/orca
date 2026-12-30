@@ -25,11 +25,14 @@ export function ripgrepPatternArgs(
   return { modeArgs: ['--engine', 'auto', ...(crlf ? ['--crlf'] : [])], pattern: portable }
 }
 
+/** What rg counts as part of a word, its Unicode `\w`. */
+const WORD_CHARACTER = '[\\p{Alphabetic}\\p{M}\\p{Nd}\\p{Pc}\\p{Join_Control}]'
+
 // Why: --word-regexp wants a non-word character on both sides, so `total(` misses `total(items)`. As in the
 // editor's Find, only an end of the query that is part of a word has to be the end of a word.
 function wholeWordTextArgs(query: string): { modeArgs: string[]; pattern: string } {
-  const startsInWord = /^[\p{L}\p{M}\p{N}_]/u.test(query)
-  const endsInWord = /[\p{L}\p{M}\p{N}_]$/u.test(query)
+  const startsInWord = new RegExp(`^${WORD_CHARACTER}`, 'u').test(query)
+  const endsInWord = new RegExp(`${WORD_CHARACTER}$`, 'u').test(query)
   if ((startsInWord && endsInWord) || query.includes('\n')) {
     return { modeArgs: ['--word-regexp', '--fixed-strings'], pattern: query }
   }
