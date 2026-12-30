@@ -593,7 +593,8 @@
         "installCanceled": "L'installation a été annulée",
         "manifestV2Unsupported": "Les extensions Manifest V2 ne sont plus prises en charge",
         "onlyChromeWebStore": "Seules les extensions du Chrome Web Store peuvent être importées",
-        "turnedOff": "Les extensions de navigateur sont désactivées dans les Paramètres."
+        "turnedOff": "Les extensions de navigateur sont désactivées dans les Paramètres.",
+        "alreadyDisabled": "Déjà installée. Activez-la dans Extensions."
       },
       "historyNotFound": "Aucun historique de navigation trouvé dans {{browser}}.",
       "historyPermissionDenied": "macOS a refusé l'accès à l'historique de {{browser}}. Accordez l'accès complet au disque à Orca dans les Réglages Système.",
@@ -800,6 +801,175 @@
         "turnOn": "Activer",
         "turnOff": "Désactiver",
         "toggle": "Utiliser l’interface de chat par défaut"
+      },
+      "customAcp": {
+        "addButton": "Ajouter un agent",
+        "title": "Agents ACP personnalisés",
+        "description": "Ajoutez des agents depuis le registre ACP officiel ou définissez vos propres connecteurs ACP stdio pour l’interface de chat.",
+        "searchAcp": "acp",
+        "searchRegistry": "registre",
+        "searchCustom": "personnalisé",
+        "searchConnector": "connecteur",
+        "searchBringYourOwn": "apportez le vôtre",
+        "errorEnv": "Ligne de variable d’environnement non valide : {{line}}. Utilisez KEY=value.",
+        "envLabel": "Variables d’environnement (facultatif)",
+        "envPlaceholder": "MISTRAL_API_KEY=...\nLOG_LEVEL=info",
+        "iconUrlLabel": "URL de l’icône (facultatif)",
+        "iconUrlPlaceholder": "https://example.com/icon.svg",
+        "fullAccessArgsLabel": "Arguments d’accès complet",
+        "fullAccessArgsPlaceholder": "--always-approve",
+        "fullAccessArgsHelp": "Indicateurs supplémentaires facultatifs ajoutés au lancement en mode Accès complet.",
+        "loginCommandLabel": "Commande de connexion",
+        "loginCommandPlaceholder": "vibe login",
+        "permissionModesLabel": "ID des modes d’autorisation ACP imposés par l’agent (facultatif)",
+        "permissionModesHelp": "Laissez vide pour qu’Orca gère les demandes d’autorisation ACP (Demander l’approbation / Accès complet).",
+        "modeAskPlaceholder": "Demander l’approbation (par ex. default)",
+        "modeAskAria": "ID du mode Demander l’approbation",
+        "modeAcceptEditsPlaceholder": "Accepter les modifications (facultatif)",
+        "modeAcceptEditsAria": "ID du mode Accepter les modifications",
+        "modeAutoPlaceholder": "Approuver pour moi (facultatif)",
+        "modeAutoAria": "ID du mode Auto",
+        "modeFullAccessPlaceholder": "Accès complet (par ex. bypass)",
+        "modeFullAccessAria": "ID du mode Accès complet",
+        "errorSaveFailed": "Échec de l’enregistrement de l’agent ACP personnalisé.",
+        "editTitle": "Modifier l’agent ACP personnalisé",
+        "addTitle": "Ajouter un agent ACP personnalisé",
+        "dialogDescription": "Connectez n’importe quel serveur stdio Agent Client Protocol (ACP) à l’interface de chat Orca.",
+        "nameLabel": "Nom",
+        "namePlaceholder": "Mistral Vibe",
+        "idLabel": "ID",
+        "idPlaceholder": "mistral-vibe-acp",
+        "commandLabel": "Commande",
+        "commandPlaceholder": "vibe-acp",
+        "argsLabel": "Arguments",
+        "argsPlaceholder": "acp",
+        "envHelp": "Une paire KEY=value par ligne, transmise au processus de l’agent.",
+        "advancedLabel": "Options avancées",
+        "sectionIdentity": "Identité",
+        "sectionLaunch": "Lancement",
+        "advancedOptional": "Icône, autorisations, connexion",
+        "saveChanges": "Enregistrer les modifications",
+        "loadFailed": "Impossible de charger les agents ACP personnalisés depuis {{host}}.",
+        "loading": "Chargement des agents ACP personnalisés…",
+        "empty": "Aucun agent ACP personnalisé configuré. Ajoutez-en un depuis le registre ACP officiel ou connectez n’importe quel CLI ACP local pour l’utiliser dans l’interface de chat.",
+        "addedSubsection": "Ajouté via ACP · Interface de chat",
+        "statusReady": "Prêt",
+        "statusNotFound": "Introuvable",
+        "editAria": "Modifier {{name}}",
+        "editTooltip": "Modifier",
+        "removeAria": "Supprimer {{name}}",
+        "removeTooltip": "Supprimer",
+        "probeFailed": "Impossible de joindre l’agent ACP.",
+        "probeTitle": "Vérification de la connexion",
+        "probing": "Test en cours…",
+        "probeButton": "Tester la connexion",
+        "probeConnected": "Poignée de main ACP réussie",
+        "probeModels": "{{count}} modèles",
+        "probeCommands": "{{count}} commandes",
+        "probeAuthRequired": "Connexion requise",
+        "probeAddEnv": "Ajouter à l’environnement",
+        "probeUseSignIn": "Utiliser la connexion",
+        "probeGetKey": "Clé",
+        "probeHint": "Vérifiez que la commande démarre sur stdio ACP et examinez les modèles ou méthodes de connexion signalés.",
+        "errorName": "Saisissez un nom d’affichage pour cet agent.",
+        "errorIdRequired": "Saisissez un identifiant pour cet agent.",
+        "errorIdReserved": "« {{id}} » est réservé à un agent intégré. Choisissez un autre id.",
+        "errorIdFormat": "L’id doit commencer par une lettre et ne contenir que des lettres, des chiffres, des tirets ou des traits de soulignement.",
+        "errorIdDuplicate": "Un agent avec l’id « {{id}} » existe déjà.",
+        "errorCommand": "Saisissez l’exécutable ou le chemin à lancer.",
+        "errorModeAskRequired": "Définissez l’id du mode Demander l’approbation lors de la configuration des modes d’autorisation de l’agent.",
+        "errorIconUrl": "L’URL de l’icône doit être une URL https:// valide.",
+        "errorInvalid": "Configuration d’agent ACP personnalisé non valide."
+      },
+      "acpRegistry": {
+        "hostUnsupported": "Mettez à jour {{host}} pour parcourir le registre ACP officiel. Vous pouvez toujours ajouter un agent personnalisé manuellement.",
+        "loadFailed": "Impossible de charger le registre ACP officiel.",
+        "unifiedTitle": "Ajouter un agent",
+        "title": "Ajouter un agent ACP",
+        "noMatch": "Aucun agent ACP ne correspond à « {{query}} ».",
+        "customTitle": "Agent personnalisé",
+        "customHeading": "Ajouter un agent personnalisé",
+        "modeLabel": "Type d’agent",
+        "modeAcp": "Interface de chat (ACP)",
+        "modeCli": "Terminal (CLI)",
+        "search": "Rechercher dans le registre ACP officiel",
+        "loading": "Chargement du registre ACP officiel…",
+        "filterLabel": "Filtrer par catégorie",
+        "chipAll": "Tous",
+        "chipBuiltIn": "Intégrés",
+        "tagBuiltIn": "Intégré",
+        "captionBuiltIn": "Intégré à Orca",
+        "captionRegistry": "Registre ACP officiel",
+        "distBinary": "Binaire géré",
+        "distNpx": "npx",
+        "distUvx": "uvx",
+        "addFailed": "Impossible d’ajouter {{name}}.",
+        "hostTarget": "Hôte",
+        "launchCommand": "Commande",
+        "checksumLabel": "SHA-256",
+        "checksumSidecar": "Vérifié à partir du fichier annexe .sha256",
+        "pinnedPackage": "Paquet",
+        "checksumSidecarNotice": "Cet éditeur ne fournit pas de SHA-256 intégré dans le registre. Orca vérifiera la présence d’un fichier annexe .sha256 avant l’ajout et annulera si aucun n’est publié.",
+        "managedPackageTrustNotice": "Installe un paquet {{runner}} géré et isolé sur {{host}}, épinglé à la version v{{version}}. N’ajoutez que des paquets provenant d’éditeurs de confiance.",
+        "envHint": "Paires KEY=value facultatives transmises au lancement. Laissez vide si l’agent utilise sa propre connexion.",
+        "adding": "Ajout…",
+        "rowManaged": "Géré · v{{version}}",
+        "updateTo": "Mettre à jour vers v{{version}}",
+        "updatedToast": "{{name}} mis à jour vers v{{version}}.",
+        "updateFailed": "Impossible de mettre à jour {{name}}."
+      },
+      "customCli": {
+        "hookHintOsc": "Émettez OSC 7501 avec app={{id}} pour signaler l’état actif/inactif en direct à Orca.",
+        "hookHintHttpStatus": "POST JSON { \"paneKey\": \"$ORCA_PANE_KEY\", \"status\": \"working\" | \"waiting\" | \"done\" | \"stopped\" | \"error\" } vers http://127.0.0.1:$ORCA_AGENT_HOOK_PORT$ORCA_CUSTOM_HOOK_PATH avec l’en-tête X-Orca-Agent-Hook-Token: $ORCA_AGENT_HOOK_TOKEN.",
+        "hookHintClaude": "Orca injecte son plugin de hook compatible Claude et achemine /hook/custom/claude/{{id}}.",
+        "hookHintPi": "Orca installe son extension d’état Pi dans PI_CODING_AGENT_DIR et achemine /hook/custom/pi/{{id}}.",
+        "hookPresetLabel": "Hooks d’état",
+        "hookNone": "Aucun",
+        "hookOsc": "État du terminal OSC 7501",
+        "hookHttpStatus": "Webhook d’état HTTP",
+        "hookClaude": "Hooks HTTP compatibles Claude",
+        "hookPi": "Extension compatible Pi",
+        "promptModeLabel": "Envoi du prompt",
+        "promptStdin": "Coller après le démarrage",
+        "promptArgv": "Argument positionnel",
+        "promptFlag": "Indicateur de prompt (par ex. -p)",
+        "promptFlagInputLabel": "Indicateur de prompt",
+        "promptFlagPlaceholder": "-p",
+        "detectCmdLabel": "Détecter l’exécutable (facultatif)",
+        "commandPlaceholder": "openhands",
+        "expectedProcessLabel": "Nom du processus (facultatif)",
+        "errorSaveFailed": "Échec de l’enregistrement de l’agent CLI personnalisé.",
+        "editTitle": "Modifier l’agent CLI personnalisé",
+        "addTitle": "Ajouter un agent CLI personnalisé",
+        "dialogDescription": "Lancez n’importe quel agent CLI de terminal ou profil alternatif depuis le menu Nouvel onglet d’Orca, avec des hooks d’état facultatifs.",
+        "presetLabel": "Partir d’un préréglage (facultatif)",
+        "presetPlaceholder": "CLI vide ou clonez un profil intégré…",
+        "namePlaceholder": "OpenHands CLI",
+        "idPlaceholder": "openhands",
+        "argsPlaceholder": "--profile work",
+        "envPlaceholder": "CLAUDE_CONFIG_DIR=~/.claude-work",
+        "advancedOptional": "Hooks, prompts, détection, icône",
+        "badgeOsc": "OSC 7501",
+        "badgeHttpStatus": "Webhook HTTP",
+        "badgeClaudeHooks": "Hooks Claude",
+        "badgePiExtension": "Extension Pi",
+        "addedSubsection": "CLI personnalisé · Terminal",
+        "terminalBadge": "Terminal",
+        "presetClaude": "Profil Claude Code",
+        "presetCodex": "Profil Codex",
+        "presetPi": "CLI compatible Pi (par ex. gentle-shell)",
+        "presetOpenHands": "OpenHands CLI",
+        "errorInvalid": "Configuration d’agent CLI personnalisé non valide.",
+        "removed": "{{name}} supprimé",
+        "removeFailed": "Échec de la suppression de {{name}}",
+        "title": "Agents CLI personnalisés",
+        "description": "Configurez des agents CLI/TUI de terminal personnalisés avec un état facultatif via OSC 7501, hook Claude ou extension Pi.",
+        "searchCli": "cli",
+        "searchTui": "tui",
+        "searchTerminal": "terminal",
+        "searchCustom": "personnalisé",
+        "searchHooks": "hooks",
+        "searchOsc": "osc 7501"
       }
     },
     "terminal": {
@@ -1405,7 +1575,9 @@
       "search": {
         "duration": "durée"
       },
-      "runtimeWhere": "Choisissez où Orca recherche et démarre les agents."
+      "runtimeWhere": "Choisissez où Orca recherche et démarre les agents.",
+      "readyCount": "prêts",
+      "otherBuiltInClis": "Autres CLI intégrés non détectés"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "lien symbolique",
@@ -6514,6 +6686,9 @@
         "sonner": {
           "closeToast": "Fermer la notification",
           "notifications": "Notifications"
+        },
+        "dialog-parts": {
+          "cancel": "Annuler"
         }
       },
       "terminal": {
@@ -24959,6 +25134,10 @@
           },
           "telegram": {
             "message": "Message"
+          },
+          "teams": {
+            "mentioned": "Mention",
+            "message": "Message"
           }
         },
         "afterThirtyDays": "Après 30 jours",
@@ -24983,7 +25162,8 @@
         "waiting": "En attente",
         "waitsFor": "Attend",
         "lark": "Feishu / Lark",
-        "telegram": "Telegram"
+        "telegram": "Telegram",
+        "teams": "Microsoft Teams"
       },
       "slackMirror": {
         "ownDm": "Publie aussi dans votre DM avec {{bot}}",
@@ -26964,7 +27144,8 @@
       "inherit": "Réglage du navigateur ({{scope}})",
       "deletedOption": "Profil supprimé",
       "deleted": "Le profil choisi pour ce projet a été supprimé, donc les nouveaux onglets suivent le réglage du navigateur.",
-      "saveFailed": "Impossible d'enregistrer le profil du navigateur. L'Orca de l'hôte de ce projet a peut-être besoin d'une mise à jour."
+      "saveFailed": "Impossible d'enregistrer le profil du navigateur. L'Orca de l'hôte de ce projet a peut-être besoin d'une mise à jour.",
+      "loadFailed": "Impossible de charger les profils du navigateur depuis l’hôte de ce projet."
     },
     "managed-runtime": {
       "cancelled": "Installation annulée.",
@@ -28777,7 +28958,9 @@
     "save": "Enregistrer",
     "undo": "Annuler",
     "deleteNamed": "Supprimer « {{name}} » ?",
-    "back": "Retour"
+    "back": "Retour",
+    "edit": "Modifier",
+    "remove": "Supprimer"
   },
   "fileExplorer": {
     "root": {
@@ -28828,6 +29011,11 @@
       "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} correspondances, développé",
       "fileOptionExpandedWithFolder_many": "{{name}}, {{folder}}, {{count}} correspondances, développé",
       "matchOption": "Ligne {{line}} : {{preview}}"
+    },
+    "permanentDelete": {
+      "directory": "Cela supprime définitivement le dossier et son contenu. Cette action est irréversible.",
+      "file": "Cela supprime définitivement le fichier. Cette action est irréversible.",
+      "items": "Cela supprime définitivement les éléments sélectionnés et le contenu de leurs dossiers. Cette action est irréversible."
     }
   },
   "sparsePreset": {
@@ -28885,6 +29073,9 @@
       "system": "Compte système par défaut",
       "remove": "Supprimer",
       "removeTitle": "Supprimer le compte géré ?",
+      "removeFilesInUse": "Un autre programme utilise encore les fichiers de ce compte. Fermez-le, puis réessayez.",
+      "removeOpenCode": "Les discussions OpenCode en cours sur ce compte s’arrêtent. Elles sont conservées et se poursuivent avec un autre compte.",
+      "systemHistory": "OpenCode les enregistre alors dans l’historique propre à cet ordinateur.",
       "removeDescription": "Arrêtez d’abord les agents utilisant ce profil. Sa suppression efface les identifiants et conversations enregistrés. Votre connexion système reste inchangée.",
       "cancel": "Annuler"
     },
@@ -31519,7 +31710,10 @@
       "autoMovedNoticeChats_many": "Vos chats ouverts sont toujours sur cet ordinateur. Vous les trouverez dans la barre latérale, sous Déplacés vers des hôtes WSL.",
       "showChats_many": "Afficher les chats",
       "autoMovedNoticeChats_other": "Vos chats ouverts sont toujours sur cet ordinateur. Vous les trouverez dans la barre latérale, sous Déplacés vers des hôtes WSL.",
-      "showChats_other": "Afficher les chats"
+      "showChats_other": "Afficher les chats",
+      "unlistedWorkspaces_one": "Git ne répertorie plus cet espace de travail, donc l’hôte {{distro}} ne l’affiche pas : {{names}}. Son dossier est toujours dans la distribution.",
+      "unlistedWorkspaces_many": "Git ne répertorie plus ces espaces de travail, donc l’hôte {{distro}} ne les affiche pas : {{names}}. Leurs dossiers sont toujours dans la distribution.",
+      "unlistedWorkspaces_other": "Git ne répertorie plus ces espaces de travail, donc l’hôte {{distro}} ne les affiche pas : {{names}}. Leurs dossiers sont toujours dans la distribution."
     },
     "bridgePrompt": {
       "label": "Déplacer les projets vers l'hôte {{distro}}",
@@ -31772,6 +31966,7 @@
       "resultsToThreadUnsupported": "Le fil de l’événement (Orca Cloud ne le prend pas encore en charge)",
       "resultsToNone": "Nulle part",
       "channelPlaceholder": "#canal ou un lien Slack",
+      "anyChannelPlaceholder": "Nom d’un canal ou d’un groupe",
       "channelLabel": "Canal",
       "prompt": "Que doit-il faire ?",
       "when": "Quand",
@@ -31860,7 +32055,11 @@
         "telegramGroup_other": "{{count}} groupes Telegram",
         "telegramBot_other": "{{count}} bots Telegram",
         "telegramGroup_many": "{{count}} groupes Telegram",
-        "telegramBot_many": "{{count}} bots Telegram"
+        "telegramBot_many": "{{count}} bots Telegram",
+        "teamsChannel_one": "un canal Microsoft Teams",
+        "teamsChannel_other": "{{count}} canaux Microsoft Teams",
+        "teamsChannel_many": "{{count}} canaux Microsoft Teams",
+        "teamsChannel": "{{count}} canaux Microsoft Teams"
       },
       "newDraft": "Configure une automatisation qui s’exécute quand ",
       "addDraft": "Modifie l’automatisation « {{name}} » pour qu’elle s’exécute aussi quand ",
@@ -34085,7 +34284,9 @@
         "gmailNewEmail": "À chaque nouvel e-mail",
         "calendarStartingSoon": "Avant le début d’une réunion",
         "larkMessage": "À chaque message Feishu / Lark",
-        "telegramMessage": "À chaque message Telegram"
+        "telegramMessage": "À chaque message Telegram",
+        "teamsMentioned": "Quand vous êtes mentionné dans Microsoft Teams",
+        "teamsMessage": "À chaque message Microsoft Teams"
       },
       "google": {
         "minutesBefore": "{{count}} min avant",

@@ -3767,7 +3767,8 @@
       "chooseSetupScript": "セットアップスクリプトを実行するか選択してください。",
       "projectUnavailableOnHost": "この項目のプロジェクトはこのホストで利用できません。",
       "searchFailed": "検索に失敗しました",
-      "selectedAgentDisabled": "選択した Agent は無効です。作成する前に、有効な Agent を選択してください。"
+      "selectedAgentDisabled": "選択した Agent は無効です。作成する前に、有効な Agent を選択してください。",
+      "jiraLinkFailed": "この Jira リンクを読み込めませんでした。入力欄を空にしてから、リンクをもう一度貼り付けてください。"
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} 台のホストを設定済み"
@@ -6130,9 +6131,6 @@
       "commentPlaceholder": "コメントを追加",
       "comments_one": "{{count}} 件のコメント",
       "comments_other": "{{count}} 件のコメント",
-      "reopenThread": "スレッドを再オープン",
-      "reply": "返信",
-      "resolveThread": "スレッドを解決",
       "resolvedCommentBy": "{{author}} の解決済みコメント",
       "resolvedThreadBy": "{{author}} の解決済みスレッド",
       "sendComment": "コメントを送信",
@@ -6212,34 +6210,14 @@
       "mergePullRequest": "PR をマージ",
       "addCommentFailed": "コメントの追加に失敗しました",
       "addLinearCommentFailed": "Linear コメントの追加に失敗しました",
-      "addReviewCommentFailed": "レビューコメントの追加に失敗しました",
       "copyLinkFailed": "リンクのコピーに失敗しました",
       "copyTextFailed": "テキストのコピーに失敗しました",
-      "createLinearSubIssueFailed": "Linear サブ Issue の作成に失敗しました",
-      "createSubIssueFailed": "サブ Issue の作成に失敗しました",
       "githubMergeConflicts": "GitHub でマージ競合が報告されています。続行するには GitHub で開いてください。",
       "linearSubIssueNotFound": "サブ Issue が見つかりません",
-      "loadAssigneesFailed": "担当者の読み込みに失敗しました",
-      "loadFileContentsFailed": "ファイル内容の読み込みに失敗しました",
-      "loadFileContentsUnavailable": "この PR のファイル内容を読み込めません。",
-      "loadLabelsFailed": "ラベルの読み込みに失敗しました",
       "loadLinearSubIssueFailed": "Linear サブ Issue の読み込みに失敗しました",
       "mergeFailed": "マージに失敗しました",
-      "missingPrHeadSha": "PR の head SHA がないためコメントできません。",
-      "refreshChecksFailed": "チェックの更新に失敗しました",
-      "reopenThreadFailed": "スレッドの再オープンに失敗しました",
-      "replyFailed": "返信に失敗しました",
-      "requestReviewersFailed": "レビュアーのリクエストに失敗しました",
-      "rerunChecksFailed": "チェックの再実行に失敗しました",
-      "resolveThreadFailed": "スレッドの解決に失敗しました",
-      "syncViewedStateFailed": "既読状態を GitHub と同期できませんでした。",
-      "syncViewedStateUnavailable": "この PR の既読状態を同期できません。",
-      "updateGitHubIssueFailed": "GitHub Issue の更新に失敗しました",
-      "updateGitHubPullRequestFailed": "GitHub PR の更新に失敗しました",
       "updateGitLabItemFailed": "GitLab 項目の更新に失敗しました",
       "updateLinearIssueFailed": "Linear Issue の更新に失敗しました",
-      "updateReviewThreadFailed": "レビュースレッドの更新に失敗しました",
-      "updateViewedStateFailed": "既読状態の更新に失敗しました",
       "openWorkspace": "ワークスペースを開く"
     },
     "itemDetailContent": {
@@ -6259,39 +6237,10 @@
       "subIssues": "サブ Issue"
     },
     "itemFieldEditors": {
-      "addLabels": "追加するラベル（カンマ区切り）",
-      "addUsernames": "追加するユーザー名（カンマ区切り）",
-      "assignees": "担当者",
-      "labels": "ラベル",
-      "loadingAssignees": "担当者を読み込み中…",
-      "loadingLabels": "ラベルを読み込み中…",
-      "noAssignableUsers": "このリポジトリで担当者に指定できるユーザーが見つかりませんでした。",
-      "noLabels": "このリポジトリにはラベルがありません。",
-      "none": "なし",
-      "removeLabels": "削除するラベル（カンマ区切り）",
-      "removeUsernames": "削除するユーザー名（カンマ区切り）",
-      "saveTitle": "タイトルを保存",
-      "title": "タイトル",
-      "updateAssignees": "担当者を更新",
-      "updateLabels": "ラベルを更新"
+      "none": "なし"
     },
     "itemReviewSections": {
-      "binaryFile": "バイナリファイルです。",
-      "changedFilesTitle": "変更済みファイル",
-      "descriptionPlaceholder": "説明",
-      "fileContentsUnavailable": "ファイルの内容を表示できません。",
-      "hideFile": "非表示",
-      "loadingReviewers": "レビュアーを読み込み中…",
-      "markUnviewed": "未閲覧としてマークする",
-      "markViewed": "閲覧済みとしてマークする",
-      "noDescription": "説明はありません。",
-      "noReviewerSuggestions": "レビュアーの候補が見つかりませんでした。",
-      "noReviewersRequested": "レビュアーはリクエストされていません。",
-      "requestReview": "レビューを依頼",
-      "reviewersPlaceholder": "依頼するレビュアー",
-      "reviewersTitle": "レビュアー",
-      "saveDescription": "説明を保存",
-      "viewFile": "表示"
+      "noDescription": "説明はありません。"
     },
     "legacySurface": {
       "loadIssuesFailed": "{{source}} から Issue を読み込めませんでした。",
@@ -6404,7 +6353,6 @@
     "runtimeHydration": {
       "loadFailed": "「タスク」の設定を読み込めませんでした"
     },
-    "rerunUnsuccessful": "チェックを再試行",
     "searchControl": {
       "viewPlaceholder": "このビューを検索",
       "pullRequestsPlaceholder": "PR を検索",
@@ -6458,40 +6406,26 @@
       "viewNumber": "ビュー #{{number}}",
       "viewOrder": "ビューの並び順"
     },
-    "prFileDiff": {
-      "commentOnLine": "{{line}} 行目にコメント",
-      "commentPlaceholder": "レビューコメントを追加",
-      "noTextChanges": "テキストの変更はありません。",
-      "showingDiffLines": "差分の全 {{total}} 行中、先頭 {{limit}} 行を表示しています。"
-    },
+    "prFileDiff": {},
     "projectComments": {
       "comments_one": "{{count}} 件のコメント",
       "comments_other": "{{count}} 件のコメント",
       "discussion": "ディスカッション",
-      "editComment": "コメントを編集",
       "noComments": "コメントはありません。",
-      "reopenThread": "スレッドを再オープン",
-      "reply": "返信",
-      "resolveThread": "スレッドを解決",
       "resolvedCommentBy": "{{author}} のコメント（解決済み）",
       "resolvedThreadBy": "{{author}} のスレッド（解決済み）",
       "show": "表示"
     },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} は Orca に追加されていません。デスクトップアプリからこのリポジトリを追加し、モバイルの「タスク」を更新してください。",
-      "clearType": "種類をクリア",
       "closeItem": "項目をクローズ",
       "copyGitHubLink": "GitHub リンクをコピーする",
       "copyRepository": "リポジトリ名をコピー",
       "createWorkspace": "ワークスペースを作成",
       "draftIssue": "下書きの Issue",
       "issue": "Issue",
-      "issueType": "Issue の種類",
-      "loadingIssueTypes": "Issue の種類を読み込み中…",
       "mergePullRequest": "PR をマージ",
       "mergeRepositoryRequirement": "マージするには、このリポジトリを Orca に追加する必要があります。",
-      "noIssueTypes": "このリポジトリには Issue の種類が設定されていません。",
-      "noType": "種類なし",
       "openInGitHub": "GitHub で開く",
       "projectItem": "プロジェクト項目",
       "projectSubtitle": "GitHub プロジェクト · {{repository}}{{itemNumber}}",
@@ -6505,51 +6439,13 @@
       "cloneTo": "{{host}} にクローン",
       "chooseItsFolder": "フォルダーを選択…"
     },
-    "projectFieldEditors": {
-      "clearField": "フィールドをクリア",
-      "completedIteration": "完了 · {{startDate}} · {{duration}} 日",
-      "datePlaceholder": "YYYY-MM-DD",
-      "invalidDate": "日付は YYYY-MM-DD 形式で入力してください。",
-      "invalidNumber": "有効な数値を入力してください。",
-      "noIterations": "利用可能なイテレーションはありません。",
-      "numberPlaceholder": "数値",
-      "projectFields": "プロジェクトのフィールド",
-      "saveField": "フィールドを保存",
-      "textPlaceholder": "テキスト",
-      "upcomingIteration": "現在および今後の予定 · {{startDate}} · {{duration}} 日"
-    },
+    "projectFieldEditors": {},
     "projectMetadataEditors": {
-      "assignees": "担当者",
       "description": "説明",
-      "labels": "ラベル",
-      "loadingAssignees": "担当者を読み込み中…",
-      "loadingLabels": "ラベルを読み込み中…",
-      "noAssignableUsers": "このリポジトリで割り当て可能なユーザーが見つかりません。",
       "noDescription": "説明はありません。",
-      "noLabels": "このリポジトリにはラベルがありません。",
-      "none": "なし",
-      "saveDescription": "説明を保存",
-      "saveTitle": "タイトルを保存",
       "title": "タイトル"
     },
-    "projectReviewPanels": {
-      "binaryFile": "バイナリファイルです。",
-      "changedFiles": "変更済みファイル",
-      "checks": "チェック",
-      "fileUnavailable": "ファイルの内容を表示できません。",
-      "hideFile": "非表示",
-      "loadingReviewers": "レビュアーを読み込み中…",
-      "markUnviewed": "未閲覧としてマークする",
-      "markViewed": "閲覧済みとしてマークする",
-      "noChecks": "チェックが見つかりません。",
-      "noReviewers": "レビュアーはリクエストされていません。",
-      "noSuggestions": "レビュアー候補が見つかりません。",
-      "requestReview": "レビューを依頼",
-      "requestReviewers": "レビューの依頼先",
-      "rerunAll": "すべて再実行",
-      "reviewers": "レビュアー",
-      "viewFile": "表示"
-    },
+    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "すべてのリポジトリ",
       "upstreamSource": "upstream · {{slug}}",
@@ -6611,7 +6507,9 @@
       "create": "作成",
       "fileInRow": "登録先",
       "connectLinear": "Linear に接続",
-      "source": "作成先"
+      "source": "作成先",
+      "linearTeamsEmpty": "Linear のチームが見つかりません。コンピューターで Linear との接続を確認してください。",
+      "linearTeamsFailed": "Linear のチームを読み込めませんでした。"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "ブランクターミナル"
@@ -6725,28 +6623,21 @@
       "loadLinearContextFailed": "Linear コンテキストの読み込みに失敗しました",
       "loadMoreGitHubTasksFailed": "GitHub タスクの追加読み込みに失敗しました",
       "loadTasksFailed": "タスクの読み込みに失敗しました",
-      "updateIssueSourceFailed": "Issue ソースの更新に失敗しました"
+      "updateIssueSourceFailed": "Issue ソースの更新に失敗しました",
+      "selectLinearTeam": "先に Linear のチームを選択してください。"
     },
     "projectBoard": {
       "addProjectFailed": "プロジェクトの追加に失敗しました。",
       "addRepoBeforeCreateWorkspace": "ワークスペースを作成する前に、プロジェクト項目のリポジトリを Orca に追加してください。",
-      "commentNotDeletableOnMobile": "このプロジェクトコメントはモバイルから削除できません。",
-      "commentNotEditableOnMobile": "このプロジェクトコメントはモバイルから編集できません。",
-      "deleteCommentFailed": "コメントの削除に失敗しました",
-      "editCommentFailed": "コメントの編集に失敗しました",
       "expectedProjectUrlOrOwnerNumber": "プロジェクト URL または owner/number 形式で入力してください。",
-      "issueTypeNotEditableOnMobile": "このプロジェクトの Issue タイプはモバイルから編集できません。",
       "itemNotEditableOnMobile": "このプロジェクト項目はモバイルから編集できません。",
-      "loadIssueTypesFailed": "Issue タイプの読み込みに失敗しました",
       "loadProjectViewFailed": "プロジェクトビューの読み込みに失敗しました",
       "mergePullRequestFailed": "PR のマージに失敗しました",
       "noSupportedViews": "このプロジェクトにはサポートされているビューがありません。",
       "selectProjectFailed": "プロジェクトの選択に失敗しました",
       "updateGitHubItemFailed": "GitHub 項目の更新に失敗しました",
       "updateGitHubStatusFailed": "GitHub ステータスの更新に失敗しました",
-      "updateIssueTypeFailed": "Issue タイプの更新に失敗しました",
       "updateItemFailed": "項目の更新に失敗しました",
-      "updateProjectFieldFailed": "プロジェクトフィールドの更新に失敗しました",
       "updateStatusFailed": "ステータスの更新に失敗しました"
     },
     "workspaceCreationErrors": {
@@ -6756,7 +6647,6 @@
     },
     "hostedReview": {
       "priorityUrgent": "緊急",
-      "noReviewers": "レビュアーなし",
       "closePullRequestTitle": "PR を閉じる",
       "closePrConfirm": "PR #{{number}} を閉じますか？",
       "closePrLabel": "PR を閉じる",
@@ -7146,7 +7036,8 @@
       "agentVerificationNeedsNewerOrca": "このプロジェクトの Agent を確認するには新しいバージョンが必要です。",
       "once": "1 回のみ",
       "catchUpHours_one": "{{count}} 時間以内",
-      "catchUpMinutes_one": "{{count}} 分以内"
+      "catchUpMinutes_one": "{{count}} 分以内",
+      "automationGone": "このオートメーションはもう存在しません"
     },
     "orphanIssues": {
       "hostReselection": "実行する前に、このオートメーションを編集してホストを選択し直してください。",
@@ -7251,6 +7142,7 @@
       "resultsToLinear": "Linear Issue",
       "resultsToNone": "送信しない",
       "channelPlaceholder": "#チャンネルまたは Slack のリンク",
+      "anyChannelPlaceholder": "チャンネルまたはグループの名前",
       "channelLabel": "チャンネル",
       "linearIssuePlaceholder": "Issue キー（例: ENG-123）または Linear のリンク",
       "linearIssueLabel": "Linear Issue",
@@ -8914,7 +8806,8 @@
       "hostOffline": "{{bot}} のコンピュータはオフラインです",
       "errors": {
         "notFound": "この Webhook は削除されました。",
-        "unavailable": "Webhook は現在利用できません。"
+        "unavailable": "Webhook は現在利用できません。",
+        "goneOrNotShared": "この Webhook は削除されたか、あなたと共有されていません。"
       },
       "calls": {
         "run": "実行 #{{number}}",
@@ -10042,7 +9935,8 @@
     },
     "settingsView": {
       "sharing": "共有",
-      "sharingOn": "オン"
+      "sharingOn": "オン",
+      "effort": "推論レベル"
     },
     "memory": {
       "source": "{{source}} から",
