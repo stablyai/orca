@@ -17,7 +17,7 @@ import { getWorkspaceCleanupGitState } from '../candidate-evidence/workspace-cle
 
 export const WORKSPACE_CLEANUP_PRESETS = ['all', 'merged', 'idle', 'clean', 'changed'] as const
 export type WorkspaceCleanupPreset = (typeof WORKSPACE_CLEANUP_PRESETS)[number]
-export type WorkspaceCleanupPresetCounts = Record<WorkspaceCleanupPreset, number>
+type WorkspaceCleanupPresetCounts = Record<WorkspaceCleanupPreset, number>
 
 export type WorkspaceCleanupPickRow = {
   candidate: WorkspaceCleanupCandidate

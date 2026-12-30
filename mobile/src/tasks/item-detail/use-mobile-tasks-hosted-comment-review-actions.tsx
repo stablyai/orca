@@ -2,7 +2,6 @@ import { translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError } from '../../platform/haptics/haptics'
 import {
-  githubTaskKey,
   requireGitHubTaskTarget,
   taskItemIdentity,
   taskItemResultKey
@@ -34,7 +33,7 @@ type HostedCommentReviewActionsInput = Pick<
   | 'requestDetailRefresh'
   | 'tryBeginMutation'
   | 'setCopiedLinkKey'
-  | 'setDetailPayload'
+  | 'setItemDetail'
   | 'setError'
   | 'clearItemFailure'
   | 'clearErrors'
@@ -54,7 +53,7 @@ export function useMobileTasksHostedCommentReviewActions<
     itemCommentDraft,
     tryBeginMutation,
     setCopiedLinkKey,
-    setDetailPayload,
+    setItemDetail,
     setError,
     clearItemFailure,
     clearErrors,
@@ -145,14 +144,10 @@ export function useMobileTasksHostedCommentReviewActions<
           createdAt: new Date().toISOString(),
           author: 'You'
         }
-        setDetailPayload((current) =>
-          current &&
-          ((item.provider === 'github' &&
-            current.provider === 'github' &&
-            current.targetKey === githubTaskKey(item.source)) ||
-            (item.provider === 'gitlab' && current.provider === 'gitlab'))
-            ? { ...current, comments: [...current.comments, comment] }
-            : current
+        setItemDetail(
+          item,
+          (kept) =>
+            kept && { ...kept, comments: [...kept.comments, { ...comment, savedAt: Date.now() }] }
         )
       } catch (err) {
         if (isCommentSendUnconfirmed(err)) {
