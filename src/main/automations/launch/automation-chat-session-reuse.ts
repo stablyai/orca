@@ -18,6 +18,7 @@ import {
   structuredAgentSessionSendBody
 } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { automationRunAcceptedTarget } from './automation-agent-run-result'
+import { chatHoldsProfileClosedToAutomations } from '../../endpoint-profiles/endpoint-profile-launch-env'
 import {
   publishChatTabInBackground,
   type ChatTabPublishing
@@ -80,6 +81,10 @@ export async function reuseAutomationChat(
         windowsDriveSeparatorKey(current.location.workspaceId) !==
           windowsDriveSeparatorKey(automation.workspaceId)
       ) {
+        continue
+      }
+      // A new chat starts the way a new launch does, without the key of a profile now closed to automations.
+      if (await chatHoldsProfileClosedToAutomations(id)) {
         continue
       }
       if (preparationError || !host) {

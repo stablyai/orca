@@ -5,7 +5,12 @@ import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** What a chat's first launch settled: the endpoint profile it runs on (null: its own configuration) and whether it was unattended. Later launches reuse it, so a later selection never moves an existing chat. The profile id is not a secret. */
-export type EndpointProfileSessionBinding = { profileId: string | null; unattended: boolean }
+export type EndpointProfileSessionBinding = {
+  profileId: string | null
+  unattended: boolean
+  /** Whether its latest launch got the profile's key. */
+  keyed?: boolean
+}
 
 type Bindings = Record<string, EndpointProfileSessionBinding>
 
@@ -24,7 +29,11 @@ async function load(): Promise<Bindings> {
       if (isPlainRecord(value) && typeof value.unattended === 'boolean') {
         const { profileId } = value
         if (profileId === null || typeof profileId === 'string') {
-          bindings[key] = { profileId, unattended: value.unattended }
+          bindings[key] = {
+            profileId,
+            unattended: value.unattended,
+            ...(typeof value.keyed === 'boolean' ? { keyed: value.keyed } : {})
+          }
         }
       }
     }
@@ -66,6 +75,22 @@ export async function readEndpointProfileSessionBinding(
 ): Promise<EndpointProfileSessionBinding | undefined> {
   loaded ??= load()
   return (await loaded)[sessionId]
+}
+
+/** Records whether this launch of the chat got its bound profile's key, which its process keeps. */
+export async function noteEndpointProfileSessionLaunch(
+  sessionId: string,
+  keyed: boolean
+): Promise<void> {
+  loaded ??= load()
+  const bindings = await loaded
+  const existing = bindings[sessionId]
+  if (!existing || (existing.keyed === true) === keyed) {
+    return
+  }
+  bindings[sessionId] = { ...existing, keyed }
+  writes = writes.then(() => persist(bindings)).catch(() => undefined)
+  await writes
 }
 
 /** Test seam: forget the loaded bindings so the next call reads the file again. */
