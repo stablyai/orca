@@ -197,6 +197,7 @@ export function useSettingsStoreModel() {
   const optInOnlyExperimentRows = useOptInOnlyExperimentRows(settings, hiddenExperimentalUnlocked)
   const {
     settingsHostChoice,
+    settingsHostPin,
     setSettingsHostChoice,
     nativeAccounts,
     releaseNativeAccounts,
@@ -311,6 +312,7 @@ export function useSettingsStoreModel() {
     optInOnlyExperimentRows,
     runtimeEnvironments,
     settingsHostScope,
+    settingsHostPin,
     nativeAccounts,
     releaseNativeAccounts,
     consumeSettingsNavigation,
