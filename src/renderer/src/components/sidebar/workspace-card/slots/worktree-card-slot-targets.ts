@@ -208,14 +208,16 @@ export function workspaceUnreadTargetsOutsideAgentRows(
   ).filter((candidate) => candidate.paneKey === null)
 }
 
-/** Open the target the way its own row would, after unfolding its card's agent list. */
+/** Reveal conversation targets, but preserve the user's fold for workspace-only unread marks. */
 export function openSlotTarget(target: SlotTarget): void {
-  expandWorktreeAgentList(
-    target.worktreeId,
-    target.executionHostId,
-    useAppStore.getState().agentActivityDisplayMode
-  )
+  const expandList = (): void =>
+    expandWorktreeAgentList(
+      target.worktreeId,
+      target.executionHostId,
+      useAppStore.getState().agentActivityDisplayMode
+    )
   if (target.tabId !== undefined) {
+    expandList()
     activateUnreadTab(
       target.worktreeId,
       target.tabId,
@@ -234,6 +236,7 @@ export function openSlotTarget(target: SlotTarget): void {
     activateAndRevealWorkspace(target.worktreeId, { executionHostId: target.executionHostId })
     return
   }
+  expandList()
   activateWorktreeAgentPane(target.worktreeId, tabId, target.paneKey, target.executionHostId)
 }
 
