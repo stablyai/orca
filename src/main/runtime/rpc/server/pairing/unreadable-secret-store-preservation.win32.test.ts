@@ -5,8 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   loadWindowsSecurity,
   type WindowsSecurity
-} from '../../../../../shared/secure-storage/windows-security-addon'
-import { removeTreeSync } from '../../../../../shared/file-write/windows-transient-lock-removal'
+} from '#shared/secure-storage/windows-security-addon'
+import { removeTreeSync } from '#shared/file-write/windows-transient-lock-removal'
 
 /** A foreign-SID file DACL can deny reads while its writable parent still permits replacement; stores must refuse unreadable secrets instead of regenerating them. Assert inode preservation on Windows. */
 
@@ -84,7 +84,7 @@ describeOnWindows('a secure store that exists but cannot be read', () => {
     const { loadOrCreateE2EEKeypair } = await import('./e2ee-keypair')
     const [, { E2EE_KEYPAIR_FILENAME }] = await Promise.all([
       import('./mobile-pairing-files'),
-      import('../../../../../shared/remote-runtime/host-store/runtime-e2ee-keypair-file')
+      import('#shared/remote-runtime/host-store/runtime-e2ee-keypair-file')
     ])
     const dir = join(root, 'e2ee')
     mkdirSync(dir, { recursive: true })

@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   projectIdentityOf,
   workspaceIdentityOf
-} from '../../../shared/window-ownership/window-claims'
-import { wt } from '../../../shared/window-ownership/window-ownership.test-fixture'
+} from '#shared/window-ownership/window-claims'
+import { wt } from '#shared/window-ownership/window-ownership.test-fixture'
 import {
   build,
   testContext,
   WS
-} from '../../../shared/workspace-layout/commands/workspace-layout-command.test-fixture'
-import { applyLayoutCommand } from '../../../shared/workspace-layout/workspace-layout-commands'
-import type { WorkspaceLayoutModel } from '../../../shared/workspace-layout/workspace-layout-model'
-import '../../../shared/workspace-layout/persistence/workspace-layout-save'
+} from '#shared/workspace-layout/commands/workspace-layout-command.test-fixture'
+import { applyLayoutCommand } from '#shared/workspace-layout/workspace-layout-commands'
+import type { WorkspaceLayoutModel } from '#shared/workspace-layout/workspace-layout-model'
+import '#shared/workspace-layout/persistence/workspace-layout-save'
 import { WindowOwnershipService } from './window-ownership'
 import type { MainOwnershipReleaseResponse, WindowOwnershipPorts } from './window-ownership-ports'
 

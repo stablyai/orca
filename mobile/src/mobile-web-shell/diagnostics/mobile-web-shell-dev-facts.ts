@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 
 export const BUILD_ID_PREFIX_LENGTH = 12
 
-export type MobileWebShellDevFacts = {
+type MobileWebShellDevFacts = {
   buildId: string
   totalBytes: number
   elapsedMs: number

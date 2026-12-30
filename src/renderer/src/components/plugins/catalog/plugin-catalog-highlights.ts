@@ -1,6 +1,6 @@
 import { needsNewerOrca, type PluginListEntry } from '../list/plugin-list-entries'
 import { pluginFilterKinds } from '../list/plugin-list-filter'
-import { pluginAddedAgeMs } from '../../../../../shared/plugins/catalog/plugin-added-at'
+import { pluginAddedAgeMs } from '#shared/plugins/catalog/plugin-added-at'
 import { pluginListedAt } from '../list/plugin-listed-at'
 
 /** Rows the Popular chart ranks: four rows of the widest (three-column) grid. */

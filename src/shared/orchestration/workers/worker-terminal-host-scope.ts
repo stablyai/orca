@@ -7,7 +7,7 @@ export type WorkerTerminalHostScope =
   | { kind: 'ssh'; targetId: string }
 
 /** Everything the column can hold, including the arms a strict scope rejects. */
-export type WorkerTerminalHostScopeRead =
+type WorkerTerminalHostScopeRead =
   /** Null or empty: the legacy representation of local and folder-workspace authority. */
   | { kind: 'absent' }
   /** Present and meaningless. Never local — a malformed remote scope must not read as home. */

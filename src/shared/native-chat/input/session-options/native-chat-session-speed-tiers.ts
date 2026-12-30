@@ -6,7 +6,7 @@ import { isFastServiceTier } from '../../../agent-session/options/model-catalog/
 
 const STANDARD_TIER = 'default'
 
-export type SessionSpeedTiers = {
+type SessionSpeedTiers = {
   standard: SessionOptionSelectChoice
   tiers: SessionOptionSelectChoice[]
 }

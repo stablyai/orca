@@ -7,13 +7,13 @@ import type {
 } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import { localizeWorktreeRemovalWarning } from '@/runtime/errors/ipc-error'
 import { translate } from '@/i18n/i18n'
-import { stripAnsiEscapeSequences } from '../../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import {
   classifyWorktreeForceDeleteReason,
   worktreeRemovalDiagnostic,
   isLockedWorktreeRemovalError
-} from '../../../../../../shared/worktree/removal/removal'
-import { isNestedWorktreeRemovalError } from '../../../../../../shared/worktree/removal/nested-removal'
+} from '#shared/worktree/removal/removal'
+import { isNestedWorktreeRemovalError } from '#shared/worktree/removal/nested-removal'
 import { showPreservedBranchBatchToast } from '../../../sidebar/workspace-actions/deletion/preserved-branches/preserved-branch-batch-toast'
 import { getWorkspaceCleanupFailureIdentity } from '../run/workspace-cleanup-run-reporter'
 import {

@@ -2,8 +2,8 @@ import { translate } from '@/i18n/i18n'
 import {
   CHAT_NAMING_FAILURE_COPY as EN,
   type ChatNamingFailureCode
-} from '../../../../../shared/text-generation/chat-naming-failure-copy'
-import type { AgentSessionNamingError } from '../../../../../shared/agent-session/agent-session-wire'
+} from '#shared/text-generation/chat-naming-failure-copy'
+import type { AgentSessionNamingError } from '#shared/agent-session/agent-session-wire'
 
 const COPY: Record<ChatNamingFailureCode, () => string> = {
   noName: () => translate('tabHoverCard.namingFailure.errors.noName', EN.noName),
