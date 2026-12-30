@@ -23,6 +23,12 @@ function restoreFailure(failure: UtilityWorkerFailure): Error {
   return error
 }
 
+export function isResourceStartFailure(
+  code?: string
+): code is 'ERR_WORKER_INIT_FAILED' | 'ERR_WORKER_OUT_OF_MEMORY' {
+  return code === 'ERR_WORKER_INIT_FAILED' || code === 'ERR_WORKER_OUT_OF_MEMORY'
+}
+
 export type HostedWorkerSupervisor = {
   startFailed(error: NodeJS.ErrnoException | undefined): void
   portLost(): void
@@ -45,9 +51,9 @@ export class HostedWorker extends EventEmitter {
   /** The host's process exited; replies it sent first are still on the port until it closes. */
   private draining?: { error: Error; code: number; timer: ReturnType<typeof setTimeout> }
   /** Loaded (or answered): a death now may be real work dying, never a reason to move in-process. */
-  heard = false
+  private heard = false
   terminating = false
-  readonly spawnedAt = Date.now()
+  private readonly spawnedAt = Date.now()
   lastReplyType: string | null = null
   receivedBytes = 0
   unreleasedBytes = 0
@@ -109,6 +115,10 @@ export class HostedWorker extends EventEmitter {
 
   unref(): void {
     this.local?.unref()
+  }
+
+  get unanswered(): boolean {
+    return !this.heard && Date.now() - this.spawnedAt >= 5_000
   }
 
   terminate(): Promise<number> {

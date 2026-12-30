@@ -73,6 +73,7 @@ export type ChatAppLineDeps = {
   botExists: (botId: string) => boolean
   received: (record: ChatAppAccount, message: ChatIncoming) => Promise<void>
   moved: (record: ChatAppAccount, from: string, to: string) => Promise<void>
+  grew: (record: ChatAppAccount, chat: ChatIncoming['chat'], hasGrown: boolean) => Promise<void>
   pressed: (record: ChatAppAccount, press: ChatPress) => Promise<ChatPressed>
   /** What Orca has of the account from before. */
   seen: (record: ChatAppAccount) => Promise<ChatSeen | undefined>
@@ -164,14 +165,20 @@ export class ChatAppLine {
     }
   }
 
+  /** A repaired plugin need not sit out the pauses of the broken one. */
+  private isRepaired(): boolean {
+    const version = this.deps.plugin(this.key.pluginKey, this.key.app)?.version
+    if (!version || version === this.version) {
+      return false
+    }
+    this.hangs = 0
+    this.failures = 0
+    return true
+  }
+
   pluginsChanged(): void {
     const { state } = this.shown
-    const { pluginKey, app } = this.key
-    const version = state === 'waiting' ? this.deps.plugin(pluginKey, app)?.version : undefined
-    if (version && version !== this.version) {
-      // A repaired plugin need not sit out the pauses of the broken one.
-      this.hangs = 0
-      this.failures = 0
+    if (state === 'waiting' && this.isRepaired()) {
       this.interrupt()
     } else if (state === 'plugin-stopped') {
       this.interrupt()
@@ -249,6 +256,7 @@ export class ChatAppLine {
           listener: {
             received: (message) => this.deps.received(this.record ?? record, message),
             moved: (from, to) => this.deps.moved(this.record ?? record, from, to),
+            grew: (chat, hasGrown) => this.deps.grew(this.record ?? record, chat, hasGrown),
             pressed: (press) => this.deps.pressed(this.record ?? record, press),
             refused: (refusal) => {
               const count = (this.shown.refused?.count ?? 0) + 1
@@ -466,7 +474,8 @@ export class ChatAppLine {
   }
 
   private async pause(state: 'waiting' | 'removing', text: string | undefined): Promise<void> {
-    if (this.turn.signal.aborted) {
+    // The update may have come while the last try was still ending.
+    if (this.turn.signal.aborted || (state === 'waiting' && this.isRepaired())) {
       return
     }
     const [pauses, step] =
