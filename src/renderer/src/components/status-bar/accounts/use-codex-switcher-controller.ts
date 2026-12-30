@@ -161,7 +161,11 @@ export function useCodexSwitcherController(
             nextActiveAccountId
           ),
           resolvePreviousAccountLabel: (launchAccountId) =>
-            resolveCodexRestartPromptAccountLabel(accountState.accounts, launchAccountId),
+            resolveCodexRestartPromptAccountLabel(
+              accountState.accounts,
+              launchAccountId,
+              next.accounts
+            ),
           // Emails can coincide; IDs determine whether switching returns to the launch account.
           ...(previousSelection === undefined
             ? {}
