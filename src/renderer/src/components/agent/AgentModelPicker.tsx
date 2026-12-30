@@ -220,7 +220,6 @@ export function AgentModelPicker({
     rows.find((row) => row.current)?.key,
     query.trim()
   )
-  const [cardSide, setCardSide] = useState<'left' | 'right'>('right')
   const [heldKey, setHeldKey] = useState<string>()
   const picked = rows.find((row) => row.current)
   const lit = rows.find((row) => row.key === highlight.lit)
@@ -293,7 +292,6 @@ export function AgentModelPicker({
   const rail = useAgentModelRail({
     list,
     root,
-    cardSide,
     jumps,
     enabled: beside && jumps.length > 1
   })
@@ -350,15 +348,13 @@ export function AgentModelPicker({
     if (event.key === 'Escape' && query) {
       search('')
       focusSearch()
-    } else if (target instanceof HTMLElement && target.matches('[role="slider"]')) {
-      if (event.key === 'Enter') {
-        event.preventDefault()
-        onClose()
-      } else if (isTypedCharacterKey(event) && /\S/.test(event.key)) {
-        event.preventDefault()
-        search(query + event.key)
-        focusSearch()
-      }
+    } else if (
+      event.key === 'Enter' &&
+      target instanceof HTMLElement &&
+      target.matches('[role="slider"]')
+    ) {
+      event.preventDefault()
+      onClose()
     } else if (
       !(target instanceof HTMLInputElement) &&
       isTypedCharacterKey(event) &&
@@ -370,7 +366,7 @@ export function AgentModelPicker({
     }
   }
   const controls = shown?.bot ? (
-    <AgentModelPickerBotSetup runsOn={shown.bot.runsOn} />
+    <AgentModelPickerBotSetup {...shown.bot} />
   ) : shownEntry && shownDraft && shownEntry.surfaces.length > 0 ? (
     <AgentModelPickerSetup
       draftScope={draftScope}
@@ -453,6 +449,7 @@ export function AgentModelPicker({
         <CommandInput
           ref={searchInputRef}
           variant="switcher"
+          wrapperClassName="px-3.5"
           value={query}
           onValueChange={search}
           placeholder={searchLabel}
@@ -467,8 +464,7 @@ export function AgentModelPicker({
         />
         <CommandList
           ref={list}
-          className="agent-model-list scrollbar-sleek-persistent max-h-none min-h-0 flex-1 scroll-pt-8 scroll-pb-7"
-          onWheel={scroll.browse}
+          className="agent-model-list worktree-sidebar-scrollbar max-h-none min-h-0 flex-1 scroll-pt-8 scroll-pb-7"
           onPointerMove={scroll.browse}
         >
           {sections.map((section) => (
@@ -507,10 +503,14 @@ export function AgentModelPicker({
         }
         label={shown?.label}
         hasQuery={Boolean(query)}
-        onSide={setCardSide}
+        onSide={rail.setCardSide}
         onClose={onClose}
       >
-        {shown && setup ? <AgentModelPickerCard row={shown}>{setup}</AgentModelPickerCard> : null}
+        {shown && setup ? (
+          <AgentModelPickerCard row={shown} titled={beside}>
+            {setup}
+          </AgentModelPickerCard>
+        ) : null}
       </AgentModelPickerSetupDock>
       {beside && jumps.length > 1 ? (
         <AgentModelPickerRail

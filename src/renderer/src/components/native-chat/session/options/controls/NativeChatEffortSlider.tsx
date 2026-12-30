@@ -268,7 +268,7 @@ export function NativeChatEffortSlider({
         <span
           aria-hidden
           className={cn(
-            'absolute inset-x-0 top-1.5 h-4 overflow-hidden rounded-full bg-primary/20 transition-colors duration-150 ease-out',
+            'absolute inset-x-0 top-1.5 h-4 overflow-hidden rounded-full bg-primary/20 transition-colors duration-150 ease-out forced-colors:border forced-colors:border-[ButtonText]',
             !off && 'group-hover/effort:bg-primary/28',
             // With no thumb to carry the focus ring, the track carries the same one.
             unplaced &&
@@ -278,7 +278,7 @@ export function NativeChatEffortSlider({
         >
           <span className={cn(GLIDE, unplaced && 'invisible')} style={glide}>
             {/* Ends under the thumb's centre; the track clips its far-left overhang. */}
-            <span className="absolute inset-y-0 right-[calc(100%-11px)] w-[1000%] rounded-full bg-primary" />
+            <span className="absolute inset-y-0 right-[calc(100%-11px)] w-[1000%] rounded-full bg-primary forced-colors:bg-[Highlight]" />
           </span>
         </span>
         {stops.map((stop, stopIndex) => (
@@ -295,7 +295,7 @@ export function NativeChatEffortSlider({
           <span
             data-effort-thumb=""
             className={cn(
-              'absolute left-0 top-0.75 size-5.5 rounded-full bg-primary-foreground shadow-sm ring-1 ring-primary/40 outline-ring/50 outline-offset-1',
+              'absolute left-0 top-0.75 size-5.5 rounded-full bg-primary-foreground shadow-sm ring-1 ring-primary/40 outline-ring/50 outline-offset-1 forced-colors:border-2 forced-colors:border-[ButtonText]',
               'transition-[box-shadow,outline-color] duration-180 ease-out motion-reduce:transition-none',
               !off &&
                 'group-hover/effort:shadow-md group-hover/effort:ring-primary/65 group-data-[dragging]/effort:shadow-md group-data-[dragging]/effort:ring-primary/65 group-focus-visible/effort:outline-3 group-focus-visible/effort:ring-primary/65'

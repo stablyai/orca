@@ -41,8 +41,10 @@ function ContactPicture({ contact }: { contact: StartPageContact | undefined }):
   )
 }
 
-const botRunsOn = ({ agent, launch }: Bot): string =>
-  botSettingsModelLabel(agent, undefined, launch?.model)?.label ?? getAgentLabel(agent)
+const botRunsOn = ({ agent, launch }: Bot): AgentPickerChoice['bot'] => {
+  const model = botSettingsModelLabel(agent, undefined, launch?.model)?.label
+  return { runsOn: model ?? getAgentLabel(agent), usesChatDefault: !model }
+}
 
 /** Bots and groups atop the box's own agent menu; past the first two, its search or a click finds them. */
 function useStartPageContactChoices(
@@ -66,7 +68,7 @@ function useStartPageContactChoices(
               ? t('agentPicker.contactGroup', 'Bot group')
               : t('agentPicker.contactBot', 'Bot'),
           icon: <ContactPicture contact={contact} />,
-          bot: 'bot' in contact.source ? { runsOn: botRunsOn(contact.source.bot) } : {},
+          bot: 'bot' in contact.source ? botRunsOn(contact.source.bot) : {},
           checked: contact.key === pickedKey,
           leading: listed,
           searchOnly: !listed,

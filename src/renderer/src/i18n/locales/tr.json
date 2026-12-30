@@ -36277,8 +36277,8 @@
     "countMore": "{{count}} tane daha",
     "showFewer": "Daha az göster",
     "jumpTo": "Şuraya git",
-    "runsOn": "Kullandığı model",
-    "botOwnSettings": "Botlar kendi ayarlarındaki modeli ve akıl yürütmeyi kullanır."
+    "runsOn": "Şununla çalışır",
+    "botOwnSettings": "Model ve akıl yürütme her botun ayarlarından belirlenir."
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} bir tarayıcı sekmesini kontrol ediyor",

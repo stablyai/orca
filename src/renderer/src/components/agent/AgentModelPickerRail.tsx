@@ -43,6 +43,7 @@ export function AgentModelPickerRail({
         sideOffset={5}
         alignOffset={-1}
         avoidCollisions={false}
+        inert={!out}
         // Under the menu, whose edge it slides out from.
         className="z-[65]"
         aria-label={t('agentPicker.jumpTo', 'Jump to')}
@@ -58,7 +59,6 @@ export function AgentModelPickerRail({
       >
         <div
           data-agent-model-rail=""
-          inert={!out}
           className={cn(
             MENU_SURFACE_CLASS,
             'overflow-hidden p-0 transition-[translate,opacity] motion-reduce:transition-none',
@@ -89,7 +89,7 @@ export function AgentModelPickerRail({
                     tabIndex={-1}
                     aria-label={jump.label}
                     aria-current={jump.key === active || undefined}
-                    className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md opacity-65 outline-none transition-[background-color,opacity] hover:opacity-100 aria-[current=true]:bg-foreground/12 aria-[current=true]:opacity-100"
+                    className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md opacity-65 outline-none transition-[background-color,opacity] hover:opacity-100 aria-[current=true]:bg-foreground/12 aria-[current=true]:opacity-100 forced-colors:aria-[current=true]:outline-2 forced-colors:aria-[current=true]:-outline-offset-2 forced-colors:aria-[current=true]:outline-[Highlight] forced-colors:aria-[current=true]:outline-solid"
                     onClick={() => onJump(jump)}
                   >
                     {typeof jump.icon === 'string' ? (

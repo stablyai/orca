@@ -22,7 +22,7 @@ export type AgentModelPickerRow = {
   /** The agent this row starts, and what the row chooses for it; `null` drops any choice. */
   setup?: { entry: AgentPickerEntry; patch?: AgentDedicatedChoices | null }
   /** What the card says for a bot, whose own settings hold its model. */
-  bot?: { runsOn?: string }
+  bot?: AgentPickerChoice['bot']
   onSelect: (close: boolean) => void
 }
 
@@ -93,7 +93,7 @@ export function AgentModelPickerSection({
       {section.title ? (
         <div
           data-section-heading=""
-          className="sticky top-0 z-10 flex h-7 items-end justify-between gap-2 bg-popover pr-1.5 pb-1 pl-3 text-xs font-medium text-muted-foreground"
+          className="sticky top-0 z-10 flex h-7 items-end justify-between gap-2 bg-popover pr-1.5 pb-1 pl-3.5 text-xs font-medium text-muted-foreground"
         >
           <span className="min-w-0 truncate">{section.title}</span>
           {section.onFold ? (
@@ -107,8 +107,8 @@ export function AgentModelPickerSection({
           ) : null}
         </div>
       ) : null}
-      {/* The scrollbar's 6px gutter is the right inset. */}
-      <CommandGroup className={cn('pr-0 pl-1.5', section.reservedHeight && 'min-h-[8.5rem]')}>
+      {/* The scrollbar's 8px lane is the right inset. */}
+      <CommandGroup className={cn('pr-0 pl-2', section.reservedHeight && 'min-h-[8.5rem]')}>
         {section.rows.map((row) => (
           <CommandItem
             key={row.key}

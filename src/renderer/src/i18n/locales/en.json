@@ -31390,7 +31390,7 @@
     "showFewer": "Show fewer",
     "jumpTo": "Jump to",
     "runsOn": "Runs on",
-    "botOwnSettings": "Bots use the model and reasoning in their own settings."
+    "botOwnSettings": "Model and reasoning are set in each bot’s settings."
   },
   "automations": {
     "botPaused": "{{bot}} is paused",

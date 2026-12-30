@@ -58,19 +58,17 @@ function jumpInView(list: HTMLElement, jumps: readonly AgentModelJump[]): string
 export function useAgentModelRail({
   list,
   root,
-  cardSide,
   jumps,
   enabled
 }: {
   list: RefObject<HTMLDivElement | null>
   root: RefObject<HTMLDivElement | null>
-  /** Where the setup card landed, which the rail stays clear of. */
-  cardSide: 'left' | 'right'
   jumps: readonly AgentModelJump[]
   enabled: boolean
 }) {
   const [out, setOut] = useState(false)
   const [active, setActive] = useState<string>()
+  const [cardSide, setCardSide] = useState<'left' | 'right'>('right')
   const [fits, setFits] = useState({ left: false, right: false })
   const side: 'left' | 'right' = cardSide === 'left' ? 'right' : 'left'
   const held = useRef(false)
@@ -130,6 +128,8 @@ export function useAgentModelRail({
     out: enabled && out && fits[side],
     active,
     side,
+    /** Where the setup card landed, which the rail stays clear of. */
+    setCardSide,
     /** Call when keys move through the list, so the marked place follows it again. */
     release: () => {
       jumpedTo.current = undefined

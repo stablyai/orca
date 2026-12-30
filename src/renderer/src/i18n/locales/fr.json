@@ -31500,7 +31500,7 @@
     "showFewer": "Afficher moins",
     "jumpTo": "Aller à",
     "runsOn": "Fonctionne avec",
-    "botOwnSettings": "Les bots utilisent le modèle et le raisonnement de leurs propres réglages."
+    "botOwnSettings": "Le modèle et le raisonnement se définissent dans les réglages de chaque bot."
   },
   "wslMove": {
     "entry": {

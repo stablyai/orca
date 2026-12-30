@@ -36371,7 +36371,7 @@
     "showFewer": "Weniger anzeigen",
     "jumpTo": "Springen zu",
     "runsOn": "Läuft mit",
-    "botOwnSettings": "Bots verwenden Modell und Denkprozess aus ihren eigenen Einstellungen."
+    "botOwnSettings": "Modell und Denkprozess werden in den Einstellungen des jeweiligen Bots festgelegt."
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} steuert einen Browser-Tab",

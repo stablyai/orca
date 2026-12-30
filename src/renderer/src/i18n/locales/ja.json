@@ -30907,8 +30907,8 @@
     "countMore": "ほか {{count}} 件",
     "showFewer": "表示数を減らす",
     "jumpTo": "移動先",
-    "runsOn": "使用モデル",
-    "botOwnSettings": "ボットは、それぞれの設定のモデルと推論を使用します。"
+    "runsOn": "実行に使用",
+    "botOwnSettings": "モデルと推論は各ボットの設定で指定します。"
   },
   "wslMove": {
     "entry": {

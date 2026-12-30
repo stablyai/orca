@@ -26,8 +26,10 @@ export function useAgentModelListScroll(
     }
     const box = scroller.getBoundingClientRect()
     const at = row.getBoundingClientRect()
-    if (at.top < box.top || at.bottom > box.bottom) {
-      scroller.scrollBy({ top: at.top - box.top - (box.height - at.height) / 2 })
+    const heading = row.closest('[role="group"][data-jump]')?.firstElementChild
+    const covered = heading instanceof HTMLElement ? heading.offsetHeight : 0
+    if (at.top < box.top + covered || at.bottom > box.bottom) {
+      scroller.scrollBy({ top: at.top - box.top - Math.max(covered, (box.height - at.height) / 2) })
     }
   }, [list, searching, contentKey])
 
@@ -47,8 +49,15 @@ export function useAgentModelListScroll(
         row.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX, clientY }))
       }
     }
+    const onWheel = (): void => {
+      browsed.current = true
+    }
     scroller.addEventListener('scroll', onScroll, { passive: true })
-    return () => scroller.removeEventListener('scroll', onScroll)
+    scroller.addEventListener('wheel', onWheel, { passive: true })
+    return () => {
+      scroller.removeEventListener('scroll', onScroll)
+      scroller.removeEventListener('wheel', onWheel)
+    }
   }, [list, onRowUnderPointer])
 
   return {

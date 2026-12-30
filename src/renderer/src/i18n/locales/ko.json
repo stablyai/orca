@@ -30921,8 +30921,8 @@
     "countMore": "{{count}}개 더 보기",
     "showFewer": "간략히 표시",
     "jumpTo": "이동",
-    "runsOn": "실행 모델",
-    "botOwnSettings": "봇은 각자의 설정에 있는 모델과 추론을 사용합니다."
+    "runsOn": "실행에 사용",
+    "botOwnSettings": "모델과 추론은 각 봇의 설정에서 정합니다."
   },
   "wslMove": {
     "entry": {
