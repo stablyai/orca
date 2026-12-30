@@ -8,6 +8,7 @@ import {
 } from '../../../../../shared/repository/repo-host-identity'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import { pickProjectIconRepo } from '#shared/sidebar-list/sections/project-icon-rank'
 import type { ExecutionHostRegistryEntry } from '../../../../../shared/execution-host/execution-host-registry-entry'
 import {
   getExecutionHostLabel,
@@ -146,9 +147,12 @@ export function buildNewWorkspaceProjectOptions(
       (readySetupCountsByProjectId.get(setup.projectId) ?? 0) + 1
     )
     const existingRepresentative = representativeRepoByProjectId.get(setup.projectId)
-    if (!existingRepresentative || setup.hostId === LOCAL_EXECUTION_HOST_ID) {
-      representativeRepoByProjectId.set(setup.projectId, eligibleRepo)
-    }
+    const representative = pickProjectIconRepo(
+      existingRepresentative,
+      eligibleRepo,
+      setup.hostId === LOCAL_EXECUTION_HOST_ID
+    )
+    representativeRepoByProjectId.set(setup.projectId, representative)
     const directories = setupDirectoriesByProjectId.get(setup.projectId) ?? []
     directories.push({ path: setup.path, hostId: setup.hostId })
     setupDirectoriesByProjectId.set(setup.projectId, directories)
