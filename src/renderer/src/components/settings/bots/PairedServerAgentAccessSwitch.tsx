@@ -7,8 +7,8 @@ import { SettingsInsetRow } from '@/components/bots/settings-view/BotSettingsRow
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { SETTINGS_GROUP_BLOCK_CLASS, SettingsGroupInsetList } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
-import { hostPlatformDisplayName } from '../../../../../shared/execution-host/host-platform-label'
-import type { PairedServerListItem } from '../../../../../shared/rpc-contract/paired-server-asks-params'
+import { hostPlatformDisplayName } from '#shared/execution-host/host-platform-label'
+import type { PairedServerListItem } from '#shared/rpc-contract/paired-server-asks-params'
 
 const DESKTOP_PLATFORMS = new Set(['darwin', 'win32'])
 

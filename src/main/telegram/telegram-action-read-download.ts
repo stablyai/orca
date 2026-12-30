@@ -1,9 +1,9 @@
 // On-demand file download handler for `orca telegram read <messageRef> --download <fileId>`.
-import { botTelegramBots } from '../../shared/bot-types'
+import { botTelegramBots } from '#shared/bot-types'
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse
-} from '../../shared/connector-action-contract'
+} from '#shared/connector-action-contract'
 import { classifyDownloadedAttachment } from '../external-conversations/connector-inbound-attachments'
 import { quotedAuthorAccess } from '../local-connectors/sender-role'
 import { abortedLocalAction, type LocalActionContext } from '../local-connectors/chat-actions'

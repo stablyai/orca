@@ -4,8 +4,8 @@ import { Button } from '@/components/ui/button'
 import { PortalContainerContext } from '@/components/ui/portal-container-context'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { sameWslDistroName } from '../../../../shared/file-access/windows-path-access'
-import { isWslHostRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { sameWslDistroName } from '#shared/file-access/windows-path-access'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   AddRemoteHostDialog,
   type AddRemoteHostMode

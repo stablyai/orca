@@ -132,7 +132,7 @@ function makeFakeWindow(
   let loading = false
   let focused = true
   let destroyed = false
-  const webContents = {
+  const webContents = Object.assign(wcEmitter, {
     id: id * 10,
     mainFrame,
     isDestroyed: () => destroyed,
@@ -141,32 +141,23 @@ function makeFakeWindow(
     setLoading: (next: boolean) => {
       loading = next
     },
-    send: vi.fn(),
-    on: wcEmitter.on.bind(wcEmitter),
-    once: wcEmitter.once.bind(wcEmitter),
-    off: wcEmitter.off.bind(wcEmitter),
-    removeListener: wcEmitter.removeListener.bind(wcEmitter),
-    emit: wcEmitter.emit.bind(wcEmitter),
-    listenerCount: wcEmitter.listenerCount.bind(wcEmitter)
-  }
-  const win = {
+    send: vi.fn()
+  })
+  const win = Object.assign(winEmitter, {
     id,
     webContents,
     isDestroyed: () => destroyed,
     isVisible: () => !destroyed,
+    isMinimized: vi.fn(() => false),
     isFocused: () => !destroyed && focused,
     setFocused: (next: boolean) => {
       focused = next
     },
-    on: winEmitter.on.bind(winEmitter),
-    once: winEmitter.once.bind(winEmitter),
-    off: winEmitter.off.bind(winEmitter),
-    emit: winEmitter.emit.bind(winEmitter),
     closeNow: () => {
       destroyed = true
       winEmitter.emit('closed')
     }
-  }
+  })
   mocks.browserWindows.push(win)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Registry only reads webContents and window lifecycle hooks.
   registerAppWindow(win as unknown as Parameters<typeof registerAppWindow>[0], {
@@ -823,8 +814,16 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       await Promise.resolve()
       await drainForSecondFinish()
 
+      const visible = (key: string) => windowSurface.current?.isWindowVisible?.(key)
       secondWin.win.emit('focus')
-      await vi.waitFor(() => expect(mainRpc.pendingCount).toBe(0))
+      await vi.waitFor(() => expect(visible('win-second')).toBe(true))
+      secondWin.win.isMinimized.mockReturnValue(true)
+      secondWin.win.emit('minimize')
+      await vi.waitFor(() => expect(visible('win-second')).toBe(false))
+      expect(visible(MAIN_WINDOW_KEY)).toBe(true)
+      secondWin.win.isMinimized.mockReturnValue(false)
+      secondWin.win.emit('restore')
+      await vi.waitFor(() => expect(visible('win-second')).toBe(true))
       secondWin.webContents.send.mockClear()
       expect(
         windowSurface.current?.sendToWindow?.(42, 'ui:focusTerminal', {

@@ -41,6 +41,10 @@ import { createCodexSessionResumeLaunchPreparation } from './codex-session-resum
 import { resolveCodexHostHomeOwner } from './codex-resume-account-eligibility'
 import { getOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
 
+// No Codex CLI here, so an archived thread cannot be restored first.
+vi.mock(import('../archive/codex-thread-command'), () => ({
+  runCodexThreadCommand: async () => false
+}))
 vi.mock('node:fs/promises', async (load) => {
   const actual = await load<typeof fs>()
   return { ...actual, link: vi.fn(actual.link) }

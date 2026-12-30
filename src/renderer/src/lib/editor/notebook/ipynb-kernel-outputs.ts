@@ -1,4 +1,4 @@
-import type { KernelOutputType } from '../../../../../shared/editor/notebooks/notebook-kernel-types'
+import type { KernelOutputType } from '#shared/editor/notebooks/notebook-kernel-types'
 import { collapseCarriageReturns } from './ipynb-parse'
 import {
   appendDiagnostic,
@@ -6,7 +6,7 @@ import {
   fitOutputBudget,
   hasTruncationNotice
 } from './ipynb-kernel-output-budget'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** An nbformat v4 output; while live it may also carry the kernel's `transient.display_id`. */
 export type NotebookOutput = Record<string, unknown>
