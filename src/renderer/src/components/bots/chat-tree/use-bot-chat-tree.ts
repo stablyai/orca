@@ -66,7 +66,12 @@ function compactChatTreeForKeep(read: BotChatTreeRead): BotChatTreeRead {
 // One read per bot for the panel and the sidebar alike; kept, so unfolding a bot again shows its chats at once.
 const chatTreeRead = createBotHostRead(
   'bots.chatTree',
-  (result: BotChatTreeRead) => result,
+  (result: BotChatTreeRead, _authority, shown: BotChatTreeRead | null) => {
+    if (result.chatsUnread && shown && !shown.chatsUnread) {
+      throw new Error('bot_chats_unread')
+    }
+    return result
+  },
   'Failed to read bot chats:',
   BOT_WORK_KINDS,
   CHAT_TREE_MIN_READ_GAP_MS,
@@ -83,7 +88,7 @@ export type BotChatTree = BotChatTreeRead & {
   loadMore: (chatId: string) => void
   /** Whether the chats have been read. */
   state: BotHostReadState
-  /** The chats are the last good read after a refresh failed. */
+  /** The chats are the last good read after a refresh failed, or only what the host knows without its saved ones. */
   refreshFailed: boolean
   /** A read landed since this surface opened: the chats aren't only the kept ones. */
   landed: boolean
@@ -209,7 +214,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
     ...(read?.workspaceTasks ? { workspaceTasks: read.workspaceTasks } : {}),
     loadMore,
     state,
-    refreshFailed,
+    refreshFailed: refreshFailed || read?.chatsUnread === true,
     landed,
     changes,
     retry

@@ -53,6 +53,14 @@ export async function ensurePersistedStructuredAgentSessionHostUnlessRefused(
   }
 }
 
+/** After a host start: whether this profile has saved chats that no open host can read. */
+export async function hasUnreadSavedChats(): Promise<boolean> {
+  return (
+    !getStructuredAgentSessionHost() &&
+    (await hasPersistedStructuredAgentSessionDatabaseFile(getProfileUserDataPath()))
+  )
+}
+
 /** For a chat list: saved chats that can't be opened throw, so they never read as no chats. */
 export async function ensureStructuredAgentSessionHostForChatList(
   ensureHost: () => Promise<unknown>
@@ -60,10 +68,7 @@ export async function ensureStructuredAgentSessionHostForChatList(
   try {
     await ensureHost()
   } catch (error) {
-    if (
-      !getStructuredAgentSessionHost() &&
-      (await hasPersistedStructuredAgentSessionDatabaseFile(getProfileUserDataPath()))
-    ) {
+    if (await hasUnreadSavedChats()) {
       throw error
     }
   }

@@ -185,16 +185,21 @@ export function usePhoneBotChatTree({
       const shown = onScreen()
       const sameSource = shown.botId === botId && shown.client === client
       let tree = sameSource ? shown.tree : undefined
-      if (answer.kind === 'answered') {
-        tree = answer.value
+      const answered = answer.kind === 'answered' ? answer.value : null
+      // Chats already read stay over an answer from a host that can't open its saved ones.
+      const keepsShown =
+        answered?.chatsUnread && shown.botId === botId && shown.tree && !shown.tree.chatsUnread
+      if (answered && !keepsShown) {
+        tree = answered
+        const failed = tree.chatsUnread === true
         const sameRead = sameSource && shown.reads === reads && shown.attempt === attempt
         if (sameRead && areStructurallyEqual(shown.tree, tree)) {
-          if (shown.failed) {
-            setRead({ ...shown, failed: false })
+          if (shown.failed !== failed) {
+            setRead({ ...shown, failed })
           }
           delay = Math.min(delay * 2, REPLY_POLL_MAX_MS)
         } else {
-          setRead({ botId, tree, client, reads, attempt, failed: false })
+          setRead({ botId, tree, client, reads, attempt, failed })
           delay = REPLY_POLL_MS
           minimumDelay = undefined
         }

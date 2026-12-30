@@ -16,7 +16,7 @@ import {
   readAgentSessionRecordStore,
   type AgentSessionRecordReader
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { ensureStructuredAgentSessionHostForChatList } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
+import { hasUnreadSavedChats } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotBackgroundRuns } from '../automations/bot-background-run-records'
@@ -51,6 +51,8 @@ import type { ReusableBotChatOptions } from '../chats/bot-start-options'
 export type BotChatTreeHost = BotActivityHost & {
   /** The chat records, which live in the chat host that opens lazily. */
   sessionRecords: () => Promise<AgentSessionRecordReader | null>
+  /** Asked when `sessionRecords` gave none: whether that hides saved chats. */
+  savedChatsUnread?: () => Promise<boolean>
   db: () => OrchestrationDb
   dispatchWorkers: (dispatchIds: readonly string[]) => Promise<OrchestrationSessionWorker[]>
   backgroundRuns: BotBackgroundRuns
@@ -258,16 +260,20 @@ export async function readBotChatTreeParts(
         )
       }
     : built
+  const chatsUnread = !store && (await host.savedChatsUnread?.())
   const folded = page ? undefined : await withFoldableRuns(tree.chats, inputs, build, store)
   return {
     // `placed`, not `everyPlaced`: a deleted chat's title is gone with it. A page reads one chat only.
-    tree: folded
-      ? {
-          ...tree,
-          chats: folded.chats,
-          workspaceTasks: botWorkspaceTasks(placed, host.workspaceExists)
-        }
-      : tree,
+    tree: {
+      ...tree,
+      ...(folded
+        ? {
+            chats: folded.chats,
+            workspaceTasks: botWorkspaceTasks(placed, host.workspaceExists)
+          }
+        : {}),
+      ...(chatsUnread ? { chatsUnread } : {})
+    },
     quietRunChatIds: folded?.quietRunChatIds,
     placed,
     workerChats,
@@ -295,11 +301,10 @@ export function runtimeBotChatTreeHost(
   return {
     ...runtimeBotActivityHost(runtime),
     sessionRecords: async () => {
-      await ensureStructuredAgentSessionHostForChatList(() =>
-        runtime.parts.chatHost.ensureStructuredAgentSessionHost()
-      )
+      await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
       return readAgentSessionRecordStore()
     },
+    savedChatsUnread: hasUnreadSavedChats,
     db: () => runtime.parts.orchestration.getOrchestrationDb(),
     dispatchWorkers: async (dispatchIds) => {
       const { readDispatchWorkers } =
