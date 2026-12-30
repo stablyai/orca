@@ -384,7 +384,7 @@ function withTrailingColumnSuffix(
 // Why: `\` before a quote is an escaped quote (`\"src/a.py\", line 12`), not a folder's separator.
 const FOLDER_PATH_END_PATTERN = /^(?:\/|\\(?!["']))/
 
-export function isWrittenAsFolder(
+function isWrittenAsFolder(
   { pathText, endIndex }: ParsedTerminalFileLink,
   lineText: string
 ): boolean {

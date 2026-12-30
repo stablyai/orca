@@ -9,7 +9,7 @@ import {
 import { oscLinkAtViewportPoint } from './osc-link-tap'
 import { viewportToCell } from '../viewport/viewport-cell'
 import type { ParsedFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
-import { isWrittenAsFolder } from '#shared/terminal/links/terminal-file-link-line-suffix'
+import { NAMED_RELATIVE_FOLDER_PATTERN } from '#shared/terminal/links/terminal-file-link-detection-ranges'
 import {
   findTerminalFileLinksAtBufferPosition,
   findTerminalHttpLinkAtBufferPosition
@@ -87,11 +87,11 @@ export function notifyTerminalSurfaceTap(
       return
     }
     const readings = findTerminalFileLinksAtBufferPosition(buffer, position, term.cols)
-    // Why: a terminal tap opens no folder, so asking the host would only delay or lose the tap.
-    const isNotFolder = (link: (typeof readings.links)[number]): boolean =>
-      !isWrittenAsFolder(link, link.logicalLine.text)
-    const links = readings.links.filter(isNotFolder)
-    const guesses = readings.guesses.filter(isNotFolder)
+    // Why: a terminal tap opens no folder, so asking the host would only delay or lose the tap. Absolute ones stay: a longer reading may be a file.
+    const isNotRelativeFolder = ({ pathText }: ParsedFileLinkLocation): boolean =>
+      !NAMED_RELATIVE_FOLDER_PATTERN.test(pathText)
+    const links = readings.links.filter(isNotRelativeFolder)
+    const guesses = readings.guesses.filter(isNotRelativeFolder)
     // Why: a tap decides now, so only a written path or an unspaced `$` path makes it a file tap; prose beside a path stays keyboard focus.
     if (
       links.length > 0 ||
