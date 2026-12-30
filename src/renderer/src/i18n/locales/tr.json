@@ -953,14 +953,26 @@
       "importing": "İçe aktarılıyor…",
       "submit": "İçe aktar",
       "result": {
-        "passwordsCount_one": "{{count}} parola eklendi",
-        "passwordsCount_other": "{{count}} parola eklendi",
         "cookiesCount_one": "{{count}} çerez içe aktarıldı",
         "cookiesCount_other": "{{count}} çerez içe aktarıldı",
         "historyCount_one": "{{count}} sayfa içe aktarıldı",
         "historyCount_other": "{{count}} sayfa içe aktarıldı",
         "extensionsCount": "{{count}} uzantı yüklendi",
-        "extensionsAlready": "{{count}} uzantı zaten yüklü"
+        "extensionsAlready": "{{count}} uzantı zaten yüklü",
+        "sitesAdded_one": "{{count, number}} site eklendi",
+        "sitesAdded_other": "{{count, number}} site eklendi",
+        "pagesAdded_one": "{{count, number}} sayfa eklendi",
+        "pagesAdded_other": "{{count, number}} sayfa eklendi",
+        "cookiesFailed": "Çerezler içe aktarılamadı",
+        "passwordsFailed": "Parolalar içe aktarılamadı",
+        "historyFailed": "Geçmiş içe aktarılamadı",
+        "extensionsFailed": "Uzantılar yüklenemedi",
+        "partial": "Bazı öğeler içe aktarılamadı",
+        "notImported": "İçe aktarılmadı",
+        "retryLabel": "Yeniden dene · {{category}}",
+        "again": "Yeniden dene",
+        "added_other": "{{count, number}} eklendi",
+        "added_one": "{{count, number}} eklendi"
       },
       "cookieWarning": {
         "undecryptable": "{{count}} çerezin şifresi çözülemedi. Tarayıcıyı kapatmayı veya bir çerez dosyasını içe aktarmayı deneyin.",
@@ -1096,6 +1108,8 @@
       "historyShared": "Orca’daki tüm tarayıcı profilleriniz tarafından paylaşılır",
       "cookieDescription": "Site oturumları ve tercihleri",
       "another": "Başka bir tarayıcı",
+      "running": "{{browser}} tarayıcısından içe aktarılıyor",
+      "stopped": "İçe aktarma durduruldu",
       "kinds": {
         "passwords": "parolalar",
         "cookies": "çerezler",
@@ -1220,6 +1234,9 @@
         "insert": "Ekle",
         "codeBlock": "Kod bloğu",
         "math": "Matematik"
+      },
+      "tableCellCheckbox": {
+        "label": "Onay kutusunu değiştir"
       }
     },
     "markdownPreview": {
@@ -34154,7 +34171,9 @@
       "composioKeyCantCreateSessions": "Bu Composio anahtarı oturum oluşturamıyor. {{permission}} izni gerekir.",
       "composioKeyNeedsPermission": "Bu Composio anahtarında bir izin eksik. {{permission}} izni gerekir.",
       "composioKeyMissingPermission": "Bu Composio anahtarında Orca'nın ihtiyaç duyduğu bir izin eksik.",
-      "itemsReadOnly": "Bu Orca, öğelerinizi en son değiştiren sürümden daha eski. Öğeleri düzenlemek için Orca'yı güncelleyin."
+      "itemsReadOnly": "Bu Orca, öğelerinizi en son değiştiren sürümden daha eski. Öğeleri düzenlemek için Orca'yı güncelleyin.",
+      "agentDisabledWithAlternatives": "{{agent}} bot ajanı bu ana makinedeki Ayarlar → Ajanlar bölümünde kapalı. Bu ana makinede kullanılabilir ajanlar: {{agents}}.",
+      "agentDisabledNoAlternatives": "{{agent}} bot ajanı bu ana makinedeki Ayarlar → Ajanlar bölümünde kapalı. Bu ana makinede şu anda çalıştırılabilir bot ajanı yok."
     },
     "google": {
       "signInRun": {
@@ -37335,7 +37354,8 @@
     "workspacePortStopFailed": "Süreç durdurulamadı.",
     "workspacePortHostMismatch": "Bu bağlantı noktası, çalışma alanının çalıştığı ana makineden farklı bir ana makinede bulundu. Önce yeniden tarayın.",
     "workspacePortSshStopUnsupported": "SSH ana makinesindeki süreçleri durdurma henüz desteklenmiyor.",
-    "workspacePortNotOnServer": "Bu çalışma alanı bu sunucuda çalışmıyor."
+    "workspacePortNotOnServer": "Bu çalışma alanı bu sunucuda çalışmıyor.",
+    "gitLabJobTraceHeadOmitted": "[Önceki günlük çıktısı atlandı: bu iş günlüğü tamamen yüklenemeyecek kadar büyük.]"
   },
   "ports": {
     "relayedForwards": {

@@ -983,7 +983,7 @@
         "history": "History",
         "extensions": "Extensions"
       },
-      "completeTitle": "Import complete",
+      "completeTitle": "Import finished",
       "retry": "Retry",
       "done": "Done",
       "title": "Import browsing data",
@@ -996,14 +996,26 @@
       "importing": "Importing…",
       "submit": "Import",
       "result": {
-        "passwordsCount_one": "{{count}} password added",
-        "passwordsCount_other": "{{count}} passwords added",
         "cookiesCount_one": "{{count}} cookie imported",
         "cookiesCount_other": "{{count}} cookies imported",
         "historyCount_one": "{{count}} page imported",
         "historyCount_other": "{{count}} pages imported",
         "extensionsCount": "{{count}} installed",
-        "extensionsAlready": "{{count}} already installed"
+        "extensionsAlready": "{{count}} already installed",
+        "sitesAdded_one": "{{count, number}} site added",
+        "sitesAdded_other": "{{count, number}} sites added",
+        "pagesAdded_one": "{{count, number}} page added",
+        "pagesAdded_other": "{{count, number}} pages added",
+        "cookiesFailed": "Cookies weren’t imported",
+        "passwordsFailed": "Passwords weren’t imported",
+        "historyFailed": "History wasn’t imported",
+        "extensionsFailed": "Extensions weren’t installed",
+        "partial": "Some items weren’t imported",
+        "notImported": "Not imported",
+        "retryLabel": "Try again · {{category}}",
+        "again": "Try again",
+        "added_one": "{{count, number}} added",
+        "added_other": "{{count, number}} added"
       },
       "cookieWarning": {
         "undecryptable": "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
@@ -1139,6 +1151,8 @@
       "historyShared": "Shared by all your Orca browser profiles",
       "cookieDescription": "Site sign-ins and preferences",
       "another": "Another browser",
+      "running": "Importing from {{browser}}",
+      "stopped": "Import stopped",
       "kinds": {
         "passwords": "passwords",
         "cookies": "cookies",
