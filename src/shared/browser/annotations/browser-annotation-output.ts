@@ -6,7 +6,7 @@ import {
 } from '../element-grab/browser-grab-types'
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
 import { isWhitespaceCode } from '../../text/whitespace-code'
-import { quoteMarkdownNoteExcerpt } from '#shared/file-review/diff-comments-format'
+import { quoteMarkdownNoteExcerpt } from '../../file-review/diff-comments-format'
 
 function formatPageHeading(payload: BrowserGrabPayload): string {
   // Document previews report a file path; `C:\` would otherwise parse as a URL scheme.
