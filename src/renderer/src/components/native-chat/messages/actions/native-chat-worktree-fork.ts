@@ -11,7 +11,8 @@ import {
   createForkWorktree,
   forkCreationHostId,
   forkableWorktreeBranch,
-  forkWorkspaceName
+  forkWorkspaceName,
+  isForkableGitWorktree
 } from '@/lib/workspace/creation/fork-worktree'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { slugifyForWorkspaceName } from '#shared/workspace/naming/workspace-name'
@@ -36,7 +37,8 @@ export type NativeChatWorktreeForkSource = {
   hostId?: ExecutionHostId
   repoId: string
   displayName: string
-  branch: string
+  /** Null for a detached checkout, which can still fork from the project's default base. */
+  branch: string | null
 }
 
 /** The source worktree when it can be forked into a sibling worktree; null otherwise. */
@@ -48,15 +50,14 @@ export function nativeChatWorktreeForkSource(
   const hostId = forkCreationHostId(state, sourceWorktreeId)
   const worktree = state.getKnownWorktreeById(sourceWorktreeId, hostId)
   const repo = worktree ? state.repos.find((entry) => entry.id === worktree.repoId) : undefined
-  const branch = forkableWorktreeBranch(worktree, repo, sourceWorktreeId)
-  if (!worktree || !branch) {
+  if (!worktree || !isForkableGitWorktree(worktree, repo, sourceWorktreeId)) {
     return null
   }
   return {
     ...(hostId ? { hostId } : {}),
     repoId: worktree.repoId,
     displayName: worktree.displayName,
-    branch
+    branch: forkableWorktreeBranch(worktree, repo, sourceWorktreeId)
   }
 }
 
@@ -83,8 +84,8 @@ export function useNativeChatWorktreeForkOffered(
     executionHostId ? rowTarget : ownerTarget,
     AGENT_SESSION_CREATE_FORK_WORKTREE_RUNTIME_CAPABILITY
   )
-  // Selected from the store, so a branch Git refresh adds later shows the menu.
-  const branch = useAppStoreFields(
+  // Selected from the store, so a worktree Git refresh adds later shows the menu.
+  const forkable = useAppStoreFields(
     [
       'worktreesByRepo',
       'folderWorkspaces',
@@ -96,10 +97,10 @@ export function useNativeChatWorktreeForkOffered(
     (state) => {
       const worktree = findKnownWorktreeById(state, worktreeId, executionHostId)
       const repo = worktree ? state.repos.find((entry) => entry.id === worktree.repoId) : undefined
-      return forkableWorktreeBranch(worktree, repo, worktreeId)
+      return isForkableGitWorktree(worktree, repo, worktreeId)
     }
   )
-  return host === 'supported' && branch !== null
+  return host === 'supported' && forkable
 }
 
 /** The name a fork gets and where it should land, as the dialog shows it before confirming. */
@@ -116,7 +117,7 @@ function shortBranch(ref: string): string {
 export function nativeChatWorktreeForkPlan(
   source: NativeChatWorktreeForkSource
 ): NativeChatWorktreeForkPlan {
-  const sourceTitle = source.displayName || shortBranch(source.branch)
+  const sourceTitle = source.displayName || (source.branch ? shortBranch(source.branch) : '')
   const taken = new Set(
     (selectWorktreesByRepo(useAppStore.getState())[source.repoId] ?? []).flatMap((worktree) => [
       worktree.path.split(/[\\/]/).at(-1) ?? '',
@@ -216,9 +217,9 @@ export async function runNativeChatWorktreeFork(input: {
       sourceWorktreeId: input.sourceWorktreeId,
       ...(worktree.hostId ? { executionHostId: worktree.hostId } : {}),
       repoId: worktree.repoId,
-      sourceName: worktree.displayName || worktree.branch,
+      sourceName: worktree.displayName || (worktree.branch ?? ''),
       sourceDisplayName: worktree.displayName,
-      ...(input.base === 'current' ? { baseBranch: worktree.branch } : {}),
+      ...(input.base === 'current' && worktree.branch ? { baseBranch: worktree.branch } : {}),
       ...(input.name ? { name: input.name } : {}),
       ...(input.displayName ? { displayName: input.displayName } : {}),
       agent: input.agent,

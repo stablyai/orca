@@ -33,27 +33,35 @@ function forkDisplayName(sourceName: string): string {
   return template(sliceAtCodeUnitLimit(sourceName, Math.max(1, 120 - template('').length)))
 }
 
+type ForkSourceWorktree =
+  | { branch?: string | null; isArchived?: boolean; isBare?: boolean; repoId?: string }
+  | null
+  | undefined
+
+/** Whether the source is a git worktree a fork can create a sibling of, on a branch or detached. */
+export function isForkableGitWorktree(
+  worktree: ForkSourceWorktree,
+  repo: { kind?: string } | null | undefined,
+  worktreeId: string
+): boolean {
+  return (
+    worktreeId !== FLOATING_TERMINAL_WORKTREE_ID &&
+    !!worktree &&
+    !worktree.isArchived &&
+    !worktree.isBare &&
+    !!repo &&
+    repo.kind !== 'folder'
+  )
+}
+
 /** The source's branch when it is a git worktree a fork can branch from; null otherwise. */
 export function forkableWorktreeBranch(
-  worktree:
-    | { branch?: string | null; isArchived?: boolean; isBare?: boolean; repoId?: string }
-    | null
-    | undefined,
+  worktree: ForkSourceWorktree,
   repo: { kind?: string } | null | undefined,
   worktreeId: string
 ): string | null {
   const branch = worktree?.branch?.trim()
-  if (
-    worktreeId === FLOATING_TERMINAL_WORKTREE_ID ||
-    !branch ||
-    worktree?.isArchived ||
-    worktree?.isBare ||
-    !repo ||
-    repo.kind === 'folder'
-  ) {
-    return null
-  }
-  return branch
+  return branch && isForkableGitWorktree(worktree, repo, worktreeId) ? branch : null
 }
 
 /** The transport that owns the source: its server, else where this app reaches it (local or SSH). */
