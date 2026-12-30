@@ -156,7 +156,7 @@ export function launchToolsRefreshDue(
   }
 }
 
-/** An agent that refused this model goes once its work is done and a kept one's output is saved. */
+/** An agent that refused this model makes way for a newer one once its work is done and a kept one's output is saved. */
 export async function refusedCliRefresh(
   { adapter, sessions }: Pick<StructuredAgentSessionDeliveryLoopDeps, 'adapter' | 'sessions'>,
   sessionId: string,
@@ -164,7 +164,12 @@ export async function refusedCliRefresh(
   owesWork: () => Promise<boolean>
 ): Promise<LaunchToolsRefresh> {
   const child = sessions.get(sessionId)?.child
-  if (!child || child.close || !asksRefusedModel(child.refusedModels, options)) {
+  if (
+    !child ||
+    child.close ||
+    !asksRefusedModel(child.refusedModels, options) ||
+    !(await adapter.newerCliInstalled?.(sessionId))
+  ) {
     return 'not-due'
   }
   const kept = await adapter.keptLaunchOutgrown?.(sessionId, true, owesWork)
