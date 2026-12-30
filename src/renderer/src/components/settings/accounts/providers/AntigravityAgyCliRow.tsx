@@ -5,8 +5,8 @@ import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-lin
 import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { useAgentCliUpdate } from '@/components/agent-cli-update/use-agent-cli-update'
 import { AgentCliUpdateButton } from '@/components/agent-cli-update/AgentCliUpdateButton'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { sentenceSeparatorAfter } from '../../../../../../shared/text/sentence-joining'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { sentenceSeparatorAfter } from '#shared/text/sentence-joining'
 import { Button } from '../../../ui/button'
 import { appStoreActions } from '@/store/actions'
 

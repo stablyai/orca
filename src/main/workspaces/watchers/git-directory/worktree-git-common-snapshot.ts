@@ -51,18 +51,31 @@ export async function snapshotSignatures(
   return signatures
 }
 
-export async function snapshotGitCommon(
-  commonDirPath: string,
-  previous?: GitCommonSnapshot,
+type GitCommonSnapshotOptions = {
+  commonDirPath: string
+  previous?: GitCommonSnapshot
+  includePrimary?: boolean
+  forceFullScan?: boolean
+  statusRefPaths?: Set<string>
+  statInPlaceLeaves?: boolean
+  onDirGateMiss?: () => void
+  onRootMissing?: () => void
+  pokeSlice?: RotatingPokeSlice
+  signal?: AbortSignal
+}
+
+export async function snapshotGitCommon({
+  commonDirPath,
+  previous,
   includePrimary = true,
   forceFullScan = false,
   statusRefPaths = new Set<string>(),
   statInPlaceLeaves = false,
-  onDirGateMiss?: () => void,
-  onRootMissing?: () => void,
-  pokeSlice?: RotatingPokeSlice,
-  signal?: AbortSignal
-): Promise<GitCommonSnapshot> {
+  onDirGateMiss,
+  onRootMissing,
+  pokeSlice,
+  signal
+}: GitCommonSnapshotOptions): Promise<GitCommonSnapshot> {
   const worktreesDir = join(commonDirPath, 'worktrees')
   const { worktreesDirSignature, primarySignatures, statusRefSignatures, entryPaths } =
     await withBackgroundWorktreeFsSlot(

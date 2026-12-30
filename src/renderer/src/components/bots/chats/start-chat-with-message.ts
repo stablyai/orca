@@ -1,3 +1,4 @@
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { sendStructuredAgentSessionMessage } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { type ChatOpenIntent, watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
@@ -18,7 +19,11 @@ const ALWAYS_IN_FRONT = (): boolean => true
  *  `onSaid` runs once it was, before the chat opens. Nothing opens once `isInFront` says the user left. */
 export async function startBotChatWithMessage(
   bot: Bot,
-  { text, attachments }: { text: string; attachments: readonly StructuredAgentSessionAttachment[] },
+  {
+    text,
+    attachments,
+    newChatId
+  }: { text: string; attachments: readonly StructuredAgentSessionAttachment[]; newChatId?: string },
   onSaid: () => void,
   isInFront: () => boolean = ALWAYS_IN_FRONT
 ): Promise<void> {
@@ -28,8 +33,12 @@ export async function startBotChatWithMessage(
     intent = watchChatOpenIntent()
   }
   try {
-    const sessionId = await startBotSession(bot, {})
-    if (text.trim() || attachments.length > 0) {
+    const sending = text.trim() !== '' || attachments.length > 0
+    const sessionId = await startBotSession(
+      bot,
+      sending ? { newChatId: newChatId ?? createNonSecureContextUuid() } : {}
+    )
+    if (sending) {
       const outcome = await sendStructuredAgentSessionMessage({
         sessionId,
         target: botTarget(bot),
@@ -82,7 +91,7 @@ export async function startBotGroupChatWithMessage(
         opens = isInFront()
         navigate(onSaid)
       },
-      () => opens
+      () => opens && (!said || !selectStartPageShown(useAppStore.getState()))
     )
   } catch (error) {
     if (!said) {

@@ -1,13 +1,13 @@
-import type { WorkerSelection } from '../../../../../shared/orchestration/workers/worker-settings'
-import type { OrchestrationCliCommand } from './orchestration-cli-command'
+import type { WorkerSelection } from '#shared/orchestration/workers/worker-settings'
+import { agentOrcaCli, type OrcaCliName } from './orchestration-cli-command'
 import {
   AGENT_MAIL_ANSWER_RULE,
   AGENT_MAIL_QUOTING_RULE
-} from '../../../../../shared/orchestration/mailbox/agent-status-rule'
+} from '#shared/orchestration/mailbox/agent-status-rule'
 import type { RuntimeAgentPromptWriteOptions } from '../../../terminal/input/agent-prompt-write-options'
-import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '../../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
-import { windowsSandboxCliEscalationRule } from '../../../../../shared/cli/windows-sandbox-cli-escalation'
+import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '#shared/orchestration/workers/orca-dispatch-status-prompt'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
+import { windowsSandboxCliEscalationRule } from '#shared/cli/windows-sandbox-cli-escalation'
 
 export type PreambleParams = {
   configured?: WorkerSelection
@@ -22,7 +22,9 @@ export type PreambleParams = {
   workerHandle: string
   devMode?: boolean
   // Packaged Linux desktops and WSL use orca-ide; other hosts retain their existing launcher.
-  cliCommand?: OrchestrationCliCommand
+  cliCommand?: OrcaCliName
+  cliPath?: string
+  agent?: string
   // Codex's Windows sandbox account cannot read Orca's install there (#49301).
   runsOnNativeWindows?: boolean
   // Antigravity's terminal sandbox blocks Orca runtime metadata/socket access (#55341).
@@ -127,7 +129,12 @@ function checkLines({
 // Place behavior rules beside CLI examples, where agent readers use them.
 export function buildDispatchPreamble(params: PreambleParams): string {
   // Dev agents must reach the dev socket through orca-dev.
-  const cli = params.devMode ? 'orca-dev' : (params.cliCommand ?? 'orca')
+  const { cliCommand = 'orca' } = params
+  // `cliPath` is `cliCommand`'s launcher, so a packaged app's path must not stand in for orca-dev.
+  const cli =
+    params.devMode && cliCommand !== 'orca-dev'
+      ? 'orca-dev'
+      : agentOrcaCli({ ...params, cliCommand })
   const chat = isSessionHandle(params.workerHandle)
   const surface = chat ? 'chat' : 'terminal'
   const postDoneInstructions = buildPostWorkerDoneInstructions({

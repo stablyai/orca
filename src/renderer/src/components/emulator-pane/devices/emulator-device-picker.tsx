@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Check, ChevronDown, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
@@ -183,17 +182,10 @@ export function EmulatorDevicePicker({
                         })
                       : t('emulator.picker.other', 'Other devices on this computer')}{' '}
                     ({groups.other.length})
-                    <ChevronRight
-                      className={cn(
-                        'ml-auto transition-transform motion-reduce:transition-none',
-                        otherOpen && 'rotate-90'
-                      )}
-                    />
+                    <ChevronRight className={otherOpen ? 'ml-auto rotate-90' : 'ml-auto'} />
                   </CommandItem>
                 )}
-                <Collapse open={Boolean(search || otherOpen)}>
-                  {groups.other.map(renderDevice)}
-                </Collapse>
+                {(search || otherOpen) && groups.other.map(renderDevice)}
               </CommandGroup>
             )}
             {groups.unavailable.length > 0 && (
@@ -207,17 +199,10 @@ export function EmulatorDevicePicker({
                   >
                     {t('emulator.picker.unavailable', 'Unavailable runtimes')} (
                     {groups.unavailable.length})
-                    <ChevronRight
-                      className={cn(
-                        'ml-auto transition-transform motion-reduce:transition-none',
-                        unavailableOpen && 'rotate-90'
-                      )}
-                    />
+                    <ChevronRight className={unavailableOpen ? 'ml-auto rotate-90' : 'ml-auto'} />
                   </CommandItem>
                 )}
-                <Collapse open={Boolean(search || unavailableOpen)}>
-                  {groups.unavailable.map(renderDevice)}
-                </Collapse>
+                {(search || unavailableOpen) && groups.unavailable.map(renderDevice)}
               </CommandGroup>
             )}
           </CommandList>

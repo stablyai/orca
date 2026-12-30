@@ -28,6 +28,7 @@ export function BranchPicker({
   const t = useTranslate()
   useUiLanguageRevision()
   const picker = useBranchPicker({ ...options, branch, blocker })
+  const searched = picker.query.trim()
   // Keep copying the displayed branch available while localBranches is loading or unreachable.
   const fallbackCurrentRow = useMemo<BranchPickerRow | null>(() => {
     if (
@@ -56,7 +57,9 @@ export function BranchPicker({
             className="flex min-w-0 items-center gap-1 rounded-sm font-mono text-[10.5px] font-medium text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             <GitBranch className="size-3 shrink-0" />
-            <span className="truncate">{branch}</span>
+            <span className="truncate" title={branch}>
+              {branch}
+            </span>
             <ChevronDown className="size-3 shrink-0" />
           </button>
         )}
@@ -90,7 +93,13 @@ export function BranchPicker({
                 openedAt={picker.openedAt}
                 disabled={picker.pending || picker.isBlocked(row)}
                 onSelect={picker.select}
-                showCopy={row.current && showCopyBranch}
+                // Otherwise disabled, so a search for another branch highlights its first match.
+                exactCurrentMatch={
+                  row.current === true &&
+                  picker.branchQuery !== '' &&
+                  picker.branchQuery === row.label
+                }
+                showCopy={row.current && showCopyBranch && (!searched || searched === row.label)}
               />
             ))}
           </CommandList>
@@ -106,6 +115,7 @@ const BranchRow = memo(function BranchRow({
   openedAt,
   disabled,
   onSelect,
+  exactCurrentMatch,
   showCopy
 }: {
   row: BranchPickerRow
@@ -113,6 +123,7 @@ const BranchRow = memo(function BranchRow({
   openedAt: number
   disabled: boolean
   onSelect: (row: BranchPickerRow) => Promise<void>
+  exactCurrentMatch: boolean
   showCopy?: boolean
 }) {
   const t = useTranslate()
@@ -124,10 +135,13 @@ const BranchRow = memo(function BranchRow({
       data-current={row.current ? 'true' : undefined}
       selection="palette"
       // A disabled item swallows pointer events, so a row carrying the copy button stays enabled; select ignores it.
-      disabled={(row.current && !showCopy) || (!row.current && disabled)}
+      disabled={row.current ? !showCopy && !exactCurrentMatch : disabled}
       onSelect={() => void onSelect(row)}
     >
-      <span className={cn('min-w-0 flex-1 truncate', row.searching && 'text-muted-foreground')}>
+      <span
+        className={cn('min-w-0 flex-1 truncate', row.searching && 'text-muted-foreground')}
+        title={row.target.kind === 'new' ? undefined : row.label}
+      >
         {row.target.kind === 'new' && !row.searching
           ? t('sourceControl.branchPicker.create', 'Create branch {{name}} from {{branch}}', {
               name: row.label,

@@ -1,7 +1,7 @@
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { WorkspaceSortBy as SortBy } from '#shared/workspace-view/workspace-row-sort'
+import type { Worktree } from '#shared/worktree/types'
 
 export type WorktreesByRepo = Record<string, Worktree[]>
 export type RepoDisplayNameMap = Map<string, Pick<Repo, 'displayName'>>

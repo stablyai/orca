@@ -10,7 +10,7 @@ import * as launchMcp from './acp-structured-launch-mcp'
 import {
   overlayEnvironmentVariables,
   overlayLaunchEnvironment
-} from '../../../shared/shell/launch/environment-overlay'
+} from '#shared/shell/launch/environment-overlay'
 
 import {
   assertStructuredAgentResolutionCurrent,
@@ -19,8 +19,9 @@ import {
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 // Launch from durable record values for the working directory, pinned account and resume session.
 
-import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type * as contract from './acp-launch-contract'
 import { acpLaunchSpecForAccount, resolveAcpLaunchCommand } from './acp-launch-command'
@@ -85,10 +86,12 @@ async function readAcpLaunchInvocation(
   )
   inheritWindowsDiscoveryPath(base, env)
   const commandSettings = deps.resolveCommandSettings?.()
-  const settingsKey = commandSettings ? acpLaunchSettingsKey(baseSpec.agent, commandSettings) : null
+  const builtInAgent = isTuiAgent(baseSpec.agent) ? baseSpec.agent : null
+  const settingsKey =
+    commandSettings && builtInAgent ? acpLaunchSettingsKey(builtInAgent, commandSettings) : null
   const isSettingsCurrent =
-    deps.resolveCommandSettings && settingsKey !== null
-      ? () => acpLaunchSettingsKey(baseSpec.agent, deps.resolveCommandSettings!()) === settingsKey
+    deps.resolveCommandSettings && settingsKey !== null && builtInAgent
+      ? () => acpLaunchSettingsKey(builtInAgent, deps.resolveCommandSettings!()) === settingsKey
       : undefined
   const auth = launchAntigravityChatAuth(baseSpec, commandSettings?.antigravityChatAuth)
   const spec = baseSpec.dialectForAuth
@@ -124,7 +127,9 @@ async function readAcpLaunchInvocation(
     invocation = { command: spec.command, prefixArgs: [], kept: 'only' }
   }
   assertStructuredAgentResolutionCurrent(deps.operation)
-  const defaultEnv = commandSettings?.agentDefaultEnv?.[spec.agent]
+  const defaultEnv = isTuiAgent(spec.agent)
+    ? commandSettings?.agentDefaultEnv?.[spec.agent]
+    : undefined
   const baseInvocation = {
     ...invocation,
     ...resolved,
@@ -279,6 +284,7 @@ export function acpStructuredLaunchPart(
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
         ...(model ? { launchModel: model } : {}),
+        ...(record.providerHandoff ? { handoffFrom: record.providerHandoff.fromProvider } : {}),
         ...(record.options?.model || record.options?.effort
           ? { intendedOptions: { model: record.options.model, effort: record.options.effort } }
           : {}),

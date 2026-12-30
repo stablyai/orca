@@ -1,8 +1,8 @@
-import type { NativeChatMessage } from '../../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { NativeChatLaunchPrompt } from '@/lib/agent-session/launch/prompt/native-chat-launch-prompt'
-import { normalizeNativeChatPendingText } from '../../../../../../../shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
-import { normalizedNativeChatUserMessageText } from '../../../../../../../shared/native-chat/transcript/images/native-chat-image-transcript-markers'
-import { skillInvocationTexts } from '../../../../../../../shared/native-chat/transcript/messages/native-chat-command-envelope'
+import { normalizeNativeChatPendingText } from '#shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
+import { normalizedNativeChatUserMessageText } from '#shared/native-chat/transcript/images/native-chat-image-transcript-markers'
+import { skillInvocationTexts } from '#shared/native-chat/transcript/messages/native-chat-command-envelope'
 
 function launchPromptLanded(
   entry: NativeChatLaunchPrompt,

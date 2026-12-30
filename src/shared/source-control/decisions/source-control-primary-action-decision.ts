@@ -9,7 +9,7 @@ import type {
 } from './source-control-primary-action-decision-types'
 import { resolveUnpublishedSourceControlPrimaryAction } from './source-control-primary-unpublished-action'
 
-export function resolveSourceControlPrimaryActionDecision(
+function resolveSourceControlPrimaryActionDecision(
   inputs: SourceControlPrimaryActionDecisionInputs
 ): SourceControlPrimaryActionDecision {
   const {
@@ -124,6 +124,7 @@ export function resolveSourceControlPrimaryActionDecision(
 
   if (!upstreamStatus.hasUpstream) {
     const unpublishedAction = resolveUnpublishedSourceControlPrimaryAction({
+      hasCommits: inputs.hasCommits,
       hasCurrentBranch,
       isPRStateLoading,
       prState

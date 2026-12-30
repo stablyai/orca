@@ -1,8 +1,10 @@
 // `worker-start --for <question>`: the question a worker is started to answer, linked only when the
 // caller took it or reads the mailbox it sits in. A start is never refused for this: an unlinked
 // worker still starts, and the receipt says why it isn't linked.
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import { hasRunBindingKey } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import {
   callerMailTaker,
@@ -262,7 +264,7 @@ export function withQuestionLink<T>(link: WorkerQuestionLink | undefined, starte
   const forQuestion: WorkerQuestionLink = !link.linked
     ? link
     : (link.take?.(workerStarted) ?? { question: link.question, linked: true })
-  return { ...started, forQuestion }
+  return { ...started, forQuestion } satisfies AddedReplyField<WorkerStartReceipt, 'forQuestion'>
 }
 
 /** For a start without `--for`: the newest question the caller took and hasn't answered. A lone
@@ -318,6 +320,9 @@ function formatOpenQuestionReminder(
 /** The start receipt with the caller's open-question reminder, when it has one. */
 export function withOpenQuestion<T>(reminder: string | undefined, started: T): T {
   return reminder && started && typeof started === 'object'
-    ? { ...started, openQuestion: reminder }
+    ? ({ ...started, openQuestion: reminder } satisfies AddedReplyField<
+        WorkerStartReceipt,
+        'openQuestion'
+      >)
     : started
 }

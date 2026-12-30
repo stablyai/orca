@@ -52,7 +52,7 @@ export function useMobileStructuredBackgroundTasks(args: {
   )
   const stop = useCallback(
     (taskId?: string) =>
-      mutate<AgentSessionCancelResult>('agentSession.cancel', 'agentSession.cancel', {
+      mutate('agentSession.cancel', 'agentSession.cancel', {
         turnId: 'background-tasks',
         scope: 'background-tasks',
         ...(taskId ? { taskId } : {})

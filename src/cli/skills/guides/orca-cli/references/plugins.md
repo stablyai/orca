@@ -55,7 +55,7 @@ Exit codes: `0` ok, `1` error, `2` `plugin_invalid`, `3` `approval_required` or 
 4. `plugin dev load <dir>` adds the folder to Settings → Plugins → Development folders on the
    Orca host and loads it. Orca reloads it, and restarts its worker, when its files change; run
    `plugin dev reload <dir>` if a change was missed. `plugin restart <plugin-key>` stops a
-   worker so its next command or event reruns its startup code. `plugin logs` shows what a worker printed and a panel's or editor's
+   worker so it reruns its startup code. `plugin logs` shows what a worker printed and a panel's or editor's
    console errors, warnings and uncaught exceptions as `[frame] <file>:<line> <message>`.
    `plugin dev inspect <plugin-key>` opens DevTools windows for its open frames; run it only
    when the user asks. `plugin dev watch <dir> --json` does the load, then stays running and

@@ -1,12 +1,11 @@
 import { formatAgentFieldsText } from '../agent-view'
 import { withReceiptNext } from '../receipt-next-text'
-import type { WorkerFollowUpReceipt } from '../workers/worker-start-agent-view'
-import type { SendInterruptStatus } from '../../../shared/rpc-contract/orchestration/orchestration-params'
-import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
+import type { SendInterruptStatus } from '#shared/rpc-contract/orchestration/orchestration-params'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 import {
   ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY,
   ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY
-} from '../../../shared/orchestration/orchestration-runtime-capabilities'
+} from '#shared/orchestration/orchestration-runtime-capabilities'
 import { getOptionalStringFlag } from '../../arguments/flags'
 import type { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError, type RuntimeCallOptions } from '../../runtime/connection/types'
@@ -94,60 +93,6 @@ export function buildSendCallOptions(
       : {})
   }
 }
-
-type LifecycleSendResult =
-  | {
-      action: 'completed' | 'failed'
-      authority?: 'run_home' | 'worker_server_legacy'
-      autoReleaseAt?: string
-    }
-  | { action: 'settled'; outcome: 'succeeded' | 'failed'; duplicate?: boolean }
-  | { action: 'rejected'; code: string; reason: string }
-
-type SendRecipientWarning = {
-  code: string
-  recipient: string
-  message: string
-}
-
-type SendForQuestionReceipt = { question: string; linked: boolean; why?: string }
-
-export type OrchestrationSendResult = { next?: string; interrupt?: SendInterruptStatus } & (
-  | {
-      message: { id: string; run_id?: string }
-      lifecycle?: LifecycleSendResult
-      forQuestion?: SendForQuestionReceipt
-      warnings?: SendRecipientWarning[]
-    }
-  | {
-      messages: { id: string }[]
-      recipients: number
-      warnings?: SendRecipientWarning[]
-    }
-  | (WorkerFollowUpReceipt & { warnings?: SendRecipientWarning[] })
-  | {
-      relay: {
-        messageId: string
-        sequence: number
-        dispatchId: string
-        destination?: 'run_home' | 'worker'
-        accepted: true
-      }
-      lifecycle?: LifecycleSendResult
-      forQuestion?: SendForQuestionReceipt
-      warnings?: SendRecipientWarning[]
-    }
-  | { recorded: { item: number; bot: string }; warnings?: SendRecipientWarning[] }
-  | {
-      recorded: {
-        taskId: string
-        dispatchId: string
-        progressNote: string
-        progressUpdatedAt?: string
-      }
-      warnings?: SendRecipientWarning[]
-    }
-)
 
 export function formatSendAgentReceipt({
   interrupt,

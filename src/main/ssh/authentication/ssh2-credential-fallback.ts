@@ -1,7 +1,7 @@
 import type { ConnectConfig } from 'ssh2'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
-import type { SkippedIdentityFiles } from './ssh-auth-resolution'
+import { readHeldBackUnencryptedKeys, type SkippedIdentityFiles } from './ssh-auth-resolution'
 import type { SshCredentialKind } from '../connection/ssh-connection-callbacks'
 import { buildConnectConfig } from '../connection/ssh-connect-config'
 import type { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
@@ -19,13 +19,16 @@ import {
 import { isHostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
 import { createCancelledConnectAttemptError } from '../connection/reconnect/ssh-connect-attempt-cancellation'
 import {
+  configurePrivateKeyAuthentication,
   didDeferKeyboardInteractive,
+  didHostAcceptFirstFactor,
   didHostListAuthMethods,
   didHostListOnlyGssapi,
   didHostListPassword,
   didHostRefusePassword,
   didOfferKeyboardInteractive,
   doesHostStillListKeyboardInteractive,
+  doesHostStillListPublicKey,
   getPassphrasePrivateKeyPath,
   mayHostAcceptPasswordOrChallenge
 } from './ssh-private-key-authentication'
@@ -293,6 +296,37 @@ async function connectOrRejectGssapiOnlyHost(
   return false
 }
 
+/** True once connected with an unencrypted key the agent dial held back; false leaves the sign-in where it was. */
+async function connectWithHeldBackKeys(
+  host: Ssh2CredentialFallbackHost,
+  { config, resolved, effectiveProxy }: FailedSsh2Attempt,
+  authError: Error
+): Promise<boolean> {
+  if (
+    !config.agent ||
+    !config.privateKey ||
+    !isAgentFallbackError(authError) ||
+    !doesHostStillListPublicKey(config) ||
+    didHostAcceptFirstFactor(config)
+  ) {
+    return false
+  }
+  const keys = await readHeldBackUnencryptedKeys(host.target, resolved)
+  if (!host.isCurrentAttempt()) {
+    throw createCancelledConnectAttemptError()
+  }
+  if (keys.length === 0) {
+    return false
+  }
+  const keyConfig = buildKeylessConfig(host, resolved)
+  keyConfig.tryKeyboard = false
+  // The agent is here for forwarding only; its sign-in already failed.
+  keyConfig.agent = config.agent
+  keyConfig.agentForward = config.agentForward
+  configurePrivateKeyAuthentication(keyConfig, keys, undefined, { offerAgent: false })
+  return !(await connectOrContinue(host, keyConfig, effectiveProxy))
+}
+
 /** Walks the transport and credential fallbacks after the first ssh2 attempt fails; resolves once one connects. */
 export async function recoverFailedSsh2Attempt(
   err: unknown,
@@ -393,6 +427,10 @@ export async function recoverFailedSsh2Attempt(
       host.killProxyIfCurrent()
       throw passwordError
     }
+  }
+
+  if (await connectWithHeldBackKeys(host, attempt, authError)) {
+    return
   }
 
   if (!host.hasCredentialPrompter()) {

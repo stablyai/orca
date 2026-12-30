@@ -6,6 +6,8 @@ import {
 import type { GenerationStore } from '../generations/generation-store'
 import { generationDirectoryPath } from '../generations/generation-store-file-system'
 import { deriveHostCacheKey } from '../generations/host-cache-key'
+import { sharedAppPageFor } from '../app-page/shared-app-page'
+import { launchPlaceReopened } from '../../navigation/restore/launch-reopened'
 import { mintShellSessionId } from '../session/shell-session-id'
 
 // A Home entry claims the spare about 0.2 s after the tap on a simulator; a native screen keeps it no longer.
@@ -36,8 +38,9 @@ export async function prepareHomeSparePage(
 ): Promise<void> {
   try {
     for (const hostId of hostIds) {
-      const hostKey = deriveHostCacheKey(hostId)
-      const active = await store.readActiveGeneration(hostKey)
+      const active =
+        (await sharedAppPageFor(hostId, () => ({ gates: null, screen: null }))) ??
+        (await store.readActiveGeneration(deriveHostCacheKey(hostId)))
       if (active === null) {
         continue
       }
@@ -61,7 +64,8 @@ export async function prepareHomeSparePage(
 // The spare's session id when Home booted it from `directory`; the view mounted with it adopts that page.
 export async function claimHomeSparePage(directory: string): Promise<string | null> {
   if (parkedDirectory !== directory) {
-    return null
+    // A launch that reopened this screen shows it before Home, so it gets the page the launch started on.
+    return launchPlaceReopened() ? takeAppPage(directory, null) : null
   }
   parkedDirectory = null
   cancelDrop()
@@ -105,4 +109,28 @@ function dropUnclaimedHomeSparePage(): Promise<void> {
 export function dropHomeSparePage(): Promise<void> {
   parkedDirectory = null
   return discardSpareDocument().catch(() => undefined)
+}
+
+let appPageBoot: { directory: string; prepared: Promise<boolean> } | null = null
+
+/** Starts loading Home's own page before any screen is mounted. The screen adopts it with `takeAppPage`. */
+export function bootAppPage(directory: string): void {
+  const prepared = prepareSpareDocument(directory, mintShellSessionId(), '/').catch(() => false)
+  appPageBoot = { directory, prepared }
+}
+
+/**
+ * The session id of the page already loading from `directory`, handed out once; null to load a fresh one.
+ * `pathname` is the app page asking; a computer's screen is null, and cannot have one already drawing Home.
+ */
+export async function takeAppPage(
+  directory: string,
+  pathname: string | null
+): Promise<string | null> {
+  const boot = appPageBoot
+  appPageBoot = null
+  if (boot?.directory !== directory || !(await boot.prepared)) {
+    return null
+  }
+  return claimSpareDocument(directory, pathname).catch(() => null)
 }

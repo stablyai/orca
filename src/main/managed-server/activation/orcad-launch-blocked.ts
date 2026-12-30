@@ -1,5 +1,7 @@
 // A launch the slot guard refused spawned nothing and changed nothing; name which check refused.
 import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
+import { quotePosixShellUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
+import { ORCAD_LAUNCH_BLOCKED_FOLDER_KEY } from '../install/orcad-loopback-owner-gone-script'
 import {
   ORCAD_LAUNCH_BLOCKED_MARKER,
   ORCAD_LAUNCH_BLOCKED_REASON_KEY,
@@ -24,6 +26,25 @@ export function orcadLaunchBlockedReason(error: unknown): string | null {
   const reason = lines.find((line) => line.startsWith(prefix))?.slice(prefix.length) ?? ''
   // The probe's answer is echoed as-is; keep the quoted reason to one short token.
   return reason.replace(/[^A-Za-z0-9_:=.-]/gu, '_').slice(0, 120) || 'unspecified'
+}
+
+/** What helps where a restart proves nothing. Empty on macOS, and when a server may have answered. */
+export function leftoverFilesAdvice(reason: string, cause: unknown, os?: string): string {
+  if (os === 'darwin' || !/^[FU]:(CLEAN|REFUSED|MISSING_SOCK|BAD_META)(:|$)/u.test(reason)) {
+    return ''
+  }
+  const guard = cause instanceof OrcadLaunchBlockedError ? cause.cause : cause
+  const line = new RegExp(`^${ORCAD_LAUNCH_BLOCKED_FOLDER_KEY}=(/.*)$`, 'gmu')
+  const [data, slot] = [...(isSshCommandExitError(guard) ? guard.stdout : '').matchAll(line)]
+  const files = [
+    ...['orcad.lock', 'orca-runtime.json'].map((name) => `${data?.[1]}/${name}`),
+    ...['readiness', 'pid', 'pid-boot', 'pid-machine'].map((name) => `${slot?.[1]}/.orcad-${name}`)
+  ]
+  return !data || !slot
+    ? ' If a restart does not help, connect again in 5 minutes; if the lock is still unused, this message then says how to clear it.'
+    : ' If a restart does not help, Orca cannot tell whether another computer or container still uses this home folder, for example on a network drive. ' +
+        'Check all of them, also paused ones. Only if none runs Orca on this folder, run this on the host and connect again: ' +
+        `rm -f ${files.map(quotePosixShellUnlessPlain).join(' ')}`
 }
 
 // Guard codes (orcad-remote-pid-marker.ts); F: and U: carry the data-root probe's answer.
@@ -216,7 +237,8 @@ export class OrcadLaunchBlockedError extends Error {
     options?: { cause?: unknown; context?: OrcadLaunchBlockedContext; os?: string }
   ) {
     super(
-      describeOrcadLaunchBlocked(reason, retry, options?.context ?? 'launch', options?.os),
+      describeOrcadLaunchBlocked(reason, retry, options?.context ?? 'launch', options?.os) +
+        (retry ? '' : leftoverFilesAdvice(reason, options?.cause, options?.os)),
       options
     )
     this.name = 'OrcadLaunchBlockedError'

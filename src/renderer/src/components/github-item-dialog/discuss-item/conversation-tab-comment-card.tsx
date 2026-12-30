@@ -11,17 +11,18 @@ import {
   PR_COMMENT_RESOLVED_AUTHOR_CLASS,
   PR_COMMENT_RESOLVED_CONTAINER_CLASS
 } from '@/lib/source-control/review/comments/pr-comment-resolution-classes'
-import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 import { CommentCodeContext } from '@/components/github/CommentCodeContext'
 import { CommentReactions } from '@/components/github/CommentReactions'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubPRFile } from '#shared/github/pull-requests/pull-request-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { translate } from '@/i18n/i18n'
-import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { loadPRFileContents } from '../load-item-details/pr-file-content-cache'
 import { CommentReplyForm } from './comment-reply-form'
+import { useGitHubReplyBox } from '@/components/github/use-unsent-github-text'
 import { githubCommentImageUploadAddress } from '@/components/github/github-comment-image-upload-address'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
@@ -37,7 +38,8 @@ export type ConversationCommentCardContext = {
   baseSha: string | undefined
   markdownGitHubRepo: GitHubOwnerRepo | null
   isReplying: boolean
-  setReplyingTo: React.Dispatch<React.SetStateAction<number | null>>
+  replyBox: ReturnType<typeof useGitHubReplyBox>
+  onCancelReply: (commentId: number) => void
   handleReply: (comment: PRComment, replyBody: string) => Promise<boolean>
 }
 
@@ -45,8 +47,7 @@ export function renderCommentCard(
   comment: PRComment,
   isReply = false,
   ctx: ConversationCommentCardContext,
-  t: Translate = translate,
-  intlLocale?: string
+  t: Translate = translate
 ): React.JSX.Element {
   return (
     <div
@@ -76,7 +77,7 @@ export function renderCommentCard(
           {comment.author}
         </span>
         <span className="shrink-0 text-[12px] text-muted-foreground">
-          · {formatRelativeTime(comment.createdAt, intlLocale)}
+          · <RelativeTimeLabel at={comment.createdAt} />
         </span>
         {comment.path && (
           <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground/70">
@@ -100,9 +101,7 @@ export function renderCommentCard(
                 variant="ghost"
                 size="icon-xs"
                 className="size-7"
-                onClick={() =>
-                  ctx.setReplyingTo((current) => (current === comment.id ? null : comment.id))
-                }
+                onClick={ctx.replyBox.pressReply}
                 aria-label={t('auto.components.GitHubItemDialog.bca8eb39ac', 'Reply to comment')}
               >
                 <MessageSquarePlus className="size-3.5" />
@@ -158,9 +157,11 @@ export function renderCommentCard(
           className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
         />
         <CommentReactions reactions={comment.reactions} />
-        <Collapse open={ctx.isReplying}>
+        <Collapse open={ctx.replyBox.open}>
           <CommentReplyForm
             commentId={comment.id}
+            autoFocus={ctx.isReplying}
+            focusRef={ctx.replyBox.focusRef}
             imageUploadAddress={githubCommentImageUploadAddress({
               repoPath: ctx.repoPath ?? '',
               repoId: ctx.repoId,
@@ -176,7 +177,7 @@ export function renderCommentCard(
                     value0: comment.author
                   })
             }
-            onCancel={() => ctx.setReplyingTo(null)}
+            onCancel={() => ctx.onCancelReply(comment.id)}
             onSubmit={(replyBody) => ctx.handleReply(comment, replyBody)}
           />
         </Collapse>
@@ -201,7 +202,7 @@ export type ConversationTabCommentCardProps = {
   isReplying: boolean
   onToggleReply: (commentId: number) => void
   onReply: (comment: PRComment, replyBody: string) => Promise<boolean>
-  onCancelReply: () => void
+  onCancelReply: (commentId: number) => void
 }
 
 export const ConversationTabCommentCard = React.memo(function ConversationTabCommentCard({
@@ -209,28 +210,18 @@ export const ConversationTabCommentCard = React.memo(function ConversationTabCom
   isReply = false,
   onToggleReply,
   onReply,
-  onCancelReply,
   ...rest
 }: ConversationTabCommentCardProps): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
+  const replyBox = useGitHubReplyBox(comment.id, rest.isReplying, onToggleReply)
   return renderCommentCard(
     comment,
     isReply,
     {
       ...rest,
-      handleReply: onReply,
-      setReplyingTo: (next) => {
-        if (typeof next === 'function') {
-          onToggleReply(comment.id)
-          return
-        }
-        if (next === null) {
-          onCancelReply()
-        }
-      }
+      replyBox,
+      handleReply: onReply
     },
-    t,
-    intlLocale
+    t
   )
 })

@@ -1,11 +1,9 @@
 // What a waiting chat asks now, read for its Needs you row without opening the chat: the write fence
 // from one history read and the prompt from the host's current requests.
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import type { AgentSessionHistoryResult } from '../../../../src/shared/agent-session/agent-session-wire'
 import type { AgentJournalRenderItem } from '../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../../../src/shared/agent-session/requests/agent-session-current-requests-capability'
 import { createAgentSessionCurrentRequestsReader } from '../../../../src/shared/agent-session/requests/agent-session-current-requests-reader'
-import type { AgentSessionCurrentRequestsPiece } from '../../../../src/shared/agent-session/requests/agent-session-current-requests-wire'
 import { createNonSecureContextUuid } from '../../../../src/shared/identifiers/non-secure-context-uuid'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { structuredAgentSessionHostSupport } from '../../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
@@ -42,11 +40,11 @@ export function readWaitingChatRequest(
     reader?.invalidate()
   }
   const result = (async () => {
-    const history = await callAgentSession<AgentSessionHistoryResult>(
-      client,
-      'agentSession.history',
-      { sessionId, direction: 'tail', limit: 1 }
-    )
+    const history = await callAgentSession(client, 'agentSession.history', {
+      sessionId,
+      direction: 'tail',
+      limit: 1
+    })
     const fence = history.page.fence ?? (history.ok ? undefined : history.fence)
     if (fence === undefined || cancelled) {
       throw new Error('agent_session_fence_unknown')
@@ -57,12 +55,7 @@ export function readWaitingChatRequest(
         reject(new Error('agent_session_requests_timeout'))
       }, STRUCTURED_SEND_TIMEOUT_MS)
       reader = createAgentSessionCurrentRequestsReader({
-        read: (request) =>
-          callAgentSession<AgentSessionCurrentRequestsPiece>(
-            client,
-            'agentSession.currentRequests',
-            request
-          ),
+        read: (request) => callAgentSession(client, 'agentSession.currentRequests', request),
         complete: (_marker, read) => {
           cancel()
           resolve(read)

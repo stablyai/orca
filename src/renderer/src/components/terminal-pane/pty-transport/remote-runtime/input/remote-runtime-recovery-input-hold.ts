@@ -1,4 +1,8 @@
-import type { TerminalInputKind } from '../../../../../../../shared/terminal/input/terminal-input-kind'
+import {
+  isDrivingInputKind,
+  type TerminalInputKind
+} from '#shared/terminal/input/terminal-input-kind'
+import { isPersonTypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
 import {
   createPtyPreconnectInputBuffer,
   type AcceptedInputOptions,
@@ -138,14 +142,33 @@ export function createRemoteRuntimeRecoveryInputHold(
     return held.buffer
   }
 
+  // Why: the user cannot see a held drop, so an Enter typed after it would run its path.
+  const withdrawDropsBefore = (
+    buffer: PtyPreconnectInputBuffer,
+    data: string,
+    inputKind: TerminalInputKind
+  ): void => {
+    if (isDrivingInputKind(inputKind) && isPersonTypedTerminalInput(data)) {
+      buffer.withdrawSameTerminalOnly()
+    }
+  }
+
   return {
     isHolding: () => held?.buffer.isBuffering() === true,
     hasPendingInput: () => held?.buffer.hasPendingInput() === true,
     isHoldingBeforeBind: () => held?.beforeBind === true && held.buffer.isBuffering(),
-    enqueue: (endpoint, data, inputKind) =>
-      bufferFor(endpoint, inputKind).enqueue(data, 'ordinary', inputKind),
-    enqueueAccepted: (endpoint, data, inputKind, acceptedOptions) =>
-      bufferFor(endpoint, inputKind).enqueueAccepted(data, inputKind, undefined, acceptedOptions),
+    enqueue(endpoint, data, inputKind) {
+      const buffer = bufferFor(endpoint, inputKind)
+      withdrawDropsBefore(buffer, data, inputKind)
+      return buffer.enqueue(data, 'ordinary', inputKind)
+    },
+    enqueueAccepted(endpoint, data, inputKind, acceptedOptions) {
+      const buffer = bufferFor(endpoint, inputKind)
+      if (!acceptedOptions?.sameTerminalOnly) {
+        withdrawDropsBefore(buffer, data, inputKind)
+      }
+      return buffer.enqueueAccepted(data, inputKind, undefined, acceptedOptions)
+    },
     expect(endpoint) {
       const expectation: RestoredInputExpectation = { endpoint }
       latestExpectation = endpoint ? expectation : null
@@ -194,6 +217,7 @@ export function createRemoteRuntimeRecoveryInputHold(
     retarget(from, to) {
       if (held?.endpoint?.handle === from) {
         held.endpoint = to
+        held.buffer.withdrawSameTerminalOnly()
       }
     },
     release(bound, writer) {

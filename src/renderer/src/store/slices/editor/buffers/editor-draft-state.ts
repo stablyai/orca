@@ -1,4 +1,4 @@
-import type { EditorDraft } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+import type { EditorDraft } from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import type { AppState, AppStoreSet } from '../../../types'
 import { editorBufferSiblingViewIds, type EditorBufferViewIndex } from './editor-buffer-views'
 

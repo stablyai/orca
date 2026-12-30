@@ -13,6 +13,7 @@ import { sessionTerminalClose } from '../../terminal/session/mobile-session-term
 import type { MobileSessionTab } from './mobile-session-tabs'
 import type { TerminalRecord as Terminal } from '../../terminal/session/inventory/mobile-terminal-records'
 import { mobileNativeChatScopeKey } from '../native-chat/conversation/mobile-native-chat-scope-key'
+import { giveUpSavedMobileNativeChatDraft } from '../native-chat/composer/drafts/mobile-native-chat-draft-persistence'
 import { closeMobileNativeChatTabDraft } from '../native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { useHostMutation, type HostMutationPhase } from '../../query/host-mutation'
 import { translate } from '../../i18n/mobile-i18n'
@@ -46,7 +47,7 @@ function closeFailureMessage(error?: RpcFailure['error']): string {
 }
 
 /** The tab to open when `closing` goes: the first one to its right outside `closingTogether`, else to its left. */
-export function mobileSessionCloseLanding(
+function mobileSessionCloseLanding(
   tabs: readonly MobileSessionTab[],
   closing: string,
   closingTogether: readonly string[]
@@ -136,17 +137,19 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
           { terminal: target.handle, title, worktreeId },
           { onPhase }
         )
-        setTerminals((prev) => {
-          const next = prev.map((terminal) =>
-            terminal.handle === target.handle
-              ? { ...terminal, title: title || 'Terminal' }
-              : terminal
-          )
-          terminalsRef.current = next
-          return next
-        })
+        // Only the session tab knows the pane's automatic title after a reset.
+        if (title) {
+          setTerminals((prev) => {
+            const next = prev.map((terminal) =>
+              terminal.handle === target.handle ? { ...terminal, title } : terminal
+            )
+            terminalsRef.current = next
+            return next
+          })
+        }
       } finally {
-        scheduleDelayedAction(() => void fetchTerminals(), 300)
+        const refresh = title ? fetchTerminals : fetchSessionTabs
+        scheduleDelayedAction(() => void refresh(), 300)
       }
     }
     // A sheet reopened for another tab while this one was in flight stays open.
@@ -248,7 +251,8 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
         keepTab(reply.ok ? undefined : reply.error)
       } else {
         const chatScope = mobileNativeChatScopeKey(hostId, worktreeId, tab.id)
-        if (chatScope && response.value.retirementConfirmed) {
+        const { retirementConfirmed: gone } = response.value
+        if (chatScope && (gone || giveUpSavedMobileNativeChatDraft(chatScope, true))) {
           closeMobileNativeChatTabDraft(chatScope)
         }
         if (tab.type === 'markdown') {

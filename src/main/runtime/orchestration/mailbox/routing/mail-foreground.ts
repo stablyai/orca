@@ -72,9 +72,11 @@ export class MailForeground {
   ) {}
 
   /** The agent mail's guards apply to: the pane's own, else the one its hooks name. A wrapper such as
-   *  sudo runs the agent on a pty of its own, so the pane's foreground never names it (#47058). */
+   *  sudo runs the agent on a pty of its own, so the pane's foreground never names it (#47058).
+   *  Agent Teams runs Claude itself, so it gets Claude's guards. */
   getRecipientAgent(ptyId: string): TerminalAgent | null {
-    return this.host.getPaneAgent(ptyId) ?? this.readHookOwner(ptyId)?.agent ?? null
+    const agent = this.host.getPaneAgent(ptyId) ?? this.readHookOwner(ptyId)?.agent ?? null
+    return agent === 'claude-agent-teams' ? 'claude' : agent
   }
 
   hasUnprovenHookOwner(pty: RuntimePtyWorktreeRecord): boolean {

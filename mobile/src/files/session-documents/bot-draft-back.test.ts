@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { BotDraftBackContext, useMemoryDrafts } from '../../bots/settings/use-bot-draft-back'
 import { createPageBackConsumers } from '../../mobile-web-shell/bridge/page-lifecycle/page-back-consumers'
 import { RouteShownContext } from '../../navigation/route-shown'
-import { mountFixture } from '../../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
+import { mountFixture } from '../../test-support/mount-fixture'
 import { useMobileSessionFileActions } from './use-mobile-session-file-actions'
 
 vi.mock('react-native', () => ({

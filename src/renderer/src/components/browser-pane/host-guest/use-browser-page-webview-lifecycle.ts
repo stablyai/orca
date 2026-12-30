@@ -14,7 +14,7 @@ import { useAppStore } from '@/store/index'
 import type {
   BrowserLoadError,
   BrowserViewportPresetId
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import type { BrowserOverlayViewport } from '../describe-page/browser-annotation-geometry'
 import type { BrowserGuestAnnotationViewportBridge } from '../annotate/use-browser-guest-annotate-tools'
 import { attachBrowserPageWebview } from './lifecycle/attach-browser-page-webview'

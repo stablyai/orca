@@ -92,3 +92,21 @@ export function quickWorkspacePickerInputs(
     legacyLaunchInputs: agentPickerLaunchInputs(legacyDraft, entry)
   }
 }
+
+/** A pick taken along to another project on the same computer. Arguments copied into it were that project's. */
+export function pickerDraftForOtherProject({
+  agent,
+  surface,
+  choices,
+  delegated
+}: AgentPickerDraft): AgentPickerDraft {
+  return { agent, surface, choices, delegated }
+}
+
+export function pickerInputsForOtherProject(
+  inputs: ReturnType<typeof quickWorkspacePickerInputs>
+): ReturnType<typeof quickWorkspacePickerInputs> {
+  return Object.fromEntries(
+    Object.entries(inputs).map(([key, { agentArgs: _otherProject, ...views }]) => [key, views])
+  )
+}

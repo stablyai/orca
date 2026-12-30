@@ -170,6 +170,7 @@ it('brings every choice of a draft back after a restart', async () => {
     parentWorktreeId: PARENT,
     note: 'a note',
     sparseSelectedPresetId: 'api',
+    sparseSelectedPresetName: 'api only',
     quickAgent: 'codex',
     startPage: { startsThread: false }
   })
@@ -249,7 +250,16 @@ it('brings a draft back from New once its create fails and drops it once the wor
   act(() => store().updatePendingWorktreeCreation('creation', { status: 'error' }))
   expect(pressNew()).toBe('Fix the login')
   act(() => store().leaveStartPage())
-  act(() => store().finishStartPageDraft(startPageDraft))
+  const failed = Promise.withResolvers<boolean>()
+  act(() => store().finishStartPageDraft(startPageDraft, failed.promise))
+  expect(pressNew()).toBe('')
+  await act(async () => failed.resolve(false))
+  expect(pressNew()).toBe('Fix the login')
+  act(() => store().leaveStartPage())
+  const sent = Promise.withResolvers<boolean>()
+  act(() => store().finishStartPageDraft(startPageDraft, sent.promise))
+  expect(pressNew()).toBe('')
+  await act(async () => sent.resolve(true))
   expect(pressNew()).toBe('')
   expect(entries()).toEqual([])
   expect(readNativeChatComposerDraft(scope).text).toBe('')

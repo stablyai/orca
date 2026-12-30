@@ -20,9 +20,16 @@ import { createMobileUsageLimitClock } from '../bots/core/mobile-usage-limit-cop
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
-import type { AutomationRunObservation, AutomationRunScope } from './use-automation-runs'
-import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
+import {
+  automationRunScope,
+  type AutomationRunObservation,
+  type AutomationRunScope
+} from './use-automation-runs'
 import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../src/shared/quick-open/quick-open-path-search'
 import { automationRunStatusLabel, runMatchesOutcome } from './automation-run-presentation'
 import { automationRunPrecheckSkipText } from './automation-run-precheck-text'
 
@@ -145,14 +152,14 @@ export function AutomationRunsView(props: {
   const t = useMobileTranslation()
   const { history, outcome } = props
   const query = foldSearchText(props.query.trim())
-  const visible = useMemo(
-    () =>
-      history.runs.filter(
-        (run) =>
-          runMatchesOutcome(run, outcome) && (!query || foldSearchText(run.title).includes(query))
-      ),
-    [history.runs, outcome, query]
-  )
+  const visible = useMemo(() => {
+    const composed = toComposedSearchQuery(query)
+    return history.runs.filter(
+      (run) =>
+        runMatchesOutcome(run, outcome) &&
+        includesComposedSearchText(foldSearchText(run.title), composed)
+    )
+  }, [history.runs, outcome, query])
   const rows = useAutomationRunRows(visible, props.live, props.onSelect)
   const loadMore =
     history.cursor && props.connected
@@ -223,13 +230,22 @@ export function useAutomationRunFilters(rows: readonly MobileAutomationRow[]) {
     if (!id) {
       setScope(null)
     } else if (selected) {
-      setScope({
-        automationId: id,
-        expectedOwner: toAutomationOwnerPrecondition(selected.item.selector)
-      })
+      setScope(automationRunScope(selected))
     }
   }
-  return { scope, selectAutomation, outcome, setOutcome, query, setQuery, barHeight, setBarHeight }
+  const automationName = rows.find(({ automation }) => automation.id === scope?.automationId)
+    ?.automation.name
+  return {
+    scope,
+    automationName,
+    selectAutomation,
+    outcome,
+    setOutcome,
+    query,
+    setQuery,
+    barHeight,
+    setBarHeight
+  }
 }
 type RunFilters = ReturnType<typeof useAutomationRunFilters>
 

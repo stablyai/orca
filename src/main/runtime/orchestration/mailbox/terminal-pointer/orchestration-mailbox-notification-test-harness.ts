@@ -3,8 +3,8 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { vi } from 'vitest'
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type Database from '../../../../sqlite/sync-database'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { SleptPaneResume } from '../routing/slept-pane-resume'
@@ -132,7 +132,7 @@ export type MailboxNotificationHarness = {
 }
 
 export async function createRuntime(
-  db: OrchestrationDb,
+  db: OrchestrationDb | null,
   options: {
     connectionId?: string
     isWsl?: boolean
@@ -172,7 +172,9 @@ export async function createRuntime(
   const size = options.size
   const foregroundProcess = options.foregroundProcess
   const observation = options.foregroundObservation
-  runtime.parts.crew.setOrchestrationDb(db)
+  if (db) {
+    runtime.parts.crew.setOrchestrationDb(db)
+  }
   runtime.parts.ptyHost.setPtyController({
     write,
     writeWithSettlement: settledWriteStub(write),
@@ -232,7 +234,7 @@ export async function createRuntime(
     },
     options.isWsl
   )
-  runtime.registerPreAllocatedHandleForPty(PTY_ID, TERMINAL_HANDLE)
+  runtime.parts.records.registerPreAllocatedHandleForPty(PTY_ID, TERMINAL_HANDLE)
   if (options.headless) {
     publishHeadlessRuntimeGraph(runtime.parts.graph)
     return { runtime, write, requestRepaint }
@@ -274,7 +276,7 @@ export async function registerSecondPane(
     incarnationId: 'mailbox-second-incarnation',
     agentLaunchAuthority: { launchToken: SECOND_LAUNCH_TOKEN, launchAgent: 'codex' }
   })
-  runtime.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
+  runtime.parts.records.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
   await runtime.parts.graph.syncWindowGraph(1, {
     tabs: [
       ...(includeFirstPane

@@ -152,8 +152,7 @@ function createClientHostedRows(
     isOwnerDevice: (pairedDeviceId) => host.botShareDevices?.isOwnerDevice(pairedDeviceId) ?? false,
     getEmitter: () => {
       const { notifier } = window
-      const send = notifier?.clientHostedBrowserRowsChanged
-      return send ? (event) => send.call(notifier, event) : null
+      return notifier ? (event) => notifier.clientHostedBrowserRowsChanged(event) : null
     }
   })
 }

@@ -142,7 +142,7 @@ function NewBotForm(props: NewBotSheetProps) {
   )
   // Runs on shows when there is another computer to pick, and, locked, for a seed's pinned one.
   const choosesComputer = props.computers.length > 1 || seed !== undefined || !listed
-  const locked = seed !== undefined || Boolean(proposal?.worktrees?.length)
+  const locked = seed !== undefined
   const canSwitch =
     !locked &&
     props.computers.some((entry) => entry.id !== computerId && entry.refusal === undefined)
@@ -349,7 +349,7 @@ function NewBotForm(props: NewBotSheetProps) {
       ) : null}
       <BottomDrawer
         visible={props.visible && !importing && !receiving && picking === null}
-        dismissible={!creating}
+        dismissible={!creating && !typedName?.trim() && !purpose.trim()}
         onClose={props.onClose}
         onAfterClose={props.onAfterClose}
       >

@@ -169,7 +169,7 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     await vi.waitFor(async () => expect(await cards()).toHaveLength(1))
 
     // Stop the relay/pull loop as on shutdown, then bring it back up.
-    rig.computer.runtime.stopOrchestrationFederationRelay()
+    rig.computer.runtime.parts.orchestration.stopOrchestrationFederationRelay()
     await vi.waitFor(() =>
       expect(activePairedServerAsks(rig.computer.runtime, 'env_s')).toBeUndefined()
     )

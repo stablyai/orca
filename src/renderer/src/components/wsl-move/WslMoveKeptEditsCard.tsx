@@ -2,7 +2,7 @@ import React from 'react'
 import { Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WslMoveKeptEdit } from '../../../../shared/wsl-move/wsl-move-kept-edit'
+import type { WslMoveKeptEdit } from '#shared/wsl-move/wsl-move-kept-edit'
 
 /** Unsaved texts an older move left on this computer; nothing opens until the user asks. */
 export function WslMoveKeptEditsCard({

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { usePageBridgeClientIfPresent } from '../../transport/connection/client-context.web'
 import {
   bridgeAudioInterruptionEndsCapture,
   type BridgeAudioChunk
@@ -153,4 +154,11 @@ export function createPageDictationCapture(
 export function useDictationCapture(): DictationCapture {
   const verbs = useNativeVerbs()
   return useMemo(() => createPageDictationCapture(verbs), [verbs])
+}
+
+export function useDictationCaptureAvailable(): boolean {
+  const grants = usePageBridgeClientIfPresent()?.getShellSession()?.grants.native
+  return ['native.audio.start', 'native.audio.read', 'native.audio.stop'].every((verb) =>
+    grants?.includes(verb)
+  )
 }

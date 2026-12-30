@@ -1,8 +1,8 @@
 import {
   endedRunningAgentJournalToolCall,
   type AgentJournalRunningCallEnd
-} from '../../../../shared/agent-session/journal/agent-journal-tool-call-lifecycle'
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   endedJournalReasoning,
   withJournalReasoningLifecycle,
@@ -37,18 +37,18 @@ export function codexCompletedItem(
   open: CodexActiveJournalItem | undefined,
   streams: Pick<CodexStructuredItemStreams, 'snapshot' | 'heldOutput'>
 ): CodexJournalItem {
-  if (hasWords(completed.body)) {
+  if (codexBodyHasWords(completed.body)) {
     return completed
   }
   const body =
     open?.item.type === 'reasoning' || open?.item.type === 'agentMessage'
       ? codexActiveItemBody(open, streams)
       : null
-  return { ...completed, body: hasWords(body) ? body : null }
+  return { ...completed, body: codexBodyHasWords(body) ? body : null }
 }
 
 /** A blank message has none, and would replace the words its row already shows. */
-function hasWords(body: AgentJournalItemBody | null): boolean {
+export function codexBodyHasWords(body: AgentJournalItemBody | null): boolean {
   return (
     body !== null &&
     (body.kind !== 'message' ||

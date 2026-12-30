@@ -12,6 +12,7 @@ import {
   useNativeChatViewMemory,
   type NativeChatViewTab
 } from '../../pane/ownership/native-chat-view-memory'
+import type { NativeChatTranscriptWindow } from './native-chat-transcript-window-types'
 import {
   createMermaidRowSizeTracker,
   type MermaidRowSizeTracker
@@ -179,6 +180,18 @@ export function syncVirtualizerKeptRowSizesOnSwap(
     pendingSeededWidths.set(virtualizer, seeded)
   } else {
     pendingSeededWidths.delete(virtualizer)
+  }
+}
+
+export function committedNativeChatRowSizes(
+  virtualizer: VirtualizerHandle
+): ReturnType<NativeChatTranscriptWindow['committedRowSizes']> {
+  return {
+    height: virtualizer.scrollRect?.height ?? 0,
+    gap: virtualizer.options.gap,
+    sizes: new Map(
+      lastCommittedVirtualItems.get(virtualizer)?.map(({ index, size }) => [index, size])
+    )
   }
 }
 

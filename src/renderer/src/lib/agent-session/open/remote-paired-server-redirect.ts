@@ -3,9 +3,8 @@ import { toast } from 'sonner'
 import { showAgentPaneUnavailable } from '@/lib/agent-status/presentation/stale-agent-row'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store/index'
-import type { StructuredSessionOpenResult } from '../../../../../shared/agent-session/view/open-structured-agent-session'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { StructuredSessionOpenResult } from '#shared/agent-session/view/open-structured-agent-session'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { StructuredSessionOpenFeedback } from './activate-ai-vault-structured-session'
 import {
   openOnPairedServer,
@@ -90,7 +89,7 @@ type ResolvedRemotePeerTarget =
 
 async function readLocalPeerFingerprint(signal?: AbortSignal): Promise<string | undefined> {
   try {
-    const status = await callRuntimeRpc<RuntimeStatus>(
+    const status = await callRuntimeRpc(
       { kind: 'local' },
       'status.get',
       undefined,

@@ -2,21 +2,21 @@ import { describe, expect, it } from 'vitest'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   actsForOwner,
   OWNER_ACTS_FOR,
   soleTeammateOfActsFor,
   type BotRequestAsker
-} from '../../../shared/bots/access/bot-acts-for'
+} from '#shared/bots/access/bot-acts-for'
 import { askedByLine } from './bot-owner-writes'
 import { journalSubmission } from '../chats/bot-journal-submission.test-fixture'
-import { requestAskersOf, withCarriedAskers } from './bot-request-askers-of'
+import { requestAskedBy, requestAskersOf, withCarriedAskers } from './bot-request-askers-of'
 import { botRequestAskerLabel, botRequestView } from '../requests/bot-request-view'
-import { connectorAskerHeader } from '../../../shared/connector-asker-prompt'
-import { ConnectorAsker } from '../../../shared/connector-asker-contract'
-import { storedConnectorAsker } from '../../../shared/connector-message-asker'
-import { connectorAskerTagView } from '../../../shared/connectors/connector-message-asker-view'
+import { connectorAskerHeader } from '#shared/connector-asker-prompt'
+import { ConnectorAsker } from '#shared/connector-asker-contract'
+import { storedConnectorAsker } from '#shared/connector-message-asker'
+import { connectorAskerTagView } from '#shared/connectors/connector-message-asker-view'
 import {
   readBotActingTurn,
   turnActsForOwner,
@@ -330,6 +330,16 @@ describe('a turn the owner typed in Orca', () => {
     expect(requestAskersOf(readChat(OWNER_ACTS_FOR, typed, [[typed, OWNER_SEND]]))).toEqual([
       { kind: 'owner' }
     ])
+  })
+
+  it('sends a request for whoever asked the turn Orca’s continue goes on with', () => {
+    const goesOn = { ...message, origin: 'restart-continuation' }
+    const danas = readChat(OWNER_ACTS_FOR, fromDana, [[goesOn, { origin: 'host' }]])
+    expect(requestAskersOf(danas)).toEqual([{ kind: 'owner' }, DANA])
+    expect(requestAskedBy(danas)).toEqual([DANA])
+    const owners = readChat(OWNER_ACTS_FOR, typed, [[goesOn, { origin: 'host' }]])
+    expect(requestAskersOf(owners)).toEqual([{ kind: 'owner' }])
+    expect(requestAskedBy(owners)).toEqual([{ kind: 'owner' }])
   })
 
   it('drops a stale unnamed asker only from a turn the owner alone typed', () => {

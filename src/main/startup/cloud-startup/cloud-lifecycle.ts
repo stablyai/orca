@@ -19,7 +19,7 @@ export function refreshSharedBotHosts(): void {
 
 /** This process's connector, for the startup, auth and quit hooks. */
 export function mainProcessConnectorCloud(): ConnectorCloud | null {
-  return state.core.runtime?.getConnectorCloud() ?? null
+  return state.core.runtime?.parts.bots.getConnectorCloud() ?? null
 }
 
 /** Quit and relaunch: the relay host and the connector stop taking cloud work before teardown. */
@@ -31,5 +31,8 @@ export function fenceMainProcessCloudOnQuit(): void {
   // Stop share reads before they can apply the fenced connector's sign-out refusal.
   stopQuitService('shared agents', () => sharedBotHosts?.stop())
   stopQuitService('connector', () => mainProcessConnectorCloud()?.fence())
+  stopQuitService('chat app accounts', () =>
+    state.core.runtime?.parts.bots.chatAppHostLifecycle?.stop()
+  )
   stopQuitService('phone relay', () => state.core.relayHost?.stop())
 }

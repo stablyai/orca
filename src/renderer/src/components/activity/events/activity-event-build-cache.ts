@@ -3,10 +3,10 @@ import type {
   AgentStatusEntry,
   AgentStatusOrchestrationContext,
   AgentType
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/agent-status/contracts/agent-status-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { Worktree } from '#shared/worktree/types'
 import type {
   ActivityEvent,
   ActivityLiveAgentSnapshot,
@@ -31,9 +31,9 @@ import type {
   LivePaneCacheSlot
 } from './activity-live-pane-slot-cache'
 import { readTabMapChanges } from '@/store/record-transitions/keyed-record-change-reads'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { BuildActivityEventsArgs } from './activity-event-builder'
-import { KeyedDeadlines } from '../../../../../shared/collections/keyed-deadlines'
+import { KeyedDeadlines } from '#shared/collections/keyed-deadlines'
 
 type ActivityTabInputs = Pick<
   BuildActivityEventsArgs,

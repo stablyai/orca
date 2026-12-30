@@ -9,12 +9,12 @@ import {
 import {
   isManagedBrowserProfileOf,
   type ManagedBrowserProfileOwner
-} from '../../../../../../shared/browser/profiles/browser-profile-scope'
+} from '#shared/browser/profiles/browser-profile-scope'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 /** Whose new tabs the import serves, which picks the step's wording. */
 export type BrowserUseImportReason = 'new-tabs' | 'repo' | 'workspace' | 'fallback'

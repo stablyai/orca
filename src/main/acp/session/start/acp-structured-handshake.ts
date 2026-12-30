@@ -250,6 +250,15 @@ export async function initializeAcpStructuredSession(
   // `asked` is not awaited: a slow answer must not hold the chat's start.
   const { announced: steering, asked } = startAcpSteering(child, initialized)
   assertStarting()
+  if (
+    spec.agent === 'cursor' &&
+    started.kind === 'new' &&
+    !connection.kept &&
+    launch.handoffFrom &&
+    launch.handoffFrom !== spec.agent
+  ) {
+    liveLane.translator.context.awaitHandoffUsage()
+  }
   liveLane.apply(liveLane.translator.contextModels(started.response.models, now()))
   const { deferred, permissionFallback } = await applyAcpHandshakePermissionMode({
     child,

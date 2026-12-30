@@ -13,7 +13,7 @@ import type { PackageSubpathMode } from './package-subpath-targets'
 import { extractRequirePathAtColumn } from './require-path-specifier'
 import { stripInlineTypeModifier } from './named-reexport-specifiers'
 import { buildTsconfigAliasCandidates, loadWorktreeTsconfigPaths } from './tsconfig-paths-resolver'
-import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
+import { stripScriptComments } from '#shared/text/script-comment-stripping'
 
 export { buildRelativeImportCandidates, joinWorktreePath } from './import-candidate-paths'
 
@@ -111,6 +111,8 @@ function extractEsImportSpecifierAtColumn(
   column: number,
   allowNonRelative: boolean
 ): ImportSpecifierAtCursor | null {
+  let codeBefore = ''
+  let segmentStart = 0
   let i = 0
   while (i < lineText.length) {
     const ch = lineText[i]
@@ -123,7 +125,9 @@ function extractEsImportSpecifierAtColumn(
       if (endComment === -1) {
         return null
       }
+      codeBefore += `${lineText.slice(segmentStart, i)} `
       i = endComment + 2
+      segmentStart = i
       continue
     }
     if (ch !== "'" && ch !== '"') {
@@ -152,7 +156,7 @@ function extractEsImportSpecifierAtColumn(
       if (!specifier || (!allowNonRelative && !isRelativeSpecifier(specifier))) {
         return null
       }
-      const beforeQuote = lineText.slice(0, openQuoteIdx).trimEnd()
+      const beforeQuote = (codeBefore + lineText.slice(segmentStart, openQuoteIdx)).trimEnd()
       const isRequire = /\brequire\s*\($/.test(beforeQuote)
       const isImportContext =
         isRequire ||

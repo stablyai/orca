@@ -2,18 +2,18 @@ import { watch, type FSWatcher } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   EXTERNAL_LIVE_THEME_ID,
   parseExternalPaletteToml
-} from '../../shared/terminal-themes/external-palette-toml'
+} from '#shared/terminal-themes/external-palette-toml'
 import {
   MAX_TERMINAL_CUSTOM_THEMES,
   normalizeTerminalCustomThemes,
   TERMINAL_COLOR_KEYS,
   type TerminalCustomTheme
-} from '../../shared/terminal-themes/terminal-custom-themes'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+} from '#shared/terminal-themes/terminal-custom-themes'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const DEFAULT_DEBOUNCE_MS = 150
 

@@ -4,8 +4,8 @@ import { editorSavedEventView } from '@/components/editor/save/commands/editor-s
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { useAppStore } from '@/store'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   isRetryableNativeChatVisualFailure,
   peekCachedNativeChatVisual,
@@ -55,6 +55,7 @@ async function loadWithRetries(
     if (outcome.ok) {
       setState((shown) =>
         shown.status === 'ready' &&
+        shown.document.path === outcome.document.path &&
         shown.document.revision === outcome.document.revision &&
         shown.document.hasLocalImages === outcome.document.hasLocalImages &&
         shown.document.hasRetryableImageFailure === outcome.document.hasRetryableImageFailure

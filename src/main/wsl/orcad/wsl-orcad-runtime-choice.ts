@@ -13,7 +13,7 @@ import {
   installedFormOfOrcad
 } from '../../managed-server/lifecycle/orcad-bun-deploy'
 import { orcadForConnect } from '../../managed-server/lifecycle/orcad-bun-offer'
-import { noteLeavesBun } from '../../managed-server/lifecycle/orcad-managed-auto-update'
+import { noteLeavesBun } from '../../managed-server/lifecycle/updates/orcad-managed-auto-update'
 import { getManagedOrcadCrashLoopBrake } from '../../managed-server/lifecycle/orcad-managed-crash-loop'
 import { leaveSilentBunServer } from '../../managed-server/lifecycle/orcad-managed-serving'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'

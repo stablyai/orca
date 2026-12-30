@@ -1,5 +1,5 @@
 import type { StorePartsPick } from '../../../loading-store/store-parts'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 
 import {
   ORCAD_MIGRATION_MANIFEST_VERSION,
@@ -11,16 +11,7 @@ import type {
   OrcadMigrationManifest
 } from '#shared/orcad-migration/orcad-migration-manifest'
 
-import {
-  ORCAD_MIGRATION_BLOB_KIND_CONTRACTS,
-  type OrcadMigrationBlobDescriptor
-} from '#shared/orcad-migration/orcad-migration-blob-transfer'
-
-import {
-  orcadMigrationAutomationRunHistoryBlob,
-  serializeOrcadMigrationAutomationRunHistory,
-  withOrcadMigrationAutomationRunHistory
-} from '#shared/orcad-migration/orcad-migration-automation-run-history'
+import { withOrcadMigrationAutomationRunHistory } from '#shared/orcad-migration/orcad-migration-automation-run-history'
 
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { Store } from '../../../loading-store/store'
@@ -40,6 +31,10 @@ import {
 import { formatFileSize } from '#shared/text/format-bytes'
 
 import { hasDormantState } from '../dormancy/orcad-migration-dormant-state'
+import {
+  moveAutomationRunsToBlob,
+  type OrcadMigrationExportedBlob
+} from '../automations/orcad-automation-run-history-export'
 
 export type OrcadMigrationExportStore = Pick<
   Store,
@@ -59,11 +54,6 @@ export type OrcadMigrationManifestExportOptions = {
   rewrite?: OrcadMigrationPathRewriter
   /** Re-export a journal written before run history moved out of the manifest, as it was signed. */
   inlineAutomationRuns?: boolean
-}
-
-export type OrcadMigrationExportedBlob = {
-  descriptor: OrcadMigrationBlobDescriptor
-  bytes: Buffer
 }
 
 export type OrcadMigrationManifestExport = {
@@ -114,7 +104,7 @@ export function exportOrcadMigrationManifest(
   )
   const { payload, runHistory } = options.inlineAutomationRuns
     ? { payload: rewritten, runHistory: null }
-    : moveAutomationRunsToBlob(rewritten)
+    : moveAutomationRunsToBlob(rewritten, runHistoryTooLarge)
   const unsigned = {
     version: ORCAD_MIGRATION_MANIFEST_VERSION,
     migrationId: options.migrationId ?? randomUUID(),
@@ -148,38 +138,14 @@ export function exportOrcadMigrationManifest(
   }
 }
 
-/** Run history scales with every run ever kept, so it travels beside the manifest, never in it. */
-function moveAutomationRunsToBlob(payload: OrcadMigrationCatalogPayload): {
-  payload: OrcadMigrationCatalogPayload
-  runHistory: OrcadMigrationExportedBlob | null
-} {
-  if (!payload.dormantState?.automationRuns?.length) {
-    return { payload, runHistory: null }
-  }
-  const { automationRuns, ...dormantState } = payload.dormantState
-  // The JSON round trip matches what the manifest's own normalization keeps.
-  const bytes = Buffer.from(
-    serializeOrcadMigrationAutomationRunHistory(JSON.parse(JSON.stringify(automationRuns))),
-    'utf8'
+function runHistoryTooLarge(bytes: number, maxBytes: number): Error {
+  return new Error(
+    `This SSH host's automation run history is too large to move to its Orca server ` +
+      `(${formatFileSize(bytes, 'up')}, limit ${formatFileSize(maxBytes, 'down')}). ` +
+      `Delete automations you no longer need from this host's projects; their run history goes ` +
+      `with them. Then reconnect. ` +
+      `(orcad_migration_automation_run_history_too_large)`
   )
-  const maxBytes = ORCAD_MIGRATION_BLOB_KIND_CONTRACTS['automation-run-history'].maxBytes
-  if (bytes.length > maxBytes) {
-    throw new Error(
-      `This SSH host's automation run history is too large to move to its Orca server ` +
-        `(${formatFileSize(bytes.length, 'up')}, limit ${formatFileSize(maxBytes, 'down')}). ` +
-        `Delete automations you no longer need from this host's projects; their run history goes ` +
-        `with them. Then reconnect. ` +
-        `(orcad_migration_automation_run_history_too_large)`
-    )
-  }
-  const ref = { sha256: createHash('sha256').update(bytes).digest('hex'), byteLength: bytes.length }
-  return {
-    payload: {
-      ...payload,
-      dormantState: { ...dormantState, automationRunHistory: ref }
-    },
-    runHistory: { descriptor: orcadMigrationAutomationRunHistoryBlob(ref), bytes }
-  }
 }
 
 const UNSIGNED_DIGEST = '0'.repeat(64)

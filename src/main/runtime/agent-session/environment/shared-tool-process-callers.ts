@@ -7,7 +7,7 @@ import {
   BOT_TOOLS_TOKEN_ENV,
   ORCA_AGENT_SESSION_CALLER_TOKEN_ENV,
   ORCA_AGENT_SESSION_ID_ENV
-} from '../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   sharedToolProcessSessionEnv,
   type PublishSharedToolProcessSessionEnv

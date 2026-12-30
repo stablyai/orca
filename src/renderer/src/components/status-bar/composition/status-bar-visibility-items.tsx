@@ -24,7 +24,8 @@ type StatusBarVisibilityItem = {
 export function statusBarVisibilityItems(
   t: Translate,
   detectedAgentIds: TuiAgent[] | null,
-  rateLimits: RateLimitState
+  rateLimits: RateLimitState,
+  disabledTuiAgents: readonly TuiAgent[] | undefined
 ): StatusBarVisibilityItem[] {
   const items: StatusBarVisibilityItem[] = [
     {
@@ -147,6 +148,7 @@ export function statusBarVisibilityItems(
     if (id === 'zcode') {
       return isZcodeStatusBarItemAvailable(detectedAgentIds, rateLimits.zcodePlanApiKeyConfigured)
     }
-    return isStatusBarItemAvailable(id, detectedAgentIds)
+    const limits = id === 'claude' || id === 'codex' || id === 'kimi' ? rateLimits[id] : null
+    return isStatusBarItemAvailable(id, detectedAgentIds, limits, disabledTuiAgents)
   })
 }

@@ -105,8 +105,12 @@ export function useMobileSessionTabSwipe(
   )
   const layerStyle = (place: -1 | 0 | 1) => () => {
     'worklet'
-    const x = offset.value + place * width.value
-    const away = Math.min(Math.abs(x) / Math.max(width.value, 1), 1)
+    const trackWidth = width.value
+    if (place !== 0 && trackWidth <= 0) {
+      return { transform: [{ translateX: 0 }], opacity: 0 }
+    }
+    const x = offset.value + place * trackWidth
+    const away = Math.min(Math.abs(x) / Math.max(trackWidth, 1), 1)
     return { transform: [{ translateX: x }], opacity: 1 - away * (1 - SIDE_OPACITY) }
   }
   // Web has no worklet plugin; mapper hooks need this explicit dependency list.

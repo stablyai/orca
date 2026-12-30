@@ -1,9 +1,9 @@
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   normalizeEditorEndOfLine,
   type EditorEndOfLine
-} from '../../../../../shared/editor/saving/editor-end-of-line'
+} from '#shared/editor/saving/editor-end-of-line'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Label } from '../../ui/label'
