@@ -56,7 +56,7 @@ export async function startGitCommonPolling(
   // Filesystems can ignore child renames in directory metadata; detected misses force ungated sweeps.
   let entryDirGateTrusted = true
   let dirGateMissTicks = 0
-  const nextTickSweeps = (): boolean =>
+  const nextTickStartsSweep = (): boolean =>
     (isReconciliation && !entryDirGateTrusted) || (tickCount + 1) % fullSweepEveryTicks === 0
   const onDemand = createOnDemandScanGate(options.minOnDemandScanIntervalMs, visibility)
   let pokeAfterScan = false
@@ -156,7 +156,6 @@ export async function startGitCommonPolling(
       poked,
       continuingSlice,
       forceFullScan,
-      retry,
       isReconciliation,
       entryDirGateTrusted,
       sweepDue: tickCount % fullSweepEveryTicks === 0,
@@ -181,7 +180,7 @@ export async function startGitCommonPolling(
         entryDirGateTrusted = false
       }
       sweepSlices = next.sweepSlices ?? 1
-      const slicedSweep = scan.timed && sweepSlices > 1
+      const slicedSweep = scan.sliceable && sweepSlices > 1
       if (slicedSweep) {
         sweepSliceCursor = next.pokeCursor ?? 0
       } else {
@@ -216,18 +215,17 @@ export async function startGitCommonPolling(
       poked,
       scan,
       deferred,
-      timerSet: timer !== null,
       sweepUnfinished: sweepSliceCursor > 0,
-      nextTickSweeps: nextTickSweeps()
+      nextTickStartsSweep: nextTickStartsSweep()
     })
     switch (after.kind) {
-      case 'keep-timer':
+      case 'nothing':
         return
       case 'run-now':
         void tick(after.forceFullScan)
         return
       case 'retry':
-        scheduleRetry(after.forceFullScan, after.timed)
+        scheduleRetry(after.forceFullScan, after.continueSweep)
         return
       case 'schedule':
         if (after.countDeferredTick) {
@@ -237,19 +235,19 @@ export async function startGitCommonPolling(
     }
   }
 
-  const scheduleRetry = (forceFullScan: boolean, timed: boolean): void => {
+  const scheduleRetry = (forceFullScan: boolean, continueSweep: boolean): void => {
     if (timer) {
       clearTimeout(timer)
     }
     const delay = backoff.nextRetryDelayMs()
     timerDueAt = performance.now() + delay
-    timer = setTimeout(() => void tick(forceFullScan, false, timed), delay)
+    timer = setTimeout(() => void tick(forceFullScan, false, continueSweep), delay)
     timer.unref?.()
   }
 
   const scheduleNextTick = (startedAt: number): void => {
     const spreadSlices =
-      sweepSlices > 1 && (sweepSliceCursor > 0 || (isReconciliation && nextTickSweeps()))
+      sweepSlices > 1 && (sweepSliceCursor > 0 || (isReconciliation && nextTickStartsSweep()))
     const cadenceMs = backoff.cadenceMs(
       spreadSlices
         ? Math.max(MIN_SLICE_INTERVAL_MS, Math.floor(pollIntervalMs / sweepSlices))
@@ -304,7 +302,10 @@ export async function startGitCommonPolling(
     }
     // A full sweep due within 30 s of the first unserved activity covers it; a check now would only precede it.
     const fullSweepDueSoon =
-      timer !== null && sweepSlices <= 1 && onDemand.coversRequest(timerDueAt) && nextTickSweeps()
+      timer !== null &&
+      sweepSlices <= 1 &&
+      onDemand.coversRequest(timerDueAt) &&
+      nextTickStartsSweep()
     if (fullSweepDueSoon) {
       return false
     }
