@@ -200,7 +200,9 @@ export function agentSessionSignInCommand(
     : renderSignInArgv(argv, options.shell)
 }
 
-/** Formats a custom ACP agent's configured sign-in argv for `shell`, reaching the program as built-in Command overrides do. */
+const LEADING_ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
+
+/** Formats a custom ACP agent's configured sign-in argv for `shell`; `shell: null` is an unknown Windows shell. */
 export function customAgentSignInCommand(
   tokens: readonly string[] | null,
   shell: AgentStartupShell | null
@@ -208,22 +210,26 @@ export function customAgentSignInCommand(
   if (!tokens?.length) {
     return null
   }
-  const [program, ...args] = tokens
+  const programIndex =
+    shell === 'posix' ? tokens.findIndex((token) => !LEADING_ENV_ASSIGNMENT.test(token)) : 0
+  const program = tokens[programIndex]
   if (!program || program.startsWith('-')) {
     return null
   }
   if (shell === null) {
     return renderSignInArgv(tokens, null)
   }
-  // Why: `env` reads any leading argument with `=` as an assignment, not a program path.
-  const envAssignment = shell === 'posix' && program.includes('=')
-  if (envAssignment && !/[\\/]/.test(program)) {
-    return null
-  }
+  const quoteWord = (word: string): string =>
+    isSafeSignInWord(word, shell) ? word : quoteStartupArg(word, shell)
+  const assignments = tokens.slice(0, programIndex).map((token) => {
+    const valueStart = token.indexOf('=') + 1
+    return token.slice(0, valueStart) + quoteWord(token.slice(valueStart))
+  })
   // Why: only the program's `~/` is this host's home; in `ssh host ~/bin/x` it is the remote one.
   return [
-    renderSignInArgv([program], shell, envAssignment ? undefined : 'line'),
-    ...args.map((arg) => (isSafeSignInWord(arg, shell) ? arg : quoteStartupArg(arg, shell)))
+    ...assignments,
+    renderSignInArgv([program], shell, shell === 'posix' ? undefined : 'line'),
+    ...tokens.slice(programIndex + 1).map(quoteWord)
   ].join(' ')
 }
 

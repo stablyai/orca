@@ -7,6 +7,7 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   useAppStoreWithHostStatuses,
+  useAppStoreWithHostStatusesWhen,
   useRuntimeHostStatusSelector
 } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -43,7 +44,10 @@ import {
   activeManagedSignInAccountId,
   activeSignInAccountLabel
 } from './native-chat-sign-in-account'
-import { useNativeChatTerminalSignIn } from './native-chat-terminal-sign-in'
+import {
+  nativeChatSignInRunsInWsl,
+  useNativeChatTerminalSignIn
+} from './native-chat-terminal-sign-in'
 import { useSavedAccountChat } from './use-native-chat-failed-turn-setup'
 import { nativeChatSignInHostLabel } from '../pane/ownership/use-structured-agent-session-host-label'
 
@@ -236,7 +240,18 @@ function useNativeChatSignIn(
       : remoteCustomLogin?.key === remoteLoginKey
         ? remoteCustomLogin.tokens
         : null
-  const customLoginCommand = customAgentSignInCommand(customLoginTokens, shell)
+  // The host's shell setting can name a Windows shell while the workspace's terminals run in WSL.
+  const customLoginRunsInWsl = useAppStoreWithHostStatusesWhen(
+    customLoginTokens !== null,
+    (s, statuses) =>
+      input.worktreeId !== null &&
+      nativeChatSignInRunsInWsl(s, statuses, input.target, input.worktreeId),
+    false
+  )
+  const customLoginCommand = customAgentSignInCommand(
+    customLoginTokens,
+    customLoginRunsInWsl ? 'posix' : shell
+  )
   const customLoginDisplayCommand = customLoginTokens
     ? formatCustomAcpArgsText(customLoginTokens)
     : null

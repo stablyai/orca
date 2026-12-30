@@ -63,7 +63,7 @@ describe('sign-in honors the Command setting', () => {
         'posix'
       )
     ).toBe(
-      `command env 'C:'"\\\\"'Users'"\\\\"'dev'"\\\\"'AppData'"\\\\"'Roaming'"\\\\"'orca'"\\\\"'vibe.cmd' login`
+      `'C:'"\\\\"'Users'"\\\\"'dev'"\\\\"'AppData'"\\\\"'Roaming'"\\\\"'orca'"\\\\"'vibe.cmd' login`
     )
     expect(customAgentSignInCommand(['vibe', 'login'], 'powershell')).toBe(
       `${psBareLookup('vibe')} login`
@@ -80,13 +80,13 @@ describe('sign-in honors the Command setting', () => {
     expect(customAgentSignInCommand(['C:\\a=b\\vibe.cmd', 'login'], 'posix')).toBe(
       `'C:'"\\\\"'a=b'"\\\\"'vibe.cmd' login`
     )
-    expect(customAgentSignInCommand(['~/bin/vibe', 'login'], 'posix')).toBe(
-      "command env ~/'bin/vibe' login"
-    )
+    expect(customAgentSignInCommand(['~/bin/vibe', 'login'], 'posix')).toBe("~/'bin/vibe' login")
     expect(customAgentSignInCommand(['ssh', 'host', '~/bin/vibe', 'login'], 'posix')).toBe(
-      "command env ssh host '~/bin/vibe' login"
+      "ssh host '~/bin/vibe' login"
     )
-    expect(customAgentSignInCommand(['FOO=1', 'vibe'], 'posix')).toBeNull()
+    expect(customAgentSignInCommand(['FOO=1', 'BAR=a b', 'vibe'], 'posix')).toBe(
+      "FOO=1 BAR='a b' vibe"
+    )
     expect(customAgentSignInCommand(['-bad', 'login'], 'posix')).toBeNull()
     expect(customAgentSignInCommand([], 'powershell')).toBeNull()
     expect(customAgentSignInCommand(null, 'powershell')).toBeNull()
