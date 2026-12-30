@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { FlatList, Keyboard, StyleSheet, View } from 'react-native'
 import { MobileSearchField } from '../../../../components/controls/MobileSearchField'
 import { MobileNoMatchState } from '../../../../components/feedback/MobileStateView'
@@ -24,6 +24,8 @@ import {
   selectListItemKey,
   type SelectListItem
 } from './MobileNativeChatSessionOptionRows'
+import { dragDismissesKeyboard } from '../../../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../../../components/list/SearchScroll'
 
 // More than fits one sheet gets a search field; more than two sheets opens on it.
 const SEARCH_FROM = 11
@@ -60,6 +62,7 @@ export function MobileNativeChatModelSearchList({
   const t = useMobileTranslation()
   const say = mobileNativeChatSessionOptionSay(t)
   const [query, setQuery] = useState('')
+  const list = useRef<FlatList<SelectListItem>>(null)
   // Decided on arrival, so a listing that grows mid-visit never raises the keyboard.
   const [autoFocus] = useState(() => browsableCount(model) >= FOCUS_FROM)
   const choices = model.kind.type === 'select' ? model.kind.choices : []
@@ -114,6 +117,7 @@ export function MobileNativeChatModelSearchList({
         )
       ) : (
         <FlatList
+          ref={list}
           data={items}
           extraData={`${colorScheme}:${Boolean(matches)}`}
           keyExtractor={selectListItemKey}
@@ -130,10 +134,11 @@ export function MobileNativeChatModelSearchList({
           style={styles.group}
           initialNumToRender={16}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          {...dragDismissesKeyboard()}
           showsVerticalScrollIndicator={false}
         />
       )}
+      <SearchScroll query={query} list={list} />
       {update}
     </>
   )

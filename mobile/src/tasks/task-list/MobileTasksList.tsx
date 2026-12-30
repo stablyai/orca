@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from 'react'
-import { ActivityIndicator, FlatList, Text, View } from 'react-native'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native'
 import { RefreshControl } from '../../components/list/RefreshControl'
 import { MobileStateButton } from '../../components/feedback/MobileStateView'
 import { openExternalLink } from '../../platform/external-links/external-link'
@@ -10,6 +10,7 @@ import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tas
 import { renderMobileTasksListState } from './mobile-tasks-list-state'
 import { TaskListRow } from './TaskListRow'
 import { useSteadyEntries } from './use-steady-entries'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
 
 // Within a row's height of the top, new rows above are in sight.
 const AT_TOP = 40
@@ -44,26 +45,17 @@ function Heading({ title, count, first }: { title: string; count?: number; first
   )
 }
 
-/** A tab's tasks from every source: For you in its sections, Issues and Pull requests as one list. */
-export function MobileTasksList(props: {
+type TasksListProps = {
   model: ConnectionPresentationModel
   bottomBarHeight: number
-}) {
-  const { model, bottomBarHeight } = props
-  const listState = renderMobileTasksListState(
-    model,
-    model.displayedEntries.length,
-    bottomBarHeight
-  )
-  if (listState) {
-    return listState
-  }
-  // Another tab, search or filter is another list, which starts at its top.
-  const listId = [
+}
+
+// Another tab, order or filter is another list, which starts at its top.
+const listIdOf = (model: ConnectionPresentationModel): string =>
+  [
     model.tasksView,
     model.taskState,
     model.taskSort,
-    model.searchText,
     model.shownSources.join(),
     [...model.effectiveRepoIds].join(),
     [...model.selectedLinearTeamIds].join(),
@@ -71,16 +63,60 @@ export function MobileTasksList(props: {
     model.jiraConnection.selection,
     model.selectedGitLabTodoRepoId
   ].join('\n')
-  return <TaskRows key={listId} {...props} />
+
+/** A tab's tasks from every source: For you in its sections, Issues and Pull requests as one list. */
+export function MobileTasksList(props: TasksListProps) {
+  const { model } = props
+  const searching = model.searchText !== ''
+  // The full list waits as it was behind its search, then until GitHub's rows for it are back.
+  const [waits, setWaits] = useState(false)
+  const nextWaits = searching || (waits && model.githubListPending)
+  if (nextWaits !== waits) {
+    setWaits(nextWaits)
+  }
+  const fullRef = useRef<ConnectionPresentationModel | null>(null)
+  useLayoutEffect(() => {
+    if (!nextWaits) {
+      fullRef.current = model
+    }
+  }, [model, nextWaits])
+  const kept = nextWaits ? fullRef.current : null
+  const full = kept && listIdOf(kept) === listIdOf(model) ? kept : searching ? null : model
+  return (
+    <View style={styles.lists}>
+      {full ? (
+        // Seen through, not display:none, which would have its rows measure as empty.
+        <View
+          style={[StyleSheet.absoluteFill, searching && styles.covered]}
+          pointerEvents={searching ? 'none' : 'auto'}
+          aria-hidden={searching}
+        >
+          <Tasks {...props} model={full} />
+        </View>
+      ) : null}
+      {searching ? <Tasks {...props} /> : null}
+    </View>
+  )
 }
 
-function TaskRows({
-  model,
-  bottomBarHeight
-}: {
-  model: ConnectionPresentationModel
-  bottomBarHeight: number
-}) {
+function Tasks({ model, bottomBarHeight }: TasksListProps) {
+  const listState = renderMobileTasksListState(
+    model,
+    model.displayedEntries.length,
+    bottomBarHeight
+  )
+  return (
+    listState ?? (
+      <TaskRows
+        key={`${listIdOf(model)}\n${model.searchText}`}
+        model={model}
+        bottomBarHeight={bottomBarHeight}
+      />
+    )
+  )
+}
+
+function TaskRows({ model, bottomBarHeight }: TasksListProps) {
   const styles = useThemedStyles(stylesSheet)
   const {
     colorScheme,
@@ -194,6 +230,7 @@ function TaskRows({
     <FlatList
       onScroll={({ nativeEvent }) => setScrolled(nativeEvent.contentOffset.y > AT_TOP)}
       scrollEventThrottle={100}
+      {...dragDismissesKeyboard()}
       data={displayedEntries}
       extraData={extraData}
       keyExtractor={entryKey}
@@ -240,6 +277,8 @@ function TaskRows({
     />
   )
 }
+
+const styles = StyleSheet.create({ lists: { flex: 1 }, covered: { opacity: 0 } })
 
 const stylesSheet = themedStyleSheet((colors) => ({
   heading: {

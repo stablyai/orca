@@ -1,14 +1,16 @@
 import { useAutomationSetupConsent } from './use-automation-setup-consent'
 import { OrcaHookTrustDrawer } from '../components/hook-trust/OrcaHookTrustDrawer'
 import { automationOwnedBy, automationRunScope, useAutomationRuns } from './use-automation-runs'
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useAutomationCreateAttempt } from './use-automation-create-attempt'
-import { ScrollView, View } from 'react-native'
+import { ScrollView, View, type ScrollViewInstance } from 'react-native'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useAutomationPageStack } from './use-automation-page-stack'
 import { useRouteShown } from '../navigation/route-shown'
 import { AutomationPages } from './AutomationPages'
+import { SearchScroll } from '../components/list/SearchScroll'
+import { dragDismissesKeyboard } from '../platform/keyboard/drag-dismisses-keyboard'
 import {
   AutomationCatalogNotes,
   AutomationNewButton,
@@ -103,6 +105,7 @@ export function AutomationManager(props: {
   }
   const runFilters = useAutomationRunFilters(catalog.rows)
   const listSearch = useAutomationListSearch(catalog, tab)
+  const list = useRef<ScrollViewInstance>(null)
   const toast = useTransientToast()
   const insets = useSafeAreaInsets()
   const startRun = useStartOnRun(
@@ -310,6 +313,7 @@ export function AutomationManager(props: {
     <View style={styles.screen}>
       {header(listBar)}
       <ScrollView
+        ref={list}
         style={styles.screen}
         contentContainerStyle={[
           styles.grouped,
@@ -317,7 +321,7 @@ export function AutomationManager(props: {
           barHeight !== null && { paddingBottom: Math.max(barHeight - insets.bottom, 0) }
         ]}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        {...dragDismissesKeyboard()}
       >
         {notes(loadFailed)}
         {loadFailed ? null : runsTab ? (
@@ -344,6 +348,7 @@ export function AutomationManager(props: {
           />
         )}
       </ScrollView>
+      <SearchScroll key={tab} query={runsTab ? runFilters.query : listSearch.query} list={list} />
       {runsTab && !loadFailed ? (
         <AutomationRunsBar filters={runFilters} rows={catalog.rows} />
       ) : null}

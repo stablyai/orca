@@ -300,6 +300,7 @@ export function MobileBotPanel(props: {
         online={props.online}
         hostName={props.hostName}
         scrollProps={scrollDivider.scrollProps}
+        list={scrollDivider.list}
       />
     )
   } else {
@@ -312,6 +313,7 @@ export function MobileBotPanel(props: {
           embedded
           headerless
           scrollProps={scrollDivider.scrollProps}
+          list={scrollDivider.list}
         />
       </View>
     )

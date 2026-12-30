@@ -20,6 +20,7 @@ import { projectRowStatusLabel } from '../item-detail/mobile-tasks-item-mapping'
 import { useTaskAge } from '../item-detail/use-task-age'
 import { getRepoBadgeColor } from '../repositories/mobile-tasks-repository-presentation'
 import type { GitHubProjectField, GitHubProjectRow } from '../mobile-tasks-view-state-types'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
 
 function isProjectFieldEmpty(row: GitHubProjectRow, field: GitHubProjectField): boolean {
   const contentValue = projectContentField(row.content, field.dataType)
@@ -152,6 +153,7 @@ export function renderMobileTasksGitHubProjectList(
       refreshControl={
         <RefreshControl refreshing={githubProjectLoading} onRefresh={refreshGitHubProject} />
       }
+      {...dragDismissesKeyboard()}
       renderItem={({ item: entry }) => {
         if (entry.type === 'group') {
           return (

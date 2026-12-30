@@ -1,5 +1,5 @@
 import { PanelsTopLeft, Files, FileText, RefreshCw, SearchX, X } from 'lucide-react-native'
-import { createContext, useContext, useMemo, useState } from 'react'
+import { createContext, useContext, useMemo, useRef, useState } from 'react'
 import { SectionList, Keyboard, Modal, StyleSheet, View } from 'react-native'
 import { RefreshControl } from '../components/list/RefreshControl'
 import { MobileSearchField } from '../components/controls/MobileSearchField'
@@ -31,6 +31,8 @@ import { foldArtifactSearchText, type MobileArtifact } from './artifact-list'
 import { ArtifactAvailabilityError, useArtifactLibrary } from './use-artifact-library'
 import type { ArtifactOffer } from './use-artifact-hosts'
 import { ArtifactViewer } from './ArtifactViewer'
+import { dragDismissesKeyboard } from '../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../components/list/SearchScroll'
 
 export function MobileArtifacts({
   host,
@@ -130,6 +132,7 @@ function ArtifactLibrary({
   const now = useNow(60_000, visible)
   const { contentMaxWidth } = useResponsiveLayout()
   const [search, setSearch] = useState('')
+  const list = useRef<SectionList<MobileArtifact, (typeof groups)[number]>>(null)
   const { query, pages, refresh } = useArtifactLibrary(host.id, visible, isCurrent)
   const { fetchNextPage } = query
   const unavailable = pages?.find((page) => page.status !== 'ok')?.status
@@ -234,6 +237,7 @@ function ArtifactLibrary({
         />
       ) : (
         <SectionList
+          ref={list}
           sections={groups}
           stickySectionHeadersEnabled={false}
           renderSectionHeader={({ section }) => (
@@ -247,7 +251,7 @@ function ArtifactLibrary({
           keyExtractor={(item) => item.artifact.slug}
           style={[styles.column, { maxWidth: contentMaxWidth }]}
           contentContainerStyle={styles.content}
-          keyboardDismissMode="on-drag"
+          {...dragDismissesKeyboard()}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
           refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={refresh} />}
@@ -302,6 +306,7 @@ function ArtifactLibrary({
           )}
         />
       )}
+      <SearchScroll query={search} list={list} />
     </ArtifactClock.Provider>
   )
 }
