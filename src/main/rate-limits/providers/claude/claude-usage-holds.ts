@@ -211,5 +211,10 @@ export const clearClaudeRetriedHold = (k: string, d: string) => {
     void (keep && ((h.c400 ??= new Set()).add(bk), (h.resBlk += 1)), syncHome(k, h))
   }
 }
+/** Usage Claude reported after a no-plan answer outdates it, so the next read asks again. */
+export const clearOutdatedNoPlanHolds = (k: string, reportedAt: number, h = byHome.get(k)) => {
+  h?.blk.forEach((b, d) => void (b.r === 'n' && b.at < reportedAt && h.blk.delete(d)))
+  void (h && syncHome(k, h))
+}
 export const decayClaudeRateLimitStrike = (k: string, seq: number, h = byHome.get(k)) =>
   void (h?.rate?.seq === seq && h.rate.n > 0 && ((h.rate.n -= 1), syncHome(k, h)))

@@ -27,4 +27,6 @@ export const hasNoClaudePlan = (reading: ProviderRateLimits): boolean =>
 
 /** When this login was last seen unable to run a turn, signed out or without a plan. */
 export const usageLoginRefusedAt = (reading: ProviderRateLimits): number | undefined =>
-  usageSignedOutAt(reading) ?? (hasNoClaudePlan(reading) ? reading.updatedAt : undefined)
+  hasNoClaudePlan(reading)
+    ? Math.max(reading.updatedAt, usageSignedOutAt(reading) ?? 0)
+    : usageSignedOutAt(reading)

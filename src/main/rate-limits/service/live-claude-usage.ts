@@ -16,6 +16,10 @@ import {
   isSameClaudeUsageWindow,
   mapClaudeUsageWindow
 } from '../providers/claude/claude-usage-window'
+import {
+  clearOutdatedNoPlanHolds,
+  resolveClaudeUsageHomeKey
+} from '../providers/claude/claude-usage-holds'
 import type { ActiveReadings } from './active-readings'
 import type { ClaudeUsageAccount } from './claude-usage-account'
 import type { FailureBackoff } from './failure-backoff'
@@ -31,7 +35,7 @@ type LiveUsageAccount = NonNullable<ReturnType<LiveUsageAccountResolver>>
 
 type ReportedClaudeLogin = Pick<
   NonNullable<ClaudeUsageAccount['login']>,
-  'configDir' | 'home' | 'provenance' | 'readingAccount'
+  'configDir' | 'home' | 'holdKey' | 'provenance' | 'readingAccount'
 >
 
 function isReadingOf(
@@ -175,11 +179,22 @@ export class LiveClaudeUsage {
         previous && { window: previous[kind], updatedAt: previous.updatedAt }
       )
     const fresh = { session: admit('session'), weekly: admit('weekly') }
+    const differsFromLastReport = (kind: ClaudeLiveUsageWindowKind) => {
+      const last = this.claudeSessionReports.lastWindow(report.reporterKey, report.home, kind)
+      return Boolean(fresh[kind] && last && !isSameClaudeUsageWindow(last, incoming[kind]))
+    }
+    // An idle status line repeats old numbers, which prove nothing about the plan now.
+    const usedAt =
+      event.turnEndedAt ??
+      (differsFromLastReport('session') || differsFromLastReport('weekly') ? now : undefined)
     if (report.reporterKey !== null) {
       this.claudeSessionReports.remember(report.reporterKey, report.home, incoming, now)
     }
     if (!fresh.session && !fresh.weekly) {
       return
+    }
+    if (usedAt !== undefined) {
+      clearOutdatedNoPlanHolds(login.holdKey, usedAt)
     }
     // Kept snapshots can outlive a reset; never relabel a past-reset window as live.
     const inherited = previous ? withoutResetWindows(previous, now) : null
@@ -223,6 +238,7 @@ export class LiveClaudeUsage {
       ? {
           configDir,
           home: event.configDir ?? undefined,
+          holdKey: resolveClaudeUsageHomeKey(event),
           provenance: `profile:${slot.account.accountId}`,
           readingAccount: slot.account
         }

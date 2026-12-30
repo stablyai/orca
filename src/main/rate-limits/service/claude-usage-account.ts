@@ -15,6 +15,7 @@ import {
   claudeOAuthUsageDisabledResult,
   isClaudeNonSubscriptionUsage
 } from '../providers/claude/claude-usage-result'
+import { resolveClaudeUsageHomeKey } from '../providers/claude/claude-usage-holds'
 import type { ActiveReadings } from './active-readings'
 import type { CredentialChangeWatcher } from './credential-change-fingerprint'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
@@ -72,6 +73,8 @@ type ClaudeLogin = {
   checkStartedAt?: number
   configDir: string | null
   home: string | undefined
+  /** Where a refusal of this login's usage reads is held. */
+  holdKey: string
   provenance: string
   readingAccount?: UsageReadingAccount
 }
@@ -227,6 +230,7 @@ export class ClaudeUsageAccount {
           readUserClaudeConfigDir(process.env)
       ),
       home: authPreparation?.configDir,
+      holdKey: resolveClaudeUsageHomeKey(authPreparation),
       provenance: authPreparation?.provenance ?? 'system',
       readingAccount: authPreparation?.readingAccount
     }
