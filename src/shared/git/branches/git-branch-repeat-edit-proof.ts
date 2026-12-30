@@ -144,15 +144,24 @@ async function listRepeatEditMerges(
     .map(({ merges }) => merges)
 }
 
-// An undo can vanish from the net patch. Merging from just before it makes the undo visible.
-export async function repeatEditsLanded(
-  runGit: GitBranchCleanupExec,
-  targetOid: string,
-  branchOid: string,
-  capabilities: GitCapabilityCache,
-  mergeCount: number,
+type RepeatEditCheck = {
+  runGit: GitBranchCleanupExec
+  targetOid: string
+  branchOid: string
+  capabilities: GitCapabilityCache
+  mergeCount: number
   history?: BranchHistory
-): Promise<boolean> {
+}
+
+// An undo can vanish from the net patch. Merging from just before it makes the undo visible.
+export async function repeatEditsLanded({
+  runGit,
+  targetOid,
+  branchOid,
+  capabilities,
+  mergeCount,
+  history
+}: RepeatEditCheck): Promise<boolean> {
   // --diff-merges=remerge also replays each branch-only merge.
   const budget = MAX_REPEAT_MERGES - mergeCount
   if (budget < 0) {

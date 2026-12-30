@@ -10,6 +10,7 @@ import type { StepEffort } from '#shared/native-chat/input/session-options/nativ
 import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
 import { NativeChatComposerActions } from '../controls/NativeChatComposerActions'
 import { NativeChatComposerNotices } from '../controls/NativeChatComposerNotices'
+import { NativeChatEscapeStopToast } from '../controls/NativeChatEscapeStopToast'
 import { NativeChatReplyStrip } from '../reply/NativeChatReplyStrip'
 import { NativeChatImageAttachmentPreview } from '../../attachments/chips/NativeChatImageAttachmentPreview'
 import {
@@ -279,6 +280,7 @@ export function NativeChatComposerField({
             onChooseMention={onChooseMentionFile}
             onHoverMention={onHoverMentionOption}
           />
+          {docked ? <NativeChatEscapeStopToast shown={escapeStopArmed} /> : null}
           <NativeChatComposerNotices
             notices={notices.map((notice) =>
               // A dismissed row takes its focused × with it; the message box gets focus back.
@@ -438,7 +440,6 @@ export function NativeChatComposerField({
                   hasDraft={hasDraft}
                   alternateSend={alternateSend}
                   isStopping={isStopping}
-                  escapeStopArmed={escapeStopArmed}
                   isDictating={isDictating}
                   isDictationHoldMode={isDictationHoldMode}
                   onAttach={attach}
