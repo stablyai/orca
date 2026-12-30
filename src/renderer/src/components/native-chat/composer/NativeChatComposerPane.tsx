@@ -26,6 +26,7 @@ import { useNativeChatComposerSessionOptions } from './controls/use-native-chat-
 import * as Dictation from './editor/use-native-chat-dictation'
 import type { ImeDeferredSubmission } from './editor/use-deferred-ime-clear'
 import { useNativeChatPtyComposerSend } from './submit/use-native-chat-pty-composer-send'
+import { useNativeChatUnsentTerminalGuard } from './submit/use-native-chat-unsent-terminal-guard'
 import { useNativeChatStructuredComposerSend } from './submit/use-native-chat-structured-composer-send'
 import { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useNativeChatComposerAppMenuSelection } from './focus/use-native-chat-composer-app-menu-selection'
@@ -267,7 +268,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       clearImageAttachments,
       setNotice
     }
-    const sendPty = useNativeChatPtyComposerSend({
+    const sendPtyComposer = useNativeChatPtyComposerSend({
       ...ptyCommandRouting,
       draft,
       imageAttachments,
@@ -277,6 +278,15 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       onOptimisticSend,
       optimisticSendOutcome,
       terminalTabId
+    })
+    const sendPty = useNativeChatUnsentTerminalGuard({
+      send: sendPtyComposer,
+      paneKey,
+      agent,
+      // A sent or cleared seed no longer describes the line.
+      heldText: launchSeed?.launchDraftResolved ? undefined : launchSeed?.launchDraft?.text,
+      readTerminalDraft: launchSeed?.readTerminalDraft,
+      setNotice
     })
     const { goalMode, ...submission } = useNativeChatComposerSubmit({
       agent,

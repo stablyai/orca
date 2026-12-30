@@ -13,6 +13,7 @@ import {
   sendNativeChatMessage,
   typeNativeChatCommand
 } from '../../terminal/send/native-chat-runtime-send'
+import { parseUnsentTerminalInput } from '#shared/agent-session/view/unsent-terminal-input'
 import { readNativeChatInputLine } from '../../terminal/send/native-chat-paste-landed'
 import { resolveNativeChatInputLineSend } from '../../../drafts/native-chat-launch-draft-send'
 import {
@@ -215,7 +216,8 @@ async function sendNativeChatCommandAsMessage(
   onSubmit?: () => void
 ): Promise<boolean> {
   const input = resolveNativeChatInputLineSend(() => readTerminalDraft?.() ?? null)
-  if (signal.aborted) {
+  // A pick asks nothing, so it must not delete a picture or paste left on the line.
+  if (signal.aborted || parseUnsentTerminalInput(readTerminalDraft?.() ?? '').loss) {
     return false
   }
   const handle = sendNativeChatMessage(ptyId, command, {
