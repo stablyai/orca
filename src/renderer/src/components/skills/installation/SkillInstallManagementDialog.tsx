@@ -311,16 +311,17 @@ export function SkillInstallManagementDialog({
     setNotice(null)
     try {
       const targets = selected.installs
-      const operations = await Promise.all(
-        targets.map((install) =>
-          window.api.skills.removeInstall({
-            ...(environmentId === 'local' ? {} : { environmentId }),
-            name: install.name,
-            destination: install.destination,
-            ...(discardLocal ? { conflictResolution: 'replace-and-discard-local' as const } : {})
-          })
-        )
+      const removals = targets.map((install) =>
+        window.api.skills.removeInstall({
+          ...(environmentId === 'local' ? {} : { environmentId }),
+          name: install.name,
+          destination: install.destination,
+          ...(discardLocal ? { conflictResolution: 'replace-and-discard-local' as const } : {})
+        })
       )
+      // One rejection must not unlock the dialog while other removals still run.
+      await Promise.allSettled(removals)
+      const operations = await Promise.all(removals)
       const unsupported = operations.find((operation) => operation.status !== 'ok')
       if (unsupported?.status === 'unsupported') {
         setError(unsupported.message)
