@@ -187,10 +187,13 @@ export function BotChatsTab({
     moreMatches,
     noneFromPick
   } = botChatListView(chats, { steps, query, search, pick, held })
-  const { showHidden, toggleHidden, onVisibleRowFocus, onVisibleRowBlur } = useBotPanelHiddenShelf(
-    scroller,
-    hidden
-  )
+  const {
+    showHidden,
+    toggleHidden,
+    onToggleRemovedWithFocus,
+    onVisibleRowFocus,
+    onVisibleRowBlur
+  } = useBotPanelHiddenShelf(scroller, hidden)
   const searchLabel = own
     ? t('bots.chats.searchOwn', 'Search your chats')
     : pickName
@@ -422,6 +425,7 @@ export function BotChatsTab({
                 chats={hidden}
                 open={showHidden}
                 onToggle={toggleHidden}
+                onToggleRemovedWithFocus={onToggleRemovedWithFocus}
                 hidePerson={!entries || pick.kind !== 'everyone'}
                 workers={workers}
                 onFold={fold}

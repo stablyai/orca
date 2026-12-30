@@ -63,12 +63,16 @@ export function BotHiddenTabsMenu({
           const isCurrent = entry.item.id === activeTabId
           const title = entry.title || t('bots.chats.untitled', 'New chat')
           return (
-            <DropdownMenuItem
+            <div
               key={entry.item.id}
               data-tab-bar-hidden-item={entry.chatId}
-              onSelect={() => onActivate(entry.item.id)}
+              className="flex items-center rounded-sm focus-within:bg-accent"
             >
-              <div className="flex min-w-0 flex-1 items-center gap-2">
+              <DropdownMenuItem
+                variant="account-row"
+                className="min-w-0 flex-1"
+                onSelect={() => onActivate(entry.item.id)}
+              >
                 {entry.isPinned ? (
                   <Pin className="size-3 shrink-0 text-muted-foreground" />
                 ) : (
@@ -77,29 +81,29 @@ export function BotHiddenTabsMenu({
                 <span className={cn('min-w-0 flex-1 truncate', isCurrent && 'font-semibold')}>
                   {title}
                 </span>
-                <Tooltip>
-                  <TooltipTrigger asChild>
+              </DropdownMenuItem>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <DropdownMenuItem
+                    asChild
+                    variant="account-row-action"
+                    onSelect={() => onUnhide(entry.chatId)}
+                  >
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon-xs"
                       aria-label={t('bots.chats.unhide', 'Unhide')}
-                      onPointerDown={(event) => event.stopPropagation()}
-                      onClick={(event) => {
-                        event.preventDefault()
-                        event.stopPropagation()
-                        onUnhide(entry.chatId)
-                      }}
                     >
                       <Eye className="size-3" />
                     </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="left" sideOffset={4}>
-                    {t('bots.chats.unhide', 'Unhide')}
-                  </TooltipContent>
-                </Tooltip>
-              </div>
-            </DropdownMenuItem>
+                  </DropdownMenuItem>
+                </TooltipTrigger>
+                <TooltipContent side="left" sideOffset={4}>
+                  {t('bots.chats.unhide', 'Unhide')}
+                </TooltipContent>
+              </Tooltip>
+            </div>
           )
         })}
       </DropdownMenuContent>

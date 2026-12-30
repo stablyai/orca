@@ -29,7 +29,8 @@ import {
   botLoc,
   HOME,
   makeBot,
-  TASK_CHAT
+  TASK_CHAT,
+  testChatId
 } from './bot-finished-chat-close.test-fixture'
 
 function makeConversation(sessionId: string, title: string | null = null): AgentSessionRecord {
@@ -84,7 +85,10 @@ describe('bot chat hide and auto-resurface', () => {
     db = tmpDir = undefined
   })
 
-  function setup(options?: { beforeSaveHide?: () => Promise<void> }) {
+  function setup(options?: {
+    beforeSaveHide?: () => Promise<void>
+    beforeClearHide?: () => Promise<void>
+  }) {
     tmpDir = mkdtempSync(join(tmpdir(), 'orca-hide-chat-'))
     const d = (db = new OrchestrationDb(join(tmpDir, 'orchestration.db')))
     const recordsList = [
@@ -182,7 +186,7 @@ describe('bot chat hide and auto-resurface', () => {
         botId: string,
         chatId: string,
         hiddenAt: number | null,
-        guard?: { token: symbol; chatIds: readonly string[] }
+        guard?: { token: symbol; chatIds: readonly string[]; minHiddenAt?: number }
       ) =>
         serialize(async () => {
           await options?.beforeSaveHide?.()
@@ -194,6 +198,12 @@ describe('bot chat hide and auto-resurface', () => {
           }
           if (!bot || bot.id !== botId) {
             return 'missing' as const
+          }
+          if (hiddenAt !== null && guard?.minHiddenAt !== undefined) {
+            const existing = bot.hiddenChats?.[chatId]
+            if (existing !== undefined && existing >= guard.minHiddenAt) {
+              return 'unchanged' as const
+            }
           }
           const nextHidden = withBotHiddenChat(bot.hiddenChats, chatId, hiddenAt)
           if (
@@ -215,6 +225,7 @@ describe('bot chat hide and auto-resurface', () => {
           records.invalidatePendingChatHides(botId, ids)
         }
         return serialize(async () => {
+          await options?.beforeClearHide?.()
           if (!bot || bot.id !== botId || !bot.hiddenChats) {
             return false
           }
@@ -391,8 +402,8 @@ describe('bot chat hide and auto-resurface', () => {
     ])
   })
 
-  it('refuses hiding a chat while it is actively working', async () => {
-    const { statusSnapshot, setHidden, getBot } = setup()
+  it('refuses hiding a chat while it is actively working or has a nested running worker', async () => {
+    const { d, statusSnapshot, setHidden, getBot } = setup()
     statusSnapshot.push({ paneKey: chatPaneKey(TASK_CHAT), state: 'working' })
 
     const res = await setHidden([TASK_CHAT], true)
@@ -405,6 +416,65 @@ describe('bot chat hide and auto-resurface', () => {
       }
     ])
     expect(getBot().hiddenChats).toBeUndefined()
+
+    // Even after the chat and its direct parent worker finish, a nested running worker blocks hide.
+    statusSnapshot.length = 0
+    const parentWorker = testChatId(8)
+    const childWorker = testChatId(9)
+    const run = d.runs.createRun({
+      objective: 'Release workflow',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: TASK_CHAT
+    })
+    const parentTask = d.tasks.createTask({ runId: run.id, spec: 'Parent worker' })
+    const parentDispatch = d.dispatches.createDispatchContext({
+      taskId: parentTask.id,
+      assigneeHandle: `orca_session_id:${parentWorker}`,
+      assigneePaneKey: chatPaneKey(parentWorker),
+      creator: { kind: 'session', orcaSessionId: TASK_CHAT },
+      maxDepth: 3
+    })
+    d.dispatchCompletion.completeDispatch(parentDispatch.id)
+    const childTask = d.tasks.createTask({ runId: run.id, spec: 'Nested child worker' })
+    d.dispatches.createDispatchContext({
+      taskId: childTask.id,
+      assigneeHandle: `orca_session_id:${childWorker}`,
+      assigneePaneKey: chatPaneKey(childWorker),
+      creator: { kind: 'session', orcaSessionId: parentWorker },
+      maxDepth: 3
+    })
+
+    const nestedRes = await setHidden([TASK_CHAT], true)
+    expect(nestedRes.chats).toEqual([
+      {
+        chatId: TASK_CHAT,
+        title: 'Release monitor',
+        status: 'refused',
+        reason: 'Wait until its running workers finish to hide it.'
+      }
+    ])
+    expect(getBot().hiddenChats).toBeUndefined()
+  })
+
+  it('queues hide behind an in-flight unhide so the later hide still persists', async () => {
+    let releaseClear!: () => void
+    const clearWaiting = new Promise<void>((resolve) => {
+      releaseClear = resolve
+    })
+    const { getBot, setHidden } = setup({ beforeClearHide: () => clearWaiting })
+    expect((await setHidden([TASK_CHAT], true)).chats[0]?.status).toBe('hidden')
+
+    const unhidePromise = setHidden([TASK_CHAT], false)
+    await flushMicrotasks()
+    // The unhide is queued inside serialize while hiddenChats still holds the previous mark.
+    const rehidePromise = setHidden([TASK_CHAT], true)
+    await flushMicrotasks()
+    releaseClear()
+    await unhidePromise
+    const rehideResult = await rehidePromise
+    expect(rehideResult.chats[0]?.status).toBe('hidden')
+    expect(getBot().hiddenChats?.[TASK_CHAT]).toBeTypeOf('number')
   })
 
   it('cancels a pending hide when Needs you activity arrives before the write commits, and preserves newer hides on stale clears', async () => {

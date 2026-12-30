@@ -465,12 +465,14 @@ export class BotController {
     return invalidated
   }
 
-  /** Persists one chat's hidden timestamp (or clears it with null) without rewriting bot.json. */
+  /** Persists one chat's hidden timestamp (or clears it with null) without rewriting bot.json.
+   *  When `guard` is supplied, cancels if activity invalidated `token` before the write ran, and
+   *  preserves an existing stamp that is already >= `minHiddenAt` without bumping its timestamp. */
   setHiddenChat(
     botId: string,
     chatId: string,
     hiddenAt: number | null,
-    guard?: { token: symbol; chatIds: readonly string[] }
+    guard?: { token: symbol; chatIds: readonly string[]; minHiddenAt?: number }
   ): Promise<'saved' | 'unchanged' | 'cancelled' | 'missing'> {
     return this.serialize(async () => {
       if (guard && this.isChatHideInvalidated(botId, guard.chatIds, guard.token)) {
@@ -480,6 +482,12 @@ export class BotController {
       const bot = store.getBots().find((entry) => entry.id === botId)
       if (!bot) {
         return 'missing'
+      }
+      if (hiddenAt !== null && guard?.minHiddenAt !== undefined) {
+        const existing = bot.hiddenChats?.[chatId]
+        if (existing !== undefined && existing >= guard.minHiddenAt) {
+          return 'unchanged'
+        }
       }
       const nextHidden = withBotHiddenChat(bot.hiddenChats, chatId, hiddenAt)
       if (

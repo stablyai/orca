@@ -252,12 +252,17 @@ export class BotItemsHost {
   changed(
     items: readonly (Pick<BotItemRecord, 'uid' | 'ownerBotId'> &
       Partial<Pick<BotItemRecord, 'status' | 'chatId'>>)[],
-    options?: { resurfaceNeedsYou?: boolean }
+    options?: { resurfaceNeedsYou?: boolean | ReadonlySet<string> }
   ): void {
     this.notifyChanged(items)
-    if (options?.resurfaceNeedsYou) {
+    const resurface = options?.resurfaceNeedsYou
+    if (resurface) {
       for (const item of items) {
-        if (item.status === 'needs_you' && item.chatId) {
+        if (
+          item.status === 'needs_you' &&
+          item.chatId &&
+          (resurface === true || resurface.has(item.uid))
+        ) {
           this.deps.onNeedsYouChat?.(item.ownerBotId, item.chatId)
         }
       }

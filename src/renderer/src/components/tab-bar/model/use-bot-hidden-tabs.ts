@@ -85,6 +85,19 @@ export function useBotHiddenTabs({
     pinnedHomeId
   ])
 
+  const latestSelectionRef = useRef({
+    activeSessionTabId,
+    visibleItems: partition.visibleItems,
+    pinnedHomeId
+  })
+  useEffect(() => {
+    latestSelectionRef.current = {
+      activeSessionTabId,
+      visibleItems: partition.visibleItems,
+      pinnedHomeId
+    }
+  }, [activeSessionTabId, partition.visibleItems, pinnedHomeId])
+
   const sendHidden = useCallback(
     (chatId: string, hidden: boolean, hidingItemId?: string) => {
       if (!activeBot) {
@@ -100,10 +113,11 @@ export function useBotHiddenTabs({
             toast.error(outcome.reason)
             return
           }
-          if (hidden && hidingItemId && hidingItemId === activeSessionTabId) {
+          const latest = latestSelectionRef.current
+          if (hidden && hidingItemId && latest.activeSessionTabId === hidingItemId) {
             const fallback = pickFallbackVisibleTab(
-              partition.visibleItems,
-              pinnedHomeId,
+              latest.visibleItems,
+              latest.pinnedHomeId,
               hidingItemId
             )
             if (fallback) {
@@ -120,7 +134,7 @@ export function useBotHiddenTabs({
           console.error('Failed to update hidden state of bot chat tab:', error)
         })
     },
-    [activeBot, activeSessionTabId, onActivateFallback, partition.visibleItems, pinnedHomeId, t]
+    [activeBot, onActivateFallback, t]
   )
 
   const hideTab = useCallback(

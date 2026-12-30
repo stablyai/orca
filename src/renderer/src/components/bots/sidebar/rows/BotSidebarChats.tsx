@@ -243,7 +243,10 @@ export function BotSidebarChats({
       active={front?.entityId === chatView.chat.chatId}
       onShelfFocus={
         shelf === 'older'
-          ? setOlderFocused
+          ? (chatId) => {
+              setOlderFocused(chatId)
+              setVisibleFocused(chatId)
+            }
           : shelf === 'hidden'
             ? setHiddenFocused
             : setVisibleFocused

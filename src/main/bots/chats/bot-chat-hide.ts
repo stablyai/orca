@@ -163,14 +163,45 @@ function hasRunningWorkersForChat(
   if (!db) {
     return false
   }
-  const links = db.dispatches.listDispatchLinksCreatedByAny({
-    orcaSessionIds: [...sessionIds],
-    paneKeys: sessionIds.map(chatPaneKey)
-  })
-  return links.some(
-    (link) =>
-      link.status !== 'completed' && link.status !== 'failed' && link.status !== 'circuit_broken'
-  )
+  // Walk nested worker Dispatches at every depth to match the indexed path when the index is cold.
+  const seenDispatches = new Set<string>()
+  const seenSessions = new Set(sessionIds)
+  const seenPanes = new Set(sessionIds.map(chatPaneKey))
+  let frontier = {
+    orcaSessionIds: [...seenSessions],
+    paneKeys: [...seenPanes]
+  }
+  while (frontier.orcaSessionIds.length > 0 || frontier.paneKeys.length > 0) {
+    const nextSessions: string[] = []
+    const nextPanes: string[] = []
+    for (const link of db.dispatches.listDispatchLinksCreatedByAny(frontier)) {
+      if (seenDispatches.has(link.id)) {
+        continue
+      }
+      seenDispatches.add(link.id)
+      if (
+        link.status !== 'completed' &&
+        link.status !== 'failed' &&
+        link.status !== 'circuit_broken'
+      ) {
+        return true
+      }
+      // Reusing a worker does not transfer its nested dispatches to the later caller.
+      if (link.reassigned) {
+        continue
+      }
+      if (link.assigneeOrcaSessionId && !seenSessions.has(link.assigneeOrcaSessionId)) {
+        seenSessions.add(link.assigneeOrcaSessionId)
+        nextSessions.push(link.assigneeOrcaSessionId)
+      }
+      if (link.assigneePaneKey && !seenPanes.has(link.assigneePaneKey)) {
+        seenPanes.add(link.assigneePaneKey)
+        nextPanes.push(link.assigneePaneKey)
+      }
+    }
+    frontier = { orcaSessionIds: nextSessions, paneKeys: nextPanes }
+  }
+  return false
 }
 
 /** Hides (parks) or unhides `chatId` on `bot`, keeping its session live and reachable for mail. */
@@ -255,14 +286,11 @@ export async function setBotChatHiddenOnRequest(
     const turnDoneAt =
       statusRow?.state === 'done' && statusRow.stateStartedAt ? statusRow.stateStartedAt : 0
     const activityAt = Math.max(botChatLastActivityAt(record), record.updatedAt ?? 0, turnDoneAt)
-    const alreadyHiddenAt = liveBot.hiddenChats?.[rootId]
-    if (alreadyHiddenAt !== undefined && alreadyHiddenAt >= activityAt) {
-      return { chatId: rootId, title, status: 'already-hidden' }
-    }
     const hiddenAt = Math.max(Date.now(), activityAt)
     const outcome = await runtime.parts.bots.records.setHiddenChat(bot.id, rootId, hiddenAt, {
       token,
-      chatIds: sessionIds
+      chatIds: sessionIds,
+      minHiddenAt: activityAt
     })
     if (outcome === 'cancelled') {
       return refused(ACTIVE_REASON)

@@ -162,10 +162,17 @@ const STATUS = defineMethod({
       },
       actor
     )
-    const committed = items.map((item, index) =>
-      result.items[index]?.eventId !== null ? { ...item, status: params.status } : item
-    )
-    botItems.changed(committed, { resurfaceNeedsYou: params.status === 'needs_you' })
+    const changedUids = new Set<string>()
+    const committed = items.map((item, index) => {
+      if (result.items[index]?.eventId !== null) {
+        changedUids.add(item.uid)
+        return { ...item, status: params.status }
+      }
+      return item
+    })
+    botItems.changed(committed, {
+      resurfaceNeedsYou: params.status === 'needs_you' && changedUids.size > 0 ? changedUids : false
+    })
     await botItems.sendOwedMail()
     if (params.status === 'done' || params.status === 'canceled') {
       const targets = new Map<string, { botId: string; chatId: string }>()

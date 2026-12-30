@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -14,6 +14,7 @@ export function useBotPanelHiddenShelf(
 ): {
   showHidden: boolean
   toggleHidden: () => void
+  onToggleRemovedWithFocus: () => void
   onVisibleRowFocus: (chatId: string) => void
   onVisibleRowBlur: () => void
 } {
@@ -26,9 +27,24 @@ export function useBotPanelHiddenShelf(
     toggleSelector: '[data-bot-panel-hidden-toggle]',
     fallbackRowSelector: 'button'
   })
+  const toggleLeftWithFocus = useRef(false)
+  const onToggleRemovedWithFocus = useCallback(() => {
+    toggleLeftWithFocus.current = true
+  }, [])
+  useLayoutEffect(() => {
+    if (!toggleLeftWithFocus.current) {
+      return
+    }
+    toggleLeftWithFocus.current = false
+    if (document.activeElement === null || document.activeElement === document.body) {
+      const buttons = [...(scroller.current?.querySelectorAll<HTMLElement>('button') ?? [])]
+      buttons.at(-1)?.focus({ preventScroll: true })
+    }
+  }, [hidden.length, scroller])
   return {
     showHidden,
     toggleHidden: () => setShowHidden((open) => !open),
+    onToggleRemovedWithFocus,
     onVisibleRowFocus,
     onVisibleRowBlur
   }
@@ -40,6 +56,7 @@ export function BotChatsHiddenSection({
   chats,
   open,
   onToggle,
+  onToggleRemovedWithFocus,
   hidePerson,
   workers,
   onFold,
@@ -50,16 +67,27 @@ export function BotChatsHiddenSection({
   chats: readonly BotChatTreeChat[]
   open: boolean
   onToggle: () => void
+  onToggleRemovedWithFocus: () => void
   hidePerson: boolean
   workers: ReadonlyMap<string, { open: boolean; limit: number }>
   onFold: (chatId: string, open: boolean, limit: number) => void
   loadMore: (chatId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const toggleRef = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    const button = toggleRef.current
+    return () => {
+      if (button !== null && document.activeElement === button) {
+        onToggleRemovedWithFocus()
+      }
+    }
+  }, [onToggleRemovedWithFocus])
   return (
     <div className="mt-1 flex flex-col">
       <div className="px-1">
         <Button
+          ref={toggleRef}
           type="button"
           size="xs-tight"
           variant="ghost-muted-inset"
