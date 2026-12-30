@@ -130,6 +130,7 @@ export function createAgentModelCatalogService(
         params.deadline ??
         params.operation?.deadline ??
         Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS
+      let interrupted: ReturnType<typeof interruptedAgentModelCatalogRead>
       if (waits) {
         const operation = params.operation ?? captureRead({ ...params, deadline })
         const refresh = await waitForAgentModelCatalogRead({
@@ -139,12 +140,8 @@ export function createAgentModelCatalogService(
           refresh: () => lookup.request(params, operation),
           binding: () => bindings.get(requestKey(params))
         })
-        const interrupted = interruptedAgentModelCatalogRead(
-          operation,
-          refresh?.invalidated,
-          deadline
-        )
-        if (interrupted) {
+        interrupted = interruptedAgentModelCatalogRead(operation, refresh?.invalidated, deadline)
+        if (interrupted && !operation.current({ ignoreDeadline: true })) {
           return interrupted
         }
       }
@@ -164,6 +161,10 @@ export function createAgentModelCatalogService(
             result,
             () => memoryBinding({ agent: params.agent })?.base
           )
+      // A saved list still answers an interrupted read; only an empty answer must be asked again.
+      if (interrupted && answer.origin === 'unknown') {
+        return { ...answer, ...interrupted }
+      }
       if (!expired || !answer.listingInProgress) {
         return answer
       }
@@ -191,7 +192,9 @@ export function createAgentModelCatalogService(
       const interrupted =
         !params.savedOnly && interruptedAgentModelCatalogRead(operation, refresh?.invalidated)
       if (interrupted) {
-        return interrupted
+        return operation.current({ ignoreDeadline: true })
+          ? { ...answer, listingInProgress: true }
+          : interrupted
       }
       // The refresh may still find its inputs changed, so the client follows with a waiting read.
       return settled ? answer : { ...answer, listingInProgress: true }
