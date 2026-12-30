@@ -54,17 +54,18 @@ it('tries again by itself after the host could not be set up, only while the dis
   expect(ports.start).toHaveBeenCalledTimes(1)
 })
 
-const wslFailed = () => Object.assign(new Error('WSL failed'), { exitCode: -1, stdout: '' })
+// What `wsl --terminate` leaves of the command it ends.
+const cutOff = () => Object.assign(new Error('failed (exit 1): '), { exitCode: 1, stdout: '' })
 
 it.each(['stopped', 'unverifiable', 'running'] as const)(
-  'counts a WSL failure during a set-up at once only while the distro runs: %s',
+  'counts a failed set-up at once only while the distro runs: %s',
   async (runsPastFailure) => {
     const { ports } = stage2
     const failures = () => stage2.orchestrator().list()[0]?.failing?.tries ?? 0
     const first = runsPastFailure === 'running' ? 1 : 0
     stage2.running = ['Ubuntu']
     stage2.runsPastFailure = runsPastFailure
-    stage2.connect.mockRejectedValueOnce(wslFailed()).mockRejectedValueOnce(wslFailed())
+    stage2.connect.mockRejectedValueOnce(cutOff()).mockRejectedValueOnce(cutOff())
     await stage2.orchestrator().trigger('Ubuntu', 'project-restored')
     expect(failures()).toBe(first)
 
@@ -92,7 +93,7 @@ it('goes on by itself with an earlier move whose host set-up a stop cut off', as
   stage2.restartWith(stage2.saved({ kind: 'pending' }, null))
   stage2.running = ['Ubuntu']
   stage2.runsPastFailure = 'unverifiable'
-  stage2.connect.mockRejectedValueOnce(wslFailed())
+  stage2.connect.mockRejectedValueOnce(cutOff())
   await stage2.orchestrator().trigger('Ubuntu', 'connect')
   expect(ports.settleMove).not.toHaveBeenCalled()
   await ports.advance(FIVE_MINUTES)

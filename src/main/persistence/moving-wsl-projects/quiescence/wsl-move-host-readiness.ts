@@ -26,7 +26,7 @@ import type { WslMoveHostReadiness } from '../orchestration/wsl-move-orchestrato
 export type WslMoveHostReadinessDeps = {
   /** Defaults to the gate's settled read, begun now: after a stop, a kept list would hide a later start. */
   readRunningDistros?: (distro: string) => Promise<WslRunningDistrosRead>
-  /** Whether the distro still runs after WSL itself failed at `failedAt`; never boots it. */
+  /** Whether the distro still runs after a set-up that failed at `failedAt`; never boots it. */
   runsPastFailure?: (distro: string, failedAt: number) => Promise<WslDistroRunningState>
   isHostReady: (distro: string) => boolean
   /** A Remove that could not prove the server stopped; such a host is never touched. */
@@ -81,15 +81,13 @@ export async function prepareWslMoveHost(
     setupError: string | undefined,
     step: WslHostFailedStep | undefined
   ): Promise<WslMoveHostReadiness> => {
-    // A stop during the set-up ends its command the same way as a WSL failure.
-    const state =
-      reason === 'distro_start'
-        ? await runsPastFailure(distro, performance.now()).catch(() => 'unverifiable' as const)
-        : 'running'
     const readiness = setupReadiness(reason, setupError, step)
-    return state === 'running' || typeof readiness === 'string'
-      ? readiness
-      : { ...readiness, maybeStopped: true }
+    if (typeof readiness === 'string' || readiness.setupError === undefined) {
+      return readiness
+    }
+    // A stop looks like any failed command: `wsl --terminate` ends one with a plain exit code 1.
+    const state = await runsPastFailure(distro, performance.now()).catch(() => 'unverifiable')
+    return state === 'running' ? readiness : { ...readiness, maybeStopped: true }
   }
   try {
     if (await deps.hasHost(distro)) {

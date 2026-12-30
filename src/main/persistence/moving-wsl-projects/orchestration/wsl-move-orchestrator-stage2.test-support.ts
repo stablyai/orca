@@ -53,7 +53,7 @@ export type Stage2Harness = {
   add: Mock<WslMoveHostReadinessDeps['add']>
   /** Distros the running-distro read confirms; empty means every distro is stopped. */
   running: string[]
-  /** What the running-distro read says after WSL failed during a set-up. */
+  /** What the running-distro read says after a failed set-up. */
   runsPastFailure: WslDistroRunningState
   hostReady: boolean
   /** The user disconnected the host themselves. */

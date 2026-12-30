@@ -42,7 +42,7 @@ export type WslMoveHostReadiness =
   // Left alone, as the user disconnected it or turned Connect on launch off.
   | 'kept-disconnected'
   // `setupError`: adding or connecting it was tried and may work later; the error's own text.
-  // `maybeStopped`: WSL ended the set-up and the distro isn't proven to run, so it may have stopped.
+  // `maybeStopped`: the distro isn't proven to run past the failure, so a stop may have caused it.
   | {
       failed: WslHostFailureReason
       setupError?: string
