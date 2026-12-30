@@ -35,6 +35,13 @@ function normalizeRel(raw: string): string {
   return raw.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
 }
 
+function discoveryLimits({ maxDepth = 2, maxRepos = 32 }: NestedGitDiscoveryOptions) {
+  return {
+    maxDepth: Math.max(0, Math.min(maxDepth, 6)),
+    maxRepos: Math.max(1, Math.min(maxRepos, 128))
+  }
+}
+
 async function probeGitMarker(
   dirPath: string,
   canonicalRoot: string,
@@ -97,8 +104,7 @@ export async function discoverNestedGitRoots(
     return []
   }
 
-  const maxDepth = Math.max(0, Math.min(options.maxDepth ?? 2, 6))
-  const maxRepos = Math.max(1, Math.min(options.maxRepos ?? 32, 128))
+  const { maxDepth, maxRepos } = discoveryLimits(options)
   const ignoreSet = new Set(
     (options.ignoreRelativePaths ?? []).map(normalizeRel).filter((entry) => entry.length > 0)
   )
@@ -165,18 +171,25 @@ export async function discoverNestedGitRoots(
   return results
 }
 
-/** The named repositories that are still inside a workspace folder, found without scanning it. */
+/** The named folders that discovery would list as repositories, found without scanning the workspace folder. */
 export async function resolveNestedGitRoots(
   workspaceRoot: string,
   rootPaths: readonly string[],
-  options: Pick<NestedGitDiscoveryOptions, 'authorizedRoots'> = {}
+  options: Omit<NestedGitDiscoveryOptions, 'ignoreRelativePaths'> = {},
+  /** Repositories already listed besides the named ones. */
+  unnamedCount = 0
 ): Promise<DiscoveredGitRepoRoot[]> {
   const canonicalRoot = await fs.realpath(workspaceRoot).catch(() => null)
   if (!canonicalRoot) {
     return []
   }
+  const { maxDepth, maxRepos } = discoveryLimits(options)
+  const candidates = rootPaths.filter((rootPath) => {
+    const segments = path.relative(workspaceRoot, rootPath).split(path.sep).filter(Boolean)
+    return segments.length <= maxDepth && !segments.some((name) => DEFAULT_SKIP_DIRS.has(name))
+  })
   const roots = await Promise.all(
-    rootPaths.map(async (rootPath): Promise<DiscoveredGitRepoRoot | null> => {
+    candidates.map(async (rootPath): Promise<DiscoveredGitRepoRoot | null> => {
       const real = await fs.realpath(rootPath).catch(() => null)
       if (!real || !isCanonicalPathContained(real, canonicalRoot)) {
         return null
@@ -192,5 +205,5 @@ export async function resolveNestedGitRoots(
         : null
     })
   )
-  return roots.filter((root) => root !== null)
+  return roots.filter((root) => root !== null).slice(0, Math.max(0, maxRepos - unnamedCount))
 }

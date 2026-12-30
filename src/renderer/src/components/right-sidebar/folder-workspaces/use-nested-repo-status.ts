@@ -19,7 +19,7 @@ import { GIT_STATUS_CADENCE } from '../source-control/sync/use-worktree-git-stat
 import {
   mergeNestedRepoStatus,
   noNestedRepoReads,
-  repositoriesHoldingChanges,
+  rootsHoldingChanges,
   selectNestedRepoReads
 } from './nested-repo-status-reads'
 
@@ -50,6 +50,7 @@ export function useNestedRepoStatus(
   const readStatus = useEffectEvent(async (signal: AbortSignal): Promise<void> => {
     const before = snapshotOf(latest.current)
     const selection = selectNestedRepoReads(reads.current, before)
+    const isFullRead = reads.current.folder === 'all'
     reads.current = noNestedRepoReads()
     if (!selection) {
       return
@@ -66,8 +67,12 @@ export function useNestedRepoStatus(
       return
     }
     if (!result) {
-      // The list already shown stays; the next signal reads what this one missed.
+      // After an automatic read the shown list stays; the next signal reads what this one missed.
       reads.current.folder ??= 'automatic'
+      if (isFullRead) {
+        latest.current = null
+        setShown(null)
+      }
       return
     }
     const snapshot = mergeNestedRepoStatus(before, selection, result)
@@ -143,10 +148,7 @@ export function useNestedRepoStatus(
       : null
   )
   const readChangedRepositories = (changes: readonly FsChangedPayload[]): void => {
-    const roots = repositoriesHoldingChanges(
-      changes,
-      snapshotOf(latest.current)?.repositories ?? []
-    )
+    const roots = rootsHoldingChanges(changes, snapshotOf(latest.current))
     if (!roots) {
       folderSchedulerRef.current?.signal()
       return

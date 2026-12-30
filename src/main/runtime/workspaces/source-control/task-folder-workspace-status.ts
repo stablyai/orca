@@ -206,12 +206,7 @@ async function collectStatus(
   }
   // Plain folder workspaces may be registered via a symlink path; authorize its canonical target.
   await authorizeAsync(args.workspaceRoot, { allowSymlinkLeaf: true })
-  const only = args.selection?.onlyRepositories?.map((repo) => repo.rootPath)
-  const authorizedMembers = await authorizeMembers(
-    only
-      ? args.explicitMembers?.filter((member) => only.includes(member.checkoutPath))
-      : args.explicitMembers
-  )
+  const authorizedMembers = await authorizeMembers(args.explicitMembers)
   return collectMultiRepoWorkspaceStatus({
     ...args.selection,
     workspaceRoot: path.resolve(args.workspaceRoot),

@@ -43,6 +43,8 @@ export type MultiRepoRepositoryStatus = {
 export type MultiRepoStatusSelection = {
   /** Read only these repositories, without scanning the folder. With `unlessGitState`, one still in that state is left out. */
   onlyRepositories?: { rootPath: string; unlessGitState?: string }[]
+  /** Discovered repositories the caller lists besides `onlyRepositories`; they count towards the discovery limit. */
+  unnamedCount?: number
   skipRootPaths?: string[]
   /** Most changes returned per repository; every change without it. */
   statusLimit?: number

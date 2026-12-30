@@ -1,7 +1,8 @@
 import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 import {
   createNormalizedPathInsideOrEqualMatcher,
-  normalizeRuntimePathForComparison
+  normalizeRuntimePathForComparison,
+  relativePathInsideRoot
 } from '#shared/file-access/cross-platform-path'
 import { DEFAULT_GIT_STATUS_LIMIT } from '#shared/git/status/git-status-limit'
 import type {
@@ -9,11 +10,18 @@ import type {
   MultiRepoStatusSelection,
   MultiRepoWorkspaceStatusSnapshot
 } from '#shared/project/source-control/multi-repo-source-control-types'
+import { joinPath } from '@/lib/path'
+
+/** How far below the folder discovery looks for repositories. */
+const DISCOVERY_DEPTH = 2
+/** One folder read costs less than probing more folders than this. */
+const MAX_NEW_ROOTS = 64
 
 /** What the next read must cover. */
 export type NestedRepoReads = {
   /** The whole folder; `automatic` leaves out repositories over the status limit. */
   folder: 'automatic' | 'all' | null
+  /** Known repositories, and folders that may have become one. */
   changedRoots: Set<string>
   /** Repositories whose HEAD or index moved, which the file watch leaves out. */
   movedGitState: boolean
@@ -23,13 +31,30 @@ export function noNestedRepoReads(): NestedRepoReads {
   return { folder: null, changedRoots: new Set(), movedGitState: false }
 }
 
-/** The repositories the changed files are in; null when a change is outside all of them. */
-export function repositoriesHoldingChanges(
+/** The folders holding a path that discovery would probe, spelled as discovery spells them. */
+function possibleRootsHolding(workspaceRoot: string, path: string): string[] {
+  const relativePath = relativePathInsideRoot(workspaceRoot, path)
+  if (relativePath === null) {
+    return []
+  }
+  const folders = relativePath.split('/').slice(0, -1).slice(0, DISCOVERY_DEPTH)
+  return [
+    workspaceRoot,
+    ...folders.map((_, index) => joinPath(workspaceRoot, folders.slice(0, index + 1).join('/')))
+  ]
+}
+
+/** The repositories the changed files are in, or else the folders that may be new ones; null when only a folder read can tell. */
+export function rootsHoldingChanges(
   changes: readonly FsChangedPayload[],
-  repositories: readonly MultiRepoRepositoryStatus[]
+  shown: MultiRepoWorkspaceStatusSnapshot | null
 ): Set<string> | null {
-  const known = repositories.map(({ rootPath }) => ({
+  if (!shown) {
+    return null
+  }
+  const known = shown.repositories.map(({ rootPath }) => ({
     rootPath,
+    normalizedRoot: normalizeRuntimePathForComparison(rootPath),
     holds: createNormalizedPathInsideOrEqualMatcher(rootPath)
   }))
   const roots = new Set<string>()
@@ -46,10 +71,18 @@ export function repositoriesHoldingChanges(
       }
       const normalized = normalizeRuntimePathForComparison(path)
       const holders = known.filter((repo) => repo.holds(normalized))
-      if (holders.length === 0) {
-        return null
-      }
       holders.forEach((repo) => roots.add(repo.rootPath))
+      if (holders.length > 0) {
+        continue
+      }
+      possibleRootsHolding(shown.workspaceRoot, path).forEach((root) => roots.add(root))
+      if (event.kind === 'delete') {
+        // A deleted parent folder can be the only event its repositories get.
+        const held = createNormalizedPathInsideOrEqualMatcher(path)
+        known
+          .filter((repo) => held(repo.normalizedRoot))
+          .forEach((repo) => roots.add(repo.rootPath))
+      }
     }
   }
   return roots
@@ -64,13 +97,15 @@ export function selectNestedRepoReads(
   if (!shown || reads.folder === 'all') {
     return { statusLimit }
   }
-  if (reads.folder === 'automatic') {
+  const knownRoots = new Set(shown.repositories.map((repo) => repo.rootPath))
+  const newRoots = [...reads.changedRoots].filter((rootPath) => !knownRoots.has(rootPath))
+  if (reads.folder === 'automatic' || newRoots.length > MAX_NEW_ROOTS) {
     return {
       statusLimit,
       skipRootPaths: shown.repositories.filter((r) => r.didHitLimit).map((r) => r.rootPath)
     }
   }
-  const onlyRepositories = shown.repositories
+  const knownReads = shown.repositories
     .filter((repo) => !repo.didHitLimit)
     .flatMap(({ rootPath, gitState }) =>
       reads.changedRoots.has(rootPath)
@@ -79,7 +114,13 @@ export function selectNestedRepoReads(
           ? [{ rootPath, unlessGitState: gitState }]
           : []
     )
-  return onlyRepositories.length > 0 ? { statusLimit, onlyRepositories } : null
+  // Known repositories first: the discovery limit cuts new ones.
+  const onlyRepositories = [...knownReads, ...newRoots.map((rootPath) => ({ rootPath }))]
+  const named = new Set(knownReads.map((repo) => repo.rootPath))
+  const unnamedCount = shown.repositories.filter(
+    (repo) => !repo.memberId && !named.has(repo.rootPath)
+  ).length
+  return onlyRepositories.length > 0 ? { statusLimit, onlyRepositories, unnamedCount } : null
 }
 
 function isSameStatus(a: MultiRepoRepositoryStatus, b: MultiRepoRepositoryStatus): boolean {

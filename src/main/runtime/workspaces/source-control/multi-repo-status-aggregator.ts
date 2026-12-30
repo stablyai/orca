@@ -301,9 +301,10 @@ export async function collectMultiRepoWorkspaceStatus(
     options.onlyRepositories &&
     new Map(options.onlyRepositories.map((repo) => [repo.rootPath, repo.unlessGitState]))
   const skipped = new Set(options.skipRootPaths)
+  const memberPaths = new Set(options.explicitMembers?.map((member) => member.checkoutPath))
 
   for (const member of options.explicitMembers ?? []) {
-    if (member.kind !== 'git' || (only && !only.has(member.checkoutPath))) {
+    if (member.kind !== 'git') {
       continue
     }
     // The caller's verdict holds even if the distro starts mid-poll: a poll never asks twice.
@@ -313,6 +314,9 @@ export async function collectMultiRepoWorkspaceStatus(
       continue
     }
     seenRealPaths.add(real)
+    if (only && !only.has(member.checkoutPath)) {
+      continue
+    }
     candidates.push({
       rootPath: member.checkoutPath,
       relativePath: member.relativePath,
@@ -327,8 +331,10 @@ export async function collectMultiRepoWorkspaceStatus(
     const discovered = only
       ? await resolveNestedGitRoots(
           options.workspaceRoot,
-          [...only.keys()],
-          options.discoveryOptions
+          // The loop above handled the members; one it refused must stay untouched here too.
+          [...only.keys()].filter((rootPath) => !memberPaths.has(rootPath)),
+          options.discoveryOptions,
+          options.unnamedCount
         )
       : await discoverNestedGitRoots(options.workspaceRoot, options.discoveryOptions)
     for (const root of discovered) {
