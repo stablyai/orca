@@ -12,10 +12,7 @@ import {
   resolveWindowsDriveRelativePath
 } from './file-link-path-normalization'
 
-export type ResolvedExplicitFileLinkTarget = Pick<
-  ParsedExplicitFileLinkTarget,
-  'line' | 'column'
-> & {
+type ResolvedExplicitFileLinkTarget = Pick<ParsedExplicitFileLinkTarget, 'line' | 'column'> & {
   absolutePath: string
 }
 

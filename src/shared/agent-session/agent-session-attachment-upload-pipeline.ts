@@ -14,7 +14,7 @@ export function attachmentUploadTimeoutMs(
   return baseTimeoutMs * Math.max(1, options.windowSize, laneScale)
 }
 
-export type AttachmentChunkPipeline = {
+type AttachmentChunkPipeline = {
   readonly signal: AbortSignal
   /** Dispatches one chunk in wire order while keeping up to `windowSize` replies in flight. */
   push: (contentBase64: string, offset: number) => Promise<void>

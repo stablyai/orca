@@ -1,6 +1,6 @@
 // Per-session ACP RPC method wrappers for AcpSharedServerLease.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   PromptResponseSchema,
   SessionIdSchema,

@@ -6450,7 +6450,7 @@
             "1611a1324b": "Cerrar",
             "5d6e89891f": "Duplicar",
             "911542656f": "Fijar",
-            "c5aaee8c39": "Desfijar"
+            "c5aaee8c39": "Desanclar"
           },
           "EditorFileTab": {
             "3da7445c84": "Cambiar el nombre del archivo {{value0}}"
@@ -26048,7 +26048,7 @@
           "keptWithFolder": "Se conserva con la carpeta",
           "pinned": "Fijado",
           "short": "Fijar y conservar",
-          "description": "Los espacios de trabajo seleccionados se fijarán cuando confirmes. Los espacios de trabajo fijados quedan excluidos de la limpieza automática hasta que los desfijes.",
+          "description": "Los espacios de trabajo seleccionados se fijarán cuando confirmes. Los espacios de trabajo fijados quedan excluidos de la limpieza automática hasta que los desancles.",
           "named": "Fijar y conservar {{name}}"
         },
         "chatHistory": {
@@ -28191,7 +28191,6 @@
       "add": "Copiar comando de configuración",
       "refresh": "Actualizar cuentas",
       "upgrade": "Si las cuentas no aparecen, actualiza o reinicia el host de Orca.",
-      "system": "Predeterminada del sistema",
       "remove": "Eliminar",
       "removeTitle": "¿Eliminar la cuenta administrada?",
       "removeFilesInUse": "Otro programa sigue usando los archivos de esta cuenta. Ciérralo y vuelve a intentarlo.",
@@ -28377,11 +28376,9 @@
       "systemDefaultIsSaved": "Predeterminado del sistema ha iniciado sesión como {{value0}}, que también es una cuenta guardada. Puede que una versión anterior de Orca haya copiado ese inicio de sesión allí. Si no es tu propio inicio de sesión, selecciona Predeterminado del sistema y ejecuta claude /login.",
       "systemDefaultIsSavedDismiss": "Descartar",
       "signInRequired": "Inicia sesión de nuevo para usar esta cuenta",
-      "signInAgain": "Iniciar sesión de nuevo",
       "usageSignInLabel": "Iniciar sesión de nuevo",
       "usageSignInMessage": "Esta cuenta necesita que inicies sesión de nuevo.",
       "signIn": "Iniciar sesión",
-      "moreSignInOptions": "Más opciones de inicio de sesión",
       "copySignInLink": "Copiar el enlace de inicio de sesión en su lugar",
       "signInLinkCopyFailed": "No se pudo copiar el enlace.",
       "switchSessions": {
@@ -28509,7 +28506,8 @@
       "handle": "Reordenar {{account}}",
       "moveDown": "Bajar",
       "moveUp": "Subir",
-      "saveFailed": "No se pudo guardar el orden de las cuentas"
+      "saveFailed": "No se pudo guardar el orden de las cuentas",
+      "drag": "Arrastra para definir la prioridad"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} alcanzó su límite de uso. Solo tienes una cuenta de {{agent}} guardada, así que no hay otra a la que cambiar.",
@@ -28530,10 +28528,11 @@
       "codexSystemDefaultNote": "El cambio automático solo pasa a cuentas guardadas en Orca."
     },
     "pause": {
-      "pause": "Pausar cuenta del cambio automático",
-      "resume": "Reanudar cuenta para el cambio automático",
       "badge": "En pausa",
-      "badgeTooltip": "En pausa para el cambio automático"
+      "badgeTooltip": "En pausa para el cambio automático",
+      "pauseSwitching": "Pausar en el cambio automático",
+      "resumeSwitching": "Reanudar el cambio automático",
+      "inUse": "En uso, en pausa para el cambio automático"
     },
     "rowMenu": {
       "moreActions": "Más acciones",
@@ -28559,14 +28558,12 @@
       "codexSessions": "Solo las sesiones nuevas de Codex usan la cuenta seleccionada.",
       "details": "Detalles",
       "done": "Listo",
-      "include": "Incluir en el cambio automático",
       "keep": "Las sesiones en ejecución permanecen en la cuenta anterior.",
       "loadError": "No se pudieron cargar las cuentas",
       "loading": "Cargando cuentas…",
       "more": "Más proveedores",
       "multiple": "{{value0}} activas",
       "noWsl": "WSL no está disponible en este host.",
-      "order": "Arrastra para definir la prioridad cuando Claude, Codex o Antigravity tenga dos o más cuentas guardadas. Aún puedes cambiar a cuentas pausadas manualmente.",
       "pending": "Termina o cancela el inicio de sesión actual primero.",
       "refresh": "Actualizar uso de Claude y Codex",
       "restart": "Las sesiones elegibles se reinician con la nueva cuenta, interrumpiendo cualquier trabajo en curso.",
@@ -29169,7 +29166,7 @@
     "cancel": "Cancelar",
     "unassigned": "Sin asignar",
     "copy": "Copiar",
-    "delete": "Borrar",
+    "delete": "Eliminar",
     "close": "Cerrar",
     "save": "Guardar",
     "undo": "Deshacer",
@@ -31591,6 +31588,7 @@
       "counts": "Proyectos: {{projects}} · Espacios de trabajo: {{workspaces}} · Terminales: {{terminals}} · Chats: {{chats}}",
       "whatHappens": "Tus archivos se quedan donde están. Las terminales se reinician en la misma carpeta; se conservan su salida, el historial del shell y las conversaciones con agentes.",
       "whyHost": "El trabajo se ejecuta entonces dentro de Linux, junto a tus archivos, así que las terminales, Git y los cambios de archivos son más rápidos y fiables. Tus proyectos no cambian.",
+      "staysUsable": "Mientras tanto, puedes seguir usando estos proyectos desde Windows.",
       "projects": "Proyectos en {{distro}}",
       "folderBadge": "Carpeta",
       "notMoving": "No se mueve",

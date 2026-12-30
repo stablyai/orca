@@ -12,7 +12,6 @@
     "accounts.managedData.removeOpenCode",
     "accounts.managedData.removeOpenCodeTerminalHistory",
     "accounts.managedData.removeTitle",
-    "accounts.managedData.system",
     "accounts.managedData.systemHistory",
     "accounts.managedData.upgrade",
     "auto.components.ManagedSignInGate.invalidDescription",

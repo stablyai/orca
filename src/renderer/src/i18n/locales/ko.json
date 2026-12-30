@@ -28657,7 +28657,6 @@
       "add": "설정 명령 복사",
       "refresh": "계정 새로고침",
       "upgrade": "계정이 나타나지 않으면 Orca 호스트를 업데이트하거나 다시 시작하세요.",
-      "system": "시스템 기본값",
       "remove": "삭제",
       "removeTitle": "관리 계정을 삭제할까요?",
       "removeFilesInUse": "다른 프로그램이 아직 이 계정의 파일을 사용 중입니다. 해당 프로그램을 닫고 다시 시도하세요.",
@@ -28838,11 +28837,9 @@
       "systemDefaultIsSaved": "시스템 기본값은 {{value0}}(으)로 로그인되어 있으며, 이는 저장된 계정이기도 합니다. 이전 Orca 버전에서 해당 로그인을 시스템 기본값에 복사했을 수 있습니다. 본인의 로그인이 아니라면 시스템 기본값을 선택하고 claude /login을 실행하세요.",
       "systemDefaultIsSavedDismiss": "닫기",
       "signInRequired": "이 계정을 사용하려면 다시 로그인하세요",
-      "signInAgain": "다시 로그인",
       "usageSignInLabel": "다시 로그인",
       "usageSignInMessage": "이 계정에 다시 로그인해야 합니다.",
       "signIn": "로그인",
-      "moreSignInOptions": "추가 로그인 옵션",
       "copySignInLink": "대신 로그인 링크 복사",
       "signInLinkCopyFailed": "링크를 복사할 수 없습니다.",
       "switchSessions": {
@@ -28968,7 +28965,8 @@
       "handle": "{{account}} 순서 바꾸기",
       "moveDown": "아래로 이동",
       "moveUp": "위로 이동",
-      "saveFailed": "계정 순서를 저장할 수 없습니다"
+      "saveFailed": "계정 순서를 저장할 수 없습니다",
+      "drag": "드래그하여 우선순위 설정"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}}의 사용량이 모두 소진되었습니다. 저장된 {{agent}} 계정이 하나뿐이므로 전환할 계정이 없습니다.",
@@ -28989,10 +28987,11 @@
       "codexSystemDefaultNote": "자동 전환은 Orca에 저장된 계정으로만 이루어집니다."
     },
     "pause": {
-      "pause": "자동 전환에서 계정 일시 중지",
-      "resume": "자동 전환에서 계정 재개",
       "badge": "일시 중지됨",
-      "badgeTooltip": "자동 전환 대상에서 일시 제외됨"
+      "badgeTooltip": "자동 전환 대상에서 일시 제외됨",
+      "pauseSwitching": "자동 전환에서 일시 중지",
+      "resumeSwitching": "자동 전환 재개",
+      "inUse": "사용 중, 자동 전환에서 일시 중지됨"
     },
     "rowMenu": {
       "moreActions": "추가 작업",
@@ -29018,14 +29017,12 @@
       "codexSessions": "새 Codex 세션에만 선택한 계정이 사용됩니다.",
       "details": "세부 정보",
       "done": "완료",
-      "include": "자동 전환에 포함",
       "keep": "실행 중인 세션은 이전 계정에 유지됩니다.",
       "loadError": "계정을 불러오지 못했습니다",
       "loading": "계정 불러오는 중…",
       "more": "더 많은 공급자",
       "multiple": "{{value0}}개 활성",
       "noWsl": "이 호스트에서는 WSL을 사용할 수 없습니다.",
-      "order": "Claude, Codex 또는 Antigravity에 저장된 계정이 두 개 이상이면 드래그해 우선순위를 설정할 수 있습니다. 일시 중지된 계정으로도 수동 전환할 수 있습니다.",
       "pending": "먼저 현재 로그인을 완료하거나 취소하세요.",
       "refresh": "Claude 및 Codex 사용량 새로고침",
       "restart": "대상 세션이 새 계정으로 다시 시작되며 진행 중인 작업이 중단됩니다.",
@@ -31009,6 +31006,7 @@
       "counts": "프로젝트: {{projects}} · 워크스페이스: {{workspaces}} · 터미널: {{terminals}} · 채팅: {{chats}}",
       "whatHappens": "파일은 현재 위치에 그대로 남습니다. 터미널은 같은 폴더에서 다시 시작되며, 출력, 셸 기록, 에이전트 대화는 유지됩니다.",
       "whyHost": "작업이 파일 바로 옆의 Linux 안에서 실행되므로 터미널, Git, 파일 변경이 더 빠르고 안정적입니다. 프로젝트는 바뀌지 않습니다.",
+      "staysUsable": "그동안 이 프로젝트를 Windows에서 계속 사용할 수 있습니다.",
       "projects": "{{distro}}의 프로젝트",
       "folderBadge": "폴더",
       "notMoving": "이동하지 않음",

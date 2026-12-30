@@ -1,4 +1,4 @@
-import type { AgentJournalTurnLifecycle } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnLifecycle } from '#shared/agent-session/journal/agent-session-journal-types'
 import '../items/codex-structured-item-translation'
 import { readCodexThreadItem } from '../items/codex-thread-item-identity'
 import type { CodexTurnOrdinals } from './codex-turn-ordinals'
