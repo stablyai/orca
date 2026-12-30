@@ -3028,7 +3028,7 @@
       "modeAuto": "Installieren",
       "modeOffDescription": "Keine Prüfungen im Hintergrund. Jederzeit manuell prüfbar.",
       "modeNotifyDescription": "Prüft im Hintergrund und benachrichtigt dich, sobald ein Update bereit ist.",
-      "modeAutoDescription": "Lädt geeignete Updates herunter und startet zur Installation automatisch neu.",
+      "modeAutoDescription": "Lädt geeignete Updates herunter und installiert sie, wenn du Orca neu startest.",
       "teamDisabled": "Von deinem Team deaktiviert",
       "teamRequired": "Von deinem Team vorgeschrieben"
     },

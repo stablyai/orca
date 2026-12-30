@@ -3004,7 +3004,7 @@
       "modeAuto": "Yükle",
       "modeOffDescription": "Arka planda kontrol yapılmaz. İstediğiniz zaman elle kontrol edin.",
       "modeNotifyDescription": "Arka planda kontrol eder ve bir güncelleme hazır olduğunda size bildirir.",
-      "modeAutoDescription": "Uygun güncellemeleri indirir ve yüklemek için otomatik olarak yeniden başlatır.",
+      "modeAutoDescription": "Uygun güncellemeleri indirir ve Orca’yı yeniden başlattığınızda yükler.",
       "teamDisabled": "Ekibiniz tarafından devre dışı bırakıldı",
       "teamRequired": "Ekibiniz tarafından zorunlu tutuluyor"
     },

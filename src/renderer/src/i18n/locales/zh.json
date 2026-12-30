@@ -1857,7 +1857,7 @@
       "modeAuto": "安装",
       "modeOffDescription": "不在后台检查。可随时手动检查。",
       "modeNotifyDescription": "在后台检查，并在更新就绪时通知你。",
-      "modeAutoDescription": "下载符合条件的更新，并自动重启以完成安装。",
+      "modeAutoDescription": "下载符合条件的更新，并在你重启 Orca 时安装。",
       "teamDisabled": "已被你的团队禁用",
       "teamRequired": "你的团队要求启用"
     },

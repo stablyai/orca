@@ -2361,7 +2361,7 @@
       "modeAuto": "Installer",
       "modeOffDescription": "Aucune vérification en arrière-plan. Vérifiez manuellement à tout moment.",
       "modeNotifyDescription": "Vérifie en arrière-plan et vous avertit lorsqu’une mise à jour est prête.",
-      "modeAutoDescription": "Télécharge les mises à jour éligibles et redémarre pour les installer automatiquement.",
+      "modeAutoDescription": "Télécharge les mises à jour éligibles et les installe lorsque vous redémarrez Orca.",
       "teamDisabled": "Désactivé par votre équipe",
       "teamRequired": "Requis par votre équipe"
     },

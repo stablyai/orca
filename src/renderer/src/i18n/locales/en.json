@@ -3039,7 +3039,7 @@
       "modeAuto": "Install",
       "modeOffDescription": "No background checks. Check manually anytime.",
       "modeNotifyDescription": "Checks in the background and notifies you when an update is ready.",
-      "modeAutoDescription": "Downloads eligible updates and restarts to install them automatically.",
+      "modeAutoDescription": "Downloads eligible updates and installs them when you restart Orca.",
       "teamDisabled": "Disabled by your team",
       "teamRequired": "Required by your team"
     },

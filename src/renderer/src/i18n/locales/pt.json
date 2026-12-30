@@ -4113,7 +4113,7 @@
       "modeAuto": "Instalar",
       "modeOffDescription": "Sem verificações em segundo plano. Verifique manualmente quando quiser.",
       "modeNotifyDescription": "Verifica em segundo plano e avisa você quando uma atualização estiver pronta.",
-      "modeAutoDescription": "Baixa as atualizações elegíveis e reinicia para instalá-las automaticamente.",
+      "modeAutoDescription": "Baixa as atualizações elegíveis e as instala quando você reiniciar o Orca.",
       "teamDisabled": "Desativado pela sua equipe",
       "teamRequired": "Exigido pela sua equipe"
     },

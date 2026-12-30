@@ -2848,7 +2848,7 @@
       "modeAuto": "安裝",
       "modeOffDescription": "不在背景檢查。你隨時可以手動檢查。",
       "modeNotifyDescription": "在背景檢查，並在更新就緒時通知你。",
-      "modeAutoDescription": "下載符合條件的更新，並自動重新啟動以完成安裝。",
+      "modeAutoDescription": "下載符合條件的更新，並在你重新啟動 Orca 時安裝。",
       "teamDisabled": "已被你的團隊停用",
       "teamRequired": "你的團隊要求啟用"
     },

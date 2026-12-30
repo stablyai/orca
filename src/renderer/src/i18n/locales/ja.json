@@ -1857,7 +1857,7 @@
       "modeAuto": "インストール",
       "modeOffDescription": "バックグラウンドでの確認は行いません。いつでも手動で確認できます。",
       "modeNotifyDescription": "バックグラウンドで確認し、アップデートの準備ができたら通知します。",
-      "modeAutoDescription": "対象のアップデートをダウンロードし、自動的に再起動してインストールします。",
+      "modeAutoDescription": "対象のアップデートをダウンロードし、Orca を再起動するとインストールします。",
       "teamDisabled": "チームにより無効",
       "teamRequired": "チームにより必須"
     },

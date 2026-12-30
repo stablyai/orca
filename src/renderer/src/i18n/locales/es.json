@@ -1690,7 +1690,7 @@
       "modeAuto": "Instalar",
       "modeOffDescription": "Sin comprobaciones en segundo plano. Comprueba manualmente cuando quieras.",
       "modeNotifyDescription": "Comprueba en segundo plano y te avisa cuando hay una actualización lista.",
-      "modeAutoDescription": "Descarga las actualizaciones elegibles y se reinicia para instalarlas automáticamente.",
+      "modeAutoDescription": "Descarga las actualizaciones elegibles y las instala cuando reinicies Orca.",
       "teamDisabled": "Desactivado por tu equipo",
       "teamRequired": "Requerido por tu equipo"
     },
