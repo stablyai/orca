@@ -377,7 +377,8 @@ export function getTuiAgentLaunchCommand(
   platform: NodeJS.Platform,
   opts?: { isRemote?: boolean }
 ): string {
-  return platform === 'linux' && skipsLinuxOrcaCliRename(opts?.isRemote)
-    ? config.launchCmd
-    : (config.launchCmdByPlatform?.[platform] ?? config.launchCmd)
+  if (platform === 'linux' && skipsLinuxOrcaCliRename(opts?.isRemote)) {
+    return config.launchCmd
+  }
+  return config.launchCmdByPlatform?.[platform] ?? config.launchCmd
 }

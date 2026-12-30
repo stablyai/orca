@@ -44,14 +44,20 @@ describe('argv prompt separator (#48072)', () => {
     )
   })
 
-  it.each(['--plugin-dir', '--persona', '--model', '--output', '--tui-mode', '--desk-as', '--print', '-p'])(
-    'adds a San terminator when %s consumes the existing `--`',
-    (option) => {
-      expect(promptLaunch('--', 'posix', 'san', `san ${option}`)).toBe(
-        `san ${option} '--' '--' 'Reply OK'`
-      )
-    }
-  )
+  it.each([
+    '--plugin-dir',
+    '--persona',
+    '--model',
+    '--output',
+    '--tui-mode',
+    '--desk-as',
+    '--print',
+    '-p'
+  ])('adds a San terminator when %s consumes the existing `--`', (option) => {
+    expect(promptLaunch('--', 'posix', 'san', `san ${option}`)).toBe(
+      `san ${option} '--' '--' 'Reply OK'`
+    )
+  })
 
   it('ends option parsing so a trailing variadic flag cannot take the prompt', () => {
     expect(promptLaunch('--permission-mode auto --disallowedTools Agent', 'posix')).toBe(
