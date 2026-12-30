@@ -8,7 +8,7 @@ export const HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS = 2000
 export const HIDDEN_OUTPUT_RESTORE_MAX_LOOP_ITERATIONS = 3
 // Remote resync/RTT and local post-wake main stalls do not prove loss; five quiet repaint cycles outlast the 10s resync/request window before disclosure.
 export const HIDDEN_OUTPUT_RESTORE_REARM_MAX = 5
-// Hosts give a snapshot request up after 30s; one still unanswered past that counts as lost output.
+// Lost output still missing after this is disclosed while retries go on; above the 30s a host may take for one request.
 export const HIDDEN_OUTPUT_RESTORE_OVERDUE_MS = 35_000
 // Why: the host declined seven separate times; each one cost it a real serialize attempt, so stop asking.
 export const HIDDEN_OUTPUT_RESTORE_REMOTE_OUTCOME_MAX_ATTEMPTS = 7

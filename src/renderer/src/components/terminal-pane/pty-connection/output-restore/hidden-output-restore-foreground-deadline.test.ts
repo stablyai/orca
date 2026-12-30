@@ -311,3 +311,31 @@ it('repaints again when output was dropped while a repaint was being drawn', asy
   await vi.advanceTimersByTimeAsync(100)
   expect(writes.filter((text) => text.endsWith('screen'))).toEqual(['old screen', 'newest screen'])
 })
+
+it('discloses the loss once after 35 seconds over all requests, and still repaints later', async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session, writes } = createRemotePane(getMainBufferSnapshot)
+  session.writeRestoreUnavailableWarning = () => writes.push('output was skipped')
+  const lines = (): number => writes.filter((text) => text === 'output was skipped').length
+  const printFor = async (seconds: number): Promise<void> => {
+    for (let second = 0; second < seconds; second++) {
+      session.dataCallback('live', { seq: 104, rawLength: 4 })
+      await vi.advanceTimersByTimeAsync(1_000)
+    }
+  }
+  session.markHiddenOutputRestoreNeeded()
+  await printFor(20)
+  answer(0, { data: 'too late', seq: 100 })
+  await printFor(14)
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(2)
+  expect(lines()).toBe(0)
+  await printFor(6)
+  expect(lines()).toBe(1)
+
+  answer(1, { data: 'too late', seq: 100 })
+  await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+  answer(2, { data: 'newest screen', seq: 104 })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes.at(-1)).toBe('newest screen')
+  expect(lines()).toBe(1)
+})

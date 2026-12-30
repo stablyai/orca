@@ -24,9 +24,10 @@ export class HiddenOutputRestoreProgress {
   private running: {
     task: Promise<void>
     ptyId: string | null
-    fetchingSince: number | null
+    drawing: boolean
   } | null = null
-  private overdueTask: Promise<void> | null = null
+  private lossSince: number | null = null
+  private lossDisclosed = false
   // The bookkeeping belongs to one PTY even when reattach reuses the pane object.
   private owner: string | null = null
   private legacyHostPtyId: string | null = null
@@ -107,43 +108,51 @@ export class HiddenOutputRestoreProgress {
 
   track(task: Promise<void>): void {
     this.task = task
-    this.running = { task, ptyId: this.owner, fetchingSince: Date.now() }
+    this.running = { task, ptyId: this.owner, drawing: false }
+    this.lossSince ??= Date.now()
   }
 
   noteSnapshotAnswered(): void {
     if (this.running) {
-      this.running.fetchingSince = null
+      this.running.drawing = true
     }
+    this.endLoss()
   }
 
-  /** Whether an abandoned restore of this PTY still runs; `overdue`, once per limit, if its host stays silent. */
-  waitForAbandoned(ptyId: string): 'running' | 'overdue' | null {
-    if (this.task !== null || this.running?.ptyId !== ptyId) {
-      return null
-    }
-    const { fetchingSince } = this.running
-    if (fetchingSince === null || Date.now() - fetchingSince < HIDDEN_OUTPUT_RESTORE_OVERDUE_MS) {
-      return 'running'
-    }
-    this.running.fetchingSince = Date.now()
-    this.overdueTask = this.running.task
-    return 'overdue'
+  /** Whether an abandoned restore of this PTY is still being fetched or drawn. */
+  isAbandonedRunning(ptyId: string): boolean {
+    return this.task === null && this.running?.ptyId === ptyId
   }
 
-  /** Returns whether it was given up as overdue, so that its late answer was dropped. */
-  settle(task: Promise<void>): boolean {
+  /** True once per loss, when no snapshot arrived in time over all requests together. */
+  takeOverdueLoss(): boolean {
+    if (this.lossDisclosed || this.lossSince === null || this.running?.drawing) {
+      return false
+    }
+    this.lossDisclosed = Date.now() - this.lossSince >= HIDDEN_OUTPUT_RESTORE_OVERDUE_MS
+    return this.lossDisclosed
+  }
+
+  /** The loss is repaired, given up or hidden; returns whether the user was told. */
+  endLoss(): boolean {
+    const disclosed = this.lossDisclosed
+    this.lossSince = null
+    this.lossDisclosed = false
+    return disclosed
+  }
+
+  settle(task: Promise<void>): void {
     if (this.task === task) {
       this.task = null
     }
     if (this.running?.task === task) {
       this.running = null
     }
-    return this.overdueTask === task
   }
 
   beginSnapshot(): void {
     if (this.task !== null && this.running) {
-      this.running.fetchingSince = Date.now()
+      this.running.drawing = false
     }
     this.owed = false
     this.request += 1

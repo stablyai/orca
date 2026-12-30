@@ -54,17 +54,14 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
       session.armHiddenOutputRestoreForegroundDeadline()
       return true
     }
-    const abandoned = session.hiddenRestore.waitForAbandoned(ptyId)
-    if (abandoned !== null) {
+    if (session.hiddenRestore.isAbandonedRunning(ptyId)) {
       // One at a time, since each can hold many megabytes; the repaint once quiet asks again. A hidden pane asks at reveal.
       if (shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)) {
         session.noteHiddenOutputRestoreFloodBackpressure()
-        session.abandonHiddenOutputRestoreAndDrainPendingForeground(
-          ptyId,
-          abandoned === 'running'
-            ? { quiet: true, preserveReplayState: !session.hiddenRestoreQueue.overflowed }
-            : { rearm: false }
-        )
+        session.abandonHiddenOutputRestoreAndDrainPendingForeground(ptyId, {
+          quiet: true,
+          preserveReplayState: !session.hiddenRestoreQueue.overflowed
+        })
       }
       return true
     }
@@ -241,13 +238,10 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
     })()
     const trackedHiddenOutputRestore: Promise<void> = hiddenOutputRestoreTask.finally(() => {
       unhideCoverage.repairUnhandledMarker(session, trackedHiddenOutputRestore, ptyId)
-      const overdue = session.hiddenRestore.settle(trackedHiddenOutputRestore)
+      session.hiddenRestore.settle(trackedHiddenOutputRestore)
       // Never re-arm disposed tasks from finally; their immediate exit would create a heap-exhausting promise loop.
       if (session.disposed) {
         return
-      }
-      if (overdue && session.transport.getPtyId() === ptyId) {
-        session.noteHiddenOutputRestoreFloodBackpressure()
       }
       if (session.hiddenRestoreQueue.blocksOutput) {
         session.hiddenRestore.oweAgain()
