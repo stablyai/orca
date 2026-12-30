@@ -215,15 +215,17 @@ it('copies the ignored files inside a literal folder that Git does not ignore as
   expect(await resolveLines('secrets/', 'conf/')).toEqual(['conf/secret.txt', 'secrets/token'])
 })
 
-it('copies the ignored files inside a literal folder whose name has glob characters', async () => {
+it('copies the ignored files inside a literal folder whose name has pattern characters', async () => {
   write('[slug]/.gitkeep')
-  git('--literal-pathspecs', 'add', '[slug]/.gitkeep')
-  write('.gitignore', '\\[slug\\]/*\n!\\[slug\\]/.gitkeep\n')
+  write('!vault/.gitkeep')
+  git('--literal-pathspecs', 'add', '[slug]/.gitkeep', '!vault/.gitkeep')
+  write('.gitignore', '\\[slug\\]/*\n!\\[slug\\]/.gitkeep\n/!vault/token\n')
   git('add', '.gitignore')
-  git('commit', '-qm', 'keep bracket marker')
+  git('commit', '-qm', 'keep markers')
   write('[slug]/token')
+  write('!vault/token')
 
-  expect(await resolveLines('[slug]/')).toEqual(['[slug]/token'])
+  expect(await resolveLines('[slug]/', '/!vault/')).toEqual(['!vault/token', '[slug]/token'])
 })
 
 it('fills the limit after excluding checkout ancestors and descendants at path boundaries', async () => {

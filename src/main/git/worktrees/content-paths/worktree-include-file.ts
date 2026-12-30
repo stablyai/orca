@@ -137,7 +137,7 @@ async function resolveLiterals(
   // A folder line also covers the ignored files inside a folder Git does not ignore as a whole.
   const folderPatterns = existing
     .filter(({ relativePath, isDirectory }) => isDirectory && !ignored.has(relativePath))
-    .map(({ relativePath }) => `${escapeGitignoreGlob(relativePath)}/**`)
+    .map(({ relativePath }) => `/${escapeGitignoreGlob(relativePath)}/**`)
     .sort()
   try {
     return {
