@@ -1,6 +1,6 @@
-import { privateAntigravityAccountsEnabled } from '../antigravity/accounts/agy-account-selection'
 // All main/IPC telemetry shares shutdown → sampling → burst cap → consent → validation → capture ordering. Cap before settings reads to bound renderer flood cost; disable person profiles per capture because the Node SDK lacks an init-time equivalent.
 
+import { privateAntigravityAccountsEnabled } from '../antigravity/accounts/agy-account-selection'
 import { createHash, randomUUID } from 'node:crypto'
 import type { PostHog } from 'posthog-node'
 import type * as events from '../../shared/telemetry/telemetry-event-classification'
@@ -131,7 +131,10 @@ export function initTelemetry(
   protectedMilestones.bindSession(store, enqueueCapture, isTelemetryEnabled)
   bindAgyAccountResults(
     store,
-    () => privateAntigravityAccountsEnabled() && isTelemetryEnabled(),
+    () =>
+      privateAntigravityAccountsEnabled() &&
+      isTelemetryEnabled() &&
+      sampling.isInstallSampled(activeInstallId(), 'agy-account', 0.01),
     (summary) => {
       if (!isBeforeSharingResumed(telemetrySettings(), summary.usage_day)) {
         track('agy_account_result', summary)
