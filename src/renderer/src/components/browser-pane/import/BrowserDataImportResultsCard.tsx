@@ -1,5 +1,6 @@
 import { countCookieImportSites } from '#shared/browser/cookies/cookie-import-sites'
 import { Check, CircleAlert } from 'lucide-react'
+import { useMemo } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -39,7 +40,8 @@ function statusLabel(status: BrowserImportCategoryStatus | 'running', t: Transla
 function resultCount(
   category: BrowserImportCategory,
   { results, historyMergedCount }: ResultProps,
-  t: Translate
+  t: Translate,
+  sites: number
 ): string | undefined {
   if (category === 'passwords' && results.passwords) {
     return t('browser.import.result.added', '{{count, number}} added', {
@@ -48,9 +50,6 @@ function resultCount(
     })
   }
   if (category === 'cookies' && results.cookies) {
-    const sites = results.cookies.summary
-      ? countCookieImportSites(results.cookies.summary.domains)
-      : 0
     return sites
       ? t('browser.import.result.sitesAdded', '{{count, number}} sites added', {
           count: sites,
@@ -112,7 +111,12 @@ export function importResultTitle(progress: ImportProgress, t: Translate): strin
     : t('browser.import.completeTitle', 'Import finished')
 }
 
-function categoryState(category: BrowserImportCategory, props: ResultProps, t: Translate) {
+function categoryState(
+  category: BrowserImportCategory,
+  props: ResultProps,
+  t: Translate,
+  sites: number
+) {
   const { results, progress, remoteHostLabel } = props
   const result = results[category]
   const file =
@@ -130,13 +134,15 @@ function categoryState(category: BrowserImportCategory, props: ResultProps, t: T
       : undefined
   const count = skipped
     ? t('browser.import.result.notImported', 'Not imported')
-    : resultCount(category, props, t)
+    : resultCount(category, props, t, sites)
   return { running, failed, error, waiting, detail, warning, skippedPasswords, count }
 }
 
 export function BrowserDataImportResultsCard(props: ResultProps) {
   const { results, progress, onRetry } = props
   const t = useTranslate()
+  const domains = results.cookies?.summary?.domains
+  const sites = useMemo(() => (domains ? countCookieImportSites(domains) : 0), [domains])
   const busy = Boolean(progress?.active)
   return (
     <>
@@ -147,7 +153,7 @@ export function BrowserDataImportResultsCard(props: ResultProps) {
             return null
           }
           const { running, failed, error, waiting, detail, warning, skippedPasswords, count } =
-            categoryState(category, props, t)
+            categoryState(category, props, t, sites)
           const label = categoryLabel(category, t)
           const status = running ? 'running' : failed ? 'error' : result?.status
           return (
