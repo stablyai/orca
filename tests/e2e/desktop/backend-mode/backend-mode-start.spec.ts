@@ -76,17 +76,28 @@ test(
       const { page } = backendLaunch
       // Updater setup runs after paint, with a 15s fallback for a slow renderer.
       await expect.poll(() => updaterReady, { timeout: 30_000 }).toBe(true)
-      const loaded = await backendLaunch.app.evaluate(() => {
-        const { createRequire } = process.getBuiltinModule('node:module')
-        return Object.keys(createRequire(process.execPath).cache)
-      })
-      const forbidden = loaded.filter((file) => {
-        const name = file.split(/[/\\]/).at(-1) ?? ''
-        return (
+      const mainChunks = () =>
+        backendLaunch.app.evaluate(() => {
+          const { createRequire } = process.getBuiltinModule('node:module')
+          return Object.keys(createRequire(process.execPath).cache).map(
+            (file) => file.split(/[/\\]/).at(-1) ?? ''
+          )
+        })
+      const browserHub = /^main-lazy-backend-browser-[\w-]{8}\.js$/
+      const idle = await mainChunks()
+      expect(idle.some((name) => browserHub.test(name))).toBe(false)
+      // Reading installed extensions opens the same hub as a restored profile.
+      await page.evaluate(() => window.api.browser.extensionsList({ profileId: 'default' }))
+      const loaded = await mainChunks()
+      expect(loaded.some((name) => browserHub.test(name))).toBe(true)
+      const forbidden = loaded.filter(
+        (name) =>
           /^packed-backend-(?:lazy-.+|(?:deferred-)?[\w-]{8})\.js$/.test(name) ||
-          /^(?:packed|main-lazy)-backend-(?:actions|tools|action-shared|tool-shared)-/.test(name)
-        )
-      })
+          /^main-lazy-browser-[\w-]{8}\.js$/.test(name) ||
+          /^(?:packed|main-lazy)-backend-(?:actions|tools|action-shared|tool-shared|browser-commands)-/.test(
+            name
+          )
+      )
       expect(forbidden).toEqual([])
       await attachRepoAndOpenTerminal(page, repoPath)
 

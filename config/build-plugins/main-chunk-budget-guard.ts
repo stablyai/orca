@@ -7,7 +7,8 @@ import {
 import { assertIsolatedLazyChunks } from './main-chunk-lazy-root-guard'
 import {
   assertDeferredPluginAndBackendReadyIsolation,
-  collectChunkClosure
+  collectChunkClosure,
+  describeStartupImports
 } from './main-chunk-isolation-guard'
 import {
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
@@ -145,6 +146,7 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
 }
 
 const BACKEND_MAIN_STARTUP_BUDGET = 8_500_000
+const BACKEND_BROWSER_STARTUP_BUDGET = 10_250_000
 
 const PACKED_WORKER_CLOSURE_BUDGETS: Readonly<Record<string, number>> = {
   'backend-entry': 3.5 * 1024 * 1024,
@@ -229,7 +231,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
       const guardedEntries = ['index', 'backend-entry']
         .map((name) => entryByName.get(name))
         .filter((entry): entry is OutputChunk => entry !== undefined)
-      const backendStartup = assertDeferredPluginAndBackendReadyIsolation(
+      const { backendStartup, browserStartup } = assertDeferredPluginAndBackendReadyIsolation(
         allMainChunks,
         byFileName,
         (id) => this.getModuleInfo(id),
@@ -317,9 +319,17 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
 
       if (options.minify !== 'dce-only') {
         const startupBytes = closureBytes(backendStartup)
-        if (startupBytes > BACKEND_MAIN_STARTUP_BUDGET) {
+        const withBrowser = new Set([...backendStartup, ...browserStartup])
+        const browserBytes = closureBytes(withBrowser)
+        if (
+          startupBytes > BACKEND_MAIN_STARTUP_BUDGET ||
+          browserBytes > BACKEND_BROWSER_STARTUP_BUDGET
+        ) {
+          const imports = describeStartupImports(withBrowser, (id) => this.getModuleInfo(id))
           throw new Error(
-            `[main-chunk-budget-guard] backend-mode main startup is ${startupBytes} bytes (budget ${BACKEND_MAIN_STARTUP_BUDGET})`
+            `[main-chunk-budget-guard] backend-mode main startup is ${startupBytes} bytes (budget ${BACKEND_MAIN_STARTUP_BUDGET}), ` +
+              `with browser ${browserBytes} bytes (budget ${BACKEND_BROWSER_STARTUP_BUDGET}). ${imports}` +
+              ' Check new static imports from startup or the browser. Defer them with import() or update the roots in main-chunk-classification-rules.ts.'
           )
         }
         for (const [workerName, budgetBytes] of [

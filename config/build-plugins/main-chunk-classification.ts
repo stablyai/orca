@@ -16,6 +16,9 @@ export type MainChunkGraphSets = {
   rawMainStaticIds: Set<string>
   mainPreReadyLeafStaticIds: Set<string>
   mainBackendReadyStaticIds: Set<string>
+  browserHostIds: Set<string>
+  browserCommandIds: Set<string>
+  browserIds: Set<string>
   actionIds: Set<string>
   toolIds: Set<string>
   mainBackendAfterPaintStaticIds: Set<string>
@@ -78,6 +81,7 @@ function classifyBackendDesktopModule(
 ): string | undefined {
   const prefix = packed ? 'packed-backend-' : `${PACKED_LAZY_CHUNK_PREFIX}backend-`
   const afterPaint = sets.mainBackendAfterPaintStaticIds.has(id)
+  const browserCommand = sets.browserCommandIds.has(id)
   const action = sets.actionIds.has(id)
   const tool = sets.toolIds.has(id)
   if (sets.mainBackendReadyStaticIds.has(id)) {
@@ -86,14 +90,25 @@ function classifyBackendDesktopModule(
   if (afterPaint) {
     return `${prefix}after-paint`
   }
+  const browser = sets.browserIds.has(id)
+  if (browser || sets.browserHostIds.has(id)) {
+    // Other desktop handlers and startup maintenance must not load the browser hub.
+    if (action || tool || isDesktopStartupStatic(id, sets)) {
+      return `${prefix}browser-shared`
+    }
+    return browser ? `${prefix}browser` : `${prefix}browser-host`
+  }
   // Normal startup shares these dependencies but must not pull in the handlers.
-  if (packed && (action || tool) && sets.mainBootStaticIds.has(id)) {
+  if (packed && (action || tool || browserCommand) && sets.mainBootStaticIds.has(id)) {
     return action ? 'packed-backend-action-shared' : 'packed-backend-tool-shared'
   }
   if (action) {
     return `${prefix}actions`
   }
-  return tool ? `${prefix}tools` : undefined
+  if (tool) {
+    return `${prefix}tools`
+  }
+  return browserCommand ? `${prefix}browser-commands` : undefined
 }
 
 export function classifyMainBuildModule(

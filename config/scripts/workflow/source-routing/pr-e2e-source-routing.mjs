@@ -17,7 +17,9 @@ export const PR_E2E_SOURCE_ROUTES = [
     specs: ['tests/e2e/desktop/backend-mode/backend-mode-start.spec.ts'],
     matches: (file) =>
       isProductSource(file) &&
-      /^(?:config\/build-plugins\/main-chunk-|src\/main\/(?:startup|updater|window)\/)/.test(file)
+      /^(?:config\/build-plugins\/main-chunk-|src\/main\/(?:browser|startup|updater|window)\/)/.test(
+        file
+      )
   },
   {
     id: 'native-chat.image-notes',
