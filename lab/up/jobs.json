@@ -1,16 +1,28 @@
 {
-  "note": "second trial of the own service sessions, not counted",
+  "note": "third trial of the own service sessions, not counted",
   "jobs": [
     {
       "os": "ubuntu-24.04",
       "rounds": "6900",
-      "kinds": "fresh idle327",
+      "kinds": "idle327",
+      "control": ""
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "6900",
+      "kinds": "hand327",
       "control": ""
     },
     {
       "os": "windows-2025",
       "rounds": "6900",
-      "kinds": "fresh idle327",
+      "kinds": "idle327",
+      "control": ""
+    },
+    {
+      "os": "windows-2025",
+      "rounds": "6900",
+      "kinds": "hand327",
       "control": ""
     }
   ]

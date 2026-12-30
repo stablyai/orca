@@ -66,22 +66,57 @@ export async function ownService(round, kind) {
         ?.cmd?.slice(0, 300)
     }
   }
+  const chat = async () => {
+    const target = { kind: 'existing', worktree: `id:${o.wt}` }
+    const prompt = { text: `hello from round ${id}`, delivery: 'submit' }
+    const earlier = C.id
+    await o.rpc('agent.launch', { agent: 'claude', target, surface: 'chat', prompt }, 90000)
+    C.id = await until(
+      'the chat is listed',
+      async () => {
+        const x = await o.rpc('agent.list', {})
+        const all = (x.agents ?? x.items ?? x.conversations ?? []).filter(
+          (y) => y.orcaSessionId && y.orcaSessionId !== earlier
+        )
+        return (all.find((y) => /chat|structured/.test(j(y))) ?? all[0])?.orcaSessionId
+      },
+      60000,
+      700
+    )
+    await until(
+      'its first answer',
+      async () => (await chatText(o, C.id)).includes('Stub reply.'),
+      90000,
+      700
+    )
+    C.replies = 1
+    await say1(o, C, 'second message')
+  }
+  const old = { idle326: OLD, idle327: PREV, hand326: OLD, hand327: PREV }[kind]
+  const hand = kind.startsWith('hand')
   try {
-    if (kind !== 'fresh') {
-      const old = kind === 'idle326' ? OLD : PREV
-      const X = await step(`${old} runs a service with one terminal`, async () => {
+    if (hand) {
+      await step(`${old} opens`, async () => {
+        L.install(old)
+        await o.open()
+        await sleep(3000)
+        await clear(o)
+      })
+    } else if (old) {
+      const X = await step(`${old} runs a service with a chat and one terminal`, async () => {
         L.install(old)
         await o.open()
         await sleep(3000)
         await clear(o)
         const t = await make(o, 'a')
+        await chat()
         n.old = o.daemons()
         need(n.old.length === 1 && n.old[0].kind === 'node' && n.old[0].app === old, j(n.old))
         need(!(await o.quit()).forced, 'the app did not quit')
         return t
       })
       await step(
-        'this build opens with the old service, then its last terminal closes',
+        'this build opens with the old service, then its chat and terminal close',
         async () => {
           L.install(NEW)
           await o.open()
@@ -91,6 +126,7 @@ export async function ownService(round, kind) {
             (await askPid(o, X)) === X.pid && alive(n.old[0].pid),
             'the old service was not kept'
           )
+          await o.rpc('agentSession.close', { sessionId: C.id })
           await o.rpc('terminal.closeAll', { worktree: `id:${o.wt}` })
           await until('no terminal', async () => !(await terms(o)).length && !alive(X.pid), 30000)
           const t = Date.now()
@@ -109,70 +145,70 @@ export async function ownService(round, kind) {
         await clear(o)
       })
     }
-    await step('five terminals and a chat', async () => {
+    await step(hand ? 'five terminals, no chat' : 'five terminals and a chat', async () => {
       for (const k of ['a', 'b', 's', 'p', 'h']) {
         T[k] = await make(o, k)
       }
-      need(o.version === NEW, `version ${o.version}`)
-      n.service1 ??= service()
+      need(o.version === (hand ? old : NEW), `version ${o.version}`)
+      if (hand) {
+        n.old = o.daemons()
+        need(n.old.length === 1 && n.old[0].kind === 'node' && n.old[0].app === old, j(n.old))
+      } else {
+        n.service1 ??= service()
+      }
       await send(o, T.a, `clear; ${cmd(node, gen, 'fixed', o.x)}`)
-      const target = { kind: 'existing', worktree: `id:${o.wt}` }
-      const prompt = { text: `hello from round ${id}`, delivery: 'submit' }
-      await o.rpc('agent.launch', { agent: 'claude', target, surface: 'chat', prompt }, 90000)
-      C.id = await until(
-        'the chat is listed',
-        async () => {
-          const x = await o.rpc('agent.list', {})
-          const all = x.agents ?? x.items ?? x.conversations ?? []
-          return (all.find((y) => /chat|structured/.test(j(y))) ?? all[0])?.orcaSessionId
-        },
-        60000,
-        700
-      )
-      await until(
-        'its first answer',
-        async () => (await chatText(o, C.id)).includes('Stub reply.'),
-        90000,
-        700
-      )
-      C.replies = 1
-      await say1(o, C, 'second message')
+      if (!hand) {
+        await chat()
+      }
       for (const [k, name] of OUTPUTS) {
         await send(o, T[k], cmd(node, gen, name, o.x))
       }
       await pick(o, T.h.tabId)
       await until('all write', () => count(at('slow')) > 5 && count(at('heavy')) > 6000, 30000)
     })
-    await step('the app closes and opens again', async () => {
-      const running = service()
-      need(running.pid === n.service1.pid, `another service: ${j(running)}`)
-      n.atQuit = Object.fromEntries(OUTPUTS.map(([, name]) => [name, count(at(name))]))
-      need(!(await o.quit()).forced, 'the app did not quit')
-      await sleep(3000)
-      n.atOpen = Object.fromEntries(OUTPUTS.map(([, name]) => [name, count(at(name))]))
-      need(
-        OUTPUTS.every(([, name]) => n.atOpen[name] > n.atQuit[name]),
-        `output stopped while the app was closed ${j(n)}`
-      )
-      await o.open()
-      const rows = o.page
-        .locator(`.terminal-pane-root[data-terminal-tab-id="${T.h.tabId}"] .xterm-rows`)
-        .first()
-      await until(
-        'the fast terminal is drawn',
-        async () => /H\d+#/.test(await rows.innerText({ timeout: 2000 })),
-        30000,
-        50
-      )
-      n.drawn = count(at('heavy'))
-      await sleep(700)
-      fs.writeFileSync(join(o.x, 'heavy.stop'), '')
-      await sleep(8000)
-      await clear(o)
-      n.service2 = service()
-      need(n.service2.pid === n.service1.pid, `another service: ${j(n.service2)}`)
-      return n.service2
-    })
+    await step(
+      hand ? 'closed, this build put in place, opened' : 'the app closes and opens again',
+      async () => {
+        if (!hand) {
+          const running = service()
+          need(running.pid === n.service1.pid, `another service: ${j(running)}`)
+        }
+        n.atQuit = Object.fromEntries(OUTPUTS.map(([, name]) => [name, count(at(name))]))
+        need(!(await o.quit()).forced, 'the app did not quit')
+        if (hand) {
+          L.install(NEW)
+        }
+        await sleep(3000)
+        n.atOpen = Object.fromEntries(OUTPUTS.map(([, name]) => [name, count(at(name))]))
+        need(
+          OUTPUTS.every(([, name]) => n.atOpen[name] > n.atQuit[name]),
+          `output stopped while the app was closed ${j(n)}`
+        )
+        await o.open()
+        const rows = o.page
+          .locator(`.terminal-pane-root[data-terminal-tab-id="${T.h.tabId}"] .xterm-rows`)
+          .first()
+        await until(
+          'the fast terminal is drawn',
+          async () => /H\d+#/.test(await rows.innerText({ timeout: 2000 })),
+          30000,
+          50
+        )
+        n.drawn = count(at('heavy'))
+        await sleep(700)
+        fs.writeFileSync(join(o.x, 'heavy.stop'), '')
+        await sleep(8000)
+        await clear(o)
+        need(o.version === NEW, `version ${o.version}`)
+        if (hand) {
+          n.service1 = service()
+          need(!alive(n.old[0].pid), 'the old service still runs')
+        }
+        n.service2 = service()
+        need(n.service2.pid === n.service1.pid, `another service: ${j(n.service2)}`)
+        return n.service2
+      }
+    )
     await step('the same shells answer', async () => {
       for (const k of ['a', 'b']) {
         const p = alive(T[k].pid) && (await askPid(o, T[k]))
@@ -216,18 +252,22 @@ export async function ownService(round, kind) {
       const d = await contents(o, T.a.tabId)
       const kept = d.lines.filter((l) => /^fixed \d+ 日本 café$/.test(l[0])).length
       need(kept === 300, `${kept} of 300 lines`)
-      const s = await until(
-        'history',
-        async () => {
-          const x = await chatText(o, C.id)
-          return x.includes('second message') && x
-        },
-        60000,
-        700
-      )
-      need(s.includes(`hello from round ${id}`), 'the first message is gone')
-      need(s.split('Stub reply.').length - 1 === C.replies, 'the number of answers changed')
-      await say1(o, C, 'message after')
+      if (hand) {
+        await chat()
+      } else {
+        const s = await until(
+          'history',
+          async () => {
+            const x = await chatText(o, C.id)
+            return x.includes('second message') && x
+          },
+          60000,
+          700
+        )
+        need(s.includes(`hello from round ${id}`), 'the first message is gone')
+        need(s.split('Stub reply.').length - 1 === C.replies, 'the number of answers changed')
+        await say1(o, C, 'message after')
+      }
       T.n = await make(o, 'n')
     })
     await step('the app quits and leaves only its service', async () => {

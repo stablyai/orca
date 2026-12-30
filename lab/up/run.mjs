@@ -557,7 +557,7 @@ async function seam(spec) {
   )
 }
 for (const k of kinds) {
-  await (/^(fresh|idle)/.test(k)
+  await (/^(fresh|idle|hand)/.test(k)
     ? ownService(round, k)
     : k.startsWith('seam')
       ? seam(k)

@@ -233,3 +233,14 @@ first terminal, not with the app; and a service without a terminal ends with its
 - fresh: the service is checked once the first terminals are open.
 - idle326, idle327: the old service has one terminal, is kept by this build, and then that terminal is closed. By the code Orca looks again every 5 minutes, so
   BLOCKING is: within 7 minutes, without a new terminal, the old service isn't gone and this build's running. The rest is unchanged. Round 6900 tries it again.
+
+Second trial (52642562926), not counted: fresh passed every step on Linux and Windows. idle327 failed on both because this build took over the old service's live
+shell ("Live handover completed") where the script expected it to stay. The counted sessions above always had a chat, and a chat is what kept the old service in all 80
+("provider_relays_active"). So an update without a chat replaces the service under live terminals, and no session has covered that. Changed before any counted session:
+
+- idle326, idle327: the old service has a chat and one terminal, is kept, then both are closed. The 7 minutes and the rest are as above.
+- hand326, hand327 (added): the old version runs the slow, steady and fast terminal and two shells, no chat; this build is put in place and opened, and takes over while
+  they write. BLOCKING as for fresh, over that moment instead of the restart: lines, shells, contents, a new chat and terminal, the old service gone, nothing left over. If the
+  old service is kept instead, that is reported with its reason and isn't blocking by itself. Counted: 2 hand326 and 3 hand327 on Linux and on Windows.
+
+Round 6900 tries idle327 and hand327, not counted.
