@@ -1,3 +1,6 @@
+import { resolveOrchestrationParty } from '../../orchestration/addressing/orchestration-party'
+import { roleMailboxesOf } from '../../orchestration/addressing/role-mailbox-reader'
+import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { orchestrationDbClassLoading } from '../../orchestration/db/orchestration-db-class'
 import { randomUUID } from 'node:crypto'
 import { structuredAgentSessionCreateParams } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
@@ -55,6 +58,12 @@ async function forPerson<T>(ctx: RpcContext, run: () => Promise<T>) {
   }
 }
 
+export function chatMoveMailCheck(db: OrchestrationDb, root: string) {
+  const party = resolveOrchestrationParty(`orca_session_id:${root}`, db)
+  return () =>
+    [party.address, ...roleMailboxesOf(db, party)].some((box) => db.inbox.hasUnreadMessages(box))
+}
+
 type Host = Awaited<ReturnType<typeof requireInstalledStructuredHost>>
 async function checkSource(ctx: RpcContext, host: Host, sessionId: string) {
   const loading = orchestrationDbClassLoading()
@@ -64,7 +73,7 @@ async function checkSource(ctx: RpcContext, host: Host, sessionId: string) {
   const { location } = host.deps.store.requireWritableRecord(sessionId)
   const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
   const root = createChatOrcaSessionIdResolver()(sessionId)
-  const hasUnreadMail = () => db.inbox.hasUnreadMessages(`orca_session_id:${root}`)
+  const hasUnreadMail = chatMoveMailCheck(db, root)
   if (
     location.wslDistro ||
     (location.workspaceKind !== 'git-worktree' && !isFloatingWorkspaceId(location.workspaceId)) ||

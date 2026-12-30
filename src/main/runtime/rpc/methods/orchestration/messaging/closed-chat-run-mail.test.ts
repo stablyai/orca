@@ -13,6 +13,7 @@ import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { storePeerReply } from '../../../../orchestration/federation/peer-mail/peer-reply-store'
 import { retireCoordinatorChatRuns } from '../../../../orchestration/db/runs/retired-coordinator-runs'
 import { botChat } from '../federation/sending-bot-turn.test-fixture'
+import { chatMoveMailCheck } from '../../chat-move'
 import { tellSender } from './bot-request-sender-notice'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 
@@ -99,9 +100,21 @@ function route(chat: OrcaSessionId, senderRunId?: string): string {
   return sent.ok ? sent.to : sent.code
 }
 
+it('sees mail delivered to a Run while its coordinator is locking', () => {
+  const run = runOf(OPEN)
+  const hasUnreadMail = chatMoveMailCheck(db, OPEN)
+  expect(hasUnreadMail()).toBe(false)
+  const to = route(OPEN)
+  expect(to).toBe(`run:${run}`)
+  db.messages.insertMessage({ from: 'term_sender', to, subject: 'during lock', body: 'wait' })
+  expect(hasUnreadMail()).toBe(true)
+})
+
 it('refuses a moved mailbox before a sender can strand mail there', () => {
   expect(route(MOVED)).toBe('session_caller_host_boundary')
   const run = runOf(BEFORE_CLEAR)
+  expect(route(BEFORE_CLEAR, run)).toBe('session_caller_host_boundary')
+  retireCoordinatorChatRuns(db, BEFORE_CLEAR)
   expect(route(BEFORE_CLEAR, run)).toBe('session_caller_host_boundary')
   const handle = `orca_session_id:${BEFORE_CLEAR}`
   expect(
@@ -111,6 +124,8 @@ it('refuses a moved mailbox before a sender can strand mail there', () => {
     code: 'session_caller_host_boundary',
     message: 'This chat continues on studio-server. No message was sent.'
   })
+  handOver(run, { chat: OPEN })
+  expect(route(BEFORE_CLEAR, run)).toBe(`run:${run}`)
 })
 
 it('refuses mail to a closed chat unless the Run it is about still has a reader', () => {
