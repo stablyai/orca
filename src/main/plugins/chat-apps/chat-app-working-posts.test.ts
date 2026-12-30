@@ -68,7 +68,7 @@ async function startOrca() {
   const state = new ChatAppStateStore(join(folder, 'state.json'))
   written = () => state.saved()
   await state.ready()
-  state.met(ID, { id: 'maya' })
+  state.met(ID, { id: 'maya' }, 'dm')
   const journal = async () => saved.journal
   const outbox: ChatAppOutbox = new ChatAppOutbox({
     state,
@@ -107,6 +107,7 @@ async function startOrca() {
       return said ?? { kind: 'done' }
     },
     download: async () => ({ kind: 'unknown' }),
+    history: async () => ({ kind: 'unknown' }),
     busy: async ({ message }, on) => {
       const said = await app('busy')
       if (!said) {
