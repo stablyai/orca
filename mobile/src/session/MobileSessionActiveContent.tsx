@@ -262,6 +262,7 @@ export function MobileSessionActiveContent(props: {
       ) : (
         <MobileStateView
           loading
+          onRetry={() => void retryPendingTerminalRecovery()}
           title={
             activePendingTerminalTab.title ||
             t('session.activeContent.loadingTerminal', 'Loading terminal')

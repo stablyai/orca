@@ -1945,7 +1945,11 @@
     "loadError": {
       "title": "불러올 수 없음",
       "generic": "문제가 발생했습니다. 다시 시도하세요.",
-      "unreachable": "데스크톱에 연결하지 못했습니다. 다시 시도하세요."
+      "unreachable": "컴퓨터에 연결하지 못했습니다. 다시 시도하세요.",
+      "denied": "컴퓨터에서 Orca에 이 작업 권한을 주지 않았습니다.",
+      "exists": "같은 이름의 항목이 이미 있습니다.",
+      "missing": "이 항목은 더 이상 컴퓨터에 없습니다.",
+      "diskFull": "컴퓨터의 디스크가 가득 찼습니다."
     },
     "offline": {
       "waitingFor": "{{host}} 연결 대기 중",
@@ -1980,7 +1984,8 @@
     "loading": "불러오는 중…",
     "listSeparator": ", ",
     "listAnd": "{{head}} 및 {{last}}",
-    "listOr": "{{head}} 또는 {{last}}"
+    "listOr": "{{head}} 또는 {{last}}",
+    "slowWait": "평소보다 오래 걸리고 있습니다"
   },
   "components": {
     "accountsSnapshot": {
@@ -2430,6 +2435,10 @@
       "title": "문제가 발생했습니다",
       "tryAgain": "다시 시도",
       "home": "홈"
+    },
+    "rowBoundary": {
+      "item": "이 항목을 표시할 수 없습니다",
+      "message": "이 메시지를 표시할 수 없습니다"
     },
     "pullDownMenu": {
       "close": "메뉴 닫기"
@@ -5184,7 +5193,6 @@
     "contentState": {
       "connectingTo": "{{host}}에 연결 중…",
       "connecting": "연결 중…",
-      "tabsStalled": "탭을 불러오는 데 예상보다 오래 걸리고 있습니다",
       "tabsAsOf": "{{time}} 기준 탭"
     },
     "presentation": {
@@ -6480,7 +6488,6 @@
       "viewNumber": "보기 #{{number}}",
       "viewOrder": "보기 순서"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_one": "댓글 {{count}}개",
       "comments_other": "댓글 {{count}}개",
@@ -6513,13 +6520,11 @@
       "cloneTo": "{{host}}에 복제",
       "chooseItsFolder": "폴더 선택…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "설명",
       "noDescription": "설명이 없습니다.",
       "title": "제목"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "모든 저장소",
       "upstreamSource": "업스트림 · {{slug}}",
@@ -8364,7 +8369,6 @@
       "replyToValue": "{{value0}}에 답장",
       "create": "생성",
       "removingDefault": "{{name}}을(를) 제거하면 답장 설정이 “멘션될 때만”으로 바뀝니다.",
-      "loadEarlierMessages": "이전 메시지 로드",
       "memberRemoved": "멤버 제거됨",
       "composerPlaceholder": "그룹에 메시지 보내기, @로 봇 멘션",
       "repliesValue": "답장: {{value0}}",

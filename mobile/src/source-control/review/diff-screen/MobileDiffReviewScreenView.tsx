@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Text, View, type LayoutChangeEvent } from 'react-native'
+import { View, type LayoutChangeEvent } from 'react-native'
 import type { useMobileDiffReviewController } from '../use-mobile-diff-review-controller'
 import { useResponsiveLayout } from '../../../layout/responsive-layout'
 import { mobileStatusReadError } from '../../changes/mobile-status-read-error'
@@ -170,7 +170,10 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
             {/* Each source keeps its own line, so a newer thread failure is never hidden behind older feedback. */}
             {threadCommentActions.error ? (
               <View style={styles.actionError}>
-                <Text style={styles.actionErrorText}>{threadCommentActions.error}</Text>
+                <SourceControlErrorText
+                  error={threadCommentActions.error}
+                  style={styles.actionErrorText}
+                />
               </View>
             ) : null}
             <Presence>
@@ -198,12 +201,12 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
             </Presence>
             {staleReadError ? (
               <View style={styles.actionError}>
-                <Text style={styles.actionErrorText}>{staleReadError}</Text>
+                <SourceControlErrorText error={staleReadError} style={styles.actionErrorText} />
               </View>
             ) : null}
             {partialBranchError ? (
               <View style={styles.actionError}>
-                <Text style={styles.actionErrorText}>{partialBranchError}</Text>
+                <SourceControlErrorText error={partialBranchError} style={styles.actionErrorText} />
                 <MobileStateButton
                   inRow
                   label={t('common.retry', 'Retry')}

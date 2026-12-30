@@ -1,4 +1,12 @@
-import { PanelsTopLeft, Files, FileText, RefreshCw, SearchX, X } from 'lucide-react-native'
+import {
+  ExternalLink,
+  PanelsTopLeft,
+  Files,
+  FileText,
+  RefreshCw,
+  SearchX,
+  X
+} from 'lucide-react-native'
 import { createContext, useContext, useMemo, useState } from 'react'
 import { SectionList, Keyboard, Modal, StyleSheet, View } from 'react-native'
 import { RefreshControl } from '../components/list/RefreshControl'
@@ -30,7 +38,7 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { foldArtifactSearchText, type MobileArtifact } from './artifact-list'
 import { ArtifactAvailabilityError, useArtifactLibrary } from './use-artifact-library'
 import type { ArtifactOffer } from './use-artifact-hosts'
-import { ArtifactViewer } from './ArtifactViewer'
+import { ARTIFACTS_OPEN_HERE, useArtifactViewer } from './ArtifactViewer'
 
 export function MobileArtifacts({
   host,
@@ -42,11 +50,11 @@ export function MobileArtifacts({
   onClose: () => void
 }) {
   const t = useMobileTranslation()
-  const [selected, select] = useState<MobileArtifact | null>(null)
+  const { open, close, viewer } = useArtifactViewer()
   const colors = useMobileColors()
   const insets = useWindowSafeAreaInsets()
   const reduceMotion = useReduceMotion()
-  const back = () => (selected ? select(null) : onClose())
+  const back = () => (viewer ? close() : onClose())
   return (
     <Modal
       visible
@@ -69,18 +77,18 @@ export function MobileArtifacts({
         <View style={{ flex: 1 }}>
           <View
             style={{ flex: 1 }}
-            accessibilityElementsHidden={!!selected}
-            importantForAccessibility={selected ? 'no-hide-descendants' : 'auto'}
+            accessibilityElementsHidden={!!viewer}
+            importantForAccessibility={viewer ? 'no-hide-descendants' : 'auto'}
           >
             {host ? (
               <ArtifactLibrary
-                visible={!selected}
+                visible={!viewer}
                 host={host}
                 isCurrent={isCurrent}
                 onClose={onClose}
-                onSelect={select}
+                onSelect={open}
               />
-            ) : selected ? null : (
+            ) : viewer ? null : (
               <MobileStateView
                 title={t('artifacts.offline', 'Computer disconnected')}
                 message={t('artifacts.reconnect', 'Reconnect your computer to see its artifacts.')}
@@ -88,12 +96,12 @@ export function MobileArtifacts({
               />
             )}
           </View>
-          {selected ? (
+          {viewer ? (
             <View
               style={[StyleSheet.absoluteFill, { backgroundColor: colors.bgBase }]}
               accessibilityViewIsModal
             >
-              <ArtifactViewer item={selected} onBack={back} />
+              {viewer}
             </View>
           ) : null}
         </View>
@@ -331,7 +339,13 @@ function ArtifactRow({
     .join(' · ')
   return (
     <ListRow
-      navigates={!expired}
+      navigates={!expired && ARTIFACTS_OPEN_HERE}
+      accessibilityRole={ARTIFACTS_OPEN_HERE ? undefined : 'link'}
+      accessory={
+        expired || ARTIFACTS_OPEN_HERE ? undefined : (
+          <ExternalLink size={16} color={colors.textSecondary} />
+        )
+      }
       accessible={expired}
       emphasis="content"
       title={title}

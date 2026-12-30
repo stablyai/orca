@@ -56,7 +56,7 @@ export type ChatActParams = {
   args: ConnectorActionArgs
 }
 
-export type ChatAppCliRegistration<ExtraVerb extends string = never> = {
+type ChatAppCliRegistration<ExtraVerb extends string = never> = {
   readonly source: ChatAppSource
   readonly command: string
   readonly verbs: readonly CoreChatVerb[]

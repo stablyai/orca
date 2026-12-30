@@ -9,7 +9,7 @@ const hydratedGenerationByEnvironment = new Map<string, number>()
 const hydratedGenerationByWorktree = new Map<string, number>()
 const parkedWaitersByWorktree = new Map<string, ParkedMirrorWaiter>()
 const hydrationListeners = createListenerSet()
-export const MAX_PARKED_HOST_SESSION_MIRROR_WAITERS = 512
+const MAX_PARKED_HOST_SESSION_MIRROR_WAITERS = 512
 
 function worktreeKey(environmentId: string, worktreeId: string): string {
   return `${environmentId}\0${worktreeId}`
