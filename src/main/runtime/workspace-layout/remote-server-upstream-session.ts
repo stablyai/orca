@@ -165,7 +165,7 @@ export class RemoteServerUpstreamSession {
               this.handleLoss(gen, response.error)
               return
             }
-            this.handleFrame(gen, response.result)
+            this.handleFrame(gen, response.result, response._meta.runtimeId)
           },
           onError: (error) => this.handleLoss(gen, error),
           onClose: () => this.handleLoss(gen)
@@ -184,7 +184,7 @@ export class RemoteServerUpstreamSession {
       )
   }
 
-  private handleFrame(gen: number, value: unknown): void {
+  private handleFrame(gen: number, value: unknown, runtimeId: string): void {
     const frame = readWorkspaceLayoutStreamFrame(value)
     if (!frame) {
       if (isKnownWorkspaceLayoutFrameType(value)) {
@@ -200,7 +200,9 @@ export class RemoteServerUpstreamSession {
       frame.type === 'records' ? capturePrevPaneRoots(this.cache, frame.workspaces) : undefined
     const prevPaneHandles =
       frame.type === 'records' ? capturePrevPaneHandles(this.cache, frame.workspaces) : undefined
-    const applied = this.cache.applyFrame(frame)
+    const applied = this.cache.applyFrame(
+      frame.type === 'snapshot' ? { ...frame, sourceRuntimeId: runtimeId } : frame
+    )
     if (applied.kind === 'resync') {
       this.resync(gen, applied.reason)
       return

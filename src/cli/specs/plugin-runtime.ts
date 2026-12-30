@@ -78,7 +78,7 @@ export const PLUGIN_RUNTIME_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['plugin', 'restart'],
-    summary: "Stop a plugin's worker so its next command or event starts it fresh",
+    summary: "Stop a plugin's worker so it starts fresh",
     rootHelp: { section: 'Plugins', order: 2, summary: "Restart a plugin's worker" },
     usage: 'orca plugin restart <plugin-key> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'plugin'],

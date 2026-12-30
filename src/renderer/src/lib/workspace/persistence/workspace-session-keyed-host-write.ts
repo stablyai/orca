@@ -79,168 +79,89 @@ function resolveKeyedEntryOwner(
   return { hostId: hostIdByWorktreeId(key), worktreeId: key }
 }
 
-const declineKeyedWrite = (): null => {
-  return null
+type HostChanges = { entries: WorkspaceSessionFieldEntries; removals?: Record<string, string[]> }
+
+function ensureHostChanges(
+  byHost: Map<ExecutionHostId, HostChanges>,
+  hostId: ExecutionHostId
+): HostChanges {
+  let changes = byHost.get(hostId)
+  if (!changes) {
+    changes = { entries: {} }
+    byHost.set(hostId, changes)
+  }
+  return changes
 }
 
-function onlySkippedMainOwnedHosts(
+/** Sorts changes by the host that saves them. `skip` drops a change this window doesn't save; null refuses the whole keyed save. */
+function groupChangesByHost(
   built: WorkspaceSessionKeyedWrite,
-  state: HostPersistenceState,
-  hostIdByWorktreeId: (worktreeId: string) => ExecutionHostId
-): boolean {
-  if (built.fields && Object.keys(built.fields).length > 0) {
-    return false
-  }
+  hostOf: (field: string, key: string, isRemoval: boolean) => ExecutionHostId | 'skip' | null
+): Map<ExecutionHostId, HostChanges> | null {
+  const byHost = new Map<ExecutionHostId, HostChanges>()
   for (const [field, values] of Object.entries(built.entries ?? {})) {
-    if (!values) {
-      continue
-    }
-    for (const key of Object.keys(values)) {
-      const owner = resolveKeyedEntryOwner(field, key, state, hostIdByWorktreeId)
-      if (!owner || !isSkippedMainOwnedPartition(owner.hostId)) {
-        return false
+    for (const [key, value] of Object.entries(values ?? {})) {
+      const hostId = hostOf(field, key, false)
+      if (!hostId) {
+        return null
+      }
+      if (hostId !== 'skip') {
+        const { entries } = ensureHostChanges(byHost, hostId)
+        ;(entries[field] ??= {})[key] = value
       }
     }
   }
   for (const [field, keys] of Object.entries(built.removals ?? {})) {
     for (const key of keys) {
-      const owner = resolveKeyedEntryOwner(field, key, state, hostIdByWorktreeId)
-      if (!owner || !isSkippedMainOwnedPartition(owner.hostId)) {
-        return false
+      const hostId = hostOf(field, key, true)
+      if (!hostId) {
+        return null
+      }
+      if (hostId !== 'skip') {
+        const removals = (ensureHostChanges(byHost, hostId).removals ??= {})
+        ;(removals[field] ??= []).push(key)
       }
     }
   }
-  return true
+  return byHost
 }
 
-export function patchWorkspaceSessionEntriesByHost(
-  api: SessionApi,
-  fields: readonly SessionRelevantField[],
-  build: () => WorkspaceSessionKeyedWrite | null,
+type HostDiff = [ExecutionHostId, WorkspaceSessionEntriesDiff]
+
+function diffHostChanges(
+  byHost: ReadonlyMap<ExecutionHostId, HostChanges>,
+  globalFields: WorkspaceSessionKeyedWrite['fields'],
   state: HostPersistenceState,
   acknowledged: AcknowledgedWorkspaceSessionEntries
-): Promise<SessionWriteOutcome | void> | null {
-  const { patchEntries } = api
-  if (!patchEntries) {
-    return declineKeyedWrite()
-  }
-  const routing = buildHostSessionRouting(state)
-  const hostIdByWorktreeId = routingTeammateViews(routing.hostIdByWorktreeId)
-  const hostIds = acknowledged.settledHosts(routing, fields)
-  if (!hostIds) {
-    const built = build()
-    if (built && onlySkippedMainOwnedHosts(built, state, hostIdByWorktreeId)) {
-      return Promise.resolve(undefined)
-    }
-
-    return declineKeyedWrite()
-  }
-  const built = build()
-  if (!built) {
-    return declineKeyedWrite()
-  }
-  const globalFields = built.fields
-  const hasGlobals = Boolean(globalFields && Object.keys(globalFields).length > 0)
-  const entriesByHost = new Map<ExecutionHostId, WorkspaceSessionFieldEntries>()
-  const removalsByHost = new Map<ExecutionHostId, Record<string, string[]>>()
-  const touchedHosts = new Set<ExecutionHostId>()
-
-  for (const [field, values] of Object.entries(built.entries ?? {})) {
-    if (!values) {
-      continue
-    }
-    for (const [key, value] of Object.entries(values)) {
-      const owner = resolveKeyedEntryOwner(field, key, state, hostIdByWorktreeId)
-      if (!owner) {
-        return declineKeyedWrite()
-      }
-      const { hostId, worktreeId } = owner
-      if (isSkippedMainOwnedPartition(hostId)) {
-        continue
-      }
-      if (
-        isTeammateViewHostId(hostId) ||
-        !hostIds.has(hostId) ||
-        isContestedWorkspace(state, routing, field, worktreeId, key) ||
-        // Only the whole split leaves a moved folder's kept chats out of the host's partition.
-        holdsWslMovedFolderChat(state, worktreeId)
-      ) {
-        return declineKeyedWrite()
-      }
-      let hostEntries = entriesByHost.get(hostId)
-      if (!hostEntries) {
-        hostEntries = {}
-        entriesByHost.set(hostId, hostEntries)
-      }
-      ;(hostEntries[field] ??= {})[key] = value
-      touchedHosts.add(hostId)
-    }
-  }
-  for (const [field, keys] of Object.entries(built.removals ?? {})) {
-    for (const key of keys) {
-      const owner = resolveKeyedEntryOwner(field, key, state, hostIdByWorktreeId)
-      if (!owner) {
-        return declineKeyedWrite()
-      }
-      const { hostId, worktreeId } = owner
-      if (isSkippedMainOwnedPartition(hostId)) {
-        continue
-      }
-      if (
-        isTeammateViewHostId(hostId) ||
-        !hostIds.has(hostId) ||
-        isContestedWorkspace(state, routing, field, worktreeId, key)
-      ) {
-        return declineKeyedWrite()
-      }
-      let hostRemovals = removalsByHost.get(hostId)
-      if (!hostRemovals) {
-        hostRemovals = {}
-        removalsByHost.set(hostId, hostRemovals)
-      }
-      ;(hostRemovals[field] ??= []).push(key)
-      touchedHosts.add(hostId)
-    }
-  }
-  if (hasGlobals) {
-    touchedHosts.add(LOCAL_EXECUTION_HOST_ID)
-  }
-
-  // `local` carries global focus/history/close-intent fields once (matching `withoutNonLocalMainOwnedGlobals`).
-  const targetHosts: ExecutionHostId[] = [...touchedHosts]
-
-  const diffs: [ExecutionHostId, WorkspaceSessionEntriesDiff][] = []
-  for (const hostId of targetHosts) {
+): HostDiff[] | null {
+  const diffs: HostDiff[] = []
+  for (const [hostId, { entries, removals }] of byHost) {
     if (mainOwnsLayoutOf(hostId) && !hasWindowLayoutCopy(hostId)) {
-      return declineKeyedWrite()
+      return null
     }
-    const hostGlobals = hostId === LOCAL_EXECUTION_HOST_ID ? globalFields : undefined
-    const diff = acknowledged.diffEntries(
-      hostId,
-      entriesByHost.get(hostId) ?? {},
-      removalsByHost.get(hostId),
-      hostGlobals
-    )
+    const isLocal = hostId === LOCAL_EXECUTION_HOST_ID
+    const globals = isLocal ? globalFields : undefined
+    const diff = acknowledged.diffEntries(hostId, entries, removals, globals)
     if (!diff) {
-      return declineKeyedWrite()
+      return null
     }
-    if (hostId === LOCAL_EXECUTION_HOST_ID) {
+    if (isLocal) {
       completeSecondarySelectionFields(diff.patch, state)
     }
     diffs.push([hostId, diff])
   }
+  return diffs
+}
 
-  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
-    verifyKeyedSessionWriteOracle(state, fields, acknowledged, routing, diffs)
-  }
+type HostWrite = {
+  hostId: ExecutionHostId
+  diff: WorkspaceSessionEntriesDiff
+  view?: WindowViewRecord
+}
 
-  type PreparedKeyedWrite = {
-    hostId: ExecutionHostId
-    diff: WorkspaceSessionEntriesDiff
-    view?: WindowViewRecord
-    hadChanges: boolean
-  }
-  const prepared: PreparedKeyedWrite[] = []
+/** The writes to send, or null when a layout copy is missing. Acknowledges hosts with nothing to send and updates the layout copies, so send right after. */
+function prepareHostWrites(diffs: readonly HostDiff[]): HostWrite[] | null {
+  const writes: HostWrite[] = []
   for (const [hostId, diff] of diffs) {
     if (isEmptyEntriesPatch(diff.patch)) {
       diff.acknowledge()
@@ -250,27 +171,89 @@ export function patchWorkspaceSessionEntriesByHost(
       hasResentKeys: diff.hasResentKeys
     })
     if (!mapped) {
-      return declineKeyedWrite()
+      return null
     }
     if (isEmptyEntriesPatch(mapped.patch) && !mapped.view) {
       diff.acknowledge()
       continue
     }
-    prepared.push({
-      hostId,
-      diff: { ...diff, patch: mapped.patch },
-      view: mapped.view,
-      hadChanges: !isEmptyEntriesPatch(diff.patch) || Boolean(mapped.view)
-    })
+    writes.push({ hostId, diff: { ...diff, patch: mapped.patch }, view: mapped.view })
   }
-  if (prepared.length === 0) {
+  return writes
+}
+
+/** Sends each host only its changed entries, and global fields to `local`; null when the caller must save whole fields. */
+export function patchWorkspaceSessionEntriesByHost(
+  api: SessionApi,
+  fields: readonly SessionRelevantField[],
+  build: () => WorkspaceSessionKeyedWrite | null,
+  state: HostPersistenceState,
+  acknowledged: AcknowledgedWorkspaceSessionEntries
+): Promise<SessionWriteOutcome | void> | null {
+  const { patchEntries } = api
+  if (!patchEntries) {
+    return null
+  }
+  const routing = buildHostSessionRouting(state)
+  const hostIdByWorktreeId = routingTeammateViews(routing.hostIdByWorktreeId)
+  const settledHostIds = acknowledged.settledHosts(routing, fields)
+  const built = build()
+  if (!built) {
+    return null
+  }
+  const hasGlobals = Boolean(built.fields && Object.keys(built.fields).length > 0)
+  if (!settledHostIds && hasGlobals) {
+    return null
+  }
+  const byHost = groupChangesByHost(built, (field, key, isRemoval) => {
+    const owner = resolveKeyedEntryOwner(field, key, state, hostIdByWorktreeId)
+    if (!owner) {
+      return null
+    }
+    const { hostId, worktreeId } = owner
+    if (isSkippedMainOwnedPartition(hostId)) {
+      return 'skip'
+    }
+    const needsWholeSave =
+      !settledHostIds?.has(hostId) ||
+      isTeammateViewHostId(hostId) ||
+      isContestedWorkspace(state, routing, field, worktreeId, key) ||
+      // Only the whole split leaves a moved folder's kept chats out of the host's partition.
+      (!isRemoval && holdsWslMovedFolderChat(state, worktreeId))
+    return needsWholeSave ? null : hostId
+  })
+  if (!byHost) {
+    return null
+  }
+  if (!settledHostIds) {
+    // Grouping refused anything not skipped, so nothing is left to save.
+    return Promise.resolve(undefined)
+  }
+  if (hasGlobals) {
+    // `local` carries global focus/history/close-intent fields once (matching `withoutNonLocalMainOwnedGlobals`).
+    ensureHostChanges(byHost, LOCAL_EXECUTION_HOST_ID)
+  }
+  const diffs = diffHostChanges(byHost, built.fields, state, acknowledged)
+  if (!diffs) {
+    return null
+  }
+
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyKeyedSessionWriteOracle(state, fields, acknowledged, routing, diffs)
+  }
+
+  const writes = prepareHostWrites(diffs)
+  if (!writes) {
+    return null
+  }
+  if (writes.length === 0) {
     return Promise.resolve(undefined)
   }
   let skipped = false
-  const writes: Promise<void>[] = prepared.map(({ hostId, diff, view, hadChanges }) =>
+  const sent = writes.map(({ hostId, diff, view }) =>
     sendHostEntries(patchEntries, diff, hostId, acknowledged, view, () => {
-      skipped ||= hadChanges
+      skipped = true
     })
   )
-  return settleSessionWrites(writes).then(() => (skipped ? { pendingFields: fields } : undefined))
+  return settleSessionWrites(sent).then(() => (skipped ? { pendingFields: fields } : undefined))
 }
