@@ -1,5 +1,7 @@
+import { createBackendNoticeSurface } from './backend-notifications'
 import { startBackendSsh } from './backend-ssh-ipc-registration'
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
+import { installBackendHeavyWorkerHost } from '../host/backend-heavy-worker-host'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
 import type { BackendDocumentOperation } from './backend-document-peers'
@@ -63,6 +65,7 @@ import type { BackendServiceCleanup } from './service-composition'
 import { configureBackendWslHostsGate, createBackendWslStartup } from './backend-wsl-startup'
 import { setDesktopCoreWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
 import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
+import { adoptOrcaRootTraceAtEntry } from '../agent-hooks/installation/orca-root-trace'
 import { prepareBackendFirstRunEducation } from '../startup/profile-startup/onboarding-settlement'
 import { installBackendTelemetry, type BackendTelemetryHost } from './backend-telemetry-host'
 
@@ -76,12 +79,14 @@ export async function startDesktopBackendRuntimeHost(args: {
   incarnation: string
   config: BackendBootstrap
   control: BackendPortRpc
+  registerWorkerReceiver: (receive: ReturnType<typeof installBackendHeavyWorkerHost>) => void
   abortSignal: AbortSignal
   progress: (stage: string) => void
   registerCleanup: (cleanup: BackendServiceCleanup) => void
   runQuitHandlers: () => void
 }): Promise<DesktopBackendRuntimeHost> {
   const { config, control, abortSignal, progress, registerCleanup, runQuitHandlers } = args
+  args.registerWorkerReceiver(installBackendHeavyWorkerHost(control))
   let activatedRuntime: OrcaRuntimeService | undefined
   let activatedStore: Store | undefined
   let activatedServices: BackendExposedCoreServices | undefined
@@ -91,6 +96,9 @@ export async function startDesktopBackendRuntimeHost(args: {
   const profileShutdown = new BackendCoreProfileShutdown()
   // Before any gate read: backend-entry ignores inherited env, so take main's resolved gate.
   await configureBackendWslHostsGate(config)
+  if (config.orcaRootTrace) {
+    adoptOrcaRootTraceAtEntry(config.orcaRootTrace)
+  }
   // Main skips its foundation when the backend owns the core: its WSL steps run at the store load.
   setDesktopCoreWslStartup(createBackendWslStartup(config.paths.userData, progress))
   // Retain profile-state runtime admission until after Store writers stop (cleanups run in reverse).
@@ -127,7 +135,15 @@ export async function startDesktopBackendRuntimeHost(args: {
       sendBackendHostPush(sendToDocument, senderId, channel, sendArgs)
   })
   registerCleanup(() => coreIpcHost.dispose())
-  const terminalIpcHost = createBackendTerminalIpcHost()
+  const terminalIpcHost = createBackendTerminalIpcHost(
+    createBackendNoticeSurface(notifyHost, (signal) =>
+      control.call(
+        BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
+        { op: 'desktopAway' },
+        AbortSignal.any([signal, abortSignal])
+      )
+    )
+  )
   registerCleanup(() => terminalIpcHost.dispose())
   registerCleanup(async () => {
     const closing = closeObservability()

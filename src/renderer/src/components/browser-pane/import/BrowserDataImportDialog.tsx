@@ -272,7 +272,7 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps): React
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle>{t('browser.import.title', 'Import from your browser')}</DialogTitle>
+              <DialogTitle>{t('browser.import.title', 'Import browsing data')}</DialogTitle>
               <DialogDescription>
                 {t('browser.import.subtitle', 'Choose data to bring over to the built-in browser')}
               </DialogDescription>

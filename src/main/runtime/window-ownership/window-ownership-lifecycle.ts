@@ -1,3 +1,4 @@
+import { splitWorktreeId } from '#shared/worktree/id'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
@@ -233,6 +234,15 @@ export async function runItemGoneMutation(params: {
   const { state, ports, item, quiesceTimeoutMs } = params
   if (item.kind === 'workspace') {
     state.reservedOwners.delete(workspaceIdentityOf(item.hostId, item.workspaceKey))
+  } else if (item.kind === 'project') {
+    for (const ws of state.reservedOwners.keys()) {
+      if (
+        getExecutionHostIdFromWorktreeHostIdentity(ws) === item.hostId &&
+        splitWorktreeId(getWorktreeIdFromHostIdentity(ws))?.repoId === item.repoId
+      ) {
+        state.reservedOwners.delete(ws)
+      }
+    }
   }
   if (state.claimsByWindow.size === 0) {
     return
