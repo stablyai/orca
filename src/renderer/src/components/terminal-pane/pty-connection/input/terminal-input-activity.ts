@@ -9,7 +9,10 @@ import type { WritePtyOutputToXterm } from '../output/write-pty-output-to-xterm'
 import { useAppStore } from '@/store'
 import { requestTerminalWritePipelineProbe } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
 import { subscribeToTerminalInputData } from '../../input/terminal-user-input-signal'
-import { recordTerminalUntypedInput } from '../../input/terminal-typed-input'
+import {
+  markLastTerminalInputUntyped,
+  recordTerminalUntypedInput
+} from '../../input/terminal-typed-input'
 import {
   isTerminalHoverOrWheelReportOnly,
   isTerminalPointerReportOnly
@@ -63,6 +66,7 @@ export function installTerminalInputActivity(session: TerminalInputActivitySessi
   session.recordRealUserTerminalInput = (): void => {
     session.recordTerminalInputForHibernation()
   }
+  let escapesEnter = false
   session.userInputActivity = subscribeToTerminalInputData(
     session.pane.terminal,
     (data, wasUserInput) => {
@@ -70,6 +74,9 @@ export function installTerminalInputActivity(session: TerminalInputActivitySessi
       if (!wasUserInput || isTerminalHoverOrWheelReportOnly(data)) {
         return
       }
+      // Enter alone sends the prompt; after a backslash it only starts a new line.
+      const sendsPrompt = data === '\r' && !escapesEnter
+      escapesEnter = data.endsWith('\\')
       // Why: publishing synchronously made the key wait on every store subscriber before reaching the PTY.
       queueMicrotask(() => {
         if (session.disposed) {
@@ -80,6 +87,14 @@ export function installTerminalInputActivity(session: TerminalInputActivitySessi
           return
         }
         session.recordRealUserTerminalInput()
+        if (sendsPrompt) {
+          markLastTerminalInputUntyped(
+            session.deps.tabId,
+            session.pane.leafId,
+            session.transport,
+            undefined
+          )
+        }
       })
     }
   )
