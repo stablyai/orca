@@ -3848,7 +3848,7 @@
       "creatingSeveral_one": "Création de {{count}} espace de travail…",
       "creatingSeveral_other": "Création de {{count}} espaces de travail…",
       "creatingSeveral_many": "Création de {{count}} d'espaces de travail…",
-      "someReady": "{{ready}} espaces de travail prêts sur {{total}}",
+      "someReady": "Espaces de travail prêts : {{ready}} sur {{total}}",
       "allReady_one": "{{count}} espace de travail prêt",
       "allReady_other": "{{count}} espaces de travail prêts",
       "allReady_many": "{{count}} d'espaces de travail prêts",

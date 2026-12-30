@@ -187,6 +187,7 @@ function pillWords(
           : t('hostScreen.hostPendingCreationRow.creatingWorkspace', 'Creating workspace…')
     return { kind: state.kind, label, spoken: `${title}. ${detail}` }
   }
+  // Several from here on, so only what needs attention can be one.
   const say = (kind: StateKind, label: string) => ({ kind, label, spoken: label })
   const count = (kind: StateKind) => sent.filter(({ state }) => state.kind === kind).length
   const failed = count('failed')
@@ -194,19 +195,19 @@ function pillWords(
   if (failed > 0) {
     return say(
       'failed',
-      t('newWorkspace.sent.needAttention', '{{count}} workspaces need attention', {
-        count: failed,
-        defaultValue_one: '{{count}} workspace needs attention'
-      })
+      failed === 1
+        ? t('newWorkspace.sent.needAttention_one', '{{count}} workspace needs attention', {
+            count: failed
+          })
+        : t('newWorkspace.sent.needAttention_other', '{{count}} workspaces need attention', {
+            count: failed
+          })
     )
   }
   if (ready === sent.length) {
     return say(
       'ready',
-      t('newWorkspace.sent.allReady', '{{count}} workspaces ready', {
-        count: ready,
-        defaultValue_one: '{{count}} workspace ready'
-      })
+      t('newWorkspace.sent.allReady_other', '{{count}} workspaces ready', { count: ready })
     )
   }
   return say(
@@ -216,9 +217,8 @@ function pillWords(
           ready,
           total: sent.length
         })
-      : t('newWorkspace.sent.creatingSeveral', 'Creating {{count}} workspaces…', {
-          count: sent.length,
-          defaultValue_one: 'Creating {{count}} workspace…'
+      : t('newWorkspace.sent.creatingSeveral_other', 'Creating {{count}} workspaces…', {
+          count: sent.length
         })
   )
 }
