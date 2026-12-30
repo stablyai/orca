@@ -1,4 +1,5 @@
 import type { VibeForkMapping } from './vibe-fork-mapping'
+import { chatMoveProof } from './journal-chat-move'
 import { ChatMoveWriter } from './chat-move-rows'
 import { JournalForkCapture } from './journal-fork-capture'
 import {
@@ -27,7 +28,7 @@ export type JournalForkPreparationResult =
   | {
       kind: 'progress'
       sourceReleased: boolean
-      position?: { epoch: string; sequence: number; cleared: boolean }
+      position?: { epoch: string; sequence: number; proof: string; cleared: boolean }
     }
   | { kind: 'page'; ordinal: number; items: JournalReplacementItem[]; bytes: number }
   | {
@@ -54,6 +55,7 @@ export class JournalForkPreparation {
   private epoch = ''
   private floor = 0
   private sequence = 0
+  private proof = ''
   private nextItemId: string | null = null
   private position = [0, 0, 0]
   private after = -1
@@ -81,6 +83,7 @@ export class JournalForkPreparation {
         }
         this.epoch = String(head.epoch)
         this.sequence = Number(head.last_sequence)
+        this.proof = chatMoveProof(db, input.source.sessionId)
         if (
           db
             .prepare(
@@ -312,6 +315,7 @@ export class JournalForkPreparation {
               const position = {
                 epoch: this.epoch,
                 sequence: this.sequence,
+                proof: this.proof,
                 cleared: this.floor > 0
               }
               return { kind: 'progress', sourceReleased: true, position }
