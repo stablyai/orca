@@ -48,6 +48,7 @@ type RowDisclosure = Pick<
   | 'turnDiff'
   | 'workRun'
   | 'rowGap'
+  | 'keptOpen'
 > &
   Partial<Pick<MobileNativeChatTurnRow, 'withoutMeta' | 'effectPlace'>>
 

@@ -171,7 +171,11 @@ const ALLOWED_CORE_IPC_NOTIFY_CHANNELS = new Set<string>(BACKEND_CORE_IPC_NOTIFY
 export type BackendCoreIpcHost = {
   readonly registrar: AgentHookIpcRegistrar & RendererReplySource
   windowSenders: BackendSyntheticSenderRegistry
-  invoke(params: BackendRuntimeCoreIpcInvokeParams, signal: AbortSignal): Promise<unknown>
+  invoke(
+    params: BackendRuntimeCoreIpcInvokeParams,
+    signal: AbortSignal,
+    owner?: SyntheticSender
+  ): Promise<unknown>
   notify(params: BackendRuntimeCoreIpcNotifyParams): void
   cleanupSender(senderId: number): void
   hasLiveSender(senderId: number): boolean
@@ -229,7 +233,7 @@ export function createBackendCoreIpcHost(options?: {
       }
     },
     windowSenders,
-    async invoke(params, signal): Promise<unknown> {
+    async invoke(params, signal, owner): Promise<unknown> {
       if (disposed) {
         throw new Error('Backend core IPC host is disposed.')
       }
@@ -259,7 +263,8 @@ export function createBackendCoreIpcHost(options?: {
             ? (['workspaceCleanup:cancelScan', first.scanId] as const)
             : null
       const sender =
-        params.senderId === 0 ? senders.getExistingOrEphemeral(0) : senders.get(params.senderId)
+        owner ??
+        (params.senderId === 0 ? senders.getExistingOrEphemeral(0) : senders.get(params.senderId))
       const onAbort = cancelCall
         ? () => {
             const cancel = handlers.get(cancelCall[0])

@@ -3,13 +3,15 @@ import ts from 'typescript-api'
 
 const SHARED = 'src/shared/'
 // Metro, the cloud packages and src/packages do not see the root manifest that defines `#shared/*`.
-const ALIASED_ROOTS = /^src\/(?:main|preload|renderer|cli|wsl-guest)\//
-// electron-vite's config loader externalizes `#` specifiers, and the config imports these.
+const ALIASED_ROOTS = /^(?:tests|src\/(?:main|preload|renderer|cli|wsl-guest))\//
+// electron-vite's config loader externalizes `#` specifiers, and its configs import these, directly or not.
 const LOADED_BY_ELECTRON_VITE_CONFIG = new Set([
   'src/main/memory/host-malloc-tunables.ts',
   'src/main/pty/host-env/inherited-orca-identity-env.ts',
   'src/main/pty/host-env/spawn-env-keys.ts',
-  'src/main/startup/process-failure/bootstrap-fatal-exit-guard.ts'
+  'src/main/startup/process-failure/bootstrap-fatal-exit-guard.ts',
+  'tests/e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile.ts',
+  'tests/tools/native-chat-lab/launch/lab-profile.ts'
 ])
 const SOURCE = /\.[cm]?tsx?$/
 // Its generator writes the import.
