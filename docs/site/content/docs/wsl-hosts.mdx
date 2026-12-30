@@ -57,7 +57,7 @@ WSL hosts run only in the Orca app. `orca serve` on Windows can't move projects 
 
 ## Networking
 
-WSL hosts work with WSL's default (NAT) networking and with mirrored networking (`networkingMode=mirrored` in `.wslconfig`). You don't need to change anything in Orca. The server in the distro listens on `127.0.0.1` only, and takes another port if its usual one is in use.
+WSL hosts start, restart and connect with both WSL's default (NAT) networking and mirrored networking (`networkingMode=mirrored` in `.wslconfig`). You don't need to change a setting in Orca for that. The server in the distro listens on `127.0.0.1` only, and takes another port if its usual one is in use.
 
 If a server ended without cleaning up, for example in a crash, Orca first makes sure that the old one is gone. With mirrored networking, that start can take a few seconds longer. If Orca can't be sure, for example because an Orca server is running in a container inside WSL, it doesn't start a second one. Stop the other server, then connect again.
 
