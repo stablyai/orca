@@ -15,7 +15,13 @@ import {
   workspaceFailure,
   type WorkspaceReadFailure
 } from './context/workspace-read-fanout'
-import { ISSUE_FIELDS, mapIssue, type RawIssue } from './context/issue-context-graphql'
+import {
+  ISSUE_FIELDS,
+  mapIssue,
+  type RawIssue,
+  type RawIssueRelations
+} from './context/issue-context-graphql'
+import { LISTED_RELATION_FIELDS, mapListedRelations } from './context/issue-context-relations'
 import { linearConnectionHasNextPage } from './context/linear-connection-pages'
 import { resolveWorkspaceSelector } from './context/workspace-selector-resolution'
 import { encodeIssueListCursor, resolveIssueListCursor } from './mcp-issue-list-cursor'
@@ -27,7 +33,7 @@ const LIST_ISSUES_MAX_PAGES = 200
 
 type RawListIssuesResponse = {
   issues?: {
-    nodes?: RawIssue[]
+    nodes?: (RawIssue & RawIssueRelations)[]
     pageInfo?: { hasNextPage?: boolean; endCursor?: string | null }
   } | null
 }
@@ -41,7 +47,7 @@ type WorkspaceIssuePage = {
 // A null limit removes the caller cap; deadline and page bounds still apply.
 type IssueListReadBudget = { limit: number | null; deadline: number }
 
-const LIST_ISSUES_QUERY = `
+const listIssuesQuery = (relationFields: string): string => `
   query OrcaLinearListIssues(
     $first: Int!
     $after: String
@@ -56,7 +62,7 @@ const LIST_ISSUES_QUERY = `
       orderBy: $orderBy
       includeArchived: $includeArchived
     ) {
-      nodes { ${ISSUE_FIELDS} }
+      nodes { ${ISSUE_FIELDS}${relationFields} }
       pageInfo { hasNextPage endCursor }
     }
   }
@@ -173,6 +179,7 @@ async function readIssueListWorkspace(
   orderBy: 'createdAt' | 'updatedAt'
 ): Promise<WorkspaceIssuePage> {
   const filter = buildIssueFilter(request)
+  const query = listIssuesQuery(request.relations ? LISTED_RELATION_FIELDS : '')
   const issues: WorkspaceIssuePage['issues'] = []
   let after = request.cursor
   let hasMore = false
@@ -188,7 +195,7 @@ async function readIssueListWorkspace(
       const raw = await entry.client.client.rawRequest<
         RawListIssuesResponse,
         Record<string, unknown>
-      >(LIST_ISSUES_QUERY, {
+      >(query, {
         first,
         after,
         filter,
@@ -200,6 +207,7 @@ async function readIssueListWorkspace(
     for (const issue of connection?.nodes ?? []) {
       issues.push({
         ...mapIssue(issue),
+        ...(request.relations ? mapListedRelations(issue) : {}),
         workspace: { id: entry.workspace.id, name: entry.workspace.organizationName }
       })
     }
