@@ -45,19 +45,19 @@ export function runsOnlyAgent(
   const isAgent = ({ command }: ProcessTableRow): boolean =>
     recognizeAgentProcessFromCommandLine(command, { ownsForegroundGroup: () => true })?.agent ===
       agent || isNamedAgentForeground(nameOf(command), agent)
-  // Without job control the shell shares its group with every job, so only the agent itself is in front.
-  const sharesGroup = root.pgid === root.tpgid
-  const front = [...all.values()].filter((row) => inTerminal(row) && row.pgid === root.tpgid)
-  const agents = front.filter(isAgent)
+  const agents = [...all.values()].filter(
+    (row) => inTerminal(row) && row.pgid === root.tpgid && isAgent(row)
+  )
   if (agents.length === 0) {
     return false
   }
   const expected = new Set<number>()
   const shells = new Set([rootPid])
-  for (const { pid } of sharesGroup ? agents : front) {
-    collectDescendantsFromIndex(index, pid).forEach((child) => expected.add(child.pid))
-    expected.add(pid)
-    for (let up = index.byPid.get(index.byPid.get(pid)?.ppid ?? 0); up && all.has(up.pid);) {
+  for (const agentRow of agents) {
+    collectDescendantsFromIndex(index, agentRow.pid).forEach(({ pid }) => expected.add(pid))
+    // Its launcher and the shells around it, but not an editor whose shell it runs in.
+    let up: ProcessTableRow | undefined = agentRow
+    while (up && all.has(up.pid) && (up.pgid === agentRow.pgid || isBareShell(up))) {
       expected.add(up.pid)
       shells.add(up.pid)
       up = index.byPid.get(up.ppid)
@@ -75,7 +75,7 @@ export function runsOnlyAgent(
       expected.has(row.pid) ||
       row.stat.startsWith('Z') ||
       isBareShell(row) ||
-      nameOf(row.command).startsWith('gitstatusd')
+      /(^|\/)gitstatusd/.test(row.command)
   )
 }
 
