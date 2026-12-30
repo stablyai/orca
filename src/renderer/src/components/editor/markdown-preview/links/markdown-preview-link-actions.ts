@@ -23,6 +23,7 @@ import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-
 import { onWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
 import { findLocalLinkOwnerWorktree } from '@/store/slices/editor/markdown/markdown-link-owner-worktree'
 import { openMarkdownExternalUrl } from '@/lib/editor/markdown/markdown-external-url-open'
+import { handleMailtoLinkClick } from '@/lib/editor/markdown/markdown-mailto-link'
 import {
   absolutePathToFileUri,
   resolveMarkdownLinkTarget
@@ -107,7 +108,7 @@ export async function handleMarkdownPreviewLinkClick({
   filePath: string
   context: MarkdownPreviewLinkContext
 }): Promise<void> {
-  if (!rawHref) {
+  if (!rawHref || handleMailtoLinkClick(event, rawHref)) {
     return
   }
 

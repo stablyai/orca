@@ -100,7 +100,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
   const selectedCreateTeam =
     createSource !== 'linear'
       ? null
-      : (linearTeams.find((team) => team.id === createTeamId) ?? linearTeams[0] ?? null)
+      : (linearTeams.find((team) => team.id === createTeamId) ?? null)
   const selectedCreateTarget = selectedCreateRepo ?? selectedCreateTeam
   const selectedCreateTargetLabel =
     selectedCreateRepo?.displayName ??

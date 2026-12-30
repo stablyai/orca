@@ -43,6 +43,7 @@ export type PrimaryActionInputs = {
   branchCommitsAhead?: number
   // Detached HEAD may look unpublished but has no branch ref to publish.
   hasCurrentBranch?: boolean
+  hasCommits?: boolean
   // Require a persisted/configured review target without upstream so Push cannot fall through to origin publishing.
   canPushLinkedReviewWithoutUpstream?: boolean
   isPrIntentInFlight?: boolean

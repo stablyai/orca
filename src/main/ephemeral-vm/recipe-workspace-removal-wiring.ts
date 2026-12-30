@@ -42,7 +42,7 @@ export function wireRecipeWorkspaceRemoval(
               call: (environmentId, method, payload) =>
                 callRuntimeEnvironment(
                   getRuntimeEnvironmentRegistryRoot(),
-                  `id:${environmentId}`,
+                  environmentId,
                   method,
                   payload,
                   RECIPE_REMOVAL_REQUEST_TIMEOUT_MS

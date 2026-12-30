@@ -14,6 +14,8 @@ export type LauncherSheetRow = {
   kind: 'row'
   key: string
   title: string
+  /** Wraps a long title instead of cutting it, e.g. a model's provider-qualified name. */
+  wrapTitle?: boolean
   subtitle?: string
   value?: string
   icon: ReactNode
@@ -134,6 +136,7 @@ function SheetRow({ row, first, last }: { row: LauncherSheetRow; first: boolean;
       {first ? null : <View style={styles.sheetRowSeparator} />}
       <ListRow
         title={row.title}
+        wrapTitle={row.wrapTitle}
         subtitle={row.subtitle}
         subtitleLines={1}
         value={row.value}

@@ -1,3 +1,4 @@
+import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type {
   ProviderRateLimits,
   UsageRateLimitMetadata
@@ -14,10 +15,12 @@ import type { ClaudeRateLimitFetchOptions } from './claude-usage-fetch-options'
 import {
   abortedClaudeRateLimitResult,
   CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE,
+  claudeUsageUnavailable,
   makeClaudeUsageResult
 } from './claude-usage-result'
 import { CLAUDE_PROFILE_MISSING_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-sign-in-link'
+import { requireRunningForReads } from '../../../claude-accounts/profiles/wsl/claude-profile-wsl-address'
 import { withUsageReadingAccount } from '../usage-reading-account'
 import { resolveLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
 import { findCopiedSystemDefaultMismatch } from './claude-copied-system-default'
@@ -60,7 +63,7 @@ async function readActiveClaudeRateLimits(
   const [auth, prov] = [options?.authPreparation, options?.authPreparation?.provenance ?? 'system']
   const [home, credOpts] = [
     H.resolveClaudeUsageHomeKey(auth),
-    resolveClaudeOAuthCredentialReadOptions(auth)
+    resolveClaudeOAuthCredentialReadOptions(auth, () => getClaudeProfileRouter()?.userConfigDir())
   ]
   const hold = H.checkClaudeRateLimitHold(home)
   if (hold) {
@@ -71,6 +74,16 @@ async function readActiveClaudeRateLimits(
       attemptedSources: ['oauth'],
       retryAtMs: hold.retryAtMs
     })
+  }
+  if (auth?.runtime === 'wsl' && auth.wslDistro) {
+    // The distro may have stopped since the login was looked up: reading its file would boot it.
+    const stopped = await requireRunningForReads(auth.wslDistro)().then(
+      () => false,
+      () => true
+    )
+    if (stopped) {
+      return claudeUsageUnavailable()
+    }
   }
   const credentials = await A.readClaudeCredentialsShared(
     JSON.stringify(credOpts ?? null),

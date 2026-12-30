@@ -32,27 +32,29 @@ export async function detectInstalledBrowserByFamily(
     return detectAvailableFirefox(options)
   }
   if (family === 'safari') {
-    return detectSafari()
+    return detectSafari(options)
   }
   const chromium = CHROMIUM_BROWSERS.find((browser) => browser.family === family)
   return chromium ? detectChromiumBrowser(chromium, options) : null
 }
 
-export async function detectInstalledBrowsers(): Promise<DetectedBrowser[]> {
+export async function detectInstalledBrowsers(options?: {
+  requireCookies?: boolean
+}): Promise<DetectedBrowser[]> {
   const detected: DetectedBrowser[] = []
   for (const browser of CHROMIUM_BROWSERS) {
-    const found = await detectChromiumBrowser(browser)
+    const found = await detectChromiumBrowser(browser, options)
     if (found) {
       detected.push(found)
     }
   }
 
-  const firefox = await detectAvailableFirefox()
+  const firefox = await detectAvailableFirefox(options)
   if (firefox) {
     detected.push(firefox)
   }
 
-  const safari = await detectSafari()
+  const safari = await detectSafari(options)
   if (safari) {
     detected.push(safari)
   }
