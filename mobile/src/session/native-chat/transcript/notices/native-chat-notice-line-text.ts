@@ -117,7 +117,12 @@ export function noticeLineText(
         )
       : undefined
   return failure && surface
-    ? agentSessionFailureSentence(failure, surface, context, mobileAgentSessionFailureSay(t))
+    ? agentSessionFailureSentence(
+        failure,
+        surface,
+        { ...context, view: names.view },
+        mobileAgentSessionFailureSay(t)
+      )
     : (nativeChatRestartNoteText(notice.text, t) ?? hostCopyStatusRowText(notice, t) ?? notice.text)
 }
 

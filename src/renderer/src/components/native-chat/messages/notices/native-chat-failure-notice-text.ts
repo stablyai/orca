@@ -55,6 +55,7 @@ export function nativeChatFailureNoticeText({
   failure,
   agentName,
   hostAgentName,
+  view,
   hostLabel,
   remoteHost,
   wslDistro,
@@ -64,6 +65,7 @@ export function nativeChatFailureNoticeText({
   failure: AgentSessionFailureFact | undefined
   agentName?: string
   hostAgentName?: string
+  view?: 'chat' | 'group'
   hostLabel: string | null
   remoteHost: boolean
   wslDistro?: string | null
@@ -87,7 +89,7 @@ export function nativeChatFailureNoticeText({
         return agentSessionFailureSentence(
           failure,
           factSurface,
-          { agentName },
+          { agentName, view },
           sayAgentSessionFailureTranslated
         )
       }
