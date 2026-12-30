@@ -1,3 +1,4 @@
+import { startBackendSsh } from './backend-ssh-ipc-registration'
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
 import { installBackendHeavyWorkerHost } from '../host/backend-heavy-worker-host'
 import { BackendTerminalPreview } from './backend-terminal-preview'
@@ -134,8 +135,19 @@ export async function startDesktopBackendRuntimeHost(args: {
     closeObservability = () => Promise.resolve()
     await closing
   })
-  let pendingNotebookShutdown: Promise<void> | undefined
-  registerCleanup(() => pendingNotebookShutdown)
+  const afterSave: Promise<void>[] = []
+  const awaitAfterProfileSave = (pending: Promise<void>): void => {
+    pending.catch(() => {})
+    afterSave.push(pending)
+  }
+  registerCleanup(async () => {
+    const results = await Promise.allSettled(afterSave)
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        throw result.reason
+      }
+    }
+  })
   const backendBrowser = prepareDesktopBackendBrowserHost(registerCleanup)
   await activateBackendRuntime(
     {
@@ -150,6 +162,16 @@ export async function startDesktopBackendRuntimeHost(args: {
         : {}),
       installDesktopAgentStatusPublisher: (runtime, agentHookServer, registerCleanup) =>
         installBackendAgentStatusPublisher({ runtime, agentHookServer, hostSend, registerCleanup }),
+      startDesktopSsh: (runtime, store) =>
+        startBackendSsh({
+          abortSignal,
+          runtime,
+          store,
+          coreIpcHost,
+          hostSend,
+          callHost,
+          awaitAfterProfileSave
+        }),
       prepareCliLauncher: async () => {},
       prepareSecrets: async () => {
         await prepareDesktopBackendSecrets(
@@ -219,6 +241,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   const previews = new BackendTerminalPreview(runtime)
   registerCleanup(() => previews.dispose())
   const onCoreIpcSenderCleanup = await registerBackendIpcRows({
+    windowRestore: config.windowRestore,
     userDataPath: config.paths.userData,
     desktopPid: config.desktopPid,
     coreIpcHost,
@@ -231,9 +254,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     setWindowSurface: (surface) => terminalIpcHost.setWindowSurface(surface),
     registerCleanup,
     telemetry: backendTelemetry,
-    awaitAfterProfileSave: (pending) => {
-      pendingNotebookShutdown = pending
-    }
+    awaitAfterProfileSave
   })
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   const terminalDirect = previews.withPty(terminalIpcHost.direct)
