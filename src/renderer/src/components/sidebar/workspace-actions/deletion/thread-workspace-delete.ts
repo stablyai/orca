@@ -194,6 +194,15 @@ export async function requestThreadDelete(targets: readonly ThreadDeleteTarget[]
     if (await blocked(targets)) {
       return
     }
+    const state = useAppStore.getState()
+    if (targets.length === 1 && state.settings?.skipDeleteThreadConfirm) {
+      if (state.activeModal !== 'none') {
+        return
+      }
+      // Queue synchronously before releasing `inspecting` so a double-click cannot start a second delete.
+      void runDeleteThreadWorkspaces(targets)
+      return
+    }
     await ask(targets)
   } finally {
     inspecting = false
@@ -206,6 +215,10 @@ export async function deleteThreadWorkspaces(
   if (await blocked(targets)) {
     return
   }
+  await runDeleteThreadWorkspaces(targets)
+}
+
+async function runDeleteThreadWorkspaces(targets: readonly ThreadDeleteTarget[]): Promise<void> {
   const state = useAppStore.getState()
   const rows = targets.map((target) => {
     const { id, hostId } = purgeTarget(target)

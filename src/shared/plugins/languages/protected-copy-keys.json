@@ -2987,7 +2987,6 @@
     "terminal.unkeptTerminalsBanner.dismiss",
     "terminal.unkeptTerminalsBanner.restart",
     "terminal.unkeptTerminalsBanner.title",
-    "threads.delete",
     "threads.deleteCount",
     "threads.deleteCountTitle",
     "threads.deleteError",
