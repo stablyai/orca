@@ -182,11 +182,15 @@ export class FileTreeMotion extends Component<Props> {
 
   private readonly play = () => {
     const { before } = this
+    // Another render before the paint asks again for a motion that already plays.
+    if (!before) {
+      return
+    }
     this.before = null
     this.stop()
     const content = this.content()
     const view = this.frame?.getBoundingClientRect()
-    if (!before || !content || !view) {
+    if (!content || !view) {
       return
     }
     const crosses = (top: number, bottom: number) => top < view.bottom && bottom > view.top
