@@ -6500,18 +6500,11 @@
       "browseProjects": "Parcourir les projets",
       "chooseProject": "Choisissez un projet GitHub",
       "currentIteration": "Actuelle",
-      "emptyField": "Vide",
-      "issueSubtitle": "Issue · {{repository}}{{number}}",
-      "itemSubtitle": "Élément de projet · {{repository}}{{number}}",
       "items": "Éléments",
-      "moreFields_many": "+{{count}} champs",
-      "moreFields_one": "+{{count}} champ",
-      "moreFields_other": "+{{count}} champs",
       "loading": "Chargement du projet…",
       "noMatches": "Aucun élément de projet ne correspond.",
       "noField": "Aucun {{field}}",
       "noItems": "Aucun élément de projet",
-      "pullRequestSubtitle": "Pull request · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}} de plus"
     },
     "githubProjectPickers": {

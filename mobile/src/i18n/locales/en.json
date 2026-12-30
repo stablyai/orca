@@ -6336,12 +6336,6 @@
       "items": "Items",
       "noField": "No {{field}}",
       "currentIteration": "Current",
-      "pullRequestSubtitle": "Pull request · {{repository}}{{number}}",
-      "issueSubtitle": "Issue · {{repository}}{{number}}",
-      "itemSubtitle": "Project item · {{repository}}{{number}}",
-      "emptyField": "Empty",
-      "moreFields_one": "+{{count}} field",
-      "moreFields_other": "+{{count}} fields",
       "loading": "Loading project…",
       "noMatches": "No project items match.",
       "linkedPullRequestsOverflow": "+{{count}} more"

@@ -6228,17 +6228,11 @@
       "browseProjects": "プロジェクトを参照",
       "chooseProject": "GitHub プロジェクトを選択",
       "currentIteration": "現在",
-      "emptyField": "空欄",
-      "issueSubtitle": "Issue · {{repository}}{{number}}",
-      "itemSubtitle": "プロジェクトアイテム · {{repository}}{{number}}",
       "items": "アイテム",
-      "moreFields_one": "+{{count}} フィールド",
-      "moreFields_other": "+{{count}} フィールド",
       "loading": "プロジェクトを読み込み中…",
       "noMatches": "一致するプロジェクトのアイテムはありません。",
       "noField": "{{field}} なし",
       "noItems": "プロジェクトのアイテムがありません。",
-      "pullRequestSubtitle": "PR · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "他{{count}}件"
     },
     "githubProjectPickers": {

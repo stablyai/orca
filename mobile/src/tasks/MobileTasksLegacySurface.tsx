@@ -208,13 +208,7 @@ export function MobileTasksLegacySurface({
 
           <RouteOfflineBanner hasData={screen.showsKeptRows} asOf={screen.rowsReadAt} live />
 
-          {renderMobileTasksListSurface(
-            boardScreen,
-            setProjectRowItem,
-            colorScheme,
-            bottomBarHeight,
-            tabLists
-          )}
+          {renderMobileTasksListSurface(boardScreen, setProjectRowItem, bottomBarHeight, tabLists)}
 
           {renderMobileTasksSearchControl(boardScreen, setBottomBarHeight)}
         </SafeAreaView>

@@ -1,7 +1,6 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import type { OpenProjectRow } from '../project-board/use-open-project-row'
 import type { ProjectBoard } from '../project-board/use-project-board'
-import type { MobileColorScheme } from '../../theme/mobile-theme'
 import { renderMobileTasksGitHubProjectList } from '../project-board/mobile-tasks-github-project-list'
 import { renderMobileTasksLinearBoard } from '../providers/linear/mobile-tasks-linear-board'
 import { MobileTasksList } from './MobileTasksList'
@@ -11,7 +10,6 @@ import type { TaskTabLists } from './use-task-list-place'
 export function renderMobileTasksListSurface(
   model: ConnectionPresentationModel & ProjectBoard,
   openProjectRow: OpenProjectRow['setProjectRowItem'],
-  colorScheme: MobileColorScheme,
   bottomBarHeight: number,
   tabLists: TaskTabLists
 ) {
@@ -23,6 +21,6 @@ export function renderMobileTasksListSurface(
     return <MobileTasksList model={model} bottomBarHeight={bottomBarHeight} tabLists={tabLists} />
   }
   return model.isGithubProjectSearch
-    ? renderMobileTasksGitHubProjectList(model, openProjectRow, colorScheme, bottomBarHeight)
+    ? renderMobileTasksGitHubProjectList(model, openProjectRow, bottomBarHeight)
     : renderMobileTasksLinearBoard(model, bottomBarHeight)
 }

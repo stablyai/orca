@@ -18,42 +18,31 @@ import type {
 
 function projectFieldValueLabel(row: GitHubProjectRow, field: GitHubProjectField): string {
   const value = row.fieldValuesByFieldId?.[field.id]
-  if (!value) {
-    return 'Empty'
+  switch (value?.kind) {
+    case 'single-select':
+      return value.name
+    case 'iteration':
+      return value.title
+    case 'text':
+      return value.text
+    case 'number':
+      return String(value.number)
+    case 'date':
+      return value.date
+    case 'labels':
+      return value.labels.map((label) => label.name).join(', ')
+    case 'users':
+      return value.users.map((user) => user.login).join(', ')
+    case undefined:
+      return ''
   }
-  if (value.kind === 'single-select') {
-    return value.name
-  }
-  if (value.kind === 'iteration') {
-    return value.title
-  }
-  if (value.kind === 'text') {
-    return value.text || 'Empty'
-  }
-  if (value.kind === 'number') {
-    return String(value.number)
-  }
-  if (value.kind === 'date') {
-    return value.date
-  }
-  if (value.kind === 'labels') {
-    return value.labels.map((label) => label.name).join(', ') || 'Empty'
-  }
-  if (value.kind === 'users') {
-    return value.users.map((user) => user.login).join(', ') || 'Empty'
-  }
-  return 'Empty'
 }
 
-export function projectFieldDisplayLabel(
-  t: Translate,
-  row: GitHubProjectRow,
-  field: GitHubProjectField
-): string {
+function projectFieldLabel(t: Translate, row: GitHubProjectRow, field: GitHubProjectField): string {
   const contentValue = projectContentField(row.content, field.dataType)
   if (contentValue !== undefined) {
     if (!contentValue) {
-      return 'Empty'
+      return ''
     }
     const label = projectContentFieldLabel(contentValue)
     if (contentValue.kind !== 'linked') {
@@ -71,19 +60,28 @@ export function projectFieldDisplayLabel(
       .filter(Boolean)
       .join(' ')
   }
-  if (field.dataType === 'ASSIGNEES') {
-    return row.content.assignees.map((user) => user.login).join(', ') || 'Empty'
+  switch (field.dataType) {
+    case 'ASSIGNEES':
+      return row.content.assignees.map((user) => user.login).join(', ')
+    case 'LABELS':
+      return row.content.labels.map((label) => label.name).join(', ')
+    case 'ISSUE_TYPE':
+      return row.content.issueType?.name ?? ''
+    default:
+      return projectFieldValueLabel(row, field)
   }
-  if (field.dataType === 'LABELS') {
-    return row.content.labels.map((label) => label.name).join(', ') || 'Empty'
-  }
-  if (field.dataType === 'ISSUE_TYPE') {
-    return row.content.issueType?.name ?? 'Empty'
-  }
-  if (field.dataType === 'TITLE') {
-    return row.content.title
-  }
-  return projectFieldValueLabel(row, field)
+}
+
+/** What a row says of `fields` in its one grey line, without the empty ones. */
+export function projectRowFieldLine(
+  t: Translate,
+  row: GitHubProjectRow,
+  fields: readonly GitHubProjectField[]
+): string {
+  return fields
+    .map((field) => projectFieldLabel(t, row, field))
+    .filter(Boolean)
+    .join(' · ')
 }
 
 export function projectSummaryFields(table: GitHubProjectTable | null): GitHubProjectField[] {
@@ -139,17 +137,27 @@ export function normalizeProjectTableForMobileSort(
   } as unknown as SharedGitHubProjectTable
 }
 
-export function projectGroupMeta(t: Translate, group: ProjectGroup): string {
-  const parts = [`${group.rows.length}`]
-  if (group.iteration) {
-    const endDate = new Date(`${group.iteration.startDate}T00:00:00Z`)
-    if (!Number.isNaN(endDate.getTime())) {
-      endDate.setUTCDate(endDate.getUTCDate() + group.iteration.duration - 1)
-      parts.push(`${group.iteration.startDate} - ${endDate.toISOString().slice(0, 10)}`)
-    }
-    if (isIterationCurrent(group.iteration)) {
-      parts.push(t('tasks.githubProjectList.currentIteration', 'Current'))
-    }
+/** When an iteration runs, beside its heading. */
+export function projectGroupDates(
+  t: Translate,
+  { iteration }: ProjectGroup,
+  intlLocale: string
+): string | undefined {
+  const start = new Date(`${iteration?.startDate}T00:00:00Z`)
+  if (!iteration || Number.isNaN(start.getTime())) {
+    return undefined
   }
-  return parts.join(' · ')
+  const end = new Date(start)
+  end.setUTCDate(end.getUTCDate() + iteration.duration - 1)
+  const day = new Intl.DateTimeFormat(intlLocale, {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC'
+  })
+  return [
+    isIterationCurrent(iteration) ? t('tasks.githubProjectList.currentIteration', 'Current') : '',
+    `${day.format(start)} – ${day.format(end)}`
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }

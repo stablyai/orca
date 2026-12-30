@@ -1,0 +1,150 @@
+import { useCallback, useMemo } from 'react'
+import { SectionList, type SectionListRenderItemInfo } from 'react-native'
+import { CircleDashed, Lock } from 'lucide-react-native'
+import { EMPTY_PROJECT_GROUP_KEY } from '../../../../src/shared/github/projects/project-group-sort'
+import { SectionHeader } from '../../components/list/ListGroup'
+import { RefreshControl } from '../../components/list/RefreshControl'
+import { FoldRow, useSectionFolds } from '../../components/list/section-fold'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
+import { spacing } from '../../theme/mobile-theme'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { projectRowStatusLabel } from '../item-detail/mobile-tasks-item-mapping'
+import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
+import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import { TaskListRow, TaskRow } from '../task-list/TaskListRow'
+import { projectGroupDates, projectRowFieldLine } from './mobile-tasks-project-fields'
+import { projectRowTasks } from './project-row-task'
+import type { ProjectBoard } from './use-project-board'
+import type { ProjectBoardSection } from './use-project-board-rows'
+
+const foldKeyOf = (section: ProjectBoardSection) => section.key
+const isClosed = (section: ProjectBoardSection) => section.closed
+const withData = (
+  section: ProjectBoardSection,
+  data: readonly GitHubProjectRow[]
+): ProjectBoardSection => ({ ...section, data })
+
+/** The open view's rows, under a heading for each group that folds them. */
+export function GitHubProjectRows({
+  model,
+  openRow,
+  bottomBarHeight
+}: {
+  model: ConnectionPresentationModel & ProjectBoard
+  openRow: (row: GitHubProjectRow) => void
+  bottomBarHeight: number
+}) {
+  const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const colors = useMobileColors()
+  const reduced = useReduceMotion()
+  const {
+    activeGitHubProjectHost,
+    findProjectRowRepo,
+    githubProjectGroupField: groupField,
+    githubProjectSections,
+    githubProjectSummaryFields,
+    insets,
+    pullBoard,
+    pullingBoard,
+    setCollapsedGitHubProjectGroups,
+    visibleGitHubProjectRows,
+    workspaceFor
+  } = model
+  const folds = useSectionFolds<GitHubProjectRow, ProjectBoardSection>({
+    sections: githubProjectSections,
+    foldKeyOf,
+    isClosed,
+    withData,
+    reduced
+  })
+  const { begin, phaseOf } = folds
+  const tasks = useMemo(
+    () =>
+      projectRowTasks(visibleGitHubProjectRows, { activeGitHubProjectHost, findProjectRowRepo }),
+    [activeGitHubProjectHost, findProjectRowRepo, visibleGitHubProjectRows]
+  )
+  // The heading already says the field the rows are grouped by.
+  const fields = useMemo(
+    () => githubProjectSummaryFields.filter(({ id }) => id !== groupField?.id),
+    [githubProjectSummaryFields, groupField]
+  )
+  const renderRow = useCallback(
+    ({
+      item: row,
+      index,
+      section
+    }: SectionListRenderItemInfo<GitHubProjectRow, ProjectBoardSection>) => {
+      const task = tasks.get(row.id)
+      const details = projectRowFieldLine(t, row, fields)
+      const status = projectRowStatusLabel(row, t)
+      const restricted = row.itemType === 'REDACTED'
+      return (
+        <FoldRow phase={phaseOf(section, index)} reduced={reduced}>
+          {task ? (
+            <TaskListRow
+              item={task}
+              workspace={workspaceFor(task)}
+              details={details}
+              onPress={() => openRow(row)}
+            />
+          ) : (
+            <TaskRow
+              glyph={{ icon: restricted ? Lock : CircleDashed, color: colors.textMuted }}
+              title={row.content.title}
+              spoken={[]}
+              line={{ text: [status, details].filter(Boolean).join(' · ') }}
+              at={row.updatedAt}
+              accessibilityRole={restricted ? undefined : 'button'}
+              onPress={restricted ? undefined : () => openRow(row)}
+            />
+          )}
+        </FoldRow>
+      )
+    },
+    [colors, fields, openRow, phaseOf, reduced, t, tasks, workspaceFor]
+  )
+  const toggle = (key: string) => {
+    begin(key)
+    setCollapsedGitHubProjectGroups((current) => {
+      const next = new Set(current)
+      if (!next.delete(key)) {
+        next.add(key)
+      }
+      return next
+    })
+  }
+  return (
+    <SectionList<GitHubProjectRow, ProjectBoardSection>
+      sections={folds.sections}
+      keyExtractor={(row) => row.id}
+      renderItem={renderRow}
+      renderSectionHeader={({ section: { closed, group, key } }) =>
+        groupField ? (
+          <SectionHeader
+            title={
+              key === EMPTY_PROJECT_GROUP_KEY
+                ? t('tasks.githubProjectList.noField', 'No {{field}}', { field: groupField.name })
+                : group.label || t('tasks.githubProjectList.items', 'Items')
+            }
+            count={group.rows.length}
+            trailing={projectGroupDates(t, group, intlLocale)}
+            variant="prominent"
+            first={key === githubProjectSections[0]?.key}
+            expanded={!closed}
+            onToggle={() => toggle(key)}
+          />
+        ) : null
+      }
+      stickySectionHeadersEnabled={false}
+      contentContainerStyle={{
+        paddingBottom: spacing.lg + Math.max(insets.bottom, bottomBarHeight)
+      }}
+      refreshControl={<RefreshControl refreshing={pullingBoard} onRefresh={pullBoard} />}
+      {...dragDismissesKeyboard()}
+    />
+  )
+}
