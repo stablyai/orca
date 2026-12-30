@@ -311,11 +311,12 @@ export function useNativeChatComposerSubmit(args: {
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
       // Even /btw must see the pending chips before deciding whether the draft is text-only.
-      if (preparingDrop || orcaCommands?.consume(draft)) {
+      if (preparingDrop) {
         return
       }
-      if (draft.trim() !== '' || imageAttachments.length > 0) {
-        showOrcaAwayNow()
+      const away = (draft.trim() !== '' || imageAttachments.length > 0) && showOrcaAwayNow()
+      if (away ? orcaCommands?.matchesDraft(draft) : orcaCommands?.consume(draft)) {
+        return
       }
       if (held) {
         if (heldReason) {

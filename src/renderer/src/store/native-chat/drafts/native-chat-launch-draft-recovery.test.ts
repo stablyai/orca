@@ -159,19 +159,21 @@ it('holds writes made after the transaction read until the merged draft is durab
   expect(storage.drafts.get(to)?.text).toBe('Typed\n\nNote 1: move the arrow')
 })
 
-// Catches a room message posted twice: sent again after a reload under a new id.
-it('returns a room message after a reload under its own id, until its words change', async () => {
+// Catches a room message posted twice or refused for good: merged with newer words, or cut short.
+it('keeps a waiting room message whole and under its id beside words typed since', async () => {
   const room = 'bot-group:room'
+  const sent = { text: '> Replying to Ada:\n> Ready?\n\nShip it', messageId: 'm1' }
   const disk = memory()
   await start(disk)
   disk.refuseWrites = true
-  edit(room, { text: 'Ship it', messageId: 'm1' }, 'immediate')
+  edit(room, { text: 'Next' }, 'immediate')
+  edit(`${room}:waiting`, sent, 'immediate')
   persistence.journalUnconfirmed()
   localStorage.setItem(journal, priorRun())
   disk.refuseWrites = false
   await start(disk)
   await start(disk)
-  expect(read(room)).toMatchObject({ text: 'Ship it', messageId: 'm1' })
-  edit(room, { text: 'Ship it later' }, 'immediate')
+  expect(read(room).text).toBe('Next')
   expect(read(room).messageId).toBeUndefined()
+  expect(read(`${room}:waiting`)).toMatchObject(sent)
 })

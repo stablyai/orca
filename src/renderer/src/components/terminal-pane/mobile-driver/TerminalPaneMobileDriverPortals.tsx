@@ -48,7 +48,8 @@ export function TerminalPaneMobileDriverPortals({
                 `orca-away-${pane.id}`
               )
             : null
-        if (!ptyId) {
+        // Before the phone's banner too: nothing on it can work until Orca is back.
+        if (!ptyId || orcaAwayLabel) {
           return orcaAwayLabel
         }
         const driver = getDriverForPty(ptyId)
@@ -56,9 +57,6 @@ export function TerminalPaneMobileDriverPortals({
         const fitMode = fitOverride?.mode ?? null
         const hasFitOverride = fitMode === 'mobile-fit'
         if (!shouldShowMobileDriverOverlay(driver.kind, fitMode)) {
-          if (orcaAwayLabel) {
-            return orcaAwayLabel
-          }
           // Only held terminal panes mount the measuring chip; it yields the corner to an open find bar.
           if (
             fitMode !== 'remote-desktop-fit' ||
