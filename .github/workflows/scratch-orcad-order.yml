@@ -99,7 +99,7 @@ jobs:
         run: |
           rc=0
           for os in $(jq -r '.os[]' <<<"$PLAN"); do
-            python3 scratch-bench/judge.py "$os" $(jq -r '[(.machine|length),.warm,.cold,.work]|@tsv' <<<"$PLAN") samples/samples-"$os"-*/samples.jsonl > "$os.md" || rc=1
+            python3 scratch-bench/judge.py "$os" $(jq -r '[(.machine|length),.warm,.cold,.work]|@tsv' <<<"$PLAN") samples/samples-"$os"-[0-9]*/samples.jsonl > "$os.md" || rc=1
             cat "$os.md" | tee -a "$GITHUB_STEP_SUMMARY"
           done
           exit $rc

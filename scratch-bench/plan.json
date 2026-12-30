@@ -1,1 +1,7 @@
-{ "os": ["ubuntu-24.04", "ubuntu-24.04-arm"], "machine": [1], "warm": 4, "cold": 2, "work": 2 }
+{
+  "os": ["ubuntu-24.04", "ubuntu-24.04-arm"],
+  "machine": [1, 2, 3, 4],
+  "warm": 150,
+  "cold": 60,
+  "work": 60
+}
