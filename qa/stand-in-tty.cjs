@@ -1,7 +1,7 @@
 // The stand-in typed into a terminal: keeps running, writes a transcript and runs the hooks Orca set up, as the real CLI does. Never the real CLI
 const fs = require('node:fs'), path = require('node:path'), { spawnSync } = require('node:child_process'), { randomUUID } = require('node:crypto')
 module.exports = function tty(launchLog, args) {
-  const id = randomUUID(), cfg = process.env.CLAUDE_CONFIG_DIR || path.join(require('node:os').homedir(), '.claude'), cwd = process.cwd()
+  const id = randomUUID(), cfg = (process.platform === 'win32' || !/\\/.test(process.env.CLAUDE_CONFIG_DIR ?? '')) && process.env.CLAUDE_CONFIG_DIR || path.join(require('node:os').homedir(), '.claude'), cwd = process.cwd()
   const note = (m) => { try { fs.appendFileSync(`${launchLog}.turns.log`, `${new Date().toISOString()} pid=${process.pid} ${cwd} ${m}\n`) } catch {} }
   const file = path.join(cfg, 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), `${id}.jsonl`); let parent = null
   const row = (type, message) => { const uuid = randomUUID(); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.appendFileSync(file, JSON.stringify({ parentUuid: parent, isSidechain: false, userType: 'external', cwd, sessionId: id, version: '2.1.280', type, message, uuid, timestamp: new Date().toISOString() }) + '\n'); parent = uuid }
