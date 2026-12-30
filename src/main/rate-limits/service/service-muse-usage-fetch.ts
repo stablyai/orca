@@ -11,6 +11,7 @@ import {
   settleSiblingProviderResult,
   type SettledProviderResult
 } from './service-sibling-provider-result'
+import { MAX_POLL_MS } from './service-types'
 
 export type MuseUsageAccount = {
   generation: number
@@ -68,9 +69,8 @@ export class MuseWeeklyExpiry {
     this.stop()
     this.reading = reading
     const resetsAt = reading && isMuseUsageNotReported(reading) ? reading.weekly?.resetsAt : null
-    if (resetsAt) {
-      this.timer = setTimeout(onExpired, Math.max(0, resetsAt - Date.now()))
-      this.timer.unref?.()
+    if (resetsAt && Number.isFinite(resetsAt)) {
+      this.schedule(resetsAt, onExpired)
     }
   }
 
@@ -78,6 +78,19 @@ export class MuseWeeklyExpiry {
     clearTimeout(this.timer)
     // Forgotten so a restarted service re-arms for the same reading.
     this.reading = null
+  }
+
+  private schedule(resetsAt: number, onExpired: () => void): void {
+    const remaining = Math.max(0, resetsAt - Date.now())
+    const delay = Math.min(remaining, MAX_POLL_MS)
+    this.timer = setTimeout(() => {
+      if (Date.now() < resetsAt) {
+        this.schedule(resetsAt, onExpired)
+        return
+      }
+      onExpired()
+    }, delay)
+    this.timer.unref?.()
   }
 }
 
