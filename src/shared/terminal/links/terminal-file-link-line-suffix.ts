@@ -41,6 +41,26 @@ function withLineBeforePath(
   return location.line === null ? link : { ...link, ...location }
 }
 
+// Read Git and pip prefixes last so a path position such as src/foo.ts(9): still takes precedence.
+const FALLBACK_LINE_PREFIX_REGEX =
+  /(?<=fatal: bad config line (\d+) in file |\(from line (\d+) of )/y
+
+function withFallbackPrefixLine(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  if (link.line !== null) {
+    return link
+  }
+  FALLBACK_LINE_PREFIX_REGEX.lastIndex = link.startIndex
+  const match = FALLBACK_LINE_PREFIX_REGEX.exec(lineText)
+  if (!match || (match[2] && lineText[link.endIndex] !== ')')) {
+    return link
+  }
+  const location = parseLineColumn(match[1] ?? match[2], undefined)
+  return location.line === null ? link : { ...link, ...location }
+}
+
 function withQuotedLineSuffix(
   link: ParsedTerminalFileLink,
   lineText: string
@@ -401,6 +421,7 @@ export function createTerminalLineSuffixReader(
     resolved = withRustDoctestLine(resolved, lineText)
     resolved = withFortranLine(resolved, lineText)
     resolved = withRSourceReferenceLine(resolved, lineText)
-    return withTrailingColumnSuffix(resolved, lineText)
+    resolved = withTrailingColumnSuffix(resolved, lineText)
+    return withFallbackPrefixLine(resolved, lineText)
   }
 }

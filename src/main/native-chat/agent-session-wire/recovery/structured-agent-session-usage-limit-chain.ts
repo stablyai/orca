@@ -115,7 +115,7 @@ export function hostContinueRejectionCause(
 /** What an account hold reads of a cut with a known reset. */
 export type UsageLimitHoldCut = Pick<
   HostUsageLimitCut,
-  'turnItemId' | 'turnEndedAt' | 'window' | 'blockers'
+  'turnItemId' | 'turnEndedAt' | 'window' | 'blockers' | 'refused' | 'launchAccount'
 > & { resetsAt: number; chain?: number } & SwitchReset
 
 /** Reads a chat's saved conversation without opening it, as main does for unopened chats. */
