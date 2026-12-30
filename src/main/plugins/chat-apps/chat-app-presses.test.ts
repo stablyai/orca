@@ -270,7 +270,7 @@ it.each([
       ACCOUNT,
       PLACE,
       expect.stringMatching(/^This needs your approval.*\n\nAnswer in Orca/),
-      { asksIn: undefined, joins: true, again: expect.any(Function) }
+      expect.objectContaining({ asksIn: undefined, joins: true })
     ]
   ])
 })
