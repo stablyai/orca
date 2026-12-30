@@ -6304,7 +6304,7 @@
       "stageAll": "Agregar todo al stage",
       "mergedCleanly": "Fusionado sin conflictos",
       "unstageAll": "Quitar todo del stage",
-      "onThisBranch": "En esta rama {{count}}",
+      "onThisBranch": "En esta rama",
       "versusBase": "vs. {{base}}"
     },
     "diff": {

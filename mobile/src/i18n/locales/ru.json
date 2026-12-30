@@ -6388,7 +6388,7 @@
       "stageAll": "Добавить все в индекс",
       "mergedCleanly": "Слито без конфликтов",
       "unstageAll": "Убрать все из индекса",
-      "onThisBranch": "В этой ветке: {{count}}",
+      "onThisBranch": "В этой ветке",
       "versusBase": "относительно {{base}}"
     },
     "diff": {

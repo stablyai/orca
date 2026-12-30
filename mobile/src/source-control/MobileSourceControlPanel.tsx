@@ -310,7 +310,14 @@ export function MobileSourceControlPanel({
   })
   const statusGate =
     screenState.kind === 'loading' ? (
-      <MobileStateView loading title={t('sourceControl.panel.loading', 'Loading changes…')} />
+      <MobileStateView
+        loading
+        title={
+          activeTab === 'pr'
+            ? t('components.prSidebar.loading', 'Loading pull request…')
+            : t('sourceControl.panel.loading', 'Loading changes…')
+        }
+      />
     ) : screenState.kind === 'unavailable' ? (
       <HostUpdateNotice hostId={hostId} variant="screen" feature={screenState.message} />
     ) : screenState.kind === 'error' && connState !== 'connected' ? (

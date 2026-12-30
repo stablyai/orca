@@ -9,10 +9,9 @@ import {
   type ToggleDirectory,
   type TreeNode
 } from './file-tree'
+import { fileTreePlace, keepFileTreePlace } from './file-tree-place'
 import { isPathOrDescendant } from './mobile-file-explorer-mutations'
 import { resolveSymlinkTargetKind } from './mobile-file-explorer-operations'
-
-const NO_SYMLINK_DIRS: ReadonlySet<string> = new Set()
 
 type OpenSymlinkHandlers = {
   filtering: boolean
@@ -62,15 +61,20 @@ function withSymlinkDirMoved(
 /** Resolves tapped symlink rows via `files.stat` so folder symlinks expand instead of failing file preview. */
 export function useMobileFileExplorerSymlinks(args: {
   scope: string
+  /** The links the last visit found to be folders. */
+  openedLinks: Set<string>
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
   setExpanded: Dispatch<SetStateAction<Set<string>>>
   refreshDirectory: (relativePath: string) => Promise<unknown>
 }) {
-  const { scope, client, connState, worktreeId, setExpanded, refreshDirectory } = args
-  const [scopedOpened, setScopedOpened] = useState({ scope, paths: new Set<string>() })
-  const openedSymlinkDirs = scopedOpened.scope === scope ? scopedOpened.paths : NO_SYMLINK_DIRS
+  const { scope, openedLinks, client, connState, worktreeId, setExpanded, refreshDirectory } = args
+  const [scopedOpened, setScopedOpened] = useState({ scope, paths: openedLinks })
+  const openedSymlinkDirs = scopedOpened.scope === scope ? scopedOpened.paths : openedLinks
+  useEffect(() => {
+    keepFileTreePlace(scope, { openedLinks: openedSymlinkDirs })
+  }, [openedSymlinkDirs, scope])
   const liveScope = useRef<string | null>(scope)
   const tapSeqRef = useRef(0)
   useEffect(() => {
@@ -135,7 +139,8 @@ export function useMobileFileExplorerSymlinks(args: {
               triggerSelection()
             }
             setScopedOpened((previous) => {
-              const current = previous.scope === sentScope ? previous.paths : new Set<string>()
+              const current =
+                previous.scope === sentScope ? previous.paths : fileTreePlace(sentScope).openedLinks
               if (current.has(node.relativePath)) {
                 return previous
               }

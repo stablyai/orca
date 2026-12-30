@@ -7,6 +7,10 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { getWorktreeLabel } from '../worktree/row-presentation/worktree-label'
+import {
+  useHostConnectionInputs,
+  useHostScreenConnection
+} from '../transport/connection/client-context-connection-metrics'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
 import { useMobileFilePreviewLoad } from './preview/use-mobile-file-preview-load'
 import { useMobileFilePreviewRetry } from './preview/use-mobile-file-preview-retry'
@@ -49,6 +53,11 @@ type Props = {
   route: MobileFilePreviewRouteState
 }
 
+const loadingPreview = (): MobileFilePreviewResult => ({
+  status: 'loading',
+  message: translate('files.filePreviewScreen.loading', 'Loading preview...')
+})
+
 export const MobileFilePreviewScreen = ({ route }: Props) =>
   route.ok && route.params.source === 'chatAttachment' ? (
     <MobileChatAttachmentRoute key={JSON.stringify(route.params)} params={route.params} />
@@ -77,12 +86,21 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
   // Use the shared route handoff to keep this screen within the bundle asset budget.
   const router = useWorkspaceRouteHandoff()
   const previewParams = route.ok ? route.params : null
-  const { client, state: connState } = useWorkspaceClient(previewParams?.hostId)
-  const [preview, setPreview] = useState<MobileFilePreviewResult>(() =>
-    route.ok
-      ? { status: 'loading', message: t('files.filePreviewScreen.loading', 'Loading preview...') }
-      : previewError(route.message)
+  const { client, state: connState, pairedHostState } = useWorkspaceClient(previewParams?.hostId)
+  const [loadedPreview, setPreview] = useState<MobileFilePreviewResult>(() =>
+    route.ok ? loadingPreview() : previewError(route.message)
   )
+  const { waiting: dialing } = useHostScreenConnection(
+    pairedHostState,
+    useHostConnectionInputs(previewParams?.hostId),
+    t,
+    loadedPreview.status === 'waiting' ? previewParams?.hostId : undefined
+  )
+  // The client is handed over a moment after the page opens; only a link that is really down is an outage.
+  const preview =
+    loadedPreview.status === 'waiting' && (connState === 'connected' || dialing)
+      ? loadingPreview()
+      : loadedPreview
   const draftSourceKeyRef = useRef<string | null>(null)
   const routePreviewSource = useMemo(
     () => (previewParams ? previewSourceFromRoute(previewParams) : null),
@@ -192,10 +210,7 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
       return
     }
     if (!preserveDirtyDraft) {
-      setPreview({
-        status: 'loading',
-        message: translate('files.filePreviewScreen.loading', 'Loading preview...')
-      })
+      setPreview(loadingPreview())
     }
     setSaveError('')
     try {

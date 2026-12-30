@@ -6148,7 +6148,7 @@
       "stageAll": "Alle vormerken",
       "mergedCleanly": "Ohne Konflikte gemergt",
       "unstageAll": "Alle Vormerkungen aufheben",
-      "onThisBranch": "Auf diesem Branch {{count}}",
+      "onThisBranch": "Auf diesem Branch",
       "versusBase": "vs. {{base}}"
     },
     "diff": {

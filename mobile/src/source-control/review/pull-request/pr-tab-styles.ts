@@ -39,6 +39,14 @@ export const prTabStylesSheet = themedStyleSheet((colors) => ({
   },
   sectionLabel: { ...type.sectionHeader, color: colors.textSecondary },
   textAction: { ...type.buttonCompact, color: colors.textPrimary },
+  // 44 pt to tap, without moving its word or the text under it.
+  descriptionEdit: {
+    minWidth: 44,
+    height: 44,
+    marginVertical: (type.buttonCompact.lineHeight - 44) / 2,
+    alignItems: 'flex-end',
+    justifyContent: 'center'
+  },
   descriptionMuted: { ...type.body, color: colors.textMuted },
   showMore: { ...type.button, color: colors.textPrimary, paddingTop: spacing.xs },
   errorText: { ...type.footnote, color: colors.statusRed },

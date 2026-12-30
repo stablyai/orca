@@ -243,7 +243,7 @@ function normalizeTextPreviewResult(
   }
 }
 
-function textKindForPreviewPath(relativePath: string): MobileFilePreviewTextKind {
+export function textKindForPreviewPath(relativePath: string): MobileFilePreviewTextKind {
   const artifactKind = classifyMobileArtifact(relativePath)
   if (artifactKind === 'html') {
     return 'html'
