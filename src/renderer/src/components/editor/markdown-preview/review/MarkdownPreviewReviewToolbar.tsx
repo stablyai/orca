@@ -24,7 +24,7 @@ export function MarkdownPreviewReviewToolbar({
     markdownReviewNotes,
     commentOwner,
     notesKnown,
-    sourceWorktree,
+    sourceRoutingWorktreeId,
     unsentMarkdownReviewScope,
     clearDeliveredDiffComments
   } = foundation
@@ -52,14 +52,14 @@ export function MarkdownPreviewReviewToolbar({
         <MessageSquare className="size-3.5" />
         <span>{t('auto.components.editor.MarkdownPreview.322afab6ff', 'Review notes')}</span>
       </button>
-      {sourceWorktree ? (
+      {sourceRoutingWorktreeId ? (
         <SendNotesSlot fitContent>
           <NotesSendMenu
             // Until the shown copy is listed its notes are unknown, not all sent.
             owner={notesKnown ? commentOwner : null}
-            worktreeId={sourceWorktree.id}
-            groupId={sourceWorktree.id}
-            modeIdParts={['markdown-notes', sourceWorktree.id, filePath, 'preview-toolbar']}
+            worktreeId={sourceRoutingWorktreeId}
+            groupId={sourceRoutingWorktreeId}
+            modeIdParts={['markdown-notes', sourceRoutingWorktreeId, filePath, 'preview-toolbar']}
             scopes={unsentMarkdownReviewScope}
             batchTrigger={{}}
             menuFooter={

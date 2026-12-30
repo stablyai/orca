@@ -98,13 +98,12 @@ export function useMarkdownPreviewSourceFoundation({
     resolvedSourceWorktreeId,
     filePath
   )
-  // Notes and their owner come from the copy this preview's content does: its source tab's own
-  // provenance and host. The row lookup above only supplies the id and path every copy shares.
+  const sourceRoutingWorktreeId = sourceWorktree?.id ?? resolvedSourceWorktreeId
+  // The tab identifies the copy that owns the notes, including folder workspaces without a Git row.
   const { owner: commentOwner, comments: allDiffComments } = useDiffCommentView(
-    sourceWorktree?.id,
+    sourceRoutingWorktreeId,
     sourceOpenFile ?? { runtimeEnvironmentId: resolvedSourceRuntimeEnvironmentId }
   )
-  const sourceRoutingWorktreeId = sourceWorktree?.id ?? resolvedSourceWorktreeId
   const runtimeOwnerId = resolvedSourceRuntimeEnvironmentId?.trim()
   const folderWorkspaceRoot = useAppStore((s) => {
     if (!sourceRoutingWorktreeId) {
@@ -181,11 +180,27 @@ export function useMarkdownPreviewSourceFoundation({
     [runtimeOwnerId, sourceConnectionId, sourceRuntimeExecutionHostId]
   )
   const sourceRelativePath = useMemo(() => {
-    if (!sourceWorktree) {
+    // The source lookup can fall back to an id alone. Only annotate this exact copy.
+    if (
+      sourceOpenFile &&
+      (sourceOpenFile.filePath !== filePath ||
+        sourceOpenFile.worktreeId !== sourceRoutingWorktreeId ||
+        (sourceOpenFile.runtimeEnvironmentId ?? null) !==
+          (resolvedSourceRuntimeEnvironmentId ?? null))
+    ) {
       return null
     }
-    return getMarkdownPreviewSourceRelativePath(filePath, sourceWorktree.path)
-  }, [filePath, sourceWorktree])
+    // Keep existing Git notes under their original key. Other files use the tab's Code mode key.
+    const gitPath =
+      sourceWorktree && getMarkdownPreviewSourceRelativePath(filePath, sourceWorktree.path)
+    return gitPath ?? (sourceOpenFile?.relativePath || null)
+  }, [
+    filePath,
+    resolvedSourceRuntimeEnvironmentId,
+    sourceOpenFile,
+    sourceRoutingWorktreeId,
+    sourceWorktree
+  ])
   const markdownComments = useMemo(() => {
     if (sourceRelativePath === null) {
       return []
