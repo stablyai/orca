@@ -1,3 +1,5 @@
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentTurnVerdict } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import {
   readAgentJournalTurn,
@@ -13,7 +15,10 @@ import { journalDomainSendingInputs } from './input-order/journal-domain-input-p
 import type { JournalSqlStatusContext } from './status/journal-sql-status-context'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { JournalStatusItem } from './status/journal-status-items'
-import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
+import {
+  agentJournalSubmissionProvenUnwritten,
+  isQueuedAgentJournalSubmission
+} from '#shared/agent-session/requests/agent-session-queued-submission'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   hostUsageLimitContinueTag,
@@ -32,6 +37,39 @@ import {
 } from './status/journal-sql-usage-limit-lookup'
 
 export { readJournalSqlTurnUsageLimit } from './status/journal-sql-usage-limit-lookup'
+
+function unsentContinueTag(send: AgentJournalSubmission) {
+  if (
+    send.origin !== 'host' ||
+    send.dispatchState !== 'rejected' ||
+    send.answeredInTurn ||
+    !agentJournalSubmissionProvenUnwritten(send)
+  ) {
+    return undefined
+  }
+  const failure = readWholeAgentSessionFailureFact(send.rejection)
+  const refusal = failure?.refusal
+  if (
+    !failure ||
+    failure.argumentProblem ||
+    (refusal &&
+      (refusal.code !== 'agent_session_operation_invalid' ||
+        refusal.details?.reason !== 'attachFailed' ||
+        refusal.details.agentInstallation ||
+        refusal.details.codexInstallation ||
+        refusal.details.argumentProblem))
+  ) {
+    return undefined
+  }
+  if (
+    failure.kind === 'hostRestarted' ||
+    failure.kind === 'startFailed' ||
+    (failure.kind === 'notDelivered' && (refusal || failure.neverReachedAgent))
+  ) {
+    return hostUsageLimitContinueTag(send)
+  }
+  return undefined
+}
 
 /** Merge only the two request-boundary families; command exclusions use current point lookups.
  *  `switchingFrom`, the chat's agent, looks past sends that wait for the chat to switch to another. */
@@ -77,6 +115,15 @@ export function latestRequestBoundary(
     return item && (!floor || item.sequence > floor) ? item.body : null
   })
   const maxRows = budget?.remaining
+  // Only one refused host Continue may separate the latest request from its limit.
+  let retry: AgentJournalSubmission | undefined
+  const skipUnsent = (send: AgentJournalSubmission) => {
+    if (retry || !unsentContinueTag(send)) {
+      return false
+    }
+    retry = send
+    return true
+  }
   const hit = scanJournalRequestBoundary(
     state
       .select({ kind: 'turns', root: true, floor, ...(maxRows !== undefined ? { maxRows } : {}) })
@@ -87,7 +134,7 @@ export function latestRequestBoundary(
     budget,
     ({ item }) =>
       switching?.has(item.itemId) ||
-      isJournalSqlSkippedRequestRow(state, item, commands) ||
+      isJournalSqlSkippedRequestRow(state, item, commands, skipUnsent) ||
       (!(item.body.kind === 'message' && item.body.role === 'user') &&
         !readAgentJournalTurn(item.body))
   )
@@ -96,7 +143,22 @@ export function latestRequestBoundary(
   }
   const { item, position } = hit.candidate
   if (item.body.kind === 'message' && item.body.role === 'user') {
-    return { kind: 'user', candidate: hit.candidate }
+    return retry ? { kind: 'none' } : { kind: 'user', candidate: hit.candidate }
+  }
+  if (retry) {
+    if (!consumeJournalCutRow(budget)) {
+      return { kind: 'bounded' }
+    }
+    const limit = readJournalSqlTurnUsageLimit(state, item.itemId, floor)
+    const resetsAt = limit?.resetsAt ?? retry.usageLimitContinuation?.resetsAt
+    if (
+      !limit ||
+      resetsAt === undefined ||
+      usageLimitContinueTag({ turnItemId: item.itemId, resetsAt }) !==
+        hostUsageLimitContinueTag(retry)
+    ) {
+      return { kind: 'none' }
+    }
   }
   const lifecycle = readAgentJournalTurn(item.body)!
   return {
@@ -257,7 +319,12 @@ export function readUsageLimitChain(
       budget,
       (candidate) =>
         openerKeys.has(candidate.item.itemId) ||
-        isJournalSqlSkippedRequestRow(state, candidate.item, commands)
+        isJournalSqlSkippedRequestRow(
+          state,
+          candidate.item,
+          commands,
+          (send) => unsentContinueTag(send) === tag
+        )
     )
     if (prevScan.kind === 'bounded') {
       return null

@@ -164,7 +164,7 @@ export async function sendUsageLimitContinue(args: {
       }
     })
     if (result.ok) {
-      // Only a proven stale refusal can reopen this cut after acceptance.
+      // The journal decides whether a rejected continuation reopens this cut.
       if (targetAccount) {
         attempts.set(id, { ...attempt, targeted: true })
       }
