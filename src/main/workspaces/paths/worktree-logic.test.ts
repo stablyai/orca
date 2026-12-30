@@ -156,6 +156,13 @@ describe('computeWorktreePath', () => {
     ).toBe('/srv/wt/my-repo/my-repo-feature')
   })
 
+  it('keeps the name the caller sanitized when the pattern adds nothing', () => {
+    const settings = { workspaceDir: 'C:\\Users\\user\\wt', nestWorkspaces: false }
+    expect(computeWorktreePath('con', 'C:\\repos\\my-repo', settings)).toBe(
+      'C:\\Users\\user\\wt\\con'
+    )
+  })
+
   it('keeps Linux names for worktrees mirrored into WSL', () => {
     const root = '\\\\wsl.localhost\\Ubuntu\\home\\user\\orca\\workspaces'
     const settings = { workspaceDir: root, nestWorkspaces: false }

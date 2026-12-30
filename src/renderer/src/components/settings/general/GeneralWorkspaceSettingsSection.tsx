@@ -9,6 +9,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { WorkspaceDirectorySetting } from './WorkspaceDirectorySetting'
 import { WorktreeFolderNameSetting } from './WorktreeFolderNameSetting'
+import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import { GlobalWorktreeVisibilitySourcesSetting } from './GlobalWorktreeVisibilitySourcesSetting'
 import { GLOBAL_WORKTREE_VISIBILITY_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
@@ -96,7 +97,8 @@ export function GeneralWorkspaceSettingsSection({
             key={getRuntimeTargetHostId(hostScope.target)}
             hostScope={hostScope}
             settings={settings}
-            updateSettings={updateSettings}
+            // A rejected write must reach useHostSetting so it shows the failure toast.
+            updateSettings={(updates) => appStoreActions.updateSettingsOrThrow(updates)}
           />
         </div>
       ) : page === 'worktrees' ? (

@@ -139,10 +139,12 @@ export function formatWorktreeFolderName(args: {
     name: args.name,
     salt: args.salt
   }
-  const folder = finishWorktreeNameSegment(
-    fillWorktreeFolderNamePattern(parsed.parts, values),
-    args.gitPlatform
-  )
+  const filled = fillWorktreeFolderNamePattern(parsed.parts, values)
+  // The caller sanitized the name for its own Git platform; only text the pattern adds needs this one.
+  if (filled === fallback) {
+    return fallback
+  }
+  const folder = finishWorktreeNameSegment(filled, args.gitPlatform)
   const fits = new TextEncoder().encode(folder).length <= MAX_FOLDER_NAME_BYTES
   return folder && folder !== '.' && fits ? folder : fallback
 }
