@@ -38,6 +38,7 @@ export const AUTOMATIC_ACCOUNT_SWITCH_SKIP_REASONS = [
   'could-not-check',
   'history-cannot-move',
   'workspace-pinned',
+  'chain_limit',
   'external_login',
   'source_unknown',
   'not_eligible',
