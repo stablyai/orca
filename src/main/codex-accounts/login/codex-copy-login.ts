@@ -73,7 +73,10 @@ export async function copyCodexLoginLink(options: {
               finished = true
               const detail = readString(result, 'error') ?? ''
               completion.resolve(
-                result.success === true
+                result.success === true ||
+                  (options.openAuthUrl &&
+                    /^workspace routing discovery (failed|timed out)$/.test(detail) &&
+                    options.authenticated())
                   ? 'ok'
                   : completionError(detail, Boolean(options.openAuthUrl))
               )
@@ -107,7 +110,7 @@ export async function copyCodexLoginLink(options: {
     if (controller.signal.aborted) {
       throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
     }
-    if (options.openAuthUrl && loginId && options.authenticated()) {
+    if (options.openAuthUrl && loginId && !finished && options.authenticated()) {
       return
     }
     if (error instanceof CodexAppServerTimeoutError) {

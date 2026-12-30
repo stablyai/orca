@@ -145,9 +145,6 @@ async function runCodexLoginProcess(
     if (result !== 'console') {
       return
     }
-    if (cancellation.isCancelled()) {
-      throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
-    }
   }
 
   // Stock WSL distros may lack a browser opener.
