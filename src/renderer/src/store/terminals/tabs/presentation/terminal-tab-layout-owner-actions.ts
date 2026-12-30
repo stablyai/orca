@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { normalizeTabColor } from '#shared/workspace-layout/tab-color'
 import type { AppState, AppStoreGet } from '../../../types'
 import { getTabIdFromPaneKey, type GeneratedTabTitleUpdate } from './terminal-tab-title-batch'
 import { getTerminalTabOwnerWorktreeId } from '../../ownership/terminal-tab-owner-index'
@@ -135,14 +136,19 @@ export function routeTerminalTabChangesThroughLayoutOwner(
         })
         .finally(action.finish)
     },
-    setTabColor: (tabId, color, opts) =>
+    setTabColor: (tabId, color, opts) => {
+      const normalized = color === null ? null : normalizeTabColor(color)
+      if (color !== null && normalized === null) {
+        return
+      }
       route(
         tabId,
-        (id) => ({ type: 'setTabProps', tabId: id, color }),
-        () => actions.setTabColor(tabId, color, opts),
+        (id) => ({ type: 'setTabProps', tabId: id, color: normalized }),
+        () => actions.setTabColor(tabId, normalized, opts),
         opts?.recordInteraction === false ? undefined : recordTabsInteraction,
         findColorableUnifiedTab
-      ),
+      )
+    },
     setAiVaultTabTitle: (tabId, title) => {
       const current = terminalTab(get(), tabId)?.aiVaultTitle ?? null
       if (JSON.stringify(current) === JSON.stringify(title ?? null)) {

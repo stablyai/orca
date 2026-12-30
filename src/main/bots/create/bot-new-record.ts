@@ -27,6 +27,7 @@ export function newBotRecord(
     ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
     avatar: input.avatar === undefined ? randomMascotAvatar(null) : input.avatar,
     ...(input.avatarColor ? { avatarColor: input.avatarColor } : {}),
+    ...(input.tabColor ? { tabColor: input.tabColor } : {}),
     ...(input.avatarOutfit ? { avatarOutfit: input.avatarOutfit } : {}),
     ...(input.projectId ? { projectId: input.projectId } : {}),
     paused: false,

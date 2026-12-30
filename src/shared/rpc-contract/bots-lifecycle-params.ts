@@ -25,6 +25,7 @@ import {
 import { SettableBotAvatar } from './bot-avatar-params'
 import { BotAvatarColorSchema } from '../bots/avatars/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../bots/avatars/bot-avatar-outfit'
+import { BotTabColorUpdateSchema, TabColorSchema } from '../workspace-layout/tab-color'
 import {
   HANDED_WORKSPACES_MAX,
   HandedWorkspaceSchema
@@ -73,6 +74,8 @@ export const BotCreate = lazyZodSchema(() =>
     avatar: SettableBotAvatar.optional(),
     /** Absent, the mascot's own sky blue. */
     avatarColor: BotAvatarColorSchema.optional(),
+    /** Default tab color (`#rgb` or `#rrggbb`) inherited by this bot's chat tabs. */
+    tabColor: TabColorSchema.optional(),
     /** Absent, the mascot wears nothing. Any well-formed id, so a newer client's outfit is kept for it. */
     avatarOutfit: BotStoredOutfitSchema.optional(),
     /** Optional bound Project id; absent keeps the bot as a standalone folder bot. */
@@ -197,6 +200,8 @@ export const BotUpdate = lazyZodSchema(() =>
         lookAtRevision: z.number().int().nonnegative().optional(),
         /** null puts back the mascot's own sky blue. */
         avatarColor: BotAvatarColorSchema.nullable().optional(),
+        /** Default tab color for this bot's chat tabs (`#rgb` or `#rrggbb`); null or empty string clears it. */
+        tabColor: BotTabColorUpdateSchema.optional(),
         /** null takes the outfit off; any well-formed id is kept, as on create. */
         avatarOutfit: BotStoredOutfitSchema.nullable().optional(),
         paused: z.boolean().optional(),

@@ -4,6 +4,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { SessionTabListPerson } from './session-tab-list-person-params'
 import { RUNTIME_NAVIGATION_TARGETS } from '../../remote-runtime/session-graph/runtime-navigation'
 import { TAB_ACTIVATION_INTENTS } from '../../workspace-layout/tab-groups/tab-activation-intent'
+import { TabColorSchema } from '../../workspace-layout/tab-color'
 import { OptionalBoolean } from '../rpc-param-primitives'
 import { sleepingAgentLaunchConfigSchema } from '../../workspace-session/workspace-session-sleeping-agents'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
@@ -129,7 +130,7 @@ export const SetTabProps = lazyZodSchema(() =>
       .transform((v) => (typeof v === 'string' ? v : ''))
       .pipe(z.string().min(1, 'Missing tab id')),
     // undefined = leave unchanged; null = clear color / unset.
-    color: z.string().max(64).nullable().optional(),
+    color: TabColorSchema.nullable().optional(),
     isPinned: z.boolean().optional(),
     // undefined = leave unchanged; no "clear" semantic (absence means default 'terminal').
     viewMode: z.enum(['terminal', 'chat']).optional(),

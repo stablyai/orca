@@ -1,5 +1,6 @@
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { emitNativeChatToggled } from '@/lib/agent-session/telemetry/native-chat-telemetry'
+import { normalizeTabColor } from '#shared/workspace-layout/tab-color'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import type { TabsSlice } from './tabs-slice-contract'
@@ -266,8 +267,12 @@ export function createTabsLabelActions(
     },
 
     setUnifiedTabColor: (tabId, color, opts) => {
+      const normalized = color === null ? null : normalizeTabColor(color)
+      if (color !== null && normalized === null) {
+        return
+      }
       const exists = get().getTab(tabId) !== null
-      set((state) => patchTab(state.unifiedTabsByWorktree, tabId, { color }) ?? state)
+      set((state) => patchTab(state.unifiedTabsByWorktree, tabId, { color: normalized }) ?? state)
       if (exists && opts?.recordInteraction !== false) {
         get().recordFeatureInteraction?.('terminal-tabs')
       }

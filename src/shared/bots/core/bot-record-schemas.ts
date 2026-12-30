@@ -16,6 +16,7 @@ import { BotOfferAnswerSchema } from '../requests/bot-offer-answers'
 import { BotCancelledWaitSchema } from '../automations/bot-cancelled-waits'
 import { BotAvatarColorSchema } from '../avatars/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../avatars/bot-avatar-outfit'
+import { TabColorSchema } from '../../workspace-layout/tab-color'
 import {
   BotSharePeopleFields,
   BotSharesSchema,
@@ -210,6 +211,8 @@ export const BotSchema = lazyZodSchema(() =>
     avatar: z.string().nullable(),
     /** The mascot's tile color; absent or null, its own sky blue. Older hosts drop it. */
     avatarColor: BotAvatarColorSchema.nullable().optional().catch(undefined),
+    /** Default tab color (`#rrggbb`) inherited by this bot's chat tabs; absent or null uses theme tokens. Older hosts drop it. */
+    tabColor: TabColorSchema.nullable().optional().catch(undefined),
     /** What the mascot wears; absent or null, nothing. Kept as stored: one this version doesn't know draws
      *  as none (wornBotOutfit) but survives a save, for the version that added it. */
     avatarOutfit: BotStoredOutfitSchema.nullable().optional().catch(undefined),

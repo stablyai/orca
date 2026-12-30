@@ -242,6 +242,7 @@ export function generatedBotHomeFiles(bot: Bot): BotHomeFile[] {
           agent: bot.agent,
           avatar: bot.avatar,
           avatarColor: bot.avatarColor ?? clearedLook,
+          ...(bot.tabColor ? { tabColor: bot.tabColor } : {}),
           avatarOutfit: bot.avatarOutfit ?? clearedLook,
           generatedOverMascot: bot.generatedOverMascot,
           avatarRevisionEpoch: bot.avatarRevisionEpoch,

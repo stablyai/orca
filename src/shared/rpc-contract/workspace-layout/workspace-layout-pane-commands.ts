@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { AI_VAULT_TITLE_AGENTS } from '../../ai-vault/contracts/ai-vault-session-title'
 import { isTerminalLeafId } from '../../workspace-layout/stable-pane-id'
+import { TabColorSchema } from '../../workspace-layout/tab-color'
 import { MAX_CLOSED_PAGE_URL_LENGTH } from '../../workspace-layout/workspace-layout-command-types'
 import { EditorFileRecord, EditorViewRecord } from './workspace-layout-editor-file-params'
 import { NewGroupSplit } from './workspace-layout-terminal-tab-params'
@@ -189,7 +190,7 @@ export function buildWorkspaceLayoutPaneCommands() {
   const SetTabPropsCommand = z.object({
     type: z.literal('setTabProps'),
     ...onTab,
-    color: z.union([z.string(), z.null()]).optional(),
+    color: TabColorSchema.nullable().optional(),
     isPinned: z.boolean().optional(),
     viewMode: z.enum(['terminal', 'chat']).optional(),
     clearLaunchAgent: z.literal(true).optional()

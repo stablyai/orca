@@ -83,6 +83,15 @@ describe('bot home', () => {
     expect(JSON.parse(await readFile(join(folder, 'bot.json'), 'utf8')).agent).toBe('codex')
   })
 
+  it('writes tabColor to bot.json when set and omits it when cleared', async () => {
+    const folder = join(root, 'reviewer')
+    await writeBotHome(fs, folder, makeBot({ tabColor: '#ff6600' }))
+    expect(JSON.parse(await readFile(join(folder, 'bot.json'), 'utf8')).tabColor).toBe('#ff6600')
+
+    await writeBotHome(fs, folder, makeBot())
+    expect(JSON.parse(await readFile(join(folder, 'bot.json'), 'utf8')).tabColor).toBeUndefined()
+  })
+
   it('refuses only a home another bot owns', async () => {
     const folder = join(root, 'reviewer')
     await writeBotHome(fs, folder, makeBot())
