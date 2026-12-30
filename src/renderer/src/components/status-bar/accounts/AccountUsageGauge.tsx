@@ -10,13 +10,12 @@ import {
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import {
   formatHeadlineWindowLabel,
-  getTightestUsageResetAt,
-  getTightestUsageSection,
+  getAccountUsageWindow,
   getTopScopedSection,
   getUrgentScopedSection,
   usedSections
 } from '../usage/usage-headline-sections'
-import { formatResetsInCaption } from '../usage/usage-reset-caption'
+import { formatResetsInCaption, validResetAt } from '../usage/usage-reset-caption'
 import { useResetCountdownClock, useUsageAfterReset } from '../usage/useResetCountdownClock'
 import { getUsageRosterRowState } from '../usage/usage-roster-row-state'
 import { isClaudeUsageWaitingForClaude } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
@@ -116,8 +115,8 @@ export function AccountUsageGauge({
   const showInlineBars =
     isSpendWithoutLimit(limits.extraUsage) ||
     (detailed && usageMode === 'verbose' && hasPrimaryInlineWindows)
-  const headline = showInlineBars ? null : getTightestUsageSection(limits, t)
-  const resetAt = headline ? getTightestUsageResetAt(limits, headline, t) : null
+  const headline = showInlineBars ? null : getAccountUsageWindow(limits, t)
+  const resetAt = validResetAt(headline?.resetsAt)
   const now = useResetCountdownClock([resetAt])
   if (showInlineBars) {
     return <InlineUsageBars limits={limits} isFetching={isFetching} />
@@ -149,20 +148,20 @@ export function AccountUsageGauge({
       </span>
     )
   }
-  const poolLabel = formatSummaryPoolGroupLabel(limits, headline.window)
-  const usageLabel = formatUsagePercentageLabel(headline.window.usedPercent, display, t)
+  const poolLabel = formatSummaryPoolGroupLabel(limits, headline)
+  const usageLabel = formatUsagePercentageLabel(headline.usedPercent, display, t)
   const resetCaption = formatResetsInCaption(resetAt, now, intlLocale, t)
   // Show Antigravity's other pool whenever either pool is near/at exhaustion so multi-account rows stay scannable.
   const secondary =
     limits.provider === 'antigravity'
-      ? getUsageHealthTone(headline.window.usedPercent) === 'urgent'
+      ? getUsageHealthTone(headline.usedPercent) === 'urgent'
         ? getTopScopedSection(limits, t)
         : getUrgentScopedSection(limits, t)
       : null
   const secondaryPoolLabel = secondary
     ? formatSummaryPoolGroupLabel(limits, secondary.window)
     : null
-  const windowLabel = formatHeadlineWindowLabel(limits, headline.window, t)
+  const windowLabel = formatHeadlineWindowLabel(limits, headline, t)
   const primaryAria = [poolLabel, windowLabel, usageLabel].filter(Boolean).join(' ')
   const ariaLabel = [
     primaryAria,
@@ -195,14 +194,14 @@ export function AccountUsageGauge({
         ) : null}
         {/* Why health: account rows only render inside a provider's details card. */}
         <UsageBar
-          usedPercent={headline.window.usedPercent}
+          usedPercent={headline.usedPercent}
           display={display}
           tone="health"
           className="h-[5px] w-[30px] shrink-0"
           trackClassName={STRONG_USAGE_TRACK_CLASS}
         />
         <UsageValue
-          usedPercent={headline.window.usedPercent}
+          usedPercent={headline.usedPercent}
           display={display}
           className="w-9 shrink-0 text-right text-xs font-medium"
         />
