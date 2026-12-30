@@ -4,7 +4,7 @@ import type { SpoolFile } from './provider-relay-spool-file'
 import type { SpoolFileIndex } from './provider-relay-spool-file-index'
 import type { HeldRecord } from './provider-relay-spool-memory'
 import type { SpoolReaderSlot } from './provider-relay-spool-reader-slot'
-import { parseSpoolRow } from './provider-relay-spool-row'
+import { parseSpoolRowSlice } from './provider-relay-spool-row'
 
 const REPLAY_READ_CHUNK_BYTES = 64 * 1024
 
@@ -22,42 +22,64 @@ export type SpoolReplayOutcome = 'done' | 'stale' | 'failed'
 
 /** Streams a detached spool in chunks, yielding to the client's drain. */
 export async function replaySpoolFile(replay: SpoolReplay): Promise<SpoolReplayOutcome> {
-  const replayLine = (line: string): void => {
-    // A superseded attach sends nothing more, not even rows already read.
-    if (line.length === 0 || !replay.current()) {
-      return
-    }
-    const record = parseSpoolRow(line)
-    if (record && record.seq > replay.after) {
-      replay.deliver(record)
-    }
-  }
+  const after = replay.after
   // utf8 decoding keeps a character split across chunks whole.
   const stream = createReadStream(replay.path, {
     encoding: 'utf8',
     highWaterMark: REPLAY_READ_CHUNK_BYTES
   })
   // A record longer than a chunk collects its parts and is joined once, not re-scanned per chunk.
-  let parts: string[] = []
+  const parts: string[] = []
   let partial = ''
   try {
-    for await (const chunk of stream) {
+    for await (const rawChunk of stream) {
       // Checked per chunk, so a reader superseded while stalled stops at once rather than at a newline.
       if (!replay.current()) {
         return 'stale'
       }
-      if (!chunk.includes('\n')) {
+      const chunk = typeof rawChunk === 'string' ? rawChunk : String(rawChunk)
+      const chunkLen = chunk.length
+      const firstNewline = chunk.indexOf('\n')
+      if (firstNewline === -1) {
         parts.push(chunk)
         continue
       }
       // The record that ends here is joined alone; it was written, so it fits in one string.
-      const newline = chunk.indexOf('\n')
-      replayLine(partial + parts.join('') + chunk.slice(0, newline))
-      parts = []
-      const lines = chunk.slice(newline + 1).split('\n')
-      partial = lines.pop() ?? ''
-      for (const line of lines) {
-        replayLine(line)
+      if (parts.length > 0 || partial.length > 0) {
+        const prefix = parts.length > 0 ? partial + parts.join('') : partial
+        parts.length = 0
+        partial = ''
+        const joined = firstNewline > 0 ? prefix + chunk.slice(0, firstNewline) : prefix
+        if (joined.length > 0) {
+          const record = parseSpoolRowSlice(joined, 0, joined.length, after)
+          if (record !== null) {
+            replay.deliver(record)
+          }
+        }
+      } else if (firstNewline > 0) {
+        const record = parseSpoolRowSlice(chunk, 0, firstNewline, after)
+        if (record !== null) {
+          replay.deliver(record)
+        }
+      }
+
+      let start = firstNewline + 1
+      while (start < chunkLen) {
+        const newline = chunk.indexOf('\n', start)
+        if (newline === -1) {
+          partial = chunk.slice(start)
+          break
+        }
+        if (!replay.current()) {
+          return 'stale'
+        }
+        if (newline > start) {
+          const record = parseSpoolRowSlice(chunk, start, newline, after)
+          if (record !== null) {
+            replay.deliver(record)
+          }
+        }
+        start = newline + 1
       }
       // A stale reader never waits on the replacement client's socket.
       if (!replay.current()) {

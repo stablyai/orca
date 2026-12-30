@@ -5,7 +5,7 @@ import type { SpoolFileIndex } from './provider-relay-spool-file-index'
 import type { HeldRecord } from './provider-relay-spool-memory'
 import type { SpoolReaderSlot } from './provider-relay-spool-reader-slot'
 import type { SpoolReplayOutcome } from './provider-relay-spool-replay'
-import { parseSpoolRow } from './provider-relay-spool-row'
+import { parseSpoolRowSlice } from './provider-relay-spool-row'
 
 const REPLAY_READ_CHUNK_BYTES = 64 * 1024
 
@@ -18,16 +18,7 @@ type FlowFileReplay = {
 }
 
 async function replaySpoolFileFlow(replay: FlowFileReplay): Promise<SpoolReplayOutcome> {
-  const replayLine = (line: string): boolean | Promise<boolean> => {
-    if (line.length === 0 || !replay.current()) {
-      return replay.current()
-    }
-    const record = parseSpoolRow(line)
-    if (!record || record.seq <= replay.after) {
-      return true
-    }
-    return replay.deliver(record)
-  }
+  const after = replay.after
   const stream = createReadStream(replay.path, {
     encoding: 'utf8',
     highWaterMark: REPLAY_READ_CHUNK_BYTES
@@ -41,30 +32,64 @@ async function replaySpoolFileFlow(replay: FlowFileReplay): Promise<SpoolReplayO
       stream.destroy()
     }
   })
-  let parts: string[] = []
+  const parts: string[] = []
   let partial = ''
   try {
-    for await (const chunk of stream) {
+    for await (const rawChunk of stream) {
       if (!replay.current()) {
         return 'stale'
       }
-      if (!chunk.includes('\n')) {
+      const chunk = typeof rawChunk === 'string' ? rawChunk : String(rawChunk)
+      const chunkLen = chunk.length
+      const firstNewline = chunk.indexOf('\n')
+      if (firstNewline === -1) {
         parts.push(chunk)
         continue
       }
-      const newline = chunk.indexOf('\n')
-      const first = replayLine(partial + parts.join('') + chunk.slice(0, newline))
-      if (typeof first === 'boolean' ? !first : !(await first)) {
-        return 'stale'
+      if (parts.length > 0 || partial.length > 0) {
+        const prefix = parts.length > 0 ? partial + parts.join('') : partial
+        parts.length = 0
+        partial = ''
+        const joined = firstNewline > 0 ? prefix + chunk.slice(0, firstNewline) : prefix
+        if (joined.length > 0) {
+          const record = parseSpoolRowSlice(joined, 0, joined.length, after)
+          if (record !== null) {
+            const delivered = replay.deliver(record)
+            if (typeof delivered === 'boolean' ? !delivered : !(await delivered)) {
+              return 'stale'
+            }
+          }
+        }
+      } else if (firstNewline > 0) {
+        const record = parseSpoolRowSlice(chunk, 0, firstNewline, after)
+        if (record !== null) {
+          const delivered = replay.deliver(record)
+          if (typeof delivered === 'boolean' ? !delivered : !(await delivered)) {
+            return 'stale'
+          }
+        }
       }
-      parts = []
-      const lines = chunk.slice(newline + 1).split('\n')
-      partial = lines.pop() ?? ''
-      for (const line of lines) {
-        const next = replayLine(line)
-        if (typeof next === 'boolean' ? !next : !(await next)) {
+
+      let start = firstNewline + 1
+      while (start < chunkLen) {
+        const newline = chunk.indexOf('\n', start)
+        if (newline === -1) {
+          partial = chunk.slice(start)
+          break
+        }
+        if (!replay.current()) {
           return 'stale'
         }
+        if (newline > start) {
+          const record = parseSpoolRowSlice(chunk, start, newline, after)
+          if (record !== null) {
+            const delivered = replay.deliver(record)
+            if (typeof delivered === 'boolean' ? !delivered : !(await delivered)) {
+              return 'stale'
+            }
+          }
+        }
+        start = newline + 1
       }
       if (!replay.current()) {
         return 'stale'

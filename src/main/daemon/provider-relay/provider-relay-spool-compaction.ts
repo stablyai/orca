@@ -1,48 +1,123 @@
 import { createReadStream } from 'node:fs'
 import { open, rename, unlink, type FileHandle } from 'node:fs/promises'
-import { SPOOL_ROW_PREFIX_CHARS, SPOOL_ROW_SEQ } from './provider-relay-spool-row'
+import { SPOOL_ROW_PREFIX_CHARS, scanSpoolRowSeq } from './provider-relay-spool-row'
 
 const READ_CHUNK_BYTES = 64 * 1024
 
+const KEEP_UNDECIDED = 0
+const KEEP_DROP = 1
+const KEEP_ACCEPT = 2
+type KeepState = typeof KEEP_UNDECIDED | typeof KEEP_DROP | typeof KEEP_ACCEPT
+
 /** Streams rows through, keeping those after `acked`; a row is never joined, however long. */
 class RowFilter {
-  bytes = 0
+  bytes: number
   /** Rows left out, so the spool can debit what each was charged beyond its bytes. */
-  dropped = 0
+  dropped: number
   /** The start of a row too short yet to show its seq; written with the row once it is decided. */
-  private undecided = ''
-  private keep: boolean | null = null
-  private rowStart = 0
+  private undecided: string
+  private keepState: KeepState
+  private rowStart: number
   /** Output is written in batches, so a file of tiny rows isn't one write per row. */
-  private buffered: string[] = []
-  private bufferedChars = 0
+  private buffered: string[]
+  private bufferedChars: number
+  private readonly out: FileHandle
+  private readonly acked: number
 
-  constructor(
-    private readonly out: FileHandle,
-    private readonly acked: number
-  ) {}
+  constructor(out: FileHandle, acked: number) {
+    this.out = out
+    this.acked = acked
+    this.bytes = 0
+    this.dropped = 0
+    this.undecided = ''
+    this.keepState = KEEP_UNDECIDED
+    this.rowStart = 0
+    this.buffered = []
+    this.bufferedChars = 0
+  }
+
+  isAtRowStart(): boolean {
+    return this.keepState === KEEP_UNDECIDED && this.undecided.length === 0
+  }
+
+  /** Fast path for complete rows inside one chunk (coalesces contiguous kept rows into one write). */
+  async processCompleteRows(chunk: string, startOffset: number): Promise<number> {
+    const chunkLen = chunk.length
+    let start = startOffset
+    let keptStart = -1
+    let keptEnd = -1
+
+    while (start < chunkLen) {
+      const newline = chunk.indexOf('\n', start)
+      if (newline === -1) {
+        break
+      }
+      const seq = scanSpoolRowSeq(chunk, start, newline)
+      if (seq !== -1 && seq > this.acked) {
+        if (keptStart === -1) {
+          keptStart = start
+        }
+        keptEnd = newline + 1
+      } else {
+        if (keptStart !== -1) {
+          const flushPromise = this.appendCompleteSpan(chunk.slice(keptStart, keptEnd))
+          if (flushPromise !== undefined) {
+            await flushPromise
+          }
+          keptStart = -1
+        }
+        this.dropped++
+      }
+      start = newline + 1
+    }
+
+    if (keptStart !== -1) {
+      const flushPromise = this.appendCompleteSpan(chunk.slice(keptStart, keptEnd))
+      if (flushPromise !== undefined) {
+        await flushPromise
+      }
+    }
+    return start
+  }
+
+  private appendCompleteSpan(span: string): Promise<void> | undefined {
+    this.buffered.push(span)
+    this.bufferedChars += span.length
+    this.bytes += Buffer.byteLength(span)
+    this.rowStart = this.bytes
+    return this.bufferedChars >= READ_CHUNK_BYTES ? this.flush() : undefined
+  }
 
   async piece(piece: string, endsRow: boolean): Promise<void> {
     let text = piece
-    if (this.keep === null) {
-      text = this.undecided + piece
+    if (this.keepState === KEEP_UNDECIDED) {
+      text = this.undecided.length > 0 ? this.undecided + piece : piece
       if (text.length < SPOOL_ROW_PREFIX_CHARS && !endsRow) {
         this.undecided = text
         return
       }
       this.undecided = ''
-      const seq = SPOOL_ROW_SEQ.exec(text.slice(0, SPOOL_ROW_PREFIX_CHARS))
-      this.keep = seq !== null && Number(seq[1]) > this.acked
-      this.dropped += this.keep ? 0 : 1
+      const seq = scanSpoolRowSeq(text, 0, Math.min(text.length, SPOOL_ROW_PREFIX_CHARS))
+      const keep = seq !== -1 && seq > this.acked
+      this.keepState = keep ? KEEP_ACCEPT : KEEP_DROP
+      if (!keep) {
+        this.dropped++
+      }
     }
-    if (this.keep && text.length > 0) {
-      await this.write(text)
+    if (this.keepState === KEEP_ACCEPT && text.length > 0) {
+      const flushPromise = this.write(text)
+      if (flushPromise !== undefined) {
+        await flushPromise
+      }
     }
     if (endsRow) {
-      if (this.keep) {
-        await this.write('\n')
+      if (this.keepState === KEEP_ACCEPT) {
+        const flushPromise = this.write('\n')
+        if (flushPromise !== undefined) {
+          await flushPromise
+        }
       }
-      this.keep = null
+      this.keepState = KEEP_UNDECIDED
       this.rowStart = this.bytes
     }
   }
@@ -56,13 +131,11 @@ class RowFilter {
     }
   }
 
-  private async write(text: string): Promise<void> {
+  private write(text: string): Promise<void> | undefined {
     this.buffered.push(text)
     this.bufferedChars += text.length
     this.bytes += Buffer.byteLength(text)
-    if (this.bufferedChars >= READ_CHUNK_BYTES) {
-      await this.flush()
-    }
+    return this.bufferedChars >= READ_CHUNK_BYTES ? this.flush() : undefined
   }
 
   private async flush(): Promise<void> {
@@ -90,19 +163,26 @@ export async function compactSpoolFile(
   const rows = new RowFilter(out, acked)
   let before = 0
   try {
-    for await (const chunk of createReadStream(path, {
+    for await (const rawChunk of createReadStream(path, {
       encoding: 'utf8',
       highWaterMark: READ_CHUNK_BYTES
     })) {
+      const chunk = typeof rawChunk === 'string' ? rawChunk : String(rawChunk)
       before += Buffer.byteLength(chunk)
       let start = 0
-      let newline = chunk.indexOf('\n')
-      while (newline !== -1) {
-        await rows.piece(chunk.slice(start, newline), true)
+      if (!rows.isAtRowStart()) {
+        const newline = chunk.indexOf('\n')
+        if (newline === -1) {
+          await rows.piece(chunk, false)
+          continue
+        }
+        await rows.piece(chunk.slice(0, newline), true)
         start = newline + 1
-        newline = chunk.indexOf('\n', start)
       }
-      await rows.piece(chunk.slice(start), false)
+      start = await rows.processCompleteRows(chunk, start)
+      if (start < chunk.length) {
+        await rows.piece(chunk.slice(start), false)
+      }
     }
     await rows.end()
     await out.close()

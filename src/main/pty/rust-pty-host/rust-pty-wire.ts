@@ -62,28 +62,41 @@ export type DecodedHostFrame =
   | { kind: 'json'; value: unknown }
   | { kind: 'data'; ptyId: number; fgPgid: number; data: Buffer }
 
-function encodeFrame(kind: number, payload: Buffer): Buffer {
-  if (payload.length > MAX_FRAME_PAYLOAD_BYTES) {
+function checkFramePayloadLimit(payloadLen: number): void {
+  if (payloadLen > MAX_FRAME_PAYLOAD_BYTES) {
     throw new RangeError(
-      `Rust PTY host command payload ${payload.length} exceeds maximum ${MAX_FRAME_PAYLOAD_BYTES}`
+      `Rust PTY host command payload ${payloadLen} exceeds maximum ${MAX_FRAME_PAYLOAD_BYTES}`
     )
   }
-  const header = Buffer.allocUnsafe(5)
-  header.writeUInt32BE(payload.length, 0)
-  header.writeUInt8(kind, 4)
-  return Buffer.concat([header, payload])
 }
 
 export function encodeJsonCommandFrame(command: Record<string, unknown>): Buffer {
-  return encodeFrame(KIND_CMD_JSON, Buffer.from(JSON.stringify(command), 'utf8'))
+  const json = JSON.stringify(command)
+  const payloadLen = Buffer.byteLength(json, 'utf8')
+  checkFramePayloadLimit(payloadLen)
+  const frame = Buffer.allocUnsafe(5 + payloadLen)
+  frame.writeUInt32BE(payloadLen, 0)
+  frame[4] = KIND_CMD_JSON
+  frame.write(json, 5, payloadLen, 'utf8')
+  return frame
 }
 
 export function encodeWriteCommandFrame(ptyId: number, data: string | Buffer): Buffer {
-  const bytes = typeof data === 'string' ? Buffer.from(data, 'utf8') : data
-  const payload = Buffer.allocUnsafe(4 + bytes.length)
-  payload.writeUInt32BE(ptyId >>> 0, 0)
-  bytes.copy(payload, 4)
-  return encodeFrame(KIND_CMD_WRITE, payload)
+  const dataLen = typeof data === 'string' ? Buffer.byteLength(data, 'utf8') : data.length
+  const payloadLen = 4 + dataLen
+  checkFramePayloadLimit(payloadLen)
+  const frame = Buffer.allocUnsafe(5 + payloadLen)
+  frame.writeUInt32BE(payloadLen, 0)
+  frame[4] = KIND_CMD_WRITE
+  frame.writeUInt32BE(ptyId >>> 0, 5)
+  if (dataLen > 0) {
+    if (typeof data === 'string') {
+      frame.write(data, 9, dataLen, 'utf8')
+    } else {
+      data.copy(frame, 9)
+    }
+  }
+  return frame
 }
 
 export type BufferedPtyEvent =
@@ -198,12 +211,22 @@ export function encodeFencedWriteCommandFrame(
   expectedFgPgid: number,
   data: string | Buffer
 ): Buffer {
-  const bytes = typeof data === 'string' ? Buffer.from(data, 'utf8') : data
-  const payload = Buffer.allocUnsafe(8 + bytes.length)
-  payload.writeUInt32BE(ptyId >>> 0, 0)
-  payload.writeInt32BE(expectedFgPgid | 0, 4)
-  bytes.copy(payload, 8)
-  return encodeFrame(KIND_CMD_FENCED_WRITE, payload)
+  const dataLen = typeof data === 'string' ? Buffer.byteLength(data, 'utf8') : data.length
+  const payloadLen = 8 + dataLen
+  checkFramePayloadLimit(payloadLen)
+  const frame = Buffer.allocUnsafe(5 + payloadLen)
+  frame.writeUInt32BE(payloadLen, 0)
+  frame[4] = KIND_CMD_FENCED_WRITE
+  frame.writeUInt32BE(ptyId >>> 0, 5)
+  frame.writeInt32BE(expectedFgPgid | 0, 9)
+  if (dataLen > 0) {
+    if (typeof data === 'string') {
+      frame.write(data, 13, dataLen, 'utf8')
+    } else {
+      data.copy(frame, 13)
+    }
+  }
+  return frame
 }
 
 export class RustPtyFrameDecoder {
@@ -214,63 +237,102 @@ export class RustPtyFrameDecoder {
     if (chunk.length === 0) {
       return []
     }
+    // Common case: no prior partial frame; decode directly from `chunk` with a single cursor.
+    if (this.bufferedBytes === 0) {
+      return this.decodeBuffer(chunk)
+    }
+
     this.chunks.push(chunk)
     this.bufferedBytes += chunk.length
+    if (this.bufferedBytes < 5) {
+      return []
+    }
+    const firstPayloadLen = this.peekPayloadLength()
+    if (firstPayloadLen > MAX_FRAME_PAYLOAD_BYTES) {
+      this.chunks = []
+      this.bufferedBytes = 0
+      throw new Error(`Rust PTY host frame payload ${firstPayloadLen} exceeds limit`)
+    }
+    if (this.bufferedBytes < 5 + firstPayloadLen) {
+      return []
+    }
 
+    const merged = Buffer.concat(this.chunks, this.bufferedBytes)
+    this.chunks = []
+    this.bufferedBytes = 0
+    return this.decodeBuffer(merged)
+  }
+
+  private decodeBuffer(buf: Buffer): DecodedHostFrame[] {
     const frames: DecodedHostFrame[] = []
-    while (this.bufferedBytes >= 5) {
-      const payloadLen = this.peekPayloadLength()
+    const bufLen = buf.length
+    let offset = 0
+    while (bufLen - offset >= 5) {
+      const payloadLen = buf.readUInt32BE(offset)
       if (payloadLen > MAX_FRAME_PAYLOAD_BYTES) {
-        this.chunks = []
-        this.bufferedBytes = 0
         throw new Error(`Rust PTY host frame payload ${payloadLen} exceeds limit`)
       }
       const totalLen = 5 + payloadLen
-      if (this.bufferedBytes < totalLen) {
+      if (bufLen - offset < totalLen) {
         break
       }
-      const buf = this.consolidate()
-      const kind = buf.readUInt8(4)
-      const payload = buf.subarray(5, totalLen)
-      const remaining = buf.subarray(totalLen)
-      this.chunks = remaining.length > 0 ? [remaining] : []
-      this.bufferedBytes = remaining.length
+      const kind = buf[offset + 4]!
+      const payloadStart = offset + 5
+      const frameEnd = offset + totalLen
+      offset = frameEnd
 
       if (kind === KIND_EVT_JSON) {
-        const value: unknown = JSON.parse(payload.toString('utf8'))
+        let value: unknown
+        try {
+          value = JSON.parse(buf.toString('utf8', payloadStart, frameEnd))
+        } catch (error) {
+          // Persist trailing bytes on parse error so the remainder stays intact for later pushes.
+          if (offset < bufLen) {
+            const tail = buf.subarray(offset)
+            this.chunks = [tail]
+            this.bufferedBytes = tail.length
+          }
+          throw error
+        }
         frames.push({ kind: 'json', value })
-      } else if (kind === KIND_EVT_DATA && payload.length >= 8) {
-        // Copy out so the slice does not retain a larger consolidated transport buffer.
+      } else if (kind === KIND_EVT_DATA && payloadLen >= 8) {
+        // Copy out so the frame does not retain a larger transport buffer.
+        const dataLen = payloadLen - 8
+        const data = Buffer.allocUnsafe(dataLen)
+        if (dataLen > 0) {
+          buf.copy(data, 0, payloadStart + 8, frameEnd)
+        }
         frames.push({
           kind: 'data',
-          ptyId: payload.readUInt32BE(0),
-          fgPgid: payload.readInt32BE(4),
-          data: Buffer.from(payload.subarray(8))
+          ptyId: buf.readUInt32BE(payloadStart),
+          fgPgid: buf.readInt32BE(payloadStart + 4),
+          data
         })
       }
+    }
+    if (offset < bufLen) {
+      const tail = buf.subarray(offset)
+      this.chunks = [tail]
+      this.bufferedBytes = tail.length
     }
     return frames
   }
 
   private peekPayloadLength(): number {
-    if (this.chunks[0].length >= 4) {
-      return this.chunks[0].readUInt32BE(0)
+    const first = this.chunks[0]!
+    if (first.length >= 4) {
+      return first.readUInt32BE(0)
     }
     let len = 0
     let remaining = 4
-    for (let c = 0; c < this.chunks.length && remaining > 0; c++) {
-      for (let i = 0; i < this.chunks[c].length && remaining > 0; i++, remaining--) {
-        len = len * 256 + this.chunks[c][i]
+    const chunkCount = this.chunks.length
+    for (let c = 0; c < chunkCount && remaining > 0; c++) {
+      const part = this.chunks[c]!
+      const partLen = part.length
+      for (let i = 0; i < partLen && remaining > 0; i++, remaining--) {
+        len = len * 256 + part[i]!
       }
     }
     return len >>> 0
-  }
-  private consolidate(): Buffer {
-    if (this.chunks.length === 1) {
-      return this.chunks[0]
-    }
-    const merged = Buffer.concat(this.chunks, this.bufferedBytes)
-    this.chunks = [merged]
-    return merged
   }
 }

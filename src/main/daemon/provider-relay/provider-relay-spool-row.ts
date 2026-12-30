@@ -8,16 +8,57 @@ export function encodeSpoolRow(seq: number, line: string): string {
   return `${seq} ${line}\n`
 }
 
-/** The seq at a row's start; a row is decided once this much of it is read. */
-export const SPOOL_ROW_SEQ = /^(\d{1,16}) /
+/** A row's seq prefix (`1..16` digits + `' '`) fits well within 32 chars. */
 export const SPOOL_ROW_PREFIX_CHARS = 32
 
-/** A row without its newline; null for anything the spool didn't write. */
-export function parseSpoolRow(row: string): ProviderRelayRecord | null {
-  const seq = SPOOL_ROW_SEQ.exec(row.slice(0, SPOOL_ROW_PREFIX_CHARS))
-  if (!seq) {
+/** Scans a `<1..16 ASCII digits> ` prefix in `text[start..end)`; returns `-1` if not a valid prefix. */
+export function scanSpoolRowSeq(text: string, start: number, end: number): number {
+  const limit = Math.min(end, start + 16)
+  let pos = start
+  let value = 0
+  while (pos < limit) {
+    const ch = text.charCodeAt(pos)
+    if (ch < 0x30 || ch > 0x39) {
+      break
+    }
+    value = value * 10 + (ch - 0x30)
+    pos++
+  }
+  if (pos === start || pos >= end || text.charCodeAt(pos) !== 0x20) {
+    return -1
+  }
+  return pos - start === 16 ? Number(text.slice(start, pos)) : value
+}
+
+/** Parses a spool row within `text[start..end)` if its safe seq is `> after`; zero allocations when skipped. */
+export function parseSpoolRowSlice(
+  text: string,
+  start: number,
+  end: number,
+  after: number
+): ProviderRelayRecord | null {
+  const limit = Math.min(end, start + 16)
+  let pos = start
+  let value = 0
+  while (pos < limit) {
+    const ch = text.charCodeAt(pos)
+    if (ch < 0x30 || ch > 0x39) {
+      break
+    }
+    value = value * 10 + (ch - 0x30)
+    pos++
+  }
+  if (pos === start || pos >= end || text.charCodeAt(pos) !== 0x20) {
     return null
   }
-  const value = Number(seq[1])
-  return Number.isSafeInteger(value) ? { seq: value, line: row.slice(seq[0].length) } : null
+  if (pos - start === 16) {
+    value = Number(text.slice(start, pos))
+    if (!Number.isSafeInteger(value)) {
+      return null
+    }
+  }
+  if (value <= after) {
+    return null
+  }
+  return { seq: value, line: text.slice(pos + 1, end) }
 }
