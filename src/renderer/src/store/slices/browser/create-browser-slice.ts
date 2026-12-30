@@ -58,6 +58,7 @@ export const createBrowserSlice: StateCreator<AppState, [], [], BrowserSlice> = 
   pendingAddressBarFocusByTabId: {},
   pendingAddressBarFocusByPageId: {},
   browserSessionProfiles: [],
+  pendingBrowserProfileLists: {},
   browserSessionProfilesByHostId: {},
   managedBrowserProfileStatusById: {},
   browserSessionHostIdOverride: null,

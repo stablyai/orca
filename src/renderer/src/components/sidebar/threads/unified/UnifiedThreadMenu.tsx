@@ -15,6 +15,7 @@ import { appStoreActions } from '@/store/actions'
 import { SnoozeMenuItems } from '../snooze/SnoozeMenuItems'
 import type { SidebarThread } from '../thread-record'
 import { shownThreadTitle } from './thread-list-title'
+import { ThreadStartWslHostMenuItem } from './ThreadStartWslHostMenuItem'
 import { captureThreadMenuTarget } from './thread-menu-target'
 import type { UnifiedThreadActions } from './unified-threads-store'
 
@@ -51,8 +52,12 @@ export function UnifiedThreadMenu({
     onOpenChange?.(next)
   }
   const select = (action: () => void) => () => target?.run(action)
-  // Only activity events carry read state, including a running turn.
-  const markable = !archived && !thread.saved && (thread.unread || thread.latestEvent !== null)
+  // Only activity events carry read state, including a running turn. A snoozed thread shows none.
+  const markable =
+    !archived &&
+    snooze !== 'snoozed' &&
+    !thread.saved &&
+    (thread.unread || thread.latestEvent !== null)
   return (
     <ContextMenu open={open} onOpenChange={changeOpen}>
       <ContextMenuTrigger
@@ -93,6 +98,7 @@ export function UnifiedThreadMenu({
         {children}
       </ContextMenuTrigger>
       <ContextMenuContent onTouchStart={keepTouchFromHoverCard}>
+        <ThreadStartWslHostMenuItem thread={thread} />
         <ContextMenuItem onSelect={select(() => actions.open(thread))}>
           <SquareArrowOutUpRight />
           {thread.saved

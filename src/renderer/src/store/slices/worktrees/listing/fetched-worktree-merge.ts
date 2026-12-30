@@ -35,7 +35,7 @@ import {
   strandMissingWorkspaceTexts
 } from '../teardown/missing-workspace-unsaved-texts'
 import { withoutTextsOfRemovedWorkspaces } from '@/lib/workspace/persistence/stranded-editor-drafts'
-import { buildWorktreePurgeState } from '../teardown/worktree-purge-state'
+import { buildWorktreePurgeState } from '../teardown/purge/worktree-purge-state'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { preserveLocalSharedUnread } from '../../workspace-attention/shared-workspace-unread'
 import { flushPurgedWorkspaceEdits } from '../teardown/removed-workspace-unsaved-files'

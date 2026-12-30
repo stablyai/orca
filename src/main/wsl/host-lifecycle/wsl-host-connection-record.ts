@@ -13,9 +13,9 @@ import type {
   WslHostAddProgress,
   WslHostStatus
 } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
-import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
-import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
-import type { WslLivenessUnverifiableReason } from '../orcad/wsl-orcad-liveness-verdict'
+import type { WslOrcadConnection } from '../orcad/connection/wsl-orcad-connection-types'
+import type { WslOrcadConnectionStatus } from '../orcad/connection/wsl-orcad-connection-status'
+import type { WslLivenessUnverifiableReason } from '../orcad/liveness/wsl-orcad-liveness-verdict'
 import { pinWslHostLinuxUsers } from '../orcad/wsl-orcad-host-user'
 
 /** Saves an explicit re-pair or a moved bridge; true when the pairing changed. */

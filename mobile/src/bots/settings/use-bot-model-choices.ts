@@ -20,6 +20,7 @@ import {
 } from '../../../../src/shared/native-chat/input/session-options/native-chat-effort-levels'
 import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { usesModelSpecificAcpEfforts } from '../../../../src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { callAgentSession } from '../../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
@@ -77,11 +78,12 @@ async function readHostChoices(
   client: RpcClient,
   agent: string,
   worktree: string | undefined,
-  selectedModel?: string
+  selectedModel?: string,
+  catalogOnly?: boolean
 ): Promise<HostModelChoices> {
   const [catalog, support] = await Promise.all([
     readHostCatalog(client, agent, worktree, selectedModel),
-    worktree
+    worktree && !catalogOnly
       ? callAgentSession(client, 'agentSession.createSupport', { worktree, agent }).catch(
           () => undefined
         )
@@ -98,10 +100,11 @@ export function useHostTargetModelChoices(
     worktree: string | undefined
     scopeKey: string
     pickedModel?: string
+    catalogOnly?: boolean
     supportsEffortDiscovery?: boolean
   }
 ): HostModelChoices | null {
-  const { agent, worktree, scopeKey: key, pickedModel } = target
+  const { agent, worktree, scopeKey: key, pickedModel, catalogOnly } = target
   const supportsEffortDiscovery =
     target.supportsEffortDiscovery === true && agent !== null && usesModelSpecificAcpEfforts(agent)
   const [answer, setAnswer] = useState<{ key: string; host: HostModelChoices | null } | null>(null)
@@ -129,7 +132,7 @@ export function useHostTargetModelChoices(
     const baseState = { loading: true, attempted: new Set<string>() }
     baseStateRef.current = baseState
     const initialModel = selectedModelRef.current
-    void readHostChoices(client, agent, worktree, initialModel).then(
+    void readHostChoices(client, agent, worktree, initialModel, catalogOnly).then(
       (nextHost) => {
         if (!live) {
           return
@@ -151,7 +154,7 @@ export function useHostTargetModelChoices(
     return () => {
       live = false
     }
-  }, [client, online, agent, worktree, key])
+  }, [client, online, agent, worktree, key, catalogOnly])
   const demandedModel =
     supportsEffortDiscovery &&
     activeModel &&
@@ -201,6 +204,7 @@ export function useBotModelChoices(
   online: boolean,
   bot: { agent: string; folderWorkspaceId: string; launch?: BotLaunch }
 ): BotModelChoices | null {
+  const t = useMobileTranslation()
   const { agent, folderWorkspaceId } = bot
   const canDiscoverEfforts = useOptionalRouteCapability(
     AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY
@@ -212,8 +216,40 @@ export function useBotModelChoices(
     pickedModel: bot.launch?.model,
     supportsEffortDiscovery: canDiscoverEfforts
   })
-  if (!host || !isTuiAgent(agent)) {
+  if (!host) {
     return null
+  }
+  if (!isTuiAgent(agent)) {
+    const models: AgentPickerModel[] = host.catalog.origin === 'unknown' ? [] : host.catalog.models
+    const modelId =
+      bot.launch?.model ?? host.seed?.model ?? models.find((model) => model.isDefault)?.id
+    const model = modelId ? listedModelDescribing(models, undefined, modelId) : undefined
+    const efforts = model?.efforts ?? []
+    const effort = bot.launch?.model
+      ? bot.launch.options?.effort
+      : (bot.launch?.options?.effort ?? host.seed?.effort)
+    const effortOption: EffortOption | undefined =
+      efforts.length > 0
+        ? {
+            id: 'effort',
+            label: t('bots.settingsView.effort', 'Effort'),
+            kind: {
+              type: 'select',
+              defaultValue: model?.defaultEffort ?? efforts[0]!.value,
+              choices: efforts
+            },
+            apply: {}
+          }
+        : undefined
+    return {
+      models,
+      modelId,
+      model,
+      effort: effortOption
+        ? { option: effortOption, value: effort ?? effortOption.kind.defaultValue }
+        : undefined,
+      ultracode: undefined
+    }
   }
   const entry = {
     agent,

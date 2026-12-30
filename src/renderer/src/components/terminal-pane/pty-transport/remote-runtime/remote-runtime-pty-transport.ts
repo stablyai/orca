@@ -294,7 +294,7 @@ export function createRemoteRuntimePtyTransport(
     clientId,
     inputBlocked
   )
-  const typingDelivery = new TypingDelivery(
+  const typingDelivery = new TypingDelivery({
     bound,
     openings,
     streamLink,
@@ -304,11 +304,11 @@ export function createRemoteRuntimePtyTransport(
     sequencedInput,
     unconfirmedSends,
     clientId,
-    inputBlocked,
-    handleRemoteTerminalError
-  )
-  const typing = new PaneTyping(
-    currentRuntimeEnvironmentId,
+    isBlocked: inputBlocked,
+    onError: handleRemoteTerminalError
+  })
+  const typing = new PaneTyping({
+    environmentId: currentRuntimeEnvironmentId,
     opts,
     bound,
     openings,
@@ -316,9 +316,9 @@ export function createRemoteRuntimePtyTransport(
     recovery,
     claimGatedInput,
     sequencedInput,
-    typingDelivery,
-    inputBlocked
-  )
+    delivery: typingDelivery,
+    isBlocked: inputBlocked
+  })
   let savedOriginOptions: Promise<{ resumeOrigin?: 'saved' }> | undefined
   const creation = new TerminalCreation(
     runtimeEnvironmentId,
@@ -2369,13 +2369,16 @@ export function createRemoteRuntimePtyTransport(
     getRecoveryState,
 
     // Why: dedup exists to stop one outage spamming the surface; once the user dismisses it, the next occurrence is new information again.
-    notifyErrorSurfaceDismissed() {
-      shownErrors.dismissAll()
+    notifyErrorSurfaceDismissed(message) {
+      shownErrors.dismiss(message)
     },
 
     wakeForUse: (askedToReconnect) => userWake.ask(askedToReconnect ? 'reconnect' : 'reveal'),
 
-    reopenAfterHostReturned() {
+    reopenAfterHostReturned(refusal) {
+      if (refusal !== undefined && !shownErrors.has(refusal)) {
+        return false
+      }
       // Why only an idle pane: one already retrying or connected owns its own path back.
       if (bound.connecting || recovery.currentPhase !== 'idle') {
         return false
