@@ -205,7 +205,10 @@ export function escapeTailBeforeCut(
   if (from === -1 || /[\u0080-\u009f]/.test(cutOff)) {
     return ''
   }
-  return advancePartialEscapeTail('', cutOff.slice(from))
+  const text = cutOff.slice(from)
+  const tail = advancePartialEscapeTail('', text)
+  // This escape can be the first half of a string's end.
+  return tail === '\x1b' ? `${advancePartialEscapeTail('', text.slice(0, -1))}\x1b` : tail
 }
 
 /** `text` from `start` on. An image cannot show half a character, so one that it ends inside stays whole. */

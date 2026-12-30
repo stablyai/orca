@@ -53,7 +53,7 @@ export class ShownImageEscape {
       return ''
     }
     this.noteContinued()
-    const isOlder = seq - Math.max(rawLength ?? 0, data.length) < (imageSeq ?? 0)
+    const isOlder = seq - (rawLength ?? data.length) < (imageSeq ?? 0)
     if (tail && isOlder && seq - data.length !== imageSeq) {
       // An older host sent a block that began before its image, so this is not the rest of the escape.
       return '\x18'
