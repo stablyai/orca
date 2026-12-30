@@ -168,7 +168,9 @@ function findDeclarationInScope(user: Node): Node | null {
     }
     if (node.parent.type === 'type_parameter_list') {
       const declared = findDeclaredName(node.parent, name)
-      if (declared) return declared
+      if (declared) {
+        return declared
+      }
       continue
     }
     const { id } = node
