@@ -13,7 +13,7 @@ export type ThreadState = {
   /** When it last came back, by waking or because the person took Done back. Gone after a newer turn. */
   returnedAt?: number
   /** Its last activity and name before its tab closed, once reopened and until something is said: the row only
-   *  knows the reopening. */
+   *  knows the reopening. The name alone comes with a row that has no words of its own. */
   at?: number
   title?: string
 }
@@ -42,3 +42,13 @@ export type ClosedThread = Pick<
 export type ThreadsListResult =
   | { revision: string; unchanged: true }
   | { revision: string; threads: ClosedThread[] }
+
+/** `change` is what a later undo takes back. `closed`: the tab closed too, so Undo also reopens the thread. */
+export type ThreadsChangeResult = { change: string; closed?: true }
+
+/** The messages `threads.change` refuses with. */
+export type ThreadChangeRefusal =
+  | 'thread_running'
+  | 'thread_changed'
+  | 'thread_missing'
+  | 'thread_close_failed'

@@ -8,6 +8,7 @@ import type { CheckpointSessionQueue } from './daemon-checkpoint-session-queue'
 import { type CheckpointAdmission, MAX_CONCURRENT_CHECKPOINTS } from './daemon-checkpoint-admission'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import type { CheckpointNeeds } from './daemon-checkpoint-needs'
+import type { DeepSaveSlot } from './daemon-deep-save-slot'
 
 const CHECKPOINT_INTERVAL_MS = 5_000
 const PERIODIC_CHECKPOINT_DEADLINE_MS = 15_000
@@ -22,7 +23,8 @@ type CheckpointSchedulerParts = {
   needs: CheckpointNeeds
   admission: CheckpointAdmission
   queue: CheckpointSessionQueue
-  checkpoints: Pick<DaemonPtyCheckpointPersistence, 'writeSessionCheckpoint'>
+  deepSaves: DeepSaveSlot
+  checkpoints: Pick<DaemonPtyCheckpointPersistence, 'isDeepAndComplete' | 'writeSessionCheckpoint'>
 }
 
 /** Decides when sessions are checkpointed, and keeps checkpoint passes from overlapping. */
@@ -162,7 +164,14 @@ export class DaemonPtyCheckpointScheduler {
 
   // Final disconnect snapshots preserve scanner state because daemon PTYs remain alive for reattach.
   async checkpointAllSessions(): Promise<void> {
-    const completed = await this.checkpointSessions(this.parts.sessions.active, { final: true })
+    // Deep rebuilds go one by one, so they come last.
+    const rebuildsDeep = (sessionId: string): boolean =>
+      this.parts.deepSaves.isDeep(sessionId) && !this.parts.checkpoints.isDeepAndComplete(sessionId)
+    const active = [...this.parts.sessions.active]
+    const completed = await this.checkpointSessions(
+      [...active.filter((id) => !rebuildsDeep(id)), ...active.filter(rebuildsDeep)],
+      { final: true }
+    )
     const refused = [...this.parts.sessions.active].filter((sessionId) =>
       this.parts.historyManager?.hasUnsavedOutput(sessionId)
     )
