@@ -13,6 +13,7 @@ import { readCodexPaneAccount } from '../../codex/configuration/homes/codex-pane
 import { isStaleCodexPaneRecord } from '../../codex/configuration/homes/codex-stale-pane-accounts'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { terminalHoldsProfileClosedToAutomations } from '../../endpoint-profiles/endpoint-profile-launch-env'
+import { endpointProfilesRevision } from '../../endpoint-profiles/endpoint-profiles-revision'
 import { deliverTerminalAgentLaunchPrompt } from '../../runtime/rpc/methods/agent-launch/agent-launch-terminal-prompt'
 import { AutomationDispatchRefusedError } from '../dispatch/automation-launch-runner'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
@@ -192,11 +193,15 @@ export async function sendToReusableSession(
     return null
   }
   // A fresh launch starts without the key of a profile now closed to automations.
+  const profilesChecked = endpointProfilesRevision()
   const closedProfile = await terminalHoldsProfileClosedToAutomations(ptyId)
   request.gate.check()
   if (closedProfile) {
     return null
   }
+  // The ready wait can be long: a profile change meanwhile stops the paste and Enter, and the fresh
+  // launch then asks again.
+  const profilesChanged = () => endpointProfilesRevision() !== profilesChecked
 
   const delivered = await deliverTerminalAgentLaunchPrompt({
     signal: request.gate.signal,
@@ -207,10 +212,18 @@ export async function sendToReusableSession(
     refuseComposerDraft: true,
     text,
     // Windows cannot prove which agent is foreground; refuse only a proven shell.
-    unprovableHost: 'write-unless-shell'
+    unprovableHost: 'write-unless-shell',
+    assertBeforePromptWrite: () => {
+      if (profilesChanged()) {
+        throw new Error('Endpoint profiles changed before the automation prompt was written')
+      }
+    }
   })
   if (!delivered) {
     request.gate.check()
+    if (profilesChanged()) {
+      return null
+    }
     if (
       !runOwnHandle(runtime, session.previous) ||
       (await runtime.parts.agents.readLaunchedAgentForeground(ptyId, agentId)) === 'shell'
