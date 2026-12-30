@@ -346,7 +346,6 @@ describe('restoring the offline queue after a restart', () => {
         const raw = await AsyncStorage.getItem(`orca:terminalDrafts:host:${worktreeId}`)
         const saved = parseSavedDrafts(JSON.parse(raw ?? 'null'))
         expect([...saved.keys()].sort()).toEqual(['gone', TAB])
-        // Its own chat can still be opened again.
         expect(saved.get('gone')?.text).toBe('closed')
       })
       expect(await storedQueue(worktreeId)).toEqual(['waiting', 'later'])
@@ -556,6 +555,7 @@ describe('restoring the offline queue after a restart', () => {
     }
     await loadMobileNativeChatDrafts('host', worktreeId)
     list(terminalTab('done', 'login'), terminalTab('open', 'docs'))
+    queueMobileNativeChatOfflineSend(scopeOf('done'), queuedSend('deploy it'))
     setMobileNativeChatDraftText(scopeOf('done'), 'check the cookie too', 'edit')
     setMobileNativeChatDraftText(scopeOf('open'), 'for the next agent', 'edit')
 
@@ -567,6 +567,8 @@ describe('restoring the offline queue after a restart', () => {
 
     list(terminalTab('resumed', 'docs'), terminalTab('reopened', 'login'))
     expect(readMobileNativeChatDraftText(scopeOf('reopened'))).toBe('check the cookie too')
+    const [queuedAgain] = readMobileNativeChatOfflineSends(scopeOf('reopened'))
+    expect([queuedAgain?.text, queuedAgain?.paused]).toEqual(['deploy it', 'closed'])
   })
 
   it('gives up the text of closed chats, oldest first, before that of an open one in a full store', async () => {

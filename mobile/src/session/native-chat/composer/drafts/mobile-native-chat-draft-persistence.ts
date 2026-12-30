@@ -59,12 +59,12 @@ import {
 const LEGACY_PREFIX = 'orca:terminalDrafts:'
 
 export type MobileNativeChatDraftSource = {
-  // Every scope's saveable draft; only tab scopes are kept.
-  saved: () => Map<string, MobileNativeChatSavedDraft>
+  // Every scope's saveable draft, or those of `only`; only tab scopes are kept.
+  saved: (only?: readonly string[]) => Map<string, MobileNativeChatSavedDraft>
   // Puts back a saved draft unless the tab already holds user input.
   restore: (scope: string, draft: MobileNativeChatSavedDraft) => void
-  // Takes everything unsent from one tab scope to another.
-  move: (from: string, to: string) => void
+  // Takes everything unsent from one tab scope to another; what was queued in one that `closed` waits for a tap.
+  move: (from: string, to: string, closed: boolean) => void
   // Every scope `move` could take something from.
   held: () => string[]
 }
@@ -397,7 +397,7 @@ function moveReopened(workspace: Workspace): void {
   workspace.committedUnsaved = rekeyTabIds(allMoved, workspace.committedUnsaved)
   rekeyWorkspaceUnsavedDrafts(workspace.hostId, workspace.worktreeId, allMoved)
   for (const [from, to] of moved) {
-    source?.move(`${prefix}${from}`, `${prefix}${to}`)
+    source?.move(`${prefix}${from}`, `${prefix}${to}`, workspace.closedAt.delete(from))
   }
 }
 
@@ -407,7 +407,8 @@ function restore(workspace: Workspace, value: unknown): void {
   const reopened = reopenedTabs(workspace)
   const listed = workspace.retainedTabs
   // Before the first list, nothing says a tab has gone.
-  const kept = listed ? closedTabsToKeep(workspace, tabsWithContent(saved)) : []
+  const gone = (id: string) => !!listed && !listed.has(id) && !workspace.closedTabs.has(id)
+  const kept = closedTabsToKeep(workspace, tabsWithContent(saved).filter(gone))
   for (const [tabId, draft] of saved) {
     const live = !listed || listed.has(tabId) || reopened.has(tabId) || kept.includes(tabId)
     if (live && !workspace.closedTabs.has(tabId)) {
@@ -422,9 +423,12 @@ function restore(workspace: Workspace, value: unknown): void {
   moveReopened(workspace)
 }
 
-function liveDrafts(workspace: Workspace): Map<string, MobileNativeChatSavedDraft> {
+function liveDrafts(
+  workspace: Workspace,
+  only?: readonly string[]
+): Map<string, MobileNativeChatSavedDraft> {
   const drafts = new Map<string, MobileNativeChatSavedDraft>()
-  for (const [scope, draft] of source?.saved() ?? []) {
+  for (const [scope, draft] of source?.saved(only) ?? []) {
     const tab = tabOf(scope)
     if (tab?.workspace === workspace) {
       drafts.set(tab.tabId, withDraftConversation(workspace, tab.tabId, draft))
@@ -485,28 +489,31 @@ export function recordMobileNativeChatTabSessions(
   recordDraftConversations(workspaceFor(hostId, worktreeId), tabs)
 }
 
-/** The closed tabs whose unsent text waits; read only when a tab that held something is gone. */
-function closedTabsHolding(workspace: Workspace): string[] {
-  return heldTabs(workspace).some((tabId) => !workspace.openTabs.has(tabId))
-    ? closedTabsToKeep(workspace, tabsWithContent(liveDrafts(workspace)))
-    : []
+/** The closed tabs whose unsent text waits, leaving alone those the phone still shows. */
+function closedTabsHolding(workspace: Workspace, shown: readonly string[]): string[] {
+  const gone = heldTabs(workspace).filter(
+    (id) => !workspace.openTabs.has(id) && !shown.includes(id)
+  )
+  const scopes = gone.map((id) => `${workspace.hostId}\0${workspace.worktreeId}\0${id}`)
+  return closedTabsToKeep(workspace, tabsWithContent(liveDrafts(workspace, scopes)))
 }
 
 /** Gives reopened chats what was unsent under their old tab ids; returns the closed tabs whose text still waits. */
 export function moveReopenedMobileNativeChatDrafts(
   hostId: string,
   worktreeId: string,
-  listedTabs: readonly MobileSessionTab[]
+  listedTabs: readonly MobileSessionTab[],
+  shownTabIds: readonly string[]
 ): string[] {
   const workspace = workspaceFor(hostId, worktreeId)
   setOpenDraftTabs(workspace, listedTabs)
   if (workspace.row.state() === 'pending') {
     // A row that was empty restores nothing, so its load moves what was typed meanwhile.
     void workspace.row.load().then(() => moveReopened(workspace))
-    return [...reopenedTabs(workspace).keys(), ...closedTabsHolding(workspace)]
+    return [...reopenedTabs(workspace).keys(), ...closedTabsHolding(workspace, shownTabIds)]
   }
   moveReopened(workspace)
-  return closedTabsHolding(workspace)
+  return closedTabsHolding(workspace, shownTabIds)
 }
 
 // Both retirements also hold for a load still in flight, so a retired tab's saved draft never returns.
@@ -534,4 +541,18 @@ export function closeSavedMobileNativeChatDraft(scope: string): void {
     }
     tab.workspace.row.save('immediate')
   }
+}
+
+/** Text typed over a saved draft still on its way here, then sent or cleared: that one must not come back. */
+export function supersedeSavedMobileNativeChatDraft(scope: string): void {
+  const tab = tabOf(scope)
+  if (tab?.workspace.row.state() === 'pending') {
+    tab.workspace.closedTabs.add(tab.tabId)
+  }
+}
+
+/** The user closed this tab, though its computer hasn't said yet that it is gone for good. */
+export function letGoOfMobileNativeChatDraftOnceClosed(scope: string): void {
+  const tab = tabOf(scope)
+  tab?.workspace.closedHere.add(tab.tabId)
 }

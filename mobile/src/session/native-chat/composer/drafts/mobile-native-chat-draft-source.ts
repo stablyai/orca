@@ -36,7 +36,7 @@ import {
 setMobileNativeChatDraftSource({
   move: moveMobileNativeChatTabDraft,
   held: () => [...mobileNativeChatDraftDestinationScopes(), ...mobileNativeChatOfflineSendScopes()],
-  saved: () => {
+  saved: (only) => {
     const saved = new Map<string, MobileNativeChatSavedDraft>()
     const inFlightByScope = readMobileNativeChatInFlightSendsByScope()
     const scopes = [
@@ -45,7 +45,7 @@ setMobileNativeChatDraftSource({
       ...inFlightByScope.keys(),
       ...mobileNativeChatOfflineSendScopes()
     ]
-    for (const scope of new Set(scopes)) {
+    for (const scope of new Set(only ?? scopes)) {
       const inFlight = inFlightByScope.get(scope) ?? []
       // Chips riding a send are saved with it, not twice.
       const sending = new Set(

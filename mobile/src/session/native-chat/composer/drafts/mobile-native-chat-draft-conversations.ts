@@ -22,13 +22,16 @@ export type DraftConversations = {
   sessions: Map<string, string>
   // By tab id, when it was first missing with something unsent, which waits for its conversation to be opened again.
   closedAt: Map<string, number>
+  // Tabs the user closed here, whose text goes with them.
+  closedHere: Set<string>
 }
 
 export const newDraftConversations = (): DraftConversations => ({
   listedChats: [],
   openTabs: new Set(),
   sessions: new Map(),
-  closedAt: new Map()
+  closedAt: new Map(),
+  closedHere: new Set()
 })
 
 export function setOpenDraftTabs(
@@ -76,16 +79,15 @@ export function reopenedTabs(
   return reopened
 }
 
-/** Of the tabs holding something unsent, the closed ones whose conversation can come back in another tab:
- *  the last ones closed, whoever closed them. A tab that never named one can't be matched again. */
+/** Of the closed tabs `holding` something unsent, the last ones whose conversation can come back in another tab. */
 export function closedTabsToKeep(
-  { openTabs, sessions, closedAt }: DraftConversations,
-  holding: Iterable<string>
+  { sessions, closedAt, closedHere }: DraftConversations,
+  holding: readonly string[]
 ): string[] {
   const now = Date.now()
-  const closed = [...holding].filter((id) => !openTabs.has(id) && sessions.get(id))
+  const closed = holding.filter((id) => sessions.get(id) && !closedHere.has(id))
   closed.forEach((id) => closedAt.set(id, closedAt.get(id) ?? now))
-  const since = (id: string) => closedAt.get(id) ?? now
+  const since = (id: string) => closedAt.get(id)!
   return closed
     .filter((id) => now - since(id) < KEPT_AFTER_CLOSING_MS)
     .sort((a, b) => since(b) - since(a))
@@ -93,11 +95,11 @@ export function closedTabsToKeep(
 }
 
 export function rememberSavedConversations(
-  { sessions, closedAt }: DraftConversations,
+  { sessions, openTabs, closedAt }: DraftConversations,
   saved: ReadonlyMap<string, MobileNativeChatSavedDraft>
 ): void {
   for (const [tabId, draft] of saved) {
-    if (draft.closedAt && !closedAt.has(tabId)) {
+    if (draft.closedAt && !closedAt.has(tabId) && !openTabs.has(tabId)) {
       closedAt.set(tabId, draft.closedAt)
     }
     // Drafts saved before sessions were kept still name theirs in the host's first tab id.
