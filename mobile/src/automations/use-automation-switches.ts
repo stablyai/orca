@@ -16,11 +16,11 @@ export function useAutomationSwitches(
     failed: (title: string, reason: string) => void
   }
 ) {
-  const t = useMobileTranslation()
+  const translate = useMobileTranslation()
   const { valueOf, flip } = useOptimisticSwitches()
-  const latest = useRef({ catalog, on, t })
+  const latest = useRef({ catalog, on, t: translate })
   useLayoutEffect(() => {
-    latest.current = { catalog, on, t }
+    latest.current = { catalog, on, t: translate }
   })
   const toggle = useCallback(
     (row: MobileAutomationRow, enabled: boolean) => {
@@ -43,15 +43,15 @@ export function useAutomationSwitches(
           }
         )
         if (failure) {
-          const { on: tell, t: say } = latest.current
+          const { on: tell, t } = latest.current
           if (failure !== 'outcome-unknown') {
             triggerError()
           }
           tell.failed(
-            say('home.automationsTab.toggleFailed', 'Couldn’t update {{name}}', { name }),
+            t('home.automationsTab.toggleFailed', 'Couldn’t update {{name}}', { name }),
             failure === 'outcome-unknown'
-              ? automationOutcomeUnknownMessage(say)
-              : automationErrorMessage(failure.failure, say)
+              ? automationOutcomeUnknownMessage(t)
+              : automationErrorMessage(failure.failure, t)
           )
         }
       })
