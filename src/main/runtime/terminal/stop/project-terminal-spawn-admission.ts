@@ -15,9 +15,9 @@ import {
   getRepoSshConnectionId
 } from '#shared/execution-host/execution-host'
 import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
-import { getFolderWorkspaceWorktreeHostId } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { resolveKeyedFolderWorkspaceFromStore } from '../../workspaces/catalog/workspace-selector-candidates'
 
 /** Admits a terminal spawn: not during an update's last census, and not into a project removed from its host. */
 export class ProjectTerminalSpawnAdmission {
@@ -100,7 +100,7 @@ export class ProjectTerminalSpawnAdmission {
 
 type CheckoutMetaStore =
   | (Pick<RuntimeStore, 'peekWorktreeMetaForHost'> &
-      Partial<Pick<RuntimeStore, 'getFolderWorkspace'>>)
+      Partial<Pick<RuntimeStore, 'getFolderWorkspaces' | 'getProjectGroups' | 'getRepos'>>)
   | null
   | undefined
 
@@ -108,13 +108,24 @@ function readCheckoutMeta(
   store: CheckoutMetaStore,
   target: HostWorktreeTarget
 ): { instanceId?: string; createdAt?: number } | undefined {
-  const parsed = parseWorkspaceKey(target.id)
-  if (parsed?.type === 'folder') {
-    const folder = store?.getFolderWorkspace?.(parsed.folderWorkspaceId)
-    if (!folder || getFolderWorkspaceWorktreeHostId(folder) !== target.hostId) {
+  if (parseWorkspaceKey(target.id)?.type === 'folder') {
+    if (!store?.getRepos) {
       return undefined
     }
-    return { instanceId: folder.id, createdAt: folder.createdAt }
+    try {
+      const folder = resolveKeyedFolderWorkspaceFromStore(
+        {
+          getFolderWorkspaces: store.getFolderWorkspaces,
+          getProjectGroups: store.getProjectGroups,
+          getRepos: store.getRepos
+        },
+        target.id,
+        target.hostId
+      )
+      return folder ? { instanceId: folder.id, createdAt: folder.createdAt } : undefined
+    } catch {
+      return undefined
+    }
   }
   const meta = store?.peekWorktreeMetaForHost?.(target.id, target.hostId)
   return meta ? { instanceId: meta.instanceId } : undefined
@@ -163,8 +174,8 @@ async function assertExpectedCheckoutUnderLease(
     opts.onExpectedCheckoutConfirmed?.(expected.recordedInstanceId)
     return
   }
-  const meta = target ? readCheckoutMeta(store, target) : undefined
   if (target && parseWorkspaceKey(target.id)?.type === 'folder') {
+    const meta = readCheckoutMeta(store, target)
     if (!meta?.instanceId) {
       throw new CheckoutIdentityChangedError()
     }
@@ -175,6 +186,7 @@ async function assertExpectedCheckoutUnderLease(
   const workspace = target
     ? await opts.resolveExpectedCheckoutWorkspace?.().catch(() => null)
     : null
+  const meta = target ? readCheckoutMeta(store, target) : undefined
   const workspaceInstanceId = workspace?.instanceId ?? undefined
   const metaInstanceId = meta?.instanceId
   // Reject fallback/stale snapshots lacking instanceId or disagreeing with current host metadata.

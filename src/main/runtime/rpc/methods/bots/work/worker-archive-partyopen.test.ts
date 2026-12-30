@@ -16,7 +16,7 @@ import { TerminalWorkspaceTargets } from '../../../../terminal/launch/terminal-w
 import { ProjectTerminalSpawnAdmission } from '../../../../terminal/stop/project-terminal-spawn-admission'
 import { WorktreeTerminalLeases } from '../../../../terminal/stop/worktree-terminal-leases'
 import { dispatchPtySpawn } from '../../../../../ipc/pty/spawn/spawn-dispatch'
-import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { spawnWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { verifyCheckoutIdentity } from '../../../../orchestration/workers/checkout-identity'
 import * as ptyRegistry from '../../../../../providers/pty/registry'
