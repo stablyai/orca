@@ -30232,7 +30232,8 @@
       "serveNotSupervised": "Este proceso orca serve no fue iniciado por un supervisor capaz de actualizar. Déjalo en ejecución y actualiza Orca mediante su gestor de servicios.",
       "serveUpdateIncomplete": "La actualización del servidor no se completó: {{reason}}",
       "rateLimitedInMinutes_many": "Se alcanzó el límite de velocidad de GitHub. Inténtalo de nuevo en aproximadamente {{count}} minutos.",
-      "rateLimitedInMinutesSignedOut_many": "Se alcanzó el límite de velocidad de GitHub. Inténtalo de nuevo en aproximadamente {{count}} minutos o ejecuta `gh auth login` para que Orca pueda usar el límite más alto de tu cuenta."
+      "rateLimitedInMinutesSignedOut_many": "Se alcanzó el límite de velocidad de GitHub. Inténtalo de nuevo en aproximadamente {{count}} minutos o ejecuta `gh auth login` para que Orca pueda usar el límite más alto de tu cuenta.",
+      "chatMoveInstallHeld": "Un chat se está moviendo entre ordenadores. Instala la actualización cuando termine el movimiento."
     },
     "automatic": {
       "downloading": "Descargando Orca {{version}}…",

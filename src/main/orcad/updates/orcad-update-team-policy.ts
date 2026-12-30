@@ -79,8 +79,10 @@ export function orcadPolicyErrorStatus(message: string): {
   if (message === REMOTE_UPDATE_SERVER_POLICY_BLOCKED_CODE) {
     return { message: POLICY_BLOCKED_STATUS_MESSAGE, retryable: false }
   }
-  if (message === updaterFailureText('updateServerUnreachable')) {
-    return { ...updaterCodedMessage('updateServerUnreachable'), retryable: true }
+  for (const code of ['updateServerUnreachable', 'chatMoveInstallHeld'] as const) {
+    if (message === updaterFailureText(code)) {
+      return { ...updaterCodedMessage(code), retryable: true }
+    }
   }
   return { message, retryable: true }
 }

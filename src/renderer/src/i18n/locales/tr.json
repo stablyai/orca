@@ -29569,7 +29569,8 @@
       "runningInstancesCheckFailed": "Çalışan diğer Orca örnekleri denetlenemedi. Orca açık kalmaya devam ediyor. Tekrar deneyin. Denetim başarısız olmaya devam ederse diğer Orca örneklerini ve arka plandaki orca serve sunucularını kapatın, ardından güncellemenin çıkışta yüklenmesi için Orca'dan çıkın. Sonrasında Orca'yı yeniden açın.",
       "serveRestartPrepareFailed": "Denetimli sunucu yeniden başlatması hazırlanamadı. Orca çalışmaya devam ediyor.",
       "serveNotSupervised": "Bu orca serve işlemi güncelleme destekli bir denetleyici tarafından başlatılmadı. Çalışır durumda bırakın ve Orca'yı hizmet yöneticisi üzerinden güncelleyin.",
-      "serveUpdateIncomplete": "Sunucu güncellemesi tamamlanmadı: {{reason}}"
+      "serveUpdateIncomplete": "Sunucu güncellemesi tamamlanmadı: {{reason}}",
+      "chatMoveInstallHeld": "Bir sohbet bilgisayarlar arasında taşınıyor. Taşıma bittiğinde güncellemeyi yükleyin."
     },
     "automatic": {
       "downloading": "Orca {{version}} indiriliyor…",

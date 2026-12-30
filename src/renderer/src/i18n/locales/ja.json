@@ -29622,7 +29622,8 @@
       "runningInstancesCheckFailed": "他の実行中 Orca インスタンスを確認できませんでした。Orca は開いたままです。もう一度お試しください。確認に失敗し続ける場合は、他の Orca インスタンスとバックグラウンドの orca serve サーバーを閉じ、Orca を終了して終了時にアップデートをインストールさせてください。その後 Orca を開き直してください。",
       "serveRestartPrepareFailed": "スーパーバイザー管理下のサーバー再起動を準備できませんでした。Orca は実行を継続します。",
       "serveNotSupervised": "この orca serve プロセスはアップデート対応のスーパーバイザーから起動されていません。そのまま実行を続け、サービスマネージャー経由で Orca をアップデートしてください。",
-      "serveUpdateIncomplete": "サーバーのアップデートが完了しませんでした: {{reason}}"
+      "serveUpdateIncomplete": "サーバーのアップデートが完了しませんでした: {{reason}}",
+      "chatMoveInstallHeld": "チャットをコンピューター間で移動しています。移動が完了してからアップデートをインストールしてください。"
     },
     "automatic": {
       "downloading": "Orca {{version}} をダウンロード中…",

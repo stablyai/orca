@@ -85,6 +85,15 @@ export class InstallPreparation {
 
     handoff.reset()
     status.notifyWindow('updater:quitAndInstallAborted')
+    if (!wslHold && !automatic && chatMoveInstallHeld()) {
+      requiredRestart.sendInstallFailure({
+        state: 'error',
+        version,
+        retryAction: 'install',
+        ...updaterCodedMessage('chatMoveInstallHeld')
+      })
+      return false
+    }
     if (!wslHold) {
       // Live sessions deliberately hold the restart; the update stays ready and a later check retries.
       status.send({ state: 'downloaded', version, automaticInstallHeld: true }, { force: true })

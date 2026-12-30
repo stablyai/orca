@@ -122,7 +122,7 @@ describe('terminal admission across an install', () => {
       releaseChatMoveInstall('two')
       releaseChatMoveInstall('one')
       starting.release()
-      await expect(installing).rejects.toThrow('remote_update_busy')
+      await expect(installing).rejects.toThrow('A chat is moving between computers.')
       expect(existsSync(server.intentPath)).toBe(false)
       await server.expectOpenToTerminals()
     } finally {

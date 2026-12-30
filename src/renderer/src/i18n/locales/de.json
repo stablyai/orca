@@ -29549,7 +29549,8 @@
       "runningInstancesCheckFailed": "Es konnte nicht geprüft werden, ob weitere Orca-Instanzen laufen. Orca bleibt geöffnet. Versuche es erneut. Wenn die Prüfung weiterhin fehlschlägt, schließe die anderen Orca-Instanzen und laufende orca serve-Server im Hintergrund und beende Orca, damit das Update beim Beenden installiert wird. Öffne Orca danach erneut.",
       "serveRestartPrepareFailed": "Der überwachte Server-Neustart konnte nicht vorbereitet werden. Orca läuft weiter.",
       "serveNotSupervised": "Dieser orca serve-Prozess wurde nicht von einem updatefähigen Supervisor gestartet. Lass ihn weiterlaufen und aktualisiere Orca über dessen Dienstmanager.",
-      "serveUpdateIncomplete": "Das Server-Update wurde nicht abgeschlossen: {{reason}}"
+      "serveUpdateIncomplete": "Das Server-Update wurde nicht abgeschlossen: {{reason}}",
+      "chatMoveInstallHeld": "Ein Chat wird zwischen Computern verschoben. Das Update nach Abschluss des Verschiebens installieren."
     },
     "automatic": {
       "downloading": "Orca {{version}} wird heruntergeladen…",

@@ -30328,7 +30328,8 @@
       "serveNotSupervised": "Ce processus orca serve n'a pas été démarré par un superviseur capable de gérer les mises à jour. Laissez-le en cours d'exécution et mettez à jour Orca via son gestionnaire de services.",
       "serveUpdateIncomplete": "La mise à jour du serveur ne s'est pas terminée : {{reason}}",
       "rateLimitedInMinutes_many": "Limite de débit GitHub atteinte. Réessayez dans environ {{count}} minutes.",
-      "rateLimitedInMinutesSignedOut_many": "Limite de débit GitHub atteinte. Réessayez dans environ {{count}} minutes ou exécutez `gh auth login` pour qu'Orca puisse utiliser la limite plus élevée de votre compte."
+      "rateLimitedInMinutesSignedOut_many": "Limite de débit GitHub atteinte. Réessayez dans environ {{count}} minutes ou exécutez `gh auth login` pour qu'Orca puisse utiliser la limite plus élevée de votre compte.",
+      "chatMoveInstallHeld": "Un chat est en cours de déplacement entre deux ordinateurs. Installez la mise à jour une fois le déplacement terminé."
     },
     "automatic": {
       "downloading": "Téléchargement d'Orca {{version}}…",

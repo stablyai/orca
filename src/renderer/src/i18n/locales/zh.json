@@ -29647,7 +29647,8 @@
       "runningInstancesCheckFailed": "无法检查是否有其他正在运行的 Orca 实例。Orca 将保持打开状态，请重试。如果检查持续失败，请关闭其他 Orca 实例和后台 orca serve 服务器，然后退出 Orca，让更新在退出时安装。完成后重新打开 Orca。",
       "serveRestartPrepareFailed": "无法准备受监管的服务器重启。Orca 将继续运行。",
       "serveNotSupervised": "此 orca serve 进程并非由支持更新的监管程序启动。请保持其运行，并通过对应的服务管理器更新 Orca。",
-      "serveUpdateIncomplete": "服务器更新未完成：{{reason}}"
+      "serveUpdateIncomplete": "服务器更新未完成：{{reason}}",
+      "chatMoveInstallHeld": "聊天正在计算机之间移动。移动完成后再安装更新"
     },
     "automatic": {
       "downloading": "正在下载 Orca {{version}}…",

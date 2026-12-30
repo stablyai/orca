@@ -69,6 +69,8 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
   },
   releaseNotReady: () =>
     translate('updates.failure.releaseNotReady', UPDATER_FAILURE_COPY.releaseNotReady),
+  chatMoveInstallHeld: () =>
+    translate('updates.failure.chatMoveInstallHeld', UPDATER_FAILURE_COPY.chatMoveInstallHeld),
   updateServerUnreachable: () =>
     translate(
       'updates.failure.updateServerUnreachable',
