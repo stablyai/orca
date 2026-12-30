@@ -83,11 +83,21 @@ export function parseGrokResetDescription(isoString: string | null | undefined):
     : formatUsageLimitResetClock(resetsAt, Date.now(), undefined, { short: true })
 }
 
+/** Undefined when the login is unnamed, so two unnamed logins never count as the same one. */
+export function grokLoginIdentity(
+  session: Pick<GrokAuthSession, 'email' | 'userId'>
+): string | undefined {
+  return session.userId?.trim() || session.email?.trim() || undefined
+}
+
 export function billingUsageResult(
   windows: { weekly?: RateLimitWindow | null; monthly?: RateLimitWindow | null },
+  subscriptionTier: string | undefined,
   session: GrokAuthSession
 ): ProviderRateLimits {
-  const provenance = grokAuthProvenance(session)
+  const tier = subscriptionTier?.trim()
+  const authLabel = session.email?.trim() || session.userId || 'Grok account'
+  const provenance = tier ? `${authLabel} (${tier})` : authLabel
   return {
     provider: 'grok',
     session: null,
@@ -98,14 +108,10 @@ export function billingUsageResult(
     status: 'ok',
     usageMetadata: {
       source: 'oauth',
-      authProvenance: provenance
+      authProvenance: provenance,
+      loginIdentity: grokLoginIdentity(session)
     }
   }
-}
-
-/** Stable account identity shared by ok readings and delegated-refresh errors of the same login. */
-export function grokAuthProvenance(session: Pick<GrokAuthSession, 'email' | 'userId'>): string {
-  return session.email?.trim() || session.userId || 'Grok account'
 }
 
 export function grokHelpListsSubcommand(
@@ -179,7 +185,8 @@ export function parseGrokCliUsageStdout(
     resetDescription: parseGrokResetDescription(resetsAt)
   }
   const tier = plan?.trim()
-  const authProvenance = grokAuthProvenance(session)
+  const authLabel = session.email?.trim() || session.userId || 'Grok account'
+  const authProvenance = tier ? `${authLabel} (${tier})` : authLabel
   return {
     provider: 'grok',
     session: null,
@@ -189,6 +196,6 @@ export function parseGrokCliUsageStdout(
     updatedAt: Date.now(),
     error: null,
     status: 'ok',
-    usageMetadata: { source: 'cli', authProvenance }
+    usageMetadata: { source: 'cli', authProvenance, loginIdentity: grokLoginIdentity(session) }
   }
 }

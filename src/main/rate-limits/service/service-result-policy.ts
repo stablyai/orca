@@ -12,7 +12,6 @@ import {
   isClaudeUsageWaitingForClaude,
   isCodexUsageWaitingForCodex
 } from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
-import { getDelegatedCliRefreshProvider } from '#shared/agent-usage/status-copy/delegated-cli-refresh-copy'
 import {
   isWslDistroNotRunningRefusal,
   wslNotRunningRefusalDistro
@@ -31,11 +30,14 @@ export function hasKnownProvenanceChange(
 ): boolean {
   const previousProvenance = previous?.usageMetadata?.authProvenance
   const freshProvenance = fresh.usageMetadata?.authProvenance
+  const previousLogin = previous?.usageMetadata?.loginIdentity
+  const freshLogin = fresh.usageMetadata?.loginIdentity
   const previousSlot =
     previous?.usageMetadata?.readingAccount ?? previous?.usageMetadata?.attemptedAccount
   const freshSlot = fresh.usageMetadata?.attemptedAccount
   const refusedDistro = wslNotRunningRefusalDistro(fresh.error)
   return (
+    (previousLogin !== undefined && freshLogin !== undefined && previousLogin !== freshLogin) ||
     (previousProvenance !== undefined &&
       freshProvenance !== undefined &&
       previousProvenance !== freshProvenance &&
@@ -121,10 +123,14 @@ function mergeWithPrevious(
   }
 
   const failureKind = fresh.usageMetadata?.failureKind
+  const freshLogin = fresh.usageMetadata?.loginIdentity
+  const isSameKnownLogin =
+    freshLogin !== undefined && freshLogin === previous.usageMetadata?.loginIdentity
   // Only these lapsed tokens renew themselves when their CLI next runs; others may be a real expiry.
   const staleThresholdMs =
     failureKind === 'rate-limited' ||
-    getDelegatedCliRefreshProvider(fresh) !== null ||
+    ((fresh.provider === 'kimi' || fresh.provider === 'mistral-vibe' || isSameKnownLogin) &&
+      failureKind === 'delegated-refresh-required') ||
     isClaudeUsageWaitingForClaude(fresh) ||
     isCodexUsageWaitingForCodex(fresh)
       ? LONG_STALE_THRESHOLD_MS
