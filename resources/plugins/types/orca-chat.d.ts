@@ -1,6 +1,7 @@
 // Author typings for a plugin that connects a chat app (`contributes.chatApps`).
 // Type-only: `import type { ChatApp } from 'orca/chat'`; there is no runtime module.
-// Switched off: no chat app can be connected yet, and all of this can still change.
+// A trial, not version 1: only Orca's own test builds read it. All of this can still change, and a
+// plugin written for the trial is refused once the trial is over.
 
 /* oxlint-disable typescript/consistent-type-definitions -- each optional part adds to these interfaces */
 
@@ -37,7 +38,7 @@ declare module 'orca/chat' {
     me: Person // who the bot is, with the same id as when it writes
     server?: string // its address, if the app runs on many servers
     limits: Limits // what Orca must know before it sends
-    send(post: Outgoing, signal: AbortSignal): Promise<Result<Sent>>
+    send(post: Outgoing, signal: AbortSignal): Promise<ChatResult<Sent>>
     close(): Promise<void>
   }
   export interface Limits {
@@ -66,8 +67,11 @@ declare module 'orca/chat' {
     sender: Person
     sentAt?: number // milliseconds since 1970; left out if the app does not say
     text: string // only the sender's own words, without the mention of the bot
-    addressed: 'me' | 'others' | 'nobody'
-    replyTo?: Quote & { id: string } // the message it answers, only if the person picked it
+    // What the sender passed on, never in `text`: there it could answer a question or allow
+    // something. Orca takes no message without it: [] if there is nothing.
+    forwarded: Quote[]
+    addressed: 'me' | 'others' | 'nobody' // by the sender's own words
+    replyTo?: Quote // the message it answers, only if the person picked it
     threadStart?: Quote & { id: string } // the first message of its thread; the bot reads it once
   }
   export interface Outgoing {
@@ -88,9 +92,12 @@ declare module 'orca/chat' {
     bot?: true
   }
   export interface Quote {
-    sender?: Person
+    // words of somebody else
+    // Both ids are left out if the app does not say. In `replyTo` also if it is of another chat.
+    id?: string
+    sender?: Partial<Person>
     text?: string
-  } // words of somebody else
+  }
   export interface MessageAt {
     chat: string
     thread?: string
@@ -101,7 +108,7 @@ declare module 'orca/chat' {
     // in orca-plugin.json, contributes.chatApps
     id: string
     name: string
-    chatApi: 1 // Orca refuses a version it does not know
+    chatApi: 'trial-2' // Orca refuses every other one: a plugin for a trial never runs in a later Orca
     fields?: Field[] // what the person types in, e.g. server and token
   }
   export interface Field {
@@ -118,6 +125,9 @@ declare module 'orca/chat' {
     | { kind: 'never'; why: 'expired' | 'too-long' | 'gone' | 'refused'; text?: string }
     | { kind: 'unknown' } // also when the function throws or takes too long
 
+  // For what is done in a chat. moved: the group has this new id now, and nothing was done; see below.
+  export type ChatResult<Got = unknown> = Result<Got> | { kind: 'moved'; to: string }
+
   export interface Sent {
     id?: string // without it the post cannot be edited
     thread?: string // the thread it is in now; not one that only a reply would open
@@ -130,10 +140,10 @@ declare module 'orca/chat' {
   // Leave `edit` out if the app cannot post without a sound: `edit` is what asks for this post.
 
   export interface Connection {
-    edit?(at: MessageAt, change: Change, signal: AbortSignal): Promise<Result>
+    edit?(at: MessageAt, change: Change, signal: AbortSignal): Promise<ChatResult>
   }
   export interface Change {
-    text: string // Markdown, as in Outgoing
+    text: string // Markdown, as in Outgoing; always the whole post, not only what is new
   }
   export interface Outgoing {
     working?: true
@@ -142,25 +152,17 @@ declare module 'orca/chat' {
   // Take a post away.
 
   export interface Connection {
-    remove?(at: MessageAt, signal: AbortSignal): Promise<Result>
+    remove?(at: MessageAt, signal: AbortSignal): Promise<ChatResult>
   }
 
   // A sign that the bot is on it, on the question. Renew one that fades until `on` is false.
 
   export interface Connection {
-    busy?(at: MessageAt, on: boolean, signal: AbortSignal): Promise<Result> // at: the question
+    busy?(at: MessageAt, on: boolean, signal: AbortSignal): Promise<ChatResult> // at: the question
   }
 
-  // Orca does not call the parts below yet.
+  // Files in. `download` writes one to `path`; `at` is the message that brought it.
 
-  // Files in and out.
-
-  export interface Limits {
-    files?: { maxBytes: number; perPost?: number; withText?: number }
-  }
-  export interface Outgoing {
-    files?: { name: string; path: string }[]
-  }
   export interface Incoming {
     files?: IncomingFile[]
   }
@@ -170,46 +172,126 @@ declare module 'orca/chat' {
   export interface IncomingFile {
     id: string
     name: string
-    transcript?: string
-  } // of a voice message
+  }
 
   export interface Connection {
     download?(
       file: { id: string; at: MessageAt; path: string; maxBytes: number },
       signal: AbortSignal
-    ): Promise<Result>
+    ): Promise<ChatResult> // never, too-long: it has more than maxBytes
   }
 
-  // Buttons and forms.
+  // Files out. Each comes in a post of its own, with an empty text.
 
   export interface Limits {
-    buttons?: { max: number; forms?: number }
-  } // forms: most questions
+    files?: { maxBytes: number }
+  }
+  export interface Outgoing {
+    files?: { name: string; path: string }[]
+  }
+
+  // Tables, headings and tags.
+
+  export interface TextLimits {
+    rich?: ('tables' | 'headings')[] // what the app can show besides the simple text
+    // Without it the names in a text ring nobody, and no `tags` come.
+    mentions?: true
+  }
+  // Where a text names a person. Counted like a JavaScript string (UTF-16), as Telegram does it:
+  // text.slice(offset, offset + length) is '@Maya Lind'. In a post, put in the tag of your app
+  // before you change anything else, the last one first. All other text is plain words.
+  export interface Tag {
+    offset: number
+    length: number
+    person: string // the id
+  }
+  export interface Outgoing {
+    tags?: Tag[] // in order; only people whom Orca knows from this chat
+  }
+  export interface Incoming {
+    tags?: Tag[] // only what the app itself calls a tag, never one read out of the text
+  }
+
+  // Earlier messages. Orca asks when the bot is named in a group, and goes on without after 2 seconds.
+
+  export interface Connection {
+    history?(
+      // before: a message id. Orca leaves out what is not of exactly this chat and thread; without a
+      // thread, what is in one.
+      from: { chat: string; thread?: string; before?: string },
+      limit: number,
+      signal: AbortSignal
+    ): Promise<ChatResult<{ messages: Incoming[] }>> // the last ones, oldest first, also those of the bot
+  }
+
+  // Buttons: for a choice, to allow or deny something, and to stop the work. With more of them than
+  // `max` a choice is answered by typing, and an approval in Orca.
+  // This part may change: no app that wants its answer within seconds has used it yet.
+
+  export interface Limits {
+    buttons?: ButtonLimits
+  }
+  export interface ButtonLimits {
+    max: number
+  }
   export interface Outgoing {
     buttons?: Button[]
   }
   export interface Change {
-    buttons?: Button[]
-  } // left out: they stay; empty: they go
+    buttons: Button[]
+  } // all that the post has from now on
   export interface Button {
     id: string // at most 40 plain characters; give it back unchanged
-    label: string
+    label: string // a long one also stands in the text of the post
     style?: 'good' | 'bad' // for example Allow and Deny
-    form?: true // pressing it brings a form
   }
 
   export interface Chat {
-    pressed?(press: Press): Promise<{
-      note?: string // only for this person
-      post?: Change // the new look of the post
-      form?: Question[] // show it now
-    }>
+    // Answers within 2 seconds. Apply all of it at once: some apps allow it only now. If it rejects,
+    // tell the person to try again, and never show it as a yes.
+    pressed?(press: Press): Promise<PressAnswer>
   }
   export interface Press {
     id: string // of this press, so that a repeated one counts once
     at: MessageAt // the post with the button
     button: string
     sender: Person
+  }
+  export interface PressAnswer {
+    note?: string // only for this person
+    post?: { text?: string; buttons: Button[] } // its new look; without a text it keeps its own
+  }
+
+  // A group gets a new id, for example when it grows. For Orca it stays the same group: who may ask,
+  // its conversations and the answers that wait. Say so with `chatChanged` before the first message
+  // with the new id, or as the answer to a call in that chat; as often as the app says it. Of these
+  // calls Orca repeats only `send`, to the new id: the messages of before are not there. Threads keep
+  // their ids; if one is not there any more, answer `gone`. Orca takes only a group that it had a
+  // message from, and only a new id that it never saw, at most 20 times for one group.
+  // Orca does nothing yet when the bot joins or leaves.
+
+  export interface Chat {
+    chatChanged?(change: ChatChange): Promise<void>
+  }
+  export type ChatChange =
+    | { what: 'moved'; from: string; chat: Place & { kind: 'group' } } // from: the old id
+    | { what: 'joined'; chat: Place; by?: Person } // by: who brought the bot in
+    | { what: 'left'; chat: Place }
+
+  // Orca does not call the parts below yet.
+
+  // Forms: several questions at once.
+
+  export interface ButtonLimits {
+    forms?: number // most questions
+  }
+  export interface Button {
+    form?: true // pressing it brings a form
+  }
+  export interface PressAnswer {
+    form?: Question[] // show it now
+  }
+  export interface Press {
     answers?: { question: string; picked?: string[]; typed?: string }[] // when a form is sent
   }
 
@@ -219,13 +301,6 @@ declare module 'orca/chat' {
     options?: { id: string; label: string; detail?: string }[]
     several?: true // more than one may be picked
     typed?: true // own words are allowed
-  }
-
-  // Tables, headings and tags.
-
-  export interface TextLimits {
-    rich?: ('tables' | 'headings')[] // what the app can show besides the simple text
-    mentions?: true // [@Maya](person:u123) in the text tags Maya
   }
 
   // A note for one person in a group.
@@ -240,7 +315,7 @@ declare module 'orca/chat' {
   // Reactions.
 
   export interface Connection {
-    react?(at: MessageAt, emoji: string, on: boolean, signal: AbortSignal): Promise<Result>
+    react?(at: MessageAt, emoji: string, on: boolean, signal: AbortSignal): Promise<ChatResult>
   }
   export interface Chat {
     reacted?(reaction: {
@@ -249,22 +324,6 @@ declare module 'orca/chat' {
       emoji: string
       sender: Person
     }): Promise<void>
-  }
-
-  // Forwarded messages.
-
-  export interface Incoming {
-    forwarded?: Quote[]
-  }
-
-  // Earlier messages.
-
-  export interface Connection {
-    history?(
-      from: { chat: string; thread?: string; before?: string }, // before: a message id
-      limit: number,
-      signal: AbortSignal
-    ): Promise<Result<{ messages: Incoming[] }>> // oldest first
   }
 
   // A person edits or deletes a message.
@@ -287,22 +346,15 @@ declare module 'orca/chat' {
 
   export interface Connection {
     find?(text: string, signal: AbortSignal): Promise<Result<{ people: Person[]; chats: Place[] }>>
-    canSee?(person: string, chat: string, signal: AbortSignal): Promise<Result<{ sees: boolean }>>
+    canSee?(
+      person: string,
+      chat: string,
+      signal: AbortSignal
+    ): Promise<ChatResult<{ sees: boolean }>>
   }
   export interface Person {
     handle?: string
   } // such as @maya, to tell two Mayas apart
-
-  // The bot joins, leaves, or a chat gets a new id.
-
-  export interface Chat {
-    chatChanged?(change: {
-      what: 'joined' | 'left' | 'moved'
-      chat: Place
-      from?: string // moved: the old id
-      by?: Person // joined: who brought the bot in
-    }): Promise<void>
-  }
 
   // Sign in with a QR code, a link or a code.
 

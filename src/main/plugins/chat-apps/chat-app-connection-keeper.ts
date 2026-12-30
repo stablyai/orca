@@ -15,6 +15,7 @@ import type { PluginChatConnection } from '../workers/parent-process/plugin-work
 import type { ChatAppAccount } from './chat-app-account-store'
 import type { ChatAppInbox, ChatAppInboxAccount } from './chat-app-inbox'
 import type { ChatAppOutbox } from './chat-app-outbox'
+import type { ChatAppPresses } from './chat-app-presses'
 import {
   ChatAppLine,
   type ChatAppConnectResult,
@@ -28,9 +29,10 @@ import { logChatApp, onChatAppPluginsChanged, runningChatApp } from './chat-app-
 export type ChatAppConnectionKeeperDeps = Pick<ChatAppLineDeps, 'store' | 'botExists'> & {
   inbox: Pick<
     ChatAppInbox,
-    'connected' | 'received' | 'seen' | 'people' | 'leave' | 'forget' | 'close'
+    'connected' | 'received' | 'moved' | 'seen' | 'people' | 'leave' | 'forget' | 'close'
   >
   outbox: Pick<ChatAppOutbox, 'connected' | 'disconnected' | 'repliesFilled'>
+  presses: Pick<ChatAppPresses, 'pressed' | 'forget'>
   bot: (botId: string) => Bot | undefined
   clearPluginData: (pluginKey: string, account: string) => void | Promise<void>
   /** From before `forgetBot` until the bot is gone: no login may come after the mark. */
@@ -376,6 +378,17 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
         }
         await this.deps.inbox.received(account, message, () => this.claim(record, message))
       },
+      moved: async (record, from, to) => {
+        const id = listedId(record)
+        if (id && !(await this.deps.inbox.moved(id, from, to))) {
+          const why = 'Orca never took a message from the old id, or it knows the new one already'
+          logChatApp(record.pluginKey, `the new id of a chat was not taken: ${why}`)
+        }
+      },
+      pressed: async (record, press) => {
+        const account = talker(record)
+        return account ? this.deps.presses.pressed(account, press) : {}
+      },
       seen: async (record) => {
         const id = listedId(record)
         return id ? this.deps.inbox.seen(id) : undefined
@@ -400,6 +413,7 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
           (other) => !other.leaving && listedId(other) === id
         )
         if (id && !again) {
+          this.deps.presses.forget(id)
           await this.deps.inbox.forget(id)
         }
       },
