@@ -1,11 +1,5 @@
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
-import { toVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
-import {
-  getExecutionHostIdFromWorktreeHostIdentity,
-  isWorktreeHostIdentity
-} from '#shared/worktree/host-qualified-identity'
 import type {
   RuntimeWorktreePsResult,
   RuntimeWorktreePsSummary
@@ -15,10 +9,7 @@ import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { THREAD_HOME_GROUP_PREFIX } from '#shared/folder-workspaces/thread-home'
 import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
-import {
-  normalizeWorkspaceSessionKeyToWorkspaceId,
-  parseWorkspaceKey
-} from '#shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { isLegacyThreadHomeFolder, isThreadFolder } from '../../repositories/thread-home'
 import { runtimeHiddenHostIds, withoutHiddenHosts } from '../catalog/runtime-visible-catalog'
 import { buildWorktreeListingPage } from '../catalog/worktree-listing-host-scope'
@@ -52,6 +43,13 @@ function isInUse(summary: RuntimeWorktreePsSummary): boolean {
   )
 }
 
+/** Slept shells and chats are reachable only from their workspace's row. */
+function hasSavedTabs(session: WorkspaceSessionState | undefined, workspaceId: string): boolean {
+  return Boolean(
+    session?.tabsByWorktree?.[workspaceId]?.length || session?.unifiedTabs?.[workspaceId]?.length
+  )
+}
+
 /** A multi-repo workspace's row covers its checkouts, as in the desktop sidebar. */
 function markIdleCompanionCheckouts(
   store: WorkspaceOverviewDeps['host']['store'],
@@ -67,74 +65,18 @@ function markIdleCompanionCheckouts(
     if (!summary || isInUse(summary)) {
       continue
     }
-    const session = store?.getWorkspaceSession(summary.hostId ?? 'local')
-    // Slept shells and chats are reachable only from this row.
-    if (
-      !session?.tabsByWorktree?.[worktree.id]?.length &&
-      !session?.unifiedTabs?.[worktree.id]?.length
-    ) {
+    if (!hasSavedTabs(store?.getWorkspaceSession(summary.hostId ?? 'local'), worktree.id)) {
       summary.idleCompanion = true
     }
   }
 }
 
-function matchesLocalSessionKey(key: string, worktreeId: string): boolean {
-  if (
-    isWorktreeHostIdentity(key) &&
-    getExecutionHostIdFromWorktreeHostIdentity(key) !== LOCAL_EXECUTION_HOST_ID
-  ) {
-    return false
-  }
-  return normalizeWorkspaceSessionKeyToWorkspaceId(key) === worktreeId
-}
-
-function hasOpenEditorTab(
-  worktreeId: string,
-  tabs: WorkspaceOverviewDeps['tabs']['mobileSessionTabsByWorktree'],
-  session: WorkspaceSessionState | null | undefined
-): boolean {
-  const snapshot = tabs.get(worktreeId)
-  if (snapshot) {
-    return snapshot.tabs.some((tab) => tab.type === 'file' || tab.type === 'markdown')
-  }
-  for (const [key, files] of Object.entries(session?.openFilesByWorktree ?? {})) {
-    if (
-      matchesLocalSessionKey(key, worktreeId) &&
-      files.some((file) => file.mirroredFromRuntimeSession !== true)
-    ) {
-      return true
-    }
-  }
-  for (const [key, list] of Object.entries(session?.unifiedTabs ?? {})) {
-    if (
-      matchesLocalSessionKey(key, worktreeId) &&
-      list.some(
-        (tab) =>
-          (!tab.executionHostId || tab.executionHostId === LOCAL_EXECUTION_HOST_ID) &&
-          toVisibleTabType(tab.contentType) === 'editor'
-      )
-    ) {
-      return true
-    }
-  }
-  return false
-}
-
 /** Threads without a project use Orca-managed folders, so closed ones would bury real workspaces. */
 function dropClosedThreadFolders(
-  summaries: OverviewDraft['summaries'],
-  tabs: WorkspaceOverviewDeps['tabs']['mobileSessionTabsByWorktree'],
-  getLocalSession: () => WorkspaceSessionState | null | undefined
+  store: WorkspaceOverviewDeps['host']['store'],
+  tabs: WorkspaceOverviewDeps['tabs'],
+  summaries: OverviewDraft['summaries']
 ): void {
-  let localSession: WorkspaceSessionState | null | undefined
-  let localSessionLoaded = false
-  const readLocalSession = () => {
-    if (!localSessionLoaded) {
-      localSession = getLocalSession()
-      localSessionLoaded = true
-    }
-    return localSession
-  }
   for (const [key, summary] of summaries) {
     if (
       isInUse(summary) ||
@@ -143,14 +85,18 @@ function dropClosedThreadFolders(
     ) {
       continue
     }
-    const scope = parseWorkspaceKey(summary.worktreeId)
+    const id = summary.worktreeId
+    const scope = parseWorkspaceKey(id)
     if (scope?.type !== 'folder') {
       continue
     }
+    const session = store?.getWorkspaceSession('local')
     if (
       isThreadFolder(scope.folderWorkspaceId, summary.path) ||
       (isLegacyThreadHomeFolder(summary.path) &&
-        !hasOpenEditorTab(summary.worktreeId, tabs, readLocalSession()))
+        !hasSavedTabs(session, id) &&
+        !session?.openFilesByWorktree?.[id]?.length &&
+        !tabs.mobileSessionTabsByWorktree.get(id)?.tabs.length)
     ) {
       summaries.delete(key)
     }
@@ -227,9 +173,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       placedAt: hostReadMarks ? (source) => this.deps.threads.placedAt(source) : null
     })
     if (!agentInventory && worktreeId === undefined) {
-      dropClosedThreadFolders(summaries, this.deps.tabs.mobileSessionTabsByWorktree, () =>
-        host.store?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
-      )
+      dropClosedThreadFolders(host.store, this.deps.tabs, summaries)
       markIdleCompanionCheckouts(host.store, draft.getSummary, resolvedWorktrees)
     }
 
