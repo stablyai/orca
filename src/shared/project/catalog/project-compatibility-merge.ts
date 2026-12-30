@@ -233,6 +233,9 @@ export function mergePreviousProjectMetadata(
   } else if (previous.localWindowsRuntimePreference !== undefined) {
     // Why: a remote runtime's local Windows preference must not overwrite the client-local project runtime setting.
     project.localWindowsRuntimePreference = previous.localWindowsRuntimePreference
+  } else if (localRepo) {
+    // Why: absence is also a local preference: the checkout inherits this device's default (or its WSL share).
+    delete project.localWindowsRuntimePreference
   }
   return {
     ...project,
