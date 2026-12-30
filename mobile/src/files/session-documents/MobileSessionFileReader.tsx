@@ -2,7 +2,7 @@ import { MobileFileMediaPreview } from '../media/MobileFileMediaPreview'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { FlatList, View, Text, Pressable, Platform, type ListRenderItem } from 'react-native'
-import { Check, Copy, MessageSquare, Send } from 'lucide-react-native'
+import { MessageSquare, Send } from 'lucide-react-native'
 import {
   buildPlainMobileDiffSyntaxLines,
   highlightMobileDiffLines,
@@ -32,6 +32,7 @@ import type {
 import type { FileDocState } from './session-document-state'
 import { DiffLineRow } from '../../source-control/review/review-notes/MobileSessionDiffLineRow'
 import { sendableMobileDiffComments } from '../../source-control/review/review-notes/mobile-diff-comments'
+import { CopyIcon } from '../../components/code-presentation/CopyIcon'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { useDurableDraftField } from '../../drafts/durable-draft-fields'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -254,11 +255,12 @@ function FileReaderDocument({
                 accessibilityRole="button"
                 accessibilityLabel={t('session.fileReader.copyReviewNotes', 'Copy review notes')}
               >
-                {copied ? (
-                  <Check size={13} color={colors.textSecondary} strokeWidth={2.2} />
-                ) : (
-                  <Copy size={13} color={colors.textSecondary} strokeWidth={2.2} />
-                )}
+                <CopyIcon
+                  copied={copied}
+                  size={13}
+                  color={colors.textSecondary}
+                  strokeWidth={2.2}
+                />
                 <Text style={styles.diffNotesActionText}>
                   {copied ? copiedLabel : t('common.copy', 'Copy')}
                 </Text>
