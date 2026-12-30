@@ -117,6 +117,11 @@ describe('threads a desktop reports', () => {
     vi.setSystemTime(NOW + 90_000)
     const done = { state: 'done' as const, at: NOW + 1000, turn: last.turn }
     expect(report({ choice: done })?.choice?.state).toBe('done')
+    // Nor does a late word of that end bring it back.
+    const later = report({ choice: { ...done, at: NOW + 61_000 } })
+    expect(later?.choice?.at).toBe(NOW + 61_000)
+    report({ snooze: { endedAt: NOW + 60_000 } })
+    expect(store.savedSnooze(thread)?.row.returnedAt).toBeUndefined()
   })
 
   it('does not mark a thread done that went on since', () => {
