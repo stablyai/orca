@@ -9922,9 +9922,7 @@
           "973741a871": "Mantén disponibles las sesiones existentes de Gemini CLI. Las credenciales de Gemini no sirven para iniciar sesión en Antigravity.",
           "0c64dc2a64": "Gemini CLI (heredado)",
           "3d245ef7d9": "Codex informó que este inicio de sesión no está actualizado",
-          "589eba1eee": "Necesita volver a autenticarse",
           "b4c9450319": "{{value0}} usa su inicio de sesión predeterminado de Codex hasta que añadas una cuenta aquí.",
-          "93c47b333a": "Necesita iniciar sesión",
           "f2a265f8c7": "Predeterminado del sistema",
           "94d351af4a": "Cuentas de IA",
           "ef91cfa06b": "Codex",
@@ -9942,10 +9940,7 @@
           "0b4591ff93": "Elige dónde ver y añadir cuentas de Claude y Codex.",
           "0c67a2a1aa": "WSL no está disponible en esta máquina.",
           "2cd197025c": "Consulta y añade cuentas en {{value0}} o WSL.",
-          "fd62f37c24": "El inicio de sesión de Codex en {{value0}} está desactualizado.",
           "e4a28e8894": "Vuelve a iniciar sesión en Codex en {{value0}} antes de iniciar nuevas sesiones.",
-          "75ca9b718e": "Codex informó que la cuenta activa requiere un inicio de sesión nuevo. Reautentícala antes de iniciar nuevas sesiones de Codex.",
-          "e05d0ff737": "Usar el inicio de sesión de Claude en {{value0}}.",
           "8e6f0cb1d8": "La cookie de MiniMax no se guardó.",
           "8d61637a77": "Cookie de MiniMax guardada.",
           "b43e761fe5": "No se pudo actualizar la cookie de MiniMax.",
@@ -28374,18 +28369,14 @@
       "nextLaunch": "{{value0}} → {{value1}}. El próximo terminal de Claude que inicies usará esta cuenta. Los terminales de Claude en ejecución conservan su cuenta.",
       "systemDefault": "Predeterminado del sistema",
       "unnamedAccount": "Cuenta de Claude",
-      "systemDefaultNamed": "Predeterminado del sistema: {{value0}}",
       "systemDefaultMissingSignIn": "No se encontró ningún inicio de sesión de Claude para {{value0}}.",
       "systemDefaultExpiredSignIn": "En {{value0}}, vuelve a iniciar sesión en Claude.",
-      "systemDefaultSignInHelp": "Abre una nueva terminal en {{value0}}, ejecuta claude auth login y luego actualiza el uso.",
       "systemDefaultIsSaved": "Predeterminado del sistema ha iniciado sesión como {{value0}}, que también es una cuenta guardada. Puede que una versión anterior de Orca haya copiado ese inicio de sesión allí. Si no es tu propio inicio de sesión, selecciona Predeterminado del sistema y ejecuta claude /login.",
       "systemDefaultIsSavedDismiss": "Descartar",
       "signInRequired": "Inicia sesión de nuevo para usar esta cuenta",
-      "signInAgain": "Iniciar sesión de nuevo",
       "usageSignInLabel": "Iniciar sesión de nuevo",
       "usageSignInMessage": "Esta cuenta necesita que inicies sesión de nuevo.",
       "signIn": "Iniciar sesión",
-      "moreSignInOptions": "Más opciones de inicio de sesión",
       "copySignInLink": "Copiar el enlace de inicio de sesión en su lugar",
       "signInLinkCopyFailed": "No se pudo copiar el enlace.",
       "switchSessions": {
@@ -28460,14 +28451,15 @@
       "organizationSuffix": "Organización ···{{suffix}}",
       "personalOrganization": "Personal",
       "signedInAsOther": "Se inició sesión como {{value0}} en su lugar. Inicia sesión de nuevo para usar esta cuenta",
-      "signedInAsOtherInfo": "Requiere atención · Se inició sesión como {{value0}} en su lugar",
-      "signedInAsOtherShort": "Se inició sesión como {{value0}} en su lugar"
+      "signedInAsOtherShort": "Se inició sesión como {{value0}} en su lugar",
+      "systemDefaultSignInSteps": "Ejecuta esto en una terminal nueva en {{value0}} y luego actualiza el uso."
     },
     "codex": {
       "usageSignInLabel": "Sesión cerrada",
       "usageSignInMessage": "Inicia sesión para ver el uso.",
       "usageSignInSettingsMessage": "Abre Ajustes → Cuentas para iniciar sesión.",
-      "signInAgain": "Volver a iniciar sesión"
+      "signInAgain": "Volver a iniciar sesión",
+      "signInBeforeSessions": "Vuelve a iniciar sesión antes de abrir nuevas sesiones de Codex."
     },
     "hostSignIn": {
       "continue": "Continuar",
@@ -28513,7 +28505,8 @@
       "handle": "Reordenar {{account}}",
       "moveDown": "Bajar",
       "moveUp": "Subir",
-      "saveFailed": "No se pudo guardar el orden de las cuentas"
+      "saveFailed": "No se pudo guardar el orden de las cuentas",
+      "drag": "Arrastra para definir la prioridad"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} alcanzó su límite de uso. Solo tienes una cuenta de {{agent}} guardada, así que no hay otra a la que cambiar.",
@@ -28534,10 +28527,11 @@
       "codexSystemDefaultNote": "El cambio automático solo pasa a cuentas guardadas en Orca."
     },
     "pause": {
-      "pause": "Pausar cuenta del cambio automático",
-      "resume": "Reanudar cuenta para el cambio automático",
       "badge": "En pausa",
-      "badgeTooltip": "En pausa para el cambio automático"
+      "badgeTooltip": "En pausa para el cambio automático",
+      "pauseSwitching": "Pausar en el cambio automático",
+      "resumeSwitching": "Reanudar el cambio automático",
+      "inUse": "En uso, en pausa para el cambio automático"
     },
     "rowMenu": {
       "moreActions": "Más acciones",

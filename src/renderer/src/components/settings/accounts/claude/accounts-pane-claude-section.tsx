@@ -13,13 +13,19 @@ import { AccountProvider, useAccountFilter } from '../account-provider'
 import { AccountRosterStatus } from '../account-roster-status'
 import { managedProviderSummary } from '../managed-provider-summary'
 import { renderClaudeAccountRow } from './accounts-pane-claude-account-row'
-import { AccountCard, AccountCardPlaceholder } from '../account-card'
+import { AccountCard, AccountCardPlaceholder, AccountNameNote } from '../account-card'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
+import { SignInStepsButton } from '../account-problem'
+import { systemDefaultLabel } from '../system-default-label'
+import {
+  ClaudeSignInAgain,
+  claudeAccountNeedsSignIn,
+  claudeSystemDefaultProblem
+} from './claude-sign-in-again'
 import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
 import { getClaudeAccountRuntimeLabel, joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
-import { systemDefaultLabel } from '../system-default-label'
 import { SavedAccountList } from '../provider-account-list'
 import { orderedAccountList } from '../accounts-pane-order'
 import { getClaudeSystemDefaultAuthWarning } from '../../../../../../shared/agent-accounts/claude/claude-system-default-auth-warning'
@@ -97,8 +103,11 @@ function ClaudeAccounts({
         reading: summary.systemUsage
       })
     : null
-  const systemClaudeNeedsSignIn =
-    !skipsWslLanes && !shownLaneBlocked && systemDefaultAuthWarning !== null
+  const systemProblem = claudeSystemDefaultProblem(
+    skipsWslLanes || shownLaneBlocked ? null : systemDefaultAuthWarning,
+    accountRuntimeSentenceLabel,
+    t
+  )
   // Warn only with copy evidence; saving one’s own login as an account is normal.
   const systemDefaultIsSaved =
     !!systemDefaultEmail &&
@@ -108,6 +117,16 @@ function ClaudeAccounts({
       (account) => account.email.toLowerCase() === systemDefaultEmail.toLowerCase()
     )
   const systemLabel = systemDefaultLabel(t)
+  const systemIdentity = joinAccountDetails([
+    'Claude',
+    systemLabel,
+    systemDefaultEmail,
+    accountRuntime.label
+  ])
+  const systemSignIn = systemProblem && (
+    <SignInStepsButton identity={systemIdentity} problem={systemProblem} />
+  )
+  const accountInUse = visibleClaudeAccounts.find(({ id }) => id === summary.accountId)
   const showSystem = match(systemLabel, systemDefaultEmail)
   return (
     <AccountProvider
@@ -115,7 +134,14 @@ function ClaudeAccounts({
       name={name}
       count={summary.count}
       current={summary.current}
-      limits={systemClaudeNeedsSignIn ? null : summary.limits}
+      limits={systemProblem ? null : summary.limits}
+      signInAgain={
+        accountInUse && claudeAccountNeedsSignIn(accountInUse, model) ? (
+          <ClaudeSignInAgain account={accountInUse} model={model} t={t} />
+        ) : (
+          systemSignIn
+        )
+      }
       matches={showSystem}
       matchedCount={
         query
@@ -146,7 +172,9 @@ function ClaudeAccounts({
                 'claude',
                 claudeAccounts.accounts,
                 visibleClaudeAccounts,
-                claudeAction !== 'idle' || accountRuntimeUnavailable || wslCapabilitiesLoading
+                claudeAction !== 'idle' || accountRuntimeUnavailable || wslCapabilitiesLoading,
+                ({ id }) =>
+                  id !== summary.accountId && model.pausedAccounts?.isPaused('claude', id) === true
               )}
               resetKey={`${accountOwner.kind}:${accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
               t={t}
@@ -172,78 +200,31 @@ function ClaudeAccounts({
             />
             {showSystem && (
               <AccountCard
-                label={joinAccountDetails([
-                  'Claude',
-                  systemLabel,
-                  systemDefaultEmail,
-                  accountRuntime.label
-                ])}
+                label={systemIdentity}
                 selecting={claudeAction === 'select:system'}
-                info={
-                  !systemClaudeNeedsSignIn && <AccountUsageDetails limits={summary.systemUsage} />
-                }
-                usage={
-                  !systemClaudeNeedsSignIn ? (
-                    <AccountUsageSummary limits={summary.systemUsage} provider="claude" />
-                  ) : undefined
-                }
-                title={
-                  systemDefaultEmail
-                    ? t('accounts.claude.systemDefaultNamed', 'System default: {{value0}}', {
-                        value0: systemDefaultEmail
-                      })
-                    : systemLabel
-                }
+                info={<AccountUsageDetails limits={summary.systemUsage} />}
+                usage={<AccountUsageSummary limits={summary.systemUsage} provider="claude" />}
+                title={systemDefaultEmail ?? systemLabel}
+                tags={systemDefaultEmail ? <AccountNameNote>{systemLabel}</AccountNameNote> : null}
                 active={summary.systemActive}
-                attention={
-                  systemClaudeNeedsSignIn &&
-                  t('auto.components.settings.AccountsPane.93c47b333a', 'Needs sign-in')
-                }
+                problem={systemProblem}
+                action={systemSignIn}
                 detail={
-                  <>
-                    <span className="truncate">
-                      {shownLaneBlocked
-                        ? t(
-                            'accounts.selection.claudeWslLanesNotReset',
-                            "WSL Claude accounts can't be reset from here yet."
-                          )
-                        : skipsWslLanes
-                          ? t(
-                              'accounts.selection.claudeSwitchesHostOnly',
-                              'Switches the host only. WSL keeps its current Claude account.'
-                            )
-                          : systemClaudeNeedsSignIn
-                            ? systemDefaultAuthWarning === 'missing'
-                              ? t(
-                                  'accounts.claude.systemDefaultMissingSignIn',
-                                  'No Claude sign-in was found for {{value0}}.',
-                                  { value0: accountRuntimeSentenceLabel }
-                                )
-                              : t(
-                                  'accounts.claude.systemDefaultExpiredSignIn',
-                                  'The Claude login for {{value0}} needs a fresh sign-in.',
-                                  { value0: accountRuntimeSentenceLabel }
-                                )
-                            : t(
-                                'auto.components.settings.AccountsPane.e05d0ff737',
-                                'Use the Claude login on {{value0}}.',
-                                { value0: accountRuntimeSentenceLabel }
-                              )}
-                    </span>
-                    {systemClaudeNeedsSignIn && (
-                      <span className="block">
-                        {t(
-                          'accounts.claude.systemDefaultSignInHelp',
-                          'Run claude auth login in a new terminal on {{value0}}, then refresh usage.',
-                          { value0: accountRuntimeSentenceLabel }
-                        )}
-                      </span>
-                    )}
-                  </>
+                  shownLaneBlocked
+                    ? t(
+                        'accounts.selection.claudeWslLanesNotReset',
+                        "WSL Claude accounts can't be reset from here yet."
+                      )
+                    : skipsWslLanes
+                      ? t(
+                          'accounts.selection.claudeSwitchesHostOnly',
+                          'Switches the host only. WSL keeps its current Claude account.'
+                        )
+                      : undefined
                 }
                 onSelect={
                   // Reapplying this login cannot sign it in.
-                  systemClaudeNeedsSignIn
+                  systemProblem
                     ? undefined
                     : () =>
                         void runClaudeAccountAction('select:system', () =>

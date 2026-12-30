@@ -68,6 +68,8 @@ export type MountedBottomDrawerProps = {
   zIndex?: number
   /** When this changes to a non-null value the content scrolls back to its top, e.g. a new page. */
   scrollResetKey?: string | null
+  /** The content runs to the sheet's edges and under its grabber, e.g. a picture across the top. */
+  edgeToEdge?: boolean
   /** False leaves the screen behind undimmed, for a sheet whose changes show there. */
   dimsBackground?: boolean
   /** Docked full-width below the sheet (within horizontal safe areas); it pads the bottom safe area itself. */
@@ -90,6 +92,7 @@ export function MountedBottomDrawer({
   zIndex = 1000,
   scrollResetKey = null,
   dimsBackground = true,
+  edgeToEdge = false,
   footer,
   position
 }: MountedBottomDrawerProps) {
@@ -273,12 +276,12 @@ export function MountedBottomDrawer({
     <GestureDetector gesture={handlePanGesture}>
       {/* Drag only: the backdrop is the one "Dismiss drawer" button a screen reader meets. */}
       <Animated.View
-        style={styles.handleHitArea}
+        style={[styles.handleHitArea, edgeToEdge && styles.handleOverContent]}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         aria-hidden
       >
-        <View style={styles.handle} />
+        <View style={[styles.handle, edgeToEdge && styles.handleOnPicture]} />
       </Animated.View>
     </GestureDetector>
   )
@@ -322,7 +325,10 @@ export function MountedBottomDrawer({
   )
   // Content-sized sheets ease to a new height when what they show changes; fill sheets have a fixed one.
   const belowContent = footer ? 0 : insets.bottom + spacing.lg
-  const contentCap = Math.max(0, sheetMaxHeight - belowContent - HANDLE_AREA_HEIGHT)
+  const contentCap = Math.max(
+    0,
+    sheetMaxHeight - belowContent - (edgeToEdge ? 0 : HANDLE_AREA_HEIGHT)
+  )
   const body = (
     <>
       {handle}
@@ -380,6 +386,7 @@ export function MountedBottomDrawer({
                 style={[
                   styles.drawer,
                   fillAvailable ? styles.drawerFill : null,
+                  edgeToEdge && styles.drawerEdgeToEdge,
                   {
                     width: '100%',
                     maxWidth: isWideLayout ? modalMaxWidth : undefined,
