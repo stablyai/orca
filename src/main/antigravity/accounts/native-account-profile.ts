@@ -10,7 +10,7 @@ export type ProfileBackend = NativeBackend & { readForImport?: NativeBackend['re
 
 export function privateAccountLogin(vault: AntigravityAccountVault) {
   const row = vault.accounts.find((account) => account.id === vault.selectedAccountId)
-  if (!row || (row.signedOutAt ?? -1) >= row.updatedAt) {
+  if (!row || row.profileOwnerMismatch || (row.signedOutAt ?? -1) >= row.updatedAt) {
     return null
   }
   const { id: accountId, email, subject, authMethod } = row
@@ -65,16 +65,20 @@ export async function prepareAccountProfile(
       return owner?.status === 'match' && owner.account === row ? current : null
     })
     if (next === 'mismatch') {
-      if ((row.signedOutAt ?? -1) < row.updatedAt) {
-        row.signedOutAt = Math.max(now(), row.updatedAt)
+      if (!row.profileOwnerMismatch) {
+        row.profileOwnerMismatch = true
         await store.write(vault)
       }
       throw new Error('Sign in again with the original Antigravity account.')
     }
-    if (next && next.contents !== row.credentials) {
+    const changed = next && next.contents !== row.credentials
+    if (changed) {
       row.credentials = next.contents
       row.updatedAt = now()
       delete row.signedOutAt
+    }
+    if (changed || row.profileOwnerMismatch) {
+      delete row.profileOwnerMismatch
       await store.write(vault)
     }
     return profileDir

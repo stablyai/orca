@@ -268,6 +268,7 @@ export function antigravityAccountState(
       credentials: _credentials,
       usage: _usage,
       signedOutAt: _signedOutAt,
+      profileOwnerMismatch: _profileOwnerMismatch,
       ...summary
     } = account
     return {
