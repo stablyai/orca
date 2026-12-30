@@ -33,6 +33,8 @@ import {
 } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
 import { registerLazyNativeChatHandlers } from '../lazy-native-chat-handlers'
 import { registerLazyNativeChatFrameCaptureHandler } from '../../window/capture/lazy-native-chat-frame-capture'
+import { settleWithinMs } from '../../startup/quit/quit-teardown-deadline'
+import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '#shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { registerNotificationHandlers } from '../notifications/notifications'
 import { registerLazyBrowserHubHandlers } from '../browser/lazy-browser-hub-ipc'
 import { registerSessionHandlers } from '../session'
@@ -79,22 +81,39 @@ import { registerLazySetupIpcHandlers } from './lazy-setup-ipc-handlers'
 
 let registration: Promise<void> | null = null
 
-export async function registerCoreHandlers(
-  store: Store,
-  runtime: OrcaRuntimeService,
-  stats: StatsCollector,
-  codexAccounts: CodexAccountService,
-  claudeAccounts: ClaudeAccountService,
-  rateLimits: RateLimitService,
-  automations?: Pick<AutomationService, 'externalProbePriority'>,
-  commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers,
-  agentAwakeService?: AgentAwakeService,
-  crashReports?: CrashReportStore,
-  keybindings?: KeybindingService,
-  lifecycleOptions: CoreHandlerLifecycleOptions = {},
-  pluginService?: PluginService,
+type CoreHandlerServices = {
+  store: Store
+  runtime: OrcaRuntimeService
+  stats: StatsCollector
+  codexAccounts: CodexAccountService
+  claudeAccounts: ClaudeAccountService
+  rateLimits: RateLimitService
+  automations?: Pick<AutomationService, 'externalProbePriority'>
+  commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers
+  agentAwakeService?: AgentAwakeService
+  crashReports?: CrashReportStore
+  keybindings?: KeybindingService
+  lifecycleOptions?: CoreHandlerLifecycleOptions
+  pluginService?: PluginService
   marketplaceServices?: PluginMarketplaceHandlerServicesSource
-): Promise<void> {
+}
+
+export async function registerCoreHandlers({
+  store,
+  runtime,
+  stats,
+  codexAccounts,
+  claudeAccounts,
+  rateLimits,
+  automations,
+  commitMessageAgentEnv,
+  agentAwakeService,
+  crashReports,
+  keybindings,
+  lifecycleOptions = {},
+  pluginService,
+  marketplaceServices
+}: CoreHandlerServices): Promise<void> {
   const { rendererCheckpoint } = lifecycleOptions
   if (!rendererCheckpoint) {
     throw new Error('Renderer shutdown checkpoint must be composed before core handlers')
@@ -110,7 +129,11 @@ export async function registerCoreHandlers(
         // Settle both first: a failed dismissal close must not cut the cookie save short.
         const [dismissals] = await Promise.allSettled([
           closeNotificationDismissalsBeforeRelaunch(runtime),
-          flushStartedBrowserSessionCookiesBeforeExit()
+          flushStartedBrowserSessionCookiesBeforeExit(),
+          settleWithinMs(
+            lifecycleOptions.getPluginService?.()?.closeConnections() ?? Promise.resolve(),
+            WILL_QUIT_TEARDOWN_DEADLINE_MS
+          )
         ])
         if (dismissals.status === 'rejected') {
           throw dismissals.reason

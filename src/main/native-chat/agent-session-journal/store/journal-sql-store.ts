@@ -70,6 +70,8 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   private closed = false
   private closing: Promise<void> | undefined
   private listener: ((commit: JournalWriterCommit) => void) | undefined
+  // A deletion can remove the carrier even when the public epoch stays the same.
+  retainedHandoffs: { catchUp?: string; switchFence?: number } = {}
   readonly epochReplacements = new JournalEpochReplacements()
   readonly stateDirectory: string
 
@@ -206,6 +208,13 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
         staged?.settle(commit.receiptWritten ? commit.effects : undefined)
         this.stopMarks.observeCommit(operation.kind, commit.forkInstalled)
         queue.adoptCommit(commit, operation.kind)
+        if (
+          commit.publication?.removedItemIds?.length ||
+          operation.kind === 'epoch-replace' ||
+          commit.forkInstalled
+        ) {
+          this.retainedHandoffs = {}
+        }
         if (commit.forkInstalled) {
           this.epochReplacements.notify(Promise.resolve(commit))
         }
@@ -249,12 +258,16 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     copy: JournalSqlForkCopy,
     input: Omit<JournalForkStageBegin, 'target' | 'identity' | 'source'>
   ): Promise<JournalForkInstall> {
+    const { source } = copy.input
+    if (source.capability === 'move') {
+      throw new Error('chat_move_requires_file')
+    }
     return this.admit((writer) =>
       copy.stage(writer, {
         ...input,
         target: this.target,
         identity: this.identity,
-        source: copy.input.source
+        source
       })
     )
   }
