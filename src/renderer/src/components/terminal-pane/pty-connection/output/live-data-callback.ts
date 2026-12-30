@@ -280,6 +280,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       data,
       seq: meta?.seq,
       rawLength: meta?.rawLength,
+      unstrippedData: meta?.unstrippedData,
       midEscape: boundaryUnknown ? ('unknown' as const) : arrivedMeta?.midEscape
     }
     // Why: a hidden Codex query can split just before visibility flips; hand xterm the completed query while other bytes still follow restore.

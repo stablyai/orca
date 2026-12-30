@@ -217,11 +217,14 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
           session.writeReplayEpilogue(postReplayReset)
           // The image cannot carry palette mutations the program made while this pane missed its bytes.
           writeTerminalColorState(session.pane.terminal, snapshot.colorState)
-          if (snapshot.pendingEscapeTailAnsi) {
+          const escapeTail = session.shownImageEscape.noteAnswerPainted(
+            snapshot.pendingEscapeTailAnsi,
+            snapshot.seq
+          )
+          if (escapeTail) {
             // Why last: snapshot taken mid-escape; re-arm as the FINAL replay write (any later ESC aborts it) so the live tail completes it, not render literally (Bug E / #7329).
-            session.writeReplayData(snapshot.pendingEscapeTailAnsi)
+            session.writeReplayData(escapeTail)
           }
-          session.shownImageEscape.notePainted(snapshot.pendingEscapeTailAnsi)
           session.hiddenRendererStateDirty = false
           session.rendererSequence.record(snapshot)
           if (typeof snapshot.seq === 'number' && restorePtyId) {
