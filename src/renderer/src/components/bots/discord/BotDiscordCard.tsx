@@ -54,7 +54,7 @@ export const notifyDiscordKeptOnOtherComputer = (server: string): void => {
   )
 }
 
-export async function removeDiscordServerFromBot(args: {
+async function removeDiscordServerFromBot(args: {
   bot: Bot
   accountBots: readonly Bot[]
   guildId: string

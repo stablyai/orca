@@ -15,7 +15,7 @@ import { useTranslate } from '@/i18n/use-translate'
 
 export type RepoAppearanceUpdate = Partial<Pick<Repo, 'repoIcon' | 'badgeColor' | 'upstream'>>
 
-export type RepositoryIconActions = {
+type RepositoryIconActions = {
   loadingGitHub: boolean
   applyGitHubAvatar: () => Promise<void>
   resetToDefault: () => void

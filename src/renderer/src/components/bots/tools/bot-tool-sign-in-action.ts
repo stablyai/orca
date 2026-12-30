@@ -67,7 +67,7 @@ export function botToolSignInWords(
   }
 }
 
-export type BotToolSignInAction = {
+type BotToolSignInAction = {
   face: BotToolSignInFace | null
   /** The status line; null with no face. */
   line: string | null
