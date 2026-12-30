@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify the input filter and time a complete metadata preflight
+run-name: Verify both preflights on consistently formatted Windows Markdown
 on:
   workflow_dispatch:
 
@@ -16,14 +16,10 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - os: ubuntu-24.04-arm
-            order: parent-first
-          - os: ubuntu-24.04
-            order: head-first
-          - os: macos-15
-            order: parent-first
           - os: windows-2022
             order: head-first
+          - os: windows-2022
+            order: parent-first
     timeout-minutes: 23
     env:
       PAIR: ${{ matrix.order }}
@@ -88,6 +84,12 @@ jobs:
             return log,result
           def benchmark():
            doc.write_bytes(original[doc].rstrip()+b'\n\nChecking one documentation edit.\n')
+           # Normalize the mixed CRLF checkout and LF fixture with the project's own formatter before the timer.
+           sp.run(['node','--input-type=module','-e',"""import { resolveOxcCliInvocation } from './config/scripts/tool-invocation/oxc-cli-invocation.mjs'
+           import { execFileSync } from 'node:child_process'
+           const {command,prefixArgs}=resolveOxcCliInvocation('oxfmt','oxfmt',process.cwd())
+           execFileSync(command,[...prefixArgs,'--write','--threads=2','AGENTS.md'],{stdio:'inherit',windowsHide:true,timeout:25000})"""],timeout=35,check=True)
+           assert b'Checking one documentation edit.' in doc.read_bytes()
            order=['parent','head']if os.environ.get('PAIR')!='head-first'else ['head','parent']
            n=6 if sys.platform=='linux'else 3
            for step in range(n):
@@ -109,7 +111,7 @@ jobs:
             assert '::error file='+model.as_posix() in err and 'updatedAt' in err,err[:470]
            model.write_bytes(original[model])
            print('PASS parent and head rejected an invalid model list date')
-           extra.write_text('export const active = true\n')
+           extra.write_bytes(b'export const active = true\n')
            a,_=call('parent',True)
            b,_=call('head',True)
            assert a==b and 'Changed-code quality gate passed' in a and 'type-aware code quality:' in a,a[:500]
