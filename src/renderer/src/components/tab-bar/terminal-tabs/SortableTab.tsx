@@ -81,7 +81,9 @@ export default function SortableTab({
   identityIcon,
   identityDetail,
   unread = false,
-  fork
+  fork,
+  onHideBotChat,
+  hideBotChatBlockedReason
 }: SortableTabProps): React.JSX.Element {
   const t = useTranslate()
   // Middle-click never closes a pinned tab; its × and menu Close ask first.
@@ -401,6 +403,8 @@ export default function SortableTab({
             onToggleViewMode={onToggleViewMode}
             canSplitTerminal={canSplitTerminal}
             nativeChat={nativeChat}
+            onHideBotChat={onHideBotChat}
+            hideBotChatBlockedReason={hideBotChatBlockedReason}
           />
         </React.Suspense>
       ) : null}

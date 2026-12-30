@@ -32,10 +32,10 @@ import { findPinnedHomeTabId, stripSortableIdsWithoutPinnedHome } from './model/
 import { withPinnedHomeFirst } from '@/lib/workspace/tabs/order/pinned-home-order'
 import { resolveRenderedTabStrip } from './strip/rendered-tab-strip'
 import type { TabPinOptions } from '@/store/slices/tabs/tabs-slice-contract'
+import { useBotHiddenTabs } from './model/use-bot-hidden-tabs'
 
 const EMPTY_ROWS: readonly ClientHostedBrowserRow[] = []
 const itemIdOf = (item: TabBarItem): string => item.id
-const idOf = (id: string): string => id
 
 type TabBarSurfaceRef = (node: HTMLDivElement | null) => void
 
@@ -92,14 +92,35 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     [projectedItems.orderedItems, homeBotFor]
   )
   // Why memoized: dnd-kit re-renders every tab in a context whose items array changes identity.
-  const orderedItems = useMemo(
+  const allOrderedItems = useMemo(
     () => withPinnedHomeFirst(projectedItems.orderedItems, pinnedHomeId, itemIdOf),
     [projectedItems.orderedItems, pinnedHomeId]
   )
-  const sortableIds = useMemo(
-    () => withPinnedHomeFirst(projectedItems.sortableIds, pinnedHomeId, idOf),
-    [projectedItems.sortableIds, pinnedHomeId]
+  const activateFallbackTab = useCallback(
+    (item: TabBarItem) => {
+      if (item.type === 'agent-session' || item.type === 'room') {
+        props.onActivateAgentSession?.(item.id)
+      } else if (item.type === 'editor') {
+        props.onActivateFile?.(item.id)
+      } else if (item.type === 'browser') {
+        props.onActivateBrowserTab?.(item.id)
+      } else {
+        props.onActivate(item.id)
+      }
+    },
+    [props]
   )
+  const botHiddenTabs = useBotHiddenTabs({
+    orderedItems: allOrderedItems,
+    pinnedHomeId,
+    activeSessionTabId:
+      props.activeTabType === 'agent-session' ? (props.activeTabId ?? null) : null,
+    bot,
+    sharedBot,
+    onActivateFallback: activateFallbackTab
+  })
+  const orderedItems = botHiddenTabs.visibleItems
+  const sortableIds = useMemo(() => orderedItems.map(itemIdOf), [orderedItems])
   const reorderedDropIndicators = useMemo(
     () =>
       orderedItems === projectedItems.orderedItems
@@ -200,7 +221,8 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
       surfaceRef,
       bot,
       sharedBot: sharedBot ? { ownerAgents, hostShells } : null,
-      botGroup
+      botGroup,
+      botHiddenTabs
     },
     t
   )

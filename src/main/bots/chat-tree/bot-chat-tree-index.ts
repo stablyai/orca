@@ -283,10 +283,11 @@ export class BotChatTreeIndex {
     return null
   }
 
-  /** Whether `botId`'s indexed base currently tracks an unsettled worker Dispatch for `chatId`. */
+  /** Whether `botId`'s indexed base currently tracks an unsettled worker Dispatch for `chatId`.
+   *  Returns undefined for unbuilt or invalidated entries so callers fall back to live DB reads. */
   hasRunningDispatchForChat(botId: string, chatId: string): boolean | undefined {
     const entry = this.entries.get(botId)
-    return entry ? entry.build.placement.hasRunningForChat(chatId) : undefined
+    return entry && !entry.full ? entry.build.placement.hasRunningForChat(chatId) : undefined
   }
 
   /** Known owners without reading unrelated bots. Undefined when an unread bot could own it. */

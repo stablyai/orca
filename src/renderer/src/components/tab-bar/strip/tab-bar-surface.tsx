@@ -27,6 +27,8 @@ import {
   warmTabBarNewTabMenu
 } from '../create-menu/tab-bar-new-tab-menu-preload'
 import { PinnedHomeTabSlot } from './PinnedHomeTabSlot'
+import { BotHiddenTabsMenu } from './BotHiddenTabsMenu'
+import type { BotHiddenTabsState } from '../model/use-bot-hidden-tabs'
 import {
   newTabButtonHideClassName,
   type RenderedTabStrip,
@@ -63,7 +65,8 @@ export function renderTabBarSurface(
     surfaceRef,
     bot,
     sharedBot,
-    botGroup
+    botGroup,
+    botHiddenTabs
   }: {
     props: TabBarProps
     runtime: TabBarRuntimeModel
@@ -85,6 +88,8 @@ export function renderTabBarSurface(
     sharedBot: TabBarNewTabMenuContentProps['sharedBot']
     /** Set in a group's home, where the menu leads with a new thread. */
     botGroup: BotGroup | null
+    /** Parked bot chat tabs hidden from the visible strip and their hide/unhide actions. */
+    botHiddenTabs: BotHiddenTabsState
   },
   t: Translate = translate
 ): React.JSX.Element {
@@ -115,6 +120,8 @@ export function renderTabBarSurface(
       dropIndicatorByVisibleId,
       disambiguatedTerminalTitles: itemProjection.disambiguatedTerminalTitles,
       activeClientHostedBrowserRowId,
+      hideControlByItemId: botHiddenTabs.hideControlByItemId,
+      onHideBotChatTab: botHiddenTabs.hideTab,
       segments,
       itemOffset
     })
@@ -267,6 +274,12 @@ export function renderTabBarSurface(
           botGroup={botGroup}
         />
       </DropdownMenu>
+      <BotHiddenTabsMenu
+        hiddenTabs={botHiddenTabs.hiddenItems}
+        activeTabId={props.activeTabType === 'agent-session' ? (props.activeTabId ?? null) : null}
+        onActivate={itemActions.activateAgentSession}
+        onUnhide={botHiddenTabs.unhideChat}
+      />
     </div>
   )
 }

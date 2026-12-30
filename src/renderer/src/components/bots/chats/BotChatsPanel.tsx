@@ -1,6 +1,6 @@
 // A bot page's Chats tab: search (with a person filter on a shared bot) on top, then every chat as one folded row, its workers behind a chevron.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ChevronRight, MessageSquare, Search, X } from 'lucide-react'
+import { MessageSquare, Search, X } from 'lucide-react'
 import { Collapse } from '@/components/ui/collapse'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -47,6 +47,7 @@ import { updateBotReporting } from '../settings-view/bot-update-reporting'
 import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
 import { BotChatsSkeleton } from './BotChatsSkeleton'
 import { BotChatsPersonFilter } from './BotChatsPersonFilter'
+import { BotChatsHiddenSection, useBotPanelHiddenShelf } from './BotChatsHiddenSection'
 import { botPersonPickName, useBotPeoplePick } from '../access/BotPersonPickItems'
 import { useBotPersonFilter } from '../items/list/use-bot-items-filter'
 import {
@@ -78,6 +79,24 @@ export default function BotChatsPanel(): React.JSX.Element | null {
   ) : null
 }
 
+function useBotChatsStopIndex(bot: Bot, chats: readonly BotChatTreeChat[]) {
+  const stopWorkspaces = useMemo(
+    () => [
+      folderWorkspaceKey(bot.folderWorkspaceId),
+      ...new Set(
+        chats.flatMap((chat) =>
+          [...chat.running, ...chat.finished].flatMap((worker) =>
+            worker.worktreeId ? [worker.worktreeId] : []
+          )
+        )
+      )
+    ],
+    [bot.folderWorkspaceId, chats]
+  )
+  const stops = useBotUsageLimitStops(bot, stopWorkspaces)
+  return useMemo(() => indexUsageLimitStops(stops), [stops])
+}
+
 export function BotChatsTab({
   bot,
   workspaceId
@@ -99,23 +118,8 @@ export function BotChatsTab({
   const pickName = entries && !own ? botPersonPickName(pick, entries) : null
   const { chats } = tree
   // Its home's chats and runs, and each listed worker's own workspace.
-  const stopWorkspaces = useMemo(
-    () => [
-      folderWorkspaceKey(bot.folderWorkspaceId),
-      ...new Set(
-        chats.flatMap((chat) =>
-          [...chat.running, ...chat.finished].flatMap((worker) =>
-            worker.worktreeId ? [worker.worktreeId] : []
-          )
-        )
-      )
-    ],
-    [bot.folderWorkspaceId, chats]
-  )
-  const stops = useBotUsageLimitStops(bot, stopWorkspaces)
-  const stopIndex = useMemo(() => indexUsageLimitStops(stops), [stops])
+  const stopIndex = useBotChatsStopIndex(bot, chats)
   const [steps, setSteps] = useState(0)
-  const [showHidden, setShowHidden] = useState(false)
   const [query, setQuery] = useState('')
   const searching = query.trim() !== ''
   const input = useRef<HTMLInputElement>(null)
@@ -183,6 +187,10 @@ export function BotChatsTab({
     moreMatches,
     noneFromPick
   } = botChatListView(chats, { steps, query, search, pick, held })
+  const { showHidden, toggleHidden, onVisibleRowFocus, onVisibleRowBlur } = useBotPanelHiddenShelf(
+    scroller,
+    hidden
+  )
   const searchLabel = own
     ? t('bots.chats.searchOwn', 'Search your chats')
     : pickName
@@ -315,17 +323,19 @@ export function BotChatsTab({
             <BotChatRows
               hits={chatHits}
               renderChat={(chat, underNewerRun) => (
-                <BotChatTreeGroup
-                  bot={bot}
-                  workspaceId={workspaceId}
-                  chat={chat}
-                  hidePerson={!entries || pick.kind !== 'everyone'}
-                  unfolded={searching ? null : (workers.get(chat.chatId)?.open ?? false)}
-                  limit={workers.get(chat.chatId)?.limit}
-                  onFold={(open, limit) => fold(chat.chatId, open, limit)}
-                  loadMore={tree.loadMore}
-                  underNewerRun={underNewerRun}
-                />
+                <div onFocus={() => onVisibleRowFocus(chat.chatId)} onBlur={onVisibleRowBlur}>
+                  <BotChatTreeGroup
+                    bot={bot}
+                    workspaceId={workspaceId}
+                    chat={chat}
+                    hidePerson={!entries || pick.kind !== 'everyone'}
+                    unfolded={searching ? null : (workers.get(chat.chatId)?.open ?? false)}
+                    limit={workers.get(chat.chatId)?.limit}
+                    onFold={(open, limit) => fold(chat.chatId, open, limit)}
+                    loadMore={tree.loadMore}
+                    underNewerRun={underNewerRun}
+                  />
+                </div>
               )}
             />
             {workerHits.length > 0 ? (
@@ -411,7 +421,7 @@ export function BotChatsTab({
                 workspaceId={workspaceId}
                 chats={hidden}
                 open={showHidden}
-                onToggle={() => setShowHidden((open) => !open)}
+                onToggle={toggleHidden}
                 hidePerson={!entries || pick.kind !== 'everyone'}
                 workers={workers}
                 onFold={fold}
@@ -422,62 +432,5 @@ export function BotChatsTab({
         </div>
       </div>
     </BotUsageLimitStopsContext.Provider>
-  )
-}
-
-function BotChatsHiddenSection({
-  bot,
-  workspaceId,
-  chats,
-  open,
-  onToggle,
-  hidePerson,
-  workers,
-  onFold,
-  loadMore
-}: {
-  bot: Bot
-  workspaceId?: string
-  chats: readonly BotChatTreeChat[]
-  open: boolean
-  onToggle: () => void
-  hidePerson: boolean
-  workers: ReadonlyMap<string, { open: boolean; limit: number }>
-  onFold: (chatId: string, open: boolean, limit: number) => void
-  loadMore: (chatId: string) => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <div className="mt-1 flex flex-col">
-      <div className="px-1">
-        <Button
-          type="button"
-          size="xs-tight"
-          variant="ghost-muted-inset"
-          data-bot-panel-hidden-toggle=""
-          aria-expanded={open}
-          className="h-auto min-h-6 justify-start text-left whitespace-normal"
-          onClick={onToggle}
-        >
-          <ChevronRight className={cn('mr-0.5 size-3', open && 'rotate-90')} />
-          {t('bots.chats.hiddenCount', 'Hidden ({{count}})', { count: chats.length })}
-        </Button>
-      </div>
-      {open
-        ? chats.map((chat) => (
-            <BotChatTreeGroup
-              key={chat.chatId}
-              bot={bot}
-              workspaceId={workspaceId}
-              chat={chat}
-              hidePerson={hidePerson}
-              unfolded={workers.get(chat.chatId)?.open ?? false}
-              limit={workers.get(chat.chatId)?.limit}
-              onFold={(nextOpen, nextLimit) => onFold(chat.chatId, nextOpen, nextLimit)}
-              loadMore={loadMore}
-            />
-          ))
-        : null}
-    </div>
   )
 }

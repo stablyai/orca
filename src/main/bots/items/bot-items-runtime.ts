@@ -112,7 +112,7 @@ export class BotItemsHost {
       bots: deps.bots,
       automations: deps.automations,
       existingStore: () => this.existingStore(),
-      changed: (items) => this.changed(items),
+      changed: (items) => this.changed(items, { resurfaceNeedsYou: true }),
       sendOwedMail: () => this.sendOwedMail()
     })
   }
@@ -247,15 +247,19 @@ export class BotItemsHost {
   }
 
   /** These items changed: their bots' lists re-read just them, and one that is now In progress with
-   *  a worker already stopped on its usage limit waits. */
+   *  a worker already stopped on its usage limit waits. Only explicit Needs you transitions resurface
+   *  a hidden owning chat so snooze-only edits leave parked chats alone. */
   changed(
     items: readonly (Pick<BotItemRecord, 'uid' | 'ownerBotId'> &
-      Partial<Pick<BotItemRecord, 'status' | 'chatId'>>)[]
+      Partial<Pick<BotItemRecord, 'status' | 'chatId'>>)[],
+    options?: { resurfaceNeedsYou?: boolean }
   ): void {
     this.notifyChanged(items)
-    for (const item of items) {
-      if (item.status === 'needs_you' && item.chatId) {
-        this.deps.onNeedsYouChat?.(item.ownerBotId, item.chatId)
+    if (options?.resurfaceNeedsYou) {
+      for (const item of items) {
+        if (item.status === 'needs_you' && item.chatId) {
+          this.deps.onNeedsYouChat?.(item.ownerBotId, item.chatId)
+        }
       }
     }
     if (items.length > 0) {
@@ -278,7 +282,7 @@ export class BotItemsHost {
     try {
       const items = await (await this.existingStore())?.waitEnded(ended)
       if (items?.length) {
-        this.changed(items)
+        this.changed(items, { resurfaceNeedsYou: true })
       }
     } catch (error) {
       warn(error)

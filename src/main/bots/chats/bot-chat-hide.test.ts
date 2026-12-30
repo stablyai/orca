@@ -84,7 +84,7 @@ describe('bot chat hide and auto-resurface', () => {
     db = tmpDir = undefined
   })
 
-  function setup() {
+  function setup(options?: { beforeSaveHide?: () => Promise<void> }) {
     tmpDir = mkdtempSync(join(tmpdir(), 'orca-hide-chat-'))
     const d = (db = new OrchestrationDb(join(tmpDir, 'orchestration.db')))
     const recordsList = [
@@ -114,31 +114,131 @@ describe('bot chat hide and auto-resurface', () => {
     })
     setStructuredAgentSessionHost(fakeHost)
 
-    let bot: Bot = makeBot(HOME)
+    let bot: Bot | null = makeBot(HOME)
     const notifyBotsChanged = vi.fn()
     const statusSnapshot: {
       paneKey: string
       state: 'working' | 'blocked' | 'waiting' | 'done'
       stateStartedAt?: number
     }[] = []
+    const pendingHides = new Map<string, Set<symbol>>()
+    let tail: Promise<unknown> = Promise.resolve()
+    const serialize = <T>(work: () => Promise<T>): Promise<T> => {
+      const next = tail.then(work, work)
+      tail = next.catch(() => undefined)
+      return next
+    }
 
     const records = {
-      list: () => [bot],
+      list: () => (bot ? [bot] : []),
       assertEnabled: () => {},
-      setHiddenChat: async (_botId: string, chatId: string, hiddenAt: number | null) => {
-        const nextHidden = withBotHiddenChat(bot.hiddenChats, chatId, hiddenAt)
-        const { hiddenChats: _prev, ...rest } = bot
-        bot = { ...rest, ...(nextHidden ? { hiddenChats: nextHidden } : {}) }
-        return true
+      beginChatHide: (botId: string, chatIds: readonly string[]) => {
+        const token = Symbol('hide')
+        for (const chatId of chatIds) {
+          const key = `${botId}\u0000${chatId}`
+          let set = pendingHides.get(key)
+          if (!set) {
+            set = new Set()
+            pendingHides.set(key, set)
+          }
+          set.add(token)
+        }
+        return token
       },
-      clearHiddenChats: async (_botId: string, chatIds: readonly string[]) => {
-        const { changed, next } = withoutBotHiddenChats(bot.hiddenChats, chatIds)
-        if (!changed) {
+      endChatHide: (botId: string, chatIds: readonly string[], token: symbol) => {
+        for (const chatId of chatIds) {
+          const key = `${botId}\u0000${chatId}`
+          const set = pendingHides.get(key)
+          if (set) {
+            set.delete(token)
+            if (set.size === 0) {
+              pendingHides.delete(key)
+            }
+          }
+        }
+      },
+      hasPendingChatHide: (botId?: string, chatIds?: readonly string[]) => {
+        if (pendingHides.size === 0) {
           return false
         }
-        const { hiddenChats: _prev, ...rest } = bot
-        bot = { ...rest, ...(next ? { hiddenChats: next } : {}) }
-        return true
+        if (!botId) {
+          return true
+        }
+        if (chatIds) {
+          return chatIds.some((id) => pendingHides.has(`${botId}\u0000${id}`))
+        }
+        return [...pendingHides.keys()].some((k) => k.startsWith(`${botId}\u0000`))
+      },
+      invalidatePendingChatHides: (botId: string, chatIds: readonly string[]) => {
+        let hit = false
+        for (const id of chatIds) {
+          if (pendingHides.delete(`${botId}\u0000${id}`)) {
+            hit = true
+          }
+        }
+        return hit
+      },
+      setHiddenChat: (
+        botId: string,
+        chatId: string,
+        hiddenAt: number | null,
+        guard?: { token: symbol; chatIds: readonly string[] }
+      ) =>
+        serialize(async () => {
+          await options?.beforeSaveHide?.()
+          if (
+            guard &&
+            guard.chatIds.some((id) => !pendingHides.get(`${botId}\u0000${id}`)?.has(guard.token))
+          ) {
+            return 'cancelled' as const
+          }
+          if (!bot || bot.id !== botId) {
+            return 'missing' as const
+          }
+          const nextHidden = withBotHiddenChat(bot.hiddenChats, chatId, hiddenAt)
+          if (
+            nextHidden?.[chatId] === bot.hiddenChats?.[chatId] &&
+            Object.keys(nextHidden ?? {}).length === Object.keys(bot.hiddenChats ?? {}).length
+          ) {
+            return 'unchanged' as const
+          }
+          const { hiddenChats: _prev, ...rest } = bot
+          bot = { ...rest, ...(nextHidden ? { hiddenChats: nextHidden } : {}) }
+          return 'saved' as const
+        }),
+      clearHiddenChats: (
+        botId: string,
+        targets: readonly (string | { chatId: string; expectedHiddenAt: number })[]
+      ) => {
+        const ids = targets.filter((entry): entry is string => typeof entry === 'string')
+        if (ids.length > 0) {
+          records.invalidatePendingChatHides(botId, ids)
+        }
+        return serialize(async () => {
+          if (!bot || bot.id !== botId || !bot.hiddenChats) {
+            return false
+          }
+          const toRemove: string[] = []
+          for (const target of targets) {
+            if (typeof target === 'string') {
+              if (Object.hasOwn(bot.hiddenChats, target)) {
+                toRemove.push(target)
+              }
+            } else if (bot.hiddenChats[target.chatId] === target.expectedHiddenAt) {
+              toRemove.push(target.chatId)
+            }
+          }
+          if (toRemove.length === 0) {
+            return false
+          }
+          const { changed, next } = withoutBotHiddenChats(bot.hiddenChats, toRemove)
+          if (!changed) {
+            return false
+          }
+          const { hiddenChats: _prev, ...rest } = bot
+          bot = { ...rest, ...(next ? { hiddenChats: next } : {}) }
+          return true
+        })
       }
     }
 
@@ -149,6 +249,10 @@ describe('bot chat hide and auto-resurface', () => {
           records,
           notifyBotsChanged,
           botChatTreeIndex: null
+        },
+        records: {
+          teammateOfTerminalHandle: (handle: string) =>
+            handle === 'mate-terminal' ? { botId: 'bot-2100', accountId: 'acct-mate' } : null
         },
         host: {
           getAgentStatusSnapshotFn: () => statusSnapshot
@@ -161,25 +265,58 @@ describe('bot chat hide and auto-resurface', () => {
       }
     })
 
-    const setHidden = async (chatIds: string[], hidden: boolean) =>
+    const setHidden = async (
+      chatIds: string[],
+      hidden: boolean,
+      extra?: { terminalHandle?: string }
+    ) =>
       BOT_CHATS_SET_HIDDEN_METHOD.handler(
-        { botId: bot.id, chatIds, hidden },
-        asStub<RpcContext>({ runtime })
+        { botId: bot!.id, chatIds, hidden },
+        asStub<RpcContext>({
+          runtime,
+          ...(extra?.terminalHandle
+            ? { orchestrationCompatibilityEvidence: { terminalHandle: extra.terminalHandle } }
+            : {})
+        })
       )
 
     return {
       d,
       fakeHost,
       runtime,
+      records,
       notifyBotsChanged,
       statusSnapshot,
-      getBot: () => bot,
+      getBot: () => bot!,
+      dropBot: () => {
+        bot = null
+      },
+      shareWithTeammate: () => {
+        if (!bot) {
+          return
+        }
+        bot = {
+          ...bot,
+          shares: [
+            {
+              kind: 'account',
+              shareId: 'share-mate',
+              accountId: 'acct-mate',
+              name: 'Mate',
+              email: 'mate@example.com',
+              addedAt: 1,
+              acceptedAt: 2
+            }
+          ]
+        }
+      },
       setHidden
     }
   }
 
-  it('hides and unhides an idle side chat while keeping it live and reachable for mail', async () => {
-    const { d, fakeHost, runtime, notifyBotsChanged, getBot, setHidden } = setup()
+  it('hides and unhides an idle side chat while keeping it live, reachable for mail, and hidden-stamp stable on re-hide', async () => {
+    const { d, fakeHost, runtime, notifyBotsChanged, getBot, shareWithTeammate, setHidden } =
+      setup()
 
     // Home Chat cannot be hidden.
     const homeResult = await setHidden([HOME], true)
@@ -192,11 +329,17 @@ describe('bot chat hide and auto-resurface', () => {
     expect(hiddenResult.chats).toEqual([
       { chatId: TASK_CHAT, title: 'Release monitor', status: 'hidden' }
     ])
-    expect(getBot().hiddenChats?.[TASK_CHAT]).toBeTypeOf('number')
-    expect(BotSchema.parse(getBot()).hiddenChats?.[TASK_CHAT]).toBe(
-      getBot().hiddenChats?.[TASK_CHAT]
-    )
+    const firstStamp = getBot().hiddenChats?.[TASK_CHAT]
+    expect(firstStamp).toBeTypeOf('number')
+    expect(BotSchema.parse(getBot()).hiddenChats?.[TASK_CHAT]).toBe(firstStamp)
     expect(notifyBotsChanged).toHaveBeenCalledWith({ botIds: [getBot().id], kinds: ['chats'] })
+
+    // Re-hiding an unchanged hidden chat later returns already-hidden without rewriting its timestamp.
+    const rehideResult = await setHidden([TASK_CHAT], true)
+    expect(rehideResult.chats).toEqual([
+      { chatId: TASK_CHAT, title: 'Release monitor', status: 'already-hidden' }
+    ])
+    expect(getBot().hiddenChats?.[TASK_CHAT]).toBe(firstStamp)
 
     // Unlike Close, the hidden chat stays live, tabbed, and reachable for orchestration mail.
     expect(fakeHost.hasSession(TASK_CHAT)).toBe(true)
@@ -205,15 +348,38 @@ describe('bot chat hide and auto-resurface', () => {
       kind: 'reachable',
       sessionId: TASK_CHAT
     })
-    const listed = listBotChats(
+    const ownerListed = listBotChats(
       readAgentSessionRecordStore(),
       d,
       getBot(),
       null,
       runtime.parts.bots.lookAround
     )
-    const row = listed.find((entry) => entry.id === TASK_CHAT)
-    expect(row).toMatchObject({ id: TASK_CHAT, closed: false, hidden: true })
+    expect(ownerListed.find((entry) => entry.id === TASK_CHAT)).toMatchObject({
+      id: TASK_CHAT,
+      closed: false,
+      hidden: true
+    })
+    // Teammate list path omits the owner-only hidden mark.
+    const teammateListed = listBotChats(
+      readAgentSessionRecordStore(),
+      d,
+      getBot(),
+      null,
+      runtime.parts.bots.lookAround,
+      'chats',
+      false
+    )
+    const teammateRow = teammateListed.find((entry) => entry.id === TASK_CHAT)
+    expect(teammateRow).toBeDefined()
+    expect(teammateRow?.closed).toBe(false)
+    expect(teammateRow?.hidden).toBeUndefined()
+
+    // Local teammate terminals are refused from mutating the owner's hidden state.
+    shareWithTeammate()
+    await expect(
+      setHidden([TASK_CHAT], false, { terminalHandle: 'mate-terminal' })
+    ).rejects.toThrow(/Only the owner/)
 
     // Unhiding clears the persisted mark idempotently.
     expect((await setHidden([TASK_CHAT], false)).chats).toEqual([
@@ -238,6 +404,43 @@ describe('bot chat hide and auto-resurface', () => {
         reason: 'Wait until this chat is idle to hide it.'
       }
     ])
+    expect(getBot().hiddenChats).toBeUndefined()
+  })
+
+  it('cancels a pending hide when Needs you activity arrives before the write commits, and preserves newer hides on stale clears', async () => {
+    let releaseHide!: () => void
+    const hideWaiting = new Promise<void>((resolve) => {
+      releaseHide = resolve
+    })
+    const { runtime, records, getBot, setHidden } = setup({
+      beforeSaveHide: () => hideWaiting
+    })
+
+    const hidePromise = setHidden([TASK_CHAT], true)
+    await flushMicrotasks()
+    // Activity arrives while the hide write is queued: invalidates the pending hide.
+    resurfaceHiddenBotChats(runtime.parts.bots, getBot().id, [TASK_CHAT])
+    releaseHide()
+    const outcome = await hidePromise
+    expect(outcome.chats).toEqual([
+      {
+        chatId: TASK_CHAT,
+        title: 'Release monitor',
+        status: 'refused',
+        reason: 'Wait until this chat is idle to hide it.'
+      }
+    ])
+    expect(getBot().hiddenChats).toBeUndefined()
+
+    // Conditional clear with stale expectedHiddenAt preserves a newer hide mark.
+    await records.setHiddenChat(getBot().id, TASK_CHAT, 5_000)
+    expect(
+      await records.clearHiddenChats(getBot().id, [{ chatId: TASK_CHAT, expectedHiddenAt: 2_000 }])
+    ).toBe(false)
+    expect(getBot().hiddenChats?.[TASK_CHAT]).toBe(5_000)
+    expect(
+      await records.clearHiddenChats(getBot().id, [{ chatId: TASK_CHAT, expectedHiddenAt: 5_000 }])
+    ).toBe(true)
     expect(getBot().hiddenChats).toBeUndefined()
   })
 
@@ -340,9 +543,12 @@ describe('bot chat hide and auto-resurface', () => {
       parked: 2000,
       woke: 2000
     })
-    expect(applied.resurfacedIds).toEqual(['woke'])
-    expect(applied.chats.find((c) => c.chatId === 'parked')?.hidden).toBe(true)
-    expect(applied.chats.find((c) => c.chatId === 'woke')?.hidden).toBeUndefined()
+    expect(applied.resurfaced).toEqual([{ chatId: 'woke', hiddenAt: 2000 }])
+    const parkedRow = applied.chats.find((c) => c.chatId === 'parked')
+    const wokeRow = applied.chats.find((c) => c.chatId === 'woke')
+    expect(parkedRow?.hidden).toBe(true)
+    expect(wokeRow).toBeDefined()
+    expect(wokeRow?.hidden).toBeUndefined()
 
     const hostTree: BotChatHostTree = { ...baseTree, chats: applied.chats }
     const ownerView = botChatTreeForViewer(hostTree, { bot: {}, person: 'owner' }, { page: false })
@@ -353,6 +559,8 @@ describe('bot chat hide and auto-resurface', () => {
       { bot: {}, person: { accountId: 'acct-mate' } },
       { page: false }
     )
-    expect(teammateView.chats.find((c) => c.chatId === 'parked')?.hidden).toBeUndefined()
+    const teammateParked = teammateView.chats.find((c) => c.chatId === 'parked')
+    expect(teammateParked).toBeDefined()
+    expect(teammateParked?.hidden).toBeUndefined()
   })
 })

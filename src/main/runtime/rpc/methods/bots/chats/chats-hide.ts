@@ -7,6 +7,7 @@ import { LOOK_AROUND_REFUSAL } from '../../../../../bots/bot-look-around-policy'
 import { ensurePersistedStructuredAgentSessionHostUnlessRefused } from '../../../../agent-session/installation/structured-agent-session-host-refusal'
 import { defineMethod, InvalidArgumentError, notShared } from '../../../core'
 import { botNamed, namedOrCallerBot } from '../access/caller-bot'
+import { callsForOwner } from './chats-close'
 
 export const BOT_CHATS_SET_HIDDEN_METHOD = defineMethod({
   name: 'bots.chats.setHidden',
@@ -23,6 +24,11 @@ export const BOT_CHATS_SET_HIDDEN_METHOD = defineMethod({
     await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
       runtime.parts.chatHost.ensureStructuredAgentSessionHost()
     )
+    if (!callsForOwner(context, asking)) {
+      throw new InvalidArgumentError(
+        "Only the owner's own bots and terminals hide or unhide chats."
+      )
+    }
     const bot = params.bot ? botNamed(runtime, params.bot) : namedOrCallerBot(params, context).bot
     const chats: BotChatHideOutcome[] = []
     for (const raw of params.chatIds) {

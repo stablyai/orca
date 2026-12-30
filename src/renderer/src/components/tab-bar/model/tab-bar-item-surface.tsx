@@ -4,6 +4,7 @@ import { canToggleNativeChat } from '../../../../../shared/native-chat/native-ch
 import type { PlainShellDisambiguatedLabel } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import { resolveNativeChatTabAgentEvidence } from '../session-actions/native-chat-tab-agent-evidence'
 import type { DropIndicator } from '../strip/drop-indicator'
+import type { BotTabHideControl } from './bot-hidden-tabs'
 import { resolveEditorTabGitStatus, type TabBarItem } from './tab-bar-item-model'
 import type { TabBarProps } from '../tab-bar-props'
 import type { TabBarRuntimeModel } from './use-tab-bar-runtime-model'
@@ -45,6 +46,8 @@ export function renderTabBarItems({
   dropIndicatorByVisibleId,
   disambiguatedTerminalTitles,
   activeClientHostedBrowserRowId,
+  hideControlByItemId,
+  onHideBotChatTab,
   segments,
   itemOffset = 0
 }: {
@@ -61,6 +64,8 @@ export function renderTabBarItems({
   dropIndicatorByVisibleId: Map<string, DropIndicator>
   disambiguatedTerminalTitles?: ReadonlyMap<string, PlainShellDisambiguatedLabel>
   activeClientHostedBrowserRowId: string | null
+  hideControlByItemId?: ReadonlyMap<string, BotTabHideControl>
+  onHideBotChatTab?: (itemId: string) => void
 }): React.ReactNode[] {
   const {
     worktreeId,
@@ -136,10 +141,14 @@ export function renderTabBarItems({
     }
     const terminalDisambiguation =
       item.type === 'terminal' ? disambiguatedTerminalTitles?.get(item.id) : undefined
+    const hideControl =
+      item.type === 'agent-session' ? hideControlByItemId?.get(item.id) : undefined
     return (
       <TabBarItemRow
         key={item.id}
         item={item}
+        hideBotChat={hideControl && onHideBotChatTab ? () => onHideBotChatTab(item.id) : undefined}
+        hideBotChatBlockedReason={hideControl?.blockedReason ?? null}
         legacyOwner={
           item.type === 'agent-session' &&
           item.data.executionHostId == null &&

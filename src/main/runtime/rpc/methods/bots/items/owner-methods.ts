@@ -162,7 +162,10 @@ const STATUS = defineMethod({
       },
       actor
     )
-    botItems.changed(items)
+    const committed = items.map((item, index) =>
+      result.items[index]?.eventId !== null ? { ...item, status: params.status } : item
+    )
+    botItems.changed(committed, { resurfaceNeedsYou: params.status === 'needs_you' })
     await botItems.sendOwedMail()
     if (params.status === 'done' || params.status === 'canceled') {
       const targets = new Map<string, { botId: string; chatId: string }>()

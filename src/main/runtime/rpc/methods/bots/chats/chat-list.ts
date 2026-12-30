@@ -43,7 +43,8 @@ export function readBotChatsNow(
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares' | 'hiddenChats'>,
   callerSessionId: string | null,
   all = false,
-  view: 'chats' | 'sessions' = 'chats'
+  view: 'chats' | 'sessions' = 'chats',
+  includeHidden = true
 ): BotChatRow[] {
   const rows = listBotChats(
     readAgentSessionRecordStore(),
@@ -51,7 +52,8 @@ export function readBotChatsNow(
     bot,
     callerSessionId,
     runtime.parts.bots.lookAround,
-    view
+    view,
+    includeHidden
   )
   return all ? rows : rows.filter((row) => !row.closed)
 }
@@ -62,13 +64,14 @@ export async function readBotChats(
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares' | 'hiddenChats'>,
   callerSessionId: string | null,
   all = false,
-  view: 'chats' | 'sessions' = 'chats'
+  view: 'chats' | 'sessions' = 'chats',
+  includeHidden = true
 ): Promise<BotChatRow[]> {
   // The records live in the chat host, which opens lazily only when a persisted store exists.
   await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
     runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   ).catch(() => undefined)
-  return readBotChatsNow(runtime, bot, callerSessionId, all, view)
+  return readBotChatsNow(runtime, bot, callerSessionId, all, view, includeHidden)
 }
 
 /** Bind a wait to the stable chat address even when its caller is a /clear successor. */
@@ -162,7 +165,8 @@ export function listBotChats(
   callerSessionId: string | null,
   /** Look around and Tidy-up run as conversations in the bot's home, but are never chats. */
   backgroundRuns: BotBackgroundRuns,
-  view: 'chats' | 'sessions' = 'chats'
+  view: 'chats' | 'sessions' = 'chats',
+  includeHidden = true
 ): BotChatRow[] {
   if (!store) {
     return []
@@ -204,7 +208,7 @@ export function listBotChats(
       // The delivery check itself, so a picker lists exactly the chats mail would reach.
       const refusal = refuseUndeliverableSessionRecipientWith(context, recipient, store)
       const closed = refusal !== null
-      const hidden = !closed && bot.hiddenChats?.[row.id] !== undefined
+      const hidden = includeHidden && !closed && bot.hiddenChats?.[row.id] !== undefined
       return {
         ...row,
         self: row.id === self,

@@ -56,22 +56,29 @@ function botHasHiddenChat(bot: Pick<Bot, 'hiddenChats'>, ids: readonly string[])
   return Boolean(hidden && ids.some((id) => Object.hasOwn(hidden, id)))
 }
 
-function hasAnyHiddenChats(bots: readonly Pick<Bot, 'hiddenChats'>[]): boolean {
-  return bots.some((bot) => bot.hiddenChats && Object.keys(bot.hiddenChats).length > 0)
+function hasAnyHiddenOrPending(
+  bots: Pick<RuntimeBotsPart, 'records'>,
+  list: readonly Pick<Bot, 'hiddenChats'>[]
+): boolean {
+  return (
+    bots.records.hasPendingChatHide() ||
+    list.some((bot) => bot.hiddenChats && Object.keys(bot.hiddenChats).length > 0)
+  )
 }
 
-/** Clears hidden marks for `chatIds` on `botId` if any are currently hidden, notifying listeners. */
+/** Clears hidden marks (and invalidates any pending hides) for `chatIds` on `botId`. */
 export function resurfaceHiddenBotChats(
   bots: Pick<RuntimeBotsPart, 'records' | 'notifyBotsChanged'>,
   botId: string,
   chatIds: readonly string[]
 ): void {
-  const bot = bots.records.list().find((entry) => entry.id === botId)
-  if (!bot?.hiddenChats || chatIds.length === 0) {
+  if (chatIds.length === 0) {
     return
   }
   const candidates = canonicalizeChatIds(chatIds)
-  if (!botHasHiddenChat(bot, candidates)) {
+  const invalidated = bots.records.invalidatePendingChatHides(botId, candidates)
+  const bot = bots.records.list().find((entry) => entry.id === botId)
+  if (!invalidated && (!bot || !botHasHiddenChat(bot, candidates))) {
     return
   }
   void bots.records
@@ -84,18 +91,18 @@ export function resurfaceHiddenBotChats(
     .catch((error: unknown) => console.warn('[bots] failed to resurface hidden chat:', error))
 }
 
-/** Resurfaces whichever bot owns a hidden chat matching `sessionId` (or its /clear root). */
+/** Resurfaces whichever bot owns a hidden or pending-hide chat matching `sessionId`. */
 export function resurfaceHiddenBotChatForSession(
   bots: Pick<RuntimeBotsPart, 'records' | 'notifyBotsChanged'>,
   sessionId: string
 ): void {
   const list = bots.records.list()
-  if (!sessionId || !hasAnyHiddenChats(list)) {
+  if (!sessionId || !hasAnyHiddenOrPending(bots, list)) {
     return
   }
   const candidates = canonicalizeChatIds([sessionId])
   for (const bot of list) {
-    if (botHasHiddenChat(bot, candidates)) {
+    if (botHasHiddenChat(bot, candidates) || bots.records.hasPendingChatHide(bot.id, candidates)) {
       resurfaceHiddenBotChats(bots, bot.id, candidates)
     }
   }
@@ -106,7 +113,7 @@ export function resurfaceHiddenBotChatForPane(
   bots: Pick<RuntimeBotsPart, 'records' | 'notifyBotsChanged'>,
   paneKey: string
 ): void {
-  if (!hasAnyHiddenChats(bots.records.list())) {
+  if (!hasAnyHiddenOrPending(bots, bots.records.list())) {
     return
   }
   const tabId = parsePaneKey(paneKey)?.tabId
@@ -123,7 +130,7 @@ export function resurfaceHiddenBotChatForDispatch(
   dispatchId: string
 ): void {
   const list = bots.records.list()
-  if (!dispatchId || !hasAnyHiddenChats(list)) {
+  if (!dispatchId || !hasAnyHiddenOrPending(bots, list)) {
     return
   }
   const indexed = bots.botChatTreeIndex?.dispatchChatOwner(dispatchId)
@@ -189,6 +196,7 @@ export async function setBotChatHiddenOnRequest(
   const { sessionId, record } = resolved
   const title = record.conversationName ?? null
   const rootId = canonicalOrcaSessionId(sessionId, store)
+  const sessionIds = [...new Set([rootId, sessionId])]
   const refused = (reason: string): BotChatHideOutcome => ({
     chatId: rootId,
     title,
@@ -197,7 +205,7 @@ export async function setBotChatHiddenOnRequest(
   })
   if (!hidden) {
     const changed = await runtime.parts.bots.records.clearHiddenChats(bot.id, [
-      ...new Set([rootId, sessionId, chatId])
+      ...new Set([...sessionIds, chatId])
     ])
     if (changed) {
       runtime.parts.bots.notifyBotsChanged({ botIds: [bot.id], kinds: ['chats'] })
@@ -205,73 +213,87 @@ export async function setBotChatHiddenOnRequest(
     }
     return { chatId: rootId, title, status: 'already-shown' }
   }
-  const liveBot = runtime.parts.bots.records.list().find((entry) => entry.id === bot.id)
-  if (!liveBot) {
-    return refused(`${bot.name} is no longer available.`)
+  const token = runtime.parts.bots.records.beginChatHide(bot.id, sessionIds)
+  try {
+    const liveBot = runtime.parts.bots.records.list().find((entry) => entry.id === bot.id)
+    if (!liveBot) {
+      return refused(`${bot.name} is no longer available.`)
+    }
+    if (botHomeOfSession(liveBot, rootId, createChatOrcaSessionIdResolver(store)) !== null) {
+      return refused('It is a Home Chat.')
+    }
+    const db = runtime.parts.orchestration.getExistingOrchestrationDb()
+    if (resolveStructuredWorkerIdentityForSession(sessionId, db)) {
+      return refused('It is a worker.')
+    }
+    if (isBotGroupMemberSession(sessionId) || isBotGroupMemberSession(rootId)) {
+      return refused('It belongs to a group chat.')
+    }
+    const rootRecord = store.getRecord(rootId) ?? record
+    if (structuredSessionMailReach(store, rootRecord, db).kind === 'ended') {
+      return refused('It is closed.')
+    }
+    const summary = host?.readStatusSummary(sessionId)
+    if (
+      summary?.status === 'working' ||
+      summary?.status === 'attention' ||
+      summary?.awaitsAnswer ||
+      summary?.usageLimitContinue
+    ) {
+      return refused(ACTIVE_REASON)
+    }
+    const paneKey = chatPaneKey(sessionId)
+    const statusRow = runtime.parts.host
+      .getAgentStatusSnapshotFn?.()
+      .find((row) => row.paneKey === paneKey)
+    if (chatLive(statusRow).live !== 'idle') {
+      return refused(ACTIVE_REASON)
+    }
+    if (hasRunningWorkersForChat(runtime, bot.id, rootId, sessionIds)) {
+      return refused(WORKERS_REASON)
+    }
+    const turnDoneAt =
+      statusRow?.state === 'done' && statusRow.stateStartedAt ? statusRow.stateStartedAt : 0
+    const activityAt = Math.max(botChatLastActivityAt(record), record.updatedAt ?? 0, turnDoneAt)
+    const alreadyHiddenAt = liveBot.hiddenChats?.[rootId]
+    if (alreadyHiddenAt !== undefined && alreadyHiddenAt >= activityAt) {
+      return { chatId: rootId, title, status: 'already-hidden' }
+    }
+    const hiddenAt = Math.max(Date.now(), activityAt)
+    const outcome = await runtime.parts.bots.records.setHiddenChat(bot.id, rootId, hiddenAt, {
+      token,
+      chatIds: sessionIds
+    })
+    if (outcome === 'cancelled') {
+      return refused(ACTIVE_REASON)
+    }
+    if (outcome === 'missing') {
+      return refused(`${bot.name} is no longer available.`)
+    }
+    if (outcome === 'unchanged') {
+      return { chatId: rootId, title, status: 'already-hidden' }
+    }
+    runtime.parts.bots.notifyBotsChanged({ botIds: [bot.id], kinds: ['chats'] })
+    return { chatId: rootId, title, status: 'hidden' }
+  } finally {
+    runtime.parts.bots.records.endChatHide(bot.id, sessionIds, token)
   }
-  if (botHomeOfSession(liveBot, rootId, createChatOrcaSessionIdResolver(store)) !== null) {
-    return refused('It is a Home Chat.')
-  }
-  const db = runtime.parts.orchestration.getExistingOrchestrationDb()
-  if (resolveStructuredWorkerIdentityForSession(sessionId, db)) {
-    return refused('It is a worker.')
-  }
-  if (isBotGroupMemberSession(sessionId) || isBotGroupMemberSession(rootId)) {
-    return refused('It belongs to a group chat.')
-  }
-  const rootRecord = store.getRecord(rootId) ?? record
-  if (structuredSessionMailReach(store, rootRecord, db).kind === 'ended') {
-    return refused('It is closed.')
-  }
-  const summary = host?.readStatusSummary(sessionId)
-  if (
-    summary?.status === 'working' ||
-    summary?.status === 'attention' ||
-    summary?.awaitsAnswer ||
-    summary?.usageLimitContinue
-  ) {
-    return refused(ACTIVE_REASON)
-  }
-  const paneKey = chatPaneKey(sessionId)
-  const statusRow = runtime.parts.host
-    .getAgentStatusSnapshotFn?.()
-    .find((row) => row.paneKey === paneKey)
-  if (chatLive(statusRow).live !== 'idle') {
-    return refused(ACTIVE_REASON)
-  }
-  const sessionIds = [...new Set([rootId, sessionId])]
-  if (hasRunningWorkersForChat(runtime, bot.id, rootId, sessionIds)) {
-    return refused(WORKERS_REASON)
-  }
-  const turnDoneAt =
-    statusRow?.state === 'done' && statusRow.stateStartedAt ? statusRow.stateStartedAt : 0
-  const hiddenAt = Math.max(
-    Date.now(),
-    botChatLastActivityAt(record),
-    record.updatedAt ?? 0,
-    turnDoneAt
-  )
-  const alreadyHiddenAt = liveBot.hiddenChats?.[rootId]
-  if (alreadyHiddenAt !== undefined && alreadyHiddenAt >= hiddenAt) {
-    return { chatId: rootId, title, status: 'already-hidden' }
-  }
-  await runtime.parts.bots.records.setHiddenChat(bot.id, rootId, hiddenAt)
-  runtime.parts.bots.notifyBotsChanged({ botIds: [bot.id], kinds: ['chats'] })
-  return { chatId: rootId, title, status: 'hidden' }
 }
 
-/** Applies persisted hidden marks onto built tree chats and returns any chat ids whose activity
- *  exceeds their `hiddenAt` stamp so the host can durably clear them. */
+export type ResurfacedHiddenChat = { chatId: string; hiddenAt: number }
+
+/** Applies persisted hidden marks onto built tree chats and returns any chats whose activity
+ *  exceeds their `hiddenAt` stamp so the host can durably clear those exact marks. */
 export function applyHiddenMarksToBotChatTree<
   T extends Parameters<typeof botChatShouldResurface>[0] & { chatId: string; hidden?: true }
 >(
   chats: readonly T[],
   hiddenChats: Readonly<Record<string, number>> | undefined
-): { chats: T[]; resurfacedIds: string[] } {
+): { chats: T[]; resurfaced: ResurfacedHiddenChat[] } {
   if (!hiddenChats || Object.keys(hiddenChats).length === 0) {
-    return { chats: [...chats], resurfacedIds: [] }
+    return { chats: [...chats], resurfaced: [] }
   }
-  const resurfacedIds: string[] = []
+  const resurfaced: ResurfacedHiddenChat[] = []
   let changed = false
   const next = chats.map((chat) => {
     const hiddenAt = hiddenChats[chat.chatId]
@@ -279,11 +301,11 @@ export function applyHiddenMarksToBotChatTree<
       return chat
     }
     if (botChatShouldResurface(chat, hiddenAt)) {
-      resurfacedIds.push(chat.chatId)
+      resurfaced.push({ chatId: chat.chatId, hiddenAt })
       return chat
     }
     changed = true
     return { ...chat, hidden: true as const }
   })
-  return { chats: changed ? next : [...chats], resurfacedIds }
+  return { chats: changed ? next : [...chats], resurfaced }
 }

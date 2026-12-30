@@ -130,13 +130,25 @@ describe('hidden bot chats partitioning and resurface rules', () => {
     ...overrides
   })
 
-  it('partitions hidden chats out of visible sidebar views so they do not trigger older folding', () => {
+  it('partitions hidden chats out of visible sidebar views so they do not trigger older folding, and keeps untabbed hidden chats listed', () => {
     const home = baseChat('home', { origin: 'home', lastActiveAt: 5_000 })
     const oldVisible = baseChat('old-visible', { lastActiveAt: 100 })
     const oldHidden = baseChat('old-hidden', { lastActiveAt: 100, hidden: true })
+    const untabbedHidden = baseChat('untabbed-hidden', {
+      lastActiveAt: 100,
+      tab: false,
+      hidden: true
+    })
+    const listed = botSidebarListedChats([home, oldVisible, oldHidden, untabbedHidden])
+    expect(listed.map((entry) => entry.chatId)).toEqual([
+      'home',
+      'old-visible',
+      'old-hidden',
+      'untabbed-hidden'
+    ])
     const tree = buildBotSidebarTree({
-      chats: [home, oldVisible, oldHidden],
-      listedChats: [home, oldVisible, oldHidden],
+      chats: [home, oldVisible, oldHidden, untabbedHidden],
+      listedChats: listed,
       workspaces: [],
       workspaceChats: {},
       foldOf: () => undefined,
@@ -145,7 +157,7 @@ describe('hidden bot chats partitioning and resurface rules', () => {
     })
     const { visible, hidden } = splitHiddenBotSidebarChats(tree.chats)
     expect(visible.map((v) => v.chat.chatId)).toEqual(['home', 'old-visible'])
-    expect(hidden.map((v) => v.chat.chatId)).toEqual(['old-hidden'])
+    expect(hidden.map((v) => v.chat.chatId)).toEqual(['old-hidden', 'untabbed-hidden'])
 
     // Only 1 visible older chat remains (< OLDER_BOT_CHATS_MIN), so nothing folds into "older".
     const foldTimes = new Map([

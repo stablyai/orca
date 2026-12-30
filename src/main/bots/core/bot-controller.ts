@@ -96,6 +96,7 @@ export class BotController {
   // One change at a time: two creates must never write the same home folder.
   private tail: Promise<unknown> = Promise.resolve()
   private sharesWrite: Promise<void> | null = null
+  private readonly pendingChatHides = new Map<string, Set<symbol>>()
   private readonly avatarUploads: BotAvatarUploadGate<BotStore>
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
@@ -397,20 +398,95 @@ export class BotController {
     })
   }
 
+  /** Registers an in-flight hide so concurrent activity can invalidate it before it commits. */
+  beginChatHide(botId: string, chatIds: readonly string[]): symbol {
+    const token = Symbol('bot-chat-hide')
+    for (const chatId of chatIds) {
+      const key = `${botId}\u0000${chatId}`
+      let set = this.pendingChatHides.get(key)
+      if (!set) {
+        set = new Set()
+        this.pendingChatHides.set(key, set)
+      }
+      set.add(token)
+    }
+    return token
+  }
+
+  /** Releases an in-flight hide registration after its serialized commit finishes. */
+  endChatHide(botId: string, chatIds: readonly string[], token: symbol): void {
+    for (const chatId of chatIds) {
+      const key = `${botId}\u0000${chatId}`
+      const set = this.pendingChatHides.get(key)
+      if (set) {
+        set.delete(token)
+        if (set.size === 0) {
+          this.pendingChatHides.delete(key)
+        }
+      }
+    }
+  }
+
+  private isChatHideInvalidated(botId: string, chatIds: readonly string[], token: symbol): boolean {
+    return chatIds.some(
+      (chatId) => !this.pendingChatHides.get(`${botId}\u0000${chatId}`)?.has(token)
+    )
+  }
+
+  /** Whether any hide write is currently pending (for a bot/chatIds, or anywhere when omitted). */
+  hasPendingChatHide(botId?: string, chatIds?: readonly string[]): boolean {
+    if (this.pendingChatHides.size === 0) {
+      return false
+    }
+    if (!botId) {
+      return true
+    }
+    if (chatIds) {
+      return chatIds.some((chatId) => this.pendingChatHides.has(`${botId}\u0000${chatId}`))
+    }
+    const prefix = `${botId}\u0000`
+    for (const key of this.pendingChatHides.keys()) {
+      if (key.startsWith(prefix)) {
+        return true
+      }
+    }
+    return false
+  }
+
+  /** Synchronously invalidates any in-flight hides for `(botId, chatIds)`. */
+  invalidatePendingChatHides(botId: string, chatIds: readonly string[]): boolean {
+    let invalidated = false
+    for (const chatId of chatIds) {
+      const key = `${botId}\u0000${chatId}`
+      if (this.pendingChatHides.delete(key)) {
+        invalidated = true
+      }
+    }
+    return invalidated
+  }
+
   /** Persists one chat's hidden timestamp (or clears it with null) without rewriting bot.json. */
-  setHiddenChat(botId: string, chatId: string, hiddenAt: number | null): Promise<boolean> {
+  setHiddenChat(
+    botId: string,
+    chatId: string,
+    hiddenAt: number | null,
+    guard?: { token: symbol; chatIds: readonly string[] }
+  ): Promise<'saved' | 'unchanged' | 'cancelled' | 'missing'> {
     return this.serialize(async () => {
+      if (guard && this.isChatHideInvalidated(botId, guard.chatIds, guard.token)) {
+        return 'cancelled'
+      }
       const store = requireBotStore(this.deps.getStore())
       const bot = store.getBots().find((entry) => entry.id === botId)
       if (!bot) {
-        return false
+        return 'missing'
       }
       const nextHidden = withBotHiddenChat(bot.hiddenChats, chatId, hiddenAt)
       if (
         nextHidden?.[chatId] === bot.hiddenChats?.[chatId] &&
         Object.keys(nextHidden ?? {}).length === Object.keys(bot.hiddenChats ?? {}).length
       ) {
-        return false
+        return 'unchanged'
       }
       const { hiddenChats: _previous, ...rest } = bot
       store.saveBot({
@@ -418,14 +494,21 @@ export class BotController {
         ...(nextHidden ? { hiddenChats: nextHidden } : {}),
         updatedAt: Date.now()
       })
-      return true
+      return 'saved'
     })
   }
 
-  /** Clears hidden marks for `chatIds` on `botId`; returns false immediately when none are hidden. */
-  clearHiddenChats(botId: string, chatIds: readonly string[]): Promise<boolean> {
-    const existing = this.list().find((entry) => entry.id === botId)?.hiddenChats
-    if (!existing || !chatIds.some((id) => Object.hasOwn(existing, id))) {
+  /** Clears hidden marks for `targets` on `botId` inside the serialized write queue. When
+   *  `expectedHiddenAt` is provided, only removes the mark if its timestamp still matches. */
+  clearHiddenChats(
+    botId: string,
+    targets: readonly (string | { chatId: string; expectedHiddenAt: number })[]
+  ): Promise<boolean> {
+    const unconditionalIds = targets.filter((entry): entry is string => typeof entry === 'string')
+    if (unconditionalIds.length > 0) {
+      this.invalidatePendingChatHides(botId, unconditionalIds)
+    }
+    if (targets.length === 0) {
       return Promise.resolve(false)
     }
     return this.serialize(async () => {
@@ -434,7 +517,20 @@ export class BotController {
       if (!bot?.hiddenChats) {
         return false
       }
-      const { changed, next } = withoutBotHiddenChats(bot.hiddenChats, chatIds)
+      const toRemove: string[] = []
+      for (const target of targets) {
+        if (typeof target === 'string') {
+          if (Object.hasOwn(bot.hiddenChats, target)) {
+            toRemove.push(target)
+          }
+        } else if (bot.hiddenChats[target.chatId] === target.expectedHiddenAt) {
+          toRemove.push(target.chatId)
+        }
+      }
+      if (toRemove.length === 0) {
+        return false
+      }
+      const { changed, next } = withoutBotHiddenChats(bot.hiddenChats, toRemove)
       if (!changed) {
         return false
       }

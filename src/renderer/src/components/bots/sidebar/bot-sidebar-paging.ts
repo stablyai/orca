@@ -46,6 +46,11 @@ export function useBotSidebarPaging(key: string) {
     toggleWorkspaces: () => update({ ...paging, showAllWorkspaces: !paging.showAllWorkspaces }),
     toggleOlderChats: () => update({ ...paging, showOlderChats: !paging.showOlderChats }),
     toggleHiddenChats: () => update({ ...paging, showHiddenChats: !paging.showHiddenChats }),
+    openHiddenChats: () => {
+      if (!paging.showHiddenChats) {
+        update({ ...paging, showHiddenChats: true })
+      }
+    },
     setChatSteps: (chatId: string, count: number) => {
       const chatSteps = { ...paging.chatSteps }
       if (count === 0) {

@@ -62,4 +62,7 @@ export type SortableTabProps = {
   unread?: boolean
   /** A forked chat: the title carries the fork mark; the hover card names the source. */
   fork?: { describeSource: () => string }
+  /** Hides an eligible bot side chat tab into the collapsible Hidden shelf while keeping it live. */
+  onHideBotChat?: () => void
+  hideBotChatBlockedReason?: string | null
 }

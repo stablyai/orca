@@ -65,8 +65,12 @@ export type BotChatTreeHost = BotActivityHost & {
   homeOfChat?: (bot: Bot, chatId: string) => BotHomeOf
   /** Whether the user deleted the chat this session was part of. */
   chatDeleted?: (sessionId: string) => boolean
-  /** Clears stale hidden marks on chats whose activity auto-resurfaced them during a read. */
-  clearHiddenChats?: (botId: string, chatIds: readonly string[]) => void
+  /** Clears stale hidden marks on chats whose activity auto-resurfaced them during a read,
+   *  only when the stored timestamp still matches the observed value. */
+  clearHiddenChats?: (
+    botId: string,
+    targets: readonly { chatId: string; expectedHiddenAt: number }[]
+  ) => void
 }
 
 function handedWorker(row: ReturnType<typeof handedAgentRows>[number]): BotChatTreeWorker {
@@ -262,12 +266,15 @@ export async function readBotChatTreeParts(
     : built
   const folded = page ? undefined : await withFoldableRuns(tree.chats, inputs, build, store)
   const baseChats = folded ? folded.chats : tree.chats
-  const { chats: chatsWithHidden, resurfacedIds } = applyHiddenMarksToBotChatTree(
+  const { chats: chatsWithHidden, resurfaced } = applyHiddenMarksToBotChatTree(
     baseChats,
     bot.hiddenChats
   )
-  if (resurfacedIds.length > 0) {
-    host.clearHiddenChats?.(bot.id, resurfacedIds)
+  if (resurfaced.length > 0) {
+    host.clearHiddenChats?.(
+      bot.id,
+      resurfaced.map(({ chatId, hiddenAt }) => ({ chatId, expectedHiddenAt: hiddenAt }))
+    )
   }
   return {
     // `placed`, not `everyPlaced`: a deleted chat's title is gone with it. A page reads one chat only.
@@ -323,9 +330,9 @@ export function runtimeBotChatTreeHost(
     homeOfChat: (bot, chatId) => botHomeOfChat(runtime, bot, chatId),
     chatDeleted: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false,
-    clearHiddenChats: (botId, chatIds) => {
+    clearHiddenChats: (botId, targets) => {
       void runtime.parts.bots.records
-        .clearHiddenChats(botId, chatIds)
+        .clearHiddenChats(botId, targets)
         .catch((error: unknown) => console.warn('[bots] failed to clear resurfaced chats:', error))
     },
     ...botNewChatOptions(() => runtime.parts.host.requireStore().getSettings()),

@@ -103,7 +103,9 @@ export async function writeResult(
     throw new BotItemError('not_found', 'The item is gone.')
   }
   runtime.parts.bots.botItems.numbers.saw(record.number)
-  runtime.parts.bots.botItems.changed([record])
+  runtime.parts.bots.botItems.changed([record], {
+    resurfaceNeedsYou: Boolean(outcome.asked)
+  })
   if (outcome.asked) {
     runtime.parts.bots.botChangeNotices.hurry()
   }
@@ -117,6 +119,9 @@ export async function writeResult(
       outcome.eventId,
       item!.links
     )
+    if (!outcome.asked && askingMove(write) && record.status === 'needs_you') {
+      runtime.parts.bots.botItems.changed([record], { resurfaceNeedsYou: true })
+    }
     // An answer or a newer ask can land before the notice goes out, and nothing would withdraw it then.
     const later = askingMove(write) ? await store.events(record.uid, outcome.eventId, 16) : []
     if (!later.some((event) => event.kind === 'status')) {

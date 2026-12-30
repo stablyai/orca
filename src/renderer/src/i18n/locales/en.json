@@ -34997,6 +34997,7 @@
       "hide": "Hide",
       "unhide": "Unhide",
       "hiddenCount": "Hidden ({{count}})",
+      "hiddenTabsHeading": "Hidden tabs (auto-resurface on activity)",
       "hideBlockedActive": "Wait until this chat is idle to hide it",
       "hideUnsupportedHost": "Update this Orca host to hide chats.",
       "hideFailed": "Could not update chat visibility."

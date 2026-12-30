@@ -1,5 +1,5 @@
 import { useBotHostDown } from '@/lib/bot-host-views'
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
 import { useTranslate } from '@/i18n/use-translate'
@@ -8,7 +8,6 @@ import { cn } from '@/lib/class-names'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Bot } from '#shared/bot-types'
 import { botChatFoldKey } from '#shared/bots/chat-tree/bot-chat-tree'
-import { splitHiddenBotSidebarChats } from '#shared/bots/chats/bot-hidden-chats'
 import type { BotRowLineChat } from '#shared/bots/sidebar/bot-row-line'
 import {
   botLiveWorkspaceIds,
@@ -40,7 +39,12 @@ import {
   useBotsRevealRequest
 } from '../bots-sidebar-reveal-context'
 import { BotSidebarOlderToggle, olderRowView } from '../BotSidebarOlderChats'
-import { BotSidebarHiddenToggle, useSidebarShelfFocus } from '../BotSidebarHiddenChats'
+import {
+  BotSidebarHiddenToggle,
+  useBotSidebarHiddenShelf,
+  useSidebarShelfFocus,
+  useToggleRemovedFocusRecovery
+} from '../BotSidebarHiddenChats'
 import {
   useBotHomeFrontTab,
   useBotSidebarOlderChats,
@@ -73,6 +77,7 @@ export function BotSidebarChats({
   onToggleOlder,
   showHidden,
   onToggleHidden,
+  onOpenHidden,
   onOpen,
   onFrontRowShown,
   onShortcutWorkersChange
@@ -94,6 +99,7 @@ export function BotSidebarChats({
   onToggleOlder: () => void
   showHidden: boolean
   onToggleHidden: () => void
+  onOpenHidden: () => void
   onOpen: () => void
   /** Whether one of the rows drawn here is the chat in front. */
   onFrontRowShown?: (shown: boolean) => void
@@ -151,10 +157,15 @@ export function BotSidebarChats({
   }, [revealNonce, foldedHolder, setBotChatFold, bot.hostId, bot.id])
   const { held, ref: holdRef, handlers: holdHandlers } = useListHold()
   const front = useBotHomeFrontTab(bot.folderWorkspaceId)
-  const { visible: visibleViews, hidden } = useMemo(
-    () => splitHiddenBotSidebarChats(view.chats),
-    [view.chats]
-  )
+  const { visibleViews, hidden, setHiddenFocused, hiddenFocused, setVisibleFocused } =
+    useBotSidebarHiddenShelf({
+      chats: view.chats,
+      revealNonce,
+      revealChatId: reveal?.target.hostDown ? undefined : reveal?.target.chatId,
+      showHidden,
+      onOpenHidden,
+      holdRef
+    })
   const liveLineIds = useMemo(() => botLiveWorkspaceIds(chats, lineLive), [chats, lineLive])
   const revealHeld = useMemo(() => toRevealHeld(reveal), [reveal])
   const { recent, older } = useBotSidebarOlderChats({
@@ -179,11 +190,6 @@ export function BotSidebarChats({
     'data-bot-sidebar-older-chat',
     holdRef
   )
-  const { setFocused: setHiddenFocused, isFocused: hiddenFocused } = useSidebarShelfFocus(
-    hidden,
-    'data-bot-sidebar-hidden-chat',
-    holdRef
-  )
   const frontRowShown =
     front !== null &&
     [...recent, ...(showOlder ? older : []), ...(showHidden ? hidden : [])].some(
@@ -197,23 +203,11 @@ export function BotSidebarChats({
     onFrontRowShown(true)
     return () => onFrontRowShown(false)
   }, [frontRowShown, onFrontRowShown])
-  // The toggle unmounting while it had focus hands focus to the last chat row.
-  const toggleLeftWithFocus = useRef(false)
-  const markToggleLeftWithFocus = useCallback(() => {
-    toggleLeftWithFocus.current = true
-  }, [])
-  useLayoutEffect(() => {
-    if (!toggleLeftWithFocus.current) {
-      return
-    }
-    toggleLeftWithFocus.current = false
-    if (document.activeElement === null || document.activeElement === document.body) {
-      const rows = [
-        ...(holdRef.current?.querySelectorAll<HTMLElement>('[data-bot-sidebar-chat]') ?? [])
-      ]
-      rows.at(-1)?.focus()
-    }
-  }, [older.length, hidden.length, holdRef])
+  const markToggleLeftWithFocus = useToggleRemovedFocusRecovery(
+    holdRef,
+    older.length,
+    hidden.length
+  )
   const entryKey = botSidebarEntryKey(bot)
   const visibleRootWorkers = useMemo(
     () =>
@@ -248,7 +242,11 @@ export function BotSidebarChats({
       // The list's one front-tab read marks the current row, so no row subscribes to the tabs itself.
       active={front?.entityId === chatView.chat.chatId}
       onShelfFocus={
-        shelf === 'older' ? setOlderFocused : shelf === 'hidden' ? setHiddenFocused : undefined
+        shelf === 'older'
+          ? setOlderFocused
+          : shelf === 'hidden'
+            ? setHiddenFocused
+            : setVisibleFocused
       }
       workerLines={workerLines}
       others={down ? null : others}
