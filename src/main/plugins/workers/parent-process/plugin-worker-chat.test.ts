@@ -319,7 +319,7 @@ describe('orca.chat between Orca and a plugin', () => {
     ]
     expect([taken, grown]).toEqual([['m1'], before])
     // The bad one never gets a turn.
-    const bad = { id: 'design', kind: 'group', name: 7 }
+    const bad = { id: 'design', kind: 'supergroup', name: 7 }
     await expect(chat.received({ ...message('m3'), chat: bad })).rejects.toThrow()
     all.push(chat.chatChanged({ what: 'moved', from: 'a', chat: { id: 'b', kind: 'group' } }))
     all.push(chat.chatChanged({ what: 'grown', chat: { id: 'two', kind: 'group' } }))
@@ -771,7 +771,7 @@ describe('orca.chat between Orca and a plugin', () => {
       app: 'my-app',
       name: 'Scout',
       fields: { token: 'xoxo-secret' },
-      secrets: ['xoxo-secret', 'xy7'],
+      secrets: ['xoxo-secret', 'xy7', 'wrong/..'],
       signal,
       show: (step) => shown.push(step),
       ask: async (fields) => {

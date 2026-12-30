@@ -75,6 +75,7 @@ function aboutWhat({ replyTo, threadStart, forwarded = [] }: ChatIncoming, isLin
       ? {
           ...start,
           sender: start.sender ?? replyTo?.sender,
+          text: start.text ?? replyTo?.text,
           files: start.files ?? replyTo?.files
         }
       : (replyTo ?? start)

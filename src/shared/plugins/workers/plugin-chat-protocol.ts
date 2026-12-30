@@ -238,11 +238,11 @@ function parseChatIncoming(message: unknown): ChatIncoming | { refusal: ChatRefu
   }
   const [issue] = parsed.error.issues
   const place = z.object({ chat: z.object({ id: id() }) }).safeParse(message)
-  const group = z.object({ chat: z.object({ kind: z.literal('group') }) }).safeParse(message)
+  const known = z.object({ chat: placeSchema.pick({ kind: true }) }).safeParse(message)
   return {
     refusal: {
       chat: place.data?.chat.id,
-      ...(group.success ? { isGroup: true as const } : {}),
+      ...(known.data?.chat.kind === 'group' ? { isGroup: true as const } : {}),
       why: issue?.code === 'too_big' && issue.path.join('.') === 'text' ? 'too-long' : 'unreadable',
       detail: `${issue?.path.join('.') || 'message'}: ${issue?.message}`
     }

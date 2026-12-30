@@ -50,14 +50,18 @@ export const holdsSecret = (secretValues: readonly string[], text: string): bool
 
 function formsOf(secretValues: readonly string[]): string[] {
   const secrets = secretValues.map((value) => value.trim().toWellFormed()).filter(Boolean)
-  return [...new Set(secrets.flatMap(writtenForms))]
+  return [...new Set(secrets.flatMap(writtenForms))].filter(Boolean)
 }
 
 /** As it is, and as each way of building an address writes it; they escape different characters. */
 function writtenForms(secret: string): string[] {
   const address = new URL('https://chat.invalid')
   address.password = secret
-  address.pathname = `/${secret}`
+  // Part by part behind a sign, else "." and ".." take the parts beside them away.
+  const path = secret.split(/[/\\]/).map((part) => {
+    address.pathname = `/_${part}`
+    return address.pathname.slice('/_'.length)
+  })
   const query = new URLSearchParams([['', secret]]).toString().slice('='.length)
-  return [secret, encodeURIComponent(secret), query, address.password, address.pathname.slice(1)]
+  return [secret, encodeURIComponent(secret), query, address.password, path.join('/')]
 }

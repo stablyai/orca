@@ -83,7 +83,8 @@ export async function sendChatAppFiles(
     return { sent: 0, failed: 'words_unknown' }
   }
   if (!end || place.isPaused()) {
-    return { sent: 0, failed: now() < until ? 'unreachable' : 'too_slow' }
+    const failed = now() < until ? 'unreachable' : 'too_slow'
+    return { sent: 0, failed, ...(end ? { textArrived: true } : {}) }
   }
   const to = { thread: end.thread, alone: end.alone }
   for (const [sent, { name, path }] of files.entries()) {
