@@ -149,9 +149,6 @@ export async function resolveSymbolDefinitions(
     return cached
   }
 
-  const findSites = host.findDefinitions ?? findDefinitionsInText
-  const findDefs: typeof findSites = async (grammarId, content, symbolName) =>
-    withLineContent(await findSites(grammarId, content, symbolName), content)
   const allowAliasImports = grammar.family === 'ecmascript'
   const cacheScopeKey = `${request.runtimeEnvironmentId ?? 'local'}\0${request.worktreeId ?? ''}`
   const hasWorktree = Boolean(request.worktreePath)
@@ -256,6 +253,9 @@ export async function resolveSymbolDefinitions(
     host,
     cacheScopeKey
   )
+  const findSites = goPackage ? findGoPackageNames : (host.findDefinitions ?? findDefinitionsInText)
+  const findDefs: typeof findSites = async (grammarId, content, symbolName) =>
+    withLineContent(await findSites(grammarId, content, symbolName), content)
   sameFile = await openModuleMember(
     sameFile,
     request,
@@ -519,6 +519,9 @@ async function openModuleMember(
   return targets.length > 0 ? { ...sameFile, targets } : sameFile
 }
 
+const findGoPackageNames: typeof findDefinitionsInText = async (...args) =>
+  (await scanSameFileDefinitions(...args, 1, 1, { moduleScopeOnly: true })).sites
+
 /** Go forbids a package-level name that a file also imports, so a sibling's `v2` rules out the import `store/v2`. */
 async function confirmGoPackage(
   qualifier: GoPackageQualifier | null,
@@ -535,8 +538,7 @@ async function confirmGoPackage(
     symbolName: qualifier.name,
     cacheScopeKey,
     host,
-    findDefs: async (...args) =>
-      (await scanSameFileDefinitions(...args, 1, 1, { moduleScopeOnly: true })).sites
+    findDefs: findGoPackageNames
   })
   return siblingDeclarations.length > 0 ? null : qualifier
 }
