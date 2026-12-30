@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react'
-import { SlidersHorizontal } from 'lucide-react'
+import { ListFilter, Settings2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -9,7 +9,9 @@ import {
 import { Popover, PopoverAnchor } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SidebarSectionsSubmenu } from '../../SidebarSectionMenus'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 
 /** A one-off note anchored to the options button; opening the menu dismisses it. */
 export type SidebarOptionsHint = {
@@ -18,13 +20,14 @@ export type SidebarOptionsHint = {
   content: React.ReactNode
 }
 
-/** A sidebar section's options button (sliders) and the popover it opens. */
+/** A sidebar section's options button and the popover it opens. */
 export function SidebarOptionsPopover({
   ariaLabel,
   tooltip,
   preserveWorkspaceBoardOpen = false,
   onMenuOpenChange,
   hint,
+  buttonRef,
   children
 }: {
   ariaLabel: string
@@ -32,9 +35,14 @@ export function SidebarOptionsPopover({
   preserveWorkspaceBoardOpen?: boolean
   onMenuOpenChange?: (open: boolean) => void
   hint?: SidebarOptionsHint
+  buttonRef?: React.Ref<HTMLButtonElement>
   children: React.ReactNode
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  const unified = useAppStoreKey(
+    'settings',
+    (settings) => !isSecondaryAppWindow() && settings?.experimentalUnifiedSidebar === true
+  )
   const hasOpened = useLatchedOpen(open)
   const hintOpen = hint?.open === true
   const dismissHint = hint?.onDismiss
@@ -64,13 +72,18 @@ export function SidebarOptionsPopover({
             <DropdownMenuTrigger asChild>
               <PopoverAnchor asChild>
                 <Button
+                  ref={buttonRef}
                   variant="ghost-muted"
                   size="icon-xs"
                   type="button"
                   aria-label={ariaLabel}
                   data-workspace-board-preserve-open={preserveOpen}
                 >
-                  <SlidersHorizontal className="size-3.5" strokeWidth={2.25} />
+                  {unified ? (
+                    <Settings2 className="size-3.5" />
+                  ) : (
+                    <ListFilter className="size-3.5" strokeWidth={2.25} />
+                  )}
                 </Button>
               </PopoverAnchor>
             </DropdownMenuTrigger>
@@ -84,11 +97,13 @@ export function SidebarOptionsPopover({
             side="right"
             align="start"
             sideOffset={8}
+            density={unified ? 'comfortable' : 'default'}
+            variant={unified ? 'sectioned' : 'default'}
             className="w-72 pb-2"
             data-workspace-board-preserve-open={preserveOpen}
           >
             {children}
-            <SidebarSectionsSubmenu />
+            <SidebarSectionsSubmenu quietIcons={unified} />
           </DropdownMenuContent>
         ) : null}
       </DropdownMenu>

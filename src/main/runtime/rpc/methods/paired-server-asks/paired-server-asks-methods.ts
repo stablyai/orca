@@ -24,7 +24,7 @@ import {
   PairedServerServersParams,
   PairedServerSetAccessParams,
   type PairedServerListItem
-} from '../../../../../shared/rpc-contract/paired-server-asks-params'
+} from '#shared/rpc-contract/paired-server-asks-params'
 import { pairedServerLabel } from '../../../orchestration/federation/paired-server-asks/paired-server-display-name'
 
 function requirePerson(ctx: RpcContext, what: string): void {
@@ -47,7 +47,7 @@ async function serverNames(
       async (environmentId) =>
         [
           environmentId,
-          await ctx.runtime
+          await ctx.runtime.parts.orchestration
             .resolveOrchestrationWorkerServer(environmentId)
             .then((server) => pairedServerLabel(server).name)
             .catch(() => null)
@@ -63,7 +63,7 @@ async function pairedServerItem(
   ctx: RpcContext,
   entry: { environmentId: string; name: string }
 ): Promise<PairedServerListItem> {
-  const server = await ctx.runtime
+  const server = await ctx.runtime.parts.orchestration
     .resolveOrchestrationWorkerServer(entry.environmentId)
     .catch(() => null)
   if (!server) {
@@ -88,8 +88,10 @@ async function pairedServerItem(
     serverKey: server.peerFingerprint,
     platform: knownServerPlatform(ctx.runtime, server),
     access:
-      getPairedServerAccess(ctx.runtime.getOrchestrationDb(), server.peerFingerprint)?.state ??
-      null,
+      getPairedServerAccess(
+        ctx.runtime.parts.orchestration.getOrchestrationDb(),
+        server.peerFingerprint
+      )?.state ?? null,
     supported: support === undefined ? null : support !== null
   }
 }
@@ -105,7 +107,7 @@ export const PAIRED_SERVER_ASKS_METHODS = [
     handler: async (params, ctx) => {
       // One prompt per server, on the agent its oldest waiting ask names; read from the row alone,
       // so an ask that can't be read never hides its server's prompt.
-      const db = ctx.runtime.getOrchestrationDb()
+      const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
       const rows = listPairedServerPrompts(db).filter(
         (row) => params.botId === undefined || row.bot_id === params.botId
       )
@@ -117,7 +119,7 @@ export const PAIRED_SERVER_ASKS_METHODS = [
         ctx,
         rows.map((row) => row.environment_id)
       )
-      const botOf = new Map(ctx.runtime.bots.list().map((bot) => [bot.id, bot]))
+      const botOf = new Map(ctx.runtime.parts.bots.records.list().map((bot) => [bot.id, bot]))
       return {
         cards: rows.map((row) => {
           const serverName = names.get(row.environment_id) ?? null
@@ -162,7 +164,9 @@ export const PAIRED_SERVER_ASKS_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: PairedServerServersParams,
     handler: async (_params, ctx) => {
-      const paired = await ctx.runtime.listOrchestrationWorkerServers().catch(() => [])
+      const paired = await ctx.runtime.parts.orchestration
+        .listOrchestrationWorkerServers()
+        .catch(() => [])
       return { servers: await Promise.all(paired.map((entry) => pairedServerItem(ctx, entry))) }
     }
   }),
@@ -174,7 +178,7 @@ export const PAIRED_SERVER_ASKS_METHODS = [
     params: PairedServerSetAccessParams,
     handler: async (params, ctx) => {
       requirePerson(ctx, "change whether a paired server's agents may message agents here")
-      const server = await ctx.runtime
+      const server = await ctx.runtime.parts.orchestration
         .resolveOrchestrationWorkerServer(params.environmentId)
         .catch(() => null)
       const applied =

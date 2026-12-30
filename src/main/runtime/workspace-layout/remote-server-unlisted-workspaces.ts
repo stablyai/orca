@@ -1,8 +1,8 @@
 // What this desktop keeps for workspaces a server's list leaves out: a list that omits one, or is empty
 // for a moment, is no proof that it was removed.
 
-import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PureClientDesktopOverlayPatch } from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   isOverlayBucketEmpty,
   isStagedDraftsKey,
@@ -29,10 +29,15 @@ function hasLostTab(draft: StoredDraft, layoutOf: ListedLayoutOf | undefined): b
 export function notClosedCheck(
   bucket: WindowOverlayBucket,
   workspacesGone: readonly string[] | undefined,
-  heldOutside: { browserTab?: (id: string) => boolean; layoutOf?: ListedLayoutOf } = {}
+  heldOutside: {
+    browserTab?: (id: string) => boolean
+    browserAnnotation?: (pageId: string) => boolean
+    layoutOf?: ListedLayoutOf
+  } = {}
 ): {
   draft: (own: StoredDraft | undefined) => boolean
   browserTab: (browserTabId: string) => boolean
+  browserAnnotation: (pageId: string) => boolean
 } {
   const gone = new Set(workspacesGone)
   // Asked again for the tab's meta, after its pages moved.
@@ -47,7 +52,10 @@ export function notClosedCheck(
       !own.waiting &&
       (gone.has(own.worktreeId) || hasLostTab(own, heldOutside.layoutOf)),
     browserTab: (browserTabId) =>
-      browserTabs.has(browserTabId) || heldOutside.browserTab?.(browserTabId) === true
+      browserTabs.has(browserTabId) || heldOutside.browserTab?.(browserTabId) === true,
+    browserAnnotation: (pageId) =>
+      gone.has(bucket.browserAnnotations[pageId]?.worktreeId ?? '') ||
+      heldOutside.browserAnnotation?.(pageId) === true
   }
 }
 
@@ -134,6 +142,12 @@ export function removeWorkspacesFromOverlayEntry(
       if (worktreeId && removed.has(worktreeId)) {
         delete bucket.browserPages[wsId]
         delete bucket.browserTabMeta[wsId]
+        changed = true
+      }
+    }
+    for (const [pageId, entry] of Object.entries(bucket.browserAnnotations)) {
+      if (removed.has(entry.worktreeId)) {
+        delete bucket.browserAnnotations[pageId]
         changed = true
       }
     }

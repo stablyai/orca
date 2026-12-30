@@ -1,20 +1,26 @@
 // The host's own window views a teammate's workspace as one more device of theirs, over the window's
 // environment channel: the real IPC handlers and preload protocol, dispatcher, runtime, chat host and
 // store. Its acts land in their list as the owner's; viewing alone changes nothing anyone reads.
+import '#shared/remote-runtime/host-store/environment-store-worker-test-fixture'
 import { EventEmitter } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { WebContents } from 'electron'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import {
   registerRuntimeEnvironmentConnectivityHandlers,
   registerRuntimeEnvironmentPassiveHandlers
 } from '../connectivity/runtime-environment-connectivity-handlers'
 import { registerRuntimeEnvironmentSubscriptionHandlers } from '../subscriptions/runtime-environment-subscription-handlers'
-import { setTeammateViewHost } from './teammate-view-channel'
+import { setTeammateViewHost } from '../../../runtime/environments/teammate-view/teammate-view-channel'
+import { registerRuntimeEnvironmentHandlers } from '../runtime-environments'
+import { noteRuntimeEnvironmentTransportPublished } from '../../../runtime/environments/connections/runtime-environment-transport-publication'
+import { closePairedRuntimeBrowserClientHostEnvironment } from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'
+import { clientHostRouteIdentities } from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import { NO_SHARED_HOSTS, setSharedHosts } from '#shared/remote-runtime/pairing/shared-host-keys'
 import { subscribeRuntimeEnvironmentFromPreload } from '../../../../preload/runtime/runtime-environment-subscriptions'
 import { RpcDispatcher } from '../../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../../runtime/rpc/methods/eager-rpc-method-registry'
@@ -31,15 +37,15 @@ import {
   clearPairedTeammateViews
 } from '#shared/remote-runtime/pairing/paired-teammate-views'
 import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
-import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
-import { structuredAgentSessionCreateParams } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
-import { structuredAgentSessionCreateFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
-import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { structuredAgentSessionCreateParams } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import { structuredAgentSessionCreateFingerprint } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { computeAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import { attachFingerprintFields } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { typedByOf } from '../../../runtime/rpc/callers/rpc-caller-typed-by'
 import { botMessageTypist } from '../../../bots/turns/bot-typed-in-orca'
 import { ownerDeviceViewCaller } from '../../../bots/team-share/teammate-view-caller'
@@ -54,8 +60,7 @@ const listeners = vi.hoisted(() => new Map<string, (...args: unknown[]) => void>
 const windowByContents = vi.hoisted(
   () => new WeakMap<WindowContentsRef, { webContents: WindowContentsRef }>()
 )
-vi.mock('electron', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
       handlers.set(channel, handler),
@@ -262,7 +267,7 @@ it('opens no view for a stranger, a declined share, an agent hosted elsewhere or
   const declined = SHARED.shares.map((share) =>
     share.accountId === TEAMMATE.accountId ? { ...share, declinedAt: 2 } : share
   )
-  await r.runtime.bots.update(TEAMMATE.botId, () => ({ shares: declined }))
+  await r.runtime.parts.bots.records.update(TEAMMATE.botId, () => ({ shares: declined }))
 
   expect(open.closed()).toBe(true)
   expect(await view.call('session.tabs.list', { worktree: view.worktree })).toMatchObject(refused)
@@ -311,11 +316,47 @@ it('keeps a view through a dropped server, and refuses it once the user disconne
   expect(gone.closed()).toBe(true)
 })
 
+it('keeps a view this computer answers, and its browser host, when removed servers are cleaned up', async () => {
+  const r = await rig()
+  const view = openView(r)
+  setSharedHosts(NO_SHARED_HOSTS)
+  await registerRuntimeEnvironmentHandlers(r.profile, () => null)
+  const open = await view.subscribe('session.tabs.subscribe', { worktree: view.worktree })
+  await vi.waitFor(() => expect(open.frames[0]).toMatchObject({ ok: true }), { timeout: 10_000 })
+  const removed = 'removed-server'
+  onTestFinished(async () => {
+    await closePairedRuntimeBrowserClientHostEnvironment(view.selector)
+    setSharedHosts(null)
+  })
+  for (const held of [view.selector, removed]) {
+    clientHostRouteIdentities.set(held, {
+      authorityConnectionIdentity: held,
+      pairingAuthorityConnectionIdentity: held,
+      legacyAuthorityConnectionIdentity: held,
+      executionHostIdentity: held,
+      legacyExecutionHostIdentity: held,
+      orcaProfileId: 'profile',
+      storageScope: held
+    })
+  }
+
+  noteRuntimeEnvironmentTransportPublished(removed)
+  await vi.waitFor(() => expect(clientHostRouteIdentities.has(removed)).toBe(false))
+
+  expect(open.closed()).toBe(false)
+  expect(clientHostRouteIdentities.has(view.selector)).toBe(true)
+
+  // The same view reached through a paired server goes with that server.
+  bindPairedTeammateView(view.K, removed)
+  noteRuntimeEnvironmentTransportPublished(removed)
+  await vi.waitFor(() => expect(clientHostRouteIdentities.has(view.selector)).toBe(false))
+})
+
 it('stamps what the owner types in a teammate’s workspace as his own', () => {
   const view = {
     caller: { kind: 'paired-device' as const, deviceId: 'owner-view:k' },
     callerScope: { kind: 'bot-share' as const, ...TEAMMATE, viewedBy: 'owner' as const },
-    runtime: {}
+    runtime: { parts: { host: { pairedDeviceAccount: () => null }, bots: {} } }
   }
   const typedBy = typedByOf(view)
 
@@ -327,7 +368,7 @@ it('stamps what the owner types in a teammate’s workspace as his own', () => {
   const fromDevice = typedByOf({
     caller: { kind: 'paired-device', deviceId: viewer.pairedDeviceId },
     callerScope: viewer.callerScope,
-    runtime: {}
+    runtime: { parts: { host: { pairedDeviceAccount: () => null }, bots: {} } }
   })
   expect(fromDevice).toEqual({ by: 'device', deviceId: 'owner-laptop', own: true })
   expect(botMessageTypist(SHARED, fromDevice)).toBe('owner')

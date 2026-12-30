@@ -8,7 +8,11 @@ import { getDefaultSettings } from '../../../../../shared/orca-profiles/constant
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { markLiveCodexSessionsForRestart } from '@/lib/agent-session/accounts/codex/codex-session-restart'
-import { notifyWindowsCodexRestartKeptOldAccount } from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
+import {
+  notifyConfirmedCodexRestartRecovery,
+  notifyWindowsCodexRestartKeptOldAccount,
+  settleKeptWindowsCodexRestartPty
+} from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
 import * as processInspection from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import * as rendererPlatform from '@/app-shell/platform/renderer-app-platform'
 import { verifyCodexBulkRestartConsentAtClaim } from './codex-bulk-restart-claim'
@@ -416,6 +420,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       nextAccountLabel: 'Account B',
       previousAccountId: 'acct-a',
       nextAccountId: 'acct-b',
+      resolvePreviousAccountLabel: String,
       owner: { kind: 'environment', environmentId: 'env-1' }
     })
 
@@ -425,6 +430,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       nextAccountLabel: 'Account C',
       previousAccountId: 'acct-b',
       nextAccountId: 'acct-c',
+      resolvePreviousAccountLabel: String,
       owner: { kind: 'environment', environmentId: 'env-1' }
     })
 
@@ -464,6 +470,23 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
     expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-1']?.nextAccountId).toBe('acct-b')
   })
 
+  it.each(['darwin', 'linux'] as const)(
+    'only reports confirmed recovery on %s',
+    async (platform) => {
+      vi.spyOn(rendererPlatform, 'getRendererAppPlatform').mockReturnValue(platform)
+      const errors = vi.spyOn(toast, 'error').mockReturnValue('err-toast')
+      const listStalePanes = vi.fn(async () => [
+        { ptyId: 'pty-1', launchAccountId: 'acct-b', activeAccountId: 'acct-c' }
+      ])
+      vi.stubGlobal('window', { api: { codexAccounts: { listStalePanes } } })
+      await expect(notifyWindowsCodexRestartKeptOldAccount('pty-1')).resolves.toBe(false)
+      expect(errors).not.toHaveBeenCalled()
+      notifyConfirmedCodexRestartRecovery('pty-1')
+      expect(errors).toHaveBeenCalledTimes(1)
+      expect(listStalePanes).not.toHaveBeenCalled()
+    }
+  )
+
   it('restores laneKey on confirmed Windows refusal while leaving successful replacements untouched', async () => {
     vi.spyOn(rendererPlatform, 'getRendererAppPlatform').mockReturnValue('win32')
     vi.spyOn(toast, 'error').mockImplementation(() => 'err-toast')
@@ -495,5 +518,29 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       notifyWindowsCodexRestartKeptOldAccount('pty-1', 'codex', 'pty-old')
     ).resolves.toBe(true)
     expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-1']?.laneKey).toBe('host')
+  })
+
+  it('preserves a refused main terminal already bound here or transferred to another window', () => {
+    vi.spyOn(toast, 'error').mockReturnValue('err-toast')
+    const kill = vi.fn(async () => true)
+    vi.stubGlobal('window', { api: { pty: { kill } } })
+    const deps = {
+      worktreeId: 'wt-a',
+      tabId: 'tab-1',
+      consumeSuppressedPtyExit: () => true,
+      updateTabPtyId: () => {}
+    }
+    const settle = () =>
+      settleKeptWindowsCodexRestartPty(
+        'pty-1',
+        { disposed: true, pane: { leafId: LEAF_1 }, deps },
+        1,
+        null,
+        () => {}
+      )
+    expect(settle()).toBe('pty-1')
+    useAppStore.setState({ tabsByWorktree: {} })
+    expect(settle()).toBeNull()
+    expect(kill).not.toHaveBeenCalled()
   })
 })

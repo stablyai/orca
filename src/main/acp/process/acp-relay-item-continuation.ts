@@ -12,7 +12,7 @@ import {
   acpChildSessionEnded,
   acpSessionUpdateFields
 } from './acp-session-update-fields'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const PROMPT = 'session/prompt'
 

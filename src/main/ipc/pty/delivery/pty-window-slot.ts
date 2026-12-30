@@ -1,10 +1,13 @@
-import type { WebContents } from 'electron'
-import type { PtyRendererDelivery, RendererPtyDeliveryAccounting } from '../session'
+import type {
+  PtyRendererDelivery,
+  PtyWebContents
+} from '../../../runtime/terminal/pty/pty-host-bindings'
+import type { RendererPtyDeliveryAccounting } from '../session'
 
 export type PtyWindowDeliverySlot = {
   readonly webContentsId: number
   readonly window: PtyRendererDelivery
-  readonly webContents: PtyRendererDelivery['webContents']
+  readonly webContents: PtyWebContents
   deliveryAccountingByPty: Map<string, RendererPtyDeliveryAccounting>
   inFlightTotalChars: number
   dispatcherReady: boolean
@@ -49,7 +52,7 @@ export function isPtyWindowSlotLive(
 }
 
 export function isWebContentsLive(
-  contents: Pick<WebContents, 'isDestroyed'> | null | undefined
+  contents: Pick<PtyWebContents, 'isDestroyed'> | null | undefined
 ): boolean {
   return Boolean(
     contents && !(typeof contents.isDestroyed === 'function' && contents.isDestroyed())

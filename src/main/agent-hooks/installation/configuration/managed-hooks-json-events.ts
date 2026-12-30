@@ -1,4 +1,4 @@
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Treat malformed user-edited nodes as absent events when reporting installation status. */
 export function readManagedHookEventsFromJson(

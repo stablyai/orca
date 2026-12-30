@@ -379,7 +379,8 @@ export class Linkifier extends Disposable implements ILinkifier2 {
   }
 
   private _isLinkInRows({ link, state }: ILinkWithState, startRow: number, endRow: number): boolean {
-    return [link.range, ...(state?.siblingRanges ?? [])].some(e => e.start.y >= startRow && e.end.y <= endRow);
+    // Orca: clear a wrapped link when any of its rows redraws, not only when every row does.
+    return [link.range, ...(state?.siblingRanges ?? [])].some(e => e.start.y <= endRow && e.end.y >= startRow);
   }
 
   /**

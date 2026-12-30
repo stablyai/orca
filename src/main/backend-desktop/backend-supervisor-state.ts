@@ -1,13 +1,15 @@
+import type { BackendWindowRestore } from '#shared/backend/backend-window-host-contract'
 import { app, type BrowserWindow, type WebContents } from 'electron'
-import type { BackendChannelLimits } from '../../shared/backend/backend-port-rpc'
+import type { BackendChannelLimits } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_CONNECTION_CHANGED,
   type BackendConnectionState,
   type BackendSupervisorRole
-} from '../../shared/backend/backend-service-contract'
+} from '#shared/backend/backend-service-contract'
 import { backendDocumentRole } from './backend-desktop-capabilities'
 
 export type BackendSupervisorOptions = {
+  readWindowRestore?: () => BackendWindowRestore | undefined
   role?: BackendSupervisorRole
   rpcLimits?: BackendChannelLimits
   stallTimeoutMs?: number

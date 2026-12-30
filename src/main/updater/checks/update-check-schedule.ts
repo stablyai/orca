@@ -6,6 +6,12 @@ import {
   TEAM_POLICY_CHECK_RETRY_MS
 } from '../lifecycle/updater-state'
 
+/** A last check in the future means the clock moved back, so it is due now and the next result replaces it. */
+export function dailyCheckDelayMs(lastCheckAt: number | null): number {
+  const ageMs = lastCheckAt === null ? Number.POSITIVE_INFINITY : Date.now() - lastCheckAt
+  return ageMs < 0 ? 0 : Math.max(0, AUTO_UPDATE_CHECK_INTERVAL_MS - ageMs)
+}
+
 /** The timer for the next automatic check, and how far failures have pushed it back. */
 export class UpdateCheckSchedule {
   private teamPolicyCheckPending = false
@@ -15,7 +21,7 @@ export class UpdateCheckSchedule {
   constructor(
     private readonly updater: {
       settings: UpdaterSettings
-      runBackgroundCheck: () => boolean
+      runBackgroundCheck: () => void
     }
   ) {}
 
@@ -57,9 +63,10 @@ export class UpdateCheckSchedule {
       clearTimeout(this.timer)
     }
     this.timer = setTimeout(() => {
-      // Long-running apps need main-process timers independent of renderer/relaunch lifetime.
-      if (!this.updater.runBackgroundCheck()) {
-        // Deferred checks have no outcome handler; re-arm here or automatic checks stop forever.
+      this.timer = null
+      this.updater.runBackgroundCheck()
+      // Deferred checks and checks claimed by the user may leave the schedule untouched.
+      if (!this.isArmed) {
         this.scheduleIn(AUTO_UPDATE_CHECK_INTERVAL_MS)
       }
     }, effectiveDelayMs)

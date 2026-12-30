@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { quietRuntimeNotifier } from '../../client/events/runtime-notifier.test-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
 
 const WORKTREE_ID = 'repo::/tmp/wt-18191'
@@ -18,7 +19,7 @@ async function createPtyRuntime(options: {
   const runtime = new OrcaRuntimeService()
   const { records, tabClose, tabs, window } = runtime.parts
   const stoppedPtyIds: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     getForegroundProcess: async () => null,
     stopAndWait: async (ptyId) => {
@@ -46,12 +47,12 @@ async function createPtyRuntime(options: {
   }
   const closeTerminal = vi.fn()
   Object.assign(window, {
-    notifier: {
+    notifier: quietRuntimeNotifier({
       closeTerminalTab: async () => {
         throw options.tabCloseError
       },
       closeTerminal
-    }
+    })
   })
   const handle = records.issuePtyHandle(recordPty(runtime, 'inc-18191'))
   Object.assign(records, {
@@ -82,7 +83,7 @@ describe('OrcaRuntimeService.closeTerminalTab missing-tab verdict (#18191)', () 
       tabCloseError: new Error('terminal_handle_stale'),
       tabPinned: true
     })
-    await expect(pinned.runtime.closeTerminalTab(pinned.handle)).rejects.toThrow(
+    await expect(pinned.runtime.parts.tabClose.closeTerminalTab(pinned.handle)).rejects.toThrow(
       'terminal_tab_pinned'
     )
     expect(pinned.stoppedPtyIds).toEqual([])
@@ -95,9 +96,9 @@ describe('OrcaRuntimeService.closeTerminalTab missing-tab verdict (#18191)', () 
       recordPty(successor.runtime, 'inc-successor')
       throw new Error('terminal_handle_stale')
     }
-    await expect(successor.runtime.closeTerminalTab(successor.handle)).rejects.toThrow(
-      'terminal_handle_stale'
-    )
+    await expect(
+      successor.runtime.parts.tabClose.closeTerminalTab(successor.handle)
+    ).rejects.toThrow('terminal_handle_stale')
     expect(successor.stoppedPtyIds).toEqual([])
   })
 })
@@ -109,7 +110,9 @@ describe('OrcaRuntimeService.closeTerminalTab stale authority while the window s
       tabCloseError: new Error('terminal_handle_stale'),
       siblingPtyIds: ['pty-other-sibling']
     })
-    await expect(runtime.closeTerminalTab(handle)).rejects.toThrow('terminal_handle_stale')
+    await expect(runtime.parts.tabClose.closeTerminalTab(handle)).rejects.toThrow(
+      'terminal_handle_stale'
+    )
     expect(stoppedPtyIds).toEqual([])
   })
 })
@@ -128,7 +131,10 @@ describe('OrcaRuntimeService.closeTerminalTab leaf whose tab the host session lo
       }
     })
     Object.assign(window, {
-      notifier: { closeTerminalTab: closeWindowTab, closeTerminal: created.closeTerminal }
+      notifier: quietRuntimeNotifier({
+        closeTerminalTab: closeWindowTab,
+        closeTerminal: created.closeTerminal
+      })
     })
     Object.assign(records, {
       getLivePtyForHandle: () => null,
@@ -145,7 +151,9 @@ describe('OrcaRuntimeService.closeTerminalTab leaf whose tab the host session lo
       recordPty(runtime, 'inc-successor')
       throw new Error('tab_not_found')
     })
-    await expect(runtime.closeTerminal(handle)).rejects.toThrow('terminal_handle_stale')
+    await expect(runtime.parts.tabClose.closeTerminal(handle)).rejects.toThrow(
+      'terminal_handle_stale'
+    )
     expect(stoppedPtyIds).toEqual([])
   })
 })
@@ -157,7 +165,7 @@ describe('OrcaRuntimeService.closeTerminal tab_not_found verdict (#18191)', () =
       tabCloseError: new Error('tab_not_found'),
       siblingPtyIds: ['pty-other-sibling']
     })
-    const siblingResult = await withSibling.runtime.closeTerminal(withSibling.handle)
+    const siblingResult = await withSibling.runtime.parts.tabClose.closeTerminal(withSibling.handle)
     expect(siblingResult).toEqual({ handle: withSibling.handle, tabId: TAB_ID, ptyKilled: true })
     expect(withSibling.stoppedPtyIds).toEqual([PTY_ID])
     expect(withSibling.closeTerminal).not.toHaveBeenCalled()
@@ -166,7 +174,7 @@ describe('OrcaRuntimeService.closeTerminal tab_not_found verdict (#18191)', () =
       windowHasTab: true,
       tabCloseError: new Error('tab_not_found')
     })
-    const soloResult = await solo.runtime.closeTerminal(solo.handle)
+    const soloResult = await solo.runtime.parts.tabClose.closeTerminal(solo.handle)
     expect(soloResult).toEqual({ handle: solo.handle, tabId: TAB_ID, ptyKilled: true })
     expect(solo.stoppedPtyIds).toEqual([PTY_ID])
     expect(solo.closeTerminal).toHaveBeenCalledWith(TAB_ID, WORKTREE_ID)
@@ -181,7 +189,9 @@ describe('OrcaRuntimeService.closeTerminal tab_not_found verdict (#18191)', () =
       recordPty(runtime, 'inc-successor')
       throw new Error('terminal_handle_stale')
     }
-    await expect(runtime.closeTerminal(handle)).rejects.toThrow('terminal_handle_stale')
+    await expect(runtime.parts.tabClose.closeTerminal(handle)).rejects.toThrow(
+      'terminal_handle_stale'
+    )
     expect(stoppedPtyIds).toEqual([])
     expect(closeTerminal).not.toHaveBeenCalled()
   })

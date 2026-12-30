@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { ProtectedSecretPersistence } from '../../../credentials/protected-secret-persistence'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Only migration reads the former encrypted settings slot.
 export const LEGACY_OPENCODE_GO_API_KEY_SLOT = 'settings.opencodeGoApiKey'

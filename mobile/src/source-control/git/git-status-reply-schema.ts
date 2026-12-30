@@ -57,7 +57,8 @@ export const gitUpstreamStatusSchema = z.looseObject({
   hasConfiguredPushTarget: z.boolean().optional(),
   behindCommitsArePatchEquivalent: z.boolean().optional(),
   headOid: salvagedOptional('headOid', z.string()),
-  upstreamOid: salvagedOptional('upstreamOid', z.string())
+  upstreamOid: salvagedOptional('upstreamOid', z.string()),
+  formerBranchTip: salvagedOptional('formerBranchTip', z.string())
 })
 
 // Only entries is read unguarded; salvage malformed rows and optional fields instead of failing the screen.
@@ -69,7 +70,8 @@ export const gitStatusHostPayloadSchema = z.looseObject({
   ignoreCase: salvagedOptional('ignoreCase', z.boolean()),
   upstreamStatus: salvagedOptional('upstreamStatus', gitUpstreamStatusSchema),
   // The host's own failure reading status, sent with whatever entries it got.
-  readError: salvagedOptional('readError', z.string())
+  readError: salvagedOptional('readError', z.string()),
+  folderProject: salvagedOptional('folderProject', z.boolean())
 })
 
 export type MobileGitStatusEntry = z.output<typeof gitStatusEntrySchema>

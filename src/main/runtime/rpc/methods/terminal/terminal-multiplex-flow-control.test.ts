@@ -194,7 +194,7 @@ async function openDaemonStream(serializeProviderBuffer = async () => null) {
   const connection = connectionWithSixBytesOfCredit()
   const { state, runtime, events, open } = connection
   state.ackTotalWindowBytes = 2 * 1024 * 1024
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,
@@ -204,7 +204,7 @@ async function openDaemonStream(serializeProviderBuffer = async () => null) {
   })
   const stream = await open(1)
   const exit = () => {
-    runtime.onPtyExit(stream.ptyId, 0)
+    runtime.parts.exits.onPtyExit(stream.ptyId, 0)
     state.detachStream(1, 'exited')
   }
   const paint = async () => {
@@ -248,7 +248,7 @@ it('waits for a busy host to finish the final screen, and only for a bounded tim
   vi.useFakeTimers()
   const { runtime, events, stream, exit } = await openDaemonStream()
   const screen = Promise.withResolvers<{ data: string; cols: number; rows: number }>()
-  vi.spyOn(runtime, 'serializeMainTerminalBuffer').mockReturnValue(screen.promise)
+  vi.spyOn(runtime.parts.screens, 'serializeMainTerminalBuffer').mockReturnValue(screen.promise)
   runtime.parts.ingestion.onPtyData(stream.ptyId, numberedLines(0, 10_500), Date.now())
   exit()
   await vi.advanceTimersByTimeAsync(3_000)
@@ -261,7 +261,9 @@ it('waits for a busy host to finish the final screen, and only for a bounded tim
   expect(events.at(-1)).toEqual(END)
 
   const stuck = await openDaemonStream()
-  vi.spyOn(stuck.runtime, 'serializeMainTerminalBuffer').mockReturnValue(new Promise(() => {}))
+  vi.spyOn(stuck.runtime.parts.screens, 'serializeMainTerminalBuffer').mockReturnValue(
+    new Promise(() => {})
+  )
   stuck.runtime.parts.ingestion.onPtyData(stuck.stream.ptyId, numberedLines(0, 10_500), Date.now())
   stuck.exit()
   await vi.advanceTimersByTimeAsync(5_000)
@@ -396,7 +398,7 @@ it('keeps input retryable when a queued viewport claim outlives the PTY', async 
 it('does not answer an undelivered query on a new PTY reusing the ID after exit', async () => {
   const { state, runtime, open } = connectionWithSixBytesOfCredit()
   const replies: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (_id, data) => {
       replies.push(data)
       return true
@@ -411,10 +413,85 @@ it('does not answer an undelivered query on a new PTY reusing the ID after exit'
   stream.outputBatcher.push('abcdef')
   stream.outputBatcher.flush()
   runtime.parts.ingestion.onPtyData(ptyId, '\x1b[c', Date.now())
-  runtime.onPtyExit(ptyId, 0)
+  runtime.parts.exits.onPtyExit(ptyId, 0)
   state.detachStream(1, 'exited')
   runtime.parts.ingestion.onPtyData(ptyId, 'new shell', Date.now())
   state.detachStream(1, null)
-  await runtime.serializeMainTerminalBuffer(ptyId)
+  await runtime.parts.screens.serializeMainTerminalBuffer(ptyId)
   expect(replies).toEqual([])
+})
+
+async function floodDuringSnapshotRequest({
+  onSecondFlood,
+  imageInFlight = false
+}: {
+  onSecondFlood?: (stream: TerminalMultiplexStream) => void
+  imageInFlight?: boolean
+} = {}) {
+  const connection = connectionWithSixBytesOfCredit()
+  const { state, runtime, receive } = connection
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const stream = await connection.open(1)
+  stream.supportsOutputPauseDropNotice = true
+  const { screens } = runtime.parts
+  const serialize = screens.serializeAuthoritativeTerminalBuffer.bind(screens)
+  const floods = [numberedLines(0, 3_000), `${numberedLines(3_000, 6_000)}THE END`]
+  const captures = vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer')
+  const imageTaken = Promise.withResolvers<void>()
+  let recovery: Promise<void> | undefined
+  if (imageInFlight) {
+    runtime.parts.ingestion.onPtyData(stream.ptyId, 'before the flood', Date.now())
+    captures.mockImplementationOnce(async (...args) => {
+      const image = await serialize(...args)
+      await imageTaken.promise
+      return image
+    })
+    stream.ackPendingOutputOverflowed = true
+    recovery = state.sendAckRecoverySnapshot(stream)
+  }
+  captures.mockImplementation(async (...args) => {
+    const image = await serialize(...args)
+    const flood = floods.shift()
+    if (flood) {
+      runtime.parts.ingestion.onPtyData(stream.ptyId, flood, Date.now())
+      if (floods.length === 0) {
+        onSecondFlood?.(stream)
+      }
+    }
+    return image
+  })
+  const opcodes: TerminalStreamOpcode[] = []
+  const { sendFrame } = state
+  state.sendFrame = (streamId, opcode, ...rest) => {
+    opcodes.push(opcode)
+    return sendFrame(streamId, opcode, ...rest)
+  }
+  await state.sendRequestedSnapshot(stream, { requestId: 7 })
+  imageTaken.resolve()
+  await recovery
+  receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
+  return { ...connection, opcodes }
+}
+
+it.each([
+  ['a requested image was given up', false],
+  ['an image taken before the drop was still on its way', true]
+])('repaints the end of a flood dropped while %s', async (_when, imageInFlight) => {
+  const { events } = await floodDuringSnapshotRequest({ imageInFlight })
+
+  // The program is silent from here on, so no later output can carry the repaint.
+  await vi.waitFor(() =>
+    expect(events.some((event) => Array.isArray(event) && event[1].includes('THE END'))).toBe(true)
+  )
+})
+
+it('tells a pane hidden meanwhile that the end of its flood was dropped', async () => {
+  const { opcodes } = await floodDuringSnapshotRequest({
+    onSecondFlood: (stream) => {
+      stream.outputPaused = true
+    }
+  })
+
+  // Without the notice the pane reveals the old screen and never asks for a new one.
+  expect(opcodes).toContain(TerminalStreamOpcode.PausedOutputDropped)
 })

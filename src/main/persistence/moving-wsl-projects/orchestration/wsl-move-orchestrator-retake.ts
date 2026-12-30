@@ -5,11 +5,11 @@
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import {
   wslMoveOrchestratorAnsweredState,
   wslMoveOrchestratorAnswerOf
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
+} from '#shared/wsl-move/wsl-move-orchestrator-answer'
 import {
   isWslMoveInFlight,
   withoutRetake,
@@ -84,7 +84,8 @@ export function droppedWslMoveRetakeAutomations(
 
 /**
  * A step's record with the user's Remove and Add on host marks it read before them kept, and a
- * notice the user dismissed since the step read `seen` left dismissed.
+ * notice the user dismissed since the step read `seen` left dismissed. No step writes the unlisted
+ * workspaces, so the stored ones stay.
  */
 export function withWslMoveUserListEdits(
   current: WslMoveOrchestratorRecord | undefined,
@@ -96,7 +97,9 @@ export function withWslMoveUserListEdits(
     current !== undefined &&
     !current.notice &&
     JSON.stringify(seen?.notice) === JSON.stringify(next.notice)
-  const kept = dismissed ? withoutNotice(next) : next
+  const { unlistedWorkspaces: _older, ...own } = dismissed ? withoutNotice(next) : next
+  const unlisted = (current ?? next).unlistedWorkspaces
+  const kept = { ...own, ...(unlisted ? { unlistedWorkspaces: unlisted } : {}) }
   if (!current?.newDistroProjects) {
     return kept
   }

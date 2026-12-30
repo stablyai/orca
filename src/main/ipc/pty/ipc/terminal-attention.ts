@@ -1,7 +1,7 @@
-import type { RuntimeTerminalAttention } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalAttention } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
-import { getPtyIpc } from '../pty-host-bindings'
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 
 const MAX_ATTENTION_PTY_IDS = 10_000
 
@@ -26,7 +26,7 @@ export function installPtyTerminalAttentionIpcHandler(deps: {
       const attention: Record<string, RuntimeTerminalAttention> = {}
       for (const id of ids) {
         if (typeof id === 'string' && id.length > 0) {
-          attention[id] = runtime.getTerminalAttention(id)
+          attention[id] = runtime.parts.views.getTerminalAttention(id)
         }
       }
       return attention

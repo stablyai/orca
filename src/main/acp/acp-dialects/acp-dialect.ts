@@ -5,6 +5,7 @@ import type {
   AgentSessionContextUsed
 } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
+import type { ResetContinueNoResetReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type { AgentSessionProviderRetry } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { AgentJournalPlanApprovalSubject } from '../../../shared/agent-session/journal/agent-session-journal-approval-subject'
@@ -18,6 +19,7 @@ import type {
   NativeChatSubagentState
 } from '../../../shared/native-chat/native-chat-types'
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import type { AcpIdleWorkChange } from '../timeline/acp-idle-work'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpProtocolDialect } from '../protocol/acp-session-runtime-options'
@@ -41,6 +43,11 @@ import type {
   ToolCallUpdate
 } from '../generated/acp-protocol.generated'
 import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
+import {
+  genericAcpSubagentNotification,
+  genericToolSubagents,
+  ORCA_CHILD_SESSION_CAPABILITY
+} from './generic-subagents'
 
 export const pendingAcpResolution = {
   state: 'pending',
@@ -124,6 +131,8 @@ export type AcpSubagentUpdate = {
   restart?: true
   /** The subagent that spawned this one; absent for the main agent's. */
   ownerId?: string
+  /** Tool-call subagents cannot be stopped via child-session close. */
+  stoppable?: false
 }
 
 /** A subagent's own report, relayed on its root session; it never opens or ends the root's turns. */
@@ -202,6 +211,7 @@ export type AcpTurnEnding = {
   /** The agent had no model for the prompt; why (selection or sign-in) is unknown. */
   modelNotSelected?: boolean
   usageLimit?: AgentSessionUsageLimit
+  readUsageLimitReset?: true
   /** Structured error data shows the model provider failed; runtime only. */
   providerFailure?: boolean
   /** Exact 403 PERMISSION_DENIED on aiplatform.endpoints.predict, marked before frame truncation. */
@@ -293,6 +303,8 @@ export type AcpDialect = AcpDialectBase & {
   inTurnBackgroundExecute?: true
   /** Open calls that start asynchronously and can keep running after a non-cancel turn failure. */
   canOutliveFailedTurn?: (call: { name: string }) => boolean
+  /** False for calls that cannot detach: one left open at a normal turn end gets no task. */
+  canOutliveTurn?: (call: { name: string }) => boolean
   /** Resumes with its own explicit turn on background exit (guarded by Orca's fallback wake). */
   wakesOnBackgroundExit?: true
   /** Older releases than `version` run, but the chat warns with `notice`. */
@@ -312,7 +324,11 @@ export type AcpDialect = AcpDialectBase & {
   /** A completed receipt that still runs in the background: its background id (and optional pid), or false. */
   toolReceiptRunning?(update: ToolCallUpdate): { taskId: string; pid?: number } | false
   agentTaskKill?: AcpAgentTaskKill
-  toolSubagents?(update: ToolCallUpdate, tool: AgentJournalToolCallItem): AcpSubagentUpdate[]
+  toolSubagents?(
+    update: ToolCallUpdate,
+    tool: AgentJournalToolCallItem,
+    context?: { pending?: boolean; rememberedSubagentId?: string }
+  ): AcpSubagentUpdate[]
   /** Background work whose completion may go unreported after a turn ends (gates idle stop only). */
   toolIdleWork?(
     update: ToolCallUpdate,
@@ -332,6 +348,11 @@ export type AcpDialect = AcpDialectBase & {
     params: unknown
   ): { sessionId: string; promptId: string; stopReason: string } | undefined
   contextWindow?(models: unknown): number | undefined
+  /** Maps a reported model window to the one the agent works within under this launch. */
+  workingContextWindow?(
+    launch: Pick<ProviderProcessLaunch, 'env' | 'envToDelete'>,
+    currentModel: () => string | undefined
+  ): (reported: number) => number
   modelEfforts?(model: ModelInfo, hasModelOption: boolean): AcpAdvertisedEfforts | undefined
   /** Efforts of listed model families that `models` advertises only as per-effort variants, and of
    *  `modelOption` choices that group those variants. */
@@ -362,6 +383,11 @@ export type AcpDialect = AcpDialectBase & {
   providerRetry?(update: SessionUpdate): AgentSessionProviderRetry | null | undefined
   promptErrorDetail?(error: AcpAgentError): string | undefined
   promptFailure?(error: AcpAgentError, at: number): AcpReportedFailure | undefined
+  /** Asked once on the same connection when a usage limit names no reset. */
+  usageLimitReset?: {
+    method: string
+    read(reply: unknown, now: number): AgentSessionUsageLimit | ResetContinueNoResetReason
+  }
   authenticationRequired?(error: AcpAgentError): boolean
   /** The configured MCP server this start rejection names as why the session could not start. */
   startupMcpServerFailure?(error: AcpAgentError): string | undefined
@@ -378,6 +404,8 @@ export type AcpDialect = AcpDialectBase & {
   invalidOptionValue?(key: string, value: string): string | undefined
   /** Model rejection that may come from a degraded startup model list and warrants one fresh process. */
   staleModelOptionError?(error: AcpAgentError, value: string): boolean
+  /** The agent refused a model write as unknown; its list may be incomplete, so the model may still exist. */
+  unknownModelOption?(error: AcpAgentError): boolean
   /** The agent refused to reopen this session from `cwd` because it keeps it in another folder. */
   sessionInOtherFolder?(error: AcpAgentError, sessionId: string, cwd: string): boolean
   /** Reopen refusal (such as an already-active session) that must fail instead of starting a replacement chat. */
@@ -443,11 +471,21 @@ export type AcpDialect = AcpDialectBase & {
   /** This agent's on/off thinking parameter, written only for a CLI model id that names it. */
   thinkingConfigId?: string
   /** This agent's mode values, mapped to Orca's Build/Plan interaction mode. */
-  interactionModes?: Readonly<Record<AgentSessionInteractionMode, string>>
+  interactionModes?: Readonly<Record<AgentSessionInteractionMode, string> & { useSetMode?: true }>
   /** Translate ACP `plan`, `plan_update` and `plan_removed` into structured task lists. */
   structuredPlanTasks?: true
 }
 
 export type AcpChildStops = { subagents: boolean; backgroundTasks: boolean }
 
-export const GENERIC_ACP_DIALECT: AcpDialect = {}
+export const GENERIC_ACP_DIALECT: AcpDialect = {
+  clientCapabilities: {
+    elicitation: { form: {} },
+    _meta: { [ORCA_CHILD_SESSION_CAPABILITY]: true }
+  },
+  childSessionStop: {
+    supported: (initialized) => initialized.agentCapabilities?.sessionCapabilities?.close != null
+  },
+  notification: (method, params) => genericAcpSubagentNotification(method, params),
+  toolSubagents: genericToolSubagents
+}

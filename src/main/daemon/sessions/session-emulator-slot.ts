@@ -1,4 +1,5 @@
 import type { HeadlessEmulator } from '../emulation/headless-emulator'
+import { fitsReply, replyRoom, type ReplySnapshotOptions } from '../emulation/reply-sized-snapshot'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import {
   computeSuspendTimerDelayMs,
@@ -166,8 +167,6 @@ export class SessionEmulatorSlot {
     return emulator
   }
 
-  write = (data: string): Promise<void> => this.activateEmulator()?.write(data) ?? Promise.resolve()
-
   writeFireAndForget = (data: string): void => {
     this.activateEmulator()?.writeFireAndForget(data)
   }
@@ -222,7 +221,7 @@ export class SessionEmulatorSlot {
   flushParsedWrites = (): Promise<void> =>
     this.state.kind === 'resident' ? this.state.emulator.write('') : Promise.resolve()
 
-  getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null {
+  getSnapshot(opts: ReplySnapshotOptions = {}): TerminalSnapshot | null {
     if (this.state.kind === 'disposed') {
       return null
     }
@@ -230,12 +229,12 @@ export class SessionEmulatorSlot {
       this.state.kind === 'suspended'
         ? readSuspendedSnapshot(this.state.checkpoint, opts.scrollbackRows)
         : null
-    if (cached) {
+    if (cached && fitsReply(cached, replyRoom(opts))) {
       return cached
     }
     const emulator = this.ensureResident()
     this.noteActivity()
-    return emulator.getSnapshot(opts)
+    return emulator.hasWriteGap ? null : emulator.getReplySnapshot(opts)
   }
 
   getVisibleProjection(): BaseVisibleProjectionSnapshot | null {
@@ -251,7 +250,7 @@ export class SessionEmulatorSlot {
     }
     const emulator = this.ensureResident()
     this.noteActivity()
-    return projectResidentVisibleProjection(emulator)
+    return emulator.hasWriteGap ? null : projectResidentVisibleProjection(emulator)
   }
 
   markDisposed(): void {

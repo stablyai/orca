@@ -92,6 +92,7 @@ export function journalSqlReads(
       return { items, sent }
     },
     turnRanSince: async (openedAt) => (await read({ kind: 'turn-ran-since', openedAt })).ran,
+    usageLimitedWorkflows: async () => (await read({ kind: 'usage-limited-workflows' })).runs,
     latestPersonAcceptedAt: async () => (await read({ kind: 'latest-person-accepted-at' })).at,
     endedTurnCount: async () => (await read({ kind: 'ended-turn-count' })).count,
     sendFingerprints: async () => (await read({ kind: 'send-fingerprints' })).sends,
@@ -165,7 +166,8 @@ export function journalSqlReads(
     input,
     terminalUsageLimitStatus: async (turnItemId) =>
       (await read({ kind: 'terminal-usage-limit-status', turnItemId })).status,
-    usageLimitCut: async (options) => (await read({ kind: 'usage-limit-cut' }, options)).cut,
+    usageLimitCut: async ({ switchingFrom, ...options } = {}) =>
+      (await read({ kind: 'usage-limit-cut', switchingFrom }, options)).cut,
     usageLimitSweepCut: async (options) =>
       (await read({ kind: 'usage-limit-sweep-cut' }, options)).cut,
     usageLimitCutBounded: (maxRows, options) =>

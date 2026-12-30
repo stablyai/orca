@@ -5,7 +5,7 @@ import {
   type PluginEnvelope,
   type PluginError,
   type PluginResponse
-} from '../../../../shared/plugins/frames/plugin-protocol'
+} from '#shared/plugins/frames/plugin-protocol'
 import { CANCELLED_PLUGIN_ERROR, createHostCallError } from './plugin-host-call-errors'
 
 export type PluginWorkerPendingHostCalls = {
