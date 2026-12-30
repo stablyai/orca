@@ -2,21 +2,40 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { getEnvironmentStorePath } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import type { Store } from '../../../persistence/loading-store/store'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { pairingEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { watchFileAcrossReplacement } from '../../../filesystem/watcher-process/native-subscriptions/rebinding-file-watch'
 
 type PreferenceStore = Pick<Store, 'getSettings' | 'updateSettings'>
+
+/** The saved-server id a default worktree host depends on; null for local/SSH defaults. */
+function defaultWorktreeHostEnvironmentId(settings: GlobalSettings): string | null {
+  const parsed = parseExecutionHostId(settings?.defaultWorktreeHostId)
+  // A relayed WSL host lives and dies with the pairing that relays it.
+  return parsed?.kind === 'runtime' ? pairingEnvironmentId(parsed.environmentId) : null
+}
 
 function reconcileRuntimeEnvironmentPreference(
   store: PreferenceStore,
   environments: readonly { id: string }[]
 ): GlobalSettings {
   const settings = store.getSettings()
+  const known = new Set(environments.map((environment) => environment.id))
+  const updates: Partial<GlobalSettings> = {}
   const activeId = settings?.activeRuntimeEnvironmentId?.trim()
-  if (!activeId || environments.some((environment) => environment.id === activeId)) {
+  if (activeId && !known.has(activeId)) {
+    updates.activeRuntimeEnvironmentId = null
+  }
+  const defaultHostEnvironmentId = defaultWorktreeHostEnvironmentId(settings)
+  if (defaultHostEnvironmentId && !known.has(defaultHostEnvironmentId)) {
+    updates.defaultWorktreeHostId = null
+  }
+  if (Object.keys(updates).length === 0) {
     return settings
   }
-  // A deleted default must not keep routing unrelated requests to its retired pairing.
-  return store.updateSettings({ activeRuntimeEnvironmentId: null }, { notifyListeners: true })
+  // A deleted default must not keep routing unrelated requests to its retired pairing,
+  // nor stay selected as the default host for new worktrees.
+  return store.updateSettings(updates, { notifyListeners: true })
 }
 
 export async function readSettingsWithRuntimeEnvironmentPreference(
@@ -24,7 +43,7 @@ export async function readSettingsWithRuntimeEnvironmentPreference(
   userDataPath: string
 ): Promise<GlobalSettings> {
   const settings = store.getSettings()
-  if (!settings?.activeRuntimeEnvironmentId?.trim()) {
+  if (!settings?.activeRuntimeEnvironmentId?.trim() && !defaultWorktreeHostEnvironmentId(settings)) {
     return settings
   }
   let environments: { id: string }[]
