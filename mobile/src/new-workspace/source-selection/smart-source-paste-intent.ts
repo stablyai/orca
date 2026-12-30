@@ -7,6 +7,7 @@ import {
   type RepoSlug
 } from '../../../../src/shared/github/repositories/links'
 import { parseGitLabIssueOrMRLink } from '../../../../src/shared/new-workspace/gitlab-links'
+import { findLinkInText } from '../../../../src/shared/text/link-in-text'
 import { isSmartWorkspaceSourceQueryWithinLimit } from '../../../../src/shared/new-workspace/smart-workspace-source-results'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isMethodNotFoundRefusal } from '../../transport/rpc/rpc-acceptance-policies'
@@ -51,7 +52,7 @@ export function resolvePasteIntent(query: string): PasteIntent {
   if (normalizedGh.directNumber !== null && !/^https?:\/\//i.test(trimmed)) {
     return { kind: 'github-number', number: normalizedGh.directNumber }
   }
-  const glLink = parseGitLabIssueOrMRLink(trimmed)
+  const glLink = findLinkInText(trimmed, parseGitLabIssueOrMRLink)
   if (glLink) {
     return { kind: 'gitlab-link', link: glLink }
   }

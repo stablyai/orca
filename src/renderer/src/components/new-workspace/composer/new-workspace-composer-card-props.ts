@@ -18,7 +18,6 @@ import type {
   SmartWorkspaceNameFieldProps,
   SmartWorkspaceNameSelection
 } from '@/lib/workspace/creation/smart-workspace-name-field-model'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type { SetupAgentStartupPolicy } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
@@ -53,6 +52,7 @@ export type ComposerPageSections = {
   advancedSection: React.ReactNode
   host: { name: string; status: string; connect: string }
   projectErrorId: string
+  onAddProject: () => void
   disabledReason: string | undefined
 }
 
@@ -131,7 +131,7 @@ export type NewWorkspaceComposerCardProps = {
   selectedRepoExecutionHostId?: ExecutionHostId | null
   selectedRepoProjectId?: string | null
   activeFolderWorkspaceId?: string | null
-  onSmartGitHubItemSelect: (item: GitHubWorkItem) => void
+  onSmartGitHubItemSelect: SmartWorkspaceNameFieldProps['onGitHubItemSelect']
   onSmartGitLabItemSelect: (item: GitLabWorkItem) => void
   onSmartBranchSelect: (refName: string, localBranchName: string) => void
   onSmartNameModeChange?: (mode: SmartNameMode) => void
@@ -187,6 +187,7 @@ export type NewWorkspaceComposerCardProps = {
   canUseSparseCheckout: boolean
   sparsePresets: SparsePreset[]
   sparseSelectedPresetId: string | null
+  sparseSelectedPresetName?: string | null
   onSparseSelectPreset: (preset: SparsePreset | null) => void
   sparseControlsEnabled?: boolean
   onAddProjectOverride?: () => void

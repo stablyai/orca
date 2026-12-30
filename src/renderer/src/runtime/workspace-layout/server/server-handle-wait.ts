@@ -1,5 +1,5 @@
 import type { ServerLayoutFrameTranslator } from './server-layout-frame-ids'
-import type { WorkspaceLayoutRecordsFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { WorkspaceLayoutRecordsFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 
 // A server pane bound to a terminal the desktop has no handle for waits as starting, but only for a while:
 // session.tabs lists a slept or exited terminal without a handle too, and such a pane must not wait forever.

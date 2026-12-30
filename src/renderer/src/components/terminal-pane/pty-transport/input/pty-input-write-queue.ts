@@ -1,15 +1,15 @@
-import { yieldToEventLoop } from '../../../../../../shared/concurrency/event-loop-yield'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import {
   isTerminalInputTooLargeWithDeferredMeasurement,
   iterateTerminalInputChunks
-} from '../../../../../../shared/terminal/input/terminal-input'
+} from '#shared/terminal/input/terminal-input'
 import {
   isCoalesciblePtyInput,
   type PendingPtyInputWrite,
   type PtyInputWriteQueue,
   type PtyInputWriteQueueDeps
 } from './pty-input-write-queue-contract'
-import type { TerminalInputKind } from '../../../../../../shared/terminal/input/terminal-input-kind'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 import {
   coalescePendingSmallWrites,
   createAcceptedWriteRunner,

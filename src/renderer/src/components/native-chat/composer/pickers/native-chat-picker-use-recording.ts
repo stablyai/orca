@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { findNativeChatTabOwnerWorktreeId } from '@/lib/agent-session/tab-identity/native-chat-tab-owner'
 import { useAppStore } from '@/store/index'
 import type { NativeChatPickerItem } from '#shared/native-chat/input/composer/native-chat-picker-items'
@@ -43,6 +44,8 @@ export function useNativeChatPickerUseRecording(
   args: NativeChatPickerCatalog & {
     terminalTabId: string
     launchWorktreeId: string | undefined
+    launchHostId: ExecutionHostId | undefined
+    launchRepoId: string | undefined
     draftScopeKey: string
     resolveSkills: (
       context: NativeChatSkillDiscoveryContext | null
@@ -53,9 +56,11 @@ export function useNativeChatPickerUseRecording(
     agent,
     agentCommands,
     sessionSkills,
-    commandAvailable,
+    acceptsCommandText,
     terminalTabId,
     launchWorktreeId,
+    launchHostId,
+    launchRepoId,
     draftScopeKey,
     resolveSkills
   } = args
@@ -65,12 +70,17 @@ export function useNativeChatPickerUseRecording(
       if (nativeChatPickerTopLimit(state.settings) === 0) {
         return NO_NATIVE_CHAT_PICKER_USE
       }
-      const catalog = { agent, agentCommands, sessionSkills, commandAvailable }
-      const workspaceId = launchWorktreeId ?? findNativeChatTabOwnerWorktreeId(state, terminalTabId)
+      const catalog = { agent, agentCommands, sessionSkills, acceptsCommandText }
+      const workspaceId =
+        launchWorktreeId ??
+        findNativeChatTabOwnerWorktreeId(state, terminalTabId) ??
+        launchRepoId ??
+        null
       const context = resolveNativeChatSkillDiscoveryContext(
         selectNativeChatSkillStateInputs(state),
         terminalTabId,
-        launchWorktreeId
+        launchWorktreeId,
+        { hostId: launchHostId, repoId: launchRepoId }
       )
       const computer = nativeChatPickerUsesComputer()
       const record = async (): Promise<void> => {
@@ -88,7 +98,9 @@ export function useNativeChatPickerUseRecording(
     [
       agent,
       agentCommands,
-      commandAvailable,
+      acceptsCommandText,
+      launchHostId,
+      launchRepoId,
       launchWorktreeId,
       resolveSkills,
       sessionSkills,

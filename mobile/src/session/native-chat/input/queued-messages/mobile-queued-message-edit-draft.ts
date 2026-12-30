@@ -106,7 +106,11 @@ export function closeMobileQueuedEditDraft(
   edit.lease.end()
   if (handBack && (edit.destination?.active ?? true)) {
     const inputs = readMobileNativeChatDraftInputs(edit.scopeKey)
-    const dirty = edit.uncertain || mobileQueuedEditValueKey(edit.text, inputs) !== edit.baseKey
+    // An emptied edit has nothing to hand back.
+    const attached = inputs.images.length + inputs.files.length + (inputs.pending ?? 0)
+    const emptied = !edit.text.trim() && attached === 0
+    const dirty =
+      !emptied && (edit.uncertain || mobileQueuedEditValueKey(edit.text, inputs) !== edit.baseKey)
     const kept = edit.kept.filter((entry) =>
       inputs.images.some((image) => sameMobileQueuedEditImage(entry.image, image))
     )
@@ -248,6 +252,8 @@ export type MobileStructuredQueuedEditArgs = {
   submissions?: readonly AgentJournalSubmission[]
   cards: readonly MobileQueuedMessageCard[]
   mutate: MobileStructuredAgentMutate
+  /** The card's own Delete, which saving an emptied message runs. */
+  remove: (messageId: string) => Promise<boolean>
   appendComposerText: MobileComposerWriter | undefined
   onQueuedEditNotice?: (text: string) => void
   onSendError: (text: string) => void

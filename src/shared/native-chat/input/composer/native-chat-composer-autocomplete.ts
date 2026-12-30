@@ -76,7 +76,7 @@ export function deriveComposerAutocomplete(
   discovery: NativeChatSkillDiscoverySnapshot = { ...EMPTY_DISCOVERY, skills },
   dismissedTriggerKey: string | null = null,
   sessionSkills?: readonly NativeChatSessionSkill[],
-  commandAvailable?: (name: string) => boolean,
+  acceptsCommandText?: (text: string) => boolean,
   mentionNameMatches?: (query: string) => boolean,
   mostUsed?: NativeChatPickerMostUsed
 ): ComposerAutocomplete {
@@ -92,7 +92,7 @@ export function deriveComposerAutocomplete(
       discovery,
       dismissedTriggerKey,
       sessionSkills,
-      commandAvailable,
+      acceptsCommandText,
       mostUsed
     )
   }
@@ -117,7 +117,7 @@ export function deriveComposerAutocomplete(
           discovery,
           dismissedTriggerKey,
           sessionSkills,
-          commandAvailable,
+          acceptsCommandText,
           mostUsed
         )
   const mention = matchMentionTrigger(before, mentionNameMatches)
@@ -151,7 +151,7 @@ function deriveSlashAutocomplete(
   discovery: NativeChatSkillDiscoverySnapshot,
   dismissedTriggerKey: string | null,
   sessionSkills: readonly NativeChatSessionSkill[] | undefined,
-  commandAvailable?: (name: string) => boolean,
+  acceptsCommandText?: (text: string) => boolean,
   mostUsed?: NativeChatPickerMostUsed
 ): ComposerAutocomplete {
   const triggerKey = `${prefix}:${triggerPosition}`
@@ -172,7 +172,7 @@ function deriveSlashAutocomplete(
       listedSessionSkills,
       limit,
       prefix,
-      commandAvailable
+      acceptsCommandText
     )
   const rows = buildItems()
   const top =

@@ -7,7 +7,7 @@ import type {
   MobileRichMarkdownEditorTransport
 } from './mobile-rich-markdown-editor-contract'
 
-export function normalizeExternalEditorUrl(value: string): string | null {
+function normalizeExternalEditorUrl(value: string): string | null {
   const url = value.trim()
   if (!url) {
     return null
@@ -32,7 +32,7 @@ export function normalizeExternalEditorUrl(value: string): string | null {
   }
 }
 
-export type RichMarkdownEditorLinkAction =
+type RichMarkdownEditorLinkAction =
   | { kind: 'external'; url: string }
   | { kind: 'file'; pathText: string }
   | { kind: 'none' }

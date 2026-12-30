@@ -7,15 +7,15 @@ import {
   type RefObject
 } from 'react'
 import { Search, SearchX, X } from 'lucide-react'
-import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
-import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
+import type { RepoIcon } from '#shared/repository/appearance/repo-icon'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 import { ShortcutKeyCombo } from '../../ui/ShortcutKeyCombo'
 import { cn } from '@/lib/class-names'
 import { RepoIconGlyph } from '../../repo/repo-icon'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { useTranslate } from '@/i18n/use-translate'
-import { HighlightedText } from '../../worktree-jump/rows/worktree-jump-palette-row-content'
+import { HighlightedText } from '@/components/ui/highlighted-text'
 import {
   getSettingsSearchTitleMatchRanges,
   type SettingsSearchResult

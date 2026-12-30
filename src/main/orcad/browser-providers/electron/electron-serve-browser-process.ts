@@ -1,3 +1,5 @@
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { browserRuntimeMethodName } from '../../../runtime/browser/commands/browser-runtime-method-name'
 import { BrowserError } from '../../../browser/browser-error'
 import { prepareSidecarAgentCookieApproval } from './electron-sidecar-cookie-approval'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
@@ -39,7 +41,6 @@ import {
 import {
   assertSidecarExpectUrlSupported,
   buildSidecarRequestParams,
-  electronSidecarRuntimeMethodName,
   reconcileSidecarTabList,
   recordSidecarClonedTab,
   recordSidecarSwitchedTab,
@@ -221,7 +222,7 @@ export class ElectronServeBrowserProcess {
     const params = buildSidecarRequestParams(method, original)
     const requestedPageId = typeof original.page === 'string' ? original.page : undefined
     const requestedIndex = typeof original.index === 'number' ? original.index : undefined
-    let rpcMethod = electronSidecarRuntimeMethodName(method)
+    let rpcMethod = browserRuntimeMethodName(method)
     // An older sidecar would drop `sites` and import every site; its own method makes it refuse.
     if (method === 'browserProfileImportFromBrowser' && Array.isArray(original.sites)) {
       rpcMethod = 'browser.profileImportSitesFromBrowser'
@@ -296,8 +297,17 @@ export class ElectronServeBrowserProcess {
     }
     const result = await send()
     // The sidecar's session registry notifies its own process, not desktops paired with orcad.
-    if (method === 'browserProfileSetDefault' && this.metadata === metadata) {
-      host.notifyBrowserDefaultProfileSet?.()
+    if (this.metadata === metadata) {
+      if (method === 'browserProfileSetDefault') {
+        host.notifyBrowserProfilesChanged?.({ defaultProfileSet: true })
+      } else if (
+        method === 'browserProfileDelete' &&
+        isPlainRecord(result) &&
+        result.deleted === true &&
+        typeof original.profileId === 'string'
+      ) {
+        host.notifyBrowserProfilesChanged?.({ deletedProfileId: original.profileId })
+      }
     }
     if (method === 'browserTabList') {
       return reconcileSidecarTabList(host, this.tabs, result, worktreeId, this.canStream(), (p) =>

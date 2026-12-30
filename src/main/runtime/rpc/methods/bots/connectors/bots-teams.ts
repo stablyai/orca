@@ -363,7 +363,8 @@ export const BOT_TEAMS_METHODS = [
     name: 'bots.teams.people',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    // Gated on bots.teams-people.v1; older hosts refuse a phone here.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTeamsPeople,
     handler: (
       { botId, companyId, query },

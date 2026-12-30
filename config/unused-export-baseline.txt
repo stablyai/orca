@@ -19,7 +19,6 @@ agy-non-google-auth.ts agyAdminSettingsUsesGateway
 agy-non-google-auth.ts agySettingsUseNonGoogleAuth
 agy-non-google-auth.ts agyUserConfigUsesGateway
 antigravity-profile-login.ts disconnectedAntigravityAccount
-app-memory-buckets.ts bucketElectronMetrics
 ast-editor-queries.ts findDocumentHighlightsInText
 automatic-switch-onward.ts automaticSwitchStopMarker
 backend-window-graph-ipc-channels.ts BackendWindowGraphIpcInvokeChannel
@@ -38,17 +37,12 @@ bot-picture-ops.ts subscribeBotPictureEvents
 bot-pr-watch-triggers.ts buildBotPrWatchTriggers
 bot-pr-watch-triggers.ts parseBotPrWatchTriggerId
 bot-pr-watch-triggers.ts watchedExplicitPrSubject
-bot-recipient.test-fixture.ts askedBy
-bot-recipient.test-fixture.ts dispatchWorker
-bot-recipient.test-fixture.ts serveLiveChats
 bot-share-chats.ts callerBotHome
 branch-conflict-ref-probes.ts listRemoteNamesViaExec
 bridge-page-route-grants.ts BridgePageRouteGrants
-browser-cookie-import-picker-rows.ts BrowserCookieImportPickerSection
 browser-page-prompt-held-state.ts hasHeldBrowserPagePrompt
 browser-page-prompt-held-state.ts hasHeldWorktreeBrowserPrompt
 browser-screencast-binary-control-test-harness.ts createJpegBase64
-browser-target-window.ts resolveBrowserTargetWindowId
 bun-aot-rollout-policy-live-update.ts bunAotRolloutPolicyCacheFileName
 bun-aot-runtime-download.ts BunAotDownloadErrorCode
 bun-aot-runtime-lifecycle.ts FALLBACK_CIRCUIT_BREAKER_THRESHOLD
@@ -134,7 +128,6 @@ process-query-protocol.ts STATUS_ERROR
 process-query-protocol.ts isProcessQueryError
 project-cloud-target-adapter.ts resolveCloudBotProjectPolicy
 project-config-resolution.ts resolveProjectConfig
-project-worktree-companion-members.ts assertCompanionMembersCleanForRemoval
 project-worktree-companion-members.ts assertStoredWorktreeCompanionsClean
 project-worktree-companion-members.ts cleanupStoredWorktreeCompanions
 react-commit-cascade-telemetry.ts recordReactCommit

@@ -25,6 +25,11 @@ import {
   type AppStateView
 } from '@/store/retained-views/app-state-view'
 import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
+import {
+  getWorktreeExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '#shared/execution-host/execution-host'
+import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { unifiedSidebarView, type UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import {
@@ -35,7 +40,6 @@ import {
 import { ProjectsCollapseAllButton } from '../../worktree-list/controls/ProjectsCollapseAllButton'
 import { getWorktreeCardSurfaceInset } from '../../worktree-list/rows/indentation'
 import { PendingWorktreeRow } from '../../worktree-list/rows/PendingWorktreeRow'
-import HiddenProjectsSection from '../../hidden-projects/HiddenProjectsSection'
 import { SidebarWorktreeListDialogs } from '../../worktree-list/rows/ProjectGroupDialogs'
 import { useProjectGroupDialogs } from '../../worktree-list/rows/use-project-group-dialogs'
 import { useRepoHeaderProjectActions } from '../../worktree-list/viewport/use-repo-header-project-actions'
@@ -44,10 +48,17 @@ import { finishCustomSnooze } from '../snooze/custom-snooze-request'
 import { CustomSnoozeDialogHost } from '../snooze/CustomSnoozeDialog'
 import { useAdvanceAfterSnooze } from '../snooze/use-advance-after-snooze'
 import { ThreadListMotion } from './ThreadListMotion'
+import { selectWslBridgeOfflineHeaderRepo } from '@/components/wsl-move/wsl-bridge-offline'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import { isSameRepoRow } from '@/store/repos/repo-host-identity'
+import type { ThreadWslMark } from './ThreadWslMarks'
+import { useStoppedWslRepos } from './use-stopped-wsl-repos'
 import { UnifiedThreadGroupHeader } from './UnifiedThreadGroupHeader'
 import { UnifiedThreadRow } from './UnifiedThreadRow'
 import { ThreadListMoreLine, ThreadListWorkspaceRow } from './UnifiedThreadListLines'
 import {
+  isUnderAnotherCopy,
   splitSectionRows,
   workspaceRowKey,
   type ThreadListHeader,
@@ -66,7 +77,7 @@ const HEADING_HEIGHT_PX = 30
 const LINE_HEIGHT_PX = {
   gap: 8,
   more: 28,
-  pending: 54,
+  pending: 38,
   header: HEADING_HEIGHT_PX,
   workspace: HEADING_HEIGHT_PX
 }
@@ -126,17 +137,22 @@ const DrawnRows = memo(
   (previous, next) => next.view !== null && previous.view === next.view
 )
 
-const rowHeightPx = (row: ThreadListRow, projectLine: 'all' | 'archived' | 'none'): number => {
-  if (row.kind !== 'thread') {
-    return LINE_HEIGHT_PX[row.kind]
+const rowHeightEstimate =
+  ({ projectName, workspaceName, threadGroupBy }: UnifiedSidebarView) =>
+  (row: ThreadListRow): number => {
+    if (row.kind !== 'thread') {
+      return LINE_HEIGHT_PX[row.kind]
+    }
+    const { worktree, repo } = row.thread
+    const above = projectName && (threadGroupBy !== 'repo' || row.archived || row.snoozed)
+    const below =
+      (workspaceName && !isThreadHomeWorktree(worktree)) ||
+      getWorktreeExecutionHostId(worktree, repo ?? undefined) !== LOCAL_EXECUTION_HOST_ID
+    // With no place under the title, the marks move up beside it.
+    const marksBesideTitle = above && !below
+    const height = marksBesideTitle ? 64 : above ? 84 : 60
+    return height + (threadTitleWraps(row.thread, above && !marksBesideTitle) ? 20 : 0)
   }
-  const above =
-    projectLine === 'all' || (projectLine === 'archived' && (row.archived || row.snoozed))
-  return (above ? 84 : 60) + (threadTitleWraps(row.thread, above) ? 20 : 0)
-}
-const flatRowHeightPx = (row: ThreadListRow): number => rowHeightPx(row, 'all')
-const groupedRowHeightPx = (row: ThreadListRow): number => rowHeightPx(row, 'archived')
-const unnamedRowHeightPx = (row: ThreadListRow): number => rowHeightPx(row, 'none')
 
 // oxlint-disable-next-line max-lines-per-function -- one virtualized list whose rows, reveal and shortcuts share an order.
 function Threads({
@@ -155,12 +171,14 @@ function Threads({
   const profile = useAppStoreKey('activeOrcaProfileId')
   useLayoutEffect(() => () => finishCustomSnooze(null), [profile])
   const byProject = view.threadGroupBy === 'repo'
+  const estimateRowHeightPx = useMemo(() => rowHeightEstimate(view), [view])
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   useThreadsViewTelemetry(visible && !view.workspaces ? scroller : null)
   const [snoozedScroller, setSnoozedScroller] = useState<HTMLDivElement | null>(null)
   const [doneScroller, setDoneScroller] = useState<HTMLDivElement | null>(null)
   const list = useListedThreads(view.threadGroupBy, view.projectName)
-  const { repos, projectGroups, repoMap, repoOf, namesHomeHosts, currentWorkspace } = list
+  const { repos, projectGroups, repoMap, repoOf, namesHomeHosts, currentWorkspace, offlinePlaces } =
+    list
   const { rows, build, folded, frontKey, toggleMore } = useThreadListRows(list, view)
   const { listed, sections } = useMemo(() => {
     const { listed, snoozed, done } = splitSectionRows(rows)
@@ -240,6 +258,59 @@ function Threads({
     doneScroller,
     visible && (view.reviews || byReview) ? rows : null
   )
+  const stoppedRepos = useStoppedWslRepos(repos)
+  // Only WSL marks ask which heading a row is under.
+  const asksHeading = offlinePlaces !== null || stoppedRepos.length > 0
+  const headingOf = useMemo(() => {
+    if (!asksHeading) {
+      return null
+    }
+    const byRow = new Map<string, ThreadListHeader>()
+    let heading: ThreadListHeader | undefined
+    for (const row of listed) {
+      if (row.kind === 'header') {
+        heading = row
+      } else if (heading) {
+        byRow.set(row.key, heading)
+      }
+    }
+    return byRow
+  }, [asksHeading, listed])
+  /** Offline, with no project heading above that says so. */
+  const marksOffline = (
+    key: string,
+    worktree: Worktree,
+    repo: Repo | null | undefined,
+    apart = false
+  ) => {
+    const place = offlinePlaces?.of(worktree, repo)
+    return (
+      place === 'row' ||
+      (place === 'heading' &&
+        (apart || !byProject || isUnderAnotherCopy(headingOf?.get(key), worktree)))
+    )
+  }
+  const wslMarkOf = (...row: Parameters<typeof marksOffline>): ThreadWslMark | null => {
+    if (marksOffline(...row)) {
+      return 'offline'
+    }
+    const [key, worktree, repo, apart] = row
+    const stopped = repo && stoppedRepos.find((stopped) => isSameRepoRow(stopped, repo))
+    // Offline outranks stopped: starting the distro would bring nothing back.
+    if (!stopped || offlinePlaces?.of(worktree, repo)) {
+      return null
+    }
+    const heading = headingOf?.get(key)?.repo
+    return apart || !byProject || (heading && !isSameRepoRow(heading, stopped)) ? 'stopped' : null
+  }
+  const headingOffline = ({ repo, projectGroup }: ThreadListHeader): boolean => {
+    if (!offlinePlaces) {
+      return false
+    }
+    return repo
+      ? offlinePlaces.heading(selectWslBridgeOfflineHeaderRepo(repos, repo, undefined))
+      : !!projectGroup && offlinePlaces.heading({ ...projectGroup, path: projectGroup.parentPath })
+  }
   const renderLine = (row: Exclude<ThreadListRow, ThreadListHeader>): React.ReactNode => {
     switch (row.kind) {
       case 'gap':
@@ -250,6 +321,7 @@ function Threads({
         return (
           <div className={cn('pb-1', view.threadGroupBy !== 'none' && 'pl-2.5')}>
             <PendingWorktreeRow
+              layout="threads"
               creationId={row.creationId}
               repoName={repoMap.get(row.repoId)?.displayName ?? null}
             />
@@ -261,8 +333,9 @@ function Threads({
             worktree={row.worktree}
             repo={repoOf(row.worktree)}
             namesHomeHosts={namesHomeHosts}
-            selected={marksCurrent}
+            selected={marksCurrent && row.worktree === currentWorkspace}
             revealed={row.key === revealedKey}
+            wslMark={wslMarkOf(row.key, row.worktree, repoOf(row.worktree))}
             ungrouped={!byProject}
           />
         )
@@ -276,6 +349,12 @@ function Threads({
             actions={rowActions}
             selected={row.key === frontKey && marksCurrent}
             revealed={row.key === revealedKey}
+            wslMark={wslMarkOf(
+              row.key,
+              row.thread.worktree,
+              row.thread.repo,
+              row.archived || row.snoozed
+            )}
             view={view}
           />
         )
@@ -286,6 +365,7 @@ function Threads({
       <UnifiedThreadGroupHeader
         key={row.key}
         row={row}
+        offline={headingOffline(row)}
         projectGroups={projectGroups}
         projectActions={projectActions}
         groupDialogs={groupDialogs}
@@ -324,9 +404,7 @@ function Threads({
       }
       revealActiveRowOnKeyChangeOnly
       scrollElement={scrollElement}
-      estimateRowHeightPx={
-        !view.projectName ? unnamedRowHeightPx : byProject ? groupedRowHeightPx : flatRowHeightPx
-      }
+      estimateRowHeightPx={estimateRowHeightPx}
       stickyRowKeys={headings}
       stickyRowHeightPx={HEADING_HEIGHT_PX}
       renderRow={renderRow}
@@ -356,6 +434,8 @@ function Threads({
             active={list.active}
             snoozed={motionSnoozes}
             archived={list.archived}
+            groupBy={view.threadGroupBy}
+            frontKey={frontKey}
           >
             {renderRows(section.threads, scrollElement)}
           </ThreadListMotion>
@@ -397,15 +477,16 @@ function Threads({
             active={list.active}
             snoozed={motionSnoozes}
             archived={list.archived}
+            groupBy={view.threadGroupBy}
+            frontKey={frontKey}
           >
             {rows.length === 0 ? (
-              <p className="px-4 py-6 text-center text-[11px] text-muted-foreground">
+              <p className="py-1.5 pr-4 pl-3 text-[11px] text-muted-foreground">
                 {t('threads.none', 'No threads yet. Start an agent in a workspace to see it here.')}
               </p>
             ) : null}
             {renderRows(listed, scroller)}
           </ThreadListMotion>
-          <HiddenProjectsSection />
         </div>
         {sections.snoozed || sections.done ? (
           // Each open section gets its share of the height, and what one leaves goes to the other.

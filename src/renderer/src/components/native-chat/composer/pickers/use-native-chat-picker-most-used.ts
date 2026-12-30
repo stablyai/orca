@@ -13,9 +13,10 @@ export function useNativeChatPickerMostUsed(args: {
   menuTriggered: boolean
   terminalTabId: string
   launchWorktreeId: string | undefined
+  launchRepoId: string | undefined
   canUse: NativeChatPickerMostUsed['canUse']
 }): NativeChatPickerMostUsed | undefined {
-  const { menuTriggered, terminalTabId, launchWorktreeId, canUse } = args
+  const { menuTriggered, terminalTabId, launchWorktreeId, launchRepoId, canUse } = args
   const limit = useAppStoreKey('settings', nativeChatPickerTopLimit)
   const enabled = limit > 0
   const open = enabled && menuTriggered
@@ -46,7 +47,8 @@ export function useNativeChatPickerMostUsed(args: {
     }
   }, [enabled, open])
 
-  const workspaceId = launchWorktreeId ?? ownerWorktreeId
+  // Before a workspace exists, the repo alone still names the project.
+  const workspaceId = launchWorktreeId ?? ownerWorktreeId ?? launchRepoId ?? null
   return useMemo(
     () => (open && snapshot ? { ...snapshot, limit, workspaceId } : undefined),
     [limit, open, snapshot, workspaceId]

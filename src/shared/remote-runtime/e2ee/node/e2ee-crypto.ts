@@ -3,7 +3,7 @@ import nacl from 'tweetnacl'
 
 const MAX_E2EE_TEXT_PLAINTEXT_BYTES = 4 * 1024 * 1024
 const LEGACY_E2EE_FRAME_OVERHEAD_BYTES = nacl.box.nonceLength + nacl.box.overheadLength
-export const MAX_E2EE_ENCRYPTED_BASE64_CHARACTERS =
+const MAX_E2EE_ENCRYPTED_BASE64_CHARACTERS =
   Math.ceil((MAX_E2EE_TEXT_PLAINTEXT_BYTES + LEGACY_E2EE_FRAME_OVERHEAD_BYTES) / 3) * 4
 
 export function generateKeyPair(): nacl.BoxKeyPair {

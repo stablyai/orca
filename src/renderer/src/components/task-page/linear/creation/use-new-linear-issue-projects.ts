@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { LinearProjectSummary } from '../../../../../../shared/linear/project-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { LinearProjectSummary } from '#shared/linear/project-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { linearListProjects } from '@/runtime/linear/runtime-linear-project-client'
 

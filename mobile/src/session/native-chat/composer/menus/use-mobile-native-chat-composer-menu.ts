@@ -128,7 +128,7 @@ export function useMobileNativeChatComposerMenu(input: {
   const { cursor, place: placeCaret } = field
   const [menuKind, setMenuKind] = useState<MenuKind | null>(null)
 
-  const { catalog, commandAvailable } = useMobileNativeChatComposerCatalog({
+  const { catalog, acceptsCommandText } = useMobileNativeChatComposerCatalog({
     agent,
     structuredCatalog,
     skillDiscovery,
@@ -144,7 +144,7 @@ export function useMobileNativeChatComposerMenu(input: {
     agent,
     agentCommands: input.skillsOnly ? NO_COMMANDS : catalog.commands,
     sessionSkills: catalog.sessionSkills,
-    commandAvailable
+    acceptsCommandText
   })
   const setDraft = (next: string): void => {
     forgetEditedNativeChatToken(input.draftScope, next)
@@ -194,7 +194,7 @@ export function useMobileNativeChatComposerMenu(input: {
         catalog.discovery,
         null,
         catalog.sessionSkills,
-        commandAvailable,
+        acceptsCommandText,
         fileOnlyActive ? undefined : botMenu.nameMatches,
         // A menu narrowed to one kind keeps its usual order.
         menuKind === null ? mostUsed : undefined
@@ -202,7 +202,7 @@ export function useMobileNativeChatComposerMenu(input: {
     [
       beforeCaret,
       catalog,
-      commandAvailable,
+      acceptsCommandText,
       input.skillsOnly,
       fileOnlyActive,
       botMenu.nameMatches,

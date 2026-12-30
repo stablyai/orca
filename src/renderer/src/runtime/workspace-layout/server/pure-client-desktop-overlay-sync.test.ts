@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { browserPageNote } from '@/store/workspace-layout/frames/testing/browser-page-note.test-fixture'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { PureClientDesktopOverlayPatch } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { AppState } from '@/store/types'
@@ -300,6 +301,165 @@ describe('createPureClientDesktopOverlaySync', () => {
     overlaySync.sync({ ...typed, openFiles: [...typed.openFiles, open('/srv/ws-1/b.txt', false)] })
     overlaySync.dispose()
     expect(patches).toEqual([])
+  })
+
+  it('syncs browser annotations on paired-server client-hosted pages and removes them when cleared', () => {
+    const remotePage: BrowserPage = {
+      id: 'remote-page-1',
+      workspaceId: 'remote-btab-1',
+      worktreeId: WORKTREE_ID,
+      url: 'http://localhost:3000',
+      title: 'Dev App',
+      loading: false,
+      faviconUrl: null,
+      canGoBack: false,
+      canGoForward: false,
+      loadError: null,
+      createdAt: 1,
+      browserRuntimeEnvironmentId: ENV_ID
+    }
+    const note = browserPageNote('remote-page-1', 'align header')
+    const base = makeBaseState()
+    const withNote: AppState = {
+      ...base,
+      browserPagesByWorkspace: { 'remote-btab-1': [remotePage] },
+      remoteBrowserPageHandlesByPageId: {
+        'remote-page-1': { environmentId: ENV_ID, remotePageId: 'remote-page-1' }
+      },
+      browserAnnotationsByPageId: { 'remote-page-1': [note] }
+    }
+    const patches: PureClientDesktopOverlayPatch[] = []
+    const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
+      debounceMs: 0,
+      sendPatch: (_envId, patch) => patches.push(patch)
+    })
+    overlaySync.sync(withNote, true)
+    expect(patches[0]?.browserPagesSet).toBeUndefined()
+    expect(patches[0]?.browserAnnotationsSet).toEqual({
+      'remote-page-1': { worktreeId: WORKTREE_ID, annotations: [note] }
+    })
+
+    overlaySync.sync({ ...withNote, browserAnnotationsByPageId: {} }, true)
+    expect(patches[1]?.browserAnnotationsRemove).toEqual(['remote-page-1'])
+    overlaySync.dispose()
+  })
+
+  it('retries failed annotation sets and removals on the next flush and clears clean pages on initial sync', async () => {
+    const remotePage: BrowserPage = {
+      id: 'remote-page-2',
+      workspaceId: 'remote-btab-2',
+      worktreeId: WORKTREE_ID,
+      url: 'http://localhost:3000',
+      title: 'Dev App',
+      loading: false,
+      faviconUrl: null,
+      canGoBack: false,
+      canGoForward: false,
+      loadError: null,
+      createdAt: 1,
+      browserRuntimeEnvironmentId: ENV_ID
+    }
+    const note = browserPageNote('remote-page-2', 'fix spacing')
+    const base = makeBaseState()
+    const cleanState: AppState = {
+      ...base,
+      browserPagesByWorkspace: { 'remote-btab-2': [remotePage] },
+      remoteBrowserPageHandlesByPageId: {
+        'remote-page-2': { environmentId: ENV_ID, remotePageId: 'remote-page-2' }
+      },
+      browserAnnotationsByPageId: {}
+    }
+    const withNote: AppState = {
+      ...cleanState,
+      browserAnnotationsByPageId: { 'remote-page-2': [note] }
+    }
+
+    const patches: PureClientDesktopOverlayPatch[] = []
+    let rejectNext = false
+    const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
+      debounceMs: 0,
+      sendPatch: (_envId, patch) => {
+        patches.push(patch)
+        if (rejectNext) {
+          rejectNext = false
+          return Promise.reject(new Error('transient ipc failure'))
+        }
+        return Promise.resolve()
+      }
+    })
+
+    // Initial sync with a clean page emits a removal so pre-freeze clears propagate to main.
+    overlaySync.sync(cleanState, true)
+    expect(patches[0]?.browserAnnotationsRemove).toEqual(['remote-page-2'])
+
+    // Reject an annotation set, then verify the next flush retries it.
+    rejectNext = true
+    overlaySync.sync(withNote, true)
+    await Promise.resolve()
+    overlaySync.flush(withNote)
+    expect(patches[2]?.browserAnnotationsSet).toEqual({
+      'remote-page-2': { worktreeId: WORKTREE_ID, annotations: [note] }
+    })
+
+    // Reject an annotation removal, then verify the next flush retries it.
+    rejectNext = true
+    overlaySync.sync(cleanState, true)
+    await Promise.resolve()
+    overlaySync.flush(cleanState)
+    expect(patches[4]?.browserAnnotationsRemove).toEqual(['remote-page-2'])
+
+    // Save v1, fail an update to v2, then clear before retry: main still holds v1, so flush must emit removal.
+    const noteV2 = browserPageNote('remote-page-2', 'fix spacing v2')
+    const withNoteV2: AppState = {
+      ...cleanState,
+      browserAnnotationsByPageId: { 'remote-page-2': [noteV2] }
+    }
+    overlaySync.sync(withNote, true)
+    await Promise.resolve()
+    rejectNext = true
+    overlaySync.sync(withNoteV2, true)
+    await Promise.resolve()
+    overlaySync.flush(cleanState)
+    expect(patches.at(-1)?.browserAnnotationsRemove).toEqual(['remote-page-2'])
+
+    // Save v1, fail an update to v2, then workspace leaves renderer state: workspacesGone must preserve v1 in main.
+    const withWorkspaceDrawn: AppState = {
+      ...withNote,
+      groupsByWorktree: {
+        [WORKTREE_ID]: [
+          {
+            id: 'g-1',
+            worktreeId: WORKTREE_ID,
+            activeTabId: 'remote-btab-2',
+            tabOrder: ['remote-btab-2']
+          }
+        ]
+      }
+    }
+    overlaySync.sync(withWorkspaceDrawn, true)
+    await Promise.resolve()
+    rejectNext = true
+    overlaySync.sync(
+      { ...withWorkspaceDrawn, browserAnnotationsByPageId: { 'remote-page-2': [noteV2] } },
+      true
+    )
+    await Promise.resolve()
+    const goneState: AppState = {
+      ...cleanState,
+      browserPagesByWorkspace: {},
+      groupsByWorktree: {}
+    }
+    // Reject the departure removal itself, then verify the retry sends a new patch carrying workspacesGone.
+    rejectNext = true
+    await overlaySync.flush(goneState)
+    const countBeforeRetry = patches.length
+    await overlaySync.flush(goneState)
+    expect(patches).toHaveLength(countBeforeRetry + 1)
+    expect(patches.at(-1)).toMatchObject({
+      browserAnnotationsRemove: ['remote-page-2'],
+      workspacesGone: [WORKTREE_ID]
+    })
+    overlaySync.dispose()
   })
 })
 

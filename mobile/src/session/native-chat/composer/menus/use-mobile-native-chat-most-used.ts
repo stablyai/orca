@@ -108,7 +108,7 @@ export function useMobileNativeChatUseRecording(
   /** Counts the `/name` or `$name` a sent draft starts with, unless picking it already did. */
   captureTypedUse: (draft: string) => MobileNativeChatUseCapture
 } {
-  const { agent, agentCommands, sessionSkills, commandAvailable, source, draftScope } = args
+  const { agent, agentCommands, sessionSkills, acceptsCommandText, source, draftScope } = args
   const client = source?.client ?? null
   const workspaceId = source?.workspaceId ?? null
   const scan = source?.scanSkills ?? null
@@ -132,7 +132,7 @@ export function useMobileNativeChatUseRecording(
       if (!client || !agent || latestMobileNativeChatMostUsed(client) === null) {
         return NO_USE
       }
-      const catalog = { agent, agentCommands, sessionSkills, commandAvailable }
+      const catalog = { agent, agentCommands, sessionSkills, acceptsCommandText }
       const count = (row: NativeChatPickerItem | null): void => {
         if (row) {
           void recordMobileNativeChatUse(client, nativeChatPickerUseTarget(row, workspaceId))
@@ -156,7 +156,7 @@ export function useMobileNativeChatUseRecording(
       }
       return { record, refuse: () => {} }
     },
-    [agent, agentCommands, client, commandAvailable, scan, scope, sessionSkills, workspaceId]
+    [agent, agentCommands, client, acceptsCommandText, scan, scope, sessionSkills, workspaceId]
   )
   const capturePick = useCallback((item: NativeChatPickerItem) => capture({ item }), [capture])
   const captureTypedUse = useCallback(

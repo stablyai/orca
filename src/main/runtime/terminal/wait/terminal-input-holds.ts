@@ -5,6 +5,7 @@ import type { PtyInputHold } from './terminal-delivery-hold'
 import { isClaudeDialogHoldingPane } from './claude-open-dialog-hold'
 import { showsOpenClaudeMenu } from './claude-open-menu'
 import { showsOpenCodexMenu } from './codex-open-menu'
+import { isCodexInputElsewhere } from './codex-input-focus'
 import { isCodexAsyncQuestionOpen } from '../../session-lifecycle/projection/codex-async-question-title-hold'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
@@ -72,6 +73,9 @@ export class TerminalInputHolds {
     }
     if (this.isClaudeSubagentOpen(ptyId, agent)) {
       return 'open-subagent'
+    }
+    if (agent === 'codex' && isCodexInputElsewhere(this.screens, ptyId)) {
+      return 'overlay'
     }
     return this.mailGuard.readDeliveryScreenHold(ptyId, agent)
   }

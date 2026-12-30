@@ -14,7 +14,7 @@ export type TerminalFileUrlTarget = {
   column: number | null
 }
 
-export type TerminalFileUrlTargetOptions = {
+type TerminalFileUrlTargetOptions = {
   allowUncHost?: boolean
   /** Permit only this specific non-WSL UNC server (the workspace's own SMB host). */
   allowedUncHost?: string | null
