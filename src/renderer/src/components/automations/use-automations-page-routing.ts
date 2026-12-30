@@ -3,6 +3,7 @@ import type { AutomationRunNotFound, AutomationsPageLocation } from './automatio
 import { automationRowHostId } from './automations-page-navigation'
 import { automationRunFocusKey } from './runs/automations-reveal-run'
 import { isAutomationRunHiddenByFilter } from './runs/automation-runs-dashboard-model'
+import { isAutomationRunOutsideRecentRail } from './runs/automation-run-identity-label'
 import {
   isAutomationRunNowListed,
   automationRunNowPendingDeadline,
@@ -104,7 +105,7 @@ function currentAutomationsPageLocation({
 
 /** The page's identity for focus, and the row or link that regains focus on the way back. */
 function automationsPageFocusTarget(
-  { local, list, runsDashboard }: AutomationsPageController,
+  { local, list, runsDashboard, setup }: AutomationsPageController,
   location: AutomationsPageLocation | null
 ): AutomationsPageFocusTarget | null {
   if (local.runNotFound) {
@@ -140,7 +141,11 @@ function automationsPageFocusTarget(
         key: `detail:${rowKey ?? location.automationId}`,
         page,
         parents: ['list'],
-        returnSelector: rowKey ? attributeSelector('data-automation-row-id', rowKey) : null
+        returnSelector: rowKey ? attributeSelector('data-automation-row-id', rowKey) : null,
+        isReturnRunHidden:
+          setup.selectedRunsReady && !setup.selectedRunsNotice
+            ? (runId) => isAutomationRunOutsideRecentRail(setup.selectedRuns, runId)
+            : undefined
       }
     case 'automationRuns':
       return {

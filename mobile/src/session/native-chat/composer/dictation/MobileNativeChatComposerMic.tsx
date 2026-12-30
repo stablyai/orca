@@ -9,6 +9,7 @@ import {
 import { useMobileDictationCancelDrop } from '../../../../dictation/use-mobile-dictation-cancel-drop'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
+  heldPressDelay,
   heldPressStyle,
   keepHeldPressThroughLongPress,
   useHeldPressMenu
@@ -104,6 +105,7 @@ export function MobileNativeChatComposerMic({
         dictationMode === 'hold' && heldPressStyle
       ]}
       // Hold mode is walkie-talkie (press-in/out); toggle mode taps.
+      {...(dictationMode === 'hold' && heldPressDelay)}
       onPress={dictationMode === 'hold' ? undefined : start(onMicPress)}
       onPressIn={dictationMode === 'hold' ? start(onMicPressIn) : undefined}
       onPressOut={dictationMode === 'hold' ? (event) => release(releaseEvent(event)) : undefined}

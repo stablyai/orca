@@ -12,7 +12,7 @@ import type {
 
 export type TerminalEngineError = string | null | undefined | { message?: unknown }
 
-export type TerminalDocumentViewportRect = {
+type TerminalDocumentViewportRect = {
   left: number
   top: number
   width: number
@@ -23,7 +23,7 @@ export type TerminalDocumentViewportRect = {
 
 export type TerminalViewportChange = 'resized' | 'shown'
 
-export type TerminalDocumentErrorReporter = (
+type TerminalDocumentErrorReporter = (
   message: string | (Event & { message?: unknown }),
   source?: string,
   line?: number,
