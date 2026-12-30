@@ -25,6 +25,8 @@ type RemoteFileBrowserProps = (
   | { runtimeEnvironmentId: string; targetId?: never }
 ) & {
   initialPath?: string
+  /** What the chosen folder is for. */
+  purpose?: 'project' | 'terminal'
   onSelect: (path: string) => void
   onCancel: () => void
 }
@@ -36,6 +38,7 @@ export function RemoteFileBrowser({
   targetId,
   runtimeEnvironmentId,
   initialPath = '~',
+  purpose = 'project',
   onSelect,
   onCancel
 }: RemoteFileBrowserProps): React.JSX.Element {
@@ -359,11 +362,13 @@ export function RemoteFileBrowser({
               'auto.components.sidebar.RemoteFileBrowser.fileHint',
               "Files can't be opened as a project"
             )
-          : t(
-              'auto.components.sidebar.RemoteFileBrowser.971d85cc84',
-              'Opens as a project on this host · {{value0}}',
-              { value0: resolvedPath }
-            )}
+          : purpose === 'terminal'
+            ? t('standaloneTerminal.startsIn', 'Starts in {{path}}', { path: resolvedPath })
+            : t(
+                'auto.components.sidebar.RemoteFileBrowser.971d85cc84',
+                'Opens as a project on this host · {{value0}}',
+                { value0: resolvedPath }
+              )}
       </p>
       <div className="flex items-center justify-end gap-2">
         <Button variant="outline" size="sm" className="h-7 text-xs" onClick={onCancel}>

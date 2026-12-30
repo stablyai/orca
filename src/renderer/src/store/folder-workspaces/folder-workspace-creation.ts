@@ -87,6 +87,12 @@ export function createFolderWorkspaceCreateAction(
     } catch (err) {
       console.error('Failed to create folder workspace:', err)
       const { title, description } = formatFolderWorkspaceCreateError(err)
+      // Older hosts refuse a start folder before creating anything.
+      if (threadHome && description === 'invalid_thread_home_request') {
+        throw new Error(
+          translate('standaloneTerminal.olderHost', 'Update Orca on this host, then try again.')
+        )
+      }
       // Hosts too old for these threads look the request up as an ordinary project group.
       if (threadHome && description === 'folder_workspace_project_group_not_found') {
         throw new Error(

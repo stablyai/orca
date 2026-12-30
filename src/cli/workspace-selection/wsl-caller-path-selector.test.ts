@@ -1,6 +1,7 @@
+import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeClient } from '../runtime/client'
-import { getBrowserWorktreeSelector } from './workspace-selector'
+import { getBrowserWorktreeSelector, resolveWorktreeCreateCwdContext } from './workspace-selector'
 import { BROWSER_TAB_HANDLERS } from '../browser/browser-tab'
 import { resolveCallerDistroPathSelector } from './wsl-caller-path-selector'
 
@@ -126,5 +127,51 @@ it('sends the unlisted distro folder along with the workspace of the terminal', 
   } finally {
     vi.unstubAllEnvs()
     vi.restoreAllMocks()
+  }
+})
+
+// Else a closed home terminal takes the pages and worktrees of every terminal that leaves its project.
+it("picks a terminal without a project only for that terminal's own commands", async () => {
+  const home = resolve('/home/u')
+  const cwd = join(home, 'Downloads')
+  const project = `p::${join(home, 'p')}`
+  let chatIn: string | undefined
+  const call = vi.fn(async (method: string) => ({
+    result: {
+      worktrees: [{ id: project, path: join(home, 'p') }],
+      folderWorkspaces: ['one', 'two'].map((id) => ({
+        id,
+        projectGroupId: 'thread-home-1',
+        folderPath: home,
+        connectionId: null
+      })),
+      groups: [{ id: 'thread-home-1', parentPath: home, connectionId: null }],
+      repos: [],
+      location: method === 'orchestration.partyLocation' && { kind: 'chat', worktreeId: chatIn }
+    }
+  }))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selection only calls client.call and reads isRemote.
+  const client = { call, isRemote: false } as unknown as RuntimeClient
+  const picked = async () => [
+    await getBrowserWorktreeSelector(new Map(), cwd, client),
+    (await resolveWorktreeCreateCwdContext(cwd, client, false)).parentWorktree?.selector
+  ]
+  for (const name of ['ORCA_WORKSPACE_ID', 'ORCA_AGENT_SESSION_ID', 'ORCA_CLI_WSL_DISTRO']) {
+    vi.stubEnv(name, '')
+  }
+  try {
+    vi.stubEnv('ORCA_WORKTREE_ID', project)
+    expect(await picked()).toEqual([`id:${project}`, undefined])
+    vi.stubEnv('ORCA_WORKTREE_ID', 'folder:two')
+    expect(await picked()).toEqual(['folder:two', 'folder:two'])
+    // A chat's commands carry no workspace, only the chat.
+    vi.stubEnv('ORCA_WORKTREE_ID', '')
+    vi.stubEnv('ORCA_AGENT_SESSION_ID', 'CHAT')
+    chatIn = 'folder:two'
+    expect(await picked()).toEqual(['folder:two', 'folder:two'])
+    chatIn = project
+    expect(await picked()).toEqual([`id:${project}`, undefined])
+  } finally {
+    vi.unstubAllEnvs()
   }
 })

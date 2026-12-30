@@ -1,6 +1,8 @@
 import { createCwdContainment, isOnCallerFilesystem } from './caller-cwd-containment'
 import { getCallerExecutionHostId } from './caller-host-worktree-selection'
 import { resolveQualifiedFolderWorkspaceResult } from '../../shared/folder-workspaces/folder-workspace-execution-host'
+import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { isStandaloneTerminalWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { CatalogRow } from './workspace-catalog-row'
@@ -39,7 +41,13 @@ export async function readEnclosingWorkspaceCatalog(
       },
       folder.id
     )
-    const base = { id: folderWorkspaceKey(folder.id), path: folder.folderPath }
+    const base = {
+      id: folderWorkspaceKey(folder.id),
+      path: folder.folderPath,
+      ...(isStandaloneTerminalWorktree(getFolderWorkspaceWorktree(folder))
+        ? { standaloneTerminal: true as const }
+        : {})
+    }
     const row: CatalogRow =
       host.kind === 'selected'
         ? { ...base, hostId: host.value.hostId }

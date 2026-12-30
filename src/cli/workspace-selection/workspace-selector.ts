@@ -97,7 +97,11 @@ export async function resolveWorktreeCreateCwdContext(
 ): Promise<ReturnType<typeof selectWorktreeCreateCwdContext>> {
   assertLocalCwdWorktreeSelector('current', client)
   const catalog = await readEnclosingWorkspaceCatalog(client, cwd)
-  return selectWorktreeCreateCwdContext(catalog, cwd, inferRepo, inferParent)
+  const caller =
+    inferParent && isChatCaller() && catalog.some((row) => row.standaloneTerminal)
+      ? await readCallerChatWorkspaceId(client)
+      : undefined
+  return selectWorktreeCreateCwdContext(catalog, cwd, inferRepo, inferParent, caller)
 }
 
 export async function getOptionalWorktreeSelector(
@@ -206,7 +210,12 @@ export async function unlistedCallerWslFolder(
   return listed ? undefined : folder
 }
 
-/** The caller's own workspace settles workspaces sharing cwd; a chat asks the host only on such a tie. */
+/** A chat's env names no workspace, so only the host can say which is its own. */
+function isChatCaller(): boolean {
+  return getCallerWorkspaceIds().length === 0 && createChatCallerEvidence(process.env) !== undefined
+}
+
+/** The caller's own workspace settles workspaces sharing cwd; a chat asks the host only when it matters. */
 async function selectCallerEnclosingWorktree(
   catalog: readonly CatalogRow[],
   cwd: string,
@@ -214,12 +223,10 @@ async function selectCallerEnclosingWorktree(
   client: RuntimeClient,
   purpose: WorkspaceSelectionPurpose
 ): Promise<HostScopedWorktreeSelection | undefined> {
-  const callerIds = getCallerWorkspaceIds()
-  const chatTie =
-    callerIds.length === 0 &&
-    createChatCallerEvidence(process.env) !== undefined &&
-    hasEnclosingOwnerTie(catalog, cwd, hostId)
-  const caller = chatTie ? await readCallerChatWorkspaceId(client) : callerIds
+  const asksHost =
+    isChatCaller() &&
+    (catalog.some((row) => row.standaloneTerminal) || hasEnclosingOwnerTie(catalog, cwd, hostId))
+  const caller = asksHost ? await readCallerChatWorkspaceId(client) : getCallerWorkspaceIds()
   return selectEnclosingWorktreeSelectionOnHost(catalog, cwd, hostId, caller, purpose)
 }
 

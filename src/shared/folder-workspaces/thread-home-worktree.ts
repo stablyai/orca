@@ -8,6 +8,24 @@ export function isThreadHomeWorktree({ repoId }: { repoId: string }): boolean {
   return isThreadHomeRequestOrGroup(projectGroupIdFromRepoId(repoId) ?? '')
 }
 
+/** The one folder older versions gave every thread. By path only: the user can rename its workspace. */
+export function isSharedThreadHomePath(path: string): boolean {
+  return /[\\/]threads[\\/]home$/.test(path)
+}
+
+/** A terminal in a folder the user already has: removing it leaves the folder alone. */
+export function isStandaloneTerminalWorktree(worktree: {
+  id: string
+  repoId: string
+  path: string
+}): boolean {
+  return (
+    isThreadHomeWorktree(worktree) &&
+    !isThreadWorktree(worktree) &&
+    !isSharedThreadHomePath(worktree.path)
+  )
+}
+
 /** A thread in the folder Orca made for it, unlike the "No project" folder that older threads share. */
 export function isThreadWorktree(worktree: { id: string; repoId: string; path: string }): boolean {
   const scope = parseWorkspaceKey(worktree.id)

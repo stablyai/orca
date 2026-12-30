@@ -15,6 +15,7 @@ import {
 } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
 import {
+  isStandaloneTerminalWorktree,
   isThreadHomeWorktree,
   isThreadWorktree
 } from '#shared/folder-workspaces/thread-home-worktree'
@@ -64,13 +65,15 @@ export type ListedThreadHomesOptions = {
 }
 
 /** The main window lists these, and a popped-out sidebar the ones it holds; project and tab windows list none. */
-export function listsThreadHomes(
-  settings: AppState['settings'],
-  scope: ProjectWindowScope | undefined
-): boolean {
+export function listsThreadHomes(scope: ProjectWindowScope | undefined): boolean {
+  return scope === undefined || scope.kind === 'workspace'
+}
+
+/** The Classic sidebar lists terminals without a project, but not chats. */
+export function isListedThreadHome(unified: boolean, folder: FolderWorkspace): boolean {
   return (
-    settings?.experimentalUnifiedSidebar === true &&
-    (scope === undefined || scope.kind === 'workspace')
+    isThreadHomeRequestOrGroup(folder.projectGroupId) &&
+    (unified || isStandaloneTerminalWorktree(getFolderWorkspaceWorktree(folder)))
   )
 }
 
@@ -88,7 +91,7 @@ export function isSharedThreadHome(
 }
 
 /** Each computer's folder for threads without a project, while something is open in it. Main sends
- *  these without their project group, so no heading lists them. Unified sidebar only. */
+ *  these without their project group, so no heading lists them. */
 export function selectListedThreadHomes(
   state: Pick<
     AppState,
@@ -99,13 +102,15 @@ export function selectListedThreadHomes(
     | 'folderWorkspaces'
     | 'unifiedTabsByWorktree'
     | 'activeWorkspaceKey'
+    | 'settings'
   > &
     Partial<Pick<AppState, 'hideWorkspacesFromOtherDevices' | 'hidePoppedOutWorkspaces'>>,
   options?: ListedThreadHomesOptions
 ): FolderWorkspace[] {
+  const unified = state.settings?.experimentalUnifiedSidebar === true
   const threadHomes = selectFolderWorkspaces(state).filter(
     (folder) =>
-      isThreadHomeRequestOrGroup(folder.projectGroupId) &&
+      isListedThreadHome(unified, folder) &&
       // Its tabs stand for it, so without one there is nothing to list.
       ((state.unifiedTabsByWorktree[folderWorkspaceKey(folder.id)]?.length ?? 0) > 0 ||
         !isSharedThreadHome(getFolderWorkspaceWorktree(folder)))

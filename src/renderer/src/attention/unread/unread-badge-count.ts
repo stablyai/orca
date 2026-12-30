@@ -3,7 +3,10 @@ import {
   filterProjectGroupsForVisibleHosts
 } from '../../../../shared/sidebar-list/hosts/host-filtering'
 import { getRenderableFolderWorkspaces } from '../../../../shared/sidebar-list/folders/folder-workspace-lanes'
-import { selectListedThreadHomes } from '@/components/sidebar/worktree-list/listing/no-project-rows'
+import {
+  isListedThreadHome,
+  selectListedThreadHomes
+} from '@/components/sidebar/worktree-list/listing/no-project-rows'
 import { worktreeMatchesVisibleHost } from '@/components/sidebar/worktree-list/listing/visible-worktree-host-scope'
 import type { AppState } from '@/store/types'
 import { isThreadHomeOpen } from '@/store/workspaces/catalog/folders-on-offer'
@@ -14,7 +17,6 @@ import {
 } from '../../../../shared/workspace-view/workspace-creator-visibility'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import { isThreadHomeRequestOrGroup } from '../../../../shared/folder-workspaces/thread-home'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import {
   createFolderParentListing,
@@ -270,20 +272,18 @@ export function countUnreadFolderRows(
  * Runs on every store write, so it scans the folders only when their list changes. */
 export function createOpenUnreadThreadHomeReader(): (state: AppState) => string {
   let folders: readonly FolderWorkspace[] | undefined
+  let unified: boolean | undefined
   let unreadKeys: readonly string[] = []
   return (state) => {
-    if (state.settings?.experimentalUnifiedSidebar !== true) {
-      return ''
-    }
+    const nextUnified = state.settings?.experimentalUnifiedSidebar === true
     const next = selectFolderWorkspaces(state)
-    if (next !== folders) {
+    if (next !== folders || nextUnified !== unified) {
       folders = next
+      unified = nextUnified
       unreadKeys = next
         .filter(
           (folder) =>
-            isThreadHomeRequestOrGroup(folder.projectGroupId) &&
-            folder.isUnread &&
-            !folder.isArchived
+            isListedThreadHome(nextUnified, folder) && folder.isUnread && !folder.isArchived
         )
         .map(({ id }) => folderWorkspaceKey(id))
     }

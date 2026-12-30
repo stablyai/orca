@@ -283,7 +283,7 @@ export async function registerCoreHandlers({
     registerFilesystemHandlers(store, commitMessageAgentEnv, (path) =>
       runtime.parts.workspaces.beforeEditorSave(path)
     )
-    registerFilesystemWatcherHandlers()
+    registerFilesystemWatcherHandlers(store)
     registerRuntimeHandlers(runtime)
     const hostsReady = registerRuntimeHostHandlers(
       store,

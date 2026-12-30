@@ -118,7 +118,10 @@ export class FolderWorkspacePersistenceOperations {
       ...(input.pendingFirstAgentMessageRename === true &&
       (input.createdWithAgent || input.workspaceId)
         ? { pendingFirstAgentMessageRename: true }
-        : {}),
+        : // Kept, so a folder that is really called "Home" is not taken for the old shared one.
+          input.pendingFirstAgentMessageRename === false && input.workspaceId
+          ? { pendingFirstAgentMessageRename: false }
+          : {}),
       // Workspace creation establishes its first Recent stamp.
       lastActivityAt: ORCA_SIDEBAR_INPUTS_IS_MAIN ? now : 0,
       createdAt: now,

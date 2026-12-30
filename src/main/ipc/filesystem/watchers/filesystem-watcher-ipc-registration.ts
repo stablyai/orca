@@ -2,6 +2,10 @@ import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-even
 import type { WatchWorktreeResult } from '#shared/file-watch/watch-worktree-result'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { watcherLifecycleState } from '../../../filesystem/local-watchers/filesystem-watcher-lifecycle-state'
+import {
+  canWatchWorkspaceRoot,
+  type WatchedRootCatalog
+} from '../../../filesystem/local-watchers/standalone-terminal-root'
 import type * as FilesystemWatcherLocalSubscription from './filesystem-watcher-local-subscription'
 
 export type FilesystemIpcRegistrar = IpcHandleRegistrar & {
@@ -20,7 +24,11 @@ export function clearFilesystemChannels(
 let localSubscriptionModule: typeof FilesystemWatcherLocalSubscription | null = null
 
 /** Registers root folder watch IPC handlers on either Electron `ipcMain` or the backend registrar. */
-export function registerFilesystemWatcherHandlersOn(ipc: IpcHandleRegistrar): void {
+export function registerFilesystemWatcherHandlersOn(
+  ipc: IpcHandleRegistrar,
+  store: WatchedRootCatalog
+): void {
+  watcherLifecycleState.canWatchRoot = (rootPath) => canWatchWorkspaceRoot(store, rootPath)
   ipc.handle(
     'fs:watchWorktree',
     async (

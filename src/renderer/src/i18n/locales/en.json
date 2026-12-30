@@ -37912,5 +37912,16 @@
     "writePermissionDenied": "You don't have permission to change this {{review}}.",
     "writeUnreachable": "Can't reach {{host}}.",
     "writeFailureDetails": "Details"
+  },
+  "standaloneTerminal": {
+    "open": "Open terminal",
+    "startsIn": "Starts in {{path}}",
+    "chooseFolder": "Choose folder…",
+    "folderDescription": "Choose a host and the folder the terminal starts in.",
+    "host": "Host",
+    "name": "Terminal",
+    "error": "Could not open the terminal",
+    "olderHost": "Update Orca on this host, then try again.",
+    "opening": "Opening terminal…"
   }
 }

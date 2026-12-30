@@ -6,7 +6,7 @@ import {
   getFolderWorkspaceHostIdentity,
   getFolderWorkspaceWorktreeHostId
 } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
+import { isListedThreadHome } from '../listing/no-project-rows'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   parseWorkspaceKey
@@ -101,7 +101,7 @@ export function getFolderWorkspaceRevealGroupKeys(
     defaultHostId?: ExecutionHostId
     hostScopedGroups?: boolean
     executionHostId?: ExecutionHostId
-    /** Only the Unified sidebar lists threads without a project. */
+    /** Only the Unified sidebar lists chats without a project. */
     unifiedSidebar?: boolean
   }
 ): string[] {
@@ -113,7 +113,7 @@ export function getFolderWorkspaceRevealGroupKeys(
   if (!folderWorkspace) {
     return []
   }
-  if (options?.unifiedSidebar && isThreadHomeRequestOrGroup(folderWorkspace.projectGroupId)) {
+  if (isListedThreadHome(options?.unifiedSidebar === true, folderWorkspace)) {
     return [`host:${getFolderWorkspaceWorktreeHostId(folderWorkspace)}`]
   }
 

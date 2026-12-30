@@ -10,7 +10,10 @@ import {
   readRuntimeStatuses,
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
+import {
+  isStandaloneTerminalWorktree,
+  isThreadHomeWorktree
+} from '#shared/folder-workspaces/thread-home-worktree'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   activeWorkspaceRowFilterKeys,
@@ -52,7 +55,10 @@ type RevealContext = {
 /** Require every shared filter key to provide a reveal action so new filters cannot omit recovery. */
 const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContext) => void> = {
   filterRepoIds: ({ state, worktree }) => {
-    if (state.settings?.experimentalUnifiedSidebar === true && isThreadHomeWorktree(worktree)) {
+    if (
+      isStandaloneTerminalWorktree(worktree) ||
+      (state.settings?.experimentalUnifiedSidebar === true && isThreadHomeWorktree(worktree))
+    ) {
       // Any project filter leaves out threads without a project.
       state.setFilterRepoIds([])
     } else if (!worktree.id.startsWith('folder:')) {

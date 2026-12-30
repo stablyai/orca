@@ -11,6 +11,8 @@ export type CatalogRow = Pick<
   repoId?: string
   /** A folder workspace whose owning host couldn't be derived; it may be the caller's, so it counts. */
   hostUnresolved?: true
+  /** A terminal without a project: often the home folder, so enclosing cwd says nothing. */
+  standaloneTerminal?: true
 }
 
 /** An innermost folder with an unknown host can't be ruled in or out, so no owner is guessed. */

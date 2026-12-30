@@ -3,7 +3,11 @@ import {
   THREAD_HOME_REQUEST,
   UNNAMED_THREAD_HOME
 } from '../../../shared/folder-workspaces/thread-home'
-import { createThreadWorkspace, isThreadHomeAllocation } from './thread-home'
+import {
+  createThreadWorkspace,
+  createWorkspaceWithoutProject,
+  isThreadHomeAllocation
+} from './thread-home'
 import type {
   RuntimeProjectGroupDependencies,
   FolderWorkspaceUpdates
@@ -222,17 +226,20 @@ export class RuntimeProjectGroupController {
       if (!isThreadHomeAllocation(input)) {
         throw new FolderWorkspaceCreateRefusedError('invalid_thread_home_request')
       }
+      const requestedPath = input.folderPath ?? undefined
       // No signal: a dropped connection must not undo a thread whose reply the client can still ask for.
-      return createThreadWorkspace(store, (thread) =>
+      const create: Parameters<typeof createThreadWorkspace>[1] = (thread) =>
         this.createInGroup(store, {
           ...thread,
-          name: UNNAMED_THREAD_HOME,
-          pendingFirstAgentMessageRename: true,
+          name: input.name ?? UNNAMED_THREAD_HOME,
+          pendingFirstAgentMessageRename: requestedPath === undefined,
           agentLaunchMode: 'structured',
           setupDecision: 'skip',
           creatorProvenance: input.creatorProvenance
         })
-      )
+      return requestedPath === undefined
+        ? createThreadWorkspace(store, create)
+        : createWorkspaceWithoutProject(store, requestedPath, create)
     }
     return this.createInGroup(store, input)
   }

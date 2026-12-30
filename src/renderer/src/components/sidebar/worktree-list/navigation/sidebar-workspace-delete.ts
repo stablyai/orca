@@ -3,6 +3,7 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { resolveWorktreeOperationRouteForHost } from '@/lib/workspace/ownership/worktree-operation-route'
 import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
+  isStandaloneTerminalWorktree,
   isThreadHomeWorktree,
   isThreadWorktree
 } from '#shared/folder-workspaces/thread-home-worktree'
@@ -82,7 +83,7 @@ export function resolveSidebarWorkspaceDeleteIntent(args: {
   if (
     (!isMultiContext || needsSingleOperation) &&
     (folderWorkspaceId
-      ? isThreadHomeWorktree(single)
+      ? isThreadHomeWorktree(single) && !isStandaloneTerminalWorktree(single)
       : !isContextWorktreeDeletable(single, repoMap.get(single.repoId)))
   ) {
     return null

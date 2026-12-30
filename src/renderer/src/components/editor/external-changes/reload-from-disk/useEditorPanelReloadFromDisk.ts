@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { AppState } from '@/store/types'
 import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
@@ -21,6 +22,7 @@ import {
   isUnwatchedWslHostDrivePath,
   isWslHostDistroDown
 } from '@/lib/workspace/wsl-host-windows-drive-watch'
+import { isStandaloneTerminalWorkspace } from '@/lib/workspace/standalone-terminal-workspace'
 
 const ORCA_EDITOR_REQUEST_RELOAD_FROM_DISK_EVENT = 'orca:editor-request-reload-from-disk'
 
@@ -56,7 +58,10 @@ function shouldCheckOnReveal(state: AppState, file: OpenFile | undefined): boole
   if (isUnwatchedHostFile(state, file)) {
     return !isWslHostDistroDown(state, file?.runtimeEnvironmentId)
   }
-  return isLocalFileWatchPaused(localWatchedFilePath(state, file))
+  return (
+    isStandaloneTerminalWorkspace(state, file?.worktreeId) ||
+    isLocalFileWatchPaused(localWatchedFilePath(state, file))
+  )
 }
 
 function isReloadRequestDetail(value: unknown): value is EditorRequestReloadFromDiskDetail {
@@ -143,10 +148,14 @@ export function useEditorPanelReloadFromDisk({
   }, [activeFileId, eligible, isVisible, reloadFromDisk])
 
   const paused = useEditorFileWatchPaused(eligible ? activeFile : null)
+  const inStandaloneTerminal = useAppStoreKey('folderWorkspaces', (folderWorkspaces) =>
+    isStandaloneTerminalWorkspace({ folderWorkspaces }, activeFile?.worktreeId)
+  )
+  const checksOnReveal = paused || (eligible && inStandaloneTerminal)
   // Why paused-only: a healthy watcher already reloads; this covers a revealed tab or a refocused
   // window while auto-reload is paused or the host never watches the file. Silent by design.
   useEffect(() => {
-    if (!paused || !isVisible || !activeFileId) {
+    if (!checksOnReveal || !isVisible || !activeFileId) {
       return
     }
     let timer: ReturnType<typeof setTimeout> | null = null
@@ -188,7 +197,7 @@ export function useEditorPanelReloadFromDisk({
         clearTimeout(timer)
       }
     }
-  }, [activeFileId, isVisible, paused])
+  }, [activeFileId, isVisible, checksOnReveal])
 
   return { reloadFromDisk }
 }
