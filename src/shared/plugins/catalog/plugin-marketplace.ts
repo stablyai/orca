@@ -218,6 +218,10 @@ export type PluginCatalogGitSource = z.infer<typeof catalogV2GitSourceSchema>
 
 export type AsyncCatalogParseOptions = { sliceBudgetMs?: number }
 
+export type AsyncCatalogParseResult<T> =
+  | { success: true; data: T }
+  | { success: false; error: z.ZodError }
+
 const marketplaceHeaderSchema = lazyZodSchema(() =>
   z.strictObject({
     ...marketplaceHeaderFields,
@@ -240,21 +244,37 @@ export function shouldYieldCatalogSlice(
 
 async function parseMarketplaceWithEntriesAsync<TEntry extends { id: string }>(
   raw: unknown,
-  syncSchema: z.ZodType<{ name: string; owner: string; plugins: TEntry[] }>,
   entrySchema: z.ZodType<TEntry>,
   options?: AsyncCatalogParseOptions
-): Promise<z.ZodSafeParseResult<{ name: string; owner: string; plugins: TEntry[] }>> {
+): Promise<AsyncCatalogParseResult<{ name: string; owner: string; plugins: TEntry[] }>> {
   const header = marketplaceHeaderSchema.safeParse(raw)
   if (!header.success) {
-    return syncSchema.safeParse(raw)
+    return { success: false, error: new z.ZodError(header.error.issues) }
   }
   const plugins: TEntry[] = []
   const seenIds = new Set<string>()
   let sliceStart = performance.now()
   for (let index = 0; index < header.data.plugins.length; index++) {
     const entry = entrySchema.safeParse(header.data.plugins[index])
-    if (!entry.success || seenIds.has(entry.data.id)) {
-      return syncSchema.safeParse(raw)
+    if (!entry.success) {
+      return {
+        success: false,
+        error: new z.ZodError(
+          entry.error.issues.map((issue) => ({ ...issue, path: ['plugins', index, ...issue.path] }))
+        )
+      }
+    }
+    if (seenIds.has(entry.data.id)) {
+      return {
+        success: false,
+        error: new z.ZodError([
+          {
+            code: 'custom',
+            path: ['plugins', index, 'id'],
+            message: `duplicate plugin id: ${entry.data.id}`
+          }
+        ])
+      }
     }
     seenIds.add(entry.data.id)
     plugins.push(entry.data)
@@ -271,25 +291,15 @@ async function parseMarketplaceWithEntriesAsync<TEntry extends { id: string }>(
 export function parsePluginMarketplaceAsync(
   raw: unknown,
   options?: AsyncCatalogParseOptions
-): Promise<z.ZodSafeParseResult<PluginMarketplaceV1>> {
-  return parseMarketplaceWithEntriesAsync(
-    raw,
-    pluginMarketplaceSchema,
-    pluginMarketplaceEntrySchema,
-    options
-  )
+): Promise<AsyncCatalogParseResult<PluginMarketplaceV1>> {
+  return parseMarketplaceWithEntriesAsync(raw, pluginMarketplaceEntrySchema, options)
 }
 
 export function parsePluginMarketplaceListingAsync(
   raw: unknown,
   options?: AsyncCatalogParseOptions
-): Promise<z.ZodSafeParseResult<PluginMarketplace>> {
-  return parseMarketplaceWithEntriesAsync(
-    raw,
-    pluginMarketplaceListingSchema,
-    pluginMarketplaceListingEntrySchema,
-    options
-  )
+): Promise<AsyncCatalogParseResult<PluginMarketplace>> {
+  return parseMarketplaceWithEntriesAsync(raw, pluginMarketplaceListingEntrySchema, options)
 }
 
 export const OFFICIAL_MARKETPLACE_GIT_SOURCE: PluginMarketplaceGitSource = {

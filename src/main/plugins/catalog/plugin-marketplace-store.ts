@@ -9,6 +9,7 @@ import {
   parsePluginMarketplaceAsync,
   parsePluginMarketplaceListingAsync,
   pluginMarketplaceGitSourceSchema,
+  type AsyncCatalogParseResult,
   type PluginMarketplace,
   type PluginMarketplaceGitSource,
   type PluginMarketplaceV1
@@ -240,7 +241,7 @@ export class PluginMarketplaceStore {
     path: string,
     sourceId: string,
     envelopeSchema: z.ZodType<TEnvelope>,
-    parseMarketplace: (raw: unknown) => Promise<z.ZodSafeParseResult<TMarketplace>>
+    parseMarketplace: (raw: unknown) => Promise<AsyncCatalogParseResult<TMarketplace>>
   ): Promise<(Omit<TEnvelope, 'marketplace'> & { marketplace: TMarketplace }) | null> {
     try {
       const envelope = envelopeSchema.parse(
