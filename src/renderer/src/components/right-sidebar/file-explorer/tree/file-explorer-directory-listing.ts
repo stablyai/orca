@@ -92,14 +92,20 @@ export function keepOpenedDirectoryLinks(
   if (openedLinks.size === 0) {
     return nextChildren
   }
-  return nextChildren.map((child) =>
-    child.isSymlink &&
-    !child.isDirectory &&
-    child.operationOwner !== undefined &&
-    openedLinks.get(child.path) === JSON.stringify(child.operationOwner)
-      ? { ...child, isDirectory: true, isDirectoryFromOpenedLink: true }
-      : child
-  )
+  let changed = false
+  const children = nextChildren.map((child) => {
+    if (
+      !child.isSymlink ||
+      child.isDirectory ||
+      child.operationOwner === undefined ||
+      openedLinks.get(child.path) !== JSON.stringify(child.operationOwner)
+    ) {
+      return child
+    }
+    changed = true
+    return { ...child, isDirectory: true, isDirectoryFromOpenedLink: true }
+  })
+  return changed ? sortDirEntries(children) : nextChildren
 }
 
 export function clearFailedOpenedDirectoryLink(
@@ -119,7 +125,9 @@ export function clearFailedOpenedDirectoryLink(
     changed = true
     return { ...child, isDirectory: false, isDirectoryFromOpenedLink: false }
   })
-  return changed ? { ...cache, [parentPath]: { ...parent, children } } : cache
+  return changed
+    ? { ...cache, [parentPath]: { ...parent, children: sortDirEntries(children) } }
+    : cache
 }
 
 export function markOpenedPathAsDirectory(
@@ -138,7 +146,7 @@ export function markOpenedPathAsDirectory(
       dirChanged = true
       return { ...child, isDirectory: true, isDirectoryFromOpenedLink: child.isSymlink === true }
     })
-    next[dirPath] = dirChanged ? { ...dir, children } : dir
+    next[dirPath] = dirChanged ? { ...dir, children: sortDirEntries(children) } : dir
   }
   return changed ? next : cache
 }

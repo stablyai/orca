@@ -1,4 +1,4 @@
-import { Activity, CircleAlert } from 'lucide-react'
+import { Activity, AlarmClock, CircleAlert } from 'lucide-react'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -25,6 +25,15 @@ export function ThreadMarkGlyph({
       >
         <span className="size-2 rounded-full bg-agent-done" />
       </span>
+    )
+  }
+  if (mark === 'woke') {
+    return (
+      <AlarmClock
+        role="img"
+        aria-label={t('threads.snooze.wokeFrom', 'Woke from snooze')}
+        className="size-3 text-foreground"
+      />
     )
   }
   if (mark === 'working') {

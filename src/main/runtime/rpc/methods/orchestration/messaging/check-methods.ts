@@ -96,7 +96,8 @@ export const ORCHESTRATION_CHECK_METHODS = [
           db,
           consumingCheck && !(params.ack && !params.wait)
             ? result
-            : withReplyFollowUps(runtime, db, reader, result)
+            : withReplyFollowUps(runtime, db, reader, result),
+          consumingCheck
         )
       }
       // A known worker's stale handle that exact recovery refused must not fall back to a by-handle or
@@ -118,13 +119,13 @@ export const ORCHESTRATION_CHECK_METHODS = [
               processIncarnation: reporter.processIncarnation()
             })
         : undefined
-      const livePane = runtime.getTerminalPaneKey(handle)
-      const process = runtime.getTerminalProcessIncarnation(handle)
+      const livePane = runtime.parts.records.getTerminalPaneKey(handle)
+      const process = runtime.parts.records.getTerminalProcessIncarnation(handle)
       // A recovered caller's stale handle names no terminal, so its recovered process is re-proved instead.
       const revalidateCaller = () => {
         if (
-          runtime.getTerminalPaneKey(handle) !== livePane ||
-          runtime.getTerminalProcessIncarnation(handle) !== process ||
+          runtime.parts.records.getTerminalPaneKey(handle) !== livePane ||
+          runtime.parts.records.getTerminalProcessIncarnation(handle) !== process ||
           (recovered && reporter.processIncarnation() === null)
         ) {
           throw new OrchestrationError(

@@ -2,7 +2,7 @@
 // main session:set/patch/patch-entries fence, recordRemoteLayoutFrame skip, and
 // WorkspaceLayoutProjection + TerminalSurfaceIndex exclusion with full-recompute oracle.
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -550,6 +550,60 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
       [LEAF_1]: expectedPtyId
     })
     restarted.dispose()
+  })
+
+  it("keeps a server's floating terminals out of the local floating workspace, and the text typed there", async () => {
+    const dir = makeTempDir()
+    const floating = 'global-floating-terminal'
+    // As an older version saved it.
+    writeFileSync(
+      join(dir, REMOTE_SERVER_LAST_SEEN_FILE_NAME),
+      JSON.stringify({
+        version: 1,
+        servers: {
+          [ENV_ID]: {
+            savedAt: 1,
+            workspaces: {
+              [floating]: makePublishedWorkspace(floating),
+              [WS_REMOTE]: makePublishedWorkspace(WS_REMOTE)
+            }
+          }
+        }
+      })
+    )
+    const partitions = new RemoteServerPureClientPartitions()
+    partitions.initialize(dir)
+    await partitions.ready()
+    const filePath = '/srv/floating/note.md'
+    partitions.applyDesktopOverlayPatch(ENV_ID, 'main', {
+      draftsSet: {
+        [pureClientDraftTabKey(floating, filePath)]: {
+          filePath,
+          relativePath: 'note.md',
+          worktreeId: floating,
+          language: 'markdown',
+          dirtyDraftContent: 'typed in the floating note'
+        }
+      }
+    })
+    partitions.setHandoverSettled(ENV_ID, true, {
+      [floating]: makePublishedWorkspace(floating),
+      [WS_REMOTE]: makePublishedWorkspace(WS_REMOTE, 'Renamed')
+    })
+
+    const read = partitions.readLastSeenSession(HOST_ID)
+    expect(Object.keys(read?.tabsByWorktree ?? {})).toEqual([WS_REMOTE])
+    // Marked, so that windows reopen the text no tab shows.
+    expect(read?.openFilesByWorktree?.[floating]).toMatchObject([
+      {
+        dirtyDraftContent: 'typed in the floating note',
+        fromProjectMove: true,
+        workspaceMissing: true
+      }
+    ])
+    partitions.dispose()
+    const saved = JSON.parse(readFileSync(join(dir, REMOTE_SERVER_LAST_SEEN_FILE_NAME), 'utf8'))
+    expect(Object.keys(saved.servers[ENV_ID].workspaces)).toEqual([WS_REMOTE])
   })
 
   it('writes unsaved texts of paired servers at once when a flush asks for them, and rejects when it cannot', async () => {

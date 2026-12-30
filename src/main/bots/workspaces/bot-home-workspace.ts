@@ -53,7 +53,7 @@ export async function removeBotGroupHomeFolder(
 export async function removeBotGroupHome(
   runtime: {
     deleteFolderWorkspace: (id: string, options?: { allowBotHome?: boolean }) => Promise<unknown>
-    requireStore?: () => RuntimeStore
+    parts: { host: { requireStore: () => RuntimeStore } }
     getStore?: () => RuntimeStore | null
     botHomeDeps?: Pick<BotControllerDependencies, 'botsRoot' | 'filesystem'> & {
       getStore?: () => RuntimeStore | null
@@ -70,7 +70,7 @@ export async function removeBotGroupHome(
     d?.getStore ??
     (() => {
       try {
-        return runtime.getStore ? runtime.getStore() : (runtime.requireStore?.() ?? null)
+        return runtime.getStore ? runtime.getStore() : runtime.parts.host.requireStore()
       } catch {
         return null
       }

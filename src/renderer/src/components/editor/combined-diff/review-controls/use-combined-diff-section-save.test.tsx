@@ -14,7 +14,19 @@ import {
 import { captureWorktreeOperationGenerationSnapshot } from '@/lib/workspace/ownership/worktree-operation-generation'
 import { useAppStore } from '@/store'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
-import { saveEditorsBeforeStage } from '../../../right-sidebar/source-control/commit/git-path-mutation-editor-hold'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import {
+  runGitPathMutationWithEditorsHeld,
+  saveEditorsBeforeStage
+} from '../../../right-sidebar/source-control/commit/git-path-mutation-editor-hold'
+import { attachEditorAutosaveController } from '../../autosave/editor-autosave-controller'
+import { currentGitDiscardCount } from '../../autosave/editor-autosave-holds'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import {
+  installStageSavesForOtherWindows,
+  saveEditorsInOtherWindows
+} from '@/components/right-sidebar/source-control/commit/save-editors-in-other-windows'
+import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { stubGuardedDisk } from '../../save/queue/editor-save-guarded-disk-fixture'
@@ -53,6 +65,7 @@ function editedSection(assertCurrent: () => void): DiffSection {
     collapsed: false,
     loading: false,
     dirty: true,
+    typedAtGitDiscardCount: currentGitDiscardCount(),
     diffResult: {
       kind: 'text',
       originalContent: 'base\n',
@@ -74,17 +87,24 @@ function editedSection(assertCurrent: () => void): DiffSection {
 
 function renderSectionSave(
   assertCurrent: () => void,
-  confirm: ConfirmationDialogContextValue | null = null
+  confirm: ConfirmationDialogContextValue | null = null,
+  section = editedSection(assertCurrent)
 ) {
   return renderHook(
     () => {
-      const [sections, setSections] = useState([editedSection(assertCurrent)])
+      const [sections, setSections] = useState([section])
       const sectionsRef = useRef(sections)
       sectionsRef.current = sections
       return {
         sections,
         setSections,
-        ...useCombinedDiffSectionSave({ file, isVisible: true, sectionsRef, setSections })
+        ...useCombinedDiffSectionSave({
+          file,
+          isVisible: true,
+          sections,
+          sectionsRef,
+          setSections
+        })
       }
     },
     {
@@ -164,6 +184,36 @@ it.each([
   ])
 })
 
+// Data loss: the commit left out text typed in a combined diff in its own window, without a word.
+it('saves the section when Stage runs in another window', async () => {
+  const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' })
+  const tab = { windowKey: currentWindowKey(), isWindowOpen: true, fileHostId: 'local' }
+  Object.assign(window.api, {
+    ownership: { listOtherWindowTabs: async () => [{ ...tab, filePath: file.filePath }] }
+  })
+  renderSectionSave(() => {})
+  const unsubs: (() => void)[] = []
+  installStageSavesForOtherWindows(unsubs)
+
+  try {
+    await act(() =>
+      saveEditorsInOtherWindows(
+        {
+          worktreeId: file.worktreeId,
+          worktreePath: '/repo',
+          runtimeEnvironmentId: null,
+          hostId: 'local',
+          gitHostId: 'local'
+        },
+        ['edited.ts']
+      )
+    )
+    expect(disk.files.get('/repo/edited.ts')).toBe('typed, not saved\n')
+  } finally {
+    unsubs.forEach((unsubscribe) => unsubscribe())
+  }
+})
+
 // Data loss: the commit got text that was undone while Cmd+S was still writing it.
 it.each([
   { shown: 'on disk\n', name: 'undone since' },
@@ -238,4 +288,146 @@ it.each<{ stagedOn: string; repoTarget: RuntimeClientTarget; connectionId?: stri
 
   expect(disk.files.get('/repo/edited.ts')).toBe('on disk\n')
   expect(result.current.sections).toMatchObject([{ dirty: true }])
+})
+
+function turnOnAutoSave(): () => void {
+  vi.useFakeTimers()
+  const { settings } = useAppStore.getState()
+  useAppStore.setState({
+    settings: {
+      ...getDefaultSettings('/home/dev'),
+      editorAutoSave: true,
+      editorAutoSaveDelayMs: 500
+    }
+  })
+  return () => {
+    useAppStore.setState({ settings })
+    vi.useRealTimers()
+  }
+}
+
+// Data loss: with Auto save on, text typed in "View all" was never saved and was gone after quitting.
+it.each([
+  { onDisk: 'on disk\n', name: 'saves it' },
+  { onDisk: 'by an agent\n', name: 'leaves a file alone that changed meanwhile' }
+])('auto saves typed text after the pause: $name', async ({ onDisk }) => {
+  const turnOffAutoSave = turnOnAutoSave()
+  const disk = stubGuardedDisk({ '/repo/edited.ts': onDisk })
+  try {
+    const { result } = renderSectionSave(() => {})
+    await act(() => vi.advanceTimersByTimeAsync(500))
+
+    const saved = onDisk === 'on disk\n'
+    expect(disk.files.get('/repo/edited.ts')).toBe(saved ? 'typed, not saved\n' : onDisk)
+    expect(result.current.sections).toMatchObject([
+      {
+        modifiedContent: 'typed, not saved\n',
+        dirty: !saved,
+        saveConflict: saved ? undefined : true
+      }
+    ])
+  } finally {
+    turnOffAutoSave()
+  }
+})
+
+// Race: an auto save could write the typed text back over the file that Discard just restored.
+it.each([
+  { pressedAfterMs: 100, name: 'during the pause' },
+  { pressedAfterMs: 500, name: 'while the auto save is writing' },
+  { pressedAfterMs: 100, name: 'while the view is closed', viewClosed: true }
+])('keeps the file that Discard restored $name', async ({ pressedAfterMs, viewClosed }) => {
+  let finishWrite = (): void => {}
+  const writing = new Promise<void>((resolve) => (finishWrite = resolve))
+  const turnOffAutoSave = turnOnAutoSave()
+  const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' }, () => writing)
+  useAppStore.setState({
+    worktreesByRepo: {
+      repo: [makeWorktree({ id: file.worktreeId, repoId: 'repo', hostId: 'local' })]
+    }
+  })
+  const detachController = attachEditorAutosaveController(useAppStore)
+  try {
+    const { result, unmount } = renderSectionSave(() => {})
+    await act(() => vi.advanceTimersByTimeAsync(pressedAfterMs))
+    if (viewClosed) {
+      unmount()
+    }
+    const discard = runGitPathMutationWithEditorsHeld(
+      { worktreeId: file.worktreeId, worktreePath: '/repo', repoTarget: { kind: 'local' } },
+      ['edited.ts'],
+      // Same text as loaded, as after a mode-only change, so the disk check alone would let it pass.
+      async () => disk.files.set('/repo/edited.ts', 'on disk\n')
+    )
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    finishWrite()
+    await act(() => discard)
+    await act(() => vi.advanceTimersByTimeAsync(5000))
+    expect(disk.files.get('/repo/edited.ts')).toBe('on disk\n')
+
+    // Coming back from another tab shows the section that the view remembered.
+    const [remembered] = result.current.sections
+    unmount()
+    renderSectionSave(() => {}, null, remembered)
+    await act(() => vi.advanceTimersByTimeAsync(5000))
+    expect(disk.files.get('/repo/edited.ts')).toBe('on disk\n')
+  } finally {
+    detachController()
+    turnOffAutoSave()
+  }
+})
+
+// Race: the next auto save compared the disk with the text before the last write, so it was refused.
+it('auto saves what was typed while the auto save before it was writing', async () => {
+  let finishWrite = (): void => {}
+  const writing = new Promise<void>((resolve) => (finishWrite = resolve))
+  const turnOffAutoSave = turnOnAutoSave()
+  const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' }, () => writing)
+  try {
+    const { result } = renderSectionSave(() => {})
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    act(() =>
+      result.current.setSections((prev) =>
+        prev.map((s) => ({ ...s, modifiedContent: 'typed during the write\n' }))
+      )
+    )
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    // One act, so the queued save starts before React shows the first save's result.
+    await act(async () => {
+      finishWrite()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(disk.files.get('/repo/edited.ts')).toBe('typed during the write\n')
+    expect(result.current.sections).toMatchObject([
+      { modifiedContent: 'typed during the write\n', dirty: false, saveConflict: undefined }
+    ])
+  } finally {
+    turnOffAutoSave()
+  }
+})
+
+// Data loss: the reopened view took its own save for unsaved text and wrote it over a later undo on disk.
+it('does not repeat an auto save that ended after its view closed', async () => {
+  let finishWrite = (): void => {}
+  const writing = new Promise<void>((resolve) => (finishWrite = resolve))
+  const turnOffAutoSave = turnOnAutoSave()
+  const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' }, () => writing)
+  try {
+    const closed = renderSectionSave(() => {})
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    const [remembered] = closed.result.current.sections
+    closed.unmount()
+    finishWrite()
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(disk.files.get('/repo/edited.ts')).toBe('typed, not saved\n')
+
+    disk.files.set('/repo/edited.ts', 'on disk\n')
+    const { result } = renderSectionSave(() => {}, null, remembered)
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    expect(disk.files.get('/repo/edited.ts')).toBe('on disk\n')
+    expect(result.current.sections).toMatchObject([{ dirty: true, saveConflict: true }])
+  } finally {
+    turnOffAutoSave()
+  }
 })

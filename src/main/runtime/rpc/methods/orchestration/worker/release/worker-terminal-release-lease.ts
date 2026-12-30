@@ -28,8 +28,8 @@ export function workerTerminalLeaseIsCurrent(
         'exited') &&
     db.workerStops.isDispatchProcessCurrent({
       dispatchId,
-      paneKey: runtime.getTerminalPaneKey(liveTerminalHandle),
-      processIncarnation: runtime.getTerminalProcessIncarnation(liveTerminalHandle)
+      paneKey: runtime.parts.records.getTerminalPaneKey(liveTerminalHandle),
+      processIncarnation: runtime.parts.records.getTerminalProcessIncarnation(liveTerminalHandle)
     }) &&
     !db.terminalTransfers.workerTerminalResourceHasIdentityConflict(resource.id)
   )

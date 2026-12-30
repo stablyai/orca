@@ -1,7 +1,7 @@
 import type { DisplacedCoordinator } from '../../../../../../shared/orchestration/displaced-coordinator'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { RunRow } from '../../../../orchestration/db/orchestration-records'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { TerminalRecordsPart } from '../../../../terminal/records/terminal-records-part'
 import type { PtyRegistryPart } from '../../../../terminal/lifecycle/pty-registry-part'
 import {
   mailboxAddressOf,
@@ -11,11 +11,11 @@ import {
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { observeChatAssignee } from '../../../../orchestration/workers/lifecycle/chat-assignee'
 
-export type CoordinatorLivenessRuntime = Pick<
-  OrcaRuntimeService,
-  'getLiveTerminalPaneKey' | 'getTerminalHandleForPaneKey'
-> & {
-  parts: { registry: Pick<PtyRegistryPart, 'getTerminalLivenessVerdict'> }
+export type CoordinatorLivenessRuntime = {
+  parts: {
+    records: Pick<TerminalRecordsPart, 'getLiveTerminalPaneKey' | 'getTerminalHandleForPaneKey'>
+    registry: Pick<PtyRegistryPart, 'getTerminalLivenessVerdict'>
+  }
 }
 
 /** The other coordinator `before` was bound to; undefined when it had none or `caller` held it. */
@@ -53,7 +53,7 @@ export function currentCoordinator(
   // A pane restarted in place still coordinates its Run, under a new handle.
   const paneHandle =
     liveness !== 'live' && stored.orcaSessionId === null && stored.paneKey !== null
-      ? runtime.getTerminalHandleForPaneKey(stored.paneKey)
+      ? runtime.parts.records.getTerminalHandleForPaneKey(stored.paneKey)
       : null
   if (paneHandle === null) {
     return { key: stored, liveness }
@@ -77,7 +77,7 @@ function coordinatorLiveness(
   // A pane whose host lost contact keeps its key, so the verdict decides first.
   if (
     verdict?.status !== 'unverifiable' &&
-    runtime.getLiveTerminalPaneKey(terminalHandle) !== null
+    runtime.parts.records.getLiveTerminalPaneKey(terminalHandle) !== null
   ) {
     return 'live'
   }

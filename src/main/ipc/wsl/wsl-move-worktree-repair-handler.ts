@@ -18,8 +18,9 @@ import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { wslHostsAcceptNewWork, wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { wslMoveMappedDrivePorts } from './wsl-move-mapped-drive-ports'
 
-/** A fresh read that honors a recent stop: only a running distro may have its share touched. */
-const isDistroRunning = (distro: string): Promise<boolean> => isWslDistroRunning(distro)
+/** Read from now on, honoring a recent stop: only a running distro may have its share or Git used. */
+const isDistroRunning = (distro: string): Promise<boolean> =>
+  isWslDistroRunning(distro, { startedAfter: performance.now() })
 
 export const WSL_MOVE_WORKTREE_REPAIR_CHANNEL = 'wslMove:repairWindowsGitWorktrees'
 
@@ -88,7 +89,8 @@ export function registerWslMoveWorktreeRepairHandler(
               args,
               cwd,
               loginPath: 'preferred',
-              timeoutMs: REPAIR_TIMEOUT_MS
+              timeoutMs: REPAIR_TIMEOUT_MS,
+              canStart: () => isDistroRunning(distro)
             })
             if (result.code !== 0) {
               console.warn('[wsl-move] git', args[0], 'failed:', result.code, result.stderr)

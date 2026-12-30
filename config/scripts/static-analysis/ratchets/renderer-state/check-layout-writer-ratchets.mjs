@@ -136,12 +136,10 @@ export const RATCHETS = [
     keyedFields: RENDERER_LAYOUT_FIELDS,
     // Mapping existing entries preserves membership/order; treat draft/status/URL edits as content only.
     entryContentFields: new Set(['openFiles', 'browserTabsByWorktree']),
-    // The three writers the plan allows: applyFromRuntime, the frozen mirror's store patch and
-    // the frozen setters for remote-server workspaces.
+    // The two writers the plan allows: applyFromRuntime and the frozen mirror's store patch.
     allowed: (rel) =>
       rel === 'src/renderer/src/store/workspace-layout/workspace-layout-cache.ts' ||
-      rel === 'src/renderer/src/runtime/web-session-tabs-sync/snapshots/store-patch.ts' ||
-      rel.startsWith('src/renderer/src/runtime/remote-workspace-frozen/'),
+      rel === 'src/renderer/src/runtime/web-session-tabs-sync/snapshots/store-patch.ts',
     header: [
       '# Renderer writes of the window layout and per-view selection fields, per file: assignments,',
       '# deletes, object keys and string keys (computed-key writes). Same-name copies are reads.',

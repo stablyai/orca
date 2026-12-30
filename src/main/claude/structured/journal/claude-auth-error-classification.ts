@@ -176,7 +176,13 @@ const CLAUDE_TERMINAL_SIGN_OUT_API = new Set([
 const CLAUDE_TERMINAL_POLICY_DENIAL =
   /^your organization has disabled api key authentication(?:\s\u00b7\s|$)/
 
+/** Claude's own tag for a working login whose account has no plan Claude Code may use. */
+export const CLAUDE_NO_SUBSCRIPTION_ERROR = 'oauth_org_not_allowed'
+
 export function classifyClaudeTerminalAuthFailure(failure: AgentTurnFailure | undefined) {
+  if (failure?.error === CLAUDE_NO_SUBSCRIPTION_ERROR) {
+    return 'noSubscription'
+  }
   if (failure?.error !== 'authentication_failed') {
     return null
   }

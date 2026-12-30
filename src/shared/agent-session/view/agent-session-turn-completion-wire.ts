@@ -17,6 +17,8 @@ export type AgentSessionTurnCompletion = {
   outcome: AgentJournalTurnOutcome
   /** Execution host's clock at journal commit. */
   completedAt: number
+  /** Same request clock as the idle status, even if the host published the failure later. */
+  requestSettledAt?: number
   /** The request settled while a prompt waits on the user. Absent otherwise, and from older hosts. */
   awaitingUser?: true
   /** When `awaitingUser` is set, every pending prompt is a question, none an approval. Older hosts omit it. */

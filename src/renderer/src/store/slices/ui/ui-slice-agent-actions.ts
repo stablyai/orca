@@ -97,7 +97,11 @@ export function createUiAgentActions(
         targets.some((target) => target.status === 'eligible') &&
         (previousMode?.id !== args.id || previousMode.worktreeId !== args.worktreeId)
       ) {
-        get().revealWorktreeInSidebar(args.worktreeId, { behavior: 'auto', highlight: true })
+        get().revealWorktreeInSidebar(args.worktreeId, {
+          behavior: 'auto',
+          highlight: true,
+          unfoldSection: true
+        })
       }
     },
     diffNotesSendMenuOpenRequest: null,
@@ -235,10 +239,12 @@ export function createUiAgentActions(
             import('@/lib/agent-session/messaging/terminal/active-agent-note-send'),
             import('@/lib/agent-session/messaging/agent-message-send')
           ])
+          const { tabId } = target
+          const messageTarget = runningAgentMessageTarget(target)
           return sendMessageToAgent({
             worktreeId: mode.worktreeId,
-            prompt,
-            target: runningAgentMessageTarget(target)
+            prompt: mode.promptForAgent?.({ tabId, messageTarget }) ?? prompt,
+            target: messageTarget
           })
         })
         .catch(() => {

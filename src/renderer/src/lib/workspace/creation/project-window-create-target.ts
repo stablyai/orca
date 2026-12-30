@@ -81,14 +81,15 @@ export function buildProjectWindowComposerModalData(
 }
 
 export function openProjectWindowCreateComposer(
-  telemetrySource: WorkspaceSource = 'sidebar'
+  telemetrySource: WorkspaceSource = 'sidebar',
+  restoreBrowserFocus = false
 ): boolean {
   const state = useAppStore.getState()
   const data = buildProjectWindowComposerModalData(state, telemetrySource)
   if (!data) {
     return false
   }
-  state.openModal('new-workspace-composer', data)
+  state.openModal('new-workspace-composer', { ...data, restoreBrowserFocus })
   return true
 }
 
@@ -180,13 +181,14 @@ export function buildWorkspaceWindowComposerModalData(
 }
 
 export function openWorkspaceWindowCreateComposer(
-  telemetrySource: WorkspaceSource = 'sidebar'
+  telemetrySource: WorkspaceSource = 'sidebar',
+  restoreBrowserFocus = false
 ): boolean {
   const state = useAppStore.getState()
   const data = buildWorkspaceWindowComposerModalData(state, telemetrySource)
   if (!data) {
     return false
   }
-  state.openModal('new-workspace-composer', data)
+  state.openModal('new-workspace-composer', { ...data, restoreBrowserFocus })
   return true
 }

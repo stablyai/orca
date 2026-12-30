@@ -9,7 +9,7 @@ import {
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Send } from 'lucide-react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import type { AgentSendPopoverTargetMode } from '@/store/slices/ui/ui-slice-contract-core'
 import {
   DropdownMenu,
@@ -25,6 +25,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import { SendNotesButton, type SendNotesButtonSize } from './SendNotesButton'
 import { useNotesPlacement } from './notes-placement-workspace'
+import { resolveMovedAgentPath } from './notes-agent-checkout'
+import type { PromptForAgent } from '@/lib/agent-session/messaging/notes-send-agent-targets'
 
 const ReviewNotesSendMenuContent = lazy(() =>
   import('./ReviewNotesSendMenuContent').then((module) => ({
@@ -58,8 +60,15 @@ export type NotesSendMenuScope<TNote> = {
 type SendableNotesScope<TNote> = NotesSendMenuScope<TNote>
 
 // Formatting is deferred to the open menu: closed menus re-render on every note change.
-function scopePrompt<TNote>(scope: SendableNotesScope<TNote>, includeExcerpts: boolean): string {
-  return scope.notes.length > 0 ? scope.formatPrompt(scope.notes, includeExcerpts) : ''
+function scopePrompt<TNote extends DiffCommentDeliverySnapshot>(
+  scope: SendableNotesScope<TNote>,
+  includeExcerpts: boolean,
+  toAgentPath?: (filePath: string) => string
+): string {
+  const notes = toAgentPath
+    ? scope.notes.map((note) => ({ ...note, filePath: toAgentPath(note.filePath) }))
+    : scope.notes
+  return notes.length > 0 ? scope.formatPrompt(notes, includeExcerpts) : ''
 }
 
 export type NotesSendMenuProps<TNote> = {
@@ -199,6 +208,20 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
     [owner]
   )
 
+  const promptForMovedAgent = useCallback(
+    (scope: SendableNotesScope<TNote> | null): PromptForAgent =>
+      (agent) => {
+        const state = useAppStore.getState()
+        const toAgentPath = resolveMovedAgentPath(state, worktreeId, agent)
+        return (
+          scope &&
+          toAgentPath &&
+          scopePrompt(scope, includeMarkdownReviewExcerpts(state.settings), toAgentPath)
+        )
+      },
+    [worktreeId]
+  )
+
   const openTargetMode = useCallback(
     (scope: SendableNotesScope<TNote>) => {
       if (scope.notes.length === 0) {
@@ -211,6 +234,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
         // Keep the chosen scope, but respect settings broadcasts while the picker is open.
         prompt: () =>
           scopePrompt(scope, includeMarkdownReviewExcerpts(useAppStore.getState().settings)),
+        promptForAgent: promptForMovedAgent(scope),
         label: targetModeLabel ?? scope.label,
         launchSource: 'notes_send',
         canSendPrompt: canSendNotes(scope.notes),
@@ -218,7 +242,16 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
         onPromptHandedOff: holdInFlight(scope.notes)
       })
     },
-    [canSendNotes, holdInFlight, markDelivered, source, targetModeId, targetModeLabel, worktreeId]
+    [
+      canSendNotes,
+      holdInFlight,
+      markDelivered,
+      promptForMovedAgent,
+      source,
+      targetModeId,
+      targetModeLabel,
+      worktreeId
+    ]
   )
 
   const handleOpenChange = useCallback(
@@ -254,8 +287,8 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
     placement && {
       workspaceId: placement.workspaceId,
       prompt:
-        effectiveSendMenuOpen && scope?.notes.length
-          ? scope.formatPrompt(scope.notes.map(placement.toAgentNote), includeExcerpts)
+        effectiveSendMenuOpen && scope
+          ? scopePrompt(scope, includeExcerpts, placement.toAgentPath)
           : ''
     }
   if (sendMenuOpen && !ownsTargetMode) {
@@ -381,6 +414,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                         worktreeId={worktreeId}
                         groupId={groupId}
                         prompt={openPrompts?.get(scope.id) ?? ''}
+                        promptForAgent={promptForMovedAgent(scope)}
                         placement={placementFor(scope)}
                         promptDelivery="submit-after-ready"
                         launchSource="notes_send"
@@ -400,6 +434,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                 worktreeId={worktreeId}
                 groupId={groupId}
                 prompt={(defaultScope && openPrompts?.get(defaultScope.id)) ?? ''}
+                promptForAgent={promptForMovedAgent(defaultScope)}
                 placement={placementFor(defaultScope)}
                 promptDelivery="submit-after-ready"
                 launchSource="notes_send"

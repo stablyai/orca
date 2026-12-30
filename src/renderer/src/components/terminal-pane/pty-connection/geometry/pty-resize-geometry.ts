@@ -102,15 +102,21 @@ export function installPtyResizeGeometry(session: PtyResizeGeometrySession): voi
       ) {
         // A focused visible layout change releases parking; update xterm before claiming to avoid rendering the previous owner’s grid.
         session.viewportClaim.resizeTerminal(proposed.cols, proposed.rows)
-        session.transport.resize(proposed.cols, proposed.rows, { claim: true })
+        if (session.transport.resize(proposed.cols, proposed.rows, { claim: true })) {
+          session.pane.fitAddon.recordFit?.('geometry-report')
+        }
       }
       return
     }
     if (isRemoteRuntimePtyId(currentPtyId)) {
-      session.transport.resize(proposed.cols, proposed.rows)
+      if (!session.transport.resize(proposed.cols, proposed.rows)) {
+        return
+      }
     } else {
       window.api.pty.reportGeometry(currentPtyId, proposed.cols, proposed.rows)
     }
+    // This proposal becomes the desktop grid to restore when the phone leaves.
+    session.pane.fitAddon.recordFit?.('geometry-report')
   }
   session.geometryReportObserver =
     typeof ResizeObserver === 'undefined'

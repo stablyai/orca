@@ -22,6 +22,7 @@ import { getRenderSignature, renderDiffCommentZoneCard } from './diff-comment-zo
 import type { DecoratedDiffComment } from './decorated-diff-comment'
 import { NotesViewTabContext } from '../editor/review-note-delivery/notes-placement-workspace'
 import {
+  NOTE_ZONE_ORDINAL,
   resizeDiffCommentZone,
   ZONE_CHROME_PX,
   ZONE_LINE_PX,
@@ -365,6 +366,7 @@ export function useDiffCommentDecorator({
         const commentId = c.id
         const delegate: monacoEditor.IViewZone = {
           afterLineNumber: c.lineNumber,
+          ordinal: NOTE_ZONE_ORDINAL,
           heightInPx,
           domNode: dom,
           suppressMouseDown: false,
