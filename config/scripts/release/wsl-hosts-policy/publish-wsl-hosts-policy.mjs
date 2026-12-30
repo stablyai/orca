@@ -71,7 +71,7 @@ const releaseTitle = (channel, revision) => `WSL hosts policy (${channel}), revi
 
 /**
  * The highest revision this channel's release has carried, or null without a release. The title
- * names it, so an upload that broke after removing the old file can be repeated.
+ * names it, so a new publish can replace a missing or unreadable file.
  */
 function publishedRevision(gh, repo, tag) {
   const args = ['release', 'view', tag, '--repo', repo, '--json', 'name,assets']
@@ -85,8 +85,13 @@ function publishedRevision(gh, repo, tag) {
   const release = JSON.parse(result.stdout)
   const revisions = [Number(/, revision ([0-9]+)$/.exec(release.name)?.[1])]
   if (release.assets.some((asset) => asset.name === ASSET)) {
-    const file = ghOrThrow(gh, ['release', 'download', tag, '--repo', repo, '-p', ASSET, '-O', '-'])
-    revisions.push(JSON.parse(file).revision)
+    const file = gh(['release', 'download', tag, '--repo', repo, '-p', ASSET, '-O', '-'])
+    const parsed = parseWslHostsPolicy(file.stdout)
+    if (file.status === 0 && parsed.ok) {
+      revisions.push(parsed.policy.revision)
+    } else {
+      console.log(`::warning::${tag} has a file apps can't read; using the revision in its title`)
+    }
   }
   const known = revisions.filter(Number.isSafeInteger)
   if (known.length === 0) {
