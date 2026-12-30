@@ -12,6 +12,7 @@ import { activityMarkRegistryForStore } from '../client/activity-marks/activity-
 import type { RuntimeHost } from '../construction/runtime-host-contract'
 import {
   isSnoozeOf,
+  markThreadsSeen,
   threadSnoozes,
   threadSnoozeState,
   writeThreadSnooze,
@@ -130,7 +131,11 @@ export class ThreadRecordStore {
   private keepOther(key: string, thread: ThreadIdentity): void {
     const store = this.host.requireStore()
     const other = threadSnoozes(store)?.[key]
-    if (typeof other === 'object' && !('cleared' in other) && !isSnoozeOf(other, thread)) {
+    if (
+      typeof other === 'object' &&
+      !('cleared' in other && (other.returnedAt === undefined || other.seen)) &&
+      !isSnoozeOf(other, thread)
+    ) {
       const { agent, provider } = other
       writeThreadSnooze(store, threadKey({ ...thread, agent, provider }), other)
     }
@@ -151,7 +156,22 @@ export class ThreadRecordStore {
     return readAt >= state.returnedAt ? { ...state, seen: true } : state
   }
 
+  /** Saves that the person saw it come back, which its row will not say for long. */
+  saveSeen(thread: ThreadIdentity, row: ThreadRow | undefined): void {
+    const saved = this.savedSnooze(thread)
+    if (saved && !saved.row.seen) {
+      const state = this.snoozeState(thread, row, Date.now())
+      if (state && 'returnedAt' in state && state.seen) {
+        markThreadsSeen(this.host.requireStore(), [saved.key])
+      }
+    }
+  }
+
   onChanged(listener: () => void): void {
+    const marks = activityMarkRegistryForStore(this.host.store)
+    marks?.subscribe((paneKeys) => {
+      markThreadsSeen(this.host.requireStore(), paneKeys, marks.marks().acknowledgedAgentsByPaneKey)
+    })
     const read = () => {
       const { store } = this.host
       return [this.records(), store && threadSnoozes(store)]

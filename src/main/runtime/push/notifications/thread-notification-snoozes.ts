@@ -356,12 +356,20 @@ export function snoozeBaseline(row: ThreadRow): Omit<ThreadNotificationIdentity,
 }
 
 /** Opening or reading a thread that woke ends its Woke mark. */
-export function markThreadsSeen(store: Store, paneKeys: readonly string[]): void {
+export function markThreadsSeen(
+  store: Store,
+  paneKeys: Iterable<string>,
+  readAt?: Readonly<Record<string, number>>
+): void {
   const saved = threadSnoozes(store)
   const now = Date.now()
-  const woke = paneKeys.filter((pane) => {
+  const woke = [...paneKeys].filter((pane) => {
     const row = saved?.[pane]
-    return validRow(row) && !row.seen && (endedSnooze(row).returnedAt ?? Infinity) <= now
+    return (
+      validRow(row) &&
+      !row.seen &&
+      (endedSnooze(row).returnedAt ?? Infinity) <= (readAt ? (readAt[pane] ?? 0) : now)
+    )
   })
   if (woke.length) {
     const rows = retainedRows(saved, now)
