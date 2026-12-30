@@ -53,7 +53,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   touch: { minHeight: 44, justifyContent: 'center', paddingRight: LIST_ROW_PADDING },
   content: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   button: {
-    height: 32,
+    minHeight: 32,
     paddingHorizontal: spacing.md,
     borderRadius: radii.control,
     backgroundColor: colors.translucentFill
