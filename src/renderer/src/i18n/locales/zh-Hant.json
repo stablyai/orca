@@ -1142,7 +1142,12 @@
     },
     "richMarkdown": {
       "tooLarge": "檔案大小超過 {{limit}} 的 Markdown 視覺化編輯上限，將改以原始碼模式顯示。",
-      "openAnyway": "仍要開啟"
+      "openAnyway": "仍要開啟",
+      "toolbar": {
+        "insert": "插入",
+        "codeBlock": "程式碼區塊",
+        "math": "數學"
+      }
     },
     "markdownPreview": {
       "tooLarge": "檔案超過 {{limit}} 預覽限制。請開啟檔案檢視原始碼。",
@@ -1209,6 +1214,11 @@
         "stoppedBySignal": "已由 {{signal}} 停止。",
         "timedOut": "逾時。"
       }
+    },
+    "panelHeader": {
+      "copyAsMarkdownCopied": "已複製 Markdown",
+      "copyAsMarkdownFailed": "無法複製 Markdown。",
+      "copyAsMarkdown": "複製為 Markdown"
     }
   },
   "githubChecks": {
@@ -37237,7 +37247,8 @@
     "workspacePortStopFailed": "無法停止行程。",
     "workspacePortHostMismatch": "掃描到此連接埠的主機與執行工作區的主機不同。請先重新掃描。",
     "workspacePortSshStopUnsupported": "目前還不支援停止 SSH 主機上的行程。",
-    "workspacePortNotOnServer": "此工作區並非在這台伺服器上執行。"
+    "workspacePortNotOnServer": "此工作區並非在這台伺服器上執行。",
+    "gitLabJobTraceHeadOmitted": "[先前的日誌輸出已省略：此作業日誌過大，無法完整載入。]"
   },
   "ports": {
     "relayedForwards": {
