@@ -144,8 +144,15 @@ describe('rich markdown soft breaks', () => {
     })
   })
 
-  it('keeps the space that Chromium shows at the end of a line, before a hard break', async () => {
-    await withEditor('one  \ntwo\n', (editor) => {
+  it.each([
+    ['a hard break', 'one  \ntwo\n', { type: 'hardBreak' }],
+    [
+      'an HTML line break',
+      'one<br>two\n',
+      { type: 'rawMarkdownHtmlInline', attrs: { value: '<br>' } }
+    ]
+  ])('keeps the space that Chromium shows before %s', async (_name, source, lineBreak) => {
+    await withEditor(source, (editor) => {
       editor.commands.setTextSelection(positionAfter(editor, 'one'))
       const text = editor.view.dom.querySelector('p')?.firstChild
       if (!text) {
@@ -155,7 +162,7 @@ describe('rich markdown soft breaks', () => {
       text.nodeValue = 'one\u00a0'
       expect(readBack(editor, { node: text, offset: 4 }).content).toEqual([
         { type: 'text', text: 'one\u00a0' },
-        { type: 'hardBreak' },
+        lineBreak,
         { type: 'text', text: 'two' }
       ])
     })

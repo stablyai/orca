@@ -1,4 +1,5 @@
 import { Fragment, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model'
+import { isHtmlLineBreak } from '../raw-source/raw-markdown-html-source-dom'
 
 export type TextRange = { from: number; to: number }
 /** Replace `from`..`to` of the reparsed text with `text`, the whitespace the document had there. */
@@ -8,12 +9,15 @@ export type RangeNeighbors = { left: string; right: string }
 
 // Stands for an inline leaf so text offsets stay equal to document positions.
 const INLINE_LEAF = '\ufffc'
-// Stands for a hard break, which ends its line: a plain space beside it does not show, as at the paragraph's edge.
+// Stands for a hard break or `<br>`, which ends its line: a plain space beside it does not show, as at the paragraph's edge.
 const HARD_BREAK = '\u2028'
 const NBSP = '\u00a0'
 
 function leafCharacter(leaf: ProseMirrorNode): string {
-  return leaf.type.name === 'hardBreak' ? HARD_BREAK : INLINE_LEAF
+  const endsLine =
+    leaf.type.name === 'hardBreak' ||
+    (leaf.type.name === 'rawMarkdownHtmlInline' && isHtmlLineBreak(leaf.attrs.value))
+  return endsLine ? HARD_BREAK : INLINE_LEAF
 }
 
 function isCollapsibleSpace(text: string, index: number): boolean {
