@@ -128,6 +128,8 @@ export function AccountProvider({
   const panelId = `${id}-details`
   const summary = usageOnly ? t('accounts.directory.usageOnly', 'Usage only') : current
   const usage = !open && !signInAgain && (limits || unreadProvider)
+  // A usage read found nobody signed in, as in WSL, where only that read can tell.
+  const signedOut = !signInAgain && Boolean(limits && isConfirmedSignedOut(limits))
   const provider = AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.find((entry) => id === `accounts-${entry}`)
   const matchCount =
     query && matchedCount !== undefined && count !== undefined ? (
@@ -145,7 +147,7 @@ export function AccountProvider({
         title={title}
         matches={matchCount}
         summary={open ? null : summary}
-        wideOnly={usageOnly || shortSignIn}
+        wideOnly={usageOnly || shortSignIn || signedOut}
         summaryRef={summaryRef}
         hint={currentHint}
         hintShown={hintShown}
