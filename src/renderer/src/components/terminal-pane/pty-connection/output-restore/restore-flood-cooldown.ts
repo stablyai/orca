@@ -33,17 +33,22 @@ export class RestoreFloodCooldown {
     opts: { afterLastOutput?: boolean } = {}
   ): void {
     this.cancelRepaint()
+    const repaintIfQuiet = (whenQuiet: () => void): void => {
+      const quietIn = this.lastOutputAt + HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS - Date.now()
+      if (opts.afterLastOutput && quietIn > 0) {
+        wait(quietIn)
+      } else {
+        whenQuiet()
+      }
+    }
     const wait = (ms: number): void => {
       this.repaintTimer = setTimeout(() => {
         this.repaintTimer = null
-        if (!isCurrent()) {
-          return
-        }
-        const quietIn = this.lastOutputAt + HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS - Date.now()
-        if (opts.afterLastOutput && quietIn > 0) {
-          wait(quietIn)
-        } else {
-          this.repaintWhenFollowingOutput(terminal, isCurrent, repaint)
+        if (isCurrent()) {
+          // Output can resume while the repaint waits for the user to scroll back down.
+          repaintIfQuiet(() =>
+            this.repaintWhenFollowingOutput(terminal, isCurrent, () => repaintIfQuiet(repaint))
+          )
         }
       }, ms)
     }

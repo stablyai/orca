@@ -37,6 +37,11 @@ export function bindHiddenOutputFloodRepaint(session: HiddenOutputFloodRepaintSe
       session.pane.terminal,
       () => !session.disposed && session.transport.getPtyId() === ptyId,
       () => {
+        if (opts?.afterLastOutput && session.hiddenRestore.isAbandonedRunning(ptyId)) {
+          // Only one request runs at a time; wait for the old one without losing the quiet rule.
+          session.repaintHiddenOutputOnceQuiet(opts)
+          return
+        }
         if (session.hiddenRestore.inFlight !== null) {
           // The running repaint's screen is older than this loss.
           session.hiddenRestore.requireFreshSnapshot()
