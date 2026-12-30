@@ -126,10 +126,9 @@ export function PrDescription({ tab, data }: { tab: MobilePrTab; data: PrSidebar
         {editable ? (
           <Pressable
             onPress={tab.openEditDescriptionSheet}
-            hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={t('pullRequest.tab.editDescription', 'Edit description')}
-            style={({ pressed }) => pressed && pressedStyle}
+            style={({ pressed }) => [styles.descriptionEdit, pressed && pressedStyle]}
           >
             <Text style={styles.textAction}>{t('pullRequest.tab.edit', 'Edit')}</Text>
           </Pressable>
