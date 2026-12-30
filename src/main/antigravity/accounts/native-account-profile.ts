@@ -80,37 +80,43 @@ export async function prepareAccountProfile(
   purpose: 'chat' | 'terminal' | undefined,
   locked: <T>(operation: () => Promise<T>) => Promise<T>
 ) {
-  const read = async () => {
-    if (!backend.readForImport) {
-      throw new Error('The computer’s Antigravity login could not be read.')
+  try {
+    const dir = await prepare()
+    countAgy('prepared')
+    return dir
+  } catch (error) {
+    countAgy('failed')
+    throw error
+  }
+
+  async function prepare() {
+    const read = async () => {
+      if (!backend.readForImport) {
+        throw new Error('The computer’s Antigravity login could not be read.')
+      }
+      return backend.readForImport()
     }
-    return backend.readForImport().catch((error: unknown) => {
+    const sync = (firstUse?: NativeBackend['read']) =>
+      locked(() => syncAccountProfile(userData, id, store, now, purpose === 'terminal', firstUse))
+    if (purpose === undefined) {
+      return sync(read)
+    }
+    try {
+      return await sync()
+    } catch (error) {
+      if (!(error instanceof ProfileImportRequired)) {
+        throw error
+      }
+    }
+    // A keychain dialog must hold neither queue. Recheck the row and folder when it answers.
+    const current = await withBriefKeychainAccess(read).catch((error: unknown) => {
       if (error instanceof AntigravityKeychainAccessError && error.locked) {
-        countAgy('locked')
+        throw new Error('The macOS keychain is locked. Unlock it and try again.')
       }
       throw error
     })
+    return sync(async () => current)
   }
-  const sync = (firstUse?: NativeBackend['read']) =>
-    locked(() => syncAccountProfile(userData, id, store, now, purpose === 'terminal', firstUse))
-  if (purpose === undefined) {
-    return sync(read)
-  }
-  try {
-    return await sync()
-  } catch (error) {
-    if (!(error instanceof ProfileImportRequired)) {
-      throw error
-    }
-  }
-  // A keychain dialog must hold neither queue. Recheck the row and folder when it answers.
-  const current = await withBriefKeychainAccess(read).catch((error: unknown) => {
-    if (error instanceof AntigravityKeychainAccessError && error.locked) {
-      throw new Error('The macOS keychain is locked. Unlock it and try again.')
-    }
-    throw error
-  })
-  return sync(async () => current)
 }
 
 async function syncAccountProfile(

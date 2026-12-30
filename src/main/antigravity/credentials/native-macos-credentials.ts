@@ -1,3 +1,4 @@
+import { recordAgyAccountResult as countAgy } from '../../telemetry/agy-account-result'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import { runProcessSpecOnPosixWorkerStrict } from '../../git/command-runner/process-capture/strict-posix-worker-run'
@@ -95,6 +96,7 @@ export class AntigravityKeychainAccessError extends HostCopyError {
     readonly locked = false
   ) {
     super(code)
+    countAgy(locked ? 'locked' : 'keychain')
   }
 }
 

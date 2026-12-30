@@ -1,3 +1,4 @@
+import { recordAgyAccountResult as countAgy } from '../../telemetry/agy-account-result'
 import {
   credentialFileIsAbsent,
   inCredentialFileOrder,
@@ -314,6 +315,9 @@ export function createEncryptedAntigravityAccountStore(
           }
           throw new Error(message)
         }
+      }).catch((error: unknown) => {
+        countAgy('unreadable_vault')
+        throw error
       })
     },
     async write(vault) {

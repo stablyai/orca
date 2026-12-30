@@ -1,3 +1,4 @@
+import { recordAgyAccountResult as countAgy } from '../../telemetry/agy-account-result'
 import { UNNAMED_LOGIN } from '../login/agy-login-key'
 import { credentialFileExists } from '../../credentials/credential-file-io'
 import { recognizeAgentProcessFromCommandLine } from '#shared/agent-status/process/agent-process-recognition'
@@ -317,13 +318,15 @@ export async function prepareAntigravityAccountForSpawnOptions(args: {
     const profile = await routeTerminalAgy(args.spawnOptions, env, args.launchAgent)
     if (profile === 'unrouted') {
       const target = await AGY_HOST_SELECTION.atLaunch()
-      return target && !envSelectsAgyAdcAuth(env)
-        ? antigravityTerminalAccountNotice({
-            key: UNNAMED_LOGIN,
-            target,
-            failure: 'This agy command uses the computer’s login.'
-          })
-        : undefined
+      if (!target || envSelectsAgyAdcAuth(env)) {
+        return
+      }
+      countAgy('unrouted')
+      return antigravityTerminalAccountNotice({
+        key: UNNAMED_LOGIN,
+        target,
+        failure: 'This agy command uses the computer’s login.'
+      })
     }
     if (profile) {
       args.onAccountPrepared?.(profile.key, profile.revision)

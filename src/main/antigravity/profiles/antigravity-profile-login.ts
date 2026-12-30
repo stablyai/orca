@@ -82,6 +82,7 @@ export async function runProfileLogin(
         ? ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION
         : savedAgyMinimum()
     if (!version) {
+      countAgy('unreadable_version')
       return { error: 'Orca could not read the agy version. Check the configured command.' }
     }
     if (!hasReachedAppVersion(version, minimum)) {
@@ -106,6 +107,7 @@ export async function runProfileLogin(
     const staged = await profileCredential(dir)
     return await withVaultWrite(async (store) => {
       const vault = await store.read()
+      const previous = vault.selectedAccountId
       const row = privateLoginRow(vault, staged.login, account)
       if (!row) {
         countAgy('identity_mismatch')
@@ -153,6 +155,9 @@ export async function runProfileLogin(
       )
       if (account && account.id === row.id) {
         countAgy('repaired')
+      }
+      if (vault.selectedAccountId !== previous) {
+        countAgy('selected')
       }
       return null
     })
