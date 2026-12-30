@@ -296,6 +296,9 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     sessions.set(sessionId, session)
     syncStructuredSessionLocationFromStore(deps.store, sessionId, session)
     input.clientDelivery.publishRestored(sessionId)
+    if (session.journal.locked) {
+      return
+    }
     keptOpens.adopted(sessionId, session)
     pendingGoneRunRepairs.track(sessionId, pendingGoneRunRepair)
     await settleInterruptedStructuredAgentSessionCommands(deps, sessionId, session)

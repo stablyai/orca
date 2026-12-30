@@ -40,6 +40,13 @@ import type { RpcContext } from '../core'
 type Host = Awaited<ReturnType<typeof requireInstalledStructuredHost>>
 type Request = Extract<ChatMoveCheckParams, { installationId: string }>
 
+export function hasUnreadMoveMail(ctx: RpcContext, sessionId: string) {
+  const root = createChatOrcaSessionIdResolver()(sessionId)
+  return ctx.runtime.parts.orchestration
+    .getOrchestrationDb()
+    .inbox.hasUnreadMessages(`orca_session_id:${root}`)
+}
+
 export async function sourceRefusal(ctx: RpcContext, host: Host, sessionId: string) {
   const loading = orchestrationDbClassLoading()
   if (loading) {
@@ -58,7 +65,7 @@ export async function sourceRefusal(ctx: RpcContext, host: Host, sessionId: stri
   ) {
     return 'unsupported'
   }
-  if (db.inbox.hasUnreadMessages(`orca_session_id:${root}`)) {
+  if (hasUnreadMoveMail(ctx, sessionId)) {
     return 'mail'
   }
   if (chatWorkerDispatches(sessionId, db).length) {

@@ -185,6 +185,14 @@ function refuseUnreachableSessionRecipient(
     }
   }
   const reached = reach(store, found.record)
+  const move = (reached.kind === 'reachable' ? reached.session : found.record).chatMove
+  if (move) {
+    return {
+      code: CODES.hostBoundary,
+      message: `This chat continues on ${move.label}. ${noEffect}`,
+      unreachable: 'other-host'
+    }
+  }
   if (reached.kind === 'other-host') {
     return {
       code: CODES.hostBoundary,
