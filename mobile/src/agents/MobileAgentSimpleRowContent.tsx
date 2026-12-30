@@ -249,13 +249,13 @@ export function simpleSessionLines(
       const detail = [workspace, row.entry.repo].filter(Boolean).join(' · ')
       return { title: chat, chatTitle: true, detail, place: at }
     }
-    const detail =
-      (feedLead ? row.entry.repo : [projectName, chat].filter(Boolean).join(' · ')) || null
+    const detail = (feedLead ? row.entry.repo : chat) || null
+    const preview = detail && markdownPreviewLine(detail)
     return {
       title: workspace,
       chatTitle: feedLead === 'chat',
-      detail: detail && markdownPreviewLine(detail),
-      place: placeBy(feedLead ? detail : chat)
+      detail: feedLead ? preview : [projectName, preview].filter(Boolean).join(' · ') || null,
+      place: placeBy(detail)
     }
   }
   return { title: row.title, chatTitle: true, detail: null, place: at }
