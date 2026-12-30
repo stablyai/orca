@@ -176,4 +176,8 @@ it('keeps a waiting room message whole and under its id beside words typed since
   expect(read(room).text).toBe('Next')
   expect(read(room).messageId).toBeUndefined()
   expect(read(`${room}:waiting`)).toMatchObject(sent)
+  // Back in an empty box it keeps its id only while its words are the ones the room may hold.
+  edit(room, { ...sent }, 'immediate')
+  edit(room, { text: 'Ship it later' }, 'immediate')
+  expect(read(room).messageId).toBeUndefined()
 })

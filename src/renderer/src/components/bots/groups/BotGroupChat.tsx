@@ -277,12 +277,12 @@ export function BotGroupChat({
     },
     [apply, jumpToLatest]
   )
-  const { transport, post, pendingPost, retryPendingPost, discardPendingPost } =
+  const { transport, post, pendingPost, retryPendingPost, discardPendingPost, unsent } =
     useBotGroupComposerTransport({
       roomId,
       threadId,
       group: composerGroup,
-      loaded: Boolean(data),
+      shown: data?.messages,
       bots: localBots,
       chosen,
       onSent,
@@ -290,6 +290,7 @@ export function BotGroupChat({
       onSubmitted: jumpToLatest
     })
   const pendingRow = pendingPost && !ownerRows.has(pendingPost.id) ? pendingPost : null
+  const unsentRow = unsent && unsent.post.id !== pendingPost?.id ? unsent : null
   return (
     <NativeChatPaneFileDropSurface className="relative flex h-full min-h-0 min-w-0 w-full">
       <NativeChatSurface surface={surface} working={working} data-bot-group={group?.id}>
@@ -305,7 +306,10 @@ export function BotGroupChat({
               />
             ))
           : null}
-        {group && roomName && !surface.find.isOpen && (messages.length > 0 || pendingRow) ? (
+        {group &&
+        roomName &&
+        !surface.find.isOpen &&
+        (messages.length > 0 || pendingRow || unsentRow) ? (
           <BotGroupChatHeader members={headerMembers} title={roomName} />
         ) : null}
         <NativeChatDockTranscript>
@@ -340,7 +344,7 @@ export function BotGroupChat({
                     <p className="text-sm text-chat-foreground-faint">
                       {t('bots.groups.loadingGroup', 'Loading group…')}
                     </p>
-                  ) : messages.length === 0 && !pendingRow ? (
+                  ) : messages.length === 0 && !pendingRow && !unsentRow ? (
                     <BotGroupStart
                       room={room}
                       group={data.group}
@@ -379,6 +383,16 @@ export function BotGroupChat({
                       unaskedOwnerIds={unaskedOwnerIds}
                     />
                   )}
+                  {data && unsentRow ? (
+                    <MessageRow
+                      message={botGroupPendingPostMessage(unsentRow.post)}
+                      expandSignal={false}
+                      structuredAttachments
+                      runtimeContext={roomContext?.runtimeContext ?? null}
+                      onScrollMessageToTop={scrollMessageToTop}
+                      deliveryNotice={unsentRow.notice}
+                    />
+                  ) : null}
                   {data && pendingRow ? (
                     <MessageRow
                       message={botGroupPendingPostMessage(pendingRow)}

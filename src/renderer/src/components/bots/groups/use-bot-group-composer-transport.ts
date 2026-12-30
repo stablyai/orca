@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
-import { sendBotGroupMessage } from '@/lib/bot-group-rpc'
+import { callBotGroupRpc, sendBotGroupMessage } from '@/lib/bot-group-rpc'
+import { useOrcaAway } from '@/runtime/orca-away/orca-away-status'
+import { returnMessageToComposer } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-hand-back'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import {
-  appendToNativeChatComposerDraft,
   readNativeChatComposerDraft,
   subscribeToNativeChatComposerDraft,
   updateNativeChatComposerDraft
@@ -34,6 +35,7 @@ import {
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { NativeChatStructuredComposerTransport } from '../../native-chat/composer/submit/native-chat-structured-composer-transport'
+import type { NativeChatDeliveryNotice } from '../../native-chat/messages/rows/NativeChatMessageRow'
 import { useNativeChatHostOutageTexts } from '../../native-chat/host-access/use-native-chat-host-send-gate'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { botErrorText, botFailureOf } from '../core/bot-presentation'
@@ -54,61 +56,142 @@ const NO_OPTIONS: NativeChatStructuredComposerTransport['optionsSurface'] = {
 }
 
 // A room post whose window left before the answer: the room may already hold it, so it is kept word
-// for word under its id, beside the box's draft, until the room answers for that id.
+// for word under its id, beside the box's draft, until an open room shows whether it does.
 const waitingScopeOf = (draftScope: string): string => `${draftScope}:waiting`
 
-function keepWaitingBotGroupPost(
-  draftScope: string,
-  post: { messageId: string; text: string; images: readonly string[] }
-): void {
+function readWaitingPost(draftScope: string) {
+  const { messageId, text, images, savedAt } = readNativeChatComposerDraft(
+    waitingScopeOf(draftScope)
+  )
+  return messageId ? { id: messageId, text, images: images.map(({ path }) => path), savedAt } : null
+}
+
+function forgetWaitingPost(draftScope: string): void {
+  updateNativeChatComposerDraft(waitingScopeOf(draftScope), { text: '', images: [] }, 'immediate')
+}
+
+/** The words, images and reply go back to the box as a chat's do, after anything typed since. */
+function returnPostToBox(draftScope: string, post: BotGroupPendingPost): void {
+  const images = post.images.map((path) => ({ type: 'image-ref' as const, path }))
+  const blocks = [{ type: 'text' as const, text: post.text }, ...images]
+  returnMessageToComposer(
+    draftScope,
+    `returned-${post.id}`,
+    blocks,
+    undefined,
+    undefined,
+    undefined,
+    { independent: true }
+  )
+}
+
+function keepWaitingPost(draftScope: string, post: BotGroupPendingPost): void {
+  const earlier = readWaitingPost(draftScope)
+  if (earlier && earlier.id !== post.id) {
+    returnPostToBox(draftScope, earlier)
+  }
   const images = post.images.map((path) => ({ id: path, path }))
-  updateNativeChatComposerDraft(waitingScopeOf(draftScope), { ...post, images }, 'immediate')
+  const kept = { text: post.text, images, messageId: post.id }
+  updateNativeChatComposerDraft(waitingScopeOf(draftScope), kept, 'immediate')
   journalUnconfirmed()
 }
 
-/** Ends the wait if this post was the one waiting; a refused one is not in the room, so its words
- *  go back to the box. */
-function settleWaitingBotGroupPost(draftScope: string, messageId: string, refused: boolean): void {
-  const scope = waitingScopeOf(draftScope)
-  const { messageId: waitingId, text, images } = readNativeChatComposerDraft(scope)
-  if (waitingId !== messageId) {
+/** Ends the wait for this post, if it was waiting; one the room refused goes back to the box. */
+function settleWaitingPost(draftScope: string, messageId: string, refused: boolean): void {
+  const waiting = readWaitingPost(draftScope)
+  if (waiting?.id !== messageId) {
     return
   }
-  updateNativeChatComposerDraft(scope, { text: '', images: [] }, 'immediate')
+  forgetWaitingPost(draftScope)
   if (refused) {
-    appendToNativeChatComposerDraft(draftScope, { text, images }, undefined, undefined, true)
+    returnPostToBox(draftScope, waiting)
   }
 }
 
-/** Asks again for the post an earlier window left waiting, as that window would have. */
-function useResumeWaitingBotGroupPost(
+/** Reads back until the post shows or a page starts before it was kept. */
+async function roomHoldsPost(
+  group: BotGroup,
+  threadId: string | undefined,
+  post: { id: string; savedAt: number }
+): Promise<boolean> {
+  for (let beforeSequence: number | undefined; ;) {
+    const page = await callBotGroupRpc(group, 'bots.groups.read', {
+      groupId: group.id,
+      threadId,
+      beforeSequence
+    })
+    if (page.messages.some(({ id }) => id === post.id)) {
+      return true
+    }
+    const oldest = page.messages[0]
+    if (!page.hasEarlier || !oldest || oldest.createdAt <= post.savedAt) {
+      return false
+    }
+    beforeSequence = oldest.sequence
+  }
+}
+
+/** Never sends by itself: a post the room lacks returns to an empty box, or shows as not sent. */
+function useUnsentBotGroupPost(
   draftScope: string,
-  roomReady: boolean,
-  post: (text: string, images: string[], messageId: string) => unknown
-): void {
-  const scope = waitingScopeOf(draftScope)
-  const resume = useLatestHandler((): void => {
-    const { messageId, text, images } = readNativeChatComposerDraft(scope)
-    if (messageId) {
-      const paths = images.map(({ path }) => path)
-      void post(text, paths, messageId)
+  group: BotGroup | undefined,
+  threadId: string | undefined,
+  shown: readonly BotGroupMessage[] | undefined,
+  send: (text: string, images: string[], messageId: string) => unknown
+): { post: BotGroupPendingPost; notice: NativeChatDeliveryNotice } | null {
+  const t = useTranslate()
+  const [unsent, setUnsent] = useState<BotGroupPendingPost | null>(null)
+  const ready = !useOrcaAway() && group !== undefined && shown !== undefined
+  const check = useLatestHandler(async (): Promise<void> => {
+    const waiting = readWaitingPost(draftScope)
+    setUnsent((current) => (current?.id === waiting?.id ? current : null))
+    if (!waiting || !group) {
+      return
+    }
+    const held =
+      shown?.some(({ id }) => id === waiting.id) ||
+      (await roomHoldsPost(group, threadId, waiting).catch(() => null))
+    // Unread, it stays kept and is looked up when the room next opens.
+    if (held === null || readWaitingPost(draftScope)?.id !== waiting.id) {
+      return
+    }
+    const box = readNativeChatComposerDraft(draftScope)
+    if (!held && (box.text.trim() !== '' || box.images.length > 0)) {
+      setUnsent(waiting)
+      return
+    }
+    forgetWaitingPost(draftScope)
+    if (!held) {
+      returnPostToBox(draftScope, waiting)
+      updateNativeChatComposerDraft(draftScope, { messageId: waiting.id }, 'immediate')
     }
   })
   useEffect(() => {
-    if (!roomReady) {
+    if (!ready) {
       return undefined
     }
-    resume()
-    return subscribeToNativeChatComposerDraft(scope, resume)
-  }, [resume, roomReady, scope])
+    void check()
+    return subscribeToNativeChatComposerDraft(waitingScopeOf(draftScope), () => void check())
+  }, [check, draftScope, ready])
+  return (
+    unsent && {
+      post: unsent,
+      notice: {
+        sending: true,
+        text: t('bots.items.activity.notSent', 'Not sent.'),
+        onRetry: () => void send(unsent.text, unsent.images, unsent.id),
+        onDismiss: () => forgetWaitingPost(draftScope)
+      }
+    }
+  )
 }
 
 export function useBotGroupComposerTransport(props: {
   roomId: string
   threadId: string | undefined
   group: BotGroup | undefined
-  /** The room's messages are read: a refusal shown earlier would be cleared by that read. */
-  loaded: boolean
+  /** The room's loaded messages; undefined until they are read. */
+  shown: readonly BotGroupMessage[] | undefined
   /** The room's members on its host, whom a quoted reply addresses. */
   bots: readonly Bot[]
   chosen: BotGroupSession | undefined
@@ -116,7 +199,7 @@ export function useBotGroupComposerTransport(props: {
   onError: (error: string | null) => void
   onSubmitted?: () => void
 }) {
-  const { roomId, threadId, group, loaded, bots, chosen, onSent, onError, onSubmitted } = props
+  const { roomId, threadId, group, shown, bots, chosen, onSent, onError, onSubmitted } = props
   const draftScope = `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`
   const t = useTranslate()
   const followUps = useAppStoreKey('settings', (settings) =>
@@ -187,16 +270,16 @@ export function useBotGroupComposerTransport(props: {
         ...(images.length > 0 ? { images } : {})
       }
       const message = await sendBotGroupMessage(sendGroup, post, () =>
-        keepWaitingBotGroupPost(draftScope, { messageId, text, images })
+        keepWaitingPost(draftScope, { id: messageId, text, images: [...images] })
       )
-      settleWaitingBotGroupPost(draftScope, messageId, false)
+      settleWaitingPost(draftScope, messageId, false)
       onSent(message)
       onError(null)
       return message
     } catch (error) {
       // Only the room's own refusal says it does not hold the post; any other failure leaves that open.
       if (botFailureOf(error) !== null) {
-        settleWaitingBotGroupPost(draftScope, messageId, true)
+        settleWaitingPost(draftScope, messageId, true)
       }
       onError(botErrorText(error))
       return null
@@ -219,7 +302,7 @@ export function useBotGroupComposerTransport(props: {
     return message
   }
 
-  useResumeWaitingBotGroupPost(draftScope, loaded && group !== undefined, post)
+  const unsent = useUnsentBotGroupPost(draftScope, group, threadId, shown, post)
 
   const target = group ? botTarget(group) : null
   const runtimeEnvironmentId = target ? runtimeTargetEnvironmentId(target) : null
@@ -305,13 +388,13 @@ export function useBotGroupComposerTransport(props: {
       suppressNextSyntheticErrorRef.current = false
       const images = attachments.map(({ path }) => path)
       const prepareAttachments = request?.prepareAttachments
+      const messageId = readNativeChatComposerDraft(draftScope).messageId ?? createBrowserUuid()
       if (!prepareAttachments) {
-        const ok = (await post(text, images)) !== null
+        const ok = (await post(text, images, messageId)) !== null
         suppressNextSyntheticErrorRef.current = !ok
         return ok
       }
 
-      const messageId = createBrowserUuid()
       const sendGroup = group
       const sendThreadId = threadId
       registerBotItemPendingUpload(messageId, {
@@ -396,5 +479,5 @@ export function useBotGroupComposerTransport(props: {
     }
   }
 
-  return { transport, post, pendingPost, retryPendingPost, discardPendingPost }
+  return { transport, post, pendingPost, unsent, retryPendingPost, discardPendingPost }
 }

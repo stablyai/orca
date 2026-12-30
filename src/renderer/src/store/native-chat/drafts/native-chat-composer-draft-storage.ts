@@ -44,7 +44,7 @@ export type NativeChatComposerDraft = {
   readonly skillOrigin?: string
   readonly images: readonly NativeChatComposerDraftImage[]
   readonly targetSelection?: NativeChatComposerTargetSelection
-  /** Of a room post waiting for its answer, for exactly this content: asked again, it posts once. */
+  /** Of a room post that got no answer, for exactly this content: sent again, it posts once. */
   readonly messageId?: string
 }
 

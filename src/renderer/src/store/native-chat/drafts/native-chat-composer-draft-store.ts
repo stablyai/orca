@@ -74,7 +74,7 @@ export function isNativeChatComposerDraftUnsaved(scopeKey: string): boolean {
 
 export function readNativeChatComposerDraft(
   scopeKey: string
-): NativeChatComposerDraft & Pick<StoredNativeChatComposerDraft, 'owner'> {
+): NativeChatComposerDraft & Pick<StoredNativeChatComposerDraft, 'owner' | 'savedAt'> {
   return records.get(currentDraftScope(scopeKey)) ?? EMPTY_DRAFT
 }
 
@@ -151,7 +151,9 @@ export function updateNativeChatComposerDraft(
       : undefined
   const targetSelection =
     'targetSelection' in change ? change.targetSelection : current.targetSelection
-  const messageId = change.messageId ?? current.messageId
+  const sameImages = sameNativeChatComposerDraftImages(images, current.images)
+  const messageId =
+    change.messageId ?? (text === current.text && sameImages ? current.messageId : undefined)
   if (
     !position &&
     !change.launchReceipt &&
@@ -161,7 +163,8 @@ export function updateNativeChatComposerDraft(
     unsavedText === current.unsavedText &&
     samePastedTextFiles(pastedTextFiles, current.pastedTextFiles) &&
     sameNativeChatComposerDraftDocument(document, current.document) &&
-    sameNativeChatComposerDraftImages(images, current.images)
+    messageId === current.messageId &&
+    sameImages
   ) {
     if (persist === 'immediate' && dirtyScopes.has(scopeKey)) {
       persistNativeChatComposerDraft(scopeKey, 'immediate')
@@ -191,9 +194,7 @@ export function updateNativeChatComposerDraft(
     ...(document ? { document } : {}),
     ...(skillOrigin ? { skillOrigin } : {}),
     // Why: an unchanged row keeps its identity, so typing does not re-render every image consumer.
-    images: sameNativeChatComposerDraftImages(images, current.images)
-      ? current.images
-      : [...images],
+    images: sameImages ? current.images : [...images],
     savedAt: nextSavedAt(),
     ...(current.paneTransferId ? { paneTransferId: current.paneTransferId } : {}),
     ...(owner ? { owner } : {}),
