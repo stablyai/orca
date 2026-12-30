@@ -205,6 +205,7 @@ export const AI_VAULT_METHODS = [
         // This host owns the transcripts; never echo a client-supplied runtime/SSH owner stamp.
         executionHostId: LOCAL_EXECUTION_HOST_ID
       }
+      const checkOwnership = args.fork || !isWslUncPath(args.filePath)
       if (!isWslUncPath(args.filePath)) {
         const ensureHost = () =>
           ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
@@ -213,13 +214,13 @@ export const AI_VAULT_METHODS = [
         await (args.codexHome === null && !args.fork
           ? tryEnsureStructuredAgentSessionHostForResume(ensureHost)
           : ensureHost())
+      }
+      if (checkOwnership) {
         assertLegacyAiVaultResumeAllowed(args)
       }
       const copied = await copyStructuredChatConversation(args)
       if (copied) {
-        if (!isWslUncPath(args.filePath)) {
-          assertLegacyAiVaultResumeAllowed(args)
-        }
+        assertLegacyAiVaultResumeAllowed(args)
         return copied
       }
       await prepareAntigravitySlotTerminalResume(args)
@@ -227,7 +228,7 @@ export const AI_VAULT_METHODS = [
         args,
         await runtime.prepareAiVaultSessionResume(args)
       )
-      if (!isWslUncPath(args.filePath)) {
+      if (checkOwnership) {
         assertLegacyAiVaultResumeAllowed(args)
       }
       return result

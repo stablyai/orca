@@ -92,19 +92,18 @@ export async function prepareAiVaultSessionResume(
   }
   // Resuming a session is a user act: start its stopped distro before the gated transcript reads.
   await wakeNativeChatTranscriptDistro(wslDistroForPath(args.filePath))
-  if (!isWslUncPath(args.filePath)) {
-    if (options.ensureStructuredSessionOwnership) {
-      await (args.codexHome === null && !args.fork
-        ? tryEnsureStructuredAgentSessionHostForResume(options.ensureStructuredSessionOwnership)
-        : options.ensureStructuredSessionOwnership())
-    }
+  const checkOwnership = args.fork || !isWslUncPath(args.filePath)
+  if (!isWslUncPath(args.filePath) && options.ensureStructuredSessionOwnership) {
+    await (args.codexHome === null && !args.fork
+      ? tryEnsureStructuredAgentSessionHostForResume(options.ensureStructuredSessionOwnership)
+      : options.ensureStructuredSessionOwnership())
+  }
+  if (checkOwnership) {
     assertLegacyAiVaultResumeAllowed(args)
   }
   const copied = await copyStructuredChatConversation(args)
   if (copied) {
-    if (!isWslUncPath(args.filePath)) {
-      assertLegacyAiVaultResumeAllowed(args)
-    }
+    assertLegacyAiVaultResumeAllowed(args)
     return copied
   }
   await prepareAntigravitySlotTerminalResume(args, options.getUserDataPath?.())
@@ -112,7 +111,7 @@ export async function prepareAiVaultSessionResume(
     args,
     (await options.prepareSessionResume?.(args)) ?? { useRealCodexHome: false }
   )
-  if (!isWslUncPath(args.filePath)) {
+  if (checkOwnership) {
     assertLegacyAiVaultResumeAllowed(args)
   }
   return result

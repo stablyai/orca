@@ -537,6 +537,114 @@ describe('past conversations of a chat', () => {
     })
   })
 
+  it('refuses UNC-path legacy forks naming a native worker chat while allowing unowned WSL rows', async () => {
+    const store = await storeOf(
+      releasedChat('chat-opencode', 'claude', ['oc-1'], {
+        provider: 'opencode',
+        accountHome: { kind: 'opencode', locator: { kind: 'unmanaged' } },
+        providerHandleChain: [
+          {
+            linkId: 'link-oc-0',
+            origin: 'created',
+            mintedAtFence: 2,
+            observedAt: 1_700_000_000_000,
+            handle: { transport: 'acp', agent: 'opencode', nativeId: 'oc-1' }
+          }
+        ]
+      })
+    )
+    let worker = true
+    let copyCalls = 0
+    attachStoreHost(store, {
+      isWorkerChat: () => worker,
+      adapter: {
+        copyConversation: async () => {
+          copyCalls += 1
+          worker = true
+          return { sessionId: 'oc-copy-unc', filePath: '/c/oc-copy-unc.json' }
+        }
+      }
+    })
+
+    const spoofedUncArgs = {
+      executionHostId: 'local' as const,
+      codexHome: null,
+      agent: 'opencode' as const,
+      sessionId: 'oc-1',
+      filePath: '\\\\wsl$\\Ubuntu\\tmp\\oc-1.json',
+      fork: true
+    }
+    const genuineWslArgs = {
+      executionHostId: 'local' as const,
+      codexHome: null,
+      agent: 'claude' as const,
+      sessionId: 'wsl-only-session',
+      filePath: '\\\\wsl$\\Ubuntu\\home\\dev\\.claude\\projects\\-w\\wsl-only-session.jsonl',
+      fork: true
+    }
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: prepareSessionResume handler reads only these runtime members.
+    const runtime = {
+      parts: {
+        host: { getRuntimeId: () => 'test-runtime' },
+        browser: noClientBrowserPages,
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+      },
+      prepareAiVaultSessionResume: async () => ({ useRealCodexHome: false })
+    } as unknown as ConstructorParameters<typeof RpcDispatcher>[0]['runtime']
+    const dispatcher = new RpcDispatcher({ runtime, methods: AI_VAULT_METHODS })
+
+    // Already a worker: refused before adapter copy over both IPC and RPC.
+    worker = true
+    copyCalls = 0
+    await expect(prepareAiVaultSessionResume(spoofedUncArgs, {})).rejects.toThrow(
+      'This chat cannot be copied to a new CLI.'
+    )
+    const rpcBefore = await dispatcher.dispatch({
+      id: 'rpc-unc-before',
+      authToken: 'tok',
+      method: 'aiVault.prepareSessionResume',
+      params: spoofedUncArgs
+    })
+    expect(rpcBefore).toMatchObject({
+      ok: false,
+      error: { message: 'This chat cannot be copied to a new CLI.' }
+    })
+    expect(copyCalls).toBe(0)
+
+    // Becomes a worker mid-copy: refused after adapter copy over both IPC and RPC.
+    worker = false
+    await expect(prepareAiVaultSessionResume(spoofedUncArgs, {})).rejects.toThrow(
+      'This chat cannot be copied to a new CLI.'
+    )
+    worker = false
+    const rpcDuring = await dispatcher.dispatch({
+      id: 'rpc-unc-during',
+      authToken: 'tok',
+      method: 'aiVault.prepareSessionResume',
+      params: spoofedUncArgs
+    })
+    expect(rpcDuring).toMatchObject({
+      ok: false,
+      error: { message: 'This chat cannot be copied to a new CLI.' }
+    })
+
+    // Genuine WSL row with no native owner remains allowed over both IPC and RPC.
+    worker = true
+    await expect(
+      prepareAiVaultSessionResume(genuineWslArgs, {
+        prepareSessionResume: async () => ({ useRealCodexHome: false })
+      })
+    ).resolves.toEqual({ useRealCodexHome: false })
+    const rpcWsl = await dispatcher.dispatch({
+      id: 'rpc-genuine-wsl',
+      authToken: 'tok',
+      method: 'aiVault.prepareSessionResume',
+      params: genuineWslArgs
+    })
+    expect(rpcWsl).toMatchObject({ ok: true, result: { useRealCodexHome: false } })
+  })
+
   it('gives a shared conversation to its active chat, and hides it only with its last chat', async () => {
     await storeOf(
       releasedChat('past-first', 'codex', ['x-1'], {
