@@ -1,7 +1,7 @@
 import { GitHubBodyImageUrlsContext } from './comment-markdown-github-image-urls'
 import React from 'react'
-
-export const InsideMarkdownAnchorContext = React.createContext(false)
+import { ZoomableImageLink } from './MarkdownImageLightbox'
+import { InsideMarkdownAnchorContext } from './markdown-anchor-context'
 
 type FallbackLinkClickHandler = (
   event: React.MouseEvent<HTMLElement>,
@@ -157,10 +157,10 @@ function AttachmentImage({
   }
 
   return (
-    <a
+    <ZoomableImageLink
       href={src}
-      target="_blank"
-      rel="noreferrer"
+      src={displaySrc}
+      alt={alt}
       className="inline-block max-w-full"
       onClick={(e) => e.stopPropagation()}
     >
@@ -182,6 +182,6 @@ function AttachmentImage({
           setFailedSource(displaySrc)
         }}
       />
-    </a>
+    </ZoomableImageLink>
   )
 }

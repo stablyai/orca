@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState } from 'react'
 import { ImageOff } from 'lucide-react'
+import { ZoomableImage } from '@/components/editor/document-images/ZoomableImage'
 import type { PluginDeclarativeProps } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
 import { isPluginDeclarativeImagePath } from '../../../../../shared/plugins/declarative/plugin-declarative-content-props'
 import { PluginDeclarativeHostServicesContext } from './plugin-declarative-assets'
@@ -31,6 +32,8 @@ export function PluginDeclarativeImage({
     }
   }, [loadImage, src])
   const url = loaded?.src === src ? loaded.url : undefined
+  // Small sizes are icons and avatars.
+  const Img = size === 'xs' || size === 'sm' ? 'img' : ZoomableImage
   return (
     <span
       data-size={size}
@@ -38,7 +41,7 @@ export function PluginDeclarativeImage({
       className="inline-flex max-w-full overflow-hidden data-[rounded=true]:rounded-md data-[size=full]:w-full data-[size=lg]:w-64 data-[size=md]:w-40 data-[size=sm]:w-24 data-[size=xs]:w-12"
     >
       {url ? (
-        <img
+        <Img
           src={url}
           alt={alt}
           data-fit={fit}

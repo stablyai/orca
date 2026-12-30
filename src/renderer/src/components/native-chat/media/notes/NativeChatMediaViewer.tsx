@@ -223,7 +223,6 @@ function ViewerBody({
     content: loaded?.size ?? null,
     contain: true,
     ...nativeChatMediaViewerFit(isVideo),
-    actualSizeClickZoom: 2,
     zoomedDragPans: !annotating,
     metaWheelZooms: true,
     onClickOutsideContent: !loaded ? undefined : annotating ? NOOP : handleScrimClick

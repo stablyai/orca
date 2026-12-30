@@ -1,11 +1,13 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { Components, ExtraProps } from 'react-markdown'
 import { MarkdownPreviewImage } from '../../markdown-preview/render-tree/MarkdownPreviewImage'
+import { useImageZoom, ZOOMABLE_IMAGE_CLASS } from '../../document-images/ZoomableImage'
 import { isExternalUrl } from '../../document-images/useLocalImageSrc'
 import {
   reservedImageBoxStyle,
   type ImageBox
 } from '@/components/editor/document-images/reserved-image-box'
+import { cn } from '@/lib/class-names'
 import { observeIpynbImageVisibility } from './ipynb-image-visibility'
 import {
   isIpynbAttachmentSrc,
@@ -106,7 +108,22 @@ function IpynbViewportLocalImage({
 }
 
 // Why: react-markdown passes its hast `node`; dropping it keeps it off the DOM <img>.
-function IpynbMarkdownImage({ node: _node, ...props }: ImageProps): React.JSX.Element {
+function IpynbMarkdownImage({ node: _node, ...imageProps }: ImageProps): React.JSX.Element {
+  const { zoomOnClick, zoomDialog } = useImageZoom()
+  const props = {
+    ...imageProps,
+    className: cn(ZOOMABLE_IMAGE_CLASS, imageProps.className),
+    onClick: zoomOnClick
+  }
+  return (
+    <>
+      <IpynbImageSource {...props} />
+      {zoomDialog}
+    </>
+  )
+}
+
+function IpynbImageSource(props: ImageProps): React.JSX.Element {
   // Why: only attachment: sources read the cell's attachments, so other images never re-render
   // when they change.
   if (isIpynbAttachmentSrc(props.src)) {
