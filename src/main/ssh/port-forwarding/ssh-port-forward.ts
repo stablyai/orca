@@ -167,6 +167,10 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
           label
         )
         await this.closeForward(existing)
+        // A disconnect during that wait removes the replacement too.
+        if (conn.isDisposed() || this.forwards.get(id)?.entry !== replacement) {
+          throw new PortForwardTornDownError()
+        }
         return replacement
       }
     }
