@@ -65,7 +65,8 @@ export function openLinkedPullRequestInOrca(
     state: 'open',
     url: pullRequest.url,
     labels: [],
-    updatedAt: new Date().toISOString(),
+    // Epoch, so the PR page always takes the fetched details over this stand-in.
+    updatedAt: new Date(0).toISOString(),
     author: null,
     prRepo: {
       owner: link.slug.owner,

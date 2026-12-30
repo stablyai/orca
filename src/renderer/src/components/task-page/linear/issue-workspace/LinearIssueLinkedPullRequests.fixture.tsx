@@ -1,10 +1,10 @@
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { LinearIssueLinkedPullRequest } from '#shared/linear/issue-types'
-import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import {
   LinearIssueLinkedPullRequestRow,
   LinearIssueLinkedPullRequestsSection
-} from './linear-issue-linked-pull-requests'
+} from './LinearIssueLinkedPullRequests'
 
 function linked(
   number: number,

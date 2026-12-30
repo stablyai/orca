@@ -19,7 +19,7 @@ import type { TaskSourceContext } from '../../../../../../shared/work-items/task
 import { useTranslate } from '@/i18n/use-translate'
 import { LinearIssueActivity } from './linear-issue-activity'
 import { LinearIssueSubIssues } from './linear-issue-sub-issues'
-import { LinearIssueLinkedPullRequests } from './linear-issue-linked-pull-requests'
+import { LinearIssueLinkedPullRequests } from './LinearIssueLinkedPullRequests'
 import { useLinearIssueWorkspaceDetail } from './linear-issue-workspace-detail-state'
 import { LinearIssueWorkspaceHeader } from './linear-issue-workspace-header'
 import { LinearIssueWorkspaceSidebar } from './linear-issue-workspace-sidebar'
