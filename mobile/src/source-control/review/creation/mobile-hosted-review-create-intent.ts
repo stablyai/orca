@@ -163,6 +163,28 @@ async function ensureLocalChangesCommitted(
         status: currentStatus
       }
     }
+    // The paired desktop may switch branches while the AI generates a message.
+    const generatedStatus = await readMobileHostedReviewGitStatus(client, worktreeId)
+    if (!generatedStatus.ok) {
+      return {
+        ok: false,
+        error: generatedStatus.error,
+        committed: false,
+        status: currentStatus
+      }
+    }
+    currentStatus = generatedStatus.status
+    if (!mobileHostedReviewBranchStillMatches(input.branch, currentStatus)) {
+      return {
+        ok: false,
+        error: translate(
+          'sourceControl.hostedReviewCreateIntent.branchChanged',
+          'Branch changed while preparing the pull request.'
+        ),
+        committed: false,
+        status: currentStatus
+      }
+    }
     if (input.readCommitMessage?.().trim()) {
       return {
         ok: false,
