@@ -77,11 +77,13 @@ export function destroyRecipeVmBeforeProjectRemoval(
   const targets = getRecipeVmRemovalTargets(state, ownerRepo, ownerHostId)
   if (!targets) {
     const host = parseExecutionHostId(ownerHostId)
-    const environment =
-      host?.kind === 'runtime'
-        ? state.runtimeEnvironments.find((entry) => entry.id === host.environmentId)
-        : undefined
-    return environment?.source === 'ephemeral-vm' && destroyContainer(environment.id)
+    if (host?.kind !== 'runtime') {
+      return false
+    }
+    const environment = state.runtimeEnvironments.find((entry) => entry.id === host.environmentId)
+    // Projects can show before the server list loads, so an unlisted server can be a container.
+    const mayBeContainer = !environment || environment.source === 'ephemeral-vm'
+    return mayBeContainer && destroyContainer(host.environmentId)
   }
   return destroyRecipeVm(ownerHostId, workspaceIds, targets.knownServerTarget, targets.directTarget)
 }
