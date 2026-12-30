@@ -1,12 +1,11 @@
 import { captureStructuredLaunchSurfaceAddress } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
-import { closeCliChatResumeTerminal } from './cli-chat-resume-close-terminal'
+import { closeCliChatResumeTerminal, isCliChatResumeSplit } from './cli-chat-resume-close-terminal'
 import {
   admitCliChatResumeClose,
   showCliChatResumeLaunchHolder,
   withoutJoiningLaunchHolder,
   type LaunchHeld
 } from './cli-chat-resume-close-admission'
-import { siblingPaneHasUnsettledWorkerDispatch } from '@/lib/agent-session/resume/history/cli-chat-resume-worker-guard'
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 
@@ -74,8 +73,6 @@ export async function runCliChatResume(
     return
   }
   const controller = new AbortController()
-  // Set once continuing is admitted as a close of the whole tab, sibling panes included.
-  let closesTab = false
   let closing = false
   let closed = false
   // The chat that replaces a closing terminal opens first; closing it before the terminal goes cancels.
@@ -100,9 +97,6 @@ export async function runCliChatResume(
     }
     if (closing) {
       return true
-    }
-    if (closesTab && siblingPaneHasUnsettledWorkerDispatch(useAppStore.getState(), source)) {
-      return false
     }
     return !chatClosed() && isCliChatResumeSourceCurrent(source)
   }
@@ -170,7 +164,6 @@ export async function runCliChatResume(
       return
     }
     const closes = close === 'close' || close === 'ask'
-    closesTab = closes
     const verdict = adoptAgentSessionLaunchVerdict({
       route: 'structured-native-chat',
       requestId: createNonSecureContextUuid(),
@@ -237,7 +230,10 @@ export async function runCliChatResume(
     if (!launch) {
       return
     }
-    const tabColor = cliChatResumeTabColor(source)
+    // A split's tab stays, and keeps its color.
+    const tabColor = isCliChatResumeSplit(useAppStore.getState(), source)
+      ? null
+      : cliChatResumeTabColor(source)
     if (chatTabId) {
       if (!isCurrent()) {
         return
