@@ -14,7 +14,7 @@ export async function runApprovedSetupOnWebHost(
   if (!status.capabilities?.includes(WORKTREE_RUN_APPROVED_SETUP_RUNTIME_CAPABILITY)) {
     return { status: 'unsupported' }
   }
-  return callRuntimeResult<RunApprovedWorktreeSetupResult>('worktree.runApprovedSetup', {
+  return callRuntimeResult('worktree.runApprovedSetup', {
     worktree: toRuntimeWorktreeSelector(args.worktreeId),
     approvedSetupHash: args.approvedSetupHash
   })

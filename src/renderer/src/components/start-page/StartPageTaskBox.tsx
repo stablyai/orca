@@ -14,10 +14,13 @@ export function StartPageTaskBox({
   agent,
   contactName,
   worktreeId,
+  skillHostId,
+  skillRepoId,
   hostId,
   holdsFiles,
   handle,
   agentPicker,
+  stepEffortRef,
   attach,
   findsSources,
   linkedSource,
@@ -32,6 +35,7 @@ export function StartPageTaskBox({
   const toolbar = useMemo(
     () => ({
       agent: agentPicker,
+      stepEffortRef,
       attach,
       linkedSource,
       onUnlinkSource,
@@ -39,7 +43,7 @@ export function StartPageTaskBox({
       primary,
       onEscape: closeStartPage
     }),
-    [agentPicker, attach, linkedSource, onCaret, onUnlinkSource, primary]
+    [agentPicker, stepEffortRef, attach, linkedSource, onCaret, onUnlinkSource, primary]
   )
   const captureLaunch = useCallback(() => {
     const submitted = readNativeChatComposerDraft(draftScopeKey)
@@ -52,6 +56,8 @@ export function StartPageTaskBox({
       scopeKey={draftScopeKey}
       agent={agent}
       worktreeId={worktreeId}
+      skillHostId={skillHostId}
+      skillRepoId={skillRepoId}
       hostId={hostId}
       holdsFiles={holdsFiles}
       placeholder={

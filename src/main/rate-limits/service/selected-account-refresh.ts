@@ -141,7 +141,7 @@ export class SelectedAccountRefresh {
     target?: ClaudeAccountSelectionTarget,
     explicit = false
   ): Promise<RateLimitState> {
-    const { claude, backoff, gate, coord, readings, getState, queue } = this.deps
+    const { claude, inactiveClaude, backoff, gate, coord, readings, getState, queue } = this.deps
     const nextTarget = normalizeClaudeAccountSelectionTarget(target)
     const targetChanged = !isSameUsageTarget(claude.target, nextTarget)
     claude.target = nextTarget
@@ -151,6 +151,8 @@ export class SelectedAccountRefresh {
     if (targetChanged) {
       claude.generation += 1
       coord.explicitFreshDenial = null
+      // The place shown before is now one of the others, and the new one no longer is.
+      inactiveClaude.discardRunningReads()
       // Outgoing target posts must not land on the incoming target during the switch.
       claude.forgetObservations()
     }

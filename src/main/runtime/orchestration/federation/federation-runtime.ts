@@ -1,10 +1,15 @@
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../runtime-orchestration-part'
 import type { AgentMailPart } from '../mailbox/agent-mail-part'
 
-export type FederationRuntime = Pick<
-  OrcaRuntimeService,
-  | 'syncOrchestrationFederatedDispatch'
-  | 'getOrchestrationDb'
-  | 'resolveOrchestrationWorkerServer'
-  | 'callOrchestrationWorkerServer'
-> & { parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived'> } }
+export type FederationRuntime = {
+  parts: {
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      | 'syncOrchestrationFederatedDispatch'
+      | 'getOrchestrationDb'
+      | 'resolveOrchestrationWorkerServer'
+      | 'callOrchestrationWorkerServer'
+    >
+    mail: Pick<AgentMailPart, 'notifyMessageArrived'>
+  }
+}
