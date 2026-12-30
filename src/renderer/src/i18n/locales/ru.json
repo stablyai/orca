@@ -28554,6 +28554,7 @@
       "redoDeleteKeptChanges": "«{{name}}» изменился после восстановления отменой, поэтому повтор действия сохранил его."
     },
     "agentNotes": {
+      "customCliUnavailable": "Ваши заметки остаются редактируемыми. Выберите встроенный агент, если он доступен.",
       "targetSelected": "выбранный",
       "targetActive": "активный",
       "empty": "Нет заметок для отправки.",
@@ -28705,6 +28706,10 @@
         "envSource": "Переменные среды"
       },
       "hostUnreachable": "Не удалось подключиться к {{host}}."
+    },
+    "paneHeader": {
+      "split": "Разделить",
+      "buttons": "Кнопки заголовка"
     },
     "mobile": {
       "web": {
@@ -38329,6 +38334,8 @@
     "usage": {
       "blockedUntilReset": "Заблокировано до сброса лимита {{window}} через {{duration}}",
       "blockedUntilResetUnknown": "Заблокировано до сброса лимита {{window}}",
+      "limitReached": "Достигнут лимит {{limit}} · {{usage}}",
+      "modelWeekly": "{{model}} за неделю",
       "cursorModelsPool": "Модели Cursor"
     }
   },
