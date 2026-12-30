@@ -28,10 +28,23 @@ const OBJECT_TYPE_MEMBERS = `(object_type [
   (property_signature name: (property_identifier) @outline_name)
 ])`
 
-// `A & B & { c: 1 }` nests to the left, one level per `&`, so members are found up to four levels deep.
-const ALIASED_OBJECT_TYPES = [0, 1, 2, 3, 4]
-  .map((depth) => '(intersection_type '.repeat(depth) + OBJECT_TYPE_MEMBERS + ')'.repeat(depth))
-  .join('\n  ')
+// Intersections and unions nest to the left, so queries enumerate up to four levels of each.
+const TYPE_COMPOSITION_DEPTHS = [0, 1, 2, 3, 4]
+const INTERSECTION_OBJECT_TYPES = TYPE_COMPOSITION_DEPTHS.map(
+  (depth) => '(intersection_type '.repeat(depth) + OBJECT_TYPE_MEMBERS + ')'.repeat(depth)
+).join('\n  ')
+
+const UNION_OBJECT_BRANCHES = `[
+  ${INTERSECTION_OBJECT_TYPES}
+  (parenthesized_type [${INTERSECTION_OBJECT_TYPES}])
+]`
+
+const ALIASED_OBJECT_TYPES = [
+  INTERSECTION_OBJECT_TYPES,
+  ...TYPE_COMPOSITION_DEPTHS.slice(1).map(
+    (depth) => '(union_type '.repeat(depth) + UNION_OBJECT_BRANCHES + ')'.repeat(depth)
+  )
+].join('\n  ')
 
 const OBJECT_FUNCTIONS = `(object (pair
   key: (property_identifier) @outline_name
