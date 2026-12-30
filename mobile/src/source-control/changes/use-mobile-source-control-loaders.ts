@@ -192,13 +192,18 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
     if (readyCompare) {
       return { kind: 'ready', result: readyCompare }
     }
-    if (compareEnabled && outcome === undefined) {
+    // A compare still owed for this branch and base must not read as No Changes.
+    const compareOwed =
+      attempt === undefined &&
+      statusRead?.kind === 'ready' &&
+      statusRead.status.readError === undefined
+    if (compareOwed || (compareEnabled && outcome === undefined)) {
       return { kind: 'loading' }
     }
     return attempt?.kind === 'failed'
       ? { kind: 'error', message: attempt.message }
       : { kind: 'idle' }
-  }, [attempt, compareEnabled, folderProject, outcome, readyCompare])
+  }, [attempt, compareEnabled, folderProject, outcome, readyCompare, statusRead])
 
   const loadStatus = useCallback(
     async (options?: LoadStatusOptions) => {
