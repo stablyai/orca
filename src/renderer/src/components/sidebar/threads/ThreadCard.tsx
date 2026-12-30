@@ -4,12 +4,14 @@ import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { sidebarWorkspaceName } from '../workspace-card/identity/worktree-card-title-display'
 import { useThreadDisplay } from './ThreadDisplayMenu'
 import { Button } from '@/components/ui/button'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import {
   activityThreadStatusId,
@@ -32,7 +34,7 @@ export function ThreadDoneButton({
   const Icon = done ? RotateCcw : Check
   return (
     // Not display:none, which would drop focus as Tab leaves the row.
-    <span className="pointer-events-none absolute right-0 top-1/2 flex -translate-y-1/2 opacity-0 transition-opacity motion-reduce:transition-none group-hover/thread:pointer-events-auto group-hover/thread:opacity-100 group-focus-within/thread:pointer-events-auto group-focus-within/thread:opacity-100 group-has-focus-visible/thread:pointer-events-auto group-has-focus-visible/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:static pointer-coarse:translate-y-0 pointer-coarse:opacity-100">
+    <span className="absolute -my-0.5 flex opacity-0 group-hover/thread:pointer-events-auto group-hover/thread:static group-hover/thread:opacity-100 group-has-focus-visible/thread:pointer-events-auto group-has-focus-visible/thread:static group-has-focus-visible/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:static pointer-coarse:opacity-100">
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
@@ -89,7 +91,7 @@ export const ThreadCard = memo(function ThreadCard({
   const project = thread.repo?.displayName
   const workspace = home
     ? t('threads.home', 'No project')
-    : thread.worktree.displayName?.trim() || thread.worktree.branch?.trim()
+    : sidebarWorkspaceName(thread.worktree, t).trim() || thread.worktree.branch?.trim()
   const taskTitle =
     thread.paneTitle.trim() || workspace || project || t('threads.untitled', 'New thread')
   const location = [project, workspace !== project && workspace].filter(Boolean).join(' · ')
@@ -121,6 +123,7 @@ export const ThreadCard = memo(function ThreadCard({
   const showState = !pending && state !== 'idle'
   return (
     <div
+      data-thread-workspace-identity={getWorktreeHostIdentity(thread.worktree)}
       className={cn(
         'group/thread worktree-agent-row-hover relative rounded-md text-[13px]',
         selected && 'bg-worktree-sidebar-accent'
@@ -194,22 +197,16 @@ export const ThreadCard = memo(function ThreadCard({
             >
               {taskTitle}
             </span>
-            {(action || showTime) && (
-              <span className="relative flex shrink-0 items-center">
-                {showTime && (
-                  <span
-                    aria-hidden
-                    className={cn(
-                      'shrink-0 text-2xs tabular-nums transition-opacity motion-reduce:transition-none',
-                      selected ? 'text-foreground/80' : 'text-muted-foreground',
-                      action &&
-                        'group-hover/thread:opacity-0 group-focus-within/thread:opacity-0 group-has-focus-visible/thread:opacity-0 pointer-coarse:opacity-100'
-                    )}
-                  >
-                    {timestamp}
-                  </span>
+            {action}
+            {showTime && (
+              <span
+                aria-hidden
+                className={cn(
+                  'shrink-0 text-2xs tabular-nums',
+                  selected ? 'text-foreground/80' : 'text-muted-foreground'
                 )}
-                {action}
+              >
+                {timestamp}
               </span>
             )}
             {/* The empty slot keeps times aligned. */}

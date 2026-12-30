@@ -10,7 +10,10 @@ import { getGitProviderApiBudgetSearchEntries } from '@/components/settings/sour
 import { getGitPaneSearchEntries } from '@/components/settings/source-control/git-search'
 import { getMobileEmulatorSearchEntries } from '@/components/settings/mobile/emulator/mobile-emulator-search'
 import { getQuickCommandsPaneSearchEntries } from '@/components/settings/quick-commands/quick-commands-search'
-import { getShareSkillsSettingsSearchEntries } from '@/components/settings/skills/sharing/share-skills-settings-search'
+import {
+  getShareSkillsSettingsSearchEntries,
+  getSkillsButtonSettingsSearchEntries
+} from '@/components/settings/skills/sharing/share-skills-settings-search'
 import { getTasksPaneSearchEntries } from '@/components/settings/tasks/tasks-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -77,7 +80,10 @@ export function buildWorkflowSettingsSections(
             ),
             // Match the skills sidebar/page icon in its settings entry.
             icon: BookOpen,
-            searchEntries: getShareSkillsSettingsSearchEntries(),
+            searchEntries: [
+              ...getShareSkillsSettingsSearchEntries(),
+              ...(isWebClient ? [] : getSkillsButtonSettingsSearchEntries())
+            ],
             group: 'workflows' as const,
             badge: t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
           }

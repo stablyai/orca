@@ -149,6 +149,24 @@ it('ignores out-of-order earlier switchTo RPC failure so it does not clobber a n
   expect(readNativeChatComposerDraft(scope).targetSelection?.agent).toBe('antigravity')
 })
 
+it('sends to the last accepted model after two overlapping picks are refused', async () => {
+  const hook = renderHook(() => useNativeChatHarnessSwitch(args))
+  await act(async () => {
+    await hook.result.current?.switchTo('codex', CODEX.options)
+  })
+
+  const refused = { ok: false, refusal: { code: 'agent_session_operation_invalid' } }
+  callSession.mockResolvedValue(refused)
+  await act(async () => {
+    await Promise.all([
+      hook.result.current?.switchTo('antigravity'),
+      hook.result.current?.switchTo('codex', { model: 'other' })
+    ])
+  })
+
+  expect(hook.result.current?.targetSelection).toEqual(CODEX)
+})
+
 it('does not let an earlier in-flight request publishing Codex override a newer in-flight cancel to Claude', async () => {
   let resolveA: (value: { ok: boolean }) => void = () => {}
   let resolveB: (value: { ok: boolean }) => void = () => {}
@@ -191,4 +209,23 @@ it('does not let an earlier in-flight request publishing Codex override a newer 
     expect(await promiseB).toBe(true)
   })
   expect(hook.result.current?.selectedAgent).toBe('claude')
+})
+
+it('does not send a retained pick to another host with the same session id', async () => {
+  remoteCapability.mockReturnValue('supported')
+  const other = { kind: 'environment' as const, environmentId: 'other' }
+  const hook = renderHook(
+    (remote: boolean) =>
+      useNativeChatHarnessSwitch({ ...args, target: remote ? other : args.target }),
+    { initialProps: false }
+  )
+  await act(async () => {
+    await hook.result.current?.switchTo('codex', CODEX.options)
+  })
+  expect(hook.result.current?.targetSelection).toEqual(CODEX)
+
+  hook.rerender(true)
+  expect(hook.result.current?.targetSelection).toEqual({ agent: 'claude' })
+  hook.rerender(false)
+  expect(hook.result.current?.targetSelection).toEqual(CODEX)
 })

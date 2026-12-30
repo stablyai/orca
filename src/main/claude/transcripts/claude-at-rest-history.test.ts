@@ -342,6 +342,62 @@ it.each(['peer', 'system'])(
   }
 )
 
+it('imports an injected image source with its prompt and leaves literal text as a new turn', async () => {
+  const source = '[Image: source: /a.png]'
+  const rows = [
+    claudePrompt('u1', 'd0', 10, 'Describe this'),
+    { ...claudePrompt('src', 'u1', 11, source), isMeta: true },
+    claudeReply('a1', 'src', 12, 'A circle'),
+    claudePrompt('u2', 'a1', 13, source),
+    claudeReply('a2', 'u2', 14, 'Second answer')
+  ]
+  const { turns, turnOf } = await importRows(rows)
+  expect([turnOf('A circle'), turnOf('Second answer')]).toEqual(turns)
+  expect(turnOf(source)).toBe(turns[0])
+  expect(scanClaudeUsageLimitProof(rows, TEST_PROVIDER, (id) => id === 'u1')?.at).toBe(
+    TEST_NOW + 12_000
+  )
+})
+
+const imageOnlyRows = [
+  claudePrompt('u1', 'd0', 10, 'Question'),
+  claudeReply('a1', 'u1', 11, 'First answer'),
+  claudeRow('u2', 'a1', 12, {
+    type: 'user',
+    message: {
+      role: 'user',
+      content: [
+        { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } }
+      ]
+    }
+  }),
+  { ...claudePrompt('src', 'u2', 13, '[Image: source: /b.png]'), isMeta: true },
+  claudeReply('a2', 'src', 14, 'Second answer')
+]
+
+it('opens a turn for a prompt that holds only an image', async () => {
+  const { turns, turnOf } = await importRows(imageOnlyRows)
+  expect(turns).toHaveLength(2)
+  expect([turnOf('First answer'), turnOf('Second answer')]).toEqual(turns)
+  expect(turnOf('/b.png')).toBe(turns[1])
+  expect(scanClaudeUsageLimitProof(imageOnlyRows, TEST_PROVIDER, (id) => id === 'u1')?.at).toBe(
+    TEST_NOW + 11_000
+  )
+
+  const chat = await setup({ rows: [...BASE_CLAUDE_ROWS, ...imageOnlyRows] })
+  const apply = await createClaudeAtRestHistoryReconciler().proveAdvance({
+    ...input(chat),
+    settlement: {
+      epoch: chat.journal.cursor().epoch,
+      turns: [],
+      committedAt: TEST_NOW,
+      fence: 1,
+      generation: null
+    }
+  })
+  expect(await apply?.()).toBe(true)
+})
+
 it('imports a delivery Claude did not answer without a turn', async () => {
   const { turns, turnOf } = await importRows([
     claudePrompt('u1', 'd0', 10, 'Question'),
@@ -461,6 +517,44 @@ it('refuses an advance whose delivery turn takes it past the history item limit'
   ]
   expect((await advanceWith(4_084, later)).texts).toContain('Follow-up answer')
   expect((await advanceWith(4_085, later)).approved).toBe(false)
+})
+
+it('includes the reply after an image source in a fork and stops at the next real prompt', () => {
+  const sessionId = TEST_PROVIDER
+  const source = { role: 'user', content: '[Image: source: /a.png]' }
+  const entries = [
+    { type: 'user', sessionId, uuid: 'u1', message: { role: 'user', content: 'Describe this' } },
+    { type: 'user', sessionId, uuid: 'src', parentUuid: 'u1', isMeta: true, message: source },
+    {
+      type: 'assistant',
+      sessionId,
+      uuid: 'a1',
+      parentUuid: 'src',
+      message: { role: 'assistant', content: 'A circle' }
+    },
+    { type: 'user', sessionId, uuid: 'u2', parentUuid: 'a1', message: source }
+  ]
+  expect(
+    claudeConversationForkBoundary(entries, {
+      selectedItemId: 'item',
+      rootMessage: { sessionId, uuid: 'u1' },
+      throughMessage: { sessionId, uuid: 'a1' },
+      settled: true
+    })
+  ).toBe('a1')
+})
+
+it('ends a fork before a later prompt that holds only an image', () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: saved rows, which the fork reader takes as SDK entries.
+  const entries = imageOnlyRows as unknown as Parameters<typeof claudeConversationForkBoundary>[0]
+  const boundary = (root: string, through: string) =>
+    claudeConversationForkBoundary(entries, {
+      selectedItemId: 'item',
+      rootMessage: { sessionId: TEST_PROVIDER, uuid: root },
+      throughMessage: { sessionId: TEST_PROVIDER, uuid: through },
+      settled: true
+    })
+  expect([boundary('u1', 'a1'), boundary('u2', 'a2')]).toEqual(['a1', 'a2'])
 })
 
 it('leaves the fork point and usage proof where they were when a later row has a delivery origin', () => {

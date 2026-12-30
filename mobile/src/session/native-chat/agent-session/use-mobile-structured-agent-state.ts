@@ -38,6 +38,7 @@ import {
   type OlderPagePhase,
   type OlderPageReader
 } from '../transcript/ingestion/use-mobile-older-page-loader'
+import { useMobileUsageLimitLookback } from '../transcript/ingestion/use-mobile-usage-limit-lookback'
 import { mobileStructuredAgentSessionWorking } from './mobile-structured-agent-session-working'
 import { mobileLiveTextViewer } from './mobile-live-text-viewer'
 import {
@@ -244,7 +245,7 @@ export function useMobileStructuredAgentState(
         }
         let result: AgentSessionHistoryResult
         try {
-          result = await callAgentSession<AgentSessionHistoryResult>(
+          result = await callAgentSession(
             client,
             'agentSession.history',
             { sessionId, direction: 'before', cursor, limit: AGENT_SESSION_HISTORY_MAX_LIMIT },
@@ -298,6 +299,8 @@ export function useMobileStructuredAgentState(
     readBackFromRef.current = drawsNothingFrom
     loadEarlier()
   }, [drawsNothingFrom, loadEarlier, loadingEarlier])
+
+  useMobileUsageLimitLookback({ state, sessionKey, loadingEarlier, loadEarlier })
 
   // A published null is an empty queue; only an absent list is no claim.
   const queuedMessages = state.queuedMessages === undefined ? null : (state.queuedMessages ?? [])

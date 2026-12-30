@@ -58,24 +58,6 @@ export function ownerByWorkspaceRecord(
   return record
 }
 
-/**
- * Pure ownership resolution (entries only for non-main owners):
- * 1. Matching workspace claim (when non-archived and instanceId agrees if both are known).
- * 2. Else, if non-archived workspace whose ancestor path reaches a claimed bot home (including the home itself), that bot window.
- * 3. Else, if non-archived worktree whose lineage root is a worktree in a claimed project, that project window.
- * 4. Else main (omitted).
- *
- * `workspaces` and `membershipRoots` must come from the same unfiltered rows revision (pass
- * `EMPTY_WORKSPACE_MEMBERSHIP_ROOTS` when `hasMembershipClaim(windowClaims)` is false).
- */
-export function desiredOwners(
-  windowClaims: readonly WindowClaims[],
-  workspaces: Iterable<OwnershipWorkspaceRow>,
-  membershipRoots: WorkspaceMembershipRoots
-): Map<WorkspaceIdentity, string> {
-  return resolveWorkspaceOwners(windowClaims, workspaces, membershipRoots, (key) => key)
-}
-
 /** Each claimed item's window, first one winning. */
 export type ClaimOwnerIndex<T extends string = string> = {
   readonly workspaceClaimsByIdentity: ReadonlyMap<
@@ -152,6 +134,16 @@ export function ownerAbove<T extends string>(
   )
 }
 
+/**
+ * Pure ownership resolution (entries only for non-main owners):
+ * 1. Matching workspace claim (when non-archived and instanceId agrees if both are known).
+ * 2. Else, if non-archived workspace whose ancestor path reaches a claimed bot home (including the home itself), that bot window.
+ * 3. Else, if non-archived worktree whose lineage root is a worktree in a claimed project, that project window.
+ * 4. Else main (omitted).
+ *
+ * `workspaces` and `membershipRoots` must come from the same unfiltered rows revision (pass
+ * `EMPTY_WORKSPACE_MEMBERSHIP_ROOTS` when `hasMembershipClaim(windowClaims)` is false).
+ */
 export function resolveWorkspaceOwners<T extends string>(
   windowClaims: readonly WindowClaims[],
   workspaces: Iterable<OwnershipWorkspaceRow>,

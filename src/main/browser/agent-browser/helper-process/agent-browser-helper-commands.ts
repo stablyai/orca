@@ -223,11 +223,12 @@ export class AgentBrowserHelperCommands {
         stdinText: agentBrowserBatchInput(commandArgs)
       })
     }
+    // Keep --json before -- and next to a known flag, never a caller's operand.
+    args.unshift('--json')
     // Spreading large passthrough argv can exceed V8's argument limit.
     for (const commandArg of commandArgs) {
       args.push(commandArg)
     }
-    args.push('--json')
     return this.host.helperProcess.run(sessionName, args, execOptions)
   }
 

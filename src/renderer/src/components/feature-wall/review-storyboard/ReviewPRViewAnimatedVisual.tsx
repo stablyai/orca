@@ -175,7 +175,7 @@ export function ReviewPRViewAnimatedVisual(props: { reducedMotion: boolean }): J
                 'Add local diagnostics error tracking'
               )}
             </div>
-            <button className="ravpr-merge" data-merge-btn type="button">
+            <button className="ravpr-merge" data-merge-btn type="button" tabIndex={-1} aria-hidden>
               <GitBranch className="size-3" />
               {t(
                 'auto.components.feature.wall.ReviewPRViewAnimatedVisual.2f37142229',

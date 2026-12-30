@@ -143,7 +143,7 @@ export function openWorkerDockCommandDetail(input: {
     })
     try {
       const reply = await Promise.race([
-        call<{ command: unknown }>(
+        call(
           target,
           WORKER_DOCK_COMMAND_DETAIL_METHOD,
           {

@@ -1,6 +1,6 @@
 import type { JSX } from 'react'
 import { AlertTriangle } from 'lucide-react'
-import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/worktree-purge-target'
+import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/purge/worktree-purge-target'
 import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
 import type { RemovalUnsavedFile } from './other-window-unsaved-files'
 import { moreUnsavedFilesLabel } from '@/lib/editor/unsaved-files/unsaved-file-name-list'

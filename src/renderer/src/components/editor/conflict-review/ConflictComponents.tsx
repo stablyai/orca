@@ -11,7 +11,7 @@ import {
   X
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Collapse, HorizontalCollapse } from '@/components/ui/collapse'
+import { Collapse, CollapsePresence, HorizontalCollapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { EditableMonacoContext } from '../monaco/editable-monaco-context'
@@ -103,105 +103,103 @@ export function ConflictBanner({
   const editor = React.useContext(EditableMonacoContext)?.editor
   const jump = (direction: ConflictNavigationDirection): void =>
     conflictNavigation?.onJump(direction, editor?.getPosition())
-  const conflict = file.conflict
-  const [lastConflict, setLastConflict] = React.useState(conflict)
-  if (conflict && conflict !== lastConflict) {
-    setLastConflict(conflict)
-  }
-  const displayedConflict = conflict ?? lastConflict
-  const isUnresolved = displayedConflict?.conflictStatus === 'unresolved'
-  const kind = displayedConflict ? getConflictKindLabels()[displayedConflict.conflictKind] : ''
-  const label = isUnresolved
-    ? t('editorConflicts.unresolvedBanner', 'Unresolved conflict · {{kind}}', { kind })
-    : t('editorConflicts.resolvedBanner', 'Conflict resolved locally · {{kind}}', { kind })
-
   return (
-    <Collapse open={Boolean(conflict)}>
-      {displayedConflict ? (
-        <div
-          className={cn(
-            'border-b px-4 py-2 text-xs',
-            isUnresolved
-              ? 'border-destructive/20 bg-destructive/5'
-              : 'border-emerald-500/20 bg-emerald-500/5'
-          )}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2">
-              {isUnresolved ? (
-                <TriangleAlert className="size-3.5 shrink-0 text-destructive" />
-              ) : (
-                <CircleCheck className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              )}
-              <span className="min-w-0 truncate font-medium text-foreground">{label}</span>
+    <CollapsePresence value={file.conflict ?? null}>
+      {(conflict) => {
+        const isUnresolved = conflict.conflictStatus === 'unresolved'
+        const kind = getConflictKindLabels()[conflict.conflictKind]
+        const label = isUnresolved
+          ? t('editorConflicts.unresolvedBanner', 'Unresolved conflict · {{kind}}', { kind })
+          : t('editorConflicts.resolvedBanner', 'Conflict resolved locally · {{kind}}', { kind })
+        return (
+          <div
+            className={cn(
+              'border-b px-4 py-2 text-xs',
+              isUnresolved
+                ? 'border-destructive/20 bg-destructive/5'
+                : 'border-emerald-500/20 bg-emerald-500/5'
+            )}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2">
+                {isUnresolved ? (
+                  <TriangleAlert className="size-3.5 shrink-0 text-destructive" />
+                ) : (
+                  <CircleCheck className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                )}
+                <span className="min-w-0 truncate font-medium text-foreground">{label}</span>
+                {conflictNavigation && conflictNavigation.total > 0 && (
+                  <span className="shrink-0 px-1 text-[11px] tabular-nums text-muted-foreground">
+                    {(conflictNavigation.currentIndex ?? 0) + 1} / {conflictNavigation.total}
+                  </span>
+                )}
+              </div>
               {conflictNavigation && conflictNavigation.total > 0 && (
-                <span className="shrink-0 px-1 text-[11px] tabular-nums text-muted-foreground">
-                  {(conflictNavigation.currentIndex ?? 0) + 1} / {conflictNavigation.total}
-                </span>
-              )}
-            </div>
-            {conflictNavigation && conflictNavigation.total > 0 && (
-              <div className="flex shrink-0 items-center gap-1">
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={t(
+                <div className="flex shrink-0 items-center gap-1">
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={t(
+                          'auto.components.editor.ConflictComponents.41d9af2e7a',
+                          'Previous conflict'
+                        )}
+                        onClick={() => jump('previous')}
+                      >
+                        <ChevronUp className="size-3.5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={6}>
+                      {t(
                         'auto.components.editor.ConflictComponents.41d9af2e7a',
                         'Previous conflict'
                       )}
-                      onClick={() => jump('previous')}
-                    >
-                      <ChevronUp className="size-3.5" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom" sideOffset={6}>
-                    {t('auto.components.editor.ConflictComponents.41d9af2e7a', 'Previous conflict')}
-                  </TooltipContent>
-                </Tooltip>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={t(
-                        'auto.components.editor.ConflictComponents.9c2901ef8a',
-                        'Next conflict'
-                      )}
-                      onClick={() => jump('next')}
-                    >
-                      <ChevronDown className="size-3.5" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom" sideOffset={6}>
-                    {t('auto.components.editor.ConflictComponents.9c2901ef8a', 'Next conflict')}
-                  </TooltipContent>
-                </Tooltip>
+                    </TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={t(
+                          'auto.components.editor.ConflictComponents.9c2901ef8a',
+                          'Next conflict'
+                        )}
+                        onClick={() => jump('next')}
+                      >
+                        <ChevronDown className="size-3.5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={6}>
+                      {t('auto.components.editor.ConflictComponents.9c2901ef8a', 'Next conflict')}
+                    </TooltipContent>
+                  </Tooltip>
+                </div>
+              )}
+            </div>
+            {/* The file is already open below; reserve open/edit guidance for placeholders and the review list. */}
+            <Collapse open={!isUnresolved}>
+              <div className="pt-1 text-muted-foreground">
+                {t(
+                  'auto.components.editor.ConflictComponents.6e459867ad',
+                  'Session-local continuity state. Git is no longer reporting this file as unmerged.'
+                )}
+              </div>
+            </Collapse>
+            {entry?.oldPath && (
+              <div className="mt-1 text-muted-foreground">
+                {t('editorConflicts.renamedFrom', 'Renamed from {{path}}', {
+                  path: entry.oldPath
+                })}
               </div>
             )}
           </div>
-          {/* The file is already open below; reserve open/edit guidance for placeholders and the review list. */}
-          <Collapse open={!isUnresolved}>
-            <div className="pt-1 text-muted-foreground">
-              {t(
-                'auto.components.editor.ConflictComponents.6e459867ad',
-                'Session-local continuity state. Git is no longer reporting this file as unmerged.'
-              )}
-            </div>
-          </Collapse>
-          {entry?.oldPath && (
-            <div className="mt-1 text-muted-foreground">
-              {t('editorConflicts.renamedFrom', 'Renamed from {{path}}', {
-                path: entry.oldPath
-              })}
-            </div>
-          )}
-        </div>
-      ) : null}
-    </Collapse>
+        )
+      }}
+    </CollapsePresence>
   )
 }
 

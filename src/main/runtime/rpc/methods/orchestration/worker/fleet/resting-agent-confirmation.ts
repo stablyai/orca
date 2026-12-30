@@ -2,15 +2,18 @@ import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agen
 import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { FleetAgentStatusEvidence } from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../../../../orchestration/runtime-orchestration-part'
 import type { PaneAgentsPart } from '../../../../../agent-session/status/pane-agents-part'
 
 /** Worker reads share an answer this long, so the 10 s connector poll does not probe each time. */
 const ANSWER_REUSE_MS = 60_000
 const PROBE_CONCURRENCY = 4
 
-type AgentPresenceRuntime = Pick<OrcaRuntimeService, 'getOrchestrationFleetAgentStatusSnapshot'> & {
-  parts: { agents: Pick<PaneAgentsPart, 'checkTerminalAgentPresence'> }
+type AgentPresenceRuntime = {
+  parts: {
+    orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationFleetAgentStatusSnapshot'>
+    agents: Pick<PaneAgentsPart, 'checkTerminalAgentPresence'>
+  }
 }
 type PresenceAnswer = { live: boolean; checkedAt: number }
 
@@ -87,7 +90,7 @@ export async function confirmRestingAgents(
     )
     // The check reads whatever the pane runs by then, so it answers only for a report still current.
     const current = new Set(
-      runtime
+      runtime.parts.orchestration
         .getOrchestrationFleetAgentStatusSnapshot()
         .map((evidence) => restingReport(evidence, now)?.key)
     )

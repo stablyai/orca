@@ -1,29 +1,12 @@
 import React from 'react'
-import { Check, Star } from 'lucide-react'
-import { CommandItem } from '@/components/ui/command'
+import { Star } from 'lucide-react'
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
-import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-
-type ItemRenderArgs = {
-  key: string
-  itemValue: string
-  isChecked: boolean
-  isDefault: boolean
-  onSelect: () => void
-  onSetDefault?: () => void
-  icon: React.ReactNode
-  label: string
-  disabled?: boolean
-  title?: string
-  /** After the label: an unavailable row's reason, or a chat row's terminal button. */
-  trailing?: React.ReactNode
-}
 
 type AgentDefaultContextMenuProps = {
   children: React.ReactNode
@@ -81,42 +64,5 @@ export function AgentDefaultContextMenu({
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
-  )
-}
-
-export function renderAgentComboboxItem({
-  key,
-  itemValue,
-  isChecked,
-  isDefault,
-  onSelect,
-  onSetDefault,
-  icon,
-  label,
-  disabled,
-  title,
-  trailing
-}: ItemRenderArgs): React.ReactNode {
-  const row = (
-    <CommandItem
-      key={key}
-      value={itemValue}
-      onSelect={onSelect}
-      disabled={disabled}
-      title={title}
-      className="items-center gap-2 px-3 py-1.5"
-    >
-      <Check
-        className={cn('size-4 shrink-0 text-foreground', isChecked ? 'opacity-100' : 'opacity-0')}
-      />
-      <AgentIconLabel icon={icon} label={label} />
-      {trailing}
-    </CommandItem>
-  )
-  return (
-    // Keep the default context menu above the still-open combobox popover (z-70 over z-60).
-    <AgentDefaultContextMenu key={key} isDefault={isDefault} onSetDefault={onSetDefault}>
-      {row}
-    </AgentDefaultContextMenu>
   )
 }

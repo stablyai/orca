@@ -1,7 +1,9 @@
 import * as z from 'zod'
+import { RETRY_NOT_REPLAYABLE_CODE } from '../../../../src/shared/orchestration/orchestration-retry-request-id'
 import { CLIENT_WRITE_REFUSED } from '../../../../src/shared/rpc-contract/client-writes/client-write-params'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { isLogicalClientCutoverError } from '../connection/logical-client-cutover-error'
+import { isMobileMethodUnavailableError } from './mobile-method-unavailable'
 import type { RpcClient } from './rpc-client-contract'
 import { waitForRpcClientReconnected } from './rpc-client-reconnect-wait'
 import { isRpcDeliveryUnknown } from './rpc-delivery-ambiguity'
@@ -38,6 +40,24 @@ function isWriteRefusal(data: unknown): boolean {
     CLIENT_WRITE_REFUSED in data &&
     data[CLIENT_WRITE_REFUSED] === true
   )
+}
+
+// A manual retry can recover a receipt whose own reply was lost. Only an explicit miss permits resending.
+export async function readRememberedWrite(
+  client: RpcClient,
+  method: string,
+  clientWriteId: string,
+  options?: SendRequestOptions
+): Promise<RpcResponse | null> {
+  const answer = await clientWriteAnswerRead.request(client, { method, clientWriteId }, options)
+  if (answer.ok || isWriteRefusal(answer.error.data)) {
+    return answer
+  }
+  const { code, message } = answer.error
+  if (code === RETRY_NOT_REPLAYABLE_CODE || isMobileMethodUnavailableError(code, message)) {
+    return null
+  }
+  throw new Error(message)
 }
 
 /** `recovered`: the host told it after the reply was lost, maybe minutes after the tap. */

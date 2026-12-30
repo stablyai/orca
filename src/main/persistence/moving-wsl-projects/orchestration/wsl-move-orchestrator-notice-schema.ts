@@ -41,6 +41,15 @@ export const wslMoveOrchestratorToldSkippedSchema = () =>
     .optional()
     .catch(undefined)
 
+export const wslMoveUnlistedWorkspacesSchema = () =>
+  z
+    .object({
+      names: z.array(z.string()).min(1).max(WSL_MOVE_NOTICE_SKIPPED_MAX),
+      more: z.number().int().positive().optional().catch(undefined)
+    })
+    .optional()
+    .catch(undefined)
+
 /** A notice this build can't read reads as absent; a skipped list it can't read, as no list. */
 export const wslMoveOrchestratorNoticeSchema = () =>
   z

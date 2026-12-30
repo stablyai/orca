@@ -120,6 +120,7 @@ export type JournalSqlPointRead = {
     | { kind: 'item'; itemId: string }
     | { kind: 'item-detail'; itemId: string }
     | { kind: 'item-launch-account'; itemId: string }
+    | { kind: 'handoff-carrier'; clientMessageId: string }
     | { kind: 'submission'; clientMessageId: string }
     | { kind: 'submission-body'; clientMessageId: string; family?: true }
     | { kind: 'acceptance'; clientMessageId: string }
@@ -191,6 +192,7 @@ export type JournalSqlPointReadResult =
   | { kind: 'item'; item: AgentJournalRenderItem | null }
   | { kind: 'item-detail'; item: AgentJournalRenderItem | null }
   | { kind: 'item-launch-account'; account: AgentSessionLaunchedAccount | undefined }
+  | { kind: 'handoff-carrier'; retained: boolean; submission?: AgentJournalSubmission }
   | { kind: 'submission'; submission: AgentJournalSubmission | undefined }
   | { kind: 'submission-body'; body: AgentJournalMessageItem | null }
   | { kind: 'acceptance'; receipt: AgentJournalAcceptanceReceipt | null }

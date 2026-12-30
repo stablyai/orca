@@ -28,16 +28,22 @@ it('reads the workspace and repository from a cloned Bitbucket web page URL', ()
   })
 })
 
-it.each(['https://www.bitbucket.org/atlassian/aui.git', 'git@www.bitbucket.org:atlassian/aui.git'])(
-  'resolves the public www.bitbucket.org remote alias %s',
-  (wwwRemote) => {
-    expect(parseBitbucketRepoRef(wwwRemote)).toEqual({ workspace: 'atlassian', repoSlug: 'aui' })
-  }
-)
+it.each([
+  'https://www.bitbucket.org/atlassian/aui.git',
+  'git@www.bitbucket.org:atlassian/aui.git',
+  'git@[altssh.bitbucket.org:443]:atlassian/aui.git',
+  '[git@ssh.bitbucket.org:22]:atlassian/aui.git'
+])('resolves the public www.bitbucket.org remote alias %s', (wwwRemote) => {
+  expect(parseBitbucketRepoRef(wwwRemote)).toEqual({ workspace: 'atlassian', repoSlug: 'aui' })
+})
 
 it('resolves case-sensitive SSH aliases only for eligible Bitbucket remotes', async () => {
   const context = { repoPath: '/repo', wslDistro: 'Ubuntu' }
   expect(await getBitbucketRepoRef('/repo', null, { wslDistro: 'Ubuntu' })).toEqual({
+    workspace: 'team',
+    repoSlug: 'widget'
+  })
+  expect(await resolveBitbucketRepoRef('git@[BB-Work:443]:team/widget.git', context)).toEqual({
     workspace: 'team',
     repoSlug: 'widget'
   })

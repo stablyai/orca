@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { translate } from '../../i18n/mobile-i18n'
 import { useClipboardWriter, type ClipboardWriter } from '../../platform/clipboard/clipboard'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import {
   isStreamedBrowserClipboardKey,
   readStreamedBrowserClipboardText
@@ -53,14 +54,24 @@ export async function sendMobileFallbackPointerClick(
   point: BrowserPoint,
   button: 'left' | 'right',
   isCurrent: () => boolean,
-  write: WriteMobileClipboardFn
+  write: WriteMobileClipboardFn,
+  onMayHavePressed: () => void
 ): Promise<boolean> {
   browserPointerMove.interpret(await browserPointerMove.request(client, { ...base, ...point }))
   if (!isCurrent()) {
     return false
   }
   const p = { ...base, button, ...(button === 'left' ? { captureClipboard: true as const } : {}) }
-  const down = browserPointerDown.interpret(await browserPointerDown.request(client, p))
+  const down = await browserPointerDown
+    .request(client, p)
+    .then(browserPointerDown.interpret)
+    .catch((error: unknown) => {
+      if (isRpcDeliveryUnknown(error)) {
+        onMayHavePressed()
+      }
+      throw error
+    })
+  onMayHavePressed()
   const up = browserPointerUp.interpret(await browserPointerUp.request(client, p))
   if (!isCurrent()) {
     return false

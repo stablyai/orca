@@ -37,7 +37,7 @@ export function stopWorkerAndHelpers(
 ): Promise<WorkerStopReceipt> {
   return dedupeWorkerStop(runtime, dispatchId, async () => {
     const stopped = await stopSingleWorker(runtime, dispatchId, mutation)
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     // An unproven stop whose process is gone ends its worker as abandoned.
     const ended =
       stopped.state === 'stopped' ||
@@ -68,14 +68,14 @@ async function stopHelpers(
   creatorDispatchId: string,
   mutation: StopMutation
 ): Promise<HelperStopOutcome[]> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const outcomes = await mapWithConcurrency(
     db.workerStops.listHelperDispatchIds(creatorDispatchId),
     8,
     async (dispatchId): Promise<HelperStopOutcome[]> => {
       const helper = { dispatchId, creatorDispatchId }
       // A runtime that restarted mid-start never finishes it; settle it as worker-show does, then stop it.
-      const worker = settleRestartCutStart(db, dispatchId, runtime)
+      const worker = settleRestartCutStart(db, dispatchId, runtime, runtime.parts.mail)
       const state = worker?.state
       // One still waiting on its agent has typed nothing, and no start receipt will stop it later.
       if (state === 'starting' && !isWorkerAwaitingAgent(worker)) {
@@ -156,7 +156,7 @@ export async function stopHelperAfterStart(
   if (typeof dispatchId !== 'string') {
     return
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const creator = db.dispatches.getDispatchContextById(dispatchId)?.creator_dispatch_id
   if (!creator || !db.workerStops.isWorkerStopRequested(creator)) {
     // A start still waiting on its agent hands over later, maybe after its creator's stop listed it.

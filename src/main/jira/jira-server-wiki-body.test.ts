@@ -138,6 +138,22 @@ it.each([
   expect((await getIssue('A-1'))?.description).toBe(description)
 })
 
+it('follows a capped Jira Server search page through the last issue', async () => {
+  const issues = Array.from({ length: 73 }, (_, i) => ({ key: `A-${i + 1}` }))
+  jiraRequest.mockImplementation(async (_client, _path, { body }) => {
+    const { startAt, maxResults } = JSON.parse(body)
+    if (startAt === 50 && maxResults === 50) {
+      return { startAt: 50, maxResults: 50, total: 73, issues: issues.slice(50) }
+    }
+    return { startAt: 0, maxResults: 50, total: 73, issues: issues.slice(0, 50) }
+  })
+
+  const keys = (await searchIssues('project = A', 100)).map((issue) => issue.key)
+  expect(keys).toHaveLength(73)
+  expect(keys.slice(49, 51)).toEqual(['A-50', 'A-51'])
+  expect(keys.at(-1)).toBe('A-73')
+})
+
 it('follows a short Jira Cloud search page up to the requested issue limit', async () => {
   getClients.mockResolvedValueOnce([
     { site: { id: 'cloud', authType: 'cloud', siteUrl: 'https://team.atlassian.net' } }

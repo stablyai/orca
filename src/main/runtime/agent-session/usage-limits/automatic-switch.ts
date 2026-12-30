@@ -6,6 +6,7 @@ import { wslMovedChatFolder } from '../../../persistence/moving-wsl-projects/des
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { createUnsentTextPaneMover } from '../../session-lifecycle/projection/unsent-text-pane-mover'
 import type { AgentUsageLimitsDeps } from '../agent-usage-limits-contract'
+import { tellPaneHeld } from './held-pane-notice'
 import {
   hostShellEnvironment,
   hostShellEnvironmentRevision
@@ -93,10 +94,10 @@ export function createAutomaticSwitch(
 }
 
 function createPaneMover(
-  { window, agents, input, recovery, restarts, records }: AgentUsageLimitsDeps,
+  { window, events, agents, input, recovery, restarts, records }: AgentUsageLimitsDeps,
   settings: () => AccountSwitchSettings
 ) {
-  return createUnsentTextPaneMover(input, () => window.notifier, {
+  return createUnsentTextPaneMover(input, (...held) => tellPaneHeld({ window, events }, ...held), {
     readTypedInputRevision: (ptyId) => records.terminalRunFacts.readTypedInputRevision(ptyId),
     paneRestartDispatchId: (paneKey) => recovery.paneRestartDispatchId(paneKey),
     capturePaneRestartWorker: (pane) => recovery.capturePaneRestartWorker(pane),
