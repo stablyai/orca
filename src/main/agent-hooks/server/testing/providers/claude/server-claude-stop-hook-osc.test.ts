@@ -329,3 +329,73 @@ it('does not take a relayed claim that a background shell is watched', () => {
   expect(row()).toMatchObject({ connectionId: 'wsl-1', mainAgent: { state: 'done' } })
   expect(row().mainAgent?.shellEndWatched).toBeUndefined()
 })
+
+it('updates a Claude row path on movedFrom after a late old Stop, but leaves a newer or ended row alone', async () => {
+  const sessionId = '11111111-1111-4111-8111-111111111112'
+  const transcript = (account: string) =>
+    join(userDataPath, account, 'projects', '-repo', `${sessionId}.jsonl`)
+  const pathZ = transcript('z')
+  const pathB = transcript('b')
+  const pathC = transcript('c')
+
+  await hook('UserPromptSubmit', {
+    prompt: 'account work',
+    session_id: sessionId,
+    transcript_path: pathZ
+  })
+  const launchedAt = Date.now()
+  vi.advanceTimersByTime(10)
+  await stop({ session_id: sessionId, transcript_path: pathZ })
+  const before = row()
+
+  server.recordLaunchResumeIdentity({
+    paneKey: PANE,
+    worktreeId: 'wt-1',
+    agentType: 'claude',
+    providerSession: { key: 'session_id', id: sessionId, transcriptPath: pathB },
+    movedFrom: pathZ,
+    launchedAt
+  })
+  const after = row()
+  expect(after.providerSession).toEqual({
+    key: 'session_id',
+    id: sessionId,
+    transcriptPath: pathB
+  })
+  const { providerSession: _beforeSession, ...beforeRest } = before
+  const { providerSession: _afterSession, ...afterRest } = after
+  expect(afterRest).toEqual(beforeRest)
+
+  await hook('SessionStart', {
+    source: 'resume',
+    session_id: sessionId,
+    transcript_path: pathC
+  })
+  const onC = row()
+  expect(onC.providerSession?.transcriptPath).toBe(pathC)
+  server.recordLaunchResumeIdentity({
+    paneKey: PANE,
+    worktreeId: 'wt-1',
+    agentType: 'claude',
+    providerSession: { key: 'session_id', id: sessionId, transcriptPath: pathB },
+    movedFrom: pathZ,
+    launchedAt: Date.now() + 10
+  })
+  expect(row()).toEqual(onC)
+
+  server.reconcileEndedProcessForPaneKeys([PANE], {
+    preserveResumeIdentity: true,
+    confirmedExit: 'proven'
+  })
+  const ended = row()
+  expect(ended.agentEnded).toBe(true)
+  server.recordLaunchResumeIdentity({
+    paneKey: PANE,
+    worktreeId: 'wt-1',
+    agentType: 'claude',
+    providerSession: { key: 'session_id', id: sessionId, transcriptPath: pathB },
+    movedFrom: pathC,
+    launchedAt: Date.now() + 20
+  })
+  expect(row()).toEqual(ended)
+})

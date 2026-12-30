@@ -50,6 +50,9 @@ export class LaunchIdentityIngest {
       return
     }
     const previous = this.parts.rows.get(paneKey)
+    if (!canMoveFrom(previous, event.movedFrom)) {
+      return
+    }
     // Check saved turn authority before the new process forgets its predecessor's exit.
     const savedIdentity = !previous ? this.parts.agents.identityOf(paneKey) : null
     this.parts.exits.forgetBefore(paneKey, event.launchedAt)
@@ -69,8 +72,7 @@ export class LaunchIdentityIngest {
         const relaunched = previous.restoredUnconfirmed && previous.receivedAt < event.launchedAt
         // A late hook from the replaced process can be newer than the launch.
         const moved =
-          event.launchedAt > 0 &&
-          event.agentType === 'codex' &&
+          (event.movedFrom || (event.launchedAt > 0 && event.agentType === 'codex')) &&
           event.providerSession.transcriptPath !== undefined &&
           event.providerSession.transcriptPath !== previous.providerSession?.transcriptPath
         if (moved || relaunched) {
@@ -137,4 +139,8 @@ export class LaunchIdentityIngest {
     }
     this.parts.applier.apply(identity, { origin: 'launch' })
   }
+}
+
+function canMoveFrom(row: EnrichedAgentHookEventPayload | undefined, from?: string): boolean {
+  return !from || (row?.providerSession?.transcriptPath === from && !row.agentPresence?.ended)
 }

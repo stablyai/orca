@@ -1,5 +1,16 @@
-import { rmSync } from 'node:fs'
-import { afterEach, expect, it } from 'vitest'
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import type * as fsPromises from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import {
+  buildBody,
+  PANE as HOOK_PANE,
+  postHookEvent
+} from '../../../agent-hooks/server/testing/server.test-fixtures'
+import { installClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import {
   LEAF_B,
   setupMainOwnedWorkspace,
@@ -28,6 +39,36 @@ const TAB_ID = 'tab-new'
 const PTY_ID = 'pty-new'
 const INCARNATION = 'incarnation-new'
 const HANDLE = 'term_33333333-3333-4333-8333-333333333333'
+
+const statGate = vi.hoisted(
+  (): {
+    beforeJsonlStat: ((path: string) => Promise<void> | void) | null
+    afterJsonlStat: ((path: string) => void) | null
+  } => ({
+    beforeJsonlStat: null,
+    afterJsonlStat: null
+  })
+)
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const real = await importOriginal<typeof fsPromises>()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: wrapper preserves fs.promises.stat overloads while gating only bigint .jsonl stats.
+  const stat = (async (path: Parameters<typeof real.stat>[0], options?: { bigint?: boolean }) => {
+    const isJsonlBigInt = String(path).endsWith('.jsonl') && options?.bigint === true
+    if (isJsonlBigInt && statGate.beforeJsonlStat) {
+      await statGate.beforeJsonlStat(String(path))
+    }
+    try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: passes through original stat options.
+      return await real.stat(path, options as Parameters<typeof real.stat>[1])
+    } finally {
+      if (isJsonlBigInt && statGate.afterJsonlStat) {
+        statGate.afterJsonlStat(String(path))
+      }
+    }
+  }) as typeof real.stat
+  return { ...real, stat, default: { ...real, stat } }
+})
 
 it('lists a new terminal under its own handle while its pane binding is still saving', async () => {
   const { runtime, bindPane, session, setSession } = await setupMainOwnedWorkspace()
@@ -256,3 +297,176 @@ function commit(
     response: { id: PTY_ID }
   })
 }
+
+it('updates a Claude resume row only when the target folder links the same file and the terminal stays live', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-spawn-claude-transcript-'))
+  temporaryDirectories.push(root)
+  const sessionId = '11111111-1111-4111-8111-111111111112'
+  const home = (id: string) =>
+    id === 'default' ? join(root, '.claude') : join(root, 'profiles', id, 'home')
+  const tail = join('projects', '-repo', `${sessionId}.jsonl`)
+  const transcript = (id: string) => join(home(id), tail)
+  const ptyIds = ['pty-linked', 'pty-private', 'pty-replaced-old', 'pty-replaced-new']
+
+  mkdirSync(dirname(transcript('default')), { recursive: true })
+  writeFileSync(transcript('default'), '{"x":1}\n')
+  for (const id of ['z', 'b']) {
+    mkdirSync(home(id), { recursive: true })
+    symlinkSync(join(home('default'), 'projects'), join(home(id), 'projects'), 'junction')
+  }
+  mkdirSync(dirname(transcript('p')), { recursive: true })
+  copyFileSync(transcript('default'), transcript('p'))
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: transcript path resolution reads only systemDefaultHome, savedAccounts, and accountHome.
+  installClaudeProfileRouter({
+    systemDefaultHome: () => home('default'),
+    savedAccounts: () => ['z', 'b', 'p'].map((id) => ({ id })),
+    accountHome: home
+  } as unknown as ClaudeProfileRouter)
+  await agentHookServer.start({ env: 'production', userDataPath: root })
+
+  const rowPath = () =>
+    agentHookServer.getStatusSnapshotForPane(HOOK_PANE)[0]?.providerSession?.transcriptPath
+  const seedTurnOnZ = async () => {
+    agentHookServer.dropStatusEntry(HOOK_PANE)
+    await postHookEvent(
+      agentHookServer,
+      buildBody(
+        { session_id: sessionId, prompt: 'hello', transcript_path: transcript('z') },
+        { hookEventName: 'UserPromptSubmit' }
+      )
+    )
+    await postHookEvent(
+      agentHookServer,
+      buildBody(
+        {
+          session_id: sessionId,
+          transcript_path: transcript('z'),
+          last_assistant_message: 'Done.',
+          background_tasks: []
+        },
+        { hookEventName: 'Stop' }
+      )
+    )
+  }
+  const commitClaudeResume = (ptyId: string, incarnationId: string, targetAccount: string) =>
+    commitPtySpawn({
+      state: {
+        deps: { runtime: undefined, sendPtySpawnedToRenderer: () => {} },
+        args: {
+          cols: 80,
+          rows: 24,
+          worktreeId: 'wt-1',
+          tabId: 'tab-1',
+          launchAgent: 'claude',
+          resumeProviderSession: {
+            key: 'session_id',
+            id: sessionId,
+            transcriptPath: transcript('z')
+          }
+        },
+        result: { id: ptyId, incarnationId },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a commit without a pane binding never invokes provider shutdown.
+        provider: {} as IPtyProvider,
+        cwd: undefined,
+        metadataLeafId: null,
+        pendingRegistrationPtyId: null,
+        effectiveSessionAppId: undefined,
+        stablePaneOwner: null,
+        provisionalPtySize: undefined,
+        isDaemonHostSpawn: false,
+        selectedCodexHomePath: null,
+        codexLaunchAccount: null,
+        spawnOptions: {},
+        codexSelectionTarget: { runtime: 'host' },
+        codexHomeLaunchStartedAt: new Date(1),
+        codexHomeLaunchStartedSequence: undefined,
+        reattachedCodexHomeRoutes: new Map(),
+        launchCommand: `claude --resume ${sessionId}`,
+        claudeAuth: { configDir: home(targetAccount), runtime: 'host' },
+        preSpawnHiddenMarkId: null
+      },
+      nativeWindowsConptySpawn: false,
+      seedPaneKey: null,
+      registration: {
+        store: undefined,
+        worktreeId: 'wt-1',
+        shellOverride: undefined,
+        rendererLaunchAuthority: null,
+        launchedAgent: 'claude',
+        freshSpawn: true
+      },
+      preAllocatedHandle: null,
+      paneKey: HOOK_PANE,
+      resumeArgvDropped: false,
+      codexLaunchEnv: undefined,
+      initiallyHidden: false,
+      hiddenDelivery: 'runtime-owned',
+      response: { id: ptyId }
+    })
+
+  try {
+    // 1. Linked folder corrects the row asynchronously without delaying commit.
+    await seedTurnOnZ()
+    await commitClaudeResume('pty-linked', 'inc-linked', 'b')
+    expect(rowPath()).toBe(transcript('z'))
+    await vi.waitFor(() => {
+      expect(rowPath()).toBe(transcript('b'))
+    })
+    clearProviderPtyState('pty-linked', { exitProven: true })
+
+    // 2. Private projects folder with its own copy fails sameFile and keeps Z.
+    await seedTurnOnZ()
+    let privateChecks = 0
+    const privateDone = Promise.withResolvers<void>()
+    statGate.afterJsonlStat = () => {
+      privateChecks += 1
+      if (privateChecks === 2) {
+        privateDone.resolve()
+      }
+    }
+    await commitClaudeResume('pty-private', 'inc-private', 'p')
+    await privateDone.promise
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(rowPath()).toBe(transcript('z'))
+    statGate.afterJsonlStat = null
+    clearProviderPtyState('pty-private', { exitProven: true })
+
+    // 3. Terminal replaced while the check is held leaves the new terminal's row untouched.
+    await seedTurnOnZ()
+    const entered = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const finished = Promise.withResolvers<void>()
+    let beforeChecks = 0
+    let afterChecks = 0
+    statGate.beforeJsonlStat = async () => {
+      beforeChecks += 1
+      if (beforeChecks === 1) {
+        entered.resolve()
+        await release.promise
+      }
+    }
+    statGate.afterJsonlStat = () => {
+      afterChecks += 1
+      if (afterChecks === 2) {
+        finished.resolve()
+      }
+    }
+    await commitClaudeResume('pty-replaced-old', 'inc-1', 'b')
+    await entered.promise
+    clearProviderPtyState('pty-replaced-old', { exitProven: true })
+    await commitClaudeResume('pty-replaced-new', 'inc-2', 'z')
+    release.resolve()
+    await finished.promise
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(rowPath()).toBe(transcript('z'))
+  } finally {
+    statGate.beforeJsonlStat = null
+    statGate.afterJsonlStat = null
+    for (const id of ptyIds) {
+      clearProviderPtyState(id, { exitProven: true })
+    }
+    agentHookServer.stop()
+    installClaudeProfileRouter(undefined)
+  }
+})

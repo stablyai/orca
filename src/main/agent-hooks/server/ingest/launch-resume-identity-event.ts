@@ -5,6 +5,8 @@ export type LaunchResumeIdentityEvent = {
   worktreeId?: string
   agentType: string
   providerSession: AgentProviderSessionMetadata
+  /** Only corrects a live row that still names this path. */
+  movedFrom?: string
   /** When the pane's process launched; a row reported since then is the agent's own. */
   launchedAt: number
 }

@@ -164,7 +164,9 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     worktreeId: args.worktreeId,
     launchedAt: state.codexHomeLaunchStartedAt,
     resumeArgvDropped: input.resumeArgvDropped,
-    result
+    result,
+    claudeAuth: state.claudeAuth,
+    launchCommand: state.launchCommand
   })
   if (restore) {
     try {

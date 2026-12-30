@@ -86,6 +86,7 @@ export type PtySpawnCommitState = {
   spawnRequestedAt?: number
   reattachedCodexHomeRoutes: Map<string, CodexPaneHomeRoute | null>
   launchCommand: string | undefined
+  claudeAuth?: { configDir: string; runtime?: 'host' | 'wsl' } | null
   terminalMcp?: TerminalMcpPaneLaunch | null
   preSpawnHiddenMarkId: string | null
   replacedPaneOwner?: ReplacedPaneOwner | null
