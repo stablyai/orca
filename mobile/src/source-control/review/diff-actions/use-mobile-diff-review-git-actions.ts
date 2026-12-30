@@ -5,7 +5,7 @@ import type { ConnectionState } from '../../../transport/connection/connection-s
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refusal-message'
 import { reviewGitDiscard } from './mobile-diff-review-git-operations'
-import { triggerError, triggerMediumImpact } from '../../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 import type { StagingQueueHandle } from '../../changes/use-staging-queue'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
 
@@ -35,8 +35,7 @@ export function useMobileDiffReviewGitActions(input: GitActionsInput) {
         return
       }
       setBusyAction(`git.discard:${item.filePath}`)
-      // Discard follows a destructive confirm, which is the medium kind.
-      triggerMediumImpact()
+      triggerSelection()
       const failureMessage = translate(
         'session.useDiffReviewGitActions.actionFailed',
         'Source control action failed'

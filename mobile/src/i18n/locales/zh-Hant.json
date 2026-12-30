@@ -235,11 +235,13 @@
       "systemMono": "系統等寬",
       "defaultFont": "預設",
       "resetFont": "重設字型設定",
-      "phoneSize": "保持手機尺寸",
+      "fontReset": "已重設字型設定",
+      "phoneSize": "永不",
       "offline": "離線",
       "fontAndSize": "字型與大小",
       "keyRow": "按鍵列",
-      "leaveAppFooter": "計時結束後恢復桌面尺寸。",
+      "leaveAppFooter": "終端機何時恢復為電腦尺寸。選擇「永不」則保持手機尺寸。",
+      "leaveAppSaveFailed": "{{name}} 的選擇未儲存，請再試一次。",
       "noComputers": "尚未配對任何電腦。",
       "pinchFooter": "在終端機中用雙指縮放即可變更大小。",
       "reorderKeys": "調整按鍵順序",
@@ -330,12 +332,13 @@
     "stream": {
       "updateApp": "請更新 Orca App，才能在這裡串流瀏覽器分頁。",
       "hostCannotStream": "此主機無法在這裡串流瀏覽器分頁。",
-      "checking": "正在檢查電腦是否支援瀏覽器串流。",
       "pageUnavailable": "瀏覽器頁面尚未就緒。",
       "timedOut": "瀏覽器串流逾時。",
       "stopped": "串流已停止",
       "dialogTitle": "瀏覽器對話框",
-      "failed": "瀏覽器串流失敗。"
+      "failed": "瀏覽器串流失敗。",
+      "noPictureFrom": "沒有收到 {{host}} 的畫面。它的顯示器可能已關閉。",
+      "noPicture": "沒有收到電腦的畫面。它的顯示器可能已關閉。"
     },
     "loadFailure": {
       "retry": "重試",
@@ -1868,6 +1871,7 @@
   },
   "common": {
     "details": "詳情",
+    "undo": "復原",
     "hideDetails": "隱藏詳情",
     "back": "返回",
     "cancel": "取消",
@@ -2313,7 +2317,9 @@
       "delete": "刪除",
       "deleteKey": "刪除 {{label}}",
       "yourKeys": "你的按鍵",
-      "resetKeys": "重設按鍵"
+      "resetKeys": "重設按鍵",
+      "resetTitle": "要重設按鍵列嗎？",
+      "resetMessage": "工具列、按鍵及其順序會恢復預設。你自己的按鍵會保留。"
     },
     "useCodexResetCreditAction": {
       "confirmTitle": "要使用速率限制重設額度嗎？",
@@ -2336,7 +2342,8 @@
       "modelExtracting": "{{size}} · 解壓縮中…",
       "modelProgress": "{{size}} · {{progress}}%",
       "modelSize": "{{size}} MB",
-      "recommended": "推薦"
+      "recommended": "推薦",
+      "needsKey": "需要 OpenAI 金鑰。請在電腦上的 Orca 中新增。"
     },
     "workspaceDetailPlaceholder": {
       "description": "從側邊欄選擇工作區，即可在這裡開啟其終端機。",
@@ -3345,6 +3352,7 @@
     },
     "feed": {
       "nothingNeedsYou": "目前沒有需要你處理的事項",
+      "nothingWasWaiting": "截至 {{time}}，沒有等待你處理的事項",
       "moreInSessions": "「討論串」中還有 {{count}} 個",
       "ask": {
         "plan": "計畫等待你審閱",
@@ -4297,7 +4305,9 @@
       "titleOthers_other": "要關閉其他 {{count}} 個分頁嗎？",
       "confirm_other": "關閉 {{count}} 個分頁",
       "titleOthers_one": "要關閉其他 {{count}} 個分頁嗎？",
-      "confirm_one": "關閉 {{count}} 個分頁"
+      "confirm_one": "關閉 {{count}} 個分頁",
+      "stops_one": "{{count}} 個代理程式尚未完成。關閉後會停止。",
+      "stops_other": "{{count}} 個代理程式尚未完成。關閉後會停止。"
     },
     "commandDock": {
       "liveInputHint": "輸入的文字會直接傳送至目前使用中的終端機",
@@ -5255,6 +5265,9 @@
     },
     "terminal": {
       "inputLabel": "終端機輸入"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "未傳送，正在重新連線"
     }
   },
   "settings": {
@@ -5359,7 +5372,9 @@
       "spacingCompact": "緊密",
       "spacingDefault": "預設",
       "spacingRelaxed": "寬鬆",
-      "reset": "重設文字設定"
+      "reset": "重設文字設定",
+      "resetDone": "已重設文字設定",
+      "sample": "測試失敗是因為它讀取回覆**太早**。現在它會等待。\n\n- 42 個測試全部通過\n- 用 `pnpm test resume` 檢查"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "無法載入通知傳送設定。請重新開啟此畫面再試一次。",
@@ -5415,16 +5430,13 @@
       "pseudoLanguage": "偽語系（en-XA）"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "連線至電腦以管理語音設定。",
       "deleteFailed": "刪除失敗",
       "autoMode": "自動",
       "downloadFailed": "下載失敗",
       "holdMode": "按住",
       "loadFailed": "無法載入語音設定",
-      "loadFailedMessage": "無法載入語音設定。",
       "noneSelected": "尚未選擇",
       "selectModelFailed": "無法選擇模型",
-      "loading": "正在載入語音設定…",
       "toggleModeHint": "點一下開始，再點一下停止",
       "holdModeHint": "按住時說話",
       "autoModeHint": "點一下開始，再點一下停止；在電腦上則按住快速鍵",
@@ -5451,7 +5463,9 @@
       "download": "下載到此手機",
       "downloadSize": "約 {{size}} MB",
       "phoneChecking": "正在檢查…",
-      "footer": "「自動」會在可行時使用此手機。"
+      "footer": "「自動」會在可行時使用此手機。",
+      "saveFailed": "你的選擇未儲存，請再試一次。",
+      "downloadFailed": "語言未下載。請檢查連線後再試一次。"
     },
     "bots": {
       "memoryAlreadySaved": "這條已經在記憶裡了",
@@ -6078,7 +6092,7 @@
       "stageAll": "暫存全部",
       "mergedCleanly": "無衝突合併",
       "unstageAll": "全部取消暫存",
-      "onThisBranch": "此分支上 {{count}}",
+      "onThisBranchHeading": "此分支上",
       "versusBase": "對比 {{base}}"
     },
     "diff": {
@@ -6222,7 +6236,6 @@
       "allTeams": "所有團隊",
       "changeStatus": "更改狀態",
       "statesFailed": "無法載入狀態。請重新開啟以再試一次。",
-      "linearIssue": "Linear 議題",
       "loadingStates": "正在載入狀態…",
       "noStates": "沒有可用的狀態",
       "switchWorkspaceFailed": "無法切換工作區",
@@ -6287,9 +6300,12 @@
       "copyTextFailed": "複製文字失敗",
       "githubMergeConflicts": "GitHub 回報合併衝突。請在 GitHub 中開啟以繼續。",
       "mergeFailed": "合併失敗",
-      "updateGitLabItemFailed": "更新 GitLab 項目失敗",
       "updateLinearIssueFailed": "更新 Linear 議題失敗",
-      "openWorkspace": "開啟工作區"
+      "openWorkspace": "開啟工作區",
+      "closed": "已關閉 {{item}}",
+      "reopened": "已重新開啟 {{item}}",
+      "merged": "已合併 {{item}}",
+      "mergeScheduled": "{{item}} 將在就緒後合併"
     },
     "itemDetailContent": {
       "checks": "檢查項目",
@@ -6349,7 +6365,6 @@
       "linearCreatedDescription": "由你建立的議題",
       "mergedState": "已合併",
       "myIssues": "我的議題",
-      "noGrouping": "沒有分組",
       "openState": "開放",
       "priority": "優先等級",
       "repository": "存放庫",
@@ -6435,7 +6450,6 @@
       "workspace": "工作區"
     },
     "reviewerLinear": {
-      "issues": "議題",
       "unassigned": "未指派"
     },
     "screenChrome": {
@@ -6609,7 +6623,6 @@
       "noSupportedViews": "此專案沒有支援的檢視。",
       "selectProjectFailed": "選擇專案失敗",
       "updateGitHubItemFailed": "更新 GitHub 項目失敗",
-      "updateGitHubStatusFailed": "更新 GitHub 狀態失敗",
       "updateItemFailed": "更新項目失敗",
       "updateStatusFailed": "更新狀態失敗"
     },
@@ -6620,23 +6633,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "緊急",
-      "closePullRequestTitle": "關閉 PR",
-      "closePrConfirm": "要關閉 PR #{{number}} 嗎？",
-      "closePrLabel": "關閉 PR",
-      "reopenPullRequestTitle": "重新開啟 PR",
-      "reopenPrConfirm": "要重新開啟 PR #{{number}} 嗎？",
-      "reopenPrLabel": "重新開啟 PR",
-      "closeMergeRequestTitle": "關閉合併請求",
-      "closeMrConfirm": "要關閉合併請求 #{{number}} 嗎？",
-      "closeMrLabel": "關閉合併請求",
-      "reopenMergeRequestTitle": "重新開啟合併請求",
-      "reopenMrConfirm": "要重新開啟合併請求 #{{number}} 嗎？",
-      "reopenMrLabel": "重新開啟合併請求",
-      "closeIssueTitle": "關閉議題",
-      "closeIssueConfirm": "要關閉議題 #{{number}} 嗎？",
-      "reopenIssueTitle": "重新開啟議題",
-      "reopenIssueConfirm": "要重新開啟議題 #{{number}} 嗎？",
-      "detailsNotLoaded": "詳細資訊尚未載入。"
+      "detailsNotLoaded": "詳細資訊尚未載入。",
+      "closeConfirm": "關閉 {{item}}？",
+      "reopenConfirm": "重新開啟 {{item}}？"
     },
     "repositories": {
       "count_one": "{{count}} 個存放庫",
@@ -6673,10 +6672,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "在你的電腦上安裝 glab 並在那裡登入。"
+      "gitlabHint": "在你的電腦上安裝 glab 並在那裡登入。",
+      "githubHint": "在你的電腦上安裝 gh 並在那裡登入。"
     },
     "tabs": {
       "forYou": "與你相關"
+    },
+    "setUpGitHub": {
+      "title": "在 {{computer}} 上設定 GitHub",
+      "steps": "在那台電腦上安裝 GitHub CLI，然後執行 gh auth login。"
     }
   },
   "terminal": {
@@ -6949,7 +6953,6 @@
       "hostUnavailable": "此主機無法使用自動化。請更新該主機上的 Orca 後重新連線。",
       "hostUnreachable": "無法連線至此主機。請重新連線並重新整理以檢查其目前狀態。",
       "actionFailed": "無法在主機上完成此操作。請重新整理後再試。",
-      "dispatched": "已派送",
       "skippedPrecheck": "已略過 · 預先檢查",
       "skippedHostUnavailable": "已略過 · 主機無法使用",
       "skippedSignInNeeded": "已略過 · 需要登入",
@@ -8541,7 +8544,7 @@
         "done": "完成",
         "changeStatus": "更改狀態",
         "openChat": "開啟 {{chat}}",
-        "cancelShort": "取消"
+        "cancelItem": "取消項目"
       },
       "stale": {
         "confirm_other": "要取消 {{count}} 個已停滯的項目嗎？",

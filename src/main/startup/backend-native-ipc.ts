@@ -1,4 +1,5 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { installServeSimControlOriginPolicy } from '../emulator/serve-sim-control-origin'
+import { app, BrowserWindow, ipcMain, session } from 'electron'
 import { normalizeComputerAwakeMode } from '../../shared/app-lifecycle/computer-awake-mode'
 import { FILESYSTEM_DOWNLOAD_CHANNELS } from '../../shared/backend/backend-filesystem-ipc-channels'
 import { hiddenKeybindingActionIds } from '../../shared/keybindings/hidden-actions'
@@ -129,6 +130,10 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   const { nativeSettings, canonicalUserDataPath } = options
   let disposed = false
 
+  installServeSimControlOriginPolicy(
+    session.defaultSession,
+    app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
+  )
   registerLazyBrowserHubHandlers((hub, registrar) =>
     hub.registerBrowserHandlers(nativeSettings, registrar)
   )

@@ -68,10 +68,26 @@ function movedTo(
           .map((entry) => entry.path)
       : []
   )
+  const deleted = new Set(
+    moving
+      .filter((entry) => entry.area === 'unstaged' && entry.status === 'deleted')
+      .map((entry) => entry.path)
+  )
+  // Added and then deleted again: once the index follows, nothing of it is left.
+  const gone = new Set(
+    moving
+      .filter(
+        ({ area, status, path }) => area === 'staged' && status === 'added' && deleted.has(path)
+      )
+      .map((entry) => entry.path)
+  )
   return entries.flatMap((entry) => {
     const side = sideOf(entry)
     if (!paths.has(entry.path) || side === undefined) {
       return [entry]
+    }
+    if (gone.has(entry.path)) {
+      return []
     }
     if (side === to) {
       return leftNew.has(entry.path) ? [] : [entry]

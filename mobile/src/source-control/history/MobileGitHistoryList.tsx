@@ -87,6 +87,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   const [pushBarHeight, setPushBarHeight] = useState(0)
   const { loaded, error, pulling, moreState, loadMore, reload, pull, clearError } =
     useMobileGitHistoryPages({
+      hostId,
       client,
       connState,
       worktreeId,

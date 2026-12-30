@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { CircleAlert, SquareTerminal } from 'lucide-react-native'
+import { CircleAlert, KeyRound, SquareTerminal } from 'lucide-react-native'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import { describeLoadError } from '../components/feedback/load-error-description'
 import { formatOfflineAsOfTime } from '../components/host-connection/offline-as-of-time'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import type { ConnectionState } from '../transport/connection/connection-state'
+import { MobileSessionOpeningBody } from './MobileSessionOpening'
 import { useLastSessionTabsAt } from './tabs/mobile-session-last-tabs'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { useDesktopLinkPairingCopy } from '../components/host-connection/desktop-link-pairing-copy'
@@ -59,10 +60,26 @@ export function MobileSessionContentState({
       <MobileOfflineState hostName={hostName} />
     )
   }
-  if (connState !== 'connected') {
+  if (connState === 'auth-failed') {
     return (
       <MobileStateView
-        loading
+        icon={KeyRound}
+        title={t('worktree.hostWorkspaceListStates.pairingRefused', 'Pairing was refused')}
+        message={t(
+          'worktree.hostWorkspaceListStates.pairAgain',
+          'Pair again from Orca on your computer.'
+        )}
+        action={{
+          label: t('components.authFailedBannerActions.repair', 'Re-pair'),
+          onPress: () => router.push('/pair-scan')
+        }}
+      />
+    )
+  }
+  if (connState !== 'connected') {
+    return (
+      <MobileSessionOpeningBody
+        connecting
         title={
           hostName
             ? t('session.contentState.connectingTo', 'Connecting to {{host}}…', { host: hostName })
@@ -87,7 +104,9 @@ export function MobileSessionContentState({
     )
   }
   if (loading) {
-    return <MobileStateView loading title={t('session.presentation.loadingTabs', 'Loading tabs')} />
+    return (
+      <MobileSessionOpeningBody title={t('session.presentation.loadingTabs', 'Loading tabs')} />
+    )
   }
   if (creating) {
     return <MobileStateView loading title={t('session.activeContent.creatingTab', 'Creating...')} />

@@ -307,11 +307,13 @@
       "systemMono": "システム等幅",
       "defaultFont": "デフォルト",
       "resetFont": "フォント設定をリセット",
-      "phoneSize": "スマートフォンサイズ",
+      "fontReset": "フォント設定をリセットしました",
+      "phoneSize": "戻さない",
       "offline": "オフライン",
       "fontAndSize": "フォントとサイズ",
       "keyRow": "キー列",
-      "leaveAppFooter": "タイマー設定時のみデスクトップサイズに戻ります。",
+      "leaveAppFooter": "ターミナルをコンピュータのサイズに戻すまでの時間です。「戻さない」ではスマートフォンのサイズのままです。",
+      "leaveAppSaveFailed": "{{name}} の選択を保存できませんでした。もう一度お試しください。",
       "noComputers": "ペアリングされたコンピュータはまだありません。",
       "pinchFooter": "ターミナルでピンチ操作すると、サイズを変更できます。",
       "reorderKeys": "キーを並べ替え",
@@ -402,12 +404,13 @@
     "stream": {
       "updateApp": "ここでブラウザのタブをストリーミングするには、Orca アプリを更新してください。",
       "hostCannotStream": "このホストはブラウザのタブをここにストリーミングできません。",
-      "checking": "デスクトップのブラウザストリーミングへの対応を確認しています。",
       "pageUnavailable": "ブラウザのページはまだ利用できません。",
       "timedOut": "ブラウザのストリーミングがタイムアウトしました。",
       "stopped": "ストリーミングが停止しました",
       "dialogTitle": "ブラウザダイアログ",
-      "failed": "ブラウザストリームに失敗しました。"
+      "failed": "ブラウザストリームに失敗しました。",
+      "noPictureFrom": "{{host}}から映像が届きません。画面がオフになっている可能性があります。",
+      "noPicture": "コンピュータから映像が届きません。画面がオフになっている可能性があります。"
     },
     "loadFailure": {
       "retry": "再試行",
@@ -1938,6 +1941,7 @@
   },
   "common": {
     "details": "詳細",
+    "undo": "元に戻す",
     "loadError": {
       "title": "読み込めません",
       "generic": "問題が発生しました。再試行してください。",
@@ -2383,7 +2387,9 @@
       "delete": "削除",
       "deleteKey": "{{label}} を削除",
       "yourKeys": "自分のキー",
-      "resetKeys": "キーをリセット"
+      "resetKeys": "キーをリセット",
+      "resetTitle": "キー列をリセットしますか？",
+      "resetMessage": "ツールバー、キー、並び順が初期設定に戻ります。自分で作ったキーは残ります。"
     },
     "useCodexResetCreditAction": {
       "confirmTitle": "レート制限のリセット枠を使用しますか？",
@@ -2406,7 +2412,8 @@
       "modelExtracting": "{{size}} · 展開中…",
       "modelProgress": "{{size}} · {{progress}}%",
       "modelSize": "{{size}} MB",
-      "recommended": "推奨"
+      "recommended": "推奨",
+      "needsKey": "OpenAI キーが必要です。コンピュータの Orca で追加してください。"
     },
     "workspaceDetailPlaceholder": {
       "description": "サイドバーからワークスペースを選択すると、そのターミナルがここに開きます。",
@@ -3414,6 +3421,7 @@
     },
     "feed": {
       "nothingNeedsYou": "確認が必要なものはありません",
+      "nothingWasWaiting": "{{time}} 時点で、待っているものはありませんでした",
       "moreInSessions": "スレッドにあと {{count}} 件",
       "ask": {
         "plan": "プランの確認待ち",
@@ -4366,7 +4374,9 @@
       "titleOthers_other": "他の {{count}} 個のタブを閉じますか？",
       "confirm_other": "{{count}} 個のタブを閉じる",
       "titleOthers_one": "他の {{count}} 個のタブを閉じますか？",
-      "confirm_one": "{{count}} 個のタブを閉じる"
+      "confirm_one": "{{count}} 個のタブを閉じる",
+      "stops_one": "{{count}} 個の Agent がまだ完了していません。閉じると停止します。",
+      "stops_other": "{{count}} 個の Agent がまだ完了していません。閉じると停止します。"
     },
     "commandDock": {
       "liveInputHint": "入力したテキストは、選択中のターミナルに直接送信されます。",
@@ -5324,6 +5334,9 @@
     },
     "terminalSelection": {
       "selectAll": "すべて選択"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "送信されませんでした。再接続中です"
     }
   },
   "settings": {
@@ -5428,7 +5441,9 @@
       "spacingCompact": "コンパクト",
       "spacingDefault": "デフォルト",
       "spacingRelaxed": "ゆったり",
-      "reset": "テキスト設定をリセット"
+      "reset": "テキスト設定をリセット",
+      "resetDone": "テキスト設定をリセットしました",
+      "sample": "返信を読むのが**早すぎて**テストが失敗していました。今は待つようにしました。\n\n- 42 件のテストすべてに合格\n- `pnpm test resume` で確認できます"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "通知の配信設定を読み込めませんでした。再試行するには、この画面を開き直してください。",
@@ -5484,16 +5499,13 @@
       "pseudoLanguage": "疑似言語 (en-XA)"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "音声設定を管理するには、デスクトップに接続してください。",
       "deleteFailed": "削除に失敗しました",
       "autoMode": "自動",
       "downloadFailed": "ダウンロードに失敗しました",
       "holdMode": "ホールド",
       "loadFailed": "音声設定の読み込みに失敗しました。",
-      "loadFailedMessage": "音声設定の読み込みに失敗しました。",
       "noneSelected": "未選択",
       "selectModelFailed": "モデルを選択できませんでした",
-      "loading": "音声設定を読み込み中…",
       "toggleModeHint": "タップで開始、もう一度タップで停止",
       "holdModeHint": "押している間に話す",
       "autoModeHint": "タップで開始と停止、コンピュータではショートカットを長押し",
@@ -5520,7 +5532,9 @@
       "download": "この端末にダウンロード",
       "downloadSize": "約 {{size}} MB",
       "phoneChecking": "確認中…",
-      "footer": "「自動」では、可能な場合にこの端末を使用します。"
+      "footer": "「自動」では、可能な場合にこの端末を使用します。",
+      "saveFailed": "選択を保存できませんでした。もう一度お試しください。",
+      "downloadFailed": "言語をダウンロードできませんでした。接続を確認して、もう一度お試しください。"
     },
     "bots": {
       "memoryAlreadySaved": "その内容はすでにメモリーにあります。",
@@ -6147,7 +6161,7 @@
       "stageAll": "すべてステージ",
       "mergedCleanly": "競合なくマージ済み",
       "unstageAll": "すべてのステージを解除",
-      "onThisBranch": "このブランチ {{count}}",
+      "onThisBranchHeading": "このブランチ",
       "versusBase": "{{base}} と比較"
     },
     "diff": {
@@ -6185,7 +6199,6 @@
       "allTeams": "全チーム",
       "changeStatus": "ステータスを変更",
       "statesFailed": "ステータスを読み込めませんでした。開き直して再試行してください。",
-      "linearIssue": "Linear Issue",
       "loadingStates": "ステータスを読み込み中…",
       "noStates": "利用可能なステータスがありません。",
       "switchWorkspaceFailed": "ワークスペースの切り替えに失敗しました",
@@ -6258,9 +6271,12 @@
       "copyTextFailed": "テキストのコピーに失敗しました",
       "githubMergeConflicts": "GitHub でマージ競合が報告されています。続行するには GitHub で開いてください。",
       "mergeFailed": "マージに失敗しました",
-      "updateGitLabItemFailed": "GitLab 項目の更新に失敗しました",
       "updateLinearIssueFailed": "Linear Issue の更新に失敗しました",
-      "openWorkspace": "ワークスペースを開く"
+      "openWorkspace": "ワークスペースを開く",
+      "closed": "{{item}} を閉じました",
+      "reopened": "{{item}} を再オープンしました",
+      "merged": "{{item}} をマージしました",
+      "mergeScheduled": "{{item}} は準備ができ次第マージされます"
     },
     "itemDetailContent": {
       "checks": "チェック",
@@ -6320,7 +6336,6 @@
       "linearCreatedDescription": "自分が作成した Issue",
       "mergedState": "マージ済み",
       "myIssues": "自分の Issue",
-      "noGrouping": "グループ化なし",
       "openState": "オープン",
       "priority": "優先度",
       "repository": "リポジトリ",
@@ -6504,7 +6519,6 @@
       "workspace": "ワークスペース"
     },
     "reviewerLinear": {
-      "issues": "Issue",
       "unassigned": "未割り当て"
     },
     "screenChrome": {
@@ -6678,7 +6692,6 @@
       "noSupportedViews": "このプロジェクトにはサポートされているビューがありません。",
       "selectProjectFailed": "プロジェクトの選択に失敗しました",
       "updateGitHubItemFailed": "GitHub 項目の更新に失敗しました",
-      "updateGitHubStatusFailed": "GitHub ステータスの更新に失敗しました",
       "updateItemFailed": "項目の更新に失敗しました",
       "updateStatusFailed": "ステータスの更新に失敗しました"
     },
@@ -6689,23 +6702,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "緊急",
-      "closePullRequestTitle": "PR を閉じる",
-      "closePrConfirm": "PR #{{number}} を閉じますか？",
-      "closePrLabel": "PR を閉じる",
-      "reopenPullRequestTitle": "PR を再オープン",
-      "reopenPrConfirm": "PR #{{number}} を再オープンしますか？",
-      "reopenPrLabel": "PR を再オープン",
-      "closeMergeRequestTitle": "MR を閉じる",
-      "closeMrConfirm": "MR #{{number}} を閉じますか？",
-      "closeMrLabel": "MR を閉じる",
-      "reopenMergeRequestTitle": "MR を再オープン",
-      "reopenMrConfirm": "MR #{{number}} を再オープンしますか？",
-      "reopenMrLabel": "MR を再オープン",
-      "closeIssueTitle": "Issue を閉じる",
-      "closeIssueConfirm": "Issue #{{number}} を閉じますか？",
-      "reopenIssueTitle": "Issue を再オープン",
-      "reopenIssueConfirm": "Issue #{{number}} を再オープンしますか？",
-      "detailsNotLoaded": "詳細はまだ読み込まれていません。"
+      "detailsNotLoaded": "詳細はまだ読み込まれていません。",
+      "closeConfirm": "{{item}} を閉じますか？",
+      "reopenConfirm": "{{item}} を再オープンしますか？"
     },
     "repositories": {
       "count_one": "{{count}} 件のリポジトリ",
@@ -6742,10 +6741,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "コンピューターに glab をインストールして、そこでサインインしてください。"
+      "gitlabHint": "コンピューターに glab をインストールして、そこでサインインしてください。",
+      "githubHint": "コンピューターに gh をインストールして、そこでサインインしてください。"
     },
     "tabs": {
       "forYou": "あなた向け"
+    },
+    "setUpGitHub": {
+      "title": "{{computer}} で GitHub を設定",
+      "steps": "そこに GitHub CLI をインストールし、gh auth login を実行してください。"
     }
   },
   "terminal": {
@@ -7017,7 +7021,6 @@
       "hostUnavailable": "このホストでは自動化を利用できません。ホストの Orca を更新して再接続してください。",
       "hostUnreachable": "このホストに接続できませんでした。再接続し、更新して現在の状態を確認してください。",
       "actionFailed": "ホストでこの操作を完了できませんでした。更新して再試行してください。",
-      "dispatched": "送信済み",
       "skippedPrecheck": "スキップ · 事前チェック",
       "skippedHostUnavailable": "スキップ · ホストが利用不可",
       "skippedSignInNeeded": "スキップ · サインインが必要",
@@ -8568,7 +8571,7 @@
         "done": "完了",
         "changeStatus": "状態を変更",
         "openChat": "{{chat}} を開く",
-        "cancelShort": "キャンセル"
+        "cancelItem": "項目をキャンセル"
       },
       "stale": {
         "confirm_other": "停滞中の項目 {{count}} 件をキャンセルしますか？",
