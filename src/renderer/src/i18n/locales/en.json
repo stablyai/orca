@@ -8320,13 +8320,6 @@
             "remaining": "{{value0}}% left",
             "bare": "{{value0}}%"
           },
-          "UsagePercentageDisplayChangeNotice": {
-            "title": "Usage now shows % used",
-            "body": "Prefer remaining? Change it in Settings.",
-            "dismiss": "Dismiss",
-            "openSettings": "Open Settings",
-            "gotIt": "Got it"
-          },
           "UsageRosterPanel": {
             "wslUsageNotShown": "WSL usage isn't shown yet",
             "title": "Usage",
@@ -8428,10 +8421,6 @@
             "checkLabelCount_other": "{{count}} agents to check",
             "labelCount_one": "{{count}} agent to resume",
             "labelCount_other": "{{count}} agents to resume"
-          },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "Usage display is now compact",
-            "compactBody": "One headline metric per provider. Choose <detailed>Detailed</detailed> in the Usage menu to show more limits."
           },
           "usageUnitLabel": {
             "used": "Used",
@@ -9837,7 +9826,6 @@
         "SidebarNav": {
           "80611a8b10": "Search",
           "0c3395fd32": "Search worktrees and browser tabs",
-          "c86d83b5c3": "New",
           "1b5c41caee": "Orca Mobile",
           "f323383e9a": "Automations",
           "e7ad3c540d": "Open Jira tasks",
@@ -9880,7 +9868,6 @@
           "c4f8e1b72a": "X"
         },
         "SidebarToolbar": {
-          "87d0064026": "Workspace board moved to the bottom bar",
           "a30e34eb5c": "Close workspace board",
           "49f62c5665": "Workspace board"
         },
@@ -28418,13 +28405,6 @@
       "configure": "Configure"
     }
   },
-  "agentsSidebarIntro": {
-    "migrated": {
-      "title": "Agents are easier to find",
-      "description": "Your Agents view is now a dedicated sidebar tab. Your activity and filters are preserved.",
-      "dismiss": "Got it"
-    }
-  },
   "rendererRecovery": {
     "restart": "Restart Orca",
     "restartDetail": "If trying again does not help, restart Orca. Restarting closes all Orca windows.",
@@ -28820,10 +28800,7 @@
     "restartedInputNotSent": "The terminal restarted while you were typing, so some input may not have reached it. Check the new shell before typing it again.",
     "typingBeforeStartNotSent": "Some keys typed while the terminal was starting were not sent.",
     "attentionDeprecated": {
-      "badge": "Experimental",
-      "title": "Terminal attention deprecated",
-      "body": "Tab and notification alerts still work.",
-      "gotIt": "Got it"
+      "badge": "Experimental"
     },
     "windowsFontWeight": {
       "title": "Terminal text on Windows is now lighter",
@@ -36162,23 +36139,6 @@
     "chatAgentSwitch": {
       "thisChatOnly": "This chat only",
       "defaultStays": "{{name}}’s default stays {{agent}}. Switch in Home Chat to change it."
-    },
-    "followUpsChangeNotice": {
-      "title": "New: bots read follow-ups sooner",
-      "details": "Details"
-    },
-    "followUpsChangeDialog": {
-      "title": "Messages to a busy bot",
-      "description": "What happens when you send a message while a bot is working.",
-      "steerTitle": "Pick up at the next step",
-      "steerTag": "New default",
-      "steerDescription": "Faster, and corrections land sooner. The bot may change course mid-task.",
-      "queueTitle": "Wait until done",
-      "queueTag": "Previous",
-      "queueDescription": "Current work isn’t interrupted, but your message waits its turn.",
-      "footnote": "Slack messages aren’t affected. You can change this anytime in Settings › Bots.",
-      "usePrevious": "Use previous",
-      "keepNew": "Keep new default"
     },
     "pins": {
       "saveFailed": "Could not save pins on this device.",

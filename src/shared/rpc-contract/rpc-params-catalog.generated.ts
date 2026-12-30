@@ -457,7 +457,8 @@ import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser/browser-
 import {
   ChatMoveDiscardParams,
   ChatMovePackParams,
-  ChatMoveReadParams
+  ChatMoveReadParams,
+  ChatMoveStageParams
 } from './chat-move/chat-move-params'
 import {
   ClaimLegacyJournalRetirementParams,
@@ -1912,6 +1913,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'chatMove.discard': ChatMoveDiscardParams,
   'chatMove.pack': ChatMovePackParams,
   'chatMove.readChunk': ChatMoveReadParams,
+  'chatMove.stageChunk': ChatMoveStageParams,
   'clientWrite.answer': ClientWriteAnswer,
   'clipboard.abortImageUpload': AbortImageUpload,
   'clipboard.appendImageUploadChunk': AppendImageUploadChunk,
