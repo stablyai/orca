@@ -4,6 +4,7 @@ import { personWorkspacePartition } from '#shared/workspace-session/teammate-hom
 import { stopAgentPaneWithOptionalCodexAccountPrep } from '../../pty/host-env/codex-restart-runtime'
 import { retireReplacedPaneBinding } from '../../ipc/pty/pane/pane-owner-replacement'
 import { SPLIT_PANE_START_TIMEOUT_MS } from '../terminal/launch/terminal-split-wait-timeout'
+import { isLocalPromptEditorOpen } from '../terminal/input/local-prompt-editor'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
 import { PaneRestartAttempt } from './pane-restart-attempt'
 import type { PaneRestartsDeps } from './pane-restarts-contract'
@@ -100,6 +101,10 @@ export class InPlacePaneRestarts {
           return false
         })
       if (!isCurrent) {
+        return attempt.refuse(manual ? 'foreground_unverified' : 'busy')
+      }
+      if (await isLocalPromptEditorOpen(this.deps.ptyHost.ptyController, ptyId)) {
+        noteHold(session, 'unsent_input')
         return attempt.refuse(manual ? 'foreground_unverified' : 'busy')
       }
       // A conversation started outside Orca holds no claim; it may have appeared during that await.

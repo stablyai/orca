@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import * as processTableSnapshotReader from '#shared/process-observation/tables/process-table-snapshot-reader'
+import * as windowsProcessRows from '../../../providers/foreground/windows/process-rows'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
@@ -259,4 +261,64 @@ it('does not stop a new process registered on the same terminal during checks', 
   )
   expect(stopped).toEqual([])
   expect(result).toEqual({ ok: false, reason: 'not_local' })
+})
+
+it('refuses to stop a Claude terminal while its prompt editor is open, and restarts after it closes', async () => {
+  const { runtime, stopped } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  runtime.parts.ptyHost.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => 'claude',
+    listProcesses: async () => [{ id: RUNNING, rootProcessId: 100, cwd: '', title: '' }],
+    stopAndWait: async (id) => {
+      stopped.push(id)
+      runtime.parts.ptyHost.markPtyStopRequested(id)
+      await runtime.parts.exits.onPtyExit(id, 0, undefined, {
+        providerExitObserved: true,
+        hostExitConfirmed: true
+      })
+      return true
+    },
+    spawn: committingSpawn(runtime, async () => ({ id: 'replacement' }))
+  })
+  let editorOpen = true
+  const editorCommand =
+    'nvim -u NONE -n /tmp/claude-host-1000/claude-prompt-b13d535c-ee18-49fd-a965-55c41519b6b2.md'
+  const rows = () => [
+    { pid: 100, ppid: 1, stat: 'S', command: 'zsh' },
+    { pid: 200, ppid: 100, stat: 'S', command: 'claude' },
+    ...(editorOpen ? [{ pid: 300, ppid: 200, stat: 'S', command: editorCommand }] : [])
+  ]
+  if (process.platform === 'win32') {
+    vi.spyOn(windowsProcessRows, 'queryWindowsPaneProcessInventory').mockImplementation(
+      async () => ({
+        candidates: rows()
+          .filter((row) => row.pid !== 100)
+          .map((row, index) => ({ ...row, name: 'nvim.exe', depth: index + 1 })),
+        anchorRow: null
+      })
+    )
+  } else {
+    vi.spyOn(processTableSnapshotReader, 'getFreshShellForegroundSnapshot').mockImplementation(
+      async () => rows()
+    )
+  }
+
+  expect(await runtime.parts.input.readUnsentText(RUNNING)).toBe(true)
+  expect(
+    await runtime.parts.restarts.restartAgentPaneInPlace(RUNNING, {
+      agent: 'claude',
+      providerSession
+    })
+  ).toEqual({ ok: false, reason: 'busy' })
+  expect(stopped).toEqual([])
+
+  editorOpen = false
+  expect(
+    await runtime.parts.restarts.restartAgentPaneInPlace(RUNNING, {
+      agent: 'claude',
+      providerSession
+    })
+  ).toMatchObject({ ok: true, ptyId: 'replacement' })
+  expect(stopped).toEqual([RUNNING])
 })

@@ -2,6 +2,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import * as processTableSnapshotReader from '#shared/process-observation/tables/process-table-snapshot-reader'
+import * as windowsProcessRows from '../../../providers/foreground/windows/process-rows'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
@@ -260,4 +262,54 @@ it('excludes a saved agy conversation from the window restart list after suspens
     movesRunningSessions: true
   })
   expect(reply.runningTerminals?.terminals).toEqual([])
+})
+
+it('does not stop an agy terminal while its prompt editor is open, and restarts after it closes', async () => {
+  const { runtime, events, restarts } = await runtimeWithAgyTerminal()
+  runtime.parts.ptyHost.ptyController!.listProcesses = async () => [
+    { id: AGY, rootProcessId: 100, cwd: '', title: '' }
+  ]
+  let editorOpen = true
+  const rows = () => [
+    { pid: 100, ppid: 1, stat: 'S', command: 'zsh' },
+    { pid: 200, ppid: 100, stat: 'S', command: 'agy' },
+    ...(editorOpen
+      ? [{ pid: 300, ppid: 200, stat: 'S', command: 'vim +12 /tmp/agy-prompt-123456.txt' }]
+      : [])
+  ]
+  if (process.platform === 'win32') {
+    vi.spyOn(windowsProcessRows, 'queryWindowsPaneProcessInventory').mockImplementation(
+      async () => ({
+        candidates: rows()
+          .filter((row) => row.pid !== 100)
+          .map((row, index) => ({ ...row, name: 'vim.exe', depth: index + 1 })),
+        anchorRow: null
+      })
+    )
+  } else {
+    vi.spyOn(processTableSnapshotReader, 'getFreshShellForegroundSnapshot').mockImplementation(
+      async () => rows()
+    )
+  }
+
+  selectHostAccount('next')
+  await runtime.parts.usageLimits.onAntigravityAccountSwitched({
+    from: 'prev',
+    to: 'next',
+    runningSessions: 'restart'
+  })
+  await vi.waitFor(() => expect(restarts).toHaveBeenCalledTimes(1))
+  const firstResult = await restarts.mock.results[0].value
+  expect(events).toEqual([])
+  expect(firstResult).toEqual({ ok: false, reason: 'busy' })
+
+  editorOpen = false
+  await runtime.parts.usageLimits.onAntigravityAccountSwitched({
+    from: 'prev',
+    to: 'next',
+    runningSessions: 'restart'
+  })
+  await vi.waitFor(() => expect(restarts).toHaveBeenCalledTimes(2))
+  await restarts.mock.results[1].value
+  expect(events).toEqual([`stop ${AGY}`, `exited ${AGY}`, expect.stringContaining('conv')])
 })

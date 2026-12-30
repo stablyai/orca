@@ -7,7 +7,10 @@ import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { getNotificationWorkspaceLabels } from '@/attention/notification-workspace-labels'
 import { isCodexForegroundProcess } from '@/lib/agent-session/accounts/codex/codex-pane-restart-eligibility'
 import { collectScopedCodexPanes } from '@/lib/agent-session/accounts/codex/codex-pane-scan'
-import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
+import {
+  inspectRuntimeTerminalProcess,
+  isPromptEditorOpenInTerminal
+} from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import { resolveWorktreeExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import type { AppState } from '@/store/types'
 import type { CodexRestartConsent } from '@/store/terminals/terminal-contracts'
@@ -109,8 +112,10 @@ export async function pickRestartableCodexPanes(ptyIds: readonly string[]): Prom
               ANSWER_TIMEOUT_MS,
               null
             )
-      if (other) {
-        held.set(ptyId, { ...other, worktreeId })
+      const inEditor =
+        !other && (await withTimeout(isPromptEditorOpenInTerminal(ptyId), ANSWER_TIMEOUT_MS, false))
+      if (other || inEditor) {
+        held.set(ptyId, { program: other?.program ?? null, worktreeId })
       }
     })
   ).finally(click.stop)

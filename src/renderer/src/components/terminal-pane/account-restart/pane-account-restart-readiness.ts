@@ -1,7 +1,10 @@
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { recognizeAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
-import { confirmRuntimeTerminalForegroundProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
+import {
+  confirmRuntimeTerminalForegroundProcess,
+  isPromptEditorOpenInTerminal
+} from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import { warnRunningSessionsUnchecked } from '@/lib/provider-accounts/account-switch-unchecked-toast'
 import { resolveCodexPaneSelectionLaneKey } from '@/lib/agent-session/accounts/codex-pane-selection-lane'
 import type { AppState } from '@/store/types'
@@ -44,6 +47,12 @@ export function onQueuedRestartPaneBound(tabId: string, listener: () => void): (
   }
 }
 
+async function readRestartableForeground(ptyId: string): Promise<string | null> {
+  return (await isPromptEditorOpenInTerminal(ptyId))
+    ? null
+    : confirmRuntimeTerminalForegroundProcess(ptyId)
+}
+
 const confirming = new Map<string, Promise<string | null>>()
 const scans = new PrioritySemaphore(4)
 
@@ -68,7 +77,7 @@ export async function confirmQueuedAccountRestart(
   if (!read) {
     read = scans
       .acquire(0)
-      .then((release) => confirmRuntimeTerminalForegroundProcess(ptyId).finally(release))
+      .then((release) => readRestartableForeground(ptyId).finally(release))
       .finally(() => confirming.delete(ptyId))
     confirming.set(ptyId, read)
   }
