@@ -71,17 +71,17 @@ export function createWindowSessionFencer(
       onForeignRejected?: () => void
     ): WorkspaceSessionState => {
       const gate = ownerLookupForWrite(key, hostId)
-      const r = fenceWindowSessionStateSave(
+      const r = fenceWindowSessionStateSave({
         stored,
         incoming,
         hostId,
-        key,
-        gate.ownerOf,
-        gate.hasSecondaryOrBarrier,
+        senderWindowKey: key,
+        ownerOf: gate.ownerOf,
+        hasSecondaryClaims: gate.hasSecondaryOrBarrier,
         closeIntentProvenance,
-        gate.shareOf,
-        gate.canDropStoredWorkspace
-      )
+        shareOf: gate.shareOf,
+        canDropStoredWorkspace: gate.canDropStoredWorkspace
+      })
       if (r.rejectedForeignWrite) {
         onForeignRejected?.()
       }

@@ -34,8 +34,7 @@ import {
   deliverConnectorReturn,
   hasWaitingConnectorReturn,
   publishConnectorReturnClaimPublisher,
-  publishConnectorReturnReach,
-  takeConnectorReturn
+  publishConnectorReturnReach
 } from './connector-return-link'
 import type { ConnectorPage } from './connector-pages'
 import { usePhoneConnectTrips } from './use-phone-connect-trip'
@@ -145,7 +144,7 @@ it('drops a replaced fallback start that finishes in flight without opening or c
   })
   expect(opened).toEqual([])
   expect(client.requests.slice(answered)).toEqual([])
-  expect(takeConnectorReturn(`orca://linear/link?t=${RESULT}`)).toBe(true)
+  expect(deliverConnectorReturn({ source: 'linear', token: RESULT })).toBe(false)
   expect(client.requests.slice(answered)).toEqual([])
 })
 

@@ -110,8 +110,8 @@ describe('wrapProviderOwnerInTerminalScope (app side)', () => {
     }
 
     expect(await policyArgs(true)).toEqual([
-      ['--property=OOMPolicy=continue'],
-      ['--property=OOMPolicy=continue']
+      ['--property=OOMPolicy=continue', '--property=TimeoutStopSec=5s'],
+      ['--property=OOMPolicy=continue', '--property=TimeoutStopSec=5s']
     ])
     expect(await policyArgs(false)).toEqual([[], []])
   })
