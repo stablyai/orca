@@ -55,7 +55,7 @@ export function BrowserDataImportDialog(
 
 type Chooser =
   | { kind: 'start'; initial?: string }
-  | { kind: 'folder'; first: boolean; initial?: string }
+  | { kind: 'folder'; initial?: string }
   | { kind: 'profiles'; group: BrowserImportGroup; scrollTop: number; initial?: string }
 
 function focusStep(dialog: HTMLElement): void {
@@ -184,7 +184,8 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps) {
   const [page, setPage] = useState<Chooser>({ kind: 'start' })
   const [source, setSource] = useState<BrowserImportSourceOption | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const folder = useBrowserImportFolder(api, profileId)
+  const locate = () => setPage({ kind: 'folder' })
+  const folder = useBrowserImportFolder(api, profileId, locate)
   const files = useBrowserImportFiles(props, sources)
   const siteScope = useBrowserCookieImportSiteScope(props.readPageSite, source?.key ?? null)
   const importer = useBrowserDataImport(props, sources, (message) => {
@@ -196,9 +197,7 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps) {
   const { progress, approval } = importer
   const noBrowsers = Boolean(api && detectedBrowsersLoaded && !groups.length)
   const chooser: Chooser =
-    page.kind === 'start' && noBrowsers
-      ? { kind: 'folder', first: true, initial: page.initial }
-      : page
+    page.kind === 'start' && noBrowsers ? { kind: 'folder', initial: page.initial } : page
   const busy = Boolean(progress?.active && !approval) || files.busy || folder.pending === 'browse'
   const progressStep = progress?.active ? 'running' : 'results'
   const choiceStep = source ? 'review' : chooser.kind
@@ -231,7 +230,8 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps) {
       })
     }
   }
-  const canBack = Boolean(approval || (!progress && (source || page.kind !== 'start')))
+  const hasParent = chooser.kind === 'profiles' || (chooser.kind === 'folder' && !noBrowsers)
+  const canBack = Boolean(approval || (!progress && (source || hasParent)))
 
   function chooseBrowser(group: BrowserImportGroup) {
     files.reset()
@@ -330,11 +330,11 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps) {
           ) : chooser.kind === 'folder' ? (
             <BrowserDataImportFolder
               folder={folder}
-              first={chooser.first}
+              first={noBrowsers}
               disabled={files.busy}
               initial={chooser.initial}
               select={(profile) => {
-                setPage({ ...page, initial: profile.key })
+                setPage({ ...chooser, initial: profile.key })
                 setSource(profile)
               }}
               file={file}
@@ -353,7 +353,7 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps) {
               locate={() => {
                 files.reset()
                 setError(null)
-                setPage({ kind: 'folder', first: false })
+                locate()
               }}
               file={file}
             />
