@@ -80,13 +80,25 @@ if (process.isMainFrame && document.contentType === 'text/html') {
     }
     ipcRenderer.on('orca-plugin-shot-revoke', revoke)
     try {
-      const remaining: unknown = await ipcRenderer.invoke('orca-plugin-shot-authorize', ticket)
-      if (revoked || typeof remaining !== 'number' || remaining <= 0) {
+      const prepared: unknown = await ipcRenderer.invoke(
+        'orca-plugin-shot-authorize',
+        ticket,
+        'prepare'
+      )
+      if (revoked || typeof prepared !== 'number' || !(prepared > 0)) {
         return 0
       }
-      // Give a queued visibility notification a turn before the isolated script can click.
+      // Main owns cancellation. Claim the ticket after the frame, even if no revoke arrived.
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-      return revoked ? 0 : remaining
+      if (revoked) {
+        return 0
+      }
+      const remaining: unknown = await ipcRenderer.invoke(
+        'orca-plugin-shot-authorize',
+        ticket,
+        'commit'
+      )
+      return !revoked && typeof remaining === 'number' ? remaining : 0
     } finally {
       ipcRenderer.off('orca-plugin-shot-revoke', revoke)
     }

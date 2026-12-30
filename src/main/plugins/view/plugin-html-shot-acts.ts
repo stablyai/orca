@@ -45,22 +45,31 @@ function pressScript(query: PluginShotQuery, url: string, ticket: string): strin
 
 // A reload can defer the script until after the user shows Orca. Authorize from main only
 // when the isolated guest has found its target, with no wall-clock comparison across processes.
-const pendingPresses = new WeakMap<WebContents['ipc'], Map<string, () => number>>()
+type PressTicket = { prepared: boolean; remaining: () => number }
+const pendingPresses = new WeakMap<WebContents['ipc'], Map<string, PressTicket>>()
 
-function pressTickets(guest: WebContents): Map<string, () => number> {
+function pressTickets(guest: WebContents): Map<string, PressTicket> {
   const { ipc } = guest
   const existing = pendingPresses.get(ipc)
   if (existing) {
     return existing
   }
-  const tickets = new Map<string, () => number>()
-  ipc.handle('orca-plugin-shot-authorize', (event, ticket: string) => {
+  const tickets = new Map<string, PressTicket>()
+  ipc.handle('orca-plugin-shot-authorize', (event, ticket: string, phase: unknown) => {
     if (event.senderFrame !== event.sender.mainFrame) {
       return 0
     }
     const permit = tickets.get(ticket)
+    if (!permit) {
+      return 0
+    }
+    // A visibility event invalidates even a prepared ticket while its reply is in flight.
+    if (phase === 'prepare' && !permit.prepared) {
+      permit.prepared = true
+      return permit.remaining()
+    }
     tickets.delete(ticket)
-    return permit?.() ?? 0
+    return phase === 'commit' && permit.prepared ? permit.remaining() : 0
   })
   pendingPresses.set(ipc, tickets)
   return tickets
@@ -99,11 +108,13 @@ export async function runPluginHtmlShotActs(
     const tickets = pressTickets(guest)
     const ticket = randomUUID()
     const expires = performance.now() + PRESS_TIMEOUT_MS
-    tickets.set(ticket, () =>
-      guest.isDestroyed() || guest.getURL() !== guestUrl || windowShown()
-        ? 0
-        : expires - performance.now()
-    )
+    tickets.set(ticket, {
+      prepared: false,
+      remaining: () =>
+        owner.isDestroyed() || guest.isDestroyed() || guest.getURL() !== guestUrl || windowShown()
+          ? 0
+          : expires - performance.now()
+    })
     // An authorization reply can already be in flight when the user shows or restores Orca.
     const revoke = (): void => {
       tickets.delete(ticket)
