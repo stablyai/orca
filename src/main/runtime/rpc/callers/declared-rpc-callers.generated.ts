@@ -683,6 +683,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'chatMove.discard': CALLERS_0,
   'chatMove.pack': CALLERS_0,
   'chatMove.readChunk': CALLERS_0,
+  'chatMove.stageChunk': CALLERS_0,
   'clientWrite.answer': CALLERS_1,
   'clipboard.abortImageUpload': CALLERS_20,
   'clipboard.appendImageUploadChunk': CALLERS_20,
