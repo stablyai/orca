@@ -11,8 +11,8 @@ import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
+import { useTranslate } from '@/i18n/use-translate'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 import type { JiraComment, JiraIssue } from '../../../../../../shared/jira/jira-types'
 
 export type JiraIssueWorkspaceAction = {
@@ -31,7 +31,7 @@ export function JiraIssueWorkspaceContent({
   setLabelsDraft,
   handleSaveTitle,
   handleSaveLabels,
-  pendingField,
+  pendingFields,
   comments,
   commentsError,
   commentsLoading,
@@ -49,7 +49,7 @@ export function JiraIssueWorkspaceContent({
   setLabelsDraft: (value: string) => void
   handleSaveTitle: () => void
   handleSaveLabels: () => void
-  pendingField: string | null
+  pendingFields: ReadonlySet<string>
   comments: JiraComment[]
   commentsError: string | null
   commentsLoading: boolean
@@ -59,7 +59,6 @@ export function JiraIssueWorkspaceContent({
   actionItems: JiraIssueWorkspaceAction[]
 }): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   const titleFieldId = useId()
   const labelsFieldId = useId()
   return (
@@ -109,9 +108,9 @@ export function JiraIssueWorkspaceContent({
                 size="sm"
                 variant="outline"
                 onClick={handleSaveLabels}
-                disabled={pendingField === 'labels'}
+                disabled={pendingFields.has('labels')}
               >
-                {pendingField === 'labels' ? (
+                {pendingFields.has('labels') ? (
                   <LoaderCircle className="size-4 animate-spin" />
                 ) : (
                   <Save className="size-4" />
@@ -200,7 +199,7 @@ export function JiraIssueWorkspaceContent({
                         t('auto.components.JiraIssueWorkspace.666cfdd835', 'Unknown')}
                     </span>
                     <span className="shrink-0 text-[12px] text-muted-foreground">
-                      {formatUiRelativeTimeFromDate(comment.createdAt, undefined, intlLocale)}
+                      <RelativeTimeLabel at={comment.createdAt} />
                     </span>
                   </div>
                   <div className="px-3 py-2">

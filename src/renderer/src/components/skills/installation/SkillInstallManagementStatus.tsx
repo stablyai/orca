@@ -17,7 +17,7 @@ export function SkillInstallManagementStatus(props: {
         </p>
       ) : null}
       {props.error ? (
-        <p className="text-xs text-destructive wrap-anywhere" role="alert">
+        <p className="select-text text-xs text-destructive wrap-anywhere" role="alert">
           {props.error}
         </p>
       ) : null}

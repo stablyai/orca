@@ -6,7 +6,7 @@ import type { GitHubPrMutationStatus } from './github-pr-mutation-reply-schema'
 
 export type GitHubPrMutationOutcome =
   | { ok: true; commentId?: number }
-  | { ok: false; error: string }
+  | { ok: false; error: string; bodyNotSent?: boolean }
 
 function requestFailedFallback(method: string): string {
   return translate('session.githubPrRpc.requestFailed', 'Request failed: {{method}}', { method })

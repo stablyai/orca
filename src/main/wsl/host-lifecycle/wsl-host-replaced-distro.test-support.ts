@@ -7,7 +7,7 @@ import { resolveEnvironmentPairingOffer } from '#shared/remote-runtime/host-stor
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import type { WslOrcadDeployOptions, WslOrcadLaunch } from '../orcad/wsl-orcad-launch-contract'
-import { WslOrcadConnectionManager } from '../orcad/wsl-orcad-connection'
+import { WslOrcadConnectionManager } from '../orcad/connection/wsl-orcad-connection'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import type { WslHostConnectRequest } from './wsl-host-connect-request'
 import { WslHostStatusBoard } from './wsl-host-status-board'

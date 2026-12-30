@@ -27,7 +27,7 @@ const MAX_PROMPT_TERMS = 200
 
 export type DictationCleanupResult =
   | { status: 'cleaned'; text: string; agentLabel: string; model: string; elapsedMs: number }
-  /** `reason` is the agent's English failure for the log and older readers; the codes let the microphone test translate it. */
+  /** `reason` is the agent's English failure for older readers, never the log; the codes let the microphone test translate it. */
   | ({ status: 'failed'; reason: string } & Omit<TextGenerationFailureFields, 'error'>)
   | { status: 'timed-out' }
   /** The user skipped it. */

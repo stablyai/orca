@@ -27,7 +27,8 @@ import {
 import { formatBalanceOnlyLabel } from '../../status-bar/usage/format-compact-extra-usage'
 import { formatSummaryPoolGroupLabel } from '../../status-bar/usage/usage-pool-label'
 import { formatWindowLabel } from '../../status-bar/usage/rate-limit-window-localized-label'
-import { UsageBar } from '../../status-bar/usage/usage-meter'
+import { FullSpentBarContext, UsageBar } from '../../status-bar/usage/usage-meter'
+import { isUsageDimmed, STRONG_USAGE_TRACK_CLASS } from '../../status-bar/usage/usage-health-tone'
 import { formatUsagePercentageLabel } from '../../status-bar/usage/usage-percentage-label'
 import { getUsageRosterRowState } from '../../status-bar/usage/usage-roster-row-state'
 import { ProviderPanel } from '../../status-bar/usage/provider-usage-panel'
@@ -163,13 +164,14 @@ export function AccountUsageDetails({
       </p>
     )
   }
-  return (
+  const usage = (
     <ProviderPanel
       p={limits}
       usagePercentageDisplay={display}
       headerAction={<UsageUnitLabel display={display} />}
     />
   )
+  return <FullSpentBarContext value>{usage}</FullSpentBarContext>
 }
 
 export function AccountUsageSummary({
@@ -185,8 +187,8 @@ export function AccountUsageSummary({
   const t = useTranslate()
   const display = useUsageDisplay()
   const { limits } = useUsageAfterReset(reading)
-  const headline = limits && getUsageHeadlineSection(limits, t)
-  if (!headline || !limits || !Number.isFinite(headline.window.usedPercent)) {
+  const windows = limits ? accountUsageWindows(limits, t) : []
+  if (!limits || !windows.some(({ window }) => Number.isFinite(window?.usedPercent))) {
     const provider = knownLimitsProvider(limits?.provider ?? shownProvider)
     const balance = limits && limits.status !== 'error' && formatBalanceOnlyLabel(limits, t)
     const missing = missingUsageReason(limits, t)
@@ -201,14 +203,13 @@ export function AccountUsageSummary({
       </span>
     )
   }
-  const windows = accountUsageWindows(limits, headline)
   const blocked = getBlockedUsageWindows(limits)
-  return (
+  const usage = (
     <span className={cn(ACCOUNT_USAGE_GRID_CLASS, refreshing && 'motion-safe:animate-pulse')}>
       {windows.map((section) =>
         section.window ? (
           <AccountLimit
-            key={section.window.windowMinutes}
+            key={section.label || section.window.windowMinutes}
             limits={limits}
             section={section}
             display={display}
@@ -220,6 +221,7 @@ export function AccountUsageSummary({
       )}
     </span>
   )
+  return <FullSpentBarContext value>{usage}</FullSpentBarContext>
 }
 
 /** Why a row shows no percentage; `unnamed` when that isn't worth a line of its own. */
@@ -260,8 +262,15 @@ function missingUsageReason(
 
 function accountUsageWindows(
   limits: ProviderRateLimits,
-  headline: UsageSection
+  t: Translate
 ): (UsageSection | { label: string; window: null })[] {
+  if (!knownLimitsProvider(limits.provider)) {
+    return usedSections(limits, t)
+  }
+  const headline = getUsageHeadlineSection(limits, t)
+  if (!headline || !Number.isFinite(headline.window.usedPercent)) {
+    return []
+  }
   if (limits.provider === 'antigravity' && limits.buckets?.length) {
     // Keep each period in place even when agy omits one. Account details show all pools.
     const periods = [300, WEEKLY_WINDOW_MINUTES]
@@ -304,6 +313,7 @@ function AccountLimit({
   const blockedReason = formatBlockedUsageReason(limits, blocker, now, t)
   const { usedPercent } = section.window
   const stale = limits.status === 'error' || !Number.isFinite(usedPercent)
+  const dimmed = isUsageDimmed(usedPercent, blocker !== undefined, true)
   const period =
     section.window === limits.weekly
       ? t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
@@ -312,7 +322,7 @@ function AccountLimit({
     <span
       className={cn(
         'col-span-3 grid min-w-0 grid-cols-subgrid items-center text-left',
-        blocker && 'opacity-50'
+        dimmed && 'opacity-50'
       )}
       title={blockedReason ?? undefined}
     >
@@ -326,9 +336,9 @@ function AccountLimit({
           <UsageBar
             usedPercent={usedPercent}
             display={display}
-            tone={blocker ? 'plain' : 'health'}
+            tone={dimmed ? 'plain' : 'health'}
             className="h-1 w-full motion-reduce:[&>span]:transition-none"
-            trackClassName="bg-foreground/10"
+            trackClassName={STRONG_USAGE_TRACK_CLASS}
           />
           <span className="text-right font-medium text-foreground [overflow-wrap:anywhere]">
             {formatUsagePercentageLabel(usedPercent, display, t)}

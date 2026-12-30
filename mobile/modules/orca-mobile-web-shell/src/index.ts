@@ -20,6 +20,8 @@ export type OrcaMobileWebShellViewProps = ViewProps & {
   sessionId: string
   // Bridge is off by default with nothing registered. Opt-in on Android below WEB_MESSAGE_LISTENER/Chromium 83 fails isolation-unavailable instead of loading unfenced.
   bridgeEnabled?: boolean
+  /** This is one of the app's own screens (Home): a page may be kept ready behind it for the next one. */
+  appPage?: boolean
   onLoadState?: (event: NativeSyntheticEvent<MobileWebShellLoadStatePayload>) => void
   // Raw JSON from window.orcaBridge; native silently rejects other origins/frames/WebViews and envelopes above 640 KiB (MobileWebShellBridge.maxMessageByteCount).
   onBridgeMessage?: (event: NativeSyntheticEvent<MobileWebShellBridgeMessagePayload>) => void
@@ -31,6 +33,9 @@ export type OrcaMobileWebShellViewProps = ViewProps & {
   // iOS only: a left-edge swipe fires onBackEdgeSwipe instead of reaching the page. Android has the hardware key.
   backEdgeSwipe?: boolean
   onBackEdgeSwipe?: () => void
+  // iOS only: the page follows that swipe, so the view posts each step to it as a backSwipe frame
+  // and the page goes Back itself; onBackEdgeSwipe then fires only for a page that missed the end.
+  backSwipeProgress?: boolean
   // iOS only: the focused chat composer's height, and the transcript a keyboard drag may start in, in CSS px. Null when none is focused.
   chatDismissZone?: {
     readonly composerHeight: number

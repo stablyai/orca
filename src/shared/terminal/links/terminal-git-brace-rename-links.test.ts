@@ -1,4 +1,6 @@
+import { Terminal } from '@xterm/headless'
 import { expect, it } from 'vitest'
+import { findTerminalFileLinksAtBufferPosition } from './terminal-link-buffer-hit-testing'
 import { extractTerminalFileLinkReadings } from './terminal-links'
 
 const renamed = (lineText: string) =>
@@ -17,8 +19,25 @@ it('links the new file from a git numstat rename that shares a directory', () =>
   expect(renamed('12      3       src/{a => b}/app.ts')).toEqual([['src/b/app.ts', 16, 35]])
 })
 
-it('does not treat a full numstat rename as a brace, and still reads a stat line', () => {
-  expect(renamed('0       0       src/sub/old.ts => dst/new.ts')).toEqual([])
+it('keeps a literal stat filename alongside the possible rename destination', () => {
+  expect(renamed('0       0       src/sub/old.ts => dst/new.ts')).toEqual([
+    ['src/sub/old.ts => dst/new.ts', 16, 44],
+    ['dst/new.ts', 34, 44]
+  ])
+  expect(renamed(' report => final.txt         | 1 +')).toEqual([
+    ['report => final.txt', 1, 20],
+    ['final.txt', 11, 20]
+  ])
+  expect(renamed(' rename docs/notes.md => guide book.md (100%)')).toEqual([
+    ['guide book.md', 25, 38]
+  ])
+  expect(renamed(' ~/old => dst/new.ts  | 0')).toEqual([
+    ['./~/old => dst/new.ts', 1, 20],
+    ['dst/new.ts', 10, 20]
+  ])
+  expect(renamed(' rename old.md => ~/new.md (100%)')).toEqual([['./~/new.md', 18, 26]])
+  expect(renamed(' a => b => c.ts | 0')).toEqual([])
+  expect(renamed(' create mode 100644 a => b.ts')).toEqual([])
   expect(renamed(' src/{my file.ts => new file.ts}  | 0')).toEqual([['src/new file.ts', 1, 32]])
 })
 
@@ -47,4 +66,29 @@ it('reads the path on git lines that name one file from the repo root', () => {
   expect(renamed('3915528286 1234 package.json')).toEqual([])
   expect(renamed('12345 3 package.json')).toEqual([])
   expect(renamed('123 4567 package.json')).toEqual([])
+})
+
+// On Linux these are two different files. The printed space and the next empty cell look alike.
+it.each([
+  [80, 1, 42],
+  [35, 2, 7]
+])('ends a numstat link at the last printed cell with %i columns', async (cols, y, space) => {
+  const terminal = new Terminal({ cols, rows: 3, allowProposedApi: true })
+  const pathsAt = (x: number) =>
+    findTerminalFileLinksAtBufferPosition(
+      terminal.buffer.active,
+      { x, y },
+      cols
+    ).repoRootGuesses.map((link) => link.pathText)
+  try {
+    await new Promise<void>((done) => terminal.write('0\t0\tdocs/start.md => guide.md', done))
+    expect(pathsAt(space - 1)).toContain('guide.md')
+    expect(pathsAt(space)).toEqual([])
+
+    await new Promise<void>((done) => terminal.write(' ', done))
+    expect(pathsAt(space)).toContain('guide.md ')
+    expect(pathsAt(space + 1)).toEqual([])
+  } finally {
+    terminal.dispose()
+  }
 })

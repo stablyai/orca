@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { isEventTargetInsideFloatingWorkspacePanel } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
@@ -18,9 +19,11 @@ export function pdfViewerOwnsFind(
   if (root.contains(target)) {
     return true
   }
+  if (!ownsCommands || isModalBackdropShown()) {
+    return false
+  }
   // The floating panel has its own focused group: each window surface answers only its own keys.
   return (
-    ownsCommands &&
     !isEditableTarget(target instanceof Element ? target : null) &&
     isEventTargetInsideFloatingWorkspacePanel(target) ===
       isEventTargetInsideFloatingWorkspacePanel(root)
