@@ -1,4 +1,4 @@
-import { PaneOwnerContentionError } from '../../ipc/pty/pane/pane-spawn-operation'
+import { PaneOwnerContentionError } from '../../providers/pty/pane-owner-contention-error'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import type { RestoredPaneTrigger, StartedPty } from '../terminal/recovery/restored-pane-start'
 import type { RestoredPanesDeps } from './restored-panes-contract'

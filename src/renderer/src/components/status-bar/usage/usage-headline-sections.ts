@@ -159,29 +159,28 @@ export function getTightestUsageSection(
   return { ...tightest, label: shortUsageLabel(p, tightest, true, t) }
 }
 
-/**
- * Reset timestamp for the tightest primary window; when several primary windows are at 100%,
- * returns the latest reset since the account only frees up once every exhausted window resets.
- */
-export function getTightestUsageResetAt(
+/** When several primary limits are spent, name the one whose reset frees the account. */
+export function getAccountUsageWindow(
   p: ProviderRateLimits,
-  headline: UsageSection,
   t?: Translate
-): number | null {
-  if (clampUsedPercent(headline.window.usedPercent) >= 100) {
-    let latest: number | null = null
-    for (const section of primarySections(p, t)) {
-      if (clampUsedPercent(section.window.usedPercent) < 100) {
-        continue
-      }
-      const at = validResetAt(section.window.resetsAt)
-      if (at !== null && (latest === null || at > latest)) {
-        latest = at
-      }
-    }
-    return latest
+): RateLimitWindow | null {
+  const headline = getTightestUsageSection(p, t)?.window
+  if (!headline || clampUsedPercent(headline.usedPercent) < 100) {
+    return headline ?? null
   }
-  return validResetAt(headline.window.resetsAt)
+  let latest = headline
+  let latestAt = validResetAt(headline.resetsAt)
+  for (const { window } of primarySections(p, t)) {
+    if (clampUsedPercent(window.usedPercent) < 100) {
+      continue
+    }
+    const at = validResetAt(window.resetsAt)
+    if (at !== null && (latestAt === null || at > latestAt)) {
+      latest = window
+      latestAt = at
+    }
+  }
+  return latest
 }
 
 export function getUsageHeadlineSection(
