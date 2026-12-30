@@ -61,6 +61,15 @@ export function homeComputerTitle(host: HostProfile): string {
   }).title
 }
 
+/** The computers a saved filter still names, or every one once it names none. */
+export function shownComputers<T extends { id: string }>(
+  hosts: readonly T[],
+  visibleComputerIds: readonly string[] | null
+): readonly T[] {
+  const named = hosts.filter(({ id }) => visibleComputerIds?.includes(id))
+  return named.length > 0 ? named : hosts
+}
+
 /** Home's workspace sections: every shown computer's rows, planned as one desktop's list is. */
 export function useHomeWorkspaceSections(args: {
   hosts: readonly HostProfile[]
@@ -74,17 +83,13 @@ export function useHomeWorkspaceSections(args: {
   const t = useMobileTranslation()
   const { hosts, worktreeInfo, answering, value, search } = args
   const { view, groupByComputer } = value
-  const visibleComputerIds = useMemo(() => {
-    const ids = hosts
-      .filter((host) => value.visibleComputerIds?.includes(host.id))
-      .map((host) => host.id)
-    return ids.length && ids.length < hosts.length ? ids : null
-  }, [hosts, value.visibleComputerIds])
-
   const shown = useMemo(
-    () =>
-      hosts.filter((host) => visibleComputerIds === null || visibleComputerIds.includes(host.id)),
-    [hosts, visibleComputerIds]
+    () => shownComputers(hosts, value.visibleComputerIds),
+    [hosts, value.visibleComputerIds]
+  )
+  const visibleComputerIds = useMemo(
+    () => (shown.length < hosts.length ? shown.map((host) => host.id) : null),
+    [shown, hosts]
   )
   const { clients, active } = args
   // One whose connection is gone still has its projects in memory, to group its kept rows by.

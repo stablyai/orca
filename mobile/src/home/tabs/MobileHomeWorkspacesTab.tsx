@@ -12,6 +12,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import type { MobileHomeData } from '../use-mobile-home-data'
 import { MobileHomeWorkspaces } from '../workspaces/MobileHomeWorkspaces'
+import { shownComputers } from '../workspaces/use-home-workspace-sections'
 import { useHomeWorkspaceSheets } from '../workspaces/use-home-workspace-sheets'
 import { useHomeWorkspaceView } from '../workspaces/use-home-workspace-view'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
@@ -75,8 +76,7 @@ export function MobileHomeWorkspacesTab(props: {
     [onBarHeightChange]
   )
   const { answering, silentSince } = data.answers
-  const visible = workspaceView.value.visibleComputerIds
-  const shown = data.sortedHosts.filter(({ id }) => visible?.includes(id) ?? true)
+  const shown = shownComputers(data.sortedHosts, workspaceView.value.visibleComputerIds)
   // With some computer answering, each other one's rows say Offline themselves.
   const seenAt = shown.some(({ id }) => answering.has(id))
     ? 0
