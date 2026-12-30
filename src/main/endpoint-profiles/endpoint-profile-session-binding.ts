@@ -11,6 +11,8 @@ export type EndpointProfileSessionBinding = {
   unattended: boolean
   /** Whether its latest launch got the profile's key. */
   keyed?: boolean
+  /** A terminal's keys from earlier spawns: a spawn can reattach a live process that kept one. */
+  earlierProfileIds?: string[]
 }
 
 type Bindings = Record<string, EndpointProfileSessionBinding>
@@ -43,7 +45,14 @@ async function load(): Promise<Bindings> {
         bindings[key] = {
           profileId,
           unattended: value.unattended,
-          ...(typeof value.keyed === 'boolean' ? { keyed: value.keyed } : {})
+          ...(typeof value.keyed === 'boolean' ? { keyed: value.keyed } : {}),
+          ...(Array.isArray(value.earlierProfileIds)
+            ? {
+                earlierProfileIds: value.earlierProfileIds.filter(
+                  (id): id is string => typeof id === 'string'
+                )
+              }
+            : {})
         }
       }
     }
@@ -113,23 +122,28 @@ export function terminalEndpointProfileBindingKey(ptyId: string): string {
   return `terminal:${ptyId}`
 }
 
-/** Records the profile whose key a terminal's spawn env got, or that it got none. */
+/** Records the profile whose key a terminal's spawn env got. The spawn may only reattach a live
+ *  process that kept an earlier key, so a terminal never forgets a key it was given: a launch with
+ *  no key changes nothing, and a new key joins the earlier ones. */
 export async function recordEndpointProfileTerminalLaunch(
   ptyId: string,
   profileId: string | null
 ): Promise<void> {
   const bindings = await loadedBindings()
   const key = terminalEndpointProfileBindingKey(ptyId)
-  if (profileId === null && !bindings[key]) {
+  const existing = bindings[key]
+  if (profileId === null || existing?.profileId === profileId) {
     return
   }
-  if (profileId === null) {
-    delete bindings[key]
-    writes = writes.then(() => persist(bindings)).catch(() => undefined)
-    await writes
-    return
+  const earlier = [
+    ...new Set([...(existing?.earlierProfileIds ?? []), existing?.profileId ?? profileId])
+  ].filter((id) => id !== profileId)
+  const binding: EndpointProfileSessionBinding = {
+    profileId,
+    unattended: false,
+    keyed: true,
+    ...(earlier.length > 0 ? { earlierProfileIds: earlier } : {})
   }
-  const binding = { profileId, unattended: false, keyed: true }
   bindings[key] = binding
   // Thrown to the launch, which then withholds the key: a daemon terminal outlives a restart, and
   // only its saved binding then says it holds the key.
@@ -139,7 +153,11 @@ export async function recordEndpointProfileTerminalLaunch(
     await write
   } catch (error) {
     if (bindings[key] === binding) {
-      delete bindings[key]
+      if (existing) {
+        bindings[key] = existing
+      } else {
+        delete bindings[key]
+      }
     }
     throw error
   }

@@ -402,6 +402,12 @@ describe('endpoint profile launch env', () => {
       expect(await terminalHoldsProfileClosedToAutomations('pty-1')).toBe(true)
       expect(await terminalHoldsProfileClosedToAutomations('pty-2')).toBe(false)
 
+      // A later spawn of the same terminal may only reattach the live process, which kept the key.
+      await selectEndpointProfile({ agent: 'claude', id: null }, selection)
+      await applyEndpointProfileEnvironment({}, { launchAgent: 'claude', settings, ptyId: 'pty-1' })
+      expect(await terminalHoldsProfileClosedToAutomations('pty-1')).toBe(true)
+      await selectEndpointProfile({ agent: 'claude', id }, selection)
+
       // After a restart an unreadable store is not an empty one: no terminal reads as safe, a new
       // launch gets no key, and nothing writes over the saved bindings.
       const bindingsFile = join(userData, 'endpoint-profile-session-bindings.json')

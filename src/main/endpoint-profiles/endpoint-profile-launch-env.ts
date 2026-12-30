@@ -234,12 +234,16 @@ export function terminalHoldsProfileClosedToAutomations(ptyId: string): Promise<
 async function bindingHoldsProfileClosedToAutomations(key: string): Promise<boolean> {
   try {
     const binding = await readEndpointProfileSessionBinding(key)
-    const id = binding?.keyed ? binding.profileId : null
-    if (!id) {
+    const held = binding?.keyed
+      ? [binding.profileId, ...(binding.earlierProfileIds ?? [])].filter((id) => id !== null)
+      : []
+    if (held.length === 0) {
       return false
     }
-    const profile = (await readEndpointProfiles()).find((candidate) => candidate.id === id)
-    return profile?.allowAutomations !== true
+    const profiles = await readEndpointProfiles()
+    return held.some(
+      (id) => profiles.find((candidate) => candidate.id === id)?.allowAutomations !== true
+    )
   } catch {
     return true
   }
