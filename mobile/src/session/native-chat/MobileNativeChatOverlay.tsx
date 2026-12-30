@@ -211,6 +211,7 @@ export function MobileNativeChatOverlayContent({
   const noticeView = useMemo(
     () => ({
       hostName,
+      view: 'chat' as const,
       ...(agent ? { agentName: tuiAgentDisplayName(agent) ?? agent } : {}),
       onRunInTerminal: runInTerminal,
       usageLimit,
@@ -285,6 +286,7 @@ export function MobileNativeChatOverlayContent({
                       turnJournal={controller.nativeChatTurnJournal}
                       showsTurnDiffs={controller.nativeChatShowsTurnDiffs}
                       transcriptLoading={session.transcriptLoading}
+                      attentionRead={controller.nativeChatAttentionRead}
                       receipts={controller.nativeChatReceipts}
                       actionablePromptIds={controller.nativeChatActionablePromptIds}
                       streaming={streaming}
@@ -293,7 +295,7 @@ export function MobileNativeChatOverlayContent({
                       askPending={controller.nativeChatAskPending}
                       askSendSource={controller.nativeChatAskSendSource}
                       askKey={controller.nativeChatAskKey}
-                      askStartedAt={controller.nativeChatAskStartedAt}
+                      askWait={controller.nativeChatAskWait}
                       promptKey={controller.nativeChatPromptKey}
                       onDismissAsk={controller.dismissNativeChatAsk}
                       onAnswerAsk={controller.handleNativeChatAnswerAsk}

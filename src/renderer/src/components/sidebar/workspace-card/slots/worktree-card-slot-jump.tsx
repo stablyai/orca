@@ -146,6 +146,7 @@ export function SlotJumpTrigger({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
+          data-worktree-card-slot-trigger=""
           aria-label={label}
           className={cn(
             'cursor-pointer rounded-[5px] outline-none hover:bg-foreground/10 focus-visible:ring-1 focus-visible:ring-ring',

@@ -8,7 +8,7 @@ import { botGitHubErrorMessage } from '../github/bot-github-copy'
 import { botLinearErrorMessage } from '../linear/bot-linear-copy'
 import { botSlackErrorMessage } from '../slack/bot-slack-copy'
 
-// Teams has no screen yet.
+// Teams' sign-in ends in its own setup dialog.
 type CopiedSource = Exclude<ConnectorConnectSource, 'teams'>
 
 /** Sign in with Slack's own trip codes; the rest are Slack setup's. */
@@ -16,6 +16,9 @@ function slackTripErrorMessage(code: string, hostName: string | null): string {
   switch (code) {
     case BOT_SLACK_SIGN_IN_OFF:
       return translate('settings.linkedAccounts.slackOff', 'Linking Slack isn’t available yet.')
+    // Slack setup's words for it are about its token.
+    case 'invalid_request':
+      return translate('bots.errors.generic', 'Something went wrong. Try again.')
     case 'expired':
       return translate(
         'bots.slack.errors.tripExpired',

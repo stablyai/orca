@@ -5,7 +5,9 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { agentTypeToIconAgent } from '../../../../../../shared/agent-status/presentation/agent-type-icon-agent'
+import { isRegisteredCustomAgentId } from '#shared/agent-status/presentation/custom-agent-label-registry'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
+import { readRegisteredAgentIcon } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { BotItem, BotItemEvent } from '../../../../../../shared/bots/items/bot-items'
 import {
@@ -71,7 +73,12 @@ function WorkerStartIcon({ agent }: { agent: unknown }): React.JSX.Element {
   // The desktop renderer does not parse the schema, so a non-string agent must be handled here.
   const trimmed = typeof agent === 'string' ? agent.trim() : undefined
   const knownOrCustom = trimmed && trimmed !== 'unknown' ? trimmed : null
-  const iconAgent = agentTypeToIconAgent(knownOrCustom)
+  const iconAgent =
+    agentTypeToIconAgent(knownOrCustom) ??
+    (knownOrCustom &&
+    (isRegisteredCustomAgentId(knownOrCustom) || readRegisteredAgentIcon(knownOrCustom) !== null)
+      ? knownOrCustom
+      : null)
   const name = iconAgent
     ? getAgentLabel(iconAgent)
     : knownOrCustom

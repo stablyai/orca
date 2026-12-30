@@ -1,5 +1,6 @@
 import { useMobileStructuredAsyncQuestions } from './use-mobile-structured-async-questions'
 import { useMobileStructuredReadError } from './use-mobile-structured-read-error'
+import { useMobileChatAttentionReadState } from '../status/use-mobile-chat-attention-read'
 import { useMobileUnresolvedFailureRows } from '../status/use-mobile-unresolved-failure-rows'
 import { structuredChatTranscriptIdentity } from '../transcript/persistence/mobile-native-chat-transcript-store'
 import { useMemo, useRef } from 'react'
@@ -236,8 +237,18 @@ export function useMobileStructuredAgentSession(
   })
   const requestCancel = useMobileStructuredRequestCancel(common)
 
+  const attentionRead = useMobileChatAttentionReadState({
+    client,
+    sessionId,
+    supported: hostSupport?.phoneAttentionAck === true,
+    online,
+    state,
+    savedAt
+  })
+
   return {
     ...optionFields,
+    attentionRead,
     journal: { items: state.items, submissions: state.submissions },
     contextUsage: useMobileStructuredContextUsage(state, contextUsageSupport),
     visualSource: useMobileNativeChatVisualSource(client, sessionId),
@@ -252,7 +263,6 @@ export function useMobileStructuredAgentSession(
       ...useMobileStructuredReadError(state),
       clearing,
       hasMore: state.hasOlder && sessionState.olderPages !== 'unavailable' && !clearing,
-      loadingEarlier: sessionState.olderPages === 'loading',
       olderPages: sessionState.olderPages,
       loadEarlier: sessionState.loadEarlier,
       savedAt

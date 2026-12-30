@@ -149,6 +149,10 @@ export class WorkspaceRowsProducer {
     return this.join()?.all ?? null
   }
 
+  scannedRepoKeys(): Joined['scannedRepoKeys'] | undefined {
+    return this.join()?.scannedRepoKeys
+  }
+
   private join(): Joined | null {
     const { store } = this.sources
     const scans = this.scans.current

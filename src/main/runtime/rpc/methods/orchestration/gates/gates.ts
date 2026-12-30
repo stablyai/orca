@@ -24,7 +24,7 @@ export const ORCHESTRATION_GATE_METHODS = [
     params: RunParams,
     access: { kind: 'localOnly', targets: {} },
     handler: (params, { runtime, orchestrationCaller, callerScope }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
 
       const existing = db.coordinatorRuns.getActiveCoordinatorRun()
       if (existing) {
@@ -69,7 +69,7 @@ export const ORCHESTRATION_GATE_METHODS = [
     params: RunStopParams,
     access: { kind: 'localOnly', targets: {} },
     handler: (_params, { runtime }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const run = db.coordinatorRuns.getActiveCoordinatorRun()
       if (!run) {
         throw new Error('No active coordinator run')
@@ -97,7 +97,7 @@ export const ORCHESTRATION_GATE_METHODS = [
       rule: gateCreateAccess
     },
     handler: (params, { runtime }, { options }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const gate = db.decisionGates.createGate({
         taskId: params.task,
         question: params.question,
@@ -120,7 +120,7 @@ export const ORCHESTRATION_GATE_METHODS = [
       rule: gateResolveAccess
     },
     handler: (params, { runtime }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const gate = db.decisionGates.resolveGate(params.id, params.resolution)
       if (!gate) {
         throw new Error(`Gate not found: ${params.id}`)
@@ -144,7 +144,7 @@ export const ORCHESTRATION_GATE_METHODS = [
       rule: inspectedRunAccess
     },
     handler: (params, { runtime }, { run }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const gates = db.decisionGates
         .listGates({
           taskId: params.task,

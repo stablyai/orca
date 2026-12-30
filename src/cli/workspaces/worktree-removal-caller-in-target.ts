@@ -1,4 +1,9 @@
 import {
+  HOSTS_BEFORE,
+  isMethodMissing,
+  type HostsBefore
+} from '#shared/older-versions/hosts-before'
+import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
@@ -65,10 +70,7 @@ const NO_TERMINAL_CODES = new Set([
   'terminal_unsupported_for_agent_session'
 ])
 
-const NO_PANE_CODES = new Set([...NO_TERMINAL_CODES, 'method_not_found'])
-
 const NO_CHAT_CODES = new Set<string>([
-  'method_not_found',
   ORCHESTRATION_SESSION_CALLER_ERROR_CODES.unknown,
   ORCHESTRATION_SESSION_CALLER_ERROR_CODES.notLive
 ])
@@ -139,6 +141,14 @@ function hasErrorCode(error: unknown, codes: ReadonlySet<string>): boolean {
   return error instanceof RuntimeClientError && (codes.has(error.code) || codes.has(error.message))
 }
 
+// A code may arrive as the message, as in hasErrorCode.
+function saysMethodMissing(error: unknown, before: HostsBefore): boolean {
+  return (
+    error instanceof RuntimeClientError &&
+    (isMethodMissing(error, before) || isMethodMissing({ code: error.message }, before))
+  )
+}
+
 async function resolveCallerTerminal(
   client: CallerTerminalLookupClient,
   env: NodeJS.ProcessEnv
@@ -192,7 +202,7 @@ async function resolveCallerPane(
       executionHostId: terminal.executionHostId
     }
   } catch (error) {
-    if (hasErrorCode(error, NO_PANE_CODES)) {
+    if (hasErrorCode(error, NO_TERMINAL_CODES) || saysMethodMissing(error, HOSTS_BEFORE.v1_4_82)) {
       return undefined
     }
     throw error
@@ -219,7 +229,7 @@ async function resolveCallerChatSession(
       executionHostId: LOCAL_EXECUTION_HOST_ID
     }
   } catch (error) {
-    if (hasErrorCode(error, NO_CHAT_CODES)) {
+    if (hasErrorCode(error, NO_CHAT_CODES) || saysMethodMissing(error, HOSTS_BEFORE.v1_4_223)) {
       return undefined
     }
     throw error

@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { PluginChromeShotResult } from '#shared/plugins/view/plugin-view-replies'
 import type { WebContents } from 'electron'
 import type {
   PluginChromeRegion,
@@ -10,20 +12,6 @@ import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
 import { pluginShotThemeDecision } from './plugin-shot-policy'
 import { resolvePluginViewLive } from './plugin-view-target'
 import type { PluginViewDesktopDeps } from './plugin-view-desktop'
-
-export type PluginChromeShotResult = {
-  pluginKey: string
-  region: PluginChromeRegion
-  /** Base64 PNG, one pixel per window point. */
-  png: string
-  width: number
-  height: number
-  colorScheme: PluginViewColorScheme
-  themeApplied: boolean
-  themeReason?: string
-  /** What the plugin logged as errors during the capture. */
-  errors: string[]
-}
 
 const CHROME_TIMEOUT_MS = 10_000
 const MAX_ERRORS = 20
@@ -79,7 +67,9 @@ export async function shootPluginChrome(
         height: image.height,
         colorScheme: reply.panel.colorScheme,
         themeApplied: reply.panel.themeApplied,
-        ...(themeReason ? { themeReason } : {}),
+        ...(themeReason
+          ? ({ themeReason } satisfies AddedReplyField<PluginChromeShotResult, 'themeReason'>)
+          : {}),
         errors: logged.slice(0, MAX_ERRORS)
       }
     } finally {

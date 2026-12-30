@@ -1,6 +1,7 @@
 import { CheckCheck, Ellipsis, SquareTerminal, Trash2 } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import { RefreshControl, View, type HostInstance } from 'react-native'
+import { View, type HostInstance } from 'react-native'
+import { RefreshControl } from '../../components/list/RefreshControl'
 import {
   agentListRowsIn,
   buildAgentList,
@@ -124,7 +125,11 @@ export function MobileHomeAgentsTab(props: {
   // Bulk actions reach every row the list holds, never only the shown slice.
   const listed = useMemo(() => agentListRowsIn(list.sections), [list.sections])
   const unreadRows = useMemo(() => listed.filter((row) => row.unread === true), [listed])
-  const clearableRows = useMemo(() => listed.filter((row) => row.clearable), [listed])
+  // A read coordinator can be visible solely to group its unread workers.
+  const clearableRows = useMemo(
+    () => (view.unreadOnly ? unreadRows : listed).filter((row) => row.clearable),
+    [listed, unreadRows, view.unreadOnly]
+  )
   const clearFinished = () => props.handlers.onClear(clearableRows)
   // The Done heading's Clear reaches Done and Idle; a failed agent under Failed stays.
   const doneClearable = useMemo(

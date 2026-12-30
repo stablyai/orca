@@ -99,6 +99,7 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
     ...(defaultEffort ? { defaultEffort } : {}),
     efforts: efforts.filter((effort): effort is AgentSessionOptionChoice => effort !== null),
     ...(row.levelVariants === true ? { levelVariants: true as const } : {}),
+    ...(row.terminalIgnoresEffort === true ? { terminalIgnoresEffort: true as const } : {}),
     ...(typeof row.supportsFastMode === 'boolean'
       ? { supportsFastMode: row.supportsFastMode }
       : {}),
@@ -113,7 +114,8 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
             .map(parseChoice)
             .filter((choice): choice is AgentSessionOptionChoice => choice !== null)
         }
-      : {})
+      : {}),
+    ...(row.ultracodeAtAnyLevel === true ? { ultracodeAtAnyLevel: true as const } : {})
   }
 }
 
@@ -172,6 +174,8 @@ function parsePersistedConfigured(value: unknown): AgentModelCatalogConfiguredDe
     modelId,
     ...(sameModelIds.length > 0 ? { sameModelIds } : {}),
     ...(effort ? { effort } : {}),
+    ...(configured.fromDiscovery === true ? { fromDiscovery: true } : {}),
+    ...(typeof configured.inputStamp === 'string' ? { inputStamp: configured.inputStamp } : {}),
     at: configured.at
   }
 }

@@ -33,7 +33,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 class LocationProbe extends OrcaRuntimeService {
   location(selector: string) {
-    return this.structuredSessionLocations.resolve(selector)
+    return this.parts.chatHost.structuredSessionLocations.resolve(selector)
   }
 
   launchFolder(workspaceId: string) {

@@ -4,6 +4,7 @@ import React from 'react'
 import { Check, ExternalLink, LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget, type BotRef } from '@/lib/bot-hosts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
@@ -183,7 +184,10 @@ export function GoogleSetupProgressCard({
           state ? (
             <span className="inline-flex items-center gap-1">
               {view.state === 'working' ? (
-                <LoaderCircle className="size-3 animate-spin" aria-hidden />
+                <AgentWorkingSpinner
+                  size={12}
+                  classic={<LoaderCircle className="size-3 animate-spin" aria-hidden />}
+                />
               ) : null}
               {state}
             </span>

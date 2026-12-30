@@ -19,12 +19,8 @@ export function followUnwatchedSeam(
   signal: AbortSignal
 ): void {
   const { store, enqueueLocalTurnReply } = deps
-  chatDeliveries.followUnwatched(
-    chatHost,
-    enqueueLocalTurnReply
-      ? (news, origin) =>
-          handleUnwatchedLocalTurnEnd({ store, news, origin, signal, enqueueLocalTurnReply })
-      : undefined
+  chatDeliveries.followUnwatched(chatHost, (news, origin) =>
+    handleUnwatchedLocalTurnEnd({ store, news, origin, signal, enqueueLocalTurnReply })
   )
 }
 
@@ -46,7 +42,7 @@ export function createSeamEvents(
     onWatchDisposed: () =>
       followUnwatchedSeam(deps, chatDeliveries, host.chat ?? deps.unwatchedChatHost, signal),
     chatTurnOrigin: (id, at) => chatDeliveries.origin(id, at),
-    ...(deps.actsForOf ? { actsForOf: deps.actsForOf } : {}),
+    actsForOf: deps.actsForOf,
     chatTurnDelivered: facts.delivered,
     runningTurnReported: facts.reported,
     chatTurnDelivery: (id, at) => chatDeliveries.started(id, at),
@@ -54,10 +50,10 @@ export function createSeamEvents(
     workLinks: async (link) => (await host.bots?.workLinks(link)) ?? [],
     workerActivities: (links, opts) => conversationWorkerActivities(host, links, opts),
     promptsAudience,
-    mirrorTurn: (id) => deps.slackMirror?.()?.turnEnded(id) ?? null,
-    replyFill: () => deps.replyFill?.() ?? null,
+    mirrorTurn: (id) => deps.slackMirror()?.turnEnded(id) ?? null,
+    replyFill: deps.replyFill,
     enqueueLocalTurnReply: deps.enqueueLocalTurnReply,
-    ...(deps.onTurnEndSettled ? { turnEndSettled: deps.onTurnEndSettled } : {}),
+    turnEndSettled: deps.onTurnEndSettled,
     ...chatPromptFacts(host.chat),
     ...HOST_CLOCK
   })

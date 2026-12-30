@@ -187,6 +187,7 @@ it('re-pins to the end when totalSize changes while following, and skips scroll 
   const renderList = () => (
     <BotGroupMessageList
       messages={messages}
+      members={[]}
       hostId="local"
       groupId="group-1"
       threadId={undefined}
@@ -278,6 +279,7 @@ function renderRestoreHarness({
   return (
     <BotGroupMessageList
       messages={rows}
+      members={[]}
       hostId="local"
       groupId="group-1"
       threadId={undefined}

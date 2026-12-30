@@ -34,8 +34,10 @@ export type WslMoveHostReadiness =
   | 'ready'
   | 'not-running'
   | 'unverifiable'
-  // Left alone (removed, declined, kept disconnected): nothing went wrong.
+  // Left alone (removed, declined): nothing went wrong.
   | 'failed'
+  // Left alone, as the user disconnected it or turned Connect on launch off.
+  | 'kept-disconnected'
   // `setupError`: adding or connecting it was tried and may work later; the error's own text.
   | { failed: WslHostFailureReason; setupError?: string }
 
@@ -58,8 +60,11 @@ export type WslMoveOrchestratorEvent =
   | { kind: 'notice-shown' }
   | { kind: 'notice-seen' }
   | { kind: 'host-unverified' }
+  | { kind: 'distro-stopped' }
+  | { kind: 'host-kept-disconnected' }
   | { kind: 'host-failed'; reason: WslHostFailureReason }
   | { kind: 'backoff-over-a-day' }
+  | { kind: 'still-parked' }
 
 /** A move's result, and whether it paused the user's terminals (only that spends an attempt). */
 export type WslMoveStartResult = WslMoveResult & { paused?: true }
@@ -101,6 +106,8 @@ export type WslMoveOrchestratorPorts = {
    * never contacts the distro. True when they can't say.
    */
   mayHaveWork: (distro: string) => Promise<boolean>
+  /** Whether a project here is known to be the distro's and unmoved; false when unsure. */
+  hasUnmovedProject: (distro: string) => boolean
   /** Whether the distro still has a WSL host record; never connects. */
   hasHost: (distro: string) => boolean | Promise<boolean>
   /** Whether the distro's host connection is ready now; never connects. Gates timer steps. */

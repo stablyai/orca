@@ -11,6 +11,8 @@ import {
   CommandEmpty,
   CommandItem
 } from '@/components/ui/command'
+import { Collapse } from '@/components/ui/collapse'
+import { FooterKeyHint } from '@/components/ui/footer-key-hint'
 import {
   FilePathCursorTooltip,
   splitTrailingSegment
@@ -44,14 +46,6 @@ import type { WorkspaceSymbolHit } from '@/lib/editor/navigation/workspace-symbo
 import { appStoreActions } from '@/store/actions'
 
 const QUICK_OPEN_CLOSE_LINGER_MS = 300
-
-function FooterKey({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return (
-    <span className="rounded-full border border-border/60 bg-muted/35 px-2 py-0.5 text-[10px] font-medium text-foreground/85">
-      {children}
-    </span>
-  )
-}
 
 export default function QuickOpen(): React.JSX.Element | null {
   const visible = useAppStoreKey('activeModal', (activeModal) => activeModal === 'quick-open')
@@ -282,100 +276,102 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
         }}
         className="!h-9 !py-2"
       />
-      <CommandList className="p-2">
-        {!isSymbolMode && recentError ? (
-          <div role="status" className="wrap-anywhere px-3 py-2 text-xs text-muted-foreground">
-            {recentError}
-          </div>
-        ) : null}
-        {openError ? (
-          <div role="alert" className="wrap-anywhere px-3 py-2 text-xs text-destructive">
-            {openError}
-          </div>
-        ) : null}
-        {isSymbolMode ? (
-          <QuickOpenWorkspaceSymbolsList
-            query={symbolQuery}
-            symbols={workspaceSymbols.symbols}
-            loading={workspaceSymbols.loading}
-            error={workspaceSymbols.error}
-            disabled={opening}
-            onSelectSymbol={handleSelectSymbol}
-          />
-        ) : loading && !absoluteQuery ? (
-          <div className="py-6 text-center text-sm text-muted-foreground">
-            {t('auto.components.QuickOpen.722a21e1a8', 'Loading files...')}
-          </div>
-        ) : loadError && !absoluteQuery ? (
-          (() => {
-            const guidance = parseQuickOpenInstallRgGuidance(loadError)
-            return guidance ? (
-              <QuickOpenInstallRgGuidance
-                reason={guidance.reason}
-                command={guidance.command}
-                guidance={guidance.guidance}
-              />
-            ) : (
-              <div className="py-6 px-4 text-center text-sm text-muted-foreground whitespace-pre-wrap">
-                {loadError}
-              </div>
-            )
-          })()
-        ) : filtered.length === 0 ? (
-          <CommandEmpty>
-            {t('auto.components.QuickOpen.74e2e1b3e4', 'No matching files.')}
-          </CommandEmpty>
-        ) : (
-          filtered.map((item) => {
-            const { directory, filename } = splitTrailingSegment(item.path)
+      <CommandList className="h-[min(360px,50vh)]">
+        <div className="p-2">
+          <Collapse open={Boolean(!isSymbolMode && recentError)}>
+            <div role="status" className="wrap-anywhere px-3 py-2 text-xs text-muted-foreground">
+              {recentError}
+            </div>
+          </Collapse>
+          <Collapse open={Boolean(openError)}>
+            <div role="alert" className="wrap-anywhere px-3 py-2 text-xs text-destructive">
+              {openError}
+            </div>
+          </Collapse>
+          {isSymbolMode ? (
+            <QuickOpenWorkspaceSymbolsList
+              query={symbolQuery}
+              symbols={workspaceSymbols.symbols}
+              loading={workspaceSymbols.loading}
+              error={workspaceSymbols.error}
+              disabled={opening}
+              onSelectSymbol={handleSelectSymbol}
+            />
+          ) : loading && !absoluteQuery ? (
+            <div className="py-6 text-center text-sm text-muted-foreground">
+              {t('auto.components.QuickOpen.722a21e1a8', 'Loading files...')}
+            </div>
+          ) : loadError && !absoluteQuery ? (
+            (() => {
+              const guidance = parseQuickOpenInstallRgGuidance(loadError)
+              return guidance ? (
+                <QuickOpenInstallRgGuidance
+                  reason={guidance.reason}
+                  command={guidance.command}
+                  guidance={guidance.guidance}
+                />
+              ) : (
+                <div className="py-6 px-4 text-center text-sm text-muted-foreground whitespace-pre-wrap">
+                  {loadError}
+                </div>
+              )
+            })()
+          ) : filtered.length === 0 ? (
+            <CommandEmpty>
+              {t('auto.components.QuickOpen.74e2e1b3e4', 'No matching files.')}
+            </CommandEmpty>
+          ) : (
+            filtered.map((item) => {
+              const { directory, filename } = splitTrailingSegment(item.path)
 
-            return (
-              <CommandItem
-                key={item.path}
-                value={item.path}
-                onSelect={() => {
-                  void handleSelect(item.path)
-                }}
-                disabled={opening}
-                // Why: CommandDialog's descendant rule otherwise adds 24px of vertical padding.
-                className="min-w-0 !p-0"
-              >
-                {/* Use an inner tooltip trigger: cmdk overwrites CommandItem’s onPointerMove after spreading props. */}
-                <FilePathCursorTooltip path={item.path}>
-                  <div className="flex w-full min-w-0 items-center gap-2 px-3 py-1">
-                    <FileTypeIcon
-                      filePath={item.path}
-                      className="size-3.5 shrink-0 text-muted-foreground"
-                    />
-                    {/* Let the directory shrink before the filename. */}
-                    <span className="min-w-0 max-w-full shrink-0 truncate text-foreground">
-                      {filename}
-                    </span>
-                    {directory ? (
-                      <span className="min-w-0 truncate text-muted-foreground">{directory}</span>
-                    ) : null}
-                  </div>
-                </FilePathCursorTooltip>
-              </CommandItem>
-            )
-          })
-        )}
-        {!isSymbolMode && truncated && !loading && !loadError ? (
-          <div className="px-3 py-2 text-center text-xs text-muted-foreground">
-            {t(
-              'quickOpen.moreMatchesAvailable',
-              'More matches may be available. Refine your search to narrow the results.'
-            )}
-          </div>
-        ) : null}
+              return (
+                <CommandItem
+                  key={item.path}
+                  value={item.path}
+                  onSelect={() => {
+                    void handleSelect(item.path)
+                  }}
+                  disabled={opening}
+                  // Why: CommandDialog's descendant rule otherwise adds 24px of vertical padding.
+                  className="min-w-0 !p-0"
+                >
+                  {/* Use an inner tooltip trigger: cmdk overwrites CommandItem’s onPointerMove after spreading props. */}
+                  <FilePathCursorTooltip path={item.path}>
+                    <div className="flex w-full min-w-0 items-center gap-2 px-3 py-1">
+                      <FileTypeIcon
+                        filePath={item.path}
+                        className="size-3.5 shrink-0 text-muted-foreground"
+                      />
+                      {/* Let the directory shrink before the filename. */}
+                      <span className="min-w-0 max-w-full shrink-0 truncate text-foreground">
+                        {filename}
+                      </span>
+                      {directory ? (
+                        <span className="min-w-0 truncate text-muted-foreground">{directory}</span>
+                      ) : null}
+                    </div>
+                  </FilePathCursorTooltip>
+                </CommandItem>
+              )
+            })
+          )}
+          <Collapse open={Boolean(!isSymbolMode && truncated && !loading && !loadError)}>
+            <div className="px-3 py-2 text-center text-xs text-muted-foreground">
+              {t(
+                'quickOpen.moreMatchesAvailable',
+                'More matches may be available. Refine your search to narrow the results.'
+              )}
+            </div>
+          </Collapse>
+        </div>
       </CommandList>
       <div className="flex items-center justify-end border-t border-border/60 px-3.5 py-2.5 text-[11px] text-muted-foreground/82">
         <div className="flex items-center gap-2">
-          <FooterKey>{t('auto.components.QuickOpen.250e5b2dfb', 'Enter')}</FooterKey>
+          <FooterKeyHint>{t('auto.components.QuickOpen.250e5b2dfb', 'Enter')}</FooterKeyHint>
           <span>{t('auto.components.QuickOpen.61b1c871a6', 'Open')}</span>
-          <FooterKey>{t('auto.components.QuickOpen.95fccbae88', 'Esc')}</FooterKey>
+          <FooterKeyHint>{t('auto.components.QuickOpen.95fccbae88', 'Esc')}</FooterKeyHint>
           <span>{t('auto.components.QuickOpen.73b2c581f1', 'Close')}</span>
-          <FooterKey>↑↓</FooterKey>
+          <FooterKeyHint>↑↓</FooterKeyHint>
           <span>{t('auto.components.QuickOpen.1dbd3f59ff', 'Move')}</span>
         </div>
       </div>

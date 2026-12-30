@@ -60,6 +60,8 @@ type ListRowProps = {
   leadingAlign?: 'center' | 'firstLine'
   /** The current value in grey, e.g. "This computer". */
   value?: string
+  /** Lines the value may take before it cuts; one by default. */
+  valueLines?: number
   /** A value that is a status, e.g. "2 failing", in its tone's colour. */
   valueColor?: string
   /** A small mark before the value, e.g. an agent's logo. */
@@ -121,6 +123,7 @@ export function ListRow({
   leading,
   leadingAlign = 'center',
   value,
+  valueLines = 1,
   valueColor,
   valueIcon,
   accessory,
@@ -223,10 +226,11 @@ export function ListRow({
           <Text
             style={[
               listRowStyles.value,
+              valueLines > 1 && listRowStyles.valueWrapped,
               compactText && listRowStyles.valueCompact,
               valueColor !== undefined && { color: valueColor }
             ]}
-            numberOfLines={1}
+            numberOfLines={valueLines}
           >
             {value}
           </Text>
@@ -373,6 +377,7 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
   subtitle: { ...type.rowSubtitle, color: colors.textSecondary, flexShrink: 1 },
   subtitleMono: { fontFamily: typography.monoFamily },
   value: { ...type.rowValue, color: colors.textSecondary, flexShrink: 1, maxWidth: 180 },
+  valueWrapped: { textAlign: 'right' },
   valueCompact: {
     fontSize: type.chatRow.fontSize,
     lineHeight: type.chatRow.lineHeight,

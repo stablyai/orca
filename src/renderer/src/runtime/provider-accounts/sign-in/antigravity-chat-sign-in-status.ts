@@ -2,7 +2,6 @@ import type {
   AntigravityChatAuth,
   AntigravityChatSignInIntent,
   AntigravityChatSignInState,
-  AntigravityChatSignInStartResult,
   AntigravityChatSignInStatus
 } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -186,11 +185,10 @@ export async function startAntigravityChatSignIn(
     : (endedFlowKey(baseline?.flow) ?? local.notes.dismissedFlow ?? null)
   note(local, { ...NO_NOTES, dismissedFlow, attempt })
   try {
-    const { result, _meta } = await callAntigravityChatSignIn<AntigravityChatSignInStartResult>(
-      owner,
-      'Start',
-      { intent, ...(repeat && owner.kind === 'local' ? { signInAgain: true } : {}) }
-    )
+    const { result, _meta } = await callAntigravityChatSignIn(owner, 'Start', {
+      intent,
+      ...(repeat && owner.kind === 'local' ? { signInAgain: true } : {})
+    })
     if (ticket === local.starts) {
       const current = observed(owner)
       if (

@@ -81,9 +81,15 @@ function liveHookStatus(inputs: MobilePaneStatusInputs): AgentStatusEntry | null
   }
   const status = ownedStatus(inputs, {
     ...row.payload,
+    // Keep prompt replays separate from the observation clock used by paired desktops.
+    ...(row.payload.interactivePrompt && row.observation
+      ? { interactivePromptObservation: row.observation }
+      : {}),
     updatedAt: row.updatedAt,
     ...(row.evidenceObservedAt !== undefined ? { evidenceObservedAt: row.evidenceObservedAt } : {}),
     stateStartedAt: row.stateStartedAt,
+    ...(row.personSentAt !== undefined ? { personSentAt: row.personSentAt } : {}),
+    ...(row.promptInteractionDigest && { promptInteractionDigest: row.promptInteractionDigest }),
     ...pickHostTurnEnd(row),
     ...inputs.rowFields,
     ...worktreeField(pty?.worktreeId ?? row.worktreeId),

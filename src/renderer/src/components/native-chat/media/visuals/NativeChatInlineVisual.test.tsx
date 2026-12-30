@@ -15,7 +15,7 @@ afterEach(() => {
   cleanup()
 })
 
-it('uses remembered visual height plus header and frame padding for hidden placeholders without mounting iframes', () => {
+it('uses remembered visual height plus header bar for hidden placeholders without mounting iframes', () => {
   const owner = {
     target: { kind: 'local' as const },
     sessionId: 'session-visual-height',
@@ -38,9 +38,8 @@ it('uses remembered visual height plus header and frame padding for hidden place
     </TooltipProvider>
   )
   expect(rememberedView.container.querySelectorAll('iframe').length).toBe(0)
-  // Includes the 24px vertical padding (`p-3`) around the live visual frame.
   expect(rememberedView.getByRole('status').style.height).toBe(
-    `${420 + NATIVE_CHAT_VISUAL_HEADER_HEIGHT + 24}px`
+    `${420 + NATIVE_CHAT_VISUAL_HEADER_HEIGHT}px`
   )
   rememberedView.unmount()
 

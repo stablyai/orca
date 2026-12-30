@@ -49,10 +49,10 @@ export function BrowserHomePageSetting({
           event.preventDefault()
           const trimmed = value.trim()
           const normalized = trimmed ? normalizeBrowserNavigationUrl(trimmed) : null
-          if (trimmed && (!normalized || normalized === ORCA_BROWSER_BLANK_URL)) {
+          if (trimmed && !normalized) {
             return
           }
-          onSave(normalized)
+          onSave(normalized === ORCA_BROWSER_BLANK_URL ? null : normalized)
           announce(
             t('auto.components.settings.BrowserHomePageSetting.c6cbd1c105', 'Home page saved.')
           )

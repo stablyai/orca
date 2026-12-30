@@ -74,7 +74,7 @@ export function agentLaunchFolderWorkspaceCreator(
       )
     }
     const workspace = result.folderWorkspace
-    const scope = await context.runtime.showTerminalWorkspaceLaunchScope(
+    const scope = await context.runtime.parts.catalog.showTerminalWorkspaceLaunchScope(
       `id:${folderWorkspaceKey(workspace.id)}`
     )
     return {

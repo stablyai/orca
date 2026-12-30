@@ -18,8 +18,8 @@ import { useWebviewDragPassthroughActive } from '../../../browser-pane/host-gues
 
 /** Height reserved before a visual reports its own, so the reply below does not jump far. */
 export const NATIVE_CHAT_VISUAL_RESERVED_HEIGHT = 160
-/** Matches the `h-9` toolbar rendered above a live visual frame. */
-export const NATIVE_CHAT_VISUAL_HEADER_HEIGHT = 36
+/** Matches the `size-6` action bar plus `mb-1` gap rendered above a live visual frame. */
+export const NATIVE_CHAT_VISUAL_HEADER_HEIGHT = 28
 const KEPT_VISUAL_HEIGHTS = 64
 const keptVisualHeights = new Map<string, number>()
 
