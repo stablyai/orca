@@ -4,6 +4,9 @@ import { ownRetainedString } from '../../text/own-retained-string'
 export const LEAVE_SEQUENCE = `\x18\x1b^\x1b\\`
 // Larger than any clipboard write the app accepts.
 const MAX_PENDING_CHARS = 192 * 1024
+// As JSON a control character takes six bytes, and no frame may outgrow a viewer's window. Clipboard text takes one.
+const MAX_ESCAPED_CHARS = 48 * 1024
+const GROWS_AS_JSON = /[^ !#-[\]-~]/
 const IGNORED_OSC = '\x1b]x;'
 const ST = '\x1b\\'
 /* eslint-disable no-control-regex -- terminal control sequences */
@@ -47,12 +50,17 @@ export class CoveredOutputSignals {
     return this.pending
   }
 
-  /** Returns the signals in `data`, as whole sequences that draw nothing. */
+  /** Returns the signals in `data`, as whole sequences that draw nothing. The app rings once for a block, so one bell does. */
   read(data: string): string {
     const input = this.pending + data
     this.pending = ''
     let signals = ''
+    let hasBell = false
     let offset = 0
+    const ring = (): void => {
+      signals += hasBell ? '' : '\x07'
+      hasBell = true
+    }
     while (offset < input.length) {
       START.lastIndex = offset
       const start = START.exec(input)?.index
@@ -60,14 +68,16 @@ export class CoveredOutputSignals {
         break
       }
       if (input[start] === '\x07') {
-        signals += '\x07'
+        ring()
         offset = start + 1
         continue
       }
       const isEsc = input[start] === '\x1b'
       let body = start + 1
       while (isEsc && body < input.length && CONTROL_IN_ESCAPE.test(input[body]!)) {
-        signals += input[body] === '\x07' ? '\x07' : ''
+        if (input[body] === '\x07') {
+          ring()
+        }
         body += 1
       }
       if (isEsc && body === input.length) {
@@ -88,7 +98,9 @@ export class CoveredOutputSignals {
           signals += modeSignals(input.slice(body, end), final)
         }
         for (let at = body; at < end; at += 1) {
-          signals += input[at] === '\x07' ? '\x07' : ''
+          if (input[at] === '\x07') {
+            ring()
+          }
         }
         offset = final === '\x1b' ? end : end + 1
       } else if (kind === ']' || 'PX^_'.includes(kind)) {
@@ -101,7 +113,13 @@ export class CoveredOutputSignals {
           break
         }
         const text = input.slice(body, end.index)
-        if (isOsc && !end.isCancelled && !DRAWING_OSC.test(text) && !OSC_QUERY.test(text)) {
+        if (
+          isOsc &&
+          !end.isCancelled &&
+          !isTooLarge(text) &&
+          !DRAWING_OSC.test(text) &&
+          !OSC_QUERY.test(text)
+        ) {
           signals += `\x1b]${text}${input[end.index] === '\x07' ? '\x07' : ST}`
         }
         offset = end.next
@@ -117,8 +135,14 @@ export class CoveredOutputSignals {
   }
 }
 
+function isTooLarge(osc: string): boolean {
+  return (
+    osc.length > MAX_PENDING_CHARS || (osc.length > MAX_ESCAPED_CHARS && GROWS_AS_JSON.test(osc))
+  )
+}
+
 function openOsc(body: string): string {
-  if (DRAWING_OSC.test(body) || body.length > MAX_PENDING_CHARS) {
+  if (DRAWING_OSC.test(body) || isTooLarge(body)) {
     return body.endsWith('\x1b') ? `${IGNORED_OSC}\x1b` : IGNORED_OSC
   }
   return `\x1b]${body}`
