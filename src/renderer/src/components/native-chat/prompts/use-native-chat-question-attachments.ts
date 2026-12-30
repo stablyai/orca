@@ -21,7 +21,7 @@ import {
 import { NATIVE_CHAT_CONTEXT_PASTE_MAX_BYTES } from '../paste/native-chat-context-paste-limit'
 
 /** One file on a question's answer; `path` is null while it uploads to the chat's host. */
-export type NativeChatQuestionAttachment = {
+type NativeChatQuestionAttachment = {
   id: string
   question: number
   name: string

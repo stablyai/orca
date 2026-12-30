@@ -23,9 +23,10 @@ import { botItemGroupName } from '../../../../src/shared/bots/items/bot-item-sta
 import {
   MobileLoadErrorState,
   MobileNoMatchState,
-  MobileOfflineState,
   MobileStateView
 } from '../../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 import {
   ListGroup,
   ListRow,
@@ -36,7 +37,6 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { stylesSheet } from './MobileBotItemsTab.styles'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
-import { MobileBotSettingsOffline } from '../settings/MobileBotSettingsOffline'
 import type { PhoneBot } from '../core/host-bots-operations'
 import { MobileBotItemsAllClear } from './MobileBotItemsAllClear'
 import { MobileBotItemRow } from './MobileBotItemRow'
@@ -284,11 +284,8 @@ export function MobileBotItemsTab({
     <>
       {heldStreams}
       {/* A kept list while the host is out: its rows are off, and this says why. */}
-      {!online ? (
-        <MobileBotSettingsOffline hostName={hostName} client={client} online={online} />
-      ) : failed ? (
-        <ReadFailed onRetry={items.retry} />
-      ) : null}
+      <RouteOfflineBanner host={{ name: hostName, client, online }} />
+      {online && failed ? <ReadFailed onRetry={items.retry} /> : null}
       <View
         style={
           failed || !online

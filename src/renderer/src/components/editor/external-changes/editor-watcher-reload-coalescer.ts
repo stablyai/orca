@@ -3,7 +3,7 @@
 // Why: a read through a dead transport may never settle; don't let it block later reloads forever.
 const STALE_WATCHER_READ_MS = 10_000
 
-export type EditorWatcherReloadCoalescer = {
+type EditorWatcherReloadCoalescer = {
   run: (key: string, load: () => Promise<void>) => void
   dispose: () => void
 }
