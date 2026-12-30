@@ -52,7 +52,7 @@
       "checking": "Checking…",
       "upToDate": "Up to date",
       "checkFailed": "Couldn't check",
-      "neverChecked": "Never",
+      "neverChecked": "Never checked",
       "lastCheckedJustNow": "Last checked just now",
       "lastCheckedMinutes_one": "Last checked {{count}}m ago",
       "lastCheckedMinutes_other": "Last checked {{count}}m ago",
@@ -66,7 +66,7 @@
     },
     "browserSettingsScreen": {
       "askEachTime": "Ask each time",
-      "desktopBrowser": "Orca browser on desktop",
+      "desktopBrowser": "Orca browser on your computer",
       "phoneBrowser": "Phone browser",
       "title": "Browser",
       "loadFailed": "Could not load browser preferences. Try again.",
@@ -89,8 +89,8 @@
     },
     "defaultAgentView": {
       "title": "Default agent view",
-      "chat": "Chat UI",
-      "tui": "TUI",
+      "chat": "Chat",
+      "tui": "Terminal",
       "chatDescription": "Read formatted messages and code.",
       "tuiDescription": "Control the agent in the terminal."
     },
@@ -111,19 +111,21 @@
       "spacingCompact": "Compact",
       "spacingDefault": "Default",
       "spacingRelaxed": "Relaxed",
-      "reset": "Reset text settings"
+      "reset": "Reset text settings",
+      "resetDone": "Text settings reset",
+      "sample": "The test failed because it read the reply **too early**. It waits now.\n\n- All 42 tests pass\n- Check it with `pnpm test resume`"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Could not load delivery settings. Reopen this screen to retry.",
       "saveFailed": "Could not save delivery settings. Try again.",
-      "updateDesktopHint": "Pair an updated host to receive notifications on this phone.",
+      "updateDesktopHint": "Pair a computer with the latest Orca to get notifications on this phone.",
       "needsNewerOrca": "Notifications on this phone need a newer version."
     },
     "notificationDisplayTest": {
-      "loadFailed": "Could not load paired desktops.",
-      "pairDesktop": "Pair a desktop and try again.",
-      "connectDesktop": "Connect a desktop and try again.",
-      "desktopUnreachable": "Could not reach the desktop. Try again.",
+      "loadFailed": "Could not load your computers.",
+      "pairDesktop": "Pair a computer and try again.",
+      "connectDesktop": "Connect a computer and try again.",
+      "desktopUnreachable": "Could not reach the computer. Try again.",
       "accepted": "Accepted by Orca’s push service. Check for the notification.",
       "rateLimited": "Too many notifications. Try again later.",
       "pushServiceFailed": "Could not send through Orca’s push service. Try again.",
@@ -141,7 +143,7 @@
       "disabled": "Notifications are turned off in Orca. Enable notifications and try again.",
       "osDisabled": "Notifications are turned off in system settings. Allow notifications and try again.",
       "noToken": "No push token is available on this phone.",
-      "registrationPending": "Push registration is not ready on this desktop. Try again shortly.",
+      "registrationPending": "Push is not ready on this computer yet. Try again shortly.",
       "liveFallbackScheduled": "{{reason}} Local test scheduled. Check for the notification. Live alerts are available while Orca is running and connected.",
       "needsNewerOrca": "Push notifications need a newer version."
     },
@@ -156,7 +158,7 @@
       "openSettings": "Open Settings"
     },
     "pendingCredentialCleanupCard": {
-      "title": "Pairing credential cleanup",
+      "title": "Old pairing keys may still be on this phone",
       "retryFailed": "Cleanup still couldn't be confirmed. Try again later.",
       "cleanupUnconfirmed_one": "Couldn't confirm cleanup for {{count}} credential on this device.",
       "cleanupUnconfirmed_other": "Couldn't confirm cleanup for {{count}} credentials on this device.",
@@ -180,10 +182,7 @@
       "deleteFailed": "Delete failed",
       "noneSelected": "None selected",
       "title": "Voice",
-      "connectDesktop": "Connect to a desktop to manage voice settings.",
-      "loadFailedMessage": "Failed to load voice settings.",
       "autoMode": "Auto",
-      "loading": "Loading voice settings…",
       "toggleModeHint": "Tap to start, tap again to stop",
       "holdModeHint": "Talk while you hold",
       "autoModeHint": "Tap to start and stop; hold the shortcut on the computer",
@@ -207,7 +206,9 @@
       "download": "Download for this phone",
       "downloadSize": "About {{size}} MB",
       "phoneChecking": "Checking…",
-      "footer": "Automatic uses this phone when it can."
+      "footer": "Automatic uses this phone when it can.",
+      "saveFailed": "Your choice wasn’t saved. Try again.",
+      "downloadFailed": "The language didn’t download. Check your connection and try again."
     },
     "bots": {
       "slackStatus": {
@@ -284,6 +285,7 @@
     "open": "Open",
     "hideDetails": "Hide details",
     "details": "Details",
+    "undo": "Undo",
     "loadError": {
       "title": "Unable to Load",
       "generic": "Something went wrong. Try again.",
@@ -291,8 +293,7 @@
     },
     "offline": {
       "waitingFor": "Waiting for {{host}}",
-      "waiting": "Waiting for host",
-      "message": "Check that the host is awake and Orca is running.",
+      "waiting": "Waiting for your computer",
       "reconnect": "Reconnect"
     },
     "noMatch": {
@@ -375,6 +376,10 @@
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminals",
       "upToDate": "Up to date",
+      "automatic": "Update automatically",
+      "automaticOnNote": "Restarts only when nothing is running on it.",
+      "automaticOffNote": "New versions show here for you to install.",
+      "automaticNotSaved": "Couldn’t save the setting",
       "alreadyCurrent": "Orca is up to date",
       "olderThanClient": "Older than this app",
       "olderThanHost": "Older than {{host}}",
@@ -487,27 +492,29 @@
       "systemMono": "System mono",
       "defaultFont": "Default",
       "resetFont": "Reset font settings",
-      "phoneSize": "Phone size",
+      "fontReset": "Font settings reset",
+      "phoneSize": "Never",
       "offline": "Offline",
       "fontAndSize": "Font and size",
       "keyRow": "Key row",
-      "leaveAppFooter": "Timers restore desktop size.",
+      "leaveAppFooter": "When terminals go back to your computer’s size. “Never” keeps the phone size.",
+      "leaveAppSaveFailed": "Your choice for {{name}} wasn’t saved. Try again.",
       "noComputers": "No computers paired yet.",
       "pinchFooter": "Pinch in a terminal to change the size.",
       "reorderKeys": "Reorder keys",
       "doneReordering": "Done reordering",
       "predictiveEchoOff": "Off",
-      "predictiveEchoOffDetail": "Wait for the host to echo every keystroke.",
-      "predictiveEchoAuto": "Auto",
-      "predictiveEchoAutoDetail": "Predict typing automatically on high-latency links.",
+      "predictiveEchoOffDetail": "Letters show once your computer answers.",
+      "predictiveEchoAuto": "Automatic",
+      "predictiveEchoAutoDetail": "Only on slow connections.",
       "predictiveEchoAlways": "Always",
-      "predictiveEchoAlwaysDetail": "Predict typing once the prompt confirms echo.",
+      "predictiveEchoAlwaysDetail": "On every connection, once the prompt shows what you type.",
       "predictiveEchoStyleUnderline": "Underline",
       "predictiveEchoStyleDim": "Dim",
       "predictiveEchoStyleNone": "None",
       "typingHeading": "Typing",
-      "predictiveEchoFooter": "Shows typing before the host replies.",
-      "predictiveEcho": "Predictive local echo",
+      "predictiveEchoFooter": "Letters show before your computer answers.",
+      "predictiveEcho": "Show typing at once",
       "predictiveEchoStyle": "Predicted text style"
     },
     "pairing": {
@@ -564,7 +571,6 @@
       "antigravityChanged": "The native account changed. Select a saved account again before launching agy.",
       "antigravitySwitched": "Switched to {{account}}. New chats use it now. Chats running a turn switch at their next message.",
       "antigravitySwitchFailed": "Antigravity account update failed.",
-      "pairingInvalidMessage": "Re-pair this phone with your desktop to see its accounts.",
       "otherAgents": "Other agents",
       "fableWindow": "Fable",
       "mcpWindow": "MCP",
@@ -798,7 +804,7 @@
       "unexpectedResponse": "Unexpected response",
       "noConnection": "No connection",
       "reachable": "Reachable at {{endpoint}}",
-      "hosts": "Hosts",
+      "hosts": "Computers",
       "hostTestFailed": "Could not test",
       "platform": "Platform"
     },
@@ -906,7 +912,7 @@
       "modelBusy": "Another device is dictating with a different speech model. Try again when it finishes.",
       "repairRequired": "Re-pair this phone with the computer to use dictation.",
       "sessionLost": "Dictation lost its connection to the computer. Try again.",
-      "desktopUpdateRequired": "Update the paired desktop Orca app to use mobile voice settings.",
+      "desktopUpdateRequired": "Update Orca on your computer to change voice settings from this phone.",
       "loadFailed": "Failed to load dictation models",
       "downloadFailed": "Failed to start download",
       "deleteFailed": "Failed to delete model",
@@ -1132,6 +1138,7 @@
     },
     "feed": {
       "nothingNeedsYou": "Nothing needs you",
+      "nothingWasWaiting": "As of {{time}}, nothing was waiting",
       "moreInSessions": "{{count}} more in Threads",
       "ask": {
         "plan": "Plan ready for your review",
@@ -1907,7 +1914,9 @@
       "delete": "Delete",
       "deleteKey": "Delete {{label}}",
       "yourKeys": "Your keys",
-      "resetKeys": "Reset keys"
+      "resetKeys": "Reset keys",
+      "resetTitle": "Reset the key row?",
+      "resetMessage": "The toolbar, the keys and their order go back to the defaults. Your own keys stay."
     },
     "voiceModelList": {
       "modelSize": "{{size}} MB",
@@ -1916,7 +1925,8 @@
       "recommended": "Recommended",
       "deleteModel": "Delete {{label}}",
       "downloadModel": "Download {{label}}",
-      "delete": "Delete"
+      "delete": "Delete",
+      "needsKey": "Needs an OpenAI key. Add it in Orca on your computer."
     },
     "workspaceDetailPlaceholder": {
       "title": "No workspace open",
@@ -2715,9 +2725,6 @@
       "offlineNamed": "{{device}} is offline",
       "offline": "The computer showing this page is offline"
     },
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "Type on page",
       "more": "More",
@@ -2750,12 +2757,13 @@
     "stream": {
       "updateApp": "Update the Orca app to stream browser tabs here.",
       "hostCannotStream": "This host can't stream browser tabs here.",
-      "checking": "Checking desktop browser streaming support.",
       "pageUnavailable": "Browser page is not available yet.",
       "timedOut": "Browser stream timed out.",
       "stopped": "Stream stopped",
       "dialogTitle": "Browser dialog",
-      "failed": "Browser stream failed."
+      "failed": "Browser stream failed.",
+      "noPictureFrom": "No picture from {{host}}. Its display may be off.",
+      "noPicture": "No picture from your computer. Its display may be off."
     },
     "loadFailure": {
       "retry": "Retry",
@@ -3152,7 +3160,6 @@
       "showSidebar": "Show sidebar",
       "backToChat": "Back to chat",
       "terminalTitle": "Terminal",
-      "reconnectToDesktop": "Reconnect to desktop",
       "moreActions": "More session actions",
       "terminalLayout": "Terminal layout",
       "quickCommands": "Quick commands",
@@ -3331,7 +3338,9 @@
       "titleOthers_one": "Close {{count}} other tab?",
       "titleOthers_other": "Close {{count}} other tabs?",
       "confirm_one": "Close {{count}} tab",
-      "confirm_other": "Close {{count}} tabs"
+      "confirm_other": "Close {{count}} tabs",
+      "stops_one": "{{count}} agent hasn't finished. Closing stops it.",
+      "stops_other": "{{count}} agents haven't finished. Closing stops them."
     },
     "diffReviewLoaders": {
       "committedChangesUnavailable": "Committed changes unavailable",
@@ -4089,6 +4098,9 @@
     },
     "terminal": {
       "inputLabel": "Terminal input"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "Not sent, reconnecting"
     }
   },
   "chat": {
@@ -6110,7 +6122,7 @@
       "stageAll": "Stage all",
       "mergedCleanly": "Merged cleanly",
       "unstageAll": "Unstage all",
-      "onThisBranch": "On this branch {{count}}",
+      "onThisBranchHeading": "On this branch",
       "versusBase": "vs {{base}}"
     },
     "diff": {
@@ -6288,7 +6300,6 @@
       "teams_one": "{{count}} team",
       "teams_other": "{{count}} teams",
       "changeStatus": "Change Status",
-      "linearIssue": "Linear issue",
       "loadingStates": "Loading states...",
       "noStates": "No states available",
       "statesFailed": "Couldn't load states. Reopen to try again."
@@ -6347,16 +6358,16 @@
       "startWorkspace": "Start workspace",
       "moreActions": "More actions",
       "addCommentFailed": "Failed to add comment",
-      "addLinearCommentFailed": "Failed to add Linear comment",
       "copyLinkFailed": "Failed to copy link",
       "copyTextFailed": "Failed to copy text",
       "githubMergeConflicts": "GitHub reports merge conflicts. Open in GitHub to continue.",
-      "linearSubIssueNotFound": "Sub-issue not found",
-      "loadLinearSubIssueFailed": "Failed to load Linear sub-issue",
       "mergeFailed": "Failed to merge",
-      "updateGitLabItemFailed": "Failed to update GitLab item",
       "updateLinearIssueFailed": "Failed to update Linear issue",
-      "openWorkspace": "Open workspace"
+      "openWorkspace": "Open workspace",
+      "closed": "Closed {{item}}",
+      "reopened": "Reopened {{item}}",
+      "merged": "Merged {{item}}",
+      "mergeScheduled": "{{item}} will merge when ready"
     },
     "itemDetailContent": {
       "description": "Description",
@@ -6741,7 +6752,6 @@
       "noSupportedViews": "This project has no supported views.",
       "selectProjectFailed": "Failed to select project",
       "updateGitHubItemFailed": "Failed to update GitHub item",
-      "updateGitHubStatusFailed": "Failed to update GitHub status",
       "updateItemFailed": "Failed to update item",
       "updateStatusFailed": "Failed to update status"
     },
@@ -8003,7 +8013,7 @@
         "done": "Done",
         "changeStatus": "Change status",
         "openChat": "Open {{chat}}",
-        "cancelShort": "Cancel"
+        "cancelItem": "Cancel item"
       },
       "stale": {
         "confirm_one": "Cancel {{count}} stale item?",

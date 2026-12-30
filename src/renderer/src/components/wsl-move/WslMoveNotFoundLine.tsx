@@ -19,7 +19,7 @@ import type {
 // The line stays one line's worth; the rest are counted in the number.
 const NAMES_SHOWN = 5
 
-export function wslMoveProjectNames(projects: readonly WslMoveNewDistroProject[]): string {
+function wslMoveProjectNames(projects: readonly WslMoveNewDistroProject[]): string {
   const shown = projects.slice(0, NAMES_SHOWN).map(({ name }) => name)
   return projects.length > NAMES_SHOWN ? `${shown.join(', ')}, …` : shown.join(', ')
 }

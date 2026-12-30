@@ -14,7 +14,7 @@ import {
   type AutomationHostRequestTransport
 } from './automation-host-diagnostics'
 
-export type AutomationHostRequestInstrumentation = {
+type AutomationHostRequestInstrumentation = {
   /** Wall clock for request duration; kept apart from the scheduler's fake-time `now`. */
   startedAt: () => number
   /** Called where the request is sent, not where it is queued: a cancelled job never counts. */
