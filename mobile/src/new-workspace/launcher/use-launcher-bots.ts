@@ -304,6 +304,7 @@ export async function startLauncherBotChat(args: {
   desktopClient: RpcClient
   hostId: string
   bot: LauncherBot
+  newChatId?: string
   text: string
   photos: LauncherPhotos
 }): Promise<LauncherThreadStart> {
@@ -338,7 +339,10 @@ export async function startLauncherBotChat(args: {
   try {
     const reply = await botSessionStart.request(
       client,
-      { botId: bot.id },
+      {
+        botId: bot.id,
+        ...(text ? { newChatId: args.newChatId ?? structuredSessionOperationId() } : {})
+      },
       { failWhenDisconnected: true }
     )
     sessionId = botSessionStart.interpret(reply).sessionId

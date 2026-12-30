@@ -18,8 +18,8 @@ export abstract class RoutedPtyProvider implements Partial<IPtyProvider> {
     return this.providerFor(id).write(id, data)
   }
 
-  async writeWithSettlement(id: string, data: string): Promise<WriteSettlement> {
-    return await this.providerFor(id).writeWithSettlement(id, data)
+  async writeWithSettlement(id: string, data: string, policy?: 'typing'): Promise<WriteSettlement> {
+    return await this.providerFor(id).writeWithSettlement(id, data, policy)
   }
 
   resize(id: string, cols: number, rows: number, cell?: PtyCellSize): void {
