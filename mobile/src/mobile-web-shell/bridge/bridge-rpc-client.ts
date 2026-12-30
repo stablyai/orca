@@ -1,3 +1,4 @@
+import { BRIDGE_WORKSPACE_PEER_ROUTES_GRANT } from './page-lifecycle/workspace-peer-route-support'
 import type {
   BridgeRpcClient,
   BridgeRpcClientOptions
@@ -42,6 +43,7 @@ import {
 import { createBridgeInboundFrameReader } from './client-state/bridge-client-inbound-frames'
 import { createBridgeClientNotifications } from './client-state/bridge-client-notifications'
 import { createBridgeClientTerminalKeys } from './client-state/bridge-client-terminal-keys'
+import { createBridgeClientBackSwipe } from './client-state/bridge-client-back-swipe'
 import { createPageBackConsumers } from './page-lifecycle/page-back-consumers'
 import { BridgeClientRequests } from './client-state/bridge-client-requests'
 import { createBridgeReplyInParts } from './client-state/bridge-client-reply-in-parts'
@@ -91,7 +93,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
 
   const posted = (frame: BridgeClientMessage): boolean => sendFrame(frame) === 'sent'
 
-  // Use a deterministic counter for recorded replay; one page/client makes it unique across active exchanges.
+  // One page has one client, so a counter is unique across active exchanges.
   function nextId(): string {
     idCounter += 1
     return idCounter.toString(36).padStart(BRIDGE_ID_CHARS, '0')
@@ -140,6 +142,9 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     }
   })
 
+  // A swipe the page follows ends here instead of in a `back` frame; a committed one goes Back the same way.
+  const backSwipe = createBridgeClientBackSwipe(back.press)
+
   const appPresence = createBridgeAppPresence({
     requestIds: () => requests.ids(),
     hasRequest: (id) => requests.has(id),
@@ -171,7 +176,8 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     acceptAppInactive: appPresence.acceptAppInactive,
     acceptAppResumed: appPresence.acceptAppResumed,
     acceptConnectorReturn: emitPageConnectorReturn,
-    acceptTerminalKey: (key, inputOwner) => terminalKeys.accept(key, inputOwner)
+    acceptTerminalKey: (key, inputOwner) => terminalKeys.accept(key, inputOwner),
+    acceptBackSwipe: backSwipe.accept
   })
 
   function receive(json: string): void {
@@ -186,14 +192,17 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     }
   }
 
-  function sendRequest(...args: [string, unknown?, SendRequestOptions?]): Promise<RpcResponse> {
+  function sendRequest(
+    method: string,
+    params?: unknown,
+    requestOptions?: SendRequestOptions
+  ): Promise<RpcResponse> {
     // Missing session is a synchronous mount-order bug; in-flight cap refusal instead rejects like the shell’s response.
     requireSession()
     if (closed) {
       // Return a rejected promise: deferred operations hand it back directly, so synchronous throws would bypass callers’ promise catches.
       return Promise.reject(new BridgeClientClosedError())
     }
-    const [method, params, requestOptions] = args
     const cap = bridgePendingRequestCap(isBridgeNativeMethod(method))
     if (requests.size >= cap) {
       return Promise.reject(new BridgeClientCapExceededError(`over ${cap} requests in flight`))
@@ -209,8 +218,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
         type: 'request',
         id,
         method,
-        // Preserve absent params for replayed arity. JSON cannot carry explicit undefined, so that spelling necessarily arrives as the absent form.
-        ...(args.length > 1 ? { params } : {}),
+        params,
         ...frameOptions
       })
       if (outcome !== 'sent') {
@@ -303,6 +311,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     getShellHostStatus: () => shellSession.current()?.hostStatus ?? null,
     isShellHostStatusComplete: () => shellSession.current()?.hostStatusComplete === true,
     carriesRpcEnvelope: () => hasGrant(BRIDGE_RPC_ENVELOPE_GRANT),
+    supportsWorkspacePeerRoutes: () => hasGrant(BRIDGE_WORKSPACE_PEER_ROUTES_GRANT),
     // Allow listener registration before init so providers can observe the first state change; it reads no unprimed value.
     onStateChange: (listener) => cache.onStateChange(listener),
     notifyForeground: notifications.notifyForeground,
@@ -330,6 +339,8 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     close,
     ...shellSessionListeners(shellSession),
     claimTerminalKeyRail: terminalKeys.claim,
+    followBackSwipe: backSwipe.follow,
+    backSwipePopsStack: back.popsStack,
     getShellSession: shellSession.current,
     nativeRequestRoom: () => bridgePendingRequestCap(true) - requests.size,
     clearRouteParam: (param, value) => posted(routeParamClearFrame(param, value))

@@ -30,8 +30,8 @@ const isTaskScopeToken = ({ value, raw }: SearchQueryToken): boolean =>
   !/^["']/.test(raw) && TASK_SCOPE_QUALIFIERS.has(value.toLowerCase())
 
 // GitHub reads these filters verbatim, but only pull requests can match them.
-const PR_REVIEW_FILTER =
-  /^(?:review:(?:none|required|approved|changes_requested)|(?:review-involves|user-review-requested|team-review-requested(?:-user)?):\S+)$/
+const PR_ONLY_FILTER =
+  /^(?:draft:(?:true|false)|is:unmerged|review:(?:none|required|approved|changes_requested)|(?:base|head|review-involves|user-review-requested|team-review-requested(?:-user)?):\S+)$/
 
 const QUOTED_LABEL_LIST = /^-?label:(?:(?:"(?:\\.|[^"\\])*"|(?!')[^\s",]+)(?:,|$)){2,}$/i
 
@@ -65,7 +65,7 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
   const freeTextTokens: string[] = []
   let sawIssueScope = false
   let sawPRScope = false
-  let sawReviewFilter = false
+  let sawPrOnlyFilter = false
   for (const { value: token, raw, grouped } of tokenizeTaskSearchQuery(rawQuery.trim())) {
     if (grouped || raw.startsWith('"') || raw.startsWith("'") || isQuotedLabelList(raw)) {
       freeTextTokens.push(raw)
@@ -143,7 +143,7 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
       continue
     }
 
-    sawReviewFilter ||= PR_REVIEW_FILTER.test(normalized)
+    sawPrOnlyFilter ||= PR_ONLY_FILTER.test(normalized)
     // Preserve unknown qualifiers/exact-phrase quoting for GitHub search semantics.
     freeTextTokens.push(raw)
   }
@@ -155,7 +155,7 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
     query.reviewRequested !== null ||
     query.reviewedBy !== null ||
     // An explicit issue scope, or an alternative or negation that can match issues, still owns the search.
-    (sawReviewFilter &&
+    (sawPrOnlyFilter &&
       !sawIssueScope &&
       !freeTextTokens.includes('OR') &&
       !freeTextTokens.includes('NOT'))
