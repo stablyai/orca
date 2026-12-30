@@ -853,6 +853,7 @@ export class InputHandler extends Disposable implements IInputHandler {
    * @vt: #Y   C0    CR   "Carriage Return"  "\r, \x0D"  "Move the cursor to the beginning of the row."
    */
   public carriageReturn(): boolean {
+    this._activeBuffer.conptyCursor = undefined;
     this._activeBuffer.x = 0;
     return true;
   }
@@ -926,6 +927,7 @@ export class InputHandler extends Disposable implements IInputHandler {
    * @vt: #Y   C0    HT   "Horizontal Tabulation"  "\t, \x09"  "Move the cursor to the next character tab stop."
    */
   public tab(): boolean {
+    this._activeBuffer.conptyCursor = undefined;
     if (this._activeBuffer.x >= this._bufferService.cols) {
       return true;
     }
@@ -1201,6 +1203,7 @@ export class InputHandler extends Disposable implements IInputHandler {
    * @vt: #Y CSI CHT   "Cursor Horizontal Tabulation" "CSI Ps I" "Move cursor `Ps` times tabs forward (default=1)."
    */
   public cursorForwardTab(params: IParams): boolean {
+    this._activeBuffer.conptyCursor = undefined;
     if (this._activeBuffer.x >= this._bufferService.cols) {
       return true;
     }
@@ -1217,6 +1220,7 @@ export class InputHandler extends Disposable implements IInputHandler {
    * @vt: #Y CSI CBT   "Cursor Backward Tabulation"  "CSI Ps Z"  "Move cursor `Ps` tabs backward (default=1)."
    */
   public cursorBackwardTab(params: IParams): boolean {
+    this._activeBuffer.conptyCursor = undefined;
     if (this._activeBuffer.x >= this._bufferService.cols) {
       return true;
     }
@@ -3806,6 +3810,11 @@ class DirtyRowTracker implements IDirtyRowTracker {
   }
 
   public markDirty(y: number): void {
+    // Orca: edits and cursor positioning can reuse the same line and column after a resize.
+    const buffer = this._bufferService.buffer;
+    if (buffer.conptyCursor) {
+      buffer.conptyCursor = undefined;
+    }
     if (y < this.start) {
       this.start = y;
     } else if (y > this.end) {

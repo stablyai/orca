@@ -44,9 +44,9 @@ export class Buffer extends Disposable implements IBuffer {
   public savedOriginMode: boolean = false;
   public savedWraparoundMode: boolean = true;
   public markers: Marker[] = [];
+  public conptyCursor: IBuffer['conptyCursor'];
   private _nullCell: ICellData = CellData.fromCharData([0, NULL_CELL_CHAR, NULL_CELL_WIDTH, NULL_CELL_CODE]);
   private _whitespaceCell: ICellData = CellData.fromCharData([0, WHITESPACE_CELL_CHAR, WHITESPACE_CELL_WIDTH, WHITESPACE_CELL_CODE]);
-  private _conptyCursor?: { line: IBufferLine, x: number, base: number };
   private _cols: number;
   private _rows: number;
   private _isClearing: boolean = false;
@@ -127,6 +127,8 @@ export class Buffer extends Disposable implements IBuffer {
   }
 
   public setWrapped(absrow: number, value: boolean): void {
+    // Column edits can reset wrapping without moving the cursor or replacing its row.
+    this.conptyCursor = undefined;
     const line = this.lines.get(absrow);
     if (line) (line as BufferLine)._isWrapped = value;
   }
@@ -148,7 +150,7 @@ export class Buffer extends Disposable implements IBuffer {
    * Clears the buffer to its initial state, discarding all previous data.
    */
   public clear(): void {
-    this._conptyCursor = undefined;
+    this.conptyCursor = undefined;
     this.ydisp = 0;
     this.ybase = 0;
     this.y = 0;
@@ -278,12 +280,12 @@ export class Buffer extends Disposable implements IBuffer {
       if (tail !== undefined) {
         // Restore the cursor by counting cells back from the new end, including wide character wraps.
         let x = this.lines.get(this.ybase + this.y)!.getTrimmedLength() - tail;
-        while (x < 0 && this.y > 0) {
+        while (x < 0 && this.y > 0 && this.lines.get(this.ybase + this.y)!.isWrapped) {
           this.y--;
           x += this._wrappedRowLength(this.ybase + this.y, newCols);
         }
         this.x = Math.max(0, x);
-        this._conptyCursor = { line: this.lines.get(this.ybase + this.y)!, x: this.x, base: this.ybase };
+        this.conptyCursor = { line: this.lines.get(this.ybase + this.y)!, x: this.x, base: this.ybase, tail };
       }
 
       // Orca: re-compact scrollback lines after reflow/resize so unpacked or sliced
@@ -348,8 +350,8 @@ export class Buffer extends Disposable implements IBuffer {
   // Orca: ConPTY reflows progress after CR, but pulling existing history into a repaint loses text.
   private _prepareConptyReflow(newCols: number): number | undefined {
     const { windowsPty, reflowCursorLine } = this._optionsService.rawOptions;
-    const previous = this._conptyCursor;
-    this._conptyCursor = undefined;
+    const previous = this.conptyCursor;
+    this.conptyCursor = undefined;
     if (reflowCursorLine || !this._hasScrollback || windowsPty?.backend !== 'conpty' || (windowsPty.buildNumber ?? 0) < 21376) {
       return;
     }
@@ -359,7 +361,8 @@ export class Buffer extends Disposable implements IBuffer {
       return;
     }
     const continuing = previous?.line === line && previous.x === this.x && previous.base === this.ybase;
-    const progress = this.ybase === 0 && this.x === 0 && newCols !== this._cols && (line.isWrapped || line.getTrimmedLength() > newCols);
+    // Earlier lines can enter scrollback before this one needs to wrap on a later shrink.
+    const progress = this.ybase === 0 && this.x === 0 && newCols !== this._cols && (line.isWrapped || newCols < this._cols);
     if (!continuing && !progress) {
       return;
     }
@@ -372,13 +375,10 @@ export class Buffer extends Disposable implements IBuffer {
         return;
       }
     }
-    let tail = this.lines.get(last)!.getTrimmedLength() - this.x;
-    for (let i = row; i < last; i++) {
-      tail += this._wrappedRowLength(i, this._cols);
-    }
     // Resize discards rows below the cursor as blank. Keep the entire wrapped line above that cutoff.
     this.y = last - this.ybase;
-    return tail;
+    // The cursor may have been clamped to the viewport on a very narrow intermediate resize.
+    return continuing ? previous.tail : line.getTrimmedLength();
   }
 
   private _reflow(newCols: number, newRows: number, trackCursor: boolean): void {

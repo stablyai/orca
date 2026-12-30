@@ -159,6 +159,7 @@ export interface IMarker extends IDisposable {
 }
 
 export interface IBuffer {
+  conptyCursor?: { line: IBufferLine, x: number, base: number, tail: number };
   readonly lines: ICircularList<IBufferLine>;
   ydisp: number;
   ybase: number;
