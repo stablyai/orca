@@ -9,7 +9,8 @@ import type { AgentUsageLimitsDeps } from '../agent-usage-limits-contract'
 import { tellPaneHeld } from './held-pane-notice'
 import {
   hostShellEnvironment,
-  hostShellEnvironmentRevision
+  hostShellEnvironmentRevision,
+  resolveHostAgentBaseEnvironment
 } from '../environment/structured-agent-shell-environment'
 import { createHostAccountRecovery } from '../installation/account-recovery-turn-feed'
 import { createHostAutomaticSwitchAdapters } from '../installation/automatic-switch-host-adapters'
@@ -71,6 +72,8 @@ export function createAutomaticSwitch(
     hostAccountSelection: (provider) => host.accounts.hostAccountSelection(provider),
     usageRateLimits: () => host.accounts.usageRateLimits(),
     hasRecoveredAfter: recovery.hasRecoveredAfter,
+    shellEnvironmentRevision: hostShellEnvironmentRevision,
+    hostAgentBaseEnvironment: resolveHostAgentBaseEnvironment,
     structuredAgentLaunchEnv: (provider, value) =>
       chatHost.structuredAgentLaunchEnv(provider, value),
     launchHome: (record) => chatHost.structuredAccountHomes.resolveForRecord(record, 'identity'),

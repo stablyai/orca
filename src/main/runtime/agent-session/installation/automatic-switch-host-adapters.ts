@@ -1,3 +1,4 @@
+import { createSwitchFlights, earlySwitchHandler } from './account-switch-for-launch'
 import { managedSwitchHistory } from '../../../providers/accounts/account-refusals'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -63,6 +64,8 @@ export type HostAutomaticSwitchAdapterDeps = {
     since: number,
     now: number
   ) => boolean
+  shellEnvironmentRevision: () => number
+  hostAgentBaseEnvironment: (settings: AccountSwitchSettings) => Promise<NodeJS.ProcessEnv>
   structuredAgentLaunchEnv: (
     provider: OrderedAccountProvider,
     settings: AccountSwitchSettings
@@ -128,7 +131,7 @@ export function createHostAutomaticSwitchAdapters(
   ): AutomaticSwitchAdapter => {
     const terminal = provider === 'claude' ? claudeTerminal : codexTerminal
     const otherSavedAccount = createOtherSavedAccountCheck(provider)
-    let inFlightSwitch: Promise<void> | null = null
+    const flights = createSwitchFlights()
     const { settings, usageRateLimits } = deps
     const targetHold = switchTargetHold(provider, settings, usageRateLimits, terminal.hostAccount)
     return {
@@ -140,16 +143,14 @@ export function createHostAutomaticSwitchAdapters(
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
       stateKey: (now) => deps.stateKey(provider, now),
       hasOtherAccount: () => otherSavedAccount(deps.settings()),
+      switchBeforeLaunch: earlySwitchHandler(provider, deps, flights),
       ...onwardAdapterMethods(provider, deps.settings),
       ...(terminal ? { terminal } : {}),
       ...(provider === 'codex'
         ? {
             advanceBlockedSelectionForResume: (input) =>
               runAdvanceBlockedCodexSelectionForResume(input, {
-                getInFlight: () => inFlightSwitch,
-                setInFlight: (flight) => {
-                  inFlightSwitch = flight
-                },
+                ...flights,
                 settings: deps.settings,
                 saveState: (patch) => deps.requireStore().updateSettings?.(patch),
                 usageRateLimits: deps.usageRateLimits,
@@ -159,8 +160,9 @@ export function createHostAutomaticSwitchAdapters(
           }
         : {}),
       switch: async (input) => {
-        if (inFlightSwitch) {
-          const wait = await withTimeoutResult(inFlightSwitch, 15_000)
+        const pending = flights.getInFlight()
+        if (pending) {
+          const wait = await withTimeoutResult(pending, 15_000)
           return input.stop?.(wait.ok ? 'waiting' : 'timeout')
         }
         const selection = deps.hostAccountSelection(provider)
@@ -171,7 +173,7 @@ export function createHostAutomaticSwitchAdapters(
         const flight = new Promise<void>((resolve) => {
           releaseFlight = resolve
         })
-        inFlightSwitch = flight
+        flights.setInFlight(flight)
         try {
           const store = deps.requireStore()
           const [
@@ -217,8 +219,8 @@ export function createHostAutomaticSwitchAdapters(
             }
           )
         } finally {
-          if (inFlightSwitch === flight) {
-            inFlightSwitch = null
+          if (flights.getInFlight() === flight) {
+            flights.setInFlight(null)
           }
           releaseFlight()
         }

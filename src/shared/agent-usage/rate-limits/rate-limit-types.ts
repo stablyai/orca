@@ -1,4 +1,6 @@
 export type RateLimitWindow = {
+  /** The provider value was clamped or its duration inferred for display. */
+  estimated?: true
   /** Percentage of the window consumed (0–100). */
   usedPercent: number
   /** Window duration in minutes: 300 (5h) or 10080 (7d). */

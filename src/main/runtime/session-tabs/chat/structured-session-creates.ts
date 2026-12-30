@@ -20,6 +20,8 @@ import {
   structuredAgentRuntimeMetadata
 } from '../../agent-session/installation/structured-agent-runtime-metadata'
 import type { StructuredChatHost } from './structured-chat-host-contract'
+import { switchAccountForNewLaunch } from '../../agent-session/installation/account-switch-for-launch'
+import type { AutomaticSwitch } from '../../agent-session/usage-limits/automatic-switch'
 import {
   structuredAgentCreateSupportAt,
   type StructuredAgentCreateSupportOptions
@@ -47,6 +49,7 @@ export type StructuredSessionCreatesHost = {
   readonly accounts: {
     readonly homes: StructuredAgentAccountHomes
     prepareLaunch(agent: StructuredAgentId): Promise<unknown>
+    getAutomaticSwitchRuntime(): AutomaticSwitch
     launchEnv: StructuredChatHost['structuredAgentLaunchEnv']
   }
   readonly cliWriterGuard: StructuredSessionCliWriterGuard
@@ -201,6 +204,13 @@ export class StructuredSessionCreates {
     const resumeFrom = input.resumeFrom
     if (resumeFrom) {
       await this.host.cliWriterGuard.assertResumeWritersExited(input.agent, resumeFrom)
+    } else if (location.wslDistro === null) {
+      await switchAccountForNewLaunch(
+        () => this.host.accounts.getAutomaticSwitchRuntime(),
+        settings,
+        input.agent,
+        options?.model
+      )
     }
     const workspaceCwd = resumeFrom
       ? (await this.host.workspaces.resolveFileTarget(input.worktree)).worktree.path

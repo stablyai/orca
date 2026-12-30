@@ -121,14 +121,14 @@ export type NextHostAccountResolution =
   | { candidate: AccountCandidate; renewed?: string[] }
   | {
       reason: AutomaticAccountSwitchSkipReason
-      /** Why each later account was passed over, for the log. */
+      /** Why each candidate was passed over, for the log. */
       skipped?: SkippedAccountCandidate[]
       /** Usage ids of the accounts among them without a current reading. */
       unread?: ReadonlySet<string>
       cooldownRoom?: CooldownRoom
     }
 
-/** First later saved signed-in account in order that can open history and is not cooling down.
+/** First eligible saved signed-in account in order that can open history and is not cooling down.
  *  Accounts whose fresh reading shows room go first; unknown ones only when none has room. A spent
  *  window vetoes while fresh, or at any age until its known reset. A signed-out one vetoes until
  *  the account signs in again. */
@@ -141,6 +141,7 @@ export async function resolveNextHostAccount(input: {
   activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
   refused?: (id: string | null) => boolean
   affectedChats: readonly RecoveryHistorySubject[]
+  earlySwitchIds?: ReadonlySet<string>
   skipHistoryCheck?: boolean
   /** Set once the caller records `renewed` when it selects; otherwise those accounts stay cooling down. */
   recordsRenewed?: boolean
@@ -245,6 +246,9 @@ export async function resolveNextHostAccount(input: {
 
   for (const account of candidates) {
     input.assertCurrent?.()
+    if (input.earlySwitchIds && !input.earlySwitchIds.has(account.id)) {
+      continue
+    }
     const block = switchDestinationBlock(account, paused)
     if (block === 'other-runtime' || (provider === 'claude' && router === undefined)) {
       continue
@@ -265,7 +269,7 @@ export async function resolveNextHostAccount(input: {
             covered: false
           }
         : await readClaudeLogin?.(account)
-    if (!login) {
+    if (!login || (input.earlySwitchIds && login.covered)) {
       skip(account, 'notSignedIn')
       continue
     }
@@ -316,7 +320,7 @@ export async function resolveNextHostAccount(input: {
       return picked
     }
   }
-  for (const { account, login, latest } of unknown) {
+  for (const { account, login, latest } of input.earlySwitchIds ? [] : unknown) {
     input.assertCurrent?.()
     const picked = await admit(account, login, latest)
     if (picked) {

@@ -1,8 +1,10 @@
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import type { ProactiveSwitchSettingKey } from '#shared/settings/account-usage-thresholds'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
 import {
+  proactiveSwitchEnabled,
   dismissAutomaticAccountSwitchCuts,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
@@ -10,7 +12,10 @@ import { startSpan } from '../../observability/tracer'
 
 type FloorSettings = Pick<
   AutomaticAccountSwitchSettings,
-  'automaticAccountSwitchFloors' | 'accountCooldowns' | 'accountFallbackCooldowns'
+  | ProactiveSwitchSettingKey
+  | 'automaticAccountSwitchFloors'
+  | 'accountCooldowns'
+  | 'accountFallbackCooldowns'
 >
 type HostSelectionSettings = Partial<
   Pick<
@@ -90,7 +95,7 @@ export class HostAccountMutationQueue {
 
   /** A person's change (pick, add, sign in again, remove). When it leaves the host on another
    *  account, quota stops up to then no longer switch it: only a later stop may override it. */
-  person<T>(change: () => Promise<T>, kind?: 'select'): Promise<T> {
+  person<T>(change: () => Promise<T>, kind?: 'select', explicitPick?: string | null): Promise<T> {
     return runKeyedSerializedOperation(this.queue, KEY, async () => {
       const before = hostSelectionId(this.provider, this.store.getSettings())
       let committed = false
@@ -110,6 +115,8 @@ export class HostAccountMutationQueue {
           if (committed && kind === 'select') {
             void manualHostSelections.get(this.store)?.(this.provider, picked)
           }
+        } else if (committed && explicitPick === picked) {
+          this.markProactiveFloor(settings)
         }
       }
     })
@@ -157,12 +164,22 @@ export class HostAccountMutationQueue {
       } finally {
         const after = hostSelectionId(this.provider, this.store.getSettings())
         if (after !== before) {
+          this.markProactiveFloor(this.store.getSettings())
           this.trace(before, after, 'automatic')
         }
       }
     })
     const tail = this.queue.get(KEY)
     return selected
+  }
+
+  // Earlier readings cannot undo a pick. Real quota stops keep their separate dismissal floor.
+  private markProactiveFloor(settings: FloorSettings): void {
+    if (proactiveSwitchEnabled(settings)) {
+      this.store.updateSettings({
+        proactiveSwitchFloors: { ...settings.proactiveSwitchFloors, [this.provider]: Date.now() }
+      })
+    }
   }
 
   /** Persists each host account change so a later unexpected switch can be traced to its cause. */

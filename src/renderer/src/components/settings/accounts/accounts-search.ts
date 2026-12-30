@@ -1,6 +1,7 @@
 import { getAccountsMistralVibeSearchEntries } from './providers/mistral-vibe-accounts-search'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getAccountsClaudeSearchEntries } from './accounts-claude-search'
@@ -62,10 +63,8 @@ export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
 const getAutomaticSwitchingSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('accounts.automaticSwitch.title', 'Switch accounts automatically'),
-    keywords: searchKeywords([
-      ['auto.components.settings.accounts.search.06662af91e', 'account'],
-      ['auto.components.settings.accounts.search.5b3f18ef4a', 'switch']
-    ])
+    keywords: automaticSwitchSearchKeywords(),
+    targetSectionId: 'accounts-automatic-switch'
   }
 ])
 
@@ -229,6 +228,20 @@ export const getAccountsCursorSearchEntries = createLocalizedCatalog(() => [
     ])
   }
 ])
+
+/** Shared with the rendered group, so whatever finds the entry also shows its rows. */
+export function automaticSwitchSearchKeywords(t?: Translate): string[] {
+  return searchKeywords(
+    [
+      ['auto.components.settings.accounts.search.06662af91e', 'account'],
+      ['auto.components.settings.accounts.search.5b3f18ef4a', 'switch'],
+      ['accounts.earlyUsage', '5-hour weekly usage threshold'],
+      ['accounts.automaticSwitch.fiveHour', 'Switch at 5-hour usage'],
+      ['accounts.automaticSwitch.weekly', 'Switch at weekly usage']
+    ],
+    t
+  )
+}
 
 function buildAccountsPaneSearchEntries(includeZcodeCliSetup: boolean): SettingsSearchEntry[] {
   return [

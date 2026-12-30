@@ -1,3 +1,4 @@
+import { switchAccountForNewLaunch } from '../../agent-session/installation/account-switch-for-launch'
 import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
 import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/resume-invocations'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
@@ -16,6 +17,7 @@ import {
 } from './runtime-agent-terminal-startup'
 import { resolveLocalLaunchRuntime } from './agent-launch-scope-runtime'
 import type { RuntimeAccountController } from '../../agent-session/environment/runtime-account-controller'
+import type { AutomaticSwitch } from '../../agent-session/usage-limits/automatic-switch'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { toAgentSessionOptions } from '../../session-construction/agent-session/agent-session-launch-options'
 import { reconcileManagedAgentHooksForLaunch } from '../../../agent-hooks/installation/managed-agent-hook-launch-reconcile'
@@ -25,6 +27,7 @@ export type RuntimeAgentLaunchPreparationHost = {
   getRuntimeId(): string
   getAccounts(): RuntimeAccountController
   ensureStructuredAgentSessionHost(): Promise<void>
+  getAutomaticSwitchRuntime(): AutomaticSwitch
 }
 
 /** Plans a terminal's agent launch, and refuses a fresh start whose session another owner holds. */
@@ -47,6 +50,35 @@ export class RuntimeAgentLaunchPreparation {
       sessionOptions
     )
     const store = this.host.getStore()
+    // The planner also turns a bare `claude` or `codex` command into a managed launch.
+    const agent = opts.startupAgent ?? (opts.launchAgent ? undefined : resolvedLaunch.launchAgent)
+    if (
+      (agent === 'claude' || agent === 'codex') &&
+      !workspace.connectionId &&
+      resolvedLaunch.launchRuntime?.platform === process.platform &&
+      store &&
+      // A WSL shell can start before its default distro is known.
+      (process.platform !== 'win32' ||
+        (!isWslShellName(resolvedLaunch.launchRuntime.pty.shellOverride) &&
+          !resolveLocalLaunchRuntime(resolvedLaunch, workspace, store).wsl)) &&
+      !opts.accountEnv &&
+      !opts.resumeProviderSession &&
+      !opts.resumeOrigin &&
+      !opts.reopensPane &&
+      !opts.resumesSleepingRecord &&
+      !opts.historySeed &&
+      !opts.agentArgs &&
+      !opts.extraAgentArgs &&
+      opts.isNewSession !== false
+    ) {
+      const model = resolvedLaunch.appliedSessionOptions?.model ?? sessionOptions?.model
+      await switchAccountForNewLaunch(
+        () => this.host.getAutomaticSwitchRuntime(),
+        store.getSettings(),
+        agent,
+        typeof model === 'string' ? model : undefined
+      )
+    }
     if (store && resolvedLaunch.launchAgent && !workspace.connectionId) {
       await reconcileManagedAgentHooksForLaunch(
         () => store.getSettings(),

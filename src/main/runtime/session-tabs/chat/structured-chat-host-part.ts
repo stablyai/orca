@@ -71,6 +71,7 @@ export class StructuredChatHostPart implements StructuredChatHost {
     accounts: {
       homes: this.structuredAccountHomes,
       prepareLaunch: (agent) => this.deps.host.accounts.prepareHostAgentLaunch(agent),
+      getAutomaticSwitchRuntime: () => this.deps.usageLimits().getAutomaticSwitchRuntime(),
       launchEnv: (...args) => this.structuredAgentLaunchEnv(...args)
     },
     cliWriterGuard: this.cliWriterGuard,

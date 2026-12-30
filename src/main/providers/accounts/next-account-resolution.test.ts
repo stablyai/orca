@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
@@ -14,6 +14,11 @@ import {
   activeCooldownKeys,
   clearFallbackCooldownsAfterReadings
 } from '../../../shared/settings/account-fallback-cooldowns'
+import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
+import { nativeChatShellEnvironmentPolicy } from '#shared/native-chat/settings/native-chat-shell-environment'
+import { createStructuredAgentEnvironmentResolvers } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
+import { makeReading } from './automatic-switch.test-fixture'
+import { switchManagedAccountBeforeLaunch } from './switch-before-launch'
 import { resolveNextHostAccount, selectNextHostAccount } from './next-account-resolution'
 
 const NOW = 1_800_000_000_000
@@ -102,6 +107,92 @@ async function withClaudeAccounts(
     await rm(root, { recursive: true, force: true })
   }
 }
+
+it('switches at launch only when Claude external billing is disabled', async (ctx) => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW)
+  ctx.onTestFinished(() => clock.mockRestore())
+  await withClaudeAccounts(['a', 'b'], ['a', 'b'], async ({ homeOf, settings }) => {
+    settings.automaticAccountSwitching = true
+    settings.automaticAccountFiveHourPercent = 90
+    settings.activeClaudeManagedAccountId = 'a'
+    const reading = (id: string, used: number) =>
+      makeReading('claude', id, {
+        session: [used, NOW + HOUR],
+        weekly: [20, NOW + HOUR],
+        updatedAt: NOW
+      })
+    const active = reading('a', 95)
+    const observations = indexAccountUsageObservations(active, [
+      { accountId: 'b', rateLimits: reading('b', 20) }
+    ])
+    const usage = {
+      cachedAccountUsage: () => observations,
+      cachedUsageRevision: () => 1,
+      usageReading: () => active
+    }
+    const shell = { CLAUDE_CODE_USE_BEDROCK: '0' }
+    let shellRevision = 1
+    let recaptureBeforeCommit = false
+    const selection = {
+      accountMutationIdle: () => true,
+      selectHostAccountIfIdle: async (id: string, beforeCommit: (idle: () => boolean) => void) => {
+        if (recaptureBeforeCommit) {
+          shell.CLAUDE_CODE_USE_BEDROCK = '1'
+          shellRevision++
+        }
+        beforeCommit(() => true)
+        settings.activeClaudeManagedAccountId = id
+      }
+    }
+    for (const name of CLAUDE_NON_SUBSCRIPTION_ENV) {
+      vi.stubEnv(name, undefined)
+    }
+    ctx.onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    const environment = createStructuredAgentEnvironmentResolvers({
+      processEnvironment: {},
+      resolveEnvironment: async () => shell,
+      resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings)
+    })
+    const launch = async (bedrock?: string, key = '') => {
+      settings.activeClaudeManagedAccountId = 'a'
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only launch, usage and selection ports are used.
+      await switchManagedAccountBeforeLaunch('claude', {
+        settings: () => settings,
+        hostAccountSelection: () => selection,
+        usageRateLimits: () => usage,
+        shellEnvironmentRevision: () => shellRevision,
+        hostAgentBaseEnvironment: () => environment.resolveBaseEnvironment(),
+        structuredAgentLaunchEnv: () => ({
+          ...(bedrock === undefined ? {} : { CLAUDE_CODE_USE_BEDROCK: bedrock }),
+          ANTHROPIC_API_KEY: key
+        }),
+        hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: homeOf('a') })
+      } as unknown as Parameters<typeof switchManagedAccountBeforeLaunch>[1])
+      return settings.activeClaudeManagedAccountId
+    }
+    expect(await launch(' YES ')).toBe('a')
+    expect(await launch('0', 'fixture')).toBe('a')
+    expect(await launch('0')).toBe('b')
+    const childFlag = async () =>
+      (await environment.resolveAgentEnvironment('claude')).CLAUDE_CODE_USE_BEDROCK
+    expect(await childFlag()).toBe('0')
+    recaptureBeforeCommit = true
+    await expect(launch()).rejects.toThrow('Launch account selection superseded')
+    expect(settings.activeClaudeManagedAccountId).toBe('a')
+    recaptureBeforeCommit = false
+    expect(await childFlag()).toBe('1')
+    expect(await launch('0')).toBe('b')
+    const inherited = await launch()
+    settings.nativeChatInheritShellEnvironment = false
+    expect(await childFlag()).toBeUndefined()
+    expect(await launch()).toBe('b')
+    expect(inherited).toBe('a')
+    settings.nativeChatShellEnvironmentVariables = ['CLAUDE_CODE_USE_BEDROCK']
+    expect(await launch()).toBe('a')
+  })
+})
 
 it('selects later accounts in order wrapping around, honors cooldowns and fresh vetoes, and admits unknown destinations', async () => {
   await withClaudeAccounts(

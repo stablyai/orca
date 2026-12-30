@@ -9,6 +9,7 @@ import { getProviderAccountRuntime } from '../../provider-accounts/provider-acco
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { getManagedAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { matchesSettingsSearch } from '../search/settings-search'
+import { automaticSwitchSearchKeywords } from './accounts-search'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 import {
   AutomaticAccountSwitchingSetting,
@@ -44,7 +45,8 @@ export function AccountSwitchingBehavior({
 }) {
   const t = useTranslate()
   const title = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
-  if (!automaticSwitching || !matchesSettingsSearch(model.searchQuery, { title })) {
+  const keywords = automaticSwitchSearchKeywords(t)
+  if (!automaticSwitching || !matchesSettingsSearch(model.searchQuery, { title, keywords })) {
     return null
   }
   return (

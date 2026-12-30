@@ -82,6 +82,7 @@ export function createLaunchParts(
     restoredPanes,
     startupPrompts,
     resume: later.resume,
+    usageLimits: later.usageLimits,
     registry: later.registry
   })
   const resume = new AgentResumePart({

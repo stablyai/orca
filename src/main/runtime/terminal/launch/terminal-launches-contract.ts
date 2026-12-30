@@ -3,6 +3,7 @@ import type { AgentLaunchRuntime } from '#shared/agent-launch/startup/agent-laun
 import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import type { TerminalLaunchResult } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { Repo } from '#shared/repository/repo-types'
+import type { AgentUsageLimits } from '../../agent-session/agent-usage-limits-contract'
 import type { AgentResume } from '../../agent-session/lifecycle/agent-resume-contract'
 import type { PaneAgents } from '../../agent-session/status/pane-agents-contract'
 import type { RuntimeHost } from '../../construction/runtime-host-contract'
@@ -92,5 +93,6 @@ export type TerminalLaunchesDeps = {
   startupPrompts: StartupPrompts
 
   resume: Late<AgentResume, 'sleptAgents'>
+  usageLimits: Late<AgentUsageLimits, 'getAutomaticSwitchRuntime'>
   registry: Late<PtyRegistry, 'ensurePtyRecord' | 'recordPtyWorktree' | 'registerPty'>
 }

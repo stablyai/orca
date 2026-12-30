@@ -69,5 +69,8 @@ export type StructuredChatHostDeps = {
     AgentWorkers,
     'chatWorkerModelWait' | 'workerAutoReleaseActivity' | 'workerTurnStopReportDeps'
   >
-  usageLimits: Late<AgentUsageLimits, 'usageLimitAutoContinueHostDeps'>
+  usageLimits: Late<
+    AgentUsageLimits,
+    'getAutomaticSwitchRuntime' | 'usageLimitAutoContinueHostDeps'
+  >
 }

@@ -28,6 +28,12 @@ export function mapCodexRateLimitWindow(
   }
 
   return {
+    ...(raw.usedPercent < 0 ||
+    raw.usedPercent > 100 ||
+    (expectedWindowMinutes !== CODEX_MONTHLY_WINDOW_MINUTES &&
+      raw.windowDurationMins !== expectedWindowMinutes)
+      ? { estimated: true }
+      : {}),
     usedPercent: Math.min(100, Math.max(0, raw.usedPercent)),
     // Normalize the one-minute duration drift in older app-server builds.
     windowMinutes: expectedWindowMinutes,

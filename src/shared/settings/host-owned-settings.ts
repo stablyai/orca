@@ -4,6 +4,7 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { HOST_OWNED_INTEGRATIONS, type HostOwnedIntegration } from './host-owned-integrations'
 import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../agent-accounts/automatic-switch-providers'
 import {
+  readAutomaticAccountSwitchHandledCuts,
   finiteTimestamp,
   mergeAutomaticAccountSwitchHandledCuts
 } from './automatic-switch-walk-cuts'
@@ -12,6 +13,8 @@ import {
   ProviderAccountOrderSchema,
   ProviderAccountOrderUpdateSchema
 } from './provider-account-order-schema'
+import { UsageThresholdSchema } from './account-usage-thresholds'
+export { proactiveSwitchEnabled } from './account-usage-thresholds'
 import { PausedAccountsSchema } from './paused-accounts'
 import { HOST_SETTINGS_WRITABLE_WHEN_REPORTED } from './host-setting-write-compatibility'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
@@ -39,6 +42,9 @@ export type AutomaticAccountSwitchHandledCuts = Partial<
 >
 export type AutomaticAccountSwitchFloors = Partial<Record<AutomaticAccountSwitchProvider, number>>
 export type AutomaticAccountSwitchSettings = {
+  automaticAccountFiveHourPercent?: number | null
+  automaticAccountWeeklyPercent?: number | null
+  proactiveSwitchFloors?: Partial<Record<'claude' | 'codex', number>>
   automaticAccountSwitching?: AutomaticAccountSwitching
   accountCooldowns?: AccountCooldowns
   // Refusal time + 5h. Older versions treat equality with the end as a guess, so offset exact provider matches by 1ms.
@@ -85,26 +91,6 @@ export function dismissAutomaticAccountSwitchCuts(
     }
   }
   return { automaticAccountSwitchFloors: floors }
-}
-export function readAutomaticAccountSwitchHandledCuts(
-  settings: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'>,
-  provider: AutomaticAccountSwitchProvider
-): Set<string> {
-  const raw = settings.automaticAccountSwitchHandledCuts?.[provider]
-  return new Set(Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : [])
-}
-export function restoreAutomaticAccountSwitchProviderMap<T>(
-  current: Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined,
-  provider: AutomaticAccountSwitchProvider,
-  previous: T | undefined
-): Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined {
-  const next = { ...current }
-  if (previous === undefined) {
-    delete next[provider]
-  } else {
-    next[provider] = previous
-  }
-  return Object.keys(next).length > 0 ? next : undefined
 }
 export function nextAutomaticAccountSwitchState(
   settings: AutomaticAccountSwitchSettings,
@@ -163,6 +149,8 @@ const HOST_OWNED_SETTINGS = {
   codexTerminalServerIsolation: hostSwitch(true),
   providerAccountOrder: hostSetting(() => ProviderAccountOrderSchema, {}),
   automaticAccountSwitching: hostSwitch(false),
+  automaticAccountFiveHourPercent: hostSetting(() => UsageThresholdSchema, null),
+  automaticAccountWeeklyPercent: hostSetting(() => UsageThresholdSchema, null),
   pausedAccounts: hostSetting(() => PausedAccountsSchema, {}),
   deleteChatHistoryWithWorkspace: hostSwitch(false),
   deleteOrcaChatsWithWorkspace: hostSwitch(false),

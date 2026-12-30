@@ -179,7 +179,11 @@ it('lets only a person at a paired desktop app change the settings that limit ag
   })
 })
 
-it('blocks mobile, plugin, and agent RPC callers from writing pausedAccounts while allowing desktop', async () => {
+it.each([
+  { patch: { pausedAccounts: { claude: ['c1'] } } },
+  { patch: { automaticAccountFiveHourPercent: 86 } },
+  { patch: { automaticAccountWeeklyPercent: 71 } }
+])('restricts automatic switching writes to desktop callers for $patch', async ({ patch }) => {
   const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
   const runtime = new OrcaRuntimeService(store)
   const update = (options: RpcDispatchStreamingOptions) =>
@@ -188,7 +192,7 @@ it('blocks mobile, plugin, and agent RPC callers from writing pausedAccounts whi
         id: 'settings',
         authToken: 'test',
         method: 'settings.update',
-        params: { pausedAccounts: { claude: ['c1'] } }
+        params: patch
       },
       options
     )
@@ -209,14 +213,18 @@ it('blocks mobile, plugin, and agent RPC callers from writing pausedAccounts whi
     await expect(update(options), who).resolves.toMatchObject({ ok: false })
   }
   expect(runtime.parts.host.getClientSettings().pausedAccounts).toEqual({})
+  expect(runtime.parts.host.getClientSettings()).toMatchObject({
+    automaticAccountWeeklyPercent: null,
+    automaticAccountFiveHourPercent: null
+  })
 
   await expect(
     update({ callerScope: paired, pairedDeviceId: 'desktop-1', clientCapabilities: person })
   ).resolves.toMatchObject({
     ok: true,
-    result: { settings: { pausedAccounts: { claude: ['c1'] } } }
+    result: { settings: patch }
   })
-  expect(store.getSettings().pausedAccounts).toEqual({ claude: ['c1'] })
+  expect(store.getSettings()).toMatchObject(patch)
 })
 
 it('lets a person, but no agent or plugin, change which server receives the Gitea token', async () => {

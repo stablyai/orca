@@ -21,6 +21,7 @@ import type { TerminalUsageLimit } from '../terminal/recovery/terminal-usage-lim
 import type { RuntimeWindow } from '../window-ownership/runtime-window-contract'
 import type { SavedSessions } from '../workspaces/session-hosts/saved-sessions-contract'
 import type { PaneAgents } from './status/pane-agents-contract'
+import type { AutomaticSwitch } from './usage-limits/automatic-switch'
 
 /** Moves panes between accounts when one reaches its limit. */
 export type AgentUsageLimits = {
@@ -30,6 +31,7 @@ export type AgentUsageLimits = {
   onClaudeAccountSelected(
     change: ClaudeAccountSelectionChange
   ): Promise<ClaudeHostRunningSessionsMove | undefined>
+  getAutomaticSwitchRuntime(): AutomaticSwitch
   noteAutomaticSwitchPtyExited(ptyId: string): void
   /** Read the setting live so turning it off stops every pending automatic continuation. */
   usageLimitAutoContinueHostDeps(): StructuredAgentSessionHostDeps['usageLimitAutoContinue']

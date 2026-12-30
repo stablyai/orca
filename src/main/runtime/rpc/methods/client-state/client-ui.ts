@@ -1,5 +1,6 @@
 import type { HostUiReply } from '#shared/rpc-contract/client-ui/client-ui-rpc-results'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import { AUTOMATIC_SWITCH_SETTING_KEYS } from '#shared/settings/account-usage-thresholds'
 import { BOT_WORK_DEFAULTS_REFUSAL } from '#shared/bots/settings/bot-work-choices'
 import { ownersRequestOnly } from '../bots/access/owner-turn'
 import { normalizeJiraQuickFilterState } from '../../../../../shared/jira/jira-quick-filters'
@@ -175,9 +176,8 @@ export const CLIENT_UI_METHODS = [
         throw new InvalidArgumentError('Change this setting from the Orca desktop app.')
       }
       if (
-        (params.automaticAccountSwitching !== undefined ||
-          params.experimentalAccountSwitching !== undefined ||
-          params.pausedAccounts !== undefined) &&
+        (params.experimentalAccountSwitching !== undefined ||
+          AUTOMATIC_SWITCH_SETTING_KEYS.some((key) => params[key] !== undefined)) &&
         (clientKind === 'mobile' || plugin || isAgentRpcCaller(caller))
       ) {
         throw new Error('Change automatic account switching from Orca Settings on desktop.')

@@ -37,7 +37,8 @@ export function createAgentLaunchControls(
     getStore: () => host.store,
     getRuntimeId: () => host.runtimeId,
     getAccounts: () => host.accounts,
-    ensureStructuredAgentSessionHost: () => chatHost.ensureStructuredAgentSessionHost()
+    ensureStructuredAgentSessionHost: () => chatHost.ensureStructuredAgentSessionHost(),
+    getAutomaticSwitchRuntime: () => deps.usageLimits().getAutomaticSwitchRuntime()
   })
 
   const agentSessionCreation = new RuntimeAgentSessionCreation({

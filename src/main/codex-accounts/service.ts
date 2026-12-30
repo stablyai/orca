@@ -253,7 +253,7 @@ export class CodexAccountService {
 
   async selectAccount(accountId: string | null): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.mutations.person(() => this.selection.select(accountId), 'select')
+    return this.mutations.person(() => this.selection.select(accountId), 'select', accountId)
   }
 
   async selectAccountForTarget(
@@ -261,7 +261,11 @@ export class CodexAccountService {
     target?: CodexAccountSelectionTarget
   ): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.mutations.person(() => this.selection.select(accountId, target), 'select')
+    return this.mutations.person(
+      () => this.selection.select(accountId, target),
+      'select',
+      target?.runtime === 'wsl' ? undefined : accountId
+    )
   }
 
   selectHostAccountIfIdle(accountId: string, beforeCommit: (stillIdle: () => boolean) => void) {
