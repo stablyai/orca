@@ -1,4 +1,8 @@
 import type { InstallReadiness, QuitAndInstallAdmission } from '#shared/updater/update-status-types'
+import {
+  guardCliUpdatesDuringRestart,
+  hasActiveAgentCliUpdate
+} from '../../agent-cli-update/agent-cli-update-gate'
 import type { UpdateCheckRun } from '../checks/update-check-run'
 import type { AvailableUpdate } from '../lifecycle/available-update'
 import type { TeamUpdateRules } from '../lifecycle/team-update-rules'
@@ -53,6 +57,9 @@ export class InstallRequests {
     if (handoff.isAdmitted) {
       return { accepted: true, deferred: true }
     }
+    if (trigger === 'manual' && hasActiveAgentCliUpdate()) {
+      return { accepted: false, reason: 'cli-update' }
+    }
     // A background check can turn a downloaded offer back into `available` or clear it entirely.
     if (trigger === 'manual' && !this.isManualOfferReady()) {
       return { accepted: false, reason: 'version-mismatch' }
@@ -68,6 +75,7 @@ export class InstallRequests {
     }
     // A queued check must not repoint the feed while native staging or installation is pending.
     check.stop()
+    guardCliUpdatesDuringRestart(handoff)
     if (
       !quitTimeInstall.isMacStagingDeferred() &&
       deferMacQuitUntilInstallerReady(
@@ -110,7 +118,7 @@ export class InstallRequests {
   /** Previews a manual restart without holding, aborting, or publishing status. */
   getInstallReadiness(expectedVersion?: string): InstallReadiness {
     const { feed, status, teamRules, handoff } = this.updater
-    if (feed.isSelectingBuild || handoff.isAdmitted) {
+    if (feed.isSelectingBuild || handoff.isAdmitted || hasActiveAgentCliUpdate()) {
       return { ok: false, reason: 'busy' }
     }
     const version = status.pendingInstallVersion()

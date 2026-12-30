@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { app, autoUpdater, powerMonitor } from 'electron'
+import { updateThroughGate } from '../../agent-cli-update/agent-cli-update-gate'
 import { UpdaterSetup } from '../lifecycle/updater-setup'
 import { beginMacUpdateDownload } from './updater-mac-install'
 
@@ -96,10 +97,16 @@ it('keeps a waiting quit when staging is reported as stuck meanwhile', async () 
   expect(app.quit).toHaveBeenCalledTimes(1)
 })
 
-it('ends the waiting restart when Squirrel fails, so it cannot block the next one', () => {
+it('ends the waiting restart when Squirrel fails, so it cannot block the next one', async () => {
+  // A queued renderer request can arrive after another window was admitted to restart.
+  const update = () => updateThroughGate('codex', async () => ({ ok: true }))
+  expect(await update()).toMatchObject({ ok: false })
   expect(updater.getInstallReadiness()).toEqual({ ok: false, reason: 'busy' })
   autoUpdater.emit('error', new Error('could not prepare'))
   expect(updater.getInstallReadiness()).not.toMatchObject({ reason: 'busy' })
+  const active = update()
+  expect(updater.quitAndInstall('manual')).toEqual({ accepted: false, reason: 'cli-update' })
+  expect(await active).toEqual({ ok: true })
 })
 
 it('never restarts by surprise once staging was reported as stuck', async () => {

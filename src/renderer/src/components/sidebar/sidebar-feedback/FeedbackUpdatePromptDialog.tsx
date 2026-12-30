@@ -1,3 +1,4 @@
+import { requestUpdateRestart } from '@/app-shell/updates/request-update-restart'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -46,7 +47,7 @@ export function FeedbackUpdatePromptDialog({
   // An automatic install restarts as soon as the download finishes, so warn while downloading too.
   const restartAhead = update?.state === 'downloading' || update?.state === 'downloaded'
   const restartToUpdate = (): void => {
-    void window.api.updater.quitAndInstall().catch((error: unknown) => {
+    void requestUpdateRestart().catch((error: unknown) => {
       console.error('Failed to restart to update before sending feedback:', error)
     })
   }

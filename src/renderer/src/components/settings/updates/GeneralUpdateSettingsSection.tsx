@@ -1,3 +1,4 @@
+import { requestUpdateRestart } from '@/app-shell/updates/request-update-restart'
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -99,8 +100,7 @@ export function GeneralUpdateSettingsSection({
   const handleRestartToUpdate = (): void => {
     appStoreActions.setUpdateStartedInSettings(true)
     const unmark = (): void => appStoreActions.setUpdateStartedInSettings(false)
-    void window.api.updater
-      .quitAndInstall()
+    void requestUpdateRestart()
       // A refused or failed request emits no status, so its mark must not claim a later run.
       .then((admission) => !admission.accepted && unmark())
       .catch((error: unknown) => {

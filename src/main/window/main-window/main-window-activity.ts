@@ -64,6 +64,18 @@ function resolveSenderWindow(
   return fallback
 }
 
+// A hidden window only needs the newest download percentage when shown again.
+const pendingProgress = new WeakMap<ActivityWindow, () => void>()
+
+export function deferWindowProgress(window: ActivityWindow, send: (() => void) | null): boolean {
+  if (send && !isWindowShown(window)) {
+    pendingProgress.set(window, send)
+    return true
+  }
+  pendingProgress.delete(window)
+  return false
+}
+
 const liveActivityWindows = new Set<ActivityWindow>()
 let fallbackActivityWindow: ActivityWindow | null = null
 let ipcHandlersInstalled = false
@@ -119,6 +131,10 @@ export function attachWindowActivityRelay(window: ActivityWindow, initiallyShown
     if (shown !== lastShown) {
       lastShown = shown
       window.webContents.send(SHOWN_CHANGED_CHANNEL, shown)
+      if (shown) {
+        pendingProgress.get(window)?.()
+        pendingProgress.delete(window)
+      }
     }
   }
   const markShownAndRelay = (): void => {

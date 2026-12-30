@@ -13,9 +13,9 @@ type PillOpts = { isWeb?: boolean; t?: Translate }
 const appVerOf = (s: UpdateStatus): string | null =>
   s.state === 'error' && s.recovery?.kind === 'linux-package-install'
     ? s.recovery.version
-    : 'version' in s && s.version
-      ? s.version
-      : null
+    : s.state === 'error' && s.failurePhase === 'download' && s.retryable !== false
+      ? null // The card and the status bar name it; here it only asks for a retry.
+      : ('version' in s && s.version) || null
 
 /** Allocation-free desktop status classifier; ignores download `percent` ticks. */
 export function classifyAppKind(
@@ -53,7 +53,7 @@ export function classifyAppKind(
   if ((s.installOnQuit && s.version) || s.recovery?.kind === 'linux-package-install') {
     return hide ? null : ('ready-man' as const)
   }
-  const quiet = (s.automaticDownload && s.retryAction !== 'install') || (!cyc && !s.version)
+  const quiet = (s.automaticDownload && s.retryAction !== 'install') || (!cyc && !ver)
   // Settings already shows failures of runs started there inline.
   return hide || (!req && (fromSettings || (!s.userInitiated && quiet))) ? null : ('fail' as const)
 }

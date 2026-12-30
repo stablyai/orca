@@ -159,6 +159,7 @@ export type ReleaseBuildListResult =
     }
 
 export type InstallRefusalReason =
+  | 'cli-update'
   | 'busy'
   | 'team-policy'
   | 'unsupported-install'
