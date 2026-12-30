@@ -37872,6 +37872,10 @@
     "newContainerDetail": "Runs this workspace in its own Linux container, which sees only the files of this project.",
     "homeUnavailable": "Unavailable for Home",
     "needsTool": "Install Apple's container tool first.",
-    "install": "Install"
+    "install": "Install",
+    "removeProjectNote": "Orca also deletes its container, with the chats and tools in it.",
+    "removeProject": "This removes {{name}} from Orca and deletes its container, with the chats and tools in it. The project files stay on your disk.",
+    "removeProjectsNote": "Orca also deletes the containers of these projects, with their chats and tools.",
+    "projectMissing": "The project of the container is missing."
   }
 }

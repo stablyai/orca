@@ -58,6 +58,21 @@ export function projectRemovalMayDestroyRecipeVm(
   )
 }
 
+/** True when removing the project from this host deletes a container. */
+export function projectRemovalDeletesContainer(
+  runtimes: AppState['ephemeralVmRuntimesByWorkspaceId'],
+  ownerHostId: ExecutionHostId | null
+): boolean {
+  const host = parseExecutionHostId(ownerHostId)
+  return (
+    host?.kind === 'runtime' &&
+    Object.values(runtimes).some(
+      (runtime) =>
+        isContainerRuntime(runtime) && runtime.runtimeEnvironmentId === host.environmentId
+    )
+  )
+}
+
 /** Destroy backing recipe VM before project removal to prevent leaks. Return false synchronously without a VM; resolve true if VM destruction also removed the owning managed server/catalog. */
 export function destroyRecipeVmBeforeProjectRemoval(
   state: Pick<AppState, 'runtimeEnvironments' | 'worktreesByRepo'>,

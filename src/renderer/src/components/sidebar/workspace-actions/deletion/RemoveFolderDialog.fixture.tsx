@@ -137,6 +137,25 @@ export const severalWorkspaces = dialogFixture(['fix-login', 'docs-refresh', 'pe
 
 export const alsoOnWslHost = dialogFixture([], { alsoOnWslHost: 'Ubuntu' })
 
+export const deletesContainer = dialogFixture(
+  [],
+  { hostId: 'runtime:box' },
+  {
+    setup: () => {},
+    store: {
+      ephemeralVmRuntimesByWorkspaceId: {
+        'workspace-1': {
+          id: 'orca-ws-0123456789ab',
+          workspaceId: 'workspace-1',
+          status: 'running',
+          runtimeEnvironmentId: 'box',
+          canSuspend: false
+        }
+      }
+    }
+  }
+)
+
 /** An offline WSL project whose distro was unregistered. */
 export const distroNotInstalled = defineFixture({
   width: 640,

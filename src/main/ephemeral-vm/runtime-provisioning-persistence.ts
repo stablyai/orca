@@ -36,6 +36,12 @@ export function isEphemeralVmProvisionLive(instanceId: string): boolean {
   return liveProvisionInstanceIds.has(instanceId)
 }
 
+/** Marks a create as owned by this process. Returns the function that ends it. */
+export function trackLiveEphemeralVmProvision(instanceId: string): () => void {
+  liveProvisionInstanceIds.add(instanceId)
+  return () => void liveProvisionInstanceIds.delete(instanceId)
+}
+
 /** Persist the `provisioning` record before spawning create so a crash cannot leak an untracked VM. */
 export function beginEphemeralVmProvisioning(
   args: ProvisionEphemeralVmRuntimeArgs

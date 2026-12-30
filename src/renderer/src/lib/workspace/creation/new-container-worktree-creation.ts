@@ -1,3 +1,4 @@
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WorktreeCreationRequest } from './pending-worktree-creation'
@@ -32,7 +33,9 @@ export async function prepareNewContainerRequest(
       .getState()
       .projectHostSetups.find((entry) => entry.repoId === repoId && entry.hostId === hostId)
     if (!setup) {
-      throw new Error('The project of the container is missing.')
+      throw new Error(
+        translate('containerHost.projectMissing', 'The project of the container is missing.')
+      )
     }
     prepared.workspaceRunContext = {
       kind: 'workspace-run',

@@ -59,7 +59,7 @@ Repos with a `git@github.com:` address need an SSH key, and Orca does not pass y
 
 ## What the container can access
 
-- **Files:** all repos and folders of the project, and the worktrees of this workspace. It does not see the files of your other worktrees.
+- **Files:** all repos and folders of the project, and the worktrees of this workspace. It does not see your other worktrees, unless they are inside a project folder, for example in `my-repo/.worktrees`.
 - **Network:** the full internet. An agent can upload your code.
 - **Sign-ins:** the shared Claude sign-in, the GitHub sign-in of your Mac, and the accounts that you sign in to in the container. An agent can use the GitHub sign-in for all repos that your account can access, not only for this project. Orca keeps the Claude sign-in as a file in its data folder on your Mac. An agent in a container can read it.
 

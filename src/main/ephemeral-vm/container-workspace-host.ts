@@ -25,6 +25,7 @@ import type { Repo } from '#shared/repository/repo-types'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { hideContainerCheckouts } from './container-checkouts'
 import { cleanupOwnedEphemeralVmRuntime } from './owned-runtime-cleanup'
+import { trackLiveEphemeralVmProvision } from './runtime-provisioning-persistence'
 import { tunneledOrcadPairingCode } from '../managed-server/lifecycle/orcad-tunneled-pairing'
 import type { Store } from '../persistence/loading-store/store'
 import { callRuntimeEnvironment } from '../runtime/environments/requests/runtime-environment-transport-routing'
@@ -90,6 +91,7 @@ export async function createContainerHost(
     createdAt,
     updatedAt: createdAt
   })
+  const endProvision = trackLiveEphemeralVmProvision(containerName)
   try {
     // Git deletes `.git/worktrees` with the last checkout, and a running container notices that late.
     await Promise.all(
@@ -117,6 +119,7 @@ export async function createContainerHost(
       // The real pairing code is a secret and is in the server list already.
       recipeResult: { schemaVersion: 1, pairingCode: 'saved-server', projectRoot: path }
     })
+    endProvision()
     await saveContainerHost(userDataPath, { ...record, environmentId: environment.id, build })
     const checkout = await addProject(environment.id, repo, path, project.id, {
       worktreeFolder,
@@ -135,6 +138,8 @@ export async function createContainerHost(
     await hideContainerCheckouts()
     return { runtimeId: containerName, environmentId: environment.id, repoId: checkout.id }
   } catch (error) {
+    // First, because the cleanup refuses a container that is still in creation.
+    endProvision()
     // Does not throw for a failed deletion: it marks the record, and the settings offer a retry.
     await cleanupOwnedEphemeralVmRuntime(store, userDataPath, containerName)
     await rmdir(worktreeFolder).catch(() => undefined)

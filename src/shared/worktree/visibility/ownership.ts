@@ -129,7 +129,7 @@ export function classifyWorktreeOwnership(args: {
     return 'agent-scratch'
   }
   if (isContainerWorktreePath(args.worktree.path)) {
-    // The server of the container lists it already; here it would show a second time.
+    // Keeps it out of the list of found worktrees; `shouldShowWorktree` hides it.
     return 'agent-scratch'
   }
   const configuredBasePaths = resolveConfiguredWorktreeBasePaths(args.repo)

@@ -4,6 +4,7 @@ import { availableParallelism, homedir, totalmem } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { parseOrcadReadinessOutput } from '../managed-server/install/orcad-remote-launch'
 import type { ServeReadiness } from '../server/serve-readiness'
 import {
@@ -27,6 +28,8 @@ import {
 const READY_TIMEOUT_MS = 60_000
 
 const starting = new Map<string, Promise<boolean>>()
+/** Starts and removals of one container, one after the other. */
+const lifecycle = new Map<string, Promise<void>>()
 
 /** One operation at a time for each key: the app start and a click on Connect can overlap. */
 function once<T>(running: Map<string, Promise<T>>, key: string, run: () => Promise<T>): Promise<T> {
@@ -45,16 +48,26 @@ function userData(): string {
 
 /** Starts the container of this server when it does not run. True when it had to start. */
 export async function ensureContainerHostRunning(environmentId: string): Promise<boolean> {
-  const record = (await readContainerHosts(userData())).find(
-    (host) => host.environmentId === environmentId
+  const containerName = (await findRecord(environmentId))?.containerName
+  if (!containerName) {
+    return false
+  }
+  return once(starting, containerName, () =>
+    runKeyedSerializedOperation(lifecycle, containerName, async () => {
+      // Read again: a removal can finish while this start waits.
+      const record = await findRecord(environmentId)
+      if (!record) {
+        return false
+      }
+      const started = await ensureRunning(record)
+      await passGithubSignIn(containerName)
+      return started
+    })
   )
-  return record
-    ? once(starting, record.containerName, async () => {
-        const started = await ensureRunning(record)
-        await passGithubSignIn(record.containerName)
-        return started
-      })
-    : false
+}
+
+async function findRecord(environmentId: string): Promise<ContainerHostRecord | undefined> {
+  return (await readContainerHosts(userData())).find((host) => host.environmentId === environmentId)
 }
 
 async function ensureRunning(record: ContainerHostRecord): Promise<boolean> {
@@ -80,20 +93,23 @@ async function ensureRunning(record: ContainerHostRecord): Promise<boolean> {
 
 /** Deletes the container of this server. A container of a whole project keeps its volume, as before. */
 export async function removeContainerHost(environmentId: string): Promise<void> {
-  const record = (await readContainerHosts(userData())).find(
-    (host) => host.environmentId === environmentId
-  )
+  const record = await findRecord(environmentId)
   if (record) {
     await removeContainer(record.containerName, { keepsVolume: !record.checkout })
   }
 }
 
 /** Does nothing for the parts that do not exist, so a failed removal can run again. */
-export async function removeContainer(
+export function removeContainer(
   containerName: string,
   { keepsVolume = false } = {}
 ): Promise<void> {
-  await starting.get(containerName)?.catch(() => undefined)
+  return runKeyedSerializedOperation(lifecycle, containerName, () =>
+    removeContainerNow(containerName, keepsVolume)
+  )
+}
+
+async function removeContainerNow(containerName: string, keepsVolume: boolean): Promise<void> {
   await ensureContainerService()
   await deleteContainer(containerName)
   if (!keepsVolume) {

@@ -1,4 +1,5 @@
 import { realpath } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -39,12 +40,20 @@ export async function resolveProjectFolders(
   folders: readonly { path: string; kind: ProjectMemberKind }[]
 ): Promise<string[]> {
   const resolved = await Promise.all(
-    folders.map(async ({ path, kind }) => ({ path, kind, real: await realpath(path) }))
+    folders.map(async ({ path, kind }) => ({
+      path,
+      kind,
+      real: await realpath(path),
+      realParents: await Promise.all(parentFolders(path).map((parent) => realpath(parent)))
+    }))
   )
-  for (const { path, kind, real } of resolved) {
+  for (const { path, kind, real, realParents } of resolved) {
+    // Real paths on both sides, because two folders can reach the project by different links.
     if (
       resolved.some(
-        (other) => isInsideFolder(path, other.path) && !isInsideFolder(real, other.real)
+        (other) =>
+          !isInsideFolder(real, other.real) &&
+          realParents.some((parent) => isInsideFolder(parent, other.real))
       )
     ) {
       throw new Error(`${path} is a link to a folder outside the project.`)
@@ -62,6 +71,11 @@ export async function resolveProjectFolders(
     }
   }
   return resolved.map(({ real }) => real)
+}
+
+function parentFolders(path: string): string[] {
+  const parent = dirname(path)
+  return parent === path ? [] : [parent, ...parentFolders(parent)]
 }
 
 /** The author of commits, because the container does not have the git settings of the Mac. */

@@ -148,6 +148,7 @@ export default function WorkspaceRunTargetCombobox({
         ? t('containerHost.needsTool', "Install Apple's container tool first.")
         : unavailable,
       onSelect: newContainer.onSelect,
+      keepsRecipe: true,
       trailing: unavailable
         ? () => <span className="ml-2 shrink-0 text-xs text-muted-foreground">{unavailable}</span>
         : needsInstall

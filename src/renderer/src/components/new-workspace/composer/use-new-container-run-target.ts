@@ -26,6 +26,7 @@ export function useNewContainerRunTarget({
   projectHostSetupOptions,
   newContainerSelected,
   onNewContainerSelect,
+  onEphemeralVmRecipeChange,
   onProjectHostSetupChange,
   onNestedDialogOpenChange
 }: NewWorkspaceComposerCardProps): NewContainerRow | undefined {
@@ -71,6 +72,7 @@ export function useNewContainerRunTarget({
     if (selectedRepoExecutionHostId !== LOCAL_EXECUTION_HOST_ID) {
       onProjectHostSetupChange?.(getProjectHostSetupSelectionKey(local))
     }
+    onEphemeralVmRecipeChange?.(null)
     onNewContainerSelect?.(project.id)
   }
   return { selected: newContainerSelected, onSelect: () => void onSelect() }

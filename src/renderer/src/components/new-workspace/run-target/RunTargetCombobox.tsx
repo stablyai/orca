@@ -122,7 +122,7 @@ export default function RunTargetCombobox({
         close()
       }
       option.onSelect()
-      if (option.available) {
+      if (option.available && !option.keepsRecipe) {
         onRecipeChange?.(null)
       }
     },

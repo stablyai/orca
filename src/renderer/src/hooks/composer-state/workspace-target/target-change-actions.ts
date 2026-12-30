@@ -84,6 +84,14 @@ export function useTargetChangeActions(
         return
       }
       setCreateError(null)
+      const staysInProject = useAppStore
+        .getState()
+        .projectHostSetups.some(
+          (setup) => setup.repoId === value && setup.projectId === selectedRepoProjectId
+        )
+      if (!staysInProject) {
+        setNewContainerProjectId(null)
+      }
       // Retain the previous checkout-source label so repo switches can show what reset.
       let hint: string | null = null
       if (!options.preserveStartFrom) {
@@ -164,6 +172,8 @@ export function useTargetChangeActions(
       baseBranch,
       linkedWorkItem,
       repoId,
+      selectedRepoProjectId,
+      setNewContainerProjectId,
       setRepoId,
       branchAutoNameRef,
       setBaseBranch,

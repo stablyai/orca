@@ -50,8 +50,12 @@ export function useProjectTargetActions(
     setSelectedProjectHostSetupOverrideId,
     userSelectedHostRef
   } = groups.initialTargetState
-  const { isProjectGroupTarget, projectOptions, selectedWorkspaceTarget } =
-    groups.runtimeTargetSelection
+  const {
+    isProjectGroupTarget,
+    projectOptions,
+    selectedWorkspaceTarget,
+    setNewContainerProjectId
+  } = groups.runtimeTargetSelection
   const { linkedWorkItem, setLinkedTaskSourceContext, setLinkedWorkItem, setRepoId } =
     groups.sourceContextState
   const {
@@ -81,6 +85,7 @@ export function useProjectTargetActions(
       const nextSourceRepo = getFolderSourceRepos(sourceRepos, sourceGroups, group)[0]
       smartSourceSelectionRef.current = null
       setSelectedProjectGroupId(group.id)
+      setNewContainerProjectId(null)
       setProjectError(null)
       setCreateError(null)
       setRepoId(nextSourceRepo?.id ?? '')
@@ -105,6 +110,7 @@ export function useProjectTargetActions(
     },
     [
       linkedWorkItem,
+      setNewContainerProjectId,
       setRepoId,
       setSelectedProjectGroupId,
       setProjectError,

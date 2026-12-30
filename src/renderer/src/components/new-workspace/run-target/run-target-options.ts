@@ -31,6 +31,8 @@ export type RunTargetHostOption = {
   trailing?: (select: () => void) => React.ReactNode
   onSelect?: () => void
   keepOpen?: boolean
+  /** The row clears the recipe itself, because the user can still cancel. */
+  keepsRecipe?: boolean
 }
 
 /** A row in the run-target list. Hosts commit; the last two open a submenu or settings. */

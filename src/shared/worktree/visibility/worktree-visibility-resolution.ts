@@ -1,3 +1,4 @@
+import { isContainerWorktreePath } from '../../container-host/container-host-types'
 import { isExplicitlyImportedExternalWorktreePath } from './external-worktree-inbox'
 import {
   effectiveAgentWorktreeVisibility,
@@ -21,6 +22,7 @@ export function shouldShowWorktree(args: {
     | 'customWorktreeVisibilitySources'
     | 'worktreeVisibilitySourcePreferences'
     | 'forgottenWorktreePaths'
+    | 'worktreeBasePath'
   >
   isLegacyRepoForVisibility: boolean
   isSelectedCheckout: boolean
@@ -43,6 +45,14 @@ export function shouldShowWorktree(args: {
     isExplicitlyImportedExternalWorktreePath(args.worktree.path, {
       importedExternalWorktreePaths: args.repo.forgottenWorktreePaths
     })
+  ) {
+    return false
+  }
+  // The server of the container lists it already; no setting may show it on the Mac a second time.
+  // Only on that server, the base folder of the repo is the folder of the container.
+  if (
+    isContainerWorktreePath(args.worktree.path) &&
+    !isContainerWorktreePath(`${args.repo.worktreeBasePath}/`)
   ) {
     return false
   }

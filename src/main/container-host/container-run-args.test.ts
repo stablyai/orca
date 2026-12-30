@@ -69,16 +69,38 @@ describe('project folders that lead out of the project', () => {
   })
   afterEach(() => rm(root, { recursive: true, force: true }))
 
-  it('refuses a member that is a link to a folder outside', async () => {
-    const member = join(project, 'member')
-    await symlink(secret, member)
-    await expect(
-      resolveProjectFolders([
-        { path: project, kind: 'folder' },
-        { path: member, kind: 'folder' }
-      ])
-    ).rejects.toThrow('is a link to a folder outside the project')
-  })
+  // Windows needs a special permission to create links.
+  it.skipIf(process.platform === 'win32')(
+    'refuses a member that is a link to a folder outside',
+    async () => {
+      const member = join(project, 'member')
+      await symlink(secret, member)
+      await expect(
+        resolveProjectFolders([
+          { path: project, kind: 'folder' },
+          { path: member, kind: 'folder' }
+        ])
+      ).rejects.toThrow('is a link to a folder outside the project')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'refuses a link to a folder outside when the project itself is reached by a link',
+    async () => {
+      const alias = join(root, 'alias')
+      await symlink(project, alias)
+      await symlink(secret, join(project, 'link'))
+      await mkdir(join(secret, 'inner'))
+      for (const member of ['link', 'link/inner']) {
+        await expect(
+          resolveProjectFolders([
+            { path: alias, kind: 'folder' },
+            { path: join(project, member), kind: 'folder' }
+          ])
+        ).rejects.toThrow('is a link to a folder outside the project')
+      }
+    }
+  )
 
   it('refuses a repo whose git folder is outside, and accepts a normal repo', async () => {
     await gitExecFileAsync(['init', '--quiet'], { cwd: secret })
