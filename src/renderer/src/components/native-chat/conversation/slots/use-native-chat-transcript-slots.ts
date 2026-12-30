@@ -5,6 +5,7 @@ import {
 } from '../../markdown/native-chat-markdown-image-sources'
 import { useContext, useDeferredValue, useMemo, useState } from 'react'
 import type { AgentSessionTurnRetryActivity } from '../../../../../../shared/agent-session/agent-session-wire'
+import { isNativeChatThought } from '#shared/native-chat/transcript/row-content/native-chat-narration'
 import { nativeChatPauseReasoning } from '#shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import {
   NATIVE_CHAT_LIVE_LINE_SPACE,
@@ -62,10 +63,12 @@ function nativeChatLineStoodUnder(
   slots: readonly NativeChatTranscriptSlot[],
   liveTurnKey: string | undefined
 ): boolean {
-  const last = slots.findLast((slot) => slot.kind === 'message' && slot.turnKey === liveTurnKey)
+  const last = slots.findLast(
+    (slot) => slot.kind === 'message' && slot.turnKey === liveTurnKey && slot.drawsMessage
+  )
   return (
     last?.kind === 'message' &&
-    (last.workRun ?? [last.message]).some(({ role }) => role !== 'user' && role !== 'reasoning')
+    (last.workRun ?? [last.message]).some((row) => row.role !== 'user' && !isNativeChatThought(row))
   )
 }
 
