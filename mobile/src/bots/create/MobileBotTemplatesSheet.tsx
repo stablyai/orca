@@ -196,6 +196,7 @@ export function MobileBotTemplatesSheet(props: {
           ) : null
         }
         fill
+        inset
       />
     </BottomDrawer>
   )

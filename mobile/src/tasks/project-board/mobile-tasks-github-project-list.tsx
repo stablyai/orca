@@ -104,6 +104,7 @@ export function renderMobileTasksGitHubProjectList(
           pressed && pressedStyle
         ]}
         disabled={!taskUiReady}
+        accessibilityRole="button"
         onPress={() => {
           if (!taskUiReady) {
             return
@@ -158,6 +159,8 @@ export function renderMobileTasksGitHubProjectList(
         if (entry.type === 'group') {
           return (
             <Pressable
+              accessibilityRole="button"
+              aria-expanded={!entry.collapsed}
               style={({ pressed }) => [styles.projectGroupHeader, pressed && pressedStyle]}
               onPress={() =>
                 setCollapsedGitHubProjectGroups((current) => {
@@ -215,6 +218,7 @@ function ProjectRow({
   const repo = findProjectRowRepo(row)
   return (
     <Pressable
+      accessibilityRole="button"
       style={({ pressed }) => [styles.taskRow, pressed && styles.taskRowPressed]}
       onPress={() => {
         onOpen(row)

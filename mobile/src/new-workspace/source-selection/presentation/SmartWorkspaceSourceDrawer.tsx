@@ -296,12 +296,14 @@ export function SmartWorkspaceSourceDrawer({
                 <Pressable
                   style={({ pressed }) => [styles.crossRepoDismiss, pressed && pressedStyle]}
                   onPress={dismissCrossRepoPrompt}
+                  accessibilityRole="button"
                 >
                   <Text style={styles.crossRepoDismissText}>{t('common.cancel', 'Cancel')}</Text>
                 </Pressable>
                 <Pressable
                   style={({ pressed }) => [styles.crossRepoSwitch, pressed && pressedStyle]}
                   onPress={() => void handleAcceptCrossRepo()}
+                  accessibilityRole="button"
                 >
                   <Text style={styles.crossRepoSwitchText}>
                     {t(
@@ -394,6 +396,8 @@ export function SmartWorkspaceSourceDrawer({
                       pressed && pressedStyle
                     ]}
                     onPress={() => setMrStateFilter(option.id)}
+                    accessibilityRole="radio"
+                    aria-checked={selected}
                   >
                     <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
                       {option.label(t)}
@@ -405,7 +409,7 @@ export function SmartWorkspaceSourceDrawer({
           ) : null}
 
           {page ? null : (
-            <View style={styles.tabRow}>
+            <View style={styles.tabRow} accessibilityRole="tablist">
               {modeTabs.map((option) => {
                 const selected = option.id === effectiveMode
                 const tint = selected ? colors.textPrimary : colors.textSecondary
@@ -418,6 +422,8 @@ export function SmartWorkspaceSourceDrawer({
                       pressed && pressedStyle
                     ]}
                     onPress={() => setMode(option.id)}
+                    accessibilityRole="tab"
+                    aria-selected={selected}
                   >
                     <SmartSourceModeIcon icon={option.icon} color={tint} />
                     <Text style={[styles.tabText, selected && styles.tabTextSelected]}>
