@@ -2,12 +2,12 @@ import { isTerminalAccountSpent, type TerminalUsageLimitDeps } from './terminal-
 import type {
   AccountCooldowns,
   AutomaticAccountSwitchSettings
-} from '../../../../shared/settings/host-owned-settings'
-import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
+} from '#shared/settings/host-owned-settings'
+import * as codec from '#shared/agent-accounts/account-cooldown-codec'
 import {
   applyManagedCooldownUpdates,
   DEFAULT_ACCOUNT_COOLDOWN_MS
-} from '../../../../shared/settings/account-fallback-cooldowns'
+} from '#shared/settings/account-fallback-cooldowns'
 import { cutMarks } from '../../../providers/accounts/automatic-switch-adapter'
 import type {
   AutomaticSwitchAdapter,
@@ -44,10 +44,6 @@ export function offHostLimitRecorder(
     const raw = agy
       ? codec.cooldownUpdatesFromCut(provider, payer, cut, now, fb)
       : cutMarks(provider, payer, cut, now, receipts?.[provider] ?? [])
-    if (agy) {
-      raw.explicit = { ...raw.guessed, ...raw.explicit }
-      raw.guessed = {}
-    }
     if (!agy && hasRecoveredAfter) {
       for (const [k, u] of Object.entries(raw.guessed)) {
         if (hasRecoveredAfter(k, u - DEFAULT_ACCOUNT_COOLDOWN_MS, now)) {
@@ -57,7 +53,7 @@ export function offHostLimitRecorder(
     }
     const patch = applyManagedCooldownUpdates(store.getSettings(), provider, raw, now)
     if (patch) {
-      store.updateSettings(agy ? { accountCooldowns: patch.accountCooldowns } : patch)
+      store.updateSettings(patch)
     }
   }
 }

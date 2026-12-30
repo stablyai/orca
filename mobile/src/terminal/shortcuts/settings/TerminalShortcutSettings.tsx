@@ -6,8 +6,10 @@ import { useDirectionPadAvailable } from '../../../layout/use-shell-side-rail'
 import { CustomKeyModal } from './CustomKeyModal'
 import { ListRow } from '../../../components/list/ListGroup'
 import { SwipeRowActions } from '../../../components/list/SwipeRowActions'
+import { Presence } from '../../../components/motion/AutoHeight'
+import { ConfirmModal } from '../../../components/sheets/ConfirmModal'
 import { PickerModal } from '../../../components/sheets/PickerModal'
-import { SettingsSection } from '../../../settings/settings-screen-frame'
+import { SettingsNote, SettingsSection } from '../../../settings/settings-screen-frame'
 import {
   loadCustomKeys,
   saveCustomKeys,
@@ -21,6 +23,7 @@ import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { TERMINAL_ACCESSORY_KEY_DEFINITIONS as TERMINAL_ACCESSORY_KEYS } from '../../key-input/terminal-key-definitions'
 import {
   getDefaultTerminalAccessoryLayout,
+  isDefaultTerminalAccessoryLayout,
   loadTerminalAccessoryLayout,
   reorderTerminalAccessoryBuiltInIds,
   saveTerminalAccessoryLayout,
@@ -56,19 +59,18 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
   const loadShortcutLayout = useCallback(() => loadTerminalAccessoryLayout(hasPad), [hasPad])
   const {
     value: customKeys,
-    setValue: setCustomKeys,
-    persist: persistCustomKeys,
+    update: updateCustomKeys,
     refresh: refreshCustomKeys,
     adoptStored: adoptStoredCustomKeys
   } = useSerializedStoredState<CustomKey[]>([], loadCustomKeys, saveCustomKeys)
   const [showCustomKeyModal, setShowCustomKeyModal] = useState(false)
   const [addPickerOpen, setAddPickerOpen] = useState(false)
+  const [askingReset, setAskingReset] = useState(false)
   // A new key's sheet waits for the picker to finish closing: iOS presents one sheet at a time.
   const [newKeyAfterPicker, setNewKeyAfterPicker] = useState(false)
   const {
     value: shortcutLayout,
-    setValue: setShortcutLayout,
-    persist: persistLayout,
+    update: updateLayout,
     refresh: refreshShortcutLayout
   } = useSerializedStoredState(defaultLayout, loadShortcutLayout, saveTerminalAccessoryLayout)
 
@@ -88,28 +90,6 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
     })
     return () => sub.remove()
   }, [refreshShortcutLayout, refreshCustomKeys])
-
-  const updateLayout = useCallback(
-    (change: (current: typeof shortcutLayout) => typeof shortcutLayout) =>
-      setShortcutLayout((current) => {
-        const next = change(current)
-        persistLayout(next)
-        return next
-      }),
-    [persistLayout]
-  )
-
-  const updateCustomKeys = useCallback(
-    (change: (current: CustomKey[]) => CustomKey[]) =>
-      setCustomKeys((current) => {
-        const next = change(current)
-        if (next !== current) {
-          persistCustomKeys(next)
-        }
-        return next
-      }),
-    [persistCustomKeys]
-  )
 
   const { shownKeys, hiddenKeys } = useMemo(() => {
     const byId = new Map(TERMINAL_ACCESSORY_KEYS.map((key) => [key.id, key]))
@@ -172,12 +152,16 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
         first={!showToolbar}
         title={t('components.terminalShortcutSettings.moreKeys', 'More keys')}
         footer={
-          editing
-            ? undefined
-            : t(
-                'components.terminalShortcutSettings.swipeToRemove',
-                'Swipe a key left to remove it.'
-              )
+          <Presence>
+            {editing ? null : (
+              <SettingsNote>
+                {t(
+                  'components.terminalShortcutSettings.swipeToRemove',
+                  'Swipe a key left to remove it.'
+                )}
+              </SettingsNote>
+            )}
+          </Presence>
         }
       >
         {editing ? (
@@ -209,6 +193,7 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
             return (
               <SwipeRowActions
                 key={key.id}
+                trailingRemoves
                 trailing={{
                   label: removeLabel,
                   accessibilityLabel: t(
@@ -230,16 +215,14 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
             )
           })
         )}
-        {editing ? null : (
-          <ListRow
-            key="add"
-            title={t('components.terminalShortcutSettings.addKey', 'Add a key')}
-            accent
-            onPress={() =>
-              addOptions.length > 1 ? setAddPickerOpen(true) : setShowCustomKeyModal(true)
-            }
-          />
-        )}
+        <ListRow
+          key="add"
+          title={t('components.terminalShortcutSettings.addKey', 'Add a key')}
+          accent
+          onPress={() =>
+            addOptions.length > 1 ? setAddPickerOpen(true) : setShowCustomKeyModal(true)
+          }
+        />
       </SettingsSection>
 
       {shownCustomKeys.length > 0 ? (
@@ -250,26 +233,40 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
         />
       ) : null}
 
-      {editing ? null : (
-        <>
-          <TerminalKeyRowSwitchesSection
-            layout={shortcutLayout}
-            hasPad={hasPad}
-            updateLayout={updateLayout}
-          />
+      <TerminalKeyRowSwitchesSection
+        layout={shortcutLayout}
+        hasPad={hasPad}
+        updateLayout={updateLayout}
+      />
 
+      <Presence>
+        {isDefaultTerminalAccessoryLayout(shortcutLayout, hasPad) ? null : (
           <SettingsSection>
             <ListRow
               key="reset"
               title={t('components.terminalShortcutSettings.resetKeys', 'Reset keys')}
-              onPress={() =>
-                // Resetting the keys leaves the Smart rail setting alone.
-                updateLayout((current) => ({ ...defaultLayout(), smartRail: current.smartRail }))
-              }
+              onPress={() => setAskingReset(true)}
             />
           </SettingsSection>
-        </>
-      )}
+        )}
+      </Presence>
+
+      <ConfirmModal
+        visible={askingReset}
+        title={t('components.terminalShortcutSettings.resetTitle', 'Reset the key row?')}
+        message={t(
+          'components.terminalShortcutSettings.resetMessage',
+          'The toolbar, the keys and their order go back to the defaults. Your own keys stay.'
+        )}
+        destructive
+        confirmLabel={t('components.terminalShortcutSettings.resetKeys', 'Reset keys')}
+        onConfirm={() => {
+          setAskingReset(false)
+          // Resetting the keys leaves the Smart rail setting alone.
+          updateLayout((current) => ({ ...defaultLayout(), smartRail: current.smartRail }))
+        }}
+        onCancel={() => setAskingReset(false)}
+      />
 
       <PickerModal
         visible={addPickerOpen}

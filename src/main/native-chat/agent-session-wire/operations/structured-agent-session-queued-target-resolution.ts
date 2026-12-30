@@ -1,17 +1,18 @@
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { openCodeContinuationStartFailed } from '../../../telemetry/native-chat-switch-outcome'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   agentSessionFailureFact,
   type AgentSessionAgentSwitchFailureCause
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import { isAgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { isAgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
-import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   restoreJournalSqlFailure,
   type JournalWriterSettled
@@ -58,7 +59,10 @@ export async function resolveQueuedStructuredAgentSessionTarget(
   target: StructuredAgentSessionTargetSelection
 ): Promise<AgentSessionAccountHome | null> {
   const record = context.deps.store.getRecord(sessionId)
-  if (!record || target.agent === record.provider) {
+  if (
+    !record ||
+    (target.agent === record.provider && context.deps.openCodeProfileStatus?.(record) !== 'removed')
+  ) {
     return null
   }
   if (!hostSupportsTargetAgent(context.deps, record, target.agent)) {
@@ -69,13 +73,8 @@ export async function resolveQueuedStructuredAgentSessionTarget(
     throw new QueuedSwitchFailure('noAccount')
   }
   try {
-    const mode = queuedPickPermissionMode(
-      target.agent,
-      target.permissionMode,
-      record,
-      context.deps.configuredPermissionMode
-    )
-    return await resolveHome(target.agent, record, mode)
+    const mode = queuedPickPermissionMode(target.agent, target.permissionMode, record, context.deps)
+    return await resolveHome(target.agent, record, mode, target.options?.model)
   } catch (error) {
     throw new QueuedSwitchFailure(switchLookupFailureCause(error))
   }
@@ -90,17 +89,25 @@ export async function failSwitch(
   toAgent: StructuredAgentId,
   cause?: AgentSessionAgentSwitchFailureCause
 ): Promise<'continue'> {
-  await clearMatchingStagedTargetOnSwitchFailure(ctx, sessionId, record, toAgent)
+  const recovering = record.provider === toAgent
+  if (recovering) {
+    openCodeContinuationStartFailed()
+  } else {
+    await clearMatchingStagedTargetOnSwitchFailure(ctx, sessionId, record, toAgent)
+  }
   const fence = record.lease.runtimeFence
   const agentName = tuiAgentDisplayName(record.provider) ?? providerDisplayName(record.provider)
   const words = agentSessionFailureWords(
-    agentSessionFailureFact('agentSwitchFailed', {
-      ...(cause ? { agentSwitch: { toAgent, cause } } : {}),
-      neverReachedAgent: true
-    }),
+    recovering
+      ? agentSessionFailureFact('startFailed', { neverReachedAgent: true })
+      : agentSessionFailureFact('agentSwitchFailed', {
+          ...(cause ? { agentSwitch: { toAgent, cause } } : {}),
+          neverReachedAgent: true
+        }),
     { agentName, surface: 'rejection' }
   )
   const reportRefusal = () =>
+    !recovering &&
     reportBotComposerSwitchRefusal(ctx.deps.onProviderSwitched, record, toAgent, {
       origin: submission.origin,
       exp: submission.targetSelection,
@@ -175,7 +182,7 @@ export function refusalFor(
   record: AgentSessionRecord,
   agent: StructuredAgentId
 ): AgentSessionAgentSwitchFailureCause | undefined {
-  if (queuedPickApprovalRefusal(agent, record)) {
+  if (queuedPickApprovalRefusal(ctx.deps.agents, agent, record)) {
     return 'approvals'
   }
   return hostSupportsTargetAgent(ctx.deps, record, agent) ? undefined : 'unavailable'

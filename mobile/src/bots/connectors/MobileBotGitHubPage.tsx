@@ -19,6 +19,7 @@ import {
   type ConnectorGitHubInstallation,
   type ConnectorGitHubState
 } from '../../../../src/shared/connector-bot-github-contract'
+import { botMemberAvatarUrl } from '../../../../src/shared/bots/avatars/bot-member-avatar-url'
 import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
 import { ListRow } from '../../components/list/ListGroup'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
@@ -44,6 +45,7 @@ import { connectorAccountErrorMessage } from './mobile-connector-account-copy'
 import type { PhoneGitHubView } from './use-phone-connector-account'
 import { MobileGhSignedOutLine } from './MobileGhSignedOutLine'
 import { GitHubAccountSection, GitHubRepositoriesSection } from './MobileBotGitHubSections'
+import { failToast } from '../../components/feedback/fail-toast'
 
 /** Off this org: the owner saves the bot, a teammate asks the host. */
 function RemoveGitHubConfirm(
@@ -171,6 +173,10 @@ export function MobileBotGitHubPage(props: {
     people: installation
       ? gitHubMembersOf(bot.members, installation.installationId)
       : botMembersFrom(bot.members, 'github'),
+    owner: account && {
+      name: account.login,
+      avatarUrl: botMemberAvatarUrl({ id: account.userId, name: account.login, source: 'github' })
+    },
     requests: [],
     access: props.access,
     online: props.online,
@@ -187,7 +193,11 @@ export function MobileBotGitHubPage(props: {
   const place = installation?.accountLogin ?? BOT_CONNECTOR_NAMES.github
   const report = (result: { ok: true } | { ok: false; error: string }) => {
     if (!result.ok) {
-      props.showToast(connectorAccountErrorMessage('github', result.error, hostName, t), 2400)
+      failToast(
+        props.showToast,
+        connectorAccountErrorMessage('github', result.error, hostName, t),
+        2400
+      )
     }
     return github.refresh()
   }

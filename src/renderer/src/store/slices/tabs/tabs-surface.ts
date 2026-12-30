@@ -1,9 +1,10 @@
 import { workspaceEditorFiles } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { linkRecordWrite } from '../../record-transitions/keyed-record-transitions'
 import type { AppState } from '../../types'
-import { toVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { WorkspaceVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { toVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
 import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
+import type { OpenFile } from '../editor/types/open-file'
 
 export type ActiveSurfaceSourceState = Pick<
   AppState,
@@ -19,6 +20,10 @@ export type ActiveSurfaceSourceState = Pick<
   | 'tabsByWorktree'
   | 'unifiedTabsByWorktree'
 >
+
+function idIfOpen(id: string | null | undefined, open: readonly { id: string }[]): string | null {
+  return id && open.some((entry) => entry.id === id) ? id : null
+}
 
 export function deriveActiveSurfaceForWorktree(
   state: ActiveSurfaceSourceState,
@@ -43,89 +48,69 @@ export function deriveActiveSurfaceForWorktree(
             tab.id === activeUnifiedTabId && activeGroup != null && tab.groupId === activeGroup.id
         ) ?? null)
       : null
-  const restoredFileId = state.activeFileIdByWorktree[worktreeId] ?? null
-  const restoredBrowserTabId = state.activeBrowserTabIdByWorktree[worktreeId] ?? null
-  const restoredTerminalTabId = state.activeTabIdByWorktree[worktreeId] ?? null
   const browserTabs = state.browserTabsByWorktree[worktreeId] ?? []
   const terminalTabs = state.tabsByWorktree[worktreeId] ?? []
-  const fileStillOpen = restoredFileId
-    ? workspaceEditorFiles(state.openFiles, state.unifiedTabsByWorktree[worktreeId]).some(
-        (file) => file.id === restoredFileId
-      )
-    : false
-  const browserTabStillOpen = restoredBrowserTabId
-    ? browserTabs.some((tab) => tab.id === restoredBrowserTabId)
-    : false
-  const terminalTabStillExists = restoredTerminalTabId
-    ? terminalTabs.some((tab) => tab.id === restoredTerminalTabId)
-    : false
-  const hasGroupOwnedSurface = groups.length > 0 || Boolean(state.layoutByWorktree[worktreeId])
+  const editorFiles = (): OpenFile[] =>
+    workspaceEditorFiles(state.openFiles, state.unifiedTabsByWorktree[worktreeId])
+  // Asks for the files only when one is remembered.
+  const storedFileId = state.activeFileIdByWorktree[worktreeId]
+  const rememberedFileId = storedFileId ? idIfOpen(storedFileId, editorFiles()) : null
+  const rememberedBrowserTabId = idIfOpen(
+    state.activeBrowserTabIdByWorktree[worktreeId],
+    browserTabs
+  )
 
-  const restoreLegacyType = options?.legacySelection === 'remembered-type'
-  const restoredTabType = restoreLegacyType
-    ? (state.activeTabTypeByWorktree[worktreeId] ?? 'terminal')
-    : null
-  // Browser/group focus may retain a remembered file; stale chat/simulator fallback must clear it.
-  const keepRememberedFileUnderBrowser = restoredTabType === null || restoredTabType === 'browser'
-
-  let activeFileId: string | null
-  let activeBrowserTabId: string | null
-  let activeTabType: WorkspaceVisibleTabType
-
-  if (activeUnifiedTab) {
-    activeFileId = isEditorTabContentType(activeUnifiedTab.contentType)
+  const activeTabId =
+    activeUnifiedTab?.contentType === 'terminal'
       ? activeUnifiedTab.entityId
-      : fileStillOpen
-        ? restoredFileId
-        : null
-    activeBrowserTabId =
-      activeUnifiedTab.contentType === 'browser'
-        ? activeUnifiedTab.entityId
-        : browserTabStillOpen
-          ? restoredBrowserTabId
-          : (browserTabs[0]?.id ?? null)
-    activeTabType = toVisibleTabType(activeUnifiedTab.contentType)
-  } else if (hasGroupOwnedSurface) {
-    activeFileId = fileStillOpen ? restoredFileId : null
-    activeBrowserTabId = browserTabStillOpen ? restoredBrowserTabId : (browserTabs[0]?.id ?? null)
-    // Why: focusing an empty split should target its default terminal area, not the previously active browser/editor in another group.
-    activeTabType = 'terminal'
-  } else if (restoredTabType === 'terminal') {
-    activeFileId = fileStillOpen ? restoredFileId : null
-    activeBrowserTabId = browserTabStillOpen ? restoredBrowserTabId : (browserTabs[0]?.id ?? null)
-    activeTabType = 'terminal'
-  } else if (restoredTabType === 'editor' && fileStillOpen) {
-    activeFileId = restoredFileId
-    activeBrowserTabId = browserTabStillOpen ? restoredBrowserTabId : (browserTabs[0]?.id ?? null)
-    activeTabType = 'editor'
-  } else if (browserTabStillOpen) {
-    activeFileId = keepRememberedFileUnderBrowser && fileStillOpen ? restoredFileId : null
-    activeBrowserTabId = restoredBrowserTabId
-    activeTabType = 'browser'
-  } else if (fileStillOpen) {
-    activeFileId = restoredFileId
-    activeBrowserTabId = browserTabs[0]?.id ?? null
-    activeTabType = 'editor'
-  } else {
-    const fallbackFile =
-      workspaceEditorFiles(state.openFiles, state.unifiedTabsByWorktree[worktreeId])[0] ?? null
-    const fallbackBrowserTab = browserTabs[0] ?? null
-    activeFileId = fallbackFile?.id ?? null
-    activeBrowserTabId = fallbackBrowserTab?.id ?? null
-    activeTabType = fallbackFile ? 'editor' : fallbackBrowserTab ? 'browser' : 'terminal'
-  }
-
-  return {
+      : (idIfOpen(state.activeTabIdByWorktree[worktreeId], terminalTabs) ??
+        terminalTabs[0]?.id ??
+        null)
+  const activeBrowserTabId =
+    activeUnifiedTab?.contentType === 'browser'
+      ? activeUnifiedTab.entityId
+      : (rememberedBrowserTabId ?? browserTabs[0]?.id ?? null)
+  const surfaceOf = (activeTabType: WorkspaceVisibleTabType, activeFileId: string | null) => ({
     activeBrowserTabId,
     activeFileId,
-    activeTabId:
-      activeUnifiedTab?.contentType === 'terminal'
-        ? activeUnifiedTab.entityId
-        : terminalTabStillExists
-          ? restoredTerminalTabId
-          : (terminalTabs[0]?.id ?? null),
+    activeTabId,
     activeTabType
+  })
+
+  if (activeUnifiedTab) {
+    return surfaceOf(
+      toVisibleTabType(activeUnifiedTab.contentType),
+      isEditorTabContentType(activeUnifiedTab.contentType)
+        ? activeUnifiedTab.entityId
+        : rememberedFileId
+    )
   }
+  if (groups.length > 0 || state.layoutByWorktree[worktreeId]) {
+    // Why: focusing an empty split should target its default terminal area, not the previously active browser/editor in another group.
+    return surfaceOf('terminal', rememberedFileId)
+  }
+  const rememberedType =
+    options?.legacySelection === 'remembered-type'
+      ? (state.activeTabTypeByWorktree[worktreeId] ?? 'terminal')
+      : null
+  if (rememberedType === 'terminal') {
+    return surfaceOf('terminal', rememberedFileId)
+  }
+  if (rememberedType === 'editor' && rememberedFileId) {
+    return surfaceOf('editor', rememberedFileId)
+  }
+  if (rememberedBrowserTabId) {
+    // A group focus (no remembered type) or a browser keeps the file; a stale chat or simulator clears it.
+    const keepsFile = rememberedType === null || rememberedType === 'browser'
+    return surfaceOf('browser', keepsFile ? rememberedFileId : null)
+  }
+  if (rememberedFileId) {
+    return surfaceOf('editor', rememberedFileId)
+  }
+  const firstFile = editorFiles()[0]
+  return firstFile
+    ? surfaceOf('editor', firstFile.id)
+    : surfaceOf(browserTabs[0] ? 'browser' : 'terminal', null)
 }
 
 function withActiveWorktreeValue<T>(

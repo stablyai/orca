@@ -1,6 +1,7 @@
 import {
   AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY,
-  AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY
+  AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY,
+  AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY
 } from '#shared/automations/automation-runtime-capabilities'
 import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '#shared/google/google-connect-types'
 import type { PairedRuntimeConnection } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
@@ -62,6 +63,7 @@ export const CLI_CLIENT_CAPABILITIES = [
   GOOGLE_TRIGGERS_RUNTIME_CAPABILITY,
   AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY,
   AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY,
+  AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY,
   // A full-page screenshot can outgrow one reply.
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
 ] as const

@@ -105,6 +105,18 @@ describe('buildCustomCliStartupPlan', () => {
     expect(flagPlan.pasteDraftAfterLaunch).toBeNull()
   })
 
+  it('quotes Windows paths the shell would misread and keeps cmd variables expandable', () => {
+    const launch = (command: string, shell: 'posix' | 'powershell' | 'cmd'): string =>
+      buildCustomCliStartupPlan({ ...base, command, args: [] }, { platform: 'win32', shell })
+        .launchCommand
+
+    expect(launch('C:\\dir\\agent.exe', 'posix')).toBe(`'C:'"\\\\"'dir'"\\\\"'agent.exe'`)
+    expect(launch('C:\\tools\\a,b\\agent.exe', 'powershell')).toBe("& 'C:\\tools\\a,b\\agent.exe'")
+    expect(launch('%LOCALAPPDATA%\\node@20\\agent.exe', 'cmd')).toBe(
+      '%LOCALAPPDATA%\\node@20\\agent.exe'
+    )
+  })
+
   it('derives expectedProcess from expectedProcess, detectCmd, or command basename', () => {
     expect(customCliExpectedProcess({ ...base, command: '/usr/local/bin/CodePuppy.exe' })).toBe(
       'codepuppy'

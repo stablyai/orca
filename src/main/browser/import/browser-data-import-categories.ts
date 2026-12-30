@@ -143,10 +143,17 @@ export async function importCookiesCategory(
     }
   }
 
+  return cookieCategoryResult(result, browser.label)
+}
+
+export function cookieCategoryResult(
+  result: BrowserCookieImportResult,
+  browserLabel: string
+): BrowserCookiesImportCategoryResult {
   if (!result.ok) {
     const error =
       result.reasonCode === 'databaseCopyFailed' || result.reasonCode === 'importFailedTryClosing'
-        ? closeBrowserFirstError(browser.label)
+        ? closeBrowserFirstError(browserLabel)
         : result.reason
     return {
       status: 'error',
@@ -283,6 +290,7 @@ export async function importPasswordsCategory(
 
 export async function importHistoryCategory(
   browser: DetectedBrowser,
+  rendererId: number,
   signal?: AbortSignal
 ): Promise<BrowserHistoryImportCategoryResult> {
   if (signal?.aborted) {
@@ -292,7 +300,7 @@ export async function importHistoryCategory(
   if (signal?.aborted) {
     return { status: 'error', importedCount: 0, skippedCount: 0, error: importCanceledError() }
   }
-  const history = await readBrowserHistory(browser)
+  const history = await readBrowserHistory(browser, rendererId)
   if (signal?.aborted) {
     return { status: 'error', importedCount: 0, skippedCount: 0, error: importCanceledError() }
   }

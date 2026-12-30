@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Bot,
   Check,
@@ -20,11 +20,15 @@ import {
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
 import { isReviewThreadResolutionInFlight } from '@/store/github/review-threads/review-thread-resolution-in-flight'
+import {
+  isGitLabDiscussionResolutionInFlight,
+  subscribeGitLabDiscussionResolutionsInFlight
+} from '../review-data/gitlab-review-client'
 import { basename } from '@/lib/path'
-import { isBotPRComment } from '../../../../../../shared/source-control/review-comments/pr-comment-audience'
+import { isBotPRComment } from '#shared/source-control/review-comments/pr-comment-audience'
 import { setPRBotAuthorOverride } from '@/lib/source-control/review/pr-bot-author-overrides'
-import { normalizePRCommentAuthorLogin } from '../../../../../../shared/source-control/review-comments/pr-bot-author-overrides'
-import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
+import { normalizePRCommentAuthorLogin } from '#shared/source-control/review-comments/pr-bot-author-overrides'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import type { PRCommentGroupActionState } from '@/lib/source-control/review/comments/pr-comment-action-state'
 import type { PRCommentPresentationClasses } from './pr-comment-presentation'
 import { useTranslate } from '@/i18n/use-translate'
@@ -109,7 +113,11 @@ export function ResolveButton({
   const t = useTranslate()
   const [loading, setLoading] = useState(false)
   // Why: the optimistic move remounts this button in the other section, losing local loading state.
-  const inFlight = useAppStore((s) => isReviewThreadResolutionInFlight(s, threadId))
+  const gitHubInFlight = useAppStore((s) => isReviewThreadResolutionInFlight(s, threadId))
+  const gitLabInFlight = useSyncExternalStore(subscribeGitLabDiscussionResolutionsInFlight, () =>
+    isGitLabDiscussionResolutionInFlight(threadId)
+  )
+  const inFlight = gitHubInFlight || gitLabInFlight
   const loadingResetTimerRef = useRef<number | null>(null)
 
   const clearLoadingResetTimer = useCallback((): void => {

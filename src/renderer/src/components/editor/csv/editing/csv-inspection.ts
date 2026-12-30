@@ -2,6 +2,10 @@ import type { CsvTextDocument } from '@/lib/editor/csv/csv-text-document'
 import { csvSelectionBounds, type CsvCellSelection } from '../grid/csv-cell-selection'
 import { uiCollator } from '@/i18n/ui-intl-formatters'
 import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
 
 const NUMERIC_COLLATION: Intl.CollatorOptions = { numeric: true }
 const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
@@ -9,12 +13,12 @@ const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
 const GROUPED_NUMBER = /^[+-]?(?:[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d?(?:,\d{2})+,\d{3}|\d+)(?:\.\d+)?$/
 // Amounts that sorted by value before units could also follow: `-$5`, `12%`.
 const FORMATTED_NUMBER = /^[+-]?[$€£¥]?[+-]?[\d.,]+%?$/
-// How spreadsheets write amounts: `-$5`, `$-5`, `1 250,50 €`, `(75.00)`, `12 %`, `EUR 9`.
+// How spreadsheets write amounts: `-$5`, `$-5`, `1 250,50 €`, `(75.00)`, `12 %`, `EUR 9`, `$  5.00`.
 const UNIT = String.raw`[\p{Sc}%]|zł|kr|Kč|CHF|EUR|GBP|USD|(?:R|US|CA|A|AU|NZ|HK)\$`
 const SPACE = '[ \\u00a0\\u2009\\u202f]'
 const GROUPED_DIGITS = String.raw`\d{1,3}(?:(?:${SPACE}\d{3})+|(?:'\d{3})+|(?:’\d{3})+)(?:[.,]\d+)?`
 const AMOUNT = new RegExp(
-  String.raw`^(\()?([-+−]?)${SPACE}?(${UNIT})?${SPACE}?(\()?([-+−]?)(${GROUPED_DIGITS}|[\d.,]*\d)${SPACE}?(${UNIT})?(\))?$`,
+  String.raw`^(\()?([-+−]?)${SPACE}*(?:(${UNIT})${SPACE}*)?(\()?([-+−]?)(${GROUPED_DIGITS}|[\d.,]*\d)${SPACE}*(${UNIT})?(\))?$`,
   'u'
 )
 // Skips a second parse of text such as `Smith, John`.
@@ -181,10 +185,13 @@ export function csvInspectionRows(
   if (!filter && !sort) {
     return null
   }
-  const query = foldSearchText(filter)
+  const query = filter && toComposedSearchQuery(foldSearchText(filter))
   const result: number[] = []
   for (let row = 1; row < rows.length; row += 1) {
-    if (!query || rows[row]!.some((cell) => foldSearchText(cell).includes(query))) {
+    if (
+      !query ||
+      rows[row]!.some((cell) => includesComposedSearchText(foldSearchText(cell), query))
+    ) {
       result.push(row)
     }
   }

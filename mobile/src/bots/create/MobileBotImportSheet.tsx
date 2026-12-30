@@ -340,6 +340,7 @@ export function MobileBotImportSheet(props: {
           ) : null
         }
         fill
+        inset
       />
     </BottomDrawer>
   )

@@ -1,20 +1,24 @@
 // Main's side of a split workspace for the runtime: its layout reads, in-write applies, and a sender's share.
 
-import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
+import { remoteLayoutVisibility } from './window-group-remote-projection'
+import {
+  isExecutionHostPartition,
+  type WorkspaceSessionPartitionId
+} from '#shared/workspace-session/teammate-homes-session-partition'
+import { workspaceIdentityOf, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import {
   layoutGroupsVisibility,
   type LayoutClientVisibility
-} from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+} from '#shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type {
   LayoutApplyReply,
   UntitledTab
-} from '../../../shared/workspace-layout/workspace-layout-command-types'
-import type { LoadedWorkspaceLayoutRead } from '../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+} from '#shared/workspace-layout/workspace-layout-command-types'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import type { RemoteSplitWorkspaceLayouts } from '../workspace-layout/remote-server-layout-client'
 import { startSpan } from '../../observability/tracer'
 import {
@@ -28,7 +32,11 @@ import type {
   WindowLayoutCommand
 } from '../terminal/layout/runtime-layout-apply'
 import { serverSplitCommandRefusal } from './runtime-pure-client-layout-command'
-import { buildWorkspaceTabOverview } from './window-hidden-tabs-overview'
+import {
+  buildWorkspaceTabOverview,
+  type WorkspaceTabOverviewEntry,
+  type WorkspaceTabOverviewOptions
+} from './window-hidden-tabs-overview'
 import type { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipLayoutPort } from './window-ownership-ports'
 
@@ -42,6 +50,42 @@ export type SplitWorkspaceLayoutDeps = {
     command: WindowLayoutCommand,
     run?: Pick<LayoutCommandRunOptions, 'visibility' | 'onApplied' | 'durable'>
   ) => Promise<LayoutApplyReply>
+}
+
+/**
+ * The tabs of a workspace whose id is drawn from another host's saved tabs. This host's unsaved text
+ * is in its own partition or among the drawn tabs. A drawn file saved without a host may belong to
+ * either host, so it counts for this one too, and is unsaved when either host's window says so.
+ */
+function sharedIdTabOverview(
+  deps: SplitWorkspaceLayoutDeps,
+  ws: WorkspaceIdentity,
+  options: WorkspaceTabOverviewOptions
+): WorkspaceTabOverviewEntry[] | null {
+  const key = getWorktreeIdFromHostIdentity(ws)
+  const hostId = getExecutionHostIdFromWorktreeHostIdentity(ws)
+  const drawnHostId = deps.sessionHostOf(key)
+  if (!hostId || !drawnHostId || drawnHostId === hostId || !isExecutionHostPartition(drawnHostId)) {
+    return null
+  }
+  const drawnPartition = deps.readPartition(drawnHostId)
+  const drawnWs = workspaceIdentityOf(drawnHostId, key)
+  const seenByDrawnOwner = buildWorkspaceTabOverview(ws, drawnPartition, {
+    reportedEditorFilesForGroup: (groupId) =>
+      options.reportedEditorFilesForGroup?.(groupId, drawnWs)
+  })
+  const drawn = buildWorkspaceTabOverview(ws, drawnPartition, options)
+    .map((tab, index) => (seenByDrawnOwner[index]?.isDirty ? { ...tab, isDirty: true } : tab))
+    .filter((tab) => !tab.fileHostId || tab.fileHostId === hostId)
+  const own = deps.readPartition(hostId)
+  if (!own?.layout.workspaces[key]) {
+    return drawn
+  }
+  return [
+    // No window draws these, so no window reports them: their saved drafts decide.
+    ...buildWorkspaceTabOverview(ws, own),
+    ...drawn
+  ]
 }
 
 /** The layout port's reads and in-write applies, over main's own layout stream. */
@@ -91,6 +135,7 @@ export function splitWorkspaceLayoutPort(
     },
     readWorkspaceTabOverview: (ws, opts) =>
       pureRemoteOf(ws)?.readWorkspaceTabOverview(ws) ??
+      (opts?.isNamed ? sharedIdTabOverview(deps, ws, opts) : null) ??
       buildWorkspaceTabOverview(ws, partitionOf(ws), opts),
     // Paired servers do not know desktop window shares; desktop main enforces group ownership via commit().
     applyInCommit: (ws, command, commit, visibility) => {
@@ -103,9 +148,8 @@ export function splitWorkspaceLayoutPort(
 }
 
 /**
- * A window that draws part of a split workspace sends commands in its share. Phones and the CLI,
- * which have no window, see the whole workspace and may name any group (their moves are still
- * routed across owners). Other workspaces keep `base` (git-graph hiding).
+ * Windows send commands in their share. The local CLI sees the whole workspace.
+ * A CLI using --environment keeps the paired desktop's view in `base`.
  */
 export function senderVisibility(
   deps: SplitWorkspaceLayoutDeps,
@@ -302,12 +346,21 @@ export class RuntimeSplitWorkspaces {
   }
 
   /** `layout.apply` from a window or client: its share of a split workspace. */
-  applyClient(
+  async applyClient(
     command: WindowLayoutCommand,
     windowKey: string | undefined,
     base: LayoutClientVisibility | undefined,
-    durable = false
+    durable = false,
+    remote = false
   ): Promise<LayoutApplyReply> {
+    if (remote) {
+      await this.deps.ownership.claimsReady
+      base = remoteLayoutVisibility(this.deps, command, base)
+      const refusal = command.type !== 'renameTabs' && base.validate?.(command)
+      if (refusal) {
+        return { ok: false, code: refusal }
+      }
+    }
     return applyClientLayoutCommand(this.deps, command, windowKey, base, durable)
   }
 

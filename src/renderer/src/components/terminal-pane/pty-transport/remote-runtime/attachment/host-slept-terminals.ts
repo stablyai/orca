@@ -1,4 +1,4 @@
-import type { RuntimeClientEvent } from '../../../../../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 
 // Terminals each paired host put to sleep: the host's proof that the terminal a pane wakes into continues
 // that pane, so keys typed during the wake may follow it. A restart or close never lands here (#10065).

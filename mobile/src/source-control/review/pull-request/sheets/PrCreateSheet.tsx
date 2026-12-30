@@ -48,6 +48,7 @@ import {
   useDurableDraftField
 } from '../../../../drafts/durable-draft-fields'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
+import { WaitSpinner } from '../../../../components/feedback/WaitSpinner'
 
 // The provider rides along so a kept draft reopens without asking the host again.
 type Fields = { title: string; body: string; base: string; draft: boolean; provider: string }
@@ -258,6 +259,14 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
         provider: outcome.prefill.provider,
         committed: outcome.committed
       }
+      tab.showCreated({
+        provider: created.provider,
+        number: outcome.number,
+        url: outcome.url,
+        title: fields.title.trim(),
+        base: hostedReviewBaseLabel(fields.base),
+        draft: fields.draft
+      })
       // A Created notice is another modal, so it waits for this sheet to finish closing.
       tab.closeSheetThen(() => tab.onCreateSettled?.({ created, committed: outcome.committed }))
     } catch (err) {
@@ -316,7 +325,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
           ) : seedError ? (
             <Text style={sheetStyles.error}>{seedError}</Text>
           ) : (
-            <ActivityIndicator color={colors.textSecondary} />
+            <WaitSpinner />
           )}
         </View>
       ) : (

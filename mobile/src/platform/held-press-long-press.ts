@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { GestureResponderEvent, ViewStyle } from 'react-native'
+import { Platform, type GestureResponderEvent, type ViewStyle } from 'react-native'
 
 // RNW holds a press past contextmenu only with onLongPress; body user-select:none stops touchcancel
 export function keepHeldPressThroughLongPress(): void {}
 
 // A finger drifting on a held button must not pan the page: the browser would cancel the touch.
 export const heldPressStyle: ViewStyle & { touchAction: 'none' } = { touchAction: 'none' }
+
+// The page presses in at touch down, so a brush of a hold-to-talk mic would open the microphone.
+export const heldPressDelay = Platform.OS === 'web' ? { delayPressIn: 100 } : undefined
 
 // A context menu can take the mouseup. End only the mic's own mouse press.
 export function useHeldPressMenu(enabled: boolean, keepField: (node: unknown) => void) {

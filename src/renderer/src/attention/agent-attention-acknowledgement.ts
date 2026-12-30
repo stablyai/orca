@@ -2,7 +2,7 @@ import {
   readAgentAttentionUnreadReason,
   type ReadableAgentAttentionUnread
 } from './agent-attention-contract'
-import { CHAT_PANE_ADDRESS_PREFIX } from '../../../shared/agent-session/view/structured-agent-session-projection'
+import { CHAT_PANE_ADDRESS_PREFIX } from '#shared/agent-session/view/structured-agent-session-projection'
 import {
   chatReadMarkAliases,
   hasLoadedChatReadMarkAliases,
@@ -13,7 +13,7 @@ import {
 import {
   agentAttentionTurnAt,
   type AgentAttentionTurn
-} from '../../../shared/agent-status/presentation/agent-turn-unread'
+} from '#shared/agent-status/presentation/agent-turn-unread'
 
 export { agentAttentionTurnAt }
 

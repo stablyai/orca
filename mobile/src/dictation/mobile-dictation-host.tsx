@@ -110,7 +110,7 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
   }, [openOwner])
 
   // Say it on the screen that shows the dictation, else in the host's toast (with Open for the dictation it is about).
-  // A screen's toast is not read by VoiceOver on the page, so it is spoken too; the host's toast is spoken when it shows.
+  // The host speaks for a screen's toast, which not every screen reads out; its own toast is spoken when it shows.
   const say = (message: string, about?: MobileDictationOwner) => {
     const screen = screenFor(screensRef.current, ownerRef.current, false)
     if (screen?.shown()) {
@@ -201,10 +201,17 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
     cancel: cancelDictation,
     retry
   } = dictation
+  const underway = isUnderway(dictation)
+  const release = owner?.target?.field === 'chat' ? owner.target.writer?.release : undefined
+  // Keep the draft through Retry, and release it on finish, cancellation or document exit.
+  useLayoutEffect(() => {
+    if (underway) {
+      return release
+    }
+    release?.()
+  }, [release, underway])
   const away =
-    owner !== null &&
-    isUnderway(dictation) &&
-    screenFor(screensRef.current, owner, false)?.shown() !== true
+    owner !== null && underway && screenFor(screensRef.current, owner, false)?.shown() !== true
   const { noteCancel } = useMobileDictationAnnouncements(
     dictation,
     { computerName: owner?.computerName ?? null, away, toast: toast?.message ?? null },

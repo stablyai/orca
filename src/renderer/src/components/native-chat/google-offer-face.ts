@@ -1,8 +1,8 @@
 // Which Google Connect card a bot's `--offer google` shows, from the host's Google and the bot's toggle.
-import type { GoogleStatusView } from '../../../../shared/google/google-connect-types'
-import { googleBotConnectState } from '../../../../shared/google/google-bot-connect-state'
+import type { GoogleStatusView } from '#shared/google/google-connect-types'
+import { googleBotConnectState } from '#shared/google/google-bot-connect-state'
 
-export type GoogleOfferFace =
+type GoogleOfferFace =
   /** No account here yet (or a host too old to keep a default): one Connect button. */
   | { kind: 'connect' }
   /** An account is here: use the default, or sign in to another; a signed-out default reconnects. */

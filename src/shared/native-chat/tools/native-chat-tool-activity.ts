@@ -26,7 +26,7 @@ export const NATIVE_CHAT_TOOL_ACTIVITY_COPY = {
 } as const
 
 /** Shell-command rows use terminal activity wording/glyphs rather than named-tool presentation. */
-export const COMMAND_TOOL_NAMES: ReadonlySet<string> = new Set([
+const COMMAND_TOOL_NAMES: ReadonlySet<string> = new Set([
   'bash',
   'shell',
   'powershell',
@@ -45,7 +45,7 @@ export function isCommandToolName(name: string): boolean {
   return COMMAND_TOOL_NAMES.has(name.trim().toLowerCase())
 }
 
-export type NativeChatActiveToolDescriptor = {
+type NativeChatActiveToolDescriptor = {
   key: 'runningPreview' | 'runningCommand' | 'runningNamedPreview' | 'runningNamed'
   toolName: string
   preview: string

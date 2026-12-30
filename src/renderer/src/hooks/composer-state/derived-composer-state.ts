@@ -7,8 +7,8 @@ import { useMemo, useState } from 'react'
 import {
   parseGitHubIssueOrPRNumber,
   parseGitHubIssueOrPRLink
-} from '../../../../shared/github/repositories/links'
-import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
+} from '#shared/github/repositories/links'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import { getWorkspaceSeedName } from '@/lib/workspace/creation/new-workspace'
 import { useRetiredWorktreeNames } from '@/hooks/composer-state/workspace-identity/useRetiredWorktreeNames'
 import { getSuggestedCreatureName } from '@/lib/workspace/creation/worktree-name-suggestions'

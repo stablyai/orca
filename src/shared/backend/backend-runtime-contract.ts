@@ -1,10 +1,14 @@
+import { BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL } from './backend-telemetry-ipc-channels'
+import {
+  DesktopNoticeSchema,
+  NOTIFICATION_FACTS,
+  NotificationEventSchema
+} from './backend-notifications'
 import { CATALOG_BROADCASTS } from './backend-worktree-ipc-channels'
 import { z } from 'zod'
+import { backendTeamRulesSchema } from './backend-team-rules-contract'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import {
-  RuntimeRpcEnvelopeSchema,
-  type RuntimeRpcFailure
-} from '../remote-runtime/rpc/runtime-rpc-envelope'
+import { RuntimeRpcEnvelopeSchema } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import {
   BACKEND_TERMINAL_INVOKE_CHANNELS,
   BACKEND_TERMINAL_NOTIFY_CHANNELS
@@ -27,17 +31,58 @@ import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS
 } from './backend-runtime-ipc-channels'
 
-/** Single error code returned when a forwarded desktop runtime call or stream loses its backend. */
-export const BACKEND_RUNTIME_UNAVAILABLE_CODE = 'backend_unavailable'
+export {
+  BACKEND_RUNTIME_UNAVAILABLE_CODE,
+  backendRuntimeUnavailableResponse,
+  BACKEND_RUNTIME_CALL_METHOD,
+  BACKEND_RUNTIME_SUBSCRIBE_METHOD,
+  BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD
+} from './backend-document-ipc'
 
-export const BACKEND_RUNTIME_CALL_METHOD = 'runtime-call.dispatch'
-export const BACKEND_RUNTIME_SUBSCRIBE_METHOD = 'runtime-subscribe.start'
 export const BACKEND_RUNTIME_STREAM_EVENT_METHOD = 'runtime-stream.event'
 export const BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD = 'runtime-cleanup.connection'
 export const BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD = 'runtime-terminal.invoke'
 export const BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD = 'runtime-terminal.notify'
-export const BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD = 'runtime-ipc.invoke'
+export const BACKEND_BROWSER_HOST = 'runtime-browser.host'
+export const BACKEND_BROWSER_COMMAND = 'runtime-browser.command'
+export const BACKEND_BROWSER_ANSWER = 'runtime-browser-answer.command'
 export const BACKEND_RUNTIME_CORE_IPC_HOST_METHOD = 'runtime-ipc.host'
+export const BACKEND_HEAVY_WORKER_METHOD = 'runtime-worker.control'
+export const BackendHeavyWorkerRequestSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('op', [
+    z.object({ op: z.literal('retry') }),
+    z.object({ op: z.literal('status') }),
+    z.object({
+      op: z.literal('spawn'),
+      id: z.number().int().positive(),
+      name: z.enum(['orca-claude-rewind-transcript', 'orca-workspace-space-scan']),
+      workerData: z.unknown().optional()
+    }),
+    z.object({
+      op: z.literal('terminating'),
+      id: z.number().int().positive(),
+      unanswered: z.boolean()
+    }),
+    z.object({
+      op: z.literal('ended'),
+      id: z.number().int().positive(),
+      reason: z.enum([
+        'exit',
+        'lost',
+        'oom',
+        'start-failed',
+        'ERR_WORKER_INIT_FAILED',
+        'ERR_WORKER_OUT_OF_MEMORY'
+      ])
+    })
+  ])
+)
+
+export type BackendHeavyWorkerEndReason = Extract<
+  z.infer<typeof BackendHeavyWorkerRequestSchema>,
+  { op: 'ended' }
+>['reason']
+
 export const BACKEND_RUNTIME_JIRA_IMAGE_METHOD = 'runtime-ipc.jiraImage'
 
 export {
@@ -57,9 +102,11 @@ export {
 /** Control-peer invoke channels accepted by the backend core IPC host (includes main-only channels). */
 export const BACKEND_CONTROL_IPC_INVOKE_CHANNELS = [
   ...BACKEND_CORE_IPC_INVOKE_CHANNELS,
+  NOTIFICATION_FACTS,
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
   BACKEND_DESKTOP_CORE_CHANNEL,
-  BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
+  BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL,
+  BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL
 ] as const
 
 export { BACKEND_RENDERER_NOTIFY_CHANNELS }
@@ -75,6 +122,7 @@ export function isCatalogBroadcast(
 }
 
 export {
+  BACKEND_BROWSER_ROWS,
   BACKEND_DOCUMENT_RPC_LIMITS,
   BACKEND_RUNTIME_RPC_LIMITS
 } from './backend-service-constants'
@@ -194,18 +242,80 @@ export const BackendRuntimeJiraImageResultSchema = lazyZodSchema(() =>
 )
 export type BackendRuntimeJiraImageResult = z.infer<typeof BackendRuntimeJiraImageResultSchema>
 
+export const DesktopMetricsSchema = lazyZodSchema(() =>
+  z.object({
+    mainPid: z.number().int().positive(),
+    browserPids: z.array(z.number().int().positive()),
+    metrics: z
+      .array(
+        z.object({
+          pid: z.number().int().positive(),
+          type: z.string(),
+          cpu: z.object({ percentCPUUsage: z.number() })
+        })
+      )
+      .nonempty()
+  })
+)
+
 export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
+    NotificationEventSchema,
+    DesktopNoticeSchema,
+    z.object({
+      op: z.literal('removeNotices'),
+      paneKey: z.string(),
+      ids: z.array(z.string()).readonly().optional()
+    }),
+    z.object({ op: z.literal('appMetrics') }),
+    z.object({ op: z.literal('desktopAway') }),
+    z.object({
+      op: z.literal('uninstall'),
+      action: z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('identity') }),
+        z.object({ kind: z.literal('getCliStatus') }),
+        z.object({ kind: z.literal('removeCli') }),
+        z.object({ kind: z.literal('reveal'), path: z.string().min(1) }),
+        z.object({ kind: z.literal('openWindowsUninstaller'), path: z.string().min(1).nullable() }),
+        z.object({ kind: z.literal('quit') })
+      ])
+    }),
+    backendTeamRulesSchema,
     z.object({
       op: z.literal('send'),
+      documentId: z.string().optional(),
       senderId: z.number().int().nonnegative().nullable(),
       channel: z.enum(BACKEND_CORE_IPC_HOST_SEND_CHANNELS),
       args: z.array(z.unknown()).max(4)
+    }),
+    z.object({
+      op: z.literal('profileRelaunch'),
+      senderId: z.number().int().nonnegative(),
+      reason: z.enum(['profile-switch', 'profile-transfer']),
+      notice: z.enum(['profile-switched', 'project-moved']).optional()
+    }),
+    z.object({
+      op: z.literal('openExternal'),
+      url: z.string(),
+      consoleOrigin: z.string().optional()
+    }),
+    z.object({
+      op: z.literal('deviceClipboard'),
+      text: z.string(),
+      expectedChangeCount: z.number().int().nonnegative().optional()
     }),
     z.object({ op: z.literal('trash'), path: z.string().min(1) }),
     z.object({
       op: z.literal('jiraGrant'),
       grants: z.array(JiraImageGrantSnapshotSchema).max(2048)
+    }),
+    z.object({
+      op: z.literal('resolveProxy'),
+      url: z
+        .string()
+        .max(8192)
+        .url()
+        .regex(/^https?:\/\//i)
     }),
     z.object({
       op: z.literal('proxySettings'),
@@ -216,6 +326,16 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       op: z.literal('settingsSnapshot'),
       settings: z.record(z.string(), z.unknown())
     }),
+    z.object({
+      op: z.literal('runtimeRpcStartFailure'),
+      message: z.string(),
+      code: z.string().nullable()
+    }),
+    z.object({ op: z.literal('sshHolds'), value: z.unknown() }),
+    z.object({ op: z.literal('dashboardPreview'), ptyId: z.string().min(1) }),
+    z.object({ op: z.literal('isOwnAppProcess'), pid: z.number().int().positive() }),
+    z.object({ op: z.literal('clearServerStorage'), environmentId: z.string().min(1) }),
+    z.object({ op: z.literal('clearSshBrowserStorage'), targetId: z.string().min(1) }),
     z.object({ op: z.literal('profileSaveDelay'), delayed: z.boolean() }),
     z.object({
       op: z.literal('window'),
@@ -223,6 +343,20 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     }),
     z.object({ op: z.literal('raiseWindow'), windowKey: z.string().min(1) }),
     z.object({ op: z.literal('shownVisibleWindow') }),
+    z.object({ op: z.literal('confirmElevatedRestart') }),
+    z.object({
+      op: z.literal('openAccountSignInLink'),
+      provider: z.enum(['claude', 'codex']),
+      signInLink: z.string().min(1).max(16_384)
+    }),
+    z.object({
+      op: z.literal('wslDistroMayHaveStopped'),
+      distro: z.string().min(1).max(256),
+      shellExit: z.boolean().optional(),
+      seen: z.boolean().optional(),
+      disappeared: z.boolean().optional(),
+      observedMonotonicMs: z.number().finite().nonnegative().optional()
+    }),
     z.object({
       op: z.literal('resetMacFolderAccess'),
       cwdClass: z.enum(['documents', 'desktop', 'downloads']),
@@ -231,12 +365,3 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   ])
 )
 export type BackendRuntimeCoreIpcHostParams = z.infer<typeof BackendRuntimeCoreIpcHostParamsSchema>
-
-export function backendRuntimeUnavailableResponse(id: string, message: string): RuntimeRpcFailure {
-  return {
-    id,
-    ok: false,
-    error: { code: BACKEND_RUNTIME_UNAVAILABLE_CODE, message },
-    _meta: { runtimeId: null }
-  }
-}
