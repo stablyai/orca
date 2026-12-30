@@ -15,6 +15,10 @@ describe('buildNativeChatPasteBytes', () => {
     expect(buildNativeChatPasteBytesForAgent('List the files', 'claude')).toBe('List the files')
   })
 
+  it('sends no empty paste before the Enter of an image-only Codex message', () => {
+    expect(buildNativeChatPasteBytesForAgent('', 'codex')).toBe('')
+  })
+
   it('frames a single row so Claude Code does not consume column separators as Tab keys', () => {
     expect(buildNativeChatPasteBytes('milk\t2\t$4.95')).toBe(`${BEGIN}milk\t2\t$4.95${END}`)
   })
