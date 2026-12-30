@@ -39,6 +39,18 @@ const ExternalConversationLinkSchema = lazyZodSchema(() =>
     teamsChannel: z.literal(true).optional().catch(undefined),
     sessionId: z.string().min(1),
     earlierChats: z.array(z.string().min(1)).optional().catch(undefined),
+    compacting: z
+      .array(
+        z.object({
+          messageId: z.string().min(1),
+          sessionId: z.string().min(1),
+          deliveryId: z.string().min(1),
+          account: z.string().min(1),
+          bindingId: z.string().optional()
+        })
+      )
+      .optional()
+      .catch(undefined),
     agent: ExternalConversationLinkAgentSchema,
     agentSwitchFence: z.number().int().nonnegative().optional().catch(undefined),
     pendingAgentSwitch: z

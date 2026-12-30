@@ -26,6 +26,11 @@ export const compacted = () =>
     'bots.chat.compacted',
     'Done. I summed up this chat, so we can go on with more room.'
   )
+export const compactCut = () =>
+  translateMain(
+    'bots.chat.compactCut',
+    'I stopped before this chat was summed up. Send !compact again.'
+  )
 
 /** The command a message is, from a person. `!new` is one only outside a thread or topic of a direct message. */
 export function directCommandOf(
@@ -77,7 +82,7 @@ export async function compactOf(
   key: ConversationKey,
   sessionId: string,
   message: Partial<ConnectorMessage>
-): Promise<'refused' | NonNullable<ConnectorMessage['compact']> | null> {
+): Promise<'refused' | { instructions?: string } | null> {
   if (directCommandOf(key, message) !== 'compact') {
     return null
   }
@@ -109,12 +114,12 @@ export const answersNothing = async (
 export const sayInOrcasWords = (
   { source, externalId }: ConversationKey,
   sessionId: string,
-  { reply, deliveryId }: ConnectorMessage & { deliveryId: string },
+  { account, bindingId, deliveryId }: { account: string; bindingId?: string; deliveryId: string },
   prose: string
 ): Promise<boolean> =>
   enqueueLocalFilledReply(localReplyJournal(), {
-    account: reply!.account,
-    ...(reply!.bindingId ? { bindingId: reply!.bindingId } : {}),
+    account,
+    ...(bindingId ? { bindingId } : {}),
     deliveryId,
     conversation: { source, externalId },
     sessionId,

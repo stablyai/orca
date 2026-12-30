@@ -9,14 +9,15 @@ import { isBotAgent } from '../../shared/bot-types'
 import * as chatHost from './external-conversation-chat'
 import {
   answersNothing,
-  chatIsHeld,
-  directCommandOf,
   cannotCompact,
+  chatIsHeld,
   compactOf,
+  directCommandOf,
   notStartedOver,
   sayInOrcasWords,
   STARTED_OVER_NOTE
 } from './external-conversation-direct-command'
+import { Compactions } from './external-conversation-compact'
 import { answerConversation, type AnswerMeta } from './external-conversation-answer'
 import * as aq from './external-conversation-async-questions'
 import { botChatFor } from './external-conversation-bots'
@@ -90,6 +91,7 @@ export class ExternalConversationSeam {
     (key) => findLink(this.deps.store, key)?.link.account
   )
   private readonly releaseRemovals: () => void
+  private readonly compactions: Compactions
   /** Links whose chat was deleted: dropped, and the cloud told the thread is free. */
   readonly goneChats: GoneChats
 
@@ -106,6 +108,7 @@ export class ExternalConversationSeam {
       }
     })
     followUnwatchedSeam(deps, this.chatDeliveries, deps.unwatchedChatHost, this.abort.signal)
+    this.compactions = new Compactions({ ...deps, chats: deps.unwatchedChatHost }, this.signal)
   }
 
   dispose(reason: 'connectors_disabled'): void {
@@ -136,7 +139,7 @@ export class ExternalConversationSeam {
       const asked = this.linkedChat(key)?.sessionId
       if (await answersNothing(host.chat, key, asked, words)) {
         return this.send(host, key, meta.deliveryId, words).then((sent) =>
-          sent.outcome === 'accepted' && this.linkedChat(key)?.sessionId === asked
+          sent.outcome === 'accepted' && !sent.command && this.linkedChat(key)?.sessionId === asked
             ? refused('prompt_unsupported')
             : sent
         )
@@ -360,24 +363,20 @@ export class ExternalConversationSeam {
     signal: AbortSignal
   ): Promise<Delivery> {
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
+    const compact = chat.bot ? await compactOf(host.chat, key, chat.sessionId, message) : null
+    if (compact) {
+      // Linked by no send, and its end and the next message both need the link.
+      this.linkChat(key, { ...chat, account: host.account }, '', message.asker)
+      const why =
+        compact === 'refused'
+          ? cannotCompact()
+          : await this.compactions.run(key, chat.sessionId, message, signal, compact)
+      return typeof why === 'string' ? this.say(key, chat.sessionId, message, why) : why
+    }
     // A bot's request (and any carried follow-ups) may list images; they go with its words.
     const agent = chatHost.sessionProviderOf(host.chat, chat.sessionId)
     const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal, agent)
-    const compact = chat.bot ? await compactOf(host.chat, key, chat.sessionId, message) : null
-    const notCompacted = (why: string) => {
-      // No send links a conversation that begins with it, and the next message needs its chat.
-      this.linkChat(key, { ...chat, account: host.account }, '', message.asker)
-      return this.say(key, chat.sessionId, message, why)
-    }
-    if (compact === 'refused') {
-      return notCompacted(cannotCompact())
-    }
-    const payload = {
-      ...message,
-      signal,
-      ...(images.length > 0 ? { images } : {}),
-      ...(compact ? { compact } : {})
-    }
+    const payload = { ...message, signal, ...(images.length > 0 ? { images } : {}) }
     const linked = findLink(this.deps.store, key)
     // Before the send: the turn it starts may begin, and is told, before it returns.
     if (host.account && linked && linked.link.account !== host.account) {
@@ -389,9 +388,6 @@ export class ExternalConversationSeam {
       { ...chat, account: host.account },
       payload
     )
-    if (delivered.outcome === 'refused' && delivered.words) {
-      return notCompacted(delivered.words)
-    }
     if (message.reply) {
       this.deps.replyAdmitted(chat.sessionId)
     }
@@ -431,13 +427,14 @@ export class ExternalConversationSeam {
     return this.deliverToChat(host, key, chat, { ...message, asker, note }, signal)
   }
 
+  /** Orca's own answer to a command that did not run. */
   private async say(
     key: ConversationKey,
     sessionId: string,
-    message: ConnectorMessage & { deliveryId: string },
+    { reply, deliveryId }: ConnectorMessage & { deliveryId: string },
     prose: string
   ): Promise<Delivery> {
-    const said = await sayInOrcasWords(key, sessionId, message, prose)
+    const said = await sayInOrcasWords(key, sessionId, { ...reply!, deliveryId }, prose)
     this.deps.repliesFilled()
     return said ? { outcome: 'accepted', answered: true } : refused('agent_not_reachable')
   }

@@ -4,19 +4,18 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, vi } from 'vitest'
-import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
-import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalMessageItem,
-  AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { Bot } from '../../shared/bot-types'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { Bot } from '#shared/bot-types'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { botConversations } from '../bots/chats/bot-conversations'
 import { makeTestBot } from '../bots/core/bot.test-fixture'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
@@ -36,6 +35,7 @@ import { applyJournalDomainSubmission } from '../native-chat/agent-session-journ
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { structuredMailMessage } from '../runtime/orchestration/mailbox/structured-mail/structured-mail-source'
 import Database from '../sqlite/sync-database'
+import { chatRuns, type SessionState } from './local-dm-chat-runs.test-fixture'
 import { chatPaneKey, type ConversationChat } from './external-conversation-chat'
 import { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import type { ExternalConversationHost } from './external-conversation-host'
@@ -75,15 +75,11 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
   const steps: string[] = []
   const sent: { sessionId: string; command: unknown; delivery?: string }[] = []
   const refusals: AgentSessionWireRefusal[] = []
+  // Messages a chat holds in line, by the id they were sent with.
+  const cards = new Set<string>()
   let loaded = true
   const can = { compact: true, compactInstructions: true }
   let onAdmit: (sessionId: string) => Promise<void> = async () => {}
-  type SessionState = {
-    items: AgentJournalRenderItem[]
-    submissions: AgentJournalSubmission[]
-    seq: number
-    lastMessageId?: string
-  }
   const sessions = new Map<string, SessionState>()
   const ensureSession = (sessionId: string): SessionState => {
     let state = sessions.get(sessionId)
@@ -99,6 +95,11 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     return state
   }
   ensureSession(HOME_CHAT_ID)
+  const runs = chatRuns({
+    stateOf: ensureSession,
+    tick: () => (nowMs += 1_000),
+    reply: (id, openerId, text) => completeTurn(id, openerId, text)
+  })
 
   let folderRecord: { id: string; externalConversations?: ExternalConversationLink[] } = {
     id: FOLDER_ID,
@@ -184,6 +185,9 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
       resolvedAt: nowMs
     }
     state.submissions.push(submission)
+    const joinsRunningTurn = runs.running.has(sessionId)
+    const workspaceId = WORKTREE_ID
+    seam.messageAdmitted({ sessionId, workspaceId, clientMessageId, body, joinsRunningTurn })
     return { item, submission }
   }
 
@@ -202,11 +206,13 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
         envelope: { sessionId: string; clientOperationId: string }
         body: AgentJournalMessageItem
         delivery?: string
+        beforeRun?: () => void
       }
     ) => {
       const { sessionId, clientOperationId } = req.envelope
       sent.push({ sessionId, command: req.body.command, delivery: req.delivery })
       steps.push(`admit:${sessionId}`)
+      req.beforeRun?.()
       await onAdmit(sessionId)
       if (refusals.length > 0) {
         return { ok: false as const, refusal: refusals.shift()! }
@@ -236,9 +242,9 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
           ids.map((itemId) => ({ itemId, canonicalItemId: itemId }))
       }
     },
-    publishedWork: () => ({ working: false, actionablePrompts: [], activeTurnOpener: null }),
+    ...runs.chat,
     currentWork: async (id: string) => ({
-      working: () => holds.get(id) === 'turn',
+      working: () => holds.get(id) === 'turn' || runs.running.has(id),
       hasActionablePrompt: () => false,
       actionablePrompts: () => []
     }),
@@ -252,7 +258,10 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
         journal: {
           items: [...state.items],
           submissions: [...state.submissions],
-          queuedMessages: { returned: async () => [] }
+          queuedMessages: {
+            returned: async () => [],
+            get: async (id: string) => (cards.has(id) ? { state: 'waiting' } : null)
+          }
         }
       }
     },
@@ -289,6 +298,8 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     new ExternalConversationSeam(
       quietSeamDeps({
         store,
+        unwatchedChatHost: host.chat,
+        ...runs.panes,
         flush: async () => {
           steps.push(`saved:${folderRecord.externalConversations?.map((l) => l.sessionId).join()}`)
         },
@@ -398,16 +409,14 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     )
   }
 
+  const typeInOrca = (id: string, text: string) =>
+    admit(id, `orca-typed-${nextTurnSeq}`, {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text }]
+    }).item.itemId
   const runOrcaTypedTurn = (id: string, text: string, reply: string) =>
-    completeTurn(
-      id,
-      admit(id, `orca-typed-${nextTurnSeq}`, {
-        kind: 'message',
-        role: 'user',
-        blocks: [{ type: 'text', text }]
-      }).item.itemId,
-      reply
-    )
+    completeTurn(id, typeInOrca(id, text), reply)
   const seedLegacyBotChatLink = (source: 'lark' | 'telegram' | 'imessage', externalId: string) => {
     ;(folderRecord.externalConversations ??= []).push({
       source,
@@ -424,6 +433,10 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     store,
     seam,
     openSeam,
+    runLatest: runs.runLatest,
+    typeInOrca,
+    cards,
+    published: runs.published,
     holds,
     steps,
     sent,

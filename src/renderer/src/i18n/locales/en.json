@@ -32633,7 +32633,8 @@
       "mentionLabelChat": "Mentioned bot: {{name}}, chat",
       "notStartedOver": "I’m still working on your last request or waiting for your answer. Send !new again after that.",
       "cannotCompact": "My agent can’t sum up a chat. In a direct message, !new starts a new one.",
-      "compacted": "Done. I summed up this chat, so we can go on with more room."
+      "compacted": "Done. I summed up this chat, so we can go on with more room.",
+      "compactCut": "I stopped before this chat was summed up. Send !compact again."
     },
     "newChatWithAgent": "New chat with {{name}} · {{agent}}",
     "avatar": {

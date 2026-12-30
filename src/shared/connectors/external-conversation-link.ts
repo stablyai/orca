@@ -115,6 +115,15 @@ export type ExternalConversationLink = {
   sessionId: string
   /** Chats `!new` replaced here, oldest first: what they still owe answers in this conversation. */
   earlierChats?: string[]
+  /** `!compact`s whose end the conversation is still to be told: the message each is in the chat, and
+   *  the delivery Orca's line answers. Main-process data. */
+  compacting?: {
+    messageId: string
+    sessionId: string
+    deliveryId: string
+    account: string
+    bindingId?: string
+  }[]
   agent: BotAgent
   /** The chat's `providerSwitchedAtFence` from the last bot-driven switch; distinguishes manual round-trips. */
   agentSwitchFence?: number

@@ -113,9 +113,9 @@ export type ConnectorRefusal = (typeof CONNECTOR_REFUSALS)[number]
 /** accepted confirms the chat took the message, not that the agent acted on it. */
 export type Delivery =
   /** `answered`: Orca said its own line to it, so no turn runs for it. */
-  | { outcome: 'accepted'; inTurn?: true; muted?: true; answered?: true }
-  /** `words`: why the chat can't compact now, as the app says it. */
-  | { outcome: 'refused'; reason: ConnectorRefusal; failure?: ConnectorFailure; words?: string }
+  /** `command`: it was a command to the chat (`!compact`), no words for its agent. */
+  | { outcome: 'accepted'; inTurn?: true; muted?: true; answered?: true; command?: true }
+  | { outcome: 'refused'; reason: ConnectorRefusal; failure?: ConnectorFailure }
   | {
       outcome: 'unknown'
       reason: 'writer_failed' | 'replayed_after_restart'
@@ -145,8 +145,6 @@ export type ConnectorMessage = {
   answerAsyncQuestionId?: string
   /** Forwarded words or a tag alone: a question it closes was not answered. */
   notAnAnswer?: true
-  /** The chat's own `/compact`, not words for its agent; what it is told to keep, if anything. */
-  compact?: { instructions?: string }
 }
 
 /** A later message as the turn takes it: its words as an older Orca reads them, and its asker. */

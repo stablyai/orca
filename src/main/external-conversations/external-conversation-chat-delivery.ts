@@ -278,11 +278,8 @@ export class ChatDeliveries {
         this.unadmit(chat.sessionId, sent)
       }
     } else {
-      // Marked first, so a turn the link joins is the delivery's. A command's turn ends untold, and
-      // its mark would send out the words of the next one, typed in Orca.
-      if (!delivery.compact) {
-        this.delivered.add(chat.sessionId)
-      }
+      // Marked first, so a turn the link joins is the delivery's.
+      this.delivered.add(chat.sessionId)
       this.link(key, target, delivery.asker?.text ?? delivery.text, delivery.asker)
     }
     return outcome

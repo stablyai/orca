@@ -209,12 +209,12 @@ describe('a chat turn’s status row after the turn ended', () => {
 
 it('keeps turnBusy across async settling, clear(), close, reset(), throws, idle observe, and adopted leave-line order', async () => {
   const settled: string[] = []
-  const told: string[] = []
   let row: Row = { state: 'working', stateStartedAt: SENT }
   let throwKeep = false
   const [noop, nil, yes, no] = [() => {}, () => null, () => true, () => false]
   let currentLink = link
-  let opener = openerItem('report-1')
+  let opener: ReturnType<typeof openerItem> | null = openerItem('report-1')
+  let reported = true
   const chats = new ChatTurns({
     setTimer: () => ({ cancel: noop }),
     now: () => ENDED,
@@ -223,14 +223,14 @@ it('keeps turnBusy across async settling, clear(), close, reset(), throws, idle 
       link: throwKeep ? { ...currentLink, adoptedTurn: { itemId: 'op-1', at: SENT } } : currentLink,
       workspace: { worktreeId: 'wt', sshHostId: null }
     }),
-    emit: (event) => told.push(event.kind),
+    emit: noop,
     readHookRow: () => statusRow(row),
     pendingPrompt: nil,
     chatTurnOrigin: () => 'local',
     chatTurnDelivered: no,
     chatTurnDelivery: () => undefined,
     chatTurnWaiting: no,
-    runningTurnReported: yes,
+    runningTurnReported: () => reported,
     workLinks: async () => [],
     promptsAudience: yes,
     turnOpener: () => opener,
@@ -358,17 +358,35 @@ it('keeps turnBusy across async settling, clear(), close, reset(), throws, idle 
   await settledAdopted
   expect(order).toEqual(['leave', 'emit'])
 
-  // A `/compact` ends untold, so it is no turn here, not even while its opener was still unread.
-  told.length = 0
-  row = { state: 'working', stateStartedAt: ENDED + 1_000 }
+  // A `/compact` typed in Orca ends untold: the chat is not busy after it, even one so quick that
+  // its opener was never read, and the next turn ends as itself.
+  reported = false
+  settled.length = 0
+  const { body } = openerItem('compact-1')
+  const command = {
+    ...openerItem('compact-1'),
+    body: { ...body, command: { name: 'compact' } } as typeof body
+  }
+  for (const read of [command, null]) {
+    opener = null
+    row = { state: 'working', stateStartedAt: ENDED + 1_000 }
+    chats.observe(paneKey)
+    opener = read
+    row = { state: 'working', stateStartedAt: ENDED + 1_100 }
+    chats.observe(paneKey)
+    chats.joined(paneKey, sessionId)
+    void (read && chats.adopt(paneKey))
+    opener = null
+    row = { state: 'done', stateStartedAt: ENDED + 200 }
+    chats.observe(paneKey)
+    expect([chats.turnOf(paneKey), chats.turnBusy(paneKey)]).toEqual([null, false])
+  }
+  expect(settled).toEqual([link.externalId, link.externalId])
+  opener = openerItem('typed-1')
+  row = { state: 'working', stateStartedAt: ENDED + 2_000 }
   chats.observe(paneKey)
-  const { body } = opener
-  opener = { ...opener, body: { ...body, command: { name: 'compact' } } as typeof body }
-  row = { state: 'working', stateStartedAt: ENDED + 1_100 }
+  endWith(async () => ({}), ENDED + 2_500)
+  await tick()
   chats.observe(paneKey)
-  chats.joined(paneKey, sessionId)
-  chats.adopt(paneKey)
-  row = { state: 'done', stateStartedAt: ENDED + 1_200 }
-  chats.observe(paneKey)
-  expect([chats.turnBusy(paneKey), chats.toldTurn(paneKey)]).toEqual([false, null])
+  expect(chats.turnBusy(paneKey)).toBe(false)
 })

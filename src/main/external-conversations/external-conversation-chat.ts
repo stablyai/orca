@@ -42,7 +42,12 @@ export type ConversationSwitchRecord = Pick<
 export type ConversationChat = StructuredAgentTurnHost &
   Pick<
     StructuredAgentSessionHost,
-    'subscribeTurnCompletions' | 'journalReads' | 'currentWork' | 'publishedWork' | 'conversation'
+    | 'subscribeTurnCompletions'
+    | 'journalReads'
+    | 'currentWork'
+    | 'publishedWork'
+    | 'conversation'
+    | 'observeJournalPublications'
   > & {
     mutations: Pick<StructuredAgentSessionHost['mutations'], 'respondToPrompt' | 'cancel'>
     readStatusSummary?: StructuredAgentSessionHost['readStatusSummary']

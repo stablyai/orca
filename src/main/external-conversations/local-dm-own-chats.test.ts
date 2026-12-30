@@ -12,6 +12,8 @@ import { findLink, findLinkForSession } from './external-conversation-links'
 import { forgetEarlierChat } from './external-conversation-link-writes'
 import { deliverLocalMessage } from './local-connector-admission'
 import * as disconnectReplies from '../local-connectors/disconnect-replies'
+import type { ConversationEvent, ConversationSnapshot } from './external-conversation-event-types'
+import { HOST_CLOCK } from './external-conversation-host'
 import type { ExternalConversationSeam } from './external-conversation-seam'
 import {
   HOME_CHAT_ID,
@@ -190,6 +192,14 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     h.holds.clear()
     h.finishLatestInboundTurn(ownerSession, 'Long task done')
     await vi.waitFor(() => expect(countSent('oc_dm_maya', 'Long task done')).toBe(1))
+    await vi.waitFor(() => expect(stateStore.listPendingStatusCards(LARK_APP_ID)).toEqual([]))
+
+    // `!compact` shows its Working card until Orca's line takes its place.
+    await pushDm('ou_owner_maya', 'oc_dm_maya', 'om_maya_4', '!compact')
+    await vi.waitFor(() => expect(stateStore.listPendingStatusCards(LARK_APP_ID)).toHaveLength(1))
+    await vi.waitFor(() => expect(h.textsIn(ownerSession).at(-1)).toBe('/compact'))
+    h.runLatest(ownerSession).end('success')
+    await vi.waitFor(() => expect(countSent('oc_dm_maya', 'I summed up this chat')).toBe(1))
     await vi.waitFor(() => expect(stateStore.listPendingStatusCards(LARK_APP_ID)).toEqual([]))
 
     // 3) Restart between report turn end and delivery: send fails -> stop -> reopen state & journal -> delivers once.
@@ -371,10 +381,13 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       expect(h.textsIn(chat).join()).toContain('!new please look')
     })
 
+    const DONE = 'Done. I summed up this chat, so we can go on with more room.'
+    const CUT = 'I stopped before this chat was summed up. Send !compact again.'
+
     it('hands `!compact` to the chat as its own command, waiting in line, in a topic too', async () => {
       const { h, say, linkOf } = setup()
       const topic = 'telegram:77:501:topic:9'
-      await say('m1', '!compact')
+      expect(await say('m1', '!compact')).toEqual({ outcome: 'accepted', command: true })
       await say('m2', ' /COMPACT  keep the login part ')
       await say('p1', '!compact', { externalId: topic })
       const queued = { sessionId: linkOf().sessionId, delivery: 'queue-if-active' }
@@ -390,6 +403,26 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       expect(h.sent.at(-1)?.command).toBeUndefined()
     })
 
+    it('says once how each `!compact` went, and keeps nothing of it', async () => {
+      const { h, say, linkOf, said } = setup()
+      await say('m1', '!compact')
+      const chat = linkOf().sessionId
+      const first = h.runLatest(chat)
+      await say('m2', '!compact')
+      expect(linkOf().compacting?.map((each) => each.deliveryId)).toEqual(['m1', 'm2'])
+      first.end('success')
+      await h.waitOwed('telegram:77', DONE)
+      await vi.waitFor(() => expect(linkOf().compacting).toHaveLength(1))
+      const why = 'the service is busy'
+      h.runLatest(chat).end('failure', {
+        kind: 'compactionFailed',
+        detail: { text: why, audience: 'person' }
+      })
+      await vi.waitFor(() => expect(linkOf().compacting).toBeUndefined())
+      h.published(chat)
+      expect(await said()).toEqual([DONE, expect.stringContaining(why)])
+    })
+
     it('says so when the agent cannot compact, and still takes the next message', async () => {
       const { h, say, linkOf, said } = setup()
       h.can.compact = false
@@ -401,27 +434,131 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       expect(h.textsIn(chat).join()).toContain('hello')
     })
 
-    it('keeps the next words typed in Orca out of the chat app after `!compact`', async () => {
-      const { h, say, linkOf, said } = setup()
-      cleanups.push(h.seam.watch({ ...h.host, localBridge: true }, () => {}))
+    it.each([true, false])(
+      'keeps what runs in Orca out of the chat app when `!compact` comes meanwhile (refused: %s)',
+      async (isRefused) => {
+        const { h, say, linkOf, said } = setup()
+        await say('m1', 'hello')
+        const chat = linkOf().sessionId
+        h.runLatest(chat).reply('Hi')
+        const events: ConversationEvent[] = []
+        const hear = (event: ConversationSnapshot | ConversationEvent) =>
+          void (event.kind !== 'snapshot' && events.push(event))
+        cleanups.push(h.seam.watch({ ...h.host, localBridge: true }, hear))
+        h.typeInOrca(chat, 'a note typed in Orca')
+        const typed = h.runLatest(chat)
+        const { lastTurn } = linkOf()
+        const gate = Promise.withResolvers<void>()
+        h.onNextAdmit(() => gate.promise)
+        const sending = say('m2', '!compact')
+        await vi.waitFor(() => expect(h.sent).toHaveLength(2))
+        typed.again()
+        cleanups.push(h.seam.watch({ ...h.host, localBridge: true }, hear))
+        // A helper this turn starts reports to Orca.
+        expect(h.seam.conversationTurn(h.host.chat, chat)).toBe(false)
+        if (isRefused) {
+          h.refusals.push(
+            refuse('agent_session_operation_invalid', { reason: 'backgroundTasksRunning' }, 'Wait.')
+          )
+        }
+        gate.resolve()
+        h.onNextAdmit(async () => {})
+        await sending
+        typed.again()
+        expect(h.seam.conversationTurn(h.host.chat, chat)).toBe(false)
+        typed.reply('Only for Orca')
+        if (!isRefused) {
+          h.runLatest(chat).end('success')
+          await h.waitOwed('telegram:77', DONE)
+        }
+        expect(linkOf().lastTurn).toBe(lastTurn)
+        h.runOrcaTypedTurn(chat, 'another note', 'Also only for Orca')
+        // A worker's report is owed there, and comes after both.
+        h.runWorkerReportTurn(chat, 'The worker is done')
+        await h.waitOwed('telegram:77', 'The worker is done')
+        expect((await said()).join()).not.toMatch(/only for orca/i)
+        expect(JSON.stringify(events)).not.toMatch(/only for orca/i)
+      }
+    )
+
+    it('leaves the next message after `!compact` its own turn, however quick that was', async () => {
+      const { h, say, linkOf } = setup()
+      const events: ConversationEvent[] = []
       await say('m1', '!compact')
-      h.runOrcaTypedTurn(linkOf().sessionId, 'a note typed in Orca', 'Only for Orca')
-      // A worker's report is owed there, and comes after it.
-      h.runWorkerReportTurn(linkOf().sessionId, 'The worker is done')
-      await h.waitOwed('telegram:77', 'The worker is done')
-      expect(await said()).not.toContain('Only for Orca')
+      const chat = linkOf().sessionId
+      cleanups.push(
+        h.seam.watch({ ...h.host, localBridge: true }, (event) => {
+          void (event.kind !== 'snapshot' && events.push(event))
+        })
+      )
+      h.runLatest(chat).end('success')
+      // The turn names the delivery sent before it by the clock both are dated with.
+      vi.spyOn(HOST_CLOCK, 'now').mockImplementation(h.getNow)
+      await say('m2', 'fix the login')
+      h.runLatest(chat).reply('Fixed')
+      const started = events.filter((event) => event.kind === 'turn-started')
+      expect(started).toEqual([expect.objectContaining({ deliveryId: 'm2' })])
+    })
+
+    it('takes a `!compact` typed at an open question once, and leaves the question open', async () => {
+      const { h, say, linkOf } = setup()
+      await say('m1', 'long job')
+      h.holds.set(linkOf().sessionId, 'question')
+      const text = '!compact'
+      const place = { kind: 'direct_message' as const, id: '501' }
+      const asker = { userId: '501', role: 'owner' as const, place, text, context: [] }
+      const key = { source: 'telegram' as const, externalId: DM }
+      const meta = { deliveryId: 'm2', asker, reply: { account: 'telegram:77' } }
+      expect(await h.seam.answer(h.host, key, 'q1', { text }, meta)).toMatchObject({
+        outcome: 'accepted'
+      })
+      expect(h.sent.map((each) => each.command)).toEqual([undefined, { name: 'compact' }])
+    })
+
+    it('tells a cloud that reconnects in the middle of `!compact` of no turn', async () => {
+      const { h, say, linkOf } = setup()
+      await say('m1', '!compact')
+      h.runLatest(linkOf().sessionId)
+      const heard: (ConversationSnapshot | ConversationEvent)[] = []
+      cleanups.push(h.seam.watch(h.host, (event) => heard.push(event)))
+      cleanups.push(h.seam.watch({ ...h.host, localBridge: true }, (event) => heard.push(event)))
+      const told = heard.flatMap((event) => (event.kind === 'snapshot' ? event.conversations : []))
+      expect(told.length).toBeGreaterThan(0)
+      expect(told.every((each) => !each.working && each.turnId === null)).toBe(true)
+    })
+
+    it('goes on after a restart: waits for one still in line, says a lost one was cut off', async () => {
+      const { h, say, linkOf, said } = setup()
+      await say('m1', '!compact')
+      const [entry] = linkOf().compacting!
+      h.seam.dispose('connectors_disabled')
+      h.cards.add(entry!.messageId)
+      const waiting = h.openSeam()
+      await new Promise((done) => setTimeout(done, 700))
+      expect(await said()).toEqual([])
+      waiting.dispose('connectors_disabled')
+      h.cards.clear()
+      const restarted = h.openSeam()
+      cleanups.push(() => restarted.dispose('connectors_disabled'))
+      await h.waitOwed('telegram:77', CUT)
+      await vi.waitFor(() => expect(linkOf().compacting).toBeUndefined())
+      expect(await said()).toEqual([CUT])
     })
 
     it('compacts a chat not opened since Orca started, and says why when it cannot now', async () => {
-      const { h, say, said } = setup()
+      const { h, say, linkOf, said } = setup()
       h.setLoaded(false)
       await say('m1', '!compact')
       expect(h.sent.at(-1)?.command).toEqual({ name: 'compact' })
+      h.setLoaded(true)
+      h.runLatest(linkOf().sessionId).end('success')
+      await h.waitOwed('telegram:77', DONE)
       h.refusals.push(
         refuse('agent_session_operation_invalid', { reason: 'backgroundTasksRunning' }, 'Wait.')
       )
       expect(await say('m2', '!compact')).toEqual({ outcome: 'accepted', answered: true })
       expect((await said()).join()).toContain('Background tasks are still running.')
+      expect(linkOf().compacting).toBeUndefined()
     })
 
     it('leaves `!compact` with words an agent would drop to the question it answers', async () => {

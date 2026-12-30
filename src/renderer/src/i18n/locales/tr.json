@@ -34737,7 +34737,8 @@
       "mentionLabelChat": "Bahsedilen bot: {{name}} · Sohbet",
       "notStartedOver": "Hâlâ son isteğiniz üzerinde çalışıyorum veya yanıtınızı bekliyorum. Bundan sonra !new komutunu tekrar gönderin.",
       "cannotCompact": "Ajanım sohbetleri özetleyemiyor. Doğrudan mesajda !new yeni bir sohbet başlatır.",
-      "compacted": "Tamam. Bu sohbeti özetledim, artık devam etmek için daha fazla yerimiz var."
+      "compacted": "Tamam. Bu sohbeti özetledim, artık devam etmek için daha fazla yerimiz var.",
+      "compactCut": "Bu sohbeti özetlemeden önce durdum. !compact komutunu tekrar gönderin."
     },
     "newChatWithAgent": "{{name}} ile yeni sohbet · {{agent}}",
     "avatar": {

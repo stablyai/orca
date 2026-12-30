@@ -32830,7 +32830,8 @@
       "mentionLabelChat": "Bot mencionado: {{name}}, chat",
       "notStartedOver": "Sigo trabajando en tu última solicitud o esperando tu respuesta. Después, envía !new otra vez.",
       "cannotCompact": "Mi agente no puede resumir un chat. En un mensaje directo, !new empieza uno nuevo.",
-      "compacted": "Listo. He resumido este chat, así que podemos seguir con más espacio."
+      "compacted": "Listo. He resumido este chat, así que podemos seguir con más espacio.",
+      "compactCut": "Me detuve antes de terminar de resumir este chat. Envía !compact otra vez."
     },
     "newChatWithAgent": "Nuevo chat con {{name}} · {{agent}}",
     "avatar": {
