@@ -12,7 +12,7 @@ import { reserveAntigravityProfile } from './antigravity-profile-paths'
 import * as profileLogin from './antigravity-profile-login'
 import type { StoredAntigravityAccount as Account } from '../accounts/native-account-store'
 
-const { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, symlink, writeFile } = fs
+const { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } = fs
 const { readAntigravityCredentialFile: readRaw } = files
 const posixIt = it.skipIf(process.platform === 'win32')
 type Spec = { args: string[]; env: Record<string, string> }
@@ -61,7 +61,6 @@ const installation = '12345678-1234-4567-89ab-123456789012'
 const folder = (row: Account) => join(profiles, row.id)
 const oldGrant = () => credential('one', email, 'old')
 const read = (path: string, ...parts: string[]) => readFile(join(path, ...parts), 'utf8')
-const json = async (path: string, ...parts: string[]) => JSON.parse(await read(path, ...parts))
 const phase = () => signIn.readAntigravityChatSignInStatus(owner).flow?.phase
 const credential = (sub = 'one', email = 'one@example.org', access = 'new') => {
   const body = JSON.stringify({ iss: 'accounts.google.com', sub, email, email_verified: true })
@@ -337,14 +336,6 @@ it.each(['failure', 'missing', 'subject', 'email', 'success'])(
     expect(saved[0].credentials).toBe(expected)
   }
 )
-posixIt('refuses a symlink out of the skill snapshot', async () => {
-  await symlink(join(external, cli, token), join(external, 'config', 'skills', 'demo', 'link'))
-  snapshot = await externalState()
-  start()
-  await signIn.antigravitySignInReleased()
-  expect(phase()).toBe('failed')
-  expect(await readdir(profiles)).toEqual([])
-})
 function direct(
   opts: profileLogin.ProfileLogin,
   login: (dir: string) => Promise<null>,
@@ -385,39 +376,25 @@ posixIt('reports a denied conflict archive after publication', async () => {
     await displaced.close()
   }
 })
-it('keeps secrets out of config and skill snapshots', async () => {
-  const config = join(external, 'config')
-  const demo = join(config, 'skills', 'demo')
-  const mcp = JSON.parse(
-    '{"mcpServers":{"query":{"url":"https://example.org/mcp?access_token=DEMO",' +
-      '"encoded":"https://example.org/mcp?access%5Ftoken=DEMO",' +
-      '"client":"https://example.org/mcp?client_secret=DEMO",' +
-      '"api":"https://example.org/mcp?api-key=DEMO","args":["--header","Cookie: sid=DEMO"]},' +
-      '"demo":{"command":"demo","args":["Bearer secret"],"url":"https://user:pass@example.org",' +
-      '"env":{"KEY":"secret"},"headers":{"Authorization":"secret"},' +
-      '"httpHeaders":{"Authorization":"secret"}}}}'
-  )
-  mcp.mcpServers.nested = Array.from({ length: 50 }).reduce((args) => ({ args }), 'safe')
-  await writeFile(join(config, 'mcp_config.json'), JSON.stringify(mcp))
-  const secrets = '{"client_secret":"secret","nested":{"password":"secret","auth-token":"secret"}}'
-  await writeFile(join(config, 'config.json'), secrets)
-  for (const name of ['.env.local', 'secret.key', 'service-account.json', 'data.json']) {
-    await writeFile(join(demo, name), '{"private_key":"private"}')
+it('leaves shared settings available for linking after Add, even when login writes them', async () => {
+  const flow = await begin()
+  const app = join(flow.dir, cli)
+  const seeded = await readdir(app)
+  await mkdir(join(app, 'cache'))
+  const shared = ['settings.json', 'mcp_oauth_tokens.json', 'keybindings.json', 'history.jsonl']
+  for (const name of [...shared, 'cache/onboarding.json']) {
+    await writeFile(join(app, name), '{}')
   }
-  await writeFile(join(demo, 'keyring.json'), '{"headers":{"Cookie":"sid=DEMO"}}')
-  snapshot = await externalState()
-  const stringify = vi.spyOn(JSON, 'stringify')
-  const pending = await begin()
-  expect(stringify.mock.results.filter((r) => r.value?.includes('"safe"'))).toHaveLength(1)
-  stringify.mockRestore()
-  const dest = join(pending.dir, 'config')
-  expect(await json(dest, 'mcp_config.json')).toEqual({
-    mcpServers: { query: {}, demo: { command: 'demo' }, nested: expect.any(Object) }
-  })
-  expect(await json(dest, 'config.json')).toEqual({ nested: {} })
-  expect(await readdir(join(dest, 'skills', 'demo'))).toEqual(['SKILL.md'])
-  await finish(pending)
+  await writeFile(join(app, 'installation_id'), installation)
+  expect(await finish(flow)).toBe('signedIn')
+  const dir = folder(saved[0])
+  expect(seeded).not.toContain('settings.json')
+  expect(await readdir(dir)).toEqual([cli])
+  expect((await readdir(join(dir, cli))).sort()).toEqual([token, 'cache', 'installation_id'])
+  expect(await readdir(join(dir, cli, 'cache'))).toEqual([])
+  expect(await read(dir, cli, 'installation_id')).toBe(installation)
 })
+
 it('does not release a different target or a child that failed to terminate', async () => {
   const row = await add()
   const pending = await begin(row)

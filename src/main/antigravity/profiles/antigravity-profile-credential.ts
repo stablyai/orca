@@ -1,4 +1,5 @@
 import { isUtf8 } from 'node:buffer'
+import { clearStagedSettings } from './antigravity-profile-setup'
 import { rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { antigravityEmailLoginMatches } from '../accounts/native-account-match'
@@ -119,6 +120,8 @@ export async function publishProfileCredential(staged: Staged) {
       await assertCurrent()
       return true
     }
+    await guard()
+    await clearStagedSettings(pinned.dirPath)
     await writeCredentialFileAtomic(
       join(pinned.dirPath, basename(staged.path)),
       Buffer.from(login.contents),
