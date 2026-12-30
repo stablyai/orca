@@ -501,8 +501,18 @@ describe('account_sign_in_result telemetry', () => {
     expect(loginEnv).not.toHaveProperty('OPENAI_API_KEY')
   })
 
-  const failures = ['timeout', 'missing', 'old CLI', 'refusal', 'workspace refusal', 'denied']
-  it.each(['closed tab', 'blocked backend', 'cancel', ...failures])(
+  const saved = [
+    'closed tab',
+    'workspace routing discovery failed',
+    'failed to load workspace requirements: cloud config: request failed',
+    'unknown completion error'
+  ]
+  const refused = [
+    'Sign in to a government workspace to use the configured government backend.',
+    'required ChatGPT backend conflicts with workspace routing',
+    'OAuth callback returned access_denied'
+  ]
+  it.each([...saved, ...refused, 'cancel', 'timeout', 'missing', 'old CLI', 'refusal'])(
     'Windows Codex browser login handles %s',
     async (scenario) => {
       vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
@@ -512,12 +522,7 @@ describe('account_sign_in_result telemetry', () => {
       const started = Promise.withResolvers<void>()
       let cancel = () => false
       copyCompletion.success = false
-      copyCompletion.error =
-        scenario === 'workspace refusal'
-          ? 'Sign in to a government workspace to use the configured government backend.'
-          : scenario === 'denied'
-            ? 'OAuth callback returned access_denied'
-            : 'workspace routing discovery failed'
+      copyCompletion.error = scenario
       copyCompletion.silent = scenario === 'closed tab'
       const exited = new Error('codex app-server exited before completing the session')
       if (scenario === 'old CLI') {
@@ -562,11 +567,11 @@ describe('account_sign_in_result telemetry', () => {
       await Promise.race([started.promise, result])
       await vi.advanceTimersByTimeAsync(6000)
       const failure = await result
-      if (scenario === 'closed tab' || scenario === 'blocked backend') {
+      if (saved.includes(scenario)) {
         expect(failure).toBeUndefined()
         expect(opened).toEqual(['https://auth.openai.com/oauth/authorize?x=1'])
-      } else if (scenario === 'workspace refusal' || scenario === 'denied') {
-        expect(failure).toMatchObject({ message: expect.stringContaining(copyCompletion.error) })
+      } else if (refused.includes(scenario)) {
+        expect(failure).toMatchObject({ message: expect.stringContaining(scenario) })
       } else if (scenario === 'cancel') {
         expect(failure).toMatchObject({ message: 'Codex sign-in was cancelled.' })
       } else if (scenario === 'timeout') {

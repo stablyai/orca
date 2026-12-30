@@ -101,7 +101,11 @@ export function AccountDirectory({
   const codex = useAddAccount(model, 'codex', revealAddition)
   const claude = useAddAccount(model, 'claude', revealAddition)
   const codexForm =
-    !model.isRemoteAccountScope && !codex.pending ? <CodexLoginLinkNotice /> : codex.row
+    model.codexLoginUrl && !codex.pending ? (
+      <CodexLoginLinkNotice url={model.codexLoginUrl} />
+    ) : (
+      codex.row
+    )
   const signIn = (id: string) =>
     id === 'accounts-codex' ? codexForm : id === 'accounts-claude' ? claude.row : null
   const add = (id: string) =>

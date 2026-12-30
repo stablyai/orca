@@ -74,9 +74,7 @@ export async function copyCodexLoginLink(options: {
               const detail = readString(result, 'error') ?? ''
               completion.resolve(
                 result.success === true ||
-                  (options.openAuthUrl &&
-                    /^workspace routing discovery (failed|timed out)$/.test(detail) &&
-                    options.authenticated())
+                  (options.openAuthUrl && !isLoginRefusal(detail) && options.authenticated())
                   ? 'ok'
                   : completionError(detail, Boolean(options.openAuthUrl))
               )
@@ -161,6 +159,14 @@ export async function copyCodexLoginLink(options: {
   } finally {
     stopWatching?.()
   }
+}
+
+function isLoginRefusal(detail: string): boolean {
+  return (
+    hasOAuthDenialText(detail) ||
+    detail === 'required ChatGPT backend conflicts with workspace routing' ||
+    detail === 'Sign in to a government workspace to use the configured government backend.'
+  )
 }
 
 function completionError(detail: string, showDetail: boolean): Error {

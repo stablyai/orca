@@ -94,7 +94,9 @@ export function CodexSignInAgain({
       identity={identity}
       problem={problem}
       pending={model.codexAction === `reauth:${account.id}`}
-      disabled={model.codexAction !== 'idle' || model.accountRuntimeUnavailable}
+      disabled={
+        model.codexAction !== 'idle' || !!model.codexLoginUrl || model.accountRuntimeUnavailable
+      }
       onSignIn={() => {
         directory?.reveal('accounts-codex')
         reauthenticateCodexAccount(account, model)
