@@ -4,6 +4,8 @@ import {
   decodeTerminalStreamFrame,
   decodeTerminalStreamText
 } from '#shared/terminal/stream/terminal-stream-protocol'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import * as split from '../../layout/split/deferred-split-pane-handoff'
 import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { createRemoteRuntimeTransportMocks } from '../../pty-transport/remote/remote-runtime-pty-transport-test-harness'
 import { SSH_SESSION_EXPIRED_ERROR } from '../../pty-transport/host-ownership/ssh-session-gone-verdict'
@@ -54,7 +56,7 @@ function sentText(): string {
     .join('')
 }
 
-async function openPane(direct = false) {
+async function openPane(direct = false, input: Partial<ConnectPanePtySession['deps']> = {}) {
   const { createIpcPtyTransport } = await import('../../pty-transport/ipc/pty-transport')
   const { createRemoteRuntimePtyTransport } =
     await import('../../pty-transport/remote-runtime/remote-runtime-pty-transport')
@@ -65,6 +67,7 @@ async function openPane(direct = false) {
   const session = {
     cacheKey: 'web-terminal-host-tab-1:pane:1',
     deps: {
+      ...input,
       tabId: 'web-terminal-host-tab-1',
       worktreeId: 'wt-1',
       replayingPanesRef: { current: new Map() },
@@ -91,7 +94,7 @@ async function openPane(direct = false) {
     gridDriftProbe: { schedule: noop }
   } as unknown as ConnectPanePtySession
   const transport = direct
-    ? createIpcPtyTransport({ bufferInputUntilConnect: true })
+    ? createIpcPtyTransport(buildPaneTransportOptions(session))
     : createRemoteRuntimePtyTransport('env-1', buildPaneTransportOptions(session))
   onTestFinished(() => transport.destroy?.())
   session.transport = transport
@@ -243,11 +246,16 @@ describe('direct backend pane', () => {
   })
 
   it('keeps the new line typed after a core restart while still awaiting attach', async () => {
-    const pane = await openPane(true)
+    const key = makePaneKey('web-terminal-host-tab-1', '11111111-1111-4111-8111-111111111111')
+    const owner = split.beginDeferredSplitPaneHandoff(key, Promise.resolve('/'))
+    onTestFinished(() => split.discardDeferredSplitPaneHandoffForKey(key))
+    const pane = await openPane(true, split.deferredSplitPaneConnectionInput(owner))
     pane.typeKeys('old\r')
     availability(false)
     availability(true)
     pane.typeKeys('fresh\r')
+    const held = split.claimDeferredSplitPaneHandoff(key)?.preconnectInput
+    expect(held?.map((x) => x.data).join('')).toBe('fresh\r')
     pane.attach()
     await vi.waitFor(() => expect(received).toBe('fresh\r'))
   })

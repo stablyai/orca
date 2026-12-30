@@ -361,6 +361,7 @@ export type IpcPtyTransportOptions = {
   preconnectInput?: readonly PtyPreconnectInputEntry[]
   /** Records newly retained input against a remount-safe deferred split handoff. */
   onPreconnectInput?: (input: PtyPreconnectInputEntry) => void
+  onDiscardPreconnectInput?: () => void
   env?: Record<string, string>
   envToDelete?: string[]
   command?: string
