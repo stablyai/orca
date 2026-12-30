@@ -124,7 +124,9 @@ export function openAgentSessionRecordStoreOnce(
                 .then(
                   () => import('../../../native-chat/agent-session-journal/forks/chat-move-file')
                 )
-                .then(({ clearLeftTransfers }) => clearLeftTransfers(location.stateDirectory))
+                .then(({ clearLeftTransfers }) =>
+                  slot.retire ? undefined : clearLeftTransfers(location.stateDirectory)
+                )
                 .catch((error: unknown) =>
                   location.logger.warn('clearing files of an ended chat move failed', {
                     scope: 'chat-move-leftovers',
