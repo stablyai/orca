@@ -1,3 +1,4 @@
+import type { ConnectorPluginApp } from '#shared/connector-bot-plugin-contract'
 import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
 import type { PluginService } from '../plugin-service'
 import type { PluginWorkerChatHandle } from '../workers/parent-process/plugin-host-process-types'
@@ -5,6 +6,7 @@ import type { PluginWorkerChatHandle } from '../workers/parent-process/plugin-ho
 /** A chat app whose plugin runs now. A new process of the plugin has a new `chat`. */
 export type RunningChatApp = {
   chat: PluginWorkerChatHandle
+  name: string
   /** Keys of the login that are secret. */
   secretKeys: (loginKeys: readonly string[]) => string[]
 }
@@ -36,6 +38,15 @@ export function onChatAppPluginsChanged(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
+/** The chat apps of every plugin that is turned on, also while it starts. */
+export function listChatApps(): ConnectorPluginApp[] {
+  return (service?.getDiscovered() ?? []).flatMap(({ pluginKey = '' }) =>
+    (service?.findApprovedPlugin(pluginKey, true)?.manifest.contributes.chatApps ?? []).map(
+      ({ id, name, fields = [] }) => ({ pluginKey, app: id, name, fields })
+    )
+  )
+}
+
 export function runningChatApp(pluginKey: string, app: string): RunningChatApp | null {
   const chat = service?.runningWorker(pluginKey)?.chat
   const entry = service
@@ -45,7 +56,7 @@ export function runningChatApp(pluginKey: string, app: string): RunningChatApp |
     return null
   }
   const plain = new Set(entry.fields?.filter(({ secret }) => !secret).map(({ key }) => key))
-  return { chat, secretKeys: (keys) => keys.filter((key) => !plain.has(key)) }
+  return { chat, name: entry.name, secretKeys: (keys) => keys.filter((key) => !plain.has(key)) }
 }
 
 export function logChatApp(pluginKey: string, line: string): void {

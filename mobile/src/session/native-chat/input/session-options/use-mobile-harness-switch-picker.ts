@@ -90,11 +90,21 @@ export function buildTargetSwitchPatch(args: {
     options[descriptorId] = typeof value === 'boolean' ? String(value) : value
   }
   const activeId = options.model ?? host?.seed?.model ?? models.find((m) => m.isDefault)?.id
+  const listed = activeId ? listedModelDescribing(models, undefined, activeId) : undefined
+  // An omitted tier inherits the CLI's Fast default even when this model shows Standard.
+  if (
+    pending.agent === 'codex' &&
+    descriptorId === 'model' &&
+    !options.serviceTier &&
+    !options.fastMode &&
+    listed?.serviceTiers?.length &&
+    !listed.defaultFastMode &&
+    models.some((row) => row.defaultFastMode)
+  ) {
+    options.serviceTier = 'default'
+  }
   const keep = descriptorId === 'model' ? undefined : harnessSwitch
-  const modelLabel =
-    keep?.pickedModelLabel ??
-    (activeId ? listedModelDescribing(models, undefined, activeId)?.label : undefined) ??
-    keep?.targetModelLabel
+  const modelLabel = keep?.pickedModelLabel ?? listed?.label ?? keep?.targetModelLabel
   return { agent: pending.agent, options, ...(modelLabel && { modelLabel }) }
 }
 

@@ -2,6 +2,7 @@
 // attempt only when they paused terminals, and stop for good after a few or on a duplicate path.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMoveRefusal } from '#shared/wsl-move/wsl-move-driver-types'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import { fakePorts, moved, stateOf, type Fake } from './wsl-move-orchestrator.test-support'
 import type { WslMovePresence } from './wsl-move-orchestrator-ports'
@@ -121,6 +122,59 @@ describe("Stage 2's own moves", () => {
     await orchestrator.trigger('Ubuntu', 'connect')
     await ports.advance(7 * DAY)
     expect(ports.start).toHaveBeenCalledTimes(3)
+  })
+
+  it('go on once a day, also after a restart, while something merely changed; then stop', async () => {
+    away = true
+    const changed = { outcome: 'refused', code: 'wsl_move_scope_changed', paused: true } as const
+    vi.mocked(ports.start).mockResolvedValue(changed)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await ports.advance(2 * 60_000)
+    await ports.advance(6 * 60 * 60_000)
+    expect(ports.start).toHaveBeenCalledTimes(3)
+    restartAs('2.0.0')
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await ports.advance(DAY - 1)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(ports.start).toHaveBeenCalledTimes(3)
+    vi.mocked(ports.start).mockResolvedValue({ ...pauseFailed, detail: 'terminals-changed' })
+    await ports.advance(1)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(ports.start).toHaveBeenCalledTimes(4)
+    expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({ kind: 'backoff' })
+    vi.mocked(ports.start).mockResolvedValue(pauseFailed)
+    await ports.advance(DAY)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(ports.start).toHaveBeenCalledTimes(5)
+    expect(stateOf(orchestrator, 'Ubuntu')).toEqual({
+      kind: 'parked',
+      reason: 'attempts-exhausted'
+    })
+  })
+
+  it.each<[string, WslMoveRefusal]>([
+    ['open work', { outcome: 'refused', code: 'wsl_move_terminals_blocked', blockers: [] }],
+    ['an earlier move', { outcome: 'refused', code: 'wsl_move_already_in_flight' }]
+  ])('pause at most once a day after three, also with %s in the way', async (_, refusal) => {
+    away = true
+    const changed = { outcome: 'refused', code: 'wsl_move_scope_changed', paused: true } as const
+    vi.mocked(ports.start).mockResolvedValue(changed)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await ports.advance(2 * 60_000)
+    await ports.advance(6 * 60 * 60_000)
+    vi.mocked(ports.start).mockResolvedValue({ ...refusal, paused: true })
+    await ports.advance(DAY)
+    expect(ports.start).toHaveBeenCalledTimes(4)
+    restartAs('2.0.0')
+    await ports.advance(DAY - 1)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(ports.start).toHaveBeenCalledTimes(4)
+    // Refused before the pause: soon again.
+    vi.mocked(ports.start).mockResolvedValue(refusal)
+    await ports.advance(1)
+    expect(ports.start).toHaveBeenCalledTimes(5)
+    await ports.advance(5 * 60_000)
+    expect(ports.start).toHaveBeenCalledTimes(6)
   })
 
   it('try a first undone pause again after 2 minutes, a later one after 6 hours', async () => {
