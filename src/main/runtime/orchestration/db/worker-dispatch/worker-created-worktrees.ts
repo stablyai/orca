@@ -39,6 +39,7 @@ export type WorkerTerminalHoldRow = Pick<
   | 'origin_dispatch_id'
   | 'owner_dispatch_id'
   | 'prior_owner_dispatch_ids'
+  | 'terminal_handle'
   | 'created_at'
   | 'host_scope'
   | 'worktree_id'
@@ -53,7 +54,7 @@ export const WORKER_DISPATCH_WORKTREE_EXPR = `COALESCE(worktree_id, CASE WHEN js
   THEN json_extract(start_options, '$.resolvedWorktreeId') END)`
 
 /** worker_terminal_resources columns (aliased `t`) that decide whether a terminal holds cleanup. */
-export const WORKER_TERMINAL_HOLD_COLUMNS_SQL = `t.id, t.origin_dispatch_id, t.owner_dispatch_id,
+export const WORKER_TERMINAL_HOLD_COLUMNS_SQL = `t.id, t.origin_dispatch_id, t.owner_dispatch_id, t.terminal_handle,
   t.prior_owner_dispatch_ids, t.created_at, t.host_scope, t.worktree_id, t.ownership_state,
   t.release_state, t.retained_reason, t.process_incarnation, t.release_completed_at`
 
@@ -138,7 +139,7 @@ export function listWorkerCreatedWorktrees(
   return created
 }
 
-function readWorkerWorktreeUseRows(
+export function readWorkerWorktreeUseRows(
   db: OrchestrationDbConnection,
   scopedWorktreeIds: readonly string[] | null
 ): WorkerWorktreeUseRow[] {
@@ -182,7 +183,7 @@ function readWorkerWorktreeUseRows(
     .all(worktreeJson, worktreeJson) as WorkerWorktreeUseRow[]
 }
 
-function readWorkerTerminalRows(
+export function readWorkerTerminalRows(
   db: OrchestrationDbConnection,
   scopedWorktreeIds: readonly string[] | null,
   useRows: readonly WorkerWorktreeUseRow[]

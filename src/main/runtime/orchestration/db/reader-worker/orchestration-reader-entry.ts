@@ -28,6 +28,7 @@ import {
 import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server-owned-worker-rows'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
+import { inboxWorktreeHandles } from '../messages/inbox-worktree-handles'
 import { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
 import {
   readAutomationRunsDailyOutcomes,
@@ -147,7 +148,11 @@ function runRead(
         : null
     }
     case 'inboxReply':
-      return readInboxReply(connection, request.args)
+      return readInboxReply(
+        connection,
+        request.args,
+        request.args.worktree ? inboxWorktreeHandles(connection, request.args.worktree) : undefined
+      )
     case 'mailboxesHoldingMail':
       return readMailboxesHoldingMail(connection, request.args)
     case 'orchestrationDailyOutcomes':

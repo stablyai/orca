@@ -6,6 +6,7 @@ import {
   getRequiredStringFlag
 } from '../../arguments/flags'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
+import { getRequiredWorktreeSelector } from '../../workspace-selection/workspace-selector'
 import { formatMessageReadOnlyTag } from '../../../shared/orchestration/mailbox/orchestration-check-output'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { RuntimeClientError } from '../../runtime/connection/types'
@@ -58,9 +59,15 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
     )
   },
 
-  'orchestration inbox': async ({ flags, client, json }) => {
+  'orchestration inbox': async ({ flags, client, json, cwd }) => {
     const full = flags.has('full')
     const run = getPresentStringFlag(flags, 'run')
+    const worktree = flags.has('worktree')
+      ? await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
+      : undefined
+    if (worktree !== undefined && !worktree.trim()) {
+      throw new RuntimeClientError('invalid_argument', 'Missing value for --worktree')
+    }
     const pendingQuestions = flags.has('pending-questions')
     const terminalFlag = getPresentStringFlag(flags, 'terminal')
     const terminal = terminalFlag
@@ -70,8 +77,16 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
       limit: getOptionalPositiveIntegerValueFlag(flags, 'limit'),
       terminal,
       run,
+      ...(worktree ? { worktree } : {}),
       ...(pendingQuestions ? { pendingQuestions } : {})
     })
+    // Older servers discard unfamiliar filters. Even an empty page needs an acknowledgement.
+    if (worktree && !result.result.worktreeId) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'This server ignores --worktree. Update Orca on it.'
+      )
+    }
     // Why: a server older than v1.4.257 (reachable via --environment) drops `run` and returns every Run's mail.
     if (run && result.result.messages.some((message) => message.run_id !== run)) {
       throw new RuntimeClientError(
@@ -90,10 +105,13 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
     }
     if (!full) {
       printOrchestrationResult(result, json, {
-        fields: (value): { messages: MessageView[]; otherMailboxes?: string[] } => ({
+        fields: (
+          value
+        ): { messages: MessageView[]; worktreeId?: string; otherMailboxes?: string[] } => ({
           messages: value.messages.map((message) =>
             inboxRowView(toMessageView(message, { recipient: true }))
           ),
+          ...(value.worktreeId ? { worktreeId: value.worktreeId } : {}),
           ...(value.otherMailboxes ? { otherMailboxes: value.otherMailboxes } : {})
         }),
         text: (fields) =>
