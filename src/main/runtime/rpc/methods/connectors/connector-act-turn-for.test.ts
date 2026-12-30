@@ -851,16 +851,22 @@ describe('the person a read names', () => {
     }
   })
 
-  it('is nobody for a passed-on request in an app this computer reads', async () => {
+  it('leaves an app this computer reads the person on record, whoever else wrote', async () => {
     const whom: unknown[] = []
     onTestFinished(() => void (journal.request = null))
     larkReads((asker) => whom.push(asker))
     journal.request = { askers: [DANA], askedBy: [DANA] }
-    for (const opens of [fromDana, mailOf('req-1')]) {
+    const device = { ...message, typedBy: { by: 'device', deviceId: 'd' } }
+    for (const [opens, chat] of [
+      [fromDana, OWNER],
+      [mailOf('req-1'), OWNER],
+      [device, DANA]
+    ]) {
       runningTurn(opens, false, [], typed)
+      journal.actsFor = [chat]
       await readsLark(CHAT)
     }
-    expect(whom).toMatchObject([{ userId: 'U_DANA' }, { kind: 'unknown', notOwner: true }])
+    expect(whom).toMatchObject(Array(3).fill({ userId: 'U_DANA' }))
   })
 
   it('stays out of everything but reads, and of another session’s reads', async () => {

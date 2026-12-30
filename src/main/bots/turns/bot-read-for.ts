@@ -55,15 +55,20 @@ function wroteAlone(turn: BotActingTurn, whom: BotRequestPerson): boolean {
 const NOT_THE_OWNER = { kind: 'unknown', notOwner: true } as const
 
 /** Whom a read is for. `turnFor`: as the cloud hears it, absent for a teammate with full access and
- *  where nobody is named. `whom` is a person only when they alone wrote the turn, as the chat Orca
- *  verified the read came from (`verifiedSessionId`) says. */
+ *  where nobody is named. `person`: whom the cloud reads as, only when they alone wrote the turn, as
+ *  the chat Orca verified the read came from (`verifiedSessionId`) says. */
 export async function whomReadIsFor(
   runtime: OrcaRuntimeService,
   botId: string,
   sessionId: string,
   verifiedSessionId: string | undefined,
   known?: BotActingTurn
-): Promise<{ turnFor?: 'owner' | 'someone_else'; whom: BotRequestAsker; turn?: BotActingTurn }> {
+): Promise<{
+  turnFor?: 'owner' | 'someone_else'
+  whom: BotRequestAsker
+  person?: BotRequestPerson
+  turn?: BotActingTurn
+}> {
   const another = { turnFor: 'someone_else', whom: NOT_THE_OWNER } as const
   if (verifiedSessionId !== undefined && !sameSession(verifiedSessionId, sessionId)) {
     return another
@@ -75,8 +80,9 @@ export async function whomReadIsFor(
       return { turnFor: 'owner', whom: { kind: 'owner' } }
     }
     const whom = whomBotTurnIsFor(runtime, botId, turn)
-    if (whom.kind === 'person' && verifiedSessionId !== undefined && wroteAlone(turn, whom)) {
-      return { ...another, whom }
+    if (whom.kind === 'person') {
+      const named = verifiedSessionId !== undefined && wroteAlone(turn, whom)
+      return { ...another, whom, ...(named ? { person: whom } : {}) }
     }
     // Only a chat from before Orca kept whom it acts for can't say: the turn's askers count its people.
     return isAnother(whom) ||
@@ -91,8 +97,8 @@ export async function whomReadIsFor(
 
 /** The person a read is for, as the cloud takes them: by their login in the app they asked in, or by
  *  their Orca account, whose linked login it looks up where the read is. */
-export function turnPersonOf(whom: BotRequestAsker): ConnectorTurnPerson | undefined {
-  if (whom.kind !== 'person' || whom.role !== 'member') {
+export function turnPersonOf(whom?: BotRequestPerson): ConnectorTurnPerson | undefined {
+  if (whom?.role !== 'member') {
     return undefined
   }
   const { source, userId } = whom

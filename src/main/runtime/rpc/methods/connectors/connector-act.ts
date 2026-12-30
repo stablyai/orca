@@ -184,12 +184,12 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
   // A post (its words, or a file and its comment) shows another Orca bot whom its turn acts for.
   // Any other verb says owner, or that it is for someone else.
   const posts = verb === 'post' || verb === 'reply' || verb === 'attach'
-  const { turnFor, whom } = posts
-    ? { turnFor: await botTurnFor(runtime, sessionId, { verifiedSessionId }, turn), whom: null }
+  const { turnFor, person } = posts
+    ? { turnFor: await botTurnFor(runtime, sessionId, { verifiedSessionId }, turn) }
     : await whomReadIsFor(runtime, bot.id, sessionId, verifiedSessionId, turn)
   // Only what reads names its person: `check --join` joins the channel.
   const reads = verb === 'read' || verb === 'find' || (verb === 'check' && args.join !== true)
-  const turnPerson = reads && whom ? turnPersonOf(whom) : undefined
+  const turnPerson = reads ? turnPersonOf(person) : undefined
   requireStillPostable(request, cloud.cloudFeatures())
   const toSlack =
     proactiveCard ||
