@@ -20,10 +20,7 @@ import {
   type TerminalUsageLimitDeps
 } from './terminal-usage-limit-detect'
 import { moveLimitedTerminalPane, runTerminalSwitch } from './terminal-usage-limit-onward'
-import { limitScope } from './terminal-limit-eligibility'
 import type { ActiveTerminalOnward, PendingTerminalOnward } from './terminal-outcome-tracking'
-
-const exhaustedOnward = new WeakMap<object, { key: string; value: AutomaticAccountSwitchResult }>()
 
 export type InFlightTerminalSwitch = {
   account: string | null
@@ -59,11 +56,12 @@ async function joinOrRunTerminalSwitch(
   args: Omit<SwitchArgs, 'hostLaunchHome' | 'sourceProof'> & {
     inFlightMap: Map<AutomaticSwitchProvider, InFlightTerminalSwitch>
     resetAt: number
+    root: string
     originalId: string
     originalCut: AutomaticAccountSwitchCut['cut']
     recordOffHost: () => boolean
     ackFollow: () => boolean
-    deps: Pick<TerminalUsageLimitDeps, 'readCooldowns' | 'now' | 'hostLaunchHome' | 'availability'>
+    deps: Pick<TerminalUsageLimitDeps, 'readCooldowns' | 'now' | 'hostLaunchHome'>
     deadline: number
   }
 ) {
@@ -82,18 +80,13 @@ async function joinOrRunTerminalSwitch(
     spent(account, now)
   const scopeOf = (g?: string) =>
     provider === 'claude' ? deriveAccountQuotaDemand({ provider, model: g }).scope : g
-  const exhaustKey = (host: string | null, at: number) => {
-    const scope = limitScope(provider, args.row.model, limit.group)
-    const avail = deps.availability?.(scope, adapter, at) ?? [adapter.after(), adapter.stateKey(at)]
-    return JSON.stringify([
-      host,
-      scope,
-      onward?.noSubscription
-        ? `no-plan:${onward.noSubscription.limitedAccountId ?? ''}`
-        : (onward?.cause ?? 'signed-out'),
-      ...avail
-    ])
-  }
+  const claudeOnward = provider === 'claude' && onward !== undefined
+  const refused = (id: string | null, now: number) =>
+    claudeOnward &&
+    Boolean(
+      adapter.isAccountSignedOut?.(id) ||
+      adapter.standing?.(onward.originalCut.refused, now).has(id)
+    )
   for (let attempt = 0; attempt < 2; attempt++) {
     const now = deps.now()
     const host = terminal.hostAccount()
@@ -103,7 +96,9 @@ async function joinOrRunTerminalSwitch(
       !pane.cannotFollow &&
       (!agy || !!account) &&
       isKnownHost(agy, host) &&
-      (spent(host, now) || adapter.targetHold?.(host, limit.group, now) !== undefined)
+      (spent(host, now) ||
+        adapter.targetHold?.(host, limit.group, now) !== undefined ||
+        refused(host, now))
     if (!spentHost && (host !== account || !needsSwitch(now))) {
       return { ok: true as const, value: undefined }
     }
@@ -137,12 +132,11 @@ async function joinOrRunTerminalSwitch(
       }
       return { ...joined, switchedFrom: inFlight.account }
     }
-    const canReuse = provider === 'claude' && !!onward && !spentHost
-    const cached = canReuse ? exhaustedOnward.get(inFlightMap) : undefined
-    if (cached && cached.key === exhaustKey(host, now)) {
-      return { ok: true as const, value: cached.value, switchedFrom: host }
-    }
-    let active = isCurrent()
+    const skip =
+      claudeOnward &&
+      !adapter.hasOnwardRoot?.(args.root) &&
+      (adapter.isAccountSignedOut?.(account) || spent(account, now))
+    let active = !skip && isCurrent()
     if (!active) {
       return { ok: false as const }
     }
@@ -191,10 +185,6 @@ async function joinOrRunTerminalSwitch(
     void promise.then(release, release)
     const result = await awaitWithinDeadline(promise, deadline, deps.now)
     active = false
-    const val = canReuse && result.ok ? result.value : undefined
-    if (val && 'reasons' in val && val.reasons.every((r) => r.reason !== 'could-not-check')) {
-      exhaustedOnward.set(inFlightMap, { key: exhaustKey(host, deps.now()), value: val })
-    }
     if (spentHost && result.ok && result.value === undefined) {
       continue
     }
@@ -267,6 +257,7 @@ export async function continueLimitedTerminal(
   const switched = await joinOrRunTerminalSwitch({
     ...args,
     resetAt,
+    root,
     onward: onward ?? undefined,
     originalId,
     originalCut,

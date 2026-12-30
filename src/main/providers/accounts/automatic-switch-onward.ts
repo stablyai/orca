@@ -189,6 +189,8 @@ export function onwardAdapterMethods(
   settings: () => AccountSwitchSettings,
   launchAccountId?: (record: AgentSessionRecord) => string | undefined
 ): Partial<AutomaticSwitchAdapter> {
+  const managed = (s: AccountSwitchSettings) =>
+    provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts
   const readSelected = (s: AccountSwitchSettings, record?: AgentSessionRecord) => {
     if (provider === 'antigravity') {
       const selectedId = record ? launchAccountId?.(record) : undefined
@@ -199,7 +201,7 @@ export function onwardAdapterMethods(
       }
     }
     const id = hostSelectionId(provider, s)
-    const accounts = provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts
+    const accounts = managed(s)
     return {
       id,
       authAt: accounts?.find((a) => a.id === id)?.lastAuthenticatedAt ?? 0,
@@ -224,6 +226,13 @@ export function onwardAdapterMethods(
           : readSelected(s, record)
       const normalizedFailed = provider === 'antigravity' ? stripBusinessPrefix(failedId) : failedId
       return resolveOnwardHostAccount(s, provider, target.id, cutId, normalizedFailed, target.count)
+    },
+    hasOnwardRoot: (id) =>
+      readHandledSwitchRoot(readAutomaticAccountSwitchHandledCuts(settings(), provider), id)
+        .present,
+    isAccountSignedOut: (id) => {
+      const a = provider !== 'antigravity' ? managed(settings())?.find((e) => e.id === id) : null
+      return (a?.signedOutAt ?? -Infinity) >= (a?.lastAuthenticatedAt ?? Infinity)
     },
     isSignedOutContinueBlocked: (record, signedOutAt, failedId, cutId, cause) => {
       const s = settings()

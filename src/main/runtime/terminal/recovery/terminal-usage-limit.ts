@@ -213,7 +213,9 @@ export class TerminalUsageLimit {
       )
     }
     if (eligibleRow && adapter?.terminal && (onward || limit)) {
-      const failure = limit ?? {}
+      const failure =
+        limit ??
+        (adapter.provider === 'claude' && eligibleRow.model ? { group: eligibleRow.model } : {})
       const warmRetry = retry
         ? undefined
         : (entry: outcomes.TerminalOutcomeEntry) => this.observe(change, undefined, entry)

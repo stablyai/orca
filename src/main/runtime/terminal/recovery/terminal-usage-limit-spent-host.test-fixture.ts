@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { effectiveProviderCooldowns } from '#shared/settings/account-fallback-cooldowns'
 import { TerminalUsageLimit } from './terminal-usage-limit'
-import { limitProjector } from './terminal-limit-eligibility'
 import { onwardAdapterMethods } from '../../../providers/accounts/automatic-switch-onward'
 import { managedSwitchHistory } from '../../../providers/accounts/account-refusals'
 import { vi } from 'vitest'
@@ -88,7 +87,6 @@ export function spentHostTerminal(input: {
   const noteOffHostLimit = vi.fn(offHostLimitRecorder(() => store, provider))
   const runFacts = new TerminalRunFactsRegister()
   const mover = paneRestartMover(isEnabled, panes, rows, o.delivery)
-  const usageListeners = { onStateChange: () => () => {}, onUsageChange: () => () => {} }
   const usage =
     o.room && !isAgy
       ? {
@@ -104,14 +102,12 @@ export function spentHostTerminal(input: {
               }))
             ),
           cachedUsageRevision: () => 1,
-          cachedAntigravityAccounts: () => [],
-          ...usageListeners
+          cachedAntigravityAccounts: () => []
         }
       : agyReadings && isAgy
         ? {
             cachedAccountUsage: () => new Map(),
             cachedUsageRevision: input.usageRevision,
-            ...usageListeners,
             cachedAntigravityAccounts: () =>
               order.map((accountId) => ({
                 accountId,
@@ -230,7 +226,6 @@ export function spentHostTerminal(input: {
     readHookRow: (k) => rows.get(k) ?? null,
     phaseOf: () => 'done',
     readCooldowns: () => effectiveProviderCooldowns(getSettings(), provider, usage, now()),
-    availability: (scope, a, at) => limitProjector(getSettings(), usage, at)(scope, a).tuple,
     now
   })
   return { trigger, hostAccount, noteOffHostLimit, runFacts, switchSpy, restarts }

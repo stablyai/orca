@@ -328,6 +328,8 @@ export type AutomaticSwitchAdapter = {
     record: AgentSessionRecord | undefined,
     failedAccountId: string | undefined
   ) => string | undefined
+  hasOnwardRoot?: (cutId: string) => boolean
+  isAccountSignedOut?: (accountId: string | null) => boolean
   /** True while a failed continue's failing account is still selected and not recovered. */
   isSignedOutContinueBlocked?: (
     record: AgentSessionRecord,

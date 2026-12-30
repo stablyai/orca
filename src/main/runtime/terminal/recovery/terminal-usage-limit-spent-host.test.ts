@@ -648,15 +648,15 @@ describe('Claude terminal follower onward refusals', () => {
     const h = await claudeGroup(['a', 'b', 'c', 'd'])
     expect(await h.stop(0, 0)).toEqual(MOVED)
     expect(await h.stop(1, 0)).toEqual(MOVED)
-    expect(await h.stop(0, 100, true)).toEqual(MOVED)
-    expect([h.hostAccount(), h.paneAccount(0)]).toEqual(['c', 'c'])
+    expect(await h.stop(1, 100, true)).toEqual(MOVED)
+    expect([h.hostAccount(), h.paneAccount(1)]).toEqual(['c', 'c'])
     h.setSettings({
       accountCooldowns: {
         claude: { ...h.settings().accountCooldowns?.claude, 'v1:m:c:all': B_CD }
       }
     })
-    expect(await h.stop(1, 200, true)).toEqual(MOVED)
-    expect([h.hostAccount(), h.paneAccount(1)]).toEqual(['d', 'd'])
+    expect(await h.stop(0, 200, true)).toEqual(MOVED)
+    expect([h.hostAccount(), h.paneAccount(0)]).toEqual(['d', 'd'])
   })
 
   it.each(['kept B', 'picked C'] as const)(
@@ -674,18 +674,6 @@ describe('Claude terminal follower onward refusals', () => {
       expect(h.hostAccount()).toBe(variant === 'picked C' ? 'c' : 'b')
       expect([h.paneAccount(0), h.paneAccount(1)]).toEqual(['b', 'b'])
       expect(h.switchSpy).toHaveBeenCalledTimes(1)
-    }
-  )
-
-  it.each([true, 'noSubscription'] as const)(
-    'stops each terminal on B with no new wording when no account is left (%s)',
-    async (failure) => {
-      const h = await claudeGroup(['a', 'b'])
-      expect(await h.stop(0, 0)).toEqual(MOVED)
-      expect(await h.stop(1, 0)).toEqual(MOVED)
-      expect(await h.stop(1, 100, failure)).toEqual({ outcome: 'unmoved' })
-      expect(await h.stop(0, 100, failure)).toEqual({ outcome: 'unmoved' })
-      expect([h.paneAccount(0), h.paneAccount(1)]).toEqual(['b', 'b'])
     }
   )
 
@@ -753,26 +741,75 @@ describe('Claude terminal follower onward refusals', () => {
     expect(h.paneAccount(0)).toBe('e')
   })
 
-  it('reuses an exhausted onward search across staggered panes and searches again when an account becomes available', async () => {
-    const h = await claudeGroup(['a', 'b', 'c'], 4)
-    h.setSettings({ pausedAccounts: { claude: ['c'] } })
-    for (let i = 0; i < 4; i++) {
+  it.each([true, 'noSubscription'] as const)(
+    'stops staggered exhausted followers without repeating searches (%s)',
+    async (failure) => {
+      const h = await claudeGroup(['a', 'b'], 3)
+      for (const i of [0, 1, 2]) {
+        expect(await h.stop(i, 0)).toEqual(MOVED)
+      }
+      for (const i of [0, 1, 2]) {
+        expect(await h.stop(i, 100, failure)).toEqual({ outcome: 'unmoved' })
+      }
+      expect(h.switchSpy).toHaveBeenCalledTimes(2)
+      expect([h.paneAccount(0), h.paneAccount(1), h.paneAccount(2)]).toEqual(['b', 'b', 'b'])
+      if (failure === true) {
+        expect(
+          (h.settings().automaticAccountSwitchHandledCuts?.claude ?? []).filter((id) =>
+            id.endsWith(':stop')
+          )
+        ).toHaveLength(1)
+      }
+    }
+  )
+
+  it('searches again and records a new sign-out mark when B is signed in again before a later refusal', async () => {
+    const h = await claudeGroup(['a', 'b'], 3)
+    for (const i of [0, 1, 2]) {
       expect(await h.stop(i, 0)).toEqual(MOVED)
     }
-    for (const i of [0, 1, 2]) {
-      expect(await h.stop(i, 100, true)).toEqual({ outcome: 'unmoved' })
-    }
+    expect([await h.stop(0, 100, true), await h.stop(1, 100, true)]).toEqual([
+      { outcome: 'unmoved' },
+      { outcome: 'unmoved' }
+    ])
     expect(h.switchSpy).toHaveBeenCalledTimes(2)
-    expect(
-      (h.settings().automaticAccountSwitchHandledCuts?.claude ?? []).filter((id) =>
-        id.endsWith(':stop')
-      )
-    ).toHaveLength(1)
-    h.setSettings({ pausedAccounts: {} })
-    expect(await h.stop(3, 100, true)).toEqual(MOVED)
-    expect([h.hostAccount(), h.paneAccount(3)]).toEqual(['c', 'c'])
+    const signOutOfB = () =>
+      h.settings().claudeManagedAccounts?.find((a) => a.id === 'b')?.signedOutAt
+    const reauthedAt = signOutOfB()! + 50
+    h.setSettings({
+      claudeManagedAccounts: h
+        .settings()
+        .claudeManagedAccounts?.map((a) =>
+          a.id === 'b' ? { ...a, lastAuthenticatedAt: reauthedAt } : a
+        )
+    })
+    expect(await h.stop(2, 200, true)).toEqual({ outcome: 'unmoved' })
     expect(h.switchSpy).toHaveBeenCalledTimes(3)
+    expect(signOutOfB()).toBeGreaterThan(reauthedAt)
   })
+
+  it.each(['sonnet first', 'fable first'] as const)(
+    'follows only to an account with usage for each terminal model (%s)',
+    async (order) => {
+      const h = await claudeGroup(['a', 'b', 'c', 'd'], 2, {
+        models: ['claude-fable-5', 'claude-sonnet-5'],
+        extraCd: { 'v1:m:c:c.fableWeekly': B_CD }
+      })
+      expect(await h.stop(0, 0)).toEqual(MOVED)
+      expect(await h.stop(1, 0)).toEqual(MOVED)
+      if (order === 'sonnet first') {
+        expect(await h.stop(1, 100, true)).toEqual(MOVED)
+        expect(h.paneAccount(1)).toBe('c')
+        expect(await h.stop(0, 100, true)).toEqual(MOVED)
+        expect([h.paneAccount(0), h.paneAccount(1)]).toEqual(['d', 'c'])
+      } else {
+        expect(await h.stop(0, 100, true)).toEqual(MOVED)
+        expect(await h.stop(1, 100, true)).toEqual(MOVED)
+        expect([h.paneAccount(0), h.paneAccount(1)]).toEqual(['d', 'd'])
+        expect(h.switchSpy).toHaveBeenCalledTimes(2)
+      }
+    }
+  )
 
   it('reports each initiating pane own onward hop for terminal attempt telemetry including skips', async () => {
     const h = await claudeGroup(['a', 'b', 'c', 'd'])
