@@ -1,4 +1,5 @@
 import type { CheckStatus } from '#shared/github/pull-requests/pull-request-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type { GiteaPrCheck, GiteaPrChecks } from '#shared/source-control/gitea/gitea-pr-types'
 import {
   hasNextPage,
@@ -232,10 +233,6 @@ function extractActionList(data: unknown): unknown[] | null {
   return null
 }
 
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function optionalNumber(value: unknown): number | null {
   return typeof value === 'number' ? value : null
 }
@@ -245,7 +242,7 @@ function optionalString(value: unknown): string | null {
 }
 
 function parseWorkflowRun(item: unknown): RawGiteaWorkflowRun | null {
-  if (!isObjectRecord(item)) {
+  if (!isPlainRecord(item)) {
     return null
   }
   return {
@@ -263,7 +260,7 @@ function parseWorkflowRun(item: unknown): RawGiteaWorkflowRun | null {
 }
 
 function parseActionTask(item: unknown): RawGiteaActionTask | null {
-  if (!isObjectRecord(item)) {
+  if (!isPlainRecord(item)) {
     return null
   }
   return {
