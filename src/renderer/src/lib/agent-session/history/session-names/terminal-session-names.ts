@@ -2,9 +2,9 @@ import {
   aiVaultHistoryAgents,
   isAiVaultAgent,
   type AiVaultAgent
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
-import { isPlainRecord } from '../../../../../../shared/validation/plain-record'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /**
  * Names the user gave terminal tabs, remembered per agent session so Session History keeps them

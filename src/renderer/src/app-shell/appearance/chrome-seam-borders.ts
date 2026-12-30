@@ -1,4 +1,4 @@
-import { contrastRatio } from '../../../../shared/color/rgba-contrast'
+import { contrastRatio } from '#shared/color/rgba-contrast'
 import { paintedThemeColors, type ColorProbe } from './plugin-theme-tokens'
 
 export const SIDEBAR_SEAM_BORDER_TOKEN = '--sidebar-seam-border'
