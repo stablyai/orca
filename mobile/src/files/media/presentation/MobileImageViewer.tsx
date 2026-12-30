@@ -19,6 +19,7 @@ import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { PanZoomSize } from '../../../../../src/shared/document-preview/pan-zoom-view'
 import { MobilePanZoomImage } from './MobilePanZoomImage'
+import { useViewerStep } from './use-viewer-step'
 import { REDUCED_MOTION_FADE_MS, SHEET_CURVE } from '../../../components/motion/sheet-motion-values'
 import { useReduceMotion } from '../../../platform/accessibility/use-reduced-motion'
 import { RouteModal } from '../../../navigation/route-modal'
@@ -31,6 +32,10 @@ const VIEWER_CLOSE_MS = 200
 const BUTTON_SIZE = 44
 // A cached image loads within a frame or two; only a real wait shows the spinner.
 const LOADING_DELAY_MS = 250
+
+// DOM elements, as the canvas inside is: two images side by side while a step slides them.
+const PANE_STYLE = { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 } as const
+const LEAVING_PANE_STYLE = { ...PANE_STYLE, pointerEvents: 'none' } as const
 
 export type ImageViewerActionsProps = {
   uri: string
@@ -102,6 +107,10 @@ export function MobileImageViewer({
   const loaded = uri !== null && settled?.uri === uri ? settled.loaded : null
   const state = failed || loaded === false ? 'failed' : loaded ? 'loaded' : 'loading'
   const shownUri = state === 'failed' ? null : uri
+  const picture = { uri: shownUri, label, size, upscale }
+  const { leaving, pane, leavingPane, step } = useViewerStep(attempt.count, picture)
+  const stepPrevious = onPrevious ? step('previous', onPrevious) : null
+  const stepNext = onNext ? step('next', onNext) : null
   // In the web shell, system Back reaches the shell's claim stack, not this Modal: without a claim it closes the sheet underneath.
   useBackClaim(() => {
     close()
@@ -110,50 +119,54 @@ export function MobileImageViewer({
   return (
     <RouteModal visible transparent animationType="none" onRequestClose={close}>
       <Animated.View style={[styles.backdrop, style]}>
-        <Animated.View key={attempt.count} style={[styles.stage, stageStyle]}>
-          <MobilePanZoomImage
-            uri={shownUri}
-            label={label}
-            size={size}
-            upscale={upscale}
-            insets={contentInsets}
-            swipe={stepping ? { onPrevious: onPrevious ?? null, onNext: onNext ?? null } : null}
-            onLoad={() => {
-              if (shownUri) {
-                setSettled({ uri: shownUri, loaded: true })
-                onLoad?.()
-              }
-            }}
-            onError={() => {
-              if (shownUri) {
-                setSettled({ uri: shownUri, loaded: false })
-                onError?.()
-              }
-            }}
-          />
-          {state === 'loading' ? (
-            <ViewerLoading />
-          ) : state === 'failed' ? (
-            <View style={styles.status} pointerEvents="none">
-              <ImageOff size={28} color={colors.textSecondary} strokeWidth={1.75} />
-              <Text style={styles.statusText}>
-                {t('chat.nativeChatImageViewer.imageLoadFailed', "Couldn't load image")}
-              </Text>
-            </View>
+        <Animated.View style={[styles.stage, stageStyle]}>
+          {leaving ? (
+            <div key={leaving.of} ref={leavingPane} style={LEAVING_PANE_STYLE} aria-hidden>
+              <MobilePanZoomImage {...leaving.picture} insets={contentInsets} />
+            </div>
           ) : null}
+          <div key={attempt.count} ref={pane} style={PANE_STYLE}>
+            <MobilePanZoomImage
+              {...picture}
+              insets={contentInsets}
+              swipe={stepping ? { onPrevious: stepPrevious, onNext: stepNext } : null}
+              onLoad={() => {
+                if (shownUri) {
+                  setSettled({ uri: shownUri, loaded: true })
+                  onLoad?.()
+                }
+              }}
+              onError={() => {
+                if (shownUri) {
+                  setSettled({ uri: shownUri, loaded: false })
+                  onError?.()
+                }
+              }}
+            />
+            {state === 'loading' ? (
+              <ViewerLoading />
+            ) : state === 'failed' ? (
+              <View style={styles.status} pointerEvents="none">
+                <ImageOff size={28} color={colors.textSecondary} strokeWidth={1.75} />
+                <Text style={styles.statusText}>
+                  {t('chat.nativeChatImageViewer.imageLoadFailed', "Couldn't load image")}
+                </Text>
+              </View>
+            ) : null}
+          </div>
         </Animated.View>
         {stepping ? (
           <>
             <StepButton
               icon={ChevronLeft}
               label={t('chat.nativeChatImageViewer.previousImage', 'Previous image')}
-              onPress={onPrevious ?? null}
+              onPress={stepPrevious && (() => stepPrevious())}
               style={{ top: controlsTop, left: insets.left + spacing.lg }}
             />
             <StepButton
               icon={ChevronRight}
               label={t('chat.nativeChatImageViewer.nextImage', 'Next image')}
-              onPress={onNext ?? null}
+              onPress={stepNext && (() => stepNext())}
               style={{
                 top: controlsTop,
                 left: insets.left + spacing.lg + BUTTON_SIZE + spacing.sm
@@ -301,7 +314,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.bgBase
   },
   stage: {
-    flex: 1
+    flex: 1,
+    overflow: 'hidden'
   },
   // Over the canvas but not in its way: the swipe and pinch surface is underneath.
   status: {

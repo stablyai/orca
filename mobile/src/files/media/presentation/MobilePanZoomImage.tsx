@@ -48,22 +48,13 @@ export function MobilePanZoomImage({
     <div ref={panZoom.setCanvas} style={CANVAS_STYLE} {...panZoom.handlers}>
       {uri ? (
         <img
+          ref={panZoom.setImage}
           src={uri}
           alt={label}
           draggable={false}
           onLoad={onLoad}
           onError={onError}
-          style={
-            content && panZoom.offset
-              ? {
-                  ...IMAGE_STYLE,
-                  left: panZoom.offset.x,
-                  top: panZoom.offset.y,
-                  width: content.width * panZoom.scale,
-                  height: content.height * panZoom.scale
-                }
-              : HIDDEN_IMAGE_STYLE
-          }
+          style={panZoom.image ? { ...IMAGE_STYLE, ...panZoom.image } : HIDDEN_IMAGE_STYLE}
         />
       ) : null}
     </div>
@@ -80,6 +71,13 @@ const CANVAS_STYLE = {
   userSelect: 'none'
 } as const
 
-const IMAGE_STYLE = { position: 'absolute', maxWidth: 'none', pointerEvents: 'none' } as const
+const IMAGE_STYLE = {
+  position: 'absolute',
+  top: 0,
+  left: 0,
+  maxWidth: 'none',
+  transformOrigin: '0 0',
+  pointerEvents: 'none'
+} as const
 
 const HIDDEN_IMAGE_STYLE = { ...IMAGE_STYLE, visibility: 'hidden' } as const
