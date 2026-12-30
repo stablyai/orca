@@ -8,7 +8,6 @@ import {
   hasComposerModalUnsavedDraft,
   type ComposerModalData
 } from '../new-workspace/composer/composer-modal-data'
-import { composerSnapshot } from '../new-workspace/composer/composer-snapshot'
 import { useComposerSubmitShortcut } from '../new-workspace/composer/use-composer-submit-shortcut'
 import { useCreateAfterEmojiShortcodes } from '../new-workspace/composer/use-create-after-emoji-shortcodes'
 import { toast } from 'sonner'
@@ -22,6 +21,7 @@ import {
   useManageProjectsSettingsAction
 } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import {
   AgentSettingsDialog,
   ComposerAddProjectDialog
@@ -29,7 +29,7 @@ import {
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import NewWorkspaceComposerCard from '@/components/new-workspace/composer/NewWorkspaceComposerCard'
 import { restoreAgentSettingsInvoker } from '@/components/agent/restore-agent-settings-invoker'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useComposerHostedAddProject } from '../new-workspace/project-selection/use-composer-hosted-add-project'
 import { useComposerState } from '@/hooks/useComposerState'
 import type { ComposerSubmitOutcome } from '@/hooks/composer-state/workspace-target/composer-target-store'
@@ -97,8 +97,6 @@ function useComposerLaunch(
     composerRef,
     submitQuick,
     createDisabled: formDisabled,
-    parentBranchPrefill,
-    readFilled,
     prompt,
     nameInputRef,
     selectAddedProjectRepo,
@@ -121,7 +119,10 @@ function useComposerLaunch(
       ((requestedProject || openedInWorkspace) && cardProps.projectOptions.length > 0),
     startsWorkspace: asksForNewWorkspace(modalData),
     resumed: modalData.resumed,
-    defaultToChat: isGenericStartPage(modalData) && composer.projectChips?.ranked.length === 0,
+    // A bare request for a new workspace needs no project either; one without gets its own folder.
+    defaultToChat:
+      isGenericStartPage({ ...modalData, startsWorkspace: undefined }) &&
+      composer.projectChips?.ranked.length === 0,
     startInChat: isGenericStartPage(modalData) && modalData.startInChat === true
   })
   const agent = useComposerQuickAgent(cardProps, modalData, noProject)
@@ -143,13 +144,6 @@ function useComposerLaunch(
     resumed ? { prefilledName: resumed.openedName } : modalData,
     pickerDraft
   )
-  const pick = readAgentPick()
-  const snapshot = composerSnapshot(
-    modalData,
-    cardProps,
-    parentBranchPrefill,
-    pick?.agent === quickAgent ? pick : { agent: quickAgent }
-  )
   const page = useStartPage({
     modalData,
     composer,
@@ -167,7 +161,7 @@ function useComposerLaunch(
     isCancelled: isSubmissionCancelled,
     isInFront
   })
-  const { startsThread, terminalCommand, readCreateOptions } = page
+  const { startsThread, terminalCommand, readCreateOptions, readResume } = page
   const addProject = useComposerHostedAddProject({
     nameInputRef,
     selectAddedProjectRepo: useLatestHandler((repoId) => {
@@ -193,22 +187,33 @@ function useComposerLaunch(
       return
     }
     const createOptions = readCreateOptions()
-    const { autoFills, pullRequest } = readFilled()
+    const resume = readResume()
+    const openForm = (): void => {
+      appStoreActions.openModal('new-workspace-composer', {
+        ...resume,
+        resumed: resume.resumed && {
+          ...resume.resumed,
+          agentWasInUse: resume.resumed.agent?.agent === quickAgent,
+          // A start page keeps Run, but the script or policy may have changed since.
+          ...(resume.resumed.choices?.setupDecision === 'run'
+            ? { choices: { ...resume.resumed.choices, setupDecision: undefined } }
+            : {})
+        },
+        reopened: true,
+        startsWorkspace: true,
+        ...(prompt.value ? { initialPrompt: prompt.value } : {})
+      })
+    }
     await submitQuick(quickAgent, {
       // Blank Terminal is the setup-only create: no agent, and no extra shell beside setup.
       setupOnly: quickAgent === null && !terminalCommand,
       ...(terminalCommand ? { terminalCommand } : {}),
       launchChoice: launchSelection.choice,
       ...createOptions,
+      openForm,
       onLegacyPreparationFailure: (error) => {
         if (isSubmissionCancelled()) {
           return
-        }
-        const reopened = {
-          ...snapshot,
-          initialGitHubWorkItem: pullRequest,
-          initialNoteIsAuto: autoFills.autoNote,
-          ...(prompt.value ? { initialPrompt: prompt.value } : {})
         }
         toast.error(getWorkspaceCreateErrorToastMessage(formatWorkspaceCreateError(error)), {
           action: {
@@ -218,7 +223,7 @@ function useComposerLaunch(
                 return
               }
               if (!isSubmissionCancelled() && useAppStore.getState().activeModal === 'none') {
-                useAppStore.getState().openModal('new-workspace-composer', reopened)
+                openForm()
               }
             }
           }
@@ -237,8 +242,7 @@ function useComposerLaunch(
     readPickerInputs,
     readCreateOptions,
     isSubmissionCancelled,
-    readFilled,
-    snapshot
+    readResume
   ])
   const submission = useCreateAfterEmojiShortcodes(
     cardProps,
@@ -279,9 +283,8 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
       !hasRequestedProject(modalData)
     ),
     initialName: modalData.prefilledName ?? '',
-    initialNote:
-      modalData.recovery?.note ?? modalData.initialNote ?? modalData.resumed?.choices?.note,
-    initialNoteIsAuto: modalData.initialNoteIsAuto ?? modalData.resumed?.choices?.autoNote,
+    initialNote: modalData.resumed?.choices?.note,
+    initialNoteIsAuto: modalData.resumed?.choices?.autoNote,
     initialLinkedWorkItem: modalData.linkedWorkItem ?? null,
     initialGitHubWorkItem: modalData.initialGitHubWorkItem ?? null,
     initialTaskSourceContext: modalData.taskSourceContext ?? null,

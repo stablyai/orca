@@ -97,17 +97,22 @@ export function usePanZoomWheel(
   canvas: HTMLDivElement | null,
   geometry: PanZoomGeometry | null,
   setManualView: React.Dispatch<React.SetStateAction<PanZoomView | null>>,
-  metaZooms = false
+  metaZooms = false,
+  passWheelThrough = false
 ): void {
   useEffect(() => {
     if (!canvas || !geometry) {
       return
     }
     const onWheel = (event: WheelEvent): void => {
+      // Pinch arrives as Ctrl+wheel.
+      const zooms = event.ctrlKey || (metaZooms && event.metaKey)
+      if (passWheelThrough && !zooms) {
+        return
+      }
       event.preventDefault()
       const fitted = fittedPanZoomView(geometry)
-      // Pinch arrives as Ctrl+wheel.
-      if (event.ctrlKey || (metaZooms && event.metaKey)) {
+      if (zooms) {
         const rect = canvas.getBoundingClientRect()
         const anchor = { x: event.clientX - rect.left, y: event.clientY - rect.top }
         setManualView((current) => {
@@ -141,5 +146,5 @@ export function usePanZoomWheel(
     // Non-passive so pinch can cancel browser zoom.
     canvas.addEventListener('wheel', onWheel, { passive: false })
     return () => canvas.removeEventListener('wheel', onWheel)
-  }, [canvas, geometry, metaZooms, setManualView])
+  }, [canvas, geometry, metaZooms, passWheelThrough, setManualView])
 }

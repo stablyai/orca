@@ -22,7 +22,7 @@ export type AudienceMetaRow = MailSourceMessage & MailQueuePosition
 
 // Lightweight metadata columns only: never copy `body` or `subject` while classifying audience.
 export const AUDIENCE_META_COLUMNS =
-  'id, sequence, priority, from_handle, run_id, type, payload, answer_sender_snapshot, created_at, thread_id'
+  'id, sequence, priority, from_handle, run_id, type, payload, answer_sender_snapshot, created_at, thread_id, reply_to'
 
 /** Audience scope for unread mail checks from a chat bound to an external conversation; null when
  *  no audience split applies (unbound chats, terminal agents, or a bot's shared Chat in an Orca turn). */

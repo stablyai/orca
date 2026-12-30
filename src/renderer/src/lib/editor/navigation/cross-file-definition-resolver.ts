@@ -22,6 +22,7 @@ import {
   type LanguageFamilyId,
   type TreeSitterGrammarId
 } from './language-grammar-registry'
+import { findDeclaringFilePaths } from './navigation-worker-client'
 import { extractGoPackageName } from './package-sibling-resolver'
 import { findJavaTypeImport } from './polyglot-import-resolvers'
 import type {
@@ -144,16 +145,17 @@ export async function resolveCrossFileDefinitions(
   const searchDeclarations = (): Promise<SearchResult | null> =>
     (declarationResult ??= host.searchFiles(declarationSearch, request.signal).catch(() => null))
 
-  const importedTypes =
-    family === 'java'
-      ? await findImportedJavaTypes(
-          request,
-          mentions.files,
-          reachedCap,
-          searchDeclarations,
-          findInFiles
-        )
-      : []
+  const javaImport = family === 'java' ? findJavaTypeImport(request) : null
+  const importedTypes = javaImport
+    ? await findImportedJavaTypes(
+        request,
+        javaImport,
+        mentions.files,
+        reachedCap,
+        searchDeclarations,
+        findInFiles
+      )
+    : []
   if (request.signal?.aborted) {
     return null
   }
@@ -163,12 +165,19 @@ export async function resolveCrossFileDefinitions(
   readCandidates.clear()
 
   let targets = await findInFiles(mentions.files)
-  if (targets.length === 0 && reachedCap && !request.signal?.aborted) {
-    const declarations = await searchDeclarations()
-    if (!declarations) {
-      return null
+  if (targets.length === 0 && !request.signal?.aborted) {
+    if (reachedCap) {
+      const declarations = await searchDeclarations()
+      if (!declarations) {
+        return null
+      }
+      targets = await findInFiles(declarations.files)
+    } else if (!javaImport && mentions.files.length > MAX_CANDIDATE_FILES) {
+      // The file cap can hide declarations already visible in the search snippets.
+      const unread = mentions.files.filter((file) => !readCandidates.has(file.filePath))
+      const declaringPaths = await findDeclaringFilePaths(unread, declarationSearch.query)
+      targets = await findInFiles(unread.filter((file) => declaringPaths.includes(file.filePath)))
     }
-    targets = await findInFiles(declarations.files)
   }
 
   if (request.signal?.aborted) {
@@ -180,6 +189,7 @@ export async function resolveCrossFileDefinitions(
 /** `import b.B;` names one type, so a same-named type of another package is not a match. */
 async function findImportedJavaTypes(
   request: ResolveDefinitionRequest,
+  javaImport: NonNullable<ReturnType<typeof findJavaTypeImport>>,
   mentions: SearchFileResult[],
   reachedCap: boolean,
   searchDeclarations: () => Promise<SearchResult | null>,
@@ -188,10 +198,6 @@ async function findImportedJavaTypes(
     canDeclare: (fileText: string) => boolean
   ) => Promise<SymbolDefinitionTarget[]>
 ): Promise<SymbolDefinitionTarget[]> {
-  const javaImport = findJavaTypeImport(request)
-  if (!javaImport) {
-    return []
-  }
   const findImported = (files: SearchFileResult[]): Promise<SymbolDefinitionTarget[]> =>
     findInFiles(
       files.filter((file) =>
