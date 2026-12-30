@@ -1,9 +1,10 @@
 import { z } from 'zod'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { AiVaultSessionAccountHomeSchema } from '../../../shared/ai-vault/contracts/ai-vault-session-account-home'
 import {
-  AI_VAULT_AGENTS,
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
+  isAiVaultAgent as isSharedAiVaultAgent,
   type AiVaultAgent,
   type AiVaultListResult,
   type AiVaultScanIssue,
@@ -11,11 +12,12 @@ import {
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { normalizeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { aiVaultScanIssueText } from '../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
 
-const aiVaultAgentSet = new Set<string>(AI_VAULT_AGENTS)
+const VALIDATION_SLICE_MS = 8
 
 export function isAiVaultAgent(agent: string): agent is AiVaultAgent {
-  return aiVaultAgentSet.has(agent)
+  return isSharedAiVaultAgent(agent)
 }
 
 const nodePlatformSchema = lazyZodSchema(() =>
@@ -149,7 +151,13 @@ const aiVaultListResultEnvelopeSchema = lazyZodSchema(() =>
     )
 )
 
-export function parseAiVaultListResult(value: unknown): AiVaultListResult {
+/** Validates a list of any length, in slices that leave the event loop free. */
+export async function parseAiVaultListResult(
+  value: unknown,
+  signal?: AbortSignal
+): Promise<AiVaultListResult> {
+  throwIfAiVaultScanCancelled(signal)
+  let sliceStart = performance.now()
   const envelope = aiVaultListResultEnvelopeSchema.safeParse(value)
   if (!envelope.success) {
     throw new Error(envelope.error.issues[0]?.message ?? 'unexpected result shape')
@@ -158,6 +166,11 @@ export function parseAiVaultListResult(value: unknown): AiVaultListResult {
   let malformedSessionCount = 0
   let wellFormedSessionCount = 0
   for (const session of envelope.data.sessions) {
+    if (performance.now() - sliceStart >= VALIDATION_SLICE_MS) {
+      await yieldToEventLoop()
+      throwIfAiVaultScanCancelled(signal)
+      sliceStart = performance.now()
+    }
     const parsed = aiVaultSessionSchema.safeParse(session)
     if (!parsed.success) {
       malformedSessionCount += 1

@@ -1,4 +1,4 @@
-import React, { Suspense } from 'react'
+import React, { Suspense, useRef } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -6,7 +6,7 @@ import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
-import { finishLauncherIntro, useLauncherIntro } from '../../unified-intro/launcher-intro'
+import { useLauncherIntro } from '../../unified-intro/launcher-intro'
 import { SidebarOptionsPopover } from './SidebarOptionsPopover'
 import { useWorkspaceOptionsFilterBadge } from './use-workspace-options-filter-badge'
 import { WorkspaceOptionsMenuItems } from './workspace-options-menu-items'
@@ -55,7 +55,11 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
     'settings',
     (settings) => settings?.experimentalUnifiedSidebar === true
   )
-  const threadsHintOpen = introducing && unified && !threadListOnly && !keptHintOpen
+  const touring = useAppStoreKey('activeContextualTourId', (id) => id !== null)
+  const underDialog = useAppStoreKey('activeModal', (modal) => modal !== 'none')
+  const threadsHintOpen =
+    introducing && unified && !threadListOnly && !keptHintOpen && !touring && !underDialog
+  const buttonRef = useRef<HTMLButtonElement>(null)
 
   const workspaceOptions = t(
     'auto.components.sidebar.SidebarWorkspaceOptionsMenu.9919ae1082',
@@ -92,28 +96,35 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
       : t('threads.options', 'Thread options')
 
   return (
-    <SidebarOptionsPopover
-      ariaLabel={threadLabel ?? workspaceAriaLabel}
-      tooltip={threadLabel ?? workspaceTooltip}
-      preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
-      onMenuOpenChange={onMenuOpenChange}
-      hint={{
-        open: keptHintOpen || threadsHintOpen,
-        onDismiss: threadsHintOpen ? finishLauncherIntro : dismissKeptHint,
-        content: (
-          <Suspense fallback={null}>
-            {keptHintOpen ? <LazyWorktreeCardsKeptHintContent /> : null}
-            {threadsHintOpen ? <LazyThreadsViewHint /> : null}
-          </Suspense>
-        )
-      }}
-    >
-      <WorkspaceOptionsMenuItems
+    <>
+      <SidebarOptionsPopover
+        buttonRef={buttonRef}
+        ariaLabel={threadLabel ?? workspaceAriaLabel}
+        tooltip={threadLabel ?? workspaceTooltip}
         preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
-        showClearProjectFilter={showClearProjectFilter}
-        workspaceFilterCount={workspaceFilterCount}
-      />
-    </SidebarOptionsPopover>
+        onMenuOpenChange={onMenuOpenChange}
+        hint={{
+          open: keptHintOpen,
+          onDismiss: dismissKeptHint,
+          content: (
+            <Suspense fallback={null}>
+              <LazyWorktreeCardsKeptHintContent />
+            </Suspense>
+          )
+        }}
+      >
+        <WorkspaceOptionsMenuItems
+          preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
+          showClearProjectFilter={showClearProjectFilter}
+          workspaceFilterCount={workspaceFilterCount}
+        />
+      </SidebarOptionsPopover>
+      {threadsHintOpen ? (
+        <Suspense fallback={null}>
+          <LazyThreadsViewHint anchorRef={buttonRef} />
+        </Suspense>
+      ) : null}
+    </>
   )
 })
 

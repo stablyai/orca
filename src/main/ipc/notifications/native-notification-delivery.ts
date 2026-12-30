@@ -21,7 +21,7 @@ import { recordNotificationDeliveryOutcome } from './notification-permission-pro
 import {
   resolveNotificationWorkspace,
   type NotificationWorkspaceLookup
-} from './notification-owner-routing'
+} from '../../notifications/notification-workspace'
 import {
   openNotificationClickRoute,
   resolveNotificationClickRoute

@@ -4,10 +4,7 @@ import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useGitGraphScope } from '@/lib/source-control/graph/git-graph-tab'
 import { gitGraphHistoryForTab } from './git-graph-tab-controllers'
-import type {
-  GitHistoryRefs,
-  GitHistoryResult
-} from '../../../../../shared/git/history/git-history-types'
+import type { GitHistoryRefs, GitHistoryResult } from '#shared/git/history/git-history-types'
 
 export function gitGraphFilterSupported(result?: GitHistoryResult): boolean | undefined {
   return result ? result.refs !== undefined : undefined

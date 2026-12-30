@@ -3,7 +3,7 @@ import { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import type { GitLabMRUpdate, GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
+import type { GitLabMRUpdate, GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import {
   formatGitLabLabelDraft,
   normalizeGitLabLabels,
@@ -70,7 +70,7 @@ export function useGitLabDetailsEditing(
     } catch {
       // Options stay unset so the next click asks again.
     } finally {
-      if (mountedRef.current) {
+      if (ownsResult()) {
         setLabelOptionsLoading(false)
       }
     }
@@ -78,7 +78,6 @@ export function useGitLabDetailsEditing(
     claimDetailsOwner,
     labelOptions,
     labelOptionsLoading,
-    mountedRef,
     repoSelector,
     setLabelOptions,
     setLabelOptionsLoading
@@ -141,8 +140,13 @@ export function useGitLabDetailsEditing(
     if (nextTitle !== editStart.title || unconfirmedUpdates.title !== undefined) {
       updates.title = nextTitle
     }
-    if (nextBody !== editStart.body || unconfirmedUpdates.body !== undefined) {
+    const { body: failedBody, unconfirmedBodies = [] } = unconfirmedUpdates
+    if (nextBody !== editStart.body || failedBody !== undefined) {
       updates.body = nextBody
+      updates.baseBody = editStart.body
+      if (failedBody !== undefined) {
+        updates.unconfirmedBodies = [...new Set([...unconfirmedBodies, failedBody])]
+      }
     }
     if (addLabels.length > 0) {
       updates.addLabels = addLabels
@@ -192,8 +196,13 @@ export function useGitLabDetailsEditing(
           setLabelDraft('')
           useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
         }
-      } else if (mountedRef.current) {
-        toast.error(codeHostErrorText(res))
+      } else {
+        if (res.bodyNotSent) {
+          editStart.unconfirmedUpdates = { ...updates, body: failedBody, unconfirmedBodies }
+        }
+        if (mountedRef.current) {
+          toast.error(codeHostErrorText(res))
+        }
       }
     } catch (error) {
       if (mountedRef.current) {

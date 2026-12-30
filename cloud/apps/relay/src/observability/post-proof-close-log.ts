@@ -5,13 +5,13 @@ import type { RelayRuntimeObserver } from './relay-observability.js'
 
 // A looping host hits a post-proof close about once a second; per reason and
 // cause, one line opens the window and one closing line carries the rest.
-export const POST_PROOF_CLOSE_LOG_WINDOW_MS = 60_000
+const POST_PROOF_CLOSE_LOG_WINDOW_MS = 60_000
 
 // Why the assignment check failed: the close reason alone cannot tell a moved
 // assignment from a database timeout. Never the raw message (pg errors carry URLs).
 export type PostProofCloseCause = 'wrong_assignment' | 'database_transient' | 'error'
 
-export type PostProofClose = {
+type PostProofClose = {
   relayHostId: string
   generation: number
   appVersion: string

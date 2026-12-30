@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { getResetCountdownNextTickDelay } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
-import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
-import { usageAfterReset } from '../../../../../shared/agent-usage/display/usage-after-reset'
+import { getResetCountdownNextTickDelay } from '#shared/agent-usage/rate-limits/rate-limit-reset-format'
+import { usageResetTimes } from '#shared/agent-usage/rate-limits/without-reset-windows'
+import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
 import { registerStaleDocumentVisibilityRecovery } from '@/lib/window-activity/stale-document-visibility'
 import { isUsageLimitResetToday } from '#shared/agent-session/failures/agent-session-usage-limit'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 
 // Why: a timer pauses during sleep and ignores clock changes, so the time is reread each minute.
 const MAX_RECHECK_MS = 60_000

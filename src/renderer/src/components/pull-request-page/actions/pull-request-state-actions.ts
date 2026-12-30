@@ -27,6 +27,7 @@ export type PullRequestStateActions = {
   mergePending: boolean
   readyPending: boolean
   reviewPending: boolean
+  reviewHeadSha: string | undefined
   verdictReady: boolean
   mergeMethods: ReturnType<typeof resolveGitHubPRMergeMethods>
   changeState: (nextState: 'open' | 'closed') => void
@@ -116,6 +117,7 @@ export function usePullRequestStateActions({
     mergePending,
     readyPending,
     reviewPending,
+    reviewHeadSha: headSha,
     verdictReady,
     mergeMethods,
     changeState: (nextState) =>

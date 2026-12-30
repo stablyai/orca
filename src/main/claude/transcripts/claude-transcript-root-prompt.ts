@@ -11,10 +11,10 @@ export function isClaudeTranscriptRootPrompt(row: Record<string, unknown>): bool
     session_id: row.sessionId,
     parent_tool_use_id: null
   })
-  const { decoded, ignored, internalTurnStart } = claudeTranscriptPrompt(
-    row,
-    envelope,
-    String(row.sessionId)
+  const { decoded, ignored, internalTurnStart, continuesTurn, imageOnlyPrompt } =
+    claudeTranscriptPrompt(row, envelope, String(row.sessionId))
+  return (
+    !ignored &&
+    (internalTurnStart || imageOnlyPrompt || (decoded?.role === 'user' && !continuesTurn))
   )
-  return !ignored && (internalTurnStart || decoded?.role === 'user')
 }

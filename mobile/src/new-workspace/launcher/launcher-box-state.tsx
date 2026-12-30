@@ -70,6 +70,9 @@ function launcherNotice({ t, bots, placement, error, groupPick }: LauncherBoxArg
       'That bot is no longer available. Choose who should do this.'
     )
   }
+  if (!bots.recipient && groupPick.missingNotice) {
+    return groupPick.missingNotice
+  }
   if (bots.away || (!bots.recipient && groupPick.missingName)) {
     return t('projectAdmission.hostUnavailable', 'That computer isn’t reachable')
   }
@@ -135,7 +138,7 @@ export function launcherBoxState(args: LauncherBoxArgs): {
     enabled:
       launcherCanSubmit(args) &&
       !attachments.pending &&
-      (!takesText || !attachments.wrongHost) &&
+      (!takesText || !(attachments.wrongHost || attachments.refusal)) &&
       !args.dictation.busy &&
       !args.dictation.failed &&
       (!needsPromptSupport || args.projectCapabilities !== undefined) &&
@@ -161,8 +164,6 @@ export function launcherBoxState(args: LauncherBoxArgs): {
   }
   const setupAsks =
     startsNew && !groupPick.pickedName && needsSetupChoice && setupScript.setupCommand !== null
-  const sameNamedProjects =
-    new Set(projectPickerItems.map(({ label }) => label)).size < projectPickerItems.length
 
   const box: LauncherBoxModel = {
     text: prompt,
@@ -191,7 +192,9 @@ export function launcherBoxState(args: LauncherBoxArgs): {
     place: launcherPlaceChoice(args, startsNew),
     runTarget: launcherRunTarget(args),
     details:
-      startsNew && (group || (groupPick.pickedName == null && selectedRepo))
+      startsNew &&
+      !groupPick.withoutProject &&
+      (group || (groupPick.pickedName == null && selectedRepo))
         ? { changed: launcherDetailsChanged(args), onPress: () => openView('details') }
         : null,
     tags: [...(startsNew ? launcherTags(args) : []), ...(takesText ? attachments.tags : [])],
@@ -211,7 +214,10 @@ export function launcherBoxState(args: LauncherBoxArgs): {
         setError('')
       }
       // The whole list says where each project is; the menu has only names.
-      if (next === 'project' && sameNamedProjects) {
+      if (
+        next === 'project' &&
+        new Set(projectPickerItems.map(({ label }) => label)).size < projectPickerItems.length
+      ) {
         openView('project')
         return
       }
@@ -230,6 +236,6 @@ export function launcherBoxState(args: LauncherBoxArgs): {
             'newWorkspace.launcher.attachmentHostChanged',
             'These files are on another computer. Switch back or remove and reattach them.'
           )
-        : launcherNotice(args)
+        : (takesText && attachments.refusal) || launcherNotice(args)
   }
 }

@@ -36,7 +36,7 @@ type NoProjectHostRules = {
   isWebClient: boolean
 }
 
-function canHost(hostId: ExecutionHostId, rules: NoProjectHostRules): boolean {
+export function canHostWithoutProject(hostId: ExecutionHostId, rules: NoProjectHostRules): boolean {
   const kind = parseRoutableExecutionHostId(hostId)?.kind
   return (
     kind !== undefined &&
@@ -62,10 +62,7 @@ export function resolveNoProjectHostId(
   }
   if (defaultHostId) {
     const route = executionHostRouteId(hostsById, defaultHostId)
-    if (rules.startsThread) {
-      return route
-    }
-    if (canHost(route, rules) && !isEphemeralVmProjectHost(hostsById.get(route))) {
+    if (canHostWithoutProject(route, rules) && !isEphemeralVmProjectHost(hostsById.get(route))) {
       return route
     }
   }
@@ -109,7 +106,7 @@ export function buildNoProjectHostOptions(
         hostId: host.id,
         label: translateHostDisplayLabel(host, t)
       }
-      const needsProject = !canHost(host.id, rules)
+      const needsProject = !canHostWithoutProject(host.id, rules)
       const relay = relayedWslHostOf(host.id)
       const checking = relay && isRelayedWslMachineUnverified(relay.pairedEnvironmentId)
       if (!needsProject && !checking && (host.health === 'available' || host.health === 'local')) {
