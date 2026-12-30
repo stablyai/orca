@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import {
   copyFileSync,
   cpSync,
@@ -14,6 +14,8 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
+import { setTimeout as delay } from 'node:timers/promises'
+import { promisify } from 'node:util'
 import {
   mergePortableAotOrderFiles,
   supportsBunAotOrder
@@ -65,25 +67,56 @@ export function resolveOrcadAotOrderConfig({ argv, root, bunExecutable, enableAo
   }
 }
 
+const runFile = promisify(execFile)
 const SERVE_READY_TIMEOUT_MS = 60_000
 const SERVE_SETTLE_MS = 5_000
 const SERVE_EXIT_TIMEOUT_MS = 15_000
 
+/** Nothing is inherited: an Orca terminal exports the developer's real data folder. */
+function createRecordingEnv(workDir) {
+  const home = join(workDir, 'home')
+  const userData = join(workDir, 'user-data')
+  const temp = join(workDir, 'tmp')
+  for (const dir of [home, userData, temp]) {
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+  }
+  return {
+    PATH: '/usr/local/bin:/usr/bin:/bin',
+    LANG: 'C.UTF-8',
+    SHELL: '/bin/sh',
+    HOME: home,
+    TMPDIR: temp,
+    ORCA_USER_DATA: userData,
+    ORCA_USER_DATA_PATH: userData,
+    ORCA_BACKGROUND_LAUNCH: '1',
+    ORCA_TELEMETRY_DISABLED: '1',
+    DO_NOT_TRACK: '1'
+  }
+}
+
+async function runStep(command, args, { cwd, env, signal }) {
+  try {
+    const { stdout } = await runFile(command, args, { cwd, env, signal, timeout: 60_000 })
+    return stdout.trim()
+  } catch (error) {
+    signal.throwIfAborted()
+    throw new Error(
+      `[build-orcad-bun] --record-order step failed: ${args.join(' ')}: ${error.message} ${error.stdout ?? ''}`
+    )
+  }
+}
+
 /** Everyday client work, so its code is laid out beside the boot code instead of all over the file. */
-function runServeWork({ program, cwd, env }) {
+async function runServeWork({ program, cwd, env, signal }) {
   const project = join(cwd, 'project')
   mkdirSync(project)
-  const run = (command, args, options) => {
-    const result = spawnSync(command, args, { encoding: 'utf8', timeout: 60_000, env, ...options })
-    if (result.error || result.status !== 0) {
-      throw new Error(
-        `[build-orcad-bun] --record-order step failed: ${args.join(' ')}: ${result.error?.message ?? ''} ${result.stdout} ${result.stderr}`
-      )
-    }
-  }
   const identity = ['-c', 'user.name=orca', '-c', 'user.email=orca@example.invalid']
-  run('git', ['init', '-q'], { cwd: project })
-  run('git', [...identity, 'commit', '-q', '--allow-empty', '-m', 'record'], { cwd: project })
+  await runStep('git', ['init', '-q'], { cwd: project, env, signal })
+  await runStep('git', [...identity, 'commit', '-q', '--allow-empty', '-m', 'record'], {
+    cwd: project,
+    env,
+    signal
+  })
   for (const args of [
     ['status'],
     ['repo', 'add', '--path', project],
@@ -92,18 +125,32 @@ function runServeWork({ program, cwd, env }) {
     ['terminal', 'create', '--worktree', `path:${project}`, '--command', 'seq 1 20000'],
     ['terminal', 'list']
   ]) {
-    run(program, ['--orca-internal-child', 'cli', ...args, '--json'], { cwd })
+    await runStep(program, ['--orca-internal-child', 'cli', ...args, '--json'], {
+      cwd,
+      env,
+      signal
+    })
   }
 }
 
-const delay = (ms) => new Promise((resolveDelay) => setTimeout(resolveDelay, ms))
+function exePath(pid) {
+  try {
+    return readlinkSync(`/proc/${pid}/exe`)
+  } catch {
+    return null
+  }
+}
 
-function processesRunning(program) {
+/** Only this recording uses its new private folder, so a match is a process it started. */
+function recordingPids(workDir) {
   return readdirSync('/proc')
     .filter((name) => /^\d+$/.test(name))
     .filter((pid) => {
       try {
-        return readlinkSync(`/proc/${pid}/exe`) === program
+        return (
+          exePath(pid)?.startsWith(`${workDir}/`) ||
+          readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').includes(`HOME=${workDir}/home`)
+        )
       } catch {
         return false
       }
@@ -119,16 +166,36 @@ function signalAll(pids, signal) {
   }
 }
 
-async function waitUntil(done, timeoutMs) {
+async function waitUntil(done, timeoutMs, signal) {
   const deadline = Date.now() + timeoutMs
   while (!done() && Date.now() < deadline) {
-    await delay(50)
+    await delay(50, undefined, { signal })
   }
   return done()
 }
 
+async function killRecordingProcesses(workDir) {
+  const stopped = await waitUntil(() => {
+    const pids = recordingPids(workDir)
+    signalAll(pids, 'SIGKILL')
+    return pids.length === 0
+  }, SERVE_EXIT_TIMEOUT_MS)
+  if (!stopped) {
+    console.error(
+      `[build-orcad-bun] --record-order left processes running: ${recordingPids(workDir).join(', ')}`
+    )
+  }
+}
+
 /** Boots the recording binary as a real server: load checks never reach most of what a server runs. */
-async function recordServeOrder({ slotSource, recordingBinary, workDir, orderOutDir }) {
+async function recordServeOrder({
+  slotSource,
+  recordingBinary,
+  workDir,
+  env,
+  orderOutDir,
+  signal
+}) {
   const slot = join(workDir, 'slot')
   cpSync(slotSource, slot, { recursive: true, verbatimSymlinks: true })
   const program = join(slot, 'orcad')
@@ -143,24 +210,6 @@ async function recordServeOrder({ slotSource, recordingBinary, workDir, orderOut
   })
   writeFileSync(join(slot, ORCAD_VERSION_FILENAME), `${version}\n`)
 
-  const home = join(workDir, 'home')
-  const userData = join(workDir, 'user-data')
-  const temp = join(workDir, 'tmp')
-  for (const dir of [home, userData, temp]) {
-    mkdirSync(dir, { recursive: true, mode: 0o700 })
-  }
-  // Nothing is inherited: an Orca terminal exports the developer's real data folder.
-  const env = {
-    PATH: '/usr/local/bin:/usr/bin:/bin',
-    LANG: 'C.UTF-8',
-    SHELL: '/bin/sh',
-    HOME: home,
-    TMPDIR: temp,
-    ORCA_USER_DATA: userData,
-    ORCA_USER_DATA_PATH: userData,
-    ORCA_BACKGROUND_LAUNCH: '1',
-    DO_NOT_TRACK: '1'
-  }
   const child = spawn(program, ['--port', '0', '--json', '--no-pairing'], {
     cwd: workDir,
     env: { ...env, BUN_AOT_ORDER_OUT: join(orderOutDir, 'serve-%p.order') },
@@ -176,29 +225,32 @@ async function recordServeOrder({ slotSource, recordingBinary, workDir, orderOut
     exited = true
   })
   child.once('exit', () => (exited = true))
-  try {
-    const ready = () => stdout.includes('"orca_server_ready"')
-    await waitUntil(() => ready() || exited, SERVE_READY_TIMEOUT_MS)
-    if (!ready()) {
-      throw new Error(`[build-orcad-bun] --record-order server did not start: ${stdout} ${stderr}`)
-    }
-    runServeWork({ program, cwd: workDir, env })
-    await delay(SERVE_SETTLE_MS)
-  } finally {
-    child.kill('SIGTERM')
-    await waitUntil(() => exited, SERVE_EXIT_TIMEOUT_MS)
-    // The terminal daemon outlives its server; SIGTERM lets it write its own profile.
-    signalAll(processesRunning(program), 'SIGTERM')
-    await waitUntil(() => processesRunning(program).length === 0, SERVE_EXIT_TIMEOUT_MS)
-    signalAll(processesRunning(program), 'SIGKILL')
-    signalAll(processesRunning(join(slot, 'bin', 'orca-terminal-host')), 'SIGKILL')
+  const ready = () => stdout.includes('"orca_server_ready"')
+  await waitUntil(() => ready() || exited, SERVE_READY_TIMEOUT_MS, signal)
+  if (!ready()) {
+    throw new Error(`[build-orcad-bun] --record-order server did not start: ${stdout} ${stderr}`)
   }
+  await runServeWork({ program, cwd: workDir, env, signal })
+  await delay(SERVE_SETTLE_MS, undefined, { signal })
+  child.kill('SIGTERM')
+  await waitUntil(() => exited, SERVE_EXIT_TIMEOUT_MS, signal)
+  // The terminal daemon outlives its server; SIGTERM lets it write its own profile.
+  const daemons = recordingPids(workDir).filter((pid) => exePath(pid) === program)
+  signalAll(daemons, 'SIGTERM')
+  await waitUntil(
+    () => daemons.every((pid) => exePath(pid) !== program),
+    SERVE_EXIT_TIMEOUT_MS,
+    signal
+  )
   const serverOrder = join(orderOutDir, `serve-${child.pid}.order`)
   const others = readdirSync(orderOutDir)
     .filter((name) => name.startsWith('serve-'))
     .map((name) => join(orderOutDir, name))
     .filter((file) => file !== serverOrder)
     .sort((a, b) => readFileSync(a).length - readFileSync(b).length)
+  if (others.length === 0) {
+    throw new Error('[build-orcad-bun] --record-order got no profile from the terminal daemon.')
+  }
   return [...others, serverOrder]
 }
 
@@ -221,14 +273,29 @@ export async function recordOrcadAotOrderProfile({
   const isolatedCwd = mkdtempSync(join(tempBase, 'orcad-bun-aot-order-probes-'))
   const orderOutDir = join(stageDir, 'aot-order')
   const stageBinPath = join(stageDir, 'orcad')
+  const interruption = new AbortController()
+  const { signal } = interruption
+  // Stays installed, so a second Ctrl-C can't skip the cleanup.
+  for (const name of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    process.on(name, () => interruption.abort(new Error(`--record-order stopped by ${name}`)))
+  }
   try {
+    const env = createRecordingEnv(isolatedCwd)
     mkdirSync(orderOutDir, { recursive: true })
     const compileArgs = [...baseBunArgs, '--aot-record-order', '--outfile', stageBinPath]
-    const compileResult = spawnSync(bunExecutable, compileArgs, { cwd: root, stdio: 'inherit' })
-    if (compileResult.error || compileResult.status !== 0) {
-      throw new Error(
-        `bun build --compile --aot-record-order failed (status=${compileResult.status ?? 'unknown'} error=${compileResult.error?.message ?? 'none'})`
-      )
+    const compile = spawn(bunExecutable, compileArgs, { cwd: root, stdio: 'inherit', signal })
+    const status = await new Promise((resolveStatus) => {
+      compile.once('exit', (code, killedBy) => resolveStatus(code ?? killedBy))
+      // An interrupt also reports an error; only a compiler that never started has no exit.
+      compile.once('error', (error) => {
+        if (!compile.pid) {
+          resolveStatus(error.message)
+        }
+      })
+    })
+    signal.throwIfAborted()
+    if (status !== 0) {
+      throw new Error(`bun build --compile --aot-record-order failed (${status})`)
     }
     const probes = [
       { name: 'loadcheck', args: ['--orcad-smoke-load-check'], extraEnv: {} },
@@ -255,25 +322,21 @@ export async function recordOrcadAotOrderProfile({
       slotSource,
       recordingBinary: stageBinPath,
       workDir: isolatedCwd,
-      orderOutDir
+      env,
+      orderOutDir,
+      signal
     })
     for (const probe of probes) {
       const orderOut = join(orderOutDir, `${probe.name}.order`)
       orderInputs.push(orderOut)
-      const res = spawnSync(stageBinPath, probe.args, {
+      const stdout = await runStep(stageBinPath, probe.args, {
         cwd: isolatedCwd,
-        encoding: 'utf8',
-        env: { ...process.env, ...probe.extraEnv, BUN_AOT_ORDER_OUT: orderOut },
-        timeout: 60_000
+        env: { ...env, ...probe.extraEnv, BUN_AOT_ORDER_OUT: orderOut },
+        signal
       })
-      if (res.error || res.status !== 0) {
+      if (probe.expectedStdout && stdout !== probe.expectedStdout) {
         throw new Error(
-          `[build-orcad-bun] --record-order probe ${probe.name} failed (status=${res.status} error=${res.error?.message ?? 'none'}): ${res.stdout} ${res.stderr}`
-        )
-      }
-      if (probe.expectedStdout && res.stdout.trim() !== probe.expectedStdout) {
-        throw new Error(
-          `[build-orcad-bun] --record-order probe ${probe.name} stdout mismatch: expected ${probe.expectedStdout}, got ${res.stdout.trim()}`
+          `[build-orcad-bun] --record-order probe ${probe.name} stdout mismatch: expected ${probe.expectedStdout}, got ${stdout}`
         )
       }
     }
@@ -285,11 +348,13 @@ export async function recordOrcadAotOrderProfile({
         `--record-order expected recorded functions in all order files; missing/header-only: ${missingOrders.join(', ')}`
       )
     }
+    signal.throwIfAborted()
     const summary = mergePortableAotOrderFiles(orderInputs, orderFilePath)
     console.log(
       `[build-orcad-bun] Recorded portable AOT order profile ${orderFilePath} (${summary.lineCount} lines, ${summary.moduleCount} modules, ${summary.functionCount} functions)`
     )
   } finally {
+    await killRecordingProcesses(isolatedCwd)
     try {
       rmSync(isolatedCwd, { recursive: true, force: true })
     } catch {}
