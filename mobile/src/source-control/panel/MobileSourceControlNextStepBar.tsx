@@ -140,63 +140,66 @@ export function MobileSourceControlNextStepBar({
           {notice}
         </Text>
       ) : null}
-      <NextStepBarBodySwap
-        animateIn={hiddenBefore}
-        swapKey={view.kind === 'button' ? `button:${view.icon}` : view.kind}
-      >
-        <View ref={bodyRef} style={styles.body}>
-          {reason ? (
-            <Text style={styles.reason} numberOfLines={2}>
-              {reason.lead ? <Text style={styles.reasonLead}>{reason.lead} </Text> : null}
-              {reason.text}
-            </Text>
-          ) : null}
-          {view.kind === 'composer' ? (
-            <CommitComposer composer={composer} primaryAction={primaryAction} />
-          ) : view.kind === 'button' ? (
-            <BarButton
-              label={view.label}
-              Icon={ICONS[view.icon]}
-              tone={view.tone}
-              disabled={view.disabled}
-              loading={view.loading}
-              accessibilityHint={view.accessibilityHint ?? reason?.text}
-              onPress={view.onPress}
-            />
-          ) : view.kind === 'auto_merge_on' ? (
-            <View style={styles.row}>
-              <View style={[styles.status, styles.grow]}>
-                <GitMerge size={17} color={colors.mergeGreen} strokeWidth={2.2} />
-                <Text style={styles.labelSecondary} numberOfLines={1}>
-                  {t('sourceControl.nextStep.willMergeWhenReady', 'Will merge when ready')}
+      {/* Outside the swap, which for a moment draws the old body too. */}
+      <View ref={bodyRef}>
+        <NextStepBarBodySwap
+          animateIn={hiddenBefore}
+          swapKey={view.kind === 'button' ? `button:${view.icon}` : view.kind}
+        >
+          <View style={styles.body}>
+            {reason ? (
+              <Text style={styles.reason} numberOfLines={2}>
+                {reason.lead ? <Text style={styles.reasonLead}>{reason.lead} </Text> : null}
+                {reason.text}
+              </Text>
+            ) : null}
+            {view.kind === 'composer' ? (
+              <CommitComposer composer={composer} primaryAction={primaryAction} />
+            ) : view.kind === 'button' ? (
+              <BarButton
+                label={view.label}
+                Icon={ICONS[view.icon]}
+                tone={view.tone}
+                disabled={view.disabled}
+                loading={view.loading}
+                accessibilityHint={view.accessibilityHint ?? reason?.text}
+                onPress={view.onPress}
+              />
+            ) : view.kind === 'auto_merge_on' ? (
+              <View style={styles.row}>
+                <View style={[styles.status, styles.grow]}>
+                  <GitMerge size={17} color={colors.mergeGreen} strokeWidth={2.2} />
+                  <Text style={styles.labelSecondary} numberOfLines={1}>
+                    {t('sourceControl.nextStep.willMergeWhenReady', 'Will merge when ready')}
+                  </Text>
+                </View>
+                <BarButton
+                  label={t('sourceControl.nextStep.cancelAutoMerge', 'Cancel')}
+                  tone="secondary"
+                  disabled={view.loading || view.disabled}
+                  loading={view.loading}
+                  accessibilityLabel={t(
+                    'sourceControl.nextStep.cancelAutoMergeLabel',
+                    'Cancel auto-merge'
+                  )}
+                  onPress={view.onCancel}
+                />
+              </View>
+            ) : view.kind === 'merged' ? (
+              <View style={styles.merged}>
+                <GitMerge size={16} color={colors.statusPurple} strokeWidth={2.2} />
+                <Text style={styles.mergedText} numberOfLines={1}>
+                  {view.baseRef
+                    ? t('sourceControl.nextStep.mergedInto', 'Merged into {{base}}', {
+                        base: view.baseRef
+                      })
+                    : t('sourceControl.nextStep.merged', 'Merged')}
                 </Text>
               </View>
-              <BarButton
-                label={t('sourceControl.nextStep.cancelAutoMerge', 'Cancel')}
-                tone="secondary"
-                disabled={view.loading || view.disabled}
-                loading={view.loading}
-                accessibilityLabel={t(
-                  'sourceControl.nextStep.cancelAutoMergeLabel',
-                  'Cancel auto-merge'
-                )}
-                onPress={view.onCancel}
-              />
-            </View>
-          ) : view.kind === 'merged' ? (
-            <View style={styles.merged}>
-              <GitMerge size={16} color={colors.statusPurple} strokeWidth={2.2} />
-              <Text style={styles.mergedText} numberOfLines={1}>
-                {view.baseRef
-                  ? t('sourceControl.nextStep.mergedInto', 'Merged into {{base}}', {
-                      base: view.baseRef
-                    })
-                  : t('sourceControl.nextStep.merged', 'Merged')}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-      </NextStepBarBodySwap>
+            ) : null}
+          </View>
+        </NextStepBarBodySwap>
+      </View>
       <ConfirmModal
         visible={mergeConfirm !== null}
         title={mergeConfirm?.title ?? ''}
