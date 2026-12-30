@@ -6,6 +6,7 @@ import {
 } from '../../../../../../shared/jira/jira-review-title'
 import { useCallback } from 'react'
 import { useAppStore } from '@/store'
+import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
 import { operationGitContext } from '../listing/operation-target'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -206,7 +207,8 @@ export function useSourceControlCreatePrIntentReview({
       return runWithFinally(
         async () => {
           try {
-            const startedInForeground = createPrIntentIsForeground()
+            const startedInForeground =
+              createdReviewIsForeground(token.worktreeId) && createPrIntentIsForeground()
             const result = await createHostedReview(activeRepo.path, {
               repoId: activeRepo.id,
               provider: eligibility.provider,
@@ -235,7 +237,11 @@ export function useSourceControlCreatePrIntentReview({
                   openChecks
                 }
               )
-              if (openChecks && currentDefaults.openAfterCreate && createPrIntentIsForeground()) {
+              if (
+                openChecks &&
+                currentDefaults.openAfterCreate &&
+                createdReviewIsForeground(token.worktreeId)
+              ) {
                 openAppHttpLink(result.url, { worktreeId: token.worktreeId })
               }
               setCreatePrIntentNotice(operationStore, null)
