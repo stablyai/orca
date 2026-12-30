@@ -82,7 +82,7 @@ export function useAutomationRunsDashboard({
         .join('|'),
     [authorityForRow, context.capturedOwners, legacyTarget, rows]
   )
-  const [state, setState] = useState<DashboardState>(EMPTY_STATE)
+  const [state, setState] = useState<DashboardState>({ ...EMPTY_STATE, loading: true })
   const stateRef = useRef(state)
   useEffect(() => {
     stateRef.current = state
@@ -99,6 +99,8 @@ export function useAutomationRunsDashboard({
   useEffect(() => {
     if (!enabled) {
       generationRef.current = null
+      // Why: re-entry shows these entries until its reload starts; they must not count as loaded.
+      setState((current) => (current.loading ? current : { ...current, loading: true }))
       return
     }
     const input = inputRef.current

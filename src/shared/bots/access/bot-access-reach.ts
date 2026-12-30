@@ -81,6 +81,7 @@ export type BotAccessConnector =
   | 'teams'
   | 'telegram'
   | 'lark'
+  | 'plugin'
 
 export type BotReachLine =
   | { kind: 'computer' }
@@ -156,7 +157,8 @@ export const CONNECTOR_REACH_COPY: Record<BotAccessConnector, BotAccessCopyId> =
   discord: 'reachDiscord',
   teams: 'reachTeams',
   telegram: 'reachTelegram',
-  lark: 'reachLark'
+  lark: 'reachLark',
+  plugin: 'reachChatApp'
 }
 
 /** The access confirm's line for the connector itself. */
@@ -206,7 +208,7 @@ export function botAccessConfirm(input: {
   }
 }
 
-export type BotAccessFix = 'only-me' | 'google-off' | 'ask-for-approval'
+export type BotAccessFix = 'google-off' | 'ask-for-approval'
 
 export type BotAccessAdvice = {
   /** Someone else can ask, and the setup reaches far: Full access, or Google on and signed in. */
@@ -214,7 +216,7 @@ export type BotAccessAdvice = {
   fixes: BotAccessFix[]
 }
 
-/** Advice only once someone else can ask and the setup is open; Keep only me always comes first.
+/** Advice only once someone else can ask and the setup is open.
  *  `google`: Google reaches something through the bot (or may, where that can't be read). */
 export function botAccessAdvice(input: {
   others: number
@@ -228,7 +230,7 @@ export function botAccessAdvice(input: {
   if (!open) {
     return { open, fixes: [] }
   }
-  const fixes: BotAccessFix[] = ['only-me']
+  const fixes: BotAccessFix[] = []
   if (input.google && input.canTurnOffGoogle !== false) {
     fixes.push('google-off')
   }

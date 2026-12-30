@@ -83,7 +83,7 @@ export class ChatTurns {
     this.turnOf(paneKey) !== null || this.settling.has(paneKey)
 
   private readonly notifySettled = (...links: (ExternalConversationLink | undefined)[]): void =>
-    new Set(links.flatMap((l) => (l?.source === 'slack' ? [l.externalId] : []))).forEach((id) =>
+    new Set(links.flatMap((l) => (l ? [l.externalId] : []))).forEach((id) =>
       this.deps.turnEndSettled?.(id)
     )
 
