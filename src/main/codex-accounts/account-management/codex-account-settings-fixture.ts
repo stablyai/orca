@@ -22,7 +22,6 @@ export function createCodexAccountSettings(
     floatingTerminalEnabled: false,
     terminalMacOptionAsAlt: 'false',
     terminalMacOptionAsAltMigrated: true,
-    experimentalActivity: true,
     terminalWindowsPowerShellImplementation: 'powershell.exe',
     ...overrides,
     diffWordWrap: overrides.diffWordWrap ?? false,

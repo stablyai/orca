@@ -1,0 +1,102 @@
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
+import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
+import {
+  BACKEND_BROWSER_ANSWER,
+  BACKEND_BROWSER_COMMAND
+} from '#shared/backend/backend-runtime-contract'
+import { BrowserError } from '../browser/browser-error'
+import {
+  browserCommandArguments,
+  isBrowserCommandName,
+  type BrowserCommandName
+} from '../runtime/browser/commands/browser-command-arguments'
+import type { RuntimeBrowserCommands } from '../runtime/browser/commands/browser-commands'
+import { currentRpcCallRecord, type RpcCallRecord } from '../runtime/rpc/callers/active-call'
+
+import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/browser-command-contracts'
+import { readBrowserHostSnapshot, type BrowserHostSnapshot } from './backend-browser-host'
+
+export type BrowserCommandRequest = {
+  snapshot?: BrowserHostSnapshot
+  command: BrowserCommandName
+  args: unknown[]
+  caller: RpcCallRecord | undefined
+}
+
+export type BrowserCommandReply =
+  | { ok: true; value: unknown }
+  | { ok: false; code: string; message: string; data?: unknown }
+
+export function browserHostUnavailable(): never {
+  throw new BrowserError(
+    'browser_unavailable',
+    'This browser command needs desktop workspace or window support that is unavailable in backend mode.'
+  )
+}
+
+export function backendBrowserCommands(
+  control: Pick<BackendPortRpc, 'call'>,
+  shutdown: AbortSignal,
+  host?: RuntimeBrowserCommandHost,
+  livePages?: ReadonlyMap<string, unknown>
+): RuntimeBrowserCommands {
+  async function forward(command: BrowserCommandName, args: unknown[]): Promise<unknown> {
+    const kind = browserCommandArguments[command]
+    let signal: AbortSignal | undefined
+    switch (kind) {
+      case 'data':
+      case 'host':
+      case 'lifetime':
+        break
+      case 'caller': {
+        // Goto receives the entire RPC context, including the runtime.
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The table identifies the second argument of browserGoto.
+        const caller = args[1] as Parameters<RuntimeBrowserCommands['browserGoto']>[1]
+        args[1] = { pairedDeviceId: caller?.pairedDeviceId, clientKind: caller?.clientKind }
+        break
+      }
+      case 'options': {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Both options arguments have an optional signal.
+        const options = args[1] as { signal?: AbortSignal } | undefined
+        const { signal: cancel, ...data } = options ?? {}
+        signal = cancel
+        args[1] = data
+        break
+      }
+      case 'signal':
+        signal = args[1] instanceof AbortSignal ? args[1] : undefined
+        args.length = 1
+        break
+      case 'admit':
+        args.length = 1
+        break
+      case 'stream':
+      case 'watch':
+        // Viewer callbacks stay local until the viewer channel is available.
+        browserHostUnavailable()
+    }
+    const method =
+      kind === 'admit' || command === 'browserStop' || command === 'browserGrabCancel'
+        ? BACKEND_BROWSER_ANSWER
+        : BACKEND_BROWSER_COMMAND
+    const request: BrowserCommandRequest = { command, args, caller: currentRpcCallRecord() }
+    const lifetime = signal ? AbortSignal.any([shutdown, signal]) : shutdown
+    if (host) {
+      throwIfSignalAborted(lifetime)
+      request.snapshot = await readBrowserHostSnapshot(host, command, args[0], livePages, lifetime)
+      throwIfSignalAborted(lifetime)
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only main's private control handler answers this method.
+    const reply = (await control.call(method, request, lifetime)) as BrowserCommandReply
+    if (!reply.ok) {
+      throw new BrowserError(reply.code, reply.message, reply.data)
+    }
+    return reply.value
+  }
+
+  const target: RuntimeBrowserCommands = Object.create(null)
+  return new Proxy(target, {
+    get: (_, name) =>
+      isBrowserCommandName(name) ? (...args: unknown[]) => forward(name, args) : undefined
+  })
+}

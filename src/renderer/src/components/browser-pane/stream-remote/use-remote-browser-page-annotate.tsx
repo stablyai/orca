@@ -16,7 +16,7 @@ import type {
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import { createRemoteBrowserGuestToolsTransport } from './remote-browser-guest-tools-transport'
 import { useRemoteBrowserGuestDocumentWatch } from './use-remote-browser-guest-document-watch'
-import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
+import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
 import type { RemoteBrowserRuntimeTarget } from './remote-browser-page-input-model'
 import type { RemoteBrowserInputQueue } from './remote-browser-input-queue'
 

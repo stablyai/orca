@@ -2,9 +2,9 @@
 
 const POSIX_SHELL_BASENAMES = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ash'])
 // Accept only set-compatible flags; invocation-only flags abort the set -e runner or restrict setup.
-const SET_OPTION_FLAG_PATTERN = /^[-+][abefhkmnptuvxBCHP]+$/
+const SET_OPTION_FLAG_PATTERN = /^[-+][abefhkmnptuvxBCEHP]+$/
 // Require a name after -o/-euo or set would print its option table into the terminal.
-const SET_LONG_OPTION_FLAG_PATTERN = /^[-+][abefhkmnptuvxBCHP]*o$/
+const SET_LONG_OPTION_FLAG_PATTERN = /^[-+][abefhkmnptuvxBCEHP]*o$/
 const SHELL_OPTION_NAME_PATTERN = /^[a-z_]+$/
 // NAME=VALUE words after `env`, limited to values that `env -S` and a shell `export` read the same way.
 const ENV_ASSIGNMENT_PATTERN =
@@ -49,7 +49,7 @@ export function parseSetupScriptShebang(script: string): SetupScriptShebang | nu
       .slice(0, interpreterIndex)
       .filter((token) => ENV_ASSIGNMENT_PATTERN.test(token))
       .map((token) => token.replace(/^(\w+=)([^'"]*)$/, '$1"$2"')),
-    shellOptions: parseShellOptions(tokens.slice(interpreterIndex + 1))
+    shellOptions: parseShellOptions(interpreter, tokens.slice(interpreterIndex + 1))
   }
 }
 
@@ -85,10 +85,13 @@ function findInterpreterIndex(tokens: string[]): number {
   return -1
 }
 
-function parseShellOptions(tokens: string[]): string[] {
+function parseShellOptions(interpreter: string, tokens: string[]): string[] {
   const options: string[] = []
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index]
+    if (interpreter !== 'bash' && token.includes('E')) {
+      continue
+    }
     if (SET_LONG_OPTION_FLAG_PATTERN.test(token)) {
       const optionName = tokens[index + 1]
       if (optionName && SHELL_OPTION_NAME_PATTERN.test(optionName)) {
