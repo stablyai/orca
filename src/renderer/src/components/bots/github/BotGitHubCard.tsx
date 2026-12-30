@@ -151,7 +151,11 @@ export function BotGitHubCard({
           }
         : {
             github: null,
-            removeMembers: gitHubPeople.map(botMemberKey)
+            // Each person once, for every org: a row per org can pass the host's limit on keys.
+            removeMembers: [...new Set(gitHubPeople.map((member) => member.id))].map((id) => ({
+              id,
+              source: 'github'
+            }))
           }
     ).catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
