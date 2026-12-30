@@ -155,6 +155,7 @@ class DshSessionLogObserver implements AcpChildSessionObserver {
     this.reading = true
     try {
       await this.skipped
+      this.closing.signal.throwIfAborted()
       await this.log.read(isDshWorkRecord, (record) => this.work.apply(record))
       this.failures = 0
     } catch {
