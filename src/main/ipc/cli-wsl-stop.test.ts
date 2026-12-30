@@ -16,27 +16,17 @@ import { registerCliHandlers } from './cli'
 
 type Run = { code: number | null; stdout: string; stderr: string }
 type ForgetOpts = { keepOwnership?: boolean; pendingVerification?: boolean }
-type State = {
-  listed: string[]
-  lists: number
-  started: string[]
-  launcher: string | null
-  answer: (s: string) => Run
-  writes: string[]
-  forgot: (ForgetOpts | undefined)[]
-  registry: typeof WslCliRegistry | null
-}
 const LAUNCHER = 'C:\\Program Files\\Orca\\orca-ide.cmd'
 const ok = (stdout = ''): Run => ({ code: 0, stdout, stderr: '' })
-const state: State = vi.hoisted(() => ({
-  listed: [],
+const state = vi.hoisted(() => ({
+  listed: Array<string>(),
   lists: 0,
-  started: [],
-  launcher: 'C:\\Program Files\\Orca\\orca-ide.cmd',
-  answer: () => ({ code: 0, stdout: '', stderr: '' }),
-  writes: [],
-  forgot: [],
-  registry: null
+  started: Array<string>(),
+  launcher: ((): string | null => 'C:\\Program Files\\Orca\\orca-ide.cmd')(),
+  answer: ((): ((s: string) => Run) => () => ({ code: 0, stdout: '', stderr: '' }))(),
+  writes: Array<string>(),
+  forgot: Array<ForgetOpts | undefined>(),
+  registry: ((): typeof WslCliRegistry | null => null)()
 }))
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
@@ -141,20 +131,17 @@ const call = (ch: string, args?: unknown) =>
     vi.advanceTimersByTimeAsync(30_000)
   ]).then(([r]) => r)
 const setState = (patch: Partial<typeof state>) => Object.assign(state, patch)
-
+const setPlatform = (value: string) => Object.defineProperty(process, 'platform', { value })
 beforeAll(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] })
   registerCliHandlers({ handle: (ch, fn) => void handlers.set(ch, fn) })
 })
 afterAll(() => vi.useRealTimers())
 beforeEach(() => {
-  Object.defineProperty(process, 'platform', { value: 'win32' })
+  setPlatform('win32')
   setState({ listed: [], lists: 0, started: [], launcher: LAUNCHER, writes: [], forgot: [] })
 })
-afterEach(() => {
-  Object.defineProperty(process, 'platform', { value: platform })
-  stopHold.resetWslStoppedDistroHoldsForTests()
-})
+afterEach(() => (setPlatform(platform), stopHold.resetWslStoppedDistroHoldsForTests()))
 
 it('aborts status, install, and remove on mid-act terminate, preserves deleted-distro cleanup, and checks launch signals', async () => {
   const launched: string[] = []

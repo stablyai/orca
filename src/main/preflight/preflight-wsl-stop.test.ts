@@ -3,7 +3,7 @@ import type * as ProcessHost from '@orca/process-host'
 import type * as DistroCatalog from '../wsl/discovery/distro-catalog'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import { installBackendWslReask } from '../backend/backend-wsl-reask'
-import { wasWslDistroWokenSince } from '../wsl/discovery/wsl-background-distro-gate'
+import * as gate from '../wsl/discovery/wsl-background-distro-gate'
 import { mayStartWslExec, runAsWslExecUserAct } from '../wsl/discovery/wsl-background-exec-gate'
 import { onWslDistroLaunchSignal } from '../wsl/discovery/wsl-distro-launch-signal'
 import { resolveRunningWslDistros } from '../wsl/discovery/wsl-running-distro-cache'
@@ -79,49 +79,42 @@ vi.mock('../wsl/execution/wsl-interop-spawn-directory', () => ({
 
 const platform = process.platform
 const killed: Run = { code: 1, stdout: '', stderr: '' }
-const CLAUDE_FOUND: Run = {
-  code: 0,
-  stdout: '__ORCA_AGENT_PATH__claude\t/usr/bin/claude\n',
-  stderr: ''
-}
+const CLAUDE_FOUND = { code: 0, stdout: '__ORCA_AGENT_PATH__claude\t/usr/bin/claude\n', stderr: '' }
 const hostFail = (code: number | null, stderr = ''): Run => ({ code, stdout: '', stderr })
-const pinDefault = (distro: string) => ({
-  registrations: [{ id: '{def}', distro }],
-  defaultId: '{def}'
-})
+const pinDefault = (d: string) => ({ registrations: [{ id: '{d}', distro: d }], defaultId: '{d}' })
 const stopAfter = (ms: number, run: Run) => () => (setTimeout(() => (wsl.listed = []), ms), run)
 const detectDistro = (distro?: string) =>
   runAsWslExecUserAct(distro, () => detectWslCommandsOnPath(distro ? { distro } : {}, ['claude']))
-const runNone = (distro: string, script: string, gated = false, signal?: AbortSignal) =>
+const runNone = (d: string, script: string, gated = false, signal?: AbortSignal) =>
   runWslProcess({
-    distro,
+    distro: d,
     loginPath: 'none',
     script,
     signal,
-    ...(gated ? { canStart: () => mayStartWslExec(distro) } : {})
+    ...(gated && { canStart: () => mayStartWslExec(d) })
   })
 const withSignals = async (
   run: (launched: string[], stops: BackendRuntimeCoreIpcHostParams[]) => Promise<void>
 ) => {
-  const launched: string[] = []
-  const stops: BackendRuntimeCoreIpcHostParams[] = []
+  const [launched, stops] = [Array<string>(), Array<BackendRuntimeCoreIpcHostParams>()]
   const stopL = onWslDistroLaunchSignal((d) => launched.push(d))
+  const stopThrow = gate.onWslDistroGateNote(() => {
+    throw new Error('gate listener boom')
+  })
   const stopB = installBackendWslReask({
     registrar: { on: () => {}, removeListener: () => {} },
     callHost: async () => false,
     notifyHost: async (p) => void stops.push(p)
   })
-  return run(launched, stops).finally(() => (stopL(), stopB()))
+  return run(launched, stops).finally(() => (stopL(), stopThrow(), stopB()))
 }
 const setWsl = (patch: Partial<typeof wsl>) => Object.assign(wsl, patch)
 const stoppedErr = (distro: string) => ({ reason: { code: 'WSL_DISTRO_STOPPED', distro } })
 const nonProbes = () => wsl.started.filter((s) => !isPathProbe(s))
 const hasStop = (stops: BackendRuntimeCoreIpcHostParams[], distro: string) =>
-  expect(stops).toContainEqual({
-    op: 'wslDistroMayHaveStopped',
-    distro,
-    observedMonotonicMs: expect.any(Number)
-  })
+  expect(
+    stops.filter((p) => p.op === 'wslDistroMayHaveStopped' && p.distro === distro && !p.seen)
+  ).toEqual([{ op: 'wslDistroMayHaveStopped', distro, observedMonotonicMs: expect.any(Number) }])
 const isPathProbe = (script: string): boolean => script.includes('__ORCA_WSL_CAPTURE_BEGIN_')
 
 function answerPathProbe(script: string): Run {
@@ -390,7 +383,7 @@ it('revokes default-distro preflight on definitive kills, shares unresolved prob
     wsl.answer = stopAfter(1_000, hostFail(0xffffffff))
     const pinnedAt = performance.now()
     expect(await settle(detectDistro())).toMatchObject(stoppedErr('PinnedDefault'))
-    const pWoken = wasWslDistroWokenSince('PinnedDefault', pinnedAt)
+    const pWoken = gate.wasWslDistroWokenSince('PinnedDefault', pinnedAt)
     expect([nonProbes(), pWoken, launched]).toEqual([[], false, []])
     hasStop(stops, 'PinnedDefault')
     for (const kill of [hostFail(0xffffffff), hostFail(null)]) {
@@ -409,7 +402,7 @@ it('revokes default-distro preflight on definitive kills, shares unresolved prob
       ]).then(([r]) => r)
       const unv = { reason: { code: 'WSL_DISTRO_UNVERIFIABLE' } }
       expect([a, b]).toMatchObject([unv, unv])
-      const lateWoken = wasWslDistroWokenSince('LateResolvedDefault', t0)
+      const lateWoken = gate.wasWslDistroWokenSince('LateResolvedDefault', t0)
       expect([wsl.started.filter(isPathProbe).length, nonProbes(), launched, lateWoken]).toEqual([
         1,
         [],

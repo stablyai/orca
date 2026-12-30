@@ -66,7 +66,11 @@ export function recordWslDistroMayHaveStopped(
   }
   if (notify && key) {
     for (const listener of recordedStopListeners) {
-      listener(distro, at)
+      try {
+        listener(distro, at)
+      } catch {
+        // Isolate listener failure so later subscribers still receive the stop.
+      }
     }
   }
 }

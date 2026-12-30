@@ -118,7 +118,11 @@ export function onWslDistroGateNote(listener: (note: WslDistroGateNote) => void)
 function notifyGateNoteListeners(note: WslDistroGateNote): void {
   outsideWslUserAct(() => {
     for (const listener of noteListeners) {
-      listener(note)
+      try {
+        listener(note)
+      } catch {
+        // Isolate listener failure so later subscribers still receive the note.
+      }
     }
   })
 }
