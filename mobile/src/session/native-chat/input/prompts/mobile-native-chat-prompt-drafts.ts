@@ -138,6 +138,20 @@ function held(
   }
 }
 
+/** An `update` row after a gap may be a repeat or a re-dated replay: the typed answer stays, late
+ *  words don't join it. */
+function heldRecording(
+  draft: PromptDraft | undefined,
+  wait: TerminalAskWait | null
+): symbol | undefined {
+  const unproven =
+    draft?.pending &&
+    wait?.source === 'update' &&
+    draft.wait?.source !== 'lead' &&
+    draft.wait?.startedAt !== wait.startedAt
+  return unproven ? undefined : draft?.recording
+}
+
 function save(
   key: string,
   change: PromptDraft,
@@ -145,7 +159,8 @@ function save(
   editedKey?: string
 ): void {
   const draft = held(key, wait)
-  const next = { ...draft, ...change, wait: wait ?? draft?.wait }
+  const recording = heldRecording(draft, wait)
+  const next = { ...draft, recording, ...change, wait: wait ?? draft?.wait }
   if (wait !== null) {
     next.pending = undefined
   } else if (change.saved && draft?.wait != null) {
@@ -308,17 +323,11 @@ export function claimMobileNativeChatPromptDraft(
 ): void {
   const draft = held(key, wait, terminal)
   if (draft && (draft.wait !== wait || draft.pending)) {
-    // This row may be a repeat or a re-dated replay: the typed answer stays, late words don't join it.
-    const unproven =
-      draft.pending &&
-      wait.source === 'update' &&
-      draft.wait?.source !== 'lead' &&
-      draft.wait?.startedAt !== wait.startedAt
     setBoundedScopeCacheEntry(drafts, key, {
       ...draft,
       wait,
       pending: undefined,
-      recording: unproven ? undefined : draft.recording
+      recording: heldRecording(draft, wait)
     })
   }
 }

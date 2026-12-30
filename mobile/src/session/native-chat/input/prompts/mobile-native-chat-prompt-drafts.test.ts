@@ -79,6 +79,17 @@ it('keeps late dictation out of a repeat of the question it was spoken for', () 
       expect(carried.owns?.()).toBe(owned)
       expect(saved(after)).toEqual(typed)
     }
+
+    // A key press can reach the draft before the new wait is claimed.
+    dropMobileNativeChatPromptDraft(key)
+    const unclaimed = captureMobileNativeChatAskAnswer(key, '0', null, '', update)
+    mobileNativeChatAskDrafts(key)!.onChange(typed, '0')
+    const next = { ...update, startedAt: 200 }
+    const more = { '0': { picks: [-1], other: 'Typed later still' } }
+    mobileNativeChatAskDrafts(key, next)!.onChange(more, '0')
+    claimMobileNativeChatPromptDraft(key, next)
+    expect(unclaimed.owns?.()).toBe(false)
+    expect(saved(next)).toEqual(more)
     dropMobileNativeChatPromptDraft(key)
 
     const late = captureMobileNativeChatAskAnswer(key, '0', null, 'Use ', asked)
