@@ -1,4 +1,4 @@
-import { getProviderChecksOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
+import { getProviderChecksOutcome } from '#shared/source-control/checks/provider-check-summary'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { checksLabel } from './workspace-review-check-label'

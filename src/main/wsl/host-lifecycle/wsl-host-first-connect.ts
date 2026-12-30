@@ -22,7 +22,7 @@ import {
 } from '../discovery/wsl-distro-unsupported'
 import { WslOrcadUnrecordedInstanceError } from '../orcad/wsl-orcad-instance-adoption'
 import { failedStepOf } from './wsl-host-failure-note'
-import { wslHostFailureReason } from './wsl-host-failure-reason'
+import { wslHostFailureReason, wslHostHangOf } from './wsl-host-failure-reason'
 import { wslHostAddRefusal } from './wsl-host-add-admission'
 import { nodeDownloadBlockedMirror } from '../../managed-server/install/node-download-blocked'
 import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
@@ -139,6 +139,7 @@ export async function connectForWslHostAdd(
       message: wslUnsupportedDistroFixMessage(error) ?? errorMessage(error),
       failureReason: wslHostFailureReason(error),
       ...failedStepOf(error),
+      ...wslHostHangOf(error),
       ...(offersSetAsideLeftovers(error) ? { leftoverServerFiles: true } : {})
     }
   }

@@ -201,8 +201,9 @@ export function customAcpAgentIdFromName(name: string, existingIds?: Iterable<st
   return `acp-agent-${Date.now().toString(36)}`
 }
 
-/** Splits a shell-style argument string (supporting single/double quotes and backslash escapes). */
-export function parseCustomAcpArgsText(input: string): string[] {
+/** Splits a shell-style argument string (supporting single/double quotes and backslash escapes).
+ *  On a Windows host an unquoted backslash separates path parts and escapes only a double quote. */
+export function parseCustomAcpArgsText(input: string, platform: NodeJS.Platform): string[] {
   const args: string[] = []
   let current = ''
   let quote: "'" | '"' | null = null
@@ -241,7 +242,7 @@ export function parseCustomAcpArgsText(input: string): string[] {
       hasToken = true
       continue
     }
-    if (ch === '\\' && i + 1 < input.length) {
+    if (ch === '\\' && i + 1 < input.length && (platform !== 'win32' || input[i + 1] === '"')) {
       i += 1
       current += input[i]
       hasToken = true

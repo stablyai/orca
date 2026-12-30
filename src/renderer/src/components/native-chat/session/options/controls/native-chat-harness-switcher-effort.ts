@@ -1,10 +1,10 @@
 import { agentPickerCatalogAuthoritative } from '#shared/agent-launch/picker/agent-launch-picker-authority'
-import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { agentSessionEffortLevels } from '../../../../../../../shared/agent-session/options/model-catalog/agent-session-effort-levels'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import { agentSessionEffortLevels } from '#shared/agent-session/options/model-catalog/agent-session-effort-levels'
 import {
   isReadOnlySessionOptionValue,
   type SessionOptionDescriptor
-} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 
 // A fresh Pi process may discover levels the running chat cannot use yet.
 export function withPiSessionEfforts(
