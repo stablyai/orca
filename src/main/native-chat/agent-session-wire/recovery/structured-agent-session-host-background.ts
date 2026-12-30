@@ -88,7 +88,10 @@ export function start(
         promoteOnReaderSuccess(): void
       }
     }
-    runtimeState: { hasDeliveryWork(id: string): boolean }
+    runtimeState: {
+      hasDeliveryWork(id: string, scope?: 'execution'): boolean
+      hasDirectActivity(id: string): boolean
+    }
   }
 ): StructuredAgentSessionUsageLimitContinue {
   const { journalDatabase: db } = context.deps
@@ -121,7 +124,7 @@ export function start(
     readMigratedSavedCut: (id, options) => readMigratedSavedUsageLimitCut(db, id, options),
     onReadSuccess: () => conversationDelivery.pendingGoneRunRepairs?.promoteOnReaderSuccess(),
     serialize: context.serialize,
-    agentHasOpenWork: async (id, fence) => {
+    agentHasOpenWork: async (id, fence, quota) => {
       const child = context.sessions.get(id)?.child
       if (
         !child ||
@@ -131,8 +134,7 @@ export function start(
         return false
       }
       const work = retainedStructuredAgentSessionWork(context, id)
-      // Only non-agent background work holds auto-continue when moving away from a spent account.
-      const openNonAgent = () => (work.nonAgentChildWorkOpen ?? work.childWorkOpen)()
+      const openNonAgent = () => (work.nonAgentChildWorkOpen ?? work.childWorkOpen)(quota)
       return structuredAgentSessionChildHasOpenWork(
         { ...work, childWorkOpen: openNonAgent },
         await work.currentWork()
@@ -146,15 +148,16 @@ export function start(
       readLoaded,
       delivery.reobserveTurnEnd
     ),
-    agentBusy: (id) => {
+    agentBusy: (id, filter) => {
       const child = context.sessions.get(id)?.child
       return (
         conversationDelivery.hasPendingWake(id) ||
-        runtimeState.hasDeliveryWork(id) ||
+        runtimeState.hasDeliveryWork(id, filter && 'execution') ||
         (child != null &&
           (child.phase === 'starting' ||
-            context.childWorkOpen(id) ||
-            context.deps.journalDatabase.isSessionActive(id)))
+            context.childWorkOpen(id, filter) ||
+            // Journal activity includes the child work that a filter lets go.
+            (filter ? runtimeState.hasDirectActivity(id) : db.isSessionActive(id))))
       )
     },
     hasLiveAgent: (id) => context.sessions.get(id)?.child != null,

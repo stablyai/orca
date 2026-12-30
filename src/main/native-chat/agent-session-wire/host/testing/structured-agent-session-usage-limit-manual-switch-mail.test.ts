@@ -6,13 +6,13 @@ import {
   agentJournalSubmissionKey
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionUsageLimitWindow } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { AutomaticSwitchAdapter } from '../../../../providers/accounts/automatic-switch-adapter'
 import type { UsageLimitSweepDeps } from '../../recovery/structured-agent-session-host-background'
 import { usageLimitAccountSources } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
-import { buildLaunchOptionsPatch } from '../../../../runtime/agent-session/records/agent-session-record-options'
 import { usageLimitRefusal } from '../../delivery/structured-agent-session-queued-gate'
 import {
   HOST_TEST_NOW as NOW,
@@ -34,6 +34,8 @@ import {
 } from './structured-agent-session-usage-limited-turn.test-fixture'
 import {
   LIMITED,
+  seedUsageLimitedChat,
+  switchUsageLimitedChatModel,
   publishedQueue,
   queueActions,
   reading
@@ -92,8 +94,10 @@ async function manualPickChat({
   read = false,
   continueOn = true,
   endUnknown = false,
-  model
+  model,
+  window
 }: {
+  window?: AgentSessionUsageLimitWindow
   continueOn?: boolean
   endUnknown?: boolean
   /** The chat's own account has usage readings from the start. */
@@ -164,31 +168,7 @@ async function manualPickChat({
   await current.store.setSessionTabVisibility(sessionId, true)
   const journal = () => current.host.conversation(sessionId).then((s) => s.journal)
   const fence = () => current.store.getRecord(sessionId)!.lease.runtimeFence
-  const cutFence = fence()
-  let limitedUserItemId: string | undefined
-  if (model !== undefined) {
-    await current.store.replaceSessionOptions({
-      sessionId,
-      fence: cutFence,
-      options: { ...current.store.getRecord(sessionId)!.options, model },
-      now: NOW
-    })
-    const initial = current.send('first request', undefined, { carried: { model } })
-    expect(await initial.result).toMatchObject({ ok: true })
-    await current.settleAccepted(initial.id, 'first-request')
-    limitedUserItemId = agentJournalSubmissionKey(initial.id)
-    await appendRunningTurn(await journal(), {
-      fence: cutFence,
-      name: 'usage-limited',
-      userItemId: limitedUserItemId
-    })
-  }
-  await appendUsageLimitedTurn(await journal(), {
-    fence: cutFence,
-    resetsAt: reset,
-    endUnknown,
-    ...(limitedUserItemId ? { userItemId: limitedUserItemId } : {})
-  })
+  await seedUsageLimitedChat(current, sessionId, { model, reset, endUnknown, window })
 
   const queueAgent = async (text: string, options: RigSendOptions): Promise<string> => {
     const sent = await current.send(text, 'queue-if-active', { ...options, sessionId }).result
@@ -220,13 +200,15 @@ async function manualPickChat({
     rest,
     hostContinues,
     waits,
-    pickB: async (offset: number, manual = true) => {
+    pickB: async (offset: number, manual = true, keepAgent = false) => {
       selected = 'b'
       homePath = nextHome
       floor = manual ? NOW + offset : 0
       readingSource = { home: nextHome, provenance: 'fixture' }
       settings = {}
-      await rest()
+      if (!keepAgent) {
+        await rest()
+      }
     },
     setSwitchingOn: (next: boolean) => {
       autoSwitch = next
@@ -240,15 +222,7 @@ async function manualPickChat({
     },
     switchModel: async (nextModel: string, offset: number) => {
       clock = NOW + offset
-      const record = current.store.getRecord(sessionId)!
-      await current.store.replaceSessionOptions(
-        await buildLaunchOptionsPatch(
-          record,
-          { ...record.options, model: nextModel },
-          { now: clock, by: { at: clock }, label: async (_agent, modelId) => modelId }
-        )
-      )
-      await current.host.usageLimitContinue.tick()
+      await switchUsageLimitedChatModel(current, sessionId, nextModel, clock)
     }
   }
 }
@@ -832,3 +806,44 @@ it('takes its turn among due chats by when its own turn ended', async () => {
   await chat.pass(11 * MINUTE, null)
   expect(hold.mock.results[0]?.value).toMatchObject({ resetsAt: NOW })
 })
+
+it.each([
+  ['session', 3_600_000, 1],
+  ['session', 10_000, 0],
+  ['weeklyModel', 3_600_000, 0]
+] as const)(
+  'moves a chat with a working subagent only while its whole account is spent (%s, resets in %i ms)',
+  async (window, resetsIn, offered) => {
+    const chat = await manualPickChat({ window, reset: NOW + resetsIn })
+    const open = (kind: 'agent' | 'command') =>
+      chat.host.publishChildWorkEvidence(SESSION, [
+        {
+          type: 'live',
+          observedAt: NOW,
+          child: {
+            handle: { idKind: 'task_id', id: kind },
+            kind,
+            residency: 'background',
+            state: 'working',
+            stoppable: true
+          }
+        }
+      ])
+    const expectOffered = async (count: number) => {
+      for (const switchingOn of [false, true]) {
+        chat.setSwitchingOn(switchingOn)
+        await eventually(async () =>
+          expect(
+            await chat.host.usageLimitContinue.selected.list('codex', NOW + 1_000, () => true)
+          ).toHaveLength(count)
+        )
+      }
+    }
+    open('agent')
+    await chat.pickB(1_000, true, true)
+    await chat.pass(20_000, reading(0, NOW + 20_000))
+    await expectOffered(offered)
+    open('command')
+    await expectOffered(0)
+  }
+)

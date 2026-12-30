@@ -24,6 +24,7 @@ const ExternalConversationLinkAgentSchema = lazyZodSchema(() =>
 const ExternalConversationLinkSchema = lazyZodSchema(() =>
   z.object({
     source: z.enum(CONNECTOR_SOURCES),
+    appName: z.string().min(1).max(120).optional().catch(undefined),
     externalId: z.string(),
     slackPlace: z
       .object({
