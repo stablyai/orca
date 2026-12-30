@@ -43,14 +43,19 @@ export async function fetchGitLabMRDetailsForChecks(args: {
   })
 }
 
-const inFlightDiscussionResolutions = new Map<string, string>()
+const inFlightDiscussionResolutions = new Map<
+  string,
+  { discussionId: string; resolved: boolean; result: Promise<GitLabDiscussionResolveResult> }
+>()
 const inFlightDiscussionListeners = new Set<() => void>()
 const notifyInFlightDiscussions = (): void => {
   inFlightDiscussionListeners.forEach((listener) => listener())
 }
 
 export function isGitLabDiscussionResolutionInFlight(discussionId: string): boolean {
-  return [...inFlightDiscussionResolutions.values()].includes(discussionId)
+  return [...inFlightDiscussionResolutions.values()].some(
+    (request) => request.discussionId === discussionId
+  )
 }
 
 export function subscribeGitLabDiscussionResolutionsInFlight(listener: () => void): () => void {
@@ -69,21 +74,27 @@ export async function resolveGitLabMRDiscussionForChecks(args: {
 }): Promise<GitLabDiscussionResolveResult> {
   const projectKey = args.projectRef ? `${args.projectRef.host}/${args.projectRef.path}` : ''
   const inFlightKey = `${args.repoOwnerExecutionHostId ?? ''}\u0000${args.repoId ?? args.repoPath}\u0000${projectKey}\u0000${args.iid}\u0000${args.discussionId}`
-  // Why: overlapping opposite requests can settle in either order; ok keeps callers from toasting or rolling back.
-  if (inFlightDiscussionResolutions.has(inFlightKey)) {
-    return { ok: true }
+  const inFlight = inFlightDiscussionResolutions.get(inFlightKey)
+  if (inFlight) {
+    // Why: overlapping opposite requests can settle in either order; ok keeps callers from toasting or rolling back.
+    return inFlight.resolved === args.resolved ? inFlight.result : { ok: true }
   }
-  inFlightDiscussionResolutions.set(inFlightKey, args.discussionId)
+  const result = gitLabApiFor(args).resolveMRDiscussion({
+    repoPath: args.repoPath,
+    repoId: args.repoId,
+    iid: args.iid,
+    discussionId: args.discussionId,
+    resolved: args.resolved,
+    projectRef: args.projectRef
+  })
+  inFlightDiscussionResolutions.set(inFlightKey, {
+    discussionId: args.discussionId,
+    resolved: args.resolved,
+    result
+  })
   notifyInFlightDiscussions()
   try {
-    return await gitLabApiFor(args).resolveMRDiscussion({
-      repoPath: args.repoPath,
-      repoId: args.repoId,
-      iid: args.iid,
-      discussionId: args.discussionId,
-      resolved: args.resolved,
-      projectRef: args.projectRef
-    })
+    return await result
   } finally {
     inFlightDiscussionResolutions.delete(inFlightKey)
     notifyInFlightDiscussions()
