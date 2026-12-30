@@ -3,7 +3,7 @@
 import type { AppState } from '@/store/types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 
-export type ContentRekey = {
+type ContentRekey = {
   /** Whether these frames show main's change. Never true for a change no tab shows. */
   shows: (cache: WorkspaceLayoutCache) => boolean
   /** The rekey against the store as the frame finds it. */
@@ -27,7 +27,7 @@ function finish(entry: Entry, ok: boolean): void {
   }
 }
 
-export type ExpectedContentRekey = {
+type ExpectedContentRekey = {
   /** Main applied the change: the rekey runs now unless its frame already ran it. */
   applied: (show: (patch: Partial<AppState>) => void, state: AppState) => void
   /** Main refused, or the window did it itself: nothing is applied. */

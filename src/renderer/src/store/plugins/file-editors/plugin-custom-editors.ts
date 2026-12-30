@@ -109,7 +109,7 @@ export const useCustomEditorViewStore = create<CustomEditorViewState>()((set) =>
 }))
 
 /** Custom editors of enabled plugins, sharing the plugin-list refresh. */
-export function usePluginCustomEditors(): ActivePluginCustomEditor[] {
+function usePluginCustomEditors(): ActivePluginCustomEditor[] {
   return usePluginListDerived(collectActivePluginCustomEditors)
 }
 
