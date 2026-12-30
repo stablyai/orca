@@ -12,6 +12,7 @@ import type {
   ConnectorItemAskSyncResponse
 } from '#shared/connector-item-ask-contract'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import SyncDatabase from '../../sqlite/sync-database'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
 import { sanitizeSlackItemAskPayload } from '../../connector-cloud/connector-slack-text'
 import { BotItemSlackDrain, type BotItemSlackDrainDeps } from './bot-item-slack-drain'
@@ -621,6 +622,20 @@ describe('durable Slack item-ask drain and path sanitization', () => {
       ['Sample page', true],
       ['New page', false]
     ])
+    ;[drain, store].forEach((x) => x.dispose())
+  })
+
+  it("names an item's number when its title at the question was not saved", async () => {
+    const { path, store } = openDb()
+    const { drain, requests } = makeDrain(() => store)
+    const uid = askOne(store, 'Sample page', 2000)
+    store.set(uid, { title: 'Renamed' }, BOT, 2100)
+    const raw = new SyncDatabase(path)
+    raw.exec("UPDATE item_events SET data = json_remove(data, '$.fields.title.from')")
+    raw.close()
+    drain.nudge()
+    await flush()
+    expect(requests).toMatchObject([{ state: 'open', title: 'Item #1' }])
     ;[drain, store].forEach((x) => x.dispose())
   })
 

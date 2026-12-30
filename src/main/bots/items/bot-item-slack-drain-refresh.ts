@@ -4,6 +4,7 @@ import type {
   ConnectorItemAskSyncRequest,
   ConnectorItemAskTerminalReason
 } from '#shared/connector-item-ask-contract'
+import { formatBotItemNumber } from '#shared/bots/items/bot-items'
 import {
   sanitizeSlackItemAskPayload,
   type SlackItemAskSanitizeResult
@@ -125,7 +126,10 @@ export async function slackCardOf(
   ) {
     return { kind: 'off', item }
   }
-  const clean = sanitizeSlackItemAskPayload({ title: title ?? '', questionData: ev.data })
+  const clean = sanitizeSlackItemAskPayload({
+    title: title?.trim() || `Item ${formatBotItemNumber(item.number)}`,
+    questionData: ev.data
+  })
   return clean.ok
     ? { kind: 'card', item, link, title: clean.title, content: clean.content }
     : { kind: 'unclear', item, why: clean.reason }
