@@ -1,4 +1,5 @@
 import React from 'react'
+import { projectHeaderContextKey } from './project-header-host-context'
 import { ProjectHeaderHostLabel, ProjectHeaderHostTooltip } from './ProjectHeaderHostLabel'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
@@ -90,7 +91,9 @@ export function renderWorktreeSectionHeaderRow(
     row.label ?? headerVisual.label ?? ''
   )
   const hostContext =
-    ctx.groupBy === 'repo' ? ctx.projectHeaderHostContexts?.get(row.key) : undefined
+    ctx.groupBy === 'repo'
+      ? ctx.projectHeaderHostContexts?.get(projectHeaderContextKey(row))
+      : undefined
   const title = hostContext?.workspaceName ?? label
   // The glyph and its tint come from the same checkout.
   const iconRepo = row.iconRepo ?? row.repo
@@ -251,7 +254,9 @@ export function renderWorktreeSectionHeaderRow(
                     {title}
                   </div>
                   {isPinnedHeader || ctx.foldBesideTitle ? collapseAffordance : null}
-                  {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
+                  {hostContext && !hostContext.inHostSection ? (
+                    <ProjectHeaderHostLabel context={hostContext} />
+                  ) : null}
                   <RepoForkIndicator upstream={getRepoForkParent(row.repo)} />
                   <FolderPathStatusIndicator status={projectGroupPathStatus} />
                   <FolderGroupWslBridgeOfflineIndicator

@@ -23,6 +23,7 @@ import { getHostContextLabel } from '../../../../../../shared/worktree/row-displ
 import type { ExecutionHostRegistryEntry } from '../../../../../../shared/execution-host/execution-host-registry-entry'
 import type { SshConnectionState } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { getRenderRowKey } from '../listing/render-row'
 import type { EphemeralVmLifecycleSlice } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
 
 export type ProjectHeaderHostContext = {
@@ -30,6 +31,12 @@ export type ProjectHeaderHostContext = {
   label: string
   detail: string
   workspaceName?: string
+  inHostSection?: boolean
+}
+
+// The same project key can appear under several host headers with different workspace names.
+export function projectHeaderContextKey(row: Extract<HostSectionRow, { type: 'header' }>): string {
+  return row.hostId ? getRenderRowKey(row) : row.key
 }
 
 function singleProjectWorkspaceId(
@@ -102,11 +109,41 @@ export function getProjectHeaderHostContexts(args: {
     hostsByProjectKey.set(key, projectHosts)
   }
   const candidates = new Map<string, ProjectHeaderHostContext>()
+  const addCandidate = (
+    key: string,
+    index: number,
+    ownerHostId: ExecutionHostId,
+    inHostSection = false
+  ): void => {
+    const workspaceId = args.ephemeralVmWorkspaceNames?.size
+      ? singleProjectWorkspaceId(args.rows, index, ownerHostId)
+      : undefined
+    const workspaceName = workspaceId
+      ? args.ephemeralVmWorkspaceNames?.get(composeWorktreeHostIdentity(ownerHostId, workspaceId))
+      : undefined
+    if (inHostSection && !workspaceName) {
+      return
+    }
+    const hostId = canonicalHostId(ownerHostId)
+    const host = hostOf(hostId)
+    candidates.set(key, {
+      hostId,
+      ...(inHostSection ? { inHostSection } : {}),
+      ...(workspaceName ? { workspaceName } : {}),
+      label: host?.label ?? getHostContextLabel(hostId),
+      detail: host?.detail ?? getHostContextLabel(hostId)
+    })
+  }
   const sectionLabels = new Map<string, string>()
   const hostsByLabel = new Map<string, Set<ExecutionHostId>>()
+  let inHostSection = false
   for (const [index, row] of args.rows.entries()) {
     if (row.type === 'host-header') {
-      break
+      if (!args.ephemeralVmWorkspaceNames?.size) {
+        break
+      }
+      inHostSection = true
+      continue
     }
     if (row.type !== 'header' || row.icon.kind !== 'project') {
       continue
@@ -115,7 +152,15 @@ export function getProjectHeaderHostContexts(args: {
     if (!label) {
       continue
     }
-    sectionLabels.set(row.key, label)
+    const key = projectHeaderContextKey(row)
+    if (inHostSection) {
+      // Host sections own separate copies of a shared project. They never need disambiguation.
+      if (row.hostId && row.repo) {
+        addCandidate(key, index, row.hostId, true)
+      }
+      continue
+    }
+    sectionLabels.set(key, label)
     const labelHosts = hostsByLabel.get(label) ?? new Set<ExecutionHostId>()
     hostsByLabel.set(label, labelHosts)
     let ownerHostId: ExecutionHostId
@@ -159,19 +204,7 @@ export function getProjectHeaderHostContexts(args: {
     }
     const hostId = canonicalHostId(ownerHostId)
     labelHosts.add(hostId)
-    const host = hostOf(hostId)
-    const workspaceId = args.ephemeralVmWorkspaceNames?.size
-      ? singleProjectWorkspaceId(args.rows, index, ownerHostId)
-      : undefined
-    const workspaceName = workspaceId
-      ? args.ephemeralVmWorkspaceNames?.get(composeWorktreeHostIdentity(ownerHostId, workspaceId))
-      : undefined
-    candidates.set(row.key, {
-      hostId,
-      ...(workspaceName ? { workspaceName } : {}),
-      label: host?.label ?? getHostContextLabel(hostId),
-      detail: host?.detail ?? getHostContextLabel(hostId)
-    })
+    addCandidate(key, index, ownerHostId)
   }
   // Recipe workspaces keep their machine label alongside the workspace title.
   return new Map(
