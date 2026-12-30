@@ -1,7 +1,7 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { prepareClaudeLaunchAccount } from './claude-launch-account'
+import { claudeTargetEnv, prepareClaudeLaunchAccount } from './claude-launch-account'
 import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
 
 describe('Claude chat resume on a desktop-managed WSL host', () => {
@@ -36,6 +36,16 @@ describe('Claude chat resume on a desktop-managed WSL host', () => {
 })
 
 describe('Claude structured launch account auth', () => {
+  it('clears an inherited account pin before binding a chat to a managed or system home', () => {
+    const inherited = { CLAUDE_CONFIG_DIR: '/homes/a' }
+    expect(
+      claudeTargetEnv(inherited, { route: 'managed', accountId: 'b', home: '/homes/b' })
+    ).toEqual({ CLAUDE_CONFIG_DIR: '/homes/b' })
+    expect(
+      claudeTargetEnv(inherited, { route: 'system', home: '/home/user/.claude', configDir: null })
+    ).toEqual({})
+  })
+
   const router = (provenance: string) => ({
     systemDefaultHome: () => '/home/user/.claude',
     prepareLaunch: async () => ({
