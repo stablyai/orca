@@ -147,16 +147,15 @@ export function AgentLaunchChoiceEditor({
       keys: AGENT_LAUNCH_CHOICE_KEYS,
       patch
     })
-    // Don't pin unedited arguments if a rejected choice refreshes the host settings.
-    setDraft(raw === userArgs ? null : { text: raw, base })
-    const chatChoice =
-      agent === 'dsh' && (patch.model !== undefined || patch.options?.effort !== undefined)
+    // Another client may have changed this text since it was read, so send only an edited one.
+    const edited = draft === null && raw === userArgs ? undefined : raw
+    setDraft(edited === undefined ? null : { text: edited, base })
     const mutation = {
       type: 'launch-choices' as const,
       agent,
       patch,
-      ...(!chatChoice || raw !== userArgs ? { userArgs: raw } : {}),
-      ...(guarded && raw !== userArgs ? { expectedUserArgs: base } : {}),
+      ...(edited !== undefined ? { userArgs: edited } : {}),
+      ...(guarded && edited !== undefined ? { expectedUserArgs: base } : {}),
       ...(agent === 'dsh' && patch.options?.effort !== undefined
         ? { expectedModel: choices?.model ?? null }
         : {})
@@ -164,7 +163,7 @@ export function AgentLaunchChoiceEditor({
     write(
       JSON.stringify(mutation),
       () => persist(mutation),
-      () => setDraft((current) => (current?.text === raw ? null : current))
+      () => setDraft((current) => (current?.text === edited ? null : current))
     )
     return result.userArgs
   }
@@ -227,7 +226,7 @@ export function AgentLaunchChoiceEditor({
             menu.current.open ||
             (target instanceof Node && Boolean(editorRef.current?.contains(target)))
           }
-          onDiscardArgs={() => setDraft(null)}
+          onDiscardArgs={text === userArgs ? undefined : () => setDraft(null)}
           choiceChips={chips}
           note={
             permission?.argsSetPermission

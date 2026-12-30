@@ -1,4 +1,4 @@
-import { parse } from 'semver'
+import parse from 'semver/functions/parse'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import {
   compareAppVersions,
@@ -118,6 +118,33 @@ export function isMissingUpdateManifestFailure(message: string): boolean {
       normalizedMessage.includes('stable-arm64.yml') ||
       normalizedMessage.includes('latest-mac.yml') ||
       normalizedMessage.includes('latest-linux.yml'))
+  )
+}
+
+export function isMissingReleaseArtifactFailure(message: string, sourceError?: unknown): boolean {
+  if (sourceError && typeof sourceError === 'object') {
+    const statusCode = 'statusCode' in sourceError ? sourceError.statusCode : undefined
+    const code = 'code' in sourceError ? sourceError.code : undefined
+    if (
+      statusCode === 404 ||
+      code === 'HTTP_ERROR_404' ||
+      code === 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND' ||
+      code === 'ERR_UPDATER_ASSET_NOT_FOUND'
+    ) {
+      return true
+    }
+  }
+  const normalizedMessage = message.toLowerCase()
+  return (
+    isMissingUpdateManifestFailure(message) ||
+    normalizedMessage.includes('err_updater_channel_file_not_found') ||
+    normalizedMessage.includes('err_updater_asset_not_found') ||
+    normalizedMessage.includes('http_error_404') ||
+    /^404\b/.test(normalizedMessage) ||
+    /\b404\s+not found\b/.test(normalizedMessage) ||
+    /\b(?:http(?:\s+error|error)?\s*[:=]?\s*404|status(?:\s+code)?\s*[:=]?\s*404)\b/.test(
+      normalizedMessage
+    )
   )
 }
 

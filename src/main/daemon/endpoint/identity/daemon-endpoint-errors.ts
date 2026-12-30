@@ -1,4 +1,7 @@
-import { readDaemonConnectionErrorCode } from '../../protocol/daemon-connection-error'
+import {
+  DaemonConnectTimeoutError,
+  readDaemonConnectionErrorCode
+} from '../../protocol/daemon-connection-error'
 import { DaemonConnectionLostError, isDaemonEndpointGoneError } from '../../protocol/daemon-errors'
 
 /** Match the server's unknown-request reply; transient errors do not prove a missing capability. */
@@ -11,6 +14,7 @@ export function isDaemonGoneError(err: unknown): boolean {
   const code = readDaemonConnectionErrorCode(err)
   return (
     err instanceof DaemonConnectionLostError ||
+    err instanceof DaemonConnectTimeoutError ||
     (err instanceof Error && isDaemonEndpointGoneError(err)) ||
     code === 'hello_timeout' ||
     code === 'daemon_unavailable' ||

@@ -176,11 +176,12 @@ export class RuntimeFileSearch {
     // A capped inventory misses files; if the full scan fails, its own matches are better than none.
     const found =
       inventory.truncated && query.trim()
-        ? await searchHostQuickOpenFilePaths(worktree.path, store, {
-            query,
-            limit,
-            signal
-          }).catch(() => {
+        ? await searchHostQuickOpenFilePaths(
+            worktree.path,
+            store,
+            { query, limit, signal },
+            isSafeMobileRelativePath
+          ).catch(() => {
             throwIfSignalAborted(signal)
             return rankInventory()
           })
@@ -188,13 +189,11 @@ export class RuntimeFileSearch {
     return {
       worktree: worktree.id,
       rootPath: worktree.path,
-      files: found.paths
-        .filter((relativePath) => isSafeMobileRelativePath(relativePath))
-        .map((relativePath) => ({
-          relativePath,
-          basename: getRuntimePathBasename(relativePath, 'posix'),
-          kind: isMobileBinaryPath(relativePath) ? ('binary' as const) : ('text' as const)
-        })),
+      files: found.paths.map((relativePath) => ({
+        relativePath,
+        basename: getRuntimePathBasename(relativePath, 'posix'),
+        kind: isMobileBinaryPath(relativePath) ? ('binary' as const) : ('text' as const)
+      })),
       totalCount: found.totalCount,
       truncated: found.truncated
     }

@@ -172,7 +172,12 @@ export function useSourceControlBulkActions({
       await runBulkOperation('stage', async (context) => {
         if (activeWorktreeId && worktreePath) {
           await saveEditorsBeforeStage(
-            { worktreeId: activeWorktreeId, worktreePath, repoTarget: activeRepoTarget },
+            {
+              worktreeId: activeWorktreeId,
+              worktreePath,
+              repoTarget: activeRepoTarget,
+              connectionId: context.connectionId
+            },
             scope ? 'all' : paths
           )
         }

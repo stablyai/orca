@@ -1,3 +1,5 @@
+import { isRelayedHostCatchUpRead } from '@/runtime/rpc/calls/runtime-rpc-background-read'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { migrateAgentPermissionChoice } from '../../../../shared/agent-launch/permissions/tui-agent-permission-lift'
 import { normalizeDefaultTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
@@ -47,6 +49,14 @@ type InFlightLaunchSettingsRead = {
 
 const inFlightLaunchSettingsReads = new Map<string, InFlightLaunchSettingsRead>()
 
+export function forgetHostAgentLaunchReads(environmentId: string): void {
+  for (const [key, entry] of inFlightLaunchSettingsReads) {
+    if (entry.environmentId === environmentId) {
+      inFlightLaunchSettingsReads.delete(key)
+    }
+  }
+}
+
 function launchSettingsOwnerKey(owner: AgentLaunchSettingsOwner): string {
   return JSON.stringify([owner.environmentId, owner.pairingRevision, owner.runtimeId])
 }
@@ -54,20 +64,23 @@ function launchSettingsOwnerKey(owner: AgentLaunchSettingsOwner): string {
 /** Bypass reads started before a rejected write when checking for a model change. */
 export async function fetchHostAgentLaunchSettings(
   owner: AgentLaunchSettingsOwner,
-  signal: AbortSignal
+  signal: AbortSignal,
+  background: boolean
 ): Promise<AgentLaunchSettings | null> {
   if (
     !(await runtimeEnvironmentSupportsCapability(
       owner.environmentId,
       AGENT_LAUNCH_SETTINGS_CAPABILITY,
-      15_000
+      15_000,
+      signal,
+      background
     ))
   ) {
     return null
   }
   // A caller that left while the capability was checked sends nothing.
   signal.throwIfAborted()
-  const result = await callRuntimeRpc<{ settings: AgentLaunchSettings }>(
+  const result = await callRuntimeRpc(
     { kind: 'environment', environmentId: owner.environmentId },
     'settings.getAgentLaunch',
     undefined,
@@ -75,6 +88,7 @@ export async function fetchHostAgentLaunchSettings(
       expectedEnvironmentPairingRevision: owner.pairingRevision,
       ...(owner.runtimeId ? { expectedEnvironmentRuntimeId: owner.runtimeId } : {}),
       signal,
+      background,
       timeoutMs: 15_000
     }
   )
@@ -83,7 +97,8 @@ export async function fetchHostAgentLaunchSettings(
 
 export function readHostAgentLaunchSettings(
   owner: AgentLaunchSettingsOwner,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  background = isRelayedHostCatchUpRead(owner.environmentId, 'settings.getAgentLaunch')
 ): Promise<AgentLaunchSettings | null> {
   if (signal?.aborted) {
     return Promise.reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
@@ -94,7 +109,7 @@ export function readHostAgentLaunchSettings(
     const abort = new AbortController()
     const created: InFlightLaunchSettingsRead = {
       environmentId: owner.environmentId,
-      promise: fetchHostAgentLaunchSettings(owner, abort.signal),
+      promise: fetchHostAgentLaunchSettings(owner, abort.signal, background),
       abort,
       callers: 0
     }
@@ -162,6 +177,7 @@ export function hostAgentLaunchSettingsSource(
     defaultTuiAgent: normalizeDefaultTuiAgent(snapshot.defaultTuiAgent),
     disabledTuiAgents: snapshot.disabledTuiAgents,
     agentCmdOverrides: snapshot.agentCmdOverrides,
+    ...(snapshot.customCliAgents ? { customCliAgents: snapshot.customCliAgents } : {}),
     ...migrateAgentPermissionChoice(
       {
         agentDefaultArgs: choices?.userArgs ?? permission?.userArgs ?? snapshot.agentDefaultArgs,
@@ -180,9 +196,10 @@ export function hostAgentLaunchSettingsSource(
 
 export async function readHostAgentStartupSettings(
   owner: AgentLaunchSettingsOwner,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  background?: boolean
 ): Promise<AgentLaunchSettingsSource | null> {
-  const result = await callRuntimeRpc<{ settings?: AgentLaunchSettingsSource }>(
+  const result = await callRuntimeRpc(
     { kind: 'environment', environmentId: owner.environmentId },
     'settings.get',
     undefined,
@@ -190,6 +207,7 @@ export async function readHostAgentStartupSettings(
       expectedEnvironmentPairingRevision: owner.pairingRevision,
       ...(owner.runtimeId ? { expectedEnvironmentRuntimeId: owner.runtimeId } : {}),
       signal,
+      background,
       timeoutMs: 15_000
     }
   )
@@ -205,21 +223,24 @@ export async function readHostAgentStartupSettings(
 
 export async function readHostAgentLaunchDefaults(
   owner: AgentLaunchSettingsOwner,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  background = isRelayedHostCatchUpRead(owner.environmentId, 'settings.get')
 ): Promise<{ settings: AgentLaunchSettingsSource; structuredKnown: boolean } | null> {
-  const snapshot = await readHostAgentLaunchSettings(owner, signal).catch((error: unknown) => {
-    if (error instanceof Error && error.name === 'AbortError') {
-      throw error
+  const snapshot = await readHostAgentLaunchSettings(owner, signal, background).catch(
+    (error: unknown) => {
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw error
+      }
+      return null
     }
-    return null
-  })
+  )
   if (usableAgentPickerDefaultSettings(snapshot)) {
     const platform = lastVerifiedRuntimeStatus(
       readRuntimeHostStatusEntry(owner.environmentId)
     )?.hostPlatform
     return { settings: hostAgentLaunchSettingsSource(snapshot, platform), structuredKnown: false }
   }
-  const settings = await readHostAgentStartupSettings(owner, signal)
+  const settings = await readHostAgentStartupSettings(owner, signal, background)
   return settings ? { settings, structuredKnown: true } : null
 }
 
@@ -271,18 +292,14 @@ export async function mutateHostAgentLaunchSettings(
   ) {
     throw new Error('agent_launch_choices_unsupported')
   }
-  const result = await callRuntimeRpc<{ settings: AgentLaunchSettings }>(
+  const result = await callRuntimeRpc<RpcResultByMethod['settings.mutateAgentLaunch']>(
     { kind: 'environment', environmentId: owner.environmentId },
     'settings.mutateAgentLaunch',
     mutation,
     { expectedEnvironmentPairingRevision: owner.pairingRevision, signal, timeoutMs: 15_000 }
   )
   if (!signal?.aborted) {
-    for (const [key, entry] of inFlightLaunchSettingsReads) {
-      if (entry.environmentId === owner.environmentId) {
-        inFlightLaunchSettingsReads.delete(key)
-      }
-    }
+    forgetHostAgentLaunchReads(owner.environmentId)
     settingsListeners.forEach((listener) => listener(owner, mutation))
   }
   return result.settings

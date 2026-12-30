@@ -24,18 +24,19 @@ export type AppliedMobileNativeChatFrame =
       hasMore?: boolean
       beforeOffset?: number
       cursorInvalidated?: boolean
+      rowsRemoved?: boolean
       // Reset paging to the frame’s cursor when the retained window is replaced.
       windowReplaced?: boolean
       // Keep the read open until this subscription delivers the real transcript.
       pending?: boolean
     }
 
-function replayRetainedTailStart(
+function retainedTailOverlap(
   merger: NativeChatMerger,
   messages: readonly NativeChatMessage[],
   hasMore: boolean | undefined,
   checkRowOffsets: boolean
-): number | null {
+): { start: number; removed: boolean } | null {
   const firstIndex = messages[0] ? merger.indexById.get(messages[0].id) : undefined
   if (firstIndex === undefined) {
     return null
@@ -46,6 +47,7 @@ function replayRetainedTailStart(
   }
   let expectedIndex = firstIndex
   let sawNewMessage = false
+  let skipped = false
   let lastOffset = -1
   for (const message of messages) {
     if (checkRowOffsets) {
@@ -58,7 +60,7 @@ function replayRetainedTailStart(
     const existingIndex = merger.indexById.get(message.id)
     if (existingIndex === undefined) {
       sawNewMessage = true
-    } else if (sawNewMessage || existingIndex !== expectedIndex) {
+    } else if (sawNewMessage || existingIndex < expectedIndex) {
       return null
     } else if (
       checkRowOffsets &&
@@ -68,13 +70,18 @@ function replayRetainedTailStart(
     ) {
       return null
     } else {
-      expectedIndex += 1
+      skipped ||= existingIndex !== expectedIndex
+      expectedIndex = existingIndex + 1
     }
   }
-  return expectedIndex === merger.list.length ? firstIndex : null
+  const removed = skipped || expectedIndex !== merger.list.length
+  // Only a database window of known, ordered rows at their original offsets can prove a deletion.
+  if (removed && (!checkRowOffsets || sawNewMessage || firstIndex === 0)) {
+    return null
+  }
+  return { start: firstIndex, removed }
 }
 
-// Merge contiguous reconnect replays to retain paged history; gaps/compaction require a fresh authoritative window.
 export function applyMobileNativeChatStreamFrame(args: {
   merger: NativeChatMerger
   frame: MobileNativeChatStreamFrame
@@ -110,7 +117,7 @@ export function applyMobileNativeChatStreamFrame(args: {
     return { kind: 'ignored' }
   }
   const pending = frame.type === 'snapshot' && frame.pending === true
-  // OpenCode re-sends the whole tail for a single edited row. Keep earlier pages only across a contiguous overlap.
+  // OpenCode re-sends the whole tail for a single edited or deleted row.
   const refresh =
     args.retainOpenCodePages &&
     frame.hasMore === true &&
@@ -120,11 +127,11 @@ export function applyMobileNativeChatStreamFrame(args: {
     frame.beforeOffset === frame.messages[0]?.transcriptOffset
   const replay =
     !args.retainOpenCodePages && frame.type === 'snapshot' && (!replaceSnapshot || frame.resumed)
-  const replayStartIndex =
+  const overlap =
     (replay || refresh) && merger.list.length > 0
-      ? replayRetainedTailStart(merger, frame.messages, frame.hasMore, refresh)
+      ? retainedTailOverlap(merger, frame.messages, frame.hasMore, refresh)
       : null
-  if (frame.type !== 'appended' && replayStartIndex === null) {
+  if (frame.type !== 'appended' && (!overlap || (overlap.removed && frame.resumed))) {
     replaceList(merger, frame.messages)
     return {
       kind: 'messages',
@@ -135,10 +142,15 @@ export function applyMobileNativeChatStreamFrame(args: {
       ...(frame.beforeOffset == null ? {} : { beforeOffset: frame.beforeOffset })
     }
   }
+  if (overlap?.removed) {
+    // Replace the entire checked suffix so absent rows disappear before the older-page refresh.
+    replaceList(merger, [...merger.list.slice(0, overlap.start), ...frame.messages])
+    return { kind: 'messages', messages: merger.list, rowsRemoved: true }
+  }
   const previousFirstId = merger.list[0]?.id
   const messages = applyAppend(merger, frame.messages, limit)
   const cursorInvalidated = Boolean(previousFirstId && messages[0]?.id !== previousFirstId)
-  const replayStillStartsAtOldest = replayStartIndex === 0
+  const replayStillStartsAtOldest = overlap?.start === 0
   return {
     kind: 'messages',
     messages,
@@ -146,7 +158,7 @@ export function applyMobileNativeChatStreamFrame(args: {
     // Trimming the oldest row invalidates the snapshot byte cursor.
     ...(cursorInvalidated ? { cursorInvalidated: true } : {}),
     // Trimmed replays create page-able history; otherwise only a replay sharing our oldest row owns its metadata.
-    ...(replayStartIndex !== null && cursorInvalidated
+    ...(overlap && cursorInvalidated
       ? { hasMore: true }
       : replayStillStartsAtOldest
         ? {
