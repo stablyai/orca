@@ -26,6 +26,7 @@ import {
 } from './google-write-format'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { calendarTarget, callGoogle, googleCallParams } from './google-call'
+import { calendarCreateRepeat } from './google-calendar-create-flags'
 import { attachedFile } from '../slack/slack-action-files'
 
 type Flags = HandlerContext['flags']
@@ -176,7 +177,8 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
   'calendar create': async ({ flags, client, json, cwd }) => {
     const result = await callGoogle(client, 'google.calendar.create', {
       ...(await eventFields(flags, cwd)),
-      ...optional(flags, ['where', 'repeat'])
+      ...optional(flags, ['where']),
+      ...optional(flags, ['repeat'], calendarCreateRepeat)
     })
     printResult(result, json, formatCalendarWrite)
   },
