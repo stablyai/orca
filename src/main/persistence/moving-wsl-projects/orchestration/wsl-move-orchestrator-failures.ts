@@ -165,12 +165,13 @@ export function failedAttempt(
   // In total: a new build does not start a fresh count (only a success or the user's Retry does).
   const counted = { attempts, appVersion }
   const isSpent = attempts >= WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS
-  if (isSpent && !wslMoveOnlyChanged(failure)) {
+  // The one more try of a distro given up is one pause, whatever stopped it: never once a day.
+  if (isSpent && (record.oneMoreTryUsed || !wslMoveOnlyChanged(failure))) {
     return withWslMoveOrchestratorState(
       record,
       { kind: 'parked', reason: 'attempts-exhausted' },
       now,
-      counted
+      { ...counted, oneMoreTryUsed: true }
     )
   }
   const delay = isSpent

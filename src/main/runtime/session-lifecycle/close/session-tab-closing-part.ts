@@ -93,6 +93,12 @@ export class SessionTabClosingPart implements SessionTabClosing {
     return this.handles.closeTerminal(handle)
   }
 
+  stopClaimedTerminal(
+    ...close: Parameters<TerminalHandleClose['stopClaimed']>
+  ): Promise<RuntimeTerminalClose> {
+    return this.handles.stopClaimed(...close)
+  }
+
   closeTerminalTab(handle: string): Promise<RuntimeTerminalClose> {
     return this.handles.closeTab(handle)
   }

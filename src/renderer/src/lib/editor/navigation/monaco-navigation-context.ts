@@ -12,7 +12,7 @@ import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existen
 import type { DefinitionSearchHost } from './symbol-definition-resolver'
 import type { ResolvedEditorNavContext } from './monaco-navigation-providers'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
-import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 
 export type NavigationModelContext = {
   worktreeId: string
@@ -180,8 +180,11 @@ export function resolveModelNavContext(
       }
       return { content: result.content, isBinary: result.isBinary }
     },
-    pathsExist: async (paths) => {
-      const rows = await runtimePathsExist(fileContext, paths)
+    pathsExist: async (paths, options) => {
+      const rows = await runtimePathsExist(fileContext, paths, undefined, options)
+      if (options?.codedAbsenceOnly && rows.some((row) => 'error' in row)) {
+        return []
+      }
       return rows.map((row) => 'exists' in row && row.exists === true)
     },
     listDir: async (dirPath) => {

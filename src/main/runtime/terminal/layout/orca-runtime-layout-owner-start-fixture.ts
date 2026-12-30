@@ -1,9 +1,9 @@
 // Windowless layout-owner fixture applies commands in memory and starts main-owned terminals immediately.
 import { vi } from 'vitest'
 import type { RuntimeConstructionDependencies } from '../../construction/runtime-construction-dependencies'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { LayoutCommand } from '#shared/workspace-layout/workspace-layout-command-types'
 import { applyCommandToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
 import { resolveHostId } from '../../../persistence/loading-store/workspace-sessions/session-host-partitions'
 import {
@@ -15,7 +15,7 @@ import type { LayoutCommandRunOptions } from './runtime-layout-apply'
 import { committingSpawn } from './bind-first-pane.test-fixture'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import { quietRuntimeNotifier } from '../../client/events/runtime-notifier.test-fixture'
-import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PaneResumeOutcome } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 
 export const REPO = {
   id: 'repo-1',

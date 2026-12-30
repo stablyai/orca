@@ -10,11 +10,8 @@ import { appStoreActions } from '@/store/actions'
 import {
   getOrcaCloudTeamCapabilities,
   managesUpdates
-} from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
-import {
-  effectiveAgentCliUpdateMode,
-  agentCliPolicy
-} from '../../../../../shared/updater/agent-cli-update-mode'
+} from '#shared/orca-profiles/orca-cloud-team-policy'
+import { effectiveAgentCliUpdateMode, agentCliPolicy } from '#shared/updater/agent-cli-update-mode'
 import type { CustomAcpAgentConfig } from '#shared/acp/custom-acp-agents'
 import type { CustomCliAgentConfig } from '#shared/agent-launch/custom-cli-agents'
 import type { AgentCliUpdateMode } from '#shared/updater/automatic-update-mode'
@@ -38,7 +35,8 @@ import {
   getClaudeSubagentNavigationPolicyTitle,
   getClaudeSubagentNavigationPolicyBody
 } from './behavior/claude-subagent-navigation-copy'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { useLocalHostRename } from '@/runtime/hosts/display/saved-host-name'
 import { translateLocalExecutionHostLabel } from '../../../runtime/hosts/display/execution-host-label'
 import { AgentAwakeSetting } from './behavior/AgentAwakeSetting'
 import { KeepScreenOnSetting } from './behavior/KeepScreenOnSetting'
@@ -100,6 +98,7 @@ export function AgentsPane({
   wslCapabilitiesLoading
 }: AgentsPaneProps): React.JSX.Element {
   const t = useTranslate()
+  const localRename = useLocalHostRename()
   const customAcp = useCustomAcpAgentsController({
     settings,
     updateSettings: appStoreActions.updateSettingsOrThrow,
@@ -193,6 +192,7 @@ export function AgentsPane({
         }}
         initial={editingCustomCli}
         existingIds={allCustomIds}
+        target={customCli.target}
         onSave={customCli.saveAgent}
       />
       <SettingsGroup>
@@ -226,7 +226,7 @@ export function AgentsPane({
           <DeleteAgentHistoryWithWorkspaceSetting settings={settings} hostScope={hostScope} />
         ) : null}
       </SettingsGroup>
-      <SettingsGroup title={translateLocalExecutionHostLabel()}>
+      <SettingsGroup title={localRename ?? translateLocalExecutionHostLabel()}>
         <AgentRuntimeSetting
           settings={settings}
           updateSettings={updateSettings}

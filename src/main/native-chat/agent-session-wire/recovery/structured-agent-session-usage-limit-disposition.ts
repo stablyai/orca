@@ -127,9 +127,11 @@ export function usageLimitCutContinuable(
   const record = host.store.getRecord(id)
   return (
     cut.chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
-    (selected || host.usageLimitAutoContinue?.isEnabled() === true) &&
+    (selected || host.usageLimitAutoContinue?.isEnabled(record?.provider) === true) &&
     host.ephemeralSession?.(id) !== true &&
     record !== null &&
+    // Imported turns have no local owner. Only a new limit here can restart a moved chat.
+    !(cut.fence === 0 && 'movedFrom' in record) &&
     !cutPredatesProviderSwitch(record, cut) &&
     record.location.executionHostId === host.store.hostId &&
     !usageLimitAsleep(host.usageLimitAutoContinue, record) &&
@@ -220,13 +222,20 @@ export function resolvePublishedUsageLimitState(args: {
   const published = publishedUsageLimitContinue(cut, hold, state)
   const chainEligible =
     args.record?.provider === 'antigravity' ? cut.chain === 0 : isEligibleSwitchChain(cut.chain)
-  const canSwitch = chainEligible && published?.state === 'scheduled' && !published.limitedAccount
+  const canSwitch =
+    chainEligible &&
+    published?.state === 'scheduled' &&
+    (!published.limitedAccount || hold.spentHost)
   const earlier =
     canSwitch &&
     !hold.unknownReset &&
     args.record?.location.wslDistro === null &&
     args.now !== undefined
-      ? args.auto?.earliestSwitchResetAt?.(args.record, args.now, cut.turnEndedAt)
+      ? args.auto?.earliestSwitchResetAt?.(
+          hold.spentHost ? { ...args.record, launchedAccount: undefined } : args.record,
+          args.now,
+          cut.turnEndedAt
+        )
       : undefined
   return earlier &&
     args.now !== undefined &&
@@ -242,8 +251,7 @@ export function readUsageLimitCutDispositionForController(
   deps: UsageLimitContinueDeps,
   cold: UsageLimitColdCuts,
   holds: UsageLimitAccountHolds,
-  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>,
-  isEnabled: () => boolean
+  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>
 ): Promise<UsageLimitCutDisposition> {
   return cold.read(id, true, 'fresh').then((raw) => {
     const record = deps.host.store.getRecord(id)
@@ -255,7 +263,7 @@ export function readUsageLimitCutDispositionForController(
       turnItemId,
       continuable:
         cut !== null &&
-        isEnabled() &&
+        deps.host.usageLimitAutoContinue?.isEnabled(record?.provider) === true &&
         deps.host.ephemeralSession?.(id) !== true &&
         holds.schedulable(id, cut, deps.now()) &&
         record?.location.executionHostId === deps.host.store.hostId &&

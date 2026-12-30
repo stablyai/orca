@@ -5,12 +5,12 @@ import {
   type NativeChatShownPauses
 } from '../../conversation/turns/NativeChatLiveClock'
 import { isNativeChatThought } from '#shared/native-chat/transcript/row-content/native-chat-narration'
-import { agentJournalItemSubagentId } from '../../../../../../shared/agent-session/journal/agent-session-journal-producer'
+import { agentJournalItemSubagentId } from '#shared/agent-session/journal/agent-session-journal-producer'
 import {
   nativeChatWorkRunMember,
   nativeChatWorkRunSpans,
   type NativeChatWorkRunRow
-} from '../../../../../../shared/native-chat/transcript/folding/native-chat-work-run'
+} from '#shared/native-chat/transcript/folding/native-chat-work-run'
 import {
   type NativeChatRowTypography,
   estimateNativeChatRowHeight,

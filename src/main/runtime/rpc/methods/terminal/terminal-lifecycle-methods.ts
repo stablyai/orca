@@ -21,6 +21,7 @@ import { withTerminalCloseAttribution } from '../../terminal/terminal-close-attr
 import {
   TerminalCreateParams,
   TerminalFocus,
+  TerminalClose,
   TerminalHandle,
   TerminalReveal,
   TerminalWait
@@ -296,14 +297,19 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     name: 'terminal.close',
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-    params: TerminalHandle,
-    handler: async (params, context) => ({
+    params: TerminalClose,
+    handler: async ({ terminal, closing, expectedIncarnationId }, context) => ({
       close: await withTerminalCloseAttribution(
         'terminal.close',
         context,
         'terminal',
-        params.terminal,
-        () => context.runtime.parts.tabClose.closeTerminal(params.terminal)
+        terminal,
+        () => {
+          const { tabClose } = context.runtime.parts
+          return closing
+            ? tabClose.stopClaimedTerminal(terminal, closing, expectedIncarnationId)
+            : tabClose.closeTerminal(terminal)
+        }
       )
     })
   }),

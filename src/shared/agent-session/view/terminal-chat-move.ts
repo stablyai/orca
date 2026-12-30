@@ -3,6 +3,7 @@ import {
   nativeChatStopSendsSecondEscape,
   resolveNativeChatTranscriptAgent
 } from '../../native-chat/native-chat-agent-support'
+import type { TerminalCloseClaim } from '../../terminal/runtime/runtime-terminal-contracts'
 import { COMPOSER_FRAME_LINE } from '../../terminal/input/terminal-composer-draft'
 import {
   readUnsentTerminalInput,
@@ -18,7 +19,8 @@ type MoveStatus = Pick<
 export type TerminalChatMove = {
   agent: string
   conversationId: string
-  read: (closingAt?: number | null) => Promise<TerminalInputRead | null | undefined>
+  /** Reads the terminal, holding it for a close attempt when given one. */
+  read: (closing?: TerminalCloseClaim) => Promise<TerminalInputRead | null | undefined>
   status: () => MoveStatus | null | undefined
   press: (key: string) => Promise<unknown>
   ask: (stake: { stops: boolean; loss: UnsentTerminalLoss | null }) => Promise<boolean>
@@ -30,15 +32,15 @@ export type TerminalChatMoveResult =
   | {
       kind: 'ready'
       typed: number
-      holds: (closes?: boolean) => Promise<boolean>
+      /** Whether all is still as agreed; with an attempt's id, the host also holds it that way. */
+      holds: (closeId?: string) => Promise<boolean>
       mayClose: () => boolean
-      claimHolds: () => boolean
-      release: () => void
+      /** The host stops the terminal only for the attempt that holds it. */
+      hostHolds: boolean
     }
   | { kind: 'declined' | 'unknown' | 'unsaved'; words: string }
 
 export const TERMINAL_MOVE_READ_ROWS = 60
-export const TERMINAL_CLOSE_CLAIM_BUDGET_MS = 2_000
 
 const [ESC, UP, STOP_PRESSES, RECALL_PRESSES] = ['\x1b', '\x1b[A', 3, 12] as const
 const [STOP_WAIT_MS, STOP_SETTLE_MS, POLL_MS, RECALL_WAIT_MS] = [5_000, 1_000, 100, 300] as const
@@ -67,8 +69,8 @@ export async function readyTerminalForChat(
     const s = move.status()
     return s?.providerSession?.id === conversationId ? s : null
   }
-  const look = async (closingAt?: number | null) => {
-    const read = await move.read(closingAt)
+  const look = async (closing?: TerminalCloseClaim) => {
+    const read = await move.read(closing)
     const input = readUnsentTerminalInput(read)
     const status = current()
     if (!read || !input || !status) {
@@ -118,43 +120,19 @@ export async function readyTerminalForChat(
       const isSettled = (now: MoveStatus | null) =>
         now?.state === status.state && turnOf(now) === turnOf(status) && !replies(now)
       const total = typed + ownKeys
-      let claimedUntil: number | null = null
-      const releaseHost = () => void move.read(null).catch(() => {})
-      const holds = async (closes = false): Promise<boolean> => {
-        const startedAt = Date.now()
-        const again = await look(closes ? total : undefined).catch((err) => {
-          if (closes) {
-            releaseHost()
-          }
-          throw err
-        })
-        const ok =
+      const holds = async (closeId?: string): Promise<boolean> => {
+        const again = await look(closeId ? { id: closeId, typed: total } : undefined)
+        return (
           !isCancelled() &&
           again?.input.draft === input.draft &&
           again.typed === typed &&
+          again.read.composer?.claimed !== false &&
           isSettled(again.status)
-        if (closes) {
-          claimedUntil = ok ? startedAt + TERMINAL_CLOSE_CLAIM_BUDGET_MS : null
-          if (!ok && (!again || again.typed === typed)) {
-            releaseHost()
-          }
-        }
-        return ok
+        )
       }
       if (await holds()) {
-        return {
-          kind: 'ready',
-          typed: total,
-          holds,
-          mayClose: () => isSettled(current()),
-          claimHolds: () => claimedUntil === null || Date.now() < claimedUntil,
-          release: () => {
-            if (claimedUntil !== null) {
-              claimedUntil = null
-              releaseHost()
-            }
-          }
-        }
+        const mayClose = () => isSettled(current())
+        return { kind: 'ready', typed: total, holds, mayClose, hostHolds: !!read.composer }
       }
       continue
     }

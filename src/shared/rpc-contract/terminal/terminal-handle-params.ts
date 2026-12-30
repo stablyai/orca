@@ -18,6 +18,14 @@ export const TerminalHandle = lazyZodSchema(() =>
   })
 )
 
+export const TerminalClose = lazyZodSchema(() =>
+  TerminalHandle.extend({
+    // The attempt `terminal.read` holds the terminal for: stops the process only if that still
+    // stands, and leaves the pane to the caller. Only for hosts whose read answered `claimed`.
+    closing: z.object({ id: z.string().min(1).max(64), typed: z.number() }).optional()
+  })
+)
+
 export const TerminalAgentStatus = lazyZodSchema(() =>
   TerminalHandle.extend({
     // For callers that only check for `permission`, which the retry never finds; gated on TERMINAL_AGENT_STATUS_NO_RETRY_RUNTIME_CAPABILITY.
@@ -149,8 +157,8 @@ export const TerminalRead = lazyZodSchema(() =>
     // Old hosts strip screen and return streams; callers must read response.source.
     screen: z.literal(true).optional(),
     composer: z.literal(true).optional(),
-    // Non-null holds typing while closing at that count; null releases a cancelled hold.
-    closingAt: z.number().nullable().optional()
+    // Holds typing for this close attempt while the count stands; a null count gives up its hold.
+    closing: z.object({ id: z.string().min(1).max(64), typed: z.number().nullable() }).optional()
   }).refine((params) => !(params.screen === true && params.cursor !== undefined), {
     // Cursor pages accumulated output; screen is one current frame. Mixing them would attach misleading stream pagination metadata.
     message: 'Cursor cannot be combined with a screen read'

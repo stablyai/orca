@@ -4,6 +4,8 @@ import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { createAgentInterruptInference } from '@/components/terminal-pane/agent-status/input-inference/agent-interrupt-inference'
 import { moveStructuredAgentLaunchDraft } from '@/lib/agent-session/launch/structured-agent-session-launch-draft'
+import { moveNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-move'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { readNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { nativeChatComposerDraftWriteSettled } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
@@ -32,6 +34,28 @@ type CliChatResumeUnsentSource = {
   executionHostId: ExecutionHostId
 }
 
+async function resolveTerminal(
+  source: CliChatResumeUnsentSource,
+  target: RuntimeClientTarget,
+  signal?: AbortSignal
+): Promise<string> {
+  const pane = { paneKey: toHostSessionPaneKey(source.paneKey), worktreeId: source.workspaceId }
+  return (await callRuntimeRpc(target, 'terminal.resolvePane', pane, { signal })).terminal.handle
+}
+
+/** Gives the terminal back to typing at once; a release that gets lost lapses on the host. */
+export function releaseCliChatResumeClose(
+  source: CliChatResumeUnsentSource,
+  target: RuntimeClientTarget,
+  id: string
+): void {
+  void resolveTerminal(source, target)
+    .then((terminal) =>
+      callRuntimeRpc(target, 'terminal.read', { terminal, limit: 1, closing: { id, typed: null } })
+    )
+    .catch(() => {})
+}
+
 export async function readyCliChatResumeTerminal(
   source: CliChatResumeUnsentSource,
   target: RuntimeClientTarget,
@@ -39,12 +63,7 @@ export async function readyCliChatResumeTerminal(
   words: CliChatResumeWords,
   signal: AbortSignal
 ): Promise<Extract<TerminalChatMoveResult, { kind: 'ready' }> | null> {
-  const { terminal } = await callRuntimeRpc(
-    target,
-    'terminal.resolvePane',
-    { paneKey: toHostSessionPaneKey(source.paneKey), worktreeId: source.workspaceId },
-    { signal }
-  )
+  const terminal = await resolveTerminal(source, target, signal)
   const status = () => useAppStore.getState().agentStatusByPaneKey.get(source.paneKey)
   const inference = createAgentInterruptInference({
     paneKey: source.paneKey,
@@ -54,24 +73,20 @@ export async function readyCliChatResumeTerminal(
   const result = await readyTerminalForChat({
     agent: source.agent,
     conversationId: source.providerSessionId,
-    read: async (closingAt) => {
-      const params =
-        closingAt === null
-          ? { terminal: terminal.handle, limit: 1, closingAt: null }
-          : {
-              terminal: terminal.handle,
-              screen: true as const,
-              limit: TERMINAL_MOVE_READ_ROWS,
-              composer: true as const,
-              ...(closingAt === undefined ? {} : { closingAt })
-            }
-      const opts = closingAt === null ? {} : { signal }
-      return (await callRuntimeRpc(target, 'terminal.read', params, opts)).terminal
+    read: async (closing) => {
+      const params = {
+        terminal,
+        screen: true as const,
+        limit: TERMINAL_MOVE_READ_ROWS,
+        composer: true as const,
+        ...(closing ? { closing } : {})
+      }
+      return (await callRuntimeRpc(target, 'terminal.read', params, { signal })).terminal
     },
     status,
     press: async (key) => {
       const before = status() ?? null
-      const args = { terminal: terminal.handle, text: key }
+      const args = { terminal, text: key }
       await callRuntimeRpc(target, 'terminal.send', args, { signal })
       if (key === '\x1b') {
         void inference.observeInputIntent('plain-escape', before)
@@ -152,4 +167,15 @@ export function moveCliChatResumeDraft(source: CliChatResumeUnsentSource, sessio
     { sessionId, worktreeId: source.workspaceId, executionHostId: source.executionHostId },
     source.paneKey
   )
+}
+
+/** Undoes the move when the terminal stays after all. */
+export function returnCliChatResumeDraft(
+  source: CliChatResumeUnsentSource,
+  sessionId: string
+): void {
+  moveNativeChatComposerDraft(structuredAgentSessionDraftScopeKey(sessionId), source.paneKey, {
+    workspaceId: source.workspaceId,
+    executionHostId: source.executionHostId
+  })
 }

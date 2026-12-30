@@ -5,7 +5,7 @@ import {
 import { agentPermissionHostPlatform, permissionEnvNameMatches } from './agent-permission-env'
 
 /** Lets Claude Code run removals such as `rm` without a prompt in bypass mode. Any PermissionRequest hook turns it off. */
-export const CLAUDE_PERMISSION_GUARD_SKIP_ENV = 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS'
+const CLAUDE_PERMISSION_GUARD_SKIP_ENV = 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS'
 
 /** The values Claude Code reads as on. */
 export function skipsClaudePermissionGuard(

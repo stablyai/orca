@@ -177,26 +177,25 @@ export const TERMINAL_QUERY_METHODS = [
         limit: params.limit,
         screen: params.screen
       })
+      const { closing } = params
       const ptyId =
-        params.composer || params.closingAt === null
-          ? runtime.parts.input.handlePtyId(params.terminal)
-          : null
+        params.composer || closing ? runtime.parts.input.handlePtyId(params.terminal) : null
       if (!ptyId) {
         return { terminal }
       }
       const facts = runtime.parts.records.terminalRunFacts
-      if (params.closingAt === null) {
-        facts.releaseClose(ptyId)
+      if (closing?.typed === null) {
+        facts.releaseClose(ptyId, closing.id)
         return { terminal }
       }
       // Counted first, so a key typed during the read shows as a change next time.
       const typed = facts.readTypedInputRevision(ptyId)
-      if (params.closingAt !== undefined) {
-        facts.claimClose(ptyId, params.closingAt)
+      const claim = closing && {
+        claimed: facts.claimClose(ptyId, { id: closing.id, typed: closing.typed })
       }
       const cursor = await readCurrentCursor(runtime.parts, ptyId)
       const line = readWholeAgentInputLine(cursor, runtime.parts.agents.getPaneTerminalAgent(ptyId))
-      return { terminal: { ...terminal, composer: { line, typed } } }
+      return { terminal: { ...terminal, composer: { line, typed, ...claim } } }
     }
   }),
   defineMethod({
