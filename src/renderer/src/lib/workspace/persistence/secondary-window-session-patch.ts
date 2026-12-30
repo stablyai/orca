@@ -101,7 +101,7 @@ function ownedHostsForSecondaryWindow(
 }
 
 /** True when this window may write `hostId`. Secondary windows skip non-local partitions they own nothing on. */
-export function secondaryWindowOwnsPartition(hostId: ExecutionHostId): boolean {
+function secondaryWindowOwnsPartition(hostId: ExecutionHostId): boolean {
   if (!isSecondaryAppWindow() || hostId === LOCAL_EXECUTION_HOST_ID) {
     return true
   }
@@ -179,7 +179,7 @@ const SECONDARY_DISCARDED_PATCH_FIELDS: ReadonlySet<string> = new Set(
   SEAM_SECONDARY_DISCARDED_PATCH_FIELDS
 )
 
-export type SecondarySelectionState = {
+type SecondarySelectionState = {
   activeWorkspaceKey?: WorkspaceKey | PersonWorkspaceKey | null
   activeWorktreeId?: string | null
   activeWorkspaceExecutionHostId?: ExecutionHostId | null

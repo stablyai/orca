@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import type { SourceControlReviewBase } from '../../../../src/shared/source-control/decisions/source-control-base-ref-resolution'
 import { translate } from '../../i18n/mobile-i18n'
 import { takeReadWake, useUserOpenRead } from '../../query/user-open-intent'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { resolveMobileBranchBaseRefs } from '../branches/mobile-branch-base-ref'
+import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
+import { markBranchBasesStale, sharedBaseRefReads } from '../branches/branch-base-queries'
+import { baseRefReads, resolveMobileBranchBaseRefs } from '../branches/mobile-branch-base-ref'
 import type { MobileGitHistoryResult } from './git-history-reply-schema'
 import {
   appendMobileGitHistoryPage,
@@ -18,10 +21,12 @@ type Loaded = {
   pages: MobileGitHistoryPages
   baseRef: string | null
   review: SourceControlReviewBase | null
+  readAt: number
 }
 
 /** Reads the branch's commits page by page; reloads keep the shown pages until fresh ones land. */
 export function useMobileGitHistoryPages({
+  hostId,
   client,
   connState,
   worktreeId,
@@ -29,6 +34,7 @@ export function useMobileGitHistoryPages({
   refreshKey,
   refreshNonce
 }: {
+  hostId: string
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
@@ -36,6 +42,9 @@ export function useMobileGitHistoryPages({
   refreshKey: string
   refreshNonce: number
 }) {
+  const queryClient = useQueryClient()
+  const exec = useWorkspaceExecutionHost() ?? 'local'
+  const target = useMemo(() => ({ exec, worktree: worktreeId }), [exec, worktreeId])
   // Keep fetched pages, not formatted rows, so relative times follow a language switch.
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -67,7 +76,11 @@ export function useMobileGitHistoryPages({
         // The base PRs and rebases target; without one the host lists HEAD's whole history.
         // A failed lookup is a load failure; only a repo with no base gets HEAD's whole history.
         const readBaseRefs = () =>
-          resolveMobileBranchBaseRefs(client, worktreeId, { compareAgainstUpstream: false, review })
+          resolveMobileBranchBaseRefs(
+            sharedBaseRefReads(queryClient, { hostId, client }, target) ??
+              baseRefReads(client, worktreeId),
+            { compareAgainstUpstream: false, review }
+          )
         const readFrom = async (
           baseRef: string | null,
           fallback: string | null,
@@ -103,7 +116,8 @@ export function useMobileGitHistoryPages({
           setLoaded({
             pages: appendMobileGitHistoryPage(null, history.result),
             baseRef: history.baseRef,
-            review
+            review,
+            readAt: Date.now()
           })
         }
       } catch (err) {
@@ -124,7 +138,18 @@ export function useMobileGitHistoryPages({
       reloadingFirstPage.current = false
       setMoreState((prev) => (prev === 'loading' ? 'idle' : prev))
     }
-  }, [client, connState, reloadNonce, refreshKey, refreshNonce, review, worktreeId])
+  }, [
+    client,
+    connState,
+    hostId,
+    queryClient,
+    reloadNonce,
+    refreshKey,
+    refreshNonce,
+    review,
+    target,
+    worktreeId
+  ])
   useUserOpenRead(
     gitHistoryOpenKey(worktreeId),
     client !== null && connState === 'connected' && worktreeId !== ''
@@ -157,7 +182,17 @@ export function useMobileGitHistoryPages({
           )
           if (nextPages && generation.current === current) {
             setMoreState('idle')
-            setLoaded((prev) => (prev?.pages === pages ? { ...prev, pages: nextPages } : prev))
+            const readAt = Date.now()
+            setLoaded((prev) =>
+              prev?.pages === pages
+                ? {
+                    ...prev,
+                    pages: nextPages,
+                    // A changed branch is read again from its first page, which replaces every row.
+                    readAt: nextPages.items[0] === pages.items[0] ? prev.readAt : readAt
+                  }
+                : prev
+            )
           }
         } catch {
           if (generation.current === current) {
@@ -169,7 +204,10 @@ export function useMobileGitHistoryPages({
     [client, connState, loaded, moreState, worktreeId]
   )
 
-  const reload = useCallback(() => setReloadNonce((n) => n + 1), [])
+  const reload = useCallback(() => {
+    markBranchBasesStale(queryClient, hostId, target)
+    setReloadNonce((n) => n + 1)
+  }, [hostId, queryClient, target])
   const pull = useCallback(() => {
     setPulling(true)
     reload()

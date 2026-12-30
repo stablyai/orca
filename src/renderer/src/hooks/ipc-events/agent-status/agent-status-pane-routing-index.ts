@@ -45,7 +45,7 @@ export type AgentStatusPaneRoutingIndex = {
 }
 
 /** Deterministic build accounting for the memoization ratchet test and the routing benchmark. */
-export const agentStatusPaneRoutingIndexCounters = {
+const agentStatusPaneRoutingIndexCounters = {
   indexBuilds: 0,
   tabIndexBuilds: 0,
   tabVisits: 0,

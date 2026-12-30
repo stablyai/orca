@@ -5,12 +5,12 @@ import {
 } from '#shared/quick-open/quick-open-path-search'
 import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
 
-export type GitHubPRReviewerQueryState = {
+type GitHubPRReviewerQueryState = {
   query: string
   isTooLarge: boolean
 }
 
-export const GITHUB_PR_REVIEWER_QUERY_MAX_BYTES = 2 * 1024
+const GITHUB_PR_REVIEWER_QUERY_MAX_BYTES = 2 * 1024
 
 function isGitHubPRReviewerQueryTooLarge(
   query: string,

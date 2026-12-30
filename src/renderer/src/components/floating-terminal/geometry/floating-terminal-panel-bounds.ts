@@ -1,17 +1,17 @@
 import { isFiniteNumber } from '#shared/validation/finite-number'
 
-export const DEFAULT_PANEL_WIDTH = 920
-export const DEFAULT_PANEL_HEIGHT = 560
+const DEFAULT_PANEL_WIDTH = 920
+const DEFAULT_PANEL_HEIGHT = 560
 export const MIN_PANEL_WIDTH = 420
 export const MIN_PANEL_HEIGHT = 280
-export const MAXIMIZED_MARGIN = 12
-export const MAXIMIZED_BOTTOM_GAP = 36
+const MAXIMIZED_MARGIN = 12
+const MAXIMIZED_BOTTOM_GAP = 36
 export const TITLEBAR_SAFE_TOP = 36
 const DEFAULT_RIGHT_GAP = 24
 const DEFAULT_BOTTOM_GAP = 84
 const PANEL_EDGE_MARGIN = 8
 
-export const FLOATING_TERMINAL_PANEL_BOUNDS_STORAGE_KEY = 'orca-floating-terminal-panel-bounds-v1'
+const FLOATING_TERMINAL_PANEL_BOUNDS_STORAGE_KEY = 'orca-floating-terminal-panel-bounds-v1'
 
 export type FloatingTerminalPanelBounds = {
   left: number
@@ -20,8 +20,8 @@ export type FloatingTerminalPanelBounds = {
   height: number
 }
 
-export type FloatingTerminalPanelAnchorX = 'left' | 'right'
-export type FloatingTerminalPanelAnchorY = 'top' | 'bottom'
+type FloatingTerminalPanelAnchorX = 'left' | 'right'
+type FloatingTerminalPanelAnchorY = 'top' | 'bottom'
 
 export type FloatingTerminalAnchoredPanelBounds = {
   anchorX: FloatingTerminalPanelAnchorX
@@ -142,7 +142,7 @@ export function hasUsableFloatingTerminalPanelViewport(): boolean {
   )
 }
 
-export function canAnchorFloatingTerminalPanelBounds(): boolean {
+function canAnchorFloatingTerminalPanelBounds(): boolean {
   const viewport = getViewport()
   return (
     viewport.width >= MIN_PANEL_WIDTH + PANEL_EDGE_MARGIN * 2 &&
@@ -188,7 +188,7 @@ export function anchorFloatingTerminalPanelBounds(
   }
 }
 
-// A viewport-clamped axis was not changed by the user, so keep its saved size instead of persisting the shrunken one.
+// An axis the gesture left untouched keeps its saved anchor and size, so a later viewport change cannot move or shrink it.
 export function preserveClampedCommittedAxes(
   committed: FloatingTerminalPanelCommittedBounds,
   clamped: FloatingTerminalPanelBounds,
@@ -205,8 +205,8 @@ export function preserveClampedCommittedAxes(
         width: committed.width,
         height: committed.height
       }
-  const keepX = saved.width > reference.width && clamped.width === reference.width
-  const keepY = saved.height > reference.height && clamped.height === reference.height
+  const keepX = clamped.left === reference.left && clamped.width === reference.width
+  const keepY = clamped.top === reference.top && clamped.height === reference.height
   return {
     anchorX: keepX ? saved.anchorX : anchored.anchorX,
     offsetX: keepX ? saved.offsetX : anchored.offsetX,

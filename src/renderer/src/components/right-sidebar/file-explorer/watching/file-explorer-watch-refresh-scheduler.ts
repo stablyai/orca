@@ -7,7 +7,7 @@ import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-pla
 import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { createSubtreeMatcher } from './file-explorer-watcher-reconcile'
 
-export type FileExplorerWatchRefreshScheduler = {
+type FileExplorerWatchRefreshScheduler = {
   /** True when the request starts a new queued full refresh. */
   requestFullRefresh: () => boolean
   /** `grouped` dirs of one wave are read together, after its other dirs. */
@@ -18,7 +18,7 @@ export type FileExplorerWatchRefreshScheduler = {
   cancel: () => boolean
 }
 
-export type CreateFileExplorerWatchRefreshSchedulerParams = {
+type CreateFileExplorerWatchRefreshSchedulerParams = {
   refreshTree: (options: { canStartRead: () => boolean }) => Promise<FileExplorerTreeRefreshOutcome>
   refreshDir: (dirPath: string) => Promise<void>
   refreshDirGroup: UseFileExplorerTreeResult['refreshDirGroup']

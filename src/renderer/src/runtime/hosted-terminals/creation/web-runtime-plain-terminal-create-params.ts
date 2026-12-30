@@ -4,9 +4,9 @@ import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/ru
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import type { CreateWebRuntimeSessionTerminalArgs } from './terminal-create-contracts'
 
-export type CreateTerminalShellParams = { command?: string; shell?: string }
+type CreateTerminalShellParams = { command?: string; shell?: string }
 
-export async function resolveCreateTerminalShellParams(
+async function resolveCreateTerminalShellParams(
   environmentId: string,
   args: { command?: string; shell?: string }
 ): Promise<CreateTerminalShellParams> {

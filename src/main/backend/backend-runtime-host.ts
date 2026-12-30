@@ -1,11 +1,11 @@
+import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
 import { installCookieLimitReader } from '../rate-limits/cookie-limit-reader'
 import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
 import { installBackendHttpClient } from './backend-desktop-sync'
 import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
-import { BackendDocumentDelivery } from './backend-document-delivery'
 import { publishBackendSshHolds, restoreBackendSshHolds } from './backend-ssh-holds'
 import { createBackendNoticeSurface } from './backend-notifications'
-import { startBackendSsh } from './backend-ssh-ipc-registration'
+import { startBackendSsh, withServerStreams } from './backend-ssh-ipc-registration'
 import {
   BACKEND_DOCUMENT_OPEN,
   BACKEND_MAIN_WINDOW_LOADED,
@@ -19,7 +19,8 @@ import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_PUBLIC_USAGE_METHOD,
   UsageCallParams,
-  type BackendBootstrap
+  type BackendBootstrap,
+  type BackendDocumentBinding
 } from '#shared/backend/backend-service-contract'
 import {
   BACKEND_BROWSER_HOST,
@@ -86,7 +87,12 @@ import { installBackendTelemetry, type BackendTelemetryHost } from './backend-te
 
 export type DesktopBackendRuntimeHost = {
   terminal: ReturnType<typeof createBackendTerminalIpcHost>['direct']
-  invokeControl(method: string, params: unknown, signal: AbortSignal): Promise<unknown>
+  invokeControl(
+    method: string,
+    params: unknown,
+    signal: AbortSignal,
+    binding?: BackendDocumentBinding
+  ): Promise<unknown>
   invokeDocument: BackendDocumentOperation
 }
 
@@ -121,8 +127,12 @@ export async function startDesktopBackendRuntimeHost(args: {
   // Retain profile-state runtime admission until after Store writers stop (cleanups run in reverse).
   const profileAdmission = acquireProfileStateRuntimeAdmission(config.paths.userData)
   registerCleanup(() => profileAdmission.release())
-  const callHost = (params: BackendRuntimeCoreIpcHostParams) =>
-    control.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, params, abortSignal)
+  const callHost = (params: BackendRuntimeCoreIpcHostParams, signal?: AbortSignal) =>
+    control.call(
+      BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
+      params,
+      signal ? AbortSignal.any([signal, abortSignal]) : abortSignal
+    )
   const notifyHost = async (params: BackendRuntimeCoreIpcHostParams): Promise<void> => {
     await callHost(params).catch(() => {})
   }
@@ -202,6 +212,14 @@ export async function startDesktopBackendRuntimeHost(args: {
       supervised: true,
       desktopProfile: true,
       windowRestoresTerminals: config.windowRestoresTerminals,
+      elevatedTerminalRestart:
+        process.platform === 'win32' && config.restartElevatedTerminals
+          ? {
+              signal: abortSignal,
+              confirm: async () =>
+                (await callHost({ op: 'confirmElevatedRestart' })) === true && !abortSignal.aborted
+            }
+          : undefined,
       relayNetwork: () => httpClient?.relayNetwork,
       openBrowser: async (url, consoleOrigin) => {
         await callHost({ op: 'openExternal', url, consoleOrigin })
@@ -215,8 +233,13 @@ export async function startDesktopBackendRuntimeHost(args: {
         : {}),
       statusBarVisibility: statusBarVisibility.source,
       installDesktopAgentStatusPublisher: backendAgentStatusPublisher(hostSend, terminalIpcHost),
-      startDesktopSsh: (runtime, store) =>
-        startBackendSsh({
+      startDesktopSsh: (runtime, store) => {
+        runtime.parts.layout.remoteServerLayouts.partitions.overlay.setDesktopRun(
+          config.desktopLaunchId
+        )
+        return startBackendSsh({
+          userDataPath: config.paths.userData,
+          registerCleanup,
           onLaunchHoldsReady: () =>
             publishBackendSshHolds(
               (value) => void notifyHost({ op: 'sshHolds', value }),
@@ -229,7 +252,8 @@ export async function startDesktopBackendRuntimeHost(args: {
           hostSend,
           callHost,
           awaitAfterProfileSave
-        }),
+        })
+      },
       prepareCliLauncher: async () => {},
       prepareSecrets: async () => {
         await prepareDesktopBackendSecrets(
@@ -316,30 +340,8 @@ export async function startDesktopBackendRuntimeHost(args: {
   registerCleanup(() => documentLifecycle.dispose())
 
   return {
-    terminal: {
-      ...terminalDirect,
-      onAdmit: (binding, send) => {
-        const delivery =
-          process.parentPort && binding.trust === 'full'
-            ? new BackendDocumentDelivery(send)
-            : undefined
-        if (documentLifecycle.admit(binding, delivery)) {
-          terminalDirect.onAdmit(binding, delivery?.send ?? send)
-        }
-      },
-      onStream(binding, frame) {
-        if (frame.t === 'receipt') {
-          documentLifecycle.delivery(binding)?.confirm(frame.p)
-        } else {
-          terminalDirect.onStream(binding, frame)
-        }
-      },
-      onRetire: (binding, reason) => {
-        terminalDirect.onRetire(binding, reason)
-        documentLifecycle.retire(binding)
-      }
-    },
-    async invokeControl(method, params, signal) {
+    terminal: withServerStreams(terminalDirect, documentLifecycle, runtime, store),
+    async invokeControl(method, params, signal, binding) {
       if (method === BACKEND_BROWSER_ROWS) {
         return updateBrowserRows(params)
       }
@@ -372,6 +374,16 @@ export async function startDesktopBackendRuntimeHost(args: {
       params = documentLifecycle.authorize(params)
       if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
         const invoke = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
+        if (
+          process.parentPort &&
+          BACKEND_EMULATOR_INVOKES.some((channel) => channel === invoke.channel)
+        ) {
+          const owner = binding && documentLifecycle.deviceSender(binding)
+          if (!owner) {
+            throw new Error('The document has ended.')
+          }
+          return coreIpcHost.invoke(invoke, signal, owner)
+        }
         // Settings sends no owner. Quit Completely must never sweep a replacement backend.
         if (
           invoke.channel === 'pty:management:killAll' &&

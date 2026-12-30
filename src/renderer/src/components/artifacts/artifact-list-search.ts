@@ -10,9 +10,9 @@ import { artifactName, artifactTypeLabel } from './artifact-display-labels'
 import type { Translate } from '../../i18n/use-translate'
 
 /** Pasted queries above this are clamped so filtering never runs on unbounded input. */
-export const ARTIFACT_LIST_SEARCH_QUERY_MAX_BYTES = 2 * 1024
+const ARTIFACT_LIST_SEARCH_QUERY_MAX_BYTES = 2 * 1024
 
-export function artifactSearchHaystack(item: ArtifactListItem, t?: Translate): string {
+function artifactSearchHaystack(item: ArtifactListItem, t?: Translate): string {
   return foldSearchText(
     [
       artifactName(item),
@@ -34,7 +34,7 @@ export function clampArtifactListSearchQuery(
 }
 
 /** Active query, or null when the list must stay unfiltered. */
-export function activeArtifactListSearchQuery(
+function activeArtifactListSearchQuery(
   rawQuery: string,
   maxBytes = ARTIFACT_LIST_SEARCH_QUERY_MAX_BYTES
 ): ComposedSearchQuery | null {
