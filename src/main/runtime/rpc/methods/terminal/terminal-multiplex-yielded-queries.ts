@@ -163,7 +163,11 @@ export function markYieldedQueriesDiscardedInFrames(
 export function outputFrameText(frame: TerminalOutputFrameChunk): string {
   // Seqs count UTF-16 units. Buffer keeps a leading byte order mark, which TextDecoder drops, shifting every position.
   const text = Buffer.from(frame.bytes).toString('utf8')
-  return frame.opcode === undefined ? text : (JSON.parse(text) as { data: string }).data
+  if (frame.opcode === undefined) {
+    return text
+  }
+  const span: { data: string } = JSON.parse(text)
+  return span.data
 }
 
 /** Splits a held frame where the snapshot ends; one frame can join output from both sides of it. */

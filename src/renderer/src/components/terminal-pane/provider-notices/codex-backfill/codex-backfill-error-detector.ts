@@ -1,4 +1,4 @@
-import { CODEX_BACKFILL_TIMEOUT_SIGNATURE } from '../../../../../../shared/terminal/output/terminal-covered-output-signals'
+import { CODEX_BACKFILL_TIMEOUT_SIGNATURE } from '#shared/terminal/output/terminal-covered-output-signals'
 import { flattenRetainedSlice } from '../../../../../../shared/text/flatten-retained-slice'
 
 export const CODEX_BACKFILL_RECOVERY_NOTICE = [
