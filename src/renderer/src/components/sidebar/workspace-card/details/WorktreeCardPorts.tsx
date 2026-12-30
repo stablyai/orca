@@ -19,7 +19,7 @@ import {
   resolvePortOpenInOrcaBrowser
 } from '@/lib/workspace-ports/workspace-port-browser-open'
 import { useLocalhostLabelRouteForPort } from '@/lib/workspace-ports/workspace-port-localhost-label-selector'
-import { addressForPort } from '@/lib/workspace-ports/workspace-port-urls'
+import { addressForPort, copyAddressForPort } from '@/lib/workspace-ports/workspace-port-urls'
 import type { WorkspacePort } from '../../../../../../shared/workspace/ports/workspace-ports'
 import { DetailHeader } from '../metadata/WorktreeCardMetadataControls'
 import {
@@ -125,6 +125,7 @@ function WorktreePortRow({
       ? `PID ${port.pid}`
       : t('auto.components.sidebar.WorktreeCardPorts.unknownProcess', 'Unknown process'))
   const address = addressForPort(port)
+  const copyAddress = copyAddressForPort(port)
   const canStop = canStopWorkspacePort(port)
   const openBrowserLabel = t(
     'auto.components.sidebar.WorktreeCardPorts.33bc7d7495',
@@ -170,7 +171,7 @@ function WorktreePortRow({
     ]
   )
 
-  const { copyText, status: copyStatus } = useClipboardTextCopyFeedback(address, {
+  const { copyText, status: copyStatus } = useClipboardTextCopyFeedback(copyAddress, {
     writeText: copyPortText
   })
   const handleCopy = (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -282,7 +283,7 @@ function WorktreePortRow({
           </PortAction>
           <PortAction
             label={t('auto.components.sidebar.WorktreeCardPorts.c8067a829a', 'Copy {{value0}}', {
-              value0: address
+              value0: copyAddress
             })}
             onClick={handleCopy}
           >
@@ -295,7 +296,7 @@ function WorktreePortRow({
           <span role="status" className="sr-only">
             {copyStatus === 'copied' &&
               t('auto.components.sidebar.WorktreeCardPorts.c89f290e25', 'Copied {{value0}}', {
-                value0: address
+                value0: copyAddress
               })}
           </span>
           <PortAction
