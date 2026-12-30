@@ -12,6 +12,7 @@ import {
 } from '../../shared/file-access/cross-platform-path'
 import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import { createAgentCliCachedLookup, type AgentCliCachedLookup } from './agent-cli-cached-lookup'
+import { windowsDiscovery } from '../worker-thread-child-process/windows-discovery'
 import {
   getStampedLookup,
   lookupMiseOwner,
@@ -99,14 +100,12 @@ async function askMise(
   timeoutMs: number
 ): Promise<{ stdout: string; stderr: string } | null> {
   // Run from the home folder, as the version check is, so both read the same mise config.
-  const result = await runProcess({
-    program: mise,
-    args,
-    cwd: homedir(),
-    env,
-    timeoutMs,
-    maxOutputBytes: 1024 * 1024
-  }).catch(() => null)
+  const spec = { program: mise, args, cwd: homedir(), env, timeoutMs, maxOutputBytes: 1024 * 1024 }
+  const result = await (windowsDiscovery?.runVersion ?? runProcess)(spec).catch((error: unknown) =>
+    windowsDiscovery?.abandoned(error)
+      ? { timedOut: true, code: null, stdout: '', stderr: '' }
+      : null
+  )
   if (result?.timedOut) {
     throw new Error(`mise ${args[0]} did not answer in ${timeoutMs / 1000} s`)
   }

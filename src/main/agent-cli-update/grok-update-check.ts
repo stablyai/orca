@@ -11,6 +11,7 @@ import {
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
+import { windowsDiscovery } from '../worker-thread-child-process/windows-discovery'
 import {
   createAgentCliCachedLookup,
   type AgentCliCachedLookup,
@@ -116,7 +117,7 @@ function checkAnswer(stdout: string): { latestVersion?: unknown; error?: unknown
  * was installed and its channel, mirror and version settings, so no copy of those rules can drift.
  */
 async function grokUpdateCheckVersion(program: string, env: Env | undefined): Promise<string> {
-  const result = await runProcess(
+  const result = await (windowsDiscovery?.runVersion ?? runProcess)(
     {
       program,
       args: ['update', '--check', '--json'],

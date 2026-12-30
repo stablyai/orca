@@ -383,6 +383,7 @@ describe('Windows hook post program placement', () => {
         now += 3_300
         return processOut({ code: 17, timedOut: false })
       },
+      preparePipedProbe: unused,
       spawnShell: unused,
       query: unused
     })
