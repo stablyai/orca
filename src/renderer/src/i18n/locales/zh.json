@@ -7735,9 +7735,7 @@
           "confirmPermanent": "此操作无法撤销",
           "failed": "无法删除技能",
           "hostUnresolved": "仍在查找存储这些技能的计算机",
-          "hostUpdateRequired": "请更新所选机器上的 Orca 以删除技能",
           "nothingOne": "无法从这里删除该技能",
-          "hostUnavailable": "无法连接所选计算机，请刷新后重试",
           "nothing_other": "所选的 {{count}} 个技能均无法从此处删除",
           "nothing_one": "所选的 {{count}} 个技能无法从此处删除。"
         },
@@ -17670,6 +17668,13 @@
             "createInProgress": "正在创建 PR...",
             "workspaceHostUnresolved": "无法解析工作区主机。请刷新工作区后重试",
             "branchDiscoveryFailed": "分支发现失败"
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "基础分支，{{value0}}",
+            "pushAndCreateDraft": "推送并创建草稿 {{value0}}",
+            "createDraft": "创建草稿 {{value0}}",
+            "generate": "生成标题和描述",
+            "stop": "停止生成标题和描述"
           }
         }
       },
