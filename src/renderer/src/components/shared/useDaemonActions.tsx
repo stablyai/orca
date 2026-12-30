@@ -37,8 +37,6 @@ type PendingConfirm =
       adoptedNonce: string
       relay?: 'review' | 'confirm'
       silent?: true
-      /** The silent service answered instead of being ended; Orca is connected to it again. */
-      answered?: true
     }
   | null
 
@@ -60,13 +58,16 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
   const [error, setError] = useState<string | null>(null)
   const mountedRef = useMountedRef()
   const latestChoiceRef = useRef(0)
+  /** The silent service answered instead of being ended, so its panes reopen once the questions end. */
+  const answeredRef = useRef(false)
 
   const changePending = useCallback(
     (kind: PendingConfirm): void => {
       setError(null)
       const choice = ++latestChoiceRef.current
       if (kind !== 'restart') {
-        if (kind === null && typeof pending === 'object' && pending?.answered) {
+        if (kind === null && answeredRef.current) {
+          answeredRef.current = false
           notifyTerminalServiceReachable()
         }
         setPending(kind)
@@ -82,7 +83,7 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
           }
         })
     },
-    [mountedRef, pending]
+    [mountedRef]
   )
 
   // Keep it open on failure so the same confirmation can retry in place.
@@ -121,6 +122,7 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
       const result = await window.api.pty.management.restart(approval?.adoptedNonce)
       terminalsRestarted = result.success || result.reason === 'relay-failed'
       if (terminalsRestarted) {
+        answeredRef.current = false
         notifyTerminalServiceReachable()
       }
       if (result.success) {
@@ -136,8 +138,10 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
       } else if (result.reason === 'confirmation-required') {
         next = {
           adoptedNonce: result.adoptedNonce,
-          relay: approval?.relay ? 'confirm' : undefined,
-          answered: approval?.silent
+          relay: approval?.relay ? 'confirm' : undefined
+        }
+        if (approval?.silent) {
+          answeredRef.current = true
         }
         outcome = null
       } else if (result.reason === 'relay-failed') {

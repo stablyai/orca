@@ -126,11 +126,17 @@ export async function attemptStablePaneAttach(
 
 /** Whether an attach held for an unasked daemon can now ask more daemons than it did. */
 async function canAskMoreDaemons(error: unknown, asked: DaemonProvider | null): Promise<boolean> {
+  if (!(error instanceof Error)) {
+    return false
+  }
+  // Another pane's rescan or a late start may have landed while this attach asked the older provider.
+  const replaced = getDaemonProvider() !== asked
+  if (error.message === PANE_OWNER_SILENT_DAEMON_ERROR) {
+    return replaced
+  }
   return (
-    error instanceof Error &&
     error.message === PANE_OWNER_UNASKED_DAEMON_ERROR &&
-    // Another pane's rescan may have landed while this attach asked the older provider.
-    (getDaemonProvider() !== asked || (await adoptUnaskedOlderDaemons()))
+    (replaced || (await adoptUnaskedOlderDaemons()))
   )
 }
 
