@@ -54,6 +54,15 @@ function ended(
   }
 }
 
+function asked(label: string, id: string, thread = settled): SidebarThread {
+  const { paneEntry } = thread
+  return {
+    ...thread,
+    paneKey: id,
+    paneEntry: paneEntry && { ...paneEntry, userAttention: { label, at: paneEntry.updatedAt } }
+  }
+}
+
 /** One thread for each thing a row's corner can say. */
 const STATES: SidebarThread[] = [
   byId('totals'),
@@ -76,6 +85,8 @@ const STATES: SidebarThread[] = [
     outcome: 'failure',
     failure: { error: 'rate_limit', message: 'You’ve hit your session limit · resets 3pm' }
   }),
+  asked('2 decisions, 1 to do', 'asked'),
+  asked('Pick which of the three migration plans to run on the staging database', 'asked-long'),
   byId('lockfile'),
   ended('stopped', 'Rename the settings tabs', { outcome: 'cancellation' }),
   ended('unconfirmed', 'Sort the imports', { outcome: 'unconfirmed' }),

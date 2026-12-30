@@ -5,7 +5,7 @@ import { threadAgentStateLabel } from '../../../activity/threads/activity-thread
 import { sidebarWorkspaceName } from '../../workspace-card/identity/worktree-card-title-display'
 import type { SidebarThread } from '../thread-record'
 import { threadRowTitle } from './thread-list-title'
-import { threadMark, threadStarted, type ThreadMark } from './thread-mark'
+import { threadAsk, threadMark, threadStarted, type ThreadMark } from './thread-mark'
 import { threadMarkWords } from './thread-mark-words'
 import { useChatHitUsageLimit } from './use-chat-usage-limit'
 import { useThreadHostName } from './use-thread-host-name'
@@ -35,7 +35,7 @@ function threadStatus(
   if (thread.saved) {
     return t('threads.closed', 'Closed')
   }
-  const words = mark && threadMarkWords(mark, t)?.[0]
+  const words = mark && threadMarkWords(mark, t, threadAsk(thread))?.[0]
   if (words) {
     return words
   }
@@ -78,6 +78,7 @@ export function useThreadRowFacts(
     workspace,
     host,
     mark,
+    ask: threadAsk(thread),
     agent,
     status,
     label: [title, agent, fullPlace, statusLabel].filter(Boolean).join(', ')

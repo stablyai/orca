@@ -4,7 +4,8 @@ import type { ThreadMark } from './thread-mark'
 /** A mark in one or two words; active states and unread dots need none. */
 export function threadMarkWords(
   mark: ThreadMark,
-  t: Translate
+  t: Translate,
+  ask?: string
 ): [words: string, className: string] | null {
   switch (mark) {
     case 'working':
@@ -17,6 +18,9 @@ export function threadMarkWords(
     case 'blocked':
     case 'permission':
       return [t('sidebar.cardSlot.needsYou', 'Needs you'), 'text-agent-question-text']
+    case 'asked':
+      // The place beside it keeps room for its name.
+      return ask ? [ask, 'max-w-36 text-foreground'] : null
     case 'woke':
       return [t('threads.snooze.woke', 'Woke'), 'text-foreground']
     case 'limited':

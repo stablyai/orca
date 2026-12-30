@@ -421,7 +421,8 @@
       "workspaceUnread": "Unread in this workspace",
       "unreadTab": "Unread tab",
       "detailsRow": "Details row",
-      "askedLabel": "A hook or script asked for you: {{label}}"
+      "askedLabel": "A hook or script asked for you: {{label}}",
+      "asked": "Asked for you"
     },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"

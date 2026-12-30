@@ -16,6 +16,16 @@ export function ThreadMarkGlyph({
   quiet?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  if (mark === 'asked') {
+    return (
+      <span
+        aria-label={t('sidebar.cardSlot.asked', 'Asked for you')}
+        className="flex size-3.5 items-center justify-center"
+      >
+        <span className="size-2 rounded-full bg-unread" />
+      </span>
+    )
+  }
   // Only an unread finish has a mark.
   if (mark === 'unread' || mark === 'done') {
     return (
