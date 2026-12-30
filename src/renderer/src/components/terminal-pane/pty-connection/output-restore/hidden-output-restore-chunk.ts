@@ -179,7 +179,8 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
   }
 
   session.queueLiveChunkDuringRestore = function (data: string, meta?: PtyDataMeta): void {
-    if (!data) {
+    // A part of a status report draws nothing, but what an image shows is read through without gaps.
+    if (!data && !meta?.unstrippedData) {
       return
     }
     const ptyId = session.transport.getPtyId()
@@ -217,7 +218,7 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     snapshotSeq: number | undefined
   ): string | null {
     const coveredSeq = Math.max(snapshotSeq ?? 0, chunk.coveredThroughSeq ?? 0)
-    if (coveredSeq === 0 || typeof chunk.seq !== 'number') {
+    if (coveredSeq === 0 || typeof chunk.seq !== 'number' || !chunk.data) {
       return chunk.data
     }
     const rawLength = chunk.rawLength ?? chunk.data.length

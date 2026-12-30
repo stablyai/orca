@@ -52,7 +52,7 @@ export function createPushedImageSignalWriter(
     const rawLength = chunk.seq - startSeq
     const text = chunk.unstrippedData?.slice(-rawLength) ?? chunk.data
     if (startSeq > pushedImage.readThrough) {
-      // Output without text is never kept, so what was read before it does not go on here.
+      // Output between the two never came here, so what was read before does not go on.
       pushedImageSignals = new CoveredOutputSignals()
       pushedImageSignals.read(chunk.unstrippedData?.slice(0, -rawLength) ?? '')
     }
