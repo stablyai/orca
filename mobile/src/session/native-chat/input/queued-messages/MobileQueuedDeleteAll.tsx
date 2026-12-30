@@ -18,16 +18,13 @@ export function MobileQueuedDeleteAll({
   pending,
   disabled,
   givesSendAllGap,
-  foldable,
   onConfirm
 }: {
   ids: readonly string[]
   pending: boolean
   disabled: boolean
-  /** Paused with Send all shown: the gap after Send all comes out of this button's empty side. */
+  /** Paused with Send all shown: on their own line, the wider gap comes out of this button's empty side. */
   givesSendAllGap: boolean
-  /** The fold chevron follows this button on the one-line header. */
-  foldable: boolean
   onConfirm: () => void
 }): React.JSX.Element {
   const styles = useThemedStyles(queuedMessageStylesSheet)
@@ -35,10 +32,6 @@ export function MobileQueuedDeleteAll({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const largeText = useLargeSystemText()
-  // On one line the chevron's empty side lies on top, so a tap there folds; without a chevron there is room.
-  const gapStyle = largeText
-    ? { marginLeft: -spacing.sm }
-    : foldable && { marginRight: -spacing.sm }
   const [asked, setAsked] = useState<{ ids: readonly string[]; open: boolean } | null>(null)
   // A changed list closes the question, so a confirm never deletes a message it did not count.
   const asking = asked?.open === true && asked.ids.join('\u0000') === ids.join('\u0000')
@@ -52,7 +45,11 @@ export function MobileQueuedDeleteAll({
         label={label}
         icon={<Trash2 size={type.fontSize} color={colors.textPrimary} strokeWidth={2} />}
         iconOnly
-        style={[styles.headerAction, styles.card, givesSendAllGap && gapStyle]}
+        style={[
+          styles.headerAction,
+          styles.card,
+          givesSendAllGap && largeText && { marginLeft: -spacing.sm }
+        ]}
         spinnerColor={colors.textPrimary}
         pending={pending}
         disabled={disabled}

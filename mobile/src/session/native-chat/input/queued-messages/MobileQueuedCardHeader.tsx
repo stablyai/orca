@@ -140,7 +140,7 @@ export function MobileQueuedCardHeader({
           style={[
             styles.headerActionsLine,
             paused && styles.headerPaused,
-            paused && { columnGap: spacing.sm }
+            paused && sendAll && { columnGap: spacing.sm }
           ]}
         >
           {controls}

@@ -238,7 +238,6 @@ export function MobileNativeChatQueuedMessages({
         pending={busyIds.get(QUEUE_KEY) === 'deleteAll'}
         disabled={clearBusy}
         givesSendAllGap={pause != null && shownSendAll !== undefined}
-        foldable={foldable}
         onConfirm={clearAll}
       />
     ) : null
