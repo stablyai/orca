@@ -466,6 +466,17 @@ describe('Headless API Tests', function (): void {
       lineEquals(1, 'ijklmnoZ');
     });
 
+    it('forgets the discarded ConPTY suffix when clear retains the cursor row', async () => {
+      term = new Terminal({ rows: 10, cols: 5, windowsPty: { backend: 'conpty', buildNumber: 26100 }, allowProposedApi: true });
+      await writeSync('XXXXXXX\r'.repeat(3) + 'end\r');
+      term.resize(8, 10);
+      term.clear();
+      term.resize(12, 10);
+      strictEqual(term.buffer.active.cursorX, 7);
+      await writeSync('Z');
+      lineEquals(0, 'XXXXXXXZ');
+    });
+
     it('leaves the ConPTY cursor in place after a horizontal scroll', async () => {
       term = new Terminal({ rows: 10, cols: 5, windowsPty: { backend: 'conpty', buildNumber: 26100 }, allowProposedApi: true });
       await writeSync('XXXXXXX\r'.repeat(3) + 'end\r');
