@@ -117,15 +117,11 @@ export class ChatAppWorkingPosts {
       }
       this.posts.set(externalId, post)
       void this.deps.outbox
-        .working(
-          account,
-          externalId,
-          turnStatusText({}),
-          question.message,
-          post.stop && [post.stop]
-        )
-        .then((at) => {
+        .working(account, externalId, turnStatusText({}), question, post.stop && [post.stop])
+        .then((shown) => {
+          const { at } = shown ?? {}
           post.at = at
+          post.stop = shown?.buttons[0]
           this.savePost(post)
           if (!at && this.posts.get(externalId) === post) {
             this.posts.delete(externalId)
@@ -148,7 +144,10 @@ export class ChatAppWorkingPosts {
   ): Promise<ChatPressed> {
     const { id, at, button } = press
     const post = [...this.posts.values()].find(({ stop }) => stop?.id === button)
-    const chat = parsePluginConversation(post?.conversation ?? '').chat
+    const chat = this.deps.state.chatNow(
+      account,
+      parsePluginConversation(post?.conversation ?? '').chat
+    )
     if (!post || post.account !== account || !isPressedAt(post.at ?? { chat }, at)) {
       return NOTHING
     }
@@ -196,7 +195,7 @@ export class ChatAppWorkingPosts {
       if (at && mayEdit && !this.calls.has(at) && text && text !== post.text) {
         post.text = text
         post.nextEditAt = Date.now() + EDIT_GAP_MS
-        const edit = live.edit(at, { text }).then((said) => {
+        const edit = live.edit(at, { text, buttons: post.stop ? [post.stop] : [] }).then((said) => {
           this.calls.delete(at)
           if (said.kind === 'later') {
             post.nextEditAt = Date.now() + (said.afterMs ?? EDIT_GAP_MS)
@@ -266,7 +265,7 @@ export class ChatAppWorkingPosts {
       this.tries.set(live, [...tries, at])
       clearTimeout(this.waits.get(account)?.timer)
       const isLimit = said.kind === 'later'
-      const ms = (isLimit && said.afterMs) || RETRY_MS
+      const ms = (isLimit ? said.afterMs : undefined) ?? RETRY_MS
       const again = () => this.waits.delete(account) && this.clean(account)
       const timer = setTimeout(again, Math.min(Math.max(ms, 1_000), 60 * RETRY_MS))
       timer.unref?.()

@@ -84,7 +84,16 @@ export async function packChat(
         for (;;) {
           const step = await copy.next()
           if (step.kind === 'complete') {
-            return { file: { id, ...step.file! }, installationId, ...copy.position! }
+            const { appendAssets } = await import('./chat-move-assets')
+            const file = await appendAssets(
+              database.stateDirectory,
+              sessionId,
+              path,
+              id,
+              step.file!.byteLength,
+              step.refs!
+            )
+            return { file: { id, ...file }, installationId, ...copy.position! }
           }
         }
       } finally {
