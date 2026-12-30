@@ -1,6 +1,5 @@
 import type { Readable, Writable } from 'node:stream'
 import { StringDecoder } from 'node:string_decoder'
-import { createIncrementalNdjsonFramer } from '../json-stream/main-process-ndjson-framer'
 
 export const RUNTIME_IPC_PIPES = '--runtime-ipc-pipes'
 
@@ -71,16 +70,33 @@ export function createRuntimePipeTransport(
     },
     onMessage(listener: (message: unknown) => void) {
       const decoder = new StringDecoder('utf8')
-      const framer = createIncrementalNdjsonFramer(
-        (message) => {
-          if (connected) {
-            listener(message)
+      const parts: string[] = []
+      input.on('data', (chunk: Buffer) => {
+        const text = decoder.write(chunk)
+        let start = 0
+        while (connected && start < text.length) {
+          const end = text.indexOf('\n', start)
+          if (end === -1) {
+            parts.push(text.slice(start))
+            return
           }
-        },
-        () => close(new Error('Invalid runtime IPC frame')),
-        { maxLineBytes: Infinity }
-      )
-      input.on('data', (chunk: Buffer) => framer.feed(decoder.write(chunk)))
+          parts.push(text.slice(start, end))
+          const line = parts.join('')
+          parts.length = 0
+          start = end + 1
+          if (/^\s*$/.test(line)) {
+            continue
+          }
+          let message: unknown
+          try {
+            message = JSON.parse(line)
+          } catch {
+            close(new Error('Invalid runtime IPC frame'))
+            return
+          }
+          listener(message)
+        }
+      })
     }
   }
 }
