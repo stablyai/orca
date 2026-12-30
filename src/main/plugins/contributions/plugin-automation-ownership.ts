@@ -1,5 +1,7 @@
 import type { Automation, AutomationUpdateInput } from '#shared/automations/automation-definition'
 import type { PluginServiceOptions } from '../plugin-service-options'
+import { isChatAppTakenBack } from '../chat-apps/chat-app-approval'
+import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { onPluginRemoved } from '../installation/plugin-removal-events'
 
 type PluginStateSource = {
@@ -7,6 +9,7 @@ type PluginStateSource = {
     PluginServiceOptions,
     'isPluginSystemEnabled' | 'getDisabledPlugins' | 'getPluginKillListEntry'
   >
+  findValidPlugin(pluginKey: string): ValidDiscoveredPlugin | null
   whenReady(): Promise<void>
   onChanged(listener: () => void): () => void
 }
@@ -23,21 +26,23 @@ type AutomationSource = {
 
 /**
  * Whether the person took the plugin away from this automation: uninstalled it after creating it
- * (`removedAt`), disabled it or all plugins, or Orca blocked it. Only these settings and the
- * uninstall itself count; a plugin missing from a discovery (an unreadable folder, a failed scan)
- * keeps its automations.
+ * (`removedAt`), disabled it or all plugins, or Orca blocked it or took its version back. Only
+ * these settings and the uninstall itself count; a plugin missing from a discovery (an unreadable
+ * folder, a failed scan) keeps its automations.
  */
-export function pluginOwnershipEnded(
-  options: PluginStateSource['options'],
+function pluginOwnershipEnded(
+  service: Pick<PluginStateSource, 'options' | 'findValidPlugin'>,
   removedAt: ReadonlyMap<string, number>,
   automation: Pick<Automation, 'createdAt'> & { createdBy: { pluginKey: string } }
 ): boolean {
+  const { options } = service
   const pluginKey = automation.createdBy.pluginKey
   return (
     automation.createdAt <= (removedAt.get(pluginKey) ?? -Infinity) ||
     !options.isPluginSystemEnabled() ||
     options.getDisabledPlugins().includes(pluginKey) ||
-    options.getPluginKillListEntry?.(pluginKey) != null
+    options.getPluginKillListEntry?.(pluginKey) != null ||
+    isChatAppTakenBack(service.findValidPlugin(pluginKey))
   )
 }
 
@@ -69,7 +74,7 @@ export function installPluginAutomationOwnershipEnd(
           (automation) =>
             automation.createdBy?.kind === 'plugin' &&
             automation.createdBy.endedAt === undefined &&
-            pluginOwnershipEnded(service.options, removedAt, {
+            pluginOwnershipEnded(service, removedAt, {
               createdAt: automation.createdAt,
               createdBy: automation.createdBy
             })

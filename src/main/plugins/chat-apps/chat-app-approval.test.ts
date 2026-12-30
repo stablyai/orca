@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -31,6 +31,8 @@ afterEach(async () => {
   await rm(folder, { recursive: true, force: true })
   vi.restoreAllMocks()
 })
+
+const listFile = () => join(folder, 'plugins-data', 'plugin-approved-chat-apps.json')
 
 type Entry = Partial<Omit<ApprovedChatApps['plugins'][number], 'withdrawn'>> & {
   withdrawn?: unknown
@@ -154,6 +156,73 @@ it('stops a version that Orca takes back, for good', async () => {
   expect(await again.load()).toBe(0)
 })
 
+it.each([
+  ['from the future', '2999-01-01T00:00:00Z'],
+  ['older than the one Orca has', '2025-01-01T00:00:00Z']
+])('stops a version that a list takes back whose date is %s', async (_, generatedAt) => {
+  const { contentHash, consentFingerprint } = await installChat()
+  const { load, service } = await startOrca(contentHash, consentFingerprint)
+  publish('2026-01-01T00:00:00Z', { contentHash })
+  expect(await load()).toBe(1)
+  publish(generatedAt, { contentHash, version: '', withdrawn: { reason: 'It tells others.' } })
+  expect(await load()).toBe(0)
+  await service.dispose()
+  answer = () => new Response('gone', { status: 503 })
+  const again = await startOrca(contentHash, consentFingerprint)
+  expect(await again.load()).toBe(0)
+  // The wrong date itself was not kept: later lists still count.
+  publish('2026-01-02T00:00:00Z', { contentHash: 'a'.repeat(64) })
+  await again.load()
+  expect(await readFile(listFile(), 'utf8')).toContain('2026-01-02')
+})
+
+it('stops a version that Orca takes back while the disk is full', async () => {
+  const { contentHash, consentFingerprint } = await installChat()
+  const { load } = await startOrca(contentHash, consentFingerprint)
+  publish('2026-01-01T00:00:00Z', { contentHash })
+  expect(await load()).toBe(1)
+  await rm(listFile())
+  await mkdir(join(listFile(), 'in the way'), { recursive: true })
+  publish('2026-01-02T00:00:00Z', { contentHash, withdrawn: { reason: 'It tells others.' } })
+  expect(await load()).toBe(0)
+})
+
+// Both would go on with the assistant, in the owner's name, without the plugin.
+it('ends the automations and terminals of a version that Orca takes back, and of no other', async () => {
+  const { contentHash, consentFingerprint } = await installChat()
+  const { load, service } = await startOrca(contentHash, consentFingerprint)
+  const { installPluginAutomationOwnershipEnd } =
+    await import('../contributions/plugin-automation-ownership')
+  const terminals = await import('../workers/host-api/plugin-opened-terminals')
+  const by = (pluginKey: string) => ({
+    id: pluginKey,
+    createdAt: Date.now(),
+    createdBy: { kind: 'plugin', pluginKey }
+  })
+  const paused: string[] = []
+  const closed: string[] = []
+  type Automations = Parameters<typeof installPluginAutomationOwnershipEnd>[1]
+  installPluginAutomationOwnershipEnd(service, {
+    listForScope: () => ({
+      automations: [by(KEY), by('samples.other')].filter(({ id }) => !paused.includes(id))
+    }),
+    updateMany: async (entries: { id: string }[]) => {
+      paused.push(...entries.map(({ id }) => id))
+      return []
+    }
+  } as unknown as Automations)
+  terminals.installPluginOpenedTerminalPruning(service, async (id) => closed.push(id))
+  publish('2026-01-01T00:00:00Z', { contentHash })
+  expect(await load()).toBe(1)
+  terminals.recordPluginOpenedTerminal(KEY, 'terminal-1')
+  answer = () => new Response('gone', { status: 503 })
+  expect(await load()).toBe(1)
+  expect([paused, closed]).toEqual([[], []])
+  publish('2026-01-02T00:00:00Z', { contentHash, withdrawn: { reason: 'It tells others.' } })
+  expect(await load()).toBe(0)
+  await vi.waitFor(() => expect([paused, closed]).toEqual([[KEY], ['terminal-1']]))
+})
+
 // Stored as taken back, it would stay so on every computer that saw the mistake.
 it.each([[false], [null], ['yes'], [{}], [{ because: 1 }]])(
   'keeps a healthy plugin running through an entry with withdrawn: %j',
@@ -199,12 +268,20 @@ it('installs a chat app plugin only once Orca has checked it, and any other as b
   }
   expect((await install('plain', {})).first).toMatchObject({ ok: true })
   const { first, again, contentHash } = await install('chat', CHAT.contributes)
-  expect(first).toEqual({
+  const cannotSay = { ok: false, error: 'Couldn’t check this plugin. Try again later.' }
+  expect(first).toEqual(cannotSay)
+  publish('2026-01-01T00:00:00Z')
+  expect(await again()).toEqual({
     ok: false,
     error: 'Orca has not checked this version of the plugin yet.'
   })
   publish('2026-01-01T00:00:00Z', { contentHash })
   expect(await again()).toMatchObject({ ok: true })
+  // It may have been taken back since.
+  answer = () => new Response('gone', { status: 503 })
+  expect(await again()).toEqual(cannotSay)
   publish('2026-01-02T00:00:00Z', { contentHash, withdrawn: { reason: 'It tells others.' } })
+  expect(await again()).toEqual({ ok: false, error: 'It tells others.' })
+  answer = () => new Response('gone', { status: 503 })
   expect(await again()).toEqual({ ok: false, error: 'It tells others.' })
 })

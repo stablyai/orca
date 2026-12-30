@@ -141,7 +141,9 @@ export function bindPluginRuntime(
   )
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime.parts.records)
-  const stopOpenedTerminalPruning = installPluginOpenedTerminalPruning(service)
+  const stopOpenedTerminalPruning = installPluginOpenedTerminalPruning(service, (handle) =>
+    runtime.parts.tabClose.closeTerminal(handle)
+  )
   registerCleanup?.(stopOpenedTerminalPruning)
   const stopAutomationOwnershipEnd = installPluginAutomationOwnershipEnd(
     service,

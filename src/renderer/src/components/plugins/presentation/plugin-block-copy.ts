@@ -15,6 +15,9 @@ export function pluginBlockCopy(block: PluginBlockNotice, t: Translate, installe
   if (block.team) {
     return t('plugins.blockedByTeam', 'Blocked by your team.')
   }
+  if (block.unreachable) {
+    return t('plugins.couldNotCheck', 'Couldn’t check this plugin. Try again later.')
+  }
   if (block.unchecked) {
     return t(
       'plugins.waitsForCheck',
