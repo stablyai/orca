@@ -7,8 +7,11 @@ import type {
 } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { useRepositoryHookSettingsDraft } from './use-repository-hook-settings-draft'
 
+const closing = vi.hoisted(() => ({ save: async (): Promise<unknown> => undefined }))
 vi.mock('@/app-shell/shutdown/use-save-before-window-close', () => ({
-  useSaveBeforeWindowClose: () => {}
+  useSaveBeforeWindowClose: (_draft: unknown, save: () => Promise<unknown>) => {
+    closing.save = save
+  }
 }))
 
 it('sends a script again when an older save of the same text is confirmed after a newer one left', async () => {
@@ -140,4 +143,35 @@ it('does not send a script again that was stored although its save failed', asyn
   expect(result.current.hookSettingsDraft.scripts.setup).toBe('from elsewhere')
   unmount()
   expect(sent).toEqual([{ setupScript: 'mine' }])
+})
+
+it('saves a script typed again while the window waits for an older save of the same text', async () => {
+  const sent: HookSettingsChange[] = []
+  const answer: ((saved: boolean) => void)[] = []
+  const onUpdateHookSettings = (change: HookSettingsChange): Promise<boolean> => {
+    sent.push(change)
+    return new Promise((resolve) => answer.push(resolve))
+  }
+  const repo = {}
+  const { result } = renderHook(() =>
+    useRepositoryHookSettingsDraft({ repo, onUpdateHookSettings })
+  )
+  const type = (script: string): void =>
+    act(() => result.current.updateScriptDraft('setup', script))
+  type('first')
+  let closed = false
+  await act(async () => {
+    void closing.save().then(() => {
+      closed = true
+    })
+  })
+  type('second')
+  act(() => result.current.commitScriptDraft())
+  type('first')
+  await act(async () => answer[0](true))
+  await act(async () => answer[1](true))
+  expect(closed).toBe(false)
+  await act(async () => answer[2](true))
+  expect(closed).toBe(true)
+  expect(sent.at(-1)).toEqual({ setupScript: 'first' })
 })

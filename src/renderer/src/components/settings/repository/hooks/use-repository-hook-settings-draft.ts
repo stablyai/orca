@@ -145,8 +145,11 @@ export function useRepositoryHookSettingsDraft({
   const draft = applyHookSettingsChange(repo.hookSettings, changeOf(entriesOf(edits)))
   // By value, or a failed save would look like new typing and be tried again.
   useSaveBeforeWindowClose(JSON.stringify(draft), async () => {
-    save()
-    await lastSave.current
+    // The guard compares texts, so it misses one typed again meanwhile.
+    do {
+      save()
+      await lastSave.current
+    } while (Object.values(latest.current).some(({ state }) => state !== 'failed'))
   })
 
   const statusOf = (field: Field): ScriptSaveStatus | undefined => {

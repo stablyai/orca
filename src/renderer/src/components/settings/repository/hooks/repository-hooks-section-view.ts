@@ -63,6 +63,8 @@ export function repositoryHookPolicyView({
     hookSettingsDraft.commandSourcePolicy,
     { hasLocalScript }
   )
+  const storedSetup = storedScripts?.setup
+  const storedArchive = showArchive ? storedScripts?.archive : undefined
   return {
     hasSharedSetupScript: Boolean(yamlHooks?.scripts.setup?.trim()),
     hasSharedSetupTrust,
@@ -72,9 +74,11 @@ export function repositoryHookPolicyView({
     localCommandSourceNotice: getLocalCommandSourcePolicyNotice(
       {
         hooksInspectionReady,
-        currentPolicy: commandSourcePolicy,
-        setupScript: storedScripts?.setup,
-        archiveScript: showArchive ? storedScripts?.archive : undefined,
+        currentPolicy: resolveHookCommandSourcePolicy(hookSettingsDraft.commandSourcePolicy, {
+          hasLocalScript: Boolean(storedSetup?.trim() || storedArchive?.trim())
+        }),
+        setupScript: storedSetup,
+        archiveScript: storedArchive,
         hasSharedScript
       },
       t
