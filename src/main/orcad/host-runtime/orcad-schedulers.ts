@@ -17,9 +17,17 @@ export function startOrcadSchedulers(
   store: Store,
   usage: OrcadUsageClients,
   registerCleanup: (cleanup: () => void) => void,
+  allowRemoteHostScheduling: boolean,
   onTelemetryTick?: () => unknown
 ): { automations: AutomationService } {
-  const automations = startOrcadAutomations(runtime, store, usage, registerCleanup, onTelemetryTick)
+  const automations = startOrcadAutomations(
+    runtime,
+    store,
+    usage,
+    registerCleanup,
+    allowRemoteHostScheduling,
+    onTelemetryTick
+  )
   const cleanupRunner = startWorkspaceCleanupRunner(runtime, store)
   registerCleanup(() => cleanupRunner?.stop())
   registerAgentCliConsent(runtime, store)

@@ -389,6 +389,7 @@ export async function activateBackendRuntime(
     profileStore,
     usageClients,
     registerCleanup,
+    !isDesktop,
     host.getAutomationTelemetryTick?.()
   )
   connector.connect()
