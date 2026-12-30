@@ -5,6 +5,8 @@ export const DEFAULT_EXPERIMENTAL_SETTINGS = {
   experimentalPet: false,
   experimentalAgentHibernation: false,
   experimentalSharedCodexServers: false,
+  // Why: batches act faster than a person can follow, and the overlay and approval that guard them are new.
+  experimentalComputerBatch: false,
   agentHibernationIdleMs: 30 * 60 * 1000,
   experimentalNewWorktreeCardStyle: true,
   experimentalWorktreeCardV2: true,

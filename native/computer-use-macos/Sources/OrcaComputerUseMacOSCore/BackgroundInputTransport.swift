@@ -25,6 +25,8 @@ public enum BackgroundInputTransport {
         case eventCreationFailed
         case targetWindowNotKey
         case focusRecordFailed(status: Int32)
+        /// A stop arrived mid-delivery; nothing is left held.
+        case stopped
     }
 
     /// What the app's accessibility tree has under a point, which decides how a pointer event may be sent.
@@ -99,14 +101,25 @@ public enum BackgroundInputTransport {
 
     /// Runs inside the key-window scope: NSTextView only tracks a drag selection in a key window.
     /// Chromium still ignores it, because it reads the held button from the hardware state.
-    public static func drag(_ target: Target, from start: CGPoint, to end: CGPoint) throws {
+    public static func drag(_ target: Target, from start: CGPoint, to end: CGPoint, shouldStop: () -> Bool = { false }) throws {
         let symbols = try PrivateSymbols.shared.require()
         try withKeyWindow(target) {
+            // Why: a stop that arrived while the window became key must not turn the drag into a click.
+            if shouldStop() {
+                throw Failure.stopped
+            }
             try mouseEvent(.leftMouseDown, target: target, at: start, button: .left, clickState: 1, flags: [], symbols: symbols).postToPid(target.pid)
             usleep(pressPauseMicroseconds)
+            var reached = start
             for step in 1...10 {
+                if shouldStop() {
+                    // Why: a stop must not leave the button held, so the drag ends where it got to.
+                    try mouseEvent(.leftMouseUp, target: target, at: reached, button: .left, clickState: 1, flags: [], symbols: symbols).postToPid(target.pid)
+                    throw Failure.stopped
+                }
                 let progress = CGFloat(step) / 10
                 let point = CGPoint(x: start.x + (end.x - start.x) * progress, y: start.y + (end.y - start.y) * progress)
+                reached = point
                 try mouseEvent(.leftMouseDragged, target: target, at: point, button: .left, clickState: 1, flags: [], symbols: symbols).postToPid(target.pid)
                 usleep(10_000)
             }
@@ -229,11 +242,15 @@ public enum BackgroundInputTransport {
     }
 
     /// Posts the keys to the pid while `target` is the app's key window.
-    public static func sendKeys(_ events: [CGEvent], to target: Target) throws {
+    public static func sendKeys(_ events: [CGEvent], to target: Target, shouldStop: () -> Bool = { false }) throws {
         try withKeyWindow(target) {
-            for event in events {
-                event.postToPid(target.pid)
-            }
+            let finished = InterruptibleKeyBurst.post(
+                events,
+                isKeyDown: { $0.type == .keyDown },
+                post: { $0.postToPid(target.pid) },
+                shouldStop: shouldStop
+            )
+            if !finished { throw Failure.stopped }
         }
     }
 

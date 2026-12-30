@@ -28,7 +28,9 @@ export function registerLazyDeveloperPermissionHandlers(): void {
 const COMPUTER_USE_PERMISSION_CHANNELS = [
   'computerUsePermissions:openSetup',
   'computerUsePermissions:getStatus',
-  'computerUsePermissions:reset'
+  'computerUsePermissions:reset',
+  'computerUsePermissions:listBatchApprovedApps',
+  'computerUsePermissions:removeBatchApprovedApp'
 ] as const
 
 const OPENCODE_GO_CREDENTIALS_CHANNELS = [

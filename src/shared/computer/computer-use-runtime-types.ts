@@ -20,6 +20,10 @@ export const COMPUTER_ERROR_CODES = {
   action_timeout: 'action_timeout',
   verification_failed: 'verification_failed',
   screenshot_failed: 'screenshot_failed',
+  // A batch's wait step ran out of time.
+  wait_timeout: 'wait_timeout',
+  // Step batches are behind an experimental setting.
+  computer_batch_disabled: 'computer_batch_disabled',
   accessibility_error: 'accessibility_error'
 } as const
 
@@ -212,6 +216,16 @@ export type ComputerProviderCapabilities = {
     // Absent from providers that predate background input.
     input?: {
       background: boolean
+    }
+    // Absent from providers that cannot run a batch of steps in one request.
+    batch?: {
+      /** The helper reports each step before it runs. */
+      events?: boolean
+      /** The helper refuses a batch that touches an app missing from the approved list. */
+      approval?: boolean
+      runSteps: boolean
+      cancel: boolean
+      maxSteps: number
     }
   }
 }
