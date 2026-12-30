@@ -261,6 +261,11 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
     return forward !== undefined && forward.isLive?.(conn) !== false
   }
 
+  /** Whether the provider that started this forward was already listening when start resolved. */
+  forwardListensOnStart(id: string): boolean {
+    return this.forwards.get(id)?.listeningOnStart === true
+  }
+
   /** As `isForwardServing`, but waits for a move to another login. */
   async isForwardOpen(id: string, conn: TConnection): Promise<boolean> {
     await this.forwards.get(id)?.replacing?.()

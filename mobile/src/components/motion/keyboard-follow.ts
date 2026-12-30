@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { keyboardMotionMs } from '../../platform/keyboard/keyboard-occlusion'
+import { hostOs } from '../../platform/host-os'
 import { cssTransition } from './css-transition'
 import type { MotionCurve } from './sheet-motion-values'
 
-/** The iOS keyboard's own curve. */
-export const KEYBOARD_CURVE: MotionCurve = [0.38, 0.7, 0.125, 1]
+/** The phone's own keyboard curve. */
+export const KEYBOARD_CURVE: MotionCurve =
+  hostOs() === 'android' ? [0.2, 0, 0, 1] : [0.38, 0.7, 0.125, 1]
 
 /** Beside a moving `keyboard`, how long a change to `to` takes; one that comes on its own lands at once. */
 function useKeyboardMotionMs(to: number, keyboard: number): number {

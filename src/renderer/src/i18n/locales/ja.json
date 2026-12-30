@@ -27414,6 +27414,8 @@
         "orcadUnanswered": "ディストリビューション内の Orca サーバーが応答しませんでした。",
         "restartGaveUp_other": "{{count}} 回試行しましたが、{{distro}} 内の Orca サーバーを再起動できませんでした",
         "distroStoppedMeanwhile": "Orca の処理が終わる前に {{distro}} が停止しました。Orca は、指示があったときにのみ再起動します。",
+        "removeCommandFailed": "{{distro}} 内の Orca サーバーが停止したことを確認できませんでした。",
+        "removeCommandUnanswered": "Orca がサーバーを停止している間に {{distro}} から時間内に応答がありませんでした。",
         "serviceUnconfirmed": "WSL サービスからディストリビューションが実行中かどうかの確認が得られませんでした。",
         "peerCheckFailed": "Orca は WSL ホストに、このコンピュータ上の別の Orca がまだ使用しているかを問い合わせられませんでした: {{detail}}",
         "removalUnrecorded": "Orca は、今回の削除後も実行中のものを記録できませんでした: {{detail}}",
@@ -36122,7 +36124,7 @@
         "removeTitle": "{{place}} から {{name}} を削除しますか？",
         "removeNote": "削除すると {{service}} からの新規処理が停止し、{{host}} から認証情報が消去されます。{{service}} 上のアプリ自体は削除されません。",
         "removeConfirm": "削除",
-        "howToAsk": "<code>{{name}}</code> にダイレクトメッセージを送るか、グループで <code>@{{name}}</code> とメンションしてスレッドを開始してください。スレッド内で返信して続けられます。",
+        "howToAsk": "<code>{{name}}</code> にダイレクトメッセージを送るか、グループで <code>@{{name}}</code> とメンションしてください。メッセージに返信して続けられます。",
         "appSettings": "{{service}} アプリ設定",
         "exportDiagnostics": "診断情報をエクスポート",
         "listensLocal": "{{host}} がスリープしていない間、待機します。",
@@ -36376,8 +36378,8 @@
         "failedNext": "失われたものはありません。もう一度試すと、続きから再開します。失敗が続く場合は、接続を解除して {{name}} をもう一度設定してください。"
       },
       "prepare": {
-        "seen": "Teams ではこのように表示されます。",
-        "check": "先に名前と画像を確認してください。後で変更するには、もう一度 Teams の管理者が必要です。"
+        "seen": "Teams では、この画像ではなく、この名前が表示されます。",
+        "check": "先に名前を確認してください。後で変更するには、もう一度 Teams の管理者が必要です。"
       },
       "done": {
         "title": "{{name}} が Teams に追加されました",
@@ -36483,9 +36485,9 @@
       },
       "update": {
         "button": "Teams で更新",
-        "old": "Teams にはまだ {{name}} の古い名前または画像が表示されています。",
+        "old": "Teams にはまだ {{name}} の古い名前が表示されています。",
         "title": "Teams で {{name}} を更新",
-        "how": "Teams にはまだ古い名前と画像が表示されています。Teams 管理者がこのファイルで更新します。",
+        "how": "Teams にはまだ古い名前が表示されています。Teams 管理者がこのファイルで更新します。",
         "message": "Teams 管理センターでアシスタント {{name}} を更新してください。「アプリを管理」で開き、「ファイルのアップロード」を選んで、添付のファイルを指定してください。",
         "addAgain": "更新後、各チームから {{name}} を削除して、もう一度追加してください。そうしないと、スレッドの以前のメッセージが見えなくなることがあります。"
       },

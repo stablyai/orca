@@ -41,6 +41,7 @@ import { BotAvatarPhotoError, botAvatarPngFromPhoto } from '../avatars/bot-avata
 import type { SheetBot } from '../core/bot-sheet-operations'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { BOT_HERO_FACE, MobileBotAvatar } from '../avatars/MobileBotAvatar'
+import { failToast } from '../../components/feedback/fail-toast'
 
 type IdentityUpdates = Pick<
   BotUpdateParams['updates'],
@@ -152,7 +153,8 @@ export function MobileBotIdentityPage(props: {
       setPhoto(await botAvatarPngFromPhoto(picked))
       setMascot(null)
     } catch (error) {
-      props.showToast(
+      failToast(
+        props.showToast,
         error instanceof BotAvatarPhotoError
           ? error.message
           : error instanceof ImageLibraryPermissionError
