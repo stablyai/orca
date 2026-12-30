@@ -10,6 +10,7 @@ import type {
 import { BROWSER_PASSWORD_AGENT_LOGIN_STATUSES } from '#shared/browser/passwords/browser-password-agent-login'
 import { SEALED_AUDIT_STARTED, SEALED_AUDIT_USE_ID_MAX } from '../agent-secrets/sealed-audit-log'
 import type { BrowserPasswordAgentDecision } from './browser-password-agent-approval'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** What a login call learned along the way, filled in as it goes. */
 export type BrowserPasswordAgentAuditTrail = {
@@ -43,10 +44,6 @@ const CALLER_KINDS = ['bot', 'paired-device', 'agent-session', 'local-cli', 'des
 export const AGENT_AUDIT_APPROVALS = ['touch-id', 'dialog', 'allow-rule', 'denied', 'none'] as const
 const RESULTS = [...BROWSER_PASSWORD_AGENT_LOGIN_STATUSES, 'error', SEALED_AUDIT_STARTED] as const
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function oneOf<T extends string>(options: readonly T[], value: unknown): T | null {
   return options.find((option) => option === value) ?? null
 }
@@ -67,9 +64,9 @@ export function readAgentAuditUseId(value: unknown): string | undefined | null {
 
 /** A caller field from an unsealed line; shared with the API key record. */
 export function readAgentAuditCaller(value: unknown): BrowserPasswordAgentAuditCaller | null {
-  const kind = isRecord(value) ? oneOf(CALLER_KINDS, value.kind) : null
-  const id = isRecord(value) ? nullableString(value.id) : undefined
-  if (!isRecord(value) || !kind || id === undefined || typeof value.verified !== 'boolean') {
+  const kind = isPlainRecord(value) ? oneOf(CALLER_KINDS, value.kind) : null
+  const id = isPlainRecord(value) ? nullableString(value.id) : undefined
+  if (!isPlainRecord(value) || !kind || id === undefined || typeof value.verified !== 'boolean') {
     return null
   }
   return { kind, id, verified: value.verified }
@@ -85,7 +82,7 @@ export function readBrowserPasswordAgentAuditRecord(
   } catch {
     return null
   }
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const caller = readAgentAuditCaller(value.caller)
