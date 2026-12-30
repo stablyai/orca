@@ -1,3 +1,4 @@
+import { BranchRecoveryError } from '../../../git/worktrees/removal/branch-recovery-error'
 import { BranchSwitchLandedWithWarningError } from '../../../git/worktrees/checkout/branch-switch'
 import { mapBrowserError } from './browser-error-response'
 import { ZodError } from 'zod'
@@ -67,6 +68,11 @@ export function mapDispatcherError(
 }
 
 function mapErrorByKind(request: RpcRequest, meta: RpcEnvelopeMeta, error: unknown): RpcResponse {
+  if (request.method === 'worktree.forceDeleteBranch' && error instanceof BranchRecoveryError) {
+    return errorResponse(request.id, meta, 'runtime_error', error.message, {
+      branchRecovery: error.result.branchRecovery.status
+    })
+  }
   if (request.method === 'git.checkout' && error instanceof BranchSwitchLandedWithWarningError) {
     return errorResponse(request.id, meta, 'runtime_error', error.message, {
       outcome: 'landed-with-warning'
