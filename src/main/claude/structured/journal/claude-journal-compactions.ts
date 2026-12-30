@@ -160,7 +160,7 @@ export function writeClaudeAutoCompactionFailure(
         // Claude 2.1.358 separates the failure from its compaction detail with a middle dot.
         message: claudeText(message.result)
           ?.slice(0, MAX_PROVIDER_DIAGNOSTIC_CHARS)
-          .split(/\s·\s/, 1)[0]
+          .split(/\s\u00b7\s/, 1)[0]
       })
     if (full || repeatsCompaction(held.detail, shown?.display)) {
       onlyIfStopped(held.identity, held.body)
