@@ -37,11 +37,22 @@ function runs(cli: BotToolsCli, args: readonly string[], cwd?: string): Promise<
 const codexServerUrl = (name: string, url: string): string =>
   `mcp_servers.${name}.url=${JSON.stringify(url)}`
 
+// The removal's reply waits for this, and a phone gives the whole call 30 seconds.
+const SIGN_IN_CHECK_TIMEOUT_MS = 5_000
+
 /** Codex also fails a logout with nothing stored where there is no keyring, so its list decides. */
 async function codexMayBeSignedIn(cli: BotToolsCli, name: string, url: string): Promise<boolean> {
   try {
     const config = codexServerUrl(name, url)
-    const { stdout } = await runBotToolsCli(cli, ['mcp', 'list', '--json', '-c', config])
+    const { stdout, timedOut } = await runBotToolsCli(
+      cli,
+      ['mcp', 'list', '--json', '-c', config],
+      cli.folder,
+      SIGN_IN_CHECK_TIMEOUT_MS
+    )
+    if (timedOut) {
+      return true
+    }
     const listed: unknown = JSON.parse(stdout)
     const entry: unknown = Array.isArray(listed)
       ? listed.find((server: unknown) => isRecord(server) && server.name === name)
@@ -88,11 +99,11 @@ async function signOut(
   return true
 }
 
-/** Returns the agent whose CLI may still be signed in to the removed tool. */
+/** Resolves once the tool is off, with a check for the agent whose CLI may still be signed in to it. */
 export async function removeBotTool(
   cli: BotToolsHome,
   name: string
-): Promise<BotToolSignInLeft | null> {
+): Promise<() => Promise<BotToolSignInLeft | null>> {
   // Before the sign-out, which a refused removal could not undo.
   await assertBotHomePresent(cli.folder)
   const servers = await readBotToolServers(cli.folder)
@@ -101,12 +112,14 @@ export async function removeBotTool(
   await changeBotToolServers(cli.folder, (current) =>
     current.filter((server) => server.name !== name)
   )
-  if (signedOut || !hasBotToolsCli(cli) || !server || !('url' in server)) {
-    return null
+  return async () => {
+    if (signedOut || !hasBotToolsCli(cli) || !server || !('url' in server)) {
+      return null
+    }
+    return cli.agent === 'claude' || (await codexMayBeSignedIn(cli, name, server.url))
+      ? cli.agent
+      : null
   }
-  return cli.agent === 'claude' || (await codexMayBeSignedIn(cli, name, server.url))
-    ? cli.agent
-    : null
 }
 
 /** A deleted bot's sign-ins and Claude sign-in folder; its tool file goes with its home folder. */

@@ -283,10 +283,12 @@ export const BOT_TOOLS_METHODS = [
       refuseFromLook(params, context)
       const bot = targetBot(params, context)
       const cli = await botToolsHome(context.runtime, bot)
-      const signInLeft = await notifyAfterToolWrite(context, bot, () =>
+      const checkSignInLeft = await notifyAfterToolWrite(context, bot, () =>
         removeBotTool(cli, params.name)
       )
+      // Before the check, or a sign-in still waiting could finish for the removed tool.
       forgetBotToolSignIns(bot.id, params.name)
+      const signInLeft = await checkSignInLeft()
       return { removed: params.name, ...(signInLeft ? { signInLeft } : {}) }
     }
   }),
