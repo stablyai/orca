@@ -32,7 +32,8 @@ export type BotSlackView =
 export { slackTeamState }
 
 const awaitsInstall = (slack: ConnectorBotSlackState): boolean =>
-  slack.state === 'created' && slack.oauthFailure !== 'other_user'
+  (slack.state === 'created' && slack.oauthFailure !== 'other_user') ||
+  (slack.state === 'installed' && slack.postAsPending !== undefined)
 
 const everyTeam = (slack: ConnectorBotSlackStateResponse): ConnectorBotSlackState[] => [
   slack,
@@ -58,7 +59,13 @@ const setupOf = (view: BotSlackView, bot: BotRef): ConnectionSetup => {
   }
   return teams.every(({ state }) => state === 'not_created') && !slackOrcaWorkspace(view.slack)
     ? 'none'
-    : teams.every((team) => team.state === 'installed' && !team.updateNeeded && !team.needsOwner)
+    : teams.every(
+          (team) =>
+            team.state === 'installed' &&
+            !team.updateNeeded &&
+            !team.postAsPending &&
+            !team.needsOwner
+        )
       ? 'done'
       : 'unfinished'
 }

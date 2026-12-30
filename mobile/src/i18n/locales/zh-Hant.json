@@ -9213,6 +9213,18 @@
         "updatePermissions": "更新 Slack 權限…"
       },
       "mentionLinePlain": "在頻道或私訊中提及 @{{name}}。",
+      "postAs": {
+        "title": "發布身分",
+        "changeOn": "在 {{host}} 上更改",
+        "orcaUser": "Orca 使用者",
+        "viaOrca": "{{name}}（透過 Orca）",
+        "sample": "那之後就發布吧",
+        "linePlain": "你從 Orca 回覆 Slack 討論串時，會以 {{name}} 的身分發布。",
+        "approve": "在 Slack 中核准",
+        "waitingOn": "切換為 {{name}} 需要 {{installer}} 在 Slack 中核准。",
+        "waiting": "切換為 {{name}} 需要在 Slack 中獲得核准。",
+        "replyAs": "你的回覆發布身分"
+      },
       "token": {
         "open": "取得設定權杖",
         "step1": "在 Slack 應用程式設定中找到「Your App Configuration Tokens」，然後選擇「Generate Token」。",

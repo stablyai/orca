@@ -27,3 +27,12 @@ export function useSlackLinkExpired(expiresAt: number | null): boolean {
   }, [expiresAt])
   return expiresAt !== null && now >= expiresAt
 }
+
+/** The install link's OAuth state, which the install it completes keeps for its after-install pick. */
+export function slackInstallState(authorizeUrl: string): string | null {
+  try {
+    return new URL(authorizeUrl).searchParams.get('state')
+  } catch {
+    return null
+  }
+}

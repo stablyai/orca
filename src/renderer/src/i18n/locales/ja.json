@@ -34034,7 +34034,17 @@
         "anotherWay": "別の方法でセットアップ"
       },
       "postAs": {
-        "app": "アプリ"
+        "orcaUser": "Orca ユーザー",
+        "thisComputer": "このコンピュータ",
+        "caption": "このボットの Slack スレッドで",
+        "approve": "Slack で承認",
+        "cancel": "キャンセル",
+        "viaOrca": "{{name}}（Orca 経由）",
+        "app": "アプリ",
+        "sample": "そのあとでリリースしましょう",
+        "waitingOn": "{{name}} に切り替えるには、{{installer}} が Slack で承認する必要があります。",
+        "waiting": "{{name}} に切り替えるには、Slack での承認が必要です。",
+        "replyAs": "あなたの返信の投稿者名"
       },
       "mentionLine": "チャンネルまたは DM で <code>@{{name}}</code> にメンションしてください",
       "reconnect": {

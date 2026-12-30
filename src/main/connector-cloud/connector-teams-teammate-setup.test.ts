@@ -203,3 +203,22 @@ it('asks for the owner’s Slack sign-in only where this computer would take it'
   vi.stubEnv('ORCA_TEST_TEAM_SHARING', '1')
   expect((await read()).match(/needsOwner/g)).toHaveLength(2)
 })
+
+// Ben installed Scout for Maya: he was shown as its owner, and could not be added to who can ask.
+it('names as a Slack bot’s owner only the one person its account links there', async () => {
+  const slack = { state: 'installed', teamId: 'T1', appId: 'A1', botUserId: 'UB' }
+  const ben = { installerUserId: 'U-ben', poster: { name: 'Ben Park', avatarUrl: 'https://x/ben' } }
+  answers[`${CONNECTOR_PATHS.bots}/scout/slack`] = { ok: true, value: { ...slack, ...ben } }
+  const link = { source: 'slack', workspaceId: 'T1', userId: 'U-maya', name: 'Maya Lin' }
+  const owner = async (...links: object[]) => {
+    answers[CONNECTOR_PATHS.links] = { ok: true, value: { links } }
+    return call('bots.slack.state', { botId: 'scout' }, OWNER)
+  }
+  expect(await owner(link)).toMatchObject({
+    value: { owner: { userId: 'U-maya', name: 'Maya Lin', avatarUrl: undefined } }
+  })
+  const unknown = { value: { owner: undefined } }
+  expect(await owner()).toMatchObject(unknown)
+  expect(await owner(link, { ...link, userId: 'U-ben' })).toMatchObject(unknown)
+  expect(await owner({ ...link, workspaceId: 'T2' })).toMatchObject(unknown)
+})

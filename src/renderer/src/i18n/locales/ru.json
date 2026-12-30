@@ -35012,7 +35012,17 @@
         "anotherWay": "Настроить другим способом"
       },
       "postAs": {
-        "app": "ПРИЛОЖЕНИЕ"
+        "orcaUser": "Пользователь Orca",
+        "thisComputer": "Этот компьютер",
+        "caption": "В обсуждениях этого бота в Slack",
+        "approve": "Одобрить в Slack",
+        "cancel": "Отмена",
+        "viaOrca": "{{name}} (через Orca)",
+        "app": "ПРИЛОЖЕНИЕ",
+        "sample": "Выкатывайте после этого",
+        "waitingOn": "Чтобы переключиться на {{name}}, нужно одобрение {{installer}} в Slack.",
+        "waiting": "Для переключения на {{name}} нужно одобрение в Slack.",
+        "replyAs": "Ваши ответы от имени"
       },
       "mentionLine": "Упомяните <code>@{{name}}</code> в канале или личном сообщении",
       "reconnect": {

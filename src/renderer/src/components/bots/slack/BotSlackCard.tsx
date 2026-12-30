@@ -11,11 +11,13 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import { connectorAddAccessLabel } from '../connectors/bot-connectors'
 import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
+import { BotConnectorSection } from '../connectors/bot-connector-people'
 import { BotConnectorRow, type BotConnectorFix } from '../connectors/BotConnectorRow'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { botSlackErrorMessage, slackHowToAsk } from './bot-slack-copy'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { useOwnedSlackSetup } from './slack-setup-request'
+import { BotSlackPostAs } from './BotSlackPostAs'
 import { SlackOwnerRow } from './SlackOwnerRow'
 import { useSlackWhoCanAsk } from './use-slack-who-can-ask'
 import { slackCardFace, type SlackCardFace } from './bot-slack-card-face'
@@ -120,6 +122,13 @@ export function BotSlackCard({
         installed?.needsOwner
           ? (owner) => <SlackOwnerRow bot={bot} slack={installed} owner={owner} />
           : undefined
+      }
+      notes={
+        installed?.postAs ? (
+          <BotConnectorSection>
+            <BotSlackPostAs bot={bot} slack={installed} />
+          </BotConnectorSection>
+        ) : null
       }
       defaultOpen={defaultOpen}
       add={

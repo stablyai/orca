@@ -315,7 +315,7 @@ export function MobileWhoCanAskReview(props: {
 }
 
 /** An icon in a face's place, centred under the faces so the titles line up. */
-function MobileFaceSlot({ children }: { children: ReactNode }) {
+export function MobileFaceSlot({ children }: { children: ReactNode }) {
   const styles = useThemedStyles(stylesSheet)
   return <View style={styles.slot}>{children}</View>
 }

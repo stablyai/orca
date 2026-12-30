@@ -110,14 +110,17 @@ export const ConnectorBotSlackState = lazyZodSchema(() =>
       // The app works as it is, yet predates permissions this cloud's manifest asks for: setting it up
       // again grants them. Offered, never asked for.
       updateAvailable: z.literal(true).optional(),
-      // Who the bot's account is in Slack there; left out when unknown. Without the id it is an older
-      // cloud's: whoever's token the workspace holds, maybe somebody else, so it is never shown.
-      poster: z
-        .object({
-          userId: z.string().optional(),
-          name: z.string(),
-          avatarUrl: optionalConnectorAvatarUrl
-        })
+      // What messages typed at the bot's computer post as here, and a change waiting on the Slack
+      // approval of whoever set it up; an older cloud leaves them out (no choice to offer).
+      postAs: z.enum(['person', 'computer']).optional(),
+      postAsPending: z.enum(['person', 'computer']).optional(),
+      // What each choice shows as: the bot's account's Slack name and picture (left out without its
+      // Slack link) and the computer's name as Orca shows it.
+      poster: z.object({ name: z.string(), avatarUrl: optionalConnectorAvatarUrl }).optional(),
+      computerName: z.string().optional(),
+      /** The one Slack person the bot's account links there. Set by the host, never by the cloud. */
+      owner: z
+        .object({ userId: z.string(), name: z.string(), avatarUrl: optionalConnectorAvatarUrl })
         .optional(),
       /** The bot's account has no Slack person linked there, so the bot doesn't know its owner. */
       needsOwner: z.literal(true).optional().catch(undefined)
@@ -167,6 +170,18 @@ export function slackTeamState(
 export function slackAppMessagesUrl(appId: string, teamId: string): string {
   return `https://slack.com/app_redirect?${new URLSearchParams({ app: appId, team: teamId }).toString()}`
 }
+
+export type SlackPostAs = 'person' | 'computer'
+
+// POST `${bots}/<id>/slack/post-as`: applied at once (the setup's own pick, naming its install link's
+// state), or an install link whoever set the bot up approves to apply it. `cancel` answers nothing.
+export type ConnectorBotSlackPostAsRequest =
+  | { v: 1; teamId: string; postAs: SlackPostAs; setupState?: string }
+  | { v: 1; teamId: string; cancel: true }
+export const ConnectorBotSlackPostAsResponse = lazyZodSchema(() =>
+  z.union([z.object({ applied: z.literal(true) }), ConnectorBotSlackAppResponse])
+)
+export type ConnectorBotSlackPostAsResponse = z.infer<typeof ConnectorBotSlackPostAsResponse>
 
 // GET `…/slack/members` with this also lists the workspace's other Orca bots (never this one) as app
 // entries; the cloud ignores it before it knew the flag. Who can ask pickers leave it off.

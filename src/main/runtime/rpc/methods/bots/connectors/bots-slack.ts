@@ -14,6 +14,7 @@ import {
   type BotSlackResult,
   type ConnectorBotSlackState
 } from '#shared/connector-bot-slack-contract'
+import type { ConnectorLink } from '#shared/connectors/connector-links-contract'
 import {
   BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
   BotSlackBot,
@@ -38,10 +39,23 @@ import { recordAddedSlack, recordSlack } from './slack-record'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
-const withoutNeedsOwner = <T extends ConnectorBotSlackState>(slack: T): T => ({
-  ...slack,
-  needsOwner: undefined
-})
+/** Never whoever installed the app, or whose token the workspace holds: either may be a teammate. */
+function withOwner<T extends ConnectorBotSlackState>(slack: T, links: readonly ConnectorLink[]): T {
+  if (slack.state !== 'installed') {
+    return slack
+  }
+  const [link, other] = links.filter(
+    ({ source, workspaceId }) => source === 'slack' && workspaceId === slack.teamId
+  )
+  // Links carry no picture; the poster's is the owner's when it is the same person.
+  const avatarUrl = slack.poster?.name === link?.name ? slack.poster?.avatarUrl : undefined
+  return {
+    ...slack,
+    owner: link && !other ? { userId: link.userId, name: link.name, avatarUrl } : undefined,
+    // With sharing off the sign-in is refused here, so nobody is asked for it.
+    needsOwner: teamSharingOn() ? slack.needsOwner : undefined
+  }
+}
 
 /** Runs `run` with this host's cloud client, as the host's own Orca account. */
 export function withHostCloudClient<T>(
@@ -210,13 +224,16 @@ export const BOT_SLACK_METHODS = [
       const account = cloud?.knownAccount() ?? null
       const before = context.runtime.parts.bots.records.list().find((bot) => bot.id === botId)
       const state = await withHostCloudClient(context, async (client) => {
-        const answer = await client.slackState(botId, teamId)
-        if (!answer.ok || teamSharingOn()) {
+        const [answer, linked] = await Promise.all([
+          client.slackState(botId, teamId),
+          client.links.list()
+        ])
+        if (!answer.ok) {
           return answer
         }
-        // The sign-in is refused here then, so nobody is asked for it.
-        const teams = answer.value.teams?.map(withoutNeedsOwner)
-        return { ok: true, value: { ...withoutNeedsOwner(answer.value), teams } }
+        const links = linked.ok ? linked.value.links : []
+        const teams = answer.value.teams?.map((team) => withOwner(team, links))
+        return { ok: true, value: { ...withOwner(answer.value, links), teams } }
       })
       await recordAddedSlack(
         context.runtime,
@@ -360,22 +377,20 @@ export const BOT_SLACK_METHODS = [
       return removed
     }
   }),
-  // COMPAT(slack-post-as): released clients whose open page still shows the ended choice of a name;
-  // revisit 2027-06-30.
+  // What messages typed at the bot's computer post as in Slack: at once for the after-install pick,
+  // else an install link whoever set the bot up approves.
   defineMethod({
     name: 'bots.slack.setPostAs',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
+    // Gated on bots.slack-post-as.v1; older hosts refuse it here.
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotSlackPostAs,
-    handler: (request): RpcResultByMethod['bots.slack.setPostAs'] =>
-      'postAs' in request && request.postAs === 'computer'
-        ? {
-            ok: false,
-            error: 'post_as_ended',
-            detail: 'Slack now always shows your own name for what you type in Orca.'
-          }
-        : { ok: true, value: { applied: true } }
+    handler: async (
+      { botId, ...request },
+      context
+    ): Promise<RpcResultByMethod['bots.slack.setPostAs']> =>
+      withHostCloudClient(context, (client) => client.setSlackPostAs(botId, { v: 1, ...request }))
   }),
   defineMethod({
     name: 'bots.slack.members',

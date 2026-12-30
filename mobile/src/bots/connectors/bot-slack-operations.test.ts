@@ -4,7 +4,7 @@ import {
   botShareLinearState
 } from '../../../../src/main/bots/team-share/bot-share-connector-views'
 import { gitHubStateRead, linearStateRead } from './bot-connector-people-operations'
-import { slackSetUpApp } from './bot-slack-operations'
+import { slackSetPostAs, slackSetUpApp } from './bot-slack-operations'
 
 const rpcReply = (result: unknown) => ({ id: 'rpc-1', ok: true as const, result })
 
@@ -19,7 +19,7 @@ describe('mobile Slack host refusal parsing', () => {
       detail: 'x'.repeat(500)
     })
 
-    const redacted = slackSetUpApp.interpret(
+    const redacted = slackSetPostAs.interpret(
       rpcReply({
         ok: false,
         error: 'slack_refused',

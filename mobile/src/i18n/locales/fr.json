@@ -10030,6 +10030,18 @@
         "updatePermissions": "Mettre à jour les autorisations Slack…"
       },
       "mentionLinePlain": "Mentionnez @{{name}} dans un canal ou un DM.",
+      "postAs": {
+        "title": "Publier en tant que",
+        "changeOn": "Modifiez-le sur {{host}}",
+        "orcaUser": "Utilisateur Orca",
+        "viaOrca": "{{name}} (via Orca)",
+        "sample": "On le livre après ça",
+        "linePlain": "Quand vous répondez à un fil Slack depuis Orca, la réponse est publiée en tant que {{name}}.",
+        "approve": "Approuver dans Slack",
+        "waitingOn": "Passer à {{name}} nécessite l’approbation de {{installer}} dans Slack.",
+        "waiting": "Passer à {{name}} nécessite une approbation dans Slack.",
+        "replyAs": "Vos réponses au nom de"
+      },
       "token": {
         "open": "Obtenir le jeton de configuration",
         "step1": "Dans les paramètres de l’app Slack, trouvez « Your App Configuration Tokens » et choisissez Generate Token.",

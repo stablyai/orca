@@ -21,6 +21,7 @@ import {
   connectorSetupFor
 } from '../connectors/connector-connect-parts'
 import { SlackOpenAppButton } from './SlackOpenAppButton'
+import { BotSlackPostAs } from './BotSlackPostAs'
 import { SlackOwnerRow } from './SlackOwnerRow'
 import { SlackConfigTokenForm } from './SlackConfigTokenForm'
 import { SlackTeamName } from './SlackWorkspacesSettings'
@@ -350,6 +351,7 @@ function BotSlackSetupFlow({
         return <SlackUncertainStep botName={bot.name} onAgain={() => void setUp(step.teamId)} />
       case 'installed':
         // Who can ask is edited later in the Slack connector's settings (BotSlackCard), not here.
+        // Post as stays: this install's link applies the pick at once, later it needs Slack's approval.
         return (
           <div className="space-y-4">
             <SlackTryItPreview
@@ -358,13 +360,21 @@ function BotSlackSetupFlow({
                 installedState?.state === 'installed' ? installedState.installerName : undefined
               }
             />
-            {installedState?.state === 'installed' && installedState.needsOwner ? (
-              <div className="rounded-lg border border-border bg-background">
-                <SlackOwnerRow
+            {installedState?.state === 'installed' ? (
+              <div className="divide-y divide-border rounded-lg border border-border bg-background empty:hidden">
+                {installedState.needsOwner ? (
+                  <SlackOwnerRow
+                    bot={bot}
+                    slack={installedState}
+                    owner={t('bots.whoCanAsk.owner', 'Owner')}
+                    onLink={onClose}
+                  />
+                ) : null}
+                <BotSlackPostAs
                   bot={bot}
                   slack={installedState}
-                  owner={t('bots.whoCanAsk.owner', 'Owner')}
-                  onLink={onClose}
+                  setupState={step.setupState}
+                  className="p-3"
                 />
               </div>
             ) : null}

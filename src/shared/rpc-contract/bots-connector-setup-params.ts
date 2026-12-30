@@ -51,7 +51,7 @@ export const BotSlackSetUpForAccount = lazyZodSchema(() =>
 export const BotSlackMembers = lazyZodSchema(() =>
   z.object({ botId: Id, query: Query, teamId: Id.optional() })
 )
-/** What released clients send for the ended choice of a name. */
+/** What messages typed at the bot's computer post as; `setupState` is the after-install pick's. */
 export const BotSlackPostAs = lazyZodSchema(() =>
   z.union([
     z.object({

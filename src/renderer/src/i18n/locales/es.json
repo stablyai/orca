@@ -34625,7 +34625,17 @@
         "anotherWay": "Configurar de otra forma"
       },
       "postAs": {
-        "app": "APP"
+        "orcaUser": "Usuario de Orca",
+        "thisComputer": "Este equipo",
+        "caption": "En los hilos de Slack de este bot",
+        "approve": "Aprobar en Slack",
+        "cancel": "Cancelar",
+        "viaOrca": "{{name}} (mediante Orca)",
+        "app": "APP",
+        "sample": "Lánzalo después de eso",
+        "waitingOn": "Para cambiar a {{name}}, {{installer}} tiene que aprobarlo en Slack.",
+        "waiting": "Para cambiar a {{name}}, hace falta aprobarlo en Slack.",
+        "replyAs": "Tus respuestas se publican como"
       },
       "mentionLine": "Menciona a <code>@{{name}}</code> en un canal o mensaje directo",
       "reconnect": {

@@ -9818,6 +9818,18 @@
         "updatePermissions": "Slack の権限を更新…"
       },
       "mentionLinePlain": "チャンネルや DM で @{{name}} をメンションしてください。",
+      "postAs": {
+        "title": "投稿者",
+        "changeOn": "{{host}} で変更してください",
+        "orcaUser": "Orca ユーザー",
+        "viaOrca": "{{name}}（Orca 経由）",
+        "sample": "そのあとでリリースしましょう",
+        "linePlain": "Orca から Slack スレッドに返信すると、{{name}} として投稿されます。",
+        "approve": "Slack で承認",
+        "waitingOn": "{{name}} に切り替えるには、{{installer}} が Slack で承認する必要があります。",
+        "waiting": "{{name}} に切り替えるには、Slack での承認が必要です。",
+        "replyAs": "あなたの返信の投稿者名"
+      },
       "token": {
         "open": "設定トークンを取得",
         "step1": "Slack アプリの設定で「Your App Configuration Tokens」を探し、「Generate Token」を選択してください。",

@@ -124,8 +124,8 @@ it('asks the owner to link Slack only while linking is offered', async () => {
 
 // Ben installed Scout for Maya: he was shown as its owner, and could not be added to who can ask.
 it.each<[string, Partial<typeof inSlack>, string | null, string]>([
-  ['an older cloud, naming a token’s holder', { poster: { name: 'Ben Park' } }, null, 'maya'],
-  ['linked', { poster: { userId: 'U-maya', name: 'Maya Lin' } }, 'U-maya', 'Maya Lin'],
+  ['the poster holds the token', { poster: { name: 'Ben Park' } }, null, 'maya'],
+  ['linked', { owner: { userId: 'U-maya', name: 'Maya Lin' } }, 'U-maya', 'Maya Lin'],
   ['not linked', {}, null, 'maya'],
   ['asked to link', { needsOwner: true }, null, 'maya']
 ])('never takes the installer for the owner: %s', async (_case, extra, ownerId, shown) => {

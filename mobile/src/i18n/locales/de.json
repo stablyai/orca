@@ -9828,6 +9828,18 @@
         "updatePermissions": "Slack-Berechtigungen aktualisieren…"
       },
       "mentionLinePlain": "Erwähne @{{name}} in einem Kanal oder einer DM.",
+      "postAs": {
+        "title": "Posten als",
+        "changeOn": "Auf {{host}} ändern",
+        "orcaUser": "Orca-Benutzer",
+        "viaOrca": "{{name}} (über Orca)",
+        "sample": "Danach ausliefern",
+        "linePlain": "Wenn du aus Orca auf einen Slack-Thread antwortest, wird die Antwort als {{name}} gepostet.",
+        "approve": "In Slack genehmigen",
+        "waitingOn": "Für den Wechsel zu {{name}} muss {{installer}} in Slack zustimmen.",
+        "waiting": "Der Wechsel zu {{name}} muss in Slack genehmigt werden.",
+        "replyAs": "Deine Antworten erscheinen als"
+      },
       "token": {
         "open": "Konfigurations-Token abrufen",
         "step1": "Suche in den Slack-App-Einstellungen „Your App Configuration Tokens“ und wähle „Generate Token“.",

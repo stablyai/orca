@@ -41,6 +41,8 @@ const installed: Extract<ConnectorBotSlackState, { state: 'installed' }> = {
   botUserId: 'UB',
   installerUserId: 'U-ben',
   installerName: 'Ben Park',
+  postAs: 'person',
+  computerName: 'Studio Mac',
   needsOwner: true
 }
 
@@ -90,11 +92,28 @@ export const memberPage = page({
 
 // Every state its own bot: the panel keeps a bot's Slack by its id.
 const { needsOwner: _, ...offered } = installed
-const linked = { ...offered, poster: { userId: 'U-maya', name: 'Maya Chen' } }
+const linked: ConnectorBotSlackState = {
+  ...offered,
+  postAs: 'person',
+  owner: { userId: 'U-maya', name: 'Maya Chen' },
+  poster: { name: 'Maya Chen' },
+  computerName: 'Studio Mac'
+}
+const computer: ConnectorBotSlackState = { ...linked, postAs: 'computer' }
 /** The cloud doesn't offer linking: the owner is You, as on every connector. */
 export const notOfferedPage = page({ ...scout, id: 'bot-not-offered' }, offered)
 export const linkedPage = page({ ...scout, id: 'bot-linked' }, linked)
+export const computerPage = page({ ...scout, id: 'bot-computer' }, computer)
+export const computerWaitingPage = page(
+  { ...scout, id: 'bot-computer-waiting' },
+  { ...computer, postAsPending: 'person' }
+)
+export const personWaitingPage = page(
+  { ...scout, id: 'bot-person-waiting' },
+  { ...linked, postAsPending: 'computer' }
+)
 export const teammateLinkedPage = page({ ...shared, id: 'bot-shared-linked' }, linked)
+export const teammateComputerPage = page({ ...shared, id: 'bot-shared-computer' }, computer)
 
 export const shortNamePage = page({ ...scout, id: 'bot-ai', name: 'AI' })
 export const oneLetterPage = page({ ...scout, id: 'bot-one', name: '봇' })
@@ -104,6 +123,16 @@ const longBot: Bot = { ...scout, name: 'Quarterly Reliability Assistant' }
 export const longLinkPage = page(
   { ...longBot, id: 'bot-long' },
   { ...installed, ...longNames },
+  280
+)
+export const longComputerNarrowPage = page(
+  { ...longBot, id: 'bot-long-computer' },
+  {
+    ...computer,
+    ...longNames,
+    poster: { name: 'Alexandria Montgomery-Featherstone' },
+    computerName: 'Alexandria’s Studio Display Mac'
+  },
   280
 )
 export const manyPeoplePage = page(

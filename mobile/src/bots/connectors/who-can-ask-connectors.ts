@@ -171,7 +171,7 @@ export function whoCanAskConnectors({
           { workspace: place }
         )
       }),
-      ownerIds: installed?.poster?.userId ? [installed.poster.userId] : []
+      ownerIds: installed?.owner ? [installed.owner.userId] : []
     })
   }
   // People added in Slack stay listed after its app is removed, so they can be removed too.

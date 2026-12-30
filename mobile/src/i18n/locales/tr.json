@@ -7645,6 +7645,18 @@
         "updatePermissions": "Slack izinlerini güncelle…"
       },
       "mentionLinePlain": "Bir kanalda veya doğrudan mesajda @{{name}} yazarak bottan bahsedin.",
+      "postAs": {
+        "title": "Şu adla yayımla",
+        "changeOn": "{{host}} üzerinde değiştir",
+        "orcaUser": "Orca kullanıcısı",
+        "viaOrca": "{{name}} (Orca aracılığıyla)",
+        "sample": "Ardından yayına alın",
+        "linePlain": "Orca’dan bir Slack ileti dizisini yanıtladığınızda {{name}} olarak paylaşılır.",
+        "approve": "Slack’te onayla",
+        "waitingOn": "{{name}} kimliğine geçmek için {{installer}} kişisinin Slack’te onay vermesi gerekiyor.",
+        "waiting": "{{name}} kimliğine geçmek için Slack’te onay gerekiyor.",
+        "replyAs": "Yanıtlarınızda görünen ad"
+      },
       "token": {
         "open": "Yapılandırma belirteci al",
         "step1": "Slack uygulama ayarlarında “Your App Configuration Tokens” bölümünü bulun ve “Generate Token”ı seçin.",

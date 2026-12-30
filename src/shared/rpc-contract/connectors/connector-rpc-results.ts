@@ -28,8 +28,8 @@ import type {
 import type {
   BotSlackResult,
   ConnectorBotSlackHandOffResponse,
-  ConnectorBotSlackAppResponse,
   ConnectorBotSlackMembersResponse,
+  ConnectorBotSlackPostAsResponse,
   ConnectorBotSlackStateResponse,
   ConnectorBotSlackViaOrcaResponse
 } from '#shared/connector-bot-slack-contract'
@@ -139,10 +139,7 @@ export type ConnectorRpcResults = {
   'bots.slack.members': BotSlackResult<ConnectorBotSlackMembersResponse>
   'bots.slack.remove': BotSlackResult<undefined>
   'bots.slack.saveGrant': BotSlackResult<{ teamId: string }>
-  // An older host still answers an install link, or nothing.
-  'bots.slack.setPostAs': BotSlackResult<
-    { applied: true } | ConnectorBotSlackAppResponse | undefined
-  >
+  'bots.slack.setPostAs': BotSlackResult<ConnectorBotSlackPostAsResponse | undefined>
   'bots.slack.setUpApp': BotSlackResult<ConnectorBotSlackViaOrcaResponse>
   'bots.slack.ownerSignInOffered': BotSlackResult<undefined>
   'bots.slack.state': BotSlackResult<ConnectorBotSlackStateResponse>
