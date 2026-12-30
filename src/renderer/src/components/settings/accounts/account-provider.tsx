@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import { ChevronDown, UsersRound } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
 import { cn } from '@/lib/class-names'
 import { Collapse } from '../../ui/collapse'
 import { Collapsible, CollapsibleTrigger } from '../../ui/collapsible'
@@ -11,6 +12,7 @@ import { AccountSignInTransition } from './sign-in/AccountSignInTransition'
 import { AccountUsageSummary } from './account-card-usage'
 import { ProviderName, useAccountFilter } from './account-filter'
 import { PROVIDER_ROW_REVEAL_CLASS } from './account-row-reveal'
+import { AccountActionPlace, accountActionPlace } from './account-action-telemetry'
 import { ProviderRowName, measureProviderActions } from './provider-row-summary'
 export { useAccountFilter }
 
@@ -22,6 +24,8 @@ export const ProviderDirectory = createContext<{
   /** Settings and Add for the providers that have them. */
   settings: (id: string) => ReactNode
   add: (id: string) => ReactNode
+  /** Starts the sign-in that + starts, for a row that offers it. */
+  signInNew: (provider: 'claude' | 'codex') => { start: () => void; disabled: boolean }
   signIn: (id: string) => ReactNode
   revealAddition: (id: string) => void
 } | null>(null)
@@ -94,6 +98,7 @@ export function AccountProvider({
   const panelId = `${id}-details`
   const summary = usageOnly ? t('accounts.directory.usageOnly', 'Usage only') : current
   const usage = !open && !signInAgain && limits
+  const provider = AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.find((entry) => id === `accounts-${entry}`)
   const matchCount =
     query && matchedCount !== undefined && count !== undefined ? (
       <span className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground tabular-nums">
@@ -173,7 +178,9 @@ export function AccountProvider({
                 >
                   {headerAction ?? directory.add(id)}
                 </span>
-                {!open && signInAgain}
+                <AccountActionPlace value={accountActionPlace(provider, 'provider_row')}>
+                  {!open && signInAgain}
+                </AccountActionPlace>
               </div>
             </div>
             <Collapse id={panelId} open={open} keepMounted>
@@ -189,7 +196,9 @@ export function AccountProvider({
                       {action}
                     </div>
                   )}
-                  <ProviderName value={name}>{children}</ProviderName>
+                  <AccountActionPlace value={accountActionPlace(provider, 'account_row')}>
+                    <ProviderName value={name}>{children}</ProviderName>
+                  </AccountActionPlace>
                 </AccountSignInTransition>
               </div>
             </Collapse>
