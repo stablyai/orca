@@ -60,6 +60,10 @@ function wroteAlone(turn: BotActingTurn, whom: BotRequestPerson): boolean {
   )
 }
 
+/** What a turn others wrote in too starts for `whom` brings no permission of theirs. */
+const relayedUnlessAlone = (turn: BotActingTurn, whom: BotRequestAsker): BotRequestAsker =>
+  whom.kind === 'person' && !wroteAlone(turn, whom) ? { ...whom, relayed: true } : whom
+
 const NOT_THE_OWNER = { kind: 'unknown', notOwner: true } as const
 
 /** Whom a read is for. `turnFor`: as the cloud hears it, absent for a teammate with full access and
@@ -134,7 +138,7 @@ export async function startedWorkIsFor(
     const people = peopleTurnIsFor(turn)
     const whom = whomByAccess(runtime, bot.id, people)
     if (isAnother(whom)) {
-      return [whom.kind === 'person' && !wroteAlone(turn, whom) ? { ...whom, relayed: true } : whom]
+      return [relayedUnlessAlone(turn, whom)]
     }
     // A teammate with full access in the owner's chat starts and goes on with work as the owner does.
     const asOwner = whom.kind === 'owner' && turn.askers.some(({ kind }) => kind === 'owner')
@@ -198,7 +202,7 @@ export async function whomCallerWorksFor(
   if (sessionId && bot) {
     const read = () => runningTurnOf(runtime, sessionId)
     const turn = await read().catch(read)
-    return whomByAccess(runtime, judgedBy, openerOf(turn))
+    return relayedUnlessAlone(turn, whomByAccess(runtime, judgedBy, openerOf(turn)))
   }
   if (sessionId && (await ownerOpened(runtime, sessionId).catch(() => false))) {
     return { kind: 'owner' }

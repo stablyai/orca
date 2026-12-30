@@ -249,6 +249,33 @@ describe('an automation a turn changes', () => {
     expect(await reads()).toMatchObject({ turnFor: 'owner' })
   })
 
+  it('brings no permission of whoever opened the turn when others wrote in it too', async () => {
+    const eli = askedBy('U_ELI', 'Eli')
+    const sol = {
+      ...fromDana,
+      asker: { ...fromDana.asker, userId: 'U_SOL', viaAccount: 'acct-sol' }
+    }
+    const theirs = { ...digest, home: 'acct-sol' }
+    const madeAs = (target: AutomationBotTarget) =>
+      withWhomItIsFor({ runtime: mail.runtime }, RANGER_THREAD, target)
+    const named = async () =>
+      (await whomReadIsFor(mail.runtime, 'ranger', RANGER_THREAD, RANGER_THREAD)).person
+    for (const [opens, target, id] of [
+      [fromDana, digest, 'U_DANA'],
+      [sol, theirs, 'U_SOL']
+    ] as const) {
+      joined(opens, eli)
+      const shared = await madeAs(target)
+      expect(shared.isFor).toMatchObject({ userId: id, relayed: true })
+      turn(runOf(shared))
+      expect(await named()).toBeUndefined()
+      turn(opens)
+      const alone = await madeAs(target)
+      turn(runOf(alone))
+      expect(await named()).toMatchObject({ kind: 'person' })
+    }
+  })
+
   it('checks a result place for whoever a run was made for, beside whom it posts as', async () => {
     const place = { ...digest, resultsTo: { channel: 'C9' } }
     const placeFor = () =>

@@ -138,7 +138,9 @@ export async function withWhomItIsFor(
     return target
   }
   refuseIf(precheck, NO_CHECK)
-  return target.home ? target : { ...target, isFor: whom }
+  // A teammate's own still says so when others wrote in the turn too.
+  const alsoOthers = whom.relayed && teammateOf(whom)?.accountId === target.home
+  return target.home && !alsoOthers ? target : { ...target, isFor: whom }
 }
 
 /** Who asks to change what an automation does, or to delete it: refused for someone who may only ask,

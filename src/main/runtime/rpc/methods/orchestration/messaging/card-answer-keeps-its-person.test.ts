@@ -275,6 +275,20 @@ describe('a card’s answer', () => {
     expect(workerMailIsFor(mail.db, posed.id)).toBeNull()
   })
 
+  it('stays theirs when other mail is delivered with it', async () => {
+    turns(RANGER_THREAD, fromDana)
+    await asks()
+    const { id } = await answers()
+    items.ownerComment(uid, 'By the way', { kind: 'owner' })
+    const comment = (await sends()).id
+    const both = itemMail(id)
+    both.from.orchestration.messages.push(...itemMail(comment).from.orchestration.messages)
+    turns(RANGER_THREAD, typed, both)
+    expect(await says(RANGER_THREAD)).toBe('someone_else')
+    expect(await whom(RANGER_THREAD)).toEqual({ kind: 'unknown', notOwner: true })
+    expect(await changesFor()).toMatchObject(danasLogin)
+  })
+
   it('stays with the person a helper’s question came from', async () => {
     turns(RANGER_THREAD, fromDana)
     const { id: dispatchId } = dispatchWorker(mail.db)

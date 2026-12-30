@@ -195,8 +195,13 @@ export function reportIsFor(
       return mail.length > 0 ? mail.map((id) => lookups.workerMailIsFor?.(id) ?? task) : [task]
     })
   const known = workers.filter((people) => people !== null)
-  return known.length > 0 && known.length === workers.length
-    ? { reportFor: distinctAskers(known.flat()) }
+  const people = distinctAskers(known.flat())
+  if (known.length > 0 && known.length === workers.length) {
+    return { reportFor: people }
+  }
+  // Mail nobody is known for, delivered together with someone's, never makes it the owner's.
+  return people.length > 0 && !actsForOwner(people)
+    ? { reportFor: distinctAskers([...people, { kind: 'unknown', notOwner: true }]) }
     : {}
 }
 
