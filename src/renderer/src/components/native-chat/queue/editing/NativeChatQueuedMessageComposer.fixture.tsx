@@ -6,7 +6,7 @@ import { NativeChatQueuedMessageList } from '../NativeChatQueuedMessageList'
 import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import type { NativeChatStructuredComposerTransport } from '../../composer/submit/native-chat-structured-composer-transport'
 import type { StructuredAgentSessionQueuedMessagesController } from '../use-structured-agent-session-queued-messages'
-import type { QueuedMessageCard } from '../../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import type { QueuedMessageCard } from '#shared/agent-session/view/structured-agent-session-queued-cards'
 
 const SCOPE = 'queued-edit-fixture'
 
