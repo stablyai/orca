@@ -75,6 +75,7 @@ export function createOrcadAccountServices(args: {
   }
   const { store, clientCodexHomes } = args
   const services = createProviderAccountServices(store, {
+    resolveBaseEnvironment: () => resolveHostAgentBaseEnvironment(store.getSettings()),
     setClaudeStatusLineListener: args.setClaudeStatusLineListener
   })
   args.registerCleanup(() => {

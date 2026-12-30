@@ -5,6 +5,10 @@ export const DESKTOP_TERMINAL_SCROLLBACK_ROWS_MIN = 1_000
 export const DESKTOP_TERMINAL_SCROLLBACK_ROWS_MAX = 50_000
 export const DESKTOP_TERMINAL_SCROLLBACK_ROW_PRESETS = [5_000, 10_000, 25_000, 50_000] as const
 
+// Why more for a WSL-moved pane: its first subscriber is the only one to see the history the host
+// replayed from the move, and the 1000-row cut would drop the rest for good. Same byte budget.
+export const MOVED_PANE_SUBSCRIBE_SCROLLBACK_ROWS = 5000
+
 export const LEGACY_TERMINAL_SCROLLBACK_BYTES_1_MB = 1_000_000
 
 export const LEGACY_TERMINAL_SCROLLBACK_BUCKET_5K_MAX_BYTES = 17_500_000

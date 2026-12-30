@@ -115,6 +115,12 @@ it('keeps a stopped distro last reading for 30 minutes, and never another distro
   expect(applyStalePolicy(refused, reading('made-up', 31)).weekly).toBeNull()
   expect(applyStalePolicy(refused, reading('other', 5)).weekly).toBeNull()
 
+  const unnamed = {
+    ...reading('made-up', 5),
+    usageMetadata: { authProvenance: 'wsl:made-up:accounts-unreadable' }
+  }
+  expect(applyStalePolicy(refused, unnamed).weekly).toBeNull()
+
   // Its saved account under 'WSL default distro': the reading's slot names no distro.
   const underDefault = (distro: string): ProviderRateLimits =>
     stampAttributedAntigravityReading(

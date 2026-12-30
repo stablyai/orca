@@ -12,7 +12,7 @@ import {
   googleEmailKey,
   type GoogleDefaultRead
 } from '#shared/google/google-bot-accounts'
-import type { UpcomingEvent } from './google-calendar-changes'
+import type { UpcomingEvent } from './calendar/google-calendar-changes'
 import type { GoogleDefaultAccount } from './google-credential-store'
 import type { NewMail } from './google-gmail-changes'
 import { senderAddress } from './google-gmail-sender-check'
