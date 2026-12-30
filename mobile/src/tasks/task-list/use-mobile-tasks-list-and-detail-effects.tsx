@@ -127,9 +127,14 @@ export function useMobileTasksListAndDetailEffects(
 
   const linearTeamId = linearMetadataItem?.source.team.id
   const linearWorkspaceId = linearMetadataItem?.source.workspaceId
+  const picksLinearStatus = linearStatusPickerItem !== null
   const statesTeamRef = useRef<string | null>(null)
   useLayoutEffect(() => {
     if (!tasksSupported || !linearTeamId || !client) {
+      return
+    }
+    // Read ahead once, then again each time the sheet opens, which also retries a failed read.
+    if (!picksLinearStatus && statesTeamRef.current === linearTeamId) {
       return
     }
     let stale = false
@@ -167,7 +172,7 @@ export function useMobileTasksListAndDetailEffects(
     return () => {
       stale = true
     }
-  }, [client, linearTeamId, linearWorkspaceId, tasksSupported])
+  }, [client, linearTeamId, linearWorkspaceId, picksLinearStatus, tasksSupported])
 
   // Keyed on identity: status edits, refreshes and reconnects hand over a new object for the same item.
   const actionIdentity = actionItem && taskItemIdentity(actionItem)

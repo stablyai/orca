@@ -5,8 +5,7 @@ import {
 } from './item-detail/tasks-github-update-notice'
 import { TaskItemFailures } from './item-detail/mobile-tasks-item-failures'
 import { TaskErrorBanner } from './screen/task-error-banner'
-import { startWorkspaceBarHeight } from './item-detail/mobile-tasks-item-detail-page'
-import { TransientToast } from '../components/feedback/TransientToast'
+import { TaskItemToast } from './item-detail/mobile-tasks-item-detail-page'
 import {
   MobileTasksOfflineBanner,
   mobileTasksListShowsError
@@ -218,11 +217,7 @@ export function MobileTasksLegacySurface({
         </SafeAreaView>
       </MobileTasksItemDetailPush>
 
-      <TransientToast
-        message={screen.itemToast.message}
-        action={screen.itemToast.action}
-        bottomInset={startWorkspaceBarHeight(screen.insets.bottom)}
-      />
+      <TaskItemToast model={screen} />
 
       {/* iOS refuses stacked sibling native modals; layer Tasks sheets in one Modal by zIndex. */}
       <BottomDrawerModalHost>

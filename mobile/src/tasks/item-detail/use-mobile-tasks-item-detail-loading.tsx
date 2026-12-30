@@ -6,7 +6,7 @@ import {
   sameGitHubTask,
   taskItemResultKey
 } from './github-task-identity'
-import { withOwnComments } from './own-task-comments'
+import { withKeptDetail } from './kept-task-detail'
 import type { DetailPayload } from '../mobile-tasks-provider-detail-types'
 import {
   matchesGitHubWorkItemTarget,
@@ -113,7 +113,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     lastLoadedItem.current = actionItem
     const startedAt = Date.now()
     const showDetail = (read: DetailPayload) =>
-      setItemDetail(actionItem, (kept) => withOwnComments(read, kept, startedAt))
+      setItemDetail(actionItem, (kept) => withKeptDetail(actionItem, read, kept, startedAt))
     const isSaving = () => savingItems.current.has(taskItemResultKey(actionItem))
     setDetailError('')
     setDetailLoading(true)
