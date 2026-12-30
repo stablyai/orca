@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import type { UpdateCheckRun } from '../checks/update-check-run'
 import type { UpdateCheckSchedule } from '../checks/update-check-schedule'
 import type { UpdateFeed } from '../releases/update-feed'

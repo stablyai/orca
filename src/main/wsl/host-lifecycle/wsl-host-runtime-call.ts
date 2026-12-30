@@ -1,6 +1,6 @@
 /** Runtime calls: a poll or fetch reaches a WSL host only without booting its distro. */
 import { assertWslHostRunAllowed, wslHostRuntimeCallGuard } from './wsl-host-gate'
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import { deferUntilWslDistroRunning } from '../discovery/wsl-background-distro-gate'
 import { noteWslHostFailure } from './wsl-host-failure-note'
 import {
@@ -18,7 +18,7 @@ import { wslHostSwitchedOffRefusal } from './wsl-host-add-admission'
 import {
   wslHostConnectByHandMessage,
   wslHostStoppedMessage
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
 import { admitConnectToPendingHost } from './wsl-host-removal'
 import {
   takeWslHostSwitchOffStateRead,
@@ -26,12 +26,13 @@ import {
 } from './wsl-host-switch-off-gate'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import {
+  idleStopEndedTerminals,
   isWslHostIdleStopped,
   pendingWslHostWake,
   wakeWslHostAfterIdleStop
 } from './wsl-host-idle-stop'
 import { recheckStoppedWslDistros, wasRunningReadCached } from './wsl-stopped-distro-recheck'
-import { RUNTIME_IDLE_STOPPED_MESSAGE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { RUNTIME_IDLE_STOPPED_MESSAGE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 
 export type WslHostRuntimeCallPort = {
   record: WslHostDeploymentRecord | null
@@ -187,6 +188,12 @@ async function refuseFirstConnect(
     : wslHostRuntimeCallGuard(wslHostConnectByHandMessage(distro), 'unavailable')
 }
 
+function idleStopRefusal(environmentId: string): Error {
+  return wslHostRuntimeCallGuard(RUNTIME_IDLE_STOPPED_MESSAGE, 'idle', {
+    terminalsGone: idleStopEndedTerminals(environmentId)
+  })
+}
+
 /** Orca stopped this host idle (#46567): only a user's call wakes it, booting the distro if needed. */
 async function wakeIdleStoppedHost(
   record: WslHostDeploymentRecord,
@@ -196,9 +203,12 @@ async function wakeIdleStoppedHost(
   if (!port.wake) {
     const pending = port.background ? null : pendingWslHostWake(environmentId)
     if (!pending) {
-      throw wslHostRuntimeCallGuard(RUNTIME_IDLE_STOPPED_MESSAGE, 'idle')
+      throw idleStopRefusal(environmentId)
     }
-    return pending
+    // The wake's own caller hears why it failed; one that only joined waits for the next wake.
+    return pending.catch((error: unknown) => {
+      throw isWslHostIdleStopped(environmentId) ? idleStopRefusal(environmentId) : error
+    })
   }
   assertWslHostRunAllowed(port.deps, port.removing, environmentId)
   await admitConnectToPendingHost(port.deps.userDataPath(), record, false)

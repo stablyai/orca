@@ -35,6 +35,7 @@ type EditorTabOpen = {
   /** The group the window resolved; a dead or missing one falls back as today's create does. */
   groupId: string | undefined
   selection: EditorTabSelection
+  isCurrentRequest?: () => boolean
   index?: number
   /** Today's draw, for a twin main may route to a paired server. */
   drawHere: (tabId: string) => Pick<Tab, 'id'> | undefined
@@ -129,7 +130,9 @@ export function openEditorTabThroughLayoutOwner(
     }
     // A throwing selection must not leave the tab pending: its waiters would never run.
     try {
-      selectDrawnEditorTab(state, worktreeId, shownId, open.selection)
+      if (open.isCurrentRequest?.() !== false) {
+        selectDrawnEditorTab(state, worktreeId, shownId, open.selection)
+      }
     } finally {
       settle(shownId)
       resendDroppedDrafts()

@@ -21,7 +21,7 @@ export class UpdateCheckSchedule {
   constructor(
     private readonly updater: {
       settings: UpdaterSettings
-      runBackgroundCheck: () => boolean
+      runBackgroundCheck: () => void
     }
   ) {}
 
@@ -63,9 +63,10 @@ export class UpdateCheckSchedule {
       clearTimeout(this.timer)
     }
     this.timer = setTimeout(() => {
-      // Long-running apps need main-process timers independent of renderer/relaunch lifetime.
-      if (!this.updater.runBackgroundCheck()) {
-        // Deferred checks have no outcome handler; re-arm here or automatic checks stop forever.
+      this.timer = null
+      this.updater.runBackgroundCheck()
+      // Deferred checks and checks claimed by the user may leave the schedule untouched.
+      if (!this.isArmed) {
         this.scheduleIn(AUTO_UPDATE_CHECK_INTERVAL_MS)
       }
     }, effectiveDelayMs)

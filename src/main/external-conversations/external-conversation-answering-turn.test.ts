@@ -28,6 +28,7 @@ import { chatPaneKey, type ConversationChat } from './external-conversation-chat
 import { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import type { ExternalConversationHost } from './external-conversation-host'
 import { ExternalConversationSeam } from './external-conversation-seam'
+import { quietSeamDeps } from './external-conversation-seam-deps.test-fixture'
 
 const cleanups: (() => void)[] = []
 afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()))
@@ -82,23 +83,23 @@ async function linkedClaudeChat() {
   const host: ExternalConversationHost = {
     chat: { current: () => chat, ensure: async () => chat, onChanged: () => () => {} }
   }
-  const seam = new ExternalConversationSeam({
-    store: {
-      getWorktreeMeta: () => undefined,
-      setWorktreeMeta: () => {},
-      getRepos: () => [],
-      getAllWorktreeMeta: () => ({}),
-      getFolderWorkspaces: () => [folder],
-      getFolderWorkspace: () => folder,
-      updateFolderWorkspace: () => {}
-    },
-    receipts: new DeliveryReceipts(() => journal.orchDb),
-    onWorkspaceRemoved: () => () => {},
-    readHookRow: () => row,
-    onAgentPaneChange: () => () => {},
-    actsForOf: () => 'owner',
-    promptsAudience: () => true
-  })
+  const seam = new ExternalConversationSeam(
+    quietSeamDeps({
+      store: {
+        getWorktreeMeta: () => undefined,
+        setWorktreeMeta: () => {},
+        getRepos: () => [],
+        getAllWorktreeMeta: () => ({}),
+        getFolderWorkspaces: () => [folder],
+        getFolderWorkspace: () => folder,
+        updateFolderWorkspace: () => {}
+      },
+      receipts: new DeliveryReceipts(() => journal.orchDb),
+      readHookRow: () => row,
+      actsForOf: () => 'owner',
+      promptsAudience: () => true
+    })
+  )
   const release = seam.watch(host, () => {})
   const snapshot = await journal.reads.claudeSnapshot()
   const translator = createClaudeJournalTranslator({

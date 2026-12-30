@@ -1,5 +1,5 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionPastConversation } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionPastConversation } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 
 const keyOf = ({ provider, nativeId }: AgentSessionPastConversation) => `${provider}\0${nativeId}`
 

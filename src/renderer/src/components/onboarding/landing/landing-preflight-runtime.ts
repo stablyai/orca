@@ -1,3 +1,4 @@
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { useEffect, useMemo } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -17,7 +18,11 @@ export function useLandingPreflightRuntime(): { preflightIssues: PreflightIssue[
   const preflightStatus = useAppStoreKey('preflightStatus')
   const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
   const invalidatePreflightStatus = appStoreActions.invalidatePreflightStatus
+  const web = isWebClientLocation()
   const activeRuntimeState = useAppStoreWithHostStatuses((s, statuses) => {
+    if (web && s.runtimeEnvironments.length === 0) {
+      return 'no-server'
+    }
     const environmentId = s.settings?.activeRuntimeEnvironmentId?.trim()
     if (!environmentId) {
       return 'local'
@@ -35,12 +40,12 @@ export function useLandingPreflightRuntime(): { preflightIssues: PreflightIssue[
   const hasGitHubProject = useMemo(() => hasGitHubBackedProject(repos), [repos])
   const preflightIssues = useMemo(
     () =>
-      preflightStatus
+      preflightStatus && activeRuntimeState !== 'no-server'
         ? getLandingPreflightIssues(preflightStatus, {
             hasGitHubBackedProject: hasGitHubProject
           })
         : [],
-    [preflightStatus, hasGitHubProject]
+    [preflightStatus, hasGitHubProject, activeRuntimeState]
   )
 
   useEffect(() => {

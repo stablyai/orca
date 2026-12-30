@@ -13,6 +13,7 @@ import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace
 import type { OrcadMigrationManifest } from '#shared/orcad-migration/orcad-migration-manifest'
 import { isOrcadMigrationLocalWslSource } from '#shared/orcad-migration/orcad-migration-source-kind'
 import type { Repo } from '#shared/repository/repo-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import {
   isWslMoveCutoverFinished,
   wslMoveCutoverVersionFor,
@@ -47,6 +48,7 @@ import {
 } from './wsl-move-drive-workspaces'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
 import { wslMoveHostPathConflicts } from '#shared/wsl-move/wsl-move-host-path-conflicts'
+import type { WslMovePathConflictWith } from '#shared/wsl-move/wsl-move-unverifiable-reason'
 
 /** What the destination host holds now, read before planning: the journal alone can't say. */
 export type WslMoveHostHolding = {
@@ -92,7 +94,12 @@ export type WslMovePlan = {
 
 export type WslMovePlanResult =
   | { outcome: 'ready'; plan: WslMovePlan }
-  | { outcome: 'refused'; code: WslMovePlanRefusal; refused?: WslMoveScope['refused'] }
+  | {
+      outcome: 'refused'
+      code: WslMovePlanRefusal
+      refused?: WslMoveScope['refused']
+      heldByHost?: WslMoveRowRef[]
+    }
 
 /** Throws only when the journal cannot be read. */
 export function planWslMove(
@@ -165,6 +172,16 @@ export function planWslMove(
       ? wslMoveSourcePathToLinux(row.path, distro, drives.mappedDrives)
       : null
   }
+  const conflictWith = (hostPath: string): WslMovePathConflictWith => {
+    const folder = normalizeRuntimePathForComparison(hostPath)
+    return host.repos.some(
+      ({ id, path }) =>
+        normalizeRuntimePathForComparison(path) === folder &&
+        taken.has(wslMoveRowKey({ kind: 'repo', id }))
+    )
+      ? 'moved_by_this_orca'
+      : 'other'
+  }
   const movable = fresh.filter((ref) => !driveRefusalOf(ref))
   const conflicts = wslMoveHostPathConflicts(
     movable.flatMap((ref) => {
@@ -195,7 +212,12 @@ export function planWslMove(
     }),
     ...[...conflicts].map(([id, reason]) => {
       const hostPath = reason === 'host-path-conflict' && hostPathOf(id)
-      return { kind: 'repo' as const, id, reason, ...(hostPath ? { hostPath } : {}) }
+      return {
+        kind: 'repo' as const,
+        id,
+        reason,
+        ...(hostPath ? { hostPath, conflictWith: conflictWith(hostPath) } : {})
+      }
     })
   ]
   const removed: WslMoveRowRef[] = []
@@ -214,7 +236,7 @@ export function planWslMove(
   }
   if (moving.length === 0) {
     // The reasons go along, or "already on the host" would hide why nothing can move.
-    return { outcome: 'refused', code: 'wsl_move_nothing_new', refused }
+    return { outcome: 'refused', code: 'wsl_move_nothing_new', refused, heldByHost }
   }
   const repoIds = moving.filter((ref) => ref.kind === 'repo').map((ref) => ref.id)
   return {

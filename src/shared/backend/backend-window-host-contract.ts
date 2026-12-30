@@ -24,8 +24,7 @@ import type {
 } from '../window-ownership/window-ownership-contracts'
 import { isPlainRecord } from '../validation/plain-record'
 
-/** Main-only control invoke channel for window host callbacks into backend ownership. */
-export const BACKEND_WINDOW_HOST_CORE_CHANNEL = 'windowHost:core' as const
+export { BACKEND_WINDOW_HOST_CORE_CHANNEL } from './backend-control-lane-channels'
 
 export type SerializableOwnershipReleaseResponse = OwnershipReleaseResponse
 type OpenReq = {
@@ -73,7 +72,8 @@ const rowZ = () =>
     rendererId: u(),
     windowId: u(),
     crashed: z.boolean(),
-    focused: z.boolean()
+    focused: z.boolean(),
+    loading: z.boolean()
   })
 const relRespZ = () =>
   z.object({
@@ -88,6 +88,11 @@ const persistedRecordZ = () =>
     parentWindowKey: z.string().optional(),
     payload: z.unknown().optional()
   })
+export const BackendWindowRestoreSchema = lazyZodSchema(() =>
+  z.object({ records: z.array(persistedRecordZ()), owners: z.record(z.string(), s()) })
+)
+export type BackendWindowRestore = z.infer<typeof BackendWindowRestoreSchema>
+
 const restoredRecordZ = () =>
   z.object({
     windowKey: s(),
