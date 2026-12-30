@@ -5848,7 +5848,7 @@
       "generateMessage": "Generar mensaje de commit con IA",
       "reconnectingToComputer": "Reconectando…",
       "noChanges": "No hay cambios",
-      "regenerateHint": "Borre el mensaje para regenerar.",
+      "regenerateHint": "Borra el mensaje para regenerar.",
       "stageAllNeedsNewerOrca": "Para preparar todos los cambios se necesita una versión más reciente. No se preparó nada."
     },
     "createPrAction": {
@@ -6320,7 +6320,12 @@
       "commits_other": "{{count}} commits",
       "conflictsMayRemain": "No se muestran todos los archivos, así que puede que queden conflictos. Compruébalo en tu equipo.",
       "pausedToResolve": "{{operation}} · {{count}} por resolver",
-      "continueOnComputerShort": "Continúa en tu equipo para terminar."
+      "continueOnComputerShort": "Continúa en tu equipo para terminar.",
+      "fetching": "Haciendo fetch…",
+      "pulling": "Haciendo pull…",
+      "pushing": "Haciendo push…",
+      "syncing": "Sincronizando…",
+      "switchingTo": "Cambiando a {{branch}}"
     },
     "staging": {
       "branchChanged": "La rama cambió en tu equipo.",

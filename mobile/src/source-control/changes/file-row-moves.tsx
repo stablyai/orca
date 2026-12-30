@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
 import { StyleSheet, View, type HostInstance } from 'react-native'
 import Animated, {
   Easing,
@@ -6,6 +14,7 @@ import Animated, {
   useSharedValue,
   withTiming
 } from 'react-native-reanimated'
+import { cssTransition, MotionView } from '../../components/motion/css-transition'
 import { useMotionState } from '../../components/motion/page-motion'
 import { EASE_OUT } from '../../components/motion/sheet-motion-values'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
@@ -14,14 +23,29 @@ export const LEAVE_MS = 200
 const ARRIVE_MS = 150
 // Past this many rows moving at once (Stage all on a big tree) the rows just move.
 const MAX_ANIMATED_MOVES = 20
+const OPEN = cssTransition(['height'], LEAVE_MS, EASE_OUT)
 
 type Keyed<T> = { key: string; data: readonly T[] }
 type Place<T> = { key: string; sectionKey: string; index: number; item: T }
 // Each diff is a batch; a batch's ghosts and arrivals end LEAVE_MS after the newest batch.
-type Moves<T> = { batch: number; leaving: Place<T>[]; arriving: ReadonlySet<string> }
-export type FileRowMove<T> = { item: T; key: string; leaving: boolean; arriving: boolean }
+type Moves<T, S> = {
+  batch: number
+  leaving: Place<T>[]
+  arriving: ReadonlySet<string>
+  /** Groups whose last row left, with where they stood. */
+  leavingSections: { section: S; index: number }[]
+  arrivingSections: ReadonlySet<string>
+}
+type Motion = { leaving: boolean; arriving: boolean }
+export type FileRowMove<T> = Motion & { item: T; key: string }
 
-const NO_MOVES: Moves<never> = { batch: 0, leaving: [], arriving: new Set() }
+const NO_MOVES: Moves<never, never> = {
+  batch: 0,
+  leaving: [],
+  arriving: new Set(),
+  leavingSections: [],
+  arrivingSections: new Set()
+}
 
 function placesOf<T>(sections: readonly Keyed<T>[], keyOf: (item: T) => string) {
   const places = new Map<string, Place<T>>()
@@ -36,23 +60,23 @@ function placesOf<T>(sections: readonly Keyed<T>[], keyOf: (item: T) => string) 
 
 /**
  * Keeps a staged or unstaged row drawn where it was while it fades and closes its gap, and marks
- * the row that arrives in the other section, so a move never lands in one frame. Quick moves
- * add to the ones still running instead of cutting them short.
+ * the row that arrives in the other section, so a move never lands in one frame. A group that
+ * empties or starts moves with its rows. Quick moves add to the ones still running instead of
+ * cutting them short.
  */
 export function useFileRowMoves<T, S extends Keyed<T>>(
   sections: readonly S[],
   keyOf: (item: T) => string,
   /** False while hidden: changes land without diffing, ghosts or timers. */
   animate: boolean
-): (S & { data: FileRowMove<T>[] })[] {
+): (S & Motion & { data: FileRowMove<T>[] })[] {
   // Sections are rebuilt every render around the same data arrays; only new arrays are diffed.
-  const initialSections: readonly Keyed<T>[] = sections
   // Null while hidden: the next visible change starts from a fresh baseline.
   const [seen, setSeen] = useState<{
-    sections: readonly Keyed<T>[]
+    sections: readonly S[]
     places: ReadonlyMap<string, Place<T>> | null
-  }>(() => ({ sections: initialSections, places: animate ? placesOf(sections, keyOf) : null }))
-  const [moves, setMoves] = useState<Moves<T>>(NO_MOVES)
+  }>(() => ({ sections, places: animate ? placesOf(sections, keyOf) : null }))
+  const [moves, setMoves] = useState<Moves<T, S>>(NO_MOVES)
   const changed =
     sections.length !== seen.sections.length ||
     sections.some(
@@ -73,12 +97,20 @@ export function useFileRowMoves<T, S extends Keyed<T>>(
     setSeen({ sections, places })
     const gone = before ? [...before.values()].filter((place) => !places.has(place.key)) : []
     const added = before ? [...places.keys()].filter((key) => !before.has(key)) : []
-    if (gone.length > 0 || added.length > 0) {
+    const isThere = new Set(sections.map((section) => section.key))
+    // A group can come back before it has closed without a row changing.
+    const cameBack = moves.leavingSections.some(({ section }) => isThere.has(section.key))
+    if (gone.length > 0 || added.length > 0 || cameBack) {
       // A first load or a bulk change just lands; only a few rows changing places animate.
       const animateThis =
         before !== null &&
         before.size > 0 &&
         Math.max(gone.length, added.length) <= MAX_ANIMATED_MOVES
+      const wasThere = new Set(seen.sections.map((section) => section.key))
+      const emptied = seen.sections
+        .map((section, index) => ({ section, index }))
+        .filter(({ section }) => !isThere.has(section.key))
+      const started = [...isThere].filter((key) => !wasThere.has(key))
       setMoves((previous) =>
         animateThis
           ? {
@@ -88,7 +120,12 @@ export function useFileRowMoves<T, S extends Keyed<T>>(
                 ...previous.leaving.filter((ghost) => !places.has(ghost.key)),
                 ...gone
               ].slice(-MAX_ANIMATED_MOVES),
-              arriving: new Set([...previous.arriving, ...added].slice(-MAX_ANIMATED_MOVES))
+              arriving: new Set([...previous.arriving, ...added].slice(-MAX_ANIMATED_MOVES)),
+              leavingSections: [
+                ...previous.leavingSections.filter(({ section }) => !isThere.has(section.key)),
+                ...emptied
+              ],
+              arrivingSections: new Set([...previous.arrivingSections, ...started])
             }
           : NO_MOVES
       )
@@ -106,8 +143,9 @@ export function useFileRowMoves<T, S extends Keyed<T>>(
   // Rows are projected once per data or move change, not on every render of the list.
   const rowsBySection = useMemo(() => {
     const rows = new Map<string, FileRowMove<T>[]>()
-    for (const section of seen.sections) {
-      const data: FileRowMove<T>[] = section.data.map((item) => {
+    const emptied = moves.leavingSections.map(({ section }) => ({ key: section.key, data: [] }))
+    for (const section of [...seen.sections, ...emptied]) {
+      const data: FileRowMove<T>[] = section.data.map((item: T) => {
         const key = keyOf(item)
         return { item, key, leaving: false, arriving: moves.arriving.has(key) }
       })
@@ -125,24 +163,73 @@ export function useFileRowMoves<T, S extends Keyed<T>>(
     }
     return rows
   }, [keyOf, moves, seen.sections])
-  return sections.map((section) => ({ ...section, data: rowsBySection.get(section.key) ?? [] }))
+  const shown = sections.map((section) => ({
+    ...section,
+    data: rowsBySection.get(section.key) ?? [],
+    leaving: false,
+    arriving: moves.arrivingSections.has(section.key)
+  }))
+  for (const { section, index } of moves.leavingSections) {
+    shown.splice(index, 0, {
+      ...section,
+      data: rowsBySection.get(section.key) ?? [],
+      leaving: true,
+      arriving: false
+    })
+  }
+  return shown
 }
 
 /**
  * Every row sits in this frame, so the end of an arrival never swaps the row's element (which
- * would remount it mid-swipe). Only a row that mounts as an arrival fades in.
+ * would remount it mid-swipe). Only a row that mounts as an arrival fades in, opening at the pace
+ * the place it left closes, so the rows below both stay where they are.
  */
 export function MovingFileRow({ arriving, children }: { arriving: boolean; children: ReactNode }) {
+  const reduceMotion = useReduceMotion()
   const [shown, setShown] = useState(!arriving)
   useEffect(() => setShown(true), [])
   const motion = useMotionState(
     { opacity: shown ? 1 : 0 },
     { duration: ARRIVE_MS, curve: EASE_OUT }
   )
+  // Null at rest: the row then takes its own height.
+  const [height, setHeight] = useState(arriving && !reduceMotion ? 0 : null)
+  const opening = height !== null
+  const open = (measured: number) => setHeight((current) => (current === 0 ? measured : current))
+  const content = useRef<unknown>(null)
+  const motionRef = motion.ref
+  const contentRef = useCallback(
+    (node: unknown) => {
+      content.current = node
+      motionRef(node)
+    },
+    [motionRef]
+  )
+  // As in LeavingFileRow: pages read the height at once, native waits for its first layout.
+  useLayoutEffect(() => {
+    if (opening && hasClientRect(content.current)) {
+      open(content.current.getBoundingClientRect().height)
+    }
+    // Mount only: a row arrives once.
+  }, [])
+  useEffect(() => {
+    if (!opening) {
+      return undefined
+    }
+    const timer = setTimeout(() => setHeight(null), LEAVE_MS)
+    return () => clearTimeout(timer)
+  }, [opening])
   return (
-    <Animated.View ref={motion.ref} style={motion.style}>
-      {children}
-    </Animated.View>
+    <MotionView style={opening && [styles.frame, OPEN, { height }]}>
+      <Animated.View
+        ref={contentRef}
+        style={motion.style}
+        onLayout={opening ? (event) => open(event.nativeEvent.layout.height) : undefined}
+      >
+        {children}
+      </Animated.View>
+    </MotionView>
   )
 }
 
