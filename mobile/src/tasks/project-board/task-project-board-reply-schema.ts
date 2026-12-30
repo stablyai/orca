@@ -5,12 +5,6 @@ import {
   salvagedOptional,
   salvagingArray
 } from '../../../../src/shared/validation/zod-salvage'
-import { prMergeMethodSettings } from '../../source-control/review/github-operations/github-pr-entity-reply-schema'
-import {
-  detailCheckListSchema,
-  detailCommentListSchema,
-  signedImageUrls
-} from '../task-provider-entity-reply-schema'
 
 // Require only unguarded consumer reads: discriminated outcomes need ok, while guarded envelopes may omit it.
 
@@ -114,46 +108,8 @@ export const taskProjectRefSchema = z.union([
   z.looseObject({ ok: z.literal(false), error: requiredProjectError })
 ])
 
-// Details and refusal message are read unguarded.
-export const taskProjectRowDetailSchema = z.union([
-  z.looseObject({
-    ok: z.literal(true),
-    details: z.looseObject({
-      body: projectMessage('body'),
-      bodyImageUrls: signedImageUrls('bodyImageUrls'),
-      comments: salvagedOptional('comments', detailCommentListSchema),
-      item: salvagedOptional(
-        'item',
-        z.looseObject({
-          labels: salvagedOptional('labels', salvagingArray(z.string())),
-          mergeMethodSettings: prMergeMethodSettings('mergeMethodSettings')
-        })
-      ),
-      assignees: salvagedOptional('assignees', salvagingArray(z.string())),
-      headSha: projectMessage('headSha'),
-      checks: salvagedOptional('checks', detailCheckListSchema)
-    })
-  }),
-  z.looseObject({ ok: z.literal(false), error: requiredProjectError })
-])
-
 // Mutation consumers guard ok/error but assume an envelope; reject null before property access.
 export const taskProjectMutationStatusSchema = z.looseObject({
   ok: optionalOk,
-  error: optionalProjectError
-})
-
-// Missing comments preserve caller behavior; returned rows need body and string-or-number id for the timeline.
-export const taskProjectCommentWriteSchema = z.looseObject({
-  ok: optionalOk,
-  comment: salvagedOptional(
-    'comment',
-    z.looseObject({
-      id: z.union([z.string(), z.number()]),
-      body: projectMessage('body'),
-      author: projectMessage('author'),
-      createdAt: projectMessage('createdAt')
-    })
-  ),
   error: optionalProjectError
 })

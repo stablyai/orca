@@ -75,7 +75,7 @@ export function MobileTasksLegacySurface({
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
   const [tabLists] = useState(newTaskTabLists)
   const addProject = useMobileTasksAddProject(projectRowSheet, workspaceCreation.form.target)
-  const sendToBot = useSendTaskToBot(screen, projectRow)
+  const sendToBot = useSendTaskToBot(screen)
   const {
     error,
     githubMode,
