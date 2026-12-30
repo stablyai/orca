@@ -14,13 +14,14 @@ const LISTING_MAX_BUFFER = 64 * 1024 * 1024
 
 const IGNORED_FILES_NOTE = 'Ignored files such as .env or build folders may already be deleted.'
 const RESTORED_NOTE = `Orca put back the committed version of the files that Git tracks. Changes saved during the deletion may be lost. ${IGNORED_FILES_NOTE}`
-const NOT_RESTORED_NOTE = `Some files were already deleted and Orca could not put all of them back. ${IGNORED_FILES_NOTE}`
+export const NOT_RESTORED_NOTE = `Some files were already deleted and Orca could not put all of them back. ${IGNORED_FILES_NOTE}`
 export const FORCED_HALF_DELETE_NOTE =
   'Some files may already be deleted, including uncommitted changes. Orca does not put them back.'
 
 /**
- * Puts back the tracked files a failed deletion removed, so the checkout is clean for the next try, and
- * says whether all of them are back. `checkout-index` without force never replaces a file that exists.
+ * Puts back the tracked files a failed or interrupted deletion removed, so the checkout is clean for the next
+ * try, and says whether all of them are back; files inside submodules are not covered. `checkout-index` without
+ * force never replaces a file that exists.
  */
 export async function restoreHalfDeletedCheckout(
   root: string,

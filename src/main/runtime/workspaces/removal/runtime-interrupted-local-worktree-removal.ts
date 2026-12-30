@@ -72,7 +72,7 @@ export function interruptedLocalWorktreeRemovalJob(
           return host.acquireWatcherRemoval(path)
         },
         closeWatchers: host.closeWatchers,
-        backgroundBranchProof: mode === 'startup',
+        mode,
         discardSubmoduleWork:
           mode === 'retry' && record.force && host.discardSubmoduleWork === true,
         stopPtys: host.stopPtys,
@@ -109,7 +109,7 @@ type InterruptedLocalWorktreeRemovalArgs = Pick<
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
   stopPtys?: () => Promise<void>
   stopSignal: AbortSignal
-  backgroundBranchProof: boolean
+  mode: 'startup' | 'retry'
   discardSubmoduleWork: boolean
 }
 
@@ -117,7 +117,8 @@ type InterruptedLocalWorktreeRemovalArgs = Pick<
 async function finishInterruptedLocalWorktreeRemoval(
   args: InterruptedLocalWorktreeRemovalArgs
 ): Promise<{ result: RemoveWorktreeResult; notifyRemoved: boolean }> {
-  const { record, store, backgroundBranchProof } = args
+  const { record, store, mode } = args
+  const backgroundBranchProof = mode === 'startup'
   const repo = localRemovalRepo(store, record.repoId)
   if (!repo) {
     console.warn(`[worktrees] dropping removal of ${record.worktreePath}: its repo is gone`)
@@ -128,13 +129,15 @@ async function finishInterruptedLocalWorktreeRemoval(
     { deleteBranchOfUnregisteredWorktree, finishUnregisteredWorktreeRemoval },
     { checkoutRegistrationAfterTrash },
     { removeStaleLocalWorktreeRegistration },
-    { assertResumedSubmodulesSafe, finishRuntimeLocalWorktreeRemoval }
+    { assertResumedSubmodulesSafe, finishRuntimeLocalWorktreeRemoval },
+    { restoreHalfDeletedCheckout }
   ] = await Promise.all([
     import('../../../git/worktrees/removal/windows-worktree-removal'),
     import('../../../git/worktrees/removal/worktree-removal'),
     import('../../../workspaces/removal/worktree-registration-after-trash'),
     import('../../../workspaces/removal/local-worktree-removal-recovery'),
-    import('./runtime-local-worktree-removal-finish')
+    import('./runtime-local-worktree-removal-finish'),
+    import('../../../git/worktrees/removal/half-deleted-checkout-restore')
   ])
   const localOptions = {
     ...getWorktreeRemovalGitOptions(store, repo, record.worktreePath),
@@ -253,6 +256,14 @@ async function finishInterruptedLocalWorktreeRemoval(
     // Teardown awaited: the folder may have been swapped for another checkout since the first check.
     if (deletable) {
       await checkNotReplaced()
+      if (mode === 'startup' && !record.force && record.gitdir) {
+        // The clean check would take files the interrupted delete removed for the user's own changes.
+        await restoreHalfDeletedCheckout(record.worktreePath, record.gitdir, {
+          ...localOptions,
+          checkoutDeleteSignal: args.stopSignal
+        })
+        throwIfSignalAborted(args.stopSignal)
+      }
     }
   } catch (error) {
     await gate.finish(false)

@@ -19,9 +19,13 @@ import {
   ORPHANED_WORKTREE_DIRECTORY_MESSAGE
 } from '../../../workspaces/removal/worktree-removal-safety'
 import { listWorktreeGraphSharedStrict } from '../catalog/worktree-scan-cache'
-import { assertWorktreeCleanForRemoval } from './worktree-removal-preflight'
+import {
+  assertRemovableSubmodules,
+  assertWorktreeCleanForRemoval
+} from './worktree-removal-preflight'
 import {
   FORCED_HALF_DELETE_NOTE,
+  NOT_RESTORED_NOTE,
   restoreHalfDeletedCheckout
 } from './half-deleted-checkout-restore'
 import { getErrorCode, type RemoveWorktreeOptions } from '../worktree-operation-options'
@@ -125,8 +129,14 @@ export async function removeWindowsCheckout(
         halfDeletedNote = FORCED_HALF_DELETE_NOTE
         return false
       }
-      const { restored, note } = await restoreHalfDeletedCheckout(root, pinnedMarker, options)
-      halfDeletedNote = note
+      const { restored: parentRestored, note } = await restoreHalfDeletedCheckout(
+        root,
+        pinnedMarker,
+        options
+      )
+      // Only the parent's files are put back, so a submodule can still miss some.
+      const restored = parentRestored && (await hasRemovableSubmodules(root, options))
+      halfDeletedNote = restored ? note : NOT_RESTORED_NOTE
       retryDeadline ??= performance.now() + HALF_DELETE_RETRY_BUDGET_MS
       // The next pass checks for changes again, and would take a file that is still missing for the user's own change.
       return !restored || performance.now() >= retryDeadline
@@ -138,6 +148,34 @@ export async function removeWindowsCheckout(
     throw error
   })
   return submodulesChecked
+}
+
+async function hasRemovableSubmodules(
+  root: string,
+  options: RemoveWorktreeOptions
+): Promise<boolean> {
+  try {
+    await assertRemovableSubmodules(
+      root,
+      true,
+      { ...options, signal: options.checkoutDeleteSignal ?? options.signal },
+      await readCheckoutAdminDirectory(root)
+    )
+    return true
+  } catch (error) {
+    console.warn(`[git] submodules of the half-deleted worktree ${root} are not intact`, error)
+    return false
+  }
+}
+
+async function readCheckoutAdminDirectory(root: string): Promise<string> {
+  const marker = join(root, '.git')
+  const pointer = await readCheckoutMarkerFile(marker, await lstatBigInt(marker))
+  // Match the orphan proof’s rejection of Unicode padding.
+  if (pointer.kind !== 'file' || pointer.gitdir !== pointer.gitdir.trim()) {
+    throw differentCheckoutAtPathError(root)
+  }
+  return resolve(root, pointer.gitdir)
 }
 
 /** Share ordinary refusal before either entrypoint publishes a retry or tears down resources. */
@@ -293,13 +331,7 @@ async function authorizeWindowsCheckoutReads(
   if (!current && !force) {
     throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
   }
-  const marker = join(root, '.git')
-  const pointer = await readCheckoutMarkerFile(marker, await lstatBigInt(marker))
-  // Match the orphan proof’s rejection of Unicode padding.
-  if (pointer.kind !== 'file' || pointer.gitdir !== pointer.gitdir.trim()) {
-    throw differentCheckoutAtPathError(root)
-  }
-  const admin = resolve(root, pointer.gitdir)
+  const admin = await readCheckoutAdminDirectory(root)
   checkStopped()
   try {
     await lstat(join(admin, 'locked'))

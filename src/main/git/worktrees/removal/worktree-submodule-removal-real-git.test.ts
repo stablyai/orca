@@ -14,7 +14,23 @@ import { assertWorktreeCleanForRemoval } from './worktree-removal-preflight'
 import { removeWorktree } from './worktree-removal'
 import { removeMissingWorktreeRegistration } from './missing-worktree-registration-removal'
 import { removeWindowsCheckout } from './windows-worktree-removal'
+import type * as FileSystem from '../../../filesystem/asar-transparent-fs'
 import type * as SubmoduleRepositories from './worktree-submodule-repositories'
+
+const locked = vi.hoisted(() => ({ folder: '', deletedFirst: '' }))
+vi.mock('../../../filesystem/asar-transparent-fs', async (original) => {
+  const real = await original<typeof FileSystem>()
+  return {
+    ...real,
+    rm: async (path: string, options: object) => {
+      if (locked.folder && path.endsWith(locked.folder)) {
+        await real.rm(locked.deletedFirst)
+        throw Object.assign(new Error('EPERM'), { code: 'EPERM', syscall: 'unlink', path })
+      }
+      await real.rm(path, options)
+    }
+  }
+})
 
 const scan = vi.hoisted(() => ({ onFinish: async () => {} }))
 vi.mock('./worktree-submodule-repositories', async (original) => {
@@ -83,6 +99,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   scan.onFinish = async () => {}
+  locked.folder = ''
   await removeTree(scratch)
 })
 
@@ -232,6 +249,17 @@ it('native Windows removal keeps an edit made while the submodules were scanned'
     'uncommitted or untracked changes'
   )
   expect(await readFile(file, 'utf8')).toBe('edited during the scan\n')
+}, 60_000)
+
+// Real Git starts many processes here, which is slow on Windows runners.
+it('native Windows removal does not report a submodule as put back when its files are missing', async () => {
+  locked.folder = 'third_party'
+  locked.deletedFirst = join(lib, '.gitmodules')
+  await expect(removeWindowsCheckout(repo, worktree, false, {})).rejects.toThrow(
+    /could not be deleted.*could not put all of them back/
+  )
+  expect(existsSync(join(worktree, '.gitmodules'))).toBe(true)
+  expect(existsSync(locked.deletedFirst)).toBe(false)
 }, 60_000)
 
 // Each case builds three repositories and several submodule clones, and expects Git's own refusal, which Windows does not use.
