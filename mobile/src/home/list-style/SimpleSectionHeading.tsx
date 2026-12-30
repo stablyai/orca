@@ -1,5 +1,7 @@
-import { ChevronDown, ChevronUp } from 'lucide-react-native'
+import type { ReactNode } from 'react'
+import { ChevronDown, ChevronUp, FolderTree } from 'lucide-react-native'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { MobileRepoIcon } from '../../components/icons/MobileRepoIcon'
 import { SectionHeader } from '../../components/list/ListGroup'
 import { HostPendingCreationRow } from '../../host-screen/workspace-list/host-pending-creation-row'
 import { projectGroupHeaderIndent } from '../../worktree/project-sections/project-group-indent'
@@ -12,6 +14,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 /** A project's heading: its name large enough to find, and a chevron at the end that folds it. */
 export function SimpleSectionHeading(props: {
   title: string
+  icon?: ReactNode
   collapsed: boolean
   first?: boolean
   indent?: number
@@ -24,6 +27,7 @@ export function SimpleSectionHeading(props: {
     <View style={props.indent ? { paddingLeft: props.indent } : undefined}>
       <SectionHeader
         title={props.title}
+        icon={props.icon}
         variant="prominent"
         first={props.first}
         trailing={
@@ -66,6 +70,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   pressed: { backgroundColor: colors.translucentFill },
   lane: { width: LIST_LEADING_SLOT, alignItems: 'center', justifyContent: 'center' },
+  // An emoji draws wider than its font size; the slot keeps group titles aligned.
+  groupIcon: { width: 20, alignItems: 'center', justifyContent: 'center' },
   moreText: { ...type.rowSubtitle, color: colors.textSecondary }
 }))
 
@@ -78,11 +84,23 @@ export function SimpleSectionBlock(props: {
   onToggle?: () => void
 }) {
   const { section } = props
+  const styles = useThemedStyles(stylesSheet)
   return (
     <>
       {section.title ? (
         <SimpleSectionHeading
           title={projectName(section)}
+          icon={
+            section.isProjectGroup ? (
+              <View style={styles.groupIcon}>
+                <MobileRepoIcon
+                  repoIcon={section.projectGroupIcon}
+                  size={16}
+                  fallback={FolderTree}
+                />
+              </View>
+            ) : undefined
+          }
           first={props.first}
           collapsed={props.collapsed}
           pending={props.pending}

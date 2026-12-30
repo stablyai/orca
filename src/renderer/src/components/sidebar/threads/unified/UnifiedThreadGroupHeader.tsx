@@ -102,6 +102,7 @@ export function UnifiedThreadGroupHeader({
           ) : isSection ? null : (
             <SectionHeaderIcon
               repo={repo}
+              groupIcon={projectGroup?.icon}
               showsRepoColor={repo !== undefined}
               visual={row.visual ?? { icon: FolderTree, tone: 'text-foreground' }}
             />
@@ -164,6 +165,7 @@ export function UnifiedThreadGroupHeader({
                   void groupDialogs.handleRefreshProjectGroup(group)
                 }
                 onRename={groupDialogs.handleRenameProjectGroup}
+                onChangeIcon={groupDialogs.iconDialog.open}
                 onDelete={groupDialogs.handleDeleteProjectGroup}
               />
               {projectGroup.parentPath ? (

@@ -5,6 +5,7 @@ import { useHostQuery } from '../../query/host-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { buildRepoHostIdByRepoId } from '../../worktree/row-presentation/worktree-host-context-labels'
 import { buildSshHostHealthById } from '../../worktree/execution-hosts/worktree-host-health'
+import { projectGroupIconIds } from '../../worktree/project-sections/project-group-icons'
 import type { SectionRepo } from '../../worktree/workspace-list/workspace-list-types'
 import {
   catalogNeedsHostLabels,
@@ -52,6 +53,7 @@ export function useHostRepoMetadata(args: {
     setHostHealthById,
     setDesktopRepos,
     setHostPlatform,
+    setProjectGroupImages,
     setRepoHostIdByRepoId
   } = state
   const host = { hostId: hostId ?? '', client }
@@ -68,11 +70,12 @@ export function useHostRepoMetadata(args: {
     () =>
       repos.data
         ? [
-            ...new Set(
-              repos.data.catalog.flatMap(
+            ...new Set([
+              ...repos.data.catalog.flatMap(
                 (repo) => repos.data.repoIconIds[repoIconFeedKey(repo)] ?? []
-              )
-            )
+              ),
+              ...projectGroupIconIds(Object.entries(repos.data.repoIconIds)).map(([, id]) => id)
+            ])
           ]
         : NO_ICON_IDS,
     [repos.data, repos.dataUpdatedAt]
@@ -93,6 +96,14 @@ export function useHostRepoMetadata(args: {
           const iconId = repoIconIds[repoIconFeedKey(repo)]
           return desktopSectionRepo(repo, iconId ? iconDataUrls.get(iconId) : undefined)
         })
+      )
+      setProjectGroupImages(
+        new Map(
+          projectGroupIconIds(Object.entries(repoIconIds)).flatMap(([key, id]) => {
+            const dataUrl = iconDataUrls.get(id)
+            return dataUrl ? [[key, dataUrl] as const] : []
+          })
+        )
       )
       setRepoHostIdByRepoId(buildRepoHostIdByRepoId(catalog))
     }

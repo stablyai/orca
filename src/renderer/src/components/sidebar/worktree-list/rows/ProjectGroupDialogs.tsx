@@ -15,6 +15,14 @@ const LazyProjectGroupNameDialog = lazyWithRetry(
   { reloadKey: 'project-group-name-dialog' }
 )
 
+const LazyProjectGroupIconDialog = lazyWithRetry(
+  () =>
+    import('./ProjectGroupIconDialog').then((module) => ({
+      default: module.ProjectGroupIconDialog
+    })),
+  { reloadKey: 'project-group-icon-dialog' }
+)
+
 const LazySuppressExternalWorktreeInboxDialog = lazyWithRetry(
   () => import('../listing/SuppressExternalWorktreeInboxDialog'),
   { reloadKey: 'suppress-external-worktree-inbox-dialog' }
@@ -46,7 +54,8 @@ export function SidebarWorktreeListDialogs({
   onOpenWorktreeVisibility: (repo: Repo) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { nameDialog, setNameDialog, deleteDialog, setDeleteDialog } = dialogs
+  const { nameDialog, setNameDialog, deleteDialog, setDeleteDialog, iconDialog } = dialogs
+  const hasOpenedIconDialog = useLatchedOpen(iconDialog.target !== null)
   const hasOpenedNameDialog = useLatchedOpen(nameDialog !== null)
   const suppressedRepo = repos.find(
     (repo) => getRepoHostIdentity(repo) === suppressExternalWorktreeInboxRepoKey
@@ -98,6 +107,21 @@ export function SidebarWorktreeListDialogs({
               }
             }}
             onSubmit={dialogs.handleSubmitProjectGroupName}
+          />
+        </React.Suspense>
+      ) : null}
+      {hasOpenedIconDialog ? (
+        <React.Suspense fallback={null}>
+          <LazyProjectGroupIconDialog
+            open={iconDialog.target !== null}
+            groupName={iconDialog.target?.groupName ?? ''}
+            icon={iconDialog.icon}
+            onOpenChange={(open) => {
+              if (!open) {
+                iconDialog.close()
+              }
+            }}
+            onSetIcon={iconDialog.setIcon}
           />
         </React.Suspense>
       ) : null}

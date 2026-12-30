@@ -152,6 +152,7 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
 
   // Why: the desktop steps folder-scanned groups' rows by the compact header step; a group's header precedes its rows.
   const folderScanGroupIds = new Set<string>()
+  const groupIconById = new Map(sources.projectGroups?.map(({ id, icon }) => [id, icon]))
   const hostHeaderKeys = new Set<string>()
   for (const row of sources.rows) {
     switch (row.type) {
@@ -160,7 +161,8 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
         hostHeaderKeys.add(row.key)
         push({ key: row.key, title: row.label, count: row.count, data: [] })
         break
-      case 'header':
+      case 'header': {
+        const groupIcon = row.projectGroup?.id ? groupIconById.get(row.projectGroup.id) : undefined
         if (
           row.projectGroup?.id &&
           'createdFrom' in row.projectGroup &&
@@ -174,11 +176,14 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
           count: row.count,
           ...(row.icon.kind === 'pinned' ? { icon: 'pin' as const } : {}),
           ...(row.repo ? { repo: row.repo } : {}),
-          ...(row.projectGroup && !row.repo ? { isProjectGroup: true } : {}),
+          ...(row.projectGroup && !row.repo
+            ? { isProjectGroup: true, ...(groupIcon ? { projectGroupIcon: groupIcon } : {}) }
+            : {}),
           ...(row.projectGroupDepth ? { projectGroupDepth: row.projectGroupDepth } : {}),
           data: []
         })
         break
+      }
       case 'item': {
         // Local as the fallback, as the phone resolves its own rows: the desktop's focus is not an owner.
         const hostId = getWorktreeExecutionHostId(row.worktree, row.repo, LOCAL_EXECUTION_HOST_ID)

@@ -35,6 +35,31 @@ function makeRepo(overrides: Partial<Repo> = {}): Repo {
 }
 
 describe('Project persistence invariants', () => {
+  it('keeps a project group icon across a reload and drops one a newer build wrote', async () => {
+    testState.dir = mkdtempSync(join(tmpdir(), 'orca-group-icon-'))
+    try {
+      const store = createStore()
+      const kept = store.createProjectGroup({ name: 'Kept', createdFrom: 'manual' })
+      const cleared = store.createProjectGroup({ name: 'Cleared', createdFrom: 'manual' })
+      const newer = store.createProjectGroup({ name: 'Newer', createdFrom: 'manual' })
+      store.updateProjectGroup(kept.id, { icon: { type: 'emoji', emoji: '🚀' } })
+      store.updateProjectGroup(cleared.id, { icon: { type: 'lucide', name: 'Rocket' } })
+      store.updateProjectGroup(cleared.id, { icon: null })
+      Object.assign(newer, { icon: { type: 'hologram' } })
+      store.flush()
+
+      const reloaded = createStore().getProjectGroups()
+      expect(Object.fromEntries(reloaded.map(({ name, icon }) => [name, icon]))).toEqual({
+        Kept: { type: 'emoji', emoji: '🚀' },
+        Cleared: undefined,
+        Newer: undefined
+      })
+    } finally {
+      await closeTestStores()
+      await removeTempDirs([testState.dir])
+    }
+  })
+
   it('carries user-authored members, config, and shortCode through repo->github identity succession', () => {
     const prior: Project = {
       id: 'repo:repo-1',

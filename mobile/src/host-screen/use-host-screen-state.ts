@@ -76,6 +76,10 @@ export function useHostScreenState(
   const [pinnedIds, setPinnedIds] = useState<Set<string>>(new Set())
   const [showPinnedInGroups, setShowPinnedInGroups] = useState(false)
   const [hostProjectGroups, setHostProjectGroups] = useState<readonly ProjectGroup[]>([])
+  // Project groups' image icons by projectGroupIconFeedKey, as data URLs the phone can draw.
+  const [projectGroupImages, setProjectGroupImages] = useState<ReadonlyMap<string, string>>(
+    new Map()
+  )
 
   return {
     actionTarget,
@@ -84,6 +88,7 @@ export function useHostScreenState(
     confirmDelete,
     confirmRemoveHost,
     hostProjectGroups,
+    projectGroupImages,
     actionError,
     error,
     hostLabelById,
@@ -105,6 +110,7 @@ export function useHostScreenState(
     setConfirmDelete,
     setConfirmRemoveHost,
     setHostProjectGroups,
+    setProjectGroupImages,
     setActionError,
     setError,
     setHostLabelById,

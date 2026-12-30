@@ -43,6 +43,13 @@ export const RepoBadgeColor = lazyZodSchema(() =>
     )
 )
 
+export const RepoIconUpdate = lazyZodSchema(() =>
+  z
+    .unknown()
+    .transform((value) => sanitizeRepoIcon(value))
+    .optional()
+)
+
 export const RepoUpstream = lazyZodSchema(() =>
   z
     .object({
@@ -62,10 +69,7 @@ export function createRepoUpdateSchema<T extends Readonly<Record<string, z.ZodTy
     updates: z.object({
       displayName: OptionalString,
       badgeColor: RepoBadgeColor,
-      repoIcon: z
-        .unknown()
-        .transform((value) => sanitizeRepoIcon(value))
-        .optional(),
+      repoIcon: RepoIconUpdate,
       upstream: RepoUpstream,
       hookSettings: z.unknown().optional(),
       // Change only these hook settings on the row as saved now; older hosts strip them and change nothing.

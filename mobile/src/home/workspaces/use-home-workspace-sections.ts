@@ -13,7 +13,13 @@ import { indexHiddenProjects } from '../../../../src/shared/project/catalog/hidd
 import { summarizeActiveWorkspaceFilters } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useHomeProjectOrder } from './use-home-project-order'
-import { homeRepoKey, catalogRepos, useHomeRepoCatalogs } from './use-home-repo-catalogs'
+import { useHomeProjectGroupIcons } from './use-home-project-group-icons'
+import {
+  homeProjectGroupId,
+  homeRepoKey,
+  catalogRepos,
+  useHomeRepoCatalogs
+} from './use-home-repo-catalogs'
 import { classifyLegacyHostName } from '../../host-catalog/host-name-identity'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -103,6 +109,12 @@ export function useHomeWorkspaceSections(args: {
     catalogs,
     active,
     manual: view.groupBy === 'repo' && !groupByComputer && view.projectOrderBy !== 'recent'
+  })
+  const projectGroupIcons = useHomeProjectGroupIcons({
+    targets,
+    catalogs,
+    active,
+    byProject: view.groupBy === 'repo' && !groupByComputer
   })
   const titles = useMemo(
     () => new Map(hosts.map((host) => [host.id, homeComputerTitle(host)])),
@@ -235,7 +247,15 @@ export function useHomeWorkspaceSections(args: {
           }))
         }))
     if (!groupByComputer) {
-      return plan(rows, view.groupBy).filter((section) => section.data.length > 0)
+      return plan(rows, view.groupBy)
+        .filter((section) => section.data.length > 0)
+        .map((section) => {
+          if (!section.repo || homeProjectGroupId(section.repo.id) === null) {
+            return section
+          }
+          const icon = projectGroupIcons.get(section.repo.id)
+          return { ...section, isProjectGroup: true, ...(icon ? { projectGroupIcon: icon } : {}) }
+        })
     }
     return shown.flatMap((host): Section[] => {
       // A computer that hasn't answered has no rows to count, so it gets no header.
@@ -267,7 +287,8 @@ export function useHomeWorkspaceSections(args: {
     lineageScopeOf,
     collapsedGroups,
     hostContextOf,
-    groupByComputer
+    groupByComputer,
+    projectGroupIcons
   ])
   const searching = search.trim().length > 0
   const sections = useMemo(

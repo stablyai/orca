@@ -21,6 +21,7 @@ export function ProjectGroupHeaderMenuContent({
   projectGroup,
   onRefreshProjectGroup,
   onRename,
+  onChangeIcon,
   onDelete
 }: {
   groupId: string
@@ -29,6 +30,7 @@ export function ProjectGroupHeaderMenuContent({
   projectGroup: ProjectGroup | null
   onRefreshProjectGroup?: (projectGroup: ProjectGroup) => void
   onRename: (groupId: string, currentName: string, hostId?: ExecutionHostId) => void
+  onChangeIcon: (groupId: string, groupName: string, hostId?: ExecutionHostId) => void
   onDelete: (groupId: string, groupName: string, hostId?: ExecutionHostId) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -97,6 +99,9 @@ export function ProjectGroupHeaderMenuContent({
       ) : null}
       <DropdownMenuItem onSelect={() => onRename(groupId, label, hostId)}>
         {t('auto.components.sidebar.WorktreeList.4d7b73658c', 'Rename group')}
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onChangeIcon(groupId, label, hostId)}>
+        {t('auto.components.sidebar.WorktreeList.changeGroupIcon', 'Change icon')}
       </DropdownMenuItem>
       {/* Another window may show only some of the group's projects. */}
       {!isSecondaryAppWindow() && (

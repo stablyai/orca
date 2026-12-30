@@ -58,10 +58,17 @@ type Props = {
   repoIcon?: MobileRenderableRepoIcon | null
   size?: number
   color?: string
+  /** Drawn without an icon this build can show. */
+  fallback?: LucideIcon
 }
 
 // Render desktop-style custom image/emoji/lucide with Folder fallback, never bare project dot.
-export function MobileRepoIcon({ repoIcon, size = 14, color: colorProp }: Props) {
+export function MobileRepoIcon({
+  repoIcon,
+  size = 14,
+  color: colorProp,
+  fallback = Folder
+}: Props) {
   const scheme = useMobileColorScheme()
   const colors = useMobileColors()
   const color = colorProp ?? colors.textSecondary
@@ -106,7 +113,7 @@ export function MobileRepoIcon({ repoIcon, size = 14, color: colorProp }: Props)
   if (repoIcon?.type === 'emoji') {
     return <Text style={[styles.emoji, { fontSize: size }]}>{repoIcon.emoji}</Text>
   }
-  const Icon = (repoIcon?.type === 'lucide' && REPO_LUCIDE_ICONS[repoIcon.name]) || Folder
+  const Icon = (repoIcon?.type === 'lucide' && REPO_LUCIDE_ICONS[repoIcon.name]) || fallback
   return (
     <View style={styles.glyph}>
       <Icon size={size} color={color} strokeWidth={2} />

@@ -48,6 +48,7 @@ export function SectionHeaderActions({
           projectGroup={folderBackedProjectGroup}
           onRefreshProjectGroup={ctx.onRefreshProjectGroup}
           onRename={ctx.onRenameProjectGroup}
+          onChangeIcon={ctx.onChangeProjectGroupIcon}
           onDelete={ctx.onDeleteProjectGroup}
         />
       ) : null}

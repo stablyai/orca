@@ -10172,7 +10172,10 @@
           "hostVmSetupFailed": "Setup failed",
           "hostVmSuspended": "Suspended",
           "hostVmWaking": "Waking…",
-          "hostVmProvisioning": "Provisioning…"
+          "hostVmProvisioning": "Provisioning…",
+          "changeGroupIcon": "Change icon",
+          "groupIconFailed": "Failed to change the group icon",
+          "groupIconFailedDesc": "Orca could not confirm the icon with the group's host. The host may be offline or need an Orca update."
         },
         "WorktreeMetaDialog": {
           "3db0a2a593": "Cancel",
@@ -10942,6 +10945,11 @@
           "environment": "Couldn’t start the naming agent",
           "emptyName": "The agent returned no usable name",
           "unknown": "The naming agent hit an error"
+        },
+        "ProjectGroupIconDialog": {
+          "title": "Group Icon",
+          "description": "Choose the icon shown next to this group in the sidebar.",
+          "done": "Done"
         }
       },
       "shared": {
@@ -12237,7 +12245,8 @@
           "cc76342291": "Use GitHub avatar",
           "43bf3709dd": "Project icon",
           "autoColor": "Automatic color (kept distinct from other projects)",
-          "lettersDescription": "Letters “{{text}}”"
+          "lettersDescription": "Letters “{{text}}”",
+          "imageTab": "Image"
         },
         "RepositoryPane": {
           "15a99d9b9f": "Relative paths resolve from this project root.",
