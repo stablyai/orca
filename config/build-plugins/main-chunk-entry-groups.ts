@@ -184,6 +184,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: PACKED_BACKEND_ORCHESTRATION_DB_CHUNK, priority: 23.905 },
   // Above every lazy domain: in the workspace domain the runner would load every other domain with it.
   { name: PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK, priority: 23.9025 },
+  { name: 'packed-backend-core-startup', priority: 23.901 },
   ...PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.filter(
     (name) => name !== `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}plugins`
   ).map((name, index) => ({
@@ -191,6 +192,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
     // Keep every domain above misc as the list grows.
     priority: 23.9 - index / PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length
   })),
+  { name: 'packed-backend-first-chat', priority: 22.51 },
   { name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}misc`, priority: 22.5 },
   // Keep plugin chunks below misc so shared helpers never get pulled into plugins and force non-plugin chunks to require them.
   { name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}plugins`, priority: 22.4 },

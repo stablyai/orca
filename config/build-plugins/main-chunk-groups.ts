@@ -14,6 +14,8 @@ import {
   BACKEND_BROWSER_COMMAND_ROOT_SUFFIXES,
   BACKEND_BROWSER_HOST_ROOT_SUFFIXES,
   BACKEND_BROWSER_ROOT_SUFFIXES,
+  BACKEND_CORE_STARTUP_ROOT_SUFFIXES,
+  BACKEND_FIRST_CHAT_ROOT_SUFFIXES,
   BACKEND_ACTION_ROOT_SUFFIXES,
   BACKEND_TOOL_ROOT_SUFFIXES,
   BACKEND_AFTER_PAINT_ROOT_SUFFIXES,
@@ -68,9 +70,9 @@ export const MAX_UNPACKED_MAIN_CHUNKS = maxUnpackedMainChunks
 export const MAX_PRE_WHEN_READY_CHUNKS = 27
 // One packed catalog per non-English language. English uses caller fallbacks.
 const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
-// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser, +2 backend after paint, +4 net for desktop actions and tools, +8 browser, host, commands and shared dependencies).
+// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser, +1 electron-backend-entry, +2 backend after paint, +4 net for desktop actions and tools, +8 browser, host, commands and shared dependencies, +2 core startup and first chat).
 export const MAX_TOTAL_MAIN_CHUNKS =
-  73 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
+  76 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -271,12 +273,17 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         ),
         packedWorkerIds: reachableFor(PACKED_WORKER_ENTRY_NAMES),
         backendIds,
+        backendFirstChatIds: staticClosureForSuffixes(BACKEND_FIRST_CHAT_ROOT_SUFFIXES),
+        backendCoreStartupIds: staticClosureForSuffixes(BACKEND_CORE_STARTUP_ROOT_SUFFIXES),
         backendStaticIds: collectReachableModules(idsFor(['backend-entry']), getModuleInfo, false),
         backendUsageIds: usageServiceModuleId
           ? collectReachableModules([usageServiceModuleId], getModuleInfo, true)
           : new Set<string>()
       }
 
+      // Platform-only registrations must keep their dynamic boundary even when only the core imports them.
+      const ipcRows = findModuleBySuffix('/src/main/backend/backend-ipc-rows.ts')
+      const lazyRegistrations = new Set(getModuleInfo(ipcRows)?.dynamicallyImportedIds)
       for (const id of allModuleIds) {
         const info = getModuleInfo(id)
         // Keep non-CLI entries in their own entry files; shared CLI entries stay behind facades.
@@ -284,7 +291,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           continue
         }
         const sharedCount = entryShareCount.get(id) ?? 0
-        if (sharedCount <= 1 && !dynamicReachableIds.has(id)) {
+        if (sharedCount <= 1 && (!dynamicReachableIds.has(id) || lazyRegistrations.has(id))) {
           continue
         }
         // Preserve the per-language dynamic imports in main-i18n.

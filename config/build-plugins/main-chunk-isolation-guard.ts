@@ -164,7 +164,7 @@ function findStaticChunkPath(
   return [start.fileName, targetFileName]
 }
 
-function describeImport(
+export function describeImport(
   root: OutputChunk,
   target: OutputChunk,
   byFileName: Map<string, OutputChunk>,
@@ -234,7 +234,7 @@ export function assertDeferredPluginAndBackendReadyIsolation(
   const backendStartup = new Set<OutputChunk>()
   const includeBackendStartup = (closure: readonly OutputChunk[]): void => {
     for (const dep of closure) {
-      if (BACKEND_ON_DEMAND_CHUNKS.has(dep.name)) {
+      if (dep.name === 'packed-workers-pdf' || BACKEND_ON_DEMAND_CHUNKS.has(dep.name)) {
         throw new Error(
           `[main-chunk-budget-guard] Backend startup loads ${describeImport(closure[0], dep, byFileName, getModuleInfo)} before first use. ` +
             'Defer the import or add the required startup helper to BACKEND_READY_BOOT_ROOT_SUFFIXES in main-chunk-classification-rules.ts.'
