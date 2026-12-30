@@ -12,7 +12,8 @@ export function NativeChatCopyButton({
   platformLineEndings = false,
   className
 }: {
-  text: string
+  /** A function builds a long text only when it is copied. */
+  text: string | (() => string)
   /** What this button copies, when it is not the whole message. */
   label?: string
   platformLineEndings?: boolean
@@ -34,7 +35,8 @@ export function NativeChatCopyButton({
 
   const handleCopy = useCallback(async () => {
     try {
-      await window.api.ui.writeClipboardText(platformLineEndings ? toCodeClipboardText(text) : text)
+      const copy = typeof text === 'function' ? text() : text
+      await window.api.ui.writeClipboardText(platformLineEndings ? toCodeClipboardText(copy) : copy)
       setCopied(true)
       if (resetTimerRef.current !== null) {
         window.clearTimeout(resetTimerRef.current)

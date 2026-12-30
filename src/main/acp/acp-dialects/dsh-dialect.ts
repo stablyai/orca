@@ -1,5 +1,6 @@
 import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AcpDialect, AcpListedChatModel } from './acp-dialect'
+import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { acpErrorDataWords, type AcpAgentError } from '../transport/acp-errors'
 import { parseDshModelTuple } from '../../../shared/agent-session/options/model-catalog/dsh-model-id'
 
@@ -123,7 +124,16 @@ function dshErrorDetail(error: AcpAgentError): string {
   return dshErrorMessage(error).replace(DSH_ERROR_PREFIX, '').trim()
 }
 
+/** DSH's file tools take the fields of the tools the chat draws a change for, under other names. */
+const DSH_EDIT_TOOLS: Readonly<Record<string, string>> = { edit: 'Edit', write: 'Write' }
+
+function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
+  const name = update.title && Object.hasOwn(DSH_EDIT_TOOLS, update.title)
+  return name ? { ...update, title: DSH_EDIT_TOOLS[update.title!] } : update
+}
+
 export const DSH_ACP_DIALECT: AcpDialect = {
+  normalizeToolUpdate,
   clientCapabilities: { elicitation: { form: {} } },
   // DSH advertises model-specific reasoning_effort options and uses '' for Provider default.
   probesModelEfforts: 'eager',
