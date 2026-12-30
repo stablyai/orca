@@ -193,7 +193,7 @@ export function updateEditorViewStatesOfModel(
 }
 
 // Preserve per-pane image pan/zoom transforms across parking remounts until the tab closes.
-export type ImagePanZoomSnapshot = { content: PanZoomSize; view: PanZoomView }
+type ImagePanZoomSnapshot = { content: PanZoomSize; view: PanZoomView }
 export const imagePanZoomCache = new EditorViewStateCache<ImagePanZoomSnapshot>()
 
 // A plugin custom editor's own view (scroll, zoom) as JSON text, handed back when its frame remounts.

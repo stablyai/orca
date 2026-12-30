@@ -10,8 +10,6 @@ import { clearMobileTasksListSearch } from '../screen/mobile-tasks-search-contro
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { SetUpGitHub } from '../screen/set-up-github'
 
-export function ignoreKeptRowPress(): void {}
-
 /** True when the list body itself shows the load failure, so the banner above must not repeat it. */
 export function mobileTasksListShowsError(model: ConnectionPresentationModel): boolean {
   if (!model.error) {

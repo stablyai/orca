@@ -8,11 +8,13 @@ export function MobileAccountsLoadState({
   connState,
   hostName,
   error,
+  isReading,
   onRetry
 }: {
   connState: ConnectionState
   hostName: string
   error: string | null
+  isReading: () => boolean
   onRetry: () => void
 }) {
   const t = useMobileTranslation()
@@ -32,12 +34,21 @@ export function MobileAccountsLoadState({
         title={
           hostName
             ? t('accounts.screen.connectingTo', 'Connecting to {{name}}…', { name: hostName })
-            : t('accounts.screen.connecting', 'Connecting to host…')
+            : t('common.connectingToHost', 'Connecting to your computer…')
         }
       />
     )
   }
   return (
-    <MobileStateView loading title={t('accounts.screen.loadingAccounts', 'Loading accounts…')} />
+    <MobileStateView
+      loading
+      onRetry={() => {
+        // The slow wait itself asks again for a read that is still out.
+        if (!isReading()) {
+          onRetry()
+        }
+      }}
+      title={t('accounts.screen.loadingAccounts', 'Loading accounts…')}
+    />
   )
 }

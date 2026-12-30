@@ -230,7 +230,7 @@ export function agentNames(agents: readonly string[]): string {
     .join(', ')
 }
 
-export function installForAgentsLabel(agents: readonly string[], t: Translate = translate): string {
+function installForAgentsLabel(agents: readonly string[], t: Translate = translate): string {
   const names = agentNames(agents)
   if (!names) {
     return t('auto.components.skills.skillPlanOpCopy.install', 'Install')
