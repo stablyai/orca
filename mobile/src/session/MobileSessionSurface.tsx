@@ -62,7 +62,7 @@ export function MobileSessionSurface({
   const { setMobileSessionRootRef } = controller.accessorySelection
   const layout = useResponsiveLayout()
   const { itemsOnPhone, openBotPanel, routeBot, openItemNumber } = controller.bot
-  const { rememberItemChat } = controller.fileActions.itemReturn
+  const { rememberChat } = controller.fileActions.chatReturn
   const latestChatTabScope: BotChatTabScope = {
     client: controller.connection.client,
     routeBot,
@@ -81,10 +81,10 @@ export function MobileSessionSurface({
       openBotChatTab(
         { chatId: chat.chatId, home: chat.home === true },
         chatTabScopeRef.current,
-        (opened) => rememberItemChat(opened, null)
+        (opened) => rememberChat(opened)
       )
     },
-    [rememberItemChat]
+    [rememberChat]
   )
   // From the wide layout up the sidebar docks as a column; a phone, sideways too, slides the session aside.
   const sidebar = useMobileSessionSidebar(layout.isWideLayout)

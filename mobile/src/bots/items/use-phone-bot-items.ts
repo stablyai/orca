@@ -20,6 +20,7 @@ import {
   botItemAskCardDraftsClock,
   retireClosedBotItemAskCardDrafts
 } from './bot-item-ask-card-drafts'
+import { useHeldBotItemMoves } from './bot-item-held-moves'
 import { readBotItems } from './bot-item-operations'
 
 export type PhoneBotItems = {
@@ -233,12 +234,23 @@ export function usePhoneBotItems({
     return { items: next.items, more: next.cursor !== null }
   }, [client, read, cursor, hostKey, botId, chatIds, key])
 
+  const { all: drawMoves } = useHeldBotItemMoves(hostKey)
+  const drawn = useMemo(() => {
+    if (!read) {
+      return null
+    }
+    const drawnItems = drawMoves(read.items)
+    return drawnItems === read.items ? read : { ...read, items: drawnItems }
+  }, [read, drawMoves])
+  const pageItems = ownPages?.items
+  const drawnPages = useMemo(() => drawMoves(pageItems ?? []), [pageItems, drawMoves])
+
   return {
-    read,
+    read: drawn,
     landed: landedKey === key,
     noteSeen,
     // While the depth is read again, the old rows stay up.
-    items: ownPages?.items ?? [],
+    items: drawnPages,
     error: status?.key === key ? status.error : failedFirst?.key === key ? failedFirst.error : null,
     retry: () => setAttempt((value) => value + 1),
     currentReads:

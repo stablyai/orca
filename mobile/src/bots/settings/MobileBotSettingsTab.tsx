@@ -1,10 +1,13 @@
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useHostUpdateToast } from '../../host-update-notice/HostUpdateNotice'
 import {
   BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY,
   BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY
 } from '../../../../src/shared/bot-runtime-capabilities'
-import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
+import {
+  applyBotUpdates,
+  type BotUpdateParams
+} from '../../../../src/shared/rpc-contract/bots-params'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../../src/shared/worktree/removal/removal'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
@@ -12,7 +15,7 @@ import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botAvatarUpload, botDelete, botUpdate } from '../core/bot-sheet-operations'
+import { botAvatarUpload, botDelete, botUpdate, type SheetBot } from '../core/bot-sheet-operations'
 import { MobileBotSettingsOffline } from './MobileBotSettingsOffline'
 import { phoneAccessHost } from '../access/bot-access-request-copy'
 import type { BotAccessRequests } from '../access/use-bot-access-requests'
@@ -47,6 +50,30 @@ import { DrillRow } from '../../host-screen/workspace-options/workspace-option-r
 /** Pages that claim Back themselves, for the pages they open. */
 const OWN_BACK: readonly SettingsRootPage[] = ['tools', 'look-around', 'tidy-up', 'original']
 
+/** The bot as its host will save it; the phone's copy lacks what the save itself never reads. */
+const withUpdates = (bot: SheetBot, updates: BotUpdateParams['updates']): SheetBot =>
+  applyBotUpdates(
+    {
+      ...bot,
+      hostId: 'local',
+      createdAt: bot.createdAt ?? 0,
+      updatedAt: bot.updatedAt ?? 0
+    },
+    updates
+  )
+
+/** Plain switches and picks. Another agent, a connector or a person has the page held until the host has it. */
+const DRAWN_AT_ONCE: ReadonlySet<string> = new Set<keyof BotUpdateParams['updates']>([
+  'paused',
+  'notifications',
+  'itemsStale',
+  'permissionMode',
+  'codeWork',
+  'questions',
+  'lookAround',
+  'tidyUp'
+])
+
 /** The bot's Settings, as the desktop's: one list, and a page for each row that has more. */
 export function MobileBotSettingsTab(props: {
   routeBot: RouteBot
@@ -73,7 +100,14 @@ export function MobileBotSettingsTab(props: {
 }) {
   const t = useMobileTranslation()
   const hostUpdateLine = useHostUpdateToast().message
-  const { bot, applyBot } = props.routeBot
+  const { applyBot } = props.routeBot
+  // Changes on their way to the host, drawn from the tap; one the host refuses is taken off again.
+  const [sending, setSending] = useState<readonly BotUpdateParams['updates'][]>([])
+  const bot = useMemo(
+    () => sending.reduce<SheetBot>(withUpdates, props.routeBot.bot),
+    [props.routeBot.bot, sending]
+  )
+  const drawn = { ...props, routeBot: { ...props.routeBot, bot } }
   const status = props.client ? readConnectionStatusProbe(props.client) : undefined
   const takesColor = useRouteCapability(BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY)
   const takesOutfit = useRouteCapability(BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY)
@@ -97,7 +131,7 @@ export function MobileBotSettingsTab(props: {
       : null
   )
   const access = props.accessRequests
-  const sharing = useMobileBotSharingSettings(props, offlineBanner)
+  const sharing = useMobileBotSharingSettings(drawn, offlineBanner)
   const backToSettings = {
     label: pageOnly
       ? t('bots.settings.backToChat', 'Back to chat')
@@ -111,7 +145,12 @@ export function MobileBotSettingsTab(props: {
     if (!props.client) {
       return false
     }
-    setSaving(true)
+    const drawsNow = Object.keys(updates).every((key) => DRAWN_AT_ONCE.has(key))
+    if (drawsNow) {
+      setSending((current) => [...current, updates])
+    } else {
+      setSaving(true)
+    }
     try {
       const reply = botUpdate.interpret(
         await botUpdate.request(
@@ -127,18 +166,22 @@ export function MobileBotSettingsTab(props: {
       props.showToast(refusal ?? errorMessage(error), 1800)
       return false
     } finally {
-      setSaving(false)
+      if (drawsNow) {
+        setSending((current) => current.filter((entry) => entry !== updates))
+      } else {
+        setSaving(false)
+      }
     }
   }
-  const connectors = useMobileBotConnectorSettings(props, offlineBanner, {
+  const connectors = useMobileBotConnectorSettings(drawn, offlineBanner, {
     accessBot,
     locked,
     save,
     setSaving,
     initialPage: target?.kind === 'work-choice' ? undefined : target
   })
-  const knows = useBotSoulMemorySkills(props, offlineBanner, page, showPage, backToSettings, save)
-  const schedule = useBotScheduleSettings(props, {
+  const knows = useBotSoulMemorySkills(drawn, offlineBanner, page, showPage, backToSettings, save)
+  const schedule = useBotScheduleSettings(drawn, {
     banner: offlineBanner,
     locked,
     page,
@@ -169,7 +212,7 @@ export function MobileBotSettingsTab(props: {
     page:
       page === 'who-can-ask' ? (
         <MobileBotWhoCanAskPage
-          {...props}
+          {...drawn}
           bot={accessBot}
           access={access}
           locked={locked}
@@ -181,7 +224,7 @@ export function MobileBotSettingsTab(props: {
       ) : null
   }
   // In the desktop's order within each group: Access is Connectors, Who can ask, Tools, then Skills.
-  const sharedFrom = useBotSharedFromSettings(props, { banner: offlineBanner, page, setPage })
+  const sharedFrom = useBotSharedFromSettings(drawn, { banner: offlineBanner, page, setPage })
   const features = [sharedFrom, schedule, connectors, whoCanAsk, knows, sharing]
 
   const upload = async (png: string): Promise<boolean> => {

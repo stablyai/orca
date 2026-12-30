@@ -126,7 +126,12 @@ export function MobileBotGroupItems({
   const [sheet, setSheet] = useState<BotItemSheet | null>(null)
   const [boxHeight, setBoxHeight] = useState(0)
   const now = useNow(60_000, visible)
-  const moves = useBotItemMoves({ client, hostName, showToast })
+  const moves = useBotItemMoves({
+    client,
+    hostKey: hostBotsKey(hostId, executionHost),
+    hostName,
+    showToast
+  })
   // Through the rows as shown: a member's Closed pages aren't read past what the list has.
   const walk = usePhoneBotItemWalk({
     items: { loadMoreClosed: null, closedEnded: true },
@@ -405,6 +410,10 @@ export function MobileBotGroupItems({
         onOpenWorker={(worker) => open.worker(worker, visit())}
         onOpenFile={(path, options) => open.file(itemBot, path, visit(), options)}
         onCommentBoxHeight={setBoxHeight}
+        rowOf={(uid) =>
+          BOT_ITEM_GROUP_IDS.flatMap((id) => groups[id]).find((item) => item.uid === uid) ?? null
+        }
+        isNew={isUnseen}
       />
     ) : null
 

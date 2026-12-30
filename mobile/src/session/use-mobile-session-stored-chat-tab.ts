@@ -12,13 +12,14 @@ import { useSessionRouteRequest } from './use-session-route-request'
 
 /**
  * A relaunch opens on the chat the stored strip had active, or the one a notification names, when the phone
- * holds a copy of it, until the host's first snapshot picks the tab. Other tabs wait for that snapshot, so
- * the body says connecting or offline.
+ * holds a copy of it or the host is connected, until the host's first snapshot picks the tab. Other tabs wait
+ * for that snapshot, so the body says connecting or offline.
  */
 export function useMobileSessionStoredChatTab(
-  scope: Pick<MobileSessionGroups, 'route' | 'tabState' | 'selection' | 'nativeChat'>
+  scope: Pick<MobileSessionGroups, 'route' | 'connection' | 'tabState' | 'selection' | 'nativeChat'>
 ): void {
   const { hostId, worktreeId } = scope.route
+  const connected = scope.connection.connState === 'connected'
   const {
     sessionTabs,
     activeSessionTabId,
@@ -74,6 +75,11 @@ export function useMobileSessionStoredChatTab(
     if (!chat) {
       return
     }
+    // Connected, a named chat draws its own loading line; offline only a held copy has something to show.
+    if (paneKey && connected && tab?.type === 'agent-session') {
+      show(tab)
+      return
+    }
     let current = true
     const open = (held: unknown): void => {
       if (current && held && awaitsHost()) {
@@ -94,6 +100,7 @@ export function useMobileSessionStoredChatTab(
     activeSessionTabIdRef,
     activeSessionTabTypeRef,
     appliedSnapshotMarkerRef,
+    connected,
     hostId,
     isTabChatView,
     nativeChatTranscriptIsLocalReadable,

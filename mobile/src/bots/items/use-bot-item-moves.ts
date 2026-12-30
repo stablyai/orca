@@ -1,8 +1,10 @@
 // The owner's status changes and snoozes from the phone: one call per action (a bulk move too), one mail
 // per move and none for a snooze. The toast names what happened; a failed move keeps the selection, and a
-// dropped connection says the change may have landed rather than retrying.
+// dropped connection says the change may have landed rather than retrying. The items show the change from
+// the tap, and go back if it fails.
 import { useState } from 'react'
 import type { BotItem, BotItemStatus } from '../../../../src/shared/bots/items/bot-items'
+import { rereadBotItemViews } from '../../../../src/shared/bots/items/bot-item-view-rereads'
 import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
 import { BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
@@ -11,6 +13,8 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import { getUiIntlLocale } from '../../i18n/ui-intl-locale'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { botItemAskCardKey } from './bot-item-ask-card-drafts'
+import { botItemStatusChange, holdBotItemMove } from './bot-item-held-moves'
 import { setBotItemsStatus, snoozeBotItems, type BotItemWriteOutcome } from './bot-item-operations'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 
@@ -24,10 +28,13 @@ type BotItemMoves = {
 
 export function useBotItemMoves({
   client,
+  hostKey,
   hostName,
   showToast
 }: {
   client: RpcClient | null
+  /** The phone's key for the items' host (`hostBotsKey`). */
+  hostKey: string
   hostName: string
   showToast: (message: string) => void
 }): BotItemMoves {
@@ -45,7 +52,13 @@ export function useBotItemMoves({
     setBusy(false)
     return result
   }
+  // An open page reads what the write left in Activity, ahead of the bot's own change notice.
+  const reread = (items: readonly BotItem[]) =>
+    items.forEach((item) =>
+      rereadBotItemViews(botItemAskCardKey(hostKey, item.owner.botId, item.uid))
+    )
   const move = async (items: readonly BotItem[], to: BotItemStatus, reason?: string) => {
+    const putBack = holdBotItemMove(hostKey, items, botItemStatusChange(to, reason))
     const outcome = await send((rpc) =>
       setBotItemsStatus(
         rpc,
@@ -57,18 +70,23 @@ export function useBotItemMoves({
     )
     if (outcome.kind === 'done') {
       showToast(movedText(items, to, t))
+      reread(items)
       return true
     }
+    putBack()
     triggerError()
     showToast(failedMoveText(items, to, outcome, hostName, t))
     return false
   }
   const snooze = async (items: readonly BotItem[], until: number | null) => {
+    const putBack = holdBotItemMove(hostKey, items, { snoozedUntil: until })
     const outcome = await send((rpc) => snoozeBotItems(rpc, items, until))
     if (outcome.kind === 'done') {
       showToast(snoozedText(items, until, t))
+      reread(items)
       return true
     }
+    putBack()
     triggerError()
     const why = botItemWriteFailure(outcome, hostName, t)
     showToast(

@@ -2,13 +2,14 @@
 // on a host that serves items to phones. Tabs Items · Chats · Files, Items first; the gear pushes the bot's
 // settings, and an item, an access request or an automation opens as a page pushed over it, with Back
 // returning one page at a time. Its toast sits just above the bottom, or above an item page's comment box.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Animated as ScrollAnimated, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import {
   BOT_ITEM_NO_FILTER,
   botItemStaleDays,
+  isBotItemUnseen,
   type BotItemFilter
 } from '../../../../src/shared/bots/bot-item-groups'
 import { usePhonePanelNeedsYouAsks } from '../items/phone-needs-you-asks'
@@ -20,6 +21,7 @@ import { TransientToast, useTransientToast } from '../../components/feedback/Tra
 import { MobileFileExplorerPanel } from '../../files/explorer/MobileFileExplorerPanel'
 import { useNow } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { RouteShownContext, useRouteShown } from '../../navigation/route-shown'
 import {
   type BotPanelOpen,
   isDirectBotPanelOpen,
@@ -44,6 +46,7 @@ import type { RouteBot } from './use-route-bot'
 import { usePhoneBotChatTree } from '../chat-tree/use-phone-bot-chat-tree'
 import { useBotItemsSeenAtOpen } from '../items/use-bot-items-seen-at-open'
 import type { BotItemFileOpener, BotPanelOpenFile } from '../items/bot-item-file-open'
+import { itemChatTarget, type BotChatTarget } from '../items/item-chat-target'
 import { MobileBotItemPage } from '../items/MobileBotItemPage'
 import { MobileBotItemSheets, type BotItemSheet } from '../items/MobileBotItemSheets'
 import { MobileBotItemSelectionBar } from '../items/MobileBotItemRow'
@@ -59,6 +62,8 @@ import type { MobileSessionRouteParams } from '../../session/mobile-session-rout
 import { useBotAccessDecisionPage } from '../access/MobileBotAccessDecision'
 import { useBotPanelAutomations } from '../automations/use-bot-panel-automations'
 import { useMobileBotChatDelete } from '../chat-tree/MobileBotChatDelete'
+
+const PANEL_TABS: readonly PanelTab[] = ['items', 'chats', 'files']
 
 export type { BotPanelOpen } from '../items/use-bot-items-page-landing'
 
@@ -90,13 +95,11 @@ export function MobileBotPanel(props: {
   /** Opens an automation's runs on the Automations page. */
   onViewRuns: ((automationId: string) => void) | null
   onStartSuggestion: ((ask: string) => void) | null
-  onOpenChat: BotChatTreeActions['openChat']
+  /** Opens one of the bot's chats: over the page, or beside it while docked. */
+  onOpenChat: (chat: BotChatTarget) => void
   onOpenSession: (session: MobileSessionRouteParams) => void
   /** Opens the room a group member's chat is answered in, over the page. */
   onOpenRoom: (room: MobileGroupRoomTarget, directHostId?: string) => void
-  /** Opens an item's chat, or another chat of its agent by id; the panel closes first. `from` is what
-   *  Back reopens; null docked, where the chat shows beside the item. */
-  onOpenItemChat: (item: BotItem, chatId: string | undefined, from: BotPanelOpen | null) => void
   /** Opens a file an item links or comments on; Links chips and shared-bot teammates stay confined. */
   onOpenFile: BotPanelOpenFile
   home: Parameters<typeof MobileBotSettingsTab>[0]['home']
@@ -107,7 +110,12 @@ export function MobileBotPanel(props: {
   const keyboardLift = useMobileSessionKeyboardLift(insets.bottom)
   const { bot } = props.routeBot
   const [tab, setTab] = useState<PanelTab>('items')
-  const scrollDivider = useNavBarScrollDivider()
+  const [visited, setVisited] = useState<ReadonlySet<PanelTab>>(new Set(['items']))
+  const dividers = {
+    items: useNavBarScrollDivider(),
+    chats: useNavBarScrollDivider(),
+    files: useNavBarScrollDivider()
+  }
   const direct = isDirectBotPanelOpen(props.open, props.docked)
   const listShown = props.shown && !direct
   const pager = useBotPanelPager(direct, props.onClose)
@@ -128,9 +136,6 @@ export function MobileBotPanel(props: {
   }
   const { settings, showSettings } = useBotItemsPageLanding(props.open, pager)
   const clients = useOptionalRpcClientContext()
-  useEffect(() => {
-    scrollDivider.reset()
-  }, [tab, scrollDivider])
 
   const items = usePhoneBotItems({
     client: props.client,
@@ -141,9 +146,8 @@ export function MobileBotPanel(props: {
     reads: props.routeBot.itemReads
   })
   const walk = usePhoneBotItemWalk({ items, pager, showToast, opened: props.open })
-  const selectedItems = [...(items.read?.items ?? []), ...items.items].filter((item) =>
-    selected.has(item.uid)
-  )
+  const listed = [...(items.read?.items ?? []), ...items.items]
+  const selectedItems = listed.filter((item) => selected.has(item.uid))
   // A filter shows other items, so it starts a new selection.
   const changeFilter = (next: BotItemFilter) => {
     setSelected(new Set())
@@ -186,6 +190,8 @@ export function MobileBotPanel(props: {
     items.noteSeen
   )
 
+  const seenEventId = seenAtOpen ?? items.read?.seenEventId ?? 'e0'
+
   const upNext = useBotUpNext({
     client: props.client,
     botId: bot.id,
@@ -196,11 +202,19 @@ export function MobileBotPanel(props: {
     refresh: props.routeBot.refresh,
     online: props.online
   })
-  const moves = useBotItemMoves({ client: props.client, hostName: props.hostName, showToast })
-  // A write the host took ends the selection it came from.
-  const clearOnWrite = (ok: boolean): boolean => {
-    if (ok) {
-      setSelected(new Set())
+  const moves = useBotItemMoves({
+    client: props.client,
+    hostKey: props.hostKey,
+    hostName: props.hostName,
+    showToast
+  })
+  // The rows move at once, so the tap ends the selection it came from; a write that fails gives it back.
+  const endSelection = async (write: Promise<boolean>): Promise<boolean> => {
+    const picked = selected
+    setSelected(new Set())
+    const ok = await write
+    if (!ok) {
+      setSelected((now) => (now.size === 0 ? picked : now))
     }
     return ok
   }
@@ -228,9 +242,12 @@ export function MobileBotPanel(props: {
       showToast
     })
 
-  const treeActions = { openChat: props.onOpenChat, openWorker }
+  const openChat: BotChatTreeActions['openChat'] = (chat) =>
+    props.onOpenChat({ chatId: chat.chatId ?? null, home: chat.origin === 'home' })
+  const treeActions = { openChat, openWorker }
   const switchTab = (next: PanelTab) => {
     setSelected(new Set())
+    setVisited((current) => (current.has(next) ? current : new Set(current).add(next)))
     setTab(next)
   }
   const after = (
@@ -246,11 +263,10 @@ export function MobileBotPanel(props: {
     </>
   )
 
-  let body: ReactNode
-  if (tab === 'items') {
-    body = (
+  const tabs: Record<PanelTab, () => ReactNode> = {
+    items: () => (
       <ScrollAnimated.ScrollView
-        {...scrollDivider.scrollProps}
+        {...dividers.items.scrollProps}
         style={styles.scroll}
         contentContainerStyle={
           selectedItems.length > 0 ? styles.scrollSelecting : styles.scrollContent
@@ -263,7 +279,7 @@ export function MobileBotPanel(props: {
           filter={filter}
           onClearFilter={() => changeFilter(BOT_ITEM_NO_FILTER)}
           staleDays={staleDays}
-          seenEventId={seenAtOpen ?? items.read?.seenEventId ?? 'e0'}
+          seenEventId={seenEventId}
           now={now}
           online={props.online}
           hostName={props.hostName}
@@ -275,7 +291,7 @@ export function MobileBotPanel(props: {
           after={after}
           asks={asks}
           askOpeners={{
-            chat: props.onOpenChat,
+            chat: openChat,
             worker: openWorker,
             access: access.review,
             decline: async (request) =>
@@ -283,13 +299,12 @@ export function MobileBotPanel(props: {
             connector: showSettings
           }}
           client={props.client}
-          listVisible={props.shown && pager.page === null}
+          listVisible={props.shown && pager.page === null && tab === 'items'}
           showToast={showToast}
         />
       </ScrollAnimated.ScrollView>
-    )
-  } else if (tab === 'chats') {
-    body = (
+    ),
+    chats: () => (
       <MobileBotChatsTab
         bot={bot}
         hostKey={props.hostKey}
@@ -299,11 +314,10 @@ export function MobileBotPanel(props: {
         treeActions={{ ...treeActions, ...(deleteChat ? { deleteChat } : {}) }}
         online={props.online}
         hostName={props.hostName}
-        scrollProps={scrollDivider.scrollProps}
+        scrollProps={dividers.chats.scrollProps}
       />
-    )
-  } else {
-    body = (
+    ),
+    files: () => (
       <View style={styles.scroll}>
         <MobileFileExplorerPanel
           hostId={props.hostId}
@@ -311,7 +325,7 @@ export function MobileBotPanel(props: {
           name={bot.name}
           embedded
           headerless
-          scrollProps={scrollDivider.scrollProps}
+          scrollProps={dividers.files.scrollProps}
         />
       </View>
     )
@@ -330,10 +344,16 @@ export function MobileBotPanel(props: {
         needsYouOnly={filter.needsYou}
         onNeedsYouOnly={() => changeFilter({ ...filter, needsYou: !filter.needsYou })}
         onSettings={() => showSettings(undefined)}
-        dividerOpacity={scrollDivider.dividerOpacity}
+        dividerOpacity={dividers[tab].dividerOpacity}
       />
       <View style={styles.inset}>
-        {body}
+        {PANEL_TABS.map((id) =>
+          visited.has(id) ? (
+            <KeptTab key={id} active={id === tab}>
+              {tabs[id]()}
+            </KeptTab>
+          ) : null
+        )}
         {tab === 'items' && selectedItems.length > 0 ? (
           <MobileBotItemSelectionBar
             count={selectedItems.length}
@@ -347,12 +367,8 @@ export function MobileBotPanel(props: {
 
   const fileOpener: BotItemFileOpener = (path, options) =>
     props.onOpenFile(path, showToast, visit(), options)
-  const openItemChat = (item: BotItem, chatId?: string) => {
-    const from: BotPanelOpen = shownItem
-      ? { ...('item' in props.open ? props.open : {}), item: shownItem.uid }
-      : { tab: 'items' }
-    props.onOpenItemChat(item, chatId, props.docked ? null : from)
-  }
+  const openItemChat = (item: BotItem, chatId?: string) =>
+    props.onOpenChat(itemChatTarget(item, chatId))
   const pageNode =
     page === 'settings' ? (
       // Settings insets its own pages, which slide edge to edge.
@@ -401,6 +417,8 @@ export function MobileBotPanel(props: {
         onOpenWorker={openWorker}
         onOpenFile={fileOpener}
         onCommentBoxHeight={setBoxHeight}
+        rowOf={(uid) => (direct ? null : (listed.find((item) => item.uid === uid) ?? null))}
+        isNew={(row) => isBotItemUnseen(row, seenEventId)}
       />
     ) : null
 
@@ -433,12 +451,23 @@ export function MobileBotPanel(props: {
             tab === 'items' && !shownItem ? (item) => setSelected(new Set([item.uid])) : null
           }
           onOpenChat={openItemChat}
-          move={async (moved, to, reason) => clearOnWrite(await moves.move(moved, to, reason))}
-          snooze={async (snoozed, until) => clearOnWrite(await moves.snooze(snoozed, until))}
+          move={(moved, to, reason) => endSelection(moves.move(moved, to, reason))}
+          snooze={(snoozed, until) => endSelection(moves.snooze(snoozed, until))}
         />
         {automations.sheets}
       </BottomDrawerModalHost>
     </>
+  )
+}
+
+/** A tab stays as it was left while another shows: hidden, it holds no Back and pauses what a covered screen does. */
+function KeptTab({ active, children }: { active: boolean; children: ReactNode }) {
+  const styles = useThemedStyles(stylesSheet)
+  const shown = useRouteShown()
+  return (
+    <RouteShownContext value={shown && active}>
+      <View style={active ? styles.scroll : styles.hidden}>{children}</View>
+    </RouteShownContext>
   )
 }
 
@@ -449,6 +478,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // Groups and pages sit at Settings' inset, as they did in the sheet.
   inset: { flex: 1, paddingHorizontal: layout.groupInset },
   scroll: { flex: 1 },
+  hidden: { display: 'none' },
   scrollContent: { flexGrow: 1, paddingBottom: spacing.lg },
   scrollSelecting: { paddingBottom: 72 }
 }))
