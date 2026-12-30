@@ -77,7 +77,8 @@ function hintFor(
         '“{{button}}” isn’t enough while this workspace is offline, because Git keeps its record. Run this from a terminal in {{distro}}, such as one in this project’s main workspace. It deletes the folder with its ignored files, and refuses if there are uncommitted changes:',
         { distro, button }
       ),
-      command: `git -C ${folder} worktree remove .`
+      // Without the setting, `status.showUntrackedFiles=no` lets it delete new files too.
+      command: `git -C ${folder} -c status.showUntrackedFiles=normal worktree remove .`
     }
   }
   // Git refuses a plain remove here. The forced one loses work, so it isn't offered to copy.
@@ -85,7 +86,7 @@ function hintFor(
     ? {
         text: t(
           'wslDriveWorktreeMove.offlineGit.removeSubmodules',
-          '“{{button}}” isn’t enough while this workspace is offline, because Git keeps its record. First commit and push what you want to keep, also inside its submodules. If they are checked out, Git removes the workspace only with “git worktree remove --force .”, which also deletes uncommitted files and submodule commits you haven’t pushed. Run it from a terminal in {{distro}}, such as one in this project’s main workspace. Go to the folder there with:',
+          '“{{button}}” isn’t enough while this workspace is offline, because Git keeps its record. First commit and push what you want to keep, also inside its submodules. If they are checked out, Git removes the workspace only with “git worktree remove --force .”, which deletes everything in the folder that isn’t committed and pushed, including ignored files and stashes in the submodules. Run it from a terminal in {{distro}}, such as one in this project’s main workspace. Go to the folder there with:',
           { distro, button }
         ),
         command: `cd ${folder}`

@@ -39,9 +39,6 @@ export function findCheckoutProblem(
   // Every file and folder once, by its lower-case spelling.
   const spellings = new Map<string, string>()
   for (const { mode, path } of entries) {
-    if (mode === '160000') {
-      return { kind: 'submodules' }
-    }
     if (mode === '120000' && !git.symlinks) {
       return { kind: 'symlinks', path }
     }

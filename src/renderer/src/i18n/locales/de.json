@@ -37586,7 +37586,7 @@
     "offlineGit": {
       "where": "Dieser Arbeitsbereich ist offline. Führe Git deshalb in einem {{distro}}-Terminal aus, zum Beispiel im Hauptarbeitsbereich dieses Projekts. So wechselst du dort in den Ordner:",
       "remove": "„{{button}}“ reicht nicht, solange dieser Arbeitsbereich offline ist, weil Git seinen Eintrag behält. Führe das hier in einem {{distro}}-Terminal aus, zum Beispiel im Hauptarbeitsbereich dieses Projekts. Es löscht den Ordner samt ignorierten Dateien und bricht ab, wenn es nicht committete Änderungen gibt:",
-      "removeSubmodules": "„{{button}}“ reicht nicht, solange dieser Arbeitsbereich offline ist, weil Git seinen Eintrag behält. Committe und pushe zuerst, was du behalten willst, auch in seinen Submodulen. Sind sie ausgecheckt, entfernt Git den Arbeitsbereich nur mit „git worktree remove --force .“. Das löscht auch nicht committete Dateien und Submodul-Commits, die du nicht gepusht hast. Führe es in einem {{distro}}-Terminal aus, zum Beispiel im Hauptarbeitsbereich dieses Projekts. So wechselst du dort in den Ordner:"
+      "removeSubmodules": "„{{button}}“ reicht nicht, solange dieser Arbeitsbereich offline ist, weil Git seinen Eintrag behält. Committe und pushe zuerst, was du behalten willst, auch in seinen Submodulen. Sind sie ausgecheckt, entfernt Git den Arbeitsbereich nur mit „git worktree remove --force .“. Das löscht alles im Ordner, was nicht committet und gepusht ist, auch ignorierte Dateien und Stashes in den Submodulen. Führe es in einem {{distro}}-Terminal aus, zum Beispiel im Hauptarbeitsbereich dieses Projekts. So wechselst du dort in den Ordner:"
     },
     "filesAndMore": "{{names}} und {{more}} weitere",
     "card": {

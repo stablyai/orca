@@ -13,7 +13,7 @@ import type {
 import { readOperationInGitDir } from '../../../git/source-control/mutations/git-conflict-operation'
 import type { WorktreeFolderCheck } from '../../../git/worktrees/removal/worktree-git-file-link'
 import type { WindowsGitRunner } from '../wsl-drive-project-windows-git'
-import { findCheckoutProblem, parseIndexEntries } from './windows-checkout-fit'
+import { findCheckoutProblem, parseIndexEntries, type IndexEntry } from './windows-checkout-fit'
 
 export type DistroWorktreeCheckDeps = {
   runWindowsGit: WindowsGitRunner
@@ -102,9 +102,15 @@ export async function checkDistroWorktree(
     return blocked({ kind: 'unsaved-commits' })
   }
   const index = parseIndexEntries(await runInRecord(['ls-files', '-v', '-s', '-z']))
+  // In this order: offline, the answer to submodules, filters, sparse checkout and own settings is
+  // `git worktree remove`, which deletes hidden changes and needs `--force` for submodules.
   const special =
-    (await findCheckoutConfig(runInRecord, entry)) ??
-    findHiddenChange(index) ??
+    findHiddenChange(index, ({ tag }) => tag !== tag.toUpperCase()) ??
+    findSubmodule(index) ??
+    (await findSparseCheckout(runInRecord)) ??
+    // Git still shows changes to these in a sparse checkout.
+    findHiddenChange(index, ({ tag }) => tag === 'S') ??
+    (await findOwnConfig(runInRecord, entry)) ??
     (await findContentFilter((args) => deps.runDistroGit(args, path))) ??
     (await findContentFilter(asWindowsWouldFilter(runInRecord, entry)))
   if (special) {
@@ -197,13 +203,13 @@ const configBool = async (git: RecordGit, key: string): Promise<string> =>
 const isSet = async (git: RecordGit, key: string): Promise<boolean> =>
   (await configBool(git, key)) === 'true'
 
-async function findCheckoutConfig(
+const findSparseCheckout = async (git: RecordGit): Promise<DistroWorktreeMoveBlocker | null> =>
+  (await isSet(git, 'core.sparseCheckout')) ? { kind: 'sparse-checkout' } : null
+
+async function findOwnConfig(
   git: RecordGit,
   entry: string
 ): Promise<DistroWorktreeMoveBlocker | null> {
-  if (await isSet(git, 'core.sparseCheckout')) {
-    return { kind: 'sparse-checkout' }
-  }
   const file = join(entry, 'config.worktree')
   if (!(await isThere(file))) {
     return null
@@ -215,13 +221,17 @@ async function findCheckoutConfig(
   return keys.some((key) => key && !isLeftover(key)) ? { kind: 'worktree-config' } : null
 }
 
+/** `S` is skip-worktree; a lower-case tag is assume-unchanged. */
 function findHiddenChange(
-  index: ReturnType<typeof parseIndexEntries>
+  index: readonly IndexEntry[],
+  isHidden: (entry: IndexEntry) => boolean
 ): DistroWorktreeMoveBlocker | null {
-  // `S` is skip-worktree; a lower-case tag is assume-unchanged.
-  const hidden = index.find(({ tag }) => tag === 'S' || tag !== tag.toUpperCase())
+  const hidden = index.find(isHidden)
   return hidden ? { kind: 'hidden-changes', path: hidden.path } : null
 }
+
+const findSubmodule = (index: readonly IndexEntry[]): DistroWorktreeMoveBlocker | null =>
+  index.some(({ mode }) => mode === '160000') ? { kind: 'submodules' } : null
 
 /**
  * The tracked files' attributes as this Git reads them: `.gitattributes`, `info/attributes` and the

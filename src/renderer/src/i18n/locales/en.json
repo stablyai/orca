@@ -37586,7 +37586,7 @@
     "offlineGit": {
       "where": "This workspace is offline, so run Git from a terminal in {{distro}}, such as one in this project’s main workspace. Go to the folder there with:",
       "remove": "“{{button}}” isn’t enough while this workspace is offline, because Git keeps its record. Run this from a terminal in {{distro}}, such as one in this project’s main workspace. It deletes the folder with its ignored files, and refuses if there are uncommitted changes:",
-      "removeSubmodules": "“{{button}}” isn’t enough while this workspace is offline, because Git keeps its record. First commit and push what you want to keep, also inside its submodules. If they are checked out, Git removes the workspace only with “git worktree remove --force .”, which also deletes uncommitted files and submodule commits you haven’t pushed. Run it from a terminal in {{distro}}, such as one in this project’s main workspace. Go to the folder there with:"
+      "removeSubmodules": "“{{button}}” isn’t enough while this workspace is offline, because Git keeps its record. First commit and push what you want to keep, also inside its submodules. If they are checked out, Git removes the workspace only with “git worktree remove --force .”, which deletes everything in the folder that isn’t committed and pushed, including ignored files and stashes in the submodules. Run it from a terminal in {{distro}}, such as one in this project’s main workspace. Go to the folder there with:"
     },
     "filesAndMore": "{{names}} and {{more}} more",
     "card": {
