@@ -167,9 +167,11 @@ export function useChatMoveComputers({ sessionId, target }: MovableChat) {
     facts: ready && 'source' in ready ? ready.source : undefined,
     ownGitTooOld,
     thisComputer: thisComputer ?? '',
-    askAgain: () => {
-      checks.current?.reach([])
-      checks.current?.reach([...reachable.values()])
+    /** Asks this one computer again; the others keep their answers. */
+    askAgain: (id: string | null) => {
+      const keys = [...reachable.values()]
+      checks.current?.reach(keys.filter((key) => key !== reachable.get(id ?? '')))
+      checks.current?.reach(keys)
     }
   }
 }

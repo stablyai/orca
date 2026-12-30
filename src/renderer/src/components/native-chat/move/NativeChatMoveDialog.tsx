@@ -152,7 +152,7 @@ export default function NativeChatMoveDialog({
                         : undefined
                     }
                     onLocate={() => setLocating(row)}
-                    onAskAgain={askAgain}
+                    onAskAgain={() => askAgain(row.environmentId)}
                     onClose={onClose}
                   />
                 ))
@@ -198,7 +198,7 @@ export default function NativeChatMoveDialog({
             onClose={() => setLocating(null)}
             onReady={() => {
               setLocating(null)
-              askAgain()
+              askAgain(locating.environmentId)
             }}
           />
         ) : null}
