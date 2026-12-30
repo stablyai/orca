@@ -5,6 +5,7 @@ import {
   type MarkdownParseHelpers,
   type MarkdownToken
 } from '@tiptap/core'
+import { closeHistory } from '@tiptap/pm/history'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state'
 import { translate } from '@/i18n/i18n'
@@ -21,6 +22,7 @@ const LEADING_SPACE = /^[ \t]/
 const CELL_CHECKBOX_INPUT_RULE = /^\[([ \u00a0xX]?)\][ \u00a0]$/
 const HTML_LINE_BREAK = /^<br\s*\/?>$/i
 export const CELL_CHECKBOX_NORMALIZE_KEY = new PluginKey('richMarkdownCellCheckboxNormalize')
+export const CELL_CHECKBOX_CLOSE_HISTORY_KEY = new PluginKey('richMarkdownCellCheckboxCloseHistory')
 
 const isCheckedChar = (ch: string | undefined): boolean => ch === 'x' || ch === 'X'
 const markerForChecked = (checked: unknown): '[x]' | '[ ]' => (checked ? '[x]' : '[ ]')
@@ -265,7 +267,11 @@ export const RichMarkdownCellCheckbox = Node.create({
             CELL_CHECKBOX_NORMALIZE_KEY
           )
           if (invalidNodes.size === 0) {
-            return null
+            return transactions.some(
+              (tr) => tr.docChanged && tr.getMeta(CELL_CHECKBOX_CLOSE_HISTORY_KEY) === true
+            )
+              ? closeHistory(newState.tr)
+              : null
           }
           const tr = newState.tr
           for (const [pos, node] of [...invalidNodes.entries()].sort((a, b) => b[0] - a[0])) {

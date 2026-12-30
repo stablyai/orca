@@ -2,9 +2,9 @@
 import { Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
 import { DOMSerializer } from '@tiptap/pm/model'
-import { NodeSelection } from '@tiptap/pm/state'
+import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import { CellSelection } from '@tiptap/pm/tables'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
@@ -596,18 +596,79 @@ describe('rich markdown table source style', () => {
       expect(editor.commands.undo()).toBe(true)
       expect(collectCellCheckboxes(editor).map((e) => e.checked)).toEqual([true])
 
-      // Empty cell toggle places the caret right after the inserted checkbox and trailing space.
+      // Empty cell TextSelection toggle places the caret after the trailing space and closes
+      // history after the toggle so immediate typing undoes separately from the checkbox.
       const emptyCellPos = collectCellPositions(editor)[1]!
       editor.commands.setTextSelection(emptyCellPos + 2)
       expect(toggleRichMarkdownChecklist(editor)).toBe(true)
+      expect(editor.state.selection).toBeInstanceOf(TextSelection)
       expect(editor.state.selection.from).toBe(emptyCellPos + 4)
+      expect(editor.state.selection.to).toBe(emptyCellPos + 4)
+
+      typeIntoEditor(editor, 'a')
+      expect(editor.getMarkdown()).toContain('| [ ] a |')
+      expect(editor.commands.undo()).toBe(true)
+      expect(editor.getMarkdown()).not.toContain('[ ] a')
+      expect(collectCellCheckboxes(editor).map((e) => e.checked)).toEqual([false, true])
+      expect(editor.commands.undo()).toBe(true)
+      expect(collectCellCheckboxes(editor).map((e) => e.checked)).toEqual([true])
+
+      // Single empty-cell CellSelection preserves the mapped CellSelection instead of dropping to a caret.
+      editor.view.dispatch(
+        closeHistory(
+          editor.state.tr.setSelection(
+            CellSelection.create(editor.state.doc, emptyCellPos, emptyCellPos)
+          )
+        )
+      )
       expect(toggleRichMarkdownChecklist(editor)).toBe(true)
+      expect(editor.state.selection).toBeInstanceOf(CellSelection)
+      expect(editor.state.selection.toJSON()).toEqual({
+        type: 'cell',
+        anchor: emptyCellPos,
+        head: emptyCellPos
+      })
+      expect(collectCellCheckboxes(editor).map((e) => e.checked)).toEqual([false, true])
+      expect(toggleRichMarkdownChecklist(editor)).toBe(true)
+      expect(editor.state.selection).toBeInstanceOf(CellSelection)
+      expect(editor.state.selection.toJSON()).toEqual({
+        type: 'cell',
+        anchor: emptyCellPos,
+        head: emptyCellPos
+      })
+      expect(collectCellCheckboxes(editor).map((e) => e.checked)).toEqual([true])
+
+      // Chained focus + toggle on a 2-cell CellSelection emits one edit transaction and draws selection once.
+      const cells = collectCellPositions(editor)
+      expect(cells).toHaveLength(4)
+      editor.view.dispatch(
+        closeHistory(
+          editor.state.tr.setSelection(CellSelection.create(editor.state.doc, cells[0]!, cells[1]!))
+        )
+      )
+      const twoCellSteps: number[] = []
+      const onTwoCellTx = ({ transaction }: { transaction: { steps: readonly unknown[] } }) => {
+        twoCellSteps.push(transaction.steps.length)
+      }
+      const drawCellSpy = vi.spyOn(CellSelection.prototype, 'forEachCell')
+      let drawCalls = 0
+      editor.on('transaction', onTwoCellTx)
+      try {
+        expect(toggleRichMarkdownChecklist(editor)).toBe(true)
+        drawCalls = drawCellSpy.mock.calls.length
+      } finally {
+        editor.off('transaction', onTwoCellTx)
+        drawCellSpy.mockRestore()
+      }
+      expect(twoCellSteps).toEqual([1])
+      expect(drawCalls).toBe(1)
+      expect(editor.state.selection).toBeInstanceOf(CellSelection)
+      expect(editor.state.selection.ranges).toHaveLength(2)
+      expect(editor.commands.undo()).toBe(true)
       expect(collectCellCheckboxes(editor).map((e) => e.checked)).toEqual([true])
 
       // Multi-cell CellSelection bulk insert fills missing cells, preserves existing checked state,
       // keeps CellSelection intact, removes all on second toggle, and restores cleanly on undo.
-      const cells = collectCellPositions(editor)
-      expect(cells).toHaveLength(4)
       editor.view.dispatch(
         closeHistory(
           editor.state.tr.setSelection(CellSelection.create(editor.state.doc, cells[0]!, cells[3]!))
@@ -647,14 +708,25 @@ describe('rich markdown table source style', () => {
       ])
       editor.setEditable(true, false)
 
-      // Outside a table, toggleRichMarkdownChecklist falls back to standard taskList toggling.
+      // Outside a table, toggleRichMarkdownChecklist falls back to standard taskList toggling in one transaction.
       editor.state.doc.descendants((node, pos) => {
         if (node.isText && node.text === 'Outside') {
           outsidePos = pos
         }
       })
       editor.commands.setTextSelection(outsidePos)
-      expect(toggleRichMarkdownChecklist(editor)).toBe(true)
+      const outsideTxCount: number[] = []
+      const onOutsideTx = ({ transaction }: { transaction: { steps: readonly unknown[] } }) => {
+        outsideTxCount.push(transaction.steps.length)
+      }
+      editor.on('transaction', onOutsideTx)
+      try {
+        expect(toggleRichMarkdownChecklist(editor)).toBe(true)
+      } finally {
+        editor.off('transaction', onOutsideTx)
+      }
+      expect(outsideTxCount).toHaveLength(1)
+      expect(outsideTxCount[0]).toBeGreaterThan(0)
       expect(editor.getMarkdown()).toContain('- [ ] Outside')
     } finally {
       editor.destroy()

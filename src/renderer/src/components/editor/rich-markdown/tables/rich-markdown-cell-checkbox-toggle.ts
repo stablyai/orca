@@ -1,15 +1,10 @@
 import type { Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
 import { Fragment, ResolvedPos, type Node as ProseMirrorNode } from '@tiptap/pm/model'
-import {
-  SelectionRange,
-  TextSelection,
-  type EditorState,
-  type PluginKey,
-  type Transaction
-} from '@tiptap/pm/state'
+import { SelectionRange, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { CellSelection, TableMap, isInTable, selectionCell } from '@tiptap/pm/tables'
 import {
+  CELL_CHECKBOX_CLOSE_HISTORY_KEY,
   CELL_CHECKBOX_NORMALIZE_KEY,
   TABLE_CELL_CHECKBOX_NODE
 } from './rich-markdown-cell-checkbox'
@@ -161,7 +156,7 @@ function toggleSingleCellCheckbox(
   cell: ProseMirrorNode,
   pos: number,
   checkboxType: ProseMirrorNode['type'],
-  normalizeMetaKey: PluginKey
+  placeEmptyCaret: boolean
 ): boolean {
   const paragraph = cell.firstChild
   if (!paragraph || paragraph.type.name !== 'paragraph') {
@@ -174,8 +169,6 @@ function toggleSingleCellCheckbox(
     const deleteEnd =
       nextNode?.isText && nextNode.text?.startsWith(' ') ? paraStart + 2 : paraStart + 1
     tr.delete(paraStart, deleteEnd)
-    tr.setMeta(normalizeMetaKey, true)
-    closeHistory(tr)
     return true
   }
   const startsWithSpace = firstChild?.isText && /^[ \t]/.test(firstChild.text ?? '')
@@ -183,12 +176,10 @@ function toggleSingleCellCheckbox(
     tr.insert(paraStart, checkboxType.create({ checked: false }))
   } else {
     tr.insert(paraStart, [checkboxType.create({ checked: false }), state.schema.text(' ')])
-    if (paragraph.content.size === 0) {
+    if (placeEmptyCaret && paragraph.content.size === 0) {
       tr.setSelection(TextSelection.create(tr.doc, paraStart + 2))
     }
   }
-  tr.setMeta(normalizeMetaKey, true)
-  closeHistory(tr)
   return true
 }
 
@@ -196,8 +187,7 @@ function toggleCellSelectionCheckboxes(
   state: EditorState,
   tr: Transaction,
   selection: CellSelection,
-  checkboxType: ProseMirrorNode['type'],
-  normalizeMetaKey: PluginKey
+  checkboxType: ProseMirrorNode['type']
 ): boolean {
   const { $anchorCell, $headCell } = selection
   const table = $anchorCell.node(-1)
@@ -271,7 +261,7 @@ function toggleCellSelectionCheckboxes(
       singleTargetCell,
       singleTargetPos,
       checkboxType,
-      normalizeMetaKey
+      false
     )
   }
 
@@ -355,8 +345,6 @@ function toggleCellSelectionCheckboxes(
   if (restoredSelection) {
     tr.setSelection(restoredSelection)
   }
-  tr.setMeta(normalizeMetaKey, true)
-  closeHistory(tr)
   return true
 }
 
@@ -365,42 +353,42 @@ export function toggleRichMarkdownChecklist(editor: Editor): boolean {
     return false
   }
   if (!isInTable(editor.state)) {
-    editor.commands.focus()
-    return editor.commands.toggleTaskList()
+    return editor.chain().focus().toggleTaskList().run()
   }
-  editor.commands.focus()
-  return editor.commands.command(({ state, tr, dispatch }) => {
-    const checkboxType = state.schema.nodes[TABLE_CELL_CHECKBOX_NODE]
-    if (!checkboxType) {
-      return false
-    }
-    let changed = false
-    if (state.selection instanceof CellSelection) {
-      changed = toggleCellSelectionCheckboxes(
-        state,
-        tr,
-        state.selection,
-        checkboxType,
-        CELL_CHECKBOX_NORMALIZE_KEY
-      )
-    } else {
-      const $cell = selectionCell(state)
-      const cell = $cell.nodeAfter
-      if (cell) {
-        changed = toggleSingleCellCheckbox(
-          state,
-          tr,
-          cell,
-          $cell.pos,
-          checkboxType,
-          CELL_CHECKBOX_NORMALIZE_KEY
-        )
+  return editor
+    .chain()
+    .focus()
+    .command(({ state, tr }) => {
+      const checkboxType = state.schema.nodes[TABLE_CELL_CHECKBOX_NODE]
+      if (!checkboxType) {
+        tr.setMeta('preventDispatch', true)
+        return false
       }
-    }
-    if (!changed) {
-      return false
-    }
-    dispatch?.(tr)
-    return true
-  })
+      let changed = false
+      if (state.selection instanceof CellSelection) {
+        changed = toggleCellSelectionCheckboxes(state, tr, state.selection, checkboxType)
+      } else {
+        const $cell = selectionCell(state)
+        const cell = $cell.nodeAfter
+        if (cell) {
+          changed = toggleSingleCellCheckbox(
+            state,
+            tr,
+            cell,
+            $cell.pos,
+            checkboxType,
+            state.selection instanceof TextSelection && state.selection.empty
+          )
+        }
+      }
+      if (!changed) {
+        tr.setMeta('preventDispatch', true)
+        return false
+      }
+      tr.setMeta(CELL_CHECKBOX_NORMALIZE_KEY, true)
+      tr.setMeta(CELL_CHECKBOX_CLOSE_HISTORY_KEY, true)
+      closeHistory(tr)
+      return true
+    })
+    .run()
 }
