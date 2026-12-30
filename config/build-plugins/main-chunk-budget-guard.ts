@@ -138,9 +138,8 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
   'runtime-environment-store-worker-entry': 1650 * 1024,
   'bots-db-worker-entry': 1700 * 1024,
   'foreign-sqlite-reader-entry': 1900 * 1024,
-  'journal-sql-worker-entry': 2850 * 1024,
-  // Main had 59 bytes left under 2750 KiB; run history text and the trimmed Bun runtime's guards grew it.
-  'journal-sql-reader-entry': 2760 * 1024,
+  'journal-sql-worker-entry': 1950 * 1024,
+  'journal-sql-reader-entry': 1820 * 1024,
   // Own node-cli-profile-startup chunk keeps unrelated CLI startup code out (~2,170 KiB closure).
   'orca-profiles/profile-index-store': 2400 * 1024
 }
@@ -151,6 +150,89 @@ const PACKED_WORKER_CLOSURE_BUDGETS: Readonly<Record<string, number>> = {
   'codex-account-copies-worker-entry': 5 * 1024 * 1024,
   'claude-conversation-fork-worker-entry': 5 * 1024 * 1024,
   'claude-profile-setup-worker-entry': 5 * 1024 * 1024
+}
+
+const JOURNAL_STATIC_FORBIDDEN_CHUNKS = new Set([
+  `${UNPACKED_CHUNK_PREFIX}worker-page-parser`,
+  `${UNPACKED_CHUNK_PREFIX}workers-zod-lazy`,
+  `${UNPACKED_CHUNK_PREFIX}worker-zodfree`,
+  `${UNPACKED_CHUNK_PREFIX}worker-shared`,
+  `${UNPACKED_CHUNK_PREFIX}scanner-zodfree-shared`,
+  `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`,
+  `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`,
+  `${UNPACKED_CHUNK_PREFIX}scanner-startup`,
+  `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`,
+  `${UNPACKED_CHUNK_PREFIX}cli-zod-light`,
+  `${UNPACKED_CHUNK_PREFIX}workers-zod-desktop-lazy`,
+  `${UNPACKED_CHUNK_PREFIX}cli-zod-shared-lazy`
+])
+
+const JOURNAL_READER_FORBIDDEN_CHUNKS = new Set([
+  ...JOURNAL_STATIC_FORBIDDEN_CHUNKS,
+  `${UNPACKED_CHUNK_PREFIX}workers-zod-writer`,
+  `${UNPACKED_CHUNK_PREFIX}workers-zod-desktop-writer`,
+  `${UNPACKED_CHUNK_PREFIX}worker-shared-journal-writer`,
+  `${UNPACKED_CHUNK_PREFIX}workers-zod-light-journal-writer`,
+  `${UNPACKED_CHUNK_PREFIX}cli-zod-shared-writer`
+])
+
+const JOURNAL_WRITER_FORBIDDEN_CHUNKS = new Set([
+  ...JOURNAL_STATIC_FORBIDDEN_CHUNKS,
+  `${UNPACKED_CHUNK_PREFIX}workers-zod-reader`,
+  `${UNPACKED_CHUNK_PREFIX}workers-zod-desktop-reader`
+])
+
+const JOURNAL_STATIC_FORBIDDEN_MODULE_PARTS = [
+  '/node_modules/parse5/',
+  '/src/shared/native-chat/markdown/chat-markdown-pipeline.ts',
+  '/src/main/native-chat/agent-session-journal/find/journal-domain-find-texts.ts'
+] as const
+
+const JOURNAL_READER_FORBIDDEN_MODULE_PARTS = [
+  ...JOURNAL_STATIC_FORBIDDEN_MODULE_PARTS,
+  '/src/main/native-chat/agent-session-journal/writing/journal-sql-command.ts'
+] as const
+
+function assertJournalWorkerStaticIsolation(
+  entryByName: Map<string, OutputChunk>,
+  byFileName: Map<string, OutputChunk>
+): void {
+  // Keep HTML parser, lazy markdown/find, and unrelated worker chunks out of journal worker startup.
+  for (const [entryName, forbiddenChunks, forbiddenParts] of [
+    [
+      'journal-sql-reader-entry',
+      JOURNAL_READER_FORBIDDEN_CHUNKS,
+      JOURNAL_READER_FORBIDDEN_MODULE_PARTS
+    ],
+    [
+      'journal-sql-worker-entry',
+      JOURNAL_WRITER_FORBIDDEN_CHUNKS,
+      JOURNAL_STATIC_FORBIDDEN_MODULE_PARTS
+    ]
+  ] as const) {
+    const journalEntry = entryByName.get(entryName)
+    if (!journalEntry) {
+      continue
+    }
+    for (const chunk of collectChunkClosure(journalEntry, byFileName, false)) {
+      if (forbiddenChunks.has(chunk.name)) {
+        throw new Error(
+          `[main-chunk-budget-guard] "${entryName}" statically reaches forbidden chunk ` +
+            `"${chunk.fileName}". Keep unrelated and opposite-role chunks out of journal worker startup.`
+        )
+      }
+      for (const moduleId of Object.keys(chunk.modules)) {
+        const normalized = moduleId.replaceAll('\\', '/')
+        const hit = forbiddenParts.find((part) => normalized.includes(part))
+        if (hit) {
+          throw new Error(
+            `[main-chunk-budget-guard] "${entryName}" statically contains forbidden module ` +
+              `"${hit}" via "${chunk.fileName}" (${normalized}).`
+          )
+        }
+      }
+    }
+  }
 }
 
 /**
@@ -305,6 +387,8 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
           }
         }
       }
+
+      assertJournalWorkerStaticIsolation(entryByName, byFileName)
 
       if (options.minify !== 'dce-only') {
         for (const [workerName, budgetBytes] of [

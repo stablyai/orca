@@ -35,6 +35,8 @@ export type MainChunkGraphSets = {
   zodLightWorkerIds: Set<string>
   zodIsolatedWorkerIds: Set<string>
   zodIsolatedStaticIds: Set<string>
+  journalReaderStaticIds: Set<string>
+  journalWriterStaticIds: Set<string>
   daemonIds: Set<string>
   nonDaemonIds: Set<string>
   cliIds: Set<string>
@@ -66,6 +68,119 @@ function isDesktopStartupStatic(id: string, sets: MainChunkGraphSets): boolean {
     sets.mainPluginCatalogStaticIds.has(id) ||
     sets.agentSessionStartupRpcIds.has(id)
   )
+}
+
+// Splits a chunk into journal-static vs non-journal halves so journal workers skip unrelated code.
+function journalSplit(
+  id: string,
+  sets: MainChunkGraphSets,
+  journalChunk: string,
+  otherChunk: string
+): string {
+  return sets.zodIsolatedStaticIds.has(id) ? journalChunk : otherChunk
+}
+
+// Splits a chunk into reader-static, writer-only-static, and non-journal halves.
+function journalRoleSplit(
+  id: string,
+  sets: MainChunkGraphSets,
+  readerChunk: string,
+  writerChunk: string,
+  otherChunk: string
+): string {
+  if (sets.journalReaderStaticIds.has(id)) {
+    return readerChunk
+  }
+  return sets.journalWriterStaticIds.has(id) ? writerChunk : otherChunk
+}
+
+function classifyZodIsolatedModule(
+  id: string,
+  normalizedId: string,
+  isMainStatic: boolean,
+  isDesktopStatic: boolean,
+  sets: MainChunkGraphSets
+): string {
+  if (isMainStatic) {
+    return `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`
+  }
+  const inReader = sets.journalReaderStaticIds.has(id)
+  const inWriter = sets.journalWriterStaticIds.has(id)
+  const prefix =
+    isDesktopStatic || isZodIsolatedEagerLeaf(normalizedId)
+      ? `${UNPACKED_CHUNK_PREFIX}workers-zod-desktop`
+      : `${UNPACKED_CHUNK_PREFIX}workers-zod`
+  if (inReader && inWriter) {
+    return prefix
+  }
+  if (inReader) {
+    return `${prefix}-reader`
+  }
+  if (inWriter) {
+    return `${prefix}-writer`
+  }
+  return `${prefix}-lazy`
+}
+
+function classifyScannerAndZodFreeModule(
+  id: string,
+  normalizedId: string,
+  isMainStatic: boolean,
+  isDesktopStatic: boolean,
+  sets: MainChunkGraphSets
+): string | null {
+  if (
+    sets.sessionScannerIds.has(id) &&
+    (sets.daemonIds.has(id) || isDaemonScannerLeaf(normalizedId))
+  ) {
+    return journalSplit(
+      id,
+      sets,
+      `${UNPACKED_CHUNK_PREFIX}daemon-scanner-journal`,
+      `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`
+    )
+  }
+  if (sets.sessionScannerIds.has(id) && sets.zodFreeWorkerIds.has(id)) {
+    return journalSplit(
+      id,
+      sets,
+      `${UNPACKED_CHUNK_PREFIX}scanner-zodfree-journal`,
+      `${UNPACKED_CHUNK_PREFIX}scanner-zodfree-shared`
+    )
+  }
+  if (sets.sessionScannerIds.has(id)) {
+    if (sets.zodIsolatedStaticIds.has(id)) {
+      return `${UNPACKED_CHUNK_PREFIX}scanner-journal`
+    }
+    if (isMainStatic) {
+      return `${UNPACKED_CHUNK_PREFIX}scanner-startup`
+    }
+    // One module the SQLite reader worker shares would otherwise load all of session-scanner there.
+    return isDesktopStatic || sets.zodLightWorkerIds.has(id)
+      ? `${UNPACKED_CHUNK_PREFIX}session-scanner-desktop`
+      : `${UNPACKED_CHUNK_PREFIX}session-scanner`
+  }
+  // The daemon's shared helpers (and backend bootstrap's Zod-free lock deps) stay Zod-free.
+  if (
+    (sets.daemonIds.has(id) && (sets.zodFreeWorkerIds.has(id) || sets.zodLightWorkerIds.has(id))) ||
+    (sets.backendStaticIds.has(id) && sets.zodFreeWorkerIds.has(id))
+  ) {
+    return journalSplit(
+      id,
+      sets,
+      `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-journal`,
+      `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`
+    )
+  }
+  if (sets.zodFreeWorkerIds.has(id) && (sets.cliIds.has(id) || sets.unpackedWorkerIds.has(id))) {
+    return journalSplit(
+      id,
+      sets,
+      `${UNPACKED_CHUNK_PREFIX}worker-zodfree-journal`,
+      `${UNPACKED_CHUNK_PREFIX}worker-zodfree`
+    )
+  }
+  return null
 }
 
 export function classifyMainBuildModule(
@@ -121,40 +236,34 @@ export function classifyMainBuildModule(
       sets.zodIsolatedWorkerIds.has(id))
   ) {
     // Keeps login-shell code out of the journal workers, which load worker-shared near their size limit.
-    return normalizedId.includes('/src/main/shell-environment/')
-      ? `${UNPACKED_CHUNK_PREFIX}worker-login-shell`
-      : `${UNPACKED_CHUNK_PREFIX}worker-shared`
-  }
-  if (
-    sets.sessionScannerIds.has(id) &&
-    (sets.daemonIds.has(id) || isDaemonScannerLeaf(normalizedId))
-  ) {
-    return `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`
-  }
-  if (sets.sessionScannerIds.has(id) && sets.zodFreeWorkerIds.has(id)) {
-    return `${UNPACKED_CHUNK_PREFIX}scanner-zodfree-shared`
-  }
-  if (sets.sessionScannerIds.has(id)) {
-    if (isMainStatic || sets.zodIsolatedStaticIds.has(id)) {
-      return `${UNPACKED_CHUNK_PREFIX}scanner-startup`
+    if (normalizedId.includes('/src/main/shell-environment/')) {
+      return `${UNPACKED_CHUNK_PREFIX}worker-login-shell`
     }
-    // One module the SQLite reader worker shares would otherwise load all of session-scanner there.
-    return isDesktopStatic || sets.zodLightWorkerIds.has(id)
-      ? `${UNPACKED_CHUNK_PREFIX}session-scanner-desktop`
-      : `${UNPACKED_CHUNK_PREFIX}session-scanner`
+    return journalRoleSplit(
+      id,
+      sets,
+      `${UNPACKED_CHUNK_PREFIX}worker-shared-journal`,
+      `${UNPACKED_CHUNK_PREFIX}worker-shared-journal-writer`,
+      `${UNPACKED_CHUNK_PREFIX}worker-shared`
+    )
   }
-  // The daemon's shared helpers (and backend bootstrap's Zod-free lock deps) stay Zod-free.
-  if (
-    (sets.daemonIds.has(id) && (sets.zodFreeWorkerIds.has(id) || sets.zodLightWorkerIds.has(id))) ||
-    (sets.backendStaticIds.has(id) && sets.zodFreeWorkerIds.has(id))
-  ) {
-    return `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`
-  }
-  if (sets.zodFreeWorkerIds.has(id) && (sets.cliIds.has(id) || sets.unpackedWorkerIds.has(id))) {
-    return `${UNPACKED_CHUNK_PREFIX}worker-zodfree`
+  const scannerOrZodFree = classifyScannerAndZodFreeModule(
+    id,
+    normalizedId,
+    isMainStatic,
+    isDesktopStatic,
+    sets
+  )
+  if (scannerOrZodFree) {
+    return scannerOrZodFree
   }
   if (sets.cliIds.has(id) && sets.zodLightWorkerIds.has(id)) {
-    return `${UNPACKED_CHUNK_PREFIX}cli-zod-light`
+    return journalSplit(
+      id,
+      sets,
+      `${UNPACKED_CHUNK_PREFIX}cli-zod-light-journal`,
+      `${UNPACKED_CHUNK_PREFIX}cli-zod-light`
+    )
   }
   // The backend already loads daemon-startup. Keep its instance lock out of journal readers.
   if (
@@ -166,9 +275,15 @@ export function classifyMainBuildModule(
     return `${UNPACKED_CHUNK_PREFIX}daemon-startup`
   }
   if (sets.zodLightWorkerIds.has(id)) {
-    return isMainStatic || sets.zodIsolatedStaticIds.has(id)
-      ? `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`
-      : `${UNPACKED_CHUNK_PREFIX}workers-zod-light`
+    return journalRoleSplit(
+      id,
+      sets,
+      `${UNPACKED_CHUNK_PREFIX}workers-zod-light-journal`,
+      `${UNPACKED_CHUNK_PREFIX}workers-zod-light-journal-writer`,
+      isMainStatic
+        ? `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`
+        : `${UNPACKED_CHUNK_PREFIX}workers-zod-light`
+    )
   }
   if (
     sets.terminalEmulationIds.has(id) &&
@@ -202,18 +317,16 @@ export function classifyMainBuildModule(
       : `${UNPACKED_CHUNK_PREFIX}plugin-host`
   }
   if (sets.cliIds.has(id) && sets.zodIsolatedWorkerIds.has(id)) {
-    return `${UNPACKED_CHUNK_PREFIX}cli-zod-shared`
+    return journalRoleSplit(
+      id,
+      sets,
+      `${UNPACKED_CHUNK_PREFIX}cli-zod-shared`,
+      `${UNPACKED_CHUNK_PREFIX}cli-zod-shared-writer`,
+      `${UNPACKED_CHUNK_PREFIX}cli-zod-shared-lazy`
+    )
   }
   if (sets.zodIsolatedWorkerIds.has(id)) {
-    if (isMainStatic) {
-      return `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`
-    }
-    if (isDesktopStatic || isZodIsolatedEagerLeaf(normalizedId)) {
-      return `${UNPACKED_CHUNK_PREFIX}workers-zod-desktop`
-    }
-    return sets.zodIsolatedStaticIds.has(id)
-      ? `${UNPACKED_CHUNK_PREFIX}workers-zod`
-      : `${UNPACKED_CHUNK_PREFIX}workers-zod-lazy`
+    return classifyZodIsolatedModule(id, normalizedId, isMainStatic, isDesktopStatic, sets)
   }
   if (sets.cliIds.has(id) && isMainStatic && sets.profileIndexIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}cli-profile-startup`

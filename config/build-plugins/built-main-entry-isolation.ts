@@ -10,7 +10,9 @@ export const MAIN_ONLY_CHUNK_RE = /^chunks\/main-(?:startup|lazy-)/
 export const SHARED_DAEMON_CHUNK_NAMES: ReadonlySet<string> = new Set([
   'node-daemon-startup',
   'node-daemon-desktop',
+  'node-daemon-scanner-journal',
   'node-daemon-scanner-shared',
+  'node-daemon-zodfree-journal',
   'node-daemon-zodfree-shared',
   'node-daemon-zod-isolated'
 ])

@@ -57,14 +57,14 @@ export {
   ZOD_LIGHT_WORKER_ENTRY_NAMES
 }
 
-// +4 for the daemon/session-scanner/workers-zod/workers `-desktop` halves that keep worker-only code off idle boot, +1 daemon-emulation, +1 worker-login-shell.
+// +4 for the daemon/session-scanner/workers-zod/workers `-desktop` halves that keep worker-only code off idle boot, +1 daemon-emulation, +1 worker-login-shell, +17 journal static splits.
 export const MAX_UNPACKED_MAIN_CHUNKS = maxUnpackedMainChunks
-export const MAX_PRE_WHEN_READY_CHUNKS = 27
+export const MAX_PRE_WHEN_READY_CHUNKS = 39
 // One packed catalog per non-English language. English uses caller fallbacks.
 const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
-// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser).
+// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser, +17 journal static splits).
 export const MAX_TOTAL_MAIN_CHUNKS =
-  59 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
+  76 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -177,6 +177,16 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         normalizeModulePath(id).endsWith('/src/main/backend/usage-service.ts')
       )
 
+      const journalReaderStaticIds = collectReachableModules(
+        idsFor(['journal-sql-reader-entry']),
+        getModuleInfo,
+        false
+      )
+      const journalWriterStaticIds = collectReachableModules(
+        idsFor(['journal-sql-worker-entry']),
+        getModuleInfo,
+        false
+      )
       const sets: MainChunkGraphSets = {
         rawMainStaticIds,
         // Tiny pre-whenReady leaf helpers stay isolated from controller/menu backend-ready chunks.
@@ -215,11 +225,9 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         zodFreeWorkerIds: reachableFor(ZOD_FREE_WORKER_ENTRY_NAMES),
         zodLightWorkerIds: reachableFor(ZOD_LIGHT_WORKER_ENTRY_NAMES),
         zodIsolatedWorkerIds: reachableFor(ZOD_ISOLATED_WORKER_ENTRY_NAMES),
-        zodIsolatedStaticIds: collectReachableModules(
-          idsFor(ZOD_ISOLATED_WORKER_ENTRY_NAMES),
-          getModuleInfo,
-          false
-        ),
+        zodIsolatedStaticIds: new Set([...journalReaderStaticIds, ...journalWriterStaticIds]),
+        journalReaderStaticIds,
+        journalWriterStaticIds,
         daemonIds: reachableFor(['daemon-entry']),
         nonDaemonIds,
         cliIds: reachableFor(CLI_ENTRY_SET),
