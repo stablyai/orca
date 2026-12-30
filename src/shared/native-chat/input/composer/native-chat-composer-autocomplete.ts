@@ -159,8 +159,7 @@ function deriveSlashAutocomplete(
     triggerPosition === 0 ? sessionSkills : sessionSkills?.filter((skill) => !skill.mcp),
     undefined,
     prefix,
-    acceptsCommandText,
-    profile?.slashSkillPicker
+    { acceptsCommandText, slashSkillPicker: profile?.slashSkillPicker }
   )
   return {
     mode: 'slash',

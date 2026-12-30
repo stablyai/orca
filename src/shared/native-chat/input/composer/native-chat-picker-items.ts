@@ -104,9 +104,9 @@ export function buildNativeChatPickerItems(
   limit?: number,
   /** `$` matches skill names only, so a shell word like `$CODEX_HOME` never hits a description. */
   trigger: '/' | '$' = '/',
-  acceptsCommandText?: (text: string) => boolean,
-  slashSkillPicker?: true
+  options: { acceptsCommandText?: (text: string) => boolean; slashSkillPicker?: true } = {}
 ): NativeChatPickerItem[] {
+  const { acceptsCommandText, slashSkillPicker } = options
   // Only shared sigils collide: /review and $review remain separate.
   const sharedSigil = skillSigil === '/'
   // Before Claude classifies its catalog, a skill arrives as an unclassified command carrying its hint.
