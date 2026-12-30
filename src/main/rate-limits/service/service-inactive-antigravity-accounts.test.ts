@@ -21,6 +21,7 @@ import { eventSchemas } from '#shared/telemetry/telemetry-event-registry'
 import { track } from '../../telemetry/client'
 import { UsageReadingsStore } from '../readings/usage-readings-store'
 import { sealOrcadSecret, openOrcadSecret } from '../../orcad/credentials/orcad-secret-sealing'
+import * as agySelection from '../../antigravity/accounts/agy-account-selection'
 import * as host from '../../antigravity/accounts/native-account-host'
 import * as probe from '../../antigravity/accounts/native-account-vault-probe'
 import {
@@ -124,7 +125,8 @@ const okRead = (usedPercent: number) => ({
 function createHarness(
   accounts: StoredAntigravityAccount[],
   activeCredential: string | null,
-  readError: Error | null = null
+  readError: Error | null = null,
+  privateUserData?: string
 ) {
   let vault: AntigravityAccountVault = {
     selectedAccountId: accounts[0]?.id ?? null,
@@ -154,7 +156,14 @@ function createHarness(
     }
   }
   const rateLimits = new RateLimitService()
-  const service = new AntigravityAccountService(store, backend, () => Date.now())
+  const service = new AntigravityAccountService(
+    store,
+    backend,
+    () => Date.now(),
+    undefined,
+    undefined,
+    privateUserData
+  )
   const recorder = createAntigravityAccountUsageRecorderForService(service)
   rateLimits.setAntigravityAccountUsageRecorder(recorder)
   return {
@@ -275,6 +284,40 @@ describe.skipIf(skipInactiveAccountPass)(
       } finally {
         await rm(root, { recursive: true, force: true })
       }
+    })
+
+    it("reads the computer's own login beside a private account without saving or crediting it", async () => {
+      using _enabled = vi
+        .spyOn(agySelection, 'privateAntigravityAccountsEnabled')
+        .mockReturnValue(true)
+      const active = makeAccount('active')
+      const harness = createHarness([active], fakeCred('computer'), null, '/unused')
+      vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementation(
+        async (account, _runner, options) => {
+          await options?.saveRenewal?.({
+            accountId: account.id,
+            originalCredentials: account.credentials,
+            refreshedCredentials: fakeCred('computer', 'rotated')
+          })
+          return okRead(18)
+        }
+      )
+      await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+      const state = await harness.rateLimits.getState()
+      expect(state.antigravityCliLogin?.weekly?.usedPercent).toBe(18)
+      expect(state.antigravityCliLogin?.usageMetadata?.account).toEqual({
+        id: null,
+        email: 'computer@example.com'
+      })
+      expect(harness.getVault().accounts).toEqual([active])
+      expect(harness.getWriteCount()).toBe(0)
+
+      // Choosing the computer's login doesn't put a saved account with the same login in use.
+      harness.setActiveCredential(active.credentials)
+      harness.getVault().selectedAccountId = null
+      const snapshot = await harness.recorder.readSnapshot({ runtime: 'host', wslDistro: null })
+      expect(snapshot.login?.accountId).toBe('active')
+      expect(snapshot.accounts[0].active).toBe(false)
     })
 
     it('keeps a legacy login address through rotation so signing in again reuses its row', async () => {

@@ -145,7 +145,7 @@ export const resolveAccountIds = (
         activeAccountId: fallback?.activeAccountId ?? fallback?.liveAccountId ?? null,
         selectedAccountId: fallback?.selectedAccountId ?? fallback?.liveAccountId ?? null
       }
-    : state.currentAccount?.unread === true
+    : state.currentAccount?.unread === true && !state.signedOutAccountIds
       ? {
           activeAccountId:
             state.activeAccountId ?? fallback?.liveAccountId ?? fallback?.activeAccountId ?? null,

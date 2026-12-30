@@ -32,6 +32,8 @@ import type {
   AntigravityAccountState,
   AntigravityAccountTarget
 } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { antigravityCliLogin } from '#shared/agent-accounts/antigravity/antigravity-cli-login'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { useStatusBarMenuFocusHandoff } from '../usage/status-bar-menu-handoff'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
@@ -46,7 +48,7 @@ async function selectChatAccount(
   owner: ChatAccountAction['target'],
   chatAction: ChatAccountAction,
   previous: AntigravityAccountState | null,
-  accountId: string,
+  accountId: string | null,
   t: ReturnType<typeof useTranslate>
 ): Promise<AntigravityAccountState | null | undefined> {
   try {
@@ -128,7 +130,7 @@ export function AntigravityChatSwitcherMenu({
   const { state, activeAccountId, selectedAccountId, refresh, apply, captureSequence } =
     useAgyAccountList(owner, HOST, { follow: true })
 
-  const select = async (accountId: string): Promise<void> => {
+  const select = async (accountId: string | null): Promise<void> => {
     if (switching) {
       return
     }
@@ -145,11 +147,12 @@ export function AntigravityChatSwitcherMenu({
   }
 
   const accounts = state?.accounts ?? []
+  const cli = antigravityCliLogin(state)
   const control = providerChatAccountControl(
     'antigravity',
     chatAction,
     state !== null,
-    accounts.length,
+    accounts.length + (accounts.length && cli ? 1 : 0),
     switching
   )
   if (!control || control.add) {
@@ -182,6 +185,17 @@ export function AntigravityChatSwitcherMenu({
           {t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
         </DropdownMenuLabel>
         <div className="max-h-[min(300px,40vh)] overflow-y-auto pb-1 scrollbar-sleek">
+          {cli ? (
+            <AccountSwitchRowItem
+              label={cliLoginLabel('antigravity', t)}
+              active={cli.active}
+              disabled={switching}
+              onSelect={(event) => {
+                event.preventDefault()
+                void select(null)
+              }}
+            />
+          ) : null}
           {accounts.map((account) => {
             const active = account.id === current
             const label = getOptionalEmailAccountPrimaryLabel(

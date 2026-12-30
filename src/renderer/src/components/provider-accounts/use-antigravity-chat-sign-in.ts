@@ -204,10 +204,13 @@ export function useAntigravityChatSignInControls(props: {
       onStart?.()
       act(() => startAntigravityChatSignIn(owner, intent, { retry: action === 'retry' }))
     },
-    /** Signs agy in again on an existing or expired Google account; the host saves both logins. */
-    addAccount: () => {
+    /** Signs agy in again on an existing or expired Google account; the host saves both logins.
+     *  `accountId`: the saved account to repair, on a host that keeps each login apart. */
+    addAccount: (accountId?: string) => {
       onStart?.()
-      act(() => startAntigravityChatSignIn(owner, 'changeAccount', { signInAgain: true }))
+      act(() =>
+        startAntigravityChatSignIn(owner, 'changeAccount', { signInAgain: true, accountId })
+      )
     },
     cancel: () => act(() => cancelAntigravityChatSignIn(owner)),
     dismissError: () => clearAntigravityChatSignInError(owner),

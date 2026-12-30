@@ -22,6 +22,7 @@ export async function refreshDesktopUsage(
   // Displayed provider rows can have closed submenus. Claude and Codex read saved accounts on open.
   if (
     state.inactiveAntigravityReads?.length ||
+    state.antigravityCliLogin !== undefined ||
     state.antigravityAccounts?.some((account) => !account.active)
   ) {
     void rateLimits.fetchInactiveAntigravityAccountsOnOpen().catch(() => {})

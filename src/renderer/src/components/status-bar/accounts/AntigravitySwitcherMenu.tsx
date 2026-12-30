@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react'
 import { Collapse } from '@/components/ui/collapse'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
 import {
   loadAntigravityAccountSwitchSessions,
@@ -22,6 +22,12 @@ import type {
   AntigravityAccountState,
   AntigravityAccountTarget
 } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import {
+  ANTIGRAVITY_CLI_LOGIN_ID,
+  antigravityCliLogin,
+  antigravityCliLoginUsage
+} from '#shared/agent-accounts/antigravity/antigravity-cli-login'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import {
   getOptionalEmailAccountInlineLabel,
   getOptionalEmailAccountPrimaryLabel
@@ -95,7 +101,10 @@ function antigravityDriftNotes(state: AntigravityAccountState | null): {
   }
   const unread = state.currentAccount?.unread === true
   const moved =
-    !unread && state.selectedAccountId !== null && state.activeAccountId !== state.selectedAccountId
+    !unread &&
+    !state.signedOutAccountIds &&
+    state.selectedAccountId !== null &&
+    state.activeAccountId !== state.selectedAccountId
   const launchesUse =
     moved &&
     state.restoresSelectionAtLaunch === true &&
@@ -105,6 +114,36 @@ function antigravityDriftNotes(state: AntigravityAccountState | null): {
       : null
   const changed = moved && (!state.currentAccount || state.activeAccountId === null)
   return { launchesUse, changed }
+}
+
+/** The computer's own login, first in the list as the other agents' is; null where it isn't a choice. */
+function cliLoginRow(
+  state: AntigravityAccountState | null,
+  live: ProviderRateLimits,
+  lastRead: ProviderRateLimits | null | undefined,
+  savedReading: (accountId: string) => ProviderRateLimits | null | undefined,
+  t: Translate
+): AntigravitySwitcherRow | null {
+  const cli = antigravityCliLogin(state)
+  if (!cli) {
+    return null
+  }
+  const label = cliLoginLabel('antigravity', t)
+  const cachedUsage = antigravityCliLoginUsage(cli, live, lastRead, savedReading)
+  return {
+    id: ANTIGRAVITY_CLI_LOGIN_ID,
+    label,
+    inlineLabel: label,
+    detail:
+      !cli.active && cachedUsage?.updatedAt
+        ? t('accounts.antigravity.lastReadAgo', 'Last read {{time}}', {
+            time: formatTimeAgo(cachedUsage.updatedAt, t)
+          })
+        : undefined,
+    active: cli.active,
+    current: cli.active,
+    cachedUsage
+  }
 }
 
 export function AntigravitySwitcherMenu(props: AntigravitySwitcherProps): React.JSX.Element {
@@ -208,7 +247,7 @@ function AntigravitySwitcherForOwner({
     openSettingsPage()
   }, [openSettingsPage, openSettingsTarget, owner.target])
 
-  const handleSelectAccount = async (accountId: string): Promise<void> => {
+  const handleSelectAccount = async (accountId: string | null): Promise<void> => {
     if (isSwitching) {
       return
     }
@@ -279,8 +318,12 @@ function AntigravitySwitcherForOwner({
 
   const savedLabel = t('accounts.antigravity.saved', 'Saved Google account')
   const rows: AntigravitySwitcherRow[] = sourceAccounts.map((account) => {
-    const active = activeAccountId === account.id
-    const current = active && (selectedAccountId === null || selectedAccountId === account.id)
+    const active = (state?.signedOutAccountIds ? selectedAccountId : activeAccountId) === account.id
+    // Choosing an account again repairs one that a terminal signed in as somebody else.
+    const current =
+      active &&
+      (selectedAccountId === null || selectedAccountId === account.id) &&
+      !state?.signedOutAccountIds?.includes(account.id)
     const cachedUsage = cachedById.get(account.id)?.rateLimits ?? null
     const label = getOptionalEmailAccountPrimaryLabel(account, savedLabel)
     const inlineLabel = getOptionalEmailAccountInlineLabel(account, savedLabel)
@@ -307,19 +350,31 @@ function AntigravitySwitcherForOwner({
     }
   })
 
+  const cliRow = cliLoginRow(
+    state,
+    antigravity,
+    ownerUsage.rateLimits.antigravityCliLogin,
+    (id) => cachedById.get(id)?.rateLimits,
+    t
+  )
+  if (cliRow) {
+    rows.unshift(cliRow)
+  }
+
   const liveReadingRow = liveAccountId ? rows.find((row) => row.id === liveAccountId) : undefined
   const activeRow = rows.find((row) => row.active)
   const chatBilling = antigravityChatBillingSource(antigravity.usageMetadata?.chatBilledMethod, t)
   const accountLabel =
     chatBilling?.name ??
-    liveReadingRow?.inlineLabel ??
+    (cliRow?.active ? cliRow : liveReadingRow)?.inlineLabel ??
     antigravity.usageMetadata?.account?.email ??
     activeRow?.inlineLabel ??
     state?.currentAccount?.email ??
     undefined
 
   const renderRowUsage = (row: AntigravitySwitcherRow): React.ReactNode => {
-    const showsLiveReading = row.active && (liveAccountId === null || liveAccountId === row.id)
+    const showsLiveReading =
+      row.active && (row === cliRow || liveAccountId === null || liveAccountId === row.id)
     // Chats billing Google Cloud leave the live reading without windows; the account keeps its own.
     if (showsLiveReading && !(antigravity.usageMetadata?.chatBilledMethod && row.cachedUsage)) {
       if (antigravity.status === 'fetching' && !hasUsageData(antigravity)) {
@@ -408,7 +463,7 @@ function AntigravitySwitcherForOwner({
                 // Keep the menu open while switching so any running-terminal prompt stays in flow.
                 event.preventDefault()
                 if (!row.current) {
-                  void handleSelectAccount(row.id)
+                  void handleSelectAccount(row.id === ANTIGRAVITY_CLI_LOGIN_ID ? null : row.id)
                 }
               }}
             >

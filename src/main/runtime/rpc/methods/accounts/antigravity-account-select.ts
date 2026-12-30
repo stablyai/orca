@@ -32,6 +32,7 @@ type SelectionRuntime = { getUsageRateLimits: RuntimeAccountController['usageRat
 > &
   AgyLaunchSettingsRuntime
 type AccountSelect = z.infer<typeof AntigravityAccountSelectParams>
+type SavedAccountSelect = AccountSelect & { accountId: string }
 
 /** Selects a saved Antigravity account: agy's login now, chats at their next send, and the host's
  *  agy terminals per the running-sessions setting. */
@@ -41,6 +42,9 @@ export async function selectAntigravityAccount(
 ): Promise<AntigravityAccountSelectResult> {
   const { target, accountId, answersAsk } = params
   const service = await getAntigravityAccountService(target)
+  if (accountId === null) {
+    throw new Error('Antigravity account was not found.')
+  }
   if (answersAsk) {
     return answerAntigravityTerminalsAsk(runtime, target, accountId, service)
   }
@@ -57,7 +61,7 @@ export async function selectAntigravityAccount(
   const result = await applyAntigravityAccountSelection(
     selection,
     service,
-    params,
+    { ...params, accountId },
     undefined,
     () => {
       const store = runtime.parts.host.requireStore()
@@ -77,7 +81,7 @@ export async function selectAntigravityAccount(
 export async function applyAntigravityAccountSelection(
   runtime: SelectionRuntime,
   service: AntigravityAccountService,
-  { target, accountId, movesRunningSessions, runningSessions }: AccountSelect,
+  { target, accountId, movesRunningSessions, runningSessions }: SavedAccountSelect,
   guard?: AntigravitySelectionGuard,
   onPersonMovedHost?: () => LimitedAgyRecovery | undefined
 ): Promise<AntigravityAccountSelectResult> {

@@ -18,6 +18,9 @@ export type AntigravityAccountSummary = {
 }
 
 export type AntigravityAccountState = {
+  /** Present on hosts with private saved logins. Null means the computer is signed out. */
+  systemDefault?: AntigravityAccountState['currentAccount']
+  signedOutAccountIds?: string[]
   accounts: AntigravityAccountSummary[]
   activeAccountId: string | null
   currentAccount: {

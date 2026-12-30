@@ -1,3 +1,4 @@
+import { privateAntigravityAccountsEnabled } from '../../antigravity/accounts/agy-account-selection'
 import type { ActiveReadings } from './active-readings'
 import type { AntigravityUsage } from './antigravity-usage'
 import type { ClaudeUsageAccount } from './claude-usage-account'
@@ -44,6 +45,7 @@ export async function readUsageState(parts: {
       inactiveClaudeAccounts: listInactiveUsage(inactiveClaude.cache, inactiveClaude.fetching),
       inactiveCodexAccounts: listInactiveUsage(inactiveCodex.cache, inactiveCodex.fetching),
       antigravityAccounts: accounts.list,
+      ...(privateAntigravityAccountsEnabled() ? { antigravityCliLogin: accounts.cliLogin } : {}),
       inactiveAntigravityReads: inactive.publishedReads()
     }
   }

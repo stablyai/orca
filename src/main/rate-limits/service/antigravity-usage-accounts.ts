@@ -6,6 +6,7 @@ import { isUnattributedAntigravityReading } from '#shared/agent-usage/rate-limit
 import { AntigravityDisplayNameTracker } from '../../../shared/agent-usage/rate-limits/antigravity-account-usage-name'
 import type {
   AntigravityAccountUsage,
+  ProviderRateLimits,
   RateLimitState
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { antigravityTargetMatchesFetchTarget } from '../../antigravity/accounts/native-account-usage-reading'
@@ -31,6 +32,8 @@ export class AntigravityUsageAccounts {
   /** Moves when the saved list changes; an older list must not come back. */
   snapshotGeneration = 0
   list: AntigravityAccountUsage[] = []
+  /** The computer's own login, last read while a saved account was in use. */
+  cliLogin: ProviderRateLimits | null = null
   recorder: AntigravityAccountUsageRecorder | null = null
   private readonly displayNames = new AntigravityDisplayNameTracker()
 
@@ -118,6 +121,11 @@ export class AntigravityUsageAccounts {
     }
   }
 
+  publishCliLogin(limits: ProviderRateLimits): void {
+    this.cliLogin = limits
+    this.deps.push()
+  }
+
   /** Refreshes the list from the vault without prompting or forcing a CLI poll. */
   async sync(
     changedTarget?: AntigravityTargetFilter,
@@ -201,6 +209,9 @@ export class AntigravityUsageAccounts {
     const recorder = this.recorder
     const previous = readings.current.antigravity
     const outgoingId = readingFetch.outgoingAntigravityAccountId(options, previous)
+    if (outgoingId === null && previous?.status === 'ok') {
+      this.cliLogin = previous
+    }
     // Clear outgoing active usage synchronously before awaiting cache I/O so old meters never show under the new account.
     abortFetch()
     const generation = (this.generation += 1)

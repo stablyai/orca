@@ -57,6 +57,7 @@ type Local = {
   versions: AntigravityAuthVersions
   notes: Notes
   retrySignInAgain: boolean
+  retryAccountId?: string
 }
 
 const hostKey = (owner: RuntimeClientTarget): string =>
@@ -167,10 +168,16 @@ onRuntimeEnvironmentsRetired((ids) => {
 export async function startAntigravityChatSignIn(
   owner: RuntimeClientTarget,
   intent: AntigravityChatSignInIntent,
-  options: { openBrowser?: boolean; signInAgain?: boolean; retry?: boolean } = {}
+  options: {
+    openBrowser?: boolean
+    signInAgain?: boolean
+    retry?: boolean
+    accountId?: string
+  } = {}
 ): Promise<void> {
   const local = localFor(owner)
   const repeat = options.signInAgain ?? (options.retry === true && local.retrySignInAgain)
+  const accountId = options.accountId ?? (options.retry ? local.retryAccountId : undefined)
   const ticket = ++local.starts
   const baseline = stateFor(owner)
   const attempt = {
@@ -187,7 +194,8 @@ export async function startAntigravityChatSignIn(
   try {
     const { result, _meta } = await callAntigravityChatSignIn(owner, 'Start', {
       intent,
-      ...(repeat && owner.kind === 'local' ? { signInAgain: true } : {})
+      ...(repeat && owner.kind === 'local' ? { signInAgain: true } : {}),
+      ...(accountId ? { accountId } : {})
     })
     if (ticket === local.starts) {
       const current = observed(owner)
@@ -201,6 +209,7 @@ export async function startAntigravityChatSignIn(
       }
       local.retrySignInAgain =
         result.flowId === attempt.previousFlow ? local.retrySignInAgain : repeat
+      local.retryAccountId = accountId
       local.opens = options.openBrowser !== false && local.observers > 0 ? result.flowId : null
       note(local, {
         attempt: {
