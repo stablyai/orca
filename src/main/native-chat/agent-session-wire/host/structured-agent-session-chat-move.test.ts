@@ -103,11 +103,13 @@ it('keeps interrupted work stopped after a Stop, also when the app restarts', as
 
 it('sends a continuation again, once, when the app died before the agent got it', async () => {
   const cut = await interrupt()
+  const startsBefore = rig.starts.mock.calls.length
   rig.holdNextStart()
   void rig.host.continueAfterMove(id, cut, 'here').catch(() => {})
   await eventually(async () =>
     expect(await rig.journal().reads.submission(cut.clientMessageId)).toBeDefined()
   )
+  await eventually(() => expect(rig.starts.mock.calls.length).toBe(startsBefore + 1))
   await rig.crashRestartHostFromDisk()
   const again = rig.host.continueAfterMove(id, cut, 'here')
   let second = ''
