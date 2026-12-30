@@ -1,5 +1,8 @@
-import type { SshConnectionStatus, SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
-import { isOpenSshConfigBackedTarget } from '../system-transport/system-ssh-args'
+import type { SshConnectionStatus, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import {
+  explicitSshUsername,
+  isOpenSshConfigBackedTarget
+} from '../system-transport/system-ssh-args'
 import { buildConnectConfig } from './ssh-connect-config'
 import {
   withSkippedIdentityFileDetail,
@@ -10,6 +13,7 @@ import {
   type Ssh2CredentialFallbackHost
 } from '../authentication/ssh2-credential-fallback'
 import type { SshSignIn } from '../authentication/ssh-sign-in'
+import { isGssapiOnlyDenial } from './reconnect/ssh-reconnect-error-classification'
 import { resolveWithSshG } from '../config/ssh-g-config-resolution'
 import { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
 import {
@@ -33,6 +37,7 @@ type SshDialHost = {
     | 'cachedPassword'
     | 'cachePassphrase'
     | 'cachePassword'
+    | 'markCachedPasswordRefused'
     | 'isChallengeCancelled'
     | 'requestCredential'
   >
@@ -58,7 +63,10 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
   ssh2.beginAttempt()
   signIn.resetChallenge()
 
-  const resolved = await resolveWithSshG(target.configHost || target.label).catch(() => null)
+  const resolved = await resolveWithSshG(target.configHost || target.label, {
+    username: explicitSshUsername(target),
+    signal
+  }).catch(() => null)
   attempts.assertCurrent(connectGeneration)
   ssh2.useResolvedConfig(resolved)
   const usesConfiguredSystemTransport = shouldUseSystemSshTransport(target, resolved)
@@ -76,6 +84,7 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
     await systemSsh.connect(connectGeneration, resolved, false, securityKeySshPath)
     return
   }
+  let gssapiProbeError: unknown
   // ssh2 lacks GSSAPI; config-backed Kerberos hosts try OpenSSH SSO before credential fallback.
   if (
     isOpenSshConfigBackedTarget(target) && resolved
@@ -89,10 +98,14 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
       if (!attempts.isCurrent(connectGeneration)) {
         throw probeErr
       }
+      gssapiProbeError = probeErr
     }
   }
   // Clear failed system transport after synchronous spawn throws so exec/SFTP cannot keep routing through it.
   systemSsh.reset()
+  if (isGssapiOnlyDenial(gssapiProbeError)) {
+    throw gssapiProbeError
+  }
 
   const skippedIdentityFiles: SkippedIdentityFiles = new Map()
   const config = buildConnectConfig(target, resolved, { skippedIdentityFiles })
@@ -112,7 +125,7 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
   } catch (err) {
     await recoverFailedSsh2Attempt(
       err,
-      { config, resolved, effectiveProxy, skippedIdentityFiles },
+      { config, resolved, effectiveProxy, skippedIdentityFiles, gssapiProbeError },
       credentialFallbackHost(host, connectGeneration)
     ).catch((finalErr: unknown) => {
       throw withSkippedIdentityFileDetail(finalErr, skippedIdentityFiles)
@@ -132,6 +145,7 @@ function credentialFallbackHost(
     cachedPassword: () => signIn.cachedPassword,
     setCachedPassphrase: (value) => signIn.cachePassphrase(value),
     setCachedPassword: (value) => signIn.cachePassword(value),
+    markCachedPasswordRefused: () => signIn.markCachedPasswordRefused(),
     isKeyboardInteractiveCancelled: () => signIn.isChallengeCancelled,
     isCurrentAttempt,
     connect: (config) => ssh2.connect(config, connectGeneration),

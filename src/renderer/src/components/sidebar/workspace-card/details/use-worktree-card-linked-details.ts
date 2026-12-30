@@ -6,7 +6,8 @@ import { getWorktreeCardJiraIssueDisplay } from '../review/worktree-card-jira-is
 import type { WorktreeCardIssueDisplay } from '../metadata/worktree-card-meta-types'
 import {
   coerceWorktreeCardVisibleTitle,
-  getWorktreeCardTitleDisplay
+  getWorktreeCardTitleDisplay,
+  sidebarWorkspaceName
 } from '../identity/worktree-card-title-display'
 import { useWorkspaceDeleteModifierPressed } from '../../workspace-actions/deletion/workspace-delete-quick-action'
 import { isPersonNamedWorkspace } from '../../../../../../shared/bots/work/bot-worker-title'
@@ -120,7 +121,11 @@ export function useWorktreeCardLinkedDetails({
       })
     : coerceWorktreeCardVisibleTitle(worktree.displayName)
   const visibleCardTitle =
-    lineTask && !isPersonNamedWorkspace(worktree) ? lineTask.title : storedTitle
+    lineTask && !isPersonNamedWorkspace(worktree)
+      ? lineTask.title
+      : storedTitle === worktree.displayName
+        ? sidebarWorkspaceName(worktree, t)
+        : storedTitle
   const isDeleting = deleteState?.isDeleting ?? false
   const isQueuedForDeletion = deleteState?.phase === 'queued'
   const deleteLabel = isDeleting

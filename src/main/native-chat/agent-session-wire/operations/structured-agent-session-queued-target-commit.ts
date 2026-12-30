@@ -1,3 +1,4 @@
+import { watchOpenCodeContinuation } from '../../../telemetry/native-chat-switch-outcome'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import * as ps from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -36,6 +37,26 @@ type SwitchLookup = {
   clientMessageId: string
   session: StructuredAgentSessionHostSession
 } & ({ state: 'pending' } | SettledLookup)
+
+function switchTarget(
+  deps: ProviderSwitchHostContext['deps'],
+  r: AgentSessionRecord,
+  session: StructuredAgentSessionHostSession,
+  chosen: StructuredAgentSessionTargetSelection | undefined
+): StructuredAgentSessionTargetSelection | undefined {
+  if (chosen && chosen.agent !== r.provider) {
+    return chosen
+  }
+  const status = deps.openCodeProfileStatus?.(r)
+  if (status !== 'removed' && (status !== 'unknown' || session.child)) {
+    return undefined
+  }
+  return {
+    agent: r.provider,
+    permissionMode: chosen?.permissionMode ?? r.permissionMode,
+    options: { ...r.options, ...chosen?.options }
+  }
+}
 
 export function createHostSwitchHandoverHooks(
   input: Parameters<typeof createHostProviderSwitchHooks>[0] & {
@@ -135,16 +156,33 @@ export function createHostSwitchHandoverHooks(
             : r.defaultSwitchDismissedAt === undefined && defTarget && !defTarget(r)
               ? undefined
               : explicitMeta
-      const candidate = derived || admittedExternal ? resolveDynamic(record) : explicitTarget
-      if (!candidate || candidate.agent === record.provider) {
+      let followDefault = true
+      const dynamic = derived || admittedExternal
+      const resolveTarget = (r: AgentSessionRecord) =>
+        switchTarget(
+          input.deps,
+          r,
+          session,
+          dynamic && followDefault ? resolveDynamic(r) : explicitTarget
+        )
+      let target = resolveTarget(record)
+      const ctx = getContext()
+      if (
+        derived &&
+        target &&
+        target.agent !== record.provider &&
+        !(await isIndependentTargetlessTurn(ctx, sessionId, session, submission))
+      ) {
+        followDefault = false
+        target = resolveTarget(record)
+        if (!target) {
+          return 'ready'
+        }
+      }
+      if (!target) {
         await flushPendingModelChange(input, sessionId, session, record)
         return 'ready'
       }
-      if (derived && !(await isIndependentTargetlessTurn(session, submission))) {
-        return 'ready'
-      }
-      let target: StructuredAgentSessionTargetSelection | undefined = candidate
-      const ctx = getContext()
       const retry = (): 'stop' => {
         lookups.delete(sessionId)
         wakeIfCurrent(sessionId, session)
@@ -174,15 +212,14 @@ export function createHostSwitchHandoverHooks(
         if (!record) {
           return 'stop'
         }
-        if (derived || admittedExternal) {
-          target = resolveDynamic(record)
-        }
-        if (!target || target.agent === record.provider) {
+        target = resolveTarget(record)
+        if (!target) {
           await flushPendingModelChange(input, sessionId, session, record)
           return 'ready'
         }
       }
-      if (await sessionOwesWorkForProviderSwitch(ctx, sessionId, session)) {
+      const recovering = target.agent === record.provider
+      if (await sessionOwesWorkForProviderSwitch(ctx, sessionId, session, recovering)) {
         return 'stop'
       }
       const initialRefusal = refusalFor(ctx, record, target.agent)
@@ -198,7 +235,7 @@ export function createHostSwitchHandoverHooks(
         record,
         ctx.deps.configuredPermissionMode
       )
-      const flightKey = `${sessionId}:${target.agent}:${mode ?? ''}`
+      const flightKey = `${sessionId}:${target.agent}:${mode ?? ''}:${recovering ? (target.options?.model ?? '') : ''}`
       const existing = lookups.get(sessionId)
       if (
         existing?.session !== session ||
@@ -230,13 +267,13 @@ export function createHostSwitchHandoverHooks(
         session.child !== null ||
         latest.lease.ownerProcess !== null ||
         latest.lease.claimStatus !== 'released' ||
-        (await sessionOwesWorkForProviderSwitch(ctx, sessionId, session))
+        (await sessionOwesWorkForProviderSwitch(ctx, sessionId, session, recovering))
       ) {
         return 'stop'
       }
-      if (derived || admittedExternal) {
-        const rechecked = resolveDynamic(latest)
-        if (!rechecked || rechecked.agent === latest.provider) {
+      if (dynamic || recovering) {
+        const rechecked = resolveTarget(latest)
+        if (!rechecked) {
           lookups.delete(sessionId)
           await flushPendingModelChange(input, sessionId, session, latest)
           return 'ready'
@@ -247,12 +284,16 @@ export function createHostSwitchHandoverHooks(
           latest,
           ctx.deps.configuredPermissionMode
         )
-        if (rechecked.agent !== target.agent || recheckedMode !== mode) {
+        if (
+          rechecked.agent !== target.agent ||
+          recheckedMode !== mode ||
+          (recovering && rechecked.options?.model !== target.options?.model)
+        ) {
           return retry()
         }
         target = rechecked
       }
-      if (target.agent === latest.provider) {
+      if (!recovering && target.agent === latest.provider) {
         lookups.delete(sessionId)
         await flushPendingModelChange(input, sessionId, session, latest)
         return 'ready'
@@ -289,9 +330,12 @@ export function createHostSwitchHandoverHooks(
         permissionMode,
         pickedPermissionMode: target.permissionMode,
         clientMessageId: submission.clientMessageId,
-        source: derived || admittedExternal ? 'default-follow' : undefined,
+        source: dynamic ? 'default-follow' : undefined,
         ...(changedBy && { changedBy })
       })
+      if (updated && recovering) {
+        watchOpenCodeContinuation(updated, submission.queuedMessageId ?? submission.clientMessageId)
+      }
       return updated ? 'ready' : retry()
     },
     clearSession: (sessionId: string) => void lookups.delete(sessionId),

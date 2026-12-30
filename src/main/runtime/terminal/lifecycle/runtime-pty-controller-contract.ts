@@ -59,10 +59,11 @@ export type RuntimePtyController = {
     resumeProviderSession: AgentProviderSessionMetadata | undefined
     command: string | undefined
     launchEnv?: NodeJS.ProcessEnv
+    pinDestination?: boolean
     beforeStop?: () => void
     stop: () => Promise<void>
     hasStopResult: () => boolean
-  }): Promise<{ release: () => void; keptOldAccount?: boolean }>
+  }): Promise<{ release: () => void; keptOldAccount?: boolean; transcriptPath?: string }>
   adoptStablePane?(opts: {
     onOutcome?: (outcome: PtySpawnOutcome, operation: PaneSpawnOperation) => void
     signal?: AbortSignal

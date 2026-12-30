@@ -122,7 +122,6 @@ function renderDeletionOnDisk(
   const { result } = renderHook(() =>
     useFileDeletion({
       activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-      openFiles: [],
       closeFile,
       refreshDir,
       setSelectedPaths,
@@ -234,6 +233,7 @@ it('redoes a delete only while the file and its open tab hold the text Undo rest
 
   await deleteFile('notes.md')
   await undoFileExplorer()
+  closeFile.mockClear()
   store.setEditorDraft(tabId, 'first\ntyped after undo\n')
   store.markFileDirty(tabId, true)
   const saveTab = (event: Event): void => {
@@ -252,7 +252,58 @@ it('redoes a delete only while the file and its open tab hold the text Undo rest
     window.removeEventListener(ORCA_EDITOR_SAVE_FILE_EVENT, saveTab)
   }
   expect(disk.get('/repo/notes.md')?.toString()).toBe('first\ntyped after undo\n')
-  expect(closeFile).toHaveBeenCalledTimes(1)
+  expect(closeFile).not.toHaveBeenCalled()
+})
+
+it('keeps edits to a later batch target in the delete undo snapshot', async () => {
+  const disk = new Map([
+    ['/repo/first.md', Buffer.from('first\n')],
+    ['/repo/second.md', Buffer.from('second\n')]
+  ])
+  mainLayout = await drawTabsFromMain(useAppStore)
+  const store = useAppStore.getState()
+  store.openFile({
+    filePath: '/repo/second.md',
+    relativePath: 'second.md',
+    worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+    language: 'markdown',
+    mode: 'edit'
+  })
+  await mainLayout.settle()
+  const tabId = useAppStore.getState().openFiles[0].id
+  const { deleteBatch } = renderDeletionOnDisk(disk)
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  vi.spyOn(window.api.fs, 'deletePath').mockImplementationOnce(async ({ targetPath }) => {
+    started.resolve()
+    await release.promise
+    disk.delete(targetPath)
+  })
+  const saveTab = (event: Event): void => {
+    if (!(event instanceof CustomEvent)) {
+      return
+    }
+    const detail: EditorSaveFileDetail = event.detail
+    detail.claim()
+    disk.set('/repo/second.md', Buffer.from(useAppStore.getState().editorDrafts[detail.fileId]))
+    detail.resolve()
+  }
+
+  window.addEventListener(ORCA_EDITOR_SAVE_FILE_EVENT, saveTab)
+  const deletion = deleteBatch(['first.md', 'second.md'])
+  try {
+    await started.promise
+    store.setEditorDraft(tabId, 'second\ntyped during batch\n')
+    store.markFileDirty(tabId, true)
+    release.resolve()
+    await deletion
+    expect(disk.has('/repo/second.md')).toBe(false)
+    await undoFileExplorer()
+    expect(disk.get('/repo/second.md')?.toString()).toBe('second\ntyped during batch\n')
+  } finally {
+    release.resolve()
+    window.removeEventListener(ORCA_EDITOR_SAVE_FILE_EVENT, saveTab)
+  }
 })
 
 it('keeps Undo off older operations while a delete runs and after it fails', async () => {

@@ -103,6 +103,7 @@ export function createWorkParts(
     mail,
     tabs,
     queries,
+    launches,
     recovery: later.recovery,
     usageLimits: later.usageLimits,
     ingestion: later.ingestion
@@ -127,6 +128,7 @@ export function createWorkParts(
   })
   const usageLimits = new AgentUsageLimitsPart({
     window,
+    events,
     host,
     orchestration,
     records,
@@ -199,6 +201,7 @@ export function createWorkParts(
     tabs,
     restoredPanes,
     resume,
+    stops,
     commands,
     workspaceRemoval,
     projects
@@ -218,6 +221,7 @@ export function createWorkParts(
   })
   const hostMoves = new HostMovesPart({
     host,
+    mainSurfaces,
     records,
     catalog,
     events,

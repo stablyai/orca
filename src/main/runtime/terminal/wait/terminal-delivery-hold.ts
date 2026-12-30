@@ -1,8 +1,9 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import { isExtensionFramedPiComposerEmptyToCursor } from '#shared/terminal/input/pi-composer'
+import { isTerminalComposerInShellMode } from '#shared/terminal/input/terminal-composer-draft'
 import {
   agentComposerHoldsTextAtCursor,
-  agentComposerHoldsUnsentText
+  agentComposerHoldsUnsentText,
+  composerDraftCursor
 } from '../input/agent-composer-unsent-text'
 import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
@@ -12,7 +13,12 @@ import { USER_INPUT_HOLD_CAP_MS } from './claude-open-dialog-hold'
 // Hold briefly after a live keystroke so notices never flush mid-word before the echo renders.
 const ACTIVE_TYPING_HOLD_MS = 1500
 
-export type PtyDeliveryHold = AntigravityDeliveryScreenHold | 'draft' | 'open-subagent' | 'stopping'
+export type PtyDeliveryHold =
+  | AntigravityDeliveryScreenHold
+  | 'draft'
+  | 'open-subagent'
+  | 'overlay'
+  | 'stopping'
 export type PtyInputHold = Exclude<PtyDeliveryHold, 'draft'>
 
 /** False once Orca wrote after the person: a draft showing then may be Orca's. */
@@ -54,14 +60,10 @@ export function evaluatePtyDeliveryHold(args: {
   if (isPtyActivelyTyping(facts, ptyId)) {
     return 'draft'
   }
-  const screenCursor = state?.emulator.getCursorLineContext() ?? null
-  // Why only when no text shows down to the cursor: a clipboard paste lands after Pi's empty report.
-  const cursor =
-    args.reportedDraft === false &&
-    screenCursor &&
-    isExtensionFramedPiComposerEmptyToCursor(screenCursor)
-      ? null
-      : screenCursor
+  const cursor = composerDraftCursor(
+    state?.emulator.getCursorLineContext() ?? null,
+    args.reportedDraft
+  )
   const draft =
     agentComposerHoldsUnsentText(cursor, args.agent) ||
     args.providerHasDraft === true ||
@@ -79,6 +81,10 @@ export function evaluatePtyDeliveryHold(args: {
   // screen still restoring cannot rule out yet.
   const restoring = !state && args.hydrationPending
   const unattributedSince = facts.noteUnattributedDraft(ptyId, unattributed && (draft || restoring))
+  // Why no cap: a shell would run the notice, and its `check` reads the mail without the agent.
+  if (isTerminalComposerInShellMode(cursor)) {
+    return 'draft'
+  }
   if (
     draft &&
     wasLastTextTypedByUser(facts, ptyId) &&

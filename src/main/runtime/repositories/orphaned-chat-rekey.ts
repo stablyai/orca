@@ -1,13 +1,13 @@
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import {
   composeWorktreeId,
   getRepoIdFromWorktreeId,
   getRepoMainWorktreeId,
   isFolderWorkspaceInstanceId,
   splitWorktreeIdForFilesystem
-} from '../../../shared/worktree/id'
+} from '#shared/worktree/id'
 import type { LedgerRepo, RemovedProjectTombstone } from './removed-project-ledger'
 
 type ChatLocationView = {

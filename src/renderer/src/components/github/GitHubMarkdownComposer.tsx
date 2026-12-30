@@ -22,7 +22,7 @@ import {
   RichMarkdownLinkBubble,
   type LinkBubbleState
 } from '@/components/editor/rich-markdown/links/RichMarkdownLinkBubble'
-import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
+import { encodeLoadedMarkdownForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
 import { mergeRichMarkdownSource } from '@/components/editor/rich-markdown/document/rich-markdown-block-source'
 import { createRichMarkdownEditorCodec } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
 import {
@@ -87,6 +87,7 @@ function GitHubRichMarkdownComposer({
   className,
   disabled = false,
   autoFocus = false,
+  focusRef,
   onSubmitShortcut,
   layout = 'stacked',
   previewGithubRepo = null,
@@ -182,7 +183,7 @@ function GitHubRichMarkdownComposer({
   }
 
   // Encode initial markdown once; subsequent external value sync runs in the effect below.
-  const [initialContent] = useState(() => encodeRawMarkdownHtmlForRichEditor(toLf(value), codec))
+  const [initialContent] = useState(() => encodeLoadedMarkdownForRichEditor(toLf(value), codec))
   const markdownPaste = useGitHubMarkdownPaste(codec, editorRef)
   const editorProps = useMemo(
     () => ({
@@ -299,6 +300,8 @@ function GitHubRichMarkdownComposer({
     editor.setEditable(!disabled, false)
   }, [disabled, editor])
 
+  useImperativeHandle(focusRef, () => () => editorRef.current?.commands.focus('end'), [])
+
   useEffect(() => {
     if (editor) {
       sourceSync.showSource(editor, value)
@@ -314,6 +317,7 @@ function GitHubRichMarkdownComposer({
   const toolbar = (
     <RichMarkdownToolbar
       editor={editor}
+      disabled={disabled}
       onToggleLink={openLinkEditor}
       onImagePick={openImagePicker}
     />

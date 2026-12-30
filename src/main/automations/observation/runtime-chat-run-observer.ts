@@ -4,16 +4,16 @@ import {
   withProviderDetail
 } from './automation-chat-run-observation'
 
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { automationRunFailure } from '../../../shared/automations/history/automation-run-failure-copy'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredSendEvidenceChanged } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
 import { readAutomationRunReceipt } from '../launch/automation-run-receipt'
 import { automationRunOperationId } from '../launch/automation-run-operation'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
-import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { createAutomationChatRunNoticeWatcher } from './automation-chat-run-notice-watcher'
 import { ownerNoticeDatabaseLoading, runtimeNoticeDeps } from './automation-run-owner-notice'
 
@@ -46,12 +46,12 @@ export async function observeAutomationChatRun(
   sentByRun = false,
   options?: ObserveAutomationChatRunOptions
 ): Promise<AutomationRunCompletionObservation> {
-  await runtime.ensureStructuredAgentSessionHost()
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
   if (!host || !run.chatSessionId) {
     throw new Error('Chat session unavailable')
   }
-  const store = await runtime.openAgentSessionRecordStore()
+  const store = await runtime.parts.host.openAgentSessionRecordStore()
   const agent =
     tuiAgentDisplayName(store.getConversation(run.chatSessionId)?.provider ?? 'Agent') ?? 'Agent'
   const messageId = resolveAutomationChatRunMessageId(store, run, sentByRun)
@@ -64,11 +64,11 @@ export async function observeAutomationChatRun(
   const sessionId = run.chatSessionId
   const automation =
     options?.automation ??
-    runtime
-      .requireStore?.()
-      .listAutomations?.()
+    runtime.parts.host
+      .requireStore()
+      .listAutomations()
       .find((entry) => entry.id === run.automationId)
-  await ownerNoticeDatabaseLoading(run, automation, runtime.bots?.list() ?? [])
+  await ownerNoticeDatabaseLoading(run, automation, runtime.parts.bots.records.list())
   return new Promise((resolve, reject) => {
     let release: (() => void) | undefined
     let stopTurnEnds: (() => void) | undefined
@@ -82,7 +82,7 @@ export async function observeAutomationChatRun(
       run,
       sessionId,
       automation,
-      bots: runtime.bots?.list() ?? [],
+      bots: runtime.parts.bots.records.list(),
       host,
       deps: runtimeNoticeDeps(runtime),
       getTurnItemId: () => turnItemId,

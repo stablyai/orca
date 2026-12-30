@@ -91,6 +91,7 @@ export const ptyStreamAndSerializationApi = {
       ptySourceDisowned?: true
       replacedByRestart?: true
       hostLost?: true
+      hostStopping?: true
     }) => void
   ): (() => void) => {
     return subscribeToPty('pty:exit', callback)
@@ -145,6 +146,7 @@ export const ptyStreamAndSerializationApi = {
   management: {
     asyncIoHealth: () => ipcRenderer.invoke('pty:management:asyncIoHealth'),
     listSessions: () => ipcRenderer.invoke('pty:management:listSessions'),
+    unkeptTerminals: () => ipcRenderer.invoke('pty:management:unkeptTerminals'),
     killAll: () => ipcRenderer.invoke('pty:management:killAll'),
     killOne: (session) => ipcRenderer.invoke('pty:management:killOne', session),
     killOlderHostSessions: (args) =>

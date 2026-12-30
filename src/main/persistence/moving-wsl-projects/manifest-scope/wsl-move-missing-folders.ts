@@ -1,6 +1,6 @@
 /** Projects whose folder a copied distro lacks: a copy can be older than a project still on this computer. */
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
-import { wslMoveSourcePathToLinux } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
+import { wslMoveSourcePathToLinux } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import { readWslMoveChainSummary } from '../cutover-recovery/wsl-move-cutover-journal'
 import { wslMoveRowKey } from '../cutover-recovery/wsl-move-retained-source'
 import type { WslMoveDriverDeps, WslMoveHost } from '../execution/wsl-move-driver-ports'

@@ -65,10 +65,10 @@ function importCallNames(text, start, end) {
 
 /**
  * What one file offers and reads: `exports` ({ name, local, start }), `uses` ([specifier, name], where
- * ANY_NAME reads everything) and `stars` (the specifiers of its `export *`).
+ * ANY_NAME reads everything), `stars` (the specifiers of its `export *`) and `comments` ({ start, end }).
  */
 export function readModuleExportFacts(file, text) {
-  const { module } = parseSync(file, text)
+  const { module, comments } = parseSync(file, text)
   const exports = []
   const uses = []
   const stars = []
@@ -114,5 +114,25 @@ export function readModuleExportFacts(file, text) {
       : null
     uses.push(...(names ?? [ANY_NAME]).map((name) => [match[2], name]))
   }
-  return { exports, uses, stars }
+  return { exports, uses, stars, comments: comments.map(({ start, end }) => ({ start, end })) }
+}
+
+// Workers and the clone cache share this format. Most files export every name as written.
+export function packedModuleExportFacts(file, text) {
+  const { exports, uses, stars, comments } = readModuleExportFacts(file, text)
+  const names = new Map()
+  for (const [specifier, name] of uses) {
+    names.set(specifier, (names.get(specifier) ?? new Set()).add(name))
+  }
+  const offsets = []
+  for (const { start, end } of comments) {
+    offsets.push(start, end)
+  }
+  return [
+    exports.map(({ name }) => name),
+    exports.some(({ name, local }) => name !== local) ? exports.map(({ local }) => local) : null,
+    [...names].map(([specifier, used]) => [specifier, ...used]),
+    stars,
+    offsets
+  ]
 }

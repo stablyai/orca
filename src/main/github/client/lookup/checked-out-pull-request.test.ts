@@ -2,7 +2,8 @@ import { mkdtemp, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
+import { assertValidGitPushTarget } from '#shared/git/remotes/git-push-target-validation'
+import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import { fixtureGit } from './tracked-upstream-worktrees.test-support'
 
 const pulls = vi.hoisted(() => new Map<number, { owner: string; sha: string; ref?: string }>())
@@ -37,6 +38,15 @@ vi.mock('../../../git/command-runner/hosted-cli/gh-exec-file', () => ({
 }))
 
 import { getPRForBranchOutcome } from './pr-for-branch-outcome'
+import { sanitizeRemoteName } from './pull-request-push-target'
+
+it('keeps generated fork remote names within the push target limit and distinct', () => {
+  const longRepo = `${'cloud-native-'.repeat(7)}app`
+  const remoteName = sanitizeRemoteName('platform-team', `${longRepo}-a`)
+  assertValidGitPushTarget({ remoteName: `${remoteName}-99`, branchName: 'feature' })
+  expect(sanitizeRemoteName('platform-team', `${longRepo}-b`)).not.toBe(remoteName)
+  expect(sanitizeRemoteName('Acme', 'Web_App.v2')).toBe('pr-acme-web_app.v2')
+})
 
 const roots: string[] = []
 afterEach(() => removeTempDirs(roots.splice(0)))

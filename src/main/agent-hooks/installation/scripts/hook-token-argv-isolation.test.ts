@@ -5,6 +5,7 @@ import {
   mkdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   statSync,
   writeFileSync
 } from 'node:fs'
@@ -13,22 +14,23 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { mergeAgentHookRequestHeaders } from '../../../../shared/agent-hook-listener/hook-envelope'
+import { mergeAgentHookRequestHeaders } from '#shared/agent-hook-listener/hook-envelope'
 import {
   scanFileRegionsBackward,
   scanFileRegionsBackwardAsync
-} from '../../../../shared/agent-hook-listener/reverse-file-region-scan'
+} from '#shared/agent-hook-listener/reverse-file-region-scan'
 import {
   readFirstTranscriptRecord,
   readFirstTranscriptRecordAsync
-} from '../../../../shared/agent-hook-listener/transcript-reader'
-import { isMatchingAgentHookToken } from '../../../../shared/agent-hook-listener/transport/agent-hook-token-check'
+} from '#shared/agent-hook-listener/transcript-reader'
+import { isMatchingAgentHookToken } from '#shared/agent-hook-listener/transport/agent-hook-token-check'
 import {
   AGENT_HOOK_CURL_CONFIG_FILE_NAME,
   writeEndpointFile
-} from '../../../../shared/agent-hook-listener/transport/endpoint-publication'
+} from '#shared/agent-hook-listener/transport/endpoint-publication'
 import { getManagedScript as getAntigravityScript } from '../../../antigravity/hooks/hook-script'
 import { getManagedScript as getClaudeScript } from '../../../claude/hooks/hook-script'
+import { HOOK_PARENT_CAPTURE } from './hook-process-capture'
 import { getManagedStatusLineScript } from '../../../claude/hooks/statusline-script'
 import { getManagedScript as getCodexScript } from '../../../codex/hooks/definitions/codex-hook-script'
 import { buildCommandCodeManagedScript } from '../../../command-code/command-code-managed-script'
@@ -380,6 +382,165 @@ describe('agent hook token auth and argv isolation', () => {
         chmodSync(metaDir, 0o700)
       }
     })
+
+    it('sources rotated coordinates from a Windows endpoint.cmd in sh and keeps Claude on form posts', async () => {
+      const endpointDir = join(workDir, 'win-agent-hooks')
+      const endpointFile = join(endpointDir, 'endpoint.cmd')
+      const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
+      let wrote = false
+      try {
+        Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+        wrote = writeEndpointFile(endpointDir, endpointFile, {
+          port,
+          token: SECRET_TOKEN,
+          env: 'production',
+          version: '1',
+          transport: 'raw-json-v1'
+        })
+      } finally {
+        if (originalPlatform) {
+          Object.defineProperty(process, 'platform', originalPlatform)
+        }
+      }
+      expect(wrote).toBe(true)
+
+      const cases: readonly {
+        name: string
+        script: string
+        pathname: string
+        payload: string
+      }[] = [
+        {
+          name: 'claude-win-endpoint',
+          script: getClaudeScript('posix', { source: 'claude' }),
+          pathname: '/hook/claude',
+          payload: '{"hook_event_name":"Stop"}'
+        },
+        {
+          name: 'command-code-win-endpoint',
+          script: buildCommandCodeManagedScript('posix'),
+          pathname: '/hook/command-code',
+          payload: '{"event":"Stop"}'
+        }
+      ]
+
+      for (const testCase of cases) {
+        const scriptPath = join(workDir, `${testCase.name}.sh`)
+        writeFileSync(scriptPath, testCase.script, { mode: 0o700 })
+        const before = received.length
+        const code = await new Promise<number | null>((resolve) => {
+          const child = spawn('/bin/sh', [scriptPath], {
+            env: {
+              PATH: '/usr/bin:/bin',
+              HOME: workDir,
+              TMPDIR: workDir,
+              ORCA_PANE_KEY: PANE_KEY,
+              ORCA_TAB_ID: 'tab-1',
+              ORCA_AGENT_LAUNCH_TOKEN: SECRET_LAUNCH,
+              ORCA_WORKTREE_ID: 'wt-1',
+              ORCA_AGENT_HOOK_ENDPOINT: endpointFile,
+              ORCA_AGENT_HOOK_PORT: '1',
+              ORCA_AGENT_HOOK_TOKEN: 'stale-token',
+              ORCA_AGENT_HOOK_ENV: 'stale-env',
+              ORCA_AGENT_HOOK_VERSION: '0',
+              ORCA_AGENT_HOOK_TRANSPORT: 'raw-json-v1'
+            }
+          })
+          child.stdin.end(testCase.payload)
+          child.on('close', resolve)
+        })
+
+        expect(code).toBe(0)
+        expect(received.length).toBe(before + 1)
+        const req = received.at(-1)
+        if (!req) {
+          throw new Error(`Expected received hook request for ${testCase.name}`)
+        }
+        expect(req.url).toBe(testCase.pathname)
+        expect(req.headers['x-orca-agent-hook-token']).toBe(SECRET_TOKEN)
+        expect(String(req.headers['content-type'] ?? '')).toContain(
+          'application/x-www-form-urlencoded'
+        )
+        const params = new URLSearchParams(req.body)
+        expect(params.get('paneKey')).toBe(PANE_KEY)
+        expect(params.get('launchToken')).toBe(SECRET_LAUNCH)
+        expect(params.get('env')).toBe('production')
+        expect(params.get('version')).toBe('1')
+      }
+    })
+
+    it.skipIf(process.platform !== 'darwin')(
+      'reports the nearest Claude PID when a CLAUDE_CODE_SHELL_PREFIX wrapper hides it from $PPID',
+      async () => {
+        const scriptPath = join(workDir, 'claude-wrapper-hook.sh')
+        writeFileSync(
+          scriptPath,
+          getClaudeScript('posix', { source: 'claude', decidesPreToolUse: true }),
+          { mode: 0o700 }
+        )
+        const claudeBin = join(workDir, 'claude')
+        symlinkSync(process.execPath, claudeBin)
+        const versionedDir = join(workDir, 'share', 'claude', 'versions')
+        mkdirSync(versionedDir, { recursive: true })
+        const versionedClaudeBin = join(versionedDir, '2.1.0')
+        symlinkSync(process.execPath, versionedClaudeBin)
+        const npmClaudeBin = join(workDir, 'claude.exe')
+        symlinkSync(process.execPath, npmClaudeBin)
+
+        const hookRunnerJs = join(workDir, 'hook-runner.cjs')
+        writeFileSync(
+          hookRunnerJs,
+          `process.stdout.write(String(process.pid))
+const { status } = require('node:child_process').spawnSync('/bin/sh', ['-c', process.env.HOOK_CMD], {
+  input: '{"hook_event_name":"Stop"}'
+})
+process.exit(status ?? 1)`
+        )
+        const claudeJs = join(workDir, 'claude.cjs')
+        writeFileSync(
+          claudeJs,
+          `const [bin, script] = process.argv.slice(2)
+const { status } = require('node:child_process').spawnSync(bin, [script], { stdio: 'inherit' })
+process.exit(status ?? 1)`
+        )
+
+        const reportThrough = async (hookRunnerBin: string) => {
+          const child = spawn(claudeBin, [claudeJs, hookRunnerBin, hookRunnerJs], {
+            env: {
+              PATH: '/usr/bin:/bin',
+              HOME: workDir,
+              TMPDIR: workDir,
+              ORCA_PANE_KEY: PANE_KEY,
+              ORCA_AGENT_HOOK_PORT: String(port),
+              ORCA_AGENT_HOOK_TOKEN: SECRET_TOKEN,
+              HOOK_CMD: `${HOOK_PARENT_CAPTURE}exec /bin/sh "${scriptPath}"`
+            }
+          })
+          let stdout = ''
+          child.stdout.on('data', (chunk: Buffer) => {
+            stdout += chunk.toString()
+          })
+          const code = await new Promise((resolve) => child.on('close', resolve))
+          expect(code).toBe(0)
+          const agentProcess = new URLSearchParams(received.at(-1)?.body).get('agentProcess')
+          return {
+            claudePid: child.pid,
+            hookRunnerPid: Number(stdout),
+            reportedPid: JSON.parse(agentProcess ?? '{}').pid
+          }
+        }
+
+        const wrapped = await reportThrough(process.execPath)
+        expect(wrapped.reportedPid).toBe(wrapped.claudePid)
+
+        // An inner Claude started by its real path must not be reported as the outer one.
+        for (const innerClaudeBin of [versionedClaudeBin, npmClaudeBin]) {
+          const nested = await reportThrough(innerClaudeBin)
+          expect(nested.reportedPid).toBe(nested.hookRunnerPid)
+        }
+        expect(received).toHaveLength(3)
+      }
+    )
 
     it('rejects FIFO transcript paths without blocking sync or async readers', async () => {
       const fifoPath = join(workDir, 'hook-transcript.fifo')

@@ -1,6 +1,6 @@
 import { registerDesktopReceipts } from '../settings/desktop-cli-receipts'
 import { registerAgentCliAutoUpdate } from '../settings/agent-cli-auto-update'
-import { app, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { hasFullTrustWindow, windowOfSender } from '../../window/app-window-registry'
 import { flushStartedBrowserSessionCookiesBeforeExit } from '../../browser/loaded-browser-singletons'
@@ -22,7 +22,6 @@ import { registerLazyGitLabHandlers } from '../source-control/lazy-gitlab-handle
 import { registerLazyLinearHandlers } from '../linear/lazy-linear-handlers'
 import { registerLazyJiraHandlers } from '../jira/lazy-jira-handlers'
 import { registerLazyCrashReportingHandlers } from '../crash-reporting/lazy-crash-reporting-handlers'
-import { registerStatsHandlers } from '../stats'
 import { registerLazyRateLimitHandlers } from '../lazy-rate-limits-handlers'
 import { registerRuntimeHandlers } from '../runtime'
 import { registerRuntimeHostHandlers } from './runtime-host-handler-registration'
@@ -34,6 +33,8 @@ import {
 } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
 import { registerLazyNativeChatHandlers } from '../lazy-native-chat-handlers'
 import { registerLazyNativeChatFrameCaptureHandler } from '../../window/capture/lazy-native-chat-frame-capture'
+import { settleWithinMs } from '../../startup/quit/quit-teardown-deadline'
+import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '#shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { registerNotificationHandlers } from '../notifications/notifications'
 import { registerLazyBrowserHubHandlers } from '../browser/lazy-browser-hub-ipc'
 import { registerSessionHandlers } from '../session'
@@ -47,6 +48,7 @@ import { registerLazyWorkspacePortHandlers } from '../ports/lazy-workspace-ports
 import { registerLazyAutomationHandlers } from '../lazy-automations-handlers'
 import { registerLazyKeybindingHandlers } from '../lazy-keybindings-handlers'
 import { registerTelemetryHandlers } from '../telemetry'
+import { isTrustedBrowserRenderer } from '../browser/browser-renderer-trust'
 import { registerLazyPluginHandlers } from '../plugins/lazy-plugins-ipc'
 import { registerUIHandlers } from '../ui'
 import { registerLazyEmulatorHandlers } from '../emulator/lazy-emulator-handlers'
@@ -110,7 +112,11 @@ export async function registerCoreHandlers(
         // Settle both first: a failed dismissal close must not cut the cookie save short.
         const [dismissals] = await Promise.allSettled([
           closeNotificationDismissalsBeforeRelaunch(runtime),
-          flushStartedBrowserSessionCookiesBeforeExit()
+          flushStartedBrowserSessionCookiesBeforeExit(),
+          settleWithinMs(
+            lifecycleOptions.getPluginService?.()?.closeConnections() ?? Promise.resolve(),
+            WILL_QUIT_TEARDOWN_DEADLINE_MS
+          )
         ])
         if (dismissals.status === 'rejected') {
           throw dismissals.reason
@@ -118,7 +124,7 @@ export async function registerCoreHandlers(
       }
     })
     registerBunAotRuntimeHandlers(store)
-    registerWslDistroUnregisteredHandler()
+    registerWslDistroUnregisteredHandler(ipcMain)
     registerLazyRareIpcHandlers(store)
     registerLazySetupIpcHandlers(store, codexAccounts, keybindings)
     registerLazyCodexAccountHandlers(codexAccounts, () => store.getSettings())
@@ -128,11 +134,11 @@ export async function registerCoreHandlers(
       tagSnapshot: (entries, event) => tagAgentStatusSnapshotForSender(entries, event?.sender)
     })
     registerLazyClaudeAccountHandlers(claudeAccounts, (change, held) =>
-      runtime.moveRunningClaudePanes(change, held)
+      runtime.parts.usageLimits.moveRunningClaudePanes(change, held)
     )
     registerLazyAccountAndDiagnosticIpcHandlers(rateLimits)
     registerLazyRateLimitHandlers(rateLimits, codexAccounts, () => store.getSettings())
-    registerGitHubHandlers(store, stats, runtime)
+    registerGitHubHandlers(store, stats, runtime.parts.events)
     registerLazyGitLabHandlers(store)
     registerLazySecondaryIpcHandlers(store, stats, runtime, keybindings)
     registerLazyLinearHandlers()
@@ -140,7 +146,6 @@ export async function registerCoreHandlers(
     if (crashReports) {
       registerLazyCrashReportingHandlers(crashReports)
     }
-    registerStatsHandlers(stats)
     registerNotificationHandlers(store, runtime)
     registerSettingsHandlers(store, agentAwakeService)
     app.once('will-quit', registerAgentCliAutoUpdate(runtime, store, ipcMain))
@@ -176,7 +181,19 @@ export async function registerCoreHandlers(
         onPluginsInitialized: lifecycleOptions.onPluginsInitialized
       })
     }
-    registerTelemetryHandlers(store)
+    registerTelemetryHandlers(store, {
+      registrar: ipcMain,
+      isTrustedRenderer: isTrustedBrowserRenderer,
+      isSenderWindowVisible: (sender) => {
+        const win = BrowserWindow.fromWebContents(sender)
+        return Boolean(win && !win.isDestroyed() && win.isVisible() && !win.isMinimized())
+      },
+      loadHasInstalledBrowserExtensions: async () => {
+        const { getBrowserExtensionInstallStore } =
+          await import('../../browser/extensions/installation/browser-extension-install-store')
+        return () => getBrowserExtensionInstallStore().list().length > 0
+      }
+    })
     const orcaAccount = lifecycleOptions.orcaAccount
     if (!orcaAccount) {
       throw new Error('Orca account service must be initialized before core handlers')
@@ -186,7 +203,7 @@ export async function registerCoreHandlers(
       onRelaunchCommitted: lifecycleOptions.onRelaunchCommitted
     })
     registerLazyBrowserHubHandlers((hub, registrar) => {
-      hub.setAgentBrowserBridgeRef(runtime.getAgentBrowserBridge())
+      hub.setAgentBrowserBridgeRef(runtime.parts.browser.getAgentBrowserBridge())
       hub.registerBrowserHandlers(store, registrar)
     })
     registerSessionHandlers(store, runtime, ipcMain, (event: IpcMainInvokeEvent) => {
@@ -209,8 +226,8 @@ export async function registerCoreHandlers(
     })
     registerUIHandlers(store)
     registerLazyEmulatorHandlers(
-      (id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id),
-      (url) => runtime.getEmulatorBridge()?.getIosDeviceForStreamUrl(url),
+      (id) => runtime.parts.browser.getEmulatorBridge()?.getIosVideoStreamUrl(id),
+      (url) => runtime.parts.browser.getEmulatorBridge()?.getIosDeviceForStreamUrl(url),
       () => store.getSettings().mobileEmulatorAndroidClipboardSync !== false,
       () => store.getSettings().mobileEmulatorIosClipboardSync === true,
       (stop) =>
@@ -225,15 +242,16 @@ export async function registerCoreHandlers(
     )
     registerLazyWorkspacePortHandlers(store, ipcMain)
     registerFilesystemHandlers(store, commitMessageAgentEnv, (path) =>
-      runtime.beforeEditorSave(path)
+      runtime.parts.workspaces.beforeEditorSave(path)
     )
     registerFilesystemWatcherHandlers()
     registerRuntimeHandlers(runtime)
     const hostsReady = registerRuntimeHostHandlers(
       store,
-      () => runtime.getConnectorCloud()?.knownAccount() ?? null,
+      () => runtime.parts.bots.getConnectorCloud()?.knownAccount() ?? null,
       lifecycleOptions.hostInitialization,
-      (environmentId) => Boolean(runtime.remoteServerLayouts?.isPureClientOrFrozen(environmentId))
+      (environmentId) =>
+        runtime.parts.layout.remoteServerLayouts.isPureClientOrFrozen(environmentId)
     )
     if (process.platform === 'win32' || canCreateWslHostService()) {
       const [{ registerWslMoveWiring }, { registerLazyWslDriveProjectHandlers }] =
@@ -241,7 +259,10 @@ export async function registerCoreHandlers(
           import('../wsl/wsl-move-driver-wiring'),
           import('../wsl/lazy-wsl-drive-project-handlers')
         ])
-      registerWslMoveWiring(store, runtime, () => lifecycleOptions.getPairedDevices?.() ?? null)
+      registerWslMoveWiring(store, runtime, {
+        list: () => lifecycleOptions.getPairedDevices?.() ?? null,
+        settled: () => lifecycleOptions.pairedDevicesSettled?.() ?? false
+      })
       registerLazyWslDriveProjectHandlers(store, runtime)
     } else {
       registerNonWindowsWslIpcStubs()
@@ -265,7 +286,7 @@ export async function registerCoreHandlers(
       const { ensurePersistedStructuredAgentSessionHostUnlessRefused } =
         await import('../../runtime/agent-session/installation/structured-agent-session-host-refusal')
       return ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-        runtime.ensureStructuredAgentSessionHost()
+        runtime.parts.chatHost.ensureStructuredAgentSessionHost()
       )
     }
     registerLazyAiVaultHandlers({
@@ -287,7 +308,7 @@ export async function registerCoreHandlers(
           import('../../native-chat/agent-session-attachments/agent-session-attachment-store-registry')
         ])
         await ensureStructuredAgentSessionHostUnlessRefused(() =>
-          runtime.ensureStructuredAgentSessionHost()
+          runtime.parts.chatHost.ensureStructuredAgentSessionHost()
         )
         return getAgentSessionAttachmentStore()
       }
