@@ -227,7 +227,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
 /** 'chat' when another shown row has the same workspace, whose name then tells neither apart. */
 export type FeedRowLead = 'workspace' | 'chat'
 
-export type SimpleSessionLines = {
+type SimpleSessionLines = {
   title: string
   /** The title is the chat's own (a bot's, a worker's, or a row grouped under its workspace). */
   chatTitle: boolean

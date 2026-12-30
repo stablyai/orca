@@ -6,7 +6,7 @@ import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidat
 import type { MobileHostedReviewPrefill } from './mobile-hosted-review-service'
 import { sourceControlSettingsRead } from '../../settings/mobile-source-control-settings-operations'
 
-export type MobilePrCreationDefaults = { draft: boolean; useTemplate: boolean }
+type MobilePrCreationDefaults = { draft: boolean; useTemplate: boolean }
 
 // Older hosts report project choices only on the repository list.
 async function readProjectDefaults(

@@ -29,7 +29,7 @@ import {
 
 const NO_MESSAGES: NativeChatMessage[] = []
 
-export type MobileNativeChatTerminalTurn = NativeChatTerminalTurn & {
+type MobileNativeChatTerminalTurn = NativeChatTerminalTurn & {
   streamingText: string | undefined
   workingStartedAt: number | null
   workingEpoch: number | null | undefined

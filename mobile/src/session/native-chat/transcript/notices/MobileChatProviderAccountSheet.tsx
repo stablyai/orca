@@ -88,7 +88,7 @@ type ChatAccountHost = {
 
 /** A Claude or Codex chat's "Switch account": its agent's accounts on the paired host in a drawer,
  *  instead of the host's whole Accounts page. Other agents keep `openAccounts`. */
-export function useMobileChatProviderAccountSheet(
+function useMobileChatProviderAccountSheet(
   agent: string,
   host: ChatAccountHost,
   openAccounts: (() => void) | undefined,

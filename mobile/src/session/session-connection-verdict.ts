@@ -11,7 +11,7 @@ import type { Translate } from '../i18n/mobile-i18n'
 import type { MobileConnectionPath } from '../transport/connection/stable-logical-rpc-client'
 import type { RelayHostReachability } from '../transport/relay/relay-host-reachability'
 
-export type SessionConnectionVerdictInputs = {
+type SessionConnectionVerdictInputs = {
   state: ConnectionState
   reconnectAttempts: number
   lastConnectedAt: number | null
@@ -46,7 +46,7 @@ export function sessionRetryAvailable(verdict: ConnectionVerdict, canReconnect: 
 }
 
 /** The header's status line, or null while it shows the connected place label instead. */
-export type SessionStatusLine = { label: string; withRetrySuffix: boolean } | null
+type SessionStatusLine = { label: string; withRetrySuffix: boolean } | null
 
 export function sessionStatusLine(args: {
   verdict: ConnectionVerdict
