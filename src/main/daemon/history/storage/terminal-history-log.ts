@@ -24,6 +24,8 @@ export type TerminalHistoryLogContents = {
   batches: TerminalHistoryLogBatch[]
   /** A torn final frame leaves the complete prefix safe to replay. */
   truncatedTail: boolean
+  /** The batch that lost its end to the cut. */
+  cutBatchSeq?: number
 }
 
 export function encodeLogHeader(generation: number): Buffer {
@@ -104,10 +106,12 @@ export function decodeTerminalHistoryLog(buffer: Buffer): TerminalHistoryLogCont
   let current: TerminalHistoryLogBatch | null = null
   let offset = LOG_HEADER_BYTES
   let truncatedTail = false
+  let cutBatchSeq: number | undefined
 
   while (offset < buffer.length) {
     if (offset + 5 > buffer.length) {
       truncatedTail = true
+      cutBatchSeq = buffer.readUInt8(offset) === FRAME_BATCH ? undefined : current?.seq
       break
     }
     const kind = buffer.readUInt8(offset)
@@ -116,6 +120,7 @@ export function decodeTerminalHistoryLog(buffer: Buffer): TerminalHistoryLogCont
     const payloadEnd = payloadStart + payloadLength
     if (payloadEnd > buffer.length) {
       truncatedTail = true
+      cutBatchSeq = kind === FRAME_BATCH ? undefined : current?.seq
       break
     }
 
@@ -158,7 +163,7 @@ export function decodeTerminalHistoryLog(buffer: Buffer): TerminalHistoryLogCont
     offset = payloadEnd
   }
 
-  return { generation, batches, truncatedTail }
+  return { generation, batches, truncatedTail, ...(cutBatchSeq ? { cutBatchSeq } : {}) }
 }
 
 function clampU16(value: number): number {

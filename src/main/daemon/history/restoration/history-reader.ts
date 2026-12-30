@@ -30,6 +30,7 @@ import {
 } from '../storage/terminal-history-metadata'
 import {
   coldRestoreInfoFromIncrementalLog,
+  CUT_LOG_SEQ,
   coldRestoreInfoFromSnapshot,
   type ColdRestoreDetection,
   type ColdRestoreInfo,
@@ -197,7 +198,12 @@ export class HistoryReader {
     return {
       status: 'restored',
       sessionId,
-      restoreInfo: coldRestoreInfoFromSnapshot(checkpoint, cwd, meta),
+      restoreInfo: {
+        ...coldRestoreInfoFromSnapshot(checkpoint, cwd, meta),
+        ...(logRestore.readFailed
+          ? { pendingOutputSeq: CUT_LOG_SEQ, lastReadSeq: checkpoint.pendingOutputSeq }
+          : {})
+      },
       hasUnreadableRecovery: logRestore.readFailed,
       ...couldNotRead,
       ...(cwd === null ? { cwdFromSpawn: true } : {})

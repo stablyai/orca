@@ -1,10 +1,11 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync, truncateSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { registerDaemonPtyAdapterHarness } from '../testing/daemon-pty-adapter-harness.test-fixture'
 import { TerminalHistoryLockedError } from '../../history/restoration/history-reader'
+import { getHistorySessionDirName } from '../../history/storage/history-paths'
 import { readHistoryDepthFrom } from '../../history/restoration/terminal-history-depth'
 import { readWslMoveSleptScrollbackFromHistory } from '../../../persistence/moving-wsl-projects/terminal-state/wsl-move-slept-scrollback'
 
@@ -46,6 +47,30 @@ it('keeps every row of a deep terminal through saves, a quit and a reopen', asyn
   } finally {
     reopened.dispose()
   }
+})
+
+it.each([
+  ['default', undefined],
+  ['deep', 50_000]
+])('keeps the rows around a log that was cut short, %s setting', async (_, depth) => {
+  readHistoryDepthFrom(() => depth)
+  const sessionId = 'cut'
+  const { checkpoints, historyReader } = harness.adapter['parts']
+  await harness.adapter.spawn({ ...size, sessionId })
+  await print(sessionId, 0, 3000)
+  await checkpoints.takeSnapshotAndCheckpoint(sessionId, { teardown: false })
+  await print(sessionId, 3000, 3200)
+  await checkpoints.writeSessionCheckpoint(sessionId, periodic)
+  await print(sessionId, 3200, 3300)
+  await checkpoints.writeSessionCheckpoint(sessionId, periodic)
+  const log = join(harness.options.historyPath, getHistorySessionDirName(sessionId), 'output.log')
+  truncateSync(log, statSync(log).size - 5)
+  await print(sessionId, 3300, 3400)
+  await harness.adapter.disconnectOnly()
+
+  expect(rowsIn((await historyReader!.detectColdRestore(sessionId))?.snapshotAnsi)).toEqual(
+    upTo(3400)
+  )
 })
 
 it('keeps the older rows of a deep terminal when a burst outruns what the terminal host holds', async () => {
@@ -114,8 +139,9 @@ it.each([
   await harness.adapter.disconnectOnly()
 
   const saved = await harness.adapter['parts'].historyReader!.detectColdRestore(sessionId)
-  const old = rowsIn(saved?.snapshotAnsi).filter((row) => row < 8000)
-  expect(old).toEqual(keeps ? upTo(8000) : [])
+  const rows = rowsIn(saved?.snapshotAnsi)
+  expect(rows.filter((row) => row < 8000)).toEqual(keeps ? upTo(8000) : [])
+  expect(rows).toEqual(expect.arrayContaining(upTo(44_010).slice(44_000)))
 })
 
 it.each([
