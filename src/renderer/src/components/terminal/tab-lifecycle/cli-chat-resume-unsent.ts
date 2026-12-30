@@ -18,7 +18,10 @@ import {
   type TerminalChatMove,
   type TerminalChatMoveResult
 } from '#shared/agent-session/view/terminal-chat-move'
-import { isSameTerminalText } from '#shared/agent-session/view/unsent-terminal-input'
+import {
+  isSameTerminalText,
+  readUnsentTerminalInput
+} from '#shared/agent-session/view/unsent-terminal-input'
 import { appendReturnedDraftText } from '#shared/native-chat/input/drafts/returned-draft-text'
 import {
   discardUnsentTitle,
@@ -43,6 +46,7 @@ export async function readyCliChatResumeTerminal(
 ): Promise<Extract<TerminalChatMoveResult, { kind: 'ready' }> | null> {
   const pane = { paneKey: toHostSessionPaneKey(source.paneKey), worktreeId: source.workspaceId }
   const resolved = await callRuntimeRpc(target, 'terminal.resolvePane', pane, { signal })
+  words.setIncarnation(resolved.terminal.incarnationId)
   const terminal = resolved.terminal.handle
   const status = () => useAppStore.getState().agentStatusByPaneKey.get(source.paneKey)
   const inference = createAgentInterruptInference({
@@ -110,17 +114,59 @@ export async function readyCliChatResumeTerminal(
   throw new Error(`The terminal was left open: ${result.kind}.`)
 }
 
-type CliChatResumeWords = { keep: TerminalChatMove['keep']; stay: (onLine?: string) => void }
+type CliChatResumeWords = {
+  keep: TerminalChatMove['keep']
+  stay: (onLine?: string | null) => void
+  stayOnHost: (target: RuntimeClientTarget) => Promise<void>
+  setIncarnation: (id: string | null | undefined) => void
+}
+
+/** Reads the unsent line only when the exact source terminal incarnation is still live on the host. */
+async function readCliChatResumeUnsentLine(
+  source: CliChatResumeUnsentSource,
+  target: RuntimeClientTarget,
+  expectedIncarnationId?: string
+): Promise<string | null> {
+  try {
+    const pane = { paneKey: toHostSessionPaneKey(source.paneKey), worktreeId: source.workspaceId }
+    const { terminal } = await callRuntimeRpc(target, 'terminal.resolvePane', pane, {
+      timeoutMs: 5_000
+    })
+    if (
+      !terminal.ptyId ||
+      terminal.connected === false ||
+      (expectedIncarnationId && terminal.incarnationId !== expectedIncarnationId)
+    ) {
+      return null
+    }
+    const read = await callRuntimeRpc(
+      target,
+      'terminal.read',
+      { terminal: terminal.handle, screen: true, limit: TERMINAL_MOVE_READ_ROWS, composer: true },
+      { timeoutMs: 5_000 }
+    )
+    return readUnsentTerminalInput(read.terminal)?.words ?? null
+  } catch {
+    return null
+  }
+}
 
 export function cliChatResumeWords(source: CliChatResumeUnsentSource): CliChatResumeWords {
   const scope = source.paneKey
   const before = readNativeChatDraftCache(scope)
   let [kept, written] = ['', before]
+  let incarnation: string | undefined
   const owner = { workspaceId: source.workspaceId, executionHostId: source.executionHostId }
   const write = (text: string): void => {
     written = text
     const doc = text === readNativeChatDraftCache(scope) ? {} : { document: undefined }
     updateNativeChatComposerDraft(scope, { text, ...doc, unsavedText: '', owner }, 'immediate')
+  }
+  const stay = (onLine?: string | null): void => {
+    if (kept && onLine && onLine.includes(kept) && readNativeChatDraftCache(scope) === written) {
+      write(before)
+    }
+    kept = ''
   }
   return {
     keep: async (words) => {
@@ -133,16 +179,27 @@ export function cliChatResumeWords(source: CliChatResumeUnsentSource): CliChatRe
       }
       return nativeChatComposerDraftWriteSettled(scope)
     },
-    stay: (onLine = kept) => {
-      if (kept && onLine.includes(kept) && readNativeChatDraftCache(scope) === written) {
-        write(before)
+    stay,
+    stayOnHost: async (target) => {
+      if (kept) {
+        stay(await readCliChatResumeUnsentLine(source, target, incarnation))
       }
-      kept = ''
+    },
+    setIncarnation: (id) => {
+      if (id) {
+        incarnation = id
+      }
     }
   }
 }
 
-export function moveCliChatResumeDraft(source: CliChatResumeUnsentSource, sessionId: string): void {
+export function moveCliChatResumeDraft(
+  source: CliChatResumeUnsentSource,
+  sessionId: string | undefined
+): void {
+  if (!sessionId) {
+    return
+  }
   moveStructuredAgentLaunchDraft(
     { sessionId, worktreeId: source.workspaceId, executionHostId: source.executionHostId },
     source.paneKey
@@ -152,8 +209,11 @@ export function moveCliChatResumeDraft(source: CliChatResumeUnsentSource, sessio
 /** Undoes the move when the terminal stays after all. */
 export function returnCliChatResumeDraft(
   source: CliChatResumeUnsentSource,
-  sessionId: string
+  sessionId: string | undefined
 ): void {
+  if (!sessionId) {
+    return
+  }
   moveNativeChatComposerDraft(structuredAgentSessionDraftScopeKey(sessionId), source.paneKey, {
     workspaceId: source.workspaceId,
     executionHostId: source.executionHostId

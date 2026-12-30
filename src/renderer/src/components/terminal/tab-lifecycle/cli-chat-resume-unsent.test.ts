@@ -81,3 +81,10 @@ it('reports words that storage refused', async () => {
   storage.refuseWrites = true
   expect(await cliChatResumeWords(source).keep('half')).toBe(false)
 })
+
+it('keeps saved words when stay has no proven live terminal line', async () => {
+  const words = cliChatResumeWords(source)
+  expect(await words.keep('keep lost reply')).toBe(true)
+  words.stay()
+  expect(readNativeChatDraftCache(PANE)).toBe('keep lost reply')
+})
