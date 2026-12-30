@@ -8,7 +8,7 @@ import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
 import { makeFakeJournal } from '../../lark/__tests__/fake-reply-journal'
 import type { PluginService } from '../plugin-service'
 import type { ChatAppConnectionKeeper } from './chat-app-connection-keeper'
-import type { ChatAppOwnerNotice } from './chat-app-outbox'
+import type { ChatAppOwnerNotice } from './chat-app-answer-rows'
 import { noPresses } from './chat-app-accounts.test-fixture'
 import { PLUGIN_CHAT_APPS_SINCE } from '#shared/plugins/manifest/plugin-schema-field-docs'
 
