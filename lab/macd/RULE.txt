@@ -129,7 +129,7 @@ V1.4.327  Added before any run on it, and before its runtime files were publishe
           start each takeover happened. By the third prepared start v1.4.327 must serve, else FAIL.
           ONE lost terminal or line, or one process left = no-go, told at once. A fault of the harness is fixed, that part rerun, both runs reported.
 
-V1.4.328  Added before any run on it, and before v1.4.328 was published. Subject: the published release (commit f10aa78fe29) with its real files, both chips, macOS 15, own HOME,
+V1.4.328  Added before any run on it, and before v1.4.328 was published. Subject: the published release (tag commit 4f816346f01, not f10aa78fe29 as first written here: it was cut from main 83934625425 plus 18 picked commits; #93412 and #94873 are in, #94528 and #93937 aren't) with its real files, both chips, macOS 15, own HOME,
           telemetry off, test project. OLD is published v1.4.327, which reads the same v5 switches. A local test policy, except in "livepolicy". Not run on a draft.
           files      both chips' packed runtime and .sha256 are on the release; both checksums match (identity); the live policy on main has macos-daemon-v5 and
                      macos-daemon-v5-x64, open to opted-in installs only, unchanged by this check.
