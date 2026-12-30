@@ -7,20 +7,25 @@ import {
   type PluginRequest
 } from '#shared/plugins/frames/plugin-protocol'
 import {
+  CHAT_CALL_TIMEOUT_MS,
   CHAT_HOST_METHODS,
+  CHAT_OPTIONAL_CALLS,
   CHAT_WORKER_METHODS,
   chatCloseParamsSchema,
   chatConnectParamsSchema,
+  chatOptionalCallParamsSchema,
   chatSendParamsSchema,
   chatStatusSchema,
   readChatConnected,
   readChatIncoming,
   readChatSendResult,
+  type ChatOptionalCall,
   type ChatStatus
 } from '#shared/plugins/workers/plugin-chat-protocol'
 import { PLUGIN_CHAT_APP_LIMIT } from '#shared/plugins/contributions/plugin-chat-app-contribution'
 import { pluginIdSchema } from '#shared/plugins/manifest/plugin-manifest-fields'
 import { pluginWorkerLog } from '#shared/plugins/workers/plugin-host-protocol'
+import { chatConnectErrorText } from './plugin-chat-connect-error'
 import type { PluginWorkerPendingHostCalls } from './plugin-worker-pending-host-calls'
 
 type AnyFunction = (...args: unknown[]) => unknown
@@ -57,19 +62,55 @@ export function createPluginWorkerChat(
 
   // Only the known fields leave this process: a library's own object may hold what cannot be sent.
   function chatFor(connection: string) {
+    const pass = (read: ReturnType<typeof readChatIncoming>): Promise<unknown> =>
+      'refusal' in read
+        ? hostCall(CHAT_HOST_METHODS.refused, { connection, ...read }).catch(() => {
+            throw new Error(`orca.chat could not read a message: ${read.refusal.detail}`)
+          })
+        : hostCall(CHAT_HOST_METHODS.received, { connection, message: read })
+    /** Settles once the message before is on its way. Stays rejected: nothing gets past a lost one. */
+    let line: Promise<unknown> = Promise.resolve()
+    let waiting = 0
+
+    async function whenReady(
+      message: Promise<unknown>
+    ): Promise<ReturnType<typeof readChatIncoming>> {
+      const late = Promise.withResolvers<never>()
+      const timer = setTimeout(
+        () => late.reject(new Error('a message was not ready in time')),
+        CHAT_CALL_TIMEOUT_MS
+      )
+      try {
+        return readChatIncoming(await Promise.race([message, late.promise]))
+      } catch (error) {
+        const report = { state: 'disconnected', text: errorMessage(error) }
+        void hostCall(CHAT_HOST_METHODS.status, { connection, report }).catch(() => undefined)
+        throw error
+      } finally {
+        clearTimeout(timer)
+      }
+    }
+
     return Object.freeze({
       received(message: unknown): Promise<void> {
-        const read = readChatIncoming(message)
-        const taken = (
-          'refusal' in read
-            ? hostCall(CHAT_HOST_METHODS.refused, { connection, ...read }).catch(() => {
-                throw new Error(`orca.chat could not read a message: ${read.refusal.detail}`)
-              })
-            : hostCall(CHAT_HOST_METHODS.received, { connection, message: read })
-        ).then(() => undefined)
+        let taken: Promise<unknown>
+        if (waiting === 0 && !(message instanceof Promise)) {
+          taken = pass(readChatIncoming(message))
+        } else {
+          waiting += 1
+          const read = message instanceof Promise ? whenReady(message) : readChatIncoming(message)
+          // In an object, as the line does not wait until Orca has it.
+          const sent = Promise.all([read, line]).then(([ready]) => {
+            waiting -= 1
+            return { taken: pass(ready) }
+          })
+          line = sent
+          taken = sent.then((passed) => passed.taken)
+        }
+        const done = taken.then(() => undefined)
         // A refusal the plugin does not look at must not end its process.
-        taken.catch(() => undefined)
-        return taken
+        done.catch(() => undefined)
+        return done
       },
       // Never rejects: plugins report a lost connection without waiting, also while it closes.
       async status(value: unknown): Promise<void> {
@@ -86,7 +127,7 @@ export function createPluginWorkerChat(
   }
 
   async function connect(params: unknown, signal: AbortSignal): Promise<unknown> {
-    const { connection, app, account, login } = chatConnectParamsSchema.parse(params)
+    const { connection, app, account, login, seen } = chatConnectParamsSchema.parse(params)
     const chatApp = apps.get(app)
     if (!chatApp) {
       throw new Error(`no chat app is registered as ${app}`)
@@ -96,6 +137,7 @@ export function createPluginWorkerChat(
       chatApp.connect({
         account,
         login,
+        ...(seen ? { seen } : {}),
         chat: chatFor(connection),
         signal: AbortSignal.any([signal, stop.signal])
       })
@@ -107,7 +149,8 @@ export function createPluginWorkerChat(
     if (!hasFunction(live, 'send') || !hasFunction(live, 'close')) {
       throw new TypeError('connect() must return a connection with send() and close()')
     }
-    return readChatConnected(live)
+    const can = CHAT_OPTIONAL_CALLS.filter((name) => hasFunction(live, name))
+    return { ...readChatConnected(live), can }
   }
 
   async function sendPost(params: unknown, signal: AbortSignal): Promise<unknown> {
@@ -118,6 +161,17 @@ export function createPluginWorkerChat(
     }
     return readChatSendResult(await live.send(post, signal))
   }
+
+  const optional =
+    (name: ChatOptionalCall) =>
+    async (params: unknown, signal: AbortSignal): Promise<unknown> => {
+      const { connection, args } = chatOptionalCallParamsSchema.parse(params)
+      const live = await attempts.get(connection)?.opened
+      if (!hasFunction(live, name)) {
+        throw new Error(`the connection has no ${name}`)
+      }
+      return readChatSendResult(await live[name](...args, signal))
+    }
 
   function close(connection: string): Promise<void> {
     const attempt = attempts.get(connection)
@@ -131,6 +185,7 @@ export function createPluginWorkerChat(
   const handlers = new Map<string, (params: unknown, signal: AbortSignal) => Promise<unknown>>([
     [CHAT_WORKER_METHODS.connect, connect],
     [CHAT_WORKER_METHODS.send, sendPost],
+    ...CHAT_OPTIONAL_CALLS.map((name) => [CHAT_WORKER_METHODS[name], optional(name)] as const),
     [
       CHAT_WORKER_METHODS.close,
       async (params) => close(chatCloseParamsSchema.parse(params).connection)
@@ -169,7 +224,11 @@ export function createPluginWorkerChat(
         try {
           send(pluginResult(id, await run(params, signal)))
         } catch (error) {
-          send(pluginFailure(id, pluginError('action_failed', errorMessage(error))))
+          const text =
+            method === CHAT_WORKER_METHODS.connect
+              ? chatConnectErrorText(error)
+              : errorMessage(error)
+          send(pluginFailure(id, pluginError('action_failed', text)))
         }
       }
     },
