@@ -107,8 +107,10 @@ export function VoiceTranscribeOnSection() {
     try {
       if (request === 'load') {
         const stored = await loadSpeechPreference()
-        if (choice === latestChoice.current) {
+        if (choice > lastSaved.current) {
           setConfirmed(stored)
+        }
+        if (choice === latestChoice.current) {
           setRetry(null)
         }
       } else {
