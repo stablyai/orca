@@ -13,6 +13,7 @@ import {
   type ApproveUncHostResult,
   type AuthorizeLocalPathResult,
   type BackendDesktopCoreCall,
+  type TerminalRestoreStep,
   type BrowserStartupStateResult,
   type GetSshTargetResult,
   type ListLocalSshTargetIdsResult,
@@ -20,7 +21,10 @@ import {
   type PermitShellNetworkPathsResult,
   type StoreLocalChatAttachmentResult
 } from '#shared/backend/backend-desktop-core-contract'
-import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
+import {
+  backendRoleMessages,
+  isBackendUnavailable
+} from '../../backend-desktop/backend-supervisor-state'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export type BackendDesktopCoreClient = {
@@ -28,6 +32,7 @@ export type BackendDesktopCoreClient = {
   storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
   saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
   prepareRestart(): Promise<void>
+  restoreTerminals(step: TerminalRestoreStep, signal: AbortSignal): Promise<void>
   settleCloudSessions(): Promise<void>
   permitShellNetworkPaths(paths: readonly string[]): Promise<PermitShellNetworkPathsResult>
   getSshTarget(connectionId: string): Promise<GetSshTargetResult>
@@ -42,15 +47,18 @@ export type BackendDesktopCoreClient = {
 export function createBackendDesktopCoreCalls(
   backend: BackendRuntimeControlClient | null | undefined
 ): BackendDesktopCoreClient {
-  const invoke = async (call: BackendDesktopCoreCall): Promise<unknown> => {
+  const invoke = async (call: BackendDesktopCoreCall, signal?: AbortSignal): Promise<unknown> => {
     if (!backend) {
       throw new Error(backendRoleMessages('runtime').disconnected)
     }
-    return backend.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, {
+    const params = {
       channel: BACKEND_DESKTOP_CORE_CHANNEL,
       senderId: 0,
       args: [call]
-    })
+    }
+    return call.call === 'restoreTerminals' && signal
+      ? backend.readRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params, signal)
+      : backend.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params)
   }
 
   return {
@@ -75,6 +83,20 @@ export function createBackendDesktopCoreCalls(
     async saveNativeUiState(updates) {
       if ((await invoke({ call: 'saveNativeUiState', args: { updates } })) !== true) {
         throw new Error('Backend did not confirm the saved window state.')
+      }
+    },
+
+    async restoreTerminals(step, signal) {
+      try {
+        if ((await invoke({ call: 'restoreTerminals', args: { step } }, signal)) !== true) {
+          throw new Error('Backend did not confirm terminal restoration.')
+        }
+      } catch (error) {
+        if (!isBackendUnavailable(error)) {
+          throw error
+        }
+        // A replacement restores workers before it becomes ready, even without a window.
+        console.warn('[orchestration] backend lost during terminal restoration', step, error)
       }
     },
 

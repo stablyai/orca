@@ -327,8 +327,8 @@ export function StartPagePlacementMenu({
       <CommandList
         ref={setList}
         animateHeight
-        // Ends halfway through a row, which shows that there are more.
-        className="max-h-[min(21.875rem,calc(var(--radix-popover-content-available-height)-2.5rem))] scroll-py-1.5"
+        // Bound the first virtualized render before Radix publishes the available height.
+        className="max-h-[min(21.875rem,calc(var(--radix-popover-content-available-height,100vh)-2.5rem))] scroll-py-1.5"
       >
         {query ? (
           <CommandGroup variant="search">{results()}</CommandGroup>

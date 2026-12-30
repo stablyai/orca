@@ -1,5 +1,6 @@
 import type { AutomationHostCatalogEntry } from './automation-host-catalog-types'
 import { uiCollator } from '@/i18n/ui-intl-formatters'
+import { compareCodeUnits } from '#shared/text/compare-code-units'
 
 /** Share deterministic picker/list ordering despite response order; precompute sort fields and build one Intl.Collator per rebuild. */
 
@@ -43,11 +44,6 @@ function toSortFields(entry: AutomationHostCatalogEntry): SortFields {
   }
 }
 
-// Why: ids are identifiers, not prose — compare them byte-wise so the tiebreak is locale-independent.
-function compareIds(a: string, b: string): number {
-  return a === b ? 0 : a < b ? -1 : 1
-}
-
 export function orderAutomationHostCatalogEntries(
   entries: readonly AutomationHostCatalogEntry[],
   options?: AutomationHostCatalogOrderOptions
@@ -61,13 +57,13 @@ export function orderAutomationHostCatalogEntries(
     if (a.authorityId !== b.authorityId) {
       return (
         collator.compare(a.authorityLabel, b.authorityLabel) ||
-        compareIds(a.authorityId, b.authorityId)
+        compareCodeUnits(a.authorityId, b.authorityId)
       )
     }
     if (a.kindRank !== b.kindRank) {
       return a.kindRank - b.kindRank
     }
-    return collator.compare(a.label, b.label) || compareIds(a.targetId, b.targetId)
+    return collator.compare(a.label, b.label) || compareCodeUnits(a.targetId, b.targetId)
   })
   return decorated.map((fields) => fields.entry)
 }

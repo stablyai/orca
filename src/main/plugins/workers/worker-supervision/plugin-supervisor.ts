@@ -28,10 +28,10 @@ const DEFAULT_CONFIG: PluginSupervisionConfig = {
   crashWindowMs: 5 * 60_000
 }
 
-/** Pauses of an always restarted worker; the last one repeats. */
-const ALWAYS_RESTART_BACKOFF_MS = [1_000, 5_000, 15_000, 60_000, 5 * 60_000]
+/** Pauses of an always restarted worker, and of its connections; the last one repeats. */
+export const ALWAYS_RESTART_BACKOFF_MS = [1_000, 5_000, 15_000, 60_000, 5 * 60_000]
 /** Up this long, an always restarted worker counts as healthy and its pauses start over. */
-const ALWAYS_RESTART_HEALTHY_MS = 5 * 60_000
+export const ALWAYS_RESTART_HEALTHY_MS = 5 * 60_000
 
 /** `crashes` holds the times of crashes that were followed by a restart. */
 type Entry = {

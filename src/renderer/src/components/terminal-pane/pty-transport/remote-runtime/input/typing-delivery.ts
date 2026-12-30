@@ -14,45 +14,47 @@ import type { ClaimGatedInput } from './claim-gated-input'
 import type { SequencedInput } from './sequenced-input'
 import type { UnconfirmedSends } from './unconfirmed-sends'
 
+type TypingDeliveryDeps = {
+  bound: Pick<BoundTerminal, 'handle' | 'connected' | 'destroyed'>
+  openings: Pick<PaneOpenings, 'epoch' | 'isCurrent' | 'callbacks'>
+  streamLink: Pick<StreamLink, 'current'>
+  hostCalls: Pick<PaneHostCalls, 'call'>
+  viewport: Pick<PaneViewport, 'wanted'>
+  claimGatedInput: Pick<ClaimGatedInput, 'isWaiting' | 'queue' | 'whenSettled'>
+  sequencedInput: Pick<SequencedInput, 'hasUnacknowledged' | 'send' | 'sendAccepted'>
+  unconfirmedSends: UnconfirmedSends
+  clientId: string
+  isBlocked: () => boolean
+  onError: (error: unknown) => void
+}
+
 /** The ways input leaves for the host: over the stream, behind a size claim, or as a call of its own. */
 export class TypingDelivery {
-  constructor(
-    private readonly bound: Pick<BoundTerminal, 'handle' | 'connected' | 'destroyed'>,
-    private readonly openings: Pick<PaneOpenings, 'epoch' | 'isCurrent' | 'callbacks'>,
-    private readonly streamLink: Pick<StreamLink, 'current'>,
-    private readonly hostCalls: Pick<PaneHostCalls, 'call'>,
-    private readonly viewport: Pick<PaneViewport, 'wanted'>,
-    private readonly claimGatedInput: Pick<ClaimGatedInput, 'isWaiting' | 'queue' | 'whenSettled'>,
-    private readonly sequencedInput: Pick<
-      SequencedInput,
-      'hasUnacknowledged' | 'send' | 'sendAccepted'
-    >,
-    private readonly unconfirmedSends: UnconfirmedSends,
-    private readonly clientId: string,
-    private readonly isBlocked: () => boolean,
-    private readonly onError: (error: unknown) => void
-  ) {}
+  constructor(private readonly deps: TypingDeliveryDeps) {}
 
   get isOpen(): boolean {
-    return this.bound.connected && Boolean(this.bound.handle) && !this.isBlocked()
+    return this.deps.bound.connected && Boolean(this.deps.bound.handle) && !this.deps.isBlocked()
   }
 
   /** Sent, but the host has not confirmed it or did not take it. */
   get hasUndelivered(): boolean {
-    return this.sequencedInput.hasUnacknowledged || this.unconfirmedSends.hasUndeliveredFallback
+    return (
+      this.deps.sequencedInput.hasUnacknowledged ||
+      this.deps.unconfirmedSends.hasUndeliveredFallback
+    )
   }
 
   /** False when it went nowhere, so the caller may still hold it. */
   write(text: string, queryReply = false, flagQueryReply = queryReply): boolean {
-    const targetHandle = this.bound.handle
-    const targetEpoch = this.openings.epoch
-    if (!this.bound.connected || !targetHandle || this.isBlocked()) {
+    const targetHandle = this.deps.bound.handle
+    const targetEpoch = this.deps.openings.epoch
+    if (!this.deps.bound.connected || !targetHandle || this.deps.isBlocked()) {
       return false
     }
-    const stream = this.streamLink.current(targetHandle)
+    const stream = this.deps.streamLink.current(targetHandle)
     if (stream?.acknowledgesInput()) {
       // Why true even if unsent: a failed write closes this stream, and the reattach replays the journal.
-      this.sequencedInput.send(stream, targetHandle, [
+      this.deps.sequencedInput.send(stream, targetHandle, [
         { text, queryReply, ...(flagQueryReply !== queryReply ? { flagQueryReply } : {}) }
       ])
       return true
@@ -60,9 +62,9 @@ export class TypingDelivery {
     if (stream?.sendInput(text, undefined, flagQueryReply)) {
       return true
     }
-    if (this.claimGatedInput.isWaiting) {
+    if (this.deps.claimGatedInput.isWaiting) {
       // Why: a claim during subscribe/reconnect has no stream record yet; hold its input so the stream emits claim+input in one order.
-      this.claimGatedInput.queue(text, queryReply, flagQueryReply)
+      this.deps.claimGatedInput.queue(text, queryReply, flagQueryReply)
       return true
     }
     this.writeByCall(targetHandle, targetEpoch, text, queryReply)
@@ -75,8 +77,8 @@ export class TypingDelivery {
     batch: Pick<RemoteRuntimePtyBatcher, 'drain' | 'takePending'>,
     signal: AbortSignal | undefined
   ): Promise<boolean> {
-    const targetHandle = this.bound.handle
-    if (!this.bound.connected || !targetHandle || this.isBlocked() || signal?.aborted) {
+    const targetHandle = this.deps.bound.handle
+    if (!this.deps.bound.connected || !targetHandle || this.deps.isBlocked() || signal?.aborted) {
       return false
     }
     if (!data) {
@@ -86,9 +88,9 @@ export class TypingDelivery {
     if (!this.canReach(targetHandle)) {
       return false
     }
-    if (this.claimGatedInput.isWaiting && !this.streamLink.current(targetHandle)) {
-      const ready = await this.claimGatedInput.whenSettled()
-      if (!ready || !this.bound.connected || this.bound.handle !== targetHandle) {
+    if (this.deps.claimGatedInput.isWaiting && !this.deps.streamLink.current(targetHandle)) {
+      const ready = await this.deps.claimGatedInput.whenSettled()
+      if (!ready || !this.deps.bound.connected || this.deps.bound.handle !== targetHandle) {
         return false
       }
     }
@@ -106,9 +108,15 @@ export class TypingDelivery {
     if (signal?.aborted) {
       return false
     }
-    const stream = this.streamLink.current(targetHandle)
+    const stream = this.deps.streamLink.current(targetHandle)
     if (stream?.acknowledgesInput()) {
-      return this.sequencedInput.sendAccepted(stream, targetHandle, pendingTyping, data, signal)
+      return this.deps.sequencedInput.sendAccepted(
+        stream,
+        targetHandle,
+        pendingTyping,
+        data,
+        signal
+      )
     }
     try {
       for (const chunk of iterateTerminalInputChunks(text)) {
@@ -116,7 +124,7 @@ export class TypingDelivery {
           return false
         }
         // Why: acknowledged sends order behind pending debounce text but must not collapse large paste back into one remote RPC.
-        const result = await this.unconfirmedSends.trackTyping(
+        const result = await this.deps.unconfirmedSends.trackTyping(
           targetHandle,
           this.call(targetHandle, chunk)
         )
@@ -127,8 +135,8 @@ export class TypingDelivery {
       return true
     } catch (error) {
       // Why: stale-handle errors must retire the mirror (recoverable via next snapshot), not dead-end in a red xterm banner (#7718).
-      if (this.bound.handle === targetHandle) {
-        this.onError(error)
+      if (this.deps.bound.handle === targetHandle) {
+        this.deps.onError(error)
       }
       return false
     }
@@ -138,17 +146,17 @@ export class TypingDelivery {
   noteRefused(): void {
     // Without input acks the frame answers refused input, which the journal never held.
     if (
-      this.bound.handle &&
-      this.streamLink.current(this.bound.handle)?.acknowledgesInput() !== true
+      this.deps.bound.handle &&
+      this.deps.streamLink.current(this.deps.bound.handle)?.acknowledgesInput() !== true
     ) {
-      this.unconfirmedSends.noteFallbackAnswer(false)
+      this.deps.unconfirmedSends.noteFallbackAnswer(false)
     }
     this.reportUnavailable()
   }
 
   reportUnavailable(): void {
-    if (!this.bound.destroyed) {
-      this.openings.callbacks.onWriteUnavailable?.()
+    if (!this.deps.bound.destroyed) {
+      this.deps.openings.callbacks.onWriteUnavailable?.()
     }
   }
 
@@ -158,51 +166,51 @@ export class TypingDelivery {
     text: string,
     queryReply: boolean
   ): void {
-    this.unconfirmedSends.beginFallback()
+    this.deps.unconfirmedSends.beginFallback()
     const request = this.call(targetHandle, text)
     void (
       queryReply
-        ? this.unconfirmedSends.track(targetHandle, request)
-        : this.unconfirmedSends.trackTyping(targetHandle, request)
+        ? this.deps.unconfirmedSends.track(targetHandle, request)
+        : this.deps.unconfirmedSends.trackTyping(targetHandle, request)
     )
       .then((result) => {
-        this.unconfirmedSends.noteFallbackAnswer(result.send.accepted === true)
+        this.deps.unconfirmedSends.noteFallbackAnswer(result.send.accepted === true)
         if (
-          this.bound.connected &&
-          this.openings.isCurrent(targetEpoch) &&
-          this.bound.handle === targetHandle &&
+          this.deps.bound.connected &&
+          this.deps.openings.isCurrent(targetEpoch) &&
+          this.deps.bound.handle === targetHandle &&
           result.send.accepted !== true
         ) {
           this.reportUnavailable()
         }
       })
       .catch((error) => {
-        if (!this.openings.isCurrent(targetEpoch) || this.bound.handle !== targetHandle) {
+        if (!this.deps.openings.isCurrent(targetEpoch) || this.deps.bound.handle !== targetHandle) {
           return
         }
         if (runtimeTerminalErrorMessage(error).includes('terminal_not_writable')) {
-          this.unconfirmedSends.noteFallbackAnswer(false)
+          this.deps.unconfirmedSends.noteFallbackAnswer(false)
           this.reportUnavailable()
         } else {
-          this.onError(error)
+          this.deps.onError(error)
         }
       })
       .finally(() => {
-        this.unconfirmedSends.endFallback()
+        this.deps.unconfirmedSends.endFallback()
       })
   }
 
   private call(handle: string, text: string): Promise<{ send: RuntimeTerminalSend }> {
-    const { wanted } = this.viewport
-    return this.hostCalls.call('terminal.send', {
+    const { wanted } = this.deps.viewport
+    return this.deps.hostCalls.call('terminal.send', {
       terminal: handle,
       text,
-      client: { id: this.clientId, type: 'desktop' },
+      client: { id: this.deps.clientId, type: 'desktop' },
       ...(wanted ? { viewport: wanted, claimViewport: true as const } : {})
     })
   }
 
   private canReach(handle: string): boolean {
-    return this.bound.connected && this.bound.handle === handle && !this.isBlocked()
+    return this.deps.bound.connected && this.deps.bound.handle === handle && !this.deps.isBlocked()
   }
 }
