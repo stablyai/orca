@@ -151,7 +151,7 @@ export function useBrowserImportFiles(
   return { files, kinds, choose, busy, error, reset }
 }
 
-type ImportFiles = ReturnType<typeof useBrowserImportFiles>
+export type ImportFiles = ReturnType<typeof useBrowserImportFiles>
 
 export function ExportedFileRow({
   files,
