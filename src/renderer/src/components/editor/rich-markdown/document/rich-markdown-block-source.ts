@@ -237,7 +237,11 @@ export function reconcileRichMarkdownBlockSource(
     const { blocks, canonicalSources } = mergeChangedBlocks(changes, originals, (block, index) => {
       const roundTrip = 'proves' in proof ? null : proof.roundTrip
       return {
-        canonical: canonicalBlocks?.[index].source ?? roundTrip?.(block.source) ?? null,
+        // The edited block has no outer newlines; as an edit, they take a hidden table cell along.
+        canonical:
+          canonicalBlocks?.[index].source ??
+          roundTrip?.(block.source)?.replace(/^\n+|\n+$/g, '') ??
+          null,
         roundTrip,
         timeLeft: 'proves' in proof ? proof.timeLeft : undefined
       }

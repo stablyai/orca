@@ -84,6 +84,18 @@ it.each([
       ''
     ],
     'small'
+  ],
+  [
+    'such a cell in a file too long for one merge',
+    [
+      '| Prop | Type |',
+      '| --- | --- |',
+      '| size | small | How large it is |',
+      '',
+      'word '.repeat(10_000).trim(),
+      ''
+    ],
+    'small'
   ]
 ])('adds only the word that is typed in front of %s', (_, lines, text) => {
   const source = lines.join('\n')
