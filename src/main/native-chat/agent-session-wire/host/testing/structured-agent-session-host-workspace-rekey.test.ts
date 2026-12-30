@@ -6,10 +6,6 @@ import type {
 import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentStatusStructuredSessionSubject } from '#shared/agent-status/contracts/agent-status-subject'
 import type { StructuredAgentSessionStatusSink } from '../../observations/structured-agent-session-status-ownership'
-import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import { STRUCTURED_AGENT_SESSION_STATUS_METHODS } from '../../../../runtime/rpc/methods/structured-sessions/subscriptions/structured-agent-session-status-stream'
-import { RuntimeSubscriptionRegistry } from '../../../../runtime/client/runtime-subscription-registry'
-import type { RpcContext } from '../../../../runtime/rpc/core'
 import { setStructuredAgentSessionHost } from '../structured-agent-session-registry'
 import { syncStructuredSessionLocationFromStore } from '../structured-agent-session-host-tabs'
 import { createTestParams } from './structured-agent-session-create.test-fixture'
@@ -23,6 +19,7 @@ import {
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { openStatusStream } from './structured-agent-session-status-stream.test-fixture'
 
 const FOLDER_LOCATION: AgentSessionExecutionLocation = {
   executionHostId: 'local',
@@ -63,32 +60,6 @@ function createSinkRecorder() {
 }
 
 let rig: QueuedMessageTestRig | undefined
-
-/** `agentSession.subscribeStatus` as a desktop or phone reader receives it. */
-async function openStatusStream(connectionId: string, clientKind: 'mobile' | 'runtime') {
-  const events: AgentSessionStatusEvent[] = []
-  const ctx = {
-    runtime: {
-      parts: {
-        chats: { restoreStructuredAgentSessionTabs: () => undefined },
-        events: { subscriptions: new RuntimeSubscriptionRegistry() },
-        bots: { records: { list: () => [] } }
-      }
-    },
-    connectionId,
-    clientKind,
-    clientCapabilities: [STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY]
-  }
-  await STRUCTURED_AGENT_SESSION_STATUS_METHODS[0]!.handler(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: subscribeStatus takes null params.
-    null as never,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields this stream reads.
-    ctx as unknown as RpcContext,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this stream emits only status events.
-    (event) => events.push(event as AgentSessionStatusEvent)
-  )
-  return events
-}
 
 /** Each chat's workspace, or null, as the naming frames last gave it. */
 function sentPlaces(events: readonly AgentSessionStatusEvent[]): Record<string, string | null> {
