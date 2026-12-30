@@ -236,14 +236,20 @@ export function applyTerminalOptions(target: Partial<ITerminalOptions>, options:
 
 const OPTION_KEYS = Object.keys(DEFAULT_OPTIONS);
 
+/** A symbol, so that no option name can overwrite what a view reads from. */
+export const VIEW_SOURCE = Symbol('options view source');
+
 const optionsViewHandler: ProxyHandler<any> = {
-  ownKeys: view => [...OPTION_KEYS, ...Object.keys(view).filter(key => key !== '_core' && key !== '_service')],
-  getOwnPropertyDescriptor: (view, key) => key in DEFAULT_OPTIONS
+  ownKeys: view => [...OPTION_KEYS, ...Object.keys(view)],
+  getOwnPropertyDescriptor: (view, key) => OPTION_KEYS.includes(key as string)
     ? { value: view[key], writable: true, enumerable: true, configurable: true }
     : Reflect.getOwnPropertyDescriptor(view, key),
   get: (view, key) => view[key],
   set: (view, key, value) => {
-    view[key] = value;
+    // The accessors live on the prototype, so `__proto__` must not replace it.
+    if (key !== '__proto__') {
+      view[key] = value;
+    }
     return true;
   }
 };
@@ -254,103 +260,104 @@ export function enumerableOptions(view: object): Required<ITerminalOptions> {
 }
 
 class StaticOptionsView {
-  constructor(private readonly _service: OptionsService) {}
-  get cols() { return this._service.rawOptions.cols; }
-  set cols(v) { this._service.setOption('cols', v); }
-  get rows() { return this._service.rawOptions.rows; }
-  set rows(v) { this._service.setOption('rows', v); }
-  get showCursorImmediately() { return this._service.rawOptions.showCursorImmediately; }
-  set showCursorImmediately(v) { this._service.setOption('showCursorImmediately', v); }
-  get cursorBlink() { return this._service.rawOptions.cursorBlink; }
-  set cursorBlink(v) { this._service.setOption('cursorBlink', v); }
-  get blinkIntervalDuration() { return this._service.rawOptions.blinkIntervalDuration; }
-  set blinkIntervalDuration(v) { this._service.setOption('blinkIntervalDuration', v); }
-  get cursorStyle() { return this._service.rawOptions.cursorStyle; }
-  set cursorStyle(v) { this._service.setOption('cursorStyle', v); }
-  get cursorWidth() { return this._service.rawOptions.cursorWidth; }
-  set cursorWidth(v) { this._service.setOption('cursorWidth', v); }
-  get cursorInactiveStyle() { return this._service.rawOptions.cursorInactiveStyle; }
-  set cursorInactiveStyle(v) { this._service.setOption('cursorInactiveStyle', v); }
-  get drawBoldTextInBrightColors() { return this._service.rawOptions.drawBoldTextInBrightColors; }
-  set drawBoldTextInBrightColors(v) { this._service.setOption('drawBoldTextInBrightColors', v); }
-  get documentOverride() { return this._service.rawOptions.documentOverride; }
-  set documentOverride(v) { this._service.setOption('documentOverride', v); }
-  get fastScrollSensitivity() { return this._service.rawOptions.fastScrollSensitivity; }
-  set fastScrollSensitivity(v) { this._service.setOption('fastScrollSensitivity', v); }
-  get fontFamily() { return this._service.rawOptions.fontFamily; }
-  set fontFamily(v) { this._service.setOption('fontFamily', v); }
-  get fontSize() { return this._service.rawOptions.fontSize; }
-  set fontSize(v) { this._service.setOption('fontSize', v); }
-  get fontWeight() { return this._service.rawOptions.fontWeight; }
-  set fontWeight(v) { this._service.setOption('fontWeight', v); }
-  get fontWeightBold() { return this._service.rawOptions.fontWeightBold; }
-  set fontWeightBold(v) { this._service.setOption('fontWeightBold', v); }
-  get ignoreBracketedPasteMode() { return this._service.rawOptions.ignoreBracketedPasteMode; }
-  set ignoreBracketedPasteMode(v) { this._service.setOption('ignoreBracketedPasteMode', v); }
-  get lineHeight() { return this._service.rawOptions.lineHeight; }
-  set lineHeight(v) { this._service.setOption('lineHeight', v); }
-  get letterSpacing() { return this._service.rawOptions.letterSpacing; }
-  set letterSpacing(v) { this._service.setOption('letterSpacing', v); }
-  get linkHandler() { return this._service.rawOptions.linkHandler; }
-  set linkHandler(v) { this._service.setOption('linkHandler', v); }
-  get logLevel() { return this._service.rawOptions.logLevel; }
-  set logLevel(v) { this._service.setOption('logLevel', v); }
-  get logger() { return this._service.rawOptions.logger; }
-  set logger(v) { this._service.setOption('logger', v); }
-  get scrollback() { return this._service.rawOptions.scrollback; }
-  set scrollback(v) { this._service.setOption('scrollback', v); }
-  get scrollbar() { return this._service.rawOptions.scrollbar; }
-  set scrollbar(v) { this._service.setOption('scrollbar', v); }
-  get scrollOnEraseInDisplay() { return this._service.rawOptions.scrollOnEraseInDisplay; }
-  set scrollOnEraseInDisplay(v) { this._service.setOption('scrollOnEraseInDisplay', v); }
-  get scrollOnUserInput() { return this._service.rawOptions.scrollOnUserInput; }
-  set scrollOnUserInput(v) { this._service.setOption('scrollOnUserInput', v); }
-  get scrollSensitivity() { return this._service.rawOptions.scrollSensitivity; }
-  set scrollSensitivity(v) { this._service.setOption('scrollSensitivity', v); }
-  get screenReaderMode() { return this._service.rawOptions.screenReaderMode; }
-  set screenReaderMode(v) { this._service.setOption('screenReaderMode', v); }
-  get smoothScrollDuration() { return this._service.rawOptions.smoothScrollDuration; }
-  set smoothScrollDuration(v) { this._service.setOption('smoothScrollDuration', v); }
-  get macOptionIsMeta() { return this._service.rawOptions.macOptionIsMeta; }
-  set macOptionIsMeta(v) { this._service.setOption('macOptionIsMeta', v); }
-  get macOptionClickForcesSelection() { return this._service.rawOptions.macOptionClickForcesSelection; }
-  set macOptionClickForcesSelection(v) { this._service.setOption('macOptionClickForcesSelection', v); }
-  get minimumContrastRatio() { return this._service.rawOptions.minimumContrastRatio; }
-  set minimumContrastRatio(v) { this._service.setOption('minimumContrastRatio', v); }
-  get mouseEventsRequireAlt() { return this._service.rawOptions.mouseEventsRequireAlt; }
-  set mouseEventsRequireAlt(v) { this._service.setOption('mouseEventsRequireAlt', v); }
-  get disableStdin() { return this._service.rawOptions.disableStdin; }
-  set disableStdin(v) { this._service.setOption('disableStdin', v); }
-  get allowProposedApi() { return this._service.rawOptions.allowProposedApi; }
-  set allowProposedApi(v) { this._service.setOption('allowProposedApi', v); }
-  get allowTransparency() { return this._service.rawOptions.allowTransparency; }
-  set allowTransparency(v) { this._service.setOption('allowTransparency', v); }
-  get tabStopWidth() { return this._service.rawOptions.tabStopWidth; }
-  set tabStopWidth(v) { this._service.setOption('tabStopWidth', v); }
-  get theme() { return this._service.rawOptions.theme; }
-  set theme(v) { this._service.setOption('theme', v); }
-  get reflowCursorLine() { return this._service.rawOptions.reflowCursorLine; }
-  set reflowCursorLine(v) { this._service.setOption('reflowCursorLine', v); }
-  get rescaleOverlappingGlyphs() { return this._service.rawOptions.rescaleOverlappingGlyphs; }
-  set rescaleOverlappingGlyphs(v) { this._service.setOption('rescaleOverlappingGlyphs', v); }
-  get rightClickSelectsWord() { return this._service.rawOptions.rightClickSelectsWord; }
-  set rightClickSelectsWord(v) { this._service.setOption('rightClickSelectsWord', v); }
-  get windowOptions() { return this._service.rawOptions.windowOptions; }
-  set windowOptions(v) { this._service.setOption('windowOptions', v); }
-  get windowsPty() { return this._service.rawOptions.windowsPty; }
-  set windowsPty(v) { this._service.setOption('windowsPty', v); }
-  get wordSeparator() { return this._service.rawOptions.wordSeparator; }
-  set wordSeparator(v) { this._service.setOption('wordSeparator', v); }
-  get altClickMovesCursor() { return this._service.rawOptions.altClickMovesCursor; }
-  set altClickMovesCursor(v) { this._service.setOption('altClickMovesCursor', v); }
-  get convertEol() { return this._service.rawOptions.convertEol; }
-  set convertEol(v) { this._service.setOption('convertEol', v); }
-  get termName() { return this._service.rawOptions.termName; }
-  set termName(v) { this._service.setOption('termName', v); }
-  get quirks() { return this._service.rawOptions.quirks; }
-  set quirks(v) { this._service.setOption('quirks', v); }
-  get vtExtensions() { return this._service.rawOptions.vtExtensions; }
-  set vtExtensions(v) { this._service.setOption('vtExtensions', v); }
+  private readonly [VIEW_SOURCE]: OptionsService;
+  constructor(service: OptionsService) { this[VIEW_SOURCE] = service; }
+  get cols() { return this[VIEW_SOURCE].rawOptions.cols; }
+  set cols(v) { this[VIEW_SOURCE].setOption('cols', v); }
+  get rows() { return this[VIEW_SOURCE].rawOptions.rows; }
+  set rows(v) { this[VIEW_SOURCE].setOption('rows', v); }
+  get showCursorImmediately() { return this[VIEW_SOURCE].rawOptions.showCursorImmediately; }
+  set showCursorImmediately(v) { this[VIEW_SOURCE].setOption('showCursorImmediately', v); }
+  get cursorBlink() { return this[VIEW_SOURCE].rawOptions.cursorBlink; }
+  set cursorBlink(v) { this[VIEW_SOURCE].setOption('cursorBlink', v); }
+  get blinkIntervalDuration() { return this[VIEW_SOURCE].rawOptions.blinkIntervalDuration; }
+  set blinkIntervalDuration(v) { this[VIEW_SOURCE].setOption('blinkIntervalDuration', v); }
+  get cursorStyle() { return this[VIEW_SOURCE].rawOptions.cursorStyle; }
+  set cursorStyle(v) { this[VIEW_SOURCE].setOption('cursorStyle', v); }
+  get cursorWidth() { return this[VIEW_SOURCE].rawOptions.cursorWidth; }
+  set cursorWidth(v) { this[VIEW_SOURCE].setOption('cursorWidth', v); }
+  get cursorInactiveStyle() { return this[VIEW_SOURCE].rawOptions.cursorInactiveStyle; }
+  set cursorInactiveStyle(v) { this[VIEW_SOURCE].setOption('cursorInactiveStyle', v); }
+  get drawBoldTextInBrightColors() { return this[VIEW_SOURCE].rawOptions.drawBoldTextInBrightColors; }
+  set drawBoldTextInBrightColors(v) { this[VIEW_SOURCE].setOption('drawBoldTextInBrightColors', v); }
+  get documentOverride() { return this[VIEW_SOURCE].rawOptions.documentOverride; }
+  set documentOverride(v) { this[VIEW_SOURCE].setOption('documentOverride', v); }
+  get fastScrollSensitivity() { return this[VIEW_SOURCE].rawOptions.fastScrollSensitivity; }
+  set fastScrollSensitivity(v) { this[VIEW_SOURCE].setOption('fastScrollSensitivity', v); }
+  get fontFamily() { return this[VIEW_SOURCE].rawOptions.fontFamily; }
+  set fontFamily(v) { this[VIEW_SOURCE].setOption('fontFamily', v); }
+  get fontSize() { return this[VIEW_SOURCE].rawOptions.fontSize; }
+  set fontSize(v) { this[VIEW_SOURCE].setOption('fontSize', v); }
+  get fontWeight() { return this[VIEW_SOURCE].rawOptions.fontWeight; }
+  set fontWeight(v) { this[VIEW_SOURCE].setOption('fontWeight', v); }
+  get fontWeightBold() { return this[VIEW_SOURCE].rawOptions.fontWeightBold; }
+  set fontWeightBold(v) { this[VIEW_SOURCE].setOption('fontWeightBold', v); }
+  get ignoreBracketedPasteMode() { return this[VIEW_SOURCE].rawOptions.ignoreBracketedPasteMode; }
+  set ignoreBracketedPasteMode(v) { this[VIEW_SOURCE].setOption('ignoreBracketedPasteMode', v); }
+  get lineHeight() { return this[VIEW_SOURCE].rawOptions.lineHeight; }
+  set lineHeight(v) { this[VIEW_SOURCE].setOption('lineHeight', v); }
+  get letterSpacing() { return this[VIEW_SOURCE].rawOptions.letterSpacing; }
+  set letterSpacing(v) { this[VIEW_SOURCE].setOption('letterSpacing', v); }
+  get linkHandler() { return this[VIEW_SOURCE].rawOptions.linkHandler; }
+  set linkHandler(v) { this[VIEW_SOURCE].setOption('linkHandler', v); }
+  get logLevel() { return this[VIEW_SOURCE].rawOptions.logLevel; }
+  set logLevel(v) { this[VIEW_SOURCE].setOption('logLevel', v); }
+  get logger() { return this[VIEW_SOURCE].rawOptions.logger; }
+  set logger(v) { this[VIEW_SOURCE].setOption('logger', v); }
+  get scrollback() { return this[VIEW_SOURCE].rawOptions.scrollback; }
+  set scrollback(v) { this[VIEW_SOURCE].setOption('scrollback', v); }
+  get scrollbar() { return this[VIEW_SOURCE].rawOptions.scrollbar; }
+  set scrollbar(v) { this[VIEW_SOURCE].setOption('scrollbar', v); }
+  get scrollOnEraseInDisplay() { return this[VIEW_SOURCE].rawOptions.scrollOnEraseInDisplay; }
+  set scrollOnEraseInDisplay(v) { this[VIEW_SOURCE].setOption('scrollOnEraseInDisplay', v); }
+  get scrollOnUserInput() { return this[VIEW_SOURCE].rawOptions.scrollOnUserInput; }
+  set scrollOnUserInput(v) { this[VIEW_SOURCE].setOption('scrollOnUserInput', v); }
+  get scrollSensitivity() { return this[VIEW_SOURCE].rawOptions.scrollSensitivity; }
+  set scrollSensitivity(v) { this[VIEW_SOURCE].setOption('scrollSensitivity', v); }
+  get screenReaderMode() { return this[VIEW_SOURCE].rawOptions.screenReaderMode; }
+  set screenReaderMode(v) { this[VIEW_SOURCE].setOption('screenReaderMode', v); }
+  get smoothScrollDuration() { return this[VIEW_SOURCE].rawOptions.smoothScrollDuration; }
+  set smoothScrollDuration(v) { this[VIEW_SOURCE].setOption('smoothScrollDuration', v); }
+  get macOptionIsMeta() { return this[VIEW_SOURCE].rawOptions.macOptionIsMeta; }
+  set macOptionIsMeta(v) { this[VIEW_SOURCE].setOption('macOptionIsMeta', v); }
+  get macOptionClickForcesSelection() { return this[VIEW_SOURCE].rawOptions.macOptionClickForcesSelection; }
+  set macOptionClickForcesSelection(v) { this[VIEW_SOURCE].setOption('macOptionClickForcesSelection', v); }
+  get minimumContrastRatio() { return this[VIEW_SOURCE].rawOptions.minimumContrastRatio; }
+  set minimumContrastRatio(v) { this[VIEW_SOURCE].setOption('minimumContrastRatio', v); }
+  get mouseEventsRequireAlt() { return this[VIEW_SOURCE].rawOptions.mouseEventsRequireAlt; }
+  set mouseEventsRequireAlt(v) { this[VIEW_SOURCE].setOption('mouseEventsRequireAlt', v); }
+  get disableStdin() { return this[VIEW_SOURCE].rawOptions.disableStdin; }
+  set disableStdin(v) { this[VIEW_SOURCE].setOption('disableStdin', v); }
+  get allowProposedApi() { return this[VIEW_SOURCE].rawOptions.allowProposedApi; }
+  set allowProposedApi(v) { this[VIEW_SOURCE].setOption('allowProposedApi', v); }
+  get allowTransparency() { return this[VIEW_SOURCE].rawOptions.allowTransparency; }
+  set allowTransparency(v) { this[VIEW_SOURCE].setOption('allowTransparency', v); }
+  get tabStopWidth() { return this[VIEW_SOURCE].rawOptions.tabStopWidth; }
+  set tabStopWidth(v) { this[VIEW_SOURCE].setOption('tabStopWidth', v); }
+  get theme() { return this[VIEW_SOURCE].rawOptions.theme; }
+  set theme(v) { this[VIEW_SOURCE].setOption('theme', v); }
+  get reflowCursorLine() { return this[VIEW_SOURCE].rawOptions.reflowCursorLine; }
+  set reflowCursorLine(v) { this[VIEW_SOURCE].setOption('reflowCursorLine', v); }
+  get rescaleOverlappingGlyphs() { return this[VIEW_SOURCE].rawOptions.rescaleOverlappingGlyphs; }
+  set rescaleOverlappingGlyphs(v) { this[VIEW_SOURCE].setOption('rescaleOverlappingGlyphs', v); }
+  get rightClickSelectsWord() { return this[VIEW_SOURCE].rawOptions.rightClickSelectsWord; }
+  set rightClickSelectsWord(v) { this[VIEW_SOURCE].setOption('rightClickSelectsWord', v); }
+  get windowOptions() { return this[VIEW_SOURCE].rawOptions.windowOptions; }
+  set windowOptions(v) { this[VIEW_SOURCE].setOption('windowOptions', v); }
+  get windowsPty() { return this[VIEW_SOURCE].rawOptions.windowsPty; }
+  set windowsPty(v) { this[VIEW_SOURCE].setOption('windowsPty', v); }
+  get wordSeparator() { return this[VIEW_SOURCE].rawOptions.wordSeparator; }
+  set wordSeparator(v) { this[VIEW_SOURCE].setOption('wordSeparator', v); }
+  get altClickMovesCursor() { return this[VIEW_SOURCE].rawOptions.altClickMovesCursor; }
+  set altClickMovesCursor(v) { this[VIEW_SOURCE].setOption('altClickMovesCursor', v); }
+  get convertEol() { return this[VIEW_SOURCE].rawOptions.convertEol; }
+  set convertEol(v) { this[VIEW_SOURCE].setOption('convertEol', v); }
+  get termName() { return this[VIEW_SOURCE].rawOptions.termName; }
+  set termName(v) { this[VIEW_SOURCE].setOption('termName', v); }
+  get quirks() { return this[VIEW_SOURCE].rawOptions.quirks; }
+  set quirks(v) { this[VIEW_SOURCE].setOption('quirks', v); }
+  get vtExtensions() { return this[VIEW_SOURCE].rawOptions.vtExtensions; }
+  set vtExtensions(v) { this[VIEW_SOURCE].setOption('vtExtensions', v); }
 }
 
 export class OptionsService extends Disposable implements IOptionsService {
