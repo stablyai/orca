@@ -587,6 +587,7 @@ async function answerIn(place: string, prompt: object, message: Partial<ChatInco
   const say = vi
     .fn(async () => ({ kind: 'done', id: 'post-1', sentAt: ASKED_AT }))
     .mockResolvedValueOnce({ kind: 'later', id: '', sentAt: 0 })
+  const working = { handle: () => undefined }
   const state = {
     ready: async () => undefined,
     datesAll: () => true,
@@ -595,7 +596,7 @@ async function answerIn(place: string, prompt: object, message: Partial<ChatInco
     wasQuestion: (_account: string, _chat: string, post: string) => post === 'post-1'
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
-  const deps = { seam: () => seam, host: () => ({}), outbox: { say }, state } as never
+  const deps = { seam: () => seam, host: () => ({}), outbox: { say }, state, working } as never
   const questions = new ChatAppQuestions(deps)
   questions.watch()
   await vi.waitFor(() => expect(say).toHaveBeenCalledTimes(1))
@@ -712,13 +713,16 @@ async function askDrinks() {
 
 it('brings a choice to the assistant that works on meanwhile', async () => {
   const session = await askDrinks()
+  const files = [{ id: 'f1', name: 'a.pdf' }]
+  await write({ thread: 't1', text: '2', replyTo: { id: 'card' }, files })
+  expect(world.plugin.posts[1]).toMatchObject({ text: expect.stringContaining('A file cannot') })
   await write(pick())
   expect(taken).toMatchObject([{ session }, { session, text: expect.stringContaining('Coffee') }])
   await write(pick())
   // The question is closed by now, so a reply to it is no order.
-  await write({ thread: 't1', text: '1', replyTo: { id: 'card' } })
+  await write({ thread: 't1', text: '1', replyTo: { id: 'card' }, files })
   expect(taken).toHaveLength(2)
-  expect(world.plugin.posts[1]).toMatchObject({ text: expect.stringContaining('no longer') })
+  expect(world.plugin.posts[2]).toMatchObject({ text: expect.stringContaining('no longer') })
 })
 
 it('asks again after a restart, and takes no reply to the old post as an order', async () => {
@@ -747,6 +751,7 @@ it('keeps nothing of an account whose login is lost once it is removed', async (
 })
 
 it('gives the start of a thread also with a reply to a later post of it', async () => {
+  world.plugin.can = ['download']
   await startOrca()
   const threadStart = { id: 't1', sender: BEN, text: 'The printer is broken' }
   const replyTo = { id: 'p2', text: 'It smells' }
@@ -757,8 +762,16 @@ it('gives the start of a thread also with a reply to a later post of it', async 
   expect(taken[0]!.text).toContain('It smells')
   expect(taken[1]!.text).not.toContain('The printer is broken')
   // One that Orca did not hear itself.
-  await write({ thread: 't2', threadStart: { ...threadStart, id: 't2' }, replyTo })
-  expect(taken[2]!.text).toContain('The printer is broken')
+  const files = [{ id: 'f1', name: 'smoke.png' }]
+  await write({ thread: 't2', threadStart: { ...threadStart, id: 't2', files }, replyTo })
+  expect(taken[2]!.text).toMatch(/The printer is broken.*smoke.png, not.*may not ask/)
+})
+
+it('takes no message whose files the ended connection cannot bring any more', async () => {
+  await startOrca()
+  const written = write({ files: [{ id: 'f1' }] })
+  world.plugin.last.input.listener.ended('the plugin stopped')
+  await expect(written.then(() => taken)).rejects.toThrow('ended')
 })
 
 it('goes on treating a group as one when it is called a direct chat later', async () => {
