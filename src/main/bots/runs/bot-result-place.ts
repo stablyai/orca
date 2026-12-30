@@ -22,6 +22,7 @@ import { CONNECTOR_CLOUD_RESULT_PLACES_FEATURE } from '#shared/connector-cloud-f
 import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-contract'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { errorMessage } from '#shared/errors/error-message'
 import {
   ConnectorRefInexactError,
@@ -32,7 +33,6 @@ import { BOT_RUN_RESULT_COPY as COPY } from './bot-run-result-note'
 import type { ChannelLookup } from '../../automations/bot-automation-place-refs'
 import {
   getLocalChatActions,
-  LocalPlaceRefusedError,
   NoSuchLocalPlaceError,
   type LocalChatActionRuntime,
   type LocalResultPlace,
@@ -50,8 +50,11 @@ import {
   type PostToOwnerRuntime
 } from '../../local-connectors/post-to-owner'
 
-// A cold list asks every one of the bot's workspaces and servers.
-const CLOUD_PLACES_TIMEOUT_MS = 30_000
+// Together under the 30 seconds a caller waits: the connection, then the list. Apps on this computer stop
+// after 10 seconds themselves, with what they have by then.
+const CLOUD_CONNECT_LIMIT_MS = 10_000
+const CLOUD_PLACES_LIMIT_MS = 15_000
+const LOCAL_PLACES_LIMIT_MS = 12_000
 
 type ResultPlace = Extract<AutomationBotResultsTo, object>
 type ChannelResult = Extract<ResultPlace, { channel: string }>
@@ -69,9 +72,12 @@ export type ResultPlaceLookup = (
   ...asked: Parameters<ChannelLookup>
 ) => ReturnType<ChannelLookup>
 
+const resultRefSource = (written: string) =>
+  /^feishu:/i.test(written) ? 'lark' : explicitRefSourceOf(written)
+
 /** The app a saved result place is in. */
 export function resultPlaceApp(place: ChannelResult): ChatAppSource {
-  const source = explicitRefSourceOf(place.ref ?? place.channel)
+  const source = resultRefSource(place.ref ?? place.channel)
   return source && isChatAppSource(source) ? source : 'slack'
 }
 
@@ -88,7 +94,7 @@ export function resultPlaceLookup(
         : await cloudPlace(cloud(), cloudFeatures(), app, bot, written, askers)
       return { channel: ref, ref, label }
     }
-    const named = /^feishu:/i.test(written) ? 'lark' : explicitRefSourceOf(written)
+    const named = resultRefSource(written)
     const others = connected.filter((app) => app !== 'slack')
     if (named === 'slack' || (!named && others.length === 0)) {
       return await inSlack()
@@ -142,18 +148,26 @@ export async function botResultPlaces(
   bot: Bot,
   { query, saved }: { query?: string; saved?: string }
 ): Promise<BotResultPlaces> {
-  const apps = botResultApps(bot)
-  const savedApp = saved ? explicitRefSourceOf(saved) : null
-  const savedLocalApp = savedApp && isLocalChatAppSource(savedApp) ? savedApp : null
+  const connected = botResultApps(bot)
+  // Orca Cloud lists no Teams channels yet.
+  const apps = connected.filter((app) => app !== 'teams')
   const inCloud = apps.filter((app) => !isLocalChatAppSource(app))
-  const [clouds, locals, savedLocally] = await Promise.all([
-    cloudPlaces(cloud, bot, inCloud, { query, saved: savedLocalApp ? undefined : saved }),
-    query ? [] : Promise.all(apps.filter(isLocalChatAppSource).map(listLocal)),
-    savedLocalApp ? savedLocalPlace(savedLocalApp) : undefined
+  const savedApp = saved ? resultRefSource(saved) : null
+  const savedAt = savedApp && isLocalChatAppSource(savedApp) ? groupOf(saved!) : undefined
+  // Only our own records say so: a list says nothing of a place it lacks.
+  const isGone =
+    savedAt === null ||
+    (savedApp !== null && isChatAppSource(savedApp) && !connected.includes(savedApp))
+  const [clouds, locals] = await Promise.all([
+    cloudPlaces(cloud, bot, inCloud, {
+      query,
+      saved: inCloud.some((app) => app === savedApp) ? saved : undefined
+    }),
+    query ? [] : Promise.all(apps.filter(isLocalChatAppSource).map(listLocal))
   ])
-  const appGone = savedApp && isChatAppSource(savedApp) && !apps.includes(savedApp)
-  const answered = savedLocalApp ? savedLocally : clouds?.saved
-  const now = appGone ? { gone: true as const } : answered
+  const listed =
+    savedAt && locals.flatMap(({ places }) => places).find(({ ref }) => groupOf(ref) === savedAt)
+  const now = isGone ? { gone: true as const } : listed ? { name: listed.name } : clouds?.saved
   const lists = clouds && [...clouds.lists, ...locals]
   const inState = (state: LocalResultPlaces['state']) =>
     (lists ?? []).filter((list) => list.state === state).map(({ app }) => app)
@@ -169,20 +183,14 @@ export async function botResultPlaces(
     ...(now ? { saved: now } : {})
   }
 
-  async function listLocal(app: LocalChatAppSource) {
-    const list = await getLocalChatActions(app)
-      ?.resultPlaces(runtime, bot)
-      .catch(() => null)
-    return { app, places: [], state: 'failed' as const, ...list }
+  function groupOf(ref: string): string | null {
+    return localGroupConversation(bot, ref.replace(/^feishu:/i, 'lark:'))?.externalId ?? null
   }
 
-  async function savedLocalPlace(app: LocalChatAppSource): Promise<SavedResultPlace | undefined> {
-    try {
-      return { name: (await localPlace(runtime, app, bot, saved!, undefined)).label }
-    } catch (error) {
-      const refused = [NoSuchLocalPlaceError, LocalPlaceRefusedError]
-      return refused.some((kind) => error instanceof kind) ? { gone: true } : undefined
-    }
+  async function listLocal(app: LocalChatAppSource) {
+    const listing = getLocalChatActions(app)?.resultPlaces(runtime, bot)
+    const list = listing && (await withTimeout(listing, LOCAL_PLACES_LIMIT_MS, null))
+    return { app, places: [], state: 'failed' as const, ...list }
   }
 }
 
@@ -221,24 +229,28 @@ async function cloudPlaces(
   if (apps.length === 0) {
     return { lists: [] }
   }
-  const failed = { lists: apps.map((app) => ({ app, places: [], state: 'failed' as const })) }
-  const features = await cloud?.withConnection(async () => cloud.cloudFeatures())
+  const failed = (which: readonly ChatAppSource[]) => ({
+    lists: which.map((app) => ({ app, places: [], state: 'failed' as const }))
+  })
+  const connection = cloud?.withConnection(async () => cloud.cloudFeatures())
+  const features = connection && (await withTimeout(connection, CLOUD_CONNECT_LIMIT_MS, null))
   if (!cloud || !features) {
-    return failed
+    return failed(apps)
   }
   if (!features.has(CONNECTOR_CLOUD_RESULT_PLACES_FEATURE)) {
     return null
   }
-  const answer = await cloud.call(
+  const taken = apps.filter((app) => !notTakenByCloud(app, features))
+  const call = cloud.call(
     `${CONNECTOR_PATHS.bots}/${encodeURIComponent(bot.id)}/result-places`,
     { search: asked.query, saved: asked.saved },
     CloudPlaces,
-    { timeoutMs: CLOUD_PLACES_TIMEOUT_MS }
+    { timeoutMs: CLOUD_PLACES_LIMIT_MS }
   )
-  if (!answer.ok) {
-    return failed
+  const answer = await withTimeout(call, CLOUD_PLACES_LIMIT_MS, null)
+  if (!answer?.ok) {
+    return failed(taken)
   }
-  const taken = apps.filter((app) => !notTakenByCloud(app, features))
   const lists = taken.flatMap((app) => {
     const list = answer.value.apps.find(({ source }) => source === app)
     return list ? [{ app, places: list.places, state: list.state }] : []

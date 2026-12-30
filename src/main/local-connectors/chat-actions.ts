@@ -37,9 +37,6 @@ export type LocalActionContext = {
 /** The app looked through all its places and has none by those words. */
 export class NoSuchLocalPlaceError extends Error {}
 
-/** The app says for certain that nothing can be posted in that place any more. */
-export class LocalPlaceRefusedError extends Error {}
-
 /** A group a bot's results may go to, as its app names it. */
 export type LocalResultPlace = {
   ref: string

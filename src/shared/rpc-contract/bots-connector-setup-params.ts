@@ -96,7 +96,7 @@ export const BotResultPlacesAsk = lazyZodSchema(() =>
   z.object({
     botId: Id,
     query: z.string().trim().min(1).max(80).optional(),
-    saved: z.string().max(512).optional()
+    saved: z.string().trim().max(512).optional()
   })
 )
 export const BotTeamsBot = lazyZodSchema(() => z.object({ botId: Id }))

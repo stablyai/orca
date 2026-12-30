@@ -54,7 +54,9 @@ export class SessionOutputPlane {
   private readonly canSuspendExternal: (() => boolean) | undefined
   private readonly readTerminalOwner: (() => TerminalOwner | undefined) | undefined
   private attachedClients: AttachedClient[] = []
-  private readonly pendingOutput = new SessionPendingOutputBuffer()
+  private readonly pendingOutput = new SessionPendingOutputBuffer(() =>
+    this.emulatorSlot.getSnapshot({ scrollbackRows: 0 })
+  )
   private _outputSequence = 0
   // Main counts a new session's stream from its first attach, so bytes emitted before it (ConPTY's startup preamble) stay out of the sequence.
   private streamOpened = false
@@ -291,9 +293,15 @@ export class SessionOutputPlane {
   takePendingOutput(
     includeSnapshot: boolean,
     releasedHeldBytes: string,
-    takeSnapshot: () => TerminalSnapshot | null
+    takeSnapshot: () => TerminalSnapshot | null,
+    wantsOverflowTail?: boolean
   ): TakePendingOutputResult {
-    return this.pendingOutput.take(includeSnapshot, releasedHeldBytes, takeSnapshot)
+    return this.pendingOutput.take(
+      includeSnapshot,
+      releasedHeldBytes,
+      takeSnapshot,
+      wantsOverflowTail
+    )
   }
 
   /** Invalidate the read surface without freeing the emulator yet. */
