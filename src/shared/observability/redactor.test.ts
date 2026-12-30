@@ -87,6 +87,7 @@ describe('redactor — labeled key-value', () => {
       'request client_token=\n  auth_token="[redacted:labeled-kv]"'
     ],
     ['token:\n  db_passwd: "my secret words"', 'token:\n  db_passwd: "[redacted:labeled-kv]"'],
+    ['token:\npassword: hunter2', 'token:\n[redacted:labeled-kv]'],
     ['{"refresh_token":\n "my value"}', '{"refresh_token":\n "[redacted:labeled-kv]"}'],
     ['password:\n  hunter2abc', '[redacted:labeled-kv]'],
     ['token:\r\n  "my secret words"', '[redacted:labeled-kv]'],

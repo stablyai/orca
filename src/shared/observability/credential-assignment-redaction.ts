@@ -3,6 +3,8 @@ const CREDENTIAL_ASSIGNMENT = /(?<![\w-])(?:\\?["'])?([\w-]+)(?:\\?["'])?\s*[:=]
 // Quotes must close around the name: `"secret=a b"` is the outer label's value.
 const LINE_ASSIGNMENT =
   /(?<=[\r\n\u2028\u2029][^\S\r\n\u2028\u2029]*)(\\?["']|)([\w-]+)\1[^\S\r\n\u2028\u2029]*[:=][^\S\r\n\u2028\u2029]*(?=[^\s=])/y
+const LINE_START_MARKER =
+  /(?<=[\r\n\u2028\u2029][^\S\r\n\u2028\u2029]*)(["']?)\[redacted:[\w-]+\]\1[^\S\r\n\u2028\u2029]*(?=[\r\n\u2028\u2029]|(?![\s\S]))/y
 const CREDENTIAL_NAME =
   /(?:apikey|token|secret|password|bearer|authorization|privkey|privatekey|secretkey)$/i
 const BARE_CREDENTIAL_NAME = /^(?:api[-_]?key|token|secret|password|bearer|authorization)$/i
@@ -61,6 +63,11 @@ function startsRedactedAssignment(input: string, start: number): boolean {
   )
 }
 
+function startsLineMarker(input: string, start: number): boolean {
+  LINE_START_MARKER.lastIndex = start
+  return LINE_START_MARKER.test(input)
+}
+
 /** Run after every other rule: a value taken here could otherwise hide the start of a longer secret from them. */
 export function redactShortPasswordAssignments(input: string): string {
   return SHORT_PASSWORD_LABEL.test(input)
@@ -85,7 +92,11 @@ export function redactCredentialAssignments(
     match = CREDENTIAL_ASSIGNMENT.exec(input)
   ) {
     const start = CREDENTIAL_ASSIGNMENT.lastIndex
-    if (!isCredential(match[1]!, start) || startsRedactedAssignment(input, start)) {
+    if (
+      !isCredential(match[1]!, start) ||
+      startsRedactedAssignment(input, start) ||
+      startsLineMarker(input, start)
+    ) {
       continue
     }
     const span = credentialValueSpan(input, start)
