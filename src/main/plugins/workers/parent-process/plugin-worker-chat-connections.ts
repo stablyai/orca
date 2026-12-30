@@ -106,6 +106,7 @@ export function createPluginWorkerChatConnections(
   ): Promise<unknown> =>
     sendPluginWorkerRequest(channel, CHAT_WORKER_METHODS[name], params, timeoutMs, name, signal)
   const connections = new Map<string, Live>()
+  const posts = createPostGate()
 
   function end(live: Live, reason: string): void {
     if (!live.over) {
@@ -143,18 +144,25 @@ export function createPluginWorkerChatConnections(
   }
 
   async function send(live: Live, post: ChatOutgoing): Promise<ChatSendResult> {
-    if (live.over) {
-      return { kind: 'later' }
+    if (live.over || posts.held()) {
+      return { kind: 'later', ...(live.over ? {} : { afterMs: 0 }) }
     }
     try {
       const result = readChatSendResult(
-        await request('send', { connection: live.id, post }, CHAT_CALL_TIMEOUT_MS, live.gone.signal)
+        await posts.track(
+          request('send', { connection: live.id, post }, CHAT_CALL_TIMEOUT_MS, live.gone.signal)
+        )
       )
       return result.kind === 'never' && result.text !== undefined
         ? { ...result, text: live.ownerText(result.text) }
         : result
     } catch (error) {
       log('warn', `${live.input.app}: send failed: ${live.ownerText(errorMessage(error))}`)
+      if (errorCode(error) === 'timeout') {
+        // Its process may be stuck, and then every other post would be lost the same way. Closing
+        // shows it, and ends the process if need be.
+        end(live, 'a post got no answer')
+      }
       return { kind: 'unknown' }
     }
   }
@@ -295,10 +303,36 @@ export function createPluginWorkerChatConnections(
       return null
     },
 
+    holdPosts: posts.hold,
+
     /** The worker is closing or gone. */
     endAll(reason: string): void {
       for (const live of connections.values()) {
         end(live, reason)
+      }
+    }
+  }
+}
+
+/** Knows the posts under way. While it is held, none may start. */
+function createPostGate() {
+  const underWay = new Set<Promise<unknown>>()
+  let holds = 0
+  return {
+    held: (): boolean => holds > 0,
+    async track<T>(post: Promise<T>): Promise<T> {
+      underWay.add(post)
+      try {
+        return await post
+      } finally {
+        underWay.delete(post)
+      }
+    },
+    async hold(): Promise<() => void> {
+      holds += 1
+      await Promise.allSettled(underWay)
+      return () => {
+        holds -= 1
       }
     }
   }

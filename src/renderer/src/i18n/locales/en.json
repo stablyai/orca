@@ -17171,7 +17171,8 @@
           "uncompared": "Orca couldn’t compare this version with the one you approved. Check what it can access before you update.",
           "newInVersion": "New in this version:",
           "titleMany": "Review {{value0}} updates",
-          "history": "See its changes on {{value0}}"
+          "history": "See its changes on {{value0}}",
+          "chatApp": "Asks for nothing new. Orca asks before every update of a plugin that connects a chat app."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "its publisher",
@@ -17194,7 +17195,8 @@
           "failed": "Couldn’t update {{value0}}",
           "morePlugins": "and {{value0}} more plugins",
           "uncompared": "Orca couldn’t compare it with the version you approved.",
-          "held": "{{value0}} changed after you reviewed it, so it waits for your review in Settings → Plugins."
+          "held": "{{value0}} changed after you reviewed it, so it waits for your review in Settings → Plugins.",
+          "chatAppTitle": "{{value0}} {{value1}} needs your approval"
         },
         "PluginInstallTrustDialog": {
           "titleFolder": "Make sure you trust this folder",
@@ -22261,10 +22263,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Manage agents",
           "986f946354": "Blank Terminal",
           "579c768bde": "No agents match your search.",
-          "48c6a5a9b4": "Search agents...",
           "9c6b59fe58": "Set as default",
           "1b0d6965fa": "Current default"
         },
@@ -23243,6 +23243,7 @@
         "close": "Close",
         "listLabel": "Agents",
         "untitled": "Untitled agent",
+        "dismiss": "Dismiss",
         "dismissAll": "Dismiss all",
         "retry": "Retry",
         "stateStopped": "Stopped",
@@ -23977,6 +23978,7 @@
         "exitPlanMode": "Exit plan mode",
         "sendShortcutHint": "{{shortcut}} to send",
         "alternateSteerHint": "{{shortcut}} to steer",
+        "escapeAgainToStop": "Press Esc again to stop",
         "alternateInterruptHint": "{{shortcut}} to interrupt & send",
         "previewQueue": "Queue",
         "previewSteer": "Steer",
@@ -26375,7 +26377,6 @@
       "handOffToAnotherAgent": "Hand Off to Agent",
       "untitledSession": "Current session",
       "agent": "Agent",
-      "selectAgent": "Select an Agent",
       "detectingAgents": "Detecting Agents on this workspace host…",
       "detectionFailed": "Could not detect Agents on this workspace host.",
       "noAgents": "No enabled agents were detected on this workspace host.",
@@ -26525,6 +26526,15 @@
         "sendShortcutCopy": "Choose {{shortcut}} or {{shiftShortcut}} to add new lines with Enter.",
         "sendShortcutSearchNewLine": "new line",
         "sendShortcutSearchShortcut": "keyboard shortcut",
+        "escapeToStopTitle": "Stop with Esc",
+        "escapeToStopCopy": "How many times to press Esc in the message box to stop the agent. The Stop button always takes one click.",
+        "escapeToStopOptionStop": "Press once",
+        "escapeToStopOptionConfirm": "Press twice",
+        "escapeToStopOptionIgnore": "Do nothing",
+        "escapeToStopSearchEscape": "escape",
+        "escapeToStopSearchStop": "stop",
+        "escapeToStopSearchTwice": "press twice",
+        "escapeToStopSearchNothing": "do nothing",
         "followUpBehaviorCopy": "Hold messages and images until the turn ends. Cmd/Ctrl+Enter reverses this for one message. With an empty box, it sends the first queued message now.",
         "behaviorTitle": "Behavior",
         "resumeSearchUpdate": "update",
@@ -27295,10 +27305,6 @@
       "runChatUnavailable": "Run chat is unavailable. Showing its workspace; any saved output remains in Run Details.",
       "runTerminalUnavailable": "Run terminal is unavailable."
     },
-    "agentCombobox": {
-      "clearSelection": "Clear agent selection",
-      "startInTerminal": "Start {{value0}} in a terminal"
-    },
     "newWorkspace": {
       "agentOptional": "Agent [Optional]",
       "createDescription": "Choose the project and workspace name. Select an agent if you want to start one.",
@@ -27566,6 +27572,7 @@
       "fileOwnerResolveFailed": "Failed to resolve file owner."
     },
     "agentNotes": {
+      "customCliUnavailable": "Your notes are still editable. Choose a built-in agent if available.",
       "targetSelected": "selected",
       "targetActive": "active",
       "empty": "No notes to send.",
@@ -27735,6 +27742,10 @@
         "close": "Close",
         "closeAgent": "Close agent"
       }
+    },
+    "paneHeader": {
+      "split": "Split",
+      "buttons": "Header buttons"
     }
   },
   "dashboardPopout": {
@@ -31413,7 +31424,11 @@
     "bots": "Bots",
     "models": "Models",
     "searchBotsAndModels": "Search bots and models",
-    "countMore": "{{count}} more"
+    "countMore": "{{count}} more",
+    "showFewer": "Show fewer",
+    "jumpTo": "Jump to",
+    "runsOn": "Runs on",
+    "botOwnSettings": "Model and reasoning are set in each bot’s settings."
   },
   "automations": {
     "botPaused": "{{bot}} is paused",
@@ -35557,6 +35572,12 @@
       "sessionRefused": "\"{{automation}}\" couldn't start.",
       "askedYou": "{{bot}} asked you",
       "accessAsked": "{{person}} asked to use {{bot}}",
+      "answerNotSent": "{{bot}}'s answer didn't reach {{app}}",
+      "answerRefused": "{{app}} refused it. The answer is in Orca.",
+      "answerLate": "{{app}} is not taking it yet. Orca keeps trying for a day.",
+      "answerTooOld": "{{app}} did not take it within a day. The answer is in Orca.",
+      "answerMayMiss": "Part of {{bot}}'s answer may be missing in {{app}}",
+      "answerUnsure": "{{app}} did not confirm this part:",
       "webhookNeedsLook": "{{bot}}'s webhook needs a look",
       "webhookRefusals": "\"{{automation}}\" refused {{refused}} calls in the last 10 minutes. If you don't expect them, pause it.",
       "webhookHourlyCap": "\"{{automation}}\" reached its {{limit}} runs an hour; more calls wait. To stop them, pause it."
@@ -35898,7 +35919,16 @@
       "removeConfirm": "Remove",
       "removeFailed": "Could not remove {{app}}.",
       "through": "Through the plugin {{plugin}}",
-      "removeAction": "Remove {{app}}…"
+      "removeAction": "Remove {{app}}…",
+      "notRunning": "The plugin {{plugin}} isn’t running.",
+      "loginRejected": "{{service}} didn’t accept that login.",
+      "otherAccount": "That login belongs to another account.",
+      "signedOut": "{{app}} signed {{name}} out. Reconnect to continue.",
+      "blocked": "{{app}} doesn’t let {{name}} in.",
+      "loginLost": "Its saved login is gone. Reconnect to continue.",
+      "credentialsUnreadable": "Couldn’t read the saved logins of plugins’ chat apps on {{host}}. They may have been saved by another copy of Orca. If you set it up again, all of them have to be entered again, for every agent on this computer.",
+      "howToAsk": "Direct message <code>{{handle}}</code>, or mention it in a group. Reply to its messages to continue.",
+      "says": "{{app}} says: {{text}}"
     },
     "lark": {
       "setup": {
@@ -37030,6 +37060,8 @@
     "usage": {
       "blockedUntilReset": "Blocked until the {{window}} limit resets in {{duration}}",
       "blockedUntilResetUnknown": "Blocked until the {{window}} limit resets",
+      "limitReached": "{{limit}} limit reached · {{usage}}",
+      "modelWeekly": "{{model}} weekly",
       "cursorModelsPool": "Cursor Models"
     }
   },
