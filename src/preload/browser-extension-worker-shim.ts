@@ -34,6 +34,7 @@ import {
   installBrowserExtensionStorageSync,
   PRELOAD_STORAGE_SYNC_CONSTANTS
 } from './browser/extensions/storage/browser-extension-storage-sync'
+import { isRecord } from '#shared/validation/record'
 
 /**
  * Orca's API shim for extension service workers, bundled into one standalone script that the
@@ -49,9 +50,6 @@ const RECONNECT_DELAY_MS = 1000
 
 // Why captured now: extension code that wraps fetch later must not see or break Orca's calls.
 const nativeFetch = globalThis.fetch.bind(globalThis)
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === 'object'
 
 function isReply(value: unknown): value is BrowserExtensionInvokeReply {
   return (
