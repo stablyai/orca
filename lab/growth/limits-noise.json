@@ -1,0 +1,20 @@
+{
+  "x64 key p50": 3.676,
+  "x64 key p99": 9.492,
+  "x64 key max": 23.205,
+  "x64 request p50": 0.059,
+  "x64 request p99": 236.008,
+  "x64 request max": 627.62,
+  "x64 cpu": 1.102,
+  "x64 mb60": 20.935,
+  "x64 daemon60": 2.676,
+  "arm64 key p50": 0.165,
+  "arm64 key p99": 3.776,
+  "arm64 key max": 10.226,
+  "arm64 request p50": 0.034,
+  "arm64 request p99": 258.999,
+  "arm64 request max": 678.979,
+  "arm64 cpu": 0.882,
+  "arm64 mb60": 22.222,
+  "arm64 daemon60": 3.354
+}
