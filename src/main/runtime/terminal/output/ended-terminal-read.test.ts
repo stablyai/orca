@@ -68,6 +68,28 @@ it.each([
   expect((await runtime.parts.queries.readTerminal(handle)).tail).toEqual(['% codex', '%'])
 })
 
+it('keeps a 60k line split across PTY chunks for cursor reads before and after exit', async () => {
+  const { runtime, handle } = await terminalThatPrinted('')
+  runtime.parts.ingestion.onPtyData('pty-1', 'z'.repeat(17_000), 2)
+  runtime.parts.ingestion.onPtyData('pty-1', 'z'.repeat(23_000), 3)
+  runtime.parts.ingestion.onPtyData('pty-1', `${'z'.repeat(20_000)}\n`, 4)
+
+  const live = await runtime.parts.queries.readTerminal(handle, { cursor: 0 })
+  expect(live).toMatchObject({ truncated: false, limited: false, nextCursor: '1' })
+  expect(live.tail).toEqual(['z'.repeat(60_000)])
+
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
+  const ended = await runtime.parts.queries.readTerminal(handle, { cursor: 0 })
+  expect(ended).toMatchObject({ truncated: true, nextCursor: '1' })
+  expect(ended.tail).toEqual(['z'.repeat(32_768)])
+
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 1 })).toMatchObject({
+    tail: [],
+    truncated: false,
+    nextCursor: '1'
+  })
+})
+
 it('says when an ended terminal no longer has the lines a cursor asks for', async () => {
   const lines = Array.from({ length: 300 }, (_, index) => `line ${index}\r\n`)
   const { runtime, handle } = await terminalThatPrinted(lines.join(''))

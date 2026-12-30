@@ -3,6 +3,7 @@ import {
   ptyFiledIn,
   type RuntimePtyWorktreeRecord
 } from '../../records/runtime-terminal-state-records'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { DEFAULT_TERMINAL_READ_LIMIT, MAX_TERMINAL_PREVIEW_CHARS } from './terminal-tail-limits'
 import type { TerminalTailLineSource } from './terminal-tail-state'
 
@@ -12,6 +13,7 @@ export type EndedTerminalOutput = {
   completed: string[]
   linesTotal: number
   truncated: boolean
+  oldestCompletedLineSliced?: boolean
 }
 
 /** Runs as its process ends. A repeated exit report finds the output released and keeps the first. */
@@ -20,11 +22,13 @@ export function keepEndedTerminalOutput(pty: RuntimePtyWorktreeRecord, endedOnIt
     pty.endedOutput = null
   } else if (pty.connected || pty.tailBuffer.length > 0 || pty.tailPartialLine !== '') {
     const last = readHeldPtyTail('', pty, {})
+    const whole = lastWholeLines(pty.tailTranscriptBuffer)
     pty.endedOutput = {
       preview: detached(last.tail),
-      completed: detached(lastWholeLines(pty.tailTranscriptBuffer)),
+      completed: detached(whole.lines),
       linesTotal: pty.tailLinesTotal,
-      truncated: last.truncated || last.limited === true
+      truncated: last.truncated || last.limited === true,
+      oldestCompletedLineSliced: whole.slicedFirstLine
     }
   }
 }
@@ -40,7 +44,10 @@ export function forgetEndedTerminalOutputs(
   }
 }
 
-function lastWholeLines(lines: TerminalTailLineSource): string[] {
+function lastWholeLines(lines: TerminalTailLineSource): {
+  lines: string[]
+  slicedFirstLine: boolean
+} {
   const kept = lines.slice(-DEFAULT_TERMINAL_READ_LIMIT)
   let chars = 0
   let start = kept.length
@@ -48,7 +55,14 @@ function lastWholeLines(lines: TerminalTailLineSource): string[] {
     start -= 1
     chars += kept[start]!.length
   }
-  return kept.slice(start)
+  const last = kept.at(-1)
+  if (start === kept.length && last !== undefined) {
+    return {
+      lines: [sliceTailAtCodeUnitLimit(last, MAX_TERMINAL_PREVIEW_CHARS)],
+      slicedFirstLine: last.length > MAX_TERMINAL_PREVIEW_CHARS
+    }
+  }
+  return { lines: kept.slice(start), slicedFirstLine: false }
 }
 
 /** Copies the lines: a short slice would keep its whole output chunk in memory. */

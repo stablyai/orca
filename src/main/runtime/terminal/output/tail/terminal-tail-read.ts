@@ -55,6 +55,7 @@ export function readTerminalTail(args: {
   partialLine: string
   completedLineCount: number
   bufferTruncated: boolean
+  oldestCompletedLineSliced?: boolean
   cursor?: number
   limit?: number
 }): RuntimeTerminalRead {
@@ -86,7 +87,8 @@ export function readTerminalTail(args: {
       handle: args.handle,
       status: args.status,
       tail,
-      truncated: args.cursor < oldestCursor,
+      truncated:
+        args.cursor < oldestCursor || (startIndex === 0 && args.oldestCompletedLineSliced === true),
       limited: tail.length < availableCount,
       oldestCursor: String(oldestCursor),
       nextCursor: String(nextCursor),

@@ -58,12 +58,9 @@ export function appendNormalizedToTailBuffer(
     }
   }
 
+  const boundedPreviousPartialLine = sliceTailAtCodeUnitLimit(previousPartialLine, MAX_TAIL_CHARS)
   // Why: fullscreen TUIs emit long newline-free redraw streams; keep the line transcript for pagination but bound partial-line work.
-  const previousPartialWasCapped = previousPartialLine.length > MAX_TAIL_PARTIAL_CHARS
-  const boundedPreviousPartialLine = sliceTailAtCodeUnitLimit(
-    previousPartialLine,
-    MAX_TAIL_PARTIAL_CHARS
-  )
+  const previousPartialWasCapped = boundedPreviousPartialLine.length > MAX_TAIL_PARTIAL_CHARS
   const combinedChunk =
     boundedPreviousPartialLine.length > 0
       ? `${boundedPreviousPartialLine}${normalizedChunk}`
@@ -115,7 +112,8 @@ export function appendNormalizedToTailBuffer(
   }
   const partialResult = applyTerminalLineControls(segments.partialSegment)
   const nextPartialLine = retainPartialLineBlanks(partialResult.text)
-  const boundedNextPartial = sliceTailAtCodeUnitLimit(nextPartialLine, MAX_TAIL_PARTIAL_CHARS)
+  // Why: plain lines up to MAX_TAIL_CHARS keep their start across chunks; only TUI redraw partials cap at 4k.
+  const boundedNextPartial = sliceTailAtCodeUnitLimit(nextPartialLine, MAX_TAIL_CHARS)
   const retainedPartialLine = ownRetainedString(boundedNextPartial)
   const newCompleteLines = segments.completeLineCount
   const omittedNewCompleteLines = newCompleteLines - newlyCompletedLines.length
@@ -163,9 +161,9 @@ export function appendNormalizedToTailBuffer(
   }
 
   const truncated =
-    previousPartialWasCapped ||
+    previousPartialLine.length > MAX_TAIL_CHARS ||
     omittedNewCompleteLines > 0 ||
-    nextPartialLine.length > MAX_TAIL_PARTIAL_CHARS ||
+    nextPartialLine.length > MAX_TAIL_CHARS ||
     builtTruncated
 
   const redrawCursor =
