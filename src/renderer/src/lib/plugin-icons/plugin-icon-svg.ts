@@ -161,6 +161,18 @@ function hasTextDecoration(element: Element): boolean {
   return Boolean(value && value !== 'none')
 }
 
+function hasRenderedText(element: Element): boolean {
+  if (hasDirectText(element)) {
+    return true
+  }
+  return Array.from(element.getElementsByTagName('*')).some(
+    (descendant) =>
+      (descendant.localName === 'text' || descendant.localName === 'tspan') &&
+      !descendant.closest(NON_RENDERED_CONTAINERS) &&
+      hasDirectText(descendant)
+  )
+}
+
 /** Whether any painted shape falls back to SVG's default black fill. */
 function hasDefaultFill(root: Element): boolean {
   return Array.from(root.getElementsByTagName('*')).some((element) => {
@@ -170,7 +182,7 @@ function hasDefaultFill(root: Element): boolean {
     if (
       (element.localName === 'text' || element.localName === 'tspan') &&
       !hasDirectText(element) &&
-      !hasTextDecoration(element)
+      !(hasTextDecoration(element) && hasRenderedText(element))
     ) {
       return false
     }

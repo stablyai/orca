@@ -76,6 +76,11 @@ describe('sanitizePluginIconSvg', () => {
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><text y="12" text-decoration="underline"><tspan fill="currentColor">A</tspan></text></svg>`
     )
     expect(decoratedParent?.monochrome).toBe(false)
+
+    const emptyDecoratedSibling = sanitizePluginIconSvg(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><text y="12"><tspan fill="currentColor">A</tspan><tspan text-decoration="underline"/></text></svg>`
+    )
+    expect(emptyDecoratedSibling?.monochrome).toBe(true)
   })
 
   it('strips unsafe elements and attributes inside text', () => {
