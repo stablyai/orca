@@ -5277,8 +5277,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Bu yürütme ana makinesi için çalışma alanı bağlantı noktaları kullanılamıyor.",
-        "managementUnsupported": "Bağlı çalışma zamanı, çalışma alanı bağlantı noktası yönetimini henüz desteklemiyor."
+        "targetUnavailable": "Bu yürütme ana makinesi için çalışma alanı bağlantı noktaları kullanılamıyor."
       }
     },
     "hooks": {
@@ -9279,9 +9278,7 @@
           "confirmHost": "{{host}} üzerinde.",
           "confirmPermanent": "Bu işlem geri alınamaz.",
           "failed": "Beceriler silinemedi",
-          "hostUnavailable": "Seçili makineye ulaşılamadı. Yenileyin ve tekrar deneyin.",
           "hostUnresolved": "Bu becerilerin sahibi olan makine hala aranıyor.",
-          "hostUpdateRequired": "Becerileri silmek için seçili makinede Orca'yı güncelleyin.",
           "nothingOne": "Bu beceri buradan silinemez.",
           "placementSummaryParts": "{{roots}} genelinde {{parts}} kaldırır.",
           "placementJoin": " ve ",
@@ -12336,12 +12333,6 @@
           "ed3e3f069d": "Bu işlem, kayıtlı sunucuyu Orca'dan kaldırır. Yeni projeler için varsayılan ana makineyi değiştirmez.",
           "d25f0688b1": "Kaldır",
           "4b5c6d7e8f": "Bildirilen özellik yok",
-          "hostModelCapabilityUnknown": "Sunucu model desteği: sunucu özellikleri kontrol ediliyor",
-          "hostModelCapabilitySupported": "Sunucu model desteği: hazır",
-          "hostModelCapabilityMissing": "Sunucu model desteği: {{value0}} için sunucuyu güncelleyin",
-          "hostModelCapabilityProjectSetup": "proje kurulumu",
-          "hostModelCapabilityTaskSourceContext": "görev kaynağı bağlamı",
-          "hostModelCapabilityWorkspaceRunContext": "çalışma alanı çalıştırma bağlamı",
           "serverConnected": "Bağlandı",
           "serverWorkspaceWindowClosed": "Çalışma alanı penceresi kapalı",
           "serverRuntimeUnavailable": "Orca kullanılamıyor",
@@ -18988,6 +18979,13 @@
             "createInProgress": "PR oluşturuluyor...",
             "workspaceHostUnresolved": "Çalışma alanının sunucusu çözümlenemedi. Çalışma alanını yenileyip tekrar deneyin.",
             "branchDiscoveryFailed": "Branch'ler keşfedilemedi."
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "Temel branch, {{value0}}",
+            "pushAndCreateDraft": "Push Yap ve Taslak {{value0}} Oluştur",
+            "createDraft": "Taslak {{value0}} Oluştur",
+            "generate": "Başlık ve açıklama oluştur",
+            "stop": "Başlık ve açıklama oluşturmayı durdur"
           }
         }
       },
@@ -22572,7 +22570,6 @@
         "selectedProjectCount_one": "{{count}} seçili proje",
         "currentAccount": "Geçerli hesap",
         "statusCheckingCapabilities": "sunucu özellikleri kontrol ediliyor",
-        "statusServerUpdateForTaskSources": "görev kaynakları için sunucu güncellemesi gerekli",
         "statusProviderAuthNeeded": "sağlayıcı kimlik doğrulaması gerekli",
         "statusSourceToolUnavailable": "kaynak aracı kullanılamıyor",
         "statusProviderUnsupported": "sağlayıcı bu sunucuda desteklenmiyor",
@@ -23878,6 +23875,7 @@
       },
       "notices": {
         "contextCleared": "Bağlam temizlendi",
+        "hook": "Kanca: {{reason}}",
         "compaction": "Bağlam sıkıştırıldı",
         "configurationWarning": "{{agent}}: Yapılandırma uyarısı. Ayrıntıları görüntüleyin.",
         "deprecationNotice": "{{agent}}: Kullanımdan kaldırma bildirimi. Ayrıntıları görüntüleyin.",
@@ -27720,6 +27718,10 @@
         "close": "Kapat",
         "closeAgent": "Ajanı kapat"
       }
+    },
+    "paneHeader": {
+      "split": "Böl",
+      "buttons": "Başlık düğmeleri"
     }
   },
   "dashboardPopout": {
@@ -31501,8 +31503,7 @@
         "jobProjectNotFound": "Bu işin GitLab projesi bulunamadı.",
         "jobLogFailed": "İş günlüğü yüklenemedi: {{detail}}",
         "issueSearchUpdateRequired": "Sorunları aramak için daha yeni bir Orca sunucusu gerekir. Sunucuyu güncelleyip yeniden deneyin.",
-        "mrInvolvementUpdateRequired": "Merge request’leri katılımınıza göre filtrelemek için daha yeni bir Orca sunucusu gerekir. Sunucuyu güncelleyip yeniden deneyin.",
-        "readyForReviewUpdateRequired": "Bir merge request’i hazır olarak işaretlemek için daha yeni bir Orca sunucusu gerekir. Sunucuyu güncelleyip yeniden deneyin."
+        "mrInvolvementUpdateRequired": "Merge request’leri katılımınıza göre filtrelemek için daha yeni bir Orca sunucusu gerekir. Sunucuyu güncelleyip yeniden deneyin."
       }
     },
     "startPoint": {
@@ -34408,6 +34409,8 @@
       "answerTooOld": "{{app}} yanıtı bir gün içinde kabul etmedi. Yanıt Orca’da.",
       "answerMayMiss": "{{bot}} yanıtının bir bölümü {{app}} uygulamasında eksik olabilir",
       "answerUnsure": "{{app}} şu bölümü onaylamadı:",
+      "chatClosed": "Sohbete biri katıldı, bu yüzden bot artık orada okumuyor ve yazmıyor. Birlikte devam etmek için botla yeni bir grup oluşturun.",
+      "chatStopped": "{{bot}}, {{app}} içindeki bir doğrudan sohbette durdu",
       "webhookNeedsLook": "{{bot}} webhook’unun kontrol edilmesi gerekiyor",
       "webhookRefusals": "\"{{automation}}\" son 10 dakikada {{refused}} çağrıyı reddetti. Beklemiyorsanız duraklatın.",
       "webhookHourlyCap": "\"{{automation}}\" saatte {{limit}} çalıştırma sınırına ulaştı; diğer çağrılar bekliyor. Durdurmak için duraklatın.",
@@ -35665,7 +35668,8 @@
       "loginLost": "Kayıtlı oturum bilgileri artık yok. Devam etmek için yeniden bağlan.",
       "credentialsUnreadable": "{{host}} üzerindeki eklenti sohbet uygulamalarının kayıtlı oturum bilgileri okunamadı. Başka bir Orca kopyası kaydetmiş olabilir. Yeniden kurarsan, bu bilgisayardaki her ajan için hepsinin yeniden girilmesi gerekir.",
       "howToAsk": "<code>{{handle}}</code> botuna doğrudan mesaj gönderin veya bir grupta etiketleyin. Devam etmek için mesajlarını yanıtlayın.",
-      "says": "{{app}} diyor ki: {{text}}"
+      "says": "{{app}} diyor ki: {{text}}",
+      "codeExpired": "Kodun süresi doldu."
     },
     "lark": {
       "setup": {
