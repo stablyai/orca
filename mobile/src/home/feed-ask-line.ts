@@ -20,7 +20,7 @@ const oneLine = (text: string | null | undefined) => text?.replace(/\s+/g, ' ').
 const SETUP_WORDS: ReadonlySet<string> = new Set(['cd', 'export', 'set', 'source', '.', 'unset'])
 // A compact condition can include separators before its body, as in if(true && test -f file).
 const SHELL_CONTROL_WORD =
-  /^(?:for|foreach|try|while|until|select|do|done|if|then|elif|else|fi|case|esac|function)(?:\(|$)/
+  /^(?:for|foreach|try|while|until|select|do|done|if|then|elif|else|fi|case|esac|function)(?:[({]|$)/i
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/
 
 // Only top-level separators count. Inside "$(...)" an inner command has its own quotes.
