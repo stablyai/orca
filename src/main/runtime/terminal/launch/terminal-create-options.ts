@@ -1,23 +1,23 @@
 import type { AttachedLaunchRole } from '#shared/agent-launch/permissions/attached-role-agent-args'
 import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type { WorktreeStartupFollowup } from '../../workspaces/startup/runtime-worktree-agent-startup'
-import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
+import type { WorktreeStartupLaunch } from '#shared/worktree/creation/launch-types'
 import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
-import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { AgentLaunchRuntime } from '#shared/agent-launch/startup/agent-launch-runtime'
+import type { SessionOptionValue } from '#shared/native-chat/input/native-chat-session-options'
 import type {
   AgentLaunchPreferences,
   AgentSessionExecutionClaim
-} from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
-import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { AgentLaunchTabViewerRule } from '../../../../shared/agent-launch/contracts/agent-launch-tab-publication'
-import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
+} from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { TerminalOscColorQueryReplyColors } from '#shared/terminal/protocol/queries/terminal-osc-color-reply'
+import type { RuntimeTerminalPresentation } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { AgentLaunchTabViewerRule } from '#shared/agent-launch/contracts/agent-launch-tab-publication'
+import type { SpawnIntent } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import type { ColorDevice } from '../view/terminal-view-attribute-store'
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
 

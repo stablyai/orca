@@ -8,7 +8,7 @@ export const BRIDGE_PAGE_CLIENT_ID = 'orca-page-client'
 const IDENTITY_FIELDS = ['client', 'mobileClient'] as const
 
 // Refuse unresolved placeholders rather than strip them; omitting identity changes the caller the page requested.
-export class BridgePageClientIdentityUnavailableError extends Error {
+class BridgePageClientIdentityUnavailableError extends Error {
   readonly code = 'bridge_client_identity_unavailable'
 
   constructor() {

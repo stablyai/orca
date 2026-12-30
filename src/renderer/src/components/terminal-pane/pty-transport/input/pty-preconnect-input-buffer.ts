@@ -61,6 +61,7 @@ export type PtyPreconnectInputBuffer = {
   flush: (writer: PreconnectInputWriter) => Promise<void>
   /** The rest now goes to another terminal, or the user is typing behind it. */
   withdrawSameTerminalOnly: () => void
+  discardPending: () => void
   clear: () => void
 }
 
@@ -148,17 +149,19 @@ export function createPtyPreconnectInputBuffer(
   for (const entry of initialEntries) {
     retain(createInput(entry.data, entry.kind, entry.inputKind))
   }
-  const clear = (): void => {
+  const discardPending = (): void => {
     const dropped = pending
     pending = []
     pendingCodeUnits = 0
-    buffering = false
-    const inFlight = activeAcceptedInput
-    activeAcceptedInput = null
-    inFlight?.resolve?.(false)
     for (const input of dropped) {
       input.resolve?.(false)
     }
+  }
+  const clear = (): void => {
+    buffering = false
+    activeAcceptedInput?.resolve?.(false)
+    activeAcceptedInput = null
+    discardPending()
     stopFlush()
   }
 
@@ -292,6 +295,7 @@ export function createPtyPreconnectInputBuffer(
     flush,
     withdrawSameTerminalOnly: () =>
       pending.filter((input) => input.sameTerminalOnly).forEach(withdraw),
+    discardPending,
     clear
   }
 }

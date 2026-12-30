@@ -1,6 +1,6 @@
 import type { Translate } from '../../i18n/mobile-i18n'
 
-export type LoadErrorDescription = {
+type LoadErrorDescription = {
   message: string
   /** Raw host or transport text, shown only behind a Details disclosure. */
   details: string | null

@@ -4,8 +4,8 @@ import type { OrchestrationDb } from '../../../../orchestration/db/orchestration
 import type { MessageRow, QuestionRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { resolveBareOrchestrationRecipient, resolveReplyRecipient } from './recipient-routing'
-import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import {
   deliverQuestionAnswer,
@@ -33,7 +33,7 @@ import { replyAccess } from './reply-access'
 import { replyToRemoteRunHome } from '../../../../orchestration/legacy-remote/reply-remote'
 import { replyOverPeerMail } from './peer-mail-reply'
 import { withAnswerNext } from '../receipt-next'
-import { ReplyParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { ReplyParams } from '#shared/rpc-contract/orchestration/orchestration-params'
 import {
   completionReportDispatchId,
   reportFollowUpAction
@@ -41,12 +41,12 @@ import {
 import {
   formatFinishedReportReplyRefusal,
   formatFinishedSenderReplyRefusal
-} from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+} from '#shared/orchestration/mailbox/orchestration-report-follow-up'
 import { readMessageSenderDispatch } from '../../../../orchestration/db/messages/message-sender-dispatch'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { orcaSessionIdOrHandle } from '../../../../orchestration/addressing/orchestration-party'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
-import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
+import { replySubject } from '#shared/orchestration/mailbox/reply-subject'
 import {
   isLegacyAttachmentRefusal,
   legacyAttachmentError,

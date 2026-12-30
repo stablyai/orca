@@ -18,7 +18,7 @@ import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { mergeLaunchEnv } from '../../../../../../orchestration/workers/attach/git-config-env'
 import type { AgentWorkersPart } from '../../../../../../orchestration/workers/agent-workers-part'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
-import { OPENCODE_RESUME_PREFERENCES_REFUSAL } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { OPENCODE_RESUME_PREFERENCES_REFUSAL } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 
 export async function probeWorkerOpenCodeModelLaunchSupport(
   workers: Pick<

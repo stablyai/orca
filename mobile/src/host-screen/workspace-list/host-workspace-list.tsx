@@ -15,6 +15,7 @@ import {
   HostWorkspaceListReopen,
   HostWorkspaceListStates
 } from '../../worktree/execution-hosts/host-workspace-list-states'
+import { selectHostWorkspaceListState } from '../../worktree/execution-hosts/host-workspace-list-state'
 import {
   getWorktreeDotStatus,
   hasWorktreeAgentState
@@ -24,13 +25,16 @@ import type {
   WorkspaceListItem,
   Worktree
 } from '../../worktree/workspace-list/workspace-list-types'
+import { MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../../src/shared/repository/appearance/repo-badge-color'
 import { getWorktreeCardDetails } from '../../../../src/shared/worktree/row-display/card-properties'
 import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
 import { useRepoLookById } from '../catalog/host-repo-looks'
 import { HostListHeader } from './host-list-header'
+import { HostListSkeleton } from './host-list-skeleton'
 import { useSlowPendingKeys } from './use-slow-pending-keys'
 import { FoldFooter, FoldRow } from '../../components/list/section-fold'
+import { ArrivalFade } from '../../components/motion/ArrivalFade'
 import { useHostListFolds } from './host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useHostMutationDrafts } from '../../query/host-mutation-drafts'
@@ -38,6 +42,7 @@ import type { HostScreenController } from '../use-host-screen-controller'
 import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-sections'
 import { swipeable, unsavedRename } from './host-workspace-row-edits'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { useLatch, useWaitOver } from '../../home/feed-preview-layout'
 import { SimpleSectionBlock } from '../../home/list-style/SimpleSectionHeading'
 import { SimpleWorkspaceRow } from '../../home/list-style/SimpleWorkspaceRow'
 import { isLastLineageChild } from '../../home/list-style/simple-workspace-fold'
@@ -48,6 +53,10 @@ import {
 } from '../../home/list-style/use-simple-workspace-parts'
 import { useLineageFolds } from '../../home/list-style/use-lineage-folds'
 import { useActiveWorktreeScroll } from '../../hooks/use-active-worktree-scroll'
+
+// Past this, grey rows say too little: the list says in words that it is still loading.
+const LATE_ANSWER_MS = 5_000
+const BOTS_BEHIND_ROWS_MS = 1_000
 
 export function HostWorkspaceList({
   controller,
@@ -70,7 +79,6 @@ export function HostWorkspaceList({
     contentMaxWidth,
     displayWorktrees,
     embedded,
-    forceReconnectHost,
     hostId,
     insets,
     isReadOnly,
@@ -92,7 +100,28 @@ export function HostWorkspaceList({
     )
   )
   const refused = controller.connectionVerdict.kind === 'auth-failed'
-  const hasRows = sections.length > 0 && !refused
+  // Project names alone would read as empty projects, so they wait for the first rows.
+  const rowsLoaded = controller.feed ? controller.feed.kind === 'ready' : state.worktreesLoaded
+  const displayCount = controller.feed ? sections.length : displayWorktrees.length
+  const rowsDue =
+    !rowsLoaded &&
+    selectHostWorkspaceListState({
+      connState,
+      connectionVerdict: controller.connectionVerdict,
+      worktreesLoaded: rowsLoaded,
+      displayCount,
+      sectionCount: sections.length,
+      catalogError: state.catalogError
+    }) === 'loading'
+  const openedEmpty = useLatch(rowsDue)
+  const answerIsLate = useWaitOver(rowsDue, LATE_ANSWER_MS)
+  // A first open also waits a moment for its bots, whose rows would push the projects down.
+  const botsAreLate = useWaitOver(openedEmpty && !rowsDue, BOTS_BEHIND_ROWS_MS)
+  const botsDue =
+    openedEmpty && displayCount > 0 && controller.botsLoading && !botsAreLate && !answerIsLate
+  const firstRowsIn = useLatch(!rowsDue && !botsDue)
+  const waitsForRows = rowsDue || !firstRowsIn
+  const hasRows = sections.length > 0 && !refused && !waitsForRows
   // Offline, the rows stay readable from the last read, quieter than live ones.
   const { connectionVerdict } = controller
   const offline = isConnectionOutage(connectionVerdict)
@@ -131,8 +160,7 @@ export function HostWorkspaceList({
   // Indices come from the rows on screen, after Simple's folds have moved them.
   const activeWorktreeScroll = useActiveWorktreeScroll(
     lineage.sections,
-    collapsedGroups,
-    !controller.hidden
+    hasRows && !controller.hidden
   )
   const { cancelScrollRetry } = activeWorktreeScroll
   // React Native Web never fires onScrollBeginDrag; its types omit onWheel.
@@ -309,18 +337,25 @@ export function HostWorkspaceList({
 
   const offlineHelp =
     offline && isComputerOff(connectionVerdict) ? connectionVerdict.detail : undefined
-  const displayCount = controller.feed ? sections.length : displayWorktrees.length
   // Group headers can exist before any row loads; the state then sits under them, not above the title.
   const listState =
     controller.feed?.kind === 'reopen' ? null : (
       <HostWorkspaceListStates
+        hostId={hostId}
         connState={connState}
         connectionVerdict={connectionVerdict}
         // A feed-built list is loaded once the feed installs; rows draw before worktree.ps answers.
-        worktreesLoaded={controller.feed ? controller.feed.kind === 'ready' : state.worktreesLoaded}
+        worktreesLoaded={rowsLoaded}
         // A feed-built list counts its sections, so collapsed ones and a failing worktree.ps never blank it.
         displayCount={displayCount}
-        sectionCount={sections.length}
+        // The Bots heading shows even with nothing to work in, but a search's match there is a match.
+        sectionCount={sections.filter((s) => isSearching || !s.botPreview).length}
+        noProjects={state.servedProjectSections?.repos.length === 0}
+        onAddProject={
+          controller.hostCapabilities.includes(MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY)
+            ? actions.openNewWorktreeModal
+            : null
+        }
         catalogError={state.catalogError}
         search={state.search}
         activeFilterCount={controller.activeFilterCount}
@@ -329,12 +364,9 @@ export function HostWorkspaceList({
         bottomInset={hasRows ? 0 : Math.max(bottomBarHeight, insets.bottom)}
         onClearSearch={() => state.setSearch('')}
         onReconnect={controller.reconnect}
-        // A refusal's Retry rebuilds the client; a page's nudge can't clear one.
-        onRetryPairing={hostId && forceReconnectHost ? () => void forceReconnectHost(hostId) : null}
         canCreate={canCreate}
         onClearFilters={settings.clearFilters}
         onRetryLoad={() => void catalog.onRefresh()}
-        onRepair={() => router.push('/pair-scan')}
       />
     )
 
@@ -361,50 +393,55 @@ export function HostWorkspaceList({
 
       {controller.feed?.kind === 'reopen' ? (
         <HostWorkspaceListReopen aboveRows={sections.length > 0} />
-      ) : hasRows ? null : (
+      ) : hasRows ? null : waitsForRows && !answerIsLate ? (
+        <HostListSkeleton />
+      ) : (
         listState
       )}
 
       {hasRows && (
-        <SectionList
-          ref={activeWorktreeScroll.sectionListRef}
-          ListHeaderComponent={listHeader}
-          ListFooterComponent={listState ?? undefined}
-          sections={lineage.sections}
-          extraData={colorScheme}
-          initialNumToRender={16}
-          maxToRenderPerBatch={12}
-          windowSize={7}
-          // Avoid Android blanking clipped subviews inside a display:none embedded sidebar on re-show.
-          removeClippedSubviews={Platform.OS === 'android' && !embedded}
-          keyExtractor={({ row, view }) => view.sectionListKey ?? getWorktreeRowIdentity(row)}
-          stickySectionHeadersEnabled={false}
-          // Why: keep the search IME up while tapping clear.
-          keyboardShouldPersistTaps="handled"
-          // React Native Web dismisses on-drag for any scroll, including one caused by narrowing search.
-          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
-          onScrollToIndexFailed={activeWorktreeScroll.onScrollToIndexFailed}
-          {...userScrollHandlers}
-          contentContainerStyle={[
-            styles.list,
-            // Before the bar measures, the safe area still keeps the last row off the home indicator.
-            { paddingBottom: Math.max(bottomBarHeight, insets.bottom) + spacing.sm },
-            isWideLayout &&
-              !embedded && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
-          ]}
-          renderSectionHeader={renderSectionHeader}
-          renderSectionFooter={renderSectionFooter}
-          // Why (#8498): manual pull-to-refresh forces a fresh snapshot after a stale-cache reconnect.
-          refreshControl={
-            <RefreshControl
-              refreshing={catalog.refreshing}
-              onRefresh={catalog.onRefresh}
-              tintColor={colors.textSecondary}
-              colors={[colors.textSecondary]}
-            />
-          }
-          renderItem={renderItem}
-        />
+        <ArrivalFade animate={openedEmpty && reduced === false} style={styles.listArrival}>
+          <SectionList
+            ref={activeWorktreeScroll.sectionListRef}
+            style={activeWorktreeScroll.placing && styles.listPlacing}
+            ListHeaderComponent={listHeader}
+            ListFooterComponent={listState ?? undefined}
+            sections={lineage.sections}
+            extraData={colorScheme}
+            initialNumToRender={16}
+            maxToRenderPerBatch={12}
+            windowSize={7}
+            // Avoid Android blanking clipped subviews inside a display:none embedded sidebar on re-show.
+            removeClippedSubviews={Platform.OS === 'android' && !embedded}
+            keyExtractor={({ row, view }) => view.sectionListKey ?? getWorktreeRowIdentity(row)}
+            stickySectionHeadersEnabled={false}
+            // Why: keep the search IME up while tapping clear.
+            keyboardShouldPersistTaps="handled"
+            // React Native Web dismisses on-drag for any scroll, including one caused by narrowing search.
+            keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
+            onScrollToIndexFailed={activeWorktreeScroll.onScrollToIndexFailed}
+            {...userScrollHandlers}
+            contentContainerStyle={[
+              styles.list,
+              // Before the bar measures, the safe area still keeps the last row off the home indicator.
+              { paddingBottom: Math.max(bottomBarHeight, insets.bottom) + spacing.sm },
+              isWideLayout &&
+                !embedded && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
+            ]}
+            renderSectionHeader={renderSectionHeader}
+            renderSectionFooter={renderSectionFooter}
+            // Why (#8498): manual pull-to-refresh forces a fresh snapshot after a stale-cache reconnect.
+            refreshControl={
+              <RefreshControl
+                refreshing={catalog.refreshing}
+                onRefresh={catalog.onRefresh}
+                tintColor={colors.textSecondary}
+                colors={[colors.textSecondary]}
+              />
+            }
+            renderItem={renderItem}
+          />
+        </ArrivalFade>
       )}
       {bots.sheets}
     </>

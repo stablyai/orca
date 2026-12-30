@@ -19,7 +19,7 @@ type HostLiveness = Pick<RuntimeStatus, 'runtimeId' | 'deviceScope'> &
   Partial<Pick<RuntimeStatus, 'graphStatus' | 'hostIncarnation'>>
 
 /** Answers only `probe: true`; a host that predates probes sends its whole status. */
-export type HostLivenessReply = HostLiveness &
+type HostLivenessReply = HostLiveness &
   Partial<Record<Exclude<keyof HostStatusReply, keyof HostLiveness>, undefined>>
 
 type HostResourcesField = 'runtimeId' | 'machineName' | 'hostResources'

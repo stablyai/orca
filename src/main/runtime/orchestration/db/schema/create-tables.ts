@@ -58,6 +58,7 @@ export function createTables(db: Database.Database): void {
     db.exec('ALTER TABLE remote_dispatches ADD COLUMN task_settled_here INTEGER NOT NULL DEFAULT 0')
   }
   for (const [table, column] of [
+    ['bot_conversation_acts_for', 'new_chat_id'],
     ['remote_placements', 'creator_orca_session_id'],
     ['remote_placements', 'creator_pane_key'],
     ['remote_dispatches', 'creator_orca_session_id'],

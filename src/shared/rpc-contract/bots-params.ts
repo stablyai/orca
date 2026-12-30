@@ -160,8 +160,7 @@ export const BotRoster = lazyZodSchema(() =>
 )
 
 /** A new conversation with the bot; `agent` runs it on another of the agents a bot can be.
- *  `newChatId`: a shared teammate's id for this new chat, so their start and their message held while
- *  the host was away open the same one; the owner's starts ignore it. */
+ *  `newChatId` keeps starts with a first message separate until delivery and identifies retries. */
 export const BotSessionStart = lazyZodSchema(() =>
   BotChat.extend({
     agent: BotAgentSchema.optional(),

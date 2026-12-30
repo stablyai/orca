@@ -1,5 +1,5 @@
 import { isConsentDesktop } from './agent-cli-consent-desktop'
-import { SHARE_SCOPED } from '../../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { defineMethod, type RpcContext } from '../../core'
 import { hostIncarnationField } from '../../../hosts/runtime-status-fleet'
 import { readHostResources } from '../../../hosts/host-resources'
@@ -10,7 +10,7 @@ import {
 import { agentCliAutoUpdate } from '../../../construction/runtime-agent-cli-auto-update'
 import { getRemoteServerUpdaterSnapshot } from '../../../hosts/management/remote-server-updater'
 import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
-import { StatusGetParams } from '../../../../../shared/rpc-contract/host-management/status-params'
+import { StatusGetParams } from '#shared/rpc-contract/host-management/status-params'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type {
   HostResourcesReply,

@@ -68,7 +68,8 @@ export const MOBILE_WEB_APP_HOST_CATALOG_MAX_BYTES = 1024 * 1024
 // +32 KiB when main reached 12,960,875 after message replies (#42650) crossed the 12,959,744 fence (2026-12-04);
 // +128 KiB for the teammate shared-agent screens (~70 KB) on top of that.
 // +64 KiB when main reached 13,137,419, ~20 KB more than two hours before (2026-12-30).
-export const MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES = 12 * 1024 * 1024 + 592 * 1024
+// +256 KiB when main crossed it at 13,191,402, with ~35 phone fixes of ~4 KB each in review (2026-12-30).
+export const MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES = 12 * 1024 * 1024 + 848 * 1024
 // What only the app's own screens (Home, Settings) load; phones fetch it once per page update.
 export const MOBILE_WEB_APP_BUNDLE_MAX_APP_BYTES = 1024 * 1024
 export const MOBILE_WEB_APP_BUNDLE_MAX_ON_DEMAND_BYTES = 1024 * 1024
@@ -154,34 +155,34 @@ export const MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP = [
   ['./h/[hostId]/[...page].tsx', 12],
   ['./h/[hostId]/accounts.tsx', 14],
   ['./h/[hostId]/agent-history/[worktreeId].tsx', 19],
-  ['./h/[hostId]/automations.tsx', 22],
-  ['./h/[hostId]/edit.tsx', 23],
-  ['./h/[hostId]/files/[worktreeId].tsx', 32],
-  ['./h/[hostId]/files/preview/[worktreeId].tsx', 42],
-  ['./h/[hostId]/fleet.tsx', 47],
+  ['./h/[hostId]/automations.tsx', 23],
+  ['./h/[hostId]/edit.tsx', 24],
+  ['./h/[hostId]/files/[worktreeId].tsx', 34],
+  ['./h/[hostId]/files/preview/[worktreeId].tsx', 44],
+  ['./h/[hostId]/fleet.tsx', 49],
   ['./h/[hostId]/group/[groupId].tsx', 59],
   ['./h/[hostId]/history/[worktreeId].tsx', 60],
-  ['./h/[hostId]/index.tsx', 73],
-  ['./h/[hostId]/items/[worktreeId].tsx', 73],
-  ['./h/[hostId]/mcp.tsx', 76],
-  ['./h/[hostId]/new-workspace.tsx', 84],
-  ['./h/[hostId]/pr/[worktreeId].tsx', 85],
-  ['./h/[hostId]/review/[worktreeId].tsx', 96],
-  ['./h/[hostId]/session/[worktreeId].tsx', 90],
-  ['./h/[hostId]/shared/[environmentId]/[sessionId].tsx', 99],
-  ['./h/[hostId]/shared/[environmentId]/index.tsx', 103],
-  ['./h/[hostId]/source-control/[worktreeId].tsx', 105],
-  ['./h/[hostId]/tasks.tsx', 116],
-  ['./h/_layout.tsx', 117],
-  ['./host-settings.tsx', 118],
-  ['./index.tsx', 126],
-  ['./native-chat-settings.tsx', 127],
-  ['./notifications.tsx', 129],
-  ['./settings.tsx', 131],
-  ['./terminal-font-settings.tsx', 135],
-  ['./terminal-keys.tsx', 137],
-  ['./terminal-settings.tsx', 139],
-  ['./voice-settings.tsx', 140]
+  ['./h/[hostId]/index.tsx', 75],
+  ['./h/[hostId]/items/[worktreeId].tsx', 76],
+  ['./h/[hostId]/mcp.tsx', 79],
+  ['./h/[hostId]/new-workspace.tsx', 86],
+  ['./h/[hostId]/pr/[worktreeId].tsx', 87],
+  ['./h/[hostId]/review/[worktreeId].tsx', 98],
+  ['./h/[hostId]/session/[worktreeId].tsx', 95],
+  ['./h/[hostId]/shared/[environmentId]/[sessionId].tsx', 104],
+  ['./h/[hostId]/shared/[environmentId]/index.tsx', 108],
+  ['./h/[hostId]/source-control/[worktreeId].tsx', 109],
+  ['./h/[hostId]/tasks.tsx', 118],
+  ['./h/_layout.tsx', 122],
+  ['./host-settings.tsx', 124],
+  ['./index.tsx', 134],
+  ['./native-chat-settings.tsx', 131],
+  ['./notifications.tsx', 132],
+  ['./settings.tsx', 134],
+  ['./terminal-font-settings.tsx', 137],
+  ['./terminal-keys.tsx', 139],
+  ['./terminal-settings.tsx', 141],
+  ['./voice-settings.tsx', 142]
 ]
 
 const sweptScripts = MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP.map(([, scripts]) => scripts)

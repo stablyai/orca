@@ -2,9 +2,9 @@ import { mkdir, mkdtemp, readdir, realpath, stat, writeFile } from 'node:fs/prom
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
-import { withCliRuntimeOnPathAsync } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import { withCliRuntimeOnPathAsync } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
+import { errorMessage } from '#shared/errors/error-message'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import { collectListedHooks, type CodexListedHook } from '../../app-server/codex-app-server-client'
 import {

@@ -1,5 +1,5 @@
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { ORCAD_WSL_HOST_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 import {
   resolveCodexCommand,
@@ -28,8 +28,8 @@ import {
   readMemoizedCodexHookAnswerSync,
   readMemoizedVersionAnswer
 } from './codex-hook-trust-memo'
-import { normalizeRuntimePathForComparison as codexBinaryKey } from '../../../../shared/file-access/cross-platform-path'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { normalizeRuntimePathForComparison as codexBinaryKey } from '#shared/file-access/cross-platform-path'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Cold hash derivation must not delay launches beyond this bound.
 export const CODEX_HOOK_LAUNCH_WAIT_MS = 3_000

@@ -12,11 +12,8 @@ import {
 } from '../../bots/MobileOfflineBotHostsSheet'
 import { pairedHostIdOfBotsKey } from '../../bots/core/host-bots-read'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
-import {
-  MobileNoMatchState,
-  MobileOfflineState,
-  MobileStateView
-} from '../../components/feedback/MobileStateView'
+import { MobileNoMatchState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
@@ -185,7 +182,8 @@ export function MobileHomeBotsTab(props: {
     listedRows,
     folderSource,
     barHeight,
-    props.onCancelOpening
+    props.onCancelOpening,
+    { onOpenBot: props.onOpenBot, clientOf }
   )
   const shown = useMemo(
     () => filterHomeBotRows(listedRows, query, folders),

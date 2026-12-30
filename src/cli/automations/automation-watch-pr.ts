@@ -7,8 +7,8 @@ import {
 } from '../arguments/flags'
 import { REPEATED_FLAG_SEPARATOR } from '../arguments/args'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { WAIT_MAX_DEADLINE_MS } from '../../shared/automation-once'
-import { parseGitHubPrRefOrLink } from '../../shared/bots/items/bot-items'
+import { WAIT_MAX_DEADLINE_MS } from '#shared/automation-once'
+import { parseGitHubPrRefOrLink } from '#shared/bots/items/bot-items'
 
 type Flags = Map<string, string | boolean>
 

@@ -171,7 +171,11 @@ export type IPtyProvider = {
   probePtyLiveness?: (id: string) => Promise<boolean | null>
   write(id: string, data: string): boolean | void
   /** Durable claims require real write settlement; fire-and-forget providers must report inability to settle. */
-  writeWithSettlement: (id: string, data: string) => WriteSettlement | Promise<WriteSettlement>
+  writeWithSettlement: (
+    id: string,
+    data: string,
+    policy?: 'typing'
+  ) => WriteSettlement | Promise<WriteSettlement>
   resize(id: string, cols: number, rows: number, cell?: PtyCellSize): void
   /** Best-effort kernel backpressure; unsupported/legacy providers omit or no-op, leaving output caps to bound memory. */
   pauseProducer?: (id: string) => void

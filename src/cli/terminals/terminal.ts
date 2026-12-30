@@ -1,6 +1,6 @@
 import { readReachableCliStatus } from '../runtime/status/reachable-cli-status'
-import { readCallerPaneKey } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
-import type { RuntimeTerminalListResult } from '../../shared/terminal/runtime/runtime-terminal-contracts'
+import { readCallerPaneKey } from '#shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import type { RuntimeTerminalListResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { seenFromCaller } from '#shared/execution-host/host-run-location'
@@ -30,11 +30,11 @@ import { followUpServerFlag } from '../hosts/remote-server-selection'
 import {
   isSupportedWindowsShellOverride,
   listSupportedWindowsShellOverrides
-} from '../../shared/shell/launch/windows-terminal-shell'
+} from '#shared/shell/launch/windows-terminal-shell'
 import {
   TERMINAL_CREATE_SHELL_SELECTION_RUNTIME_CAPABILITY,
   TERMINAL_SPLIT_RETRY_RUNTIME_CAPABILITY
-} from '../../shared/terminal/runtime-policy/terminal-runtime-capabilities'
+} from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import {
   getBrowserWorktreeSelector,
   getOptionalWorktreeSelector

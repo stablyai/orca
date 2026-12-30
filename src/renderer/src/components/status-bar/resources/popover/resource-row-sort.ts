@@ -1,4 +1,4 @@
-import type { ChatAgentMemory } from '../../../../../../shared/diagnostics/process-stats-types'
+import type { ChatAgentMemory } from '#shared/diagnostics/process-stats-types'
 import type {
   UnifiedProjectGroup,
   UnifiedSessionRow,

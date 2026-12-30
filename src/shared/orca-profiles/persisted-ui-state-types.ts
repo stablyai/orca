@@ -112,6 +112,8 @@ export type PersistedUIState = {
   threadNotificationSnoozes?: Record<string, ThreadNotificationSnooze | number>
   /** Done and closed threads of the agents this host runs, by thread key. */
   threadRecords?: ThreadRecords
+  /** Orca Mobile's What's new announcements this person has had, on whichever of their phones. */
+  mobileAnnouncementsSeen?: string[]
   filterRepoIds: string[]
   /** Agents host scope stays separate from navigation filters; null means all hosts. */
   agentsVisibleHostIds?: VisibleWorkspaceHostIds

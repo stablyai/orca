@@ -77,7 +77,7 @@ export type ListedHostBots = {
 }
 
 /** Why an un-listed server cannot show bots right now. */
-export type HostBotUnreachableReason =
+type HostBotUnreachableReason =
   | 'waiting'
   | 'disconnected'
   | 'blocked'
@@ -171,7 +171,7 @@ export function hostBotUnreachableLine(
   }
 }
 
-export type ShownHostBotListingsOptions = {
+type ShownHostBotListingsOptions = {
   confirmedServerHosts?: readonly MobileRelayHost[] | null
   hydratedServerIds?: ReadonlySet<ExecutionHostId>
   failedHostIds?: ReadonlySet<ExecutionHostId>

@@ -1,7 +1,7 @@
 import {
   WorkerApprovalsSubscribeParams,
   WorkerApprovalsUnsubscribeParams
-} from '../../../../../shared/orchestration/orchestration-crew'
+} from '#shared/orchestration/orchestration-crew'
 import { subscribeOrchestrationWorkerApprovals } from '../../../orchestration/crew/runtime-crew-read-model'
 import { streamUntilClosed } from './orchestration-stream-until-closed'
 import {

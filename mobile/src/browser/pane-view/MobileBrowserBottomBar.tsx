@@ -17,6 +17,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { TextField } from '../../components/composer-input/TextField'
 import { COMPOSER_TEXT_SIZE } from '../../components/composer-input/composer-input-styles'
+import { DIM_FADE } from '../../components/motion/dim-fade'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { mobileBrowserAddressLabel } from './browser-url'
@@ -163,6 +164,7 @@ function AddressPill({
     }
   }, [focusWhenReady, controlsDisabled, inputRef])
   const label = mobileBrowserAddressLabel(url)
+  const placeholder = t('browser.bottomBar.addressPlaceholder', 'Search or enter address')
   const ReloadIcon = showStop ? X : RotateCw
   return (
     <View style={styles.pill}>
@@ -183,7 +185,7 @@ function AddressPill({
         inputMode={Platform.OS === 'web' && hostOs() !== 'android' ? 'url' : undefined}
         numberOfLines={1}
         returnKeyType="go"
-        placeholder={t('browser.addressField.urlPlaceholder', 'URL')}
+        placeholder={placeholder}
         accessibilityLabel={t('browser.bottomBar.address', 'Address')}
         editable={!controlsDisabled}
       />
@@ -196,7 +198,7 @@ function AddressPill({
               numberOfLines={1}
               ellipsizeMode={label?.file ? 'middle' : 'tail'}
             >
-              {label?.text ?? t('browser.bottomBar.addressPlaceholder', 'Search or enter address')}
+              {label?.text ?? placeholder}
             </Text>
           </View>
           <Pressable
@@ -298,7 +300,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     opacity: feedback.pressedOpacity
   },
   disabled: {
-    opacity: feedback.disabledOpacity
+    opacity: feedback.disabledOpacity,
+    ...DIM_FADE
   },
   pill: {
     flex: 1,

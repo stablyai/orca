@@ -15,8 +15,11 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
+import { createProjectIconRepoLookup } from '#shared/sidebar-list/sections/project-icon-repo'
 import {
   buildProjectGroupingIndex,
+  getProjectGroupingForRepo,
   isCheckoutScopedProjectSetup
 } from '../../../../../shared/sidebar-list/sections/project-section-grouping'
 import {
@@ -42,6 +45,8 @@ export type NewWorkspaceProjectOption =
       displayName: string
       badgeColor: string
       repo?: Repo
+      /** The checkout whose icon the sidebar draws for this project; only for display. */
+      iconRepo?: Repo
       detail: string
       checkout?: NewWorkspaceProjectCheckout
     }
@@ -154,6 +159,14 @@ export function buildNewWorkspaceProjectOptions(
     setupDirectoriesByProjectId.set(setup.projectId, directories)
   }
 
+  const repoMap = getIndexedRepoMap(eligibleRepos)
+  const getProjectIconRepo = createProjectIconRepoLookup(eligibleRepos, repoMap, groupingIndex)
+  const iconRepoFor = (projectId: string, repo: Repo | undefined): Repo | undefined => {
+    const section = repo && getProjectGroupingForRepo(repo.id, repoMap, groupingIndex)
+    // One repo id on two hosts can name two projects, but the sidebar files it under one.
+    return section?.projectId === projectId ? getProjectIconRepo(section.key) : undefined
+  }
+
   const options = projects
     .filter((project) => (readySetupCountsByProjectId.get(project.id) ?? 0) > 0)
     .map((project) => ({
@@ -163,6 +176,7 @@ export function buildNewWorkspaceProjectOptions(
       displayName: project.displayName,
       badgeColor: project.badgeColor,
       repo: representativeRepoByProjectId.get(project.id),
+      iconRepo: iconRepoFor(project.id, representativeRepoByProjectId.get(project.id)),
       detail: getProjectDetail(project, readySetupCountsByProjectId.get(project.id) ?? 0),
       detailSource: project.providerIdentity ? ('provider' as const) : ('generic' as const)
     }))

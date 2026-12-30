@@ -5,8 +5,8 @@ import {
 import {
   PTY_LIVE_NOTE,
   describeUnconfirmedCloseStop
-} from '../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import { describeTerminalWaitBlockedReason } from '../../shared/terminal/runtime-policy/terminal-wait-blocked-reason-legacy-alias'
+} from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { describeTerminalWaitBlockedReason } from '#shared/terminal/runtime-policy/terminal-wait-blocked-reason-legacy-alias'
 import {
   formatListingHostScope,
   type WithAnnotatedHostScope
@@ -21,9 +21,9 @@ import type {
   RuntimeTerminalShow,
   RuntimeTerminalSplit,
   RuntimeTerminalWait
-} from '../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtime-terminal-create-contract'
-import type { RuntimeTerminalSend } from '../../shared/terminal/runtime/runtime-terminal-send-contract'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
+import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import { formatTerminalVisualLayouts } from './terminal-visual-layout-format'

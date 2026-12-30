@@ -140,10 +140,10 @@ export function MobileSessionTitleBlock({
       </Pressable>
       {showConnectionRetry ? (
         <Pressable
-          style={({ pressed }) => [styles.subtitleRow, pressed && pressedStyle]}
+          style={({ pressed }) => [styles.subtitleRow, styles.retryRow, pressed && pressedStyle]}
           onPress={onRetry}
           accessibilityRole="button"
-          accessibilityLabel={`${t('session.header.reconnectToDesktop', 'Reconnect to desktop')}, ${subtitle}`}
+          accessibilityLabel={`${t('common.offline.reconnect', 'Reconnect')}, ${subtitle}`}
         >
           {subtitleRow}
         </Pressable>
@@ -186,5 +186,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0,
     maxWidth: '100%'
   },
+  // A finger's height around the one line, without moving it.
+  retryRow: { paddingTop: 6, marginTop: -6, paddingBottom: 14, marginBottom: -14 },
   subtitle: { ...type.navSubtitle, flexShrink: 1, color: colors.textSecondary }
 }))

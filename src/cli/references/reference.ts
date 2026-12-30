@@ -2,15 +2,15 @@ import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-befo
 import type {
   RuntimeReferenceFindResult,
   RuntimeReferenceListResult
-} from '../../shared/workspace-attachments/runtime-reference-contracts'
+} from '#shared/workspace-attachments/runtime-reference-contracts'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
-import type { WorkspaceAttachment } from '../../shared/worktree/types'
+import type { WorkspaceAttachment } from '#shared/worktree/types'
 import {
   getWorkspaceReferenceIdentifier,
   getWorkspaceReferenceIdentity,
   parseWorkspaceReferenceQuery
-} from '../../shared/workspace-attachments/workspace-reference-identity'
+} from '#shared/workspace-attachments/workspace-reference-identity'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
@@ -27,7 +27,7 @@ import {
   resolveReferenceInputs
 } from './reference-input'
 import { RuntimeClientError } from '../runtime/connection/types'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 // Older hosts may advertise linked-item deltas without supporting reference.*.
 async function callReference<Method extends 'reference.list' | 'reference.find'>(

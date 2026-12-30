@@ -1,6 +1,6 @@
 import type { PairedE2EEClientCredential } from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
 
-export type MobileDeviceKeyRejectionDisposition = 'retry' | 'fallback-to-token' | 'reject'
+type MobileDeviceKeyRejectionDisposition = 'retry' | 'fallback-to-token' | 'reject'
 
 export type MobileDeviceKeyAuthSession = {
   readonly authCredential?: PairedE2EEClientCredential

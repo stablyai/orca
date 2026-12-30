@@ -61,7 +61,7 @@ function needPage(entry: PhoneConnectorEntry): ConnectorPage | null {
 }
 
 /** The entries that need the owner; Google only once read, as Connectors lists it before then. */
-export function phoneConnectorNeeds(
+function phoneConnectorNeeds(
   sources: PhoneConnectorSources,
   googleRead: boolean,
   t: Translate

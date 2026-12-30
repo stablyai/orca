@@ -50,7 +50,7 @@ export type SettingsRootPage =
   | 'original'
 
 /** A row a feature adds to the list: the group it sits in, in the desktop's order within it. */
-export type SettingsSlotRow = {
+type SettingsSlotRow = {
   key: string
   group: 'identity' | 'schedule' | 'soul-and-memory' | 'access' | 'sharing'
   node: ReactNode

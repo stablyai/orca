@@ -18,7 +18,7 @@ import { MAX_CACHED_TRANSCRIPTS } from '../persistence/mobile-native-chat-transc
 import type { MobileNativeChatRootPosition } from './mobile-native-chat-scroll-root-handle'
 import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
 
-export type MobileNativeChatRunScroll = MobileNativeChatRootPosition
+type MobileNativeChatRunScroll = MobileNativeChatRootPosition
 
 export type MobileNativeChatDisclosureStore = {
   read: (key: string) => boolean | undefined
