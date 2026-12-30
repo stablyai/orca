@@ -133,7 +133,12 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
       to: addressList(flags, 'to'),
       cc: addressList(flags, 'cc'),
       bcc: addressList(flags, 'bcc'),
-      ...optional(flags, ['subject']),
+      // On a revision, --subject "" clears the old subject and omission keeps it.
+      ...optional(
+        flags,
+        ['subject'],
+        draft === undefined ? getOptionalStringFlag : getOptionalStringFlagAllowingEmpty
+      ),
       ...(draft === undefined ? {} : { draft }),
       ...(forward === undefined ? {} : { forward }),
       ...(replyTo === undefined ? {} : { replyTo }),
