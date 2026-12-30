@@ -147,6 +147,9 @@ export default function SkillsPage(): React.JSX.Element {
     [mountedRef, runtimeTarget]
   )
 
+  // Skill ids come only from the path, so a tick could move to the same path on another machine.
+  useEffect(() => setSelectedSkillIds(new Set()), [runtimeTarget])
+
   useEffect(() => {
     void loadSkills()
   }, [loadSkills])
