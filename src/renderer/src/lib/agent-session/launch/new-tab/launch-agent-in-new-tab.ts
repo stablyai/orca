@@ -120,34 +120,31 @@ function openAgentInNewTab(
     onPromptDelivered,
     ...(args.promptKeptByCaller ? { promptKeptByCaller: true as const } : {})
   })
-  const agentGroupSource = captureAgentGroupSource(
-    useAppStore.getState(),
-    worktreeId,
-    args.preferAgentGroup
-  )
   if ('awaited' in route) {
     return launchOnceHostAnswered(
       route,
       args,
-      (next) =>
-        launchAgentInNewTabWithOutcome(
-          agentGroupSource?.(useAppStore.getState()) === false
-            ? { ...next, activate: false, opensChatBehind: true, groupId: undefined }
-            : next,
-          notifyFailure
-        ),
+      (next) => launchAgentInNewTabWithOutcome(next, notifyFailure),
       notifyFailure && !args.presentsRefusal ? notify : undefined
     )
   }
   const { plan } = route
   if (plan?.route === 'structured-native-chat') {
+    if (beforeSurfaceOpen?.({ kind: 'host-published' }) === false) {
+      args.focusIntent?.cancel()
+      return null
+    }
+    const agentGroupSource = captureAgentGroupSource(
+      useAppStore.getState(),
+      worktreeId,
+      args.preferAgentGroup
+    )
     const structured = launchStructuredAgentFromNewTab({
       plan,
       worktreeId,
       agentGroupSource,
       ...(args.focusIntent ? { focusIntent: args.focusIntent } : {}),
       ...(groupId ? { groupId } : {}),
-      ...(beforeSurfaceOpen ? { beforeSurfaceOpen } : {}),
       ...(args.opensChatBehind ? { activate: false as const } : {}),
       ...(args.onStructuredHostDeclined ? { onHostDeclined: args.onStructuredHostDeclined } : {}),
       // The host's "no" opens this same launch as a terminal, with the caller's arguments.
@@ -156,6 +153,7 @@ function openAgentInNewTab(
           {
             ...args,
             beforeSurfaceOpen: undefined,
+            ...(agentGroupSource?.(useAppStore.getState()) === false ? { activate: false } : {}),
             // A terminal opened behind the visible chat leaves its refusal to that chat's notice.
             ...(terminalActivate === false
               ? {
@@ -236,7 +234,11 @@ function openAgentInNewTab(
       worktreeId,
       environmentId: runtimeEnvironmentId,
       workspaceExecutionHostId: args.workspaceExecutionHostId,
-      agentGroupSource,
+      agentGroupSource: captureAgentGroupSource(
+        useAppStore.getState(),
+        worktreeId,
+        args.preferAgentGroup
+      ),
       groupId,
       cwd: initialCwd,
       ...(trustWorktreeId ? { trustWorktreeId } : {}),

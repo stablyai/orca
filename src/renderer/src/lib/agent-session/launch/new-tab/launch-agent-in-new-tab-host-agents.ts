@@ -1,5 +1,9 @@
 import type { AgentStartupPlan } from '../../../../../../shared/agent-launch/startup/tui-agent-startup'
 import { useAppStore } from '@/store/index'
+import {
+  captureAgentGroupSource,
+  captureAgentLaunchSelection
+} from '@/store/slices/tabs/agent-file-placement'
 import { agentTabLaunchStore } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
 import {
   awaitStructuredRouteHostAnswer,
@@ -109,13 +113,21 @@ export function launchOnceHostAnswered(
   relaunch: (args: LaunchAgentInNewTabArgs) => AgentTabLaunchOutcome,
   onFailure?: () => void
 ): LaunchAgentInNewTabResult {
-  const opened = route.awaited.then(() =>
-    relaunch({
+  const capture = args.beforeSurfaceOpen ? captureAgentLaunchSelection : captureAgentGroupSource
+  const stillCurrent = capture(useAppStore.getState(), args.worktreeId, args.preferAgentGroup)
+  const opened = route.awaited.then(() => {
+    const moved = stillCurrent?.(useAppStore.getState()) === false
+    if (moved && args.beforeSurfaceOpen) {
+      args.focusIntent?.cancel()
+      return null
+    }
+    return relaunch({
       ...args,
+      ...(moved ? { activate: false, opensChatBehind: true as const, groupId: undefined } : {}),
       requestId: undefined,
       agentSessionLaunchPlan: route.replan()
     })
-  )
+  })
   const structuredSettlement = opened
     .then(settleAgentTabLaunch)
     .catch((error: unknown): StructuredAgentLaunchSettlement => {

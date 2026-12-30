@@ -188,15 +188,17 @@ export function openStructuredAgentSessionProvisionalTab(args: {
   const originalGroupId =
     group?.id ??
     (address?.worktreeId === args.worktreeId ? address.targetGroupId : args.targetGroupId)
-  const { targetGroupId, split } = newAgentPlacement(
-    state,
-    args.worktreeId,
-    originalGroupId,
-    Boolean(args.agentGroupSource && shouldActivate() && !group && !address && !args.afterTabId),
-    args.executionHostId
-  )
+  const placement = () =>
+    newAgentPlacement(
+      useAppStore.getState(),
+      args.worktreeId,
+      originalGroupId,
+      Boolean(args.agentGroupSource && shouldActivate() && !group && !address && !args.afterTabId),
+      args.executionHostId
+    )
   const drawHere = (): Tab => {
     const activate = shouldActivate()
+    const { targetGroupId, split } = placement()
     const tab = state.createUnifiedTab(args.worktreeId, 'agent-session', {
       id: tabId,
       entityId: args.sessionId,
@@ -225,8 +227,7 @@ export function openStructuredAgentSessionProvisionalTab(args: {
     sessionId: args.sessionId,
     tabId,
     agent: args.agent,
-    split,
-    ...(targetGroupId ? { targetGroupId } : {}),
+    ...placement(),
     // A reserved slot names where the chat goes: after the tab before it.
     ...(args.afterTabId ? { afterTabId: args.afterTabId } : slotAnchor(address, args.worktreeId)),
     shouldActivate,

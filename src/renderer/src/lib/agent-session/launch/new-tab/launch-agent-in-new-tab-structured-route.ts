@@ -2,7 +2,6 @@ import {
   adoptAgentSessionLaunchVerdict,
   type AgentSessionLaunchPlan
 } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
-import type { LaunchAgentInNewTabArgs } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-args'
 import type {
   AgentLaunchSurface,
   AgentTabLaunchOutcome
@@ -29,15 +28,11 @@ export function launchStructuredAgentFromNewTab(args: {
   groupId?: string
   agentGroupSource?: AgentGroupSource
   focusIntent?: NativeChatComposerFocusIntent
-  beforeSurfaceOpen?: LaunchAgentInNewTabArgs['beforeSurfaceOpen']
   activate?: false
   onHostDeclined?: () => StructuredLaunchTerminal
   openTerminal: (terminalPlan: AgentSessionLaunchPlan, activate?: false) => AgentTabLaunchOutcome
 }): StructuredFromNewTab | Extract<AgentTabLaunchOutcome, { refused: unknown }> | null {
-  const { plan, beforeSurfaceOpen } = args
-  if (beforeSurfaceOpen?.({ kind: 'host-published' }) === false) {
-    return null
-  }
+  const { plan } = args
   const launch = beginStructuredAgentSessionProvisionalLaunch({
     plan,
     hooks: {},

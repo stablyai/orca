@@ -64,6 +64,7 @@ export type CreateWebRuntimeSessionTerminalOnHostArgs = CreateWebRuntimeSessionT
   /** Only the desktop mirror knows this group. Never send it to the host. */
   clientTargetGroupId?: string
   agentSplit?: TabSplitTarget
+  agentSource?: { tabId?: string; isCurrent: () => boolean }
 }
 
 export type CreatedWebRuntimeSessionTerminal = {

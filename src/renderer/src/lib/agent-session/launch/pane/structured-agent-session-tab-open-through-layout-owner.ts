@@ -7,7 +7,10 @@ import { defaultAgentChatLabel } from '../../../../../../shared/agent-session/co
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useAppStore } from '@/store/index'
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
-import { hasPendingEntityTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import {
+  afterPendingGroupOpens,
+  hasPendingEntityTab
+} from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { contentTabOpenPlacement } from '@/store/slices/tabs/content-tab-open-placement'
 import type { TabSplitTarget } from '@/store/slices/tabs/tabs-slice-contract'
 
@@ -28,6 +31,9 @@ export type AgentSessionTabOpen = {
 
 /** What a caller may rely on before main's frame draws the tab: its id and the chat it shows. */
 export type OpenedAgentSessionTab = Pick<Tab, 'id' | 'entityId'>
+
+// Main treats a second split naming the same group as an open into that group.
+const pendingAgentGroups = new Map<string, string>()
 
 /** Null when main is not asked (a paired server owns the workspace's layout): draw as today. */
 export function openAgentSessionTabThroughLayoutOwner(
@@ -52,6 +58,12 @@ export function openAgentSessionTabThroughLayoutOwner(
   if (hasPendingEntityTab(worktreeId, sessionId)) {
     return tab
   }
+  const source =
+    open.split && JSON.stringify([open.executionHostId, worktreeId, open.split.sourceGroupId])
+  const pendingGroup = source && pendingAgentGroups.get(source)
+  if (pendingGroup) {
+    placement.groupId = pendingGroup
+  }
   const sent = openContentTabThroughLayoutOwner(state, {
     worktreeId,
     entityId: sessionId,
@@ -67,5 +79,9 @@ export function openAgentSessionTabThroughLayoutOwner(
     },
     drawHere: () => open.drawHere().id
   })
+  if (sent && source && !pendingGroup) {
+    pendingAgentGroups.set(source, placement.groupId)
+    afterPendingGroupOpens(placement.groupId, () => pendingAgentGroups.delete(source))
+  }
   return sent ? tab : null
 }

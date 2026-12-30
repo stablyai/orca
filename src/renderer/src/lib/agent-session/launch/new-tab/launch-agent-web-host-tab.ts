@@ -1,5 +1,6 @@
 import type { LaunchAgentInNewTabArgs } from './launch-agent-in-new-tab-args'
 import { useAppStore } from '@/store/index'
+import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { type AgentGroupSource, newAgentPlacement } from '@/store/slices/tabs/agent-file-placement'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
@@ -107,6 +108,15 @@ async function createHostedAgentTab(
     true,
     host
   )
+  // The caller already revealed the workspace. A later RPC reply cannot reclaim it.
+  launch = {
+    ...launch,
+    selectWorktree: false,
+    agentSource: {
+      tabId: selectActiveTabForWorktree(state, worktreeId)?.id,
+      isCurrent: () => source(useAppStore.getState())
+    }
+  }
   // Server frames keep host group IDs. Older mirrors can have desktop-only groups.
   const route = serverLayoutApplyRoute(environmentId, worktreeId)
   if (route) {
@@ -340,6 +350,7 @@ async function openAgentInWebHostTab(
   }
   return completeWebHostAgentLaunch({
     ...args,
+    activate: args.activate !== false && args.agentGroupSource?.(useAppStore.getState()) !== false,
     ...created,
     agent,
     worktreeId,

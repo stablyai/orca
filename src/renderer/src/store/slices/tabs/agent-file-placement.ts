@@ -10,13 +10,16 @@ import type { TabSplitTarget } from './tabs-slice-contract'
 
 type Placement = { kind: 'group'; groupId: string } | { kind: 'split'; split: TabSplitTarget }
 
-function enabled(state: AppState, worktreeId: string): boolean {
+function enabledOnDesktop(state: AppState, worktreeId: string): boolean {
   return (
     state.settings?.separateAgentAndFileTabs === true &&
-    state.activeWorktreeId === worktreeId &&
     worktreeId !== FLOATING_TERMINAL_WORKTREE_ID &&
     !isWebClientLocation()
   )
+}
+
+function enabled(state: AppState, worktreeId: string): boolean {
+  return state.activeWorktreeId === worktreeId && enabledOnDesktop(state, worktreeId)
 }
 
 export function shouldPlaceExplorerFile(
@@ -46,6 +49,25 @@ export function explorerFilePlacement(
 
 export type AgentGroupSource = (current: AppState) => boolean
 
+/** While detection is pending the user's selection can belong to a different workspace. */
+export function captureAgentLaunchSelection(
+  state: AppState,
+  worktreeId: string,
+  preferAgentGroup: boolean | undefined
+): AgentGroupSource | undefined {
+  if (!preferAgentGroup || !enabledOnDesktop(state, worktreeId)) {
+    return
+  }
+  const selectedWorkspace = state.activeWorktreeId ?? ''
+  const selection = focusedTabSelectionKey(state, selectedWorkspace)
+  const host = state.activeWorkspaceExecutionHostId
+  const view = state.activeView
+  return (current) =>
+    current.activeView === view &&
+    current.activeWorkspaceExecutionHostId === host &&
+    focusedTabSelectionKey(current, selectedWorkspace) === selection
+}
+
 export function captureAgentGroupSource(
   state: AppState,
   worktreeId: string,
@@ -53,18 +75,12 @@ export function captureAgentGroupSource(
 ): AgentGroupSource | undefined {
   if (
     !preferAgentGroup ||
-    !enabled(state, worktreeId) ||
+    state.activeWorktreeId !== worktreeId ||
     selectActiveTabForWorktree(state, worktreeId)?.contentType !== 'editor'
   ) {
     return
   }
-  const selection = focusedTabSelectionKey(state, worktreeId)
-  const host = state.activeWorkspaceExecutionHostId
-  const view = state.activeView
-  return (current) =>
-    current.activeView === view &&
-    current.activeWorkspaceExecutionHostId === host &&
-    focusedTabSelectionKey(current, worktreeId) === selection
+  return captureAgentLaunchSelection(state, worktreeId, preferAgentGroup)
 }
 
 export function newAgentPlacement(

@@ -131,7 +131,8 @@ export async function activateFrameDrawnCreatedTerminal(
   environmentId: string,
   worktreeId: string,
   createdTabId: string,
-  selection?: TerminalCreateSelection
+  selection: TerminalCreateSelection | undefined,
+  canActivate: () => boolean
 ): Promise<void> {
   if (!isServerFrameDrawnWorkspace(environmentId, worktreeId)) {
     releaseTerminalCreateSelection(selection)
@@ -161,7 +162,7 @@ export async function activateFrameDrawnCreatedTerminal(
       ? batchWaitClean &&
         shouldActivateFrameDrawnCreatedTab(worktreeId, unifiedTabId, selection, state)
       : state.activeWorktreeId === worktreeId
-    if (!shouldActivate) {
+    if (!shouldActivate || !canActivate()) {
       return
     }
     const patch = buildFrameDrawnTabSelectionPatch(state, worktreeId, currentTab)
@@ -182,7 +183,7 @@ export async function settleWebRuntimeTerminalPlacement(
   placement: {
     groupId?: string
     afterTabId?: string
-    activate: boolean
+    shouldActivate: () => boolean
     selection?: TerminalCreateSelection
   }
 ): Promise<void> {
@@ -208,13 +209,14 @@ export async function settleWebRuntimeTerminalPlacement(
     if (!targetGroup) {
       return
     }
+    const activate = placement.shouldActivate()
     const deferBatchActivation = Boolean(
-      frameDrawn && placement.activate && placement.selection?.emptyGroupBatch
+      frameDrawn && activate && placement.selection?.emptyGroupBatch
     )
     // Caller navigation yields to a tab, group, or newer create the user triggered while waiting.
     const immediateActivate =
       !deferBatchActivation &&
-      placement.activate &&
+      activate &&
       (!frameDrawn ||
         placement.selection === undefined ||
         shouldActivateFrameDrawnCreatedTab(
@@ -254,7 +256,7 @@ export async function settleWebRuntimeTerminalPlacement(
       unifiedTabId,
       placement.selection
     )
-    if (!isServerFrameDrawnWorkspace(environmentId, worktreeId)) {
+    if (!placement.shouldActivate() || !isServerFrameDrawnWorkspace(environmentId, worktreeId)) {
       return
     }
     const state = useAppStore.getState()
