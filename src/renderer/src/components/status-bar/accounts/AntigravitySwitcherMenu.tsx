@@ -109,6 +109,10 @@ function antigravityDriftNotes(state: AntigravityAccountState | null): {
   return { launchesUse, changed }
 }
 
+function hasLiveCliUsage(row: AntigravitySwitcherRow | null): row is AntigravitySwitcherRow {
+  return Boolean(row?.active && row.cachedUsage)
+}
+
 function cliLoginRow(
   state: AntigravityAccountState | null,
   live: ProviderRateLimits,
@@ -365,9 +369,7 @@ function AntigravitySwitcherForOwner({
   }
 
   const liveRow =
-    cliRow?.active && cliRow.cachedUsage && !chatBilling
-      ? cliRow
-      : rows.find((row) => row.id === liveRowId)
+    hasLiveCliUsage(cliRow) && !chatBilling ? cliRow : rows.find((row) => row.id === liveRowId)
   const unlistedLabel =
     chatBilling?.name ??
     antigravity.usageMetadata?.account?.email ??
