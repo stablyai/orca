@@ -78,12 +78,13 @@ export class RestoredStatus {
     }
   }
 
+  /** Rows no live report backs: hydrated ones, and unfinished work replayed from the offline spool. */
   listUnconfirmed(): EnrichedAgentHookEventPayload[] {
     const rows: EnrichedAgentHookEventPayload[] = []
     for (const [paneKey, row] of this.parts.rows.entries()) {
       // Resume identity alone makes no work claim.
       if (
-        row.restoredUnconfirmed &&
+        (row.restoredUnconfirmed || row.isReplay) &&
         !row.providerSessionOnly &&
         !this.parts.observedPanes.has(paneKey)
       ) {

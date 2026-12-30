@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import ts from 'typescript-api'
 import { isRegularFile } from '../../git/pr-diff-base/changed-sources.mjs'
+import { getTypeScript } from '../../tool-invocation/typescript-api.mjs'
 import { isGrowthExempt } from './growth-rule-scope.mjs'
 
 const CONFIG_PATH = 'config/oxlint-function-growth.json'
@@ -119,6 +119,7 @@ function pairByName(earlier, edited, nearCap) {
 
 /** Whether `fn` calls, renders or passes on the function called `name`. */
 function uses(fn, name) {
+  const ts = getTypeScript()
   const isUse = (node) =>
     (ts.isIdentifier(node) && node.text === name) ||
     (ts.isPrivateIdentifier(node) && node.text === `#${name}`) ||
