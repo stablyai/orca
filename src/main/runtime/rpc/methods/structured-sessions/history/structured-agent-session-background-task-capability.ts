@@ -1,20 +1,20 @@
 import type {
   AgentSessionHistoryResult,
   AgentSessionSubscribeEvent
-} from '../../../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionBackgroundTaskState } from '../../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
+} from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionBackgroundTaskState } from '#shared/agent-session/background-tasks/agent-session-background-task-wire'
 import {
   AGENT_SESSION_BACKGROUND_TASK_ROW_STOP_CAPABILITY,
   AGENT_SESSION_BACKGROUND_TASK_STOP_CAPABILITY
-} from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import { AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY } from '../../../../../../shared/agent-session/background-tasks/agent-session-background-task-child-views-capability'
-import { AGENT_SESSION_BACKGROUND_TASK_FINISHED_RUNS_CAPABILITY } from '../../../../../../shared/agent-session/background-tasks/agent-session-background-task-finished-runs-capability'
+} from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY } from '#shared/agent-session/background-tasks/agent-session-background-task-child-views-capability'
+import { AGENT_SESSION_BACKGROUND_TASK_FINISHED_RUNS_CAPABILITY } from '#shared/agent-session/background-tasks/agent-session-background-task-finished-runs-capability'
 import {
   trimAgentChildWorkWorkflowAgents,
   withoutAgentChildWorkWorkflows
-} from '../../../../../../shared/agent-status/child-work/agent-status-child-work-workflow'
-import type { AgentChildWorkView } from '../../../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import { WORKFLOW_RUN_PHASE_AGENT_LIMIT } from '../../../../../../shared/agent-status/presentation/workflow-run-view'
+} from '#shared/agent-status/child-work/agent-status-child-work-workflow'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
+import { WORKFLOW_RUN_PHASE_AGENT_LIMIT } from '#shared/agent-status/presentation/workflow-run-view'
 import type { RpcContext } from '../../../core'
 
 type BackgroundTaskReader = Pick<RpcContext, 'clientKind' | 'clientCapabilities'>

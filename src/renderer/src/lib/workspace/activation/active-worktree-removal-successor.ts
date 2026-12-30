@@ -7,6 +7,7 @@ import {
   subscribeWorktreeDeselectionIntent,
   type EnclosingWorktreeRemoval
 } from '@/store/workspaces/selection/active-worktree-deselection-intent'
+import { opensInThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 import { mayBePickedAutomatically } from '@/lib/workspace/activation/automatic-workspace-pick'
@@ -91,6 +92,7 @@ export function pickActiveWorktreeSuccessor(
   const siblings = (selectWorktreesByRepo(state)[removed.repoId] ?? []).filter(
     (worktree) =>
       mayBePickedAutomatically(state, worktree) &&
+      opensInThisWindow(worktree.id, worktree.hostId) &&
       !isHostedOnRuntimeOwnedSshTarget(worktree, repoById) &&
       !wouldWake(worktree)
   )

@@ -1,10 +1,7 @@
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
-import {
-  makePaneKey,
-  parseLegacyNumericPaneKey
-} from '../../../../../../shared/workspace-layout/stable-pane-id'
-import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { resolveRuntimePaneTitleLeafId } from '../../../../../../shared/workspace-layout/terminal-topology/runtime-pane-title-leaf-id'
+import { makePaneKey, parseLegacyNumericPaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import { resolveRuntimePaneTitleLeafId } from '#shared/workspace-layout/terminal-topology/runtime-pane-title-leaf-id'
 
 /**
  * Title row a legacy `tabId:N` status key stands for. Runtime slots keep gaps after a pane

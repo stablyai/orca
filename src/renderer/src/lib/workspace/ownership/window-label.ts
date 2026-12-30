@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
+import type { WindowOwnershipSnapshot } from '#shared/window-ownership/window-claims'
 import { formatWindowLabelFromSnapshot } from './window-label-format'
 import { getWindowOwnershipSnapshot } from './window-ownership-client'
 
