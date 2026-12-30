@@ -36,6 +36,7 @@
 1 mobile/src/ui/motion/press-motion.ts # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/theme/typography-fonts.ts # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/theme/typography.ts # new phone UI kit, no screen uses it yet
+1 src/main/backend-desktop/backend-hosted-browser.ts # desktop side of hosted browser pages, first used by #90610
 1 src/main/bots/automations/bot-pr-watch-policy.ts # PR #56828 adds the first user
 1 src/main/browser/cdp/commands/cdp-bridge-state.ts # left over after #63993; PR #80334 still changes this group
 1 src/main/browser/cdp/commands/cdp-navigation-operations.ts # left over after #63993; PR #80334 still changes this group
