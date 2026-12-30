@@ -52,7 +52,7 @@ export function GroupedPoolUsage({
             {groupIndex > 0 ? (
               <span aria-hidden="true" className="h-3 w-px shrink-0 bg-border" />
             ) : null}
-            <span className="max-w-[120px] truncate" title={group}>
+            <span className="max-w-[120px] truncate">
               {formatPoolGroupLabel(group, poolLabels)}
             </span>
             {windows.map(({ bucket, key }, index) => {

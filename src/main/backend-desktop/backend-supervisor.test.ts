@@ -1,4 +1,4 @@
-import type { EventEmitter } from 'node:events'
+import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const state = await vi.hoisted(async () => {
@@ -129,19 +129,29 @@ vi.mock('./backend-bootstrap', () => ({
   },
   captureBackendBootstrap: vi.fn(),
   sendBackendBootstrap: vi.fn(
-    (child: { postMessage: (msg: unknown, ports: unknown[]) => void }, port: unknown) => {
-      child.postMessage({ type: 'bootstrap' }, [port])
+    (
+      child: { postMessage: (msg: unknown, ports: unknown[]) => void },
+      port: unknown,
+      _current: unknown,
+      _role: unknown,
+      _readWindowRestore: unknown,
+      _failure: unknown,
+      windowRestoresTerminals: boolean
+    ) => {
+      child.postMessage({ type: 'bootstrap', windowRestoresTerminals }, [port])
     }
   )
 }))
 
+import { registerAppWindow, resetAppWindowRegistryForTests } from '../window/app-window-registry'
 import { BackendSupervisor } from './backend-supervisor'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 import {
   BACKEND_CONNECTION_CHANGED,
+  BACKEND_PORT_REQUEST,
   BACKEND_STALL_REPORT
 } from '#shared/backend/backend-service-contract'
-import type { WebContents } from 'electron'
+import type { BrowserWindow, WebContents } from 'electron'
 
 const emptyStore: UsageWorktreeSource = {
   getRepos: () => [],
@@ -261,7 +271,13 @@ function createFakeTrustedWindow(id: number) {
     })
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal WebContents test double for connection state broadcasts.
-  const contents = { id, isDestroyed: () => false, mainFrame: frame } as unknown as WebContents
+  const contents = Object.assign(new EventEmitter(), {
+    id,
+    isDestroyed: () => false,
+    mainFrame: frame,
+    getType: () => 'window',
+    getURL: () => 'http://127.0.0.1:5173/index.html'
+  }) as unknown as WebContents
   return { contents, posted }
 }
 
@@ -291,9 +307,24 @@ describe('BackendSupervisor runtime role state machine', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+    vi.unstubAllEnvs()
+    resetAppWindowRegistryForTests()
   })
 
-  it('restarts with exponential backoff without open views, gives up after 3 failures in 5 minutes, and recovers on explicit restart', async () => {
+  it('restores workers without a window on replacement even if the first child died before ready', async () => {
+    const supervisor = new BackendSupervisor(emptyStore, {
+      role: 'runtime',
+      restartBaseDelayMs: 250
+    })
+    expect(state.children[0].posted[0].message).toMatchObject({ windowRestoresTerminals: true })
+    state.children[0].emit('exit', 1)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(state.children[1].posted[0].message).toMatchObject({ windowRestoresTerminals: false })
+    emitRuntimeReady(state.children[1], 'replacement')
+    await stopSupervisorWithFakeTimers(supervisor)
+  })
+
+  it('keeps backing off across crashes even when a window requests a port during recovery', async () => {
     const win = createFakeTrustedWindow(202)
     const supervisor = new BackendSupervisor(emptyStore, {
       role: 'runtime',
@@ -302,7 +333,7 @@ describe('BackendSupervisor runtime role state machine', () => {
       listTrustedWindows: () => [win.contents]
     })
 
-    // A crash older than 5 minutes expires and does not count toward the 3-in-5m give-up window.
+    // A crash older than 5 minutes expires and does not count toward the recent failure count.
     emitRuntimeReady(state.children[0], 'inc-old')
     state.children[0].emit('exit', 1)
     await vi.advanceTimersByTimeAsync(500)
@@ -339,19 +370,47 @@ describe('BackendSupervisor runtime role state machine', () => {
       channel: BACKEND_CONNECTION_CHANGED,
       data: { connected: false, unavailable: true }
     })
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(state.children).toHaveLength(4)
-    await expect(supervisor.callRuntimeControl('runtime-call.dispatch', {})).rejects.toThrow(
-      'Orca backend disconnected'
+    const sender = win.contents
+    const token = crypto.randomUUID()
+    vi.stubEnv('ELECTRON_RENDERER_URL', sender.getURL())
+    const window = Object.assign(new EventEmitter(), {
+      id: 1,
+      webContents: sender,
+      isDestroyed: () => false
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the registered sender identity is used here.
+    registerAppWindow(window as unknown as BrowserWindow, { kind: 'main', restore: 'none' })
+    const request = state.ipcHandlers.get(BACKEND_PORT_REQUEST)!(
+      { sender, senderFrame: sender.mainFrame },
+      token
     )
     expect(state.children).toHaveLength(4)
+    await expect(request).rejects.toThrow(/disconnected/)
+    await expect(supervisor.callRuntimeControl('runtime-call.dispatch', {})).rejects.toThrow(
+      /disconnected/
+    )
+    await expect(supervisor.callControl('claudeUsage:getSummary', {})).rejects.toThrow(
+      /disconnected/
+    )
+    for (const [index, delay] of [2000, 4000, 8000, 10000, 10000].entries()) {
+      await vi.advanceTimersByTimeAsync(delay - 1)
+      expect(state.children).toHaveLength(4 + index)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(supervisor.getConnectionState().unavailable).toBe(true)
+      const child = state.children[4 + index]
+      emitRuntimeReady(child, 'recovered')
+      expect(supervisor.getConnectionState().unavailable).toBe(false)
+      child.emit('exit', 1)
+    }
 
     const restartPromise = supervisor.restart()
-    expect(state.children).toHaveLength(5)
-    emitRuntimeReady(state.children[4], 'inc-recovered')
+    expect(state.children).toHaveLength(10)
+    emitRuntimeReady(state.children[9], 'inc-recovered')
     await expect(restartPromise).resolves.toBeUndefined()
     expect(supervisor.getConnectionState().incarnation).toBe('inc-recovered')
+    state.children[9].emit('exit', 1)
     await stopSupervisorWithFakeTimers(supervisor)
+    expect(state.children).toHaveLength(10)
     await expect(supervisor.callControl('claudeUsage:getSummary', {})).rejects.toThrow(
       'Orca is shutting down.'
     )

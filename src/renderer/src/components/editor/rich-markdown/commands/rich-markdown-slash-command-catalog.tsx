@@ -15,6 +15,7 @@ import {
   insertCodeBlock,
   insertTextWithSelection,
   insertToggle,
+  isRichMarkdownBlockInsertDisabled,
   textIcon,
   type SlashCommand
 } from './rich-markdown-slash-command-primitives'
@@ -171,6 +172,9 @@ export const slashCommands: SlashCommand[] = [
       )
     },
     run: (editor) => {
+      if (isRichMarkdownBlockInsertDisabled(editor, 'code-block')) {
+        return
+      }
       editor.chain().focus().toggleCodeBlock().run()
     }
   },
@@ -190,6 +194,9 @@ export const slashCommands: SlashCommand[] = [
       )
     },
     run: (editor) => {
+      if (isRichMarkdownBlockInsertDisabled(editor, 'divider')) {
+        return
+      }
       editor.chain().focus().setHorizontalRule().run()
     }
   },
@@ -209,6 +216,9 @@ export const slashCommands: SlashCommand[] = [
       )
     },
     run: (editor) => {
+      if (isRichMarkdownBlockInsertDisabled(editor, 'table')) {
+        return
+      }
       editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
     }
   },
@@ -276,6 +286,9 @@ export const slashCommands: SlashCommand[] = [
       )
     },
     run: (editor) => {
+      if (isRichMarkdownBlockInsertDisabled(editor, 'math-block')) {
+        return
+      }
       const { from } = editor.state.selection
       // The block replaces an empty paragraph, so it can start one position earlier.
       editor
