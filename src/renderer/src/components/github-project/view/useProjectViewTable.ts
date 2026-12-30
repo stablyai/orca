@@ -91,7 +91,8 @@ export function useProjectViewTable(
             projectNumber: selection.projectNumber,
             host: githubProjectHost(selection.host),
             ...(selection.viewId ? { viewId: selection.viewId } : {}),
-            ...(queryOverride !== undefined ? { queryOverride } : {})
+            ...(queryOverride !== undefined ? { queryOverride } : {}),
+            allowTruncated: true
           },
           { force }
         )

@@ -160,6 +160,7 @@ export async function getProjectViewTable(
     ownerType: args.ownerType,
     projectNumber: args.projectNumber,
     query: effectiveQuery,
+    allowTruncated: args.allowTruncated,
     host: args.host
   })
   // Runs beside item paging; a late answer orders the next load instead of delaying these rows.
@@ -186,6 +187,7 @@ export async function getProjectViewTable(
     selectedView: fillIssueFieldOptions(selectedView, issueFieldOptions.byFieldId),
     rows: items.rows,
     totalCount: items.totalCount,
+    ...(items.truncated ? { truncated: true } : {}),
     parentFieldDropped: items.parentFieldDropped
   }
   return { ok: true, data: table }
