@@ -181,7 +181,8 @@ export function WslHostRow({
     hasMovableProjects
   }
   const moveStatus = unavailableLabel ? null : wslMoveOrchestratorLine(moveRecord, t, moveHost)
-  const moveSaysWhy = !ready && moveStatus?.kind === 'waiting' && moveStatus.detail !== undefined
+  const moveSaysWhy =
+    !ready && !showsSteps && moveStatus?.kind === 'waiting' && moveStatus.detail !== undefined
   // A done record still shows the projects a replaced distro's host could not re-take.
   const moveLine =
     !unavailableLabel && (moveStatus !== null || hasOpenWslMoveNewDistroProjects(moveRecord))
