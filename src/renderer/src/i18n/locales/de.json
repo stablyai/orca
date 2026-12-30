@@ -37847,5 +37847,12 @@
     "menuItem": "In Arbeitsbereich verschieben…",
     "title": "Tab in Arbeitsbereich verschieben",
     "description": "Wähle einen Arbeitsbereich auf demselben Host."
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "{{count}} bestanden",
+    "couldNotLoadChecks": "Checks konnten nicht geladen werden",
+    "loadingChecks": "Checks werden geladen",
+    "noChecksYet": "Noch keine Checks",
+    "openOnProvider": "Auf {{provider}} öffnen"
   }
 }
