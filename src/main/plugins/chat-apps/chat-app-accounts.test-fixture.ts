@@ -22,6 +22,7 @@ export const emptyInbox = {
   seen: async () => undefined,
   received: async () => undefined,
   moved: async () => true,
+  grew: async () => undefined,
   people: async () => [],
   forget: async () => undefined,
   leave: async () => undefined,
