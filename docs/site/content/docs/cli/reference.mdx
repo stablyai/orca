@@ -120,6 +120,22 @@ Set the repo base ref before creating lots of worktrees so new tasks branch from
 
 `repo add` defaults to `--kind git`. Use `--kind folder` to open an ordinary directory, including a repo-tool root containing separate Git repositories, as a folder workspace without Git worktrees or source control. With `--environment`, use an absolute path on that Orca server.
 
+### Register a checkout on an SSH-connected server
+
+If the SSH machine already runs an Orca server, find it in `orca environment list`. Select it with `--environment`. Then `--host local` means the server's own filesystem. Using `--host ssh:<target-id>` would ask that server to connect to another SSH target.
+
+For example, suppose the server named `build-box` already has a checkout of `github:stablyai/orca` at `/srv/orca`. Register it and check the setup on the same server before starting a worker there.
+
+```bash
+orca environment list
+orca project setup-existing-folder --environment build-box --host local --project github:stablyai/orca --path /srv/orca --json
+orca project setups --environment build-box --project github:stablyai/orca --json
+```
+
+Look in `result.setups` for the matching path with `hostId` set to `local` and `setupState` set to `ready`.
+
+Use the environment ID if names overlap. Orca requires an absolute path on the server. Avoid `~` because your shell can expand it to your own home directory before Orca sees it.
+
 ## Session search
 
 Search indexed agent transcripts on the selected Orca host from the shell:
