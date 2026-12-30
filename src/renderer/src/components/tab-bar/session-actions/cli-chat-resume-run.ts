@@ -299,8 +299,10 @@ export async function runCliChatResume(
     }
   } catch (error) {
     if (closing && chatTabId && !chatClosed()) {
-      // The terminal is gone, so the chat that took its place goes on; its create judges writers.
-      releaseCreate?.(true)
+      // The terminal may already be gone, so the chat that took its place goes on; its create judges writers.
+      const proceed = releaseCreate
+      releaseCreate = undefined
+      proceed?.(true)
     } else if (pending.get(key)?.controller === controller) {
       await reportCliChatResumeFailure(source, error, false, target, closing)
     }

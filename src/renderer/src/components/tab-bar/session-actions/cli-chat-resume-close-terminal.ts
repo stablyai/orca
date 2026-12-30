@@ -17,6 +17,12 @@ import {
 } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-close'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { RuntimeTerminalClose } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { errorMessage } from '#shared/errors/error-message'
+import {
+  classifyTerminalProcessInspectionFailure,
+  isClientOnlyUnverifiableInspection
+} from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { CliChatResumeSource } from './cli-chat-resume-source'
 
@@ -122,11 +128,132 @@ function closeResumeTerminalSurface(
   })
 }
 
+type UncertainStopState = 'live' | 'gone' | 'replaced' | 'unknown'
+
+const RECONCILE_PROBE_TIMEOUT_MS = 5_000
+
+function isTerminalGoneError(error: unknown): boolean {
+  const message = errorMessage(error)
+  const code = error && typeof error === 'object' && 'code' in error ? String(error.code ?? '') : ''
+  return (
+    code === 'terminal_not_found' ||
+    message.includes('terminal_not_found') ||
+    classifyTerminalProcessInspectionFailure(error) === 'terminal_gone'
+  )
+}
+
+async function resolveResumeTerminals(
+  target: RuntimeClientTarget,
+  source: CliChatResumeSource,
+  leaves: readonly string[],
+  originals: readonly ReturnType<typeof captureTerminalSurfaceIdentity>[],
+  isCurrent: () => boolean,
+  signal: AbortSignal
+) {
+  return Promise.all(
+    leaves.map(async (leaf) => {
+      const { terminal } = await callRuntimeRpc(
+        target,
+        'terminal.resolvePane',
+        {
+          paneKey: toHostSessionPaneKey(`${source.tabId}:${leaf}`),
+          worktreeId: source.workspaceId
+        },
+        { signal }
+      )
+      const original = originals.find((entry) => entry?.leafId === leaf)
+      if (
+        !terminal.ptyId ||
+        !terminal.incarnationId ||
+        !isCurrent() ||
+        (original?.incarnationId && original.incarnationId !== terminal.incarnationId)
+      ) {
+        throw new Error('terminal unavailable')
+      }
+      return terminal
+    })
+  )
+}
+
+function waitForResumeTerminalsExit(
+  target: RuntimeClientTarget,
+  closingTerminals: readonly { handle: string }[],
+  signal: AbortSignal
+) {
+  // Skip the already-checked compatibility await so every handle's wait is sent before close.
+  // Any settled wait proceeds: the create's own writer check refuses a terminal still holding it.
+  return Promise.allSettled(
+    closingTerminals.map((terminal) =>
+      callRuntimeRpc(
+        target,
+        'terminal.wait',
+        {
+          terminal: terminal.handle,
+          for: 'exit',
+          // Outlasts the host's explicit-close stop, so a slow stop isn't read as running.
+          timeoutMs: 30_000
+        },
+        { signal, timeoutMs: 31_000, skipCompatibilityCheck: true }
+      )
+    )
+  )
+}
+
+/** Reconciles the exact source incarnation after an uncertain stop so neither a dead terminal nor an unreachable host drops the replacement chat. */
+async function reconcileUncertainTerminalStop(
+  target: RuntimeClientTarget,
+  source: CliChatResumeSource,
+  leafId: string,
+  expected: { handle: string; ptyId: string; incarnationId: string }
+): Promise<UncertainStopState> {
+  try {
+    const { terminal } = await callRuntimeRpc(
+      target,
+      'terminal.resolvePane',
+      {
+        paneKey: toHostSessionPaneKey(`${source.tabId}:${leafId}`),
+        worktreeId: source.workspaceId
+      },
+      { timeoutMs: RECONCILE_PROBE_TIMEOUT_MS }
+    )
+    if (!terminal.ptyId || terminal.connected === false) {
+      return 'gone'
+    }
+    if (terminal.ptyId !== expected.ptyId || terminal.incarnationId !== expected.incarnationId) {
+      return terminal.incarnationId ? 'replaced' : 'gone'
+    }
+  } catch (error) {
+    return isTerminalGoneError(error) ? 'gone' : 'unknown'
+  }
+  try {
+    const { process } = await callRuntimeRpc(
+      target,
+      'terminal.inspectProcess',
+      { terminal: expected.handle, expectedIncarnationId: expected.incarnationId },
+      { timeoutMs: RECONCILE_PROBE_TIMEOUT_MS }
+    )
+    if (
+      !process ||
+      isClientOnlyUnverifiableInspection(process) ||
+      process.childProcessEvidence === 'unverifiable' ||
+      (process.foregroundObservation &&
+        (process.foregroundObservation.verdict !== 'observed' ||
+          process.foregroundObservation.ptyIncarnationId !== expected.incarnationId))
+    ) {
+      return 'unknown'
+    }
+    return 'live'
+  } catch (error) {
+    return isTerminalGoneError(error) ? 'gone' : 'unknown'
+  }
+}
+
 /** True only when the host confirmed the terminal stopped for this attempt. */
 async function stopOnHost(
   target: RuntimeClientTarget,
   params: RpcSendParams<'terminal.close'>,
-  ptyIds: readonly string[]
+  ptyIds: readonly string[],
+  onReply?: (close: RuntimeTerminalClose) => void
 ): Promise<boolean> {
   const { suppressPtyExit, consumeSuppressedPtyExit } = useAppStore.getState()
   let stopped = false
@@ -135,6 +262,7 @@ async function stopOnHost(
   try {
     const { close } = await callRuntimeRpc(target, 'terminal.close', params)
     stopped = close.ptyKilled === true && !close.refused
+    onReply?.(close)
     return stopped
   } finally {
     if (!stopped) {
@@ -168,28 +296,13 @@ export async function closeCliChatResumeTerminal(
   ) {
     throw new Error('terminal unavailable')
   }
-  const terminals = await Promise.all(
-    leaves.map(async (leaf) => {
-      const { terminal } = await callRuntimeRpc(
-        target,
-        'terminal.resolvePane',
-        {
-          paneKey: toHostSessionPaneKey(`${source.tabId}:${leaf}`),
-          worktreeId: source.workspaceId
-        },
-        { signal }
-      )
-      const original = originals.find((entry) => entry?.leafId === leaf)
-      if (
-        !terminal.ptyId ||
-        !terminal.incarnationId ||
-        !isCurrent() ||
-        (original?.incarnationId && original.incarnationId !== terminal.incarnationId)
-      ) {
-        throw new Error('terminal unavailable')
-      }
-      return terminal
-    })
+  const terminals = await resolveResumeTerminals(
+    target,
+    source,
+    leaves,
+    originals,
+    isCurrent,
+    signal
   )
   const { handle, incarnationId } = terminals[0]
   const claimId = createNonSecureContextUuid()
@@ -231,24 +344,9 @@ export async function closeCliChatResumeTerminal(
       const closingTerminals = splitNow
         ? terminals.filter((_, index) => leaves[index] === leafId)
         : terminals
-      // Skip the already-checked compatibility await so every handle's wait is sent before close.
-      // Any settled wait proceeds: the create's own writer check refuses a terminal still holding it.
-      const exited = Promise.allSettled(
-        closingTerminals.map((terminal) =>
-          callRuntimeRpc(
-            target,
-            'terminal.wait',
-            {
-              terminal: terminal.handle,
-              for: 'exit',
-              // Outlasts the host's explicit-close stop, so a slow stop isn't read as running.
-              timeoutMs: 30_000
-            },
-            { signal, timeoutMs: 31_000, skipCompatibilityCheck: true }
-          )
-        )
+      void waitForResumeTerminalsExit(target, closingTerminals, signal).then(() =>
+        resolve(!signal.aborted)
       )
-      void exited.then(() => resolve(!signal.aborted))
     }
     /** The host stops the terminal before its pane goes, so whatever it refuses is still on screen. */
     const closeClaimed = async (): Promise<void> => {
@@ -270,19 +368,22 @@ export async function closeCliChatResumeTerminal(
       signal.removeEventListener('abort', cancel)
       hooks.closing()
       const stop = { terminal: handle, expectedIncarnationId: incarnationId ?? undefined }
-      let stopped: boolean
+      let reply: RuntimeTerminalClose | undefined
+      let stopError: unknown
+      let stopped = false
       try {
         stopped =
           typed === undefined ||
           (await stopOnHost(
             target,
             { ...stop, closing: { id: claimId, typed } },
-            checked.split ? sourcePtyIds : ptyIds
+            checked.split ? sourcePtyIds : ptyIds,
+            (close) => {
+              reply = close
+            }
           ))
       } catch (error) {
-        started = false
-        hooks.reopened()
-        throw error
+        stopError = error
       }
       if (stopped) {
         const splitAtClose = isCliChatResumeSplit(useAppStore.getState(), source)
@@ -290,10 +391,40 @@ export async function closeCliChatResumeTerminal(
         closeResumeTerminalSurface(source, leafId, splitAtClose)
         return
       }
-      started = false
-      hooks.reopened()
-      hooks.refused()
-      cancel()
+      if (
+        stopError === undefined &&
+        (reply?.refused === true || reply?.ptyStopVerdict === 'live')
+      ) {
+        started = false
+        hooks.reopened()
+        hooks.refused()
+        cancel()
+        return
+      }
+      const outcome = await reconcileUncertainTerminalStop(target, source, leafId, {
+        handle,
+        ptyId: terminals[0].ptyId!,
+        incarnationId: incarnationId!
+      })
+      if (outcome === 'live') {
+        started = false
+        hooks.reopened()
+        if (stopError !== undefined) {
+          throw stopError
+        }
+        hooks.refused()
+        cancel()
+        return
+      }
+      if (outcome === 'gone' || outcome === 'replaced') {
+        const after = validateResumeCloseScope(useAppStore.getState(), scope)
+        finishAfterExit(after.split)
+        if (outcome === 'gone' && after.ok) {
+          closeResumeTerminalSurface(source, leafId, after.split)
+        }
+        return
+      }
+      throw stopError ?? new Error(reply?.ptyStopReason ?? 'terminal stop unconfirmed')
     }
     // The pane goes only once the host agreed, so every confirmed close ends here first.
     const beforeClose = (): boolean => {
