@@ -21,7 +21,6 @@ function desktop(observing = false) {
   const transfers = new Map<string, ReturnType<typeof Promise.withResolvers<void>>>()
   const phases: string[] = []
   let target: SpeechModelUpdateTarget | undefined
-  let keyDown: (() => void) | undefined
   let cancel = () => {}
   const catalog = [
     { id: 'english', provider: 'local' },
@@ -30,14 +29,6 @@ function desktop(observing = false) {
   vi.stubGlobal('document', new EventTarget())
   vi.stubGlobal('window', {
     api: {
-      ui: {
-        onDictationKeyDown: (callback: () => void) => {
-          keyDown = callback
-          return () => {
-            keyDown = undefined
-          }
-        }
-      },
       developerPermissions: {
         request: async ({ id }: { id: string }) => ({
           status: id === 'microphone' ? await permission.promise : 'denied'
@@ -85,7 +76,6 @@ function desktop(observing = false) {
     transfers,
     permission,
     dispose,
-    press: () => keyDown?.(),
     closed: closed.promise,
     cancel: () => cancel(),
     cancelShown: () => {
@@ -97,9 +87,8 @@ function desktop(observing = false) {
 }
 
 it.each(['darwin', 'linux', 'win32'] as const)(
-  'routes the first dictation chord on %s',
-  async (platform) => {
-    const host = desktop()
+  'claims the dictation chord on %s only while dictation is on',
+  (platform) => {
     const input = {
       key: 'e',
       code: 'KeyE',
@@ -110,30 +99,18 @@ it.each(['darwin', 'linux', 'win32'] as const)(
     if (action?.type !== 'dictationKeyDown') {
       throw new Error('Expected dictation shortcut')
     }
-    const context = {
-      input,
-      voice: host.voice,
-      floatingPanelFocused: false,
-      floatingTerminalInputFocused: false,
-      isAutoRepeat: false
-    }
-    expect(resolveWindowShortcutDispatch(action, { ...context, isAutoRepeat: true })).toBe(
-      'consume'
-    )
-    expect(
-      resolveWindowShortcutDispatch(action, { ...context, input: { ...input, isComposing: true } })
-    ).toBe('pass')
-    if (resolveWindowShortcutDispatch(action, context) === 'dispatch') {
-      host.press()
-    }
-    await vi.waitFor(() => expect(host.downloads).toEqual(['multilingual']))
-    host.permission.resolve('granted')
-    host.transfers.get('multilingual')?.resolve()
-    await vi.waitFor(() =>
-      expect(host.phases).toEqual(['multilingual downloading', 'multilingual tracking'])
-    )
-    expect(host.voice).toMatchObject({ sttModel: 'multilingual', enabled: true })
-    host.dispose()
+    const voice = { ...getDefaultVoiceSettings(), dictationHoldToRecord: false }
+    const dispatch = (enabled: boolean, isAutoRepeat = false) =>
+      resolveWindowShortcutDispatch(action, {
+        input,
+        voice: { ...voice, enabled },
+        floatingPanelFocused: false,
+        floatingTerminalInputFocused: false,
+        isAutoRepeat
+      })
+    expect(dispatch(false)).toBe('pass')
+    expect(dispatch(false, true)).toBe('pass')
+    expect(dispatch(true)).toBe('dispatch')
   }
 )
 
@@ -158,7 +135,7 @@ it('switches a mic-started download while permission is pending and ignores the 
   host.dispose()
 })
 
-it('drops a late microphone grant after cancellation and detaches both triggers', async () => {
+it('drops a late microphone grant after cancellation and detaches the trigger', async () => {
   const host = desktop()
   dispatchDictationControl('start')
   await vi.waitFor(() => expect(host.downloads).toEqual(['multilingual']))
@@ -166,7 +143,6 @@ it('drops a late microphone grant after cancellation and detaches both triggers'
   host.dispose()
   host.permission.resolve('granted')
   dispatchDictationControl('toggle')
-  host.press()
   await new Promise<void>((resolve) => setImmediate(resolve))
   expect(host.voice).toMatchObject({ enabled: false, sttModel: '' })
   expect(host.downloads).toEqual(['multilingual', 'cancel multilingual'])

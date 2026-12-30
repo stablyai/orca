@@ -1,3 +1,4 @@
+import { redactProviderTokens } from '#shared/observability/redactor'
 import { readFile } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '#shared/agent-accounts/claude/claude-sign-in-link'
@@ -23,6 +24,7 @@ export type ClaudeCommandOptions = {
   onStdout?: (text: string) => void
   /** Requires `keepStdinOpen`. */
   onStdin?: (send: (text: string) => void) => void
+  resolveBaseEnvironment?: () => Promise<Record<string, string>>
   networkProxySettings?: NetworkProxySettings
 }
 
@@ -162,7 +164,7 @@ export function formatClaudeCommandExitError(args: {
   code: number | null
   missingCli: boolean
 }): Error {
-  const trimmedOutput = args.output.trim()
+  const trimmedOutput = redactProviderTokens(args.output).trim()
   if (trimmedOutput) {
     return new Error(`Claude command failed: ${trimmedOutput}`)
   }

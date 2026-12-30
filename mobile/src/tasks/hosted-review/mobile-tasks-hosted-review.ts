@@ -5,11 +5,6 @@ import type {
   PendingHostedStateChange,
   PendingProjectGitHubMerge
 } from '../mobile-tasks-project-workspace-types'
-import type {
-  GitHubAssignableUser,
-  GitHubPRReviewSummary,
-  GitHubPRReviewerRow
-} from '../mobile-tasks-provider-detail-types'
 import { GITHUB_PR_MERGE_METHOD_I18N_KEYS } from '../../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 
@@ -32,86 +27,6 @@ export function getLinearPriorityLabel(t: Translate, priority: number): string {
 
 export function getLinearPriorityRank(priority: number): number {
   return priority === 0 ? 5 : priority
-}
-
-function formatGitHubReviewState(
-  state: string | null | undefined,
-  t: Translate = translate
-): string {
-  switch (state) {
-    case 'APPROVED':
-      return t('pullRequest.reviewersSection.approved', 'Approved')
-    case 'CHANGES_REQUESTED':
-      return t('pullRequest.reviewersSection.changesRequested', 'Changes requested')
-    case 'COMMENTED':
-      return t('pullRequest.reviewersSection.commented', 'Commented')
-    case 'DISMISSED':
-      return t('pullRequest.reviewersSection.dismissed', 'Dismissed')
-    case 'PENDING':
-      return t('pullRequest.reviewersSection.pending', 'Pending')
-    default:
-      return t('pullRequest.reviewersSection.reviewed', 'Reviewed')
-  }
-}
-
-export function getGitHubReviewerRows(
-  item: {
-    reviewRequests?: GitHubAssignableUser[]
-    latestReviews?: GitHubPRReviewSummary[]
-  },
-  t: Translate = translate
-): GitHubPRReviewerRow[] {
-  const byLogin = new Map<string, GitHubPRReviewerRow>()
-  for (const user of item.reviewRequests ?? []) {
-    const login = user.login.trim()
-    if (!login) {
-      continue
-    }
-    byLogin.set(login.toLowerCase(), {
-      login,
-      name: user.name,
-      avatarUrl: user.avatarUrl,
-      stateLabel: t('pullRequest.reviewersSection.requested', 'Requested')
-    })
-  }
-  for (const review of item.latestReviews ?? []) {
-    const login = review.login.trim()
-    const key = login.toLowerCase()
-    if (!login || byLogin.has(key)) {
-      continue
-    }
-    byLogin.set(key, {
-      login,
-      name: null,
-      avatarUrl: review.avatarUrl,
-      stateLabel: formatGitHubReviewState(review.state, t)
-    })
-  }
-  return Array.from(byLogin.values())
-}
-
-export function getGitHubReviewSummary(
-  item: {
-    reviewDecision?: string | null
-    reviewRequests?: GitHubAssignableUser[]
-    latestReviews?: GitHubPRReviewSummary[]
-  },
-  t: Translate = translate
-): string {
-  if (item.reviewDecision === 'APPROVED') {
-    return t('pullRequest.reviewersSection.approved', 'Approved')
-  }
-  if (item.reviewDecision === 'CHANGES_REQUESTED') {
-    return t('pullRequest.reviewersSection.changesRequested', 'Changes requested')
-  }
-  const rows = getGitHubReviewerRows(item, t)
-  if (rows.length === 0) {
-    return t('tasks.hostedReview.noReviewers', 'No reviewers')
-  }
-  if (rows.length === 1) {
-    return `${rows[0]!.login} - ${rows[0]!.stateLabel}`
-  }
-  return `${rows[0]!.login} +${rows.length - 1}`
 }
 
 export function getHostedReviewMergeMethodLabel(

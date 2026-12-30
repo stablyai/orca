@@ -10,9 +10,9 @@ import {
 import type { BridgeHostDiagnostic } from '../host-bridge/bridge-host-contract'
 import type { BridgeHostSubscriptions } from './bridge-host-subscriptions'
 
-export type BridgeSubscribeMessage = Extract<BridgeClientMessage, { type: 'subscribe' }>
+type BridgeSubscribeMessage = Extract<BridgeClientMessage, { type: 'subscribe' }>
 
-export type BridgeHostStreamFrames = {
+type BridgeHostStreamFrames = {
   open: (message: BridgeSubscribeMessage) => void
   cancel: (id: string) => void
   ack: (id: string, seq: number) => void

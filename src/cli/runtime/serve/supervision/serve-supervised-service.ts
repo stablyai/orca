@@ -281,7 +281,7 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
         // Desktop update parks do not count against the crash brake.
         continue
       }
-      if (orcad === 'stop') {
+      if (orcad === 'stop' || orcad === 'failed') {
         return 0
       }
       if (orcad !== 'none') {
@@ -315,6 +315,17 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
       }
       standbyAttempt = 0
       const next = recordSupervisedFailure(record, { now: now(), reason: failure, random })
+      if (next.action.kind === 'give-up' && options.orcadUpdate) {
+        // A reboot during the switch must start again and finish or undo it, without counting these failures.
+        writeBrake(options.userDataPath, { ...next.record, failures: [], gaveUp: null })
+        if (await options.orcadUpdate.goBack(failure)) {
+          resetBrake()
+          continue
+        }
+        if (stopped) {
+          break
+        }
+      }
       record = next.record
       writeBrake(options.userDataPath, record)
       if (next.action.kind === 'give-up') {

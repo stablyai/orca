@@ -41,6 +41,7 @@ import {
   resolveHeldRowDisclosure,
   resolveMobileNativeChatHeldRows,
   sameMobileNativeChatCommit,
+  sameMobileNativeChatHeldSnap,
   type MobileNativeChatCommitStamp
 } from './mobile-native-chat-growth-hold'
 import { useMobileNativeChatScrollHold } from './use-mobile-native-chat-scroll-hold'
@@ -58,6 +59,8 @@ type Props = {
   roots?: MobileNativeChatScrollRoots
   ref: Ref<MobileNativeChatListHandle>
   isFollowing: () => boolean
+  /** The reader left the end only by opening a row. */
+  detachedByOpenRow: () => boolean
   onEndDistance: (fromEnd: number, byReader: boolean) => void
   /** The reader is back where they left `scope`, away from its tail. */
   onPlaceRestored: (scope: string) => void
@@ -82,6 +85,8 @@ type Props = {
   onSentRowGone?: (fromEnd: number) => void
   onLeaveTail: () => void
   onReturnToTail: () => void
+  /** The list drew its latest rows and put the reader back in place. */
+  onLaidOut: () => void
 }
 
 // End anchoring handles prepends. Scroll writes during a WebKit fling stop its momentum.
@@ -90,6 +95,7 @@ export function MobileNativeChatPageList({
   itemJump,
   roots,
   isFollowing,
+  detachedByOpenRow,
   onEndDistance,
   onPlaceRestored,
   rows: liveRows,
@@ -109,7 +115,8 @@ export function MobileNativeChatPageList({
   onSendPinned,
   onSentRowGone,
   onLeaveTail,
-  onReturnToTail
+  onReturnToTail,
+  onLaidOut
 }: Props): ReactElement {
   const scroll = useRef<ScrollViewInstance>(null)
   const rowsBoxRef = useRef<HTMLDivElement | null>(null)
@@ -129,9 +136,17 @@ export function MobileNativeChatPageList({
   const [stepGate] = useState(chatWindow.createWindowStepGate)
   const onSettledRef = useRef<(s: Scroller) => void>(() => {})
   const onHoldDispose = useCallback(() => stepGate.reset(), [stepGate])
+  // Freeze the keys and renderer too, since a regroup can change both without changing the message.
+  const liveSnap = {
+    rows: liveRows,
+    footer: liveFooter,
+    renderItem,
+    resolveRow,
+    layoutKey,
+    rowKeys
+  }
   const { heldRef, held, touching, growth, resting, hold, unhold } = useMobileNativeChatScrollHold({
-    // Freeze the keys and renderer too, since a regroup can change both without changing the message.
-    liveSnap: { rows: liveRows, footer: liveFooter, renderItem, resolveRow, layoutKey, rowKeys },
+    liveSnap,
     scroller,
     isFollowing,
     readerScrolledAt,
@@ -193,9 +208,10 @@ export function MobileNativeChatPageList({
     heights,
     drawn
   }
-  const latest = useRef({ ...commit, rowHeights, resolveRow: resolve })
+  const drawsLive = !held || sameMobileNativeChatHeldSnap(held, liveSnap)
+  const latest = useRef({ ...commit, rowHeights, resolveRow: resolve, drawsLive })
   useLayoutEffect(() => {
-    latest.current = { ...commit, rowHeights, resolveRow: resolve }
+    latest.current = { ...commit, rowHeights, resolveRow: resolve, drawsLive }
     ask.current = onNearTop
     askToFill.current = onUnderfilled
   })
@@ -208,6 +224,8 @@ export function MobileNativeChatPageList({
       // A coalesced event includes reader movement on both sides of a layout adjustment.
       const pending = layoutFrom === undefined ? 0 : layoutFrom - scrollMotion.current.top
       scrollMotion.current.top = own.current - pending
+    } else if (layoutFrom === undefined && sendPin.easing()) {
+      own.current = s.scrollTop
     }
   }, [])
 
@@ -216,6 +234,7 @@ export function MobileNativeChatPageList({
     roots,
     rowBox,
     isFollowing,
+    detachedByOpenRow,
     resting,
     write,
     setDrawn,
@@ -279,6 +298,16 @@ export function MobileNativeChatPageList({
     [isFollowing, redraw, resting, rowBox, stepGate, topTrip]
   )
 
+  const settleLayout = useCallback(
+    (s: Scroller, force = false, fromLayout = false) => {
+      drawAndFetch(s, topTrip.placeAfterLayout(s, force), fromLayout)
+      if (latest.current.drawsLive) {
+        onLaidOut()
+      }
+    },
+    [drawAndFetch, onLaidOut, topTrip]
+  )
+
   useLayoutEffect(() => {
     onSettledRef.current = (s: Scroller) => {
       const slackReleased = slack.release()
@@ -301,6 +330,7 @@ export function MobileNativeChatPageList({
     isFollowing,
     unhold,
     redraw,
+    notePlace,
     cancelTopTrip: topTrip.cancel
   })
 
@@ -363,7 +393,7 @@ export function MobileNativeChatPageList({
     }
     // Track bottom-spacer shrink (not `last` index) so history prepends do not look like below-viewport mounts.
     const force = slack.layout(rowsBoxRef.current, bottomSpacerHeight, !resting() && !isFollowing())
-    drawAndFetch(s, topTrip.placeAfterLayout(s, force), true)
+    settleLayout(s, force, true)
   })
 
   // Content and viewport resizes (e.g. the composer growing) bypass commits; restore nested scroll boxes first.
@@ -377,9 +407,9 @@ export function MobileNativeChatPageList({
       scroll.current?.getInnerViewNode(),
       roots,
       (width) => chatWindow.syncViewportWidth(scrollMotion.current, width, latest.current, redraw),
-      () => drawAndFetch(s, topTrip.placeAfterLayout(s))
+      () => settleLayout(s)
     )
-  }, [scroller, roots, topTrip, drawAndFetch, redraw])
+  }, [scroller, roots, settleLayout, redraw])
 
   const scrolled = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -387,6 +417,11 @@ export function MobileNativeChatPageList({
       const s = scroller()
       if (!s) {
         return
+      }
+      const holds = sendPin.easing() || (detachedByOpenRow() && s.scrollHeight > s.clientHeight)
+      if (own.current !== null && holds) {
+        // Rows undrawn or folded shorten the chat, and the browser clamps our write to its new top.
+        own.current = Math.max(own.current, Math.min(0, s.clientHeight - s.scrollHeight))
       }
       const byReader = own.current === null || Math.abs(s.scrollTop - own.current) >= 1
       // RN Web repeats the last scroll event 100 ms after scrolling stops; keep our write so that repeat is ours too.
@@ -416,6 +451,7 @@ export function MobileNativeChatPageList({
       scroller,
       onEndDistance,
       isFollowing,
+      detachedByOpenRow,
       hold,
       unhold,
       noteScroll,

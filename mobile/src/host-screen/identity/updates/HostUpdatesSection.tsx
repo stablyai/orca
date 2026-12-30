@@ -30,12 +30,14 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { HostAgentCliUpdateRow } from './HostAgentCliUpdateRow'
 import {
   HostAgentCliUpdateFailureSheet,
-  type HostAgentCliUpdateFailure
+  hostAgentCliUpdateFailure
 } from './HostAgentCliUpdateFailureSheet'
 import { HostOrcaUpdateSheet } from './HostOrcaUpdateSheet'
 import { useHostServerUpdates } from './HostServerUpdateRows'
 import { offeredOrcaVersion } from './host-orca-update-snapshot'
+import { hostOrcaUpdateRowValue } from './host-orca-update-row-value'
 import {
+  checkHostOrcaUpdate,
   discardHostOrcaUpdate,
   downloadHostOrcaUpdate,
   prepareHostOrcaUpdateSheet,
@@ -45,6 +47,7 @@ import {
   settleHostOrcaUpdate
 } from './host-orca-update'
 import { useHostOrcaUpdate } from './use-host-orca-update'
+import { useServerAutomaticUpdates } from './use-server-automatic-updates'
 import {
   checkHostAgentCliUpdates,
   forgetDoneHostAgentCliUpdates,
@@ -112,11 +115,12 @@ export function HostUpdatesSection(props: {
       if (cliUpdates && online && client) {
         void checkHostAgentCliUpdates(hostId, client)
       }
-      // Reads the computer's own updater only: a check there would also start one on its screen.
       if (orcaUpdates && online && client) {
-        void readHostOrcaUpdate(client, hostId)
+        void readHostOrcaUpdate(client, hostId).then((answered) =>
+          answered ? checkHostOrcaUpdate(connections, hostId) : undefined
+        )
       }
-    }, [cliUpdates, orcaUpdates, online, client, hostId])
+    }, [cliUpdates, orcaUpdates, online, client, hostId, connections])
   )
   const updatedTo = orca.entry?.phase === 'updated' ? orca.entry.currentVersion : null
   const { showToast } = props
@@ -186,16 +190,7 @@ export function HostUpdatesSection(props: {
       props.showToast(t('host.updates.commandNotCopied', 'Couldn’t copy the command'))
     )
   }
-  const failureRow = hostRows.find((row) => row.agent === failureAgent)
-  const failure: HostAgentCliUpdateFailure | null =
-    failureRow?.run?.phase === 'failed'
-      ? {
-          agent: failureRow.agent,
-          output: failureRow.run.output,
-          ...(failureRow.run.command ? { command: failureRow.run.command } : {}),
-          retryable: failureRow.update?.runnable === true
-        }
-      : null
+  const failure = hostAgentCliUpdateFailure(hostRows.find((row) => row.agent === failureAgent))
 
   // A sheet under way keeps its row, even once the computer stops offering the version; a failed one
   // only while the computer is still short of that version, so it never hides a newer offer.
@@ -233,6 +228,16 @@ export function HostUpdatesSection(props: {
     prepareHostOrcaUpdateSheet(connections, hostId, props.hostName)
   }
 
+  const nothingDue = listed.length === 0 && !orcaDue && !servers.anyDue
+  const selfUpdate = useServerAutomaticUpdates({
+    client,
+    online,
+    hostCapabilities,
+    support: orca.snapshot?.support,
+    indent: !nothingDue,
+    showToast
+  })
+
   const openedFromNotice = useRef(false)
   useEffect(() => {
     if (props.openUpdate && automatic && orcaDue && !openedFromNotice.current) {
@@ -253,22 +258,26 @@ export function HostUpdatesSection(props: {
         ? t('host.edit.updateStepsServer', 'Update Orca on the server, then restart it.')
         : t('host.edit.updateStepsDesktop', 'On the computer, open Orca and check for updates.')
       : null)
-  if (listed.length === 0 && !orcaDue && !servers.anyDue) {
+  if (nothingDue) {
     const snapshotStatus = orca.snapshot?.status
     const upToDate =
       snapshotStatus?.state === 'not-available' &&
       !snapshotStatus.delayedUpdate &&
       support?.automatic === true
+    const upToDateText = t('host.updates.upToDate', 'Up to date')
     return (
       <>
         <SettingsSection
-          footer={updateSteps ?? (upToDate ? t('host.updates.upToDate', 'Up to date') : undefined)}
+          footer={updateSteps ?? selfUpdate.note ?? (upToDate ? upToDateText : undefined)}
         >
           <ListRow
             key="version"
             title={t('host.edit.orcaVersion', 'Orca version')}
+            // The switch's note takes the footer.
+            subtitle={selfUpdate.note && upToDate ? upToDateText : undefined}
             value={installed ?? undefined}
           />
+          {selfUpdate.row}
         </SettingsSection>
         {/* Stays mounted so a finished update closes itself and says so, once the row stops offering it. */}
         {sheet}
@@ -310,7 +319,7 @@ export function HostUpdatesSection(props: {
           ) : anyDone ? (
             doneNote
           ) : (
-            (updateSteps ?? undefined)
+            (updateSteps ?? selfUpdate.note ?? undefined)
           )
         }
       >
@@ -329,13 +338,13 @@ export function HostUpdatesSection(props: {
             }
             {...(orcaDue && automatic
               ? {
-                  value: t('host.updates.update', 'Update'),
-                  valueColor: colors.accentBlue,
+                  ...hostOrcaUpdateRowValue(orca, t, colors),
                   onPress: openSheet
                 }
               : {})}
           />
         ) : null}
+        {selfUpdate.row}
         {servers.rows}
         {listed.map(({ row, updatedTo }) => (
           <HostAgentCliUpdateRow

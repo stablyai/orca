@@ -5,9 +5,9 @@ import {
   botChangeBotIds,
   type BotChangeKind,
   type BotChangeScope
-} from '../../../shared/bots/core/bot-change-scope'
+} from '#shared/bots/core/bot-change-scope'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { onBotsChanged } from './bots-changed-window-event'
 import { botHostTarget, forEachBotHost, type BotRef } from './bot-hosts'
@@ -20,7 +20,7 @@ export type BotHostPerBotRead<T> = {
   /** The bot's value; undefined when none, or from a host without the method. */
   useValue: (bot: BotRef | null) => T | undefined
   /** Null until confirmed, undefined for a confirmed empty answer. */
-  useCurrent: (bot: BotRef) => T | undefined | null
+  useCurrent: (bot: BotRef | null) => T | undefined | null
   /** Every host's values, by host then bot id. Passing enabled=false avoids starting reads. */
   useAll: <R>(enabled: boolean, select: (values: ReadonlyMap<ExecutionHostId, ByBot<T>>) => R) => R
   /** Outside React and never reading: the bot's value only while it is current, else undefined. */

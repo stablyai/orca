@@ -58,12 +58,12 @@ export type PrCommentWrite =
     }
 
 /** The cached details a comment write lands in, or null when none are loaded for this PR. */
-export type PrCommentTarget =
+type PrCommentTarget =
   | { provider: 'github'; key: QueryKey; input: PrDetailsInput }
   | { provider: 'gitlab'; key: QueryKey; input: GitLabMrDetailsInput }
   | null
 
-export type PrCommentWriteVars = {
+type PrCommentWriteVars = {
   provider?: PrSidebarProvider
   worktreeId: string
   prNumber?: number

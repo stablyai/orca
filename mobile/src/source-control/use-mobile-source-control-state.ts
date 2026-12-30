@@ -31,14 +31,13 @@ import type { MobileGitStatusEntry } from './git/git-status-reply-schema'
 import { getMobileCommitFailureStagedEntries } from './commits/mobile-commit-failure-recovery'
 import { useMobileSourceControlCommitFailure } from './commits/use-mobile-source-control-commit-failure'
 import { useMobileSourceControlAiEnabled } from './commits/use-mobile-source-control-ai-enabled'
-import { mobileStatusReadError } from './changes/mobile-status-read-error'
 import {
   buildMobileGitStatusEntryViews,
   formatBranchLabel,
   type MobileBranchEntryView
 } from './changes/mobile-source-control-screen-state'
 
-export type MobileSourceControlStateParams = {
+type MobileSourceControlStateParams = {
   hostId: string
   worktreeId: string
   name: string
@@ -240,9 +239,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     setRootRef,
     // A failed read names no branch or commit, so the workspace's own name stays.
     worktreeLabel:
-      status && !(mobileStatusReadError(status) && !status.branch && !status.head)
-        ? branchLabel
-        : worktreeLabel,
+      status && !(status.readError && !status.branch && !status.head) ? branchLabel : worktreeLabel,
     screenState,
     branchCompareState,
     busyAction,
@@ -267,6 +264,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     commitFailureRecoveryAction,
     keyboardLift,
     status,
+    folderProject: loaders.folderProject,
     sections,
     branchCompareResult,
     branchEntries,

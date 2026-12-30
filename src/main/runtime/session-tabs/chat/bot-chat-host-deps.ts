@@ -78,6 +78,10 @@ function wireBotSessions(
       bots.botSessions.turnReplied(sessionId, turnId, placed),
     recentChats: (botId, sessionId) => bots.botSessions.recentChats(botId, sessionId),
     unansweredQuestionNote: (...args) => bots.botSessions.unansweredQuestionNote(...args),
+    writerLines: {
+      line: (...args) => bots.botSessions.writerLines.line(...args),
+      forget: (sessionId) => bots.botSessions.writerLines.forget(sessionId)
+    },
     botChats: (bot, sessionId) => bots.botSessions.chatsOf(bot, sessionId),
     pairedBotRosters: bots.pairedBotRosters.read,
     clientName: (installationId) => listeningClients(host.key, installationId)[0]?.name ?? null,

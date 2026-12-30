@@ -3,10 +3,10 @@
 // the time, and whose body starts flush at the card's padding, in the avatar's column.
 import { createContext, forwardRef, useContext, useMemo, useState } from 'react'
 import { cn } from '@/lib/class-names'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotItemActor } from '../../../../../../shared/bots/items/bot-items'
-import { botFallback, botInitial } from '../../../../../../shared/bots/avatars/bot-avatar-fallback'
-import { showsBotItemSenderHeader } from '../../../../../../shared/bots/items/bot-item-actor-name'
+import type { Bot } from '#shared/bot-types'
+import type { BotItemActor } from '#shared/bots/items/bot-items'
+import { botFallback, botInitial } from '#shared/bots/avatars/bot-avatar-fallback'
+import { showsBotItemSenderHeader } from '#shared/bots/items/bot-item-actor-name'
 import { NativeChatMessageTimestamp } from '../../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { BotAvatar, BotAvatarTile } from '../../avatars/BotAvatar'
 import { OwnerAvatar } from '../../avatars/OwnerAvatar'
@@ -128,7 +128,7 @@ export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
               <div
                 className={cn(
                   'flex min-w-0 flex-wrap items-start gap-x-2 gap-y-0.5 text-xs text-muted-foreground',
-                  children && !grows && 'mb-1'
+                  children && !grows && 'mb-2.5'
                 )}
               >
                 <div
@@ -173,7 +173,7 @@ export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
                   )}
                 >
                   <div className="min-h-0 min-w-0 overflow-clip [overflow-clip-margin:6px]">
-                    <div className="pt-1">{children}</div>
+                    <div className="pt-2.5">{children}</div>
                   </div>
                 </div>
               ) : (

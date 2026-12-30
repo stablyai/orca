@@ -18,6 +18,7 @@ export const open = defineFixture({
       <div className="flex h-11 items-center justify-end border-b border-border/60 px-6">
         <PRSubmitReviewPopover
           pending={false}
+          headSha="a41c9e2"
           verdictReady
           reviewUrl="https://github.com/sample-org/sample-repo/pull/48/files"
           onSubmit={async () => false}

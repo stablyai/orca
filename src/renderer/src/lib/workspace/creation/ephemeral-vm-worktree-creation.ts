@@ -7,8 +7,8 @@ import {
   getProjectIdentityKey,
   isRepoKeyedProjectId,
   isProjectRemoteIdentityPending
-} from '../../../../../shared/project/host-setup/project-host-setup-projection'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+} from '#shared/project/host-setup/project-host-setup-projection'
+import type { Repo } from '#shared/repository/repo-types'
 import { translate } from '@/i18n/i18n'
 import { cleanupFailedEphemeralVmWorkspace } from '@/runtime/ephemeral-vm/ephemeral-vm-failed-create-cleanup'
 import { gateVmCreateOnEnvironmentCheck } from '@/runtime/ephemeral-vm/ephemeral-vm-environment-check'
@@ -115,22 +115,17 @@ async function prepareEphemeralVmRecipeRequest(
         undefined,
         'vm'
       )
-      if (!isCancelled()) {
-        if (approval.decision === 'run') {
-          activeRecipe = {
-            ...activeRecipe,
-            ...(approval.approvedContentHash
-              ? { approvedRecipeHash: approval.approvedContentHash }
-              : {})
-          }
-          useAppStore.getState().updatePendingWorktreeCreation(creationId, {
-            request: { ...request, ephemeralVmRecipe: activeRecipe }
-          })
-          preparedTarget = await runProvision(activeRecipe.approvedRecipeHash)
-        } else {
-          useAppStore.getState().removePendingWorktreeCreation(creationId)
-          return null
+      if (!isCancelled() && approval.decision === 'run') {
+        activeRecipe = {
+          ...activeRecipe,
+          ...(approval.approvedContentHash
+            ? { approvedRecipeHash: approval.approvedContentHash }
+            : {})
         }
+        useAppStore.getState().updatePendingWorktreeCreation(creationId, {
+          request: { ...request, ephemeralVmRecipe: activeRecipe }
+        })
+        preparedTarget = await runProvision(activeRecipe.approvedRecipeHash)
       }
     }
   } finally {

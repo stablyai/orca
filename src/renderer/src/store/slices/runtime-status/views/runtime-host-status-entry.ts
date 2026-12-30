@@ -1,5 +1,5 @@
-import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { teammateViewStatusEntry } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 
 export type RuntimeStatuses = ReadonlyMap<string, RuntimeEnvironmentStatus>

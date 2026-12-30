@@ -1,5 +1,5 @@
 import type { RuntimePtySpawnState } from './spawn-state'
-import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PaneResumeOutcome } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 
 type RuntimeResumeOutcomeState = Pick<
   RuntimePtySpawnState,

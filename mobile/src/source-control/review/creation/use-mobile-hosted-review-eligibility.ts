@@ -8,7 +8,7 @@ import {
 } from './mobile-hosted-review-service'
 import type { MobileCreatePrEligibilityState } from './mobile-create-pr-action'
 
-export type MobileHostedReviewEligibilityLoaderInput = {
+type MobileHostedReviewEligibilityLoaderInput = {
   client: RpcClient | null
   connState: ConnectionState
   hostId: string
@@ -20,17 +20,17 @@ export type MobileHostedReviewEligibilityLoaderInput = {
   hasUncommittedChanges: boolean
 }
 
-export type MobileHostedReviewEligibilityLoadKey = {
+type MobileHostedReviewEligibilityLoadKey = {
   identity: string
   fetch: string
 }
 
-export type MobileHostedReviewEligibilityLoadSnapshot = {
+type MobileHostedReviewEligibilityLoadSnapshot = {
   key: MobileHostedReviewEligibilityLoadKey
   state: MobileCreatePrEligibilityState
 }
 
-export function buildMobileHostedReviewEligibilityLoadKey(
+function buildMobileHostedReviewEligibilityLoadKey(
   input: Omit<MobileHostedReviewEligibilityLoaderInput, 'client' | 'connState'>
 ): MobileHostedReviewEligibilityLoadKey {
   const branch = input.branch ?? ''
@@ -48,7 +48,7 @@ export function buildMobileHostedReviewEligibilityLoadKey(
   }
 }
 
-export function shouldFetchMobileHostedReviewEligibility(
+function shouldFetchMobileHostedReviewEligibility(
   input: Pick<MobileHostedReviewEligibilityLoaderInput, 'client' | 'connState' | 'branch'>
 ): boolean {
   return input.connState === 'connected' && input.client !== null && !!input.branch
@@ -58,7 +58,7 @@ function eligibilityStateAfterMobileHostedReviewError(): MobileCreatePrEligibili
   return { kind: 'error' }
 }
 
-export function renderedMobileHostedReviewEligibilityState(args: {
+function renderedMobileHostedReviewEligibilityState(args: {
   snapshot: MobileHostedReviewEligibilityLoadSnapshot
   key: MobileHostedReviewEligibilityLoadKey
   shouldFetch: boolean

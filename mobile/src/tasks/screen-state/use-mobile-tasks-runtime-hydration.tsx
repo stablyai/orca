@@ -3,6 +3,7 @@ import { reconcileJiraConnection } from '../providers/jira/jira-mobile-connectio
 import { restoreStoredHostQueries } from '../../query/host-query-persistence'
 import { connectionHostStatus } from '../../query/host-status-query'
 import type { ClientSettingsActionsModel } from './use-mobile-tasks-client-settings-actions'
+import type { OpenTaskItem } from '../item-detail/use-open-task-item'
 import type { OpenProjectRow } from '../project-board/use-open-project-row'
 import type { ProjectBoardState } from '../project-board/use-project-board-state'
 import type { WorkspaceCreationState } from '../workspace-creation/use-workspace-creation-state'
@@ -39,8 +40,10 @@ export function useMobileTasksRuntimeHydration(
     | 'setGithubProjectSettings'
     | 'setGithubProjectTable'
   >,
-  openRow: Pick<OpenProjectRow, 'clearProjectRowDetail' | 'closeProjectRow'>
+  openRow: Pick<OpenProjectRow, 'clearProjectRowDetail' | 'closeProjectRow'>,
+  openItem: Pick<OpenTaskItem, 'setActionItem'>
 ) {
+  const { setActionItem } = openItem
   const { clearProjectRowDetail, closeProjectRow } = openRow
   const {
     closeBoardPickers,
@@ -55,8 +58,6 @@ export function useMobileTasksRuntimeHydration(
     defaultLinearTeamSelectionRef,
     hostId,
     resetGitHubItemsState,
-    setActionItem,
-    setDetailPayload,
     setError,
     setGitlabMissing,
     setItems,
@@ -191,7 +192,6 @@ export function useMobileTasksRuntimeHydration(
       setShowFilterSheet(false)
       closeBoardPickers()
       clearProjectRowDetail()
-      setDetailPayload(null)
       setShowCreateTargetPicker(false)
       setLinearStatusPickerItem(null)
       setPendingHostedMerge(null)
@@ -210,7 +210,6 @@ export function useMobileTasksRuntimeHydration(
     setShowFilterSheet(false)
     closeBoardPickers()
     clearProjectRowDetail()
-    setDetailPayload(null)
     setShowCreateTargetPicker(false)
     setLinearStatusPickerItem(null)
     setPendingHostedMerge(null)
@@ -258,7 +257,6 @@ export function useMobileTasksRuntimeHydration(
         setActionItem(null)
         closeProjectRow()
         clearProjectRowDetail()
-        setDetailPayload(null)
         setShowCreateTask(false)
         setShowCreateTargetPicker(false)
         setLinearStatusPickerItem(null)

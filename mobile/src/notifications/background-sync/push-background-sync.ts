@@ -1,5 +1,6 @@
 import { AppState, Platform } from 'react-native'
 import * as z from 'zod'
+import { hostSnapshotAffirmsWorktreeContents } from '../../../../src/shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { encodeBase64Url } from '../../../../src/shared/text/base64-url'
 import { showPassOf } from '../../account/computers/phone-pass'
 import { processDeviceStore } from '../../device-store/device-store'
@@ -41,7 +42,8 @@ const inFlightByFingerprint = new Set<string>()
 const lastSyncByFingerprint = new Map<string, number>()
 
 const sessionTabsReplySchema = z.looseObject({
-  tabs: sessionTabsFamily.persist!.dataSchema
+  tabs: sessionTabsFamily.persist!.dataSchema,
+  publicationEpoch: z.string().optional()
 })
 
 function recordSyncAttempt(fingerprint: string, now: number): void {
@@ -243,6 +245,15 @@ export async function syncPushNotificationInBackground(payload: OrcaPushPayload)
             }
             const parsed = sessionTabsReplySchema.safeParse(sessionTabsListRead.interpret(reply))
             if (!parsed.success) {
+              return
+            }
+            // An unpublished frame lists no tabs and proves none closed; keep the remembered strip.
+            if (
+              !hostSnapshotAffirmsWorktreeContents({
+                publicationEpoch: parsed.data.publicationEpoch,
+                snapshotVersion: 0
+              })
+            ) {
               return
             }
             const key = sessionTabsKey(host.id, 'local', targetWorktreeId)

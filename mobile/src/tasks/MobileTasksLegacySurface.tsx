@@ -2,8 +2,9 @@ import { useMemo, useState } from 'react'
 import {
   isTasksGitHubUpdateRefusal,
   TasksGitHubUpdateNotice
-} from './item-detail/mobile-tasks-error-text'
-import { describeLoadError } from '../components/feedback/load-error-description'
+} from './item-detail/tasks-github-update-notice'
+import { TaskItemFailures } from './item-detail/mobile-tasks-item-failures'
+import { TaskErrorBanner } from './screen/task-error-banner'
 import {
   MobileTasksOfflineBanner,
   mobileTasksListShowsError
@@ -50,6 +51,7 @@ import type { ProjectRowOwner } from './project-board/project-row-sheet-model'
 import { renderMobileTasksProjectDetailDrawer } from './project-board/mobile-tasks-project-detail-drawer'
 import { renderMobileTasksProjectMissingRepoDrawer } from './project-board/mobile-tasks-missing-repo-drawer'
 import { MobileTasksItemDetailPush } from './item-detail/mobile-tasks-item-detail-push'
+import { resolveGitHubPRMergeMethods } from '../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
 import { useSendTaskToBot } from '../bots/send-to-bot/use-send-task-to-bot'
 import { useMobileTasksAddProject } from './project-board/use-mobile-tasks-add-project'
 
@@ -103,22 +105,25 @@ export function MobileTasksLegacySurface({
   const { githubProjectTable } = projectBoard
   const { mergeProjectGitHubPullRequest, mutateProjectRowIssueOrPr, setProjectRowItem } = projectRow
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
+    <View style={styles.container}>
       <MobileTasksItemDetailPush
         model={screen}
         workspaceCreation={workspaceCreation}
         sendToBot={sendToBot}
       >
-        <View style={styles.container}>
+        <SafeAreaView style={styles.container} edges={['top']}>
           {renderMobileTasksChrome(boardScreen)}
 
           {error && !mobileTasksListShowsError(screen) && isTasksGitHubUpdateRefusal(error) ? (
             <TasksGitHubUpdateNotice message={error} model={screen} />
           ) : error && !mobileTasksListShowsError(screen) ? (
-            <View style={styles.errorBanner}>
-              <Text style={styles.errorText}>{describeLoadError(error, t).message}</Text>
-            </View>
+            <TaskErrorBanner
+              error={error}
+              onRetry={taskUiReady ? () => void screen.refreshTasks() : undefined}
+            />
           ) : null}
+
+          <TaskItemFailures model={screen} />
 
           {!error && tasksView !== 'board' && listsGitHub
             ? githubSourceFallbacks.map((fallback) => (
@@ -209,7 +214,7 @@ export function MobileTasksLegacySurface({
           )}
 
           {renderMobileTasksSearchControl(boardScreen, setBottomBarHeight)}
-        </View>
+        </SafeAreaView>
       </MobileTasksItemDetailPush>
 
       {/* iOS refuses stacked sibling native modals; layer Tasks sheets in one Modal by zIndex. */}
@@ -255,13 +260,15 @@ export function MobileTasksLegacySurface({
           )}
           actions={
             mergeMethodProjectRow
-              ? (['squash', 'merge', 'rebase'] as const).map((method) => ({
-                  label: getHostedReviewMergeMethodLabel(t, method),
-                  icon: GitBranch,
-                  onPress: () => {
-                    setPendingProjectGitHubMerge({ ...mergeMethodProjectRow, method })
-                  }
-                }))
+              ? resolveGitHubPRMergeMethods(mergeMethodProjectRow.mergeMethodSettings).methods.map(
+                  (method) => ({
+                    label: getHostedReviewMergeMethodLabel(t, method),
+                    icon: GitBranch,
+                    onPress: () => {
+                      setPendingProjectGitHubMerge({ ...mergeMethodProjectRow, method })
+                    }
+                  })
+                )
               : []
           }
           onClose={() => setMergeMethodProjectRow(null)}
@@ -284,7 +291,8 @@ export function MobileTasksLegacySurface({
             mergeMethodTaskItem
               ? (mergeMethodTaskItem.item.provider === 'gitlab'
                   ? (['merge', 'squash', 'rebase'] as const)
-                  : (['squash', 'merge', 'rebase'] as const)
+                  : resolveGitHubPRMergeMethods(mergeMethodTaskItem.item.source.mergeMethodSettings)
+                      .methods
                 ).map((method) => ({
                   label:
                     mergeMethodTaskItem.item.provider === 'gitlab' && method === 'merge'
@@ -388,6 +396,6 @@ export function MobileTasksLegacySurface({
           onCancel={() => setPendingHostedStateChange(null)}
         />
       </BottomDrawerModalHost>
-    </SafeAreaView>
+    </View>
   )
 }

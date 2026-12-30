@@ -2,9 +2,9 @@ import {
   captureBrowserInitializationDelivery,
   recordBrowserInitializationReceipt
 } from '../tab-projection/browser-initialization-presentation'
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { errorMessage } from '#shared/errors/error-message'
 import { useAppStore } from '../../../store/index'
 import { getRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
 import { recoverMirroredTerminalOrphansBeforeApply } from '../terminal-handles/mirror-terminal-orphan-recovery'

@@ -2,8 +2,8 @@ import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
-import { findTaskFolderGitMemberForPath } from '../../../../../shared/project/task-folder/task-folder-git-member-path'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { findTaskFolderGitMemberForPath } from '#shared/project/task-folder/task-folder-git-member-path'
 import { isFolderGitMarkerMissing } from './folder-git-marker'
 
 /** A plain folder project has no Git baseline, so Changes would mark every line as added. */

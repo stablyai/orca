@@ -5,12 +5,12 @@ const MAX_NAME_LENGTH = 64
 const SAFE_MESSAGE_REF = /^[A-Za-z0-9:._/%-]+$/
 const FILE_ID = /^[A-Za-z0-9_-]{1,64}$/
 const FILE_TYPE = /^[a-z0-9.+-]{1,64}\/[a-z0-9.+-]{1,64}$/i
-export const MAX_HISTORY_FILES_PER_MESSAGE = 10
+const MAX_HISTORY_FILES_PER_MESSAGE = 10
 
 export const isConnectorFileId = (id: string | undefined): id is string =>
   Boolean(id && FILE_ID.test(id))
 
-export type ConnectorHistoryFile = {
+type ConnectorHistoryFile = {
   id?: string
   name?: string
   type?: string

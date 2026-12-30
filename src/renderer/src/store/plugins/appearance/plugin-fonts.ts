@@ -1,15 +1,15 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import {
   isPluginFontFamilyLabel,
   isPluginFontFamilyName,
   isPluginFontWeight,
   parsePluginFontSlot,
   pluginFontFamilyName
-} from '../../../../../shared/plugins/contributions/plugin-font-contribution'
-import { splitFontFamilyList } from '../../../../../shared/styles/font-family-list'
-import { parsePluginImageUrl } from '../../../../../shared/plugins/images/plugin-image-url'
+} from '#shared/plugins/contributions/plugin-font-contribution'
+import { splitFontFamilyList } from '#shared/styles/font-family-list'
+import { parsePluginImageUrl } from '#shared/plugins/images/plugin-image-url'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { isLivePlugin, usePluginListDerived } from '../catalog/plugin-contribution-catalog'
 

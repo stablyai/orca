@@ -11,7 +11,7 @@ import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from '../../../runtime/terminal/surface/layout-cache-oracle-gate'
+} from '../../terminal-topology/layout-cache-oracle-gate'
 import { sanitizeWorkspaceSessionTerminalRetirements } from '../../../runtime/terminal/surface/mobile-session-terminal-persistence-retirement'
 import {
   collectMembershipRewrites,

@@ -20,6 +20,7 @@ import {
   type HomeAgentEntry,
   type HomeWorktreeSummary
 } from './home-worktree-info'
+import { noteRowSnoozes } from '../../agents/threads/thread-snooze-deadlines'
 import { isWorktreeActive } from '../workspace-list/workspace-row-filtering'
 import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
 import { workspaceLineageRead } from '../../bots/core/host-bots-operations'
@@ -64,13 +65,14 @@ export const homeWorktreeCountsQuery = defineHostQuery<
     const epoch = hostConnectionEpoch(client)
     const bots = readHostBots(client, hostBotsKey(hostId))
     const catalog = await readWorktreeCatalogSnapshot(client, previous?.catalog)
+    noteRowSnoozes(hostId, undefined, catalog.worktrees)
     const botByHomeId = botsByHomeWorktreeId(await bots)
     const folderRecords =
       botByHomeId.size > 0 ? await readFolderRecords(client, catalog, previous) : undefined
     if (epoch !== hostConnectionEpoch(client)) {
       throw new ReadCrossedReconnectError()
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rows stay opaque because three screens project a row differently. Home reads `status`, `sidebarStatus` and its counts through their own guards, plus the host-typed `agents` the Agents list shows, and the `worktree-home-catalog` golden records the row it is given as `{worktreeId, displayName, repo, status}`.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rows stay opaque because three screens project a row differently. Home reads `status`, `sidebarStatus` and its counts through their own guards, plus the host-typed `agents` the Agents list shows.
     const worktrees = catalog.worktrees as HomeWorktreeSummary[]
     const agents: HomeAgentEntry[] = []
     const unreadWorktreeIds: string[] = []
@@ -90,7 +92,7 @@ export const homeWorktreeCountsQuery = defineHostQuery<
       if (row.unread === true) {
         unreadWorktreeIds.push(row.worktreeId)
       }
-      if (!bot) {
+      if (!bot && !row.idleCompanion) {
         totalWorktrees++
         if (isWorktreeActive(row)) {
           activeCount++

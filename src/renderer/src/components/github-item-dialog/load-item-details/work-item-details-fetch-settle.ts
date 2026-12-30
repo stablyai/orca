@@ -1,15 +1,15 @@
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { Translate } from '@/i18n/use-translate'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import {
   GitHubWorkItemTargetError,
   matchesGitHubWorkItemTarget,
   requireGitHubWorkItemTargetDetails,
   type GitHubWorkItemTarget
-} from '../../../../../shared/github/work-items/work-item-target'
-import { keepLoadedDescription } from '../../../../../shared/github/work-items/keep-loaded-description'
+} from '#shared/github/work-items/work-item-target'
+import { keepLoadedDescription } from '#shared/github/work-items/keep-loaded-description'
 import {
   githubTaskRpcOptions,
   type GitHubTaskTarget
@@ -17,13 +17,14 @@ import {
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../shared/github/work-items/work-item-types'
+} from '#shared/github/work-items/work-item-types'
 import type { GitHubTaskRecordCache } from '@/store/github/task-records/task-record-cache'
 import type { TaskBinding } from '@/store/github/task-records/task-record-model'
 import { lookupGitHubWorkItemDetailsForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
 import {
   type WorkItemDetailsCacheEntry,
   WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE,
+  forgetReadComments,
   WORK_ITEM_DETAILS_FRESH_MS,
   markUserActionWorkItemDetailsRead,
   touchWorkItemDetailsCache,
@@ -108,6 +109,7 @@ export async function settleWorkItemDetailsFetch(
   }
 ) {
   const { detailsCacheKey, inflight } = args
+  const startedAt = Date.now()
   let result: GitHubWorkItemDetails | null = null
   let error: string | undefined
   let targetError = false
@@ -155,6 +157,10 @@ export async function settleWorkItemDetailsFetch(
     return { status: 'failed', error: error ?? WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE } as const
   }
   const details = keepLoadedDescription(result, prev.details)
+  // An issue's read can stop early without saying so; a pull request's says it.
+  if (result.item.type === 'pr' && result.commentsLoaded !== false) {
+    forgetReadComments(detailsCacheKey, result.comments, startedAt)
+  }
   touchWorkItemDetailsCache(detailsCacheKey, {
     ...prev,
     details,

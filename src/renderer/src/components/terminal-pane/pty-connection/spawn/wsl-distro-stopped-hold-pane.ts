@@ -6,7 +6,7 @@ import type { PaneSessionBase } from '../pane-session-field-groups'
 import {
   parseWslDistroHold,
   type WslDistroHoldState
-} from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import type { FreshSpawnOptions } from '../startup/fresh-spawn-types'
 
 // Clears the saved screen the hold painted so the restore below paints it once.

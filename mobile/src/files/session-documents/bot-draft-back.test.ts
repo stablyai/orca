@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { BotDraftBackContext, useMemoryDrafts } from '../../bots/settings/use-bot-draft-back'
 import { createPageBackConsumers } from '../../mobile-web-shell/bridge/page-lifecycle/page-back-consumers'
 import { RouteShownContext } from '../../navigation/route-shown'
-import { mountFixture } from '../../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
+import { mountFixture } from '../../test-support/mount-fixture'
 import { useMobileSessionFileActions } from './use-mobile-session-file-actions'
 
 vi.mock('react-native', () => ({
@@ -49,6 +49,7 @@ function mount(only: boolean) {
   const chat = { type: 'agent-session' as const, id: 'tab', sessionId: 'chat' }
   const scope = mountFixture<Parameters<typeof useMobileSessionFileActions>[0]>({
     route: {},
+    screenLayout: { activePanel: null },
     connection: {},
     streams: {},
     tabState: {

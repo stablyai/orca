@@ -7,27 +7,27 @@ import {
 import { discoverRuntimeCommitMessageModels } from '@/runtime/source-control/git/runtime-git-model-discovery'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { resolveWorktreeModelDiscoveryRuntime } from '../../../native-chat/session/options/catalog/native-chat-session-option-discovery'
-import { getCommitMessageAgentCapability } from '../../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+import { getCommitMessageAgentCapability } from '#shared/source-control/ai/generation/commit-message-agent-spec'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { getFolderWorkspaceExecutionHostIdForRows } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+} from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getFolderWorkspaceExecutionHostIdForRows } from '#shared/sidebar-list/hosts/host-filtering'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../../../../../../shared/source-control/ai/generation/commit-message-host-key'
-import { normalizeSourceControlAiSettings } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings'
+import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '#shared/source-control/ai/generation/commit-message-host-key'
+import { normalizeSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
 import {
   getDiscoveredModels,
   savedDiscoveredModels,
   withDiscoveredModels
-} from '../../../../../../shared/source-control/ai/settings/source-control-ai-model-selection'
+} from '#shared/source-control/ai/settings/source-control-ai-model-selection'
 import type {
   SourceControlAiSettings,
   SourceControlAiSettingsPatch
-} from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/source-control/ai/settings/source-control-ai-settings-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { textActionModelDiscoveryPendingKey } from './text-action-model-discovery-key'
 
 // One listing per host and agent at a time, however many cards open their picker.
@@ -95,7 +95,7 @@ function listTextModels(
   writeSourceControlAiSettings: (patch: SourceControlAiSettingsPatch) => Promise<void>,
   sourceOverride?: SourceControlAiSettings
 ): Promise<ReadonlySet<string>> {
-  return discoverRuntimeCommitMessageModels(context, agent)
+  return discoverRuntimeCommitMessageModels(context, agent, { forTextGeneration: true })
     .then(async (result) => {
       const settings = useAppStore.getState().settings
       if (!result.success || !result.models.length || (!sourceOverride && !settings)) {

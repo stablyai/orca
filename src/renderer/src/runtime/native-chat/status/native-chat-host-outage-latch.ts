@@ -1,5 +1,5 @@
 import { subscribeRuntimeHostConnectionState } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import type { RuntimeHostConnectionState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+import type { RuntimeHostConnectionState } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 
 /** `stopped`: a WSL host's distro stopped; only an explicit Start boots it. */
 export type NativeChatHostOutageKind = 'reconnecting' | 'offline' | 'stopped'

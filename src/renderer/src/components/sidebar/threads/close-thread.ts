@@ -1,6 +1,6 @@
-import { useAppStore } from '@/store'
+import { threadChatSurface } from './thread-surface'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -9,20 +9,15 @@ import {
   captureRuntimeEnvironmentRequestRevision,
   resolveContinuedRuntimeEnvironmentRevision
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { resolveHostSessionTabIdForWebSessionTab } from '@/runtime/web-session-tabs-sync/identity/tracking-mappings'
 import { refreshWebRuntimeSessionTabsSnapshot } from '@/runtime/web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 import { redrawServerLayoutWorkspace } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { refreshLocalStructuredSessionWorktreeTabs } from '@/runtime/local-structured-session-tabs-sync/inventory-refresh'
 import { withLocalSessionTabCloseOwner } from '@/runtime/web-session-tabs-sync/closing/local-session-tab-close-owner'
-import {
-  structuredAgentSessionFocusOwner,
-  structuredAgentSessionOwnerForTab,
-  structuredAgentSessionTargetForHost
-} from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { resolveStructuredSessionHostTabId } from '@/runtime/native-chat/tab-retirement/structured-agent-session-host-tab-retirement'
 import { captureWorkspaceEmptiedReaction } from '@/lib/workspace/tabs/close/workspace-emptied-reaction'
 import { stopStructuredAgentSessionSends } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
-import { hostSnapshotAffirmsAgentSessions } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
+import { hostSnapshotAffirmsAgentSessions } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { isWebSessionTabsWorktreeRemovalFrame } from '@/runtime/web-session-tabs-sync/tracking/session-tabs-inventory-absence'
 import {
   captureThreadPane,
@@ -55,6 +50,8 @@ function waitForClose(open: () => boolean) {
 
 export type ThreadClose = {
   pending?: PendingClose
+  /** Renderer PTY, which can differ from the host's ID on a remote terminal. */
+  boundPtyId?: string | null
   check: () => void
   close: (assertCurrent: () => void) => Promise<boolean>
 }
@@ -109,33 +106,12 @@ async function planThreadClose(thread: SidebarThread, record: SavedThread): Prom
     }
   }
   if (chat) {
-    const { environmentId } = structuredAgentSessionFocusOwner(target)
-    const tab = () => {
-      const state = useAppStore.getState()
-      return state.unifiedTabsByWorktree[workspace]?.find(
-        (item) =>
-          item.contentType === 'agent-session' &&
-          item.entityId === chat &&
-          structuredAgentSessionOwnerForTab(state, item) === host
-      )
-    }
-    const hostTab = () => {
-      const tabId = tab()?.id
-      if (!tabId) {
-        return undefined
-      }
-      const mapped = resolveHostSessionTabIdForWebSessionTab({
-        environmentId,
-        worktreeId: workspace,
-        tabId
-      })
-      return resolveStructuredSessionHostTabId(chat, mapped ?? tabId)
-    }
-    const observed = hostTab()
+    const tab = () => threadChatSurface(record, target)
+    const observed = tab()?.hostTabId
     const prior = pendingClose?.kind === 'chat' ? pendingClose : undefined
     const tabId = prior ? prior.tabId : observed
     const check = () => {
-      if (hostTab() !== observed || (observed && observed !== tabId)) {
+      if (tab()?.hostTabId !== observed || (observed && observed !== tabId)) {
         throw new Error('Thread tab changed')
       }
     }
@@ -251,6 +227,7 @@ async function planThreadClose(thread: SidebarThread, record: SavedThread): Prom
   }
   return {
     pending: terminal,
+    boundPtyId: surface?.original.ptyId,
     check,
     async close(beforeSend) {
       const status = previous

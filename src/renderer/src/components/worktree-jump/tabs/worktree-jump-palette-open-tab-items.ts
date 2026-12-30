@@ -3,8 +3,8 @@ import { getPaletteWorktreeIdentity } from '@/lib/workspace/search/palette-repo-
 import type { BrowserPaletteSearchResult } from '@/lib/browser/palette/browser-palette-search'
 import type { SimulatorPaletteSearchResult } from '@/lib/simulator/search/simulator-palette-search-types'
 import type { WorkspaceTabPaletteSearchResult } from '@/lib/workspace/search/tabs/workspace-tab-palette-results'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import { encodePaletteIdentity } from '../../../../../shared/palette-match/palette-ranking'
+import type { Worktree } from '#shared/worktree/types'
+import { encodePaletteIdentity } from '#shared/palette-match/palette-ranking'
 import type {
   BrowserPaletteItem,
   OpenTabPaletteItem,

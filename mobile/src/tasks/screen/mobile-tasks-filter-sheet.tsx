@@ -16,19 +16,23 @@ import { GitHubProjectSections, LinearSections, TabSections } from './mobile-tas
 
 function FilterSheetContent({
   model,
-  pager
+  pager,
+  onBack,
+  onClose
 }: {
   model: ConnectionPresentationModel & ProjectBoard
+  onBack: () => void
+  onClose: () => void
   pager: OptionPagerControls<MobileTasksFilterPageKey>
 }) {
   const tr = useMobileTranslation()
-  const { provider, setShowFilterSheet, tasksView } = model
+  const { provider, tasksView } = model
   const done = {
     label: tr('tasks.filterSheet.done', 'Done'),
-    onPress: () => setShowFilterSheet(false)
+    onPress: onClose
   }
   const page = pager.page ? (
-    <MobileTasksFilterPage model={model} page={pager.page} onBack={pager.close} done={done} />
+    <MobileTasksFilterPage model={model} page={pager.page} onBack={onBack} done={done} />
   ) : null
   const main = (
     <>
@@ -60,23 +64,33 @@ export function MobileTasksFilterSheet({
   model: ConnectionPresentationModel & ProjectBoard
 }) {
   const pager = useOptionPager<MobileTasksFilterPageKey>()
-  const back = pager.page
-    ? () => {
-        pager.close()
-        return true
-      }
-    : null
+  const leaveProject = () => {
+    if (pager.page === 'project') {
+      model.cancelGitHubProjectAdd()
+    }
+  }
+  const onBack = () => {
+    leaveProject()
+    pager.close()
+    return true
+  }
+  const onClose = () => {
+    leaveProject()
+    model.setShowFilterSheet(false)
+  }
+  const back = pager.page ? onBack : null
   // Back from a page returns to the main sheet; the drawer's own claim closes it from there.
   useBottomDrawerModalHostBackClaim(back)
   useBackClaim(back)
   return (
     <BottomDrawer
       visible={model.taskUiReady && model.showFilterSheet}
+      onDismissChange={pager.page === 'project' ? model.cancelGitHubProjectAdd : undefined}
       onClose={() => model.setShowFilterSheet(false)}
       onAfterClose={pager.forget}
       scrollResetKey={pager.page}
     >
-      <FilterSheetContent model={model} pager={pager} />
+      <FilterSheetContent model={model} pager={pager} onBack={onBack} onClose={onClose} />
     </BottomDrawer>
   )
 }

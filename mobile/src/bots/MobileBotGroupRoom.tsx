@@ -75,6 +75,7 @@ export function MobileBotGroupRoom({
   initialThreadId,
   visible = true,
   connected = true,
+  waitingForHost,
   outage = null,
   hostName
 }: {
@@ -85,6 +86,7 @@ export function MobileBotGroupRoom({
   initialThreadId?: string
   visible?: boolean
   connected?: boolean
+  waitingForHost: boolean
   outage?: MobileNativeChatHostOutage | null
   /** The computer the group runs on, for "Studio Mac is offline." */
   hostName: string
@@ -127,7 +129,8 @@ export function MobileBotGroupRoom({
     place,
     threads.threadId,
     visible && connected,
-    setError
+    setError,
+    roomError.setTranscriptReadError
   )
   const { data, group: anyRoomGroup, apply, bots, readers, loadEarlier, timeline } = transcript
   // Until every member has loaded, the request shown can give way to an earlier member's.
@@ -305,7 +308,7 @@ export function MobileBotGroupRoom({
         <MobileNativeChatInputLockStatus
           lockReason="disconnected"
           waitingText=""
-          hostOutage={outage}
+          hostOutage={itemsOpen && itemsOnPhone ? null : outage}
         />
         <MobileNativeChatSendErrorBanner
           message={roomError.message}
@@ -403,6 +406,8 @@ export function MobileBotGroupRoom({
           reads={transcript.itemReads}
           memberIds={transcript.itemMemberIds}
           online={connected}
+          waitingForHost={waitingForHost}
+          outage={outage}
           hostName={hostName}
           onOpenRoom={threads.openRoom}
           dictation={dictation}

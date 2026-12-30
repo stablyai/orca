@@ -1,7 +1,10 @@
+import { appendFileSync } from 'node:fs'
 import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { trackAiVaultScanProgress } from '../scan-lifecycle/ai-vault-scan-progress'
+import { readAiVaultSessionTitlesFromFiles } from '../session-titles/session-title-file-reader'
 import { writeJsonlFile } from '../scanner-fixtures/session-scanner-test-fixtures'
 import {
   createResumeHarness,
@@ -130,4 +133,35 @@ it('resumes a grown Claude transcript after a scanner restart with the same sess
     messageCount: 4,
     totalTokens: 120
   })
+})
+
+it('leaves an append during a title read for the next snapshot (#91920)', async () => {
+  const sessionId = '0f2c0000-1111-4222-8333-444444444444'
+  const transcriptPath = join(harness.root, 'claude-projects', '-repo-app', `${sessionId}.jsonl`)
+  const request = { agent: 'claude' as const, sessionId, transcriptPath }
+  const title = (customTitle: string) => ({ type: 'custom-title', sessionId, customTitle })
+  const attachment = 'x'.repeat(1024 * 1024)
+  await writeJsonlFile(transcriptPath, [
+    { type: 'user', sessionId, cwd: '/repo/app', message: { role: 'user', content: 'Question' } },
+    title('Original'),
+    { type: 'attachment', sessionId, attachment }
+  ])
+
+  // Grow the file on the first chunk, before the reader reaches the original end.
+  const { signal } = new AbortController()
+  const stop = trackAiVaultScanProgress(signal, (work) => {
+    stop()
+    if (work.contentBytesRead < attachment.length) {
+      appendFileSync(transcriptPath, jsonl([title('Updated')]))
+    }
+  })
+  try {
+    const first = await readAiVaultSessionTitlesFromFiles([request], { signal })
+    expect(first.titles[0]?.title).toBe('Original')
+  } finally {
+    stop()
+  }
+  await harness.restart()
+  const next = await readAiVaultSessionTitlesFromFiles([request])
+  expect(next.titles[0]?.title).toBe('Updated')
 })

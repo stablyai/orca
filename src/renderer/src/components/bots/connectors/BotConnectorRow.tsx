@@ -1,7 +1,8 @@
+import { BotMemberLimited } from '../BotMemberLimited'
 import React, { useContext, useId, useRef } from 'react'
 import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { BotConnectorSection } from './bot-connector-people'
 import { BotHowToAsk } from './BotHowToAsk'
 import { BotWhoCanAskList, type BotWhoCanAskService } from '../access/BotWhoCanAskList'
@@ -9,6 +10,7 @@ import { useWhoCanAskRequests } from '../access/use-bot-who-can-ask'
 import { AttentionDot } from '../needs-you/AttentionDot'
 import { BotFoldChevron } from '../sidebar/BotFoldChevron'
 import {
+  ConnectorMemberReason,
   BotConnectorPageSections,
   BotConnectorPageShown,
   BotConnectorRowKey,
@@ -40,7 +42,17 @@ export {
  * page in place of the list; elsewhere the row folds open in place, a chevron ending its header
  * after the ⋯ menu when there are `actions` (connectors).
  */
-export function BotConnectorRowFrame(props: BotConnectorRowFrameProps): React.JSX.Element {
+export function BotConnectorRowFrame(allProps: BotConnectorRowFrameProps): React.JSX.Element {
+  const memberReason = useContext(ConnectorMemberReason)
+  const props = memberReason
+    ? {
+        ...allProps,
+        fix: null,
+        trailing: null,
+        actions: undefined,
+        children: <BotMemberLimited reason={memberReason}>{allProps.children}</BotMemberLimited>
+      }
+    : allProps
   const rowKey = useContext(BotConnectorRowKey)
   const page = useContext(BotConnectorPageShown)
   return rowKey !== null && page !== undefined ? (
@@ -134,7 +146,7 @@ export function BotConnectorDetails({
 export function BotConnectorRow(props: {
   bot: Bot
   /** Drawn with the same brand logo as Add to <bot>. */
-  connector: Pick<BotConnector, 'id' | 'Icon'>
+  connector: Pick<BotConnector, 'Icon'> & { id: BotConnector['id'] | 'plugin' }
   name: string | BotConnectorTitle
   description: React.ReactNode
   /** Null while all is well: a row shows a status only when something needs the owner. */
@@ -202,7 +214,12 @@ export function BotConnectorRow(props: {
               <BotHowToAsk text={props.howToAsk} />
             </p>
           </BotConnectorSection>
-          <BotWhoCanAskList bot={bot} service={people} />
+          {/* A teammate's page, and a Slack page without its app, keep the chips. */}
+          <BotWhoCanAskList
+            bot={bot}
+            service={people}
+            rows={people.kind !== 'slack' && !bot.shareViewer}
+          />
         </>
       )}
       <BotConnectorPageSections.Provider value={false}>

@@ -270,7 +270,8 @@ export function ProjectItemsEmptyState({
       </div>
     )
   }
-  if (table.selectedView.filter.trim().length > 0) {
+  const activeFilter = table.activeFilter ?? table.selectedView.filter
+  if (activeFilter.trim().length > 0) {
     return (
       <div className="flex min-h-[120px] items-center justify-center p-6 text-center text-sm text-muted-foreground">
         {t(

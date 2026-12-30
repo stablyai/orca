@@ -1,4 +1,4 @@
-import { SHARE_BY_BOT } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 // `bots.composio.events*`: the card that sends a Composio trigger's events to one of the bot's
 // webhooks. The bot asks for it; only the owner's click sets it up.
 import {
@@ -6,12 +6,12 @@ import {
   ComposioEventsCard,
   ComposioEventsSetUp,
   ComposioEventsStatus
-} from '../../../../../../shared/rpc-contract/bots-composio-params'
-import { composioUserOfBot } from '../../../../../../shared/composio/composio-apps'
-import { automationWebhookTrigger } from '../../../../../../shared/automation-event-triggers'
-import type { Automation } from '../../../../../../shared/automations/automation-definition'
-import type { WebhookWhere } from '../../../../../../shared/connector-webhook-contract'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+} from '#shared/rpc-contract/bots-composio-params'
+import { composioUserOfBot } from '#shared/composio/composio-apps'
+import { automationWebhookTrigger } from '#shared/automation-event-triggers'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { WebhookWhere } from '#shared/connector-webhook-contract'
+import type { RuntimeCommandsPart } from '../../../../construction/runtime-commands-part'
 import { defineMethod, InvalidArgumentError } from '../../../core'
 import { composio, instanceOf, setupBot } from './bots-composio'
 import { webhooksOf } from './composio-ingress'
@@ -116,7 +116,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
  * or undefined when it was there.
  */
 export async function keepToBotsOwnEvents(
-  runtime: OrcaRuntimeService,
+  runtime: { parts: { commands: Pick<RuntimeCommandsPart, 'automations'> } },
   automation: Automation,
   botId: string
 ): Promise<string | undefined> {
@@ -126,7 +126,7 @@ export async function keepToBotsOwnEvents(
     return undefined
   }
   const clause: WebhookWhere = { path: USER_PATH, op: '=', values: [user] }
-  await runtime.updateAutomation(automation.id, {
+  await runtime.parts.commands.automations.update(automation.id, {
     on: (automation.on ?? []).map((trigger) =>
       trigger === rule ? { ...rule, where: [...(rule.where ?? []), clause] } : trigger
     )

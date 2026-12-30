@@ -76,15 +76,16 @@ export function resetWriteQueue(scope: TerminalDocumentScope) {
     runtime.offset = 0
     runtime.frameStart = null
   }
+  scope.linkReplay = undefined
   scope.writeQueue = []
   scope.writeQueueHead = 0
 }
 
-export function isStatusDotPresentationSelector(value: string) {
+function isStatusDotPresentationSelector(value: string) {
   return value === TEXT_PRESENTATION_SELECTOR || value === EMOJI_PRESENTATION_SELECTOR
 }
 
-export function endsWithStatusDotPresentationSequence(data: string) {
+function endsWithStatusDotPresentationSequence(data: string) {
   let i = data.length - 1
   while (i >= 0 && isStatusDotPresentationSelector(data.charAt(i))) {
     i--
@@ -92,7 +93,7 @@ export function endsWithStatusDotPresentationSequence(data: string) {
   return i >= 0 && data.charAt(i) === CLAUDE_STATUS_DOT
 }
 
-export function normalizeStatusDotPresentation(scope: TerminalDocumentScope, data: string) {
+function normalizeStatusDotPresentation(scope: TerminalDocumentScope, data: string) {
   if (typeof data !== 'string' || data.length === 0) {
     return data
   }
@@ -120,11 +121,39 @@ export function normalizeStatusDotPresentation(scope: TerminalDocumentScope, dat
 }
 
 export function enqueueWrite(scope: TerminalDocumentScope, data: string) {
-  scope.writeQueue.push(normalizeStatusDotPresentation(scope, data))
+  const normalized = normalizeStatusDotPresentation(scope, data)
+  scope.writeQueue.push(normalized)
+  return normalized
 }
 
 export function enqueueWriteBoundary(scope: TerminalDocumentScope, callback: () => void) {
   scope.writeQueue.push(callback)
+}
+
+// Clear discards pending output but must keep the host's grid and scrollback changes in order.
+export function enqueueReplayUpdate(
+  scope: TerminalDocumentScope,
+  pending: Set<() => void>,
+  apply: () => void
+) {
+  pending.add(apply)
+  enqueueWriteBoundary(scope, () => {
+    pending.delete(apply)
+    if (pending.size === 0) {
+      scope.linkReplay = undefined
+    }
+    // Let init report ready first when no later output needs this grid yet.
+    if (scope.writeQueueHead === scope.writeQueue.length) {
+      const generation = scope.terminalGeneration
+      scope.afterDrainCallbacks.push(() => {
+        if (generation === scope.terminalGeneration) {
+          apply()
+        }
+      })
+    } else {
+      apply()
+    }
+  })
 }
 
 // Runs once xterm has parsed every write queued so far; a reset or new generation discards it.
@@ -133,7 +162,7 @@ export function afterQueuedWrites(scope: TerminalDocumentScope, callback: () => 
   pumpWrites(scope, scope.terminalGeneration)
 }
 
-export function nextQueuedWrite(scope: TerminalDocumentScope) {
+function nextQueuedWrite(scope: TerminalDocumentScope) {
   if (scope.writeQueueHead >= scope.writeQueue.length) {
     resetWriteQueue(scope)
     return undefined
@@ -274,6 +303,9 @@ export function pumpWrites(scope: TerminalDocumentScope, gen: number): void {
   }
   scope.writesDraining = true
   // xterm parses writes asynchronously; wait for replayed attributes before resizing rows.
+  if (scope.linkReplay) {
+    scope.linkReplay.submitted += next.length
+  }
   scope.term.write(next, function () {
     if (gen !== scope.terminalGeneration) {
       return

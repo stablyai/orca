@@ -87,6 +87,7 @@ export function beginMobileNativeChatInFlightSend(
       sessionId: origin.pendingKey?.slice(origin.draftKey.length + 1) ?? null,
       ...(extra.clientMessageId === undefined ? {} : { clientMessageId: extra.clientMessageId }),
       ...(extra.command ? { command: true } : {}),
+      ...(queued && extra.intent?.fromOfflineQueue ? { fromOfflineQueue: true } : {}),
       ...(queuedMode?.alternate ? { alternate: true } : {}),
       ...(queuedMode?.goal ? { goal: true } : {}),
       normalizedText: origin.normalizedText,
@@ -132,6 +133,12 @@ export function settleMobileNativeChatInFlightSend(
   saveMobileNativeChatDraft(entry.scope, 'immediate')
 }
 
+export function shouldRestoreMobileNativeChatSendToOfflineQueue(
+  send: MobileNativeChatInFlightSend
+): boolean {
+  return !!(send.fromOfflineQueue || send.targetSelection || send.alternate || send.goal)
+}
+
 export function countMobileNativeChatDraftImagesWithRecoverableSends(scope: string): number {
   const { images } = readMobileNativeChatDraftInputs(scope)
   const ids = new Set(images.map((image) => image.id))
@@ -147,7 +154,7 @@ export function countMobileNativeChatDraftImagesWithRecoverableSends(scope: stri
         ids.add(id)
         paths.add(path)
       }
-    } else if (!send.targetSelection && !send.alternate && !send.goal) {
+    } else if (!shouldRestoreMobileNativeChatSendToOfflineQueue(send)) {
       for (const image of send.images) {
         savedPaths.add(image.path)
       }

@@ -4,11 +4,9 @@ import type { NativeChatMessage } from '../../native-chat/native-chat-types'
 import type { AgentSessionLatestTurn } from '../../agent-session/agent-session-wire'
 import type { AgentJournalSubmission } from '../../agent-session/journal/agent-session-journal-types'
 import { nativeChatBotCardsOf } from '../../native-chat/bot-cards/native-chat-bot-card-kind'
+import { agentSessionFailureDetails } from '../../agent-session/failures/agent-session-start-problem-words'
 import type { BotSetupRefusal } from './bot-setup-steps'
-import {
-  agentSessionFailureDetailText,
-  readAgentSessionFailureFact
-} from '../../agent-session/failures/agent-session-failure'
+import { readAgentSessionFailureFact } from '../../agent-session/failures/agent-session-failure'
 import type { AgentSessionAccountKind } from '../../agent-session/failures/agent-session-availability'
 import { isUnansweredStructuredAgentSessionDispatch } from '../../agent-session/requests/structured-agent-session-unanswered-dispatch'
 
@@ -82,7 +80,7 @@ export function nativeChatKickoffRefusal(session: KickoffSession): BotSetupRefus
     return null
   }
   const fact = readAgentSessionFailureFact(latest.rejection)
-  const providerDetail = agentSessionFailureDetailText(fact)
+  const providerDetail = agentSessionFailureDetails(fact)
   return {
     reason: latest.reason ?? '',
     ...(providerDetail ? { providerDetail } : {}),

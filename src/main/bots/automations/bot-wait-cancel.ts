@@ -12,12 +12,11 @@ import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { BotCancelledWait } from '#shared/bots/automations/bot-cancelled-waits'
 import { deleteWithdrawsRunPrompt } from '../../runtime/integrations/automations/runtime-automation-delete'
 
-/** The runtime calls a cancel makes. */
-export type WaitCancelRuntime = {
-  showAutomation: (
+type WaitCancelAutomations = {
+  show: (
     id: string
   ) => Pick<Automation, 'id' | 'name' | 'on' | 'once'> & { bot?: { botId: string } | null }
-  listAutomationRuns: (
+  listRuns: (
     id: string
   ) => readonly Pick<
     AutomationRun,
@@ -32,11 +31,16 @@ export type WaitCancelRuntime = {
     | 'terminalSessionId'
     | 'terminalPaneKey'
   >[]
-  deleteAutomation: (
+  delete: (
     id: string,
     expectedOwner?: AutomationOwnerPrecondition
   ) => Promise<{ removed: boolean; id: string }>
+}
+
+/** The runtime calls a cancel makes. */
+export type WaitCancelRuntime = {
   parts: {
+    commands: { automations: WaitCancelAutomations }
     bots: {
       records: {
         update: (botId: string, updates: { cancelledWait: BotCancelledWait }) => Promise<unknown>
@@ -59,8 +63,8 @@ type DeletedWait =
 /** Whether the delete withdraws the wait's own prompt before any agent took it. */
 async function withdrawsClaimedPrompt(
   runtime: WaitCancelRuntime,
-  automation: ReturnType<WaitCancelRuntime['showAutomation']>,
-  runs: ReturnType<WaitCancelRuntime['listAutomationRuns']>
+  automation: ReturnType<WaitCancelAutomations['show']>,
+  runs: ReturnType<WaitCancelAutomations['listRuns']>
 ): Promise<boolean> {
   try {
     return await deleteWithdrawsRunPrompt(
@@ -81,12 +85,14 @@ async function waitEndingOnDelete(
   precheckingRunId?: string
 ): Promise<DeletedWait | null> {
   try {
-    const automation = runtime.showAutomation(id)
+    const automation = runtime.parts.commands.automations.show(id)
     if (!automation.once) {
       return null
     }
     // The precheck holds a dispatching row but its prompt has not reached an agent.
-    const runs = runtime.listAutomationRuns(id).filter((run) => run.id !== precheckingRunId)
+    const runs = runtime.parts.commands.automations
+      .listRuns(id)
+      .filter((run) => run.id !== precheckingRunId)
     if (!onceClaimed(runs) || (await withdrawsClaimedPrompt(runtime, automation, runs))) {
       return {
         kind: 'cancelled',
@@ -116,7 +122,7 @@ export async function deleteAutomationRecordingCancelledWait(
     id,
     async (precheckingRunId) => ({
       wait: await waitEndingOnDelete(runtime, id, precheckingRunId),
-      result: await runtime.deleteAutomation(id, expectedOwner)
+      result: await runtime.parts.commands.automations.delete(id, expectedOwner)
     })
   )
   if (wait && result.removed) {

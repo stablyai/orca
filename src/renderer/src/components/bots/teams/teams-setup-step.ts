@@ -4,7 +4,7 @@ import type { ConnectorConnectView } from '@/lib/connector-connect-state'
 import type { Bot } from '#shared/bot-types'
 import type { ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
 
-export type TeamsSetupStep =
+type TeamsSetupStep =
   | { kind: 'checking' }
   | { kind: 'failed'; code: string }
   /** Nothing begun: the name and picture, then Microsoft's sign-in. */

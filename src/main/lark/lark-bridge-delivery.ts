@@ -2,7 +2,7 @@
 import type {
   ConnectorAsker,
   ConnectorContextItem
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import { localConnectorContextItem } from '../local-connectors/admission'
 import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
 import { buildNoteCard, buildStatusCard, type LarkCard2 } from './lark-cards'
@@ -132,13 +132,14 @@ const isReplyInThreadRejection = (error: unknown): boolean =>
   error.httpStatus !== 401 &&
   !isLarkCardContentRefusal(error)
 
-/** Prefers reply_in_thread; turns threads off for the chat only once a plain reply to the same root succeeds. */
+/** Prefers reply_in_thread; turns threads off for the chat only once a plain reply to the same root succeeds.
+ *  An `isFinal` refusal is not tried again. */
 export async function replyPreferringThread<T>(
   reply: (inThread: boolean) => Promise<T>,
   replyInThreadDisabled: Set<string> | undefined,
   appId: string,
   chatId: string,
-  handlesTextRefusal = false
+  isFinal: (error: unknown) => boolean = () => false
 ): Promise<T> {
   const key = chatKey(appId, chatId)
   if (replyInThreadDisabled?.has(key)) {
@@ -147,7 +148,7 @@ export async function replyPreferringThread<T>(
   try {
     return await reply(true)
   } catch (error) {
-    if (!isReplyInThreadRejection(error) || (handlesTextRefusal && isLarkTextRefusal(error))) {
+    if (!isReplyInThreadRejection(error) || isFinal(error)) {
       throw error
     }
     // The 4xx may come from the root message itself (recalled, deleted), which fails a plain reply too.
@@ -163,6 +164,7 @@ export async function replyPreferringThread<T>(
 }
 
 type LarkSendOptions = {
+  assertCurrent?: () => void
   replyInThreadDisabled?: Set<string>
   uuid?: string
   /** The caller sends refused words another way, so no plain reply is tried with them. */
@@ -178,23 +180,35 @@ export async function deliverLarkMessage(
   options: LarkSendOptions = {}
 ): Promise<{ messageId: string; createTime?: string }> {
   const { replyToMessageId, latestMessageId } = target
+  const { assertCurrent, uuid } = options
   if (!replyToMessageId) {
+    assertCurrent?.()
     return client.sendMessage({
       receiveIdType: target.receiveIdType ?? 'chat_id',
       receiveId: target.chatId,
       msgType,
       content,
-      uuid: options.uuid
+      uuid,
+      assertCurrent
     })
   }
   const replyTo = (messageId: string) =>
     replyPreferringThread(
-      (replyInThread) =>
-        client.replyMessage({ messageId, msgType, content, replyInThread, uuid: options.uuid }),
+      (replyInThread) => {
+        assertCurrent?.()
+        return client.replyMessage({
+          messageId,
+          msgType,
+          content,
+          replyInThread,
+          uuid,
+          assertCurrent
+        })
+      },
       options.replyInThreadDisabled,
       target.appId,
       target.chatId,
-      options.handlesTextRefusal
+      options.handlesTextRefusal ? isLarkTextRefusal : undefined
     )
   try {
     return await replyTo(replyToMessageId)
@@ -297,14 +311,17 @@ export function notifyLarkDispatchFailed(
 export async function replyLarkNote(
   client: LarkRestClient | null | undefined,
   messageId: string,
-  text: string
+  text: string,
+  /** Lark posts one note per id, however often it is sent. */
+  uuid?: string
 ): Promise<void> {
   await client
     ?.replyMessage({
       messageId,
       msgType: 'interactive',
       content: buildNoteCard(text),
-      replyInThread: false
+      replyInThread: false,
+      uuid
     })
     .catch(() => undefined)
 }

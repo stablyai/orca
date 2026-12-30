@@ -84,7 +84,7 @@ export const PREFLIGHT_METHODS = [
       }
       const host = await resolveQualifiedAgentDetectionHost(runtime, params)
       // A client's inventory read is background work: it must not start a stopped WSL distro.
-      await assertAgentDetectionHostRunning(host)
+      await assertAgentDetectionHostRunning(host, { askAgain: true })
       return detectAgentsOnHost(host, hostDetectionOptions(runtime))
     }
   }),
@@ -116,7 +116,7 @@ export const PREFLIGHT_METHODS = [
     params: PreflightAgentRefresh,
     handler: async (params, { runtime }): Promise<RpcResultByMethod['preflight.refreshAgents']> => {
       const host = await resolveQualifiedAgentDetectionHost(runtime, params)
-      await assertAgentDetectionHostRunning(host)
+      await assertAgentDetectionHostRunning(host, { askAgain: params.userInitiated === true })
       return refreshAgentsOnHost(host, hostDetectionOptions(runtime), params.userInitiated)
     }
   })

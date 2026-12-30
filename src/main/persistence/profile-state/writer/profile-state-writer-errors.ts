@@ -1,5 +1,5 @@
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
-import { storageCapacityErrorCode } from '../../../../shared/errors/storage-capacity-error'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { storageCapacityErrorCode } from '#shared/errors/storage-capacity-error'
 import {
   ProfileStateDocumentCorruptionError,
   ProfileStateRevisionConflictError

@@ -1,8 +1,10 @@
 import { diffArrays } from 'diff'
-import type { editor } from 'monaco-editor'
-import type { EditorLineEnding } from '../../../../../../shared/editor/saving/editor-end-of-line'
+import type { editor, Selection } from 'monaco-editor'
+import type { EditorLineEnding } from '#shared/editor/saving/editor-end-of-line'
 import { adoptDiskLineEnding } from './disk-line-ending'
-import { viewStateAfterLineEdits, type LinesHunk } from './view-state-after-line-edits'
+import { revealLinesLeftByEdits } from './reveal-lines-left-by-edits'
+import { viewStateFollower, type LinesHunk } from './view-state-after-line-edits'
+import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
 import {
   adoptFileByteOrderMark,
   extendsModelText,
@@ -70,6 +72,10 @@ function modelAndIncomingText(
   return [current, normalizeToModelEol(content, model, current)]
 }
 
+function attachedEditors(editorInstance: editor.ICodeEditor): readonly editor.ICodeEditor[] {
+  return editorModelRegistry.get()?.editor.getEditors() ?? [editorInstance]
+}
+
 function applyModelEdits(
   editorInstance: editor.IStandaloneCodeEditor,
   model: editor.ITextModel,
@@ -77,6 +83,7 @@ function applyModelEdits(
   mode: MonacoContentSyncMode,
   withUndoStops: boolean
 ): void {
+  revealLinesLeftByEdits(attachedEditors(editorInstance), model, edits)
   if (mode === 'read-only-live-tail') {
     // Machine-owned live tails need no undo; recording them retains another growing log copy.
     model.applyEdits(edits)
@@ -239,6 +246,36 @@ function hunkEdits(
   return edits
 }
 
+function captureAppendSelections(
+  editorInstance: editor.ICodeEditor,
+  model: editor.ITextModel
+): () => void {
+  const { endLineNumber, endColumn } = model.getFullModelRange()
+  const endsAtAppend = (selection: Selection): boolean =>
+    !selection.isEmpty() &&
+    selection.endLineNumber === endLineNumber &&
+    selection.endColumn === endColumn
+  const snapshots = attachedEditors(editorInstance).flatMap((attachedEditor) => {
+    const selections = attachedEditor.getModel() === model ? attachedEditor.getSelections() : null
+    return selections?.some(endsAtAppend) ? [{ attachedEditor, selections }] : []
+  })
+
+  return () => {
+    for (const { attachedEditor, selections } of snapshots) {
+      const current = attachedEditor.getSelections()
+      if (attachedEditor.getModel() !== model || !current) {
+        continue
+      }
+      // Expanded ranges can merge while Monaco tracks the edit, losing their original ordering.
+      attachedEditor.setSelections(
+        current.length === selections.length
+          ? selections.map((selection, i) => (endsAtAppend(selection) ? selection : current[i]))
+          : selections
+      )
+    }
+  }
+}
+
 function replaceModelContent(
   editorInstance: editor.IStandaloneCodeEditor,
   model: editor.ITextModel,
@@ -262,8 +299,7 @@ function replaceModelContent(
   const edits = hunks.flatMap((hunk) => hunkEdits(oldLines, eol, hunk))
   applyModelEdits(editorInstance, model, edits, mode, withUndoStops)
   if (viewState) {
-    const follow = (state: editor.ICodeEditorViewState): editor.ICodeEditorViewState =>
-      viewStateAfterLineEdits(state, hunks)
+    const follow = viewStateFollower(oldLines, hunks)
     editorInstance.restoreViewState(follow(viewState))
     updateEditorViewStatesOfModel(model.uri.toString(), follow)
   }
@@ -290,9 +326,14 @@ export function syncContentOnMount(
   if (modelContent === normalizedContent) {
     return false
   }
+  const restoreAppendSelections =
+    mode === 'undoable' && extendsModelText(modelContent, normalizedContent)
+      ? captureAppendSelections(editorInstance, model)
+      : undefined
   // Avoid an undo stop on mount that would let Undo restore pre-remount text; a disk ending switch
   // is still its own step.
   replaceModelContent(editorInstance, model, modelContent, normalizedContent, mode, false)
+  restoreAppendSelections?.()
   return true
 }
 
@@ -326,6 +367,8 @@ export function syncContentUpdate(
       mode === 'undoable' && appended.startsWith(model.getEOL())
         ? editorInstance.saveViewState()
         : null
+    const restoreAppendSelections =
+      mode === 'undoable' ? captureAppendSelections(editorInstance, model) : undefined
     applyModelEdits(
       editorInstance,
       model,
@@ -346,6 +389,7 @@ export function syncContentUpdate(
     if (viewState) {
       editorInstance.restoreViewState(viewState)
     }
+    restoreAppendSelections?.()
     return
   }
   replaceModelContent(editorInstance, model, currentContent, normalizedContent, mode, true)

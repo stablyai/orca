@@ -1,7 +1,7 @@
 import type { AppState } from '@/store/types'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
-import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 
 type UniqueTabEntry = { worktreeId: string; tab: TerminalTab }
 

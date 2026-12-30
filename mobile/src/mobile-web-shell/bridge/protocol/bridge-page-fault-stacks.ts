@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { normalizeCrashStack } from '../../../diagnostics/crash/crash-stack-frames'
 
-export const BRIDGE_MAX_PAGE_FAULT_STACK_CHARS = 8_000
+const BRIDGE_MAX_PAGE_FAULT_STACK_CHARS = 8_000
 
 export const pageFaultStackSchema = z
   .string()
