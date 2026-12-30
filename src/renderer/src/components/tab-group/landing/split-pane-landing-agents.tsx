@@ -1,5 +1,5 @@
 import { Suspense } from 'react'
-import { Bot, ChevronDown } from 'lucide-react'
+import { Bot, ChevronDown, LoaderCircle } from 'lucide-react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useAppStore } from '../../../store/index'
@@ -11,7 +11,7 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { getDetectionTargetIdentityForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
-import { CommandGroup, CommandItem } from '@/components/ui/command'
+import { CommandEmpty, CommandGroup, CommandItem } from '@/components/ui/command'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -144,13 +144,15 @@ export function LandingAgentResults({
   worktreeId,
   groupId,
   query,
+  filesLoading = false,
   onResultsChange
 }: {
   worktreeId: string
   groupId: string
   query: string
+  filesLoading?: boolean
   onResultsChange: () => void
-}): React.JSX.Element | null {
+}): React.JSX.Element {
   const t = useTranslate()
   const detectionTarget = useAgentDetectionTargetForWorktree(worktreeId)
   const model = useNewTabAgentMenuRows(worktreeId, true, detectionTarget)
@@ -173,10 +175,22 @@ export function LandingAgentResults({
         })
       : []
   useLandingResultsChange(matches.map(rowId), onResultsChange)
+  const empty = (
+    <CommandEmpty>
+      {filesLoading || model.state === 'loading' ? (
+        <span role="status" className="inline-flex items-center justify-center gap-2">
+          <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
+          {t('common.loading', 'Loading…')}
+        </span>
+      ) : (
+        t('components.tabGroup.splitPaneLanding.noMatches', 'No matches')
+      )}
+    </CommandEmpty>
+  )
   if (matches.length === 0) {
-    return null
+    return empty
   }
-  return (
+  const group = (
     <CommandGroup heading={t('components.tabGroup.splitPaneLanding.agents', 'Agents')}>
       {matches.map((row) => (
         <CommandItem
@@ -193,6 +207,12 @@ export function LandingAgentResults({
         </CommandItem>
       ))}
     </CommandGroup>
+  )
+  return (
+    <>
+      {empty}
+      {group}
+    </>
   )
 }
 
