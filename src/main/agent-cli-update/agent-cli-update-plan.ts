@@ -72,7 +72,7 @@ function managedPackageOf(
   if (managedPackage.ownsCommand) {
     return managedPackage
   }
-  const plan = agentCliUpdateDefinition(agent).plan(version, cli.realPath)
+  const plan = agentCliUpdateDefinition(agent, cli).plan(version, cli.realPath)
   return writesInstall(agent, cli, plan) || addsSecondCopy(agent, plan) ? managedPackage : undefined
 }
 
@@ -81,7 +81,7 @@ export function updatePlan(
   cli: OwnAgentCli,
   version: string
 ): AgentCliUpdatePlan {
-  const plan = agentCliUpdateDefinition(agent).plan(version, cli.realPath)
+  const plan = agentCliUpdateDefinition(agent, cli).plan(version, cli.realPath)
   // A managed package updates through its manager, even for an account that could write the file.
   const managedPackage = managedPackageOf(agent, cli, version)
   if (managedPackage) {
@@ -121,7 +121,7 @@ export async function latestReleaseFor(
   afterUpdate = false
 ): Promise<string | null> {
   const managedPackage = managedPackageOf(agent, cli, installed)
-  const definition = agentCliUpdateDefinition(agent)
+  const definition = agentCliUpdateDefinition(agent, cli)
   if (!managedPackage) {
     // Grok is asked as its update starts, or another Node on PATH could answer for it.
     const launch = await agentCliUpdaterLaunch(agent, cli)

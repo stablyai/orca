@@ -17,6 +17,7 @@ import {
   homebrewUpgradeCommand,
   type HomebrewDelivery
 } from './agent-cli-homebrew-install'
+import type { OwnAgentCli } from './agent-cli-own-install'
 import type { AgentCliReleaseSource } from './agent-cli-latest-release'
 
 /** Runs `args` on the found CLI, or names a command the user runs themselves; a bare http(s) URL as `command` names a page to open. */
@@ -126,6 +127,11 @@ export function isNpmInstall(realPath: string): boolean {
 }
 
 const DSH_NPM = npm('@deepseek-ai/dsh')
+
+const DSH_DESKTOP: AgentCliUpdateDefinition = {
+  latest: (installed) => ({ kind: 'bundled', installed, release: DSH_NPM }),
+  plan: () => ({ runnable: false, command: 'https://deepseek-harness.github.io/deepseek-harness/' })
+}
 
 function isDshDesktopAppBinaryPath(realPath: string): boolean {
   return /\/DeepSeek Harness(?:\.app\/Contents)?\/Resources\/runtime\/cli\//i.test(
@@ -299,23 +305,24 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   // Official `dsh` ships via npm or bundled inside the DeepSeek Harness Desktop app.
   dsh: {
     latest: (installed, realPath) =>
-      isDshDesktopAppBinaryPath(realPath)
-        ? { kind: 'bundled', installed, release: DSH_NPM }
-        : DSH_NPM,
-    plan: (_installed, realPath) => {
+      isDshDesktopAppBinaryPath(realPath) ? DSH_DESKTOP.latest(installed, realPath) : DSH_NPM,
+    plan: (installed, realPath) => {
       const normalized = realPath.replaceAll('\\', '/')
       const owner = homebrewOwner(normalized)
       if (owner?.keg === 'deepseek-harness') {
         return { runnable: false, command: homebrewUpgradeCommand(owner) }
       }
       if (isDshDesktopAppBinaryPath(normalized)) {
-        return { runnable: false, command: 'https://deepseek-harness.github.io/deepseek-harness/' }
+        return DSH_DESKTOP.plan(installed, realPath)
       }
       return { runnable: false, command: 'npm install -g @deepseek-ai/dsh@latest' }
     }
   }
 }
 
-export function agentCliUpdateDefinition(agent: AgentCliUpdateAgent): AgentCliUpdateDefinition {
-  return AGENT_CLI_UPDATE_DEFINITIONS[agent]
+export function agentCliUpdateDefinition(
+  agent: AgentCliUpdateAgent,
+  cli?: OwnAgentCli
+): AgentCliUpdateDefinition {
+  return agent === 'dsh' && cli?.dshDesktop ? DSH_DESKTOP : AGENT_CLI_UPDATE_DEFINITIONS[agent]
 }
