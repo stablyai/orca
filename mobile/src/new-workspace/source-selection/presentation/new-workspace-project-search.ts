@@ -1,5 +1,6 @@
 import type { Repo } from '../../../../../src/shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+import { getProjectProviderIdentity } from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
 import {
   foldProjectHostText,
   matchProjectHostQuery,
@@ -50,7 +51,7 @@ export function searchNewWorkspaceProjectOptions<TRepo extends SearchRepo>(
       row: {
         ...option,
         id: newWorkspaceProjectHostRowId(option.id, getRepoExecutionHostId(hostRepos[index])),
-        detail: hostRowDetail(option, hostLabels[index]),
+        detail: hostRowDetail(option, hostLabels[index], hostRepos.length > 1),
         repo: hostRepos[index]
       },
       score: scoreProjectHostQuery(query, projectText(option), hostLabels[index])
@@ -59,9 +60,21 @@ export function searchNewWorkspaceProjectOptions<TRepo extends SearchRepo>(
   return byScore(scored)
 }
 
-// A clone's own row keeps its checkout detail, which names its host too, so same-named clones stay apart.
-function hostRowDetail(option: NewWorkspaceProjectOption<SearchRepo>, hostLabel: string): string {
-  return isNewWorkspaceCheckoutOption(option) && option.detail ? option.detail : hostLabel
+// Keeps the detail that tells same-named rows apart; only a multi-host project's host count gives way.
+function hostRowDetail(
+  option: NewWorkspaceProjectOption<SearchRepo>,
+  hostLabel: string,
+  spansHosts: boolean
+): string {
+  if (isNewWorkspaceCheckoutOption(option) && option.detail) {
+    return option.detail
+  }
+  const showsHostCount = spansHosts && !getProjectProviderIdentity(option.repo)
+  const detail = showsHostCount ? '' : (option.detail ?? '')
+  if (!detail || detail.includes(hostLabel)) {
+    return detail || hostLabel
+  }
+  return `${hostLabel} · ${detail}`
 }
 
 function projectText(option: { label: string; detail?: string }) {
