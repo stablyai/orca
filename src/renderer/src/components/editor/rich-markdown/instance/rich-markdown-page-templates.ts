@@ -88,7 +88,8 @@ export function insertStarterMarkdownIntoEditor(
     return false
   }
   const startsWithH1 = docFirst.type.name === 'heading' && docFirst.attrs.level === 1
-  const replaceTitle = replaceTitleH1 && startsWithH1 && isEmptyPageTitleSlot(first)
+  const emptyTitle = isEmptyPageTitleSlot(first)
+  const replaceTitle = replaceTitleH1 && startsWithH1 && emptyTitle
   const dropMatchingTemplateH1 =
     replaceTitleH1 &&
     startsWithH1 &&
@@ -98,9 +99,13 @@ export function insertStarterMarkdownIntoEditor(
   const tr = closeHistory(
     state.tr.replaceWith(replaceTitle ? 0 : first.nodeSize, state.doc.content.size, content)
   )
+  const clearWhitespaceTitle = !replaceTitle && emptyTitle && first.content.size > 0
+  if (clearWhitespaceTitle) {
+    tr.delete(1, first.nodeSize - 1)
+  }
   const s = state.selection
   const pos =
-    !replaceTitle && s.empty && s.from >= 1 && s.from <= first.nodeSize - 1
+    !replaceTitle && !clearWhitespaceTitle && s.empty && s.from >= 1 && s.from <= first.nodeSize - 1
       ? s.from
       : (tr.doc.firstChild?.nodeSize ?? 2) - 1
   tr.setSelection(TextSelection.near(tr.doc.resolve(Math.max(1, pos))))

@@ -20,8 +20,8 @@ type PlaceholderState = {
 const placeholderKey = new PluginKey<PlaceholderState>('richMarkdownPlaceholder')
 const isEmptyP = (n?: ProseMirrorNode | null) =>
   n?.type.name === 'paragraph' && n.content.size === 0
-const isWhitespaceOnlyP = (n?: ProseMirrorNode | null): boolean => {
-  if (n?.type.name !== 'paragraph') {
+const isWhitespaceOnlyText = (n?: ProseMirrorNode | null): boolean => {
+  if (!n) {
     return false
   }
   if (n.content.size === 0) {
@@ -35,6 +35,8 @@ const isWhitespaceOnlyP = (n?: ProseMirrorNode | null): boolean => {
   })
   return allWhitespaceText
 }
+const isWhitespaceOnlyP = (n?: ProseMirrorNode | null): boolean =>
+  n?.type.name === 'paragraph' && isWhitespaceOnlyText(n)
 const isH1 = (n?: ProseMirrorNode | null) => n?.type.name === 'heading' && n.attrs.level === 1
 const isTitleNode = (n?: ProseMirrorNode | null, pending = false) =>
   isH1(n) || isWhitespaceOnlyP(n) || (pending && n?.type.name === 'paragraph')
@@ -43,18 +45,41 @@ const emptySecond = (doc: ProseMirrorNode) =>
 const nodeDeco = (from: number, to: number, cls: string, hint?: string) =>
   Decoration.node(from, to, hint ? { class: cls, 'data-placeholder': hint } : { class: cls })
 
+function leadingWhitespaceSize(node: ProseMirrorNode): number {
+  let size = 0
+  for (let i = 0; i < node.childCount; i += 1) {
+    const child = node.child(i)
+    if (!child.isText) {
+      break
+    }
+    const text = child.text ?? ''
+    const match = /^\s+/.exec(text)
+    if (!match) {
+      break
+    }
+    size += match[0].length
+    if (match[0].length < text.length) {
+      break
+    }
+  }
+  return size
+}
+
 // Let `/` open the slash menu and `#` trigger TipTap's heading rule without literal `#` in H1.
 function promoteTitleTr(state: EditorState) {
   const h = state.schema.nodes.heading
   const first = state.doc.firstChild
   const text = first?.type.name === 'paragraph' ? first.textContent.trim() : ''
-  return h && text && !text.startsWith('/') && !/^#{1,6}$/.test(text)
-    ? state.tr.setNodeMarkup(0, h, { level: 1 })
-    : null
+  if (!h || !first || !text || text.startsWith('/') || /^#{1,6}$/.test(text)) {
+    return null
+  }
+  const tr = state.tr.setNodeMarkup(0, h, { level: 1 })
+  const lead = leadingWhitespaceSize(first)
+  return lead > 0 ? tr.delete(1, 1 + lead) : tr
 }
 
 export const isEmptyPageTitleSlot = (n?: ProseMirrorNode | null) =>
-  isEmptyP(n) || (isH1(n) && n!.content.size === 0)
+  isWhitespaceOnlyP(n) || (isH1(n) && isWhitespaceOnlyText(n))
 
 const BODY_HINT_KEY = 'auto.components.editor.RichMarkdownEditor.placeholder' as const
 const BODY_HINT_FALLBACK = 'Write markdown… Type / for blocks.'

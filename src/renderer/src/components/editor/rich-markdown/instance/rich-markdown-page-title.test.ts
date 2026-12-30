@@ -209,19 +209,60 @@ describe('RichMarkdownPageTitle and starter templates', () => {
     }
   })
 
-  it('preserves title promotion after leading whitespace edits', () => {
+  it('drops leading whitespace when promoting title edits to H1', () => {
     const { editor } = createPageEditor(true)
     try {
       editor.view.dispatch(editor.state.tr.insertText(' ', 1, 1))
       expect(editor.state.doc.firstChild?.type.name).toBe('paragraph')
       expect(isEmptyPageBodyForStarters(editor.state.doc, editor.state)).toBe(true)
+      expect(editor.getMarkdown()).toBe('')
 
-      editor.view.dispatch(editor.state.tr.insertText('Hello', 2, 2))
+      editor.view.dispatch(editor.state.tr.insertText('H', 2, 2))
       expect(editor.state.doc.firstChild?.type.name).toBe('heading')
       expect(editor.state.doc.firstChild?.attrs.level).toBe(1)
-      expect(editor.state.doc.firstChild?.textContent).toBe(' Hello')
+      expect(editor.state.doc.firstChild?.textContent).toBe('H')
+      expect(editor.state.selection.from).toBe(2)
+
+      editor.view.dispatch(editor.state.tr.insertText('i', 2, 2))
+      expect(editor.state.doc.firstChild?.textContent).toBe('Hi')
+      expect(editor.getMarkdown()).toBe('# Hi')
     } finally {
       editor.destroy()
+    }
+  })
+
+  it('treats a whitespace-only title as empty when inserting starter and workspace templates', () => {
+    const starterPage = createPageEditor(true)
+    try {
+      starterPage.editor.view.dispatch(starterPage.editor.state.tr.insertText(' ', 1, 1))
+      const todo = RICH_MARKDOWN_PAGE_STARTERS.find((item) => item.id === 'todo')!
+      expect(
+        insertStarterMarkdownIntoEditor(starterPage.editor, starterPage.codec, todo.markdown)
+      ).toBe(true)
+
+      expect(starterPage.editor.state.doc.firstChild?.type.name).toBe('paragraph')
+      expect(starterPage.editor.state.doc.firstChild?.content.size).toBe(0)
+      expect(starterPage.editor.state.selection.from).toBe(1)
+      const markdown = starterPage.editor.getMarkdown()
+      expect(markdown.startsWith('## Today')).toBe(true)
+      expect(markdown).not.toContain('&#160;')
+    } finally {
+      starterPage.editor.destroy()
+    }
+
+    const workspacePage = createPageEditor(true)
+    try {
+      workspacePage.editor.view.dispatch(workspacePage.editor.state.tr.insertText(' ', 1, 1))
+      const template = '# T\n\n## Notes'
+      expect(
+        insertStarterMarkdownIntoEditor(workspacePage.editor, workspacePage.codec, template, true)
+      ).toBe(true)
+
+      expect(workspacePage.editor.state.doc.firstChild?.type.name).toBe('heading')
+      expect(workspacePage.editor.state.doc.firstChild?.attrs.level).toBe(1)
+      expect(workspacePage.editor.getMarkdown()).toBe('# T\n\n## Notes')
+    } finally {
+      workspacePage.editor.destroy()
     }
   })
 
