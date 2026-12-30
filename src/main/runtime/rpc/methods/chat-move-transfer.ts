@@ -206,7 +206,7 @@ type Failure = Extract<ChatMoveTransferReply, { reason: string }>
 
 /** The lock, create and finish run inside commit, while both hosts still have their files and holds. */
 export async function withChatTransfer<T>(
-  ctx: RpcContext,
+  local: (params: ChatMoveTransferParams, signal: AbortSignal) => Promise<ChatMoveTransferReply>,
   identity: ChatMoveIdentity,
   route: { from: string | null; to: string | null; project: string | null; repoId: string | null },
   signal: AbortSignal,
@@ -220,7 +220,7 @@ export async function withChatTransfer<T>(
     const params = { installationId, id: identity.targetSessionId, step }
     const active = step.action === 'release' ? new AbortController().signal : signal
     if (!env) {
-      return transferStep(ctx, params, active)
+      return local(params, active)
     }
     const { readMove } = await import('./chat-move-remote')
     return readMove(env, 'chatMove.transfer', params, ChatMoveTransferReply, active)
