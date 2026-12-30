@@ -34,16 +34,22 @@ export function projectLayoutGroups(
     })
   )
   const browserIds = new Set(tabs.flatMap((tab) => (tab.kind === 'browser' ? [tab.entityId] : [])))
+  const browserTabs = layout.browserTabs.filter((tab) => browserIds.has(tab.id))
+  const browserPageIds = new Set(
+    browserTabs.flatMap((tab) => (tab.pageIds?.length ? tab.pageIds : [tab.id]))
+  )
   const editorFiles = layout.editorFiles.filter((file) => files.has(file))
   const editorDrafts = pickKeys(layout.editorDrafts, new Set(editorFiles.map(editorFileKey)))
   const browserTabStates = pickKeys(layout.browserTabStates, browserIds)
   const browserPagesByWorkspace = pickKeys(layout.browserPagesByWorkspace, browserIds)
+  const browserAnnotationsByPageId = pickKeys(layout.browserAnnotationsByPageId, browserPageIds)
   const groupLayout = visibleGroupTree(layout.groupLayout, new Set(groups.map((group) => group.id)))
   const {
     groupLayout: _groupLayout,
     editorDrafts: _editorDrafts,
     browserTabStates: _browserTabStates,
     browserPagesByWorkspace: _browserPagesByWorkspace,
+    browserAnnotationsByPageId: _browserAnnotationsByPageId,
     ...rest
   } = layout
   return {
@@ -53,8 +59,9 @@ export function projectLayoutGroups(
     tabs,
     editorFiles,
     ...(editorDrafts ? { editorDrafts } : {}),
-    browserTabs: layout.browserTabs.filter((tab) => browserIds.has(tab.id)),
+    browserTabs,
     ...(browserTabStates ? { browserTabStates } : {}),
-    ...(browserPagesByWorkspace ? { browserPagesByWorkspace } : {})
+    ...(browserPagesByWorkspace ? { browserPagesByWorkspace } : {}),
+    ...(browserAnnotationsByPageId ? { browserAnnotationsByPageId } : {})
   }
 }

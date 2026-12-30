@@ -26,6 +26,7 @@ import { errorMessage } from '../../shared/errors/error-message'
 import { FILE_OPEN_SYMLINK_HINT } from '../specs/file'
 import { terminalHandleRecovery } from '../terminals/terminal-handle-recovery'
 import { repoListNextStep } from '../projects/repo-list-next-step'
+import { formatOrchestrationErrorLine } from './orchestration-error-line'
 
 type ContextRecovery = { nextSteps: readonly string[] } & Record<string, unknown>
 
@@ -174,7 +175,7 @@ export function reportCliError(error: unknown, json: boolean, context: CliErrorC
     }
   } else if (concise) {
     // Recovery detail goes to stdout so stderr stays the one-line failure.
-    const [first = '', ...detail] = formatCliError(error, context).split('\n')
+    const [first = '', ...detail] = formatCliError(error, context).split(/\r?\n/)
     if (detail.length > 0) {
       console.log(detail.join('\n'))
     }
@@ -185,15 +186,6 @@ export function reportCliError(error: unknown, json: boolean, context: CliErrorC
       BROWSER_COMMANDS.has(context.commandPath?.[0] ?? '') ? browserTextForTerminal(text) : text
     )
   }
-}
-
-// Agents that read only stderr, or pipe stdout through tail, must still see the failure.
-export function formatOrchestrationErrorLine(
-  code: string,
-  message: string,
-  level: 'error' | 'warning' = 'error'
-): string {
-  return `${level}: ${code}: ${message.split('\n')[0]}`
 }
 
 function cliErrorJsonResponse(

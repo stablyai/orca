@@ -9,6 +9,7 @@ import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { LauncherPlace } from './launcher-places'
 import { startLauncherThread, type StartedThread } from './start-launcher-thread'
+import type { LauncherPhotos } from './launcher-bot-photos'
 import { startLauncherBotChat, type LauncherBot } from './use-launcher-bots'
 
 const serverOf = (host: ExecutionHostId) => (host === LOCAL_EXECUTION_HOST_ID ? undefined : host)
@@ -25,6 +26,7 @@ export function useLauncherThreadStart(args: {
   bot: LauncherBot | null
   agent: string
   prompt: string
+  photos: LauncherPhotos
   sessionOptions?: Readonly<Record<string, string>>
   /** The project computer's settings, as it sent them. */
   hostSettings: unknown
@@ -58,7 +60,8 @@ export function useLauncherThreadStart(args: {
               desktopClient,
               hostId,
               bot,
-              text: prompt
+              text: prompt,
+              photos: args.photos
             })
           : null
         : place && client

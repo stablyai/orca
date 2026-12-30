@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
 import { LOOK_FAILURES_TO_TURN_OFF } from '../look-around/bot-look-around-failures'
@@ -16,6 +17,8 @@ const NIGHT = new Date(2026, 10, 29, 6, 30).getTime()
 const unused = async (): Promise<never> => {
   throw new Error('not used here')
 }
+
+const memoryPath = (botId: string): string => join(`/homes/${botId}`, 'MEMORY.md')
 
 /** A bot home with no pilot marker, its MEMORY.md read by `readText`. */
 function files(readText: TidyUpFiles['readText']): TidyUpFiles {
@@ -117,7 +120,7 @@ it('ends runs whose reads hang past the limit before their slots go, and they ne
     let holds = 0
     deps.power = { ...deps.power, awakeNow: () => awake, holdAwake: () => (holds++, () => {}) }
     const late: (() => void)[] = []
-    const hung = new Set(['/homes/bot-0/MEMORY.md', '/homes/bot-1/MEMORY.md'])
+    const hung = new Set([memoryPath('bot-0'), memoryPath('bot-1')])
     deps.fs = files((path) =>
       hung.has(path) ? new Promise((resolve) => late.push(() => resolve(''))) : Promise.resolve('')
     )
@@ -193,10 +196,7 @@ it('bounds stalled apply runs, fences late writers, preserves same-bot ownership
     let readPhase = true
     const fs: TidyUpFiles = {
       readText: async (path) => {
-        if (
-          !readPhase &&
-          (path === '/homes/bot-0/MEMORY.md' || path === '/homes/bot-1/MEMORY.md')
-        ) {
+        if (!readPhase && (path === memoryPath('bot-0') || path === memoryPath('bot-1'))) {
           return new Promise<string | null>((resolve) => lateReads.push(() => resolve('')))
         }
         return memoryText.get(path) ?? ''
@@ -249,14 +249,14 @@ it('bounds stalled apply runs, fences late writers, preserves same-bot ownership
     // Bot-2 completes and writes its own MEMORY.md cleanly.
     ends.get(sessionByBot.get('bot-2')!)?.({ outcome: 'success', message: VALID_DRAFT_REPLY })
     await vi.advanceTimersByTimeAsync(0)
-    expect(writes).toEqual(['/homes/bot-2/MEMORY.md'])
+    expect(writes).toEqual([memoryPath('bot-2')])
 
     // Late callbacks for bot-0 and bot-1 now resolve: fenced, so neither writes MEMORY.md,
     // and once settled bot-0 is unblocked and peak concurrency never exceeded TIDY_UP_CONCURRENCY.
     readPhase = true
     lateReads.forEach((resolve) => resolve())
     await vi.advanceTimersByTimeAsync(0)
-    expect(writes).toEqual(['/homes/bot-2/MEMORY.md'])
+    expect(writes).toEqual([memoryPath('bot-2')])
     expect(runner.slots.holds('bot-0')).toBe(false)
     expect(runner.tidyNow('bot-0')).toEqual({ started: true })
     await vi.advanceTimersByTimeAsync(0)
@@ -283,7 +283,7 @@ it('defers turning off Tidy-up while a timed-out apply is still in flight and sk
       error: 'failed'
     }))
     states.set('bot-0', { ...EMPTY_BOT_LOOK, tidyUp: { runs: priorRuns } })
-    const memoryText = new Map<string, string>([['/homes/bot-0/MEMORY.md', '']])
+    const memoryText = new Map<string, string>([[memoryPath('bot-0'), '']])
     let finishReplace: (() => void) | undefined
     const fs: TidyUpFiles = {
       readText: async (path) => memoryText.get(path) ?? '',

@@ -42,8 +42,8 @@ export type StructuredSessionTabPublicationInput = {
   tabId?: string
   /** This machine's window made the create; its own open places the tab. */
   placedByWindow?: boolean
-  /** Where the creating paired client opens the chat. */
-  placement?: { groupId?: string; afterTabId?: string }
+  /** Explicit Retry may still show a committed chat when its layout save keeps failing. */
+  placement?: { groupId?: string; afterTabId?: string; bestEffort?: true }
 }
 
 /** Caller opens require a committed lifetime; legacy opens retain their best-effort Retry surface. */

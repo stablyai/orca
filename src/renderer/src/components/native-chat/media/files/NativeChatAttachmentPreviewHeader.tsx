@@ -19,7 +19,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
-import { ImagePreviewTooltipContent } from '@/components/editor/document-images/ImagePreviewTooltipContent'
+import { ImagePreviewTooltipContent } from '@/components/ui/ImagePreviewTooltipContent'
 import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import type {

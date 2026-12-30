@@ -33,7 +33,12 @@ export type AgentStatusStoreView = Pick<
 > &
   /** The hook server's enriched rows, which main's generated titles follow, and where its rows are
    *  filed (`hookRowWorkspace`). */
-  Partial<Pick<AgentHookServer, 'subscribeEnrichedStatus' | 'setHookRowWorkspace'>>
+  Partial<
+    Pick<
+      AgentHookServer,
+      'subscribeEnrichedStatus' | 'subscribeStatusRowEnds' | 'setHookRowWorkspace'
+    >
+  >
 
 const AGENT_FRESHNESS_DEADLINE = 'agent-freshness'
 
