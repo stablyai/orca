@@ -25,7 +25,7 @@ export function skipsUnavailableImagePrompt(
   turn: CodexHistoryObservedTurn,
   observation: CodexHistoryObservation
 ): boolean {
-  const { item, saved, identity } = observation
+  const { item, saved } = observation
   if (
     saved ||
     item.type !== 'userMessage' ||
@@ -39,9 +39,7 @@ export function skipsUnavailableImagePrompt(
   const turnBody = turn.saved?.body
   return (
     items.slice(items.indexOf(observation) + 1).some((later) => later.saved) ||
-    (turnBody?.kind === 'turn' &&
-      turnBody.state !== 'running' &&
-      turnBody.userItemId === agentJournalItemKey(identity))
+    (turnBody?.kind === 'turn' && turnBody.state !== 'running')
   )
 }
 
