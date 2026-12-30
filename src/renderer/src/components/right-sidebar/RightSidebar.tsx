@@ -99,7 +99,8 @@ function RightSidebarInner(): React.JSX.Element {
   const [topActivityStripWidth, setTopActivityStripWidth] = useState<number | null>(null)
   const items = useRightSidebarBotActivityItems({ rightSidebarOpen })
   const { visibleItems: availableItems, botBadgeSource, groupMembers, showsHomeTab } = items
-  const { effectiveTab, selectActivityTab } = useRightSidebarTabRouting(items)
+  const showsPanels = rightSidebarOpen && !creatingWorktree && !pendingBot
+  const { effectiveTab, selectActivityTab } = useRightSidebarTabRouting(items, showsPanels)
 
   const { order, botOrder, hidden } = useAppStoreFields(
     ['activityBarOrder', 'activityBarBotOrder', 'activityBarHidden'],
@@ -199,7 +200,6 @@ function RightSidebarInner(): React.JSX.Element {
   // A shown plugin panel takes the panel space from RetainedPluginPanels, which sits outside the
   // open/closed switch so a kept panel survives closing the sidebar. A pending shared-agent open
   // takes the panel space instead, so the plugin panel is hidden (and kept if it opted in).
-  const showsPanels = rightSidebarOpen && !creatingWorktree && !pendingBot
   const shownPluginPanel = shownPluginPanelTab(showsPanels, effectiveTab)
   const panelContent = rightSidebarOpen ? (
     <div className="flex flex-col flex-1 min-h-0 overflow-hidden scrollbar-sleek-parent">

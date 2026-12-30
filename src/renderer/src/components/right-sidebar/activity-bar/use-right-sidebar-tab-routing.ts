@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { isPluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-tab-key'
@@ -34,7 +34,8 @@ export function useRightSidebarTabSelection(
     isGroupHome
   }: RightSidebarActivityItems,
   lastRequestId = seenRouteRequestId,
-  folderFallback?: ActiveRightSidebarTab
+  folderFallback?: ActiveRightSidebarTab,
+  visiblePlugin?: ActiveRightSidebarTab
 ) {
   const rightSidebarTab = useAppStoreKey('rightSidebarTab')
   const rightSidebarRouteRequestId = useAppStoreKey('rightSidebarRouteRequestId')
@@ -51,13 +52,23 @@ export function useRightSidebarTabSelection(
     (!routeWorktreeId || physicalWorkspaceOf(routeWorktreeId) === activeFolderWorkspaceKey)
       ? normalizedActiveTab
       : null
+  // A bot jump can keep the live plugin in place. A new route still wins, and the
+  // destination's saved tab stays untouched until the user picks a tab there.
+  const keepPlugin =
+    !requestedFolderTab &&
+    showsHomeTab &&
+    !isGroupHome &&
+    visiblePlugin !== undefined &&
+    visibleItems.some((item) => item.id === visiblePlugin)
   const choice = requestedFolderTab ?? remembered ?? null
   const effectiveTab = resolveRightSidebarEffectiveTab({
     normalizedActiveTab,
     visibleItems,
     activeFolderWorkspaceKey,
     // A slow group catalog can first show the folder's stored plugin as a plain folder tab.
-    rememberedFolderTab: choice ?? (isGroupHome ? undefined : folderFallback),
+    rememberedFolderTab: keepPlugin
+      ? visiblePlugin
+      : (choice ?? (isGroupHome ? undefined : folderFallback)),
     leadWithFirstTab: showsHomeTab
   })
 
@@ -66,23 +77,37 @@ export function useRightSidebarTabSelection(
     normalizedActiveTab,
     rightSidebarTab,
     rightSidebarRouteRequestId,
-    choice
+    choice,
+    keepPlugin
   }
 }
 
 export function useRightSidebarTabRouting(
-  items: RightSidebarActivityItems
+  items: RightSidebarActivityItems,
+  showsPanels: boolean
 ): RightSidebarTabRouting {
   const { activeFolderWorkspaceKey, pluginSystemEnabled, pluginFetchStatus } = items
   // The last shown tab per folder for this mount, used when the folder has no explicit choice.
   const folderFallbacks = useRef<Record<string, ActiveRightSidebarTab>>({})
+  const [visiblePlugin, setVisiblePlugin] = useState<ActiveRightSidebarTab>()
   const lastRightSidebarRouteRequestIdRef = useRef(seenRouteRequestId)
-  const { effectiveTab, normalizedActiveTab, rightSidebarTab, rightSidebarRouteRequestId, choice } =
-    useRightSidebarTabSelection(
-      items,
-      lastRightSidebarRouteRequestIdRef.current,
-      activeFolderWorkspaceKey ? folderFallbacks.current[activeFolderWorkspaceKey] : undefined
-    )
+  const {
+    effectiveTab,
+    normalizedActiveTab,
+    rightSidebarTab,
+    rightSidebarRouteRequestId,
+    choice,
+    keepPlugin
+  } = useRightSidebarTabSelection(
+    items,
+    lastRightSidebarRouteRequestIdRef.current,
+    activeFolderWorkspaceKey ? folderFallbacks.current[activeFolderWorkspaceKey] : undefined,
+    visiblePlugin
+  )
+  const shownPlugin = showsPanels && isPluginPanelTabKey(effectiveTab) ? effectiveTab : undefined
+  if (visiblePlugin !== shownPlugin) {
+    setVisiblePlugin(shownPlugin)
+  }
   const setRightSidebarTab = appStoreActions.setRightSidebarTab
   const showRightSidebarFiles = appStoreActions.showRightSidebarFiles
   const setRightSidebarEffectiveTab = appStoreActions.setRightSidebarEffectiveTab
@@ -111,7 +136,7 @@ export function useRightSidebarTabRouting(
   }, [rightSidebarRouteRequestId])
 
   useEffect(() => {
-    if (!activeFolderWorkspaceKey) {
+    if (!activeFolderWorkspaceKey || keepPlugin) {
       return
     }
     folderFallbacks.current[activeFolderWorkspaceKey] = effectiveTab
@@ -125,7 +150,14 @@ export function useRightSidebarTabRouting(
       activeFolderWorkspaceKey,
       choice === effectiveTab || pendingPlugin ? choice : null
     )
-  }, [activeFolderWorkspaceKey, effectiveTab, choice, pluginSystemEnabled, pluginFetchStatus])
+  }, [
+    activeFolderWorkspaceKey,
+    effectiveTab,
+    choice,
+    keepPlugin,
+    pluginSystemEnabled,
+    pluginFetchStatus
+  ])
   const selectActivityTab = (tab: ActiveRightSidebarTab, fromKeyboard: boolean): void => {
     // The user picked another panel: a remembered shared-agent click no longer holds this one.
     if (tab !== effectiveTab) {
