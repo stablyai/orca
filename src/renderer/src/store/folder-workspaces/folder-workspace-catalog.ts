@@ -81,6 +81,18 @@ function createFolderWorkspaceHostResolver(
   }
 }
 
+/** The host of a row this app lists itself. Its groups alone may name it: a paired computer set up from
+ *  a copy of this app's data has a group with the same id. */
+export function createLocalFolderWorkspaceHostResolver(
+  projectGroups: readonly ProjectGroup[]
+): (workspace: FolderWorkspace) => ExecutionHostId {
+  return createFolderWorkspaceHostResolver(
+    projectGroups.filter((group) =>
+      catalogOwnsHost(LOCAL_EXECUTION_HOST_ID, getRepoExecutionHostId(group))
+    )
+  )
+}
+
 function getFolderWorkspaceHostIdentity(
   workspace: FolderWorkspace,
   resolveHostId: (workspace: FolderWorkspace) => ExecutionHostId
@@ -232,7 +244,7 @@ export async function fetchFolderWorkspaceCatalogForTarget(
             reuseRecentCompatibilityFailure: true
           })
         ).folderWorkspaces
-  const resolveOwnHostId = createFolderWorkspaceHostResolver(projectGroups)
+  const resolveOwnHostId = createLocalFolderWorkspaceHostResolver(projectGroups)
   const ownedFolderWorkspaces = fetchedFolderWorkspaces.map((row) =>
     adoptFromEndpoint(target, { kind: 'folderWorkspace', row, resolveOwnHostId })
   )
