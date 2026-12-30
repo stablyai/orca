@@ -17,7 +17,11 @@ import {
   releaseClaudeCommandEvidence,
   type ClaudeCommandTurn
 } from '../turns/claude-command-turn'
-import { writeClaudeAutoCompactionFailure } from './claude-journal-compactions'
+import {
+  takeClaudeAutoCompactionFailure,
+  writePendingClaudeAutoCompactionFailure,
+  type ClaudePendingAutoCompactionFailure
+} from './claude-journal-compactions'
 import type { ClaudeMessageJournalContext } from './claude-message-journaling'
 import type { ClaudeJournalPrompts } from './claude-structured-journal-prompts'
 import { claudeResultFailure } from '../launch/claude-structured-provider-fallback'
@@ -132,6 +136,32 @@ function settleClaudeRootTurn(
   streamedText.settle()
 }
 
+/** Writes a deferred auto-compaction failure row unless the displayed result text repeats it. */
+function flushPendingClaudeCompaction(
+  ctx: ClaudeResultJournalContext,
+  ending: ClaudeEndingTurn,
+  message: Record<string, unknown>,
+  pending: ClaudePendingAutoCompactionFailure | null,
+  params: {
+    failure: ReturnType<typeof claudeResultFailure>
+    usageLimit: ReturnType<ClaudeMessageJournalContext['usageLimits']['result']>
+    terminalShown: boolean
+  }
+): void {
+  if (!pending) {
+    return
+  }
+  const displayedResultText =
+    !params.terminalShown &&
+    !params.usageLimit &&
+    !ctx.assistantFailures.willSuppressResult(message) &&
+    (ending.identity !== null || !ctx.acceptStartupFailure) &&
+    typeof params.failure?.display === 'string'
+      ? params.failure.display
+      : null
+  writePendingClaudeAutoCompactionFailure(ctx.sink, ending.scope, pending, displayedResultText)
+}
+
 export function journalClaudeResult(
   ctx: ClaudeResultJournalContext,
   message: Record<string, unknown>,
@@ -171,6 +201,7 @@ export function journalClaudeResult(
     return
   }
   let contextFull: ReturnType<typeof claudeResultFailure> = null
+  let pendingCompaction: ClaudePendingAutoCompactionFailure | null = null
   if (endsReply) {
     const reclassifiedAuth = assistantFailures.reclassifyFromResult(message, ending.id)
     if (reclassifiedAuth) {
@@ -179,7 +210,9 @@ export function journalClaudeResult(
         lifecycle: true
       })
     }
-    contextFull = writeClaudeAutoCompactionFailure(sink, turn, message)
+    const compaction = takeClaudeAutoCompactionFailure(turn, message)
+    contextFull = compaction.contextFull
+    pendingCompaction = compaction.pending
   }
   const failure = contextFull ?? claudeResultFailure(message)
   const compactionFailure = claudeCompactionFailure(
@@ -217,6 +250,11 @@ export function journalClaudeResult(
     }
   }
   const terminalShown = terminalFailure !== null && ending.identity !== null
+  flushPendingClaudeCompaction(ctx, ending, message, pendingCompaction, {
+    failure,
+    usageLimit,
+    terminalShown
+  })
   if (terminalShown) {
     writeClaudeTerminalFailure(sink, ending.identity, terminalFailure, stopCheck)
   }

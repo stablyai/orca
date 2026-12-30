@@ -2,12 +2,12 @@ import { expect, it } from 'vitest'
 import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import { createClaudeJournalTranslator } from './claude-structured-journal-translation'
 
-/** The red rows of one turn whose automatic compaction failed and that ended with `result`. */
-function errorsAfterFailedCompaction(
+/** The warning/error status rows of one turn whose automatic compaction failed and that ended with `result`. */
+function statusRowsAfterFailedCompaction(
   compactError: string,
   result: string,
   resultFields?: Record<string, unknown>
-): string[] {
+): { tone: 'error' | 'warning'; text: string }[] {
   const bodies: AgentJournalItemBody[] = []
   const journal = createClaudeJournalTranslator({
     sink: {
@@ -45,8 +45,20 @@ function errorsAfterFailedCompaction(
     ...resultFields
   })
   return bodies.flatMap((body) =>
-    body.kind === 'status' && body.tone === 'error' ? [body.text] : []
+    body.kind === 'status' && (body.tone === 'error' || body.tone === 'warning')
+      ? [{ tone: body.tone, text: body.text }]
+      : []
   )
+}
+
+function errorsAfterFailedCompaction(
+  compactError: string,
+  result: string,
+  resultFields?: Record<string, unknown>
+): string[] {
+  return statusRowsAfterFailedCompaction(compactError, result, resultFields)
+    .filter((row) => row.tone === 'error')
+    .map((row) => row.text)
 }
 
 it('says the context is full, as the last error, only when Claude could not compact', () => {
@@ -94,6 +106,35 @@ it('says the context is full, as the last error, only when Claude could not comp
       api_error_type: 'invalid_request_error'
     })
   ).toEqual([combined])
+  // Ordinary input + max_tokens budget errors and non-separator prefixes stay unclassified.
+  expect(
+    errorsAfterFailedCompaction('exhausted', apiError, {
+      api_error_status: 400,
+      api_error_type: 'invalid_request_error'
+    })
+  ).toEqual(['Compaction failed: it could not free enough space.', apiError])
+  expect(errorsAfterFailedCompaction('exhausted', 'Prompt is too long to parse')).toEqual([
+    'Compaction failed: it could not free enough space.',
+    'Prompt is too long to parse'
+  ])
+  expect(
+    errorsAfterFailedCompaction(
+      'exhausted',
+      'Prompt is too long·automatic compaction failed: exhausted'
+    )
+  ).toEqual([
+    'Compaction failed: it could not free enough space.',
+    'Prompt is too long·automatic compaction failed: exhausted'
+  ])
+  expect(
+    errorsAfterFailedCompaction(
+      'API Error: 500 upstream timeout',
+      'Prompt is too long · automatic compaction failed: API Error: 400 request rejected'
+    )
+  ).toEqual([
+    'Compaction failed: API Error: 500 upstream timeout.',
+    'Prompt is too long · automatic compaction failed: API Error: 400 request rejected'
+  ])
   expect(
     errorsAfterFailedCompaction(
       'too_few_groups',
@@ -107,4 +148,17 @@ it('says the context is full, as the last error, only when Claude could not comp
     `Compaction failed: ${apiError}.`,
     apiError
   ])
+})
+
+it('keeps the compaction failure row when a pooled-quota result hides the embedded error text', () => {
+  const pooled =
+    'API Error: 429 all available accounts have exhausted a shared session or weekly usage limit'
+  const rows = statusRowsAfterFailedCompaction(
+    pooled,
+    `Prompt is too long · automatic compaction failed: ${pooled}`
+  )
+  expect(rows).toHaveLength(2)
+  expect(rows[0]).toEqual({ tone: 'error', text: `Compaction failed: ${pooled}.` })
+  expect(rows[1]?.tone).toBe('warning')
+  expect(rows[1]?.text.toLowerCase()).toContain('usage limit')
 })
