@@ -234,7 +234,7 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
         return []
       }
       return detectedBrowserPickerEntries(family, {
-        requireCookies: family !== 'firefox' && cookiesOnly !== true,
+        requireCookies: false,
         cookiesOnly: cookiesOnly === true
       })
     }
