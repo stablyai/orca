@@ -74,7 +74,7 @@ describe('run terminal retention', () => {
     }).sweep()
     expect(closed).toEqual([])
   })
-  it('saves the timer reason before the close can stop the run, and withdraws it when the close is refused', async () => {
+  it('saves the timer reason after the screen read and before the stop, and withdraws it when the close is refused', async () => {
     const log: string[] = []
     await createRunTerminalRetention({
       ...retentionDeps(completedRun()),
@@ -83,13 +83,16 @@ describe('run terminal retention', () => {
       recordRunSession: async (_run, session) => {
         log.push(`record ${session.closedReason ?? 'none'}`)
       },
-      closeRunTab: async () => {
+      closeRunTab: async (_run, _reason, _observed, beforeStop) => {
+        // An exit of the session's own while its screen is read is not the timer's.
+        log.push('read screen')
+        await beforeStop()
         log.push('close')
         return false
       },
       now: () => 10 * 60_000
     }).sweep()
-    expect(log).toEqual(['record idle', 'close', 'record none'])
+    expect(log).toEqual(['read screen', 'record idle', 'close', 'record none'])
   })
   it('ends a run chat session once its tab is gone, even while the run is still dispatched', async () => {
     const forgotten: string[] = []

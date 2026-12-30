@@ -27,11 +27,12 @@ export type RunSessionCloseDeps = {
   viewedNow: (run: AutomationRun) => boolean
   /** Stop the run's process and close its pane (the tab too when it was the last one), or sleep a
    *  completed run's own workspace so its tab stays resumable. `observed` is what the close was
-   *  decided on; a session that changed since keeps running. */
+   *  decided on; a session that changed since keeps running. `beforeStop` runs last before the stop. */
   closeRunTab: (
     run: AutomationRun,
     reason: AutomationRunSessionClosedReason,
-    observed: ObservedRunSession
+    observed: ObservedRunSession,
+    beforeStop: () => Promise<void>
   ) => Promise<'closed' | 'slept' | 'pending' | false>
   /** Save the timer state, or the closed state with the terminal references cleared; a slept
    *  pane keeps its tab and pane keys. */
@@ -63,17 +64,22 @@ async function closeRunSession(
   observed: ObservedRunSession,
   state: AutomationRunSessionState
 ): Promise<boolean> {
-  // Saved before the kill, so an exit that settles the run during the close still reads the timer's reason.
+  // Saved last before the kill, after the screen read: an exit that settles the run during the stop reads the timer's
+  // reason, and one of the session's own during the read does not.
   const intent = { ...state, closedReason: reason }
-  if (!sameSession(run.session, intent)) {
-    await deps.recordRunSession(run, intent, false)
+  const saveIntent = async (): Promise<void> => {
+    if (!sameSession(run.session, intent)) {
+      await deps.recordRunSession(run, intent, false)
+    }
   }
   // A failed or withdrawn close leaves the session running, so a later exit of its own is not this timer's.
   const withdraw = (): Promise<void> => deps.recordRunSession(run, state, false)
-  const outcome = await deps.closeRunTab(run, reason, observed).catch(async (error: unknown) => {
-    await withdraw()
-    throw error
-  })
+  const outcome = await deps
+    .closeRunTab(run, reason, observed, saveIntent)
+    .catch(async (error: unknown) => {
+      await withdraw()
+      throw error
+    })
   if (outcome === 'pending') {
     return false
   }

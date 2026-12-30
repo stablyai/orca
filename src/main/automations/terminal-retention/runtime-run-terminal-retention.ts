@@ -173,8 +173,9 @@ export function createRuntimeRunTerminalRetention(
         : Boolean(
             run.terminalPtyId && runtime.parts.views.hasRawTerminalViewSubscriber(run.terminalPtyId)
           ),
-    closeRunTab: async (run, reason, observed) => {
+    closeRunTab: async (run, reason, observed, beforeStop) => {
       if (isChatRun(run)) {
+        await beforeStop()
         return (await chats.close(run, reason, observed)) && 'closed'
       }
       const handle = runOwnHandle(runtime, run)
@@ -209,6 +210,7 @@ export function createRuntimeRunTerminalRetention(
       if (!unchanged()) {
         return false
       }
+      await beforeStop()
       // A completed run's own workspace sleeps, as retention always did, so its tab stays resumable;
       // recordRunSession clears its PTY with the closed session in one write.
       const outcome =
