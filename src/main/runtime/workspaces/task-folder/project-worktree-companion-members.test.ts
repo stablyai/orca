@@ -90,6 +90,17 @@ afterEach(async () => {
 })
 
 describe('resolveProjectPrimaryMembersForWorktree', () => {
+  it('keeps a legal ASCII member basename and leaves room for the colliding member suffix', () => {
+    const full = 'a'.repeat(255)
+    expect(memberFolders([full, full, full])).toEqual([
+      full,
+      `${'a'.repeat(240)}-2`,
+      `${'a'.repeat(240)}-3`
+    ])
+    const fitsSuffix = 'a'.repeat(253)
+    expect(memberFolders([fitsSuffix, fitsSuffix])).toEqual([fitsSuffix, `${fitsSuffix}-2`])
+  })
+
   it('keeps folders apart when names differ only in letter case, Unicode form or past the clamp', () => {
     expect(memberFolders(['ЗАДАЧА', 'задача', '한글', '한글'.normalize('NFD')])).toEqual([
       'ЗАДАЧА',

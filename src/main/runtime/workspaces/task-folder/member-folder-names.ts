@@ -35,7 +35,12 @@ export function assignUniqueSegments<T extends { displayName: string }>(
     let candidate = base
     let suffix = 2
     while (used.has(memberPathKey(candidate))) {
-      candidate = `${base}-${suffix}`
+      const withSuffix = `${base}-${suffix}`
+      // Why: a legal ASCII basename can already fill the filesystem's 255-byte segment limit.
+      candidate =
+        Buffer.byteLength(withSuffix) <= 255
+          ? withSuffix
+          : `${clampTaskNameSegment(base)}-${suffix}`
       suffix += 1
     }
     used.add(memberPathKey(candidate))
