@@ -47,7 +47,10 @@ import {
   resolveCodexResumeLaunch
 } from '../../../pty/host-env/codex-resume'
 import { prepareWindowsCodexAccountRestart } from '../../../pty/host-env/codex-restart-runtime'
-import { createCodexSessionResumeLaunchPreparation } from './codex-session-resume-launch-preparation'
+import {
+  createCodexSessionResumeLaunchPreparation,
+  pendingAccountFileChecksForTests
+} from './codex-session-resume-launch-preparation'
 import { resolveCodexHostHomeOwner } from './codex-resume-account-eligibility'
 import { getOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
 
@@ -116,12 +119,9 @@ async function setupSeededHomes(overrides: Partial<GlobalSettings> = {}) {
     prepareAccountHistoryForPinnedHome: async () => {},
     resolveSelectedHostAccountCodexHomePathForResume: selectedHome
   }
-  const { prepareCodexSessionResumeForLaunch: prepare } = createCodexSessionResumeLaunchPreparation(
-    {
-      getRuntimeHome: () => runtimeHome,
-      getSettings: () => settings
-    }
-  )
+  const deps = { getRuntimeHome: () => runtimeHome, getSettings: () => settings, now: () => NOW }
+  const { prepareCodexSessionResumeForLaunch: prepare } =
+    createCodexSessionResumeLaunchPreparation(deps)
   return {
     prepare,
     args: {
@@ -385,7 +385,7 @@ describe('R1490 real-start Codex resume routing', () => {
     })
   })
 
-  it('repairs B while A is busy and continues on A after a failure', async () => {
+  it('limits private reads to two accounts and releases the slots after a failure', async () => {
     const env = await setupSeededHomes({
       automaticAccountSwitching: false,
       codexShareHistoryAcrossAccounts: false
@@ -393,37 +393,44 @@ describe('R1490 real-start Codex resume routing', () => {
     const transcriptPath = join(env.systemHome, 'sessions', DAY_REL)
     await mkdir(dirname(transcriptPath), { recursive: true })
     await link(env.rolloutA, transcriptPath)
-    await symlink(join(env.homeA, 'sessions'), join(env.homeB, 'sessions'), 'junction')
+    for (const home of [env.homeB, env.homeC]) {
+      await symlink(join(env.homeA, 'sessions'), join(home, 'sessions'), 'junction')
+    }
     const providerSession = { ...env.args.providerSession, transcriptPath }
-    const start = (savedCodexAccountId: string) =>
+    const start = (savedCodexAccountId?: string) =>
       env.prepare({ ...env.args, savedCodexAccountId, providerSession })
-    const read = names.lstatIfPresent
-    const system = await read(transcriptPath)
-    let busy = false
-    vi.spyOn(names, 'lstatIfPresent').mockImplementation(async (path) => {
-      if (path === transcriptPath) {
-        return system
-      }
-      if (path !== env.rolloutA) {
-        return busy ? system : null
-      }
-      if (busy) {
-        return null
-      }
-      busy = true
-      return read(path).finally(() => {
-        busy = false
-      })
-    })
-    const launches = await Promise.all([start('acc-a'), start('acc-b')])
-    expect(launches).toMatchObject([{ codexHomePath: env.homeA }, { codexHomePath: env.homeB }])
     vi.spyOn(names, 'sameFile').mockImplementationOnce(() => {
       throw new Error('identity unavailable')
     })
-    const first = expect(start('acc-a')).rejects.toThrow('identity unavailable')
-    const second = start('acc-a')
-    await first
-    expect(await second).toMatchObject({ codexHomePath: env.homeA })
+    await expect(start('acc-a')).rejects.toThrow('identity unavailable')
+    const read = names.lstatIfPresent
+    const system = await read(transcriptPath)
+    for (const wave of [1, 2]) {
+      const held = Promise.withResolvers<void>()
+      const opened: string[] = []
+      vi.spyOn(names, 'lstatIfPresent').mockImplementation(async (path) => {
+        if (path === transcriptPath) {
+          return system
+        }
+        opened.push(path)
+        await held.promise
+        return read(path)
+      })
+      const repairs = ['acc-a', 'acc-a', 'acc-b', 'acc-c'].map(start)
+      const ordinary = await start()
+      const active = opened.slice()
+      held.resolve()
+      const results = await Promise.all(repairs)
+      expect(ordinary).toMatchObject({ codexHomePath: env.systemHome })
+      expect(active, `wave ${wave}`).toEqual([env.rolloutA, join(env.homeB, 'sessions', DAY_REL)])
+      expect(results.map((r) => r?.outcome === 'resume' && r.codexHomePath)).toEqual([
+        env.homeA,
+        env.homeA,
+        env.homeB,
+        env.homeC
+      ])
+      expect(pendingAccountFileChecksForTests()).toBe(0)
+    }
   })
 
   it('can finish a missing rollout lookup after account discovery goes offline', async () => {
@@ -698,11 +705,7 @@ describe('R1490 real-start Codex resume routing', () => {
 
   it('respects sharing-off/private-history: allows eligible origin without copying, refuses blocked origin without copying', async () => {
     const env = await setupSeededHomes({ codexShareHistoryAcrossAccounts: false })
-    const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
-      getRuntimeHome: () => env.runtimeHome,
-      getSettings: env.getSettings,
-      now: () => NOW
-    })
+    const { prepare: prepareCodexSessionResumeForLaunch } = env
 
     // Eligible origin A stays on A; nothing is copied into selected B.
     const eligible = await prepareCodexSessionResumeForLaunch(env.args)
@@ -770,11 +773,7 @@ describe('R1490 real-start Codex resume routing', () => {
 
   it('catches selection drift in validateDispatch, rejects divergent target history, preserves automatic-off and WSL bypass', async () => {
     const env = await setupSeededHomes()
-    const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
-      getRuntimeHome: () => env.runtimeHome,
-      getSettings: env.getSettings,
-      now: () => NOW
-    })
+    const { prepare: prepareCodexSessionResumeForLaunch } = env
 
     const prepared = await prepareCodexSessionResumeForLaunch(env.args)
     expect(prepared?.outcome).toBe('resume')
@@ -822,11 +821,7 @@ describe('R1490 real-start Codex resume routing', () => {
       .mockResolvedValueOnce({ answer: 'held' })
       .mockResolvedValueOnce(null)
     await mkdir(join(env.homeA, writerLocks.WRITER_LOCKS), { recursive: true })
-    const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
-      getRuntimeHome: () => env.runtimeHome,
-      getSettings: env.getSettings,
-      now: () => NOW
-    })
+    const { prepare: prepareCodexSessionResumeForLaunch } = env
     let stopped = false
     try {
       Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })

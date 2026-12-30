@@ -1,3 +1,4 @@
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { isPerAccountManagedCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import { lstatIfPresent, sameFile } from '../bridges/codex-legacy-session-copy-name-ops'
 import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
@@ -132,8 +133,13 @@ async function probeWindowsCodexThreadWriter(
   }
 }
 
-// One stalled account may occupy one filesystem worker without blocking repairs for other accounts.
+// Leave filesystem workers free for unrelated terminals and hooks even if several accounts stall.
+const accountFileSlots = new PrioritySemaphore(2)
 const accountFileChecks = new Map<string, Promise<void>>()
+
+export function pendingAccountFileChecksForTests(): number {
+  return accountFileChecks.size
+}
 
 export function createCodexSessionResumeLaunchPreparation(deps: {
   getRuntimeHome: () => Pick<
@@ -222,16 +228,21 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       const candidate = join(home, location.tail)
       const previous = accountFileChecks.get(id) ?? Promise.resolve()
       const repair = previous.then(async () => {
-        const account = await lstatIfPresent(candidate).catch(() => null)
-        return account?.isFile() && sameFile(account, system) ? candidate : path
+        const release = await accountFileSlots.acquire(0)
+        try {
+          const account = await lstatIfPresent(candidate).catch(() => null)
+          return account?.isFile() && sameFile(account, system) ? candidate : path
+        } finally {
+          release()
+        }
       })
-      accountFileChecks.set(
-        id,
-        repair.then(
-          () => undefined,
-          () => undefined
-        )
-      )
+      function clear() {
+        if (accountFileChecks.get(id) === tail) {
+          accountFileChecks.delete(id)
+        }
+      }
+      const tail = repair.then(clear, clear)
+      accountFileChecks.set(id, tail)
       return repair
     }
     await settleLegacySessionCopyBeforeResume(transcriptPath, resolveOrcaManagedCodexHomePath())
