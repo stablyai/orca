@@ -145,10 +145,13 @@ async function works(): Promise<void> {
   await provider.shutdown(id, { immediate: true })
   say('works', { terminal: out.includes('works-42'), identity, ...now() })
 }
+/** The PR's handler is an object, its parent's a function. */
+const pressRestart = (made: unknown) =>
+  (typeof made === 'function' ? made : (made as { restart: unknown }).restart) as (e: null, token?: string) => Promise<Answer>
 async function restart(thawAfterMs?: number): Promise<void> {
   const frozen = state.pid || servicePid()
   state.pid = frozen
-  const press = createDaemonRestartHandler()
+  const press = pressRestart(createDaemonRestartHandler())
   attempts.length = 0
   pressedAt = performance.now()
   let thawedAtMs: number | null = null
@@ -193,7 +196,7 @@ async function ask(when?: string): Promise<void> {
   const made = createDaemonRestartHandler() as never as
     | ((e: null, token?: string) => Promise<Answer>)
     | { restart: (e: null, token?: string) => Promise<Answer>; confirmSilent: () => string | null }
-  const press = typeof made === 'function' ? made : made.restart
+  const press = pressRestart(made)
   attempts.length = 0
   pressedAt = performance.now()
   const at = () => Math.round(performance.now() - pressedAt)

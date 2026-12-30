@@ -142,7 +142,7 @@ export async function hang({ root, LAB, app, version, say, verdict, commits }) {
     }
     verdict(!wrong.length, r.label, wrong.join('; ') || `${counted ? 'counted' : 'not counted'}, ${runtime}`)
   }
-  if (process.env.PART === 'silent') {
+  if (process.argv[2] === 'silent') {
     silent({ one, say, verdict })
     return
   }

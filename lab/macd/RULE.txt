@@ -206,6 +206,9 @@ SILENT  Added before any run. The PR that lets one confirmation restart a termin
           U             the PID record has no launch nonce. FIX same questions and outcome as BASE.
           O, E          frozen with the app open; healthy. FIX same questions and outcome as BASE, not over 1.5 s slower (best of the rounds).
           Every row: Restart succeeds in the end, a new terminal works, exactly one service runs.
+          Run 52656841361 (arm64): 42 FAILED. The Restart under test was recorded in every row, but the later healthy Restart called the PR's handler as a function and broke
+          off. Repaired, rules unchanged, the whole part rerun on both chips, both runs reported; the Intel job had the same fault and was stopped unread.
+          Row U failed on BASE and FIX alike: without a launch nonce Restart never succeeds, five questions, 186 s. It stays in the rule and is reported as failed.
           Panes, box and pictures are checked apart in a signed full build of the PR, on Node only because no Bun file can be built for it before a merge.
 
 PANES   Added before any run. The same PR in a signed full build of it (FIX=1), on Node only, next to published v1.4.327 (no pass or fail: what it does today, and Retry after
