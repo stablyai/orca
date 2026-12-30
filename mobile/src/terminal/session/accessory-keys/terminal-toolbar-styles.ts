@@ -11,12 +11,21 @@ export const TOOLBAR_HEIGHT = COMPOSER_CONTROL_SIZE + 2 * (TOOLBAR_INSET + TOOLB
 /** The pill's inset from the screen sides and its gap to the home indicator, as the chat composer's. */
 export const TOOLBAR_MARGIN = spacing.md
 export const TOOLBAR_LEADING_OFFSET = TOOLBAR_MARGIN + TOOLBAR_EDGE + TOOLBAR_INSET
+/** Out to the pill's edge, and halfway to the next item. */
+export const TOOLBAR_KEY_REACH = {
+  top: TOOLBAR_INSET,
+  bottom: TOOLBAR_INSET,
+  left: spacing.xxs / 2,
+  right: spacing.xxs / 2
+}
 
 /** A D-pad key: a 44 pt touch target, as the HIG asks of every control. */
 const DIRECTION_PAD_KEY = 44
 const DIRECTION_PAD_GAP = spacing.xs
 export const DIRECTION_PAD_WIDTH = 3 * DIRECTION_PAD_KEY + 2 * DIRECTION_PAD_GAP
 const DIRECTION_PAD_HANDLE_HEIGHT = 28
+/** The handle and lock reach this far over the terminal, for a 44 pt target on a 28 pt row. */
+const DIRECTION_PAD_HANDLE_REACH = DIRECTION_PAD_KEY - DIRECTION_PAD_HANDLE_HEIGHT
 /** The Shortcuts panel's inset, the toolbar's margin, so its keys line up with the pill's edge. */
 export const PANEL_PADDING = spacing.md
 const PANEL_KEY_HEIGHT = 44
@@ -41,7 +50,9 @@ export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
   items: {
     flex: 1,
     minWidth: 0,
-    height: COMPOSER_CONTROL_SIZE
+    // The pill's whole height, since the row clips what its keys reach for.
+    height: COMPOSER_CONTROL_SIZE + 2 * TOOLBAR_INSET,
+    marginVertical: -TOOLBAR_INSET
   },
   // Items that fit spread across the pill, so no hole opens before the mic on a wide phone.
   itemsContent: {
@@ -218,12 +229,13 @@ export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
     height: DIRECTION_PAD_HANDLE_HEIGHT,
     width: '100%',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
     marginBottom: spacing.xs
   },
   padHandleHit: {
     width: 72,
-    height: DIRECTION_PAD_HANDLE_HEIGHT,
+    height: DIRECTION_PAD_KEY,
+    paddingTop: DIRECTION_PAD_HANDLE_REACH,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -239,8 +251,10 @@ export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
   padLock: {
     position: 'absolute',
     right: 0,
-    width: DIRECTION_PAD_HANDLE_HEIGHT,
-    height: DIRECTION_PAD_HANDLE_HEIGHT,
+    bottom: 0,
+    width: DIRECTION_PAD_KEY,
+    height: DIRECTION_PAD_KEY,
+    paddingTop: DIRECTION_PAD_HANDLE_REACH,
     alignItems: 'center',
     justifyContent: 'center'
   },

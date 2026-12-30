@@ -29,6 +29,7 @@ import {
   MobileDictationRetryButton
 } from '../../../dictation/MobileDictationLiveControls'
 import { MobileDictationLiveContext } from '../../../dictation/mobile-dictation-live-context'
+import { KeyReach } from '../accessory-keys/KeyReach'
 
 type DictationState = {
   readonly isStarting: boolean
@@ -190,6 +191,7 @@ export function MobileTerminalKeyboardToggle({
           : t('session.terminalToolbar.showKeyboard', 'Show keyboard')
       }
     >
+      <KeyReach top={COMPOSER_CONTROL_HIT_SLOP} bottom={COMPOSER_CONTROL_HIT_SLOP} />
       {keyboardUp ? (
         <View style={sessionStyles.keyboardDismissGlyph}>
           <KeyboardIcon size={18} color={colors.textPrimary} strokeWidth={2} />
@@ -241,7 +243,6 @@ function MobileTerminalDictationButton({
         micDisabled && disabledButtonStyle
       ]}
       disabled={micDisabled}
-      hitSlop={COMPOSER_CONTROL_HIT_SLOP}
       onPress={dictationMode === 'toggle' ? onDictationToggle : undefined}
       {...(dictationMode === 'hold' && heldPressDelay)}
       onPressIn={dictationMode === 'hold' ? onDictationPressIn : undefined}
@@ -266,6 +267,7 @@ function MobileTerminalDictationButton({
         t
       )}
     >
+      <KeyReach top={COMPOSER_CONTROL_HIT_SLOP} bottom={COMPOSER_CONTROL_HIT_SLOP} />
       <MobileDictationMicIcon
         active={dictationActive}
         processing={dictation.isProcessing}

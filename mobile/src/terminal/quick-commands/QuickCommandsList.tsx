@@ -30,7 +30,6 @@ type ListProps = {
   onQueryChange: (value: string) => void
   onLaunch: (command: TerminalQuickCommand) => void
   onEdit: (command: TerminalQuickCommand) => void
-  onDelete: (command: TerminalQuickCommand) => void
   onAdd: () => void
 }
 
@@ -45,7 +44,6 @@ export function QuickCommandsList({
   onQueryChange,
   onLaunch,
   onEdit,
-  onDelete,
   onAdd
 }: ListProps) {
   const composerInputStyles = useThemedStyles(composerInputStylesSheet)
@@ -97,7 +95,6 @@ export function QuickCommandsList({
           commands={repoCommands}
           onLaunch={onLaunch}
           onEdit={onEdit}
-          onDelete={onDelete}
           disabled={disabled}
         />
       ) : null}
@@ -108,7 +105,6 @@ export function QuickCommandsList({
           commands={globalCommands}
           onLaunch={onLaunch}
           onEdit={onEdit}
-          onDelete={onDelete}
           disabled={disabled}
         />
       ) : null}
@@ -137,14 +133,12 @@ function QuickCommandGroup({
   commands,
   onLaunch,
   onEdit,
-  onDelete,
   disabled
 }: {
   label: string
   commands: TerminalQuickCommand[]
   onLaunch: (command: TerminalQuickCommand) => void
   onEdit: (command: TerminalQuickCommand) => void
-  onDelete: (command: TerminalQuickCommand) => void
   disabled: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -159,7 +153,6 @@ function QuickCommandGroup({
             first={index === 0}
             onLaunch={onLaunch}
             onEdit={onEdit}
-            onDelete={onDelete}
             disabled={disabled}
           />
         ))}

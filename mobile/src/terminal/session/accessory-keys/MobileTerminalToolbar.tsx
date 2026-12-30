@@ -53,7 +53,12 @@ import {
   sendTerminalHistoryText,
   type TerminalHistorySendController
 } from './send-terminal-history-text'
-import { TOOLBAR_LEADING_OFFSET, terminalToolbarStylesSheet } from './terminal-toolbar-styles'
+import { KeyReach } from './KeyReach'
+import {
+  TOOLBAR_KEY_REACH,
+  TOOLBAR_LEADING_OFFSET,
+  terminalToolbarStylesSheet
+} from './terminal-toolbar-styles'
 import { agentKeysWidth, toolbarFillKeyIds, toolbarItemsWidth } from './terminal-toolbar-fill-keys'
 import type { useTerminalKeyRowTouch } from './use-terminal-key-row-touch'
 
@@ -223,6 +228,7 @@ export function MobileTerminalToolbar({
         accessibilityLabel={labels[id]}
         aria-expanded={id === 'dpad' || id === 'shortcuts' ? open : undefined}
       >
+        <KeyReach {...TOOLBAR_KEY_REACH} />
         {icon(ACTION_ICONS[id])}
       </Pressable>
     )
@@ -266,6 +272,7 @@ export function MobileTerminalToolbar({
           'Double tap to lock. Long press for shortcuts.'
         )}
       >
+        <KeyReach {...TOOLBAR_KEY_REACH} />
         {label(MODIFIER_LABELS[id], armed)}
         {latch === 'locked' ? <View style={styles.lockBar} /> : null}
       </Pressable>
@@ -286,6 +293,7 @@ export function MobileTerminalToolbar({
         accessibilityRole="button"
         accessibilityLabel={terminalAccessoryKeyAccessibilityLabel(key, t) ?? key.label}
       >
+        <KeyReach {...TOOLBAR_KEY_REACH} />
         {KeyIcon ? icon(KeyIcon) : label(key.label)}
       </Pressable>
     )
@@ -317,6 +325,7 @@ export function MobileTerminalToolbar({
           label: key.label
         })}
       >
+        <KeyReach {...TOOLBAR_KEY_REACH} />
         <Text style={[styles.itemText, styles.customItemText]} numberOfLines={1}>
           {key.label}
         </Text>
@@ -381,6 +390,7 @@ export function MobileTerminalToolbar({
                   disabled={!canSend}
                   groupStyle={styles.smartGroup}
                   keyStyle={styles.smartKey}
+                  reach={TOOLBAR_KEY_REACH}
                   onPressIn={(key) => touch.arm(`smart:${key.id}`)}
                   onPress={(key, event) =>
                     touch.fire(`smart:${key.id}`, event, () => onSmartKey(key))
