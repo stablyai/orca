@@ -7,6 +7,10 @@ private let minimumPhysicalMemory: UInt64 = 3 << 30
 /// A claim is adopted on the claiming screen's first commit; this only bounds a screen that never mounts.
 private let claimExpirySeconds: TimeInterval = 10
 
+/// A page waiting for its screen says a few dozen things; one that never stops is given up.
+private let maximumKeptFrames = 1_000
+private let maximumKeptBytes = 4 * 1024 * 1024
+
 /// iOS has no "memory is low" to ask before booting (Android's `lowMemory`), and pressure outlasts its warning.
 private let memoryWarningBackoffSeconds: TimeInterval = 180
 
@@ -16,12 +20,20 @@ final class MobileWebShellSpare: MobileWebShellDocumentSink {
   let document = MobileWebShellDocument()
   let directory: String
   let sessionId: String
+  /// The screen it waits for, whose code it loads meanwhile; nil when any could open.
+  private let pathname: String?
+  /// The app's answer to the page's ready, when it is known before the app runs.
+  private let initFrame: String?
   private var loadStates: [[String: Any]] = []
-  private var ready: String?
+  /// Each once, in the order last sent: the page repeats itself until it is answered, and its last place counts.
+  private var frames: [String] = []
+  private var keptBytes = 0
 
-  init(directory: String, sessionId: String) {
+  init(directory: String, sessionId: String, pathname: String?, initFrame: String?) {
     self.directory = directory
     self.sessionId = sessionId
+    self.pathname = pathname
+    self.initFrame = initFrame
     document.sink = self
   }
 
@@ -32,26 +44,39 @@ final class MobileWebShellSpare: MobileWebShellDocumentSink {
     }
   }
 
-  /// Before init a page only sends ready, from its first document or one it reloaded.
+  /// A page's first frame is its ready; one that was answered goes on to draw, and the app hears the rest later.
   func documentBridgeMessage(_ json: String) {
-    ready = json
-    document.postHostFrame(MobileWebShellBridge.parkedFrame)
+    if json != frames.first {
+      if let kept = frames.firstIndex(of: json) {
+        keptBytes -= frames.remove(at: kept).utf8.count
+      }
+      keptBytes += json.utf8.count
+      frames.append(json)
+    }
+    guard frames.count <= maximumKeptFrames, keptBytes <= maximumKeptBytes else {
+      MobileWebShellSparePool.shared.discard(self)
+      return
+    }
+    if json == frames.first {
+      document.postHostFrame(initFrame ?? MobileWebShellBridge.parkedFrame(pathname: pathname))
+    }
   }
+
+  /// A page that was answered is already drawing `pathname` and can become no other screen.
+  func canShow(_ screen: String?) -> Bool { initFrame == nil || screen == pathname }
 
   /// A parked page has no screen to have been tapped on.
   func documentExternalNavigation(_ url: String) {}
 
-  /// The adopting view sees what a fresh document would have reported, ready last.
+  /// The adopting view sees what a fresh document would have reported.
   func handOver(to sink: MobileWebShellDocumentSink) {
     document.sink = sink
     loadStates.forEach(sink.documentLoadState)
-    if let ready {
-      sink.documentBridgeMessage(ready)
-    }
+    frames.forEach(sink.documentBridgeMessage)
   }
 }
 
-/// At most one document booted ahead of its screen, only while no page document is shown. Main thread only.
+/// At most one document booted ahead of its screen, only while no computer's page is shown. Main thread only.
 /// Parked in the key window at alpha 0: WebKit suspends an off-window view (0.5–1.3 s to paint after 30 s, vs 0.1 s).
 final class MobileWebShellSparePool {
   static let shared = MobileWebShellSparePool()
@@ -61,22 +86,37 @@ final class MobileWebShellSparePool {
   private let shown = NSHashTable<MobileWebShellDocument>.weakObjects()
   private var memoryWarningUptime: TimeInterval?
 
+  /// Whether one of the app's own pages is in view, rather than under another screen.
+  var showsAppPage: Bool {
+    shown.allObjects.contains { $0.isAppPage && $0.webView.window != nil }
+  }
+
   /// Whether a spare for `directory` is parked after the call; never on a small phone, inactive app or shown
   /// page, nor soon after a memory warning.
-  func prepare(directory: String, sessionId: String) -> Bool {
+  func prepare(
+    directory: String,
+    sessionId: String,
+    pathname: String?,
+    initFrame: String? = nil
+  ) -> Bool {
     guard
       ProcessInfo.processInfo.physicalMemory > minimumPhysicalMemory,
       !recentlyWarnedAboutMemory(),
       UIApplication.shared.applicationState == .active,
-      shown.allObjects.isEmpty,
+      shown.allObjects.allSatisfy(\.isAppPage),
       let window = keyWindow()
     else { return false }
-    if let parked, parked.directory == directory, parked.document.isUsable {
+    if let parked, parked.directory == directory, parked.document.isUsable, parked.canShow(pathname) {
       return true
     }
     // A claim no view adopted was abandoned; it must not outlive the spare that replaces it.
     discardAll()
-    let spare = MobileWebShellSpare(directory: directory, sessionId: sessionId)
+    let spare = MobileWebShellSpare(
+      directory: directory,
+      sessionId: sessionId,
+      pathname: pathname,
+      initFrame: initFrame
+    )
     let webView = spare.document.webView
     webView.alpha = 0
     webView.isUserInteractionEnabled = false
@@ -91,8 +131,10 @@ final class MobileWebShellSparePool {
   }
 
   /// The parked spare's session id for a screen opening `directory`, handed out once.
-  func claim(directory: String) -> String? {
-    guard let spare = parked, spare.directory == directory, spare.document.isUsable else {
+  func claim(directory: String, screen: String?) -> String? {
+    guard
+      let spare = parked, spare.directory == directory, spare.document.isUsable, spare.canShow(screen)
+    else {
       return nil
     }
     parked = nil

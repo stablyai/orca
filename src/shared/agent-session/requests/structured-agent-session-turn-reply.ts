@@ -31,7 +31,7 @@ function markedSummary(item: AgentJournalRenderItem, said: string, question?: st
   return !!last && LAST_MARKER_LINE.test(last.text) && !isQuietBotResult(last.text)
 }
 
-function questionAskedWithoutWaiting(body: AgentJournalItemBody): string | undefined {
+export function questionAskedWithoutWaiting(body: AgentJournalItemBody): string | undefined {
   if (body.kind !== 'message') {
     return undefined
   }

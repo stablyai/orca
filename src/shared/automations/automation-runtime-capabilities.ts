@@ -22,6 +22,12 @@ export const AUTOMATION_SKIP_NOTE_RUNTIME_CAPABILITY =
 // Surface-only hosts retain this capability when the complete picker setup contract ships.
 export const AUTOMATION_SURFACE_RUNTIME_CAPABILITY = 'automations.surface.v1' as const
 
+// Older hosts look every channel up in Slack.
+export const AUTOMATION_RESULT_APPS_RUNTIME_CAPABILITY = 'automations.result-apps.v1' as const
+
+// Host lists the channels a bot's results can go to (bots.resultPlaces); with an older one a place is typed.
+export const AUTOMATION_RESULT_PLACES_RUNTIME_CAPABILITY = 'automations.result-places.v1' as const
+
 export const AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY = 'automations.launch-setup.v1' as const
 
 export const AUTOMATION_RUNTIME_CAPABILITIES = [
@@ -32,7 +38,9 @@ export const AUTOMATION_RUNTIME_CAPABILITIES = [
   AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
   AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY,
   AUTOMATION_SETUP_CHOICE_RUNTIME_CAPABILITY,
-  AUTOMATION_SKIP_NOTE_RUNTIME_CAPABILITY
+  AUTOMATION_SKIP_NOTE_RUNTIME_CAPABILITY,
+  AUTOMATION_RESULT_APPS_RUNTIME_CAPABILITY,
+  AUTOMATION_RESULT_PLACES_RUNTIME_CAPABILITY
 ] as const
 
 export const AUTOMATION_RUNTIME_CLIENT_CAPABILITIES = [
@@ -45,3 +53,5 @@ export const AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY =
 /** The client reads Telegram message rules too. */
 export const AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY =
   'automations.telegram-messages.v1' as const
+/** The client reads rules on messages in Microsoft Teams too. */
+export const AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY = 'automations.teams-messages.v1' as const

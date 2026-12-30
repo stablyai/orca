@@ -28,6 +28,7 @@ export function buildInlineReviewComments(
         authorAvatarUrl: comment.authorAvatarUrl,
         postedAt: comment.createdAt,
         url: comment.url,
+        bodyImageUrls: comment.bodyImageUrls,
         canDelete: false,
         canEdit: false
       }

@@ -124,11 +124,12 @@ function CardTabTitle({ card }: { card: Card }): React.JSX.Element | null {
             // Focus belongs to the tab this opens; kept here, it would hold the close button open.
             onMouseDown={(event) => event.preventDefault()}
             className={cn(
-              'flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-sm text-left text-[13px] leading-5 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring',
-              unread ? 'font-semibold' : 'font-normal'
+              'flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-sm text-left text-[13px] leading-5 outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring',
+              unread ? 'font-semibold' : 'font-normal',
+              unread || card.isActiveSurface ? 'text-foreground' : 'text-foreground/80'
             )}
           >
-            <span aria-hidden className="inline-flex size-3.5 shrink-0 text-muted-foreground">
+            <span aria-hidden className="ml-px inline-flex size-3 shrink-0 text-muted-foreground">
               {icon}
             </span>
             <span className="min-w-0 truncate">{title}</span>
