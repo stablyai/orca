@@ -239,6 +239,7 @@ function WorkerLineComponent({
   const agent = groupBotLineAgents(item.agents ?? [])
   return (
     <Pressable
+      accessibilityRole="button"
       style={item.isActive ? styles.active : undefined}
       disabled={isReadOnly}
       onPress={() => onPress(item)}

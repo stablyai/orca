@@ -1,12 +1,12 @@
 import {
   agentSessionAccountHomesEqual,
   type AgentSessionAccountHome
-} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { selectAcpHostAccountHome } from './acp-launch-command'
-import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import type { AcpLaunchInvocationDeps } from './acp-structured-launch-resolution'
 
 type LaunchBasis = Parameters<StructuredAgentLaunchPartResolver<unknown>>[0]
