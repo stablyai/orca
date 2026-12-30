@@ -1,3 +1,4 @@
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import type {
   GitHubPRFile,
@@ -15,16 +16,13 @@ import {
 } from '@/lib/work-items/github/github-source-runtime-context'
 import {
   PR_FILE_CONTENT_CACHE_MAX_BYTES,
-  getRetainedPRFileContentsByteCount
+  getPRFileContentsCacheByteCount
 } from './pr-file-content-size'
 
 // Bounded so opening many PR files can't grow the cache without limit.
 const PR_FILE_CONTENT_CACHE_MAX = 64
 
-type PRFileContentCacheEntry = {
-  value: Promise<GitHubPRFileContents> | GitHubPRFileContents
-  byteCount: number
-}
+type PRFileContentCacheValue = Promise<GitHubPRFileContents> | GitHubPRFileContents
 
 export type PRFileContentRequestArgs = {
   repoPath: string
@@ -97,57 +95,36 @@ export function createPRFileContentCache(): {
   /** Drops `request` if it is still the cached one, so the next load asks again. */
   evictRequest: (args: PRFileContentRequestArgs, request: Promise<GitHubPRFileContents>) => void
 } {
-  const entries = new Map<string, PRFileContentCacheEntry>()
-  let retainedBytes = 0
-
-  function remove(key: string): void {
-    retainedBytes -= entries.get(key)?.byteCount ?? 0
-    entries.delete(key)
-  }
-
-  function touch(key: string, value: Promise<GitHubPRFileContents> | GitHubPRFileContents): void {
-    const byteCount = value instanceof Promise ? 0 : getRetainedPRFileContentsByteCount(value)
-    // Reinserting marks the entry newest: Map order is the eviction order.
-    remove(key)
-    if (byteCount === null) {
-      return
-    }
-    entries.set(key, { value, byteCount })
-    retainedBytes += byteCount
-    while (
-      entries.size > PR_FILE_CONTENT_CACHE_MAX ||
-      retainedBytes > PR_FILE_CONTENT_CACHE_MAX_BYTES
-    ) {
-      const oldest = entries.keys().next().value
-      if (oldest === undefined) {
-        break
-      }
-      remove(oldest)
-    }
-  }
+  const entries = new BoundedMap<string, PRFileContentCacheValue>({
+    maxEntries: PR_FILE_CONTENT_CACHE_MAX,
+    maxBytes: PR_FILE_CONTENT_CACHE_MAX_BYTES,
+    sizeOf: (value) => (value instanceof Promise ? 0 : getPRFileContentsCacheByteCount(value))
+  })
 
   function evictRequest(
     args: PRFileContentRequestArgs,
     request: Promise<GitHubPRFileContents>
   ): void {
     const cacheKey = getPRFileContentCacheKey(args)
-    if (entries.get(cacheKey)?.value === request) {
-      remove(cacheKey)
+    if (entries.peek(cacheKey) === request) {
+      entries.delete(cacheKey)
     }
   }
 
   function load(args: PRFileContentRequestArgs): Promise<GitHubPRFileContents> {
     const cacheKey = getPRFileContentCacheKey(args)
-    const cached = entries.get(cacheKey)
+    const cached = entries.peek(cacheKey)
     // A wake read never joins a passive read in flight, which a stopped distro would refuse.
-    if (cached && !(args.wakeWslDistro && cached.value instanceof Promise)) {
-      touch(cacheKey, cached.value)
-      return Promise.resolve(cached.value)
+    if (cached && !(args.wakeWslDistro && cached instanceof Promise)) {
+      entries.get(cacheKey)
+      return Promise.resolve(cached)
     }
     const request = requestPRFileContents(args)
       .then((contents) => {
-        if (entries.get(cacheKey)?.value === request) {
-          touch(cacheKey, contents)
+        if (entries.peek(cacheKey) === request) {
+          // Delete before admitting: BoundedMap preserves the prior entry if an oversized result is rejected.
+          entries.delete(cacheKey)
+          entries.set(cacheKey, contents)
         }
         return contents
       })
@@ -155,7 +132,7 @@ export function createPRFileContentCache(): {
         evictRequest(args, request)
         throw err
       })
-    touch(cacheKey, request)
+    entries.set(cacheKey, request)
     return request
   }
 
