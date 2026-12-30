@@ -380,6 +380,8 @@ export type ClaudeAcquireCallbacks = {
     events: StructuredAgentSessionEventSink | undefined,
     event: ClaudeStructuredSessionEvent
   ) => void
+  /** Records why this child ended, before its last output has drained. */
+  recordExitEnding: (sessionId: string, attempt: ClaudeAcquisitionAttempt, error: Error) => void
   handleExit: (sessionId: string, attempt: ClaudeAcquisitionAttempt, error: Error) => void
   /** The root exited during a close Orca began: finishes that close for this exact child. */
   finishClose: (sessionId: string, attempt: ClaudeAcquisitionAttempt) => void

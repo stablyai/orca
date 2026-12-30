@@ -210,6 +210,8 @@ export async function acquireClaudeSession(
           onFault: (error) => {
             // Its last output still drains; a send must already wait for the next agent.
             if (providerExitObserved(error)) {
+              // The receipt's reader takes the ending at once.
+              callbacks.recordExitEnding(sessionId, attempt, error)
               input.events?.observeRootExit?.()
             }
             childFailed(error)
