@@ -49,15 +49,11 @@ test(
     try {
       const issues: string[] = []
       const coreLoads = new Map<string, string>()
-      let updaterReady = false
       let stderrBuffer = ''
       const inspectStderrLine = (line: string): void => {
         const coreLoad = line.match(/\[startup\] core-load ([\w-]+)\.js from ([\w.-]+)/)
         if (coreLoad && !coreLoads.has(coreLoad[1])) {
           coreLoads.set(coreLoad[1], coreLoad[2])
-        }
-        if (line.includes('[startup] updater-setup-done')) {
-          updaterReady = true
         }
         if (UNANSWERED_BACKEND_HANDLER_RE.test(line) || line.includes(DROPPED_HOST_PUSH_MARKER)) {
           issues.push(line.trim())
@@ -83,8 +79,7 @@ test(
       })
       activeApp = backendLaunch.app
       const { page } = backendLaunch
-      // Updater setup runs after paint, with a 15s fallback for a slow renderer.
-      await expect.poll(() => updaterReady, { timeout: 30_000 }).toBe(true)
+      await waitForSessionReady(page)
       const mainChunks = () =>
         backendLaunch.app.evaluate(() => {
           const { createRequire } = process.getBuiltinModule('node:module')
@@ -92,6 +87,11 @@ test(
             (file) => file.split(/[/\\]/).at(-1) ?? ''
           )
         })
+      await expect
+        .poll(async () =>
+          (await mainChunks()).some((name) => name.startsWith('main-lazy-backend-after-paint-'))
+        )
+        .toBe(true)
       const browserHub = /^main-lazy-backend-browser-[\w-]{8}\.js$/
       const idle = await mainChunks()
       expect(idle.some((name) => browserHub.test(name))).toBe(false)

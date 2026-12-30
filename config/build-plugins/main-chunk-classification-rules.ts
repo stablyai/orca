@@ -22,7 +22,12 @@ export const BACKEND_CORE_STARTUP_ROOT_SUFFIXES = [
   // The first background workspace overview refresh also runs on an idle desktop.
   '/src/main/runtime/workspaces/process-listing/runtime-worktree-agent-sources.ts',
   '/src/main/runtime/workspaces/process-listing/runtime-worktree-ps-unverifiable-terminals.ts',
-  '/src/main/runtime/workspaces/process-listing/runtime-worktree-agent-row-waits.ts'
+  '/src/main/runtime/workspaces/process-listing/runtime-worktree-agent-row-waits.ts',
+  // Host services look these up once at startup, also when the feature is unused.
+  '/src/main/runtime/rpc/methods/bots/composio/bots-composio.ts',
+  '/src/main/speech/speech-model-warmup.ts',
+  '/src/main/workspaces/watchers/stat-worker/worktree-stat-queries.ts',
+  '/src/main/zcode/structured/catalog/zcode-model-catalog-probe.ts'
 ] as const
 
 // Opening a restored chat checks the branch, workspace hooks and orchestration state.
