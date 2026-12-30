@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Animated as ScrollAnimated, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MessagesSquare } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
@@ -19,6 +20,9 @@ import {
 } from '../chat-tree/MobileBotChatTree'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import type { PhoneBotChatTree } from '../chat-tree/use-phone-bot-chat-tree'
+
+/** Between the tab and the room its page keeps for the home indicator. */
+const TAB_GAP = spacing.sm
 
 export function homeChatAction(tree: PhoneBotChatTree, actions: BotChatTreeActions) {
   if (tree.kind !== 'tree') {
@@ -50,6 +54,7 @@ export function MobileBotChatsTab({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const insets = useSafeAreaInsets()
   const [query, setQuery] = useState('')
   const [barHeight, setBarHeight] = useState(0)
   const treeChats = tree.kind === 'tree' ? tree.chats : null
@@ -125,6 +130,7 @@ export function MobileBotChatsTab({
           placeholder={t('bots.chats.search', 'Search chats and workers')}
           bottomInset={0}
           inSheet
+          roomBelow={insets.bottom + TAB_GAP}
           onCoveredHeightChange={setBarHeight}
         />
       ) : null}
@@ -133,6 +139,6 @@ export function MobileBotChatsTab({
 }
 
 const stylesSheet = themedStyleSheet(() => ({
-  tab: { flex: 1, marginBottom: spacing.sm },
+  tab: { flex: 1, marginBottom: TAB_GAP },
   failed: { marginTop: spacing.lg }
 }))

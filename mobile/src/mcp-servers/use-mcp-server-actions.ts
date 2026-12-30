@@ -85,9 +85,9 @@ export function useMcpServerActions(args: {
     tail: Promise<unknown>
     out: number
     saved: boolean
-    failed: boolean
+    failureUntil: number
     say?: ReturnType<typeof setTimeout>
-  }>({ tail: Promise.resolve(), out: 0, saved: false, failed: false })
+  }>({ tail: Promise.resolve(), out: 0, saved: false, failureUntil: 0 })
   useEffect(() => {
     const queue = writes.current
     return () => clearTimeout(queue.say)
@@ -105,21 +105,17 @@ export function useMcpServerActions(args: {
           queue.saved = true
           applyServer(answer.server)
         } else {
-          queue.failed = true
+          queue.failureUntil = Date.now() + FAILURE_SHOWN_MS
         }
         // Several changes in a row say it once, after the last, and never over why one failed.
-        if (queue.out === 0) {
-          const { saved, failed } = queue
-          queue.failed = false
-          if (saved) {
-            queue.say = setTimeout(
-              () => {
-                queue.saved = false
-                void sayApplies()
-              },
-              failed ? FAILURE_SHOWN_MS : 0
-            )
-          }
+        if (queue.out === 0 && queue.saved) {
+          queue.say = setTimeout(
+            () => {
+              queue.saved = false
+              void sayApplies()
+            },
+            Math.max(queue.failureUntil - Date.now(), 0)
+          )
         }
         return answer !== null
       })
