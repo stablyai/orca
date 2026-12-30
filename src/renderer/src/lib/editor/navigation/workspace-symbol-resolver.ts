@@ -191,23 +191,33 @@ export async function searchWorkspaceSymbols(
   const declarationPattern = isRuntimeFileSearchTextWithinLimit(fastPattern + assignments)
     ? fastPattern
     : buildDeclarationPattern(anyCaseName)
-  const declarations = await searchDeclarations(declarationPattern + assignments)
-  let declarationFiles = declarations?.files ?? []
-  // Assignments like `logger = getLogger()` can fill this cap too and hide keyword declarations.
-  if (
-    canBePythonName &&
-    declarations &&
-    declarations.totalMatches >= MAX_DECLARATION_RESULTS &&
-    !request.signal?.aborted
-  ) {
-    const keywordFiles = (await searchDeclarations(declarationPattern))?.files ?? []
-    const keywordPaths = new Set(keywordFiles.map((file) => file.filePath))
-    declarationFiles = [
-      ...keywordFiles,
-      ...declarationFiles.filter((file) => !keywordPaths.has(file.filePath))
-    ]
+  const withAssignments = declarationPattern + assignments
+  const withProperties = `${withAssignments}|${buildObjectFunctionPattern(anyCaseName)}`
+  // If callbacks or Python assignments fill the cap, retry with the more specific patterns.
+  const patterns = new Set([withProperties, withAssignments, declarationPattern])
+  const declarationFiles = new Map<string, SearchFileResult>()
+  for (const pattern of patterns) {
+    if (!isRuntimeFileSearchTextWithinLimit(pattern)) {
+      continue
+    }
+    const result = await searchDeclarations(pattern)
+    if (!result || request.signal?.aborted) {
+      break
+    }
+    for (const file of result.files) {
+      declarationFiles.set(file.filePath, file)
+    }
+    if (result.totalMatches < MAX_DECLARATION_RESULTS) {
+      break
+    }
   }
-  const laterHits = await findSymbolsInFiles(declarationFiles, query, parsedFiles, request, host)
+  const laterHits = await findSymbolsInFiles(
+    [...declarationFiles.values()],
+    query,
+    parsedFiles,
+    request,
+    host
+  )
   const hits = [...firstHits, ...laterHits]
   if (
     !request.signal?.aborted &&
@@ -223,6 +233,15 @@ export async function searchWorkspaceSymbols(
 
 function compareHits(a: ScoredSymbolHit, b: ScoredSymbolHit): number {
   return b.score - a.score || a.relativePath.localeCompare(b.relativePath) || a.line - b.line
+}
+
+function buildObjectFunctionPattern(name: string): string {
+  const arrow = '(?:[\\w$]+\\s*=>|[(<][^;\\n]{0,160}(?:=>|[(,]\\s*$)|(?:\\(\\s*)?$)'
+  const property = `\\s*:\\s*(?:async\\s*)?(?:function[\\s*(]|${arrow})`
+  const object = '^(?:export\\s+)?(?:(?:const|let)\\s+[^;=\\n]{1,160}=|default)\\s*\\{\\s*'
+  const method = '\\s*\\([^)\\n]{0,160}\\)\\s*\\{'
+  // The first capture can also match an options callback. The second starts on the declaration line.
+  return `(?:^|,)\\s*(${name})${property}|${object}(${name})(?:${property}|${method})`
 }
 
 function buildPythonAssignmentPattern(name: string): string {
@@ -253,6 +272,7 @@ async function findSymbolsInFiles(
   const escapedQuery = escapeRegex(query)
   const name = `[\\w$]*${escapedQuery}[\\w$]*`
   const canMatchPythonAssignment = /^\p{XID_Continue}+$/u.test(query)
+  const objectFunction = new RegExp(buildObjectFunctionPattern(name), 'i')
   const patterns = new Map<LanguageFamilyId, RegExp>()
   const getPattern = (family: LanguageFamilyId): RegExp => {
     let pattern = patterns.get(family)
@@ -283,6 +303,12 @@ async function findSymbolsInFiles(
       }
       let fileScore = 0
       for (const m of file.matches) {
+        const property = grammar.family === 'ecmascript' && objectFunction.exec(m.lineContent)
+        if (property) {
+          const matchScore = scoreWorkspaceSymbolMatch(property[1] ?? property[2], query)
+          // Rank loose callbacks below Python assignments but above calls in const initializers.
+          fileScore = Math.max(fileScore, property[1] ? matchScore / 20 : matchScore)
+        }
         const declaration = getPattern(grammar.family).exec(m.lineContent)
         if (declaration) {
           const declaredName = declaration.slice(1).find(Boolean) ?? ''

@@ -556,6 +556,20 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     expect(symbol).toMatchObject({ name: query, relativePath, line })
   }
 
+  const objectHits = []
+  for (const extraCalls of [0, 9]) {
+    const page = `export const page = orders.loadOrder(0)\n${'orders.loadOrder(1)\n'.repeat(extraCalls)}`
+    for (let i = 0; i < 16; i++) {
+      files[`/repo/page${i}.ts`] = page
+    }
+    files['/repo/orders.ts'] = 'export const orders = {\n  loadOrder: async (id) => id\n}\n'
+    objectHits.push(
+      await searchWorkspaceSymbols({ worktreePath: '/repo', query: 'loadOrder' }, host)
+    )
+  }
+  const method = { name: 'loadOrder', relativePath: 'orders.ts', line: 2, column: 3 }
+  expect(objectHits).toMatchObject([[method], [method]])
+
   // Why: Python module constants have no declaration keyword, so imports used to outrank them at the cap.
   const pythonHits = []
   for (const usesPerImporter of [0, 9]) {
