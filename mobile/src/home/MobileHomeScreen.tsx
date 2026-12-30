@@ -14,6 +14,7 @@ import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { getHostListActionSheetActions } from '../host-list-action-sheet-actions'
 import { triggerError, triggerMediumImpact } from '../platform/haptics/haptics'
 import { useMobileDictationClearance } from '../dictation/mobile-dictation-host-context'
+import { ACTIVITY_UNREAD_TOGGLE_HEIGHT } from '../activity/MobileActivityUnreadToggle'
 import { useAgentListRowActions } from '../agents/use-agent-list-row-actions'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { spacing } from '../theme/mobile-theme'
@@ -43,7 +44,6 @@ import { MobileHomeActivityTab } from './tabs/MobileHomeActivityTab'
 import { useHomeActivityHost } from './tabs/use-home-activity-host'
 import { MobileHomeAgentsTab } from './tabs/MobileHomeAgentsTab'
 import { useHomeTabs } from './tabs/use-home-tabs'
-import { useHomeSessionsSegment } from './tabs/use-home-sessions-segment'
 import {
   MobileHomeAutomationsTab,
   type HomeAutomationTarget
@@ -52,7 +52,8 @@ import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
 import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
 import { homeNewBotComputers } from './bots/home-bot-rows'
 import { useHomeOpenBot } from './use-home-open-bot'
-import { HomeBottomNotices } from './HomeBottomNotices'
+import { BotOpeningToast } from './bots/BotOpeningToast'
+import { HomeSentTray } from './HomeSentTray'
 import { botLinkPublishGeneration, subscribeToPendingBotLink } from '../bots/links/pending-bot-link'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
@@ -60,9 +61,12 @@ import { MobileHomeFleetTab } from './tabs/MobileHomeFleetTab'
 import { MobileHomeNavigation } from './tabs/MobileHomeNavigation'
 import { HomeTabBarUnderKeyboard, HomeTabPane } from './tabs/MobileHomeTabBar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
+import { MobileHomeWorkspacesTab } from './tabs/MobileHomeWorkspacesTab'
 
 // Floating button height (56), gap above the tab bar, hitSlop (6), and breathing room for trailing controls.
 const FAB_CLEARANCE = 56 + spacing.lg + 6 + spacing.md
+
+const SEARCH_BAR_TABS: ReadonlySet<HomeTabId> = new Set(['feed', 'agents', 'workspaces', 'bots'])
 
 function useHomeFocus(cancelBot: () => void): boolean {
   useAppScreenFocus(
@@ -109,6 +113,7 @@ export function MobileHomeScreen() {
   const [newBotOpen, setNewBotOpen] = useState(false)
   const [tabBarHeight, setTabBarHeight] = useState(0)
   const [agentsBarHeight, setAgentsBarHeight] = useState(0)
+  const [workspacesBarHeight, setWorkspacesBarHeight] = useState(0)
   const [botsBarHeight, setBotsBarHeight] = useState(0)
   const [botsSubViewOpen, setBotsSubViewOpen] = useState(false)
   const [feedBarHeight, setFeedBarHeight] = useState(0)
@@ -134,7 +139,9 @@ export function MobileHomeScreen() {
   const barHeights: Partial<Record<HomeTabId, number>> = {
     feed: data.hostCatalog.length ? feedBarHeight : 0,
     agents: agentsBarHeight,
+    workspaces: workspacesBarHeight,
     bots: botsBarHeight,
+    activity: ACTIVITY_UNREAD_TOGGLE_HEIGHT + spacing.lg,
     automations: automationsHasFab ? FAB_CLEARANCE : 0
   }
   const bottomCovered = tabBarHeight + (barHeights[tab] ?? 0)
@@ -159,7 +166,7 @@ export function MobileHomeScreen() {
 
   // Stable handlers keep the memoized Feed sections and desktop rows from redrawing on every Home update.
   const { router, setHostCatalog, bots, allClients } = data
-  const sessionsTab = useHomeSessionsSegment(useCallback(() => selectTab('agents'), [selectTab]))
+  const seeAllAgents = useCallback(() => selectTab('agents'), [selectTab])
   const seeAllBots = useCallback(() => selectTab('bots'), [selectTab])
   const activityTab = useHomeActivityHost(useCallback(() => selectTab('activity'), [selectTab]))
   const openHost = useCallback(
@@ -264,7 +271,7 @@ export function MobileHomeScreen() {
                     data={data}
                     bottomInset={spacing.xl}
                     agentHandlers={agentActions.handlers}
-                    onSeeAllAgents={sessionsTab.seeAllAgents}
+                    onSeeAllAgents={seeAllAgents}
                     onOpenBot={openBot}
                     onSeeAllBots={seeAllBots}
                     onSeeAllAsks={activityTab.seeAllAsks}
@@ -303,8 +310,13 @@ export function MobileHomeScreen() {
                     active={id === tab}
                     onBarHeightChange={setAgentsBarHeight}
                     onNewWorkspace={data.connectedHosts.length > 0 ? newWorkspace : undefined}
-                    segment={sessionsTab.segment}
-                    onSegmentChange={sessionsTab.setSegment}
+                  />
+                ) : id === 'workspaces' ? (
+                  <MobileHomeWorkspacesTab
+                    data={data}
+                    active={id === tab}
+                    onBarHeightChange={setWorkspacesBarHeight}
+                    onNewWorkspace={data.connectedHosts.length > 0 ? newWorkspace : undefined}
                   />
                 ) : id === 'fleet' ? (
                   <MobileHomeFleetTab
@@ -457,11 +469,18 @@ export function MobileHomeScreen() {
           onCancel={() => setConfirmRemove(null)}
         />
       </SafeAreaView>
-      <HomeBottomNotices
-        message={agentActions.message}
-        onCancel={tab === 'bots' ? null : cancelOpening}
+      <HomeSentTray
         bottomInset={bottomCovered}
-      />
+        overSearchBar={SEARCH_BAR_TABS.has(tab) && (barHeights[tab] ?? 0) > 0}
+      >
+        {(toastInset) => (
+          <BotOpeningToast
+            message={agentActions.message}
+            onCancel={tab === 'bots' ? null : cancelOpening}
+            bottomInset={toastInset}
+          />
+        )}
+      </HomeSentTray>
     </GestureHandlerRootView>
   )
 }

@@ -166,6 +166,8 @@ export function attachRuntimeWorktreeAgentRows(args: {
   hostMarks?: ActivityMarks | null
   /** Each row's thread, given only to the owner. */
   threadOf?: ((source: RuntimeWorktreeAgentSource) => ThreadState | undefined) | null
+  /** Each row's place in a thread list, given only to the owner. */
+  placedAt?: ((source: RuntimeWorktreeAgentSource) => number) | null
 }): void {
   const { rowSources } = args
   const now = Date.now()
@@ -221,7 +223,8 @@ export function attachRuntimeWorktreeAgentRows(args: {
       ...(source.subagents !== undefined ? { subagents: source.subagents } : {}),
       ...(source.structuredHost === 'owned' ? { structuredHostOwned: true as const } : {}),
       ...(source.hasLivePty ? { hasLivePty: true as const } : {}),
-      ...(source.programStatus ? { programStatus: source.programStatus } : {})
+      ...(source.programStatus ? { programStatus: source.programStatus } : {}),
+      ...(args.placedAt ? { placedAt: args.placedAt(source) } : {})
     }
     // A worker belongs to the thread that started it.
     const thread = orchestration || !listsThreads(summary) ? undefined : args.threadOf?.(source)

@@ -32,6 +32,7 @@ export function useHomeTabLabels(): Record<HomeBarItemId, string> {
     bots: t('home.tabs.bots', 'Bots'),
     agents: t('home.tabs.sessions', 'Threads'),
     fleet: t('home.tabs.fleet', 'Fleet'),
+    workspaces: t('homeSessions.segments.workspaces', 'Workspaces'),
     usage: t('home.tabs.usage', 'Usage'),
     activity: t('home.tabs.activity', 'Activity'),
     automations: t('home.tabs.automations', 'Automations'),
@@ -45,7 +46,7 @@ export function MobileHomeTabBar(props: {
   order: readonly HomeDestinationId[]
   active: HomeTabId
   bottomInset: number
-  /** Things that need you, per destination; More carries the sum of those it holds. */
+  /** Things that need you, per destination; More carries those it holds. */
   badges: HomeTabBadges
   moreOpen: boolean
   onSelect: (id: HomeBarItemId) => void
@@ -59,6 +60,7 @@ export function MobileHomeTabBar(props: {
   const labels = useHomeTabLabels()
   const inMore = props.order.slice(HOME_BAR_SLOTS)
   const tabs: HomeBarItemId[] = ['feed', ...props.order.slice(0, HOME_BAR_SLOTS)]
+  const badgeInMore = (id: HomeDestinationId) => (inMore.includes(id) ? (props.badges[id] ?? 0) : 0)
   return (
     <View
       // Why lg: some Android tablets report a gesture inset smaller than the visible pill (#41969).
@@ -87,7 +89,8 @@ export function MobileHomeTabBar(props: {
         selected={props.moreOpen || inMore.some((id) => id === props.active)}
         expanded={props.moreOpen}
         rail={rail}
-        badge={inMore.reduce((sum, id) => sum + (props.badges[id] ?? 0), 0)}
+        // Activity counts the same asks as Threads and Bots, so they never add up.
+        badge={Math.max(badgeInMore('activity'), badgeInMore('agents') + badgeInMore('bots'))}
         onPress={props.onMore}
       />
     </View>

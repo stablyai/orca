@@ -28,7 +28,7 @@ const {
 const {
   ORCAD_EXIT_CONFIGURATION
 } = require('../../../../src/main/orcad/serve-startup/orcad-configuration-exit.ts')
-const { darkBuildDefines } = require('../../../dark-build-switches.cjs')
+const { reusableBuildDefines } = require('../../../dark-build-switches.cjs')
 
 export const ORCAD_ENTRY_POINT = 'src/main/orcad/main.ts'
 export const ORCAD_LAUNCHER_ENTRY_POINT = 'src/main/orcad/launcher.cjs'
@@ -101,7 +101,7 @@ export const ORCAD_PRODUCTION_DEFINES = {
   ORCA_DEFAULT_WORKER_IMAGE: JSON.stringify(process.env.ORCA_DEFAULT_WORKER_IMAGE ?? ''),
   ORCA_DEFAULT_WORKER_CHART: JSON.stringify(process.env.ORCA_DEFAULT_WORKER_CHART ?? ''),
   // Define every dark switch explicitly so shipped orcad builds fold dark-switch branches to false.
-  ...darkBuildDefines()
+  ...reusableBuildDefines()
 }
 
 export const ORCAD_COMMONJS_MODULE_OPTIONS = {
