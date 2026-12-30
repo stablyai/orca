@@ -260,7 +260,6 @@ export async function buildStructuredAgentSessionProviderHandoffText(
   journal: Pick<AgentSessionJournal, 'reads'>,
   currentClientMessageId: string,
   currentFence: number,
-  /** Stopped messages this send carries itself. */
   carriedMessageIds: readonly string[] = []
 ): Promise<string | null> {
   const context = await journal.reads.continuationContext({

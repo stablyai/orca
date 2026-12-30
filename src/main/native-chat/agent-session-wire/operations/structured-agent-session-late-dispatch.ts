@@ -12,7 +12,7 @@ import { isPromptCommand } from '../../../../shared/agent-session/lifecycle/stop
 import { structuredAgentSessionUnrunContext } from './structured-agent-session-unrun-context'
 import { whileStructuredAgentSessionHandingOver } from '../delivery/structured-agent-session-handing-over'
 
-/** Never resend unknown outcomes. Explicit unrun proof requeues cards; a direct send stays refused and, unless a turn was running, rides with the next one. */
+/** Never resend unknown outcomes. Explicit unrun proof requeues cards; direct sends retain refusal. */
 export async function settleStructuredAgentSessionLateDispatch(
   context: StructuredAgentSessionMutationContext,
   input: {
