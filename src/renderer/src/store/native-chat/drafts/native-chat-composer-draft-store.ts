@@ -154,6 +154,7 @@ export function updateNativeChatComposerDraft(
   const sameImages = sameNativeChatComposerDraftImages(images, current.images)
   const messageId =
     change.messageId ?? (text === current.text && sameImages ? current.messageId : undefined)
+  const replyMode = change.replyMode ?? (messageId ? current.replyMode : undefined)
   if (
     !position &&
     !change.launchReceipt &&
@@ -200,6 +201,7 @@ export function updateNativeChatComposerDraft(
     ...(owner ? { owner } : {}),
     ...(targetSelection ? { targetSelection } : {}),
     ...(messageId ? { messageId } : {}),
+    ...(replyMode ? { replyMode } : {}),
     ...(unsavedText === undefined ? {} : { unsavedText })
   }
   rememberPaneEdit(scopeKey, record, records.get(scopeKey))

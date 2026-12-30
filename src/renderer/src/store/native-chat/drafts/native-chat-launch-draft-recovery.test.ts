@@ -162,7 +162,11 @@ it('holds writes made after the transaction read until the merged draft is durab
 // Catches a room message posted twice or refused for good: merged with newer words, or cut short.
 it('keeps a waiting room message whole and under its id beside words typed since', async () => {
   const room = 'bot-group:room'
-  const sent = { text: '> Replying to Ada:\n> Ready?\n\nShip it', messageId: 'm1' }
+  const sent = {
+    text: '> Replying to Ada:\n> Ready?\n\nShip it',
+    messageId: 'm1',
+    replyMode: { kind: 'bot', botId: 'ada' }
+  } as const
   const disk = memory()
   await start(disk)
   disk.refuseWrites = true
