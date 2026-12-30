@@ -219,6 +219,19 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   holdsDispatch = (sessionId: string): boolean => claudeHoldsDispatch(this.sessions.get(sessionId))
   requiresModelTransitionRestart = claudeOptions.claudeModelTransitionRestart(this.sessions)
   permissionModeRequiresAcquisition = keptPermission.requiresAcquisition(this.sessions)
+  newerCliInstalled = async (sessionId: string): Promise<boolean> => {
+    const session = this.sessions.get(sessionId)
+    return (
+      !session ||
+      !this.deps.newerCli ||
+      this.deps.newerCli({
+        sessionId,
+        generation: session.acquisitionGeneration,
+        version: session.translator?.cliVersion ?? null,
+        cwd: session.initialization.cwd
+      })
+    )
+  }
   keptLaunchOutgrown = keptPermission.launchOutgrown(this.sessions)
   applyPermissionMode = keptPermission.applyLive(this.sessions, () => this.deps.requestTimeoutMs)
   permissionPickedWhileStarting = keptPermission.pickedWhileStarting(this.sessions)
