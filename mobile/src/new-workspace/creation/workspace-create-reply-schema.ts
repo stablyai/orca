@@ -27,7 +27,7 @@ export const agentLaunchCreateReceiptSchema = z.looseObject({
 })
 
 // Put soft-error first, including empty messages; resolved replies need baseBranch and pass other fields through to create.
-export type WorktreeHostedBaseReply =
+type WorktreeHostedBaseReply =
   | { error: string }
   | {
       baseBranch: string

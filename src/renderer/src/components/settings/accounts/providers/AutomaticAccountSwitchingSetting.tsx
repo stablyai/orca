@@ -4,24 +4,35 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { indexPausedAccounts } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
 import { onAutomaticAccountSwitchChanged } from '@/app-shell/ipc-events/runtime-events/runtime-client-events'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   hostAcceptsSettingWrite,
   readHostOwnedSetting,
   type AutomaticAccountSwitchProvider
-} from '../../../../../../shared/settings/host-owned-settings'
-import type { PausedAccounts } from '../../../../../../shared/settings/paused-accounts'
+} from '#shared/settings/host-owned-settings'
+import type { PausedAccounts } from '#shared/settings/paused-accounts'
 import { useServerSettingValue } from '../../host-scope/use-host-setting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import type { AccountsPanePaused, AccountsPaneSectionModel } from '../accounts-pane-types'
+import type {
+  AccountsPanePaused,
+  AccountsPaneSectionModel,
+  AccountsPaneSwitchingProviders
+} from '../accounts-pane-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 
 const EMPTY_PAUSED_ACCOUNTS: PausedAccounts = {}
+const NO_PROVIDER_CHOICES: ProviderChoices = {}
+
+type ProviderChoices = NonNullable<GlobalSettings['automaticAccountSwitchingByProvider']>
 
 type HostAutomaticSwitchState = {
   enabled: boolean
   pausedAccounts?: PausedAccounts
+  byProvider?: ProviderChoices
 }
 
 const readSetting = (settings: HostSettingsReply): HostAutomaticSwitchState | undefined => {
@@ -33,6 +44,9 @@ const readSetting = (settings: HostSettingsReply): HostAutomaticSwitchState | un
     enabled,
     pausedAccounts: hostAcceptsSettingWrite(settings, 'pausedAccounts')
       ? readHostOwnedSetting(settings, 'pausedAccounts')
+      : undefined,
+    byProvider: hostAcceptsSettingWrite(settings, 'automaticAccountSwitchingByProvider')
+      ? readHostOwnedSetting(settings, 'automaticAccountSwitchingByProvider')
       : undefined
   }
 }
@@ -45,7 +59,13 @@ export function useAutomaticAccountSwitching({
 }: {
   available: boolean
   environmentId: string | null
-} & Pick<AccountsPaneSectionModel, 'settings' | 'updateSettingsOrThrow'>) {
+} & Pick<AccountsPaneSectionModel, 'settings' | 'updateSettingsOrThrow'>): {
+  enabled: boolean
+  pausedAccounts?: AccountsPanePaused
+  /** Present while switching is on for a machine that keeps a choice per provider. */
+  providers?: AccountsPaneSwitchingProviders
+  save: (on: boolean) => Promise<void>
+} | null {
   const t = useTranslate()
   const owner = available ? environmentId : null
   const updateFailedMessage = t(
@@ -82,6 +102,13 @@ export function useAutomaticAccountSwitching({
   const enabled = owner
     ? setting.state === 'ready' && setting.value.enabled
     : settings.automaticAccountSwitching === true
+  // Undefined for a machine whose Orca is too old to keep a choice per provider.
+  const byProvider = owner
+    ? setting.state === 'ready'
+      ? setting.value.byProvider
+      : undefined
+    : (settings.automaticAccountSwitchingByProvider ?? NO_PROVIDER_CHOICES)
+
   const pausedAccounts: AccountsPanePaused | undefined =
     enabled && pausedValue !== undefined
       ? {
@@ -94,7 +121,7 @@ export function useAutomaticAccountSwitching({
             const nextMap: PausedAccounts = { ...pausedValue, [provider]: nextIds }
             const patch = { pausedAccounts: { [provider]: nextIds } }
             if (owner) {
-              void update(patch, { enabled, pausedAccounts: nextMap })
+              void update(patch, { enabled, pausedAccounts: nextMap, byProvider })
               return
             }
             const generation = ++localGenerationRef.current
@@ -115,6 +142,23 @@ export function useAutomaticAccountSwitching({
   return {
     enabled,
     pausedAccounts,
+    providers:
+      enabled && byProvider
+        ? {
+            isOff: (provider) => byProvider[provider] === false,
+            save: (provider, on) => {
+              const patch = { automaticAccountSwitchingByProvider: { [provider]: on } }
+              if (owner) {
+                const next = { ...byProvider, [provider]: on }
+                void update(patch, { enabled, pausedAccounts: pausedValue, byProvider: next })
+                return
+              }
+              void Promise.resolve(updateSettingsOrThrow(patch)).catch((error) => {
+                toast.error(updateFailedMessage, { description: errorMessage(error) })
+              })
+            }
+          }
+        : undefined,
     save: async (on: boolean) => {
       const patch = { automaticAccountSwitching: on }
       try {
@@ -128,10 +172,16 @@ export function useAutomaticAccountSwitching({
 
 export function AutomaticAccountSwitchingSetting({
   label,
-  switching: { enabled, save: saveSetting }
+  switching: { enabled, providers, save: saveSetting },
+  rotates
 }: {
   label: string
-  switching: Pick<NonNullable<ReturnType<typeof useAutomaticAccountSwitching>>, 'enabled' | 'save'>
+  switching: Pick<
+    NonNullable<ReturnType<typeof useAutomaticAccountSwitching>>,
+    'enabled' | 'providers' | 'save'
+  >
+  /** Whether a provider has two or more accounts to switch between here. */
+  rotates: (provider: AutomaticAccountSwitchProvider) => boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [saving, startTransition] = useTransition()
@@ -140,6 +190,24 @@ export function AutomaticAccountSwitchingSetting({
     'accounts.directory.auto',
     'Try the next eligible account when a usage limit is reached.'
   )
+  const off = providers
+    ? AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.filter(
+        (provider) => rotates(provider) && providers.isOff(provider)
+      ).map(getAgentLabel)
+    : []
+  const offFor =
+    off.length === 0
+      ? null
+      : off.length === 1
+        ? t('accounts.automaticSwitch.offForOne', 'Off for {{value0}}', { value0: off[0] })
+        : off.length === 2
+          ? t('accounts.automaticSwitch.offForTwo', 'Off for {{value0}} and {{value1}}', {
+              value0: off[0],
+              value1: off[1]
+            })
+          : t('accounts.automaticSwitch.offForMany', 'Off for {{value0}} providers', {
+              value0: off.length
+            })
   const name = (
     <>
       <span className="@max-[440px]/providers:hidden">{label}</span>
@@ -162,6 +230,11 @@ export function AutomaticAccountSwitchingSetting({
                 </span>
               ) : null}
             </span>
+          }
+          labelAccessory={
+            offFor ? (
+              <span className="ml-2 text-xs text-muted-foreground">{offFor}</span>
+            ) : undefined
           }
           description={enabled ? undefined : description}
           describedBy={enabled ? descriptionId : undefined}

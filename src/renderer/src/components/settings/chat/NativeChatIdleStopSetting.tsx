@@ -1,10 +1,10 @@
 import type React from 'react'
 import { useId } from 'react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   NATIVE_CHAT_IDLE_STOP_MINUTE_CHOICES,
   NATIVE_CHAT_IDLE_STOP_NEVER
-} from '../../../../../shared/native-chat/settings/native-chat-idle-stop'
+} from '#shared/native-chat/settings/native-chat-idle-stop'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatMinutesDuration } from '@/i18n/ui-intl-formatters'

@@ -1,7 +1,7 @@
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 
 import type { WebRuntimeClient } from './web-runtime-client'
 import type {

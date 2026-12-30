@@ -8,12 +8,12 @@ import {
   normalizeProviderAccountOrder,
   type OrderedAccountProvider,
   type ProviderAccountOrder
-} from '../../../../../shared/agent-accounts/provider-account-order'
-import { getManagedAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
-import { errorMessage } from '../../../../../shared/errors/error-message'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { readHostOwnedSetting } from '../../../../../shared/settings/host-owned-settings'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+} from '#shared/agent-accounts/provider-account-order'
+import { getManagedAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
+import { errorMessage } from '#shared/errors/error-message'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { readHostOwnedSetting } from '#shared/settings/host-owned-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useServerSettingValue } from '../host-scope/use-host-setting'
 import type { SavedAccountReorder } from './sortable-account-rows'
 

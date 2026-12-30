@@ -82,7 +82,7 @@ export function githubOrgsOf(
   )
 }
 
-export type ConnectorRowsInput = {
+type ConnectorRowsInput = {
   bot: PhoneBot
   slack: PhoneSlackView
   linear: PhoneLinearView

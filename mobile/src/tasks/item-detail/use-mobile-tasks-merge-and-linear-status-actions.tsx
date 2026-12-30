@@ -13,7 +13,7 @@ import type { HostedReviewMergeMethod, TaskItem } from '../mobile-tasks-project-
 import { isGitHubPrMergeBlocked } from './mobile-tasks-item-comments'
 import { createLinearTask } from './mobile-tasks-item-mapping'
 
-export type useMobileTasksMergeAndLinearStatusActionsInput = Pick<
+type useMobileTasksMergeAndLinearStatusActionsInput = Pick<
   HostedCommentReviewActionsModel,
   | 'claimItemResult'
   | 'client'
