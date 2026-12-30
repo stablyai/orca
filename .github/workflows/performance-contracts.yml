@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify Vitest shared keys and compare cold, warm and invalidated runs
+run-name: Compare native and Vite path round trips and reverse Linux run order
 on:
   workflow_dispatch:
 
@@ -16,14 +16,14 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - os: ubuntu-24.04
-            order: parent
-          - os: ubuntu-24.04-arm
-            order: head
           - os: windows-2022
             order: head
-          - os: macos-15
+          - os: ubuntu-24.04-arm
             order: parent
+          - os: ubuntu-24.04
+            order: head
+          - os: macos-15
+            order: head
     timeout-minutes: 29
     env:
       PAIR: ${{ matrix.order }}
@@ -55,7 +55,7 @@ jobs:
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/paired.sh" <<'PROBE'
-          set -eu
+          set -euo pipefail
           export PYTHONUTF8=1
           node config/scripts/workspace-package-build/build-workspace-packages.mjs
           target=config/scripts/test-runtime/module-cache/vitest-shared-module-cache.ts
@@ -64,8 +64,15 @@ jobs:
           py=python3
           if [[ "$RUNNER_OS" = Windows ]];then py=python;fi
           bun="$(node --input-type=module -e "import { resolvePinnedBunExecutable } from './config/scripts/tool-invocation/pinned-bun-executable.mjs'; const bin=resolvePinnedBunExecutable(process.cwd()); if(!bin)process.exit(1); process.stdout.write(bin)")"
-          node "$RUNDIR/settings.mjs"
-          "$bun" "$RUNDIR/settings.mjs"
+          trap 'cp "$RUNDIR/head.ts" "$target"' EXIT
+          for kind in parent head;do
+           cp "$RUNDIR/$kind.ts" "$target"
+           echo "SETTINGS $kind"
+           node "$RUNDIR/settings.mjs" |tee "$RUNDIR/$kind-node.txt"
+           "$bun" "$RUNDIR/settings.mjs" |tee "$RUNDIR/$kind-bun.txt"
+          done
+          trap - EXIT
+          for r in node bun;do diff -u "$RUNDIR/parent-$r.txt" "$RUNDIR/head-$r.txt";done
           "$py" -u "$RUNDIR/keys.py" "$bun"
           "$py" -u "$RUNDIR/measure.py"
           git diff --exit-code -- "$target"
@@ -110,11 +117,17 @@ jobs:
              assert(shareModuleCacheAcrossRoots(vitest,config,root,()=>{throw Error('bad lookup')}))
              assert.throws(()=>this.key(),/bad lookup/)
              assert.equal(inMemory,null)
-             await cache.saveCachedModule(same,{id:file,file,code:'export default 2'})
-             const value=await cache.getCachedModule(same)
-             assert.equal(value.file,file.replaceAll('\\','/'))
-             assert.equal(value.id,value.file)
-             assert.equal(value.code,'export default 2')
+             const normalized=file.replaceAll('\\','/')
+             for (const item of [normalized,file]){
+               await cache.saveCachedModule(same,{id:item,file:item,code:'export default 2'})
+               assert.equal(stored.file.startsWith('<root>'),true)
+               const value=await cache.getCachedModule(same)
+               assert.equal(path.resolve(value.file),path.resolve(file))
+               if(item===normalized)assert.equal(value.file,normalized)
+               assert.equal(value.id,value.file)
+               assert.equal(value.code,'export default 2')
+               console.log('READBACK',item===normalized?'vite':'native',JSON.stringify(value.id.slice(root.length)))
+             }
             }
            }
           }
