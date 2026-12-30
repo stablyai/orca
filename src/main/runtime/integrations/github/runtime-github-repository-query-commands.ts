@@ -42,7 +42,7 @@ export class RuntimeGitHubRepositoryQueryCommands {
     page?: number,
     noCache?: boolean,
     /** A client's Tasks Refresh, search or single-repo open; anything else is passive. */
-    options: { wakeWslDistro?: boolean; sort?: 'created' | 'updated' } = {}
+    options: { wakeWslDistro?: boolean; skipExhausted?: boolean; sort?: 'created' | 'updated' } = {}
   ): Promise<ListWorkItemsResult<MainWorkItem>> {
     const repo = await this.deps.resolveRepo(repoSelector)
     const localGitArgs = this.deps.getLocalGitArgs(repo)
@@ -50,17 +50,18 @@ export class RuntimeGitHubRepositoryQueryCommands {
       repo.path,
       localGitArgs[0]?.wslDistro,
       () =>
-        listWorkItems(
-          repo.path,
+        listWorkItems({
+          repoPath: repo.path,
           limit,
           query,
           page,
-          repo.issueSourcePreference,
-          getRepoRoutingConnectionId(repo),
+          preference: repo.issueSourcePreference,
+          connectionId: getRepoRoutingConnectionId(repo),
           noCache,
-          localGitArgs[0],
-          options.sort
-        ),
+          skipExhausted: options.skipExhausted,
+          sort: options.sort,
+          localGitOptions: localGitArgs[0]
+        }),
       { wake: options.wakeWslDistro === true }
     )
   }
@@ -80,16 +81,16 @@ export class RuntimeGitHubRepositoryQueryCommands {
       repo.path,
       localGitArgs[0]?.wslDistro,
       () =>
-        listWorkItemQueries(
-          repo.path,
+        listWorkItemQueries({
+          repoPath: repo.path,
           queries,
           limit,
           page,
-          repo.issueSourcePreference,
-          getRepoRoutingConnectionId(repo),
+          preference: repo.issueSourcePreference,
+          connectionId: getRepoRoutingConnectionId(repo),
           noCache,
-          ...localGitArgs
-        ),
+          localGitOptions: localGitArgs[0]
+        }),
       { wake: options.wakeWslDistro === true }
     )
   }

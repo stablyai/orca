@@ -2,7 +2,6 @@ import { ChevronDown, ChevronRight, Eye, EyeOff, Pin, PinOff, Trash2 } from 'luc
 import { memo } from 'react'
 import { Pressable, Text, View, type AccessibilityActionEvent } from 'react-native'
 import type { PRState } from '../../../../src/shared/github/pull-requests/pull-request-types'
-import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { AgentAgedPressable, AgentRelativeTime } from '../../agents/presentation/AgentRelativeTime'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'
@@ -10,6 +9,7 @@ import { FailedLabel } from '../../components/feedback/FailedLabel'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { LIST_LEADING_SLOT } from '../../components/list/ListRow'
 import { SwipeRowActions, type SwipeRowAction } from '../../components/list/SwipeRowActions'
+import { isFolderWorkspaceRemoval } from '../../host-screen/workspace-actions/workspace-delete-loss'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
@@ -30,7 +30,7 @@ import type {
   Worktree,
   WorktreeRowView
 } from '../../worktree/workspace-list/workspace-list-types'
-import { workspaceActivityAt } from './simple-workspace-fold'
+import { workspaceActivityAt } from '../../worktree/workspace-list/workspace-activity'
 import { LINEAGE_STEP, LineageRail } from './LineageRail'
 
 const MAX_FACES = 3
@@ -53,7 +53,7 @@ function deleteSwipe(
   if (item.isMainWorktree === true) {
     return null
   }
-  const isFolder = folderIdOfSelector(item.worktreeId) !== undefined
+  const isFolder = isFolderWorkspaceRemoval(item)
   return {
     label: isFolder ? t('common.remove', 'Remove') : t('common.delete', 'Delete'),
     accessibilityLabel: isFolder

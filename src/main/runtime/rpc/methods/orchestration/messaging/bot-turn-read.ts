@@ -14,7 +14,10 @@ import type {
   AutomationTriggeredBy,
   BotRequestAsker
 } from '../../../../../../shared/bots/access/bot-acts-for'
-import { workspaceOfConversation } from '../../../../../bots/access/bot-stamped-askers'
+import {
+  stampedActsFor,
+  workspaceOfConversation
+} from '../../../../../bots/access/bot-stamped-askers'
 import type { AgentJournalMessageItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -23,7 +26,7 @@ import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/ses
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { automationPlace } from './bot-automation-place'
 import { readFirstMessageActsFor } from './bot-first-message-acts-for'
-import { botRequestActsFor, requestIdsOfMail } from './bot-request-record'
+import { botRequestActsFor, requestIdsOfMail, workerMailIsFor } from './bot-request-record'
 
 /** What a bot's chat is doing now: who its running turn is for, and the conversation it answers.
  *  With `opening`, the turn that message is about to open, read from it alone, not the journal. */
@@ -68,7 +71,11 @@ export async function readBotTurn(
       recorded = { actsFor: first }
     }
   }
-  const actsFor = recorded?.actsFor ?? [{ kind: 'unknown' as const }]
+  // A chat started as a worker works for whom that was last for, not whose list it is in.
+  const worksFor = people.bot && db.dispatchBriefs.workerChatStamp(root)
+  const actsFor = worksFor
+    ? stampedActsFor(worksFor)
+    : (recorded?.actsFor ?? [{ kind: 'unknown' as const }])
   const lookups = botTurnLookups(runtime, db, sessionId, conversation, actsFor, people)
   const turn = opening
     ? readBotActingTurn(
@@ -86,10 +93,11 @@ export async function readBotTurn(
 function botTurnPeople(
   runtime: OrcaRuntimeService,
   sessionId: string
-): Required<Pick<BotActingTurnLookups, 'bot' | 'personName'>> {
+): Required<Pick<BotActingTurnLookups, 'bot' | 'onTeam' | 'personName'>> {
   const bot = botOfSession(runtime.parts.bots.records, sessionId)
   return {
     bot,
+    onTeam: Boolean(bot?.shares?.length && runtime.parts.bots.records.shareRoles.teamOf(bot.id)),
     personName: (accountId) => (bot && botShareAskerOf(bot, accountId).name) ?? null
   }
 }
@@ -101,11 +109,16 @@ function botTurnLookups(
   sessionId: string,
   conversation: BotRequestConversation | null,
   actsFor: BotRequestAsker[],
-  people: Pick<BotActingTurnLookups, 'bot' | 'personName'>
+  people: Pick<BotActingTurnLookups, 'bot' | 'onTeam' | 'personName'>
 ): BotActingTurnLookups {
   return {
     requestIdsOf: (messageId: string) => requestIdsOfMail(db, messageId),
     botRequestActsFor: (messageId: string) => botRequestActsFor(db, messageId),
+    taskIsFor: (dispatchId: string) => {
+      const stamp = db.dispatches.getDispatchContextById(dispatchId)?.acts_for
+      return stamp ? stampedActsFor(stamp) : null
+    },
+    workerMailIsFor: (messageId: string) => workerMailIsFor(db, messageId),
     conversationActsFor: actsFor,
     automationPlace: (run?: AutomationRunMessage) =>
       automationPlace(runtime, sessionId, run, conversation),

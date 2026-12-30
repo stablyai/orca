@@ -46,6 +46,7 @@ export async function listIssueWorkItemPage(args: {
   connectionId?: string | null
   localGitOptions?: LocalGitExecOptions
   noCache?: boolean
+  skipExhausted?: boolean
   runRest?: WorkItemRestGate
   sort?: WorkItemListSort
 }): Promise<MainWorkItem[]> {
@@ -59,7 +60,7 @@ export async function listIssueWorkItemPage(args: {
         ...args.query,
         scope: 'issue'
       })
-      const nodes = await searchWorkItemPage<IssueNode>({
+      const { nodes, acceptEnd } = await searchWorkItemPage<IssueNode>({
         search,
         repository: args.ownerRepo,
         searchType: advanced ? 'ISSUE_ADVANCED' : 'ISSUE',
@@ -68,6 +69,7 @@ export async function listIssueWorkItemPage(args: {
         page: args.page,
         options,
         noCache: args.noCache,
+        skipExhausted: args.skipExhausted,
         sort: args.sort
       })
       const items: MainWorkItem[] = []
@@ -118,6 +120,7 @@ export async function listIssueWorkItemPage(args: {
           )
         )
       }
+      acceptEnd?.()
       return items
     } catch (error) {
       if (

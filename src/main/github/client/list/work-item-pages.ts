@@ -23,9 +23,9 @@ import {
   type WorkItemRestGate
 } from './work-item-list-request'
 import { withNamedWorkItem } from './named-work-item'
+import { canGroupSearchText, type WorkItemListSort } from './work-item-search-query'
 import { listIssueWorkItemPage } from './work-item-issue-page'
 import { listPullRequestWorkItemPage } from './work-item-pr-page'
-import type { WorkItemListSort } from './work-item-search-query'
 
 function sortWorkItems(items: MainWorkItem[], sort?: WorkItemListSort): MainWorkItem[] {
   if (sort !== 'updated') {
@@ -46,18 +46,31 @@ function sortWorkItems(items: MainWorkItem[], sort?: WorkItemListSort): MainWork
   })
 }
 
-export async function listRecentWorkItems(
-  repoPath: string,
-  issueOwnerRepo: OwnerRepo | null,
-  prOwnerRepo: OwnerRepo | null,
-  limit: number,
-  page: number,
-  connectionId?: string | null,
-  noCache?: boolean,
-  localGitOptions: LocalGitExecOptions = {},
-  runRest?: WorkItemRestGate,
+type WorkItemPageRequest = {
+  repoPath: string
+  issueOwnerRepo: OwnerRepo | null
+  prOwnerRepo: OwnerRepo | null
+  limit: number
+  page: number
+  connectionId?: string | null
+  noCache?: boolean
+  localGitOptions?: LocalGitExecOptions
+  runRest?: WorkItemRestGate
   sort?: WorkItemListSort
-): Promise<PartialWorkItemsResult> {
+}
+
+export async function listRecentWorkItems({
+  repoPath,
+  issueOwnerRepo,
+  prOwnerRepo,
+  limit,
+  page,
+  connectionId,
+  noCache,
+  localGitOptions = {},
+  runRest,
+  sort
+}: WorkItemPageRequest): Promise<PartialWorkItemsResult> {
   const ghOptions = ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions))
   assertSshRepoHasResolvedGitHubSource({ connectionId, issueOwnerRepo, prOwnerRepo })
   const recentQuery = parseTaskQuery('is:open')
@@ -137,19 +150,23 @@ export async function listRecentWorkItems(
   }
 }
 
-export async function listQueriedWorkItems(
-  repoPath: string,
-  issueOwnerRepo: OwnerRepo | null,
-  prOwnerRepo: OwnerRepo | null,
-  query: ParsedTaskQuery,
-  limit: number,
-  page?: number,
-  connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {},
-  noCache?: boolean,
-  runRest?: WorkItemRestGate,
-  sort?: WorkItemListSort
-): Promise<PartialWorkItemsResult> {
+export async function listQueriedWorkItems({
+  repoPath,
+  issueOwnerRepo,
+  prOwnerRepo,
+  query,
+  limit,
+  page,
+  connectionId,
+  noCache,
+  skipExhausted,
+  localGitOptions = {},
+  runRest,
+  sort
+}: WorkItemPageRequest & {
+  query: ParsedTaskQuery
+  skipExhausted?: boolean
+}): Promise<PartialWorkItemsResult> {
   const ghOptions = ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions))
   assertSshRepoHasResolvedGitHubSource({ connectionId, issueOwnerRepo, prOwnerRepo })
   const hasPrOnlyFilter =
@@ -178,11 +195,12 @@ export async function listQueriedWorkItems(
         ownerRepo: issueOwnerRepo,
         query,
         limit,
-        page: page ?? 1,
+        page,
         options: { ...ghOptions, ...githubHostExecOptions(issueOwnerRepo) },
         connectionId,
         localGitOptions,
         noCache,
+        skipExhausted: query.scope === 'issue' && skipExhausted,
         runRest,
         sort
       }
@@ -213,11 +231,12 @@ export async function listQueriedWorkItems(
         ownerRepo: prOwnerRepo,
         limit,
         query,
-        page: page ?? 1,
+        page,
         options: { ...ghOptions, ...githubHostExecOptions(prOwnerRepo) },
         connectionId,
         localGitOptions,
         noCache,
+        skipExhausted: skipExhausted && query.scope === 'pr' && canGroupSearchText(query.freeText),
         runRest,
         sort
       }
