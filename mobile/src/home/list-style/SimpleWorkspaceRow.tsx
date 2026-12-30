@@ -30,7 +30,7 @@ import type {
   Worktree,
   WorktreeRowView
 } from '../../worktree/workspace-list/workspace-list-types'
-import { workspaceActivityAt } from './simple-workspace-fold'
+import { workspaceActivityAt } from '../../worktree/workspace-list/workspace-activity'
 import { LINEAGE_STEP, LineageRail } from './LineageRail'
 
 const MAX_FACES = 3

@@ -2990,7 +2990,6 @@
       "emptyState": "Dosya bulunamadı",
       "loadFailed": "Dosyalar yüklenemedi",
       "title": "Dosyalar",
-      "truncatedList": "{{worktreeLabel}} - İlk 5000 dosya gösteriliyor",
       "loading": "Dosyalar yükleniyor…",
       "searching": "Aranıyor…",
       "searchPlaceholder": "Dosyalarda ara",
@@ -3301,7 +3300,10 @@
       "pinsNotSaved": "Sabitlemeler kaydedilemedi",
       "unpinnedOne": "{{name}} sabitlemesi kaldırıldı",
       "cantReachMany": "{{count}} bilgisayar yanıt vermiyor. Yeniden bağlandıklarında botları görünür.",
-      "allBots": "Tüm botlar"
+      "allBots": "Tüm botlar",
+      "viewAll": "Tümünü görüntüle",
+      "viewAllNeedsYou": "{{title}}: tümünü görüntüle, {{asks}}, {{bots}}",
+      "searchNeedsYou": "Sizi bekleyenlerde ara"
     },
     "computers": {
       "pairComputer": "Bir bilgisayar eşleştir"
@@ -3701,7 +3703,8 @@
       "chooseSetupScript": "Kurulum betiğinin çalıştırılıp çalıştırılmayacağını seçin.",
       "projectUnavailableOnHost": "Bu öğenin projesi bu ana makinede kullanılamıyor.",
       "searchFailed": "Arama başarısız oldu",
-      "selectedAgentDisabled": "Seçili ajan devre dışı. Oluşturmadan önce etkin bir ajan seçin."
+      "selectedAgentDisabled": "Seçili ajan devre dışı. Oluşturmadan önce etkin bir ajan seçin.",
+      "jiraLinkFailed": "Bu Jira bağlantısı yüklenemedi. Alanı temizleyip bağlantıyı yeniden yapıştırın."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} ana makine yapılandırıldı"
@@ -4318,7 +4321,7 @@
     "failure": {
       "hostDiskFull": "{{agent}}, bu sohbeti çalıştıran bilgisayardaki disk dolduğu için durdu.",
       "accountSwitchInProgress": "Bu ana makinede {{agent}} yapılandırması değiştiriliyor. İşlem tamamlandıktan sonra yeniden deneyin.",
-      "agentCommandNotRunnable": "Ayarlar → Ajanlar bölümündeki {{agent}} Komut ayarı, Orca'nın bulabileceği bir program yolu veya adı olmalı; argüman ya da değişken içermemelidir. Değiştirin veya sıfırlayın.",
+      "agentCommandNotRunnable": "Ayarlar → Ajanlar bölümünde {{agent}} için girilen Komut, Orca'nın bulabileceği bir programla başlamalıdır. Değişkenler, boru işleçleri (|) ve diğer kabuk sözdizimi öğeleri desteklenmez; değişkenler için Ortam ayarını kullanın. Komutu değiştirin veya sıfırlayın.",
       "agentCommandFailed": "Ayarlar → Ajanlar bölümündeki {{agent}} Komut ayarı {{agent}} uygulamasını başlatmadı: {{detail}}. Değiştirin veya sıfırlayın.",
       "antigravityAccountTypeUnsupported": "Antigravity seçilen hesap türünü desteklemiyor. Antigravity'yi güncelleyin veya Ayarlar bölümünde hesap türünü değiştirin.",
       "antigravityCloudProjectMissing": "Google Agent Platform için bir Google Cloud projesi gerekir. `gcloud config set project <id>` komutunu çalıştırın veya Ayarlar bölümünde bir proje girin.",
@@ -6076,9 +6079,6 @@
       "commentPlaceholder": "Bir yorum ekleyin",
       "comments_one": "{{count}} yorum",
       "comments_other": "{{count}} yorum",
-      "reopenThread": "Yorum dizisini yeniden aç",
-      "reply": "Yanıtla",
-      "resolveThread": "Yorum dizisini çöz",
       "resolvedCommentBy": "Çözülmüş yorum · {{author}}",
       "resolvedThreadBy": "Çözülmüş yorum dizisi · {{author}}",
       "sendComment": "Yorumu gönder",
@@ -6150,34 +6150,14 @@
       "moreActions": "Diğer işlemler",
       "addCommentFailed": "Yorum eklenemedi",
       "addLinearCommentFailed": "Linear yorumu eklenemedi",
-      "addReviewCommentFailed": "İnceleme yorumu eklenemedi",
       "copyLinkFailed": "Bağlantı kopyalanamadı",
       "copyTextFailed": "Metin kopyalanamadı",
-      "createLinearSubIssueFailed": "Linear alt sorunu oluşturulamadı",
-      "createSubIssueFailed": "Alt sorun oluşturulamadı",
       "githubMergeConflicts": "GitHub birleştirme çakışmaları bildiriyor. Devam etmek için GitHub’da açın.",
       "linearSubIssueNotFound": "Alt sorun bulunamadı",
-      "loadAssigneesFailed": "Atanan kişiler yüklenemedi",
-      "loadFileContentsFailed": "Dosya içerikleri yüklenemedi",
-      "loadFileContentsUnavailable": "Bu pull request için dosya içerikleri yüklenemiyor.",
-      "loadLabelsFailed": "Etiketler yüklenemedi",
       "loadLinearSubIssueFailed": "Linear alt sorunu yüklenemedi",
       "mergeFailed": "Birleştirme başarısız oldu",
-      "missingPrHeadSha": "PR head SHA olmadan yorum yapılamıyor.",
-      "refreshChecksFailed": "Kontroller yenilenemedi",
-      "reopenThreadFailed": "Konuşma dizisi yeniden açılamadı",
-      "replyFailed": "Yanıtlanamadı",
-      "requestReviewersFailed": "İnceleyenler istenemedi",
-      "rerunChecksFailed": "Kontroller yeniden çalıştırılamadı",
-      "resolveThreadFailed": "Konuşma dizisi çözümlenemedi",
-      "syncViewedStateFailed": "Görüntülenme durumu GitHub ile senkronize edilemedi.",
-      "syncViewedStateUnavailable": "Bu pull request için görüntülenme durumu senkronize edilemiyor.",
-      "updateGitHubIssueFailed": "GitHub sorunu güncellenemedi",
-      "updateGitHubPullRequestFailed": "GitHub pull request güncellenemedi",
       "updateGitLabItemFailed": "GitLab öğesi güncellenemedi",
       "updateLinearIssueFailed": "Linear sorunu güncellenemedi",
-      "updateReviewThreadFailed": "İnceleme konuşma dizisi güncellenemedi",
-      "updateViewedStateFailed": "Görüntülenme durumu güncellenemedi",
       "openWorkspace": "Çalışma alanını aç"
     },
     "itemDetailContent": {
@@ -6197,39 +6177,10 @@
       "checksUnresolved": "Çözülmedi"
     },
     "itemFieldEditors": {
-      "addLabels": "Eklenecek etiketleri virgülle ayırın",
-      "addUsernames": "Eklenecek kullanıcı adlarını virgülle ayırın",
-      "assignees": "Atananlar",
-      "labels": "Etiketler",
-      "loadingAssignees": "Atananlar yükleniyor…",
-      "loadingLabels": "Etiketler yükleniyor…",
-      "noAssignableUsers": "Bu repo için atanabilecek kullanıcı bulunamadı.",
-      "noLabels": "Bu repoda etiket yok.",
-      "none": "Yok",
-      "removeLabels": "Kaldırılacak etiketleri virgülle ayırın",
-      "removeUsernames": "Kaldırılacak kullanıcı adlarını virgülle ayırın",
-      "saveTitle": "Başlığı kaydet",
-      "title": "Başlık",
-      "updateAssignees": "Atananları güncelle",
-      "updateLabels": "Etiketleri güncelle"
+      "none": "Yok"
     },
     "itemReviewSections": {
-      "binaryFile": "İkili dosya.",
-      "changedFilesTitle": "Değiştirilen dosyalar",
-      "descriptionPlaceholder": "Açıklama",
-      "fileContentsUnavailable": "Dosya içeriğine erişilemiyor.",
-      "hideFile": "Gizle",
-      "loadingReviewers": "İnceleyenler yükleniyor…",
-      "markUnviewed": "Görülmedi olarak işaretle",
-      "markViewed": "Görüldü olarak işaretle",
-      "noDescription": "Açıklama yok.",
-      "noReviewerSuggestions": "İnceleyen önerisi bulunamadı.",
-      "noReviewersRequested": "Kimseden inceleme istenmedi.",
-      "requestReview": "İnceleme iste",
-      "reviewersPlaceholder": "İnceleme istenecek kişiler",
-      "reviewersTitle": "İnceleyenler",
-      "saveDescription": "Açıklamayı kaydet",
-      "viewFile": "Görüntüle"
+      "noDescription": "Açıklama yok."
     },
     "legacySurface": {
       "loadIssuesFailed": "{{source}} kaynağından sorunlar yüklenemedi.",
@@ -6297,40 +6248,26 @@
       "viewNumber": "Görünüm #{{number}}",
       "viewOrder": "Görünüm sırası"
     },
-    "prFileDiff": {
-      "commentOnLine": "{{line}}. satıra yorum ekle",
-      "commentPlaceholder": "İnceleme yorumu ekleyin",
-      "noTextChanges": "Metin değişikliği bulunamadı.",
-      "showingDiffLines": "{{total}} diff satırından ilk {{limit}} satır gösteriliyor."
-    },
+    "prFileDiff": {},
     "projectComments": {
       "comments_one": "{{count}} yorum",
       "comments_other": "{{count}} yorum",
       "discussion": "Tartışma",
-      "editComment": "Yorumu düzenle",
       "noComments": "Yorum yok.",
-      "reopenThread": "Yorum dizisini yeniden aç",
-      "reply": "Yanıtla",
-      "resolveThread": "Yorum dizisini çöz",
       "resolvedCommentBy": "Çözülmüş yorum · {{author}}",
       "resolvedThreadBy": "Çözülmüş yorum dizisi · {{author}}",
       "show": "Göster"
     },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} Orca'ya eklenmemiş. Bu repository'yi masaüstü uygulamasından ekleyin, ardından mobilde Görevler bölümünü yenileyin.",
-      "clearType": "Türü temizle",
       "closeItem": "Öğeyi kapat",
       "copyGitHubLink": "GitHub bağlantısını kopyala",
       "copyRepository": "Repository'yi kopyala",
       "createWorkspace": "Çalışma Alanı Oluştur",
       "draftIssue": "Taslak sorun",
       "issue": "Sorun",
-      "issueType": "Sorun türü",
-      "loadingIssueTypes": "Sorun türleri yükleniyor…",
       "mergePullRequest": "Pull request'i merge et",
       "mergeRepositoryRequirement": "Merge için bu repository'nin Orca'da olması gerekir.",
-      "noIssueTypes": "Bu repository için sorun türü yapılandırılmamış.",
-      "noType": "Tür yok",
       "openInGitHub": "GitHub'da aç",
       "projectItem": "Proje öğesi",
       "projectSubtitle": "GitHub Projesi · {{repository}}{{itemNumber}}",
@@ -6344,51 +6281,13 @@
       "cloneTo": "{{host}} üzerine klonla",
       "chooseItsFolder": "Klasörünü seç…"
     },
-    "projectFieldEditors": {
-      "clearField": "Alanı temizle",
-      "completedIteration": "Tamamlandı · {{startDate}} · {{duration}} gün",
-      "datePlaceholder": "YYYY-MM-DD",
-      "invalidDate": "YYYY-MM-DD biçiminde bir tarih girin.",
-      "invalidNumber": "Geçerli bir sayı girin.",
-      "noIterations": "Kullanılabilir yineleme yok.",
-      "numberPlaceholder": "Sayı",
-      "projectFields": "Proje alanları",
-      "saveField": "Alanı kaydet",
-      "textPlaceholder": "Metin",
-      "upcomingIteration": "Mevcut ve yaklaşan · {{startDate}} · {{duration}} gün"
-    },
+    "projectFieldEditors": {},
     "projectMetadataEditors": {
-      "assignees": "Atanan kişiler",
       "description": "Açıklama",
-      "labels": "Etiketler",
-      "loadingAssignees": "Atanan kişiler yükleniyor…",
-      "loadingLabels": "Etiketler yükleniyor…",
-      "noAssignableUsers": "Bu repository için atanabilecek kullanıcı bulunamadı.",
       "noDescription": "Açıklama yok.",
-      "noLabels": "Bu repository'de etiket yok.",
-      "none": "Yok",
-      "saveDescription": "Açıklamayı kaydet",
-      "saveTitle": "Başlığı kaydet",
       "title": "Başlık"
     },
-    "projectReviewPanels": {
-      "binaryFile": "İkili dosya.",
-      "changedFiles": "Değiştirilen dosyalar",
-      "checks": "Kontroller",
-      "fileUnavailable": "Dosya içeriği kullanılamıyor.",
-      "hideFile": "Gizle",
-      "loadingReviewers": "İnceleyenler yükleniyor…",
-      "markUnviewed": "Görülmedi olarak işaretle",
-      "markViewed": "Görüldü olarak işaretle",
-      "noChecks": "Kontrol bulunamadı.",
-      "noReviewers": "Kimseden inceleme istenmedi.",
-      "noSuggestions": "İnceleyen önerisi bulunamadı.",
-      "requestReview": "İnceleme iste",
-      "requestReviewers": "İnceleme istenecek kişiler",
-      "rerunAll": "Tümünü yeniden çalıştır",
-      "reviewers": "İnceleyenler",
-      "viewFile": "Görüntüle"
-    },
+    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Tüm repository'ler",
       "upstreamSource": "Upstream · {{slug}}",
@@ -6450,7 +6349,9 @@
       "create": "Oluştur",
       "fileInRow": "Şuraya aç",
       "connectLinear": "Linear’ı bağla",
-      "source": "Oluşturulacak yer"
+      "source": "Oluşturulacak yer",
+      "linearTeamsEmpty": "Linear takımı bulunamadı. Bilgisayarınızdaki Linear bağlantısını kontrol edin.",
+      "linearTeamsFailed": "Linear takımları yüklenemedi."
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Boş Terminal"
@@ -6581,7 +6482,6 @@
     "runtimeHydration": {
       "loadFailed": "Görev ayarları yüklenemedi"
     },
-    "rerunUnsuccessful": "Denetimleri yeniden çalıştır",
     "searchControl": {
       "viewPlaceholder": "Bu görünümde ara",
       "pullRequestsPlaceholder": "Pull request ara",
@@ -6659,28 +6559,21 @@
       "loadLinearContextFailed": "Linear bağlamı yüklenemedi",
       "loadMoreGitHubTasksFailed": "Daha fazla GitHub görevi yüklenemedi",
       "loadTasksFailed": "Görevler yüklenemedi",
-      "updateIssueSourceFailed": "Sorun kaynağı güncellenemedi"
+      "updateIssueSourceFailed": "Sorun kaynağı güncellenemedi",
+      "selectLinearTeam": "Önce bir Linear takımı seçin."
     },
     "projectBoard": {
       "addProjectFailed": "Proje eklenemedi.",
       "addRepoBeforeCreateWorkspace": "Çalışma alanı oluşturmadan önce proje öğesinin deposunu Orca’ya ekleyin.",
-      "commentNotDeletableOnMobile": "Bu proje yorumu mobilden silinemez.",
-      "commentNotEditableOnMobile": "Bu proje yorumu mobilden düzenlenemez.",
-      "deleteCommentFailed": "Yorum silinemedi",
-      "editCommentFailed": "Yorum düzenlenemedi",
       "expectedProjectUrlOrOwnerNumber": "Bir proje URL’si veya sahip/numara bekleniyordu.",
-      "issueTypeNotEditableOnMobile": "Bu proje sorun türü mobilden düzenlenemez.",
       "itemNotEditableOnMobile": "Bu proje öğesi mobilden düzenlenemez.",
-      "loadIssueTypesFailed": "Sorun türleri yüklenemedi",
       "loadProjectViewFailed": "Proje görünümü yüklenemedi",
       "mergePullRequestFailed": "Pull request birleştirilemedi",
       "noSupportedViews": "Bu projenin desteklenen görünümü yok.",
       "selectProjectFailed": "Proje seçilemedi",
       "updateGitHubItemFailed": "GitHub öğesi güncellenemedi",
       "updateGitHubStatusFailed": "GitHub durumu güncellenemedi",
-      "updateIssueTypeFailed": "Sorun türü güncellenemedi",
       "updateItemFailed": "Öğe güncellenemedi",
-      "updateProjectFieldFailed": "Proje alanı güncellenemedi",
       "updateStatusFailed": "Durum güncellenemedi"
     },
     "workspaceCreationErrors": {
@@ -6690,7 +6583,6 @@
     },
     "hostedReview": {
       "priorityUrgent": "Acil",
-      "noReviewers": "İnceleyen yok",
       "closePullRequestTitle": "Pull Request’i Kapat",
       "closePrConfirm": "PR #{{number}} kapatılsın mı?",
       "closePrLabel": "PR’yi Kapat",
@@ -6979,6 +6871,7 @@
       "loadMoreWorkspaces": "Daha fazla çalışma alanı yükle",
       "installAndEnableAnAgentOnThisHostThenRetry": "Bu ana makineye bir ajan yükleyip etkinleştirin, sonra tekrar deneyin.",
       "loadingAutomations": "Otomasyonlar yükleniyor…",
+      "automationGone": "Bu otomasyon artık mevcut değil",
       "recentRuns": "Son çalıştırmalar",
       "outcome": "Sonuç",
       "allOutcomes": "Tüm sonuçlar",
@@ -7019,7 +6912,6 @@
       "actionFailed": "Bu işlem ana makinede tamamlanamadı. Yenileyip tekrar deneyin.",
       "dispatched": "Gönderildi",
       "skippedPrecheck": "Atlandı · ön kontrol",
-      "skippedMissedSchedule": "Atlandı · zamanlama kaçırıldı",
       "skippedHostUnavailable": "Atlandı · ana makine kullanılamıyor",
       "skippedSignInNeeded": "Atlandı · oturum açılması gerekiyor",
       "unknownResult": "Bilinmeyen sonuç",
@@ -7133,6 +7025,7 @@
       "botFolderMissing": "Botun klasörü artık kullanılamıyor.",
       "botPaused": "{{bot}} duraklatıldığı için Orca bu çalıştırmayı atladı.",
       "earlierRunQueued": "Önceki zamanlanmış bir çalıştırma hâlâ başlamayı beklediğinden Orca bunu atladı.",
+      "mailSenderNotConfirmed": "Yeni bir e-posta bu kuralla eşleşti ancak Orca, Gmail'in denetimlerinden göndereni doğrulayamadığı için atlandı.",
       "sessionBusy": "Oturum meşgul",
       "precheckDidNotExit": "Ön kontrol {{seconds}} sn içinde bitmedi.",
       "newWorkspaceDidNotStart": "Yeni çalışma alanı ve ajanı {{seconds}} sn içinde başlamadı.",
@@ -7187,6 +7080,7 @@
       "resultsToLinear": "Bir Linear kaydı",
       "resultsToNone": "Hiçbir yere",
       "channelPlaceholder": "#kanal veya Slack bağlantısı",
+      "anyChannelPlaceholder": "Kanal veya grup adı",
       "channelLabel": "Kanal",
       "linearIssuePlaceholder": "İş kaydı anahtarı (ör. ENG-123) veya Linear bağlantısı",
       "linearIssueLabel": "Linear kaydı",
@@ -7871,7 +7765,8 @@
     },
     "settingsView": {
       "sharing": "Paylaşım",
-      "sharingOn": "Açık"
+      "sharingOn": "Açık",
+      "effort": "Çaba"
     },
     "memory": {
       "source": "Kaynak: {{source}}",
@@ -9304,6 +9199,7 @@
       "hostOffline": "{{bot}} botunun bilgisayarı çevrimdışı",
       "errors": {
         "notFound": "Bu webhook silindi.",
+        "goneOrNotShared": "Bu webhook silindi veya sizinle paylaşılmıyor.",
         "unavailable": "Webhook'lar şu anda kullanılamıyor."
       },
       "calls": {
@@ -10138,6 +10034,10 @@
       },
       "telegram": {
         "message": "Bir Telegram mesajı geldiğinde"
+      },
+      "teams": {
+        "mentioned": "Microsoft Teams’te sizden bahsedildiğinde",
+        "message": "Bir Microsoft Teams mesajı geldiğinde"
       }
     },
     "chatStartFailed": "Sohbet başlatılamadı",
@@ -10244,6 +10144,13 @@
         "groupsHeading": "{{service}} grupları",
         "peopleIn": "{{org}} içindeki kişiler",
         "noMatchWithGroups": "“{{query}}” ile eşleşen grup veya kişi bulunamadı"
+      }
+    },
+    "teams": {
+      "whoCanAsk": {
+        "place": "{{name}} ekipleri",
+        "notYet": "Teams’te {{name}} asistanına kimlerin soru sorabileceğini seçmek için önce kurulumu tamamlayın.",
+        "noMatchDetail": "Yalnızca {{name}} ile ortak olduğunuz bir ekipteki kişiler eklenebilir. Diğer herkes size sormasını söyleyen özel bir not alır."
       }
     }
   },

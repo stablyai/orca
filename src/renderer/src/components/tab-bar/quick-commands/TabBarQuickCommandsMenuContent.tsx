@@ -4,7 +4,10 @@ import { DropdownMenuContent } from '@/components/ui/dropdown-menu'
 import { TabBarQuickCommandsList } from './TabBarQuickCommandsList'
 import { TabBarQuickCommandItem } from './TabBarQuickCommandItem'
 import { useTranslate } from '@/i18n/use-translate'
-import { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import {
+  isImeCompositionKeyDown,
+  useImeEnterGestureOwnership
+} from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { TabBarQuickCommandAddActions } from './TabBarQuickCommandAddActions'
 import { TabBarQuickCommandHostLoadStatus } from './TabBarQuickCommandHostLoadStatus'
 import { searchHostedTerminalQuickCommands } from './hosted-terminal-quick-command-search'
@@ -220,15 +223,34 @@ export function TabBarQuickCommandsMenuContent({
           event.target instanceof Element
             ? event.target.closest<HTMLButtonElement>('[data-quick-command-add]')
             : null
-        // Why: Radix prevents Tab and only focuses its own menu items, so the plain Add buttons
-        // need arrow-key focus handling of their own or keyboard users cannot reach them.
+        // Radix cancels Tab and only assigns focus to its own menu items.
+        if (showSearch && event.key === 'Tab') {
+          if (isImeCompositionKeyDown(event) || event.ctrlKey || event.metaKey || event.altKey) {
+            return
+          }
+          const searchInput = searchInputRef.current
+          const nextTarget = addButton
+            ? (addButtons[addButtons.indexOf(addButton) + (event.shiftKey ? -1 : 1)] ?? searchInput)
+            : event.target === searchInput && !event.shiftKey
+              ? addButtons[0]
+              : null
+          if (nextTarget) {
+            event.preventDefault()
+            nextTarget.focus()
+          }
+          return
+        }
         if (addButton) {
           if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
             event.preventDefault()
             const index = addButtons.indexOf(addButton)
             const nextIndex = event.key === 'ArrowUp' ? index - 1 : (index + 1) % addButtons.length
             if (nextIndex < 0) {
-              content.focus()
+              if (showSearch) {
+                searchInputRef.current?.focus()
+              } else {
+                content.focus()
+              }
             } else {
               addButtons[nextIndex]?.focus()
             }

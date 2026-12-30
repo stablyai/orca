@@ -1,7 +1,17 @@
 import { expect, it } from 'vitest'
-import { findGitHubIssueOrPRLinkInText } from './links'
+import {
+  findGitHubIssueOrPRLinkInText,
+  parseGitHubIssueOrPRLink,
+  parseGitHubIssueOrPRNumber
+} from './links'
+import { parseLinearIssueUrlIntent } from '../../linear/links'
+import { parseGitLabIssueOrMRLink } from '../../new-workspace/gitlab-links'
+import { findLinkInText } from '../../text/link-in-text'
+import { isWorkItemLookupText } from '../../new-workspace/work-item-lookup-text'
 
 it.each([
+  '|https://github.com/acme/app/issues/42|https://github.com/acme/app/issues/43|',
+  '|Task|https://github.com/acme/app/issues/42| https://github.com/acme/app/issues/43 |',
   '**https://github.com/acme/app/issues/42**',
   'Fix **https://github.com/acme/app/issues/42** (see https://github.com/acme/app/issues/43)',
   'Fix *https://github.com/acme/app/issues/42*.',
@@ -19,4 +29,61 @@ it.each([
     type: 'issue',
     number: 42
   })
+})
+
+it('keeps a number from the next spreadsheet cell out of a GitHub pull request', () => {
+  const row = 'https://github.com/acme/app/pull/42\t2'
+  expect(findGitHubIssueOrPRLinkInText(row)?.number).toBe(42)
+  expect(parseGitHubIssueOrPRLink(row)?.number).toBe(42)
+  expect(parseGitHubIssueOrPRNumber(row)).toBe(42)
+  expect(parseGitHubIssueOrPRNumber('42\t2')).toBeNull()
+})
+
+it('keeps the number of a pull request tab link followed by another cell', () => {
+  const row = 'https://github.com/acme/app/pull/42/files\tFix login'
+  expect(parseGitHubIssueOrPRLink(row)?.number).toBe(42)
+})
+
+it('keeps a scheme-less issue link separate from a number on the next line', () => {
+  expect(findGitHubIssueOrPRLinkInText('\ngithub.com/acme/app/issues/42\r\n7')?.number).toBe(42)
+})
+
+it.each([
+  'Fix https://gitlab.com/acme/shop/-/issues/7.',
+  'https://gitlab.com/acme/shop/-/issues/7\t10',
+  'Fix **https://gitlab.com/acme/shop/-/issues/7** then https://gitlab.com/acme/shop/-/issues/8',
+  '请修复 https://gitlab.com/acme/shop/-/issues/7，谢谢',
+  'https://github.com/acme/app/issues/42 (moved to https://gitlab.com/acme/shop/-/issues/7)'
+])('finds the first GitLab issue in %s', (text) => {
+  expect(findLinkInText(text, parseGitLabIssueOrMRLink)).toEqual({
+    slug: { host: 'gitlab.com', path: 'acme/shop' },
+    type: 'issue',
+    number: 7
+  })
+})
+
+it.each([
+  'Fix https://linear.app/acme/issue/ENG-1/checkout-fails, please',
+  'https://linear.app/acme/issue/ENG-1\n35',
+  '[ENG-1](https://linear.app/acme/issue/ENG-1/checkout-fails) and https://linear.app/other/issue/ENG-2'
+])('finds the first Linear issue in %s', (text) => {
+  expect(findLinkInText(text, parseLinearIssueUrlIntent)).toEqual({
+    identifier: 'ENG-1',
+    organizationUrlKey: 'acme'
+  })
+})
+
+it.each([
+  'Fix https://acme.atlassian.net/browse/ENG-123.',
+  'Fix https://acme.atlassian.net/browse/ENG-123已修复',
+  'Fix https://acme.atlassian.net/browse/ENG-123エラー',
+  'Fix https://acme.atlassian.net/browse/ENG-123的bug2',
+  'Fix https://acme.atlassian.net/browse/ENG-123〆切',
+  'Fix https://acme.atlassian.net/jira/software/projects/ENG/boards/1?selectedIssue=ENG-123, please'
+])('treats %s as lookup text', (text) => {
+  expect(isWorkItemLookupText(text)).toBe(true)
+})
+
+it.each(['⺀', 'ー', 'ｰ', '日本語.html'])('keeps Jira suffix %s out of lookup text', (suffix) => {
+  expect(isWorkItemLookupText(`https://example.com/browse/ENG-123${suffix}`)).toBe(false)
 })
