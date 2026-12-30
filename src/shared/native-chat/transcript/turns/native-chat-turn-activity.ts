@@ -6,6 +6,7 @@ import type {
 } from '../../../agent-session/agent-session-wire'
 import type { StructuredAgentHostClock } from '../../../agent-session/view/live-read/structured-agent-session-reducer'
 import { formatNativeChatRetryLabel } from './native-chat-retry-status'
+import { isUrlApprovalSubject } from '../../../agent-session/requests/prompts/agent-session-approval-subject'
 import { isRootAgentJournalItem } from '../../../agent-session/journal/agent-session-journal-producer'
 import { normalizePromptField } from '../../../agent-status/contracts/agent-status-field-normalization'
 import {
@@ -104,6 +105,35 @@ function repeatsRecentToolLabel(text: string, labels: ReadonlySet<string>): bool
   return false
 }
 
+/** Something explains the silence: a prompt still to answer, wherever it is shown, a page the person
+ *  opened from one and has not finished, or a call still running. */
+function turnRunsOrWaits(items: readonly AgentJournalRenderItem[], turnId: string): boolean {
+  const turnItemId = items.findLast(({ body }) => {
+    const turn = readAgentJournalTurn(body)
+    return turn?.turnId === turnId && turn.state === 'running'
+  })?.itemId
+  return items.some(({ body, turnScope }) => {
+    if (
+      (body.kind === 'approval' || body.kind === 'question') &&
+      body.resolution.state === 'pending'
+    ) {
+      return true
+    }
+    // The turn's own row can lie above the loaded ones.
+    const inTurn =
+      turnItemId === undefined ||
+      (turnScope?.kind === 'turn' && turnScope.turnItemId === turnItemId)
+    return (
+      inTurn &&
+      (body.kind === 'tool-call'
+        ? body.state === 'running'
+        : body.kind === 'approval' &&
+          isUrlApprovalSubject(body.subject) &&
+          body.subject.completedAt === undefined)
+    )
+  })
+}
+
 /** The live provider activity for this turn; callers provide the broad fallback.
  *  Journal rows are history, not the present, so none of them ever becomes this line. */
 export function selectStructuredAgentTurnActivity(
@@ -123,12 +153,11 @@ export function selectStructuredAgentTurnActivity(
       retry
     }
   }
-  if (providerActivity.silent) {
-    return { kind: 'description', text: '', silent: true }
-  }
   const text = activityLine(providerActivity.text)
   if (!text) {
-    return null
+    return providerActivity.silent && !turnRunsOrWaits(items, turnId)
+      ? { kind: 'description', text: '', silent: true }
+      : null
   }
   const turnStartIndex = items.findLastIndex((item) => {
     const turn = readAgentJournalTurn(item.body)

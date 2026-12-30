@@ -5,6 +5,7 @@ import {
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { claudeProviderFrameKind } from '../launch/claude-structured-provider-fallback'
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
+import type { AgentSessionTurnActivity } from '#shared/agent-session/agent-session-turn-activity-wire'
 import type { ClaudeOpenTurn } from './claude-open-turn'
 import { claudeStreamTurnSource, isRootClaudeFrame } from './claude-turn-opening'
 import { createClaudeTurnSilence } from './claude-turn-silence'
@@ -16,21 +17,26 @@ type ClaudeActivityEvent = Extract<
 
 export function createClaudeTurnActivityPublisher(
   turn: ClaudeOpenTurn,
-  sink: StructuredAgentSessionEventSink,
-  toolRuns: () => boolean
+  sink: StructuredAgentSessionEventSink
 ): {
-  /** Every frame, before it is read. */
-  frame: () => void
+  /** A frame before it is read, a person's answer, or a turn taken over from an earlier run. */
+  alive: () => void
   publish: (event: ClaudeActivityEvent) => void
   reset: () => void
   dispose: () => void
 } {
   let readActivity = createClaudeProviderActivityReader()
   let activeTurnId: string | null = null
-  let compacting = false
+  let shown: AgentSessionTurnActivity | null = null
   const silence = createClaudeTurnSilence({
-    waitingTurn: () => (turn.command || compacting || toolRuns() ? null : turn.id),
-    setActivity: (activity) => sink.setActivity?.(activity)
+    turnRuns: () => turn.id !== null,
+    onSilent: (silent) => {
+      const turnId = turn.id
+      const current = turnId !== null && shown?.turnId === turnId ? shown : null
+      sink.setActivity?.(
+        silent && turnId !== null ? { ...(current ?? { turnId, text: '' }), silent: true } : current
+      )
+    }
   })
   const readEvent = (event: ClaudeActivityEvent): ProviderFrameActivityUpdate => {
     if (event.type === 'message' && !isRootClaudeFrame(event.message)) {
@@ -41,17 +47,16 @@ export function createClaudeTurnActivityPublisher(
       : readActivity(event.kind, event.payload)
   }
   return {
-    frame: () => {
+    alive: () => {
       // An imported transcript has no reader for live activity.
       if (sink.setActivity) {
-        silence.frame()
+        silence.alive()
       }
     },
     publish: (event) => {
       if (turn.id !== activeTurnId) {
         readActivity = createClaudeProviderActivityReader()
         activeTurnId = null
-        compacting = false
       }
       const activity = readEvent(event)
       if (
@@ -74,25 +79,22 @@ export function createClaudeTurnActivityPublisher(
       }
       if (activity) {
         activeTurnId = turnId
-        compacting = activity.retry === undefined
-        silence.waitUntil(activity.retry?.retryAt ?? null)
-        sink.setActivity?.({
+        shown = {
           turnId,
           text: activity.text,
           ...(activity.retry ? { retry: activity.retry } : {})
-        })
+        }
+        sink.setActivity?.(shown)
       } else if (activity === null && activeTurnId === turnId) {
         activeTurnId = null
-        compacting = false
-        silence.waitUntil(null)
+        shown = null
         sink.setActivity?.(null)
       }
     },
     reset: () => {
       readActivity = createClaudeProviderActivityReader()
       activeTurnId = null
-      compacting = false
-      silence.waitUntil(null)
+      shown = null
     },
     dispose: silence.stop
   }

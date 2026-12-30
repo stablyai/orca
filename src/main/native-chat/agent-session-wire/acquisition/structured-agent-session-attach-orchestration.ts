@@ -255,7 +255,8 @@ async function runAttachUnderAbort(
             // A worker's silence is reported to its lead, which decides about it.
             const record = activity?.silent ? context.deps.store.getRecord(sessionId) : null
             const told = record !== null && context.deps.hasOpenDispatch?.(record) === true
-            context.subscribers.publish(sessionId, journal, told ? null : activity, renew)
+            const shown = activity && told ? { ...activity, silent: undefined } : activity
+            context.subscribers.publish(sessionId, journal, shown, renew)
           },
           publishPromptSuggestion: (suggestion) =>
             context.subscribers.promptSuggestions.publish(sessionId, suggestion),

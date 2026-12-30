@@ -29,8 +29,9 @@ export type AgentSessionTurnActivity = {
   text: string
   /** Structured provider retry status; older hosts omit it and older clients fall back to `text`. */
   retry?: AgentSessionTurnRetryActivity
-  /** The agent has sent nothing for `AGENT_SESSION_TURN_SILENCE_MS` and no tool of its turn runs;
-   *  `text` is then empty, which older clients draw as no activity. */
+  /** The agent has sent nothing for `AGENT_SESSION_TURN_SILENCE_MS`, for whatever reason: the
+   *  reader knows what runs or waits. Without other activity `text` is empty, which older clients
+   *  draw as none. */
   silent?: true
 }
 

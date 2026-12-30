@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentSessionTurnActivity } from '#shared/agent-session/agent-session-wire'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { selectStructuredAgentTurnActivity } from '#shared/native-chat/transcript/turns/native-chat-turn-activity'
 import { createClaudeJournalTranslator } from './claude-structured-journal-translation'
 
 const MINUTE = 60_000
@@ -7,12 +10,22 @@ const MINUTE = 60_000
 beforeEach(() => void vi.useFakeTimers({ now: 0 }))
 afterEach(() => void vi.useRealTimers())
 
-/** A chat whose turn a person's message opened; `silent` is what its readers were last told. */
-function runningTurn() {
+/** The real host side, and what the chat's line makes of the rows and activity it sends. */
+function chat() {
+  const items: AgentJournalRenderItem[] = []
   let activity: AgentSessionTurnActivity | null = null
   const journal = createClaudeJournalTranslator({
     sink: {
-      appendItem: () => {},
+      appendItem: (identity, body, { turnScope }) => {
+        const itemId = agentJournalItemKey(identity)
+        const existing = items.find((item) => item.itemId === itemId)
+        if (existing) {
+          existing.body = body
+        } else {
+          const sequence = items.length + 1
+          items.push({ itemId, sequence, revision: 1, observedAt: 0, body, turnScope })
+        }
+      },
       appendTombstone: () => {},
       publish: () => {},
       setActivity: (next) => {
@@ -28,17 +41,34 @@ function runningTurn() {
       message: { session_id: 'claude-1', parent_tool_use_id: null, ...message },
       ...(startsTurn ? { startsTurn } : {})
     })
-  send({ type: 'user', uuid: 'prompt', message: { role: 'user', content: [text('hi')] } }, true)
-  return { journal, send, silent: () => activity?.silent === true }
+  const ask = (uuid: string) =>
+    send({ type: 'user', uuid, message: { role: 'user', content: [text('hi')] } }, true)
+  const line = () => selectStructuredAgentTurnActivity(items, journal.currentTurnId, activity)
+  return { items, journal, send, ask, line, silent: () => line()?.silent === true }
+}
+
+function runningTurn() {
+  const current = chat()
+  current.ask('prompt')
+  return current
 }
 
 const text = (value: string) => ({ type: 'text', text: value })
+const signOfLife = { type: 'system', subtype: 'thinking_tokens', estimated_tokens: 5 }
 const command = {
   type: 'assistant',
   uuid: 'call',
   message: {
     role: 'assistant',
     content: [{ type: 'tool_use', id: 'tool-1', name: 'Bash', input: { command: 'make' } }]
+  }
+}
+const commandDone = {
+  type: 'user',
+  uuid: 'result',
+  message: {
+    role: 'user',
+    content: [{ type: 'tool_result', tool_use_id: 'tool-1', content: 'ok' }]
   }
 }
 const announcedRetry = {
@@ -50,32 +80,42 @@ const announcedRetry = {
   error: 'rate_limit',
   retry_delay_ms: 20 * MINUTE
 }
-const commandDone = {
-  type: 'user',
-  uuid: 'result',
-  message: {
-    role: 'user',
-    content: [{ type: 'tool_result', tool_use_id: 'tool-1', content: 'ok' }]
-  }
-}
+const failed = { type: 'result', subtype: 'error_during_execution', is_error: true, num_turns: 1 }
 
-it('says a turn is silent after ten minutes without a frame, until the next one', () => {
+it('says a turn is silent after ten minutes with nothing, until the next sign of life', () => {
   const { send, silent } = runningTurn()
-  vi.advanceTimersByTime(10 * MINUTE - 1)
+  vi.advanceTimersByTime(9 * MINUTE)
   expect(silent()).toBe(false)
-  vi.advanceTimersByTime(1)
+  vi.advanceTimersByTime(MINUTE)
   expect(silent()).toBe(true)
-  send({ type: 'system', subtype: 'thinking_tokens', estimated_tokens: 5 })
+  send(signOfLife)
   expect(silent()).toBe(false)
 })
 
-it('takes hidden thinking for a sign of life', () => {
+it('never counts less than ten minutes from a sign of life that shows no row', () => {
   const { send, silent } = runningTurn()
-  for (let minute = 0; minute < 30; minute += 5) {
-    vi.advanceTimersByTime(5 * MINUTE)
-    send({ type: 'system', subtype: 'thinking_tokens', estimated_tokens: minute })
-    expect(silent()).toBe(false)
-  }
+  vi.advanceTimersByTime(9.9 * MINUTE)
+  send(signOfLife)
+  vi.advanceTimersByTime(9.9 * MINUTE)
+  expect(silent()).toBe(false)
+  vi.advanceTimersByTime(1.1 * MINUTE)
+  expect(silent()).toBe(true)
+})
+
+it.each([
+  ['slept or its clock went forward', 60 * MINUTE],
+  ['had its clock set back', -60 * MINUTE]
+])('counts anew once the computer %s', (_what, jump) => {
+  const { silent } = runningTurn()
+  vi.advanceTimersByTime(9.5 * MINUTE)
+  vi.setSystemTime(Date.now() + jump)
+  vi.advanceTimersByTime(10 * MINUTE)
+  expect(silent()).toBe(false)
+  vi.advanceTimersByTime(MINUTE)
+  expect(silent()).toBe(true)
+  vi.setSystemTime(Date.now() + jump)
+  vi.advanceTimersByTime(MINUTE)
+  expect(silent()).toBe(false)
 })
 
 it('leaves a long command alone and counts anew from its result', () => {
@@ -86,37 +126,121 @@ it('leaves a long command alone and counts anew from its result', () => {
   send(commandDone)
   vi.advanceTimersByTime(9 * MINUTE)
   expect(silent()).toBe(false)
+  vi.advanceTimersByTime(2 * MINUTE)
+  expect(silent()).toBe(true)
+})
+
+it('still speaks in the turn after one whose command never returned', () => {
+  const { send, ask, silent } = runningTurn()
+  send(command)
+  send(failed)
+  send({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
+  ask('prompt-2')
+  vi.advanceTimersByTime(11 * MINUTE)
+  expect(silent()).toBe(true)
+})
+
+it('keeps to a compaction while a background task reports', () => {
+  const { send, line } = runningTurn()
+  send({ type: 'system', subtype: 'status', status: 'compacting' })
+  send({ type: 'system', subtype: 'task_progress', task_id: 'task-1', description: 'Building' })
+  vi.advanceTimersByTime(30 * MINUTE)
+  expect(line()).toEqual({ kind: 'description', text: 'Compacting the conversation' })
+})
+
+it('keeps to an announced retry, but not into the next turn', () => {
+  const { send, ask, line, silent } = runningTurn()
+  send(announcedRetry)
+  vi.advanceTimersByTime(MINUTE)
+  send({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed' } })
+  vi.advanceTimersByTime(15 * MINUTE)
+  expect(line()?.retry?.attempt).toBe(1)
+  expect(silent()).toBe(false)
+  // No idle in between, as an older Claude ends a turn.
+  send(failed)
+  ask('prompt-2')
+  vi.advanceTimersByTime(11 * MINUTE)
+  expect(silent()).toBe(true)
+})
+
+it('says nothing while the person is still on the page a question opened', () => {
+  const { items, silent } = runningTurn()
+  const turnItemId = items.find(({ body }) => body.kind === 'turn')!.itemId
+  const turnScope = { kind: 'turn', turnItemId }
+  const page = { kind: 'url' as const, url: 'https://example.com/sign-in' }
+  const body = (completedAt?: number) => ({
+    kind: 'approval' as const,
+    title: 'Sign in',
+    detail: null,
+    options: [],
+    subject: completedAt === undefined ? page : { ...page, completedAt },
+    resolution: { state: 'resolved' as const, optionId: 'open', answeredAt: 0 }
+  })
+  const row = { itemId: 'page', sequence: 9, revision: 1, observedAt: 0, turnScope, body: body() }
+  items.push(row as unknown as AgentJournalRenderItem)
+  vi.advanceTimersByTime(30 * MINUTE)
+  expect(silent()).toBe(false)
+  row.body = body(1)
+  expect(silent()).toBe(true)
+})
+
+it('says nothing while a question without a tool waits, and counts anew from its answer', () => {
+  const { items, journal, silent } = runningTurn()
+  journal.handle({
+    type: 'prompt',
+    sessionId: 'orca',
+    prompt: {
+      promptKey: 'ask-1',
+      requestId: 'request-1',
+      toolUseId: 'request-1',
+      elicitation: {
+        body: {
+          kind: 'approval',
+          title: 'Which one?',
+          detail: null,
+          options: [],
+          resolution: { state: 'pending' }
+        }
+      }
+    }
+  } as unknown as Parameters<typeof journal.handle>[0])
+  const card = items.at(-1)!
+  expect(card.body).toMatchObject({ resolution: { state: 'pending' } })
+  vi.advanceTimersByTime(30 * MINUTE)
+  expect(silent()).toBe(false)
+  journal.journalPrompts.resolve('ask-1')
+  card.body = { ...card.body, resolution: { state: 'resolved' } } as typeof card.body
+  vi.advanceTimersByTime(9 * MINUTE)
+  expect(silent()).toBe(false)
+  vi.advanceTimersByTime(2 * MINUTE)
+  expect(silent()).toBe(true)
+})
+
+it('counts a turn taken over after a restart from the moment it was taken over', () => {
+  const { journal, silent } = chat()
+  journal.adoptKept({
+    turn: {
+      sessionId: 'claude-1',
+      turnId: 'kept',
+      startedAt: -90 * MINUTE,
+      userItemId: null
+    },
+    tools: [],
+    backgroundTasks: [],
+    subagentLaunches: new Map()
+  } as unknown as Parameters<typeof journal.adoptKept>[0])
+  vi.advanceTimersByTime(9 * MINUTE)
+  expect(silent()).toBe(false)
   vi.advanceTimersByTime(MINUTE)
   expect(silent()).toBe(true)
 })
 
-it('waits out a retry the provider scheduled and a compaction', () => {
-  const retry = runningTurn()
-  retry.send(announcedRetry)
-  vi.advanceTimersByTime(MINUTE)
-  retry.send({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed' } })
-  vi.advanceTimersByTime(28 * MINUTE)
-  expect(retry.silent()).toBe(false)
-  vi.advanceTimersByTime(MINUTE)
-  expect(retry.silent()).toBe(true)
-
-  const early = runningTurn()
-  early.send(announcedRetry)
-  vi.advanceTimersByTime(11 * MINUTE)
-  early.send({ type: 'stream_event', event: { type: 'message_start', message: {} } })
-  vi.advanceTimersByTime(10 * MINUTE)
-  expect(early.silent()).toBe(true)
-
-  const compaction = runningTurn()
-  compaction.send({ type: 'system', subtype: 'status', status: 'compacting' })
-  vi.advanceTimersByTime(30 * MINUTE)
-  expect(compaction.silent()).toBe(false)
-})
-
 it('says nothing once the turn is over', () => {
   const { send, silent } = runningTurn()
+  vi.advanceTimersByTime(11 * MINUTE)
   send({ type: 'result', subtype: 'success', is_error: false, result: 'done', num_turns: 1 })
   send({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
   vi.advanceTimersByTime(30 * MINUTE)
   expect(silent()).toBe(false)
+  expect(vi.getTimerCount()).toBe(0)
 })

@@ -82,6 +82,7 @@ export class ClaudeJournalPrompts {
       producerOf?: (
         prompt: Extract<ClaudeStructuredSessionEvent, { type: 'prompt' }>['prompt']
       ) => AgentJournalProducerLinkage
+      onAnswered?: () => void
     }
   ) {
     this.urlElicitations = new ClaudeUrlElicitations(deps.sink)
@@ -278,6 +279,7 @@ export class ClaudeJournalPrompts {
   resolve(promptKey: string, accepted = true): void {
     this.deletePrompt(promptKey)
     this.urlElicitations.resolve(promptKey, accepted)
+    this.deps.onAnswered?.()
   }
 
   completeElicitation(message: Record<string, unknown>, at: number): boolean {
