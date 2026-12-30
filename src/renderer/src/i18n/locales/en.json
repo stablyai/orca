@@ -29339,6 +29339,9 @@
       "moreActionsFor": "More actions for {{label}}",
       "remove": "Remove…"
     },
+    "usage": {
+      "otherAccount": "Other account"
+    },
     "usageRead": {
       "updatesOnRun": "Updates the next time {{agent}} runs.",
       "reading": "Reading usage…",
@@ -35918,6 +35921,7 @@
       "removeNote": "Its login is deleted, and nobody can ask {{name}} there any more. The plugin stays installed.",
       "removeConfirm": "Remove",
       "removeFailed": "Could not remove {{app}}.",
+      "unreachable": "Can’t connect to {{app}} right now. Orca keeps trying.",
       "through": "Through the plugin {{plugin}}",
       "removeAction": "Remove {{app}}…",
       "notRunning": "The plugin {{plugin}} isn’t running.",
