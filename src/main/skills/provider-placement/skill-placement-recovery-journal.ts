@@ -1,6 +1,6 @@
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
-import { isSkillInstallProviderId } from '../../../shared/skills/installation/skill-install-providers'
-import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
+import { isSkillInstallProviderId } from '#shared/skills/installation/skill-install-providers'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import type { SkillInstalledFileMode } from '../filesystem/skill-install-filesystem'
 import {
   skillInstallStateKey,
@@ -87,7 +87,7 @@ function validProviderRootOverrides(value: unknown): value is SkillProviderRootO
   }
   return Object.entries(value).every(
     ([provider, root]) =>
-      (provider === 'claude' || provider === 'grok') &&
+      isSkillInstallProviderId(provider) &&
       typeof root === 'string' &&
       root.length > 0 &&
       root.length <= 32_768 &&

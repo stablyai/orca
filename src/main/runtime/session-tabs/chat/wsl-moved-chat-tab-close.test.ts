@@ -11,8 +11,8 @@ import {
   reopenTopologyStore
 } from '../../../persistence/terminal-topology/testing/terminal-topology-profile-fixture'
 import { isWslMoveLayoutCommandRefused } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-move-layout-refusal'
-import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { applyWindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
 import { RuntimeWorkspaceSessionController } from '../../workspaces/session-hosts/runtime-workspace-session-controller'
 import { createRuntimeChatTabLayoutQueue } from './startup-chat-tab-batch'

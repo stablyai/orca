@@ -150,8 +150,10 @@ const CONNECTOR_ICON: Record<BotAccessConnector, React.ElementType> = {
   slack: MessageSquare,
   github: GitPullRequest,
   discord: MessageSquare,
+  teams: MessageSquare,
   telegram: MessageSquare,
-  lark: MessageSquare
+  lark: MessageSquare,
+  plugin: MessageSquare
 }
 
 function reachWords(

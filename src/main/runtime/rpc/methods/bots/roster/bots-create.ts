@@ -5,6 +5,7 @@ import { BotCreate, type BotCreateParams } from '../../../../../../shared/rpc-co
 import { botFirstKickoff } from '../../../../../../shared/bots/create/bot-import'
 import { botMadeForWorkspacesKickoff } from '../../../../../../shared/bots/workspaces/bot-made-for-workspaces'
 import { runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
+import { changedBotAnswer } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { ownerOnly } from '../access/caller-gates'
 import { createBotFromShare } from '../../../../../bots/sharing/bot-share-create'
 import {
@@ -39,7 +40,7 @@ async function createOwnerBot(
   context: RpcContext
 ): Promise<{ bot: Bot }> {
   const { runtime } = context
-  runtime.bots.assertEnabled()
+  runtime.parts.bots.records.assertEnabled()
   // A bot proposes new bots (`bot create --offer`); only its owner creates one, in Orca.
   ownerOnly(
     context,
@@ -49,14 +50,14 @@ async function createOwnerBot(
   if (fromShare) {
     bot = await createBotFromShare(botShareCreateDeps(runtime), { ...params, fromShare })
   } else if (fromOffer) {
-    if (!runtime.bots.list().some((entry) => entry.id === fromOffer.botId)) {
+    if (!runtime.parts.bots.records.list().some((entry) => entry.id === fromOffer.botId)) {
       throw new InvalidArgumentError('The bot that proposed this bot is gone.')
     }
     // A template offer is still made once per card, its package installed in that same step.
     const template = fromTemplate
       ? botTemplateCreation(botShareCreateDeps(runtime), { ...params, fromTemplate })
       : null
-    const made = await runtime.bots.createFromOffer(
+    const made = await runtime.parts.bots.records.createFromOffer(
       { ...(template?.params ?? params), fromOffer },
       template?.origin,
       template?.finish
@@ -67,20 +68,20 @@ async function createOwnerBot(
       if (!made.bot) {
         throw new InvalidArgumentError('A bot was already created from that card, then deleted.')
       }
-      return { bot: made.bot }
+      return changedBotAnswer(context, made.bot)
     }
     bot = made.bot!
   } else if (fromTemplate) {
     bot = await createBotFromTemplate(botShareCreateDeps(runtime), { ...params, fromTemplate })
   } else {
-    bot = await runtime.bots.create(params)
+    bot = await runtime.parts.bots.records.create(params)
   }
   if (bot.projectId) {
-    runtime.notifyMcpServersChanged?.()
+    runtime.parts.events.notifyMcpServersChanged()
   }
   // Made in Hand to bot: its first turn is the hand-over, once the workspace is under its home.
   if (takingOver) {
-    return { bot }
+    return changedBotAnswer(context, bot)
   }
   // The bot speaks first: its first-run rules turn this into a greeting. Made for workspaces, it then
   // offers to take them over; made from another app's bot, its first turn brings that bot over; made
@@ -92,5 +93,5 @@ async function createOwnerBot(
     'bot-created'
   )
   first.catch((error: unknown) => console.warn('[bots] first-run kickoff failed:', error))
-  return { bot }
+  return changedBotAnswer(context, bot)
 }

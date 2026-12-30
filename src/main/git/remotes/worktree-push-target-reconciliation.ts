@@ -4,11 +4,14 @@ import { listWorktreesSharedStrictAllowingTrueEmpty } from '../worktrees/catalog
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { WORKTREE_ID_SEPARATOR } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { getRepoIdFromWorktreeId, worktreeIdentityKey } from '../../../shared/worktree/id'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
+} from '#shared/execution-host/execution-host'
+import {
+  composeWorktreeId,
+  getRepoIdFromWorktreeId,
+  worktreeIdentityKey
+} from '#shared/worktree/id'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { parseGitRemoteFetchUrls } from '#shared/git/remotes/git-remote-url-index'
 import {
   cleanupUnusedWorktreePushTargetRemoteWithExec,
   listRepoPushTargets,
@@ -72,10 +75,7 @@ export async function reconcileOrphanedPrRemotesWithExec(
     cachedKeys ??= Promise.resolve(
       typeof liveWorktreePaths === 'function' ? liveWorktreePaths() : liveWorktreePaths
     ).then(
-      (paths) =>
-        new Set(
-          paths.map((path) => worktreeIdentityKey(`${repoId}${WORKTREE_ID_SEPARATOR}${path}`))
-        )
+      (paths) => new Set(paths.map((path) => worktreeIdentityKey(composeWorktreeId(repoId, path))))
     )
     return cachedKeys
   }

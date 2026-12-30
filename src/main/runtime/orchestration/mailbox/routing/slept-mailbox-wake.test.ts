@@ -3,6 +3,7 @@ import { OrcaRuntimeService } from '../../../orca-runtime'
 import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
 import type { RuntimeNotifier } from '../../../client/events/runtime-notifier-contract'
+import { quietRuntimeNotifier } from '../../../client/events/runtime-notifier.test-fixture'
 import { expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -27,20 +28,11 @@ const settled = () => new Promise<void>((resolve) => setImmediate(resolve))
 const mailNotifier = (
   resume: RuntimeNotifier['resumeSleepingAgents'],
   bell?: RuntimeNotifier['sleepingMailChanged']
-): RuntimeNotifier => ({
-  worktreesChanged: vi.fn(),
-  reposChanged: vi.fn(),
-  activateWorktree: vi.fn(),
-  createTerminal: vi.fn(),
-  splitTerminal: vi.fn(),
-  renameTerminal: vi.fn(),
-  focusTerminal: vi.fn(),
-  closeTerminal: vi.fn(),
-  terminalFitOverrideChanged: vi.fn(),
-  terminalDriverChanged: vi.fn(),
-  resumeSleepingAgents: resume,
-  sleepingMailChanged: bell
-})
+): RuntimeNotifier =>
+  quietRuntimeNotifier({
+    resumeSleepingAgents: resume,
+    ...(bell ? { sleepingMailChanged: bell } : {})
+  })
 
 it('wakes only the automatic sleeper owed deliverable mail, coalesces it, and retries a failed wake on availability', async () => {
   const db = new OrchestrationDb(':memory:')
@@ -276,8 +268,8 @@ it('releases a restart-orphaned launch or an unlaunched claim and wakes the pane
         to: `run:${run.id}`,
         subject: 'done'
       })
-      runtime.setOrchestrationDb(db)
-      runtime.setNotifier(mailNotifier(resume))
+      runtime.parts.crew.setOrchestrationDb(db)
+      runtime.parts.window.setNotifier(mailNotifier(resume))
       runtime.parts.graph.syncWindowGraph(1, { tabs: [], leaves: [] })
       runtime.parts.resume.retrySleptMailboxWakes()
       await vi.advanceTimersByTimeAsync(2_500)
@@ -291,7 +283,7 @@ it('releases a restart-orphaned launch or an unlaunched claim and wakes the pane
       expect(db.mailWakeAttempts.listMailWakeAttempts()).toEqual([])
     } finally {
       vi.useRealTimers()
-      runtime.setNotifier(null)
+      runtime.parts.window.setNotifier(null)
       db.close()
     }
   }

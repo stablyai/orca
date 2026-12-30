@@ -1,4 +1,5 @@
 // The model and options a bot's new conversation starts on.
+import { customAcpAgentPermissionModes } from '#shared/acp/custom-acp-agents'
 import type { Bot } from '../../../shared/bot-types'
 import {
   newChatPermissionMode,
@@ -52,9 +53,11 @@ export function botEffectivePermissionMode(
   settings: NewChatPermissionSettings | null,
   bot: Pick<Bot, 'permissionMode'> & { agent: string }
 ): AgentChatPermissionChoice | undefined {
+  const customConfig = settings?.customAcpAgents?.find((entry) => entry.id === bot.agent)
+  const declaredModes = customConfig ? customAcpAgentPermissionModes(customConfig) : undefined
   return (
     (bot.permissionMode
-      ? newChatPermissionMode(bot.agent, bot.permissionMode)
+      ? newChatPermissionMode(bot.agent, bot.permissionMode, declaredModes)
       : newChatPermissionModeForSettings(bot.agent, settings)) ?? undefined
   )
 }
@@ -83,8 +86,15 @@ export function botLaunchOptionsMatch(
   const expected = supportedStructuredSeedOptions(agent, expectedOptions)
   const fastOff = unpickedFastModeIsOff(agent)
   const norm = (opts: Record<string, string>, k: string) =>
-    k === 'fastMode' && opts[k] === 'false' && fastOff ? undefined : opts[k]
+    opts[k] === 'false' && (k === 'ultracode' || (k === 'fastMode' && fastOff))
+      ? undefined
+      : opts[k]
   return STRUCTURED_LAUNCH_SEED_OPTION_IDS.every((key) => norm(saved, key) === norm(expected, key))
+}
+
+export type ReusableBotChatOptions = BotNewChatOptions & {
+  /** Whether Orca itself lowered this chat's refused Auto to Ask. */
+  fellBackToAsk: (chatId: string) => boolean
 }
 
 type ReusableChatStore = {
@@ -97,8 +107,16 @@ type ReusableChatStore = {
 } | null
 
 /** A chat started in Auto runs in Ask once its agent or account turns Auto down, as a new one would. */
-function reusablePermissionMode(expected: string | undefined, actual: string | undefined): boolean {
-  return expected === undefined || actual === expected || (expected === 'auto' && actual === 'ask')
+function reusablePermissionMode(
+  expected: string | undefined,
+  actual: string | undefined,
+  fellBackToAsk: () => boolean
+): boolean {
+  return (
+    expected === undefined ||
+    actual === expected ||
+    (expected === 'auto' && actual === 'ask' && fellBackToAsk())
+  )
 }
 
 export function findReusableEmptyBotChat(
@@ -107,7 +125,7 @@ export function findReusableEmptyBotChat(
   store: ReusableChatStore,
   bot: Pick<Bot, 'agent' | 'launch' | 'permissionMode'>,
   reusable: (chatId: string) => boolean,
-  { launchOptions, permissionMode }: BotNewChatOptions
+  { launchOptions, permissionMode, fellBackToAsk }: ReusableBotChatOptions
 ): string | null {
   const expected = launchOptions(bot)
   const expectedPermissionMode = permissionMode(bot)
@@ -117,7 +135,9 @@ export function findReusableEmptyBotChat(
       const record = c.empty && open ? store?.getRecord(c.chatId) : null
       return (
         record?.provider === bot.agent &&
-        reusablePermissionMode(expectedPermissionMode, record.permissionMode) &&
+        reusablePermissionMode(expectedPermissionMode, record.permissionMode, () =>
+          fellBackToAsk(c.chatId)
+        ) &&
         botLaunchOptionsMatch(bot.agent, record.options, expected) &&
         reusable(c.chatId)
       )

@@ -19,7 +19,23 @@ pnpm dev
 
 `pnpm dev` in a linked Git worktree uses its own profile and ports, so instances in different worktrees run side by side.
 
+For repeated background launches in a checkout where you own `out/`, set `ORCA_BACKGROUND_LAUNCH=1` and `ORCA_DEV_BUNDLE_REUSE=1` for `pnpm dev`. An unchanged CLI, main process and preload can skip compilation after verification. The renderer still supports hot reload. A first launch does extra verification work. Leave reuse off when another build may write to the same checkout during the session.
+
 See [`docs/development.md`](https://github.com/stablyai/orca/blob/main/docs/development.md) for per-OS packages, Corepack and Windows notes, dev profiles and seeding, cross-architecture and Linux (Docker) builds, and troubleshooting.
+
+## Your First Change
+
+Follow these steps, and open a guide when a step names it. Where two guides disagree, [`AGENTS.md`](https://github.com/stablyai/orca/blob/main/AGENTS.md) wins.
+
+1. **Pick something small.** Outside contributors need an issue; some are labeled [good first issue](https://github.com/stablyai/orca/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22). Make a branch for it.
+2. **Find the place.** [Where does X go?](https://github.com/stablyai/orca/blob/main/docs/ARCHITECTURE.md#where-does-x-go) lists common changes. There are guides for [a setting](https://github.com/stablyai/orca/blob/main/src/shared/settings/README.md) and for [an RPC method](https://github.com/stablyai/orca/blob/main/docs/ARCHITECTURE.md#adding-an-rpc-method).
+3. **Change the code.** Text in the app window and on the phone is written as `t('some.key', 'English text')`. If you change a text, change it in `en.json` too: [desktop](https://github.com/stablyai/orca/blob/main/src/renderer/src/i18n/locales/en.json), [phone](https://github.com/stablyai/orca/blob/main/mobile/src/i18n/locales/en.json). Then, for new and changed text, run `pnpm sync:localization-catalog` for the desktop, `pnpm sync:mobile-localization` for the phone. Run `pnpm sync:localization-runtime-catalog` only when a check asks for it or the app still shows your old text, because it can also change entries that are not yours. New text in `src/shared/` needs its file listed in [`localization-surfaces.mjs`](https://github.com/stablyai/orca/blob/main/config/scripts/localization/catalog-validation/localization-surfaces.mjs) first.
+4. **Look at it.** `pnpm dev` runs the app. Some components have a fixture, which gives you a picture without the app: `pnpm fixtures:shot --list` names them, and `pnpm fixtures:shot --once <id>` prints where it saved the picture. To try one function that does not need Electron, import it in a small script in the repository root, such as `try-it.ts`, and run `pnpm exec bun try-it.ts`. Delete the script before you commit.
+5. **Check the types for your change.** For the settings example below, use `pnpm tc:web`. For other changes, pick the [typecheck that covers your edit](#checks-before-opening-a-pr).
+6. **Leave tests out** unless your change needs one; [most do not](#checks-before-opening-a-pr).
+7. **Commit, then run `pnpm check:changed` once.** Push, and open a pull request with [every section of the template](#pull-requests) filled in.
+
+To practice steps 3 to 5, change the description text in [`AppearanceStatusBarSetting.tsx`](https://github.com/stablyai/orca/blob/main/src/renderer/src/components/settings/appearance/AppearanceStatusBarSetting.tsx). Then run `pnpm fixtures:shot --once settings/appearance/AppearanceStatusBarSetting:narrow` and find your text in the picture.
 
 ## Branch Naming
 
@@ -35,6 +51,7 @@ New to the code? Start with [`docs/ARCHITECTURE.md`](https://github.com/stablyai
 - Keep generic behavior provider-neutral across CLI agents, integrations, and git providers; guard integration-specific logic behind explicit checks.
 - Follow existing architecture, avoid unnecessary work in hot paths, clean up owned resources, and use concrete module names.
 - Import `src/shared/` as `#shared/…` (for example `#shared/bot-types`) from `src/main`, `src/preload`, `src/renderer`, `src/cli` and `src/wsl-guest`, and renderer files as `@/…`, instead of long `../../..` paths. A check fails when a change adds relative ones; it prints the command that rewrites them. `#shared/` finds only `.ts` files, so JSON and images stay relative. `src/shared` itself, `src/packages`, `mobile` and `cloud` cannot use these.
+- Give each new translated text a key that says what it is for, like `settings.browser.clearCookiesConfirm`, never a hash; a check fails otherwise. See the [message ID policy](https://github.com/stablyai/orca/blob/main/config/i18n-translation-source.md#message-id-and-placeholder-policy).
 - For UI work, follow [`docs/STYLEGUIDE.md`](https://github.com/stablyai/orca/blob/main/docs/STYLEGUIDE.md) and verify behavior across platforms, light/dark mode, and SSH latency.
 
 ### Type Declarations: Prefer `.ts` Over `.d.ts`
@@ -53,9 +70,21 @@ It runs the checks your changed files need. CI runs the full lint, typecheck, te
 
 Give each concept one file, up to 500 code lines, and keep a helper with a single user in the file that uses it.
 
-If you move or re-import main-process modules, `pnpm build:main-bundle` builds the Electron main and preload bundles as CI does, including the chunk checks.
+If you move or re-import main-process modules, `pnpm build:main-bundle` builds the Electron main and preload bundles as CI does, including the chunk checks. Local desktop builds reuse a target's output from any worktree of the clone when nothing it is built from changed; `ORCA_BUILD_OUTPUT_CACHE=0` forces a rebuild.
 
-While iterating, run only what you touched. For typechecks use `pnpm tc` (or `pnpm tc:node`, `pnpm tc:web`, `pnpm tc:cli`); run `pnpm tc:node` after editing shared tests.
+While iterating, choose the typecheck that covers your edit.
+
+| Editing                                                                          | Command                                               |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Renderer                                                                         | `pnpm tc:web`                                         |
+| Main process or shared tests                                                     | `pnpm tc:node`                                        |
+| CLI outside the bot evaluations                                                  | `pnpm tc:cli`                                         |
+| `src/cli/bot-automation-eval/` or `src/cli/bot-orchestration-eval/`              | `pnpm tc --project=config/tsconfig.tc.bot-evals.json` |
+| Phone app                                                                        | `pnpm -C mobile typecheck`                            |
+| React Native tests                                                               | `pnpm -C mobile typecheck:tests`                      |
+| Phone/host tests in [tsconfig.test.node.json](../mobile/tsconfig.test.node.json) | `pnpm -C mobile check:tests-typecheck`                |
+
+Before you push, `pnpm check:changed` selects affected root projects. Running `pnpm tc` checks all root projects. Phone typechecks run separately, so use the relevant phone command after your last phone edit. The phone/host command also checks the React Native tests and builds desktop declarations.
 
 Root checks use the pinned Bun with four threads per project and up to two projects at once. With CPU to spare, try `pnpm tc --bun-threads=8` (up to 16). Different thread counts use separate caches. The E2E lint check caps Bun at 16 threads.
 
@@ -68,6 +97,17 @@ CLI builds use tsrs on Apple Silicon and supported Linux hosts. Set `ORCA_CLI_BU
 Do not add tests by default, including for bug fixes: add one only for logic where a silent regression is costly (parsers, security boundaries, data integrity, concurrency invariants), never for UI behavior or wiring; see [test anti-patterns](https://github.com/stablyai/orca/blob/main/docs/agents-md-refs/test-antipatterns.md). If your change affects UI or interaction behavior, verify it on the platforms it could impact.
 
 ### Targeting Local Tests
+
+`pnpm test:targets` previews the direct unit test files that `pnpm check:changed` would select for the current diff. It includes committed changes since the merge base, staged and unstaged edits, and untracked files. It starts no test workers and leaves the preflight cache alone.
+
+Pass repository-relative files to preview specific edits, even before changing them. Use `--base=HEAD` for just the working tree and index, or `--json` for a path array.
+
+The list follows preflight’s direct import and colocated test rules. It can include mobile tests for shared code. Mobile-only changes can return an empty list because they use separate CI jobs. Dynamic dependencies and transitive imports can also need additional tests.
+
+```bash
+pnpm test:targets src/shared/automations/scheduling/automation-schedule-parsing.ts
+pnpm test:targets --base=HEAD --json
+```
 
 Use `pnpm test`, not raw `vitest`: only it keeps the transform cache that makes repeat runs fast.
 

@@ -14,6 +14,9 @@ export const OPEN_WORKSPACE_COUNT_BUCKETS = ['1_5', '6_20', '21_plus'] as const
 
 export const CHAT_OPEN_FAILURE_REASONS = [
   'unreadable',
+  'journal_unavailable',
+  'disk_full',
+  'record_missing',
   'refused',
   'read_error',
   'timed_out'
@@ -25,9 +28,13 @@ export const HOST_FOLDERS_TIMING_BANDS = ['lt_1s', 'lt_3s', 'lt_10s', 'over_10s'
 
 export const HOST_FOLDERS_FAILURE_REASONS = ['unreachable', 'timed_out', 'refused'] as const
 
+/** How filling a short chat page with older messages ended. */
+export const CHAT_FILL_OUTCOMES = ['full', 'all_shown', 'cap'] as const
+
 export type OpenTimingBand = (typeof OPEN_TIMING_BANDS)[number]
 export type OpenWorkspaceCountBucket = (typeof OPEN_WORKSPACE_COUNT_BUCKETS)[number]
 export type ChatOpenFailureReason = (typeof CHAT_OPEN_FAILURE_REASONS)[number]
+export type ChatFillOutcome = (typeof CHAT_FILL_OUTCOMES)[number]
 export type WorkspaceOpenFailureReason = (typeof WORKSPACE_OPEN_FAILURE_REASONS)[number]
 export type HostFoldersTimingBand = (typeof HOST_FOLDERS_TIMING_BANDS)[number]
 export type HostFoldersFailureReason = (typeof HOST_FOLDERS_FAILURE_REASONS)[number]
@@ -38,6 +45,9 @@ export type OpenPerformanceCountKey =
   | `workspace_first_${OpenTimingBand}`
   | `workspace_repeat_${OpenTimingBand}`
   | `chat_failed_${ChatOpenFailureReason}`
+  | 'chat_failed_recovered'
+  | `chat_fill_${ChatFillOutcome}`
+  | 'chat_writer_replaced_readonly'
   | `workspace_failed_${WorkspaceOpenFailureReason}`
   | `host_folders_${HostFoldersTimingBand}`
   | `host_folders_failed_${HostFoldersFailureReason}`
@@ -48,6 +58,8 @@ export const openPerformanceCountSchema = lazyZodSchema(() =>
     z
       .object({ kind: z.literal('chat_failed'), reason: z.enum(CHAT_OPEN_FAILURE_REASONS) })
       .strict(),
+    z.object({ kind: z.literal('chat_failed_recovered') }).strict(),
+    z.object({ kind: z.literal('chat_fill'), outcome: z.enum(CHAT_FILL_OUTCOMES) }).strict(),
     z
       .object({
         kind: z.literal('workspace'),
@@ -106,9 +118,17 @@ export const openPerformanceSummarySchema = lazyZodSchema(() => {
       workspace_repeat_lt_3s: count,
       workspace_repeat_lt_10s: count,
       chat_failed_unreadable: count,
+      chat_failed_journal_unavailable: count,
+      chat_failed_disk_full: count,
+      chat_failed_record_missing: count,
       chat_failed_refused: count,
       chat_failed_read_error: count,
       chat_failed_timed_out: count,
+      chat_failed_recovered: count,
+      chat_fill_full: count,
+      chat_fill_all_shown: count,
+      chat_fill_cap: count,
+      chat_writer_replaced_readonly: count,
       workspace_failed_missing: count,
       workspace_failed_path_blocked: count,
       workspace_failed_stalled: count,

@@ -9,6 +9,7 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
+import { callRememberedRuntimeWrite } from '../../../runtime/rpc/calls/remembered-runtime-write'
 import { setReactionOnSubject } from '@/lib/source-control/review/comments/pr-comment-reactions'
 import { prCommentsCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
 import { withBoundedCacheEntry } from '../cache/cache-policy'
@@ -37,16 +38,16 @@ export const createCommentMutationActions = (
       )
       const repoId = options?.repoId ?? repo?.id
       const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
-      const cacheKey = sourceScopedRepoCacheKey(
+      const cacheKey = sourceScopedRepoCacheKey({
         repoPath,
         repoId,
-        prCommentsCacheSuffix(prNumber, options?.prRepo),
-        requestSettings,
-        repo?.connectionId,
-        repo?.executionHostId,
-        options?.sourceContext,
-        repo !== undefined
-      )
+        suffix: prCommentsCacheSuffix(prNumber, options?.prRepo),
+        settings: requestSettings,
+        connectionId: repo?.connectionId,
+        executionHostId: repo?.executionHostId,
+        sourceContext: options?.sourceContext,
+        hasRepoOwner: repo !== undefined
+      })
       const requestContext = getGitHubWorkItemRequestContext(
         get(),
         getGitHubSourceTarget(get(), repo, options?.sourceContext),
@@ -56,7 +57,7 @@ export const createCommentMutationActions = (
       )
       const result: GitHubCommentResult =
         requestContext.target.kind === 'environment'
-          ? await callRuntimeRpc(
+          ? await callRememberedRuntimeWrite(
               { kind: 'environment', environmentId: requestContext.target.environmentId },
               'github.addPRReviewCommentReply',
               {
@@ -134,16 +135,16 @@ export const createCommentMutationActions = (
       )
       const repoId = options?.repoId ?? repo?.id
       const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
-      const cacheKey = sourceScopedRepoCacheKey(
+      const cacheKey = sourceScopedRepoCacheKey({
         repoPath,
         repoId,
-        prCommentsCacheSuffix(prNumber, options?.prRepo),
-        requestSettings,
-        repo?.connectionId,
-        repo?.executionHostId,
-        options?.sourceContext,
-        repo !== undefined
-      )
+        suffix: prCommentsCacheSuffix(prNumber, options?.prRepo),
+        settings: requestSettings,
+        connectionId: repo?.connectionId,
+        executionHostId: repo?.executionHostId,
+        sourceContext: options?.sourceContext,
+        hasRepoOwner: repo !== undefined
+      })
       const applyToCache = (viewerReacted: boolean): void => {
         set((state) => {
           const entry = state.commentsCache[cacheKey]

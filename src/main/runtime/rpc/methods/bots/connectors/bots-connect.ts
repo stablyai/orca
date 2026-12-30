@@ -6,26 +6,71 @@ import {
   ConnectorConnectRedeemParams,
   ConnectorConnectStart,
   ConnectorConnectWait
-} from '../../../../../../shared/rpc-contract/bots-connector-setup-params'
+} from '#shared/rpc-contract/bots-connector-setup-params'
 import {
   cancelConnectorConnect,
   redeemConnectorFallback
 } from '../../../../../connector-cloud/connector-connect'
 import {
+  isNewestConnectorTrip,
   startConnectorTrip,
   waitConnectorTrip
 } from '../../../../../connector-cloud/connector-connect-trips'
 import { keepConnectedLinearLogin } from '../../../../../linear/accounts/linear-login-store'
 import { CONNECTOR_CONNECT_CODE_PATTERN } from '../../../../../../../cloud/packages/connector-contract/src/connect-messages'
-import type { ConnectorConnectSource } from '../../../../../../shared/connectors/connector-cloud-contract'
-import { defineMethod, InvalidArgumentError } from '../../../core'
+import {
+  CONNECT_ACCOUNT_CHANGED,
+  type ConnectorConnectSource
+} from '#shared/connectors/connector-cloud-contract'
+import { CONNECTOR_CLOUD_SLACK_OWNER_SIGN_IN_FEATURE } from '#shared/connector-cloud-features'
+import {
+  BOT_SLACK_DESKTOP_ERRORS,
+  BOT_SLACK_SIGN_IN_OFF,
+  type BotSlackResult
+} from '#shared/connector-bot-slack-contract'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { requireTeamSharing } from '../access/caller-gates'
 import { withHostCloudClient } from './bots-slack'
+import { teamsRedeem } from './bots-teams'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
-function assertConnectSourceAllowed(source: ConnectorConnectSource): void {
+function assertConnectSourceAllowed(source: ConnectorConnectSource, context: RpcContext): void {
+  if (source === 'teams' && context.callerScope?.kind === 'mobile') {
+    throw new InvalidArgumentError('A phone can’t set up Teams.')
+  }
   if (source === 'slack') {
     requireTeamSharing()
   }
+}
+
+/** Runs only on a cloud that holds a Slack sign-in to whom it is for: an older one links anybody. */
+async function withSlackOwnerSignIn<T>(
+  context: RpcContext,
+  run: () => Promise<BotSlackResult<T>>,
+  expectedAccountId?: string
+): Promise<BotSlackResult<T>> {
+  requireTeamSharing()
+  context.runtime.parts.bots.records.assertEnabled()
+  const cloud = context.runtime.parts.bots.getConnectorCloud()
+  const account = cloud?.signedInAccount() ?? null
+  if (!cloud || account === null) {
+    return { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.signedOut }
+  }
+  return cloud.withConnection(
+    async () => {
+      const features = cloud.cloudFeatures()
+      if (cloud.signedInAccount() !== (expectedAccountId ?? account)) {
+        return { ok: false, error: CONNECT_ACCOUNT_CHANGED }
+      }
+      if (!features) {
+        return { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.unreachable }
+      }
+      return features.has(CONNECTOR_CLOUD_SLACK_OWNER_SIGN_IN_FEATURE)
+        ? run()
+        : { ok: false, error: BOT_SLACK_SIGN_IN_OFF }
+    },
+    { temporary: true }
+  )
 }
 
 // Linear's link hands the linked user's own sign-in to this host, which keeps it.
@@ -34,22 +79,55 @@ const keepLogin = (source: ConnectorConnectSource) =>
 
 export const BOT_CONNECT_METHODS = [
   defineMethod({
+    name: 'bots.slack.ownerSignInOffered',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'accountWide' },
+    params: null,
+    handler: (_params, context): Promise<RpcResultByMethod['bots.slack.ownerSignInOffered']> =>
+      withSlackOwnerSignIn(context, async () => ({ ok: true, value: undefined }))
+  }),
+  defineMethod({
     name: 'bots.connect.start',
     permission: 'accounts-admin',
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: ConnectorConnectStart,
-    handler: async ({ source, switchAccount, addAccess, returnTo, clientLoopback }, context) => {
-      assertConnectSourceAllowed(source)
-      return withHostCloudClient(context, (client) =>
-        startConnectorTrip(source, client, {
-          switchAccount,
-          keepLogin: keepLogin(source),
-          ...(source === 'github' && addAccess ? { addAccess } : {}),
-          ...(returnTo ? { returnTo } : {}),
-          ...(returnTo === 'client' && clientLoopback ? { clientLoopback } : {})
-        })
-      )
+    handler: async (
+      {
+        source,
+        switchAccount,
+        addAccess,
+        returnTo,
+        clientLoopback,
+        slackPerson,
+        expectedAccountId
+      },
+      context
+    ): Promise<RpcResultByMethod['bots.connect.start']> => {
+      assertConnectSourceAllowed(source, context)
+      const heldTo = source === 'slack' ? slackPerson : undefined
+      const start = () =>
+        withHostCloudClient(context, (client) =>
+          startConnectorTrip(
+            source,
+            heldTo
+              ? {
+                  ...client,
+                  startConnect: (of, options) =>
+                    client.startConnect(of, { ...options, slackPerson: heldTo })
+                }
+              : client,
+            {
+              switchAccount,
+              keepLogin: keepLogin(source),
+              ...(source === 'github' && addAccess ? { addAccess } : {}),
+              ...(returnTo ? { returnTo } : {}),
+              ...(returnTo === 'client' && clientLoopback ? { clientLoopback } : {})
+            }
+          )
+        )
+      return heldTo ? withSlackOwnerSignIn(context, start, expectedAccountId) : start()
     }
   }),
   defineMethod({
@@ -58,7 +136,8 @@ export const BOT_CONNECT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: ConnectorConnectWait,
-    handler: async ({ tripId }, context) => waitConnectorTrip(tripId, context.signal)
+    handler: async ({ tripId }, context): Promise<RpcResultByMethod['bots.connect.wait']> =>
+      waitConnectorTrip(tripId, context.signal)
   }),
   defineMethod({
     name: 'bots.connect.cancel',
@@ -66,9 +145,14 @@ export const BOT_CONNECT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: ConnectorConnectCancel,
-    handler: async ({ source }) => {
-      assertConnectSourceAllowed(source)
-      cancelConnectorConnect(source)
+    handler: async (
+      { source, tripId },
+      context
+    ): Promise<RpcResultByMethod['bots.connect.cancel']> => {
+      assertConnectSourceAllowed(source, context)
+      if (tripId === undefined || isNewestConnectorTrip(source, tripId)) {
+        cancelConnectorConnect(source)
+      }
       return { cancelled: true }
     }
   }),
@@ -78,10 +162,17 @@ export const BOT_CONNECT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: ConnectorConnectRedeemParams,
-    handler: async ({ source, result }, context) => {
-      assertConnectSourceAllowed(source)
+    handler: async (
+      { source, result },
+      context
+    ): Promise<RpcResultByMethod['bots.connect.redeem']> => {
+      assertConnectSourceAllowed(source, context)
       if (!CONNECTOR_CONNECT_CODE_PATTERN.test(result)) {
         throw new InvalidArgumentError('That is not an Orca connect link.')
+      }
+      if (source === 'teams') {
+        context.runtime.parts.bots.records.assertEnabled()
+        return redeemConnectorFallback(source, teamsRedeem(context), result)
       }
       return withHostCloudClient(context, (client) =>
         redeemConnectorFallback(source, client, result, keepLogin(source))

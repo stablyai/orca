@@ -2,7 +2,7 @@ import { managedSwitchHistory } from './account-refusals'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { expect } from 'vitest'
+import { expect, vi } from 'vitest'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
@@ -74,7 +74,7 @@ export async function createRenewalRig(
   const updateSettings = (patch: Partial<typeof state>) => {
     state = { ...state, ...patch }
   }
-  const store = { getSettings, updateSettings }
+  const store = { getSettings, updateSettings, updateSettingsAndFlush: vi.fn() }
   const router = new ClaudeProfileRouter({ getSettings, dataRoot: root, userHome: root, env: {} })
   if (provider === 'claude') {
     installClaudeProfileRouter(router)
@@ -215,6 +215,7 @@ export async function createRenewalRig(
   const sent = (id: string) => dispatch.mock.calls.filter(([input]) => input.sessionId === id)
   return {
     host,
+    adapter,
     rateLimits,
     targetHold,
     moves,
@@ -242,7 +243,7 @@ export async function createRenewalRig(
         })
       ),
     /** A usage reading of another account. */
-    readInactive: (id: string, usedPercent: number, resetsAt: number, updatedAt = NOW) =>
+    readInactive: (id: string, usedPercent: number, resetsAt: number, updatedAt = clock) =>
       void cache.set(id, makeReading(provider, id, { weekly: [usedPercent, resetsAt], updatedAt })),
     /** A usage reading of the selected account. */
     readLive: (usedPercent: number, resetsAt: number) =>
@@ -284,7 +285,7 @@ export async function createRenewalRig(
       }),
     stop: async (
       id: string,
-      resetsAt: number | 'signed-out' | undefined,
+      resetsAt: number | 'signed-out' | 'no-plan' | undefined,
       at: number,
       weekly = false,
       name = 'usage-limited',
@@ -298,7 +299,9 @@ export async function createRenewalRig(
       const failure =
         resetsAt === 'signed-out'
           ? agentSessionFailureFact('notSignedIn')
-          : makeLimitFailure(provider, resetsAt, weekly)
+          : resetsAt === 'no-plan'
+            ? agentSessionFailureFact('providerResponseFailed', { noSubscription: true })
+            : makeLimitFailure(provider, resetsAt, weekly)
       await appendFailedTurn(journal, turn, failure)
     },
     dispose: async () => {

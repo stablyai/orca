@@ -30,6 +30,7 @@ import type { UnattendedSetupTrustContext } from '../../../workspace-hooks/effec
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectGhExecOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { WORKSPACE_SELECTOR_NOT_FOUND } from '../catalog/workspace-selector-candidates'
 
 export type ArchiveManagedWorktreeResult = {
   worktreeId: string
@@ -106,14 +107,14 @@ export class RuntimeWorkspaceArchive {
         resolveArchivableCheckout,
         unmarkArchiveIfCheckoutRemains
       } = await import('./workspace-archive-checkout')
-      const { hostId } = await resolveArchivableCheckout(store, target, requiredHostId)
+      const checkout = await resolveArchivableCheckout(store, target, requiredHostId)
+      const { hostId } = checkout
       let warning: string | undefined
-      let keptOutcome = false
       try {
         const removal = await this.host.removeManagedWorktree(`id:${target.id}`, {
           archive: {
             markArchived: (worktree) =>
-              markWorktreeCheckoutArchived(store, target.id, hostId, worktree)
+              markWorktreeCheckoutArchived(store, target.id, checkout, worktree)
           },
           runHooks: true,
           deleteBranch: false,
@@ -123,19 +124,15 @@ export class RuntimeWorkspaceArchive {
           beforePtyStop: options.beforePtyStop
         })
         if (removal.replacementCheckoutAtPath) {
-          keptOutcome = true
           throw new Error(
             keptCheckoutCertainty(removal) === 'unconfirmed'
               ? "Couldn't check with Git, so archiving didn't finish."
-              : 'A replacement checkout appeared at this path, so the workspace was not archived.'
+              : "A replacement checkout appeared at this path. Orca couldn't confirm whether the workspace was archived."
           )
         }
         warning = removal.warning
       } catch (error) {
-        // A kept outcome means the archive didn't finish; roll back regardless of certainty.
-        await unmarkArchiveIfCheckoutRemains(store, target, hostId, {
-          checkoutKnownPresent: keptOutcome
-        })
+        await unmarkArchiveIfCheckoutRemains(store, target, checkout)
         throw error
       }
       const archived = readWorktreeMetaForHost(store, target.id, hostId)?.archivedCheckout
@@ -160,7 +157,7 @@ export class RuntimeWorkspaceArchive {
     const worktreeId = getExplicitWorktreeIdSelector(worktreeSelector) ?? worktreeSelector
     const parsed = splitWorktreeId(worktreeId)
     if (!parsed) {
-      throw new Error('selector_not_found')
+      throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
     }
     return this.exclusiveArchiveOperation(worktreeId, () =>
       this.restoreArchivedCheckout(worktreeId, parsed.repoId, parsed.worktreePath, options)

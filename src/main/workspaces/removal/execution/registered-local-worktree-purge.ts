@@ -44,7 +44,7 @@ export async function purgeRemovedLocalWorktree(input: {
     hostId: removalHostId
   })
   await input.cleanupPushTarget()
-  context.runtime.clearOptimisticReconcileToken(args.worktreeId)
+  context.runtime.parts.workspaces.clearOptimisticReconcileToken(args.worktreeId)
   const purgeMetadata = () =>
     removeDeletedCheckoutMetadataAndTransientState(
       context,

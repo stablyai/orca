@@ -1,7 +1,4 @@
-import { access } from 'node:fs/promises'
 import { hostname } from 'node:os'
-import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { app, ipcMain } from 'electron'
 import type { AppIdentity } from '../../shared/app-lifecycle/identity/app-identity'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
@@ -24,7 +21,7 @@ import { registerMacKeyboardLayoutChangeNotifications } from './keyboard/macos-k
 import { registerMacSymbolicHotkeysProbeHandler } from './keyboard/macos-symbolic-hotkeys-probe'
 import { handleAppQuitRequest } from './renderer-requests/app-quit-request'
 import { isOrcaAppWindowRenderer } from './renderer-requests/app-restart-request'
-import { isFullTrustUIRenderer } from './ui'
+import { isFullTrustUIRenderer, isFullTrustUIRendererMainFrame } from './ui'
 
 export type NativeAppSettingsSource = Pick<NativeSettingsProjection, 'getSettings'>
 
@@ -39,10 +36,10 @@ const NATIVE_APP_IPC_CHANNELS = [
   'app:getSystemLanguageDetection',
   'app:getWindowsAdministratorStatus',
   'app:getMacosUpgradeSupport',
-  'app:getFeatureWallAssetBaseUrl',
   'app:getLocalHostname',
   'app:getIdentity',
   'wsl:resolveMappedDrivePath',
+  'wsl:resolveDriveMountPaths',
   'app:getKeyboardInputSourceId',
   'app:getKeyboardLayoutSnapshot',
   'app:setWindowMaterialSuppressed',
@@ -51,39 +48,6 @@ const NATIVE_APP_IPC_CHANNELS = [
   'app:setUnreadDockBadgeCount',
   'app:getMacCapturedDigitRowChords'
 ] as const
-
-async function resolveDevFeatureWallAssetDir(): Promise<string> {
-  const relativeDir = path.join('resources', 'onboarding', 'feature-wall')
-  const candidates = [
-    path.join(app.getAppPath(), relativeDir),
-    path.resolve(app.getAppPath(), '..', '..', relativeDir),
-    path.join(process.cwd(), relativeDir)
-  ]
-  for (const candidate of candidates) {
-    try {
-      await access(candidate)
-      return candidate
-    } catch {
-      // E2E app paths can be out/main while resources remain at the repository root.
-    }
-  }
-  return candidates[0]
-}
-
-async function getFeatureWallAssetBaseUrl(): Promise<string> {
-  const assetDir = app.isPackaged
-    ? path.join(process.resourcesPath, 'onboarding', 'feature-wall')
-    : await resolveDevFeatureWallAssetDir()
-
-  if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
-    const vitePath = assetDir.split(path.sep).join('/')
-    const absoluteVitePath = vitePath.startsWith('/') ? vitePath : `/${vitePath}`
-    // Dev HTTP origins cannot load file images; serve media through Vite /@fs.
-    return new URL(`/@fs${absoluteVitePath}/`, process.env.ELECTRON_RENDERER_URL).toString()
-  }
-
-  return `${pathToFileURL(assetDir).toString()}/`
-}
 
 /** Registers Store-free app, keyboard, and host-probe IPC channels shared by main and backend modes. */
 export function registerNativeAppHandlers(
@@ -122,9 +86,6 @@ export function registerNativeAppHandlers(
       minimumMacosVersion
     )
   )
-  ipcMain.handle('app:getFeatureWallAssetBaseUrl', (): Promise<string> =>
-    getFeatureWallAssetBaseUrl()
-  )
   ipcMain.handle('app:getLocalHostname', (): string => hostname())
   ipcMain.handle('app:getIdentity', (): AppIdentity => {
     const identity = getDevInstanceIdentity(!app.isPackaged)
@@ -148,6 +109,14 @@ export function registerNativeAppHandlers(
         undefined,
         { userAct: true }
       )
+  )
+  ipcMain.handle('wsl:resolveDriveMountPaths', async (event, distro: unknown, paths: unknown) =>
+    process.platform === 'win32' && isFullTrustUIRendererMainFrame(event)
+      ? (await import('../wsl/filesystem/wsl-drive-unc-mounts')).resolveWslDriveMountPaths(
+          distro,
+          paths
+        )
+      : {}
   )
 
   // The selected IME identity must win over its US-shaped backing keyboard layout.

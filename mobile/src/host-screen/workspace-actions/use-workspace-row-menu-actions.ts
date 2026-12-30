@@ -20,13 +20,13 @@ import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { useWorkspaceServer } from '../../worktree/execution-hosts/workspace-server'
-import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-sections'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { getWorkspaceStatus } from '../../../../src/shared/workspace/status/workspace-statuses'
 import { translateWorkspaceStatusLabel } from '../../worktree/workspace-list/workspace-status-label'
 import type { HostScreenController } from '../use-host-screen-controller'
 import { useWorkspaceNotificationMutes } from './use-workspace-notification-mutes'
+import { isFolderWorkspaceRemoval } from './workspace-delete-loss'
 
 // worktree.set resolves git worktrees only, so these refuse a folder workspace's id.
 const GIT_WORKTREE_ONLY_ACTIONS = new Set(['rename', 'toggleRead', 'togglePin', 'moveToStatus'])
@@ -58,7 +58,7 @@ export function useWorkspaceRowMenuActions(args: {
     return []
   }
   const close = () => state.setActionTarget(null)
-  const pinned = isWorktreePinned(row, state.pinnedIds)
+  const pinned = actions.isRowPinned(row)
   const muted = mutes?.[row.worktreeId] === true
   // A server row's writes go through the desktop; with that server unreachable they cannot land.
   const serverUnreachable =
@@ -222,7 +222,7 @@ export function useWorkspaceRowMenuActions(args: {
             id: 'delete',
             group: 'end',
             // Desktop's folder rows say Remove workspace: the folder stays on disk.
-            label: isFolder
+            label: isFolderWorkspaceRemoval(row)
               ? t('hostScreen.deleteConfirm.removeTitle', 'Remove workspace')
               : t('common.delete', 'Delete'),
             destructive: true,

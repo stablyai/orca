@@ -1,13 +1,13 @@
-import { remoteRuntimeOneLinkFor } from '../../../../shared/remote-runtime/control/remote-runtime-one-link'
-import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
-import { sendRemoteRuntimeRequestOnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
+import { remoteRuntimeOneLinkFor } from '#shared/remote-runtime/control/remote-runtime-one-link'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
+import { sendRemoteRuntimeRequestOnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-socket'
 import type {
   RuntimeRequestGuard,
   RuntimeRequestPreparation,
   RuntimeOrchestrationEnvelope,
   RuntimeRpcResponse
-} from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   sendRemoteRuntimeConnectionRequest,
   sendRemoteRuntimeSharedControlRequest
@@ -111,9 +111,17 @@ export function sendRemoteRuntimeSharedControlRequestAbortable(
   prepareRequest?: RuntimeRequestPreparation,
   prepareGuard?: RuntimeRequestGuard,
   responseTimeoutMs?: number,
-  idlePassive?: boolean
+  idlePassive?: boolean,
+  onDispatched?: () => void
 ): Promise<RuntimeRpcResponse<unknown>> {
-  if (signal || prepareRequest || prepareGuard || responseTimeoutMs !== undefined || idlePassive) {
+  if (
+    signal ||
+    prepareRequest ||
+    prepareGuard ||
+    responseTimeoutMs !== undefined ||
+    idlePassive ||
+    onDispatched
+  ) {
     return sendRemoteRuntimeSharedControlRequest(
       environmentId,
       connection,
@@ -125,7 +133,8 @@ export function sendRemoteRuntimeSharedControlRequestAbortable(
       prepareRequest,
       prepareGuard,
       responseTimeoutMs,
-      idlePassive
+      idlePassive,
+      onDispatched
     )
   }
   return envelope
