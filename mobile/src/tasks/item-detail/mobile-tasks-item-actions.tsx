@@ -93,7 +93,7 @@ export function mobileTasksItemMenuActions(
       label: t('tasks.itemActions.changeStatus', 'Change status'),
       icon: GitBranch,
       // A sub-issue's team, and so its states, are known once it is read.
-      disabled: mutatingStatus || !actionItem.status,
+      disabled: !actionItem.status,
       onPress: () => setLinearStatusPickerItem(actionItem)
     })
   }
