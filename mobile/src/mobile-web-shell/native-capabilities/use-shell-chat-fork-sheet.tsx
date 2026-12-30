@@ -176,13 +176,17 @@ export function useShellChatForkSheet(
       running.current = true
       const ran = { pageLeft: false }
       relay.current = ran
+      // The push lands after this run settles, so focus alone still names this page then.
+      let opened = false
       setBusy(true)
       void runOnOtherHost(params, target, {
         client,
         hostId,
         acquireHost,
-        openSession: (targetHostId, worktreeId, name) =>
-          openMobileSession({ hostId: targetHostId, worktreeId, name }),
+        openSession: (targetHostId, worktreeId, name) => {
+          opened = true
+          openMobileSession({ hostId: targetHostId, worktreeId, name })
+        },
         onProgress: setProgress
       }).then((notices) => {
         running.current = false
@@ -191,7 +195,8 @@ export function useShellChatForkSheet(
         setProgress(null)
         // The page that would say how it went is gone or covered by the opened fork, and a toast
         // needs a visible screen; a native alert does not. A success shows as the opened fork.
-        const alerted = (ran.pageLeft || !navigation.isFocused()) && notices[0] !== undefined
+        const alerted =
+          (ran.pageLeft || opened || !navigation.isFocused()) && notices[0] !== undefined
         if (alerted) {
           Alert.alert(translate('chat.fork.sheet.title', 'Fork chat'), notices[0])
         }
