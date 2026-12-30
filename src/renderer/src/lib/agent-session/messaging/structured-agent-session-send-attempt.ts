@@ -179,6 +179,9 @@ export async function attemptStructuredAgentSessionSend(args: {
     ...(entry.targetSelection ? { targetSelection: entry.targetSelection } : {}),
     ...(entry.usageLimitContinuationOfTurnItemId
       ? { usageLimitContinuationOfTurnItemId: entry.usageLimitContinuationOfTurnItemId }
+      : {}),
+    ...(entry.failedTurnContinuationOfTurnItemId
+      ? { failedTurnContinuationOfTurnItemId: entry.failedTurnContinuationOfTurnItemId }
       : {})
   }) satisfies RpcSendParamsExcept<'agentSession.send', 'targetSelection'>
   // Its `targetSelection` is not checked: a saved pick's permission mode is any text.

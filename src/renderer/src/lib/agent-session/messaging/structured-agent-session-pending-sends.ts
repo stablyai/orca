@@ -24,6 +24,7 @@ export type StructuredAgentSessionPendingSend = {
   optionsAgent?: string
   targetSelection?: StructuredAgentSessionTargetSelection
   usageLimitContinuationOfTurnItemId?: string
+  failedTurnContinuationOfTurnItemId?: string
   /** Only sending is live work; settled content stays until the host records it or the chat closes. */
   phase: 'sending' | 'recorded' | 'unconfirmed'
   /** Set when `phase === 'recorded'`: whether the host held it as a queued card or dispatched it directly. */

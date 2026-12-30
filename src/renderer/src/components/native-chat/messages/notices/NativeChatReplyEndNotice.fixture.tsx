@@ -40,8 +40,7 @@ const ENDS: NativeChatOrcaStopView = {
 }
 const CONTINUES: NativeChatOrcaStopView = {
   ...ENDS,
-  continuableReplyRowId: 'row',
-  continueReply: () => {}
+  continuableReply: { rowId: 'row', onContinue: () => {} }
 }
 
 function Notices(): React.JSX.Element {

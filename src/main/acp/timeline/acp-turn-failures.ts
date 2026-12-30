@@ -31,12 +31,12 @@ import {
   mergeAcpTurnFailureEvidence
 } from '../turns/acp-turn-failure-evidence'
 
-/** Deduplicate failure rows by turn, accepting later reasons when earlier reports lacked one. */
 const REPLY_ENDS: ReadonlyMap<string, AgentSessionReplyEnd> = new Map([
   ['refusal', 'declined'],
   ['max_tokens', 'outputLimit']
 ])
 
+/** Deduplicate failure rows by turn, accepting later reasons when earlier reports lacked one. */
 export class AcpTurnFailures {
   private readonly rows = new BoundedMap<string, AcpTurnFailureEvidence>({
     maxEntries: 128

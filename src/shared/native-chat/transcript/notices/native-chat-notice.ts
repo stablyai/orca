@@ -134,8 +134,8 @@ export function nativeChatNoticeBlock(
   )
 }
 
-/** The row says the whole reason, so it needs no report behind it. */
-export function replyEndExplained(failure: AgentSessionFailureFact): boolean {
+/** The row says what ended the reply and what helps. */
+function replyEndExplained(failure: AgentSessionFailureFact): boolean {
   return failure.replyEnd !== undefined || failure.kind === 'contextFull'
 }
 

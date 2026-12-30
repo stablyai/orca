@@ -165,16 +165,18 @@ export function useNativeChatInterruptedContinuation(input: {
     !transport.sendOut &&
     transport.sendBlockedReason === undefined
   const usageLimitTurnItemId = usageLimitCut && free ? usageLimitCut.turnItemId : null
-  const { continuableReplyRowId, continueReply } = useNativeChatContinueReply({
-    rows: structureRows,
-    currentTurnItemId,
-    free,
-    sessionId,
-    agent,
-    latestTransport,
-    reportComposerError,
-    focusComposer
-  })
+  const { continuableReply, continueReplyRefused, dismissContinueReplyRefusal } =
+    useNativeChatContinueReply({
+      rows: structureRows,
+      submissions,
+      latestTurn,
+      free,
+      sessionId,
+      agent,
+      latestTransport,
+      reportComposerError,
+      focusComposer
+    })
   const continueUsageLimit = useCallback(
     (hadFocus = false): void => {
       if (
@@ -255,8 +257,7 @@ export function useNativeChatInterruptedContinuation(input: {
       usageLimitLimitedAccount,
       usageLimitContinueDisabled: usageCapability === 'unknown',
       continueUsageLimit,
-      continuableReplyRowId,
-      continueReply
+      continuableReply
     }),
     [
       hostLabel,
@@ -277,8 +278,7 @@ export function useNativeChatInterruptedContinuation(input: {
       usageLimitLimitedAccount,
       usageCapability,
       continueUsageLimit,
-      continuableReplyRowId,
-      continueReply
+      continuableReply
     ]
   )
   const failedText = t(
@@ -290,12 +290,14 @@ export function useNativeChatInterruptedContinuation(input: {
     view,
     continueError: usageFailedHere
       ? { text: failedText, onDismiss: () => setUsageFailure(null) }
-      : failedHere
-        ? {
-            text: failedText,
-            onDismiss: () => setAttempt((current) => ({ ...current, failedOn: null }))
-          }
-        : null
+      : continueReplyRefused
+        ? { text: failedText, onDismiss: dismissContinueReplyRefusal }
+        : failedHere
+          ? {
+              text: failedText,
+              onDismiss: () => setAttempt((current) => ({ ...current, failedOn: null }))
+            }
+          : null
   }
 }
 

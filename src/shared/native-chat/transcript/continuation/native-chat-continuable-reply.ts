@@ -1,27 +1,31 @@
 import { readAgentSessionFailureFact } from '../../../agent-session/failures/agent-session-failure'
-import type { AgentJournalRenderItem } from '../../../agent-session/journal/agent-session-journal-types'
+import { latestNativeChatTurnSinceRequest } from './native-chat-orca-stop-cut'
 
-/** The failure row of the chat's newest turn, when the agent can go on after a plain message.
- *  Read from the end and only within that turn. */
-export function continuableReplyRow(
-  items: readonly AgentJournalRenderItem[],
-  currentTurnItemId: string | null
-): string | null {
-  if (currentTurnItemId === null) {
-    return null
-  }
-  for (let index = items.length - 1; index >= 0; index -= 1) {
-    const { body, itemId, turnScope } = items[index]!
-    if (itemId === currentTurnItemId || (body.kind === 'message' && body.role === 'user')) {
-      return null
-    }
-    if (body.kind !== 'status' || turnScope?.kind !== 'turn') {
-      continue
-    }
-    const end = readAgentSessionFailureFact(body.failure)?.replyEnd
-    if (turnScope.turnItemId === currentTurnItemId && end && end !== 'declined') {
-      return itemId
-    }
-  }
-  return null
+type Scan = Parameters<typeof latestNativeChatTurnSinceRequest>
+
+/** The newest reply, when it ended early in a way the agent can go on from and nothing was sent
+ *  since. The host checks the same turn again before it takes the message. */
+export function continuableReply(
+  items: Scan[0],
+  submissions: Scan[1],
+  latestTurn: NonNullable<Scan[4]>['latestTurn']
+): { turnItemId: string; rowId: string } | null {
+  const rows = new Map<string, string>()
+  const latest = latestNativeChatTurnSinceRequest(
+    items,
+    submissions,
+    undefined,
+    ({ body, itemId, turnScope }) => {
+      if (body.kind === 'status' && turnScope?.kind === 'turn') {
+        const end = readAgentSessionFailureFact(body.failure)?.replyEnd
+        if (end && end !== 'declined') {
+          rows.set(turnScope.turnItemId, itemId)
+        }
+      }
+    },
+    { latestTurn }
+  )
+  const turnItemId = latest?.verdict === 'failure' ? latest.turnItem.itemId : undefined
+  const rowId = turnItemId && rows.get(turnItemId)
+  return turnItemId && rowId ? { turnItemId, rowId } : null
 }

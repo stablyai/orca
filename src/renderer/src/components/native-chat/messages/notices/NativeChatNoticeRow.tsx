@@ -32,7 +32,6 @@ import type { NativeChatTextBlock } from '../../../../../../shared/native-chat/n
 import {
   NATIVE_CHAT_NOTICE_COPY,
   nativeChatNoticeLook,
-  replyEndExplained,
   type NativeChatNoticeTone
 } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { useNativeChatOrcaStopView } from './native-chat-orca-stop-context'
@@ -342,7 +341,8 @@ export function NativeChatNoticeRow({
     return <NativeChatPastLimitNotice block={block} agentName={agentName} />
   }
   const detail = failureDetail?.trim() !== text.trim() ? failureDetail : undefined
-  const explained = failure !== undefined && replyEndExplained(failure)
+  // These two sentences are the whole reason; a full context's report says more.
+  const explained = failure?.replyEnd === 'outputLimit' || failure?.replyEnd === 'declined'
   const shownDetail = detail && !explained ? nativeChatHostDetailText(detail, t) : undefined
   const tone = stopWords ? 'notice' : look.kind === 'line' ? look.tone : null
   if (tone === 'notice' && block.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE) {
@@ -367,10 +367,10 @@ export function NativeChatNoticeRow({
   const copyId =
     failure?.kind === 'usageLimitReached' && orcaStop === undefined ? messageId : undefined
   const continueButton =
-    messageId !== undefined && messageId === orcaStopView.continuableReplyRowId ? (
+    messageId !== undefined && messageId === orcaStopView.continuableReply?.rowId ? (
       <NativeChatInterruptedContinueButton
         size="toolbar"
-        onContinue={orcaStopView.continueReply ?? orcaStopView.continueNow}
+        onContinue={orcaStopView.continuableReply.onContinue}
         explanation={t(
           'components.native-chat.interruptedContinue.replyExplanation',
           'Asks the agent to continue where it left off.'
