@@ -67,7 +67,8 @@
       "tryAgain": "Tentar novamente",
       "companyRule": "Não é possível abrir {{name}}",
       "companyRuleDetail": "Sua empresa não permite abri-lo em um celular.",
-      "online": "Online"
+      "online": "Online",
+      "updateNeeded": "Alguns computadores precisam de uma atualização do Orca para aparecer aqui."
     }
   },
   "accounts": {

@@ -18,7 +18,7 @@ import type {
 } from './worktree-terminal-sleep-key'
 import type { RuntimeWorktreeTerminalSleepResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { withoutCwdGuesses } from './worktree-pty-collection'
-import { sleepStillAllowed, sleptNothing } from './worktree-terminal-sleep-result'
+import { sleepStillAllowed, sleepStopFailure, sleptNothing } from './worktree-terminal-sleep-result'
 import { recordedTerminalSleepHandles } from './worktree-terminal-sleep-events'
 import { teardownRpcDeadline } from '../../workspaces/removal/worktree-teardown-deadline'
 
@@ -228,7 +228,7 @@ export class WorktreeTerminalSleep {
         await this.sleepResumeRecords.persist(listWorkspaceId, resumeCapture, successfulStopPtyIds)
         if (failedStopIndex !== -1) {
           const failedStop = stopResults[failedStopIndex]
-          throw Object.assign(new Error('terminal_worktree_sleep_failed'), {
+          throw Object.assign(new Error(sleepStopFailure(failedStop)), {
             ptyId: orderedLivePtyIds[failedStopIndex],
             ...(failedStop.status === 'rejected' ? { cause: failedStop.reason } : {})
           })
@@ -261,7 +261,7 @@ export class WorktreeTerminalSleep {
           ptyId: orderedLivePtyIds[failedStopIndex],
           cause: failedStop.status === 'rejected' ? failedStop.reason : 'stop_not_acknowledged'
         })
-        throw Object.assign(new Error('terminal_worktree_sleep_failed'), {
+        throw Object.assign(new Error(sleepStopFailure(failedStop)), {
           ptyId: orderedLivePtyIds[failedStopIndex],
           remainingLivePtyIds: [...remainingLivePtyIds].sort(),
           ...(failedStop.status === 'rejected' ? { cause: failedStop.reason } : {})

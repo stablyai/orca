@@ -79,7 +79,8 @@ export async function maybeAutoRenameBranchOnFirstWork(
   }
   // Prefer authoritative tab mapping over an agent-echoed workspace ID.
   const tabId = parsePaneKey(event.paneKey)?.tabId ?? event.tabId
-  const worktreeId = (tabId ? deps.resolveWorktreeIdForTab(tabId) : undefined) ?? event.worktreeId
+  const worktreeId =
+    (tabId ? deps.resolveWorktreeIdForTab(tabId, event) : undefined) ?? event.worktreeId
   if (!worktreeId) {
     return
   }
