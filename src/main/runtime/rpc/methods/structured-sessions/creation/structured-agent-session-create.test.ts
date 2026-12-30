@@ -142,8 +142,8 @@ function resumeArgs(store: Store, hostId = () => 'local') {
     },
     resolveStructuredAgentSessionCreateIntent: async () => ({
       location: { workspaceId: 'wt-1' },
-      provider: 'claude',
-      agent: 'claude'
+      provider: args.agent,
+      agent: args.agent
     })
   })
   return args
@@ -289,6 +289,36 @@ it('drops the conversation copy only when a plain shell takes over after quit', 
     report(plainPane, 'second')
     expect(await resume('second')).toBeUndefined()
     await records.inOrder(async () => {})
+  } finally {
+    await closeTestStores()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('uses a shared OpenCode conversation only with the copy of the requested version', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'copy-opencode-'))
+  try {
+    const store = createSqliteTestStore(Store, { dataFile: join(root, 'orca-data.json') })
+    store.updateSettings({
+      agentCopies: [{ id: 'opencode.work', name: 'Work', agent: 'opencode' }]
+    })
+    store.parts.terminalConversationCopies.remember(
+      hostWorktreeTarget({ id: 'wt-1', hostId: 'local' }),
+      'opencode',
+      'existing',
+      'opencode.work'
+    )
+    const args = resumeArgs(store)
+    args.agent = 'opencode'
+    const resume = async () =>
+      (await prepareStructuredAgentSessionCreateForWorktree(args)).attachParams
+    expect((await resume()).agentCopy).toBe('opencode.work')
+    args.agent = 'opencode2'
+    expect((await resume()).agentCopy).toBeUndefined()
+    args.agentCopy = 'opencode.work'
+    await expect(resume()).rejects.toMatchObject({
+      refusal: { details: { reason: 'requestMalformed' } }
+    })
   } finally {
     await closeTestStores()
     rmSync(root, { recursive: true, force: true })

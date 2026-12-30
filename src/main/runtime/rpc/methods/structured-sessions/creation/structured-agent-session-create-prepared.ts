@@ -30,13 +30,25 @@ export async function withTerminalConversationCopy<
     resumeFrom?: { providerSessionId: string }
   }
 >(runtime: OrcaRuntimeService, request: T): Promise<T> {
-  if (!request.resumeFrom || request.agentCopy) {
+  if (!request.resumeFrom) {
+    return request
+  }
+  if (request.agentCopy) {
+    if (!agentCopyForAgent(request.agentCopy, request.agent)) {
+      throw agentSessionRefusalError('agent_session_operation_invalid', {
+        reason: 'requestMalformed'
+      })
+    }
     return request
   }
   const copies = runtime.parts.host.requireStore().parts.terminalConversationCopies
   const workspace = request.worktree.replace(/^id:/, '')
   const target = hostWorktreeTarget({ id: workspace, hostId: LOCAL_EXECUTION_HOST_ID })
-  const agentCopy = copies?.get(target, request.agent, request.resumeFrom.providerSessionId)
+  // The OpenCode versions share History rows, but a copy belongs to one version.
+  const agentCopy = agentCopyForAgent(
+    copies?.get(target, request.agent, request.resumeFrom.providerSessionId),
+    request.agent
+  )
   if (!agentCopy) {
     return request
   }
