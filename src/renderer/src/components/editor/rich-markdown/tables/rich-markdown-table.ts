@@ -1,5 +1,5 @@
 import type { JSONContent, MarkdownToken } from '@tiptap/core'
-import { renderTableToMarkdown, Table, TableCell, TableHeader } from '@tiptap/extension-table'
+import { Table, TableCell, TableHeader } from '@tiptap/extension-table'
 import { createRawMarkdownAtomScan, matchRawMarkdownAtomAt } from '../raw-source/raw-markdown-html'
 import { isEscapedAt } from '#shared/markdown/markdown-plain-delimiters'
 import type { MarkdownCodeSpanScanner } from '../../../../../../shared/markdown/markdown-code-span-runs'
@@ -12,6 +12,7 @@ import {
   ensureSpaceAfterLeadingCellCheckbox,
   parseTableCellInline
 } from './rich-markdown-cell-checkbox'
+import { renderTableToBoundedMarkdown } from './rich-markdown-table-markdown'
 
 const tokenizer = Table.config.markdownTokenizer
 const baseParseMarkdown = Table.config.parseMarkdown
@@ -236,7 +237,7 @@ export function createRichMarkdownTable(htmlSuperscriptLinks: boolean) {
         original += text
         return '\0'.repeat(text.length)
       }
-      const table = renderTableToMarkdown(splitMergedCells(node), {
+      const table = renderTableToBoundedMarkdown(splitMergedCells(node), {
         ...h,
         renderChildren: (nodes, separator) => {
           const markdown = ensureSpaceAfterLeadingCellCheckbox(

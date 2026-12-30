@@ -103,7 +103,7 @@ export function createTablePaddingMatcher(source: string): (canonical: string) =
       }
       for (let row = start; row < end; row += 1) {
         const compact =
-          row === start + 1 ? lines[row].replace(/-{3,}/g, '---') : compactRow(lines[row])
+          row === start + 1 ? lines[row].replace(/-+/g, '---') : compactRow(lines[row])
         lines[row] = table.tight ? withoutPipeSpaces(compact) : compact
       }
     })
