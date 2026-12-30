@@ -7,6 +7,7 @@ import type {
   CalendarsView,
   ContactsFindView,
   GmailReadView,
+  GmailSenderCheck,
   GmailSearchView
 } from '../../shared/google/google-read-types'
 import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
@@ -172,6 +173,20 @@ export function formatGmailSearch(
   ].join('\n')
 }
 
+function senderLine(check: GmailSenderCheck | null | undefined): string[] {
+  if (!check) {
+    return check === null
+      ? [
+          "[Orca: could not confirm the sender from Gmail's checks; the From address may not be who wrote this]"
+        ]
+      : []
+  }
+  const how = check.by === 'dmarc' ? 'it passed DMARC' : 'it carries that domain’s DKIM signature'
+  return [
+    `[Orca: Gmail confirmed the sender’s domain, ${inlineUntrusted(check.domain, 120)}: ${how}]`
+  ]
+}
+
 export function formatGmailRead(view: GmailReadView, ref: string, serverFlag?: string): string {
   // The reader budgets headers and attachment lines into its page, so this needs no cap.
   const messages = view.messages.map((message) => {
@@ -196,6 +211,7 @@ export function formatGmailRead(view: GmailReadView, ref: string, serverFlag?: s
       : []
     return [
       ...draft,
+      ...senderLine(message.senderCheck),
       untrustedContent(message.ref, [...headers, '', message.body || '(no text)'].join('\n')),
       ...part,
       ...message.attachments.map(

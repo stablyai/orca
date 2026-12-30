@@ -54,7 +54,7 @@ function toolOutcomeRestriction(
       ? null
       : 'A paired coordinator can only see tool outcomes for its own Run.'
   }
-  return caller && runtime.lookAround.botOfLook(caller.sessionId) !== null
+  return caller && runtime.parts.bots.lookAround.botOfLook(caller.sessionId) !== null
     ? 'Look Around can check worker status but cannot read the journal.'
     : null
 }
@@ -99,7 +99,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       } else if (
         worker.state === 'stopping' &&
         worker.runtime_epoch &&
-        worker.runtime_epoch !== runtime.getRuntimeId()
+        worker.runtime_epoch !== runtime.parts.host.getRuntimeId()
       ) {
         worker = db.workerStops.markWorkerStopUnknown(
           params.dispatch,
@@ -190,8 +190,9 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
           ? {
               handle: orchestrationCompatibilityEvidence.terminalHandle,
               paneKey:
-                runtime.getTerminalPaneKey(orchestrationCompatibilityEvidence.terminalHandle) ??
-                orchestrationCompatibilityEvidence.paneKey
+                runtime.parts.records.getTerminalPaneKey(
+                  orchestrationCompatibilityEvidence.terminalHandle
+                ) ?? orchestrationCompatibilityEvidence.paneKey
             }
           : null
       if (
@@ -210,7 +211,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       }
       const abandoned = db.workerAbandonment.abandonWorkerDispatch(
         params.dispatch,
-        runtime.getRuntimeId(),
+        runtime.parts.host.getRuntimeId(),
         // Why: only a session caller is verified; terminal env could name anyone.
         orchestrationCaller?.address
       )

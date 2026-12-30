@@ -44,10 +44,6 @@ export function offHostLimitRecorder(
     const raw = agy
       ? codec.cooldownUpdatesFromCut(provider, payer, cut, now, fb)
       : cutMarks(provider, payer, cut, now, receipts?.[provider] ?? [])
-    if (agy) {
-      raw.explicit = { ...raw.guessed, ...raw.explicit }
-      raw.guessed = {}
-    }
     if (!agy && hasRecoveredAfter) {
       for (const [k, u] of Object.entries(raw.guessed)) {
         if (hasRecoveredAfter(k, u - DEFAULT_ACCOUNT_COOLDOWN_MS, now)) {
@@ -57,7 +53,7 @@ export function offHostLimitRecorder(
     }
     const patch = applyManagedCooldownUpdates(store.getSettings(), provider, raw, now)
     if (patch) {
-      store.updateSettings(agy ? { accountCooldowns: patch.accountCooldowns } : patch)
+      store.updateSettings(patch)
     }
   }
 }

@@ -1,8 +1,5 @@
-import {
-  RuntimeRpcEnvelopeSchema,
-  type RuntimeRpcResponse,
-  isKeepaliveFrame
-} from '../rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
+import { isKeepaliveFrame, parseRuntimeRpcEnvelope } from '../rpc/runtime-rpc-envelope-parse'
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import {
   assertJsonTextStructureWithinLimits,
@@ -164,8 +161,8 @@ export function parseRemoteRuntimeRpcFrame(plaintext: string): ParsedRemoteRunti
   if (isKeepaliveFrame(raw)) {
     return { type: 'keepalive' }
   }
-  const parsed = RuntimeRpcEnvelopeSchema.safeParse(raw)
-  if (!parsed.success || '_keepalive' in parsed.data) {
+  const parsed = parseRuntimeRpcEnvelope(raw)
+  if (!parsed || '_keepalive' in parsed) {
     return {
       type: 'error',
       error: invalidRemoteRuntimeResponseError(
@@ -173,5 +170,5 @@ export function parseRemoteRuntimeRpcFrame(plaintext: string): ParsedRemoteRunti
       )
     }
   }
-  return { type: 'response', response: parsed.data as RuntimeRpcResponse<unknown> }
+  return { type: 'response', response: parsed }
 }

@@ -17,6 +17,8 @@ type PtyExitDelivery = {
   replacedByRestart?: boolean
   /** Its terminal host went away unexpectedly; the pane stays open to cold-restore on reveal. */
   hostLost?: boolean
+  /** The computer was shutting down: nothing starts in the pane by itself. */
+  hostStopping?: boolean
   primary?: (code: number) => void
   sidecars: readonly ((code: number, context: { hadPrimary: boolean }) => void)[]
 }
@@ -24,6 +26,7 @@ type PtyExitDelivery = {
 // Scope labels to synchronous delivery so no stale record can misclassify a later same-ID exit.
 const replacedExitsInDelivery = new Set<string>()
 const hostLostExitsInDelivery = new Set<string>()
+const hostStoppingExitsInDelivery = new Set<string>()
 
 /** Whether the exit being delivered hands the pane to a replacement rather than ending it. */
 export function isPtyExitReplacedByRestart(ptyId: string): boolean {
@@ -35,6 +38,11 @@ export function isPtyExitHostLost(ptyId: string): boolean {
   return hostLostExitsInDelivery.has(ptyId)
 }
 
+/** Whether the exit being delivered came from a computer that was shutting down. */
+export function isPtyExitHostStopping(ptyId: string): boolean {
+  return hostStoppingExitsInDelivery.has(ptyId)
+}
+
 /** Delivers one exit to its primary owner and every observational sidecar. */
 export function deliverPtyExitToHandlers(delivery: PtyExitDelivery): void {
   const finishNotice = prepareTerminalNoticeExit(
@@ -43,25 +51,21 @@ export function deliverPtyExitToHandlers(delivery: PtyExitDelivery): void {
     delivery.incarnationId
   )
   try {
-    if (!delivery.replacedByRestart && !delivery.hostLost) {
-      deliverClassifiedPtyExit(delivery)
-      return
-    }
     if (delivery.replacedByRestart) {
       replacedExitsInDelivery.add(delivery.ptyId)
     }
     if (delivery.hostLost) {
       hostLostExitsInDelivery.add(delivery.ptyId)
     }
+    if (delivery.hostStopping) {
+      hostStoppingExitsInDelivery.add(delivery.ptyId)
+    }
     try {
       deliverClassifiedPtyExit(delivery)
     } finally {
-      if (delivery.replacedByRestart) {
-        replacedExitsInDelivery.delete(delivery.ptyId)
-      }
-      if (delivery.hostLost) {
-        hostLostExitsInDelivery.delete(delivery.ptyId)
-      }
+      replacedExitsInDelivery.delete(delivery.ptyId)
+      hostLostExitsInDelivery.delete(delivery.ptyId)
+      hostStoppingExitsInDelivery.delete(delivery.ptyId)
     }
   } finally {
     forgetLocalPtyEffectiveShell(delivery.ptyId)
@@ -81,7 +85,7 @@ function deliverClassifiedPtyExit(delivery: PtyExitDelivery): void {
         // Exit ownership is final despite cleanup throws; duplicates cannot become pre-handler state for a later mount.
         consumePreHandlerPtyState(delivery.ptyId)
       }
-    } else if (delivery.replacedByRestart || delivery.hostLost) {
+    } else if (delivery.replacedByRestart || delivery.hostLost || delivery.hostStopping) {
       // Discard restart/host-loss exits and old bindings so later mounts cold-restore instead of replaying a dead PTY.
       discardPreHandlerPtyState(delivery.ptyId)
     } else {

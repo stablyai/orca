@@ -35,7 +35,8 @@ const PATH = GUARDED_PATH
 const STAGE_SCOPE = {
   worktreeId: 'wt-1',
   worktreePath: '/repo',
-  repoTarget: { kind: 'local' }
+  repoTarget: { kind: 'local' },
+  connectionId: undefined
 } as const
 
 const openFile = openGuardedFile
@@ -164,6 +165,34 @@ describe('editor saves guarded by the disk precondition', () => {
         '/repo/ignored.ts': 'original'
       })
       expect(store.getState().editorDrafts['/repo/deleted.ts']).toBe('unrelated edit')
+    } finally {
+      cleanup()
+    }
+  })
+
+  // Data loss: staging one host's copy of a workspace wrote an unsaved draft to the other host's file.
+  it('does not let Stage on one host write a draft of the same workspace on another host', async () => {
+    const disk = stubGuardedDisk({ [PATH]: 'original' })
+    const store = createEditorStore()
+    storeRef.current = store
+    store.setState({
+      activeWorktreeId: 'wt-1',
+      activeWorkspaceExecutionHostId: 'local',
+      worktreesByRepo: {
+        repo: (['local', 'ssh:box'] as const).map((hostId) =>
+          makeWorktree({ id: 'wt-1', repoId: 'repo', path: '/repo', hostId })
+        )
+      },
+      gitStatusByWorktree: { 'wt-1': [{ path: 'file.ts', status: 'modified', area: 'unstaged' }] }
+    })
+    openFile(store, { baseline: 'original', draft: 'local edit' })
+
+    const cleanup = attachEditorAutosaveController(store)
+    try {
+      await saveEditorsBeforeStage({ ...STAGE_SCOPE, connectionId: 'box' }, 'all')
+      expect(disk.files.get(PATH)).toBe('original')
+      await saveEditorsBeforeStage(STAGE_SCOPE, 'all')
+      expect(disk.files.get(PATH)).toBe('local edit')
     } finally {
       cleanup()
     }

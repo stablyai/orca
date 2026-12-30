@@ -8,7 +8,29 @@ import { DaemonClient } from '../../../transport/client/daemon-client'
 import { checkDaemonHealthWithCoverage } from '../../../health/daemon-health'
 import { createOutOfProcessLauncher } from '../../../launch/daemon-out-of-process-launcher'
 import { getDaemonSocketPath, getDaemonTokenPath } from '../../../launch/daemon-spawner'
-import { shortDaemonSocketDir } from '../daemon-socket-endpoint-path'
+import { daemonSocketConnectPath, shortDaemonSocketDir } from '../daemon-socket-endpoint-path'
+
+it.each([
+  [
+    'win32',
+    String.raw`\\?\pipe\orca-terminal-host-v1-ab`,
+    String.raw`\\.\pipe\orca-terminal-host-v1-ab`
+  ],
+  [
+    'win32',
+    String.raw`\\.\pipe\orca-terminal-host-v1-ab`,
+    String.raw`\\.\pipe\orca-terminal-host-v1-ab`
+  ],
+  ['win32', String.raw`\\?\C:\pipe\daemon.sock`, String.raw`\\?\C:\pipe\daemon.sock`],
+  [
+    'linux',
+    String.raw`\\?\pipe\orca-terminal-host-v1-ab`,
+    String.raw`\\?\pipe\orca-terminal-host-v1-ab`
+  ],
+  ['darwin', '/tmp/daemon-v1.sock', '/tmp/daemon-v1.sock']
+] as const)('connects on %s to %s as %s', (platform, socketPath, expected) => {
+  expect(daemonSocketConnectPath(socketPath, platform)).toBe(expected)
+})
 
 describe.skipIf(process.platform === 'win32')('relocated endpoint binds (#17840)', () => {
   // Skipped describes still run their body during collection, and win32 has no getuid.

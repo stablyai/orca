@@ -8,13 +8,13 @@ import {
   remoteFileRequest
 } from '../../../../../shared/file-access/remote-file-locator'
 import type { RemoteFilePreviewAddress } from '../../../../../shared/file-preview/remote-file-preview-address'
-import type { RuntimeFileReadChunkResult } from '../../../../../shared/file-content/runtime-file-read'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import { unwrapRuntimeRpcResult } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import {
   readFileInChunks,
   remoteFileTooLargeError
 } from '../../../runtime/files/reads/runtime-paged-file-read'
-import type { RuntimeFileSnapshot } from '../../../runtime/files/reads/runtime-file-range-client'
 import { callEnvironmentEnvelope } from '../../runtime/client/web-runtime-calls'
 
 const WEB_MEDIA_PREVIEW_MAX_BYTES = 100 * 1024 * 1024
@@ -58,9 +58,12 @@ export function createWebRuntimeFilePreviewGrant(): (args: RemoteFilePreviewAddr
     }
     const statReq = remoteFileRequest(args.worktree, args, 'stat')
     const chunkReq = remoteFileRequest(args.worktree, args, 'readChunk')
-    const callPinned = async <TResult>(method: string, params: unknown): Promise<TResult> =>
+    const callPinned = async <Method extends TypedReplyMethod>(
+      method: Method,
+      params: unknown
+    ): Promise<RpcResultByMethod[Method]> =>
       unwrapRuntimeRpcResult(
-        await callEnvironmentEnvelope<TResult>(
+        await callEnvironmentEnvelope<RpcResultByMethod[Method]>(
           args.environmentId,
           method,
           params,
@@ -70,9 +73,9 @@ export function createWebRuntimeFilePreviewGrant(): (args: RemoteFilePreviewAddr
       )
     const paged = await readFileInChunks(
       {
-        stat: () => callPinned<RuntimeFileSnapshot>(statReq.method, statReq.params),
+        stat: () => callPinned(statReq.method, statReq.params),
         readChunk: (offset, length) =>
-          callPinned<RuntimeFileReadChunkResult>(chunkReq.method, {
+          callPinned(chunkReq.method, {
             ...chunkReq.params,
             offset,
             length

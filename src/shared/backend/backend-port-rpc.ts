@@ -30,7 +30,7 @@ export class BackendPortRpc extends BackendPortRpcCore {
   constructor(
     port: BackendPort,
     incarnation: string,
-    invoke: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>,
+    invoke: ConstructorParameters<typeof BackendPortRpcCore>[2],
     onDisconnect?: () => void,
     peerIncarnation?: string,
     options?: BackendPortRpcCoreOptions
