@@ -77,16 +77,10 @@ export async function handOffGroupMentions(
     const targets = [...starts.keys()]
     const excerptFor = (id: string, limit: number, answer?: string) =>
       namingExcerpt(speaker, reply, starts.get(id) ?? 0, limit, answer)
-    const { turns, contexts } = await reserveGroupTurns(
-      groups,
-      room,
-      threadId,
-      bots,
-      targets,
-      undefined,
+    const { turns, contexts } = await reserveGroupTurns(groups, room, threadId, bots, targets, {
       isCurrent,
-      { operationId: turn.operationId, author: speaker, excerpt: excerptFor }
-    )
+      handoff: { operationId: turn.operationId, author: speaker, excerpt: excerptFor }
+    })
     if (!isCurrent()) {
       return []
     }

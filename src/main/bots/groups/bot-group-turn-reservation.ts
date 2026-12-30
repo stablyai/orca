@@ -10,6 +10,17 @@ import { completedGroupReplies } from './bot-group-completed-replies'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { placeRemoteAnswers } from './bot-group-remote-answers'
 
+type ReservationOptions = {
+  /** A turn's own operation id, such as an automation run's derived message id. */
+  operationIdOf?: (botId: string) => string | undefined
+  isCurrent?: () => boolean
+  handoff?: {
+    operationId: string
+    author: BotGroupMessage['author']
+    excerpt: (botId: string, limit: number, answer?: string) => string
+  }
+}
+
 /** One turn per bot in `botIds` that is a member, each with the room history its session has not
  *  seen (remote members' answers included), owed until native admission; and that history. */
 export async function reserveGroupTurns(
@@ -18,14 +29,7 @@ export async function reserveGroupTurns(
   threadId: string | undefined,
   bots: readonly Bot[],
   botIds: readonly string[],
-  /** A turn's own operation id, such as an automation run's derived message id. */
-  operationIdOf: (botId: string) => string | undefined = () => undefined,
-  isCurrent: () => boolean = () => true,
-  handoff?: {
-    operationId: string
-    author: BotGroupMessage['author']
-    excerpt: (botId: string, limit: number, answer?: string) => string
-  }
+  { operationIdOf, isCurrent = () => true, handoff }: ReservationOptions = {}
 ): Promise<{
   turns: BotGroupTurn[]
   contexts: Map<string, string>
@@ -57,7 +61,7 @@ export async function reserveGroupTurns(
     if (!bot || !member) {
       return []
     }
-    const operationId = operationIdOf(botId) ?? mintAgentSessionOperationId(Date.now())
+    const operationId = operationIdOf?.(botId) ?? mintAgentSessionOperationId(Date.now())
     contexts.set(
       operationId,
       botGroupContext(history, completed, member, {
