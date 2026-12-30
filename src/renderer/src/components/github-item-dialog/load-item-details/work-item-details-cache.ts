@@ -310,3 +310,24 @@ export function settleWorkItemComment(key: string, comment: PRComment): void {
       : null
   })
 }
+
+/**
+ * After a read of all comments: one that it lists needs no copy here, and one that was sent well
+ * before it and is not listed was deleted on GitHub.
+ */
+export function forgetReadComments(
+  key: string,
+  read: readonly PRComment[],
+  readStartedAt: number
+): void {
+  const sent = optimisticWorkItemComments.get(key)
+  if (!sent) {
+    return
+  }
+  const listed = new Set(read.map(({ id }) => id))
+  const maybeNotListedYet = readStartedAt - 30_000
+  optimisticWorkItemComments.set(
+    key,
+    sent.filter(({ id, createdAt }) => !listed.has(id) && Date.parse(createdAt) > maybeNotListedYet)
+  )
+}

@@ -34,7 +34,7 @@ async function getNotificationSoundRevision(
 }
 
 export function registerNotificationSoundHandlers(
-  store: Store,
+  store: Pick<Store, 'getSettings'>,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   // Return paths and revisions so preload caching avoids repeat 10MB sound transfers.
