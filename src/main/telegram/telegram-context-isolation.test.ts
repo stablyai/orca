@@ -28,7 +28,8 @@ import {
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramBotApiClient } from './telegram-bot-api'
-import { TelegramBridge } from './telegram-bridge'
+import { TelegramBridge, type TelegramBridgeDeps } from './telegram-bridge'
+import { noteDmPost, pendingDmPosts, type DmPostWrite } from './telegram-dm-posts'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import { TelegramRecentContext } from './telegram-recent-context'
 import { TelegramRouter } from './telegram-router'
@@ -150,8 +151,8 @@ describe('Telegram group and topic context isolation', () => {
       send: async (_h, key: ConversationKey, deliveryId: string, msg: ConnectorMessage) =>
         deliveries.deliver(chats, key, linkable, { ...msg, deliveryId, signal })
     }
-    const host = (): ExternalConversationHost => ({})
-    const bridge = new TelegramBridge({
+    const host = (): ExternalConversationHost => ({ chat: chats })
+    const deps: TelegramBridgeDeps = {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow seam double delegating to real ChatDeliveries and SQLite journal
       seam: () => seamStub as unknown as ExternalConversationSeam,
       host,
@@ -160,7 +161,8 @@ describe('Telegram group and topic context isolation', () => {
       listConnectedBotIds: () => ['100001001'],
       getBotForTelegramId: () => bot,
       now: () => FIXED_NOW_MS
-    })
+    }
+    const bridge = new TelegramBridge(deps)
     async function readSavedMessages(): Promise<AgentJournalMessageItem[]> {
       const j = (await rig.host.conversation(HOST_TEST_SESSION)).journal
       return (await readTestJournalItems(j)).flatMap((item) =>
@@ -174,8 +176,65 @@ describe('Telegram group and topic context isolation', () => {
       const call = rig.dispatch.mock.calls[expectedCount - 1]![0]
       await rig.settleAccepted(call.clientMessageId, label)
     }
-    return { router, bridge, rig, readSavedMessages, settleDispatchedTurn }
+    return { router, bridge, rig, readSavedMessages, settleDispatchedTurn, deps, client, linked }
   }
+
+  it.each(['accepted before append', 'accepted after append', 'refused'])(
+    'consumes an in-flight DM post only if the quoted reply is accepted (%s)',
+    async (order) => {
+      const { router, rig, deps, client, linked } = await createJournalBackedHarness()
+      const dm = { chat: { id: 500001, type: 'private' }, date: FIXED_NOW_MS / 1000 } as const
+      const scout = { id: 100001001, is_bot: true, first_name: 'Scout' }
+      const owner = { id: 500001, is_bot: false, first_name: 'Maya' }
+      const sent = { ...dm, from: scout, message_id: 10, text: 'Deploy 42?' }
+      const message = { ...dm, from: owner, message_id: 11, text: 'Yes' }
+      const reply = await router.routeUpdate(CRED, {
+        update_id: 1,
+        message: { ...message, reply_to_message: sent }
+      })
+      if (reply.kind !== 'message') {
+        throw new Error('Expected a DM reply')
+      }
+      linked.add(reply.externalId)
+      const { journal } = await rig.host.conversation(HOST_TEST_SESSION)
+      const release = Promise.withResolvers<void>()
+      const append = journal.appendItem.bind(journal)
+      vi.spyOn(journal, 'appendItem').mockImplementationOnce(async (...args) => {
+        await release.promise
+        return append(...args)
+      })
+      const writes = new Set<DmPostWrite>()
+      const { botId, telegramBotId } = CRED
+      const post = noteDmPost(deps, writes, { botId, telegramBotId, client, sent })
+      const [write] = writes
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const lookup = pendingDmPosts(deps, writes, reply)
+      let quoted: Awaited<typeof lookup>
+      try {
+        await vi.advanceTimersToNextTimerAsync()
+        quoted = await lookup
+        if (order === 'accepted before append') {
+          quoted?.acknowledge()
+        }
+      } finally {
+        vi.useRealTimers()
+        release.resolve()
+        await Promise.all([post, write.done])
+      }
+      if (order === 'accepted after append') {
+        quoted?.acknowledge()
+      }
+      const next = await pendingDmPosts(deps, writes, {
+        ...reply,
+        context: [],
+        message: { ...message, message_id: 12 }
+      })
+      await deps.stateStore.flush()
+      expect(next?.context.map((item) => item.kind === 'bot' && item.text) ?? []).toEqual(
+        order === 'refused' ? ['Deploy 42?'] : []
+      )
+    }
+  )
 
   it('saves non-member group chatter as quoted no_access context outside the owner message for a new group conversation', async () => {
     const { router, bridge, readSavedMessages, settleDispatchedTurn } =
