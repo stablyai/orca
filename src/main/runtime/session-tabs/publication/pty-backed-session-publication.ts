@@ -29,7 +29,7 @@ export type PtyBackedSessionPublicationHost = {
   notifyTabsChanged(worktreeId: string): void
 }
 
-type PanePublication = {
+type PanePublishOptions = {
   tabId: string
   leafId: string
   title: string | null
@@ -45,12 +45,12 @@ export class PtyBackedSessionPublication {
   constructor(private readonly host: PtyBackedSessionPublicationHost) {}
 
   /** Adds or replaces a terminal's pane in the synced mobile session. */
-  publish(worktreeId: string, pty: RuntimePtyWorktreeRecord, args: PanePublication): void {
+  publish(worktreeId: string, pty: RuntimePtyWorktreeRecord, args: PanePublishOptions): void {
     if (!this.host.isSurfaceAllowed(worktreeId, args.tabId, args.leafId, pty.ptyId)) {
       return
     }
     const existing = this.host.getSnapshot(worktreeId)
-    const title = this.titleOf(pty, args.title)
+    const title = this.resolveTitle(pty, args.title)
     const existingPane = findPane(existing, args.tabId, (pane) => pane.leafId === args.leafId)
     const pane = this.buildPane({ existing, existingPane, pty, title, args })
     const tabs = placePane(existing?.tabs ?? [], pane, Boolean(args.split))
@@ -78,7 +78,7 @@ export class PtyBackedSessionPublication {
   }
 
   /** Pi-compatible titles follow the agent that was launched or runs in the foreground. */
-  private titleOf(pty: RuntimePtyWorktreeRecord, title: string | null): string {
+  private resolveTitle(pty: RuntimePtyWorktreeRecord, title: string | null): string {
     return normalizeCompatibleAgentTitleForOwner(
       title ?? getLatestPtyTitle(this.host.getDisplayRecord(pty)) ?? 'Terminal',
       pty.launchAgent ?? pty.foregroundAgent,
@@ -97,7 +97,7 @@ export class PtyBackedSessionPublication {
     existingPane: RuntimeMobileSessionTerminalTab | undefined
     pty: RuntimePtyWorktreeRecord
     title: string
-    args: PanePublication
+    args: PanePublishOptions
   }): RuntimeMobileSessionTerminalTab {
     const { tabId, leafId, split } = args
     // Splits inherit parent layout from a sibling surface, not this new leaf's empty surface.
@@ -199,7 +199,7 @@ function hasActiveTab(snapshot: RuntimeMobileSessionTabsSnapshot | undefined): b
   )
 }
 
-/** Replaces the pane, or adds it last. */
+/** Moves the pane to the end. An earlier row with the same id, or the same tab and PTY, stays and wins. */
 function placePane(
   tabs: readonly RuntimeMobileSessionSnapshotTab[],
   pane: RuntimeMobileSessionTerminalTab,
