@@ -24512,13 +24512,31 @@
         "pictureElsewhere": "图片在 {{computer}} 上",
         "unpaired": "此聊天位于 {{computer}}，但它已不再配对。",
         "deleted": "此聊天已在 {{computer}} 上删除。",
+        "title": "移动到另一台计算机",
         "blocked": {
+          "oldGit": "无法移动此聊天：{{computer}} 上的 Git 版本过旧",
           "noRemote": "无法移动此聊天：其项目没有 Git 远程仓库",
           "task": "此聊天正在处理另一个聊天的任务，无法移动",
           "workers": "此聊天的工作智能体仍在运行，无法移动",
           "mail": "无法移动此聊天：有来自另一个智能体的消息在等待",
           "rewind": "请等待回退完成",
           "command": "请等待 /compact 或 /clear 完成"
+        },
+        "computers": "计算机",
+        "moveTo": "移动到 {{computer}}",
+        "move": "移动",
+        "computer": {
+          "offline": "未连接",
+          "needsUpdate": "需要更新 Orca",
+          "updating": "正在更新 Orca…",
+          "projectMissing": "未找到项目",
+          "projectAmbiguous": "项目位于多个文件夹中",
+          "signedOut": "{{agent}} 已退出登录",
+          "notInstalled": "未安装 {{agent}}",
+          "thisFirst": "请先移动到 {{computer}}",
+          "wsl": "项目位于 WSL 中",
+          "oldGit": "需要更新版本的 Git",
+          "unknown": "无法检查"
         },
         "failed": {
           "offline": "无法移动到 {{computer}}：连接已断开",
@@ -24541,6 +24559,18 @@
           "agent": "无法移动：{{agent}} 没有停止",
           "commands": "无法移动：可能仍有命令在运行",
           "unknown": "无法移动到 {{computer}}"
+        },
+        "says": {
+          "noProject": "聊天移动时不带文件",
+          "moves": "聊天将连同其分支和未提交的更改一起移动。",
+          "staysThereClearedLarge": ".env 等被忽略的文件和 /clear 之前的消息会留在 {{computer}} 上；大文件将以占位符形式移动",
+          "staysThereCleared": ".env 等被忽略的文件和 /clear 之前的消息会留在 {{computer}} 上",
+          "staysThereLarge": ".env 等被忽略的文件会留在 {{computer}} 上；大文件将以占位符形式移动",
+          "staysThere": ".env 等被忽略的文件会留在 {{computer}} 上",
+          "staysHereClearedLarge": ".env 等被忽略的文件和 /clear 之前的消息会留在这里；大文件将以占位符形式移动",
+          "staysHereCleared": ".env 等被忽略的文件和 /clear 之前的消息会留在这里",
+          "staysHereLarge": ".env 等被忽略的文件会留在这里；大文件将以占位符形式移动",
+          "staysHere": ".env 等被忽略的文件会留在这里"
         }
       }
     },

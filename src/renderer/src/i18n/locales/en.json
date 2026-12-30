@@ -26012,13 +26012,31 @@
         "pictureElsewhere": "Picture is on {{computer}}",
         "unpaired": "This chat is on {{computer}}, which is no longer paired.",
         "deleted": "This chat was deleted on {{computer}}.",
+        "title": "Move to another computer",
         "blocked": {
+          "oldGit": "This chat can’t move: Git on {{computer}} is too old.",
           "noRemote": "This chat can’t move: its project has no Git remote.",
           "task": "This chat can’t move while it works on a task for another chat.",
           "workers": "This chat can’t move while its workers are running.",
           "mail": "This chat can’t move: a message from another agent is waiting.",
           "rewind": "Wait for the rewind to finish.",
           "command": "Wait for the /compact or /clear to finish."
+        },
+        "computers": "Computer",
+        "moveTo": "Move to {{computer}}",
+        "move": "Move",
+        "computer": {
+          "offline": "Not connected.",
+          "needsUpdate": "Needs an Orca update.",
+          "updating": "Updating Orca…",
+          "projectMissing": "Project not found.",
+          "projectAmbiguous": "Project in several folders.",
+          "signedOut": "{{agent}} signed out.",
+          "notInstalled": "{{agent}} not installed.",
+          "thisFirst": "Move to {{computer}} first.",
+          "wsl": "Project is in WSL.",
+          "oldGit": "Needs a newer Git.",
+          "unknown": "Couldn’t check."
         },
         "failed": {
           "offline": "Couldn’t move to {{computer}}: it went offline.",
@@ -26041,6 +26059,18 @@
           "agent": "Couldn’t move: {{agent}} didn’t stop.",
           "commands": "Couldn’t move: a command may still be running.",
           "unknown": "Couldn’t move to {{computer}}."
+        },
+        "says": {
+          "noProject": "The chat moves without its files.",
+          "moves": "The chat moves with its branch and uncommitted changes.",
+          "staysThereClearedLarge": "Ignored files like .env and messages before /clear stay on {{computer}}; large files come as placeholders.",
+          "staysThereCleared": "Ignored files like .env and messages before /clear stay on {{computer}}.",
+          "staysThereLarge": "Ignored files like .env stay on {{computer}}; large files come as placeholders.",
+          "staysThere": "Ignored files like .env stay on {{computer}}.",
+          "staysHereClearedLarge": "Ignored files like .env and messages before /clear stay here; large files come as placeholders.",
+          "staysHereCleared": "Ignored files like .env and messages before /clear stay here.",
+          "staysHereLarge": "Ignored files like .env stay here; large files come as placeholders.",
+          "staysHere": "Ignored files like .env stay here."
         }
       }
     },

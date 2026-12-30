@@ -25581,13 +25581,31 @@
         "pictureElsewhere": "L’image est sur {{computer}}",
         "unpaired": "Ce chat est sur {{computer}}, qui n’est plus jumelé.",
         "deleted": "Ce chat a été supprimé sur {{computer}}.",
+        "title": "Déplacer vers un autre ordinateur",
         "blocked": {
+          "oldGit": "Ce chat ne peut pas être déplacé : Git est trop ancien sur {{computer}}.",
           "noRemote": "Ce chat ne peut pas être déplacé : son projet n’a pas de dépôt Git distant.",
           "task": "Ce chat ne peut pas être déplacé tant qu’il travaille sur une tâche pour un autre chat.",
           "workers": "Ce chat ne peut pas être déplacé tant que ses workers sont en cours d’exécution.",
           "mail": "Ce chat ne peut pas être déplacé : un message d’un autre agent est en attente.",
           "rewind": "Attendez la fin du retour en arrière.",
           "command": "Attendez la fin de /compact ou /clear."
+        },
+        "computers": "Ordinateur",
+        "moveTo": "Déplacer vers {{computer}}",
+        "move": "Déplacer",
+        "computer": {
+          "offline": "Non connecté.",
+          "needsUpdate": "Nécessite une mise à jour d’Orca.",
+          "updating": "Mise à jour d’Orca…",
+          "projectMissing": "Projet introuvable.",
+          "projectAmbiguous": "Projet dans plusieurs dossiers.",
+          "signedOut": "{{agent}} déconnecté.",
+          "notInstalled": "{{agent}} non installé.",
+          "thisFirst": "Déplacez d’abord vers {{computer}}.",
+          "wsl": "Le projet est dans WSL.",
+          "oldGit": "Nécessite une version plus récente de Git.",
+          "unknown": "Vérification impossible."
         },
         "failed": {
           "offline": "Impossible de déplacer vers {{computer}} : la connexion a été perdue.",
@@ -25610,6 +25628,18 @@
           "agent": "Déplacement impossible : {{agent}} ne s’est pas arrêté.",
           "commands": "Déplacement impossible : une commande est peut-être encore en cours.",
           "unknown": "Impossible de déplacer vers {{computer}}."
+        },
+        "says": {
+          "noProject": "Le chat est déplacé sans ses fichiers.",
+          "moves": "Le chat est déplacé avec sa branche et ses modifications non commitées.",
+          "staysThereClearedLarge": "Les fichiers ignorés comme .env et les messages avant /clear restent sur {{computer}} ; les fichiers volumineux arrivent comme espaces réservés.",
+          "staysThereCleared": "Les fichiers ignorés comme .env et les messages avant /clear restent sur {{computer}}.",
+          "staysThereLarge": "Les fichiers ignorés comme .env restent sur {{computer}} ; les fichiers volumineux arrivent comme espaces réservés.",
+          "staysThere": "Les fichiers ignorés comme .env restent sur {{computer}}.",
+          "staysHereClearedLarge": "Les fichiers ignorés comme .env et les messages avant /clear restent ici ; les fichiers volumineux arrivent comme espaces réservés.",
+          "staysHereCleared": "Les fichiers ignorés comme .env et les messages avant /clear restent ici.",
+          "staysHereLarge": "Les fichiers ignorés comme .env restent ici ; les fichiers volumineux arrivent comme espaces réservés.",
+          "staysHere": "Les fichiers ignorés comme .env restent ici."
         }
       }
     },

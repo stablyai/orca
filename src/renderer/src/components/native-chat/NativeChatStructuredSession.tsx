@@ -1,3 +1,4 @@
+import { NativeChatMoveContext } from './move/native-chat-move-context'
 import { MovedChatPicturesContext } from './move/moved-chat-pictures'
 import { useNativeChatMove } from './move/use-native-chat-move'
 import { QueuedMessagesBlockedReason } from './queue/NativeChatQueuedMessageRowTools'
@@ -112,6 +113,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     pane: activeProps,
     worktreeId: ownerWorktreeId,
     agentLabel,
+    isBot: chatBot !== null,
     journalItems: controller.journalItems
   })
   const startingActivity = useNativeChatStartingActivity(
@@ -402,20 +404,22 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                     editAttachTo: { terminalTabId: props.tabId, agent: activeAgent, transport }
                   }}
                 />
-                <NativeChatStructuredDockFooter
-                  pane={activeProps}
-                  paneKey={paneKey}
-                  composerRef={composerRef}
-                  composerShown={composerShown}
-                  install={install}
-                  setupFailedInCard={viewState.kind === 'ready' && bot.setupFailed}
-                  composerStopControls={bot.stopControls.composer}
-                  steerHead={bot.stopControls.stopping ? undefined : steerHead}
-                  editNewestQueued={controller.rewind.memberReason ? undefined : editNewest}
-                  transport={transport}
-                  notices={notices}
-                  messages={session.messages}
-                />
+                <NativeChatMoveContext value={chatMove.movable}>
+                  <NativeChatStructuredDockFooter
+                    pane={activeProps}
+                    paneKey={paneKey}
+                    composerRef={composerRef}
+                    composerShown={composerShown}
+                    install={install}
+                    setupFailedInCard={viewState.kind === 'ready' && bot.setupFailed}
+                    composerStopControls={bot.stopControls.composer}
+                    steerHead={bot.stopControls.stopping ? undefined : steerHead}
+                    editNewestQueued={controller.rewind.memberReason ? undefined : editNewest}
+                    transport={transport}
+                    notices={notices}
+                    messages={session.messages}
+                  />
+                </NativeChatMoveContext>
               </NativeChatUsageLimitActionsProvider>
             </NativeChatSubagentSheetLayer>
             {handOff.dialog}

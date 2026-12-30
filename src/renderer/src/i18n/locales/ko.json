@@ -24629,13 +24629,31 @@
         "pictureElsewhere": "사진이 {{computer}}에 있습니다",
         "unpaired": "이 채팅은 더 이상 페어링되지 않은 {{computer}}에 있습니다.",
         "deleted": "이 채팅은 {{computer}}에서 삭제되었습니다.",
+        "title": "다른 컴퓨터로 이동",
         "blocked": {
+          "oldGit": "이 채팅을 이동할 수 없습니다: {{computer}}의 Git이 너무 오래되었습니다.",
           "noRemote": "이 채팅을 이동할 수 없습니다: 프로젝트에 Git 원격이 없습니다.",
           "task": "다른 채팅의 작업을 진행하는 동안에는 이 채팅을 이동할 수 없습니다.",
           "workers": "워커가 실행 중인 동안에는 이 채팅을 이동할 수 없습니다.",
           "mail": "이 채팅을 이동할 수 없습니다: 다른 에이전트의 메시지가 대기 중입니다.",
           "rewind": "되감기가 끝날 때까지 기다리세요.",
           "command": "/compact 또는 /clear가 끝날 때까지 기다리세요."
+        },
+        "computers": "컴퓨터",
+        "moveTo": "{{computer}}(으)로 이동",
+        "move": "이동",
+        "computer": {
+          "offline": "연결되지 않았습니다.",
+          "needsUpdate": "Orca 업데이트가 필요합니다.",
+          "updating": "Orca 업데이트 중…",
+          "projectMissing": "프로젝트를 찾을 수 없습니다.",
+          "projectAmbiguous": "프로젝트가 여러 폴더에 있습니다.",
+          "signedOut": "{{agent}}에서 로그아웃되었습니다.",
+          "notInstalled": "{{agent}}이(가) 설치되지 않았습니다.",
+          "thisFirst": "먼저 {{computer}}(으)로 이동하세요.",
+          "wsl": "프로젝트가 WSL에 있습니다.",
+          "oldGit": "더 최신 버전의 Git이 필요합니다.",
+          "unknown": "확인할 수 없습니다."
         },
         "failed": {
           "offline": "{{computer}}(으)로 이동할 수 없습니다: 연결이 끊어졌습니다.",
@@ -24658,6 +24676,18 @@
           "agent": "이동할 수 없습니다: {{agent}}이(가) 중지되지 않았습니다.",
           "commands": "이동할 수 없습니다: 명령이 아직 실행 중일 수 있습니다.",
           "unknown": "{{computer}}(으)로 이동할 수 없습니다."
+        },
+        "says": {
+          "noProject": "채팅이 파일 없이 이동합니다.",
+          "moves": "채팅이 브랜치 및 커밋되지 않은 변경 사항과 함께 이동합니다.",
+          "staysThereClearedLarge": ".env 같은 무시된 파일과 /clear 이전 메시지는 {{computer}}에 남고, 큰 파일은 자리 표시자로 옮겨집니다.",
+          "staysThereCleared": ".env 같은 무시된 파일과 /clear 이전 메시지는 {{computer}}에 남습니다.",
+          "staysThereLarge": ".env 같은 무시된 파일은 {{computer}}에 남고, 큰 파일은 자리 표시자로 옮겨집니다.",
+          "staysThere": ".env 같은 무시된 파일은 {{computer}}에 남습니다.",
+          "staysHereClearedLarge": ".env 같은 무시된 파일과 /clear 이전 메시지는 여기에 남고, 큰 파일은 자리 표시자로 옮겨집니다.",
+          "staysHereCleared": ".env 같은 무시된 파일과 /clear 이전 메시지는 여기에 남습니다.",
+          "staysHereLarge": ".env 같은 무시된 파일은 여기에 남고, 큰 파일은 자리 표시자로 옮겨집니다.",
+          "staysHere": ".env 같은 무시된 파일은 여기에 남습니다."
         }
       }
     },

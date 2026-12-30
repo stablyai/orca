@@ -24625,13 +24625,31 @@
         "pictureElsewhere": "画像は {{computer}} にあります",
         "unpaired": "このチャットは、ペアリングが解除された {{computer}} にあります。",
         "deleted": "このチャットは {{computer}} で削除されました。",
+        "title": "別のコンピューターに移動",
         "blocked": {
+          "oldGit": "このチャットは移動できません：{{computer}} の Git が古すぎます。",
           "noRemote": "このチャットは移動できません：プロジェクトに Git リモートがありません。",
           "task": "別のチャットのタスクを実行中のため、このチャットは移動できません。",
           "workers": "ワーカーの実行中は、このチャットを移動できません。",
           "mail": "このチャットは移動できません：別の Agent からのメッセージが待機中です。",
           "rewind": "巻き戻しが完了するまでお待ちください。",
           "command": "/compact または /clear が完了するまでお待ちください。"
+        },
+        "computers": "コンピューター",
+        "moveTo": "{{computer}} に移動",
+        "move": "移動",
+        "computer": {
+          "offline": "接続されていません。",
+          "needsUpdate": "Orca の更新が必要です。",
+          "updating": "Orca を更新中…",
+          "projectMissing": "プロジェクトが見つかりません。",
+          "projectAmbiguous": "プロジェクトが複数のフォルダーにあります。",
+          "signedOut": "{{agent}} はサインアウトしています。",
+          "notInstalled": "{{agent}} がインストールされていません。",
+          "thisFirst": "先に {{computer}} へ移動してください。",
+          "wsl": "プロジェクトは WSL にあります。",
+          "oldGit": "新しい Git が必要です。",
+          "unknown": "確認できませんでした。"
         },
         "failed": {
           "offline": "{{computer}} に移動できませんでした：接続が切れました。",
@@ -24654,6 +24672,18 @@
           "agent": "移動できませんでした：{{agent}} が停止しませんでした。",
           "commands": "移動できませんでした：コマンドがまだ実行中の可能性があります。",
           "unknown": "{{computer}} に移動できませんでした。"
+        },
+        "says": {
+          "noProject": "チャットはファイルなしで移動します。",
+          "moves": "チャットはブランチと未コミットの変更とともに移動します。",
+          "staysThereClearedLarge": ".env などの無視されたファイルと /clear より前のメッセージは {{computer}} に残り、大きなファイルはプレースホルダーになります。",
+          "staysThereCleared": ".env などの無視されたファイルと /clear より前のメッセージは {{computer}} に残ります。",
+          "staysThereLarge": ".env などの無視されたファイルは {{computer}} に残り、大きなファイルはプレースホルダーになります。",
+          "staysThere": ".env などの無視されたファイルは {{computer}} に残ります。",
+          "staysHereClearedLarge": ".env などの無視されたファイルと /clear より前のメッセージはここに残り、大きなファイルはプレースホルダーになります。",
+          "staysHereCleared": ".env などの無視されたファイルと /clear より前のメッセージはここに残ります。",
+          "staysHereLarge": ".env などの無視されたファイルはここに残り、大きなファイルはプレースホルダーになります。",
+          "staysHere": ".env などの無視されたファイルはここに残ります。"
         }
       }
     },

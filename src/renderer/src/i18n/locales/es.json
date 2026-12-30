@@ -24917,13 +24917,31 @@
         "pictureElsewhere": "La imagen está en {{computer}}",
         "unpaired": "Este chat está en {{computer}}, que ya no está emparejado.",
         "deleted": "Este chat se eliminó en {{computer}}.",
+        "title": "Mover a otro ordenador",
         "blocked": {
+          "oldGit": "Este chat no se puede mover: Git en {{computer}} es demasiado antiguo.",
           "noRemote": "Este chat no se puede mover: su proyecto no tiene un remoto de Git.",
           "task": "Este chat no se puede mover mientras trabaja en una tarea de otro chat.",
           "workers": "Este chat no se puede mover mientras sus workers estén en ejecución.",
           "mail": "Este chat no se puede mover: hay un mensaje de otro agente en espera.",
           "rewind": "Espera a que termine el retroceso.",
           "command": "Espera a que termine /compact o /clear."
+        },
+        "computers": "Ordenador",
+        "moveTo": "Mover a {{computer}}",
+        "move": "Mover",
+        "computer": {
+          "offline": "Sin conexión.",
+          "needsUpdate": "Necesita una actualización de Orca.",
+          "updating": "Actualizando Orca…",
+          "projectMissing": "Proyecto no encontrado.",
+          "projectAmbiguous": "Proyecto en varias carpetas.",
+          "signedOut": "{{agent}} sin sesión iniciada.",
+          "notInstalled": "{{agent}} no está instalado.",
+          "thisFirst": "Mover primero a {{computer}}.",
+          "wsl": "El proyecto está en WSL.",
+          "oldGit": "Necesita un Git más reciente.",
+          "unknown": "No se pudo comprobar."
         },
         "failed": {
           "offline": "No se pudo mover a {{computer}}: se quedó sin conexión.",
@@ -24946,6 +24964,18 @@
           "agent": "No se pudo mover: {{agent}} no se detuvo.",
           "commands": "No se pudo mover: puede que un comando siga en ejecución.",
           "unknown": "No se pudo mover a {{computer}}."
+        },
+        "says": {
+          "noProject": "El chat se mueve sin sus archivos.",
+          "moves": "El chat se mueve con su rama y los cambios sin confirmar.",
+          "staysThereClearedLarge": "Los archivos ignorados como .env y los mensajes anteriores a /clear se quedan en {{computer}}; los archivos grandes llegan como marcadores.",
+          "staysThereCleared": "Los archivos ignorados como .env y los mensajes anteriores a /clear se quedan en {{computer}}.",
+          "staysThereLarge": "Los archivos ignorados como .env se quedan en {{computer}}; los archivos grandes llegan como marcadores.",
+          "staysThere": "Los archivos ignorados como .env se quedan en {{computer}}.",
+          "staysHereClearedLarge": "Los archivos ignorados como .env y los mensajes anteriores a /clear se quedan aquí; los archivos grandes llegan como marcadores.",
+          "staysHereCleared": "Los archivos ignorados como .env y los mensajes anteriores a /clear se quedan aquí.",
+          "staysHereLarge": "Los archivos ignorados como .env se quedan aquí; los archivos grandes llegan como marcadores.",
+          "staysHere": "Los archivos ignorados como .env se quedan aquí."
         }
       }
     },

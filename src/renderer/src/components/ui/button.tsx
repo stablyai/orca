@@ -176,6 +176,8 @@ const buttonVariants = cva(
         'xs-tight': "h-6 gap-1 rounded-md px-1 text-2xs [&_svg:not([class*='size-'])]:size-3",
         // `xs` at 13px with a 6px radius, for the one action in a 36px browser notice bar.
         'xs-notice': 'h-6 gap-1 rounded-sm px-2.5 text-[13px]',
+        // The computer's name in the 22px line under the chat's message box.
+        'chat-footer': 'h-5.5 gap-1 rounded-md px-1.5 text-2xs font-normal',
         // `sm` at 13px/600, for primary and ghost action buttons inside toast cards.
         'sm-notice': 'h-8 gap-1.5 rounded-[9px] px-3 text-[13px] font-semibold',
         // `xs` trimmed to its text, for an action inside a 32px status line.

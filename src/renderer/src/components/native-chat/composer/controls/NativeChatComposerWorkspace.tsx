@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Check, Folder, GitBranch, GitCommitHorizontal, Server } from 'lucide-react'
+import { Check, Folder, GitBranch, GitCommitHorizontal } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
 import { toast } from 'sonner'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
@@ -8,7 +8,6 @@ import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { usePublishedMachineName } from '@/components/machine-identity/use-published-machine-name'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -16,13 +15,13 @@ import {
   createNativeChatComposerWorkspaceSelector,
   type NativeChatComposerWorkspaceTarget
 } from './native-chat-composer-workspace'
+import { FOOTER_TEXT } from './native-chat-composer-footer-text'
+import { NativeChatComposerComputer } from './NativeChatComposerComputer'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { NativeChatComposerBranchPicker } from './NativeChatComposerBranchPicker'
 import { NativeChatSlackMirrorItem } from '../../slack-mirror/NativeChatSlackMirrorItem'
 import { NativeChatAntigravityAuthChip } from '../../antigravity-auth/NativeChatAntigravityAuthChip'
-
-// Trim to cap height so flex centering aligns glyphs with icons; clip x only to keep descenders.
-const FOOTER_TEXT =
-  'min-w-0 overflow-x-clip text-ellipsis text-2xs whitespace-nowrap [text-box:trim-both_cap_alphabetic]'
 
 export function NativeChatComposerWorkspace({
   terminalTabId,
@@ -56,6 +55,7 @@ export function NativeChatComposerWorkspace({
     hostId,
     machine,
     checkout,
+    kind,
     path,
     branch,
     head
@@ -124,22 +124,19 @@ export function NativeChatComposerWorkspace({
   return (
     <div className="@container mt-1 flex h-5.5 shrink-0 min-w-0 items-center gap-1.5 px-3 text-2xs text-chat-foreground-faint">
       {hostId && (
-        <span
-          className={
-            identity || (creationId && !rowWorktreeId)
-              ? 'hidden min-w-0 max-w-40 shrink items-center gap-1 @lg:flex'
-              : 'hidden min-w-0 max-w-40 shrink items-center gap-1 @sm:flex'
+        <NativeChatComposerComputer
+          hostId={hostId}
+          name={displayedMachine ?? ''}
+          canMove={
+            !creationId &&
+            rowWorktreeId !== undefined &&
+            (kind !== 'folder' || isFloatingWorkspaceId(rowWorktreeId)) &&
+            !isWslUncPath(path ?? '')
           }
-        >
-          <Server className="size-3 shrink-0" aria-hidden />
-          {hostId === 'local' ? (
-            <LocalMachineName name={displayedMachine ?? ''} />
-          ) : (
-            <span className={FOOTER_TEXT} title={displayedMachine}>
-              {displayedMachine}
-            </span>
-          )}
-        </span>
+          hiddenWhenNarrow={
+            identity || (creationId && !rowWorktreeId) ? 'hidden @lg:flex' : 'hidden @sm:flex'
+          }
+        />
       )}
       {checkout && (
         <Tooltip>
@@ -192,14 +189,5 @@ export function NativeChatComposerWorkspace({
         <NativeChatAntigravityAuthChip textClassName={FOOTER_TEXT} />
       </span>
     </div>
-  )
-}
-
-function LocalMachineName({ name }: { name: string }): React.JSX.Element {
-  const published = usePublishedMachineName(name)
-  return (
-    <span className={FOOTER_TEXT} title={published ?? undefined}>
-      {published}
-    </span>
   )
 }

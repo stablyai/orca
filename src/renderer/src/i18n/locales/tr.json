@@ -25829,13 +25829,31 @@
         "pictureElsewhere": "Resim {{computer}} üzerinde",
         "unpaired": "Bu sohbet, artık eşleştirilmemiş olan {{computer}} üzerinde.",
         "deleted": "Bu sohbet {{computer}} üzerinde silindi.",
+        "title": "Başka bir bilgisayara taşı",
         "blocked": {
+          "oldGit": "Bu sohbet taşınamıyor: {{computer}} üzerindeki Git çok eski.",
           "noRemote": "Bu sohbet taşınamıyor: projesinin Git uzak deposu yok.",
           "task": "Bu sohbet, başka bir sohbetin görevi üzerinde çalışırken taşınamaz.",
           "workers": "Bu sohbet, çalışanları etkinken taşınamaz.",
           "mail": "Bu sohbet taşınamıyor: başka bir ajandan gelen mesaj bekliyor.",
           "rewind": "Geri sarmanın bitmesini bekleyin.",
           "command": "/compact veya /clear işleminin bitmesini bekleyin."
+        },
+        "computers": "Bilgisayar",
+        "moveTo": "{{computer}} bilgisayarına taşı",
+        "move": "Taşı",
+        "computer": {
+          "offline": "Bağlı değil.",
+          "needsUpdate": "Orca güncellemesi gerekiyor.",
+          "updating": "Orca güncelleniyor…",
+          "projectMissing": "Proje bulunamadı.",
+          "projectAmbiguous": "Proje birden çok klasörde.",
+          "signedOut": "{{agent}} oturumu kapalı.",
+          "notInstalled": "{{agent}} yüklü değil.",
+          "thisFirst": "Önce {{computer}} bilgisayarına taşıyın.",
+          "wsl": "Proje WSL içinde.",
+          "oldGit": "Daha yeni bir Git gerekiyor.",
+          "unknown": "Denetlenemedi."
         },
         "failed": {
           "offline": "{{computer}} bilgisayarına taşınamadı: bağlantı kesildi.",
@@ -25858,6 +25876,18 @@
           "agent": "Taşınamadı: {{agent}} durmadı.",
           "commands": "Taşınamadı: bir komut hâlâ çalışıyor olabilir.",
           "unknown": "{{computer}} bilgisayarına taşınamadı."
+        },
+        "says": {
+          "noProject": "Sohbet, dosyaları olmadan taşınır.",
+          "moves": "Sohbet, dalı ve commit edilmemiş değişiklikleriyle taşınır.",
+          "staysThereClearedLarge": ".env gibi yok sayılan dosyalar ve /clear öncesi mesajlar {{computer}} üzerinde kalır; büyük dosyalar yer tutucu olarak gelir.",
+          "staysThereCleared": ".env gibi yok sayılan dosyalar ve /clear öncesi mesajlar {{computer}} üzerinde kalır.",
+          "staysThereLarge": ".env gibi yok sayılan dosyalar {{computer}} üzerinde kalır; büyük dosyalar yer tutucu olarak gelir.",
+          "staysThere": ".env gibi yok sayılan dosyalar {{computer}} üzerinde kalır.",
+          "staysHereClearedLarge": ".env gibi yok sayılan dosyalar ve /clear öncesi mesajlar burada kalır; büyük dosyalar yer tutucu olarak gelir.",
+          "staysHereCleared": ".env gibi yok sayılan dosyalar ve /clear öncesi mesajlar burada kalır.",
+          "staysHereLarge": ".env gibi yok sayılan dosyalar burada kalır; büyük dosyalar yer tutucu olarak gelir.",
+          "staysHere": ".env gibi yok sayılan dosyalar burada kalır."
         }
       }
     },

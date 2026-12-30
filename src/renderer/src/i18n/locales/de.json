@@ -25818,13 +25818,31 @@
         "pictureElsewhere": "Bild ist auf {{computer}}",
         "unpaired": "Dieser Chat ist auf {{computer}}, das nicht mehr gekoppelt ist.",
         "deleted": "Dieser Chat wurde auf {{computer}} gelöscht.",
+        "title": "Auf einen anderen Computer verschieben",
         "blocked": {
+          "oldGit": "Dieser Chat kann nicht verschoben werden: Git auf {{computer}} ist zu alt.",
           "noRemote": "Dieser Chat kann nicht verschoben werden: Sein Projekt hat kein Git-Remote.",
           "task": "Dieser Chat kann nicht verschoben werden, solange er an einer Aufgabe für einen anderen Chat arbeitet.",
           "workers": "Dieser Chat kann nicht verschoben werden, solange seine Worker laufen.",
           "mail": "Dieser Chat kann nicht verschoben werden: Eine Nachricht eines anderen Agenten wartet.",
           "rewind": "Warten, bis das Zurückspulen fertig ist.",
           "command": "Warten, bis /compact oder /clear fertig ist."
+        },
+        "computers": "Computer",
+        "moveTo": "Nach {{computer}} verschieben",
+        "move": "Verschieben",
+        "computer": {
+          "offline": "Nicht verbunden.",
+          "needsUpdate": "Benötigt ein Orca-Update.",
+          "updating": "Orca wird aktualisiert…",
+          "projectMissing": "Projekt nicht gefunden.",
+          "projectAmbiguous": "Projekt in mehreren Ordnern.",
+          "signedOut": "{{agent}} abgemeldet.",
+          "notInstalled": "{{agent}} nicht installiert.",
+          "thisFirst": "Zuerst nach {{computer}} verschieben.",
+          "wsl": "Projekt ist in WSL.",
+          "oldGit": "Benötigt ein neueres Git.",
+          "unknown": "Prüfung nicht möglich."
         },
         "failed": {
           "offline": "Verschieben nach {{computer}} nicht möglich: Die Verbindung ist abgebrochen.",
@@ -25847,6 +25865,18 @@
           "agent": "Verschieben nicht möglich: {{agent}} wurde nicht beendet.",
           "commands": "Verschieben nicht möglich: Ein Befehl läuft möglicherweise noch.",
           "unknown": "Verschieben nach {{computer}} nicht möglich."
+        },
+        "says": {
+          "noProject": "Der Chat wird ohne seine Dateien verschoben.",
+          "moves": "Der Chat wird mit seinem Branch und nicht committeten Änderungen verschoben.",
+          "staysThereClearedLarge": "Ignorierte Dateien wie .env und Nachrichten vor /clear bleiben auf {{computer}}; große Dateien kommen als Platzhalter.",
+          "staysThereCleared": "Ignorierte Dateien wie .env und Nachrichten vor /clear bleiben auf {{computer}}.",
+          "staysThereLarge": "Ignorierte Dateien wie .env bleiben auf {{computer}}; große Dateien kommen als Platzhalter.",
+          "staysThere": "Ignorierte Dateien wie .env bleiben auf {{computer}}.",
+          "staysHereClearedLarge": "Ignorierte Dateien wie .env und Nachrichten vor /clear bleiben hier; große Dateien kommen als Platzhalter.",
+          "staysHereCleared": "Ignorierte Dateien wie .env und Nachrichten vor /clear bleiben hier.",
+          "staysHereLarge": "Ignorierte Dateien wie .env bleiben hier; große Dateien kommen als Platzhalter.",
+          "staysHere": "Ignorierte Dateien wie .env bleiben hier."
         }
       }
     },

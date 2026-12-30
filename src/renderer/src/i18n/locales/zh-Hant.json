@@ -25997,13 +25997,31 @@
         "pictureElsewhere": "圖片在 {{computer}} 上",
         "unpaired": "此聊天位於 {{computer}}，但它已不再配對。",
         "deleted": "此聊天已在 {{computer}} 上刪除。",
+        "title": "移動到另一台電腦",
         "blocked": {
+          "oldGit": "無法移動此聊天：{{computer}} 上的 Git 版本太舊。",
           "noRemote": "無法移動此聊天：其專案沒有 Git 遠端。",
           "task": "此聊天正在處理另一個聊天的工作，無法移動。",
           "workers": "此聊天的工作代理程式仍在執行，無法移動。",
           "mail": "無法移動此聊天：有來自另一個代理程式的訊息在等待。",
           "rewind": "請等待倒轉完成。",
           "command": "請等待 /compact 或 /clear 完成。"
+        },
+        "computers": "電腦",
+        "moveTo": "移動到 {{computer}}",
+        "move": "移動",
+        "computer": {
+          "offline": "未連線。",
+          "needsUpdate": "需要更新 Orca。",
+          "updating": "正在更新 Orca…",
+          "projectMissing": "找不到專案。",
+          "projectAmbiguous": "專案位於多個資料夾中。",
+          "signedOut": "{{agent}} 已登出。",
+          "notInstalled": "未安裝 {{agent}}。",
+          "thisFirst": "請先移動到 {{computer}}。",
+          "wsl": "專案位於 WSL 中。",
+          "oldGit": "需要較新版本的 Git。",
+          "unknown": "無法檢查。"
         },
         "failed": {
           "offline": "無法移動到 {{computer}}：連線已中斷。",
@@ -26026,6 +26044,18 @@
           "agent": "無法移動：{{agent}} 沒有停止。",
           "commands": "無法移動：可能仍有命令在執行。",
           "unknown": "無法移動到 {{computer}}。"
+        },
+        "says": {
+          "noProject": "聊天移動時不含檔案。",
+          "moves": "聊天會連同其分支和未提交的變更一起移動。",
+          "staysThereClearedLarge": ".env 等被忽略的檔案和 /clear 之前的訊息會留在 {{computer}} 上；大型檔案會以預留位置移動。",
+          "staysThereCleared": ".env 等被忽略的檔案和 /clear 之前的訊息會留在 {{computer}} 上。",
+          "staysThereLarge": ".env 等被忽略的檔案會留在 {{computer}} 上；大型檔案會以預留位置移動。",
+          "staysThere": ".env 等被忽略的檔案會留在 {{computer}} 上。",
+          "staysHereClearedLarge": ".env 等被忽略的檔案和 /clear 之前的訊息會留在這裡；大型檔案會以預留位置移動。",
+          "staysHereCleared": ".env 等被忽略的檔案和 /clear 之前的訊息會留在這裡。",
+          "staysHereLarge": ".env 等被忽略的檔案會留在這裡；大型檔案會以預留位置移動。",
+          "staysHere": ".env 等被忽略的檔案會留在這裡。"
         }
       }
     },

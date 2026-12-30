@@ -299,8 +299,9 @@ function DialogFooter({
   showCloseButton?: boolean
   /** Unified layout only: one extra on the left (a link, a ghost action or "Don't ask again"). */
   start?: React.ReactNode
-  /** `bar`: a full-width footer strip with a top divider, for edge-to-edge dialogs (p-0). */
-  variant?: 'default' | 'bar'
+  /** `bar`: a full-width footer strip with a top divider, for edge-to-edge dialogs (p-0).
+   *  `panel`: the same on a slight fill, one row at every width, under a dialog's own padding. */
+  variant?: 'default' | 'bar' | 'panel'
 }) {
   const t = useTranslate()
   const { unified } = useDialogLayout()
@@ -355,6 +356,7 @@ function DialogFooter({
       className={cn(
         'flex flex-col-reverse gap-2 sm:flex-row sm:justify-end',
         variant === 'bar' && 'border-t border-border px-4 py-3',
+        variant === 'panel' && 'flex-row justify-end border-t border-border bg-muted/40 px-6 py-4',
         className
       )}
       {...props}
